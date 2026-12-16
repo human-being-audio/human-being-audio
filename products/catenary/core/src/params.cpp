@@ -2,6 +2,7 @@
 #include "ct/modulation.h"
 #include "ct/params.h"
 
+#include <hba/core/scala.h>
 #include <hba/core/value_text.h>
 #include <hba/dsp/lane_math.h>
 
@@ -68,6 +69,8 @@ std::string formatValue(const ParamSpec& spec, float real) {
             std::clamp<int>(static_cast<int>(std::lround(v)), 0, static_cast<int>(spec.choices.size()) - 1));
         return std::string(spec.choices[idx]);
     }
+    if (spec.id == ParamId::refPitch)
+        return hba::core::formatRefPitch(v);
     if (isSpeedParam(spec.id))
         return std::string(hba::dsp::laneSpeedLabel(static_cast<double>(v)));
     if (spec.id == ParamId::octave) {

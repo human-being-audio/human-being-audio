@@ -12,6 +12,7 @@
 #include "vn/zplane_law.h"
 
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/tuning.h>
 
 #include <cstdint>
 #include <memory>
@@ -50,6 +51,8 @@ class Engine {
 
     void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
     void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
+    void setTuning(const hba::dsp::TuningTable& table) noexcept HBA_NONBLOCKING;
+    const hba::dsp::TuningTable& tuning() const noexcept HBA_NONBLOCKING;
     // What a note reads when it starts or ends: the voice and glide modes, Play Mode, Slice Keys and Choke. process()
     // takes them from its own params, so call this before a block's MIDI for a note at its first sample to play them.
     void setNoteParams(const Params& params) noexcept HBA_NONBLOCKING;

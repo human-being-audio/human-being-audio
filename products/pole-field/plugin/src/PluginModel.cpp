@@ -133,6 +133,43 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     return true;
 }
 
+std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
+    Params params = processor_.currentParams();
+    for (std::size_t i = 0; i < static_cast<std::size_t>(kParamCount) && i < values.size(); ++i) {
+        const auto id = static_cast<ParamId>(i);
+        params[id] = clampValue(spec(id), values[i]);
+    }
+    return signalLevel(params);
+}
+
+hba::core::Level PluginModel::signalLevel(const Params& params) const {
+    constexpr double kRate = 48000.0;
+    constexpr int kBlock = 256, kBlocks = 94; // ~0.50 s of studio test material at 172 BPM
+    static const auto kMain = hba::core::testSignal(hba::core::TestSource::mix, kBlock * kBlocks, kRate, 172.0);
+    static const auto kKey = hba::core::testSignal(hba::core::TestSource::drums, kBlock * kBlocks, kRate, 172.0);
+    auto engine = std::make_unique<Engine>();
+    engine->prepare(kRate, 2); // 2x oversampling for fast offline level probing
+    engine->setRoutes(processor_.routes());
+    engine->setModCurves(processor_.curves.all());
+    engine->setImprint(processor_.imprint.get());
+    std::vector<float> left(static_cast<std::size_t>(kBlock * kBlocks)), right(left.size());
+    std::vector<float> scL(left.size()), scR(left.size());
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        left[i] = kMain[i * 2];
+        right[i] = kMain[i * 2 + 1];
+        scL[i] = kKey[i * 2];
+        scR[i] = kKey[i * 2 + 1];
+    }
+    double ppq = 0.0;
+    for (int b = 0; b < kBlocks; ++b) {
+        const auto at = static_cast<std::size_t>(b * kBlock);
+        engine->process(params, Transport{172.0, ppq, true}, left.data() + at, right.data() + at, kBlock,
+                        scL.data() + at, scR.data() + at);
+        ppq += 172.0 / 60.0 * kBlock / kRate;
+    }
+    return hba::core::measureLevel(left, right, kRate);
+}
+
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
     auto s = StudioPluginModel::captureSnapshot();
     s.imprint = processor_.imprint.get();

@@ -261,7 +261,9 @@ const HowWeBuildPage = () => {
           </dl>
           <h3>Shared by several plugins</h3>
           <dl className="credits">
-            {SHARED_CREDITS.map((credit) => (
+            {SHARED_CREDITS.filter(
+              ({ header }) => (evidence.headerUsers[header] ?? []).length > 0
+            ).map((credit) => (
               <div key={credit.header}>
                 <dt>
                   <CreditText {...credit} />

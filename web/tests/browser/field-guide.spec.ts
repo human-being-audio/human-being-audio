@@ -1,19 +1,19 @@
 import { expect, test } from "@playwright/test";
 
 import { PRODUCTS_BY_SLUG } from "../../lib/catalog.ts";
-import { lessons } from "../../lib/lessons.ts";
+import { LISTED_LESSONS } from "../../lib/lessons.ts";
 import { noSideScroll, runSequentially } from "./helpers.ts";
 
-test("four field guides connect listening, studio practice and source", async ({
+test("the field guides connect listening, studio practice and source", async ({
   page,
 }) => {
   await page.goto("/learn");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Field Guides"
   );
-  await expect(page.locator(".guide-card")).toHaveCount(4);
+  await expect(page.locator(".guide-card")).toHaveCount(LISTED_LESSONS.length);
   await noSideScroll(page);
-  await runSequentially(lessons, async ({ slug, title }) => {
+  await runSequentially(LISTED_LESSONS, async ({ slug, title }) => {
     await expect(
       page.locator(`a[href="/learn/${slug}"]`).first()
     ).toBeVisible();
@@ -45,7 +45,7 @@ test("four field guides connect listening, studio practice and source", async ({
     await page.goto("/learn");
   });
 });
-for (const { slug, takes, clues } of lessons) {
+for (const { slug, takes, clues } of LISTED_LESSONS) {
   test(`${slug} plays aligned examples on demand and stops when the film starts`, async ({
     page,
   }) => {
@@ -159,7 +159,7 @@ test("a device unable to open audio gives a clear error and lets the reader try 
   await page.addInitScript(() => {
     Object.defineProperty(window, "AudioContext", { value: undefined });
   });
-  await page.goto("/learn/tract-form");
+  await page.goto("/learn/pole-field");
   const play = page.getByRole("button", { name: "Play loop" });
   await play.click();
   await expect(page.locator("#listen").getByRole("alert")).toContainText(
@@ -179,7 +179,7 @@ test("each studio challenge is playable by ear, explains the takes and links to 
       media.push(r.url());
     }
   });
-  await runSequentially(lessons, async ({ slug }, index) => {
+  await runSequentially(LISTED_LESSONS, async ({ slug }, index) => {
     await page.goto("/learn");
     await page.locator(`a[href="/learn/${slug}#practice"]`).click();
     const studio = page.locator("#practice");

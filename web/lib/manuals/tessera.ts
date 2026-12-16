@@ -1,7 +1,7 @@
 // Delaunay's manual: its 2D Voronoi terrain stage, five deck pages, Motion modulators, and every parameter,
 // matching products/tessera/core/include/ts/params.h, engine/src, ui/src, and plugin/src.
 import type { ProductManual } from "../manuals.ts";
-import { ON_RENDER } from "./kit.ts";
+import { MICROTUNING, ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
@@ -14,7 +14,7 @@ const manual: ProductManual = {
     "Use the scroll wheel over the terrain to adjust Grain Size and Shift + wheel to widen or tighten the Spatial Radius. Right-click any facet to lock Freeze on that cell.",
     "Switch between Timbre, Pitch, and Time projections at the top of the terrain, or drop any audio file onto the window to auto-trim silence and tessellate it immediately.",
     "Drag directly on the Grain Prism (X = Grain Size, Y = C² Smoothness, wheel = Density) or the 2D Sculpt pad (Cutoff × Warmth; wheel for Mono Sub Anchor), and drag WAV ↗ straight onto your DAW timeline to bounce a stereo stem.",
-    "Open the preset library from the top bar to browse 36 cross-genre presets across Cinema, DnB, IDM, Club, Hip-Hop, and Wave, each with eight custom performance macros.",
+    "Open the preset library from the top bar to browse 60 cross-genre presets across Cinema, DnB, IDM, Club, Hip-Hop, and Wave, each with eight custom performance macros.",
   ],
   examples: [
     {
@@ -94,7 +94,7 @@ const manual: ProductManual = {
     {
       title: "Envelopes and Voicing",
       body: [
-        `The left column holds the studio’s standard voicing controls: VOICE (Poly, Mono, Legato), PORTAMENTO (Always or Legato), BEND range up to ±48 semitones with per-voice MPE, OCTAVE, and per-voice filter oversampling QUALITY (1×, 2×, 4×). ${ON_RENDER}`,
+        `The left column holds the studio’s standard voicing controls: VOICE (Poly, Mono, Legato), PORTAMENTO (Always or Legato), BEND range up to ±48 semitones with per-voice MPE, OCTAVE, and per-voice filter oversampling QUALITY (1×, 2×, 4×). ${ON_RENDER} ${MICROTUNING}`,
         "The centre holds interactive Amp and Mod ADSR graphs above the live Glide curve. Drag any envelope node directly or dial the compact values on the right.",
       ],
       sections: ["Envelopes", "Voicing"],

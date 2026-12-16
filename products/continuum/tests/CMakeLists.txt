@@ -16,7 +16,7 @@ else()
 endif()
 
 if(CN_BUILD_PLUGIN)
-    add_executable(cn_plugin_tests plugin/PluginTests.cpp)
+    add_executable(cn_plugin_tests plugin/PluginTests.cpp plugin/MutateTests.cpp)
     hba_build_for_host_only(cn_plugin_tests)
     target_link_libraries(cn_plugin_tests PRIVATE Continuum hba_plugin_host_testing Catch2::Catch2WithMain cn_warnings)
     target_compile_definitions(cn_plugin_tests PRIVATE CN_PRESETS_DIR="${PROJECT_SOURCE_DIR}/presets")

@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { PRODUCT_SLUGS } from "../lib/catalog.ts";
+import { RELEASED_SLUGS } from "../lib/catalog.ts";
 import { readBank } from "./preset-banks.ts";
 
 const outPath = path.resolve(
@@ -12,11 +12,11 @@ const outPath = path.resolve(
 );
 
 const banks = Object.fromEntries(
-  PRODUCT_SLUGS.map((slug) => [slug, readBank(slug)])
+  RELEASED_SLUGS.map((slug) => [slug, readBank(slug)])
 );
 
 writeFileSync(outPath, `${JSON.stringify(banks, null, 2)}\n`, "utf-8");
 const total = Object.values(banks).reduce((sum, bank) => sum + bank.total, 0);
 console.log(
-  `Wrote ${PRODUCT_SLUGS.length} factory preset banks (${total} presets) to web/lib/factory-presets.json`
+  `Wrote ${RELEASED_SLUGS.length} factory preset banks (${total} presets) to web/lib/factory-presets.json`
 );

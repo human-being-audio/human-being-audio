@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
 
+import { LISTED_COURSE } from "../../lib/blind-corner.ts";
 import { noSideScroll, runSequentially } from "./helpers.ts";
+
+test.skip(
+  LISTED_COURSE.length === 0,
+  "Blind Corner plays plug-ins lib/listing.ts hides"
+);
 
 test("jump to the second drop, isolate a stem and take five blind trials without overlapping players", async ({
   page,

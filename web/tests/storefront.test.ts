@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { FAMILIES, PRODUCTS, SHELVES } from "../lib/catalog.ts";
+import {
+  FAMILIES,
+  isProductSlug,
+  PRODUCTS,
+  RELEASED_PRODUCTS,
+  SHELVES,
+} from "../lib/catalog.ts";
 import type { ProductSlug } from "../lib/catalog.ts";
 import type { ProductRelease } from "../lib/releases.ts";
 import {
@@ -59,9 +65,18 @@ void test("every plug-in stands on one shelf of its own family, the newest in th
       `${shelf.label} must list its newest plug-in first`
     );
   }
+  for (const shelf of SHELVES) {
+    assert.ok(
+      RELEASED_PRODUCTS.some((product) => product.shelf === shelf.id),
+      `No plug-in stands on the ${shelf.label} shelf: give one that shelf in SHELF (lib/catalog.ts), or remove it from SHELVES`
+    );
+  }
+  // The page shows a shelf only while it lists a plug-in on it.
   assert.deepEqual(
     STOCKED_SHELVES.map(({ shelf }) => shelf.id),
-    SHELVES.map((shelf) => shelf.id)
+    SHELVES.filter((shelf) =>
+      PRODUCTS.some((product) => product.shelf === shelf.id)
+    ).map((shelf) => shelf.id)
   );
   assert.deepEqual(
     STOCKED_SHELVES.flatMap(({ products }) =>
@@ -138,18 +153,20 @@ void test("the spotlight lists the new launches, and the latest updates once non
 });
 
 void test("the featured plug-ins take a week each in turn and pass over what the list already shows", () => {
-  assert.ok(FEATURED.length > 0);
   assert.equal(new Set(FEATURED).size, FEATURED.length, "FEATURED repeats one");
+  // Only those the site lists take a turn.
+  const picks = FEATURED.filter((slug) => isProductSlug(slug));
+  assert.ok(picks.length > 0, "no featured plug-in is listed");
 
   const week = (index: number): Date =>
     new Date(NOW.getTime() + index * 7 * DAY_MS);
-  const turns = FEATURED.map((_, index) => featuredOn(week(index)));
+  const turns = picks.map((_, index) => featuredOn(week(index)));
   assert.deepEqual(
     new Set(turns),
-    new Set<ProductSlug | undefined>(FEATURED),
+    new Set<ProductSlug | undefined>(picks),
     "each has one week in a round"
   );
-  assert.equal(featuredOn(week(FEATURED.length)), turns[0]);
+  assert.equal(featuredOn(week(picks.length)), turns[0]);
   for (const days of [-1, 1]) {
     assert.equal(
       featuredOn(new Date(NOW.getTime() + days * DAY_MS)),
@@ -158,9 +175,9 @@ void test("the featured plug-ins take a week each in turn and pass over what the
     );
   }
 
-  for (let index = 0; index < FEATURED.length; index += 1) {
-    const listed = FEATURED.filter((slug) => slug !== FEATURED[0]);
-    assert.equal(featuredOn(week(index), listed), FEATURED[0]);
+  for (let index = 0; index < picks.length; index += 1) {
+    const listed = picks.filter((slug) => slug !== picks[0]);
+    assert.equal(featuredOn(week(index), listed), picks[0]);
   }
-  assert.equal(featuredOn(NOW, FEATURED), undefined);
+  assert.equal(featuredOn(NOW, picks), undefined);
 });

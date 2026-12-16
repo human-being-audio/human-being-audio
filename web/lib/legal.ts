@@ -4,7 +4,7 @@ import {
   EDITION,
   formatPrice,
   nameOf,
-  PAID_SLUGS,
+  PLUGIN_PRICE,
   priceOf,
 } from "./store.ts";
 
@@ -19,7 +19,7 @@ export const REFUND_PROMISE = `Full refund within ${REFUND_DAYS} days, no questi
 // it will.
 export const INTRO_PRICE_NOTE = "an introductory price that will go up later";
 export const INTRO_PRICE = `${nameOf(BUNDLE)} is ${bundlePrice}, ${INTRO_PRICE_NOTE}.`;
-export const PRICE_PROMISE = `Single plugins stay at ${formatPrice(priceOf(PAID_SLUGS[0]))} all year: there are no seasonal sales. ${INTRO_PRICE}`;
+export const PRICE_PROMISE = `Single plugins stay at ${formatPrice(PLUGIN_PRICE)} all year: there are no seasonal sales. ${INTRO_PRICE}`;
 // Binding on every sale of the 2027 edition, so it names its years rather than following the
 // edition on sale. factory/release/store.py quotes the promise word for word and a repo rule
 // compares the two as written, so the promise stays one string literal.

@@ -18,6 +18,7 @@
 #include <hba/host/realtime_updater.h>
 #include <hba/host/render_quality.h>
 #include <hba/host/studio_processor.h>
+#include <hba/host/tuning.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
@@ -65,6 +66,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     juce::AudioProcessorValueTreeState state;
     hba::host::RenderQuality renderQuality{state.state, static_cast<int>(kQualityFactors.size())};
     hba::host::MpeSwitch mpe{state.state};
+    hba::host::TuningHost tuning{state.state};
     hba::host::CpuLoad cpuLoad;
 
   private:

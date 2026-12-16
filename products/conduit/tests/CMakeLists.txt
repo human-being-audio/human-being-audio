@@ -16,7 +16,7 @@ else()
 endif()
 
 if(CD_BUILD_PLUGIN)
-    add_executable(cd_plugin_tests plugin/PluginTests.cpp)
+    add_executable(cd_plugin_tests plugin/PluginTests.cpp plugin/MutateTests.cpp)
     hba_build_for_host_only(cd_plugin_tests)
     if(APPLE)
         target_sources(cd_plugin_tests PRIVATE plugin/MacAboutTests.mm)

@@ -36,7 +36,7 @@ runs:
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue -LiteralPath $env:CCACHE_DIR, $env:CCACHE_STATSLOG
         Add-Content -LiteralPath $env:GITHUB_ENV -Value "HBA_CCACHE_SINCE=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())"
         Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "## $env:PRODUCT"
-    - uses: actions/cache/restore@v6
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: ccache
       with:
         path: .ccache
@@ -68,7 +68,7 @@ runs:
         "$(command -v python3 || command -v python)" factory/quality/ci_summary.py junit --outcome "$OUTCOME"
         "products/$PRODUCT/build/*/junit.xml"
     - if: failure() && inputs.skip-tests != 'true' && steps.tests.outcome == 'failure'
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: junit-windows-${{ inputs.product }}
         path: products/${{ inputs.product }}/build/*/junit.xml
@@ -78,7 +78,7 @@ runs:
     # shared-editor build compiles one target, so its trimmed cache would lose the rest of Torus Glide's objects.
     - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true' &&
         !(inputs.product == 'torus-glide' && inputs.editor-only == 'true')
-      uses: actions/cache/save@v6
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .ccache
         key: ${{ steps.ccache.outputs.cache-primary-key }}

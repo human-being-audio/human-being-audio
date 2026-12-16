@@ -2,6 +2,7 @@
 #include "vn/modulation.h"
 #include "vn/params.h"
 
+#include <hba/core/scala.h>
 #include <hba/core/value_text.h>
 #include <hba/dsp/lane_math.h>
 
@@ -89,6 +90,8 @@ std::string formatValue(const ParamSpec& spec, float real) {
         std::snprintf(buf, sizeof(buf), "%+d oct", oct);
         return oct == 0 ? "0 oct" : std::string(buf);
     }
+    if (spec.id == ParamId::refPitch)
+        return hba::core::formatRefPitch(v);
     const bool signedVal = spec.min < 0.0f && spec.max > 0.0f;
     return hba::core::formatValueText(hba::core::withoutRoundTripNoise(v, spec.min, spec.max),
                                       {spec.unit, signedVal, false});

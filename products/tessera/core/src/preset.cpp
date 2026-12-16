@@ -3,19 +3,25 @@
 
 #include <hba/core/preset_codec.h>
 
-#include <nlohmann/json.hpp>
-
-#include <cmath>
 #include <string>
 
 namespace ts {
 
 namespace {
-struct RouteFormat {
-    static constexpr auto kVia = hba::core::Via::read;
-    static constexpr auto findParam = ts::findParam;
-    static constexpr auto findDest = findModDest;
 
+struct Format {
+    static constexpr const auto& kParams = ts::kParams;
+    static constexpr int kIndent = 4;
+    static constexpr auto kFloats = hba::core::Floats::fixed4;
+    static constexpr auto kVia = hba::core::Via::read;
+    static constexpr std::string_view kProduct = "tessera";
+    static constexpr int kSchemaVersion = kPresetSchemaVersion;
+    static constexpr std::string_view kDisplayName = "Delaunay";
+
+    static bool carries(ParamId id) { return presetCarries(id); }
+    static std::optional<ParamId> findParam(std::string_view key) { return ts::findParam(key); }
+    static float clamp(const ParamSpec& s, float value) { return clampValue(s, value); }
+    static std::optional<float> parseText(const ParamSpec& s, std::string_view text) { return parseValue(s, text); }
     static std::optional<ModSource> findSource(std::string_view name) {
         // The 1.0 bank spells these out. The editor writes Wheel and Pressure.
         if (name == "Mod Wheel")
@@ -24,224 +30,30 @@ struct RouteFormat {
             return ModSource::pressure;
         return findModSource(name);
     }
+    static std::string_view sourceName(ModSource source) { return modSourceInfo(source).name; }
+    static std::optional<ModDest> findDest(std::string_view key) { return findModDest(key); }
+    static std::string_view destKey(ModDest dest) { return spec(Matrix::destInfo(dest).param).key; }
+    static std::string curveKey(int lane) { return hba::core::curveKey(lane); }
 };
+
+using Codec = hba::core::PresetCodec<Format>;
+
 } // namespace
 
-std::string serializePreset(const Preset& preset) {
-    using hba::core::Json;
-    Json root;
-    root["schemaVersion"] = kPresetSchemaVersion;
-    root["product"] = "tessera";
-    root["name"] = preset.name;
-    root["category"] = preset.category;
-
-    Json params = Json::object();
-    for (std::size_t i = 0; i < kParamCount; ++i) {
-        const auto& spec = kParams[i];
-        if (!presetCarries(spec.id))
-            continue;
-        const float v = clampValue(spec, preset.params[spec.id]);
-        if (spec.kind == ParamKind::toggle) {
-            params[std::string(spec.key)] = (v >= 0.5f);
-        } else if (spec.kind == ParamKind::choice && !spec.choices.empty()) {
-            const auto idx = static_cast<std::size_t>(
-                std::clamp<int>(static_cast<int>(std::lround(v)), 0, static_cast<int>(spec.choices.size()) - 1));
-            params[std::string(spec.key)] = std::string(spec.choices[idx]);
-        } else {
-            params[std::string(spec.key)] = std::round(static_cast<double>(v) * 10000.0) / 10000.0;
-        }
-    }
-    root["params"] = std::move(params);
-
-    Json macros = Json::array();
-    for (int i = 0; i < kMacroCount; ++i)
-        macros.push_back(preset.macroNames[static_cast<std::size_t>(i)]);
-    root["macroNames"] = std::move(macros);
-
-    Json matrix = Json::array();
-    for (const auto& r : preset.routes) {
-        if (r.source == ModSource::off || std::abs(r.amount) < 1.0e-5f)
-            continue;
-        Json slot;
-        slot["source"] = std::string(modSourceInfo(r.source).name);
-        slot["dest"] = std::string(spec(Matrix::destInfo(r.dest).param).key);
-        slot["amount"] = std::round(static_cast<double>(r.amount) * 10000.0) / 10000.0;
-        if (r.via != ModSource::off)
-            slot["via"] = std::string(modSourceInfo(r.via).name);
-        if (r.map.count > 0)
-            slot["map"] = hba::core::writeMapJson(r.map);
-        matrix.push_back(std::move(slot));
-    }
-    root["modMatrix"] = std::move(matrix);
-
-    Json curves = Json::object();
-    for (int lane = 0; lane < kModCount; ++lane) {
-        curves[hba::core::curveKey(lane)] = hba::core::writeCurveJson(preset.curves[static_cast<std::size_t>(lane)]);
-    }
-    root["curves"] = std::move(curves);
-
-    return root.dump(4) + "\n";
-}
+std::string serializePreset(const Preset& preset) { return Codec::serialiseSchema(preset); }
 
 std::optional<Preset> parsePreset(std::string_view jsonText, std::string* error) {
-    using hba::core::Json;
-    Json root;
-    try {
-        root = Json::parse(jsonText.begin(), jsonText.end());
-    } catch (const std::exception& e) {
-        if (error)
-            *error = e.what();
-        return std::nullopt;
-    }
-    if (!root.is_object()) {
-        if (error)
-            *error = "preset JSON must be an object";
-        return std::nullopt;
-    }
-    const auto product = hba::core::jsonStringOr(root, "product", "tessera");
-    if (!product.empty() && product != "tessera") {
-        if (error)
-            *error = "preset belongs to another product: " + product;
-        return std::nullopt;
-    }
-    if (root.contains("schemaVersion") && root["schemaVersion"].is_number_integer()) {
-        const int sv = root["schemaVersion"].get<int>();
-        if (sv > kPresetSchemaVersion) {
-            if (error)
-                *error = "preset requires a newer version of Delaunay";
-            return std::nullopt;
-        }
-    }
-
-    Preset out;
-    out.name = hba::core::jsonStringOr(root, "name", "Init");
-    out.category = hba::core::jsonStringOr(root, "category", "User");
-
-    if (const auto it = root.find("params"); it != root.end() && it->is_object()) {
-        for (const auto& [k, val] : it->items()) {
-            const auto id = findParam(k);
-            if (!id || !presetCarries(*id))
-                continue;
-            const auto& info = spec(*id);
-            if (info.kind == ParamKind::toggle && val.is_boolean()) {
-                out.params[*id] = val.get<bool>() ? 1.0f : 0.0f;
-            } else if (val.is_string()) {
-                if (auto parsed = parseValue(info, val.get<std::string>()))
-                    out.params[*id] = *parsed;
-            } else if (val.is_number()) {
-                out.params[*id] = clampValue(info, val.get<float>());
-            }
-        }
-    }
-
-    if (const auto it = root.find("macroNames"); it != root.end() && it->is_array()) {
-        for (std::size_t i = 0; i < it->size() && i < static_cast<std::size_t>(kMacroCount); ++i) {
-            if ((*it)[i].is_string()) {
-                const auto s = (*it)[i].get<std::string>();
-                if (!s.empty())
-                    out.macroNames[i] = s;
-            }
-        }
-    }
-
-    if (const auto it = root.find("modMatrix");
-        it != root.end() && !hba::core::PresetCodec<RouteFormat>::readRoutes(*it, out.routes, error))
-        return std::nullopt;
-
-    if (const auto it = root.find("curves"); it != root.end() && it->is_object()) {
-        for (const auto& [k, val] : it->items()) {
-            const int lane = hba::core::laneOfCurveKey(k, kModCount);
-            if (lane >= 0) {
-                if (auto c = hba::core::readCurveJson(val))
-                    out.curves[static_cast<std::size_t>(lane)] = *c;
-            }
-        }
-    }
-
-    return out;
+    return Codec::parseSchema<Preset>(jsonText, error);
 }
 
-std::string serialiseRoutes(const ModRoutes& routes) {
-    using hba::core::Json;
-    Json arr = Json::array();
-    for (const auto& r : routes) {
-        if (r.source == ModSource::off) {
-            arr.push_back(nullptr);
-            continue;
-        }
-        Json slot;
-        slot["source"] = std::string(modSourceInfo(r.source).name);
-        slot["dest"] = std::string(spec(Matrix::destInfo(r.dest).param).key);
-        slot["amount"] = std::round(static_cast<double>(r.amount) * 10000.0) / 10000.0;
-        if (r.via != ModSource::off)
-            slot["via"] = std::string(modSourceInfo(r.via).name);
-        if (r.map.count > 0)
-            slot["map"] = hba::core::writeMapJson(r.map);
-        arr.push_back(std::move(slot));
-    }
-    return arr.dump();
-}
+std::string serialiseRoutes(const ModRoutes& routes) { return Codec::serialiseSchemaRoutes(routes); }
 
-ModRoutes parseRoutes(std::string_view jsonText) {
-    using hba::core::Json;
-    ModRoutes out{};
-    try {
-        const auto arr = Json::parse(jsonText.begin(), jsonText.end());
-        if (!arr.is_array())
-            return out;
-        for (std::size_t i = 0; i < arr.size() && i < static_cast<std::size_t>(kModSlotCount); ++i) {
-            const auto& item = arr[i];
-            if (!item.is_object())
-                continue;
-            const auto src = findModSource(hba::core::jsonStringOr(item, "source"));
-            const auto dst = findModDest(hba::core::jsonStringOr(item, "dest"));
-            if (!src || !dst || *src == ModSource::off)
-                continue;
-            float amt = 0.0f;
-            if (const auto a = item.find("amount"); a != item.end() && a->is_number())
-                amt = std::clamp(a->get<float>(), -1.0f, 1.0f);
-            ModRoute r{*src, *dst, amt, {}};
-            if (const auto viaStr = hba::core::jsonStringOr(item, "via"); !viaStr.empty()) {
-                if (auto v = findModSource(viaStr))
-                    r.via = *v;
-            }
-            if (const auto m = item.find("map"); m != item.end()) {
-                if (auto mc = hba::core::readMapJson(*m))
-                    r.map = *mc;
-            }
-            out[i] = r;
-        }
-    } catch (...) {
-    }
-    return out;
-}
+ModRoutes parseRoutes(std::string_view jsonText) { return Codec::parseSchemaRoutes<ModRoutes>(jsonText); }
 
-std::string serialiseMacroNames(const MacroNames& names) {
-    using hba::core::Json;
-    Json arr = Json::array();
-    for (const auto& n : names)
-        arr.push_back(n);
-    return arr.dump();
-}
+std::string serialiseMacroNames(const MacroNames& names) { return Codec::serialiseNames(names); }
 
 std::optional<MacroNames> parseMacroNames(std::string_view jsonText) {
-    using hba::core::Json;
-    try {
-        const auto arr = Json::parse(jsonText.begin(), jsonText.end());
-        if (!arr.is_array())
-            return std::nullopt;
-        MacroNames out = defaultMacroNames();
-        for (std::size_t i = 0; i < arr.size() && i < static_cast<std::size_t>(kMacroCount); ++i) {
-            if (arr[i].is_string()) {
-                const auto s = arr[i].get<std::string>();
-                if (!s.empty())
-                    out[i] = s;
-            }
-        }
-        return out;
-    } catch (...) {
-        return std::nullopt;
-    }
+    return Codec::parseNonEmptyNames(jsonText, defaultMacroNames());
 }
 
 } // namespace ts

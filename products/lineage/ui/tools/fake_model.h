@@ -99,6 +99,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
 
     bool auditioning_ = false;
     int renderStep_ = -1;
+    bool mpe_ = false;
 };
 
 } // namespace ln::ui

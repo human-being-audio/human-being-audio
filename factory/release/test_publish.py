@@ -24,6 +24,11 @@ RECORDS = {"release.json", "SHA256SUMS"}
 
 class PublicationTests(unittest.TestCase):
     def setUp(self):
+        # The store open, as these releases were written for: test_a_hidden_paid_release_is_not_checked_on_the_site
+        # covers the site hiding its paid products.
+        listed = mock.patch.object(release.catalog, "paid_listed", return_value=True)
+        listed.start()
+        self.addCleanup(listed.stop)
         self.stage()
         self.private = FakeGitHub()
         self.polar = FakePolar()
@@ -191,6 +196,12 @@ class PublicationTests(unittest.TestCase):
             self.assertTrue(kwargs["check"])
         self.assertEqual(set(self.private.releases[self.tag]["assets"]), set(self.files))
         self.assertEqual(self.writes[-4:], ["draft DELETE"] * 3 + ["draft PATCH"])
+        self.assertEqual(set(self.draft["assets"]), RECORDS)
+        self.assertFalse(self.draft["draft"])
+
+    def test_a_hidden_paid_release_is_delivered_but_not_checked_on_the_site(self):
+        with mock.patch.object(release.catalog, "paid_listed", return_value=False):
+            self.assertIs(self.attempt(), False)
         self.assertEqual(set(self.draft["assets"]), RECORDS)
         self.assertFalse(self.draft["draft"])
 

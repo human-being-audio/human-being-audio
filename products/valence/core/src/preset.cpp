@@ -105,8 +105,12 @@ std::string serialisePreset(const Preset& preset) {
     Json root = Json::object();
     root["name"] = preset.name;
     root["category"] = preset.category;
-    for (std::size_t i = 0; i < kParams.size(); ++i)
+    for (std::size_t i = 0; i < kParams.size(); ++i) {
+        const auto id = static_cast<ParamId>(i);
+        if (id == ParamId::touchPlay || id == ParamId::refPitch)
+            continue;
         root[std::string(kParams[i].key)] = hba::core::writeParamJson(kParams[i], preset.params.values[i], clampValue);
+    }
     const auto defaults = defaultLfoCurves();
     for (int lane = 0; lane < kLfoLaneCount; ++lane) {
         const auto idx = static_cast<std::size_t>(lane);

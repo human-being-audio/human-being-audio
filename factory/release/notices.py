@@ -56,6 +56,7 @@ SHIPPED_PINS = (
     "clap_helpers_source",
     "clap-juce-extensions",
     "nlohmann_json",
+    "mts_esp_source",
 )
 
 
@@ -148,6 +149,7 @@ def components(cache, found):
     clap_helpers = source(cache, "clap_helpers_source", "LICENSE")
     clap_juce = source(cache, "clap-juce-extensions", "LICENSE.md")
     json_library = source(cache, "nlohmann_json", "LICENSE.MIT")
+    mts_esp = source(cache, "mts_esp_source", "LICENSE")
 
     def in_juce(name, where, licence, text):
         version = bundled[name]
@@ -299,6 +301,13 @@ def components(cache, found):
             "presets and sessions",
             "MIT",
             read(json_library / "LICENSE.MIT"),
+        ),
+        (
+            "MTS-ESP",
+            found["mts_esp_source"],
+            "polyphonic synths: live microtuning client",
+            "0BSD",
+            read(mts_esp / "LICENSE"),
         ),
         ("HIIR", "1.50", "oversampling filters", "WTFPL", read(ROOT / "modules/dsp/third_party/hiir/license.txt")),
         (

@@ -1,3 +1,4 @@
+import { isProductSlug } from "./catalog.ts";
 import type { ProductSlug } from "./catalog.ts";
 
 export const stems = [
@@ -137,7 +138,7 @@ export const course: Chapter[] = [
       "In this passage the 125 Hz cut reduces the Reese’s level below 90 Hz by about 24 dB. Summing the bass pair to mono changes that low band by less than 0.01 dB even with the cut bypassed. The competing pitches survive mono.",
     source: [
       "products/lineage/engine/src/engine.cpp",
-      2169,
+      2341,
       "std::clamp(eff(ParamId::subLevel), 0.0, 1.0)",
     ],
     meaning:
@@ -243,3 +244,11 @@ export const course: Chapter[] = [
     spec: "Bounce two passes. Move 3 dB from the input into clip drive on the second. Match their loudness, align their latency and compare the first 20 ms of the snare with the next 100 ms. Does the attack-to-body ratio stay the same?",
   },
 ];
+
+// The course as the site shows it: whole, or not at all while it uses a plug-in the site doesn't
+// list, since its chapters build one track and its Set needs every one of them.
+export const LISTED_COURSE: readonly Chapter[] = course.every(({ products }) =>
+  products.every((slug) => isProductSlug(slug))
+)
+  ? course
+  : [];

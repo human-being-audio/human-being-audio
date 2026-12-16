@@ -58,14 +58,15 @@ A product keeps its own copy where the shared one would change something it has 
 or session bytes, host parameter order (saved automation), preset keys, its sound, or a document model the base
 lacks. Leave these as they are unless the ticket is a format change the founder has decided:
 
-- Valence: its own modulation system, editor model, codec and editor frame.
+- Valence (HBA-2X9): its own modulation system, editor model, codec and editor frame.
 - Livecut Redux: its own state reading (it checks a format attribute), parameter layout, plug-in model and
   preset bank.
-- Halide and Tessera: their own preset codecs (a schema version, 4-decimal rounding, a `curves` object).
 - Cutline: its own Motion rows (its `Length` and `Send` keys) and a host order that mixes setup parameters in.
-- Bench, Conduit, Continuum, Cutline, Lineage, Strike Body and Tract Form: the older `Matrix.{h,cpp}` instead of
-  `RouteStore`, because they save the macros' names as newline-joined text and recall default routes when an old
-  session has none.
+- Kick Stencil (`datum`) and Strike Body: two one-shot hit envelopes and a single LFO on `hba/dsp/lane_math.h`
+  rather than Motion lanes.
+- Backplane (`bench`), Phase Weld (`conduit`), Resolvent (`continuum`), Cutline, Subprint (`lineage`), Strike Body
+  and Tract Form: the older `Matrix.{h,cpp}` instead of `RouteStore`, because they save the macros' names as
+  newline-joined text and recall default routes when an old session has none.
 
 Two clip curves in `modules/dsp`, `softS1Limit` (`svf.h`) and `softClip` (`limiter.h`), sound different: they are
 two functions, not one function twice. `docs/architecture.html` lists the rest of what each product still writes, with the reason.

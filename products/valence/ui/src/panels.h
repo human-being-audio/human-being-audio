@@ -22,6 +22,7 @@ inline hba::kit::Voicing voicing() {
     v.glide = static_cast<int>(ParamId::glide);
     v.bend = static_cast<int>(ParamId::bendRange);
     v.octave = static_cast<int>(ParamId::octave);
+    v.refPitch = static_cast<int>(ParamId::refPitch);
     v.quality = static_cast<int>(ParamId::quality);
     // The glide as the engine plays it (an RC curve that arrives at the glide time), in seconds.
     v.glideProgress = [](float seconds, float time) {

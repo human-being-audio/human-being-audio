@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The shared motion timing (lengths, feel, speed, swing) and the shape edits: what the engines play and the
 // editors draw both come from these functions, so they are held to exact answers here.
+#include <hba/core/motion.h>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/curve_ops.h>
 #include <hba/dsp/lane_math.h>
@@ -430,4 +431,100 @@ TEST_CASE("drawLine spanning all existing points leaves no stray carry point pas
     CHECK(evaluate(c, 0.0f) == Approx(-0.5f).margin(1e-5f));
     CHECK(evaluate(c, 0.8f) == Approx(0.5f).margin(1e-5f));
     CHECK(evaluate(c, 0.8002f) == Approx(0.5f).margin(0.01f));
+}
+
+namespace compact_lane {
+// A lane layout without follow/ratio and reading switches through flag() instead of on(), plus unscaled motion.
+enum class Kind : std::uint8_t { continuous, toggle, choice };
+enum class Unit : std::uint8_t { none, degrees, hz };
+enum class Field : std::uint8_t { on, rate, phase, depth, shape, mode, hz, sustain, loop, feel, swing, speed, count };
+constexpr int kLanes = 2;
+constexpr int kFields = static_cast<int>(Field::count);
+enum class ParamId : std::uint8_t { count = static_cast<std::uint8_t>(kLanes * kFields) };
+constexpr ParamId modParam(int lane, Field field) noexcept {
+    return static_cast<ParamId>(lane * kFields + static_cast<int>(field));
+}
+enum class Source : std::uint8_t { off, mod1, mod2, macro1, count };
+struct SourceInfo {
+    std::string_view name;
+    bool bipolar = false;
+};
+constexpr std::array<SourceInfo, 4> kSources{{{"Off", false}, {"Mod 1", true}, {"Mod 2", true}, {"Macro 1", false}}};
+struct Spec {
+    Kind kind = Kind::continuous;
+    float min = 0.0f, max = 1.0f, skew = 1.0f;
+    Unit unit = Unit::none;
+    hba::core::ModScale mod = hba::core::ModScale::none;
+    float modReach = 0.0f;
+};
+constexpr std::array<Spec, static_cast<std::size_t>(ParamId::count)> kSpecs = [] {
+    std::array<Spec, static_cast<std::size_t>(ParamId::count)> t{};
+    for (int l = 0; l < kLanes; ++l) {
+        t[static_cast<std::size_t>(modParam(l, Field::phase))] = {
+            Kind::continuous, 0.0f, 360.0f, 1.0f, Unit::degrees, hba::core::ModScale::wrap, 360.0f};
+        t[static_cast<std::size_t>(modParam(l, Field::depth))] = {
+            Kind::continuous, 0.0f, 1.0f, 1.0f, Unit::none, hba::core::ModScale::linear, 1.0f};
+        t[static_cast<std::size_t>(modParam(l, Field::hz))] = {
+            Kind::continuous, 0.05f, 20.0f, 0.0f, Unit::hz, hba::core::ModScale::octaves, 2.0f};
+        t[static_cast<std::size_t>(modParam(l, Field::sustain))] = {
+            Kind::continuous, 0.0f, 1.0f, 1.0f, Unit::none, hba::core::ModScale::linear, 1.0f};
+        t[static_cast<std::size_t>(modParam(l, Field::speed))] = {
+            Kind::continuous, 0.25f, 4.0f, 0.0f, Unit::none, hba::core::ModScale::octaves, 2.0f};
+        t[static_cast<std::size_t>(modParam(l, Field::swing))] = {
+            Kind::continuous, 0.5f, 0.75f, 1.0f, Unit::none, hba::core::ModScale::linear, 0.25f};
+    }
+    return t;
+}();
+
+using Matrix = hba::core::ModMatrix<ParamId, Source, kSpecs, kSources, 4>;
+
+struct Params {
+    std::array<float, static_cast<std::size_t>(ParamId::count)> values{};
+    float& operator[](ParamId id) noexcept { return values[static_cast<std::size_t>(id)]; }
+    float operator[](ParamId id) const noexcept { return values[static_cast<std::size_t>(id)]; }
+    bool flag(ParamId id) const noexcept { return (*this)[id] >= 0.5f; }
+    int choice(ParamId id) const noexcept { return static_cast<int>((*this)[id] + 0.5f); }
+};
+
+struct Motion {
+    using Matrix = compact_lane::Matrix;
+    static constexpr int count = kLanes;
+    static constexpr auto& rates = hba::dsp::kLaneLengthQuarters;
+    using Field = compact_lane::Field;
+    static constexpr Source source(int mod) noexcept { return static_cast<Source>(1 + mod); }
+};
+} // namespace compact_lane
+
+TEST_CASE("motion.h supports flag() params, lanes without follow/ratio, and unscaled runModulators", "[dsp][motion]") {
+    using namespace compact_lane;
+    Params params;
+    params[modParam(0, Field::on)] = 1.0f;
+    params[modParam(0, Field::rate)] = 5.0f; // 1 bar
+    params[modParam(0, Field::depth)] = 0.25f;
+    params[modParam(0, Field::shape)] = static_cast<float>(LaneWaveform::square);
+    params[modParam(0, Field::speed)] = 1.0f;
+    params[modParam(0, Field::swing)] = 0.5f;
+
+    const auto base = hba::core::modConfigs<Motion>(params);
+    CHECK(base[0].on);
+    CHECK(base[0].follow == 0);
+    CHECK(base[0].ratioIndex == 3);
+    CHECK_FALSE(base[1].on);
+
+    Matrix::Routes routes{};
+    routes[0] = Matrix::route(Source::macro1, modParam(0, Field::depth), 0.5f);
+    Matrix::SourceValues sources{};
+    sources[static_cast<std::size_t>(Source::macro1)] = 1.0;
+
+    const auto liveOnly = hba::core::liveModConfigs<Motion>(params, routes, sources);
+    CHECK(liveOnly[0].depth == Approx(0.75));
+    CHECK(sources[static_cast<std::size_t>(Source::mod1)] == 0.0);
+
+    const hba::core::ModCurves<Motion> curves{curves::sine(), curves::sine()};
+    LaneClock clock;
+    clock.hostPpq = 0.5;
+    const auto played = hba::core::runModulators<Motion>(params, routes, curves, clock, sources);
+    CHECK(played[0].depth == Approx(0.75));
+    CHECK(sources[static_cast<std::size_t>(Source::mod1)] == Approx(0.75));
+    CHECK(sources[static_cast<std::size_t>(Source::mod2)] == 0.0);
 }

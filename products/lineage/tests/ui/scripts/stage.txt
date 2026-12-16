@@ -39,6 +39,14 @@ expect padHold 1
 down 196 80
 up 196 80
 expect padHold 0
+# Toggle the World canvas's bottom-left PLAY chip (x=70..126, y=320..340).
+expect touchPlay 0
+down 98 330
+up 98 330
+expect touchPlay 1
+down 98 330
+up 98 330
+expect touchPlay 0
 # Audition press & release on Note readout (x=56..168, y=56..98).
 down 105 76
 tick 5

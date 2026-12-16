@@ -1,4 +1,6 @@
+import { isProductSlug } from "./catalog.ts";
 import type { ProductSlug } from "./catalog.ts";
+import { spell } from "./install-notes.ts";
 
 export type Takes = readonly [string, string, string];
 interface Lesson {
@@ -199,3 +201,20 @@ export const lessons = [
       "Listen after the hit and compare the level a second later. The long setting should still ring. Decay describes a gradual fade. The tail can still be audible after that time.",
   },
 ] as const satisfies readonly Lesson[];
+
+// The lessons the site shows: those on a plug-in it lists.
+export const LISTED_LESSONS: readonly (typeof lessons)[number][] =
+  lessons.filter(({ slug }) => isProductSlug(slug));
+
+// How /learn counts its field guides: "four short studies".
+export const studiesOf = (count: number): string =>
+  `${spell(count)} short ${count === 1 ? "study" : "studies"}`;
+
+// What /learn holds, with the Blind Corner chapters (`chapters` of them) or without any.
+export const guidesDescription = (
+  lessonCount: number,
+  chapters: number
+): string =>
+  chapters > 0
+    ? `Build a drum and bass track in Ableton Live, test your ears and explore the code behind ${spell(lessonCount + chapters)} playable lessons.`
+    : `Hear a sound, try it in a mix and explore the code behind it in ${studiesOf(lessonCount)}.`;

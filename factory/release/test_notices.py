@@ -43,6 +43,7 @@ class ThirdPartyNoticesTests(unittest.TestCase):
             ("ASIO is a registered trademark of Steinberg Media Technologies GmbH.", "Steinberg's ASIO line"),
             (f"Copyright (C) 2026 {notices.HOLDER}.", "the studio's own copyright line"),
             ('with Reserved Font Name "Lato"', "the Lato font's OFL notice"),
+            ("Copyright (C) 2021 by ODDSound Ltd.", "MTS-ESP's 0BSD notice"),
         ):
             with self.subTest(needed=needed):
                 self.assertIn(

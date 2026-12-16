@@ -7,6 +7,7 @@
 #include <hba/host/model_edits.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
+#include <hba/host/test/tuning_probe.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 
 #include <catch2/catch_approx.hpp>
@@ -534,4 +535,46 @@ TEST_CASE("Vernier reads a damaged float file with its bad samples silent, and r
     CHECK(p.samples.current() == loaded);
     CHECK(p.samples.loads() == 1);
     dir.deleteRecursively();
+}
+
+TEST_CASE("Kymogram microtuning follows A4 pitch, Scala .scl/.kbm, live MTS-ESP, MTS SysEx, and session recall",
+          "[plugin][tuning]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    hba::host::test::probeMicrotuning<vn::PluginProcessor>([](vn::PluginProcessor& proc) {
+        auto set = [&](const char* key, float real) {
+            auto* p = dynamic_cast<juce::RangedAudioParameter*>(proc.state.getParameter(key));
+            REQUIRE(p != nullptr);
+            p->setValueNotifyingHost(p->convertTo0to1(real));
+        };
+        proc.modulation.setRoutes({});
+        set("source", 10.0f); // Sub Fold scan table: pure fundamental at start = 0
+        set("playMode", static_cast<float>(vn::PlayMode::wavescan));
+        set("start", 0.0f);
+        set("tune", 0.0f);
+        set("fine", 0.0f);
+        set("dacClock", 48000.0f);
+        set("interp", static_cast<float>(vn::Interp::sinc));
+        set("bits", 24.0f);
+        set("muLaw", 0.0f);
+        set("recon", static_cast<float>(vn::Recon::raw));
+        set("preamp", 0.0f);
+        set("subLevel", 0.0f);
+        set("zModel", 14.0f); // Warm Tape LP wide open
+        set("zMorph", 0.0f);
+        set("zFreq", 1.0f);
+        set("zDrive", 0.0f);
+        set("zEnvAmt", 0.0f);
+        set("busDrive", 0.0f);
+        set("chorusMix", 0.0f);
+        set("delayMix", 0.0f);
+        set("roomMix", 0.0f);
+        set("spread", 0.0f);
+        set("drift", 0.0f);
+        set("ampAttack", 1.0f);
+        set("ampSustain", 1.0f);
+        set("ampRelease", 15.0f);
+        set("glideMs", 0.0f);
+        set("octave", 0.0f);
+        set("outputGain", 0.0f);
+    });
 }

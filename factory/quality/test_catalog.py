@@ -30,6 +30,33 @@ class StageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "remove it for a released product"):
             catalog.stage({"name": "Ab", "stage": "released"})
 
+    def test_the_websites_switch_decides_whether_a_released_paid_product_is_listed(self):
+        cases = (
+            ({"tier": "paid"}, False, False),
+            ({"tier": "paid"}, True, True),
+            ({"tier": "free"}, False, True),
+            ({"tier": "free", "stage": "experiment"}, True, False),
+            ({"tier": "paid", "stage": "development"}, True, False),
+        )
+        for item, paid_listed, listed in cases:
+            with self.subTest(item=item, paid_listed=paid_listed), tempfile.TemporaryDirectory() as tmp:
+                listing = Path(tmp) / catalog.LISTING
+                listing.parent.mkdir(parents=True)
+                listing.write_text(
+                    f"// why\nexport const PAID_PRODUCTS_LISTED: boolean = {str(paid_listed).lower()};\n",
+                    encoding="utf-8",
+                )
+                self.assertEqual((catalog.paid_listed(tmp), catalog.is_listed(item, tmp)), (paid_listed, listed))
+
+    def test_the_switch_is_read_where_the_website_keeps_it(self):
+        self.assertIsInstance(catalog.paid_listed(), bool)
+        with tempfile.TemporaryDirectory() as tmp:
+            listing = Path(tmp) / catalog.LISTING
+            listing.parent.mkdir(parents=True)
+            listing.write_text("export const PAID_PRODUCTS_LISTED = process.env.PAID === '1';\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "web/lib/listing.ts must say `export const PAID_PRODUCTS_LISTED"):
+                catalog.paid_listed(tmp)
+
     def test_a_catalogue_without_an_archive_has_retired_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "studio.json").write_text(json.dumps({"products": {"ab": {"name": "Ab"}}}), encoding="utf-8")

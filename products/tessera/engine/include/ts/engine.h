@@ -10,6 +10,7 @@
 
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/sample_exchange.h>
+#include <hba/dsp/tuning.h>
 
 #include <array>
 #include <atomic>
@@ -45,6 +46,8 @@ class Engine {
     // Message-thread / background-thread configuration.
     void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
     void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
+    void setTuning(const hba::dsp::TuningTable& table) noexcept HBA_NONBLOCKING;
+    const hba::dsp::TuningTable& tuning() const noexcept HBA_NONBLOCKING;
     void setOversamplingOverride(int factor) noexcept HBA_NONBLOCKING; // 0 = follow Quality param
     static constexpr int latencyForOversampling(int factor) noexcept {
         return factor <= 1 ? 0 : (factor == 2 ? 8 : 10);

@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { isComposer, isProductSlug, PRODUCTS, STUDIO } from "../lib/catalog.ts";
+import {
+  isComposer,
+  isProductSlug,
+  isReleasedSlug,
+  RELEASED_PRODUCTS,
+  STUDIO,
+} from "../lib/catalog.ts";
 import {
   anchor,
   describe,
@@ -17,6 +23,7 @@ import {
 import {
   HISTORY_DEPTH,
   kitSections,
+  MICROTUNING,
   MUTATE,
   MUTATES,
   ON_RENDER,
@@ -32,7 +39,7 @@ const read = (filePath: string): string =>
 const KINDS = new Set(["continuous", "toggle", "choice"]);
 
 void test("each manual teaches track examples from shipped sounds and links the controls it uses", () => {
-  for (const { slug } of PRODUCTS) {
+  for (const { slug } of RELEASED_PRODUCTS) {
     const examples = MANUALS[slug]?.examples;
     assert.ok(
       examples && examples.length >= 2,
@@ -84,9 +91,9 @@ void test("each manual teaches track examples from shipped sounds and links the 
 void test("every plug-in has a parameter reference generated for it, readable as the manual lists it", () => {
   assert.deepEqual(
     Object.keys(PARAMETER_REFERENCES).toSorted(),
-    PRODUCTS.map(({ slug }) => slug).toSorted()
+    RELEASED_PRODUCTS.map(({ slug }) => slug).toSorted()
   );
-  for (const { slug } of PRODUCTS) {
+  for (const { slug } of RELEASED_PRODUCTS) {
     const { product, parameters } = PARAMETER_REFERENCES[slug];
     assert.equal(
       product,
@@ -159,12 +166,12 @@ void test("every plug-in has a parameter reference generated for it, readable as
 void test("a written manual describes every parameter, and nothing the plug-in does not have", () => {
   assert.deepEqual(
     Object.keys(MANUALS).toSorted(),
-    PRODUCTS.map(({ slug }) => slug).toSorted(),
+    RELEASED_PRODUCTS.map(({ slug }) => slug).toSorted(),
     "every plug-in in studio.json must have a written manual in web/lib/manuals.ts"
   );
   for (const [slug, manual] of Object.entries(MANUALS)) {
     assert.ok(
-      isProductSlug(slug),
+      isReleasedSlug(slug),
       `a manual for ${slug}, which is not in the catalogue`
     );
     if (manual === undefined) {
@@ -196,7 +203,7 @@ void test("a written manual describes every parameter, and nothing the plug-in d
 
 void test("a written manual's pages link every section of the reference, and only those", () => {
   for (const [slug, manual] of Object.entries(MANUALS)) {
-    assert.ok(isProductSlug(slug), slug);
+    assert.ok(isReleasedSlug(slug), slug);
     if (manual === undefined) {
       continue;
     }
@@ -228,7 +235,7 @@ void test("a written manual's pages link every section of the reference, and onl
 });
 
 void test("every plug-in's manual has a quick start and the kit's shared sections", () => {
-  for (const product of PRODUCTS) {
+  for (const product of RELEASED_PRODUCTS) {
     const steps = MANUALS[product.slug]?.quickStart ?? quickStartFor(product);
     assert.ok(
       steps.length >= 3 && steps.every((step) => step.length > 0),
@@ -293,7 +300,7 @@ void test("the kit's sections say what the shared code does", () => {
     `StudioPresetBank keeps presets somewhere other than ${bankFolder}`
   );
   const marked: string[] = [];
-  for (const { slug, name } of PRODUCTS) {
+  for (const { slug, name } of RELEASED_PRODUCTS) {
     if (isComposer(slug)) {
       continue;
     }
@@ -349,6 +356,14 @@ void test("the kit's sections say what the shared code does", () => {
         ? `${slug} offers ON RENDER: say ON_RENDER (web/lib/manuals/kit.ts) where its manual describes its Quality`
         : `${slug} offers no ON RENDER, but its manual says it does`
     );
+    const microtuned = /hba::host::TuningHost tuning\{/u.test(header);
+    assert.equal(
+      JSON.stringify(MANUALS[slug] ?? {}).includes(MICROTUNING),
+      microtuned,
+      microtuned
+        ? `${slug} offers microtuning: say MICROTUNING (web/lib/manuals/kit.ts) where its manual describes its Voicing`
+        : `${slug} offers no microtuning, but its manual says it does`
+    );
     const presets = read(`${source}/Presets.h`);
     const onBank =
       presets.includes("StudioPresetBank<") &&
@@ -374,7 +389,7 @@ void test("the editors' About pages, the plug-in pages and the sitemap reach eac
   const template = read("cmake/Product.h.in");
   const about = ABOUT_MANUAL_PATTERN.exec(template)?.groups?.manualPath;
   assert.ok(about !== undefined, "Product.h.in no longer names the manual");
-  for (const { slug } of PRODUCTS) {
+  for (const { slug } of RELEASED_PRODUCTS) {
     assert.equal(about.replace("@slug@", slug), manualPath(slug));
   }
   assert.ok(
@@ -390,10 +405,11 @@ void test("the editors' About pages, the plug-in pages and the sitemap reach eac
   const urls = new Set(
     buildSitemap([]).map(({ url }) => new URL(url).pathname)
   );
-  for (const { slug } of PRODUCTS) {
-    assert.ok(
+  for (const { slug } of RELEASED_PRODUCTS) {
+    assert.equal(
       urls.has(manualPath(slug)),
-      `${slug}'s manual missing from the sitemap`
+      isProductSlug(slug),
+      `${slug}'s manual is in the sitemap exactly when the site lists ${slug}`
     );
     assert.equal(manualPath(slug), `${pluginPath(slug)}/manual`);
   }

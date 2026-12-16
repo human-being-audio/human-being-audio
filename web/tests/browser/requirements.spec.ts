@@ -10,7 +10,7 @@ test("product heroes stay compact so media shows above the desktop fold while re
   if (isDesktop) {
     await page.setViewportSize({ height: 900, width: 1280 });
   }
-  await runSequentially(["tract-form", "datum"], async (slug) => {
+  await runSequentially(["pole-field", "datum"], async (slug) => {
     await page.goto(`/plugins/${slug}`);
     await expect(page.locator(".product-hero #requirements")).toHaveCount(0);
     await expect(page.locator("#get #requirements")).toHaveCount(1);
@@ -35,7 +35,7 @@ test("system requirements switch platforms with zero desktop layout shift and ex
   if (isDesktop) {
     await page.setViewportSize({ height: 900, width: 1280 });
   }
-  await page.goto("/plugins/tract-form");
+  await page.goto("/plugins/datum");
 
   const card = page.locator("#requirements");
   await card.scrollIntoViewIfNeeded();
@@ -111,7 +111,7 @@ test("system requirements work without JavaScript and fit a narrow mobile screen
   });
   try {
     const page = await context.newPage();
-    await page.goto("/plugins/tract-form");
+    await page.goto("/plugins/datum");
 
     const card = page.locator("#requirements");
     await expect(

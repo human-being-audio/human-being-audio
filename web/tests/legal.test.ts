@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { PRODUCT_SLUGS, STUDIO } from "../lib/catalog.ts";
+import { RELEASED_SLUGS, STUDIO } from "../lib/catalog.ts";
 import {
   COPYRIGHT,
   INTRO_PRICE,
@@ -22,7 +22,7 @@ import {
   EDITION,
   formatPrice,
   nameOf,
-  PAID_SLUGS,
+  PLUGIN_PRICE,
   priceOf,
 } from "../lib/store.ts";
 
@@ -35,7 +35,7 @@ const readPage = (file: string): string =>
   readFileSync(new URL(`../app/${file}`, import.meta.url), "utf-8");
 
 void test("the terms of sale describe every plug-in's license: the AGPL for every paid one, the GPL at most for free ones", () => {
-  for (const slug of PRODUCT_SLUGS) {
+  for (const slug of RELEASED_SLUGS) {
     const { license, tier } = STUDIO.products[slug];
     const expectedHeader = TEXTS[license];
     assert.ok(
@@ -60,7 +60,9 @@ void test("the terms of sale describe every plug-in's license: the AGPL for ever
       `products/${slug}/LICENSE is not the ${license} studio.json names`
     );
   }
-  assert.ok(PAID_SLUGS.length > 0);
+  assert.ok(
+    RELEASED_SLUGS.some((slug) => STUDIO.products[slug].tier === "paid")
+  );
 });
 
 void test("the terms state the owner's price promises, and the FAQ and the bundle offer repeat them word for word", () => {
@@ -98,7 +100,7 @@ void test("the terms say the bundle's price is introductory and will go up, and 
   );
   assert.ok(
     PRICE_PROMISE.startsWith(
-      `Single plugins stay at ${formatPrice(priceOf(PAID_SLUGS[0]))} all year`
+      `Single plugins stay at ${formatPrice(PLUGIN_PRICE)} all year`
     ),
     "PRICE_PROMISE must say what a single plugin costs, all year"
   );
@@ -209,7 +211,7 @@ void test("every page and every installed manual says whose trademark a Steinber
     sources.length === 0 || layout.includes("{STEINBERG_TRADEMARKS.ASIO}"),
     `${sources.join(", ")} now name ASIO: add {STEINBERG_TRADEMARKS.ASIO} to the footer in app/layout.tsx`
   );
-  for (const slug of PRODUCT_SLUGS) {
+  for (const slug of RELEASED_SLUGS) {
     const closing = JSON.stringify(manualDocument(slug).install.closing);
     assert.ok(
       closing.includes(STEINBERG_TRADEMARKS.VST) && closing.includes(COPYRIGHT),

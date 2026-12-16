@@ -30,6 +30,10 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
         setMpe = [this](bool on) { mpeOn_ = on; };
         renderQuality = [this] { return renderQ_; };
         setRenderQuality = [this](int step) { renderQ_ = step; };
+        tuning.label = [] { return std::string("12-TET"); };
+        tuning.status = [] { return std::string("MTS-ESP: No master (12-TET)"); };
+        tuning.hasCustom = [] { return false; };
+        tuning.mtsOnline = [] { return false; };
     }
 
     float get(ParamId id) const override { return params_[id]; }

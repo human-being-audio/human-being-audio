@@ -232,6 +232,8 @@ struct ParamSpec {
     float modReach = 0.0f;
     ModTiming timing = ModTiming::block;
     Section section = Section::chirp;
+    // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
+    float mutate = 0.0f;
 };
 
 namespace choices {
@@ -327,6 +329,10 @@ constexpr ParamSpec speedSpec(ParamId id, std::string_view key, std::string_view
             .modReach = 2.0f,
             .section = Section::motion};
 }
+constexpr ParamSpec mutates(float share, ParamSpec s) {
+    s.mutate = share;
+    return s;
+}
 } // namespace detail
 
 namespace detail {
@@ -419,69 +425,74 @@ inline constexpr ParamSpec kFixedRows[]{
     detail::macroSpec(ParamId::macro8, "macro8", "Macro 8"),
 
     // Bank 2: Stage 1 Dispersive Allpass Chirp & Input
-    detail::amount(ParamId::dispersion, "dispersion", "Dispersion", 0.0f, Section::chirp, 1.0f),
-    detail::ranged(ParamId::chirpFocus, "chirpFocus", "Focus", 80.0f, 6000.0f, 650.0f, Unit::hz, 0.0f, Section::chirp,
-                   3.0f),
-    detail::amount(ParamId::chirpSpread, "chirpSpread", "Spread", 0.72f, Section::chirp, 1.0f),
+    detail::mutates(0.35f, detail::amount(ParamId::dispersion, "dispersion", "Dispersion", 0.0f, Section::chirp, 1.0f)),
+    detail::mutates(0.35f, detail::ranged(ParamId::chirpFocus, "chirpFocus", "Focus", 80.0f, 6000.0f, 650.0f, Unit::hz,
+                                          0.0f, Section::chirp, 3.0f)),
+    detail::mutates(0.35f, detail::amount(ParamId::chirpSpread, "chirpSpread", "Spread", 0.72f, Section::chirp, 1.0f)),
     detail::ranged(ParamId::subAnchor, "subAnchor", "Sub Anchor", 20.0f, 250.0f, 90.0f, Unit::hz, 0.0f, Section::chirp,
                    2.5f),
-    detail::choiceSpec(ParamId::chirpOrder, "chirpOrder", "Order", 1, choices::chirpOrder, Section::chirp),
-    detail::choiceSpec(ParamId::chirpPolarity, "chirpPolarity", "Chirp Dir", 0, choices::chirpPolarity, Section::chirp),
+    detail::mutates(
+        0.25f, detail::choiceSpec(ParamId::chirpOrder, "chirpOrder", "Order", 1, choices::chirpOrder, Section::chirp)),
+    detail::mutates(0.25f, detail::choiceSpec(ParamId::chirpPolarity, "chirpPolarity", "Chirp Dir", 0,
+                                              choices::chirpPolarity, Section::chirp)),
     detail::toggleSpec(ParamId::chirpOn, "chirpOn", "Chirp", true, Section::chirp),
     detail::ranged(ParamId::inputGain, "inputGain", "Input", -24.0f, 24.0f, 0.0f, Unit::dB, 1.0f, Section::output,
                    12.0f),
 
     // Bank 3: Stage 2 3-Band Upward-Downward OTT Global & Crossover
-    detail::amount(ParamId::ottDepth, "ottDepth", "Depth", 0.0f, Section::multiband, 1.0f),
-    detail::ranged(ParamId::ottTime, "ottTime", "Time", 0.10f, 4.00f, 1.00f, Unit::percent, 0.0f, Section::multiband,
-                   2.0f),
-    detail::ranged(ParamId::ottTilt, "ottTilt", "Tilt", -6.0f, 6.0f, 0.0f, Unit::dB, 1.0f, Section::multiband, 6.0f),
-    detail::ranged(ParamId::lowXover, "lowXover", "Low Xover", 60.0f, 500.0f, 160.0f, Unit::hz, 0.0f,
-                   Section::multiband, 2.0f),
-    detail::ranged(ParamId::highXover, "highXover", "High Xover", 1000.0f, 10000.0f, 2600.0f, Unit::hz, 0.0f,
-                   Section::multiband, 2.0f),
-    detail::ranged(ParamId::lowGain, "lowGain", "Low Gain", -12.0f, 12.0f, 0.0f, Unit::dB, 1.0f, Section::multiband,
-                   12.0f),
-    detail::ranged(ParamId::midGain, "midGain", "Mid Gain", -12.0f, 12.0f, 0.0f, Unit::dB, 1.0f, Section::multiband,
-                   12.0f),
-    detail::ranged(ParamId::highGain, "highGain", "High Gain", -12.0f, 12.0f, 0.0f, Unit::dB, 1.0f, Section::multiband,
-                   12.0f),
+    detail::mutates(0.32f, detail::amount(ParamId::ottDepth, "ottDepth", "Depth", 0.0f, Section::multiband, 1.0f)),
+    detail::mutates(0.32f, detail::ranged(ParamId::ottTime, "ottTime", "Time", 0.10f, 4.00f, 1.00f, Unit::percent, 0.0f,
+                                          Section::multiband, 2.0f)),
+    detail::mutates(0.28f, detail::ranged(ParamId::ottTilt, "ottTilt", "Tilt", -6.0f, 6.0f, 0.0f, Unit::dB, 1.0f,
+                                          Section::multiband, 6.0f)),
+    detail::mutates(0.28f, detail::ranged(ParamId::lowXover, "lowXover", "Low Xover", 60.0f, 500.0f, 160.0f, Unit::hz,
+                                          0.0f, Section::multiband, 2.0f)),
+    detail::mutates(0.28f, detail::ranged(ParamId::highXover, "highXover", "High Xover", 1000.0f, 10000.0f, 2600.0f,
+                                          Unit::hz, 0.0f, Section::multiband, 2.0f)),
+    detail::mutates(0.22f, detail::ranged(ParamId::lowGain, "lowGain", "Low Gain", -12.0f, 12.0f, 0.0f, Unit::dB, 1.0f,
+                                          Section::multiband, 12.0f)),
+    detail::mutates(0.22f, detail::ranged(ParamId::midGain, "midGain", "Mid Gain", -12.0f, 12.0f, 0.0f, Unit::dB, 1.0f,
+                                          Section::multiband, 12.0f)),
+    detail::mutates(0.22f, detail::ranged(ParamId::highGain, "highGain", "High Gain", -12.0f, 12.0f, 0.0f, Unit::dB,
+                                          1.0f, Section::multiband, 12.0f)),
 
     // Bank 4: Stage 2 3-Band OTT Thresholds & Ratios
-    detail::ranged(ParamId::lowDownThresh, "lowDownThresh", "Low Down", -48.0f, 0.0f, -18.0f, Unit::dB, 1.0f,
-                   Section::multiband, 24.0f),
-    detail::ranged(ParamId::midDownThresh, "midDownThresh", "Mid Down", -48.0f, 0.0f, -18.0f, Unit::dB, 1.0f,
-                   Section::multiband, 24.0f),
-    detail::ranged(ParamId::highDownThresh, "highDownThresh", "High Down", -48.0f, 0.0f, -18.0f, Unit::dB, 1.0f,
-                   Section::multiband, 24.0f),
-    detail::ranged(ParamId::ottDownRatio, "ottDownRatio", "Down Ratio", 1.0f, 20.0f, 4.0f, Unit::ratio, 0.0f,
-                   Section::multiband, 2.0f),
-    detail::ranged(ParamId::lowUpThresh, "lowUpThresh", "Low Up", -64.0f, -8.0f, -38.0f, Unit::dB, 1.0f,
-                   Section::multiband, 24.0f),
-    detail::ranged(ParamId::midUpThresh, "midUpThresh", "Mid Up", -64.0f, -8.0f, -38.0f, Unit::dB, 1.0f,
-                   Section::multiband, 24.0f),
-    detail::ranged(ParamId::highUpThresh, "highUpThresh", "High Up", -64.0f, -8.0f, -38.0f, Unit::dB, 1.0f,
-                   Section::multiband, 24.0f),
-    detail::ranged(ParamId::ottUpRatio, "ottUpRatio", "Up Ratio", 1.0f, 8.0f, 3.0f, Unit::ratio, 0.0f,
-                   Section::multiband, 2.0f),
+    detail::mutates(0.25f, detail::ranged(ParamId::lowDownThresh, "lowDownThresh", "Low Down", -48.0f, 0.0f, -18.0f,
+                                          Unit::dB, 1.0f, Section::multiband, 24.0f)),
+    detail::mutates(0.25f, detail::ranged(ParamId::midDownThresh, "midDownThresh", "Mid Down", -48.0f, 0.0f, -18.0f,
+                                          Unit::dB, 1.0f, Section::multiband, 24.0f)),
+    detail::mutates(0.25f, detail::ranged(ParamId::highDownThresh, "highDownThresh", "High Down", -48.0f, 0.0f, -18.0f,
+                                          Unit::dB, 1.0f, Section::multiband, 24.0f)),
+    detail::mutates(0.28f, detail::ranged(ParamId::ottDownRatio, "ottDownRatio", "Down Ratio", 1.0f, 20.0f, 4.0f,
+                                          Unit::ratio, 0.0f, Section::multiband, 2.0f)),
+    detail::mutates(0.25f, detail::ranged(ParamId::lowUpThresh, "lowUpThresh", "Low Up", -64.0f, -8.0f, -38.0f,
+                                          Unit::dB, 1.0f, Section::multiband, 24.0f)),
+    detail::mutates(0.25f, detail::ranged(ParamId::midUpThresh, "midUpThresh", "Mid Up", -64.0f, -8.0f, -38.0f,
+                                          Unit::dB, 1.0f, Section::multiband, 24.0f)),
+    detail::mutates(0.25f, detail::ranged(ParamId::highUpThresh, "highUpThresh", "High Up", -64.0f, -8.0f, -38.0f,
+                                          Unit::dB, 1.0f, Section::multiband, 24.0f)),
+    detail::mutates(0.28f, detail::ranged(ParamId::ottUpRatio, "ottUpRatio", "Up Ratio", 1.0f, 8.0f, 3.0f, Unit::ratio,
+                                          0.0f, Section::multiband, 2.0f)),
 
     // Bank 5: Stage 3 24-Band Bark Perceptual Masking Clipper
-    detail::ranged(ParamId::clipDrive, "clipDrive", "Drive", 0.0f, 24.0f, 0.0f, Unit::dB, 1.0f, Section::clip, 12.0f),
-    detail::ranged(ParamId::clipThresh, "clipThresh", "Threshold", -18.0f, 0.0f, -1.0f, Unit::dB, 1.0f, Section::clip,
-                   12.0f),
-    detail::amount(ParamId::clipKnee, "clipKnee", "Knee", 0.35f, Section::clip, 1.0f),
-    detail::amount(ParamId::clipMasking, "clipMasking", "Masking", 0.85f, Section::clip, 1.0f),
-    detail::choiceSpec(ParamId::clipMode, "clipMode", "Mode", 0, choices::clipMode, Section::clip),
-    detail::amount(ParamId::clipMix, "clipMix", "Clip Mix", 1.0f, Section::clip, 1.0f),
+    detail::mutates(0.25f, detail::ranged(ParamId::clipDrive, "clipDrive", "Drive", 0.0f, 24.0f, 0.0f, Unit::dB, 1.0f,
+                                          Section::clip, 12.0f)),
+    detail::mutates(0.25f, detail::ranged(ParamId::clipThresh, "clipThresh", "Threshold", -18.0f, 0.0f, -1.0f, Unit::dB,
+                                          1.0f, Section::clip, 12.0f)),
+    detail::mutates(0.35f, detail::amount(ParamId::clipKnee, "clipKnee", "Knee", 0.35f, Section::clip, 1.0f)),
+    detail::mutates(0.35f, detail::amount(ParamId::clipMasking, "clipMasking", "Masking", 0.85f, Section::clip, 1.0f)),
+    detail::mutates(0.25f,
+                    detail::choiceSpec(ParamId::clipMode, "clipMode", "Mode", 0, choices::clipMode, Section::clip)),
+    detail::mutates(0.30f, detail::amount(ParamId::clipMix, "clipMix", "Clip Mix", 1.0f, Section::clip, 1.0f)),
     detail::toggleSpec(ParamId::clipOn, "clipOn", "Clipper", true, Section::clip),
-    detail::ranged(ParamId::clipPostTilt, "clipPostTilt", "Clip Tone", -6.0f, 6.0f, 0.0f, Unit::dB, 1.0f, Section::clip,
-                   6.0f),
+    detail::mutates(0.30f, detail::ranged(ParamId::clipPostTilt, "clipPostTilt", "Clip Tone", -6.0f, 6.0f, 0.0f,
+                                          Unit::dB, 1.0f, Section::clip, 6.0f)),
 
     // Bank 6: Stage 4 Safety Peak Limiter & Output
     detail::ranged(ParamId::ceiling, "ceiling", "Ceiling", -12.0f, 0.0f, -0.3f, Unit::dB, 1.0f, Section::limit, 6.0f),
-    detail::ranged(ParamId::limRelease, "limRelease", "Release", 10.0f, 500.0f, 65.0f, Unit::ms, 0.0f, Section::limit,
-                   3.0f),
-    detail::amount(ParamId::limLink, "limLink", "Link", 1.0f, Section::limit, 1.0f),
+    detail::mutates(0.28f, detail::ranged(ParamId::limRelease, "limRelease", "Release", 10.0f, 500.0f, 65.0f, Unit::ms,
+                                          0.0f, Section::limit, 3.0f)),
+    detail::mutates(0.25f, detail::amount(ParamId::limLink, "limLink", "Link", 1.0f, Section::limit, 1.0f)),
     detail::toggleSpec(ParamId::limAutoRel, "limAutoRel", "Auto Rel", true, Section::limit),
     detail::toggleSpec(ParamId::limitOn, "limitOn", "Limiter", true, Section::limit),
     detail::amount(ParamId::mix, "mix", "Mix", 1.0f, Section::output, 1.0f),
@@ -490,13 +501,13 @@ inline constexpr ParamSpec kFixedRows[]{
     detail::toggleSpec(ParamId::autoGain, "autoGain", "Auto-Gain", false, Section::output),
 
     // Bank 7: Motion, Follower & Band Envelope Times
-    detail::amount(ParamId::motion, "motion", "Motion", 1.0f, Section::motion, 1.0f),
+    detail::mutates(0.25f, detail::amount(ParamId::motion, "motion", "Motion", 1.0f, Section::motion, 1.0f)),
     detail::ranged(ParamId::envSens, "envSens", "Sensitivity", -24.0f, 24.0f, 0.0f, Unit::dB, 1.0f, Section::output,
                    12.0f),
-    detail::ranged(ParamId::ottAttack, "ottAttack", "Attack", 0.5f, 60.0f, 8.0f, Unit::ms, 0.0f, Section::multiband,
-                   3.0f),
-    detail::ranged(ParamId::ottRelease, "ottRelease", "Release", 15.0f, 500.0f, 120.0f, Unit::ms, 0.0f,
-                   Section::multiband, 3.0f),
+    detail::mutates(0.30f, detail::ranged(ParamId::ottAttack, "ottAttack", "Attack", 0.5f, 60.0f, 8.0f, Unit::ms, 0.0f,
+                                          Section::multiband, 3.0f)),
+    detail::mutates(0.30f, detail::ranged(ParamId::ottRelease, "ottRelease", "Release", 15.0f, 500.0f, 120.0f, Unit::ms,
+                                          0.0f, Section::multiband, 3.0f)),
     detail::speedSpec(ParamId::mod1Speed, "mod1Speed", "Mod 1 Speed"),
     detail::speedSpec(ParamId::mod2Speed, "mod2Speed", "Mod 2 Speed"),
     detail::speedSpec(ParamId::mod3Speed, "mod3Speed", "Mod 3 Speed"),

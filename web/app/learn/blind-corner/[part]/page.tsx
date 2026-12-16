@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 
-import { course } from "../../../../lib/blind-corner.ts";
+import { course, LISTED_COURSE } from "../../../../lib/blind-corner.ts";
 import { PRODUCTS_BY_SLUG, STUDIO } from "../../../../lib/catalog.ts";
 import { pageMeta } from "../../../../lib/metadata.ts";
 import {
@@ -19,13 +19,13 @@ import "../track.css";
 
 export const dynamicParams = false;
 export const generateStaticParams = () =>
-  course.map(({ slug }) => ({ part: slug }));
+  LISTED_COURSE.map(({ slug }) => ({ part: slug }));
 interface Props {
   params: Promise<{ part: string }>;
 }
 const read = async ({ params }: Props) => {
   const { part } = await params;
-  return course.find((item) => item.slug === part) ?? notFound();
+  return LISTED_COURSE.find((item) => item.slug === part) ?? notFound();
 };
 export const generateMetadata = async (props: Props): Promise<Metadata> => {
   const { slug, title, id, intro } = await read(props);

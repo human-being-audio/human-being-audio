@@ -39,10 +39,24 @@ export const storeStatus = Effect.fn("storeStatus")(function* (
   return storeReport({ ...answer, productIds, server, token }, keys);
 });
 
-// GET /api/store's answer, never kept by a cache.
+export const STORE_STATUS_CACHE_CONTROL =
+  "public, s-maxage=60, stale-while-revalidate=30";
+
+const isTransientFailure = (polar: number | null): boolean =>
+  polar === 0 || (polar !== null && polar >= 500);
+
+// GET /api/store's answer: cached for 60 seconds at the edge (and inside PolarLive) so public
+// traffic cannot spend Polar's organization rate-limit allowance shared with /api/checkout.
+// Transient Polar blips answer no-store so the store watch's retry reads fresh.
 export const storeStatusResponse = (keys: readonly string[] = OFFERED) =>
   storeStatus(keys).pipe(
     Effect.map((report) =>
-      Response.json(report, { headers: { "Cache-Control": "no-store" } })
+      Response.json(report, {
+        headers: {
+          "Cache-Control": isTransientFailure(report.polar)
+            ? "no-store"
+            : STORE_STATUS_CACHE_CONTROL,
+        },
+      })
     )
   );

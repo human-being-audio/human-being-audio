@@ -749,6 +749,21 @@ struct Engine::Impl {
     std::array<Voice, kMaxVoices> voices{};
     std::uint64_t noteCounter = 0;
 
+    // Lock-free bit-packed Touch Play payload: [active:1 | chord:2 | midi:7]
+    static std::uint64_t packTouch(bool active, int midiNote, int chordMode) noexcept HBA_NONBLOCKING {
+        const auto a = static_cast<std::uint64_t>(active ? 1u : 0u);
+        const auto c = static_cast<std::uint64_t>(std::clamp(chordMode, 0, 3));
+        const auto n = static_cast<std::uint64_t>(std::clamp(midiNote, 24, 96));
+        return a | (c << 1) | (n << 3);
+    }
+    std::atomic<std::uint64_t> touchPacked{packTouch(false, 48, 0)};
+    bool touchWasActive = false;
+    bool lastTouchMono = false;
+    int lastTouchChordMode = -1;
+    int lastTouchMidiNote = -1;
+    std::array<int, 4> touchNotes{-1, -1, -1, -1};
+    int touchNoteCount = 0;
+
     const detail::UserWavetable* currentUserWt() const noexcept HBA_NONBLOCKING {
         const int idx = activeUserWt_.load(std::memory_order_acquire);
         if (idx < 0 || idx >= static_cast<int>(userWtSlots_.size()))
@@ -845,6 +860,7 @@ struct Engine::Impl {
     float meterPeakR = 0.0f;
 
     PlayMode cachedPlayMode = PlayMode::poly16;
+    hba::dsp::TuningTable tuning = hba::dsp::TuningTable::equal12();
 
     void snapSmoothers(const Params& params) noexcept HBA_NONBLOCKING {
         smCutoff1.snap(static_cast<double>(params[ParamId::cutoff1]));
@@ -963,6 +979,14 @@ struct Engine::Impl {
         sharedEasing = false;
         sustainDown = false;
         channelSustain = {};
+        touchPacked.store(packTouch(false, 48, 0), std::memory_order_release);
+        touchWasActive = false;
+        lastTouchMono = false;
+        lastTouchChordMode = -1;
+        lastTouchMidiNote = -1;
+        touchNoteCount = 0;
+        for (auto& x : touchNotes)
+            x = -1;
         noteCounter = 0;
         lfoNote = -1;
         lfoChannel = 0;
@@ -1008,9 +1032,13 @@ struct Engine::Impl {
         lfoReleaseOnPedal = false;
     }
 
+    static constexpr int kTouchChannel = -1; // internal owner tag for stage Touch Play, distinct from MIDI (0, 2..16)
+
     // Whether a pedal holds a note on `channel` let go: the channel-wide pedal, or the member channel's own.
+    // Stage Touch Play voices are never held by a MIDI sustain pedal.
     bool pedalHolds(int channel) const noexcept HBA_NONBLOCKING {
-        return sustainDown || (channel > 0 && channelSustain[static_cast<std::size_t>(channel)]);
+        return (channel != kTouchChannel && sustainDown) ||
+               (channel > 0 && channelSustain[static_cast<std::size_t>(channel)]);
     }
 
     // A key let go: if it is the note the LFOs follow, an Envelope LFO plays on past its sustain (once the
@@ -1075,7 +1103,7 @@ struct Engine::Impl {
         const int prevChannel = monoChannel[top];
         v.note = prev;
         followChannel(v, prevChannel, false);
-        v.glideTo(static_cast<double>(prev));
+        v.glideTo(tuning.keyMidi(prev));
         lastNote = prev;
         if (playMode == PlayMode::mono || playMode == PlayMode::monoPunch) {
             v.punchEnv = 1.0;
@@ -1088,10 +1116,13 @@ struct Engine::Impl {
         }
     }
 
-    void triggerNote(int midiNote, float velocity, PlayMode playMode, int channel) noexcept HBA_NONBLOCKING {
+    void triggerNote(int midiNote, float velocity, PlayMode playMode, int channel,
+                     bool isTouch = false) noexcept HBA_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
+        if (!tuning.isMapped(note))
+            return;
         const float vel = std::clamp(velocity, 0.01f, 1.0f);
-        const int ch = memberChannel(channel);
+        const int ch = isTouch ? kTouchChannel : memberChannel(channel);
         // Capture previous note BEFORE overwriting lastNote so Poly 16 glide slides from prev -> new!
         const int prevNote = (noteCounter > 0) ? lastNote : note;
         lastNote = note;
@@ -1136,8 +1167,8 @@ struct Engine::Impl {
             Voice& v = voices[0];
             const bool alreadyLegato = (playMode == PlayMode::legato) && v.active && v.gate;
             if (!v.active)
-                v.currentPitchMidi = static_cast<double>(prevNote);
-            v.glideTo(static_cast<double>(note));
+                v.currentPitchMidi = tuning.keyMidi(prevNote);
+            v.glideTo(tuning.keyMidi(note));
             v.note = note;
             v.unisonSlot = 0;
             v.unisonDetuneFactor = 0.0;
@@ -1191,7 +1222,7 @@ struct Engine::Impl {
                 v.unisonLfoOffset = spreadLfo ? (static_cast<double>(u) / static_cast<double>(stackN)) : 0.0;
             }
             if (!wasActive) {
-                v.currentPitchMidi = static_cast<double>(prevNote);
+                v.currentPitchMidi = tuning.keyMidi(prevNote);
                 v.osc1.retrigger(true);
                 v.osc2.retrigger(true);
                 v.subPhase = 0.0;
@@ -1205,7 +1236,7 @@ struct Engine::Impl {
                 v.satL.reset();
                 v.satR.reset();
             }
-            v.glideTo(static_cast<double>(note));
+            v.glideTo(tuning.keyMidi(note));
             v.punchEnv = 1.0;
             v.active = true;
             v.gate = true;
@@ -1217,9 +1248,9 @@ struct Engine::Impl {
         }
     }
 
-    void releaseNote(int midiNote, PlayMode playMode, int channel) noexcept HBA_NONBLOCKING {
+    void releaseNote(int midiNote, PlayMode playMode, int channel, bool isTouch = false) noexcept HBA_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
-        const int ch = memberChannel(channel);
+        const int ch = isTouch ? kTouchChannel : memberChannel(channel);
 
         if (isMonoPlayMode(playMode)) {
             bool wasTop = false;
@@ -1326,6 +1357,85 @@ struct Engine::Impl {
         }
         if (lfoNote >= 0 && lfoChannel == ch && !lfoCarriesOn(lfoNote, ch))
             lfoRelease();
+    }
+
+    void syncTouchPlay(PlayMode playMode) noexcept HBA_NONBLOCKING {
+        const std::uint64_t packed = touchPacked.load(std::memory_order_acquire);
+        const bool touchActive = (packed & 1u) != 0u;
+        const int touchChordMode = static_cast<int>((packed >> 1) & 3u);
+        const int touchMidiNote = static_cast<int>((packed >> 3) & 0x7fu);
+        const bool mono = isMonoPlayMode(playMode);
+
+        auto releaseTouch = [&]() noexcept {
+            if (lastTouchMono && isMonoPlayMode(playMode)) {
+                for (int i = 0; i < touchNoteCount; ++i) {
+                    if (touchNotes[static_cast<std::size_t>(i)] >= 0)
+                        releaseNote(touchNotes[static_cast<std::size_t>(i)], playMode, 0, true);
+                }
+            } else {
+                // Remove any touch-owned mono-stack entries and release all touch-owned voices directly so
+                // switching between Mono and Poly while auditioning never strands a stack entry or voice.
+                int kept = 0;
+                for (int i = 0; i < monoHeldCount; ++i) {
+                    const auto from = static_cast<std::size_t>(i);
+                    if (monoChannel[from] == kTouchChannel)
+                        continue;
+                    monoStack[static_cast<std::size_t>(kept)] = monoStack[from];
+                    monoChannel[static_cast<std::size_t>(kept++)] = monoChannel[from];
+                }
+                monoHeldCount = kept;
+                for (auto& v : voices) {
+                    if (v.active && v.channel == kTouchChannel) {
+                        v.gate = false;
+                        v.sustained = false;
+                        v.ampEnv.release();
+                        v.filtEnv.release();
+                    }
+                }
+                if (lfoNote >= 0 && lfoChannel == kTouchChannel && !lfoCarriesOn(lfoNote, kTouchChannel))
+                    lfoRelease();
+            }
+            touchNoteCount = 0;
+            for (auto& x : touchNotes)
+                x = -1;
+        };
+
+        if (touchActive && (!touchWasActive || touchChordMode != lastTouchChordMode ||
+                            touchMidiNote != lastTouchMidiNote || mono != lastTouchMono)) {
+            if (touchWasActive)
+                releaseTouch();
+            constexpr std::array<std::array<int, 4>, 4> kChords{{
+                {0, -1, -1, -1}, // Single note
+                {0, 3, 7, 10},   // Minor 7th
+                {0, 4, 7, 11},   // Major 7th
+                {0, 7, 12, 14},  // Open 5th + 9th
+            }};
+            touchNoteCount = 0;
+            if (mono) {
+                const int n = std::clamp(touchMidiNote, 0, 127);
+                touchNotes[0] = n;
+                touchNoteCount = 1;
+                triggerNote(n, 0.85f, playMode, 0, true);
+            } else {
+                const auto& intervals = kChords[static_cast<std::size_t>(std::clamp(touchChordMode, 0, 3))];
+                for (int iv : intervals) {
+                    if (iv < 0)
+                        continue;
+                    const int n = std::clamp(touchMidiNote + iv, 0, 127);
+                    touchNotes[static_cast<std::size_t>(touchNoteCount++)] = n;
+                    triggerNote(n, 0.85f, playMode, 0, true);
+                }
+            }
+            touchWasActive = true;
+            lastTouchMono = mono;
+            lastTouchChordMode = touchChordMode;
+            lastTouchMidiNote = touchMidiNote;
+        } else if (!touchActive && touchWasActive) {
+            releaseTouch();
+            touchWasActive = false;
+            lastTouchChordMode = -1;
+            lastTouchMidiNote = -1;
+        }
     }
 
     void updateOsc1Preview(OscMode mode, int bank, double morph01, double shape01,
@@ -1437,6 +1547,10 @@ bool Engine::hasUserWavetable() const noexcept {
 
 void Engine::setPlayMode(PlayMode mode) noexcept HBA_NONBLOCKING { impl_->cachedPlayMode = mode; }
 
+void Engine::setTuning(const hba::dsp::TuningTable& table) noexcept HBA_NONBLOCKING { impl_->tuning = table; }
+
+const hba::dsp::TuningTable& Engine::tuning() const noexcept HBA_NONBLOCKING { return impl_->tuning; }
+
 void Engine::noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING { noteOn(midiNote, velocity, 0); }
 
 void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING { noteOff(midiNote, 0); }
@@ -1529,8 +1643,10 @@ void Engine::resetChannels() noexcept HBA_NONBLOCKING {
             d.followChannel(v, 0, false);
     }
     for (int i = 0; i < d.monoHeldCount; ++i)
-        d.monoChannel[static_cast<std::size_t>(i)] = 0;
-    d.lfoChannel = 0;
+        if (d.monoChannel[static_cast<std::size_t>(i)] > 0)
+            d.monoChannel[static_cast<std::size_t>(i)] = 0;
+    if (d.lfoChannel > 0)
+        d.lfoChannel = 0;
     d.pedalUp();
 }
 
@@ -1573,6 +1689,10 @@ void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
             v.filtEnv.release();
         }
     }
+}
+
+void Engine::setTouchPlayState(bool active, int midiNote, int chordMode) noexcept HBA_NONBLOCKING {
+    impl_->touchPacked.store(Impl::packTouch(active, midiNote, chordMode), std::memory_order_release);
 }
 
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right,
@@ -1624,6 +1744,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     const auto lfo2Shape = static_cast<LfoShape>(params.choice(ParamId::lfo2Shape));
     const auto lfo2Dest = static_cast<Lfo2Dest>(params.choice(ParamId::lfo2Dest));
     d.cachedPlayMode = static_cast<PlayMode>(params.choice(ParamId::playMode));
+    d.syncTouchPlay(d.cachedPlayMode);
 
     const double octaveSemi =
         static_cast<double>(kOctaveOffsets[static_cast<std::size_t>(params.choice(ParamId::octave))]);
@@ -1680,6 +1801,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     std::array<double, kLfoLaneCount> lastLfoDepth{};
     std::array<hba::dsp::LaneTime, kLfoLaneCount> lastLfoTime{lfo1Set, lfo2Set};
 
+    d.tuning.setRefPitch(static_cast<double>(params[ParamId::refPitch]));
     for (int i = 0; i < numSamples; ++i) {
         const double cut1Base = d.smCutoff1.next(static_cast<double>(params[ParamId::cutoff1]));
         const double cut2Base = d.smCutoff2.next(static_cast<double>(params[ParamId::cutoff2]));
@@ -2256,6 +2378,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 // the glide time (vl::glideProgressAt).
                 const double vGlideSec =
                     nextHeld.glide != 0.0 ? std::clamp(glideSec + nextHeld.glide, 0.0, 1.5) : glideSec;
+                v.targetPitchMidi = d.tuning.keyMidi(v.note);
                 v.advanceGlide(osDt, vGlideSec);
 
                 // This voice's own versions of what the matrix moves.
@@ -2296,7 +2419,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 const double unisonDetuneSemi = v.unisonDetuneFactor * hba::dsp::hyperDetuneCurve(vDetune) * 0.42;
                 const double voiceMidi = v.currentPitchMidi + octaveSemi + vBend + pitchModSemi +
                                          envToPitchSt * filtEnvVal + punchSemi + unisonDetuneSemi;
-                const double freq1 = hba::dsp::midiToHz(std::clamp(voiceMidi, 8.0, 127.0));
+                const double glideDelta = v.currentPitchMidi - v.targetPitchMidi;
+                const double freq1Offset = glideDelta + octaveSemi + vBend + pitchModSemi + envToPitchSt * filtEnvVal +
+                                           punchSemi + unisonDetuneSemi;
+                const double freq1 = std::clamp(d.tuning.noteToHz(v.note, freq1Offset), hba::dsp::midiToHz(8.0),
+                                                hba::dsp::midiToHz(127.0));
 
                 const double vSync = std::clamp(syncBase + envToSync * filtEnvVal + mSync, 0.0, 1.0);
                 const double vFm = std::clamp(effFmBase + envToFm * filtEnvVal + mFm, 0.0, 1.0);
@@ -2309,9 +2436,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 const double vFBal = std::clamp(effFBal + mFBal, -1.0, 1.0);
 
                 const double syncSweepSemi = vSync * 24.0;
-                const double freq2 = hba::dsp::midiToHz(std::clamp(voiceMidi + osc2Semi + (osc2Fine + mFine) * 0.01 +
-                                                                       syncSweepSemi + osc2PitchModSemi + mOsc2Semi,
-                                                                   8.0, 132.0));
+                const double freq2Offset =
+                    freq1Offset + osc2Semi + (osc2Fine + mFine) * 0.01 + syncSweepSemi + osc2PitchModSemi + mOsc2Semi;
+                const double freq2 = std::clamp(d.tuning.noteToHz(v.note, freq2Offset), hba::dsp::midiToHz(8.0),
+                                                hba::dsp::midiToHz(132.0));
 
                 double o1L = 0.0, o1R = 0.0, o1SyncFrac = 0.0;
                 const bool o1Wrapped =
@@ -2328,11 +2456,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 // Phase-coherent Sub Oscillator (-1 octave, or Direct Mono Sub Bypass!)
                 const double subFreq =
                     subShape == SubShape::directPunch
-                        ? hba::dsp::midiToHz(
-                              std::clamp(v.currentPitchMidi + octaveSemi + vBend + punchSemi - 12.0, 8.0, 110.0))
-                        : (hba::dsp::midiToHz(std::clamp(v.currentPitchMidi + octaveSemi + vBend + pitchModSemi +
-                                                             envToPitchSt * filtEnvVal + punchSemi,
-                                                         8.0, 127.0)) *
+                        ? std::clamp(d.tuning.noteToHz(v.note, glideDelta + octaveSemi + vBend + punchSemi - 12.0),
+                                     hba::dsp::midiToHz(8.0), hba::dsp::midiToHz(110.0))
+                        : (std::clamp(d.tuning.noteToHz(v.note, glideDelta + octaveSemi + vBend + pitchModSemi +
+                                                                    envToPitchSt * filtEnvVal + punchSemi),
+                                      hba::dsp::midiToHz(8.0), hba::dsp::midiToHz(127.0)) *
                            0.5);
                 const double subDt = std::clamp(subFreq / d.osRate, 1.0e-6, 0.45);
                 v.subPhase += subDt;

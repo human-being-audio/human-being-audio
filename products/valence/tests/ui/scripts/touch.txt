@@ -1,0 +1,70 @@
+# Touch Play on HBA-2X9's spectral bench (window y 56..456): PLAY chip at x 394..480, y 79..101;
+# HOLD chip at x 486..532, y 79..101. Output page (focus 5) has the Touch play toggle at x 880..1010, y 652..674.
+note 0
+param ampRelease 0.02
+param reverbMix 0
+param delayMix 0
+tick 90
+expect touchPlay 0
+expect sounding 0
+
+# Pressing an optical plate or the bench background while Touch Play is off does not sound.
+down 530 250
+tick 8
+expect sounding 0
+up 530 250
+down 450 180
+tick 8
+expect sounding 0
+up 450 180
+
+# Clicking the PLAY chip turns Touch Play on; pressing the bench now sounds and releasing lets go.
+down 436 90
+up 436 90
+tick 4
+expect touchPlay 1
+down 450 180
+tick 10
+expect sounding 1
+shot touch-on.png
+up 450 180
+tick 90
+expect sounding 0
+
+# HOLD latches the audition chord without holding the mouse; Shift-click on PLAY steps the chord.
+down 509 90
+up 509 90
+tick 10
+expect sounding 1
+shot touch-hold.png
+shift 1
+down 436 90
+up 436 90
+shift 0
+tick 6
+expect touchPlay 1
+expect sounding 1
+down 509 90
+up 509 90
+tick 90
+expect sounding 0
+
+# Right-clicking PLAY opens the control menu for Touch Play; toggling on the Output page turns it off.
+right 1
+down 436 90
+up 436 90
+right 0
+offers Reset to default
+choose Reset to default
+tick 4
+expect touchPlay 0
+focus 5
+tick 10
+down 980 674
+up 980 674
+tick 4
+expect touchPlay 1
+down 980 674
+up 980 674
+tick 4
+expect touchPlay 0

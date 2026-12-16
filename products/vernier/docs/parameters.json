@@ -165,6 +165,7 @@
     {"id": "mod6Sustain", "name": "Func 2 Sustain", "section": "Mod 6", "kind": "continuous", "unit": "%", "min": "0.0%", "max": "100%", "default": "100%", "automatable": false, "description": "In Envelope mode, where Func 2 holds (or loops back to) while the key is down."},
     {"id": "mod6Loop", "name": "Func 2 Loop", "section": "Mod 6", "kind": "toggle", "choices": ["Off", "On"], "default": "Off", "automatable": false, "description": "In Envelope mode, loops Func 2 from its start to the sustain point while the key is down."},
     {"id": "mod6Feel", "name": "Func 2 Feel", "section": "Mod 6", "kind": "choice", "choices": ["Straight", "Dotted", "Triplet"], "default": "Straight", "automatable": false, "description": "Plays Func 2's cycle straight, dotted or as a triplet."},
-    {"id": "mod6Swing", "name": "Func 2 Swing", "section": "Mod 6", "kind": "continuous", "unit": "%", "min": "50%", "max": "75%", "default": "50%", "automatable": false, "description": "Delays every second sixteenth of Func 2."}
+    {"id": "mod6Swing", "name": "Func 2 Swing", "section": "Mod 6", "kind": "continuous", "unit": "%", "min": "50%", "max": "75%", "default": "50%", "automatable": false, "description": "Delays every second sixteenth of Func 2."},
+    {"id": "refPitch", "name": "A4 Pitch", "section": "Voicing", "kind": "continuous", "unit": "Hz", "min": "415.0 Hz", "max": "466.0 Hz", "default": "440.0 Hz", "automatable": false, "description": "Sets concert reference pitch for A4 (415 to 466 Hz), scaling 12-TET, MTS-ESP and Scala tunings."}
   ]
 }

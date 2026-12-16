@@ -230,6 +230,9 @@ enum class ParamId : std::uint8_t {
     mod6Feel,
     mod6Swing,
 
+    // Non-automatable session concert pitch reference (A4 = 415..466 Hz, default 440 Hz)
+    refPitch,
+
     count
 };
 
@@ -704,12 +707,14 @@ inline constexpr ParamSpec kFixedRows[]{
 };
 } // namespace detail
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams =
-    hba::core::joinRows(std::to_array(detail::kFixedRows), detail::lane(0, {.on = 1.0f, .rate = 5}),
-                        detail::lane(1, {.rate = 7, .shape = 1}), detail::lane(2, {.rate = 6, .shape = 7, .mode = 3}),
-                        detail::lane(3, {.rate = 8, .shape = 5}),
-                        detail::lane(4, {.on = 1.0f, .rate = 6, .shape = 6, .mode = 2, .sustain = 0.55f, .loop = 1.0f}),
-                        detail::lane(5, {.rate = 7, .shape = 6, .mode = 2}));
+inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRows(
+    std::to_array(detail::kFixedRows), detail::lane(0, {.on = 1.0f, .rate = 5}),
+    detail::lane(1, {.rate = 7, .shape = 1}), detail::lane(2, {.rate = 6, .shape = 7, .mode = 3}),
+    detail::lane(3, {.rate = 8, .shape = 5}),
+    detail::lane(4, {.on = 1.0f, .rate = 6, .shape = 6, .mode = 2, .sustain = 0.55f, .loop = 1.0f}),
+    detail::lane(5, {.rate = 7, .shape = 6, .mode = 2}),
+    std::array<ParamSpec, 1>{detail::rng(ParamId::refPitch, "refPitch", "A4 Pitch", 415.0f, 466.0f, 440.0f, Unit::hz,
+                                         1.0f, Section::voicing, 0.0f, 0.0f, false, ModScale::none)});
 
 static_assert(
     [] {

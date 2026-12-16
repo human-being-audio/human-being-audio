@@ -373,8 +373,10 @@ TEST_CASE("Rates read back as written: two figures below 1 Hz", "[core][text]") 
     CHECK_FALSE(vl::parseValueText(rate, "1/8T").has_value());
 }
 
-TEST_CASE("Valence keeps eleven banks of eight, the macros first, and at most 64 automatable", "[core][lfo]") {
-    CHECK(vl::kParamCount == 88);
+TEST_CASE(
+    "Valence keeps eleven banks of eight plus touchPlay and refPitch, the macros first, and at most 64 automatable",
+    "[core][lfo]") {
+    CHECK(vl::kParamCount == 90);
     std::size_t automatable = 0;
     for (const auto& s : vl::kParams)
         automatable += s.automatable ? 1u : 0u;

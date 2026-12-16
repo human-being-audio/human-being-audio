@@ -6,6 +6,7 @@
 
 #include <hba/dsp/filter.h>
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/tuning.h>
 
 #include <algorithm>
 #include <array>
@@ -172,6 +173,8 @@ class Engine {
     // MIDI & expression controls (all audio-thread nonblocking). The bend, aftertouch and slide here are channel-wide:
     // every note follows them, except a note on an MPE member channel (below).
     void setPlayMode(PlayMode mode) noexcept HBA_NONBLOCKING;
+    void setTuning(const hba::dsp::TuningTable& table) noexcept HBA_NONBLOCKING;
+    const hba::dsp::TuningTable& tuning() const noexcept HBA_NONBLOCKING;
     void noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
     void pitchBend(float semitones) noexcept HBA_NONBLOCKING;
@@ -181,6 +184,8 @@ class Engine {
     void setTimbre(float norm01) noexcept HBA_NONBLOCKING;
     void sustain(bool down) noexcept HBA_NONBLOCKING;
     void allNotesOff() noexcept HBA_NONBLOCKING;
+    // Stage Touch Play / Hold audition: lock-free atomic state consumed at block start.
+    void setTouchPlayState(bool active, int midiNote, int chordMode = 0) noexcept HBA_NONBLOCKING;
 
     // MPE: a note on member channel 2..16 is its own voice (or voices, in Unison), which follows that channel's bend
     // (on top of the channel-wide bend), pressure (its Aftertouch) and slide (its MPE Slide) while its key is held.

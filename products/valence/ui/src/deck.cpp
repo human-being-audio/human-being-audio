@@ -1298,6 +1298,7 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     monoPad.setCursor(visage::MouseCursor::HorizontalResize);
     monoPad.setAbsoluteX([](float t) { return clampValue(spec(ParamId::monoSubHz), specToHz(t)); });
     p.place(monoPad, kRightX, 44.0f, kRightW, 120.0f);
+    p.place(p.own<Toggle>(ctx, ParamId::touchPlay, "Touch play"), kRightX, 196.0f, 130.0f, 22.0f);
     p.onDraw = [&p, &ctx](visage::Canvas& canvas) {
         const auto& tel = ctx.model.visuals();
         const float x = p.px(kRightX), w = p.px(kRightW);

@@ -33,6 +33,7 @@ void PluginModel::setModCurve(int mod, const hba::dsp::Curve& curve) {
 }
 
 void PluginModel::refreshVisuals() {
+    processor_.tuning.pollExternalChange();
     visuals_ = processor_.telemetry.read();
     invalidateRest();
 }
@@ -100,6 +101,7 @@ void PluginModel::clearUserSample() {
 }
 
 void PluginModel::prepareWavBounce(bool force) {
+    processor_.tuning.pollExternalChange();
     const auto st = processor_.bouncer.state();
     if (!force && (st == ui::BounceState::ready || st == ui::BounceState::rendering))
         return;
@@ -107,6 +109,7 @@ void PluginModel::prepareWavBounce(bool force) {
     req.params = processor_.currentParams();
     req.routes = processor_.modulation.routes();
     req.curves = processor_.curves.all();
+    req.tuning = processor_.tuning.currentTable(static_cast<double>(req.params[ParamId::refPitch]));
     if (auto snap = processor_.samples.uiTerrainSnapshot(); snap && snap->valid() && snap->isUserSample) {
         req.hasUserTerrain = true;
         req.userTerrain = *snap;
@@ -119,6 +122,7 @@ void PluginModel::prepareWavBounce(bool force) {
 }
 
 void PluginModel::startWavDrag() {
+    processor_.tuning.pollExternalChange();
     if (processor_.bouncer.state() == ui::BounceState::ready) {
         const auto wav = processor_.bouncer.file();
         if (wav.existsAsFile()) {
@@ -214,6 +218,7 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     engine->prepare(rate, kBlock);
     engine->setRoutes(processor_.modulation.routes());
     engine->setModCurves(processor_.curves.all());
+    engine->setTuning(processor_.tuning.currentTable(static_cast<double>(params[ParamId::refPitch])));
     engine->setOversamplingOverride(1);
     if (auto snap = processor_.samples.uiTerrainSnapshot(); snap && snap->valid() && snap->isUserSample) {
         engine->writableUserTerrain() = *snap;

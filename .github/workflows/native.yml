@@ -41,16 +41,18 @@ jobs:
       lint_base: ${{ steps.plan.outputs.lint_base }}
       lint_shared: ${{ steps.plan.outputs.lint_shared }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          # Only the planner reads the lessons' native source links. Leave media out of this checkout.
+          # The planner reads the lessons' native source links, and the factory's tests the website's
+          # switch for paid plug-ins (factory/catalog.py). Leave media out of this checkout.
           sparse-checkout: |
             /*
             !/web/*
             /web/lib/
             !/web/lib/*
             /web/lib/practice.ts
+            /web/lib/listing.ts
           sparse-checkout-cone-mode: false
       # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
       - name: Stop if the merge queue has dropped this build
@@ -92,7 +94,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
@@ -120,7 +122,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Release tags for test_released_names.py; skip large web media except what film/tests checks.
           fetch-depth: 0
@@ -130,6 +132,7 @@ jobs:
             /web/lib/
             !/web/lib/*
             /web/lib/practice.ts
+            /web/lib/listing.ts
             /web/tests/
             /web/public/media/afterbar/afterbar-demo.mp4
           sparse-checkout-cone-mode: false
@@ -170,14 +173,14 @@ jobs:
       CCACHE_MAXSIZE: 250M
       CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
           sparse-checkout: |
             /*
             !/web/
           sparse-checkout-cone-mode: false
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
@@ -187,7 +190,7 @@ jobs:
       # The report keeps only the entries this build used, which is all main saves (ci_summary.py).
       - name: Note when the build starts
         run: echo "HBA_CCACHE_SINCE=$(date +%s)" >> "$GITHUB_ENV"
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: ccache
         with:
           path: .ccache
@@ -222,7 +225,7 @@ jobs:
           OUTCOME: ${{ (steps.tests.outcome == 'failure' || steps.san_tests.outcome == 'failure') && 'failure' || 'success' }}
         run: python3 factory/quality/ci_summary.py junit --outcome "$OUTCOME" "modules/build*/junit*.xml"
       - if: failure() && (steps.tests.outcome == 'failure' || steps.san_tests.outcome == 'failure')
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: junit-modules
           path: modules/build*/junit*.xml
@@ -230,7 +233,7 @@ jobs:
           overwrite: true
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
@@ -256,7 +259,7 @@ jobs:
       CCACHE_SLOPPINESS: time_macros
       CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
           sparse-checkout: |
@@ -271,7 +274,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash cmake/queue-guard.sh
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cpm
         with:
           path: .cpm-cache
@@ -282,12 +285,12 @@ jobs:
       - id: pins
         shell: pwsh
         run: ./cmake/windows-release.ps1 -Pins >> $env:GITHUB_OUTPUT
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: llvm
         with:
           path: C:\Program Files\LLVM
           key: llvm-win64-${{ steps.pins.outputs.llvm }}
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: ccache-tool
         with:
           path: .tools
@@ -296,7 +299,7 @@ jobs:
       - name: Note when the build starts
         shell: pwsh
         run: Add-Content -LiteralPath $env:GITHUB_ENV -Value "HBA_CCACHE_SINCE=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())"
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: ccache
         with:
           path: .ccache
@@ -319,7 +322,7 @@ jobs:
           OUTCOME: ${{ steps.tests.outcome }}
         run: '"$(command -v python3 || command -v python)" factory/quality/ci_summary.py junit --outcome "$OUTCOME" "modules/build/junit.xml"'
       - if: failure() && needs.plan.outputs.windows_skip_tests != 'true' && steps.tests.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: junit-windows-modules
           path: modules/build/junit.xml
@@ -327,22 +330,22 @@ jobs:
           overwrite: true
       # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cpm-cache
           key: ${{ steps.cpm.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && steps.llvm.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: C:\Program Files\LLVM
           key: ${{ steps.llvm.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && steps.ccache-tool.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tools
           key: ${{ steps.ccache-tool.outputs.cache-primary-key }}
@@ -380,7 +383,7 @@ jobs:
       # The one product whose clang-tidy check reads the shared modules' units (native.py checked_elsewhere).
       HBA_LINT_SHARED: ${{ fromJSON(needs.plan.outputs.lint_shared) }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
@@ -396,7 +399,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash cmake/queue-guard.sh
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cpm
         with:
           path: .cpm-cache
@@ -493,7 +496,7 @@ jobs:
 
       # Pull requests and the merge queue only restore: saving every run's cache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cpm-cache
           key: ${{ steps.cpm.outputs.cache-primary-key }}
@@ -527,7 +530,7 @@ jobs:
       # Where each product's step leaves its `tests` line for the last step's one notice (ci_summary.py).
       HBA_TESTS_NOTICES: ${{ github.workspace }}/.tests-notices.txt
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
           sparse-checkout: |
@@ -542,7 +545,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash cmake/queue-guard.sh
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cpm
         with:
           path: .cpm-cache
@@ -773,7 +776,7 @@ jobs:
       CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
       HBA_TEST_DEPTH: ${{ github.event_name == 'pull_request' && 'quick' || 'full' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
           sparse-checkout: |
@@ -788,7 +791,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash cmake/queue-guard.sh
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cpm
         with:
           path: .cpm-cache
@@ -799,12 +802,12 @@ jobs:
       - id: pins
         shell: pwsh
         run: ./cmake/windows-release.ps1 -Pins >> $env:GITHUB_OUTPUT
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: llvm
         with:
           path: C:\Program Files\LLVM
           key: llvm-win64-${{ steps.pins.outputs.llvm }}
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: ccache-tool
         with:
           path: .tools
@@ -942,17 +945,17 @@ jobs:
 
       # Pull requests and the merge queue only restore: saving every run's cache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cpm-cache
           key: ${{ steps.cpm.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && steps.llvm.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: C:\Program Files\LLVM
           key: ${{ steps.llvm.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && steps.ccache-tool.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tools
           key: ${{ steps.ccache-tool.outputs.cache-primary-key }}
@@ -1008,7 +1011,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: |
             /studio.json

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { PRODUCT_SLUGS } from "../lib/catalog.ts";
-import { PICKER_GUIDE } from "../lib/guide.ts";
+import { isProductSlug, RELEASED_SLUGS } from "../lib/catalog.ts";
+import { LISTED_GUIDE, PICKER_GUIDE } from "../lib/guide.ts";
 
 void test("the 'which one should I get' guide covers every plug-in across plain-English use cases", () => {
   assert.ok(PICKER_GUIDE.length >= 5);
@@ -20,12 +20,23 @@ void test("the 'which one should I get' guide covers every plug-in across plain-
       covered.add(pick.slug);
     }
   }
-  for (const slug of PRODUCT_SLUGS) {
+  for (const slug of RELEASED_SLUGS) {
     assert.ok(covered.has(slug), `${slug} is missing from PICKER_GUIDE`);
   }
 });
 
-void test("plug-in pages render FACTORY_PRESETS and the home page renders PICKER_GUIDE", () => {
+void test("the home page's guide holds every pick the site lists, and nothing else", () => {
+  const listed = LISTED_GUIDE.flatMap(({ picks }) => picks);
+  assert.deepEqual(
+    listed.map(({ slug }) => slug),
+    PICKER_GUIDE.flatMap(({ picks }) => picks)
+      .map(({ slug }) => slug)
+      .filter(isProductSlug)
+  );
+  assert.ok(LISTED_GUIDE.every(({ picks }) => picks.length > 0));
+});
+
+void test("plug-in pages render FACTORY_PRESETS and the home page renders LISTED_GUIDE", () => {
   const app = new URL("../app/", import.meta.url);
   assert.match(
     readFileSync(new URL("plugins/[slug]/page.tsx", app), "utf-8"),
@@ -33,6 +44,6 @@ void test("plug-in pages render FACTORY_PRESETS and the home page renders PICKER
   );
   assert.match(
     readFileSync(new URL("page.tsx", app), "utf-8"),
-    /PICKER_GUIDE/u
+    /LISTED_GUIDE/u
   );
 });

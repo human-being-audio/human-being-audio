@@ -2945,10 +2945,12 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                 },
             )
             gaps = repo_rules.touch_audition_gaps(["a", "b", "c", "d"], root)
-        self.assertEqual(len(gaps), 3)
+        self.assertEqual(len(gaps), 5)
         self.assertIn("products/b/ui/src: the stage plays", gaps[0])
         self.assertIn("products/b/ui/src/stage.cpp:1: touching_", gaps[1])
         self.assertIn("products/b/ui/src/stage.cpp:2: touchChord_", gaps[2])
+        self.assertIn("products/c/ui/src: the stage plays", gaps[3])
+        self.assertIn("products/c/ui/src/stage.cpp:1: touching_", gaps[4])
 
 
 class CacheSaveTests(unittest.TestCase):
@@ -3721,6 +3723,15 @@ class WorkflowPinTests(unittest.TestCase):
                 "follow its object to the commit):\n" + "\n".join(hits)
             )
 
+    def test_every_workflow_and_action_takes_every_action_by_commit(self):
+        hits = repo_rules.unpinned_workflow_actions(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Every workflow and composite action pins external actions to a 40-hex commit SHA with its "
+                "version comment (`uses: actions/checkout@<sha> # v7.0.1`), which Dependabot keeps updated:\n"
+                + "\n".join(hits)
+            )
+
     def test_workflows_take_the_windows_toolchain_versions_from_the_pin_script(self):
         hits = repo_rules.windows_pin_hits(repo_rules.tracked_files())
         if hits:
@@ -3780,6 +3791,10 @@ class WorkflowPinTests(unittest.TestCase):
                     ".github/workflows/release.yml:8: - uses: actions/setup-python@main # v7.1.0",
                     ".github/workflows/store.yml:6: - uses: 'actions/checkout@v7'",
                 ],
+            )
+            self.assertIn(
+                ".github/workflows/native.yml:4: - uses: actions/checkout@v7",
+                repo_rules.unpinned_workflow_actions(files, root),
             )
             self.assertEqual(
                 repo_rules.windows_pin_hits(files, root),

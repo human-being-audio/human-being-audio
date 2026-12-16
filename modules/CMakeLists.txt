@@ -38,6 +38,7 @@ add_executable(hba_modules_tests
     dsp/tests/NonlinearModTests.cpp
     dsp/tests/ProbeTests.cpp
     dsp/tests/ScatteringTests.cpp
+    dsp/tests/TuningTests.cpp
     dsp/tests/VoiceTests.cpp
     dsp/tests/WdfTests.cpp
     core/tests/CorePrimitivesTests.cpp
@@ -52,6 +53,7 @@ add_executable(hba_modules_tests
     core/tests/PresetJsonTests.cpp
     core/tests/PresetOrderTests.cpp
     core/tests/RenderQualityTests.cpp
+    core/tests/ScalaTests.cpp
     core/tests/SweepTests.cpp
     core/tests/ValueTextTests.cpp
     plugin-host/tests/AudioFilesTests.cpp

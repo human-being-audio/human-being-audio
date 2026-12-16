@@ -6,6 +6,7 @@
 #include "ct/formant_law.h"
 #include "ct/modulation.h"
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/tuning.h>
 #include "ct/params.h"
 #include "ct/resonator_law.h"
 #include "ct/telemetry.h"
@@ -49,6 +50,8 @@ class Engine {
     void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
     void setFreeCurves(const FreeCurves& curves) noexcept HBA_NONBLOCKING;
     void setVoicing(VoiceMode voiceMode, GlideMode glideMode) noexcept HBA_NONBLOCKING;
+    void setTuning(const hba::dsp::TuningTable& table) noexcept HBA_NONBLOCKING;
+    const hba::dsp::TuningTable& tuning() const noexcept HBA_NONBLOCKING;
 
     void noteOn(int midiNote, float velocity, int memberChannel = 1) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote, int memberChannel = 1) noexcept HBA_NONBLOCKING;

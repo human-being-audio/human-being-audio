@@ -4,6 +4,7 @@
 #include "bn/preset.h"
 
 #include <hba/core/hash.h>
+#include <hba/core/test_signals.h>
 #include <hba/host/external_file_drag.h>
 #include <hba/ui/controls.h>
 
@@ -135,6 +136,49 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         return print;
     };
     return true;
+}
+
+std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
+    Params params = processor_.currentParams();
+    for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i) {
+        const auto id = static_cast<ParamId>(i);
+        params[id] = clampValue(spec(id), values[i]);
+    }
+    return signalLevel(params);
+}
+
+hba::core::Level PluginModel::signalLevel(const Params& params) const {
+    constexpr double kRate = 48000.0;
+    constexpr int kBlock = 128, kBlocks = 188; // ~0.50 s covering STFT latency and beat transients
+    static const auto kMain = hba::core::testSignal(hba::core::TestSource::mix, kBlock * kBlocks, kRate, 172.0);
+    static const auto kKey = hba::core::testSignal(hba::core::TestSource::drums, kBlock * kBlocks, kRate, 172.0);
+    Params p = params;
+    p[ParamId::quality] = 0.0f; // 1x Fast for quick offline level measurement
+    p[ParamId::auditionLoop] = 0.0f;
+    auto engine = std::make_unique<Engine>();
+    engine->setParams(p);
+    engine->prepare(kRate, kBlock);
+    engine->setRoutes(processor_.matrix.routes());
+    engine->setModCurves(processor_.curves.all());
+    engine->setLutCurve(processor_.matrix.lutCurve());
+    std::vector<float> inL(static_cast<std::size_t>(kBlock * kBlocks)), inR(inL.size());
+    std::vector<float> scL(inL.size()), scR(inL.size());
+    std::vector<float> outL(inL.size()), outR(inL.size());
+    for (std::size_t i = 0; i < inL.size(); ++i) {
+        inL[i] = kMain[i * 2];
+        inR[i] = kMain[i * 2 + 1];
+        scL[i] = kKey[i * 2];
+        scR[i] = kKey[i * 2 + 1];
+    }
+    double ppq = 0.0;
+    const MidiState midi{};
+    for (int b = 0; b < kBlocks; ++b) {
+        const auto at = static_cast<std::size_t>(b * kBlock);
+        engine->process(inL.data() + at, inR.data() + at, outL.data() + at, outR.data() + at, kBlock,
+                        TransportState{172.0, ppq, true, true}, midi, scL.data() + at, scR.data() + at);
+        ppq += 172.0 / 60.0 * kBlock / kRate;
+    }
+    return hba::core::measureLevel(outL, outR, kRate);
 }
 
 std::string PluginModel::macroName(int k) const {

@@ -1,7 +1,7 @@
 // Nitride's manual: its 3D Wavetable Crystal Ribbon, Dual Filter Refraction stage,
 // six deck pages, Motion modulators, and every parameter, matching products/halide.
 import type { ProductManual } from "../manuals.ts";
-import { ON_RENDER } from "./kit.ts";
+import { MICROTUNING, ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
@@ -89,7 +89,7 @@ const manual: ProductManual = {
     {
       title: "Envelopes & Voicing",
       body: [
-        `The left column holds Nitride’s standard voicing controls: VOICE (Poly, Mono, Legato), PORTAMENTO (Always or Legato), BEND range up to ±48 semitones with per-voice MPE, OCTAVE, and per-voice HIIR oversampling QUALITY (1×, 2×, 4×). ${ON_RENDER}`,
+        `The left column holds Nitride’s standard voicing controls: VOICE (Poly, Mono, Legato), PORTAMENTO (Always or Legato), BEND range up to ±48 semitones with per-voice MPE, OCTAVE, and per-voice HIIR oversampling QUALITY (1×, 2×, 4×). ${ON_RENDER} ${MICROTUNING}`,
         "The centre arranges three side-by-side interactive ADSR graphs (Amp, Filter, and Mod) above the live Glide curve, with compact precision tapes and velocity sensitivity on the right.",
       ],
       sections: ["Envelopes", "Voicing"],

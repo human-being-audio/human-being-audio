@@ -1,7 +1,7 @@
 // Catenary's manual: its 3D Catenary Waveguide & Chladni Plate stage, Formant Skirt & Filter spectrum,
 // six deck pages, 4-lane Free EG, Motion modulators, and every parameter, matching products/catenary.
 import type { ProductManual } from "../manuals.ts";
-import { ON_RENDER } from "./kit.ts";
+import { MICROTUNING, ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
@@ -102,7 +102,7 @@ const manual: ProductManual = {
     {
       title: "Voicing & Envelopes",
       body: [
-        `The left column holds Catenary’s standard voicing controls: VOICE (Poly, Mono, Legato), PORTAMENTO (Always or Legato), BEND range up to ±48 semitones with per-voice MPE, OCTAVE, and 1×/2×/4× HIIR polyphase oversampling QUALITY. ${ON_RENDER}`,
+        `The left column holds Catenary’s standard voicing controls: VOICE (Poly, Mono, Legato), PORTAMENTO (Always or Legato), BEND range up to ±48 semitones with per-voice MPE, OCTAVE, and 1×/2×/4× HIIR polyphase oversampling QUALITY. ${ON_RENDER} ${MICROTUNING}`,
         "The centre arranges interactive Amp and Mod ADSR graphs above the live Glide curve and 1/2/3/5-voice stereo Unison selector, paired with precision envelope tapes and independent velocity-to-exciter and velocity-to-amp scaling.",
       ],
       sections: ["Voicing", "Envelopes"],

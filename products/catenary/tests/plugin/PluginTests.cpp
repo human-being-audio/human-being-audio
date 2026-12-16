@@ -6,6 +6,7 @@
 #include <hba/host/model_edits.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
+#include <hba/host/test/tuning_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -317,4 +318,32 @@ TEST_CASE("Catenary HostPrograms, Undo/Redo, A/B, dest groups, and partial state
     CHECK(p.currentParams()[ct::ParamId::vpmIndex] == Catch::Approx(0.77f).margin(0.01f));
     CHECK(p.currentParams()[ct::ParamId::filtCutoff] ==
           Catch::Approx(ct::specOf(ct::ParamId::filtCutoff).def).margin(4.0f));
+}
+
+TEST_CASE("Catenary plays exact frequencies under A4 reference pitch, Scala .scl/.kbm, live MTS-ESP, and MTS SysEx",
+          "[plugin][tuning]") {
+    hba::host::test::probeMicrotuning<ct::PluginProcessor>([](ct::PluginProcessor& proc) {
+        using hba::host::test::tuning_detail::setHostParam;
+        setHostParam(proc.state, "excModel", 2.0f); // Bow (sustained waveguide excitation)
+        setHostParam(proc.state, "excForce", 0.75f);
+        setHostParam(proc.state, "wgLevel", 1.0f);
+        setHostParam(proc.state, "wgDecay", 0.92f);
+        setHostParam(proc.state, "wgDamp", 0.15f);
+        setHostParam(proc.state, "wgDispersion", 0.0f);
+        setHostParam(proc.state, "wgNonlin", 0.0f);
+        setHostParam(proc.state, "bodyLevel", 0.0f);
+        setHostParam(proc.state, "formantMix", 0.0f);
+        setHostParam(proc.state, "subLevel", 0.0f);
+        setHostParam(proc.state, "unisonVoices", 0.0f);
+        setHostParam(proc.state, "unisonDetune", 0.0f);
+        setHostParam(proc.state, "glideMs", 0.0f);
+        setHostParam(proc.state, "filtCutoff", 18000.0f);
+        setHostParam(proc.state, "filtRes", 0.0f);
+        setHostParam(proc.state, "roomMix", 0.0f);
+        setHostParam(proc.state, "tankMix", 0.0f);
+        setHostParam(proc.state, "ampAttack", 2.0f);
+        setHostParam(proc.state, "ampSustain", 1.0f);
+        setHostParam(proc.state, "ampRelease", 15.0f);
+        proc.modulation.setRoutes(ct::ModRoutes{});
+    });
 }

@@ -248,7 +248,7 @@ def run(env: Mapping[str, str]) -> bool:
         if result.get("draft") is not False:
             raise RuntimeError(f"GitHub did not publish {tag}. Check its draft before retrying")
         print(f"Published {tag}")
-        return release.catalog.stage(item) == release.catalog.RELEASED
+        return release.catalog.is_listed(item)
 
 
 if __name__ == "__main__":
