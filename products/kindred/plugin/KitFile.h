@@ -15,19 +15,20 @@ std::string write(const KitState& kit, bool session, const Names& names = {});
 // False, and `kit` unchanged, unless the text is a whole, valid kit.
 bool read(std::string_view text, KitState& kit, Names* names = nullptr);
 
-// The pad's role, or a Flex pad's family once it holds a sound, else "Flex 1" to "Flex 3".
-juce::String padRole(std::size_t pad, const Mix& mix, bool filled);
+// The pad's role, or a Flex pad's label once it holds a sound, else "Flex 1" to "Flex 3".
+juce::String padRole(std::size_t pad, const Labels& labels, bool filled);
 // "03 Clap - Clap 12", a legal file name.
-juce::String padFileName(std::size_t pad, const Mix& mix, const juce::String& sound);
+juce::String padFileName(std::size_t pad, const Labels& labels, const juce::String& sound);
 
 // The beat's chain once through as a type 0 MIDI file at 960 ticks a quarter, each note held until the next step
-// as the beat holds it, on the pads' notes at this tempo.
-std::vector<std::uint8_t> beatMidi(const Mix& mix, double bpm);
+// as the beat holds it, on the pads' notes at this tempo and swing.
+std::vector<std::uint8_t> beatMidi(const Beat& beat, float swing, double bpm);
 // The notes beatMidi writes: every step that plays, through the chain.
-std::size_t beatNotes(const Mix& mix);
+std::size_t beatNotes(const Beat& beat);
 // One chain pass of the beat as an offline sampler plays the bank `audio` was rendered into, after one pass
-// that lets every tail reach the loop's start: interleaved stereo at `rate`, without the Audition level.
-std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Mix& mix, double bpm, double rate);
+// that lets every tail reach the loop's start: interleaved stereo at `rate`, without the output level.
+std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
+                              double bpm, double rate);
 // A 24-bit stereo WAV, written beside `file` first and then moved over it.
 bool writeWav24(const juce::File& file, std::span<const float> interleaved, double rate);
 } // namespace kd::kit

@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+#include <cstddef>
+
+namespace kd::test {
+// Counts this thread's heap allocations while it lives. The engine tests replace the global operator new to count.
+class Allocations {
+  public:
+    Allocations();
+    ~Allocations();
+    Allocations(const Allocations&) = delete;
+    Allocations& operator=(const Allocations&) = delete;
+    std::size_t count() const;
+
+  private:
+    std::size_t start;
+};
+} // namespace kd::test

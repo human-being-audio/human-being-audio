@@ -45,7 +45,8 @@ class Browser final : private juce::Timer {
     bool canUndoKit() const;
     void redoKit();
     bool canRedoKit() const;
-    void finishMixGesture();
+    // The end of a drag that edited the kit: one undo step, dropped if nothing changed.
+    void finishKitGesture();
     bool hasKit() const;
     bool kitBusy() const;
     PadAudio renderedPad(Id index) const;
@@ -54,7 +55,8 @@ class Browser final : private juce::Timer {
     const Sound* padSource(Id pad) const;
     const Profile* padProfile(Id pad) const;
     bool canRoll(Id pad = none) const;
-    void mix(const Mix& mix, bool continuedDrag = false);
+    // The kit's values and beat, one undo step unless it continues a drag.
+    void edit(const Params& params, const Beat& beat, bool continuedDrag = false);
     void focus(Match mode);
     void filter(const juce::String& query);
     void acceptSearch();
@@ -150,7 +152,7 @@ class Browser final : private juce::Timer {
     void select(Id sound, bool play, bool remember);
     void rank();
     void bank();
-    void applyMix();
+    void applyKit();
     void loadKit();
     void indexKit();
     void switchKit();

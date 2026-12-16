@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Processor.h"
 #include "Browser.h"
-#include "Editor.h"
 #include "KitFile.h"
 #include <hba/host/host_transport.h>
 #include <algorithm>
@@ -37,7 +36,9 @@ bool valid(const Session& s) {
 
 Processor::Processor(juce::File cache)
     : AudioProcessor(BusesProperties().withOutput("Audition", juce::AudioChannelSet::stereo(), true)),
-      level(addLevel(*this)), folder(std::move(cache)) {}
+      level(addLevel(*this)), folder(std::move(cache)) {
+    publish(Params{});
+}
 Processor::~Processor() { cancelPendingUpdate(); }
 
 bool Processor::isBusesLayoutSupported(const BusesLayout& buses) const {
@@ -74,10 +75,10 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     } transport;
     (void)hba::host::readHostTransport(getPlayHead(), transport);
     engine.begin(isNonRealtime());
-    sampler.begin(isNonRealtime()                         ? EditPlayback::offline
-                  : wrapperType == wrapperType_Standalone ? EditPlayback::standalone
-                                                          : EditPlayback::hosted,
-                  transport.bpm);
+    Params params;
+    for (std::size_t i = 0; i < params.values.size(); ++i)
+        params.values[i] = values[i].load(std::memory_order_relaxed);
+    sampler.begin(params, isNonRealtime(), transport.bpm);
     int offset = 0;
     auto play = [&](int to) {
         if (to > offset) {
@@ -91,11 +92,11 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
             continue;
         const int code = event.data[0] & 0xf0, key = event.data[1];
         if (kit && (code == 0x90 || code == 0x80)) {
-            const auto note = std::find(notes.begin(), notes.end(), key);
-            if (note == notes.end())
+            const auto note = std::find(kPadNotes.begin(), kPadNotes.end(), key);
+            if (note == kPadNotes.end())
                 continue;
             play(std::clamp(event.samplePosition, offset, frames));
-            const auto i = static_cast<std::size_t>(note - notes.begin());
+            const auto i = static_cast<std::size_t>(note - kPadNotes.begin());
             if (code == 0x80 || event.data[2] == 0)
                 sampler.noteOff(i);
             else
@@ -111,6 +112,28 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     }
     play(frames);
     midi.clear();
+}
+
+// An audition plays to its end; a pad's sound, read at its slowest, then releases.
+double Processor::getTailLengthSeconds() const {
+    const auto p = played();
+    double tail = kPreviewSeconds;
+    for (int pad = 0; pad < kPadCount; ++pad) {
+        const auto time = static_cast<TimeMode>(p.choice(padParam(pad, PadField::time)));
+        const auto speed = readSpeed(time, padTune(p, pad), padStretch(p, pad));
+        tail = std::max(tail, kPreviewSeconds / speed + p[padParam(pad, PadField::release)] / 1000.0);
+    }
+    return tail + .01;
+}
+void Processor::publish(const Params& params) {
+    for (std::size_t i = 0; i < values.size(); ++i)
+        values[i].store(params.values[i], std::memory_order_relaxed);
+}
+Params Processor::played() const {
+    Params params;
+    for (std::size_t i = 0; i < values.size(); ++i)
+        params.values[i] = values[i].load(std::memory_order_relaxed);
+    return params;
 }
 
 Session Processor::session() const {
@@ -138,6 +161,7 @@ void Processor::setSession(Session next) {
         changed = changed || state.families != next.families || state.starredOnly != next.starredOnly ||
                   state.sort != next.sort;
         kitMidi.store(next.kitMidi);
+        publish(next.kit.params);
         state = std::move(next);
     }
     if (changed)
@@ -208,6 +232,7 @@ void Processor::setStateInformation(const void* data, int bytes) {
     {
         std::lock_guard lock(stateLock);
         kitMidi.store(s.kitMidi);
+        publish(s.kit.params);
         state = std::move(s);
         restore.store(true);
         failure.clear();
@@ -241,7 +266,8 @@ void Processor::handleAsyncUpdate() {
     else if (prepared())
         instance->prepare();
 }
-juce::AudioProcessorEditor* Processor::createEditor() { return new Editor(*this); }
+// The studio kit's editor replaces the browser's own at integration.
+juce::AudioProcessorEditor* Processor::createEditor() { return new juce::GenericAudioProcessorEditor(*this); }
 } // namespace kd
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new kd::Processor(); }
