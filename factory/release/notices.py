@@ -57,6 +57,9 @@ SHIPPED_PINS = (
     "clap-juce-extensions",
     "nlohmann_json",
     "mts_esp_source",
+    "pocketfft_source",
+    "signalsmith_stretch",
+    "signalsmith_linear",
 )
 
 
@@ -149,6 +152,7 @@ def components(cache, found):
     clap_helpers = source(cache, "clap_helpers_source", "LICENSE")
     clap_juce = source(cache, "clap-juce-extensions", "LICENSE.md")
     json_library = source(cache, "nlohmann_json", "LICENSE.MIT")
+    fft = source(cache, "pocketfft_source", "pocketfft_hdronly.h")
     mts_esp = source(cache, "mts_esp_source", "LICENSE")
 
     def in_juce(name, where, licence, text):
@@ -294,6 +298,27 @@ def components(cache, found):
             "the CLAP plug-ins",
             "MIT",
             read(clap_juce / "LICENSE.md"),
+        ),
+        (
+            "pocketfft",
+            found["pocketfft_source"],
+            "Kindred offline spectral analysis",
+            "BSD-3-Clause",
+            read(fft / "pocketfft_hdronly.h").split("*/", 1)[0].removeprefix("/*").strip(),
+        ),
+        (
+            "Signalsmith Stretch",
+            found["signalsmith_stretch"],
+            "Kindred offline time stretching",
+            "MIT",
+            read(source(cache, "signalsmith_stretch", "LICENSE.txt") / "LICENSE.txt"),
+        ),
+        (
+            "Signalsmith Linear",
+            found["signalsmith_linear"],
+            "Kindred offline time stretching",
+            "MIT",
+            read(source(cache, "signalsmith_linear", "LICENSE.txt") / "LICENSE.txt"),
         ),
         (
             "JSON for Modern C++",

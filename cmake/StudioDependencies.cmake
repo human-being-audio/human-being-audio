@@ -18,6 +18,37 @@ function(hba_add_nlohmann_json)
     )
 endfunction()
 
+function(hba_add_signalsmith_stretch)
+    CPMAddPackage(
+        NAME signalsmith_stretch
+        VERSION 1.4.0
+        URL "https://github.com/Signalsmith-Audio/signalsmith-stretch/archive/refs/tags/1.4.0.tar.gz"
+        URL_HASH SHA256=077235709ecf2a358545e3ca7bdf32859f70f5c9afb4493e078bd753c9aff284
+        DOWNLOAD_ONLY YES
+    )
+    CPMAddPackage(
+        NAME signalsmith_linear
+        VERSION 0.6.6
+        URL "https://github.com/Signalsmith-Audio/linear/archive/refs/tags/0.6.6.tar.gz"
+        URL_HASH SHA256=e6d6a914189894fd728111b2a3209445ecd065aa9a5c1958f41b64ac3cef8b32
+        DOWNLOAD_ONLY YES
+    )
+    add_library(hba_signalsmith_stretch INTERFACE)
+    target_include_directories(hba_signalsmith_stretch SYSTEM INTERFACE
+        "${signalsmith_stretch_SOURCE_DIR}/include" "${signalsmith_linear_SOURCE_DIR}/include")
+endfunction()
+
+function(hba_add_pocketfft)
+    CPMAddPackage(
+        NAME pocketfft_source
+        URL "https://github.com/mreineck/pocketfft/archive/2b80f5e8f323e5c5f5aa8f4f579265d9c364728d.tar.gz"
+        URL_HASH SHA256=32c7add122bd69bfa6d748e324a6fd4c011742c2b79cc07cb7ac27c3d8ae2e16
+        DOWNLOAD_ONLY YES
+    )
+    add_library(hba_pocketfft INTERFACE)
+    target_include_directories(hba_pocketfft SYSTEM INTERFACE "${pocketfft_source_SOURCE_DIR}")
+endfunction()
+
 function(hba_add_visage)
     # Override Visage's Git clone with the identical FreeType 2.14.1 commit from its upstream mirror.
     # CPM only downloads it, into the shared source cache, so a fresh build tree (every CI job) reuses it

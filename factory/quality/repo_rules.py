@@ -242,8 +242,8 @@ def studio_products(root: Path = ROOT) -> list[str]:
 
 def preset_products(root: Path = ROOT) -> list[str]:
     """The studio parameter table, preset bank and modulation matrix apply to instruments and effects.
-    A composer saves a score without a preset bank and is checked by its project round-trip tests."""
-    return [slug for slug, item in catalog.products(root).items() if item.get("kind") != "composer"]
+    A composer saves a score and a browser saves its library and pin. Both test session recall."""
+    return [slug for slug, item in catalog.products(root).items() if item.get("kind") not in {"composer", "browser"}]
 
 
 AGENTS_GUIDE = "AGENTS.md"

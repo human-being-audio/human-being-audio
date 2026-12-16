@@ -2,6 +2,7 @@ import csv
 import gzip
 import io
 import json
+import plistlib
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -12,7 +13,7 @@ from unittest.mock import patch
 from factory import catalog
 from research.performance.metrics import summarize
 from research.performance.report import aggregate, hop_cost, overruns, pairs, report, traces, trial
-from research.performance.run import CANDIDATE, CONTROL, ROLES, SCHEMA, plan, run, validate
+from research.performance.run import CANDIDATE, CONTROL, ROLES, SCHEMA, identify, plan, run, validate
 
 
 def probe():
@@ -117,6 +118,32 @@ class ProtocolTests(unittest.TestCase):
         cases = [(s, b) for s in [CONTROL, *slugs] for b in (64, 256)]
         for i in range(3):
             self.assertCountEqual(order[i * len(cases) : (i + 1) * len(cases)], [(i + 1, s, b) for s, b in cases])
+
+    def test_browser_uses_its_starter_sounds_without_a_synth_program(self):
+        item = catalog.products()["kindred"]
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            bundle = path / "Kindred.vst3" / "Contents"
+            (bundle / "MacOS").mkdir(parents=True)
+            (bundle / "MacOS/Kindred").write_bytes(b"executable")
+            (bundle / "Info.plist").write_bytes(
+                plistlib.dumps(
+                    dict(
+                        CFBundleIdentifier=item["bundle"],
+                        CFBundleExecutable="Kindred",
+                        CFBundleShortVersionString="0.1.0",
+                    )
+                )
+            )
+            with self.assertRaisesRegex(ValueError, "Kindred Studio"):
+                identify("kindred", item, path, 1)
+            starter = bundle / "Resources/Kindred Studio/Cutline/Snare 18 · Dry.wav"
+            starter.parent.mkdir(parents=True)
+            starter.write_bytes(b"fixture")
+            _, case = identify("kindred", item, path, 1)
+            self.assertEqual(case["program"], -1)
+            self.assertEqual(case["preset"], "")
+            self.assertEqual(ROLES["audition"], ("kindred",))
 
     @staticmethod
     def sample():
