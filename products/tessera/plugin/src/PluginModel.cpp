@@ -33,6 +33,7 @@ void PluginModel::setModCurve(int mod, const hba::dsp::Curve& curve) {
 }
 
 void PluginModel::refreshVisuals() {
+    processor_.tuning.pollExternalChange();
     visuals_ = processor_.telemetry.read();
     invalidateRest();
 }
@@ -100,6 +101,7 @@ void PluginModel::clearUserSample() {
 }
 
 void PluginModel::prepareWavBounce(bool force) {
+    processor_.tuning.pollExternalChange();
     const auto st = processor_.bouncer.state();
     if (!force && (st == ui::BounceState::ready || st == ui::BounceState::rendering))
         return;
@@ -120,6 +122,7 @@ void PluginModel::prepareWavBounce(bool force) {
 }
 
 void PluginModel::startWavDrag() {
+    processor_.tuning.pollExternalChange();
     if (processor_.bouncer.state() == ui::BounceState::ready) {
         const auto wav = processor_.bouncer.file();
         if (wav.existsAsFile()) {

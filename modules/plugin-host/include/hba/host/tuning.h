@@ -14,6 +14,7 @@
 
 #include <hba/core/scala.h>
 #include <hba/dsp/tuning.h>
+#include <hba/host/realtime_updater.h>
 #include <hba/host/state_mailbox.h>
 #include <hba/kit/model.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -67,7 +68,7 @@ struct MtsProvider {
     }
 };
 
-class TuningHost final : private juce::ValueTree::Listener {
+class TuningHost final : private juce::ValueTree::Listener, private RealtimeAsyncUpdater {
   public:
     explicit TuningHost(juce::ValueTree& tree) : tree_(tree), client_(MTS_RegisterClient()) {
         tree_.addListener(this);
@@ -75,6 +76,7 @@ class TuningHost final : private juce::ValueTree::Listener {
     }
 
     ~TuningHost() override {
+        stopUpdates();
         tree_.removeListener(this);
         if (client_ != nullptr) {
             MTS_DeregisterClient(client_);
@@ -85,8 +87,23 @@ class TuningHost final : private juce::ValueTree::Listener {
     TuningHost(const TuningHost&) = delete;
     TuningHost& operator=(const TuningHost&) = delete;
 
-    // Called on the message thread whenever the embedded Scala .scl/.kbm state changes.
+    // Stop the async notification timer before sibling members (e.g. Bouncer) are destroyed.
+    using RealtimeAsyncUpdater::stopUpdates;
+
+    // Called on the message thread whenever local Scala or external MTS-ESP / MTS SysEx tuning changes.
     std::function<void()> onChange;
+
+    // Message thread: drain pending audio-thread notifications and poll MTS-ESP for connect,
+    // disconnect, or retune changes that occurred while audio processing was stopped.
+    void pollExternalChange() {
+        handleUpdateNowIfNeeded();
+        const auto fp = externalFingerprint();
+        if (fp != lastPolledExternal_) {
+            lastPolledExternal_ = fp;
+            if (onChange)
+                onChange();
+        }
+    }
 
     // Test-only override for deterministic MTS-ESP master simulation; pass MtsProvider::live() to restore.
     void setMtsProvider(MtsProvider provider) noexcept {
@@ -236,6 +253,7 @@ class TuningHost final : private juce::ValueTree::Listener {
     // Returns the active TuningTable for this block after applying local Scala / MTS-ESP / MTS SysEx / A4 ref pitch.
     [[nodiscard]] const hba::dsp::TuningTable& syncForBlock(double refPitchHz, bool /*mpeOn*/,
                                                             const juce::MidiBuffer& midi) noexcept {
+        bool changed = false;
         if (localMailbox_.pull(audioLocalTable_))
             audioLocalDirty_ = true;
         const bool local = hasLocal_.load(std::memory_order_acquire);
@@ -244,8 +262,14 @@ class TuningHost final : private juce::ValueTree::Listener {
                 audioTable_ = audioLocalTable_;
                 audioLocalDirty_ = false;
                 audioSource_ = AudioSource::localScala;
+                changed = true;
             }
+            const double prevRef = audioTable_.refPitchHz;
             audioTable_.setRefPitch(refPitchHz);
+            if (audioTable_.refPitchHz != prevRef)
+                changed = true;
+            if (changed)
+                triggerAsyncUpdate();
             return audioTable_;
         }
 
@@ -276,30 +300,86 @@ class TuningHost final : private juce::ValueTree::Listener {
                 audioTable_.custom = true;
                 audioSource_ = AudioSource::mtsEsp;
                 audioMtsRevision_ = rev;
+                changed = true;
             }
             for (int n = 0; n < hba::dsp::TuningTable::kNotes; ++n) {
                 const auto i = static_cast<std::size_t>(n);
                 const double hz = mtsProvider_.noteToFreq(mtsProvider_.user, client_, static_cast<char>(n), -1);
                 const bool isMapped = !mtsProvider_.shouldFilter(mtsProvider_.user, client_, static_cast<char>(n), -1);
                 // Recompute log2 keyPitch only when a note's frequency actually changes.
-                if (sourceChanged || hz != audioTable_.keyHz[i] || isMapped != audioTable_.mapped[i])
+                if (sourceChanged || hz != audioTable_.keyHz[i] || isMapped != audioTable_.mapped[i]) {
                     audioTable_.setNoteHz(n, hz, isMapped);
+                    changed = true;
+                }
             }
+            const double prevRef = audioTable_.refPitchHz;
             audioTable_.setRefPitch(refPitchHz);
+            if (audioTable_.refPitchHz != prevRef)
+                changed = true;
+            if (changed)
+                triggerAsyncUpdate();
             return audioTable_;
         }
 
         if (audioSource_ != AudioSource::equal12) {
             audioTable_.resetEqual12(refPitchHz);
             audioSource_ = AudioSource::equal12;
+            changed = true;
         } else {
+            const double prevRef = audioTable_.refPitchHz;
             audioTable_.setRefPitch(refPitchHz);
+            if (audioTable_.refPitchHz != prevRef)
+                changed = true;
         }
+        if (changed)
+            triggerAsyncUpdate();
         return audioTable_;
     }
 
   private:
     enum class AudioSource : std::uint8_t { equal12, localScala, mtsEsp };
+
+    void handleAsyncUpdate() override {
+        lastPolledExternal_ = externalFingerprint();
+        if (onChange)
+            onChange();
+    }
+
+    void notifyChange() {
+        if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+            mm == nullptr || mm->isThisTheMessageThread()) {
+            lastPolledExternal_ = externalFingerprint();
+            if (onChange)
+                onChange();
+        } else {
+            triggerAsyncUpdate();
+        }
+    }
+
+    [[nodiscard]] std::uint64_t externalFingerprint() const noexcept {
+        if (hasLocalScala())
+            return 0u;
+        const bool master = hasMtsMaster();
+        const bool sysex =
+            !master && mtsProvider_.hasSysEx != nullptr && mtsProvider_.hasSysEx(mtsProvider_.user, client_);
+        if (!master && !sysex)
+            return 0u;
+        std::uint64_t h = 14695981039346656037ull;
+        const auto mix = [&](std::uint64_t v) noexcept {
+            h ^= v;
+            h *= 1099511628211ull;
+        };
+        mix(master ? 1u : 2u);
+        for (int n = 0; n < hba::dsp::TuningTable::kNotes; ++n) {
+            const double hz = mtsProvider_.noteToFreq(mtsProvider_.user, client_, static_cast<char>(n), -1);
+            const bool unmapped = mtsProvider_.shouldFilter(mtsProvider_.user, client_, static_cast<char>(n), -1);
+            std::uint64_t bits = 0u;
+            std::memcpy(&bits, &hz, sizeof(bits));
+            mix(bits);
+            mix(unmapped ? 1u : 0u);
+        }
+        return h == 0u ? 1u : h;
+    }
 
     void valueTreePropertyChanged(juce::ValueTree& tree, const juce::Identifier& property) override {
         if (!updatingTree_ && tree == tree_ &&
@@ -335,8 +415,7 @@ class TuningHost final : private juce::ValueTree::Listener {
             hasLocalKbm_.store(false, std::memory_order_release);
             hasLocal_.store(false, std::memory_order_release);
             localMailbox_.set(hba::dsp::TuningTable::equal12());
-            if (onChange)
-                onChange();
+            notifyChange();
             return;
         }
 
@@ -360,8 +439,7 @@ class TuningHost final : private juce::ValueTree::Listener {
         hasLocalKbm_.store(kbm.has_value(), std::memory_order_release);
         localMailbox_.set(table);
         hasLocal_.store(true, std::memory_order_release);
-        if (onChange)
-            onChange();
+        notifyChange();
     }
 
     juce::ValueTree& tree_;
@@ -385,6 +463,9 @@ class TuningHost final : private juce::ValueTree::Listener {
     AudioSource audioSource_ = AudioSource::equal12;
     bool audioLocalDirty_ = true;
     std::uint64_t audioMtsRevision_ = 0;
+
+    // Message-thread owned external-tuning fingerprint.
+    std::uint64_t lastPolledExternal_ = 0;
 };
 
 // Async file pickers & error alerts for Scala .scl / .kbm, owned by StudioPluginEditor and handed

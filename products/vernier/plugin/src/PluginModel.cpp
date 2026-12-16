@@ -41,6 +41,7 @@ void PluginModel::setModCurve(int mod, const hba::dsp::Curve& curve) {
 }
 
 void PluginModel::refreshVisuals() {
+    processor_.tuning.pollExternalChange();
     visuals_ = processor_.telemetry.read();
     if (auto now = processor_.samples.current(); now != sample_) {
         sample_ = std::move(now);
@@ -64,6 +65,7 @@ void PluginModel::setTouchPlay(bool active, int midiNote, int chordMode) {
 }
 
 void PluginModel::prepareWavBounce(bool force) {
+    processor_.tuning.pollExternalChange();
     const auto st = processor_.bouncer.state();
     if (st == ui::BounceState::rendering)
         return;
@@ -83,6 +85,7 @@ void PluginModel::prepareWavBounce(bool force) {
 }
 
 void PluginModel::startWavDrag() {
+    processor_.tuning.pollExternalChange();
     if (processor_.bouncer.state() != ui::BounceState::ready)
         return;
     const auto wav = processor_.bouncer.file();

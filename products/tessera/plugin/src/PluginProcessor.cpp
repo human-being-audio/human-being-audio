@@ -46,6 +46,7 @@ PluginProcessor::PluginProcessor()
 }
 
 PluginProcessor::~PluginProcessor() {
+    tuning.stopUpdates();
     state.removeParameterListener("quality", this);
     stopUpdates();
 }
