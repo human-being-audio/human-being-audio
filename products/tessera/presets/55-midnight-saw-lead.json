@@ -1,0 +1,168 @@
+{
+    "schemaVersion": 1,
+    "product": "tessera",
+    "name": "Midnight Saw Lead",
+    "category": "Wave",
+    "params": {
+        "source": "Reese Morph",
+        "mapMode": "Timbre",
+        "cursorX": 0.52,
+        "cursorY": 0.54,
+        "radius": 0.15,
+        "orbitShape": "Circle",
+        "orbitRate": 0.28,
+        "orbitDepth": 0.18,
+        "orbitSync": "Free",
+        "orbitBars": "2 Bars",
+        "grainMode": "Silk",
+        "grainSizeMs": 86.0,
+        "density": 3.8,
+        "smoothness": 0.58,
+        "pitchLock": 1.0,
+        "grainPitch": 0.0,
+        "shimmer": 0.18,
+        "shimmerMode": "Oct +12",
+        "stereoSpread": 1.06,
+        "attackSnap": 0.52,
+        "jitter": 0.14,
+        "reverseProb": 0.0,
+        "freeze": false,
+        "cellNorm": 0.72,
+        "filterModel": "Ladder 18",
+        "filterCutoff": 2450.0,
+        "filterRes": 0.32,
+        "filterShape": 0.0,
+        "filterEnvAmt": 0.42,
+        "filterKeyTrack": 0.35,
+        "warmth": 0.42,
+        "subLevel": 0.3,
+        "subSplitHz": 110.0,
+        "subOctave": "Unison",
+        "subLock": true,
+        "ampAttack": 8.0,
+        "ampDecay": 420.0,
+        "ampSustain": 0.82,
+        "ampRelease": 480.0,
+        "envAttack": 10.0,
+        "envDecay": 360.0,
+        "envSustain": 0.28,
+        "envRelease": 450.0,
+        "velSens": 0.45,
+        "haloMix": 0.28,
+        "haloDecay": 2200.0,
+        "haloDamp": 6000.0,
+        "haloShimmer": 0.22,
+        "haloWidth": 1.25,
+        "voiceMode": "Legato",
+        "glideMode": "Legato",
+        "glideMs": 55.0,
+        "bendRange": "\u00b17 st",
+        "octave": 0,
+        "limit": true,
+        "ceiling": -0.5,
+        "outputGain": 6.2,
+        "motion": 1.0
+    },
+    "macroNames": [
+        "Cutoff",
+        "Bite",
+        "Terrain",
+        "Octave",
+        "Orbit",
+        "Width",
+        "Sub",
+        "Neon"
+    ],
+    "modMatrix": [
+        {
+            "source": "Aftertouch",
+            "dest": "orbitDepth",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterCutoff",
+            "amount": -0.62
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterEnvAmt",
+            "amount": -0.26
+        },
+        {
+            "source": "Macro 2",
+            "dest": "filterRes",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 2",
+            "dest": "warmth",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": -0.16
+        },
+        {
+            "source": "Macro 3",
+            "dest": "cursorX",
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 3",
+            "dest": "cursorY",
+            "amount": -0.44
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shimmer",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 4",
+            "dest": "haloShimmer",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 5",
+            "dest": "orbitDepth",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 5",
+            "dest": "radius",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 6",
+            "dest": "stereoSpread",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 6",
+            "dest": "density",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.16
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloDecay",
+            "amount": 0.46
+        }
+    ]
+}
