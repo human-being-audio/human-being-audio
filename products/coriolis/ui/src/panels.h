@@ -24,6 +24,7 @@ class Panel : public hba::kit::Panel {
 inline hba::kit::Voicing voicing() {
     hba::kit::Voicing v;
     v.glide = static_cast<int>(ParamId::glide);
+    v.quality = static_cast<int>(ParamId::quality);
     return v;
 }
 

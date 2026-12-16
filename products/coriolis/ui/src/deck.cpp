@@ -493,7 +493,7 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     p.tokens(ParamId::envSource, "FOLLOWER", 10.8f, 10.0f);
     p.toggle(ParamId::mixLock, "Lock Mix across presets");
     p.toggle(ParamId::limit, "Safety Limiter");
-    p.leftValue(ParamId::glide, "GLIDE");
+    hba::kit::voicingColumn(p, voicing());
 
     auto& g = p.display();
     g.setInsets(36.0f, 24.0f, 12.0f, 20.0f);

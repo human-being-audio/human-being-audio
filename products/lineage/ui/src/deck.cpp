@@ -77,7 +77,7 @@ void drawSpectrum(visage::Canvas& canvas, Graph& g, Trace& trace, const Visuals&
 std::unique_ptr<Page> playPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "PLAY", [&ctx] { return choiceOf(ctx, ParamId::playMode); });
     Page& p = *page;
-    p.setRole("How a note plays: the voicing, its glide, the amp envelope, and a drone to hold without a keyboard.");
+    p.setRole("Voicing, glide, amp envelope, and drone.");
     hba::kit::voicingColumn(p, voicing());
     hba::kit::envelopeZone(
         p, "AMP", ParamId::attack, ParamId::decay, ParamId::sustain, ParamId::release, [] { return 0.0f; }, 40.0f,

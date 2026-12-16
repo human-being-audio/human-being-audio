@@ -61,7 +61,7 @@ struct Kit {
     static constexpr int macros = kMacroCount;
     static constexpr std::array<std::string_view, kModSourceCount> tags{
         "Off", "Mod 1", "Mod 2", "Mod 3", "Mod 4", "Mod 5", "Mod 6", "Env A", "Env B", "Env C", "Cent", "Flux",
-        "Whl", "Prs",   "Note",  "M1",    "M2",    "M3",    "M4",    "M5",    "M6",    "M7",    "M8"};
+        "Whl", "Prs",   "Note",  "M1",    "M2",    "M3",    "M4",    "M5",    "M6",    "M7",    "M8",   "Side"};
     static std::string_view unit(Unit unit);
     static void engrave(const hba::kit::Engrave<ParamId>& engrave);
 };

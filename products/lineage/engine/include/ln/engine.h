@@ -125,11 +125,22 @@ class Engine {
 
     void noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
+    void noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING;
     void pitchBend(float semitones) noexcept HBA_NONBLOCKING;
     void setModWheel(float norm01) noexcept HBA_NONBLOCKING;
     void setTimbre(float norm01) noexcept HBA_NONBLOCKING;
     void setAftertouch(float norm01) noexcept HBA_NONBLOCKING;
     void sustain(bool down) noexcept HBA_NONBLOCKING;
+    void setChannelBend(int channel, float semitones) noexcept HBA_NONBLOCKING;
+    void setChannelPressure(int channel, float norm01) noexcept HBA_NONBLOCKING;
+    void setChannelSlide(int channel, float norm01) noexcept HBA_NONBLOCKING;
+    void setChannelSustain(int channel, bool down) noexcept HBA_NONBLOCKING;
+    void setNotePressure(int midiNote, float norm01) noexcept HBA_NONBLOCKING;
+    void clearNotePressures() noexcept HBA_NONBLOCKING;
+    void setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING;
+    void releaseChannel(int channel) noexcept HBA_NONBLOCKING;
+    void resetChannels() noexcept HBA_NONBLOCKING;
     void allNotesOff() noexcept HBA_NONBLOCKING;
 
     void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;

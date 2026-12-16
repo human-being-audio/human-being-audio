@@ -11,7 +11,7 @@
 
 namespace rm {
 
-inline constexpr std::array<hba::core::ParamHelp, 67> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 68> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"formulation",
      "Picks the oxide whose magnetic curve the tape follows, changing how soon and how hard it saturates."},
@@ -90,6 +90,7 @@ inline constexpr std::array<hba::core::ParamHelp, 67> kParamHelp{{
     {"mixLock", "Keeps Mix where it is when a preset loads, so a fully wet send stays fully wet."},
     {"inertia", "Sets how long the tape motor takes to reach a new echo time, so changes glide in pitch: short snaps, "
                 "long drifts."},
+    {"quality", "Oversamples the tape heads at 1, 2 or 4 times the host rate: higher aliases less and costs more CPU."},
     {"mod{n}On", "Starts or stops the modulator; stopped, it sends nothing to its routes."},
     {"mod{n}Rate",
      "Sets one cycle's length in note values, from 32 bars to a 1/32, in every mode but Free and Free R."},

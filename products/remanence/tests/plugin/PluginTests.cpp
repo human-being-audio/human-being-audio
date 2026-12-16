@@ -6,6 +6,7 @@
 #include <hba/host/editor_scale.h>
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
+#include <hba/host/render_quality_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -244,4 +245,37 @@ TEST_CASE("Processor getTailLengthSeconds delegates to Engine::tailSeconds and c
     proc->processBlock(buf, midi);
     const float pk = buf.getMagnitude(0, 256);
     CHECK(pk < 3.162e-5f); // <= -90 dBFS
+}
+
+TEST_CASE("Sendust bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    hba::host::BounceSetup setup;
+    setup.patch = [](juce::AudioProcessor& p) {
+        using hba::host::setParameter;
+        setParameter(p, "tapeInDry", 1.0f);
+        setParameter(p, "mix", 0.0f);
+        setParameter(p, "drive", 1.0f);
+        setParameter(p, "formulation", 3.0f); // Worn oxide
+        setParameter(p, "subLock", 0.0f);
+        setParameter(p, "limit", 0.0f);
+        setParameter(p, "motion", 0.0f);
+        setParameter(p, "wear", 0.0f);
+        setParameter(p, "headBump", 0.0f);
+        setParameter(p, "gapLoss", 0.0f);
+        setParameter(p, "tilt", 0.0f);
+        setParameter(p, "quality", 0.0f); // 1x live
+    };
+    const auto make = [] { return std::make_unique<rm::PluginProcessor>(); };
+    const auto found = hba::host::compareRenderQuality(make, setup, 2, setup.inputHz);
+    INFO("folded partials: live 1x " << found.liveFoldDb << " dB, bounced 4x " << found.bounceFoldDb << " dB");
+    CHECK(found.finite);
+    CHECK(found.liveUntouched);
+    CHECK(found.asLiveBouncesLive);
+    CHECK(found.bounceIsThatStep);
+    CHECK(found.switchesBack);
+    CHECK(found.bounceFoldDb < found.liveFoldDb - 20.0);
+
+    const auto session = hba::host::checkRenderQualitySession(make, 2);
+    CHECK(session.restored == 2);
+    CHECK(session.oldSession == hba::core::kRenderAsLive);
 }

@@ -33,6 +33,8 @@ float toDb(float peak) { return peak > 1.0e-6f ? 20.0f * std::log10(peak) : -100
 FakeModel::FakeModel()
     : engine_(std::make_unique<Engine>()), material_(tools::testSignal(tools::Source::mix, 8 * 48000, kRate, kBpm)),
       left_(kFrame), right_(kFrame) {
+    renderQuality = [this] { return renderStep_; };
+    setRenderQuality = [this](int step) { renderStep_ = step; };
     engine_->prepare(kRate, kFrame);
     refreshVisuals();
 }
