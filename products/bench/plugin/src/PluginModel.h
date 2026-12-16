@@ -11,6 +11,8 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 
 namespace bn {
@@ -40,11 +42,15 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 
+    // Measures a candidate setting over the studio test signal so Mutate keeps level within bounds.
+    hba::core::Level signalLevel(const Params& params) const;
+
     ui::ExportState exportState() const override { return processor_.exporter.state(); }
     void bounceExport() override;
     void dragExportedFile() override;
 
   private:
+    std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
     // The drawn LUT is part of the sound Undo and A/B take back.
     Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot) override;

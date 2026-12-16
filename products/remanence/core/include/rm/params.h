@@ -278,6 +278,8 @@ struct ParamSpec {
     bool automatable = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f;
+    // Share of its range Mutate may move it by at 100% (0: Mutate leaves it alone).
+    float mutate = 0.0f;
 };
 
 constexpr ParamSpec makeCont(ParamId id, std::string_view key, std::string_view name, Section sec, float min, float max,
@@ -307,6 +309,11 @@ constexpr ParamSpec makeToggle(ParamId id, std::string_view key, std::string_vie
                                bool automatable = true) {
     return {id,   key,        name,           sec,         ParamKind::toggle, 0.0f, 1.0f, def ? 1.0f : 0.0f,
             1.0f, Unit::none, choices::offOn, automatable, ModScale::none};
+}
+
+constexpr ParamSpec mutates(ParamSpec s, float share) {
+    s.mutate = share;
+    return s;
 }
 
 namespace detail {
@@ -405,47 +412,67 @@ inline constexpr ParamSpec kFixedRows[]{
              ModScale::none),
 
     // Bank 1 (8..15): Tape Physics
-    makeChoice(ParamId::formulation, "formulation", "Formulation", Section::tape, choices::formulation, 0),
-    makeChoice(ParamId::speed, "speed", "Tape Speed", Section::tape, choices::speed, 2),
-    makeCont(ParamId::drive, "drive", "Tape Drive", Section::tape, 0.0f, 1.0f, 0.38f, Unit::percent),
-    makeCont(ParamId::bias, "bias", "Tape Bias", Section::tape, -1.0f, 1.0f, 0.0f, Unit::percent),
-    makeCont(ParamId::headBump, "headBump", "Head Bump", Section::tape, 0.0f, 1.0f, 0.32f, Unit::percent),
-    makeCont(ParamId::gapLoss, "gapLoss", "Gap Loss", Section::tape, 0.0f, 1.0f, 0.24f, Unit::percent),
-    makeCont(ParamId::wow, "wow", "Wow", Section::tape, 0.0f, 1.0f, 0.18f, Unit::percent),
-    makeCont(ParamId::flutter, "flutter", "Flutter", Section::tape, 0.0f, 1.0f, 0.12f, Unit::percent),
+    mutates(makeChoice(ParamId::formulation, "formulation", "Formulation", Section::tape, choices::formulation, 0),
+            0.25f),
+    mutates(makeChoice(ParamId::speed, "speed", "Tape Speed", Section::tape, choices::speed, 2), 0.20f),
+    mutates(makeCont(ParamId::drive, "drive", "Tape Drive", Section::tape, 0.0f, 1.0f, 0.38f, Unit::percent), 0.25f),
+    mutates(makeCont(ParamId::bias, "bias", "Tape Bias", Section::tape, -1.0f, 1.0f, 0.0f, Unit::percent), 0.35f),
+    mutates(makeCont(ParamId::headBump, "headBump", "Head Bump", Section::tape, 0.0f, 1.0f, 0.32f, Unit::percent),
+            0.30f),
+    mutates(makeCont(ParamId::gapLoss, "gapLoss", "Gap Loss", Section::tape, 0.0f, 1.0f, 0.24f, Unit::percent), 0.30f),
+    mutates(makeCont(ParamId::wow, "wow", "Wow", Section::tape, 0.0f, 1.0f, 0.18f, Unit::percent), 0.30f),
+    mutates(makeCont(ParamId::flutter, "flutter", "Flutter", Section::tape, 0.0f, 1.0f, 0.12f, Unit::percent), 0.30f),
 
     // Bank 2 (16..23): 4-Head Echo Matrix
-    makeCont(ParamId::head1Time, "head1Time", "Tap Time", Section::heads, 20.0f, 2000.0f, 250.0f, Unit::ms, 0.0f),
-    makeChoice(ParamId::headPattern, "headPattern", "Head Pattern", Section::heads, choices::headPattern, 1),
+    mutates(
+        makeCont(ParamId::head1Time, "head1Time", "Tap Time", Section::heads, 20.0f, 2000.0f, 250.0f, Unit::ms, 0.0f),
+        0.25f),
+    mutates(makeChoice(ParamId::headPattern, "headPattern", "Head Pattern", Section::heads, choices::headPattern, 1),
+            0.25f),
     makeToggle(ParamId::headSync, "headSync", "Tempo Sync", Section::heads, true),
     makeChoice(ParamId::headBeats, "headBeats", "Tap Division", Section::heads, choices::headBeats, 6),
-    makeCont(ParamId::head1Level, "head1Level", "Head 1 Level", Section::heads, 0.0f, 1.0f, 0.85f, Unit::percent),
-    makeCont(ParamId::head2Level, "head2Level", "Head 2 Level", Section::heads, 0.0f, 1.0f, 0.65f, Unit::percent),
-    makeCont(ParamId::head3Level, "head3Level", "Head 3 Level", Section::heads, 0.0f, 1.0f, 0.45f, Unit::percent),
-    makeCont(ParamId::head4Level, "head4Level", "Head 4 Level", Section::heads, 0.0f, 1.0f, 0.30f, Unit::percent),
+    mutates(
+        makeCont(ParamId::head1Level, "head1Level", "Head 1 Level", Section::heads, 0.0f, 1.0f, 0.85f, Unit::percent),
+        0.25f),
+    mutates(
+        makeCont(ParamId::head2Level, "head2Level", "Head 2 Level", Section::heads, 0.0f, 1.0f, 0.65f, Unit::percent),
+        0.30f),
+    mutates(
+        makeCont(ParamId::head3Level, "head3Level", "Head 3 Level", Section::heads, 0.0f, 1.0f, 0.45f, Unit::percent),
+        0.30f),
+    mutates(
+        makeCont(ParamId::head4Level, "head4Level", "Head 4 Level", Section::heads, 0.0f, 1.0f, 0.30f, Unit::percent),
+        0.30f),
 
     // Bank 3 (24..31): Dub Loop & Routing
-    makeChoice(ParamId::routing, "routing", "Dub Routing", Section::dub, choices::routing, 1),
-    makeCont(ParamId::feedback, "feedback", "Feedback", Section::dub, 0.0f, 1.15f, 0.48f, Unit::percent),
-    makeCont(ParamId::crossFeed, "crossFeed", "Cross-Feed", Section::dub, 0.0f, 1.0f, 0.35f, Unit::percent),
-    makeCont(ParamId::dubCutoff, "dubCutoff", "Dub Cutoff", Section::dub, 120.0f, 16000.0f, 4200.0f, Unit::hz, 0.0f),
-    makeCont(ParamId::dubRes, "dubRes", "Dub Resonance", Section::dub, 0.0f, 0.90f, 0.18f, Unit::percent),
-    makeCont(ParamId::dubHpf, "dubHpf", "Loop HPF", Section::dub, 20.0f, 1200.0f, 140.0f, Unit::hz, 0.0f),
+    mutates(makeChoice(ParamId::routing, "routing", "Dub Routing", Section::dub, choices::routing, 1), 0.20f),
+    mutates(makeCont(ParamId::feedback, "feedback", "Feedback", Section::dub, 0.0f, 1.15f, 0.48f, Unit::percent),
+            0.20f),
+    mutates(makeCont(ParamId::crossFeed, "crossFeed", "Cross-Feed", Section::dub, 0.0f, 1.0f, 0.35f, Unit::percent),
+            0.30f),
+    mutates(makeCont(ParamId::dubCutoff, "dubCutoff", "Dub Cutoff", Section::dub, 120.0f, 16000.0f, 4200.0f, Unit::hz,
+                     0.0f),
+            0.25f),
+    mutates(makeCont(ParamId::dubRes, "dubRes", "Dub Resonance", Section::dub, 0.0f, 0.90f, 0.18f, Unit::percent),
+            0.25f),
+    mutates(makeCont(ParamId::dubHpf, "dubHpf", "Loop HPF", Section::dub, 20.0f, 1200.0f, 140.0f, Unit::hz, 0.0f),
+            0.20f),
     makeToggle(ParamId::sendThrow, "sendThrow", "Send Throw", Section::dub, false),
     makeToggle(ParamId::freeze, "freeze", "Sound-on-Sound", Section::dub, false),
 
     // Bank 4 (32..39): Tone, Sub Anchor & Output
     makeCont(ParamId::subAnchor, "subAnchor", "Sub Anchor", Section::tone, 40.0f, 320.0f, 110.0f, Unit::hz, 0.0f),
-    makeCont(ParamId::tilt, "tilt", "Tilt", Section::tone, -12.0f, 12.0f, 0.0f, Unit::dB),
-    makeCont(ParamId::width, "width", "Width", Section::tone, 0.0f, 2.0f, 1.15f, Unit::percent),
-    makeCont(ParamId::wear, "wear", "Tape Wear", Section::tone, 0.0f, 1.0f, 0.15f, Unit::percent),
-    makeCont(ParamId::duck, "duck", "Duck", Section::output, 0.0f, 1.0f, 0.20f, Unit::percent),
-    makeCont(ParamId::shield, "shield", "Transient Shield", Section::output, 0.0f, 1.0f, 0.25f, Unit::percent),
+    mutates(makeCont(ParamId::tilt, "tilt", "Tilt", Section::tone, -12.0f, 12.0f, 0.0f, Unit::dB), 0.25f),
+    mutates(makeCont(ParamId::width, "width", "Width", Section::tone, 0.0f, 2.0f, 1.15f, Unit::percent), 0.25f),
+    mutates(makeCont(ParamId::wear, "wear", "Tape Wear", Section::tone, 0.0f, 1.0f, 0.15f, Unit::percent), 0.30f),
+    mutates(makeCont(ParamId::duck, "duck", "Duck", Section::output, 0.0f, 1.0f, 0.20f, Unit::percent), 0.25f),
+    mutates(makeCont(ParamId::shield, "shield", "Transient Shield", Section::output, 0.0f, 1.0f, 0.25f, Unit::percent),
+            0.25f),
     makeCont(ParamId::mix, "mix", "Mix", Section::output, 0.0f, 1.0f, 0.36f, Unit::percent),
     makeCont(ParamId::outputGain, "outputGain", "Output", Section::output, -18.0f, 12.0f, 0.0f, Unit::dB),
 
     // Bank 5 (40..47): Motion, Tape Bus & Brake
-    makeCont(ParamId::motion, "motion", "Motion", Section::motion, 0.0f, 1.0f, 1.0f, Unit::percent),
+    mutates(makeCont(ParamId::motion, "motion", "Motion", Section::motion, 0.0f, 1.0f, 1.0f, Unit::percent), 0.25f),
     makeCont(ParamId::envSens, "envSens", "Env Sensitivity", Section::output, -24.0f, 24.0f, 0.0f, Unit::dB),
     makeCont(ParamId::mod1Speed, "mod1Speed", "Mod 1 Speed", Section::motion,
              static_cast<float>(hba::dsp::kLaneSpeedMin), static_cast<float>(hba::dsp::kLaneSpeedMax), 1.0f,
@@ -463,16 +490,21 @@ inline constexpr ParamSpec kFixedRows[]{
     makeToggle(ParamId::brake, "brake", "Tape Brake", Section::dub, false),
 
     // Bank 6 (48..55): Varispeed, loop pitch, reverse and the spring
-    makeCont(ParamId::varispeed, "varispeed", "Varispeed", Section::heads, -12.0f, 12.0f, 0.0f, Unit::semitones),
-    makeCont(ParamId::shift, "shift", "Loop Shift", Section::dub, -12.0f, 12.0f, 0.0f, Unit::semitones),
+    mutates(
+        makeCont(ParamId::varispeed, "varispeed", "Varispeed", Section::heads, -12.0f, 12.0f, 0.0f, Unit::semitones),
+        0.15f),
+    mutates(makeCont(ParamId::shift, "shift", "Loop Shift", Section::dub, -12.0f, 12.0f, 0.0f, Unit::semitones), 0.15f),
     makeToggle(ParamId::reverse, "reverse", "Reverse", Section::heads, false),
     // Both rest at 0 in most patches: a full route takes them all the way in.
-    makeCont(ParamId::smear, "smear", "Smear", Section::space, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, true,
-             ModScale::automatic, 1.0f),
-    makeCont(ParamId::spring, "spring", "Spring", Section::space, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, true,
-             ModScale::automatic, 1.0f),
-    makeCont(ParamId::springDecay, "springDecay", "Spring Decay", Section::space, 300.0f, 8000.0f, 2200.0f, Unit::ms,
-             0.0f),
+    mutates(makeCont(ParamId::smear, "smear", "Smear", Section::space, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, true,
+                     ModScale::automatic, 1.0f),
+            0.30f),
+    mutates(makeCont(ParamId::spring, "spring", "Spring", Section::space, 0.0f, 1.0f, 0.0f, Unit::percent, 1.0f, true,
+                     ModScale::automatic, 1.0f),
+            0.25f),
+    mutates(makeCont(ParamId::springDecay, "springDecay", "Spring Decay", Section::space, 300.0f, 8000.0f, 2200.0f,
+                     Unit::ms, 0.0f),
+            0.25f),
     makeToggle(ParamId::kick, "kick", "Spring Kick", Section::space, false),
     makeToggle(ParamId::dubThrow, "dubThrow", "Throw", Section::dub, false),
 

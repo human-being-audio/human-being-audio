@@ -400,9 +400,15 @@ struct ParamSpec {
     bool automatable = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f;
+    // Share of its range Mutate may move it by at 100% (0: Mutate leaves it alone).
+    float mutate = 0.0f;
 };
 
 namespace detail {
+constexpr ParamSpec mutates(ParamSpec s, float share) {
+    s.mutate = share;
+    return s;
+}
 constexpr ParamSpec cont(std::string_view key, std::string_view name, float min, float max, float def, float skew,
                          Unit unit, bool automatable = true, ModScale mod = ModScale::automatic,
                          float modReach = 0.0f) {
@@ -499,67 +505,132 @@ inline constexpr ParamSpec kFixedRows[]{
     detail::cont("macro8", "Macro 8", 0.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::none),
 
     detail::pick("splitMode", "Split Mode", kSplitModeChoices, 0, true),
-    detail::cont("splitFocus", "Split Focus", 0.0f, 1.0f, 0.55f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("splitLowHz", "Low Split", 40.0f, 800.0f, 180.0f, 0.0f, Unit::hz, true, ModScale::octaves, 2.5f),
-    detail::cont("splitHighHz", "High Split", 800.0f, 12000.0f, 2400.0f, 0.0f, Unit::hz, true, ModScale::octaves, 2.5f),
+    detail::mutates(
+        detail::cont("splitFocus", "Split Focus", 0.0f, 1.0f, 0.55f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+        0.30f),
+    detail::mutates(
+        detail::cont("splitLowHz", "Low Split", 40.0f, 800.0f, 180.0f, 0.0f, Unit::hz, true, ModScale::octaves, 2.5f),
+        0.20f),
+    detail::mutates(detail::cont("splitHighHz", "High Split", 800.0f, 12000.0f, 2400.0f, 0.0f, Unit::hz, true,
+                                 ModScale::octaves, 2.5f),
+                    0.20f),
     detail::cont("perfX", "Morph X", -1.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("perfY", "Morph Y", -1.0f, 1.0f, 0.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("mix", "Mix", 0.0f, 1.0f, 1.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
     detail::cont("outputGain", "Output", -24.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
 
     detail::pick("laneAMod1", "Lane A Mod 1", kModuleChoices, 1, true),
-    detail::cont("laneAAmt1", "Lane A Amt 1", 0.0f, 1.0f, 0.42f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("laneATone1", "Lane A Tone 1", 0.0f, 1.0f, 0.50f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("laneAChar1", "Lane A Char 1", 0.0f, 1.0f, 0.72f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+    detail::mutates(
+        detail::cont("laneAAmt1", "Lane A Amt 1", 0.0f, 1.0f, 0.42f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+        0.30f),
+    detail::mutates(detail::cont("laneATone1", "Lane A Tone 1", 0.0f, 1.0f, 0.50f, 1.0f, Unit::percent, true,
+                                 ModScale::linear, 1.0f),
+                    0.35f),
+    detail::mutates(detail::cont("laneAChar1", "Lane A Char 1", 0.0f, 1.0f, 0.72f, 1.0f, Unit::percent, true,
+                                 ModScale::linear, 1.0f),
+                    0.35f),
     detail::pick("laneAMod2", "Lane A Mod 2", kModuleChoices, 5, true),
-    detail::cont("laneAAmt2", "Lane A Amt 2", 0.0f, 1.0f, 0.32f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("laneATone2", "Lane A Tone 2", 0.0f, 1.0f, 0.45f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("laneAGain", "Lane A Gain", -24.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
+    detail::mutates(
+        detail::cont("laneAAmt2", "Lane A Amt 2", 0.0f, 1.0f, 0.32f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+        0.30f),
+    detail::mutates(detail::cont("laneATone2", "Lane A Tone 2", 0.0f, 1.0f, 0.45f, 1.0f, Unit::percent, true,
+                                 ModScale::linear, 1.0f),
+                    0.35f),
+    detail::mutates(
+        detail::cont("laneAGain", "Lane A Gain", -24.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
+        0.15f),
 
     detail::pick("laneBMod1", "Lane B Mod 1", kModuleChoices, 8, true),
-    detail::cont("laneBAmt1", "Lane B Amt 1", 0.0f, 1.0f, 0.45f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("laneBTone1", "Lane B Tone 1", 0.0f, 1.0f, 0.48f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("laneBChar1", "Lane B Char 1", 0.0f, 1.0f, 0.35f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+    detail::mutates(
+        detail::cont("laneBAmt1", "Lane B Amt 1", 0.0f, 1.0f, 0.45f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+        0.30f),
+    detail::mutates(detail::cont("laneBTone1", "Lane B Tone 1", 0.0f, 1.0f, 0.48f, 1.0f, Unit::percent, true,
+                                 ModScale::linear, 1.0f),
+                    0.35f),
+    detail::mutates(detail::cont("laneBChar1", "Lane B Char 1", 0.0f, 1.0f, 0.35f, 1.0f, Unit::percent, true,
+                                 ModScale::linear, 1.0f),
+                    0.35f),
     detail::pick("laneBMod2", "Lane B Mod 2", kModuleChoices, 7, true),
-    detail::cont("laneBAmt2", "Lane B Amt 2", 0.0f, 1.0f, 0.25f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("laneBTone2", "Lane B Tone 2", 0.0f, 1.0f, 0.35f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("laneBGain", "Lane B Gain", -24.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
+    detail::mutates(
+        detail::cont("laneBAmt2", "Lane B Amt 2", 0.0f, 1.0f, 0.25f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+        0.30f),
+    detail::mutates(detail::cont("laneBTone2", "Lane B Tone 2", 0.0f, 1.0f, 0.35f, 1.0f, Unit::percent, true,
+                                 ModScale::linear, 1.0f),
+                    0.35f),
+    detail::mutates(
+        detail::cont("laneBGain", "Lane B Gain", -24.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
+        0.15f),
 
     detail::pick("laneCMod1", "Lane C Mod 1", kModuleChoices, 9, true),
-    detail::cont("laneCAmt1", "Lane C Amt 1", 0.0f, 1.0f, 0.32f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("laneCTone1", "Lane C Tone 1", 0.0f, 1.0f, 0.56f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("laneCChar1", "Lane C Char 1", 0.0f, 1.0f, 0.25f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+    detail::mutates(
+        detail::cont("laneCAmt1", "Lane C Amt 1", 0.0f, 1.0f, 0.32f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+        0.30f),
+    detail::mutates(detail::cont("laneCTone1", "Lane C Tone 1", 0.0f, 1.0f, 0.56f, 1.0f, Unit::percent, true,
+                                 ModScale::linear, 1.0f),
+                    0.35f),
+    detail::mutates(detail::cont("laneCChar1", "Lane C Char 1", 0.0f, 1.0f, 0.25f, 1.0f, Unit::percent, true,
+                                 ModScale::linear, 1.0f),
+                    0.35f),
     detail::pick("laneCMod2", "Lane C Mod 2", kModuleChoices, 11, true),
-    detail::cont("laneCAmt2", "Lane C Amt 2", 0.0f, 1.0f, 0.35f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("laneCTone2", "Lane C Tone 2", 0.0f, 1.0f, 0.52f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("laneCGain", "Lane C Gain", -24.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
+    detail::mutates(
+        detail::cont("laneCAmt2", "Lane C Amt 2", 0.0f, 1.0f, 0.35f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+        0.30f),
+    detail::mutates(detail::cont("laneCTone2", "Lane C Tone 2", 0.0f, 1.0f, 0.52f, 1.0f, Unit::percent, true,
+                                 ModScale::linear, 1.0f),
+                    0.35f),
+    detail::mutates(
+        detail::cont("laneCGain", "Lane C Gain", -24.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
+        0.15f),
 
-    detail::cont("laneAWidth", "Lane A Width", 0.0f, 2.0f, 0.95f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("laneBWidth", "Lane B Width", 0.0f, 2.0f, 1.00f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("laneCWidth", "Lane C Width", 0.0f, 2.0f, 1.25f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("busFeedback", "Bus Feedback", 0.0f, 0.75f, 0.0f, 1.0f, Unit::percent, true, ModScale::linear, 0.75f),
-    detail::cont("filterHz", "Filter", 30.0f, 18000.0f, 16000.0f, 0.0f, Unit::hz, true, ModScale::octaves, 5.0f),
-    detail::cont("filterRes", "Resonance", 0.0f, 0.90f, 0.10f, 1.0f, Unit::percent, true, ModScale::linear, 0.90f),
-    detail::cont("toneTilt", "Tilt", -12.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f),
-    detail::cont("width", "Width", 0.0f, 2.0f, 1.00f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+    detail::mutates(detail::cont("laneAWidth", "Lane A Width", 0.0f, 2.0f, 0.95f, 1.0f, Unit::percent, true,
+                                 ModScale::linear, 1.0f),
+                    0.25f),
+    detail::mutates(detail::cont("laneBWidth", "Lane B Width", 0.0f, 2.0f, 1.00f, 1.0f, Unit::percent, true,
+                                 ModScale::linear, 1.0f),
+                    0.25f),
+    detail::mutates(detail::cont("laneCWidth", "Lane C Width", 0.0f, 2.0f, 1.25f, 1.0f, Unit::percent, true,
+                                 ModScale::linear, 1.0f),
+                    0.25f),
+    detail::mutates(detail::cont("busFeedback", "Bus Feedback", 0.0f, 0.75f, 0.0f, 1.0f, Unit::percent, true,
+                                 ModScale::linear, 0.75f),
+                    0.20f),
+    detail::mutates(
+        detail::cont("filterHz", "Filter", 30.0f, 18000.0f, 16000.0f, 0.0f, Unit::hz, true, ModScale::octaves, 5.0f),
+        0.20f),
+    detail::mutates(
+        detail::cont("filterRes", "Resonance", 0.0f, 0.90f, 0.10f, 1.0f, Unit::percent, true, ModScale::linear, 0.90f),
+        0.25f),
+    detail::mutates(
+        detail::cont("toneTilt", "Tilt", -12.0f, 12.0f, 0.0f, 1.0f, Unit::dB, true, ModScale::linear, 12.0f), 0.25f),
+    detail::mutates(
+        detail::cont("width", "Width", 0.0f, 2.0f, 1.00f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f), 0.25f),
 
     detail::pick("filterMode", "Filter Mode", kFilterModeChoices, 0, true),
     detail::tog("subShield", "Sub Shield", true, true),
     detail::cont("subSplit", "Mono Below", 40.0f, 200.0f, 95.0f, 0.0f, Unit::hz, true, ModScale::octaves, 1.5f),
     detail::tog("limit", "Limiter", true, true),
     detail::cont("ceiling", "Ceiling", -12.0f, 0.0f, -0.3f, 1.0f, Unit::dB, true, ModScale::none),
-    detail::cont("motion", "Motion", 0.0f, 1.0f, 1.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("laneAChar2", "Lane A Char 2", 0.0f, 1.0f, 0.42f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
-    detail::cont("laneBChar2", "Lane B Char 2", 0.0f, 1.0f, 0.25f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+    detail::mutates(
+        detail::cont("motion", "Motion", 0.0f, 1.0f, 1.0f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f), 0.25f),
+    detail::mutates(detail::cont("laneAChar2", "Lane A Char 2", 0.0f, 1.0f, 0.42f, 1.0f, Unit::percent, true,
+                                 ModScale::linear, 1.0f),
+                    0.35f),
+    detail::mutates(detail::cont("laneBChar2", "Lane B Char 2", 0.0f, 1.0f, 0.25f, 1.0f, Unit::percent, true,
+                                 ModScale::linear, 1.0f),
+                    0.35f),
 
-    detail::cont("laneCChar2", "Lane C Char 2", 0.0f, 1.0f, 0.45f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+    detail::mutates(detail::cont("laneCChar2", "Lane C Char 2", 0.0f, 1.0f, 0.45f, 1.0f, Unit::percent, true,
+                                 ModScale::linear, 1.0f),
+                    0.35f),
     detail::tog("laneAMute", "Lane A Mute", false, true),
     detail::tog("laneBMute", "Lane B Mute", false, true),
     detail::tog("laneCMute", "Lane C Mute", false, true),
     detail::tog("laneASolo", "Lane A Solo", false, true),
     detail::tog("laneBSolo", "Lane B Solo", false, true),
     detail::tog("laneCSolo", "Lane C Solo", false, true),
-    detail::cont("curveDrive", "LUT Drive", 0.0f, 1.0f, 0.45f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+    detail::mutates(
+        detail::cont("curveDrive", "LUT Drive", 0.0f, 1.0f, 0.45f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
+        0.30f),
 
     detail::pick("quality", "Quality", kQualityChoices, 1, false),
     detail::pick("auditionLoop", "Audition", kAuditionLoopChoices, 0, false),

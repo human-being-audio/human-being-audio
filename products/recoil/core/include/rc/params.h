@@ -304,6 +304,8 @@ struct ParamSpec {
     bool automatable = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f;
+    // Share of its range Mutate may move it by at 100% (0: Mutate leaves it alone).
+    float mutate = 0.0f;
 };
 
 constexpr ParamSpec makeCont(ParamId id, std::string_view key, std::string_view name, Section sec, float min, float max,
@@ -333,6 +335,11 @@ constexpr ParamSpec makeToggle(ParamId id, std::string_view key, std::string_vie
                                bool automatable = true) {
     return {id,   key,        name,           sec,         ParamKind::toggle, 0.0f, 1.0f, def ? 1.0f : 0.0f,
             1.0f, Unit::none, choices::offOn, automatable, ModScale::none};
+}
+
+constexpr ParamSpec mutates(ParamSpec s, float share) {
+    s.mutate = share;
+    return s;
 }
 
 namespace detail {
@@ -431,55 +438,87 @@ inline constexpr ParamSpec kFixedRows[]{
              ModScale::none),
 
     // Bank 1 (8..15): Ballistic Trajectory
-    makeChoice(ParamId::shape, "shape", "Shape", Section::trajectory, choices::shape, 0),
+    mutates(makeChoice(ParamId::shape, "shape", "Shape", Section::trajectory, choices::shape, 0), 0.25f),
     makeChoice(ParamId::trigger, "trigger", "Trigger", Section::trajectory, choices::trigger, 1),
     makeChoice(ParamId::span, "span", "Phrase Span", Section::trajectory, choices::span, 3),
     makeChoice(ParamId::cycle, "cycle", "Auto Cycle", Section::trajectory, choices::cycle, 0),
     makeChoice(ParamId::startRate, "startRate", "Start Rate", Section::trajectory, choices::startRate, 3),
     makeCont(ParamId::startHz, "startHz", "Start Hz", Section::trajectory, 2.0f, 28.0f, 11.6f, Unit::hz, 0.0f),
-    makeCont(ParamId::curve, "curve", "Ballistic Curve", Section::trajectory, -1.0f, 1.0f, 0.25f, Unit::percent, 1.0f,
-             true, ModScale::automatic, 1.0f),
-    makeCont(ParamId::apex, "apex", "Fusion Apex", Section::trajectory, 0.15f, 0.85f, 0.70f, Unit::percent, 1.0f, true,
-             ModScale::automatic, 0.35f),
+    mutates(makeCont(ParamId::curve, "curve", "Ballistic Curve", Section::trajectory, -1.0f, 1.0f, 0.25f, Unit::percent,
+                     1.0f, true, ModScale::automatic, 1.0f),
+            0.35f),
+    mutates(makeCont(ParamId::apex, "apex", "Fusion Apex", Section::trajectory, 0.15f, 0.85f, 0.70f, Unit::percent,
+                     1.0f, true, ModScale::automatic, 0.35f),
+            0.30f),
 
     // Bank 2 (16..23): Pitch & Fusion Carrier
     makeCont(ParamId::targetNote, "targetNote", "Target Pitch", Section::fusion, 24.0f, 84.0f, 41.0f, Unit::none, 1.0f,
              true, ModScale::automatic, 24.0f),
-    makeCont(ParamId::fineTune, "fineTune", "Fine Tune", Section::fusion, -50.0f, 50.0f, 0.0f, Unit::cents),
-    makeCont(ParamId::fusionDrive, "fusionDrive", "Fusion Carrier", Section::fusion, 0.0f, 1.0f, 0.62f, Unit::percent),
-    makeChoice(ParamId::carrierTone, "carrierTone", "Carrier Tone", Section::fusion, choices::carrierTone, 1),
-    makeCont(ParamId::subLevel, "subLevel", "Sub Anchor", Section::fusion, 0.0f, 1.0f, 0.58f, Unit::percent),
+    mutates(makeCont(ParamId::fineTune, "fineTune", "Fine Tune", Section::fusion, -50.0f, 50.0f, 0.0f, Unit::cents),
+            0.25f),
+    mutates(makeCont(ParamId::fusionDrive, "fusionDrive", "Fusion Carrier", Section::fusion, 0.0f, 1.0f, 0.62f,
+                     Unit::percent),
+            0.30f),
+    mutates(makeChoice(ParamId::carrierTone, "carrierTone", "Carrier Tone", Section::fusion, choices::carrierTone, 1),
+            0.25f),
+    mutates(makeCont(ParamId::subLevel, "subLevel", "Sub Anchor", Section::fusion, 0.0f, 1.0f, 0.58f, Unit::percent),
+            0.25f),
     makeChoice(ParamId::subOctave, "subOctave", "Sub Octave", Section::fusion, choices::subOctave, 0),
     makeCont(ParamId::subSplitHz, "subSplitHz", "Sub Split", Section::fusion, 50.0f, 220.0f, 115.0f, Unit::hz, 0.0f),
-    makeCont(ParamId::glideMs, "glideMs", "Pitch Glide", Section::fusion, 0.0f, 250.0f, 15.0f, Unit::ms, 2.0f),
+    mutates(makeCont(ParamId::glideMs, "glideMs", "Pitch Glide", Section::fusion, 0.0f, 250.0f, 15.0f, Unit::ms, 2.0f),
+            0.25f),
 
     // Bank 3 (24..31): Capture & PSOLA Grain
     makeChoice(ParamId::source, "source", "Source", Section::capture, choices::source, 0),
     makeChoice(ParamId::kitHit, "kitHit", "Internal Hit", Section::capture, choices::kitHit, 0),
-    makeCont(ParamId::captureStart, "captureStart", "Hit Offset", Section::capture, 0.0f, 150.0f, 0.0f, Unit::ms, 1.6f),
-    makeCont(ParamId::grainWidth, "grainWidth", "Grain Width", Section::capture, 0.50f, 2.50f, 1.85f, Unit::percent),
-    makeCont(ParamId::grainPitch, "grainPitch", "Grain Pitch", Section::capture, -24.0f, 24.0f, 0.0f, Unit::semitones,
-             1.0f, true, ModScale::automatic, 12.0f),
-    makeCont(ParamId::pitchTrack, "pitchTrack", "Formant Climb", Section::capture, -1.0f, 1.0f, 0.18f, Unit::percent),
-    makeToggle(ParamId::reverse, "reverse", "Reverse Grain", Section::capture, false),
+    mutates(makeCont(ParamId::captureStart, "captureStart", "Hit Offset", Section::capture, 0.0f, 150.0f, 0.0f,
+                     Unit::ms, 1.6f),
+            0.30f),
+    mutates(makeCont(ParamId::grainWidth, "grainWidth", "Grain Width", Section::capture, 0.50f, 2.50f, 1.85f,
+                     Unit::percent),
+            0.30f),
+    mutates(makeCont(ParamId::grainPitch, "grainPitch", "Grain Pitch", Section::capture, -24.0f, 24.0f, 0.0f,
+                     Unit::semitones, 1.0f, true, ModScale::automatic, 12.0f),
+            0.20f),
+    mutates(makeCont(ParamId::pitchTrack, "pitchTrack", "Formant Climb", Section::capture, -1.0f, 1.0f, 0.18f,
+                     Unit::percent),
+            0.30f),
+    mutates(makeToggle(ParamId::reverse, "reverse", "Reverse Grain", Section::capture, false), 0.20f),
     makeToggle(ParamId::freeze, "freeze", "Freeze Capture", Section::capture, false),
 
     // Bank 4 (32..39): Filter & Harmonic Sculpt
-    makeChoice(ParamId::filterModel, "filterModel", "Filter Model", Section::filter, choices::filterModel,
-               static_cast<int>(hba::dsp::FilterModel::ladder12)),
-    makeCont(ParamId::filterCutoff, "filterCutoff", "Filter Cutoff", Section::filter, kCutoffMinHz, kCutoffMaxHz,
-             3200.0f, Unit::hz, 0.0f, true, ModScale::automatic, kCutoffReachOctaves),
-    makeCont(ParamId::filterRes, "filterRes", "Filter Resonance", Section::filter, 0.0f, 0.95f, 0.22f, Unit::percent),
-    makeCont(ParamId::filterShape, "filterShape", "Filter Shape", Section::filter, 0.0f, 1.0f, 0.0f, Unit::percent),
-    makeCont(ParamId::filterFusion, "filterFusion", "Fusion Sweep", Section::filter, -1.0f, 1.0f, 0.45f, Unit::percent),
-    makeCont(ParamId::satDrive, "satDrive", "ADAA Drive", Section::filter, 0.0f, 1.0f, 0.35f, Unit::percent),
-    makeCont(ParamId::character, "character", "Character", Section::filter, 0.0f, 1.0f, 0.22f, Unit::percent),
-    makeCont(ParamId::stereoWidth, "stereoWidth", "Grain Width L/R", Section::space, 0.0f, 2.0f, 1.15f, Unit::percent),
+    mutates(makeChoice(ParamId::filterModel, "filterModel", "Filter Model", Section::filter, choices::filterModel,
+                       static_cast<int>(hba::dsp::FilterModel::ladder12)),
+            0.25f),
+    mutates(makeCont(ParamId::filterCutoff, "filterCutoff", "Filter Cutoff", Section::filter, kCutoffMinHz,
+                     kCutoffMaxHz, 3200.0f, Unit::hz, 0.0f, true, ModScale::automatic, kCutoffReachOctaves),
+            0.25f),
+    mutates(makeCont(ParamId::filterRes, "filterRes", "Filter Resonance", Section::filter, 0.0f, 0.95f, 0.22f,
+                     Unit::percent),
+            0.25f),
+    mutates(
+        makeCont(ParamId::filterShape, "filterShape", "Filter Shape", Section::filter, 0.0f, 1.0f, 0.0f, Unit::percent),
+        0.35f),
+    mutates(makeCont(ParamId::filterFusion, "filterFusion", "Fusion Sweep", Section::filter, -1.0f, 1.0f, 0.45f,
+                     Unit::percent),
+            0.30f),
+    mutates(makeCont(ParamId::satDrive, "satDrive", "ADAA Drive", Section::filter, 0.0f, 1.0f, 0.35f, Unit::percent),
+            0.25f),
+    mutates(makeCont(ParamId::character, "character", "Character", Section::filter, 0.0f, 1.0f, 0.22f, Unit::percent),
+            0.30f),
+    mutates(makeCont(ParamId::stereoWidth, "stereoWidth", "Grain Width L/R", Section::space, 0.0f, 2.0f, 1.15f,
+                     Unit::percent),
+            0.25f),
 
     // Bank 5 (40..47): Space, Mix & Live Trigger
-    makeCont(ParamId::spaceMix, "spaceMix", "Space Mix", Section::space, 0.0f, 1.0f, 0.16f, Unit::percent),
-    makeCont(ParamId::spaceDecay, "spaceDecay", "Space Decay", Section::space, 60.0f, 3600.0f, 480.0f, Unit::ms, 0.0f),
-    makeCont(ParamId::spaceDamp, "spaceDamp", "Space Damp", Section::space, 1200.0f, 18000.0f, 6400.0f, Unit::hz, 0.0f),
+    mutates(makeCont(ParamId::spaceMix, "spaceMix", "Space Mix", Section::space, 0.0f, 1.0f, 0.16f, Unit::percent),
+            0.25f),
+    mutates(makeCont(ParamId::spaceDecay, "spaceDecay", "Space Decay", Section::space, 60.0f, 3600.0f, 480.0f, Unit::ms,
+                     0.0f),
+            0.25f),
+    mutates(makeCont(ParamId::spaceDamp, "spaceDamp", "Space Damp", Section::space, 1200.0f, 18000.0f, 6400.0f,
+                     Unit::hz, 0.0f),
+            0.25f),
     makeCont(ParamId::dryDuck, "dryDuck", "Dry Duck", Section::output, 0.0f, 1.0f, 0.85f, Unit::percent),
     makeCont(ParamId::mix, "mix", "Mix", Section::output, 0.0f, 1.0f, 1.0f, Unit::percent),
     makeCont(ParamId::outputGain, "outputGain", "Output", Section::output, -18.0f, 12.0f, 0.0f, Unit::dB),
@@ -487,16 +526,20 @@ inline constexpr ParamSpec kFixedRows[]{
     makeToggle(ParamId::latch, "latch", "Latch Phrase", Section::trajectory, false),
 
     // Bank 6 (48..57): Motion, Envelope & Ballistic Expression
-    makeCont(ParamId::motion, "motion", "Motion", Section::motion, 0.0f, 1.0f, 1.0f, Unit::percent),
+    mutates(makeCont(ParamId::motion, "motion", "Motion", Section::motion, 0.0f, 1.0f, 1.0f, Unit::percent), 0.25f),
     makeCont(ParamId::envSens, "envSens", "Env Sensitivity", Section::output, -24.0f, 24.0f, 0.0f, Unit::dB),
     makeCont(ParamId::mod1Speed, "mod1Speed", "Mod 1 Speed", Section::motion, 0.25f, 4.0f, 1.0f, Unit::none, 0.0f),
     makeCont(ParamId::mod2Speed, "mod2Speed", "Mod 2 Speed", Section::motion, 0.25f, 4.0f, 1.0f, Unit::none, 0.0f),
     makeCont(ParamId::mod3Speed, "mod3Speed", "Mod 3 Speed", Section::motion, 0.25f, 4.0f, 1.0f, Unit::none, 0.0f),
     makeCont(ParamId::mod4Speed, "mod4Speed", "Mod 4 Speed", Section::motion, 0.25f, 4.0f, 1.0f, Unit::none, 0.0f),
-    makeCont(ParamId::dynamics, "dynamics", "Ballistic Dynamics", Section::trajectory, -1.0f, 1.0f, 0.0f, Unit::percent,
-             1.0f, true, ModScale::automatic, 1.0f),
-    makeChoice(ParamId::chordMode, "chordMode", "Harmonic Chord", Section::fusion, choices::chordMode, 0),
-    makeChoice(ParamId::releaseMode, "releaseMode", "Beat-1 Release", Section::trajectory, choices::releaseMode, 0),
+    mutates(makeCont(ParamId::dynamics, "dynamics", "Ballistic Dynamics", Section::trajectory, -1.0f, 1.0f, 0.0f,
+                     Unit::percent, 1.0f, true, ModScale::automatic, 1.0f),
+            0.30f),
+    mutates(makeChoice(ParamId::chordMode, "chordMode", "Harmonic Chord", Section::fusion, choices::chordMode, 0),
+            0.20f),
+    mutates(
+        makeChoice(ParamId::releaseMode, "releaseMode", "Beat-1 Release", Section::trajectory, choices::releaseMode, 0),
+        0.20f),
     makeChoice(ParamId::captureBand, "captureBand", "Detector Band", Section::capture, choices::captureBand, 0),
 
     // Setup parameters (non-automatable, >= 58)
