@@ -14,6 +14,7 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -93,6 +94,12 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     void rollPad(int pad) override;
     void strike(int pad, float velocity) override;
     void release(int pad) override;
+    // Stand-ins for what the engines report, drawn from each sound's own recipe: grains around the head, a partial
+    // model that takes a moment to make after a sound is assigned, and the measured spectrum of the same partials.
+    std::vector<hba::kit::engines::Grain> padGrains(int pad) const override;
+    hba::kit::engines::PartialModel padPartials(int pad) const override;
+    std::shared_ptr<const hba::dsp::hit::Cells> padSpectrum(int pad) const override;
+    std::uint64_t analysisRevision() const override { return analysisRevision_; }
 
     // The pattern and the transport.
     const Pattern& pattern() const override { return pattern_; }
@@ -125,6 +132,8 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     SoundId pickNear(int family, SoundId around, std::uint32_t& seed) const;
     double distance(SoundId a, SoundId b, Match match) const;
     PadSound padFrom(SoundId sound) const;
+    const std::vector<hba::kit::engines::Partial>& partialsOf(SoundId sound) const;
+    void followAnalysis();
 
     MapData map_;
     std::vector<Sound> sounds_;
@@ -138,6 +147,11 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     double listenedAt_ = 0.0;
     MapView view_;
     mutable std::map<SoundId, Peaks> peaks_;
+    mutable std::map<SoundId, std::vector<hba::kit::engines::Partial>> partials_;
+    mutable std::map<SoundId, std::shared_ptr<const hba::dsp::hit::Cells>> spectra_;
+    std::array<SoundId, kPadCount> analysed_{};       // the sound each pad's model was made from
+    std::array<double, kPadCount> analysisStarted_{}; // when it began, on the clock
+    std::uint64_t analysisRevision_ = 1;
 
     std::array<PadSound, kPadCount> pads_{};
     PadSound clipboard_;

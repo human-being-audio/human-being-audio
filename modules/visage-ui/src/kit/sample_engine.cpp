@@ -302,17 +302,22 @@ void GranularPicture::paintGround(visage::Canvas& canvas) {
                 t.inkA(0.4f), th);
 }
 
+std::string GranularPicture::caption() {
+    auto& model = context_.model;
+    std::string text;
+    if (setup_.size >= 0)
+        text = "Size " + model.format(setup_.size, value(model, setup_.size, true)) + "  \xc2\xb7  ";
+    if (setup_.density >= 0)
+        text += model.format(setup_.density, value(model, setup_.density, true)) + " overlapping  \xc2\xb7  ";
+    const int n = taps(true);
+    return text + std::to_string(n) + (n == 1 ? " tap" : " taps");
+}
+
 void GranularPicture::paintLive(visage::Canvas& canvas, Graph& graph) {
     const auto& t = context_.theme;
     if (!(sound_.seconds > 0.0))
         return;
-    auto& model = context_.model;
-    std::string caption = "Size " + model.format(setup_.size, value(model, setup_.size, true));
-    if (setup_.density >= 0)
-        caption += "  \xc2\xb7  " + model.format(setup_.density, value(model, setup_.density, true)) + " overlapping";
-    const int n = taps(true);
-    caption += "  \xc2\xb7  " + std::to_string(n) + (n == 1 ? " tap" : " taps");
-    drawCaption(canvas, graph, caption);
+    drawCaption(canvas, graph, caption());
     if (sound_.head < 0.0f || !setup_.grains)
         return;
     // The grains sounding now, where they read and as loud as they are.
@@ -468,15 +473,20 @@ void AdditivePicture::paintGround(visage::Canvas& canvas) {
     drawRegion(canvas, g, sound_, [](float f) { return f; });
 }
 
+std::string AdditivePicture::caption() {
+    if (!ready())
+        return {};
+    const int n = std::min(sounding(true), static_cast<int>(model_.partials.size()));
+    std::string text = std::to_string(n) + " of " + std::to_string(model_.partials.size()) + " partials";
+    if (setup_.shift >= 0)
+        text += "  \xc2\xb7  shifted " + context_.model.format(setup_.shift, shift(true));
+    return text;
+}
+
 void AdditivePicture::paintLive(visage::Canvas& canvas, Graph& graph) {
     if (!ready())
         return;
-    auto& model = context_.model;
-    const int n = std::min(sounding(true), static_cast<int>(model_.partials.size()));
-    std::string caption = std::to_string(n) + " of " + std::to_string(model_.partials.size()) + " partials";
-    if (setup_.shift >= 0)
-        caption += "  \xc2\xb7  shifted " + model.format(setup_.shift, shift(true));
-    drawCaption(canvas, graph, caption);
+    drawCaption(canvas, graph, caption());
     if (sound_.head >= 0.0f)
         drawHead(canvas, graph, graph.toX(clamp01(sound_.head)));
 }
@@ -579,6 +589,18 @@ void SpectralPicture::paintGround(visage::Canvas& canvas) {
                    [this, time](float f) { return time.unit(f * static_cast<float>(sound_.seconds)); });
 }
 
+std::string SpectralPicture::caption() {
+    auto& model = context_.model;
+    std::string text;
+    if (setup_.low >= 0 && setup_.high >= 0)
+        text = model.format(setup_.low, value(model, setup_.low, true)) + " to " +
+               model.format(setup_.high, value(model, setup_.high, true));
+    if (setup_.sift >= 0)
+        text += (text.empty() ? "" : "  \xc2\xb7  ") + std::string("sift ") +
+                model.format(setup_.sift, value(model, setup_.sift, true));
+    return text;
+}
+
 void SpectralPicture::paintLive(visage::Canvas& canvas, Graph& graph) {
     if (!db_)
         return;
@@ -599,14 +621,7 @@ void SpectralPicture::paintLive(visage::Canvas& canvas, Graph& graph) {
         canvas.rectangle(graph.plotX(), graph.plotY(), graph.plotW(), y - graph.plotY());
         hline(canvas, graph.plotX(), y, graph.plotW(), th, t.accentA(0.6f));
     }
-    std::string caption;
-    if (setup_.low >= 0 && setup_.high >= 0)
-        caption = model.format(setup_.low, value(model, setup_.low, true)) + " to " +
-                  model.format(setup_.high, value(model, setup_.high, true));
-    if (setup_.sift >= 0)
-        caption += (caption.empty() ? "" : "  \xc2\xb7  ") + std::string("sift ") +
-                   model.format(setup_.sift, value(model, setup_.sift, true));
-    drawCaption(canvas, graph, caption);
+    drawCaption(canvas, graph, caption());
     if (sound_.head >= 0.0f)
         drawHead(canvas, graph, graph.toX(timeAxis().unit(sound_.head * static_cast<float>(sound_.seconds))));
 }

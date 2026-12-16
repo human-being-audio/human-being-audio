@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "fake_model.h"
 
+#include "kd/ui/engine_laws.h"
+
 #include <hba/core/motion.h>
 #include <hba/dsp/lane_math.h>
 
@@ -146,6 +148,10 @@ FakeModel::FakeModel() {
     pattern_.variations[0] = grooveFourFloor();
     pattern_.variations[1] = grooveBroken();
     fillKit(1);
+    for (int p = 0; p < kPadCount; ++p) { // the first kit's models are made already
+        analysed_[static_cast<std::size_t>(p)] = pads_[static_cast<std::size_t>(p)].sound;
+        analysisStarted_[static_cast<std::size_t>(p)] = -1.0e9;
+    }
     refilter();
     refreshVisuals();
 }
@@ -554,6 +560,7 @@ void FakeModel::refreshVisuals() {
     }
     if (listening_ != kNoSound && now_ - listenedAt_ > map_.sounds[listening_].seconds + 0.15)
         listening_ = kNoSound;
+    followAnalysis();
 
     // The modulators and the matrix, as the engine runs them.
     ModSourceValues sources = restingSources(params_);
@@ -664,6 +671,10 @@ std::optional<float> FakeModel::value(const std::string& key) const {
             return static_cast<float>(pad.family);
         if (field == "level")
             return visuals_.padLevel[static_cast<std::size_t>(p)];
+        if (field == "analysing") { // how far Additive's model is made, 0..1; -1 when it is
+            const auto m = padPartials(p);
+            return m.analysing ? m.progress : -1.0f;
+        }
         return std::nullopt;
     }
     if (key.starts_with("pattern.")) {
@@ -684,6 +695,190 @@ std::optional<float> FakeModel::value(const std::string& key) const {
             pattern_.variations[static_cast<std::size_t>(v)][static_cast<std::size_t>(p)][static_cast<std::size_t>(s)]);
     }
     return std::nullopt;
+}
+
+// ---- What the engines report, stood in for
+
+namespace {
+
+namespace engines = hba::kit::engines;
+
+// How long a sound's partial model takes to make.
+constexpr double kAnalysisSeconds = 0.8;
+
+// Each family's partials: its lowest pitch across `body` (Hz), how far the pitch falls at the hit (a ratio over it),
+// and whether they stand as a struck body's modes or as harmonics.
+struct Voicing {
+    float lowHz, highHz, drop;
+    bool struck;
+};
+constexpr std::array<Voicing, kFamilyCount> kVoicing{{
+    {42.0f, 70.0f, 3.0f, false},    // kicks: a sine that falls
+    {160.0f, 240.0f, 0.4f, true},   // snares
+    {900.0f, 1400.0f, 0.0f, true},  // claps
+    {3200.0f, 6000.0f, 0.0f, true}, // hats
+    {80.0f, 180.0f, 1.0f, true},    // toms
+    {300.0f, 900.0f, 0.2f, true},   // percussion
+    {40.0f, 80.0f, 0.0f, false},    // bass
+    {110.0f, 330.0f, 0.0f, false},  // synths
+    {130.0f, 520.0f, 0.0f, false},  // piano
+    {196.0f, 784.0f, 0.0f, false},  // harp
+    {220.0f, 660.0f, 0.0f, false},  // winds
+    {82.0f, 330.0f, 0.0f, false},   // guitar
+    {262.0f, 1047.0f, 0.0f, true},  // mallets
+}};
+
+constexpr int kModelFrames = 120;
+constexpr int kModelPartials = 40;
+
+} // namespace
+
+const std::vector<engines::Partial>& FakeModel::partialsOf(SoundId sound) const {
+    if (const auto it = partials_.find(sound); it != partials_.end())
+        return it->second;
+    auto& out = partials_[sound];
+    if (sound >= map_.sounds.size())
+        return out;
+    const auto& s = map_.sounds[sound];
+    const auto& x = sounds_[sound];
+    const auto& v = kVoicing[s.family];
+    std::uint64_t rng = x.seed ^ 0x9e3779b97f4a7c15ull;
+    const float f0 = v.lowHz + (v.highHz - v.lowHz) * x.body;
+    const float tau = std::max(0.01f, x.decay * s.seconds * 0.4f); // the peaks' own fall (soundPeaks)
+    const bool swell = s.family == 10 || s.family == 7;
+    std::vector<std::pair<float, engines::Partial>> built;
+    for (int k = 0; k < kModelPartials; ++k) {
+        const auto kf = static_cast<float>(k);
+        const float ratio = v.struck ? 1.0f + 0.62f * std::pow(kf, 0.9f) * (1.0f + 0.05f * gauss(rng))
+                                     : (kf + 1.0f) * (1.0f + (s.family == 8 ? 0.0004f * kf * kf : 0.0f));
+        const float hz0 = f0 * ratio;
+        if (hz0 > 18000.0f)
+            break;
+        const float weight = 1.0f / std::pow(kf + 1.0f, v.struck ? 0.6f : 1.0f) * (0.6f + 0.4f * unit(rng));
+        const float fall = tau / (1.0f + 0.12f * kf);
+        engines::Partial p;
+        p.hz.resize(kModelFrames);
+        p.level.resize(kModelFrames);
+        float peak = 0.0f;
+        for (int f = 0; f < kModelFrames; ++f) {
+            const float t = s.seconds * (static_cast<float>(f) + 0.5f) / static_cast<float>(kModelFrames);
+            const float rise = x.attack > 0.0f ? std::min(1.0f, t / x.attack) : 1.0f;
+            const float env =
+                swell ? std::min(1.0f, t / std::max(0.05f, s.seconds * 0.2f)) * std::exp(-t / (s.seconds * 1.2f))
+                      : rise * std::exp(-t / fall);
+            const float bend = 1.0f + v.drop * std::exp(-t / 0.03f);
+            const float vibrato = swell ? 1.0f + 0.004f * std::sin(2.0f * std::numbers::pi_v<float> * 5.5f * t) : 1.0f;
+            p.hz[static_cast<std::size_t>(f)] = hz0 * bend * vibrato;
+            p.level[static_cast<std::size_t>(f)] = weight * env;
+            peak = std::max(peak, weight * env);
+        }
+        built.emplace_back(peak, std::move(p));
+    }
+    std::stable_sort(built.begin(), built.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    const float loudest = built.empty() ? 1.0f : std::max(1.0e-9f, built.front().first);
+    for (auto& [peak, p] : built) {
+        for (auto& l : p.level)
+            l /= loudest;
+        out.push_back(std::move(p));
+    }
+    return out;
+}
+
+void FakeModel::followAnalysis() {
+    for (int p = 0; p < kPadCount; ++p) {
+        const auto i = static_cast<std::size_t>(p);
+        if (pads_[i].sound != analysed_[i]) {
+            analysed_[i] = pads_[i].sound;
+            analysisStarted_[i] = now_;
+            ++analysisRevision_;
+        } else if (now_ - analysisStarted_[i] < kAnalysisSeconds + 0.05) {
+            ++analysisRevision_; // its progress
+        }
+    }
+}
+
+engines::PartialModel FakeModel::padPartials(int pad) const {
+    const auto i = static_cast<std::size_t>(std::clamp(pad, 0, kPadCount - 1));
+    engines::PartialModel m;
+    if (pads_[i].sound >= map_.sounds.size())
+        return m;
+    const double since = now_ - analysisStarted_[i];
+    if (pads_[i].sound != analysed_[i] || since < kAnalysisSeconds) {
+        m.analysing = true;
+        m.progress = pads_[i].sound != analysed_[i] ? 0.0f : static_cast<float>(since / kAnalysisSeconds);
+        return m;
+    }
+    m.partials = partialsOf(pads_[i].sound);
+    return m;
+}
+
+std::shared_ptr<const hba::dsp::hit::Cells> FakeModel::padSpectrum(int pad) const {
+    const SoundId sound = pads_[static_cast<std::size_t>(std::clamp(pad, 0, kPadCount - 1))].sound;
+    if (sound >= map_.sounds.size())
+        return nullptr;
+    if (const auto it = spectra_.find(sound); it != spectra_.end())
+        return it->second;
+    // The same partials as Additive's model, and the noisy part its recipe has, played and measured.
+    const auto& s = map_.sounds[sound];
+    const auto& x = sounds_[sound];
+    constexpr double kRate = 48000.0;
+    const auto frames = static_cast<std::size_t>(static_cast<double>(s.seconds) * kRate);
+    std::vector<float> audio(frames, 0.0f);
+    for (const auto& p : partialsOf(sound)) {
+        double phase = 0.0;
+        for (std::size_t n = 0; n < frames; ++n) {
+            const double at = static_cast<double>(n) / static_cast<double>(frames) * kModelFrames - 0.5;
+            const auto f = static_cast<std::size_t>(std::clamp(at, 0.0, static_cast<double>(kModelFrames - 2)));
+            const double w = std::clamp(at - static_cast<double>(f), 0.0, 1.0);
+            const double hz = p.hz[f] + (p.hz[f + 1] - p.hz[f]) * w;
+            const double level = p.level[f] + (p.level[f + 1] - p.level[f]) * w;
+            phase += hz / kRate;
+            audio[n] += static_cast<float>(0.2 * (1.0 - x.noise) * level * std::sin(2.0 * std::numbers::pi * phase));
+        }
+    }
+    std::uint64_t rng = x.seed;
+    const float tau = std::max(0.01f, x.decay * s.seconds * 0.4f);
+    for (std::size_t n = 0; n < frames; ++n) {
+        const float t = static_cast<float>(static_cast<double>(n) / kRate);
+        const float rise = x.attack > 0.0f ? std::min(1.0f, t / x.attack) : 1.0f;
+        audio[n] += 0.5f * x.noise * rise * std::exp(-t / tau) * (2.0f * unit(rng) - 1.0f);
+    }
+    hba::dsp::hit::Cells power{};
+    hba::dsp::hit::measure(audio, audio, kRate, static_cast<double>(s.seconds), power, nullptr);
+    auto db = std::make_shared<hba::dsp::hit::Cells>();
+    hba::dsp::hit::toDb(power, static_cast<double>(*std::max_element(power.begin(), power.end())), *db);
+    spectra_[sound] = db;
+    return db;
+}
+
+std::vector<engines::Grain> FakeModel::padGrains(int pad) const {
+    const auto i = static_cast<std::size_t>(std::clamp(pad, 0, kPadCount - 1));
+    const float head = visuals_.padPosition[i];
+    const PadSound& s = pads_[i];
+    if (head < 0.0f || !(s.seconds > 0.0) || padEngine(params_, pad) != PadEngine::granular)
+        return {};
+    // The grains that overlap now: one starts every Size / Density, each read from where the head was then, the taps
+    // further along, each quieter.
+    const Params played = playedParams();
+    const auto at = [&](PadField f) { return static_cast<double>(played[padParam(pad, f)]); };
+    const double size = at(PadField::size) * 0.001, hop = size / std::max(1.0, at(PadField::density));
+    const double step = readSpeed(PadEngine::granular, padTune(played, pad), padSpeed(played, pad)).step;
+    const int taps = 1 + played.choice(padParam(pad, PadField::taps));
+    const double apart = laws::tapSeconds(at(PadField::spacing), size) / s.seconds;
+    std::vector<engines::Grain> out;
+    const auto started = static_cast<long long>(std::floor(now_ / hop));
+    for (long long j = 0; static_cast<double>(j) * hop < size; ++j) {
+        const double ago = now_ - static_cast<double>(started - j) * hop;
+        if (ago >= size)
+            continue;
+        std::uint64_t rng = static_cast<std::uint64_t>(started - j) * 0x9e3779b97f4a7c15ull + i;
+        const double jitter = at(PadField::jitter) * 0.05 * (2.0 * static_cast<double>(unit(rng)) - 1.0);
+        const double from = static_cast<double>(head) - ago * step / s.seconds + jitter;
+        for (int k = 0; k < taps; ++k)
+            out.push_back({static_cast<float>(from + apart * k), static_cast<float>(size),
+                           visuals_.padLevel[i] / static_cast<float>(1 + k), k});
+    }
+    return out;
 }
 
 } // namespace kd::ui

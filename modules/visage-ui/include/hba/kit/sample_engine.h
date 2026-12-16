@@ -22,6 +22,7 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace hba::kit::engines {
@@ -72,6 +73,8 @@ class GranularPicture final : public Panel {
     // Reads the sound and, when its key has changed, the data drawn from it: tick() does while the picture is drawn.
     void refresh();
     Graph& graph() { return graph_; }
+    // The line above the picture: what it shows as it plays now, from the parameters it was given.
+    std::string caption();
 
   private:
     void paintGround(visage::Canvas& canvas);
@@ -120,6 +123,8 @@ class AdditivePicture final : public Panel {
     // Reads the sound and, when its key has changed, the data drawn from it: tick() does while the picture is drawn.
     void refresh();
     Graph& graph() { return graph_; }
+    // The line above the picture: what it shows as it plays now, from the parameters it was given.
+    std::string caption();
 
   private:
     void paintGround(visage::Canvas& canvas);
@@ -161,6 +166,8 @@ class SpectralPicture final : public Panel {
     // Reads the sound and, when its key has changed, the data drawn from it: tick() does while the picture is drawn.
     void refresh();
     Graph& graph() { return graph_; }
+    // The line above the picture: what it shows as it plays now, from the parameters it was given.
+    std::string caption();
 
   private:
     void paintGround(visage::Canvas& canvas);
