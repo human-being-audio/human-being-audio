@@ -219,6 +219,8 @@ struct ParamSpec {
     float modReach = 0.0f;
     ModTiming timing = ModTiming::block;
     Section section = Section::space;
+    // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
+    float mutate = 0.0f;
 };
 
 namespace choices {
@@ -326,6 +328,10 @@ constexpr ParamSpec speedSpec(ParamId id, std::string_view key, std::string_view
             .modReach = 2.0f,
             .section = Section::motion};
 }
+constexpr ParamSpec mutates(float share, ParamSpec s) {
+    s.mutate = share;
+    return s;
+}
 } // namespace detail
 
 namespace detail {
@@ -418,45 +424,52 @@ inline constexpr ParamSpec kFixedRows[]{
     detail::macroSpec(ParamId::macro8, "macro8", "Macro 8"),
 
     // Bank 2: Envelope & Dark Velvet Noise chamber
-    detail::ranged(ParamId::dvnLength, "dvnLength", "Window", 60.0f, 2000.0f, 480.0f, Unit::ms, 0.0f, Section::envelope,
-                   3.0f),
-    detail::bipolar(ParamId::shape, "shape", "Shape", 0.0f, Section::envelope, 2.0f),
-    detail::amount(ParamId::darkness, "darkness", "Darkness", 0.35f, Section::envelope, 1.0f),
-    detail::amount(ParamId::dvnDensity, "dvnDensity", "Density", 0.65f, Section::envelope, 1.0f),
-    detail::ranged(ParamId::preDelay, "preDelay", "Pre-Delay", 0.0f, 250.0f, 14.0f, Unit::ms, 2.0f, Section::envelope,
-                   125.0f),
+    detail::mutates(0.35f, detail::ranged(ParamId::dvnLength, "dvnLength", "Window", 60.0f, 2000.0f, 480.0f, Unit::ms,
+                                          0.0f, Section::envelope, 3.0f)),
+    detail::mutates(0.38f, detail::bipolar(ParamId::shape, "shape", "Shape", 0.0f, Section::envelope, 2.0f)),
+    detail::mutates(0.35f, detail::amount(ParamId::darkness, "darkness", "Darkness", 0.35f, Section::envelope, 1.0f)),
+    detail::mutates(0.35f,
+                    detail::amount(ParamId::dvnDensity, "dvnDensity", "Density", 0.65f, Section::envelope, 1.0f)),
+    detail::mutates(0.30f, detail::ranged(ParamId::preDelay, "preDelay", "Pre-Delay", 0.0f, 250.0f, 14.0f, Unit::ms,
+                                          2.0f, Section::envelope, 125.0f)),
     detail::toggleSpec(ParamId::choke, "choke", "Choke", false, Section::envelope),
     detail::ranged(ParamId::chokeTime, "chokeTime", "Door", 2.0f, 120.0f, 12.0f, Unit::ms, 0.0f, Section::envelope,
                    3.0f),
-    detail::bipolar(ParamId::balance, "balance", "Balance", 0.0f, Section::envelope, 2.0f),
+    detail::mutates(0.35f, detail::bipolar(ParamId::balance, "balance", "Balance", 0.0f, Section::envelope, 2.0f)),
 
     // Bank 3: Nonlinear Shimmer & Doppler FDN chamber
-    detail::ranged(ParamId::size, "size", "Size", 0.20f, 3.00f, 1.00f, Unit::ratio, 0.0f, Section::space, 2.0f),
-    detail::ranged(ParamId::decay, "decay", "Decay", 150.0f, 24000.0f, 2400.0f, Unit::ms, 0.0f, Section::space, 4.0f),
-    detail::amount(ParamId::diffusion, "diffusion", "Diffusion", 0.78f, Section::space, 1.0f),
-    detail::amount(ParamId::doppler, "doppler", "Doppler", 0.25f, Section::space, 1.0f),
-    detail::amount(ParamId::shimmer, "shimmer", "Shimmer", 0.0f, Section::shimmer, 1.0f),
-    detail::choiceSpec(ParamId::shimmerShift, "shimmerShift", "Interval", 0, choices::shimmerShift, Section::shimmer),
-    detail::amount(ParamId::drive, "drive", "Drive", 0.12f, Section::shimmer, 1.0f),
+    detail::mutates(0.35f, detail::ranged(ParamId::size, "size", "Size", 0.20f, 3.00f, 1.00f, Unit::ratio, 0.0f,
+                                          Section::space, 2.0f)),
+    detail::mutates(0.35f, detail::ranged(ParamId::decay, "decay", "Decay", 150.0f, 24000.0f, 2400.0f, Unit::ms, 0.0f,
+                                          Section::space, 4.0f)),
+    detail::mutates(0.32f, detail::amount(ParamId::diffusion, "diffusion", "Diffusion", 0.78f, Section::space, 1.0f)),
+    detail::mutates(0.35f, detail::amount(ParamId::doppler, "doppler", "Doppler", 0.25f, Section::space, 1.0f)),
+    detail::mutates(0.32f, detail::amount(ParamId::shimmer, "shimmer", "Shimmer", 0.0f, Section::shimmer, 1.0f)),
+    detail::mutates(0.25f, detail::choiceSpec(ParamId::shimmerShift, "shimmerShift", "Interval", 0,
+                                              choices::shimmerShift, Section::shimmer)),
+    detail::mutates(0.28f, detail::amount(ParamId::drive, "drive", "Drive", 0.12f, Section::shimmer, 1.0f)),
     detail::toggleSpec(ParamId::freeze, "freeze", "Freeze", false, Section::space),
 
     // Bank 4: Tone, Guardrails & Output
-    detail::ranged(ParamId::lowCut, "lowCut", "Mono Below", 20.0f, 800.0f, 120.0f, Unit::hz, 0.0f, Section::tone, 3.0f),
-    detail::ranged(ParamId::highCut, "highCut", "High Damp", 800.0f, 20000.0f, 9500.0f, Unit::hz, 0.0f, Section::tone,
-                   3.0f),
-    detail::ranged(ParamId::tilt, "tilt", "Tilt", -12.0f, 12.0f, 0.0f, Unit::dB, 1.0f, Section::tone, 12.0f),
-    detail::ranged(ParamId::width, "width", "Width", 0.0f, 2.0f, 1.0f, Unit::percent, 1.0f, Section::tone, 1.0f),
-    detail::amount(ParamId::shield, "shield", "Shield", 0.25f, Section::tone, 1.0f),
+    detail::mutates(0.28f, detail::ranged(ParamId::lowCut, "lowCut", "Mono Below", 20.0f, 800.0f, 120.0f, Unit::hz,
+                                          0.0f, Section::tone, 3.0f)),
+    detail::mutates(0.32f, detail::ranged(ParamId::highCut, "highCut", "High Damp", 800.0f, 20000.0f, 9500.0f, Unit::hz,
+                                          0.0f, Section::tone, 3.0f)),
+    detail::mutates(0.28f, detail::ranged(ParamId::tilt, "tilt", "Tilt", -12.0f, 12.0f, 0.0f, Unit::dB, 1.0f,
+                                          Section::tone, 12.0f)),
+    detail::mutates(0.25f, detail::ranged(ParamId::width, "width", "Width", 0.0f, 2.0f, 1.0f, Unit::percent, 1.0f,
+                                          Section::tone, 1.0f)),
+    detail::mutates(0.28f, detail::amount(ParamId::shield, "shield", "Shield", 0.25f, Section::tone, 1.0f)),
     detail::amount(ParamId::duck, "duck", "Duck", 0.0f, Section::output, 1.0f),
     detail::amount(ParamId::mix, "mix", "Mix", 0.38f, Section::output, 1.0f),
     detail::ranged(ParamId::outputGain, "outputGain", "Output", -24.0f, 24.0f, 0.0f, Unit::dB, 1.0f, Section::output,
                    12.0f),
 
     // Bank 5: Motion, Chorus & Follower
-    detail::amount(ParamId::motion, "motion", "Motion", 1.0f, Section::motion, 1.0f),
-    detail::amount(ParamId::modDepth, "modDepth", "Chorus", 0.28f, Section::space, 1.0f),
-    detail::ranged(ParamId::modRate, "modRate", "Chorus Rate", 0.05f, 6.0f, 0.55f, Unit::hz, 0.0f, Section::space,
-                   3.0f),
+    detail::mutates(0.25f, detail::amount(ParamId::motion, "motion", "Motion", 1.0f, Section::motion, 1.0f)),
+    detail::mutates(0.35f, detail::amount(ParamId::modDepth, "modDepth", "Chorus", 0.28f, Section::space, 1.0f)),
+    detail::mutates(0.35f, detail::ranged(ParamId::modRate, "modRate", "Chorus Rate", 0.05f, 6.0f, 0.55f, Unit::hz,
+                                          0.0f, Section::space, 3.0f)),
     detail::ranged(ParamId::envSens, "envSens", "Sensitivity", -24.0f, 24.0f, 0.0f, Unit::dB, 1.0f, Section::output,
                    12.0f),
     detail::speedSpec(ParamId::mod1Speed, "mod1Speed", "Mod 1 Speed"),
@@ -465,15 +478,17 @@ inline constexpr ParamSpec kFixedRows[]{
     detail::speedSpec(ParamId::mod4Speed, "mod4Speed", "Mod 4 Speed"),
 
     // Bank 6: Acoustic Architecture, Tempo Sync & Playable MIDI Door
-    detail::choiceSpec(ParamId::geometry, "geometry", "Geometry", 0, choices::geometry, Section::space),
-    detail::bipolar(ParamId::decayTilt, "decayTilt", "Decay Tilt", 0.0f, Section::space, 2.0f),
+    detail::mutates(
+        0.25f, detail::choiceSpec(ParamId::geometry, "geometry", "Geometry", 0, choices::geometry, Section::space)),
+    detail::mutates(0.35f, detail::bipolar(ParamId::decayTilt, "decayTilt", "Decay Tilt", 0.0f, Section::space, 2.0f)),
     detail::toggleSpec(ParamId::dvnSync, "dvnSync", "Window Sync", false, Section::envelope),
     detail::choiceSpec(ParamId::dvnBeats, "dvnBeats", "Window Beats", 4, choices::dvnBeats, Section::envelope),
     detail::toggleSpec(ParamId::preDelaySync, "preDelaySync", "Pre-Delay Sync", false, Section::envelope),
     detail::choiceSpec(ParamId::preDelayBeats, "preDelayBeats", "Pre-Delay Beats", 3, choices::preDelayBeats,
                        Section::envelope),
     detail::choiceSpec(ParamId::midiDoor, "midiDoor", "MIDI Door", 0, choices::midiDoor, Section::envelope),
-    detail::amount(ParamId::shimmerSpread, "shimmerSpread", "Spread", 0.35f, Section::shimmer, 1.0f),
+    detail::mutates(0.35f,
+                    detail::amount(ParamId::shimmerSpread, "shimmerSpread", "Spread", 0.35f, Section::shimmer, 1.0f)),
 
     // Setup (non-automatable, saved in presets and sessions except Mix Lock)
     detail::toggleSpec(ParamId::subLock, "subLock", "Sub Shield", true, Section::tone, false),

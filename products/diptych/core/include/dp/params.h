@@ -239,6 +239,8 @@ struct ParamSpec {
     float modReach = 0.0f;
     ModTiming timing = ModTiming::block;
     Section section = Section::filter1;
+    // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
+    float mutate = 0.0f;
 };
 
 namespace choices {
@@ -350,6 +352,10 @@ constexpr ParamSpec unrouted(ParamSpec s) {
     s.mod = ModScale::none;
     return s;
 }
+constexpr ParamSpec mutates(float share, ParamSpec s) {
+    s.mutate = share;
+    return s;
+}
 constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view name) {
     return unrouted(amount(id, key, name, 0.0f, Section::macro));
 }
@@ -437,16 +443,21 @@ constexpr auto lane(int m, const hba::core::LaneDefaults& defaults) {
 } // namespace detail
 
 #define DP_FILTER_SPECS(N, CUTOFF, RES, MODEL)                                                                         \
-    detail::ranged(ParamId::f##N##Cutoff, "f" #N "Cutoff", "Filter " #N " Cutoff", kCutoffMinHz, kCutoffMaxHz, CUTOFF, \
-                   Unit::hz, 0.0f, Section::filter##N, kCutoffReachOctaves),                                           \
-        detail::amount(ParamId::f##N##Res, "f" #N "Res", "Filter " #N " Resonance", RES, Section::filter##N),          \
-        detail::amount(ParamId::f##N##Shape, "f" #N "Shape", "Filter " #N " Shape", 0.5f, Section::filter##N),         \
-        detail::amount(ParamId::f##N##Drive, "f" #N "Drive", "Filter " #N " Drive", 0.0f, Section::filter##N, 1.0f),   \
-        detail::bipolar(ParamId::f##N##Spread, "f" #N "Spread", "Filter " #N " Spread", 0.0f, Section::filter##N),     \
-        detail::ranged(ParamId::f##N##Level, "f" #N "Level", "Filter " #N " Level", -24.0f, 12.0f, 0.0f, Unit::dB,     \
-                       1.0f, Section::filter##N, 12.0f),                                                               \
-        detail::choice(ParamId::f##N##Model, "f" #N "Model", "Filter " #N " Model", choices::model,                    \
-                       modelChoice(MODEL), Section::filter##N),                                                        \
+    detail::mutates(0.38f,                                                                                             \
+                    detail::ranged(ParamId::f##N##Cutoff, "f" #N "Cutoff", "Filter " #N " Cutoff", kCutoffMinHz,       \
+                                   kCutoffMaxHz, CUTOFF, Unit::hz, 0.0f, Section::filter##N, kCutoffReachOctaves)),    \
+        detail::mutates(0.32f, detail::amount(ParamId::f##N##Res, "f" #N "Res", "Filter " #N " Resonance", RES,        \
+                                              Section::filter##N)),                                                    \
+        detail::mutates(0.38f, detail::amount(ParamId::f##N##Shape, "f" #N "Shape", "Filter " #N " Shape", 0.5f,       \
+                                              Section::filter##N)),                                                    \
+        detail::mutates(0.28f, detail::amount(ParamId::f##N##Drive, "f" #N "Drive", "Filter " #N " Drive", 0.0f,       \
+                                              Section::filter##N, 1.0f)),                                              \
+        detail::mutates(0.35f, detail::bipolar(ParamId::f##N##Spread, "f" #N "Spread", "Filter " #N " Spread", 0.0f,   \
+                                               Section::filter##N)),                                                   \
+        detail::mutates(0.22f, detail::ranged(ParamId::f##N##Level, "f" #N "Level", "Filter " #N " Level", -24.0f,     \
+                                              12.0f, 0.0f, Unit::dB, 1.0f, Section::filter##N, 12.0f)),                \
+        detail::mutates(0.25f, detail::choice(ParamId::f##N##Model, "f" #N "Model", "Filter " #N " Model",             \
+                                              choices::model, modelChoice(MODEL), Section::filter##N)),                \
         detail::toggle(ParamId::f##N##On, "f" #N "On", "Filter " #N " On", true, Section::filter##N)
 
 namespace detail {
@@ -469,11 +480,11 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         DP_FILTER_SPECS(1, 1200.0f, 0.3f, hba::dsp::FilterModel::lp24),
         DP_FILTER_SPECS(2, 150.0f, 0.15f, hba::dsp::FilterModel::hp12),
 
-        detail::choice(P::routing, "routing", "Routing", choices::routing, 0, S::circuit),
+        detail::mutates(0.25f, detail::choice(P::routing, "routing", "Routing", choices::routing, 0, S::circuit)),
         // Which filter the circuit leans on (dp/circuit.h): -100% is Filter 1 alone, +100% Filter 2 alone.
-        detail::bipolar(P::balance, "balance", "Balance", 0.0f, S::circuit),
+        detail::mutates(0.32f, detail::bipolar(P::balance, "balance", "Balance", 0.0f, S::circuit)),
         // Filter 2's cutoff moves with whatever moves Filter 1's (dp/circuit.h: linkedCutoff).
-        detail::toggle(P::link, "link", "Link", false, S::circuit),
+        detail::mutates(0.20f, detail::toggle(P::link, "link", "Link", false, S::circuit)),
         detail::amount(P::mix, "mix", "Mix", 1.0f, S::output, 1.0f),
         detail::ranged(P::inputGain, "inputGain", "Input", -24.0f, 24.0f, 0.0f, Unit::dB, 1.0f, S::output, 12.0f),
         detail::ranged(P::outputGain, "outputGain", "Output", -24.0f, 24.0f, 0.0f, Unit::dB, 1.0f, S::output, 12.0f),
@@ -482,12 +493,14 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::ranged(P::ceiling, "ceiling", "Ceiling", -12.0f, 0.0f, -0.3f, Unit::dB, 1.0f, S::output),
 
         // How far the four Motion modulators move what they are routed to (their sends, scaled together).
-        detail::amount(P::motion, "motion", "Motion", 0.55f, S::motion),
+        detail::mutates(0.25f, detail::amount(P::motion, "motion", "Motion", 0.55f, S::motion)),
         // The envelope follower (the Env source): what it hears, and the times it takes to rise and to fall 90% of
         // the way to a new level (a one-pole each way, kFollowerTimeConstants time constants).
         detail::ranged(P::envSens, "envSens", "Env Sens", -12.0f, 24.0f, 6.0f, Unit::dB, 1.0f, S::follow, 12.0f),
-        detail::ranged(P::envAttack, "envAttack", "Env Attack", 1.0f, 250.0f, 18.42f, Unit::ms, 0.0f, S::follow),
-        detail::ranged(P::envRelease, "envRelease", "Env Release", 10.0f, 2000.0f, 322.4f, Unit::ms, 0.0f, S::follow),
+        detail::mutates(0.25f, detail::ranged(P::envAttack, "envAttack", "Env Attack", 1.0f, 250.0f, 18.42f, Unit::ms,
+                                              0.0f, S::follow)),
+        detail::mutates(0.25f, detail::ranged(P::envRelease, "envRelease", "Env Release", 10.0f, 2000.0f, 322.4f,
+                                              Unit::ms, 0.0f, S::follow)),
         detail::modSpeed(P::mod1Speed, "mod1Speed", "Mod 1 Speed"),
         detail::modSpeed(P::mod2Speed, "mod2Speed", "Mod 2 Speed"),
         detail::modSpeed(P::mod3Speed, "mod3Speed", "Mod 3 Speed"),
@@ -500,10 +513,10 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::setup(detail::choice(P::envSource, "envSource", "Env Source", choices::envSource, 0, S::follow)),
     };
     constexpr std::array instruments{
-        detail::choice(P::f1Instrument, "f1Instrument", "Filter 1 Instrument", choices::instrument, 0, S::filter1,
-                       false),
-        detail::choice(P::f2Instrument, "f2Instrument", "Filter 2 Instrument", choices::instrument, 0, S::filter2,
-                       false),
+        detail::mutates(0.22f, detail::choice(P::f1Instrument, "f1Instrument", "Filter 1 Instrument",
+                                              choices::instrument, 0, S::filter1, false)),
+        detail::mutates(0.22f, detail::choice(P::f2Instrument, "f2Instrument", "Filter 2 Instrument",
+                                              choices::instrument, 0, S::filter2, false)),
     };
     return hba::core::joinRows(std::to_array(fixed),
                                // Mod 1 starts on, a bar long (it sweeps Filter 1: dp/modulation.h); the others off.

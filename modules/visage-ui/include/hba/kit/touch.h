@@ -34,6 +34,9 @@ class TouchAudition {
         // The audition plays where the press is (a place on the stage, not only a note): a drag moves it, and a press
         // while HOLD sounds moves the held one there.
         bool follows = false;
+        // Optional host toggle backing HOLD (for example a Drone / Pad Hold parameter); when set, HOLD reads and flips
+        // this parameter as one gesture and stays in sync with host automation or another page's toggle.
+        int holdParam = -1;
     };
 
     enum class Chip { play, hold };
@@ -47,21 +50,21 @@ class TouchAudition {
     TouchAudition(const TouchAudition&) = delete;
     TouchAudition& operator=(const TouchAudition&) = delete;
 
-    bool enabled() const { return model_.get(setup_.touchPlay) >= 0.5f; }
+    bool enabled() const { return setup_.touchPlay >= 0 && model_.get(setup_.touchPlay) >= 0.5f; }
     bool touching() const { return touching_; }
-    bool held() const { return held_; }
-    bool sounding() const { return touching_ || held_; }
+    bool held() const { return setup_.holdParam >= 0 ? model_.get(setup_.holdParam) >= 0.5f : held_; }
+    bool sounding() const { return touching_ || held(); }
     int chord() const { return chord_; }
     int chords() const { return std::max(1, setup_.chords); }
 
     // A press on the stage. It sounds only while Touch Play is on; while HOLD sounds it adds nothing, or moves the
     // held audition where it follows the press.
     void press() {
-        if (held_ && setup_.follows) {
+        if (held() && setup_.follows) {
             start(false);
             return;
         }
-        if (!held_ && !touching_ && enabled())
+        if (!held() && !touching_ && enabled())
             start(true);
     }
 
@@ -71,33 +74,34 @@ class TouchAudition {
             sound_(true, chord_);
     }
 
-    // The press ended, by its button or cancelled. HOLD keeps sounding.
+    // The press ended, by its button or cancelled. Local HOLD keeps sounding; host-backed HOLD has its own voice/gate,
+    // so the temporary audition still releases independently of holdParam.
     void release() {
         if (!touching_)
             return;
         touching_ = false;
-        if (!held_)
+        if (setup_.holdParam >= 0 || !held_)
             sound_(false, chord_);
     }
 
     // A key that plays the audition while pressed, whatever Touch Play says.
     void audition() {
-        if (!held_ && !touching_)
+        if (!held() && !touching_)
             start(false);
     }
 
     // Each tick: a press sounding because Touch Play was on stops once it is off, however it was turned off (the
     // Setup page, the control menu, a key on the chip).
     void sync() {
-        if (touching_ && gated_ && !held_ && !enabled()) {
+        if (touching_ && gated_ && (setup_.holdParam >= 0 || !held_) && !enabled()) {
             touching_ = false;
             sound_(false, chord_);
         }
     }
 
-    // Everything off, as an editor closes.
+    // Everything off, as an editor closes. A host-backed hold parameter keeps its state across editor close/reopen.
     void silence() {
-        if (sounding())
+        if (touching_ || (setup_.holdParam < 0 && held_))
             sound_(false, chord_);
         touching_ = false;
         held_ = false;
@@ -105,6 +109,8 @@ class TouchAudition {
 
     // Touch Play flipped as one gesture.
     void togglePlay() {
+        if (setup_.touchPlay < 0)
+            return;
         const bool on = !enabled();
         model_.begin(setup_.touchPlay);
         model_.set(setup_.touchPlay, on ? 1.0f : 0.0f);
@@ -114,6 +120,17 @@ class TouchAudition {
 
     // HOLD turned on mid-press keeps what the press plays, so a Sound that opens a gesture opens it once.
     void toggleHold() {
+        if (setup_.holdParam >= 0) {
+            const bool next = !held();
+            if (touching_) {
+                touching_ = false;
+                sound_(false, chord_);
+            }
+            model_.begin(setup_.holdParam);
+            model_.set(setup_.holdParam, next ? 1.0f : 0.0f);
+            model_.end(setup_.holdParam);
+            return;
+        }
         held_ = !held_;
         if (held_ && touching_)
             return;
@@ -123,7 +140,7 @@ class TouchAudition {
 
     void stepChord(int by) {
         chord_ = wrap(chord_ + by);
-        if (held_)
+        if (setup_.holdParam < 0 && held_)
             sound_(true, chord_);
     }
 
@@ -147,13 +164,15 @@ class TouchAudition {
     }
 
     // The chips' grammar: a click on PLAY flips Touch Play and on HOLD latches; Shift-click on either steps the chord;
-    // a right-click on PLAY asks for Touch Play's control menu.
+    // a right-click asks for the chip parameter's control menu.
     template <class Event> Pressed chipPress(Chip chip, const Event& e) {
-        if (chip == Chip::play && e.shouldTriggerPopup())
-            return Pressed::menu;
+        if (e.shouldTriggerPopup()) {
+            const int param = chip == Chip::play ? setup_.touchPlay : setup_.holdParam;
+            return param >= 0 ? Pressed::menu : Pressed::nothing;
+        }
         if (!e.isLeftButton())
             return Pressed::nothing;
-        if (e.isShiftDown())
+        if (e.isShiftDown() && chords() > 1)
             stepChord(1);
         else if (chip == Chip::play)
             togglePlay();

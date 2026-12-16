@@ -65,7 +65,8 @@ struct Engine::Impl {
     double releaseNotePpq = -1.0;
     std::uint32_t noteSeed = 1u;
 
-    // Physical WDF Jiles-Atherton magnetic tape heads (2 bus + 2 dub loop) with 2x HIIR oversampling
+    // Physical WDF Jiles-Atherton magnetic tape heads (2 bus + 2 dub loop) with 1x/2x/4x HIIR oversampling
+    int osFactor = 2;
     detail::BiasedTapeHead busTapeL{}, busTapeR{};
     detail::BiasedTapeHead loopTapeL{}, loopTapeR{};
     hba::dsp::Oversampler busOsL{}, busOsR{}, loopOsL{}, loopOsR{};
@@ -182,19 +183,23 @@ struct Engine::Impl {
     double lastCapstanDrift = 0.0;
     TelemetrySnapshot telemetry{};
 
-    static double processTape2x(hba::dsp::Oversampler& os, detail::BiasedTapeHead& head, double x, double drive,
-                                double bias) noexcept HBA_NONBLOCKING {
-        float up[2];
+    static double processTape(hba::dsp::Oversampler& os, int factor, detail::BiasedTapeHead& head, double x,
+                              double drive, double bias) noexcept HBA_NONBLOCKING {
+        if (factor <= 1)
+            return head.process(x, drive, bias);
+        float up[4]{};
         os.up(static_cast<float>(x), up);
-        float out[2];
-        out[0] = static_cast<float>(head.process(static_cast<double>(up[0]), drive, bias));
-        out[1] = static_cast<float>(head.process(static_cast<double>(up[1]), drive, bias));
+        float out[4]{};
+        for (int k = 0; k < factor; ++k)
+            out[k] = static_cast<float>(head.process(static_cast<double>(up[k]), drive, bias));
         return static_cast<double>(os.down(out));
     }
 
-    void prepare(double sampleRate) {
+    void prepare(double sampleRate, int oversamplingFactor = 2) {
         sr = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
         dt = 1.0 / sr;
+        osFactor =
+            (oversamplingFactor == 1 || oversamplingFactor == 2 || oversamplingFactor == 4) ? oversamplingFactor : 2;
         dcL.prepare(8.0, sr);
         dcR.prepare(8.0, sr);
         smoothFastCoef = hba::dsp::onePoleCoef(0.012, dt);
@@ -215,20 +220,22 @@ struct Engine::Impl {
         dropoutRelCoef = hba::dsp::onePoleCoef(0.0052, dt);
         dropoutStepScale = 48000.0 / sr;
 
-        busOsL.prepare(2);
-        busOsR.prepare(2);
-        loopOsL.prepare(2);
-        loopOsR.prepare(2);
-        const int osLat = busOsL.latencySamples();
-        loopOsLat = static_cast<double>(loopOsL.latencySamples());
+        const int osPrep = osFactor > 1 ? osFactor : 2;
+        busOsL.prepare(osPrep);
+        busOsR.prepare(osPrep);
+        loopOsL.prepare(osPrep);
+        loopOsR.prepare(osPrep);
+        const int osLat = osFactor > 1 ? busOsL.latencySamples() : 0;
+        loopOsLat = osFactor > 1 ? static_cast<double>(loopOsL.latencySamples()) : 0.0;
         busDryDelayL.prepare(osLat);
         busDryDelayR.prepare(osLat);
         busSubDelay.prepare(osLat);
 
-        busTapeL.prepare(sr * 2.0);
-        busTapeR.prepare(sr * 2.0);
-        loopTapeL.prepare(sr * 2.0);
-        loopTapeR.prepare(sr * 2.0);
+        const double tapeSr = sr * static_cast<double>(osFactor);
+        busTapeL.prepare(tapeSr);
+        busTapeR.prepare(tapeSr);
+        loopTapeL.prepare(tapeSr);
+        loopTapeR.prepare(tapeSr);
         busTone.prepare(sr);
         wetTone.prepare(sr);
 
@@ -459,7 +466,9 @@ struct Engine::Impl {
 Engine::Engine() : impl_(std::make_unique<Impl>()) {}
 Engine::~Engine() = default;
 
-void Engine::prepare(double sampleRate, int /*maxBlockSize*/) { impl_->prepare(sampleRate); }
+void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFactor) {
+    impl_->prepare(sampleRate, oversamplingFactor);
+}
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
@@ -511,8 +520,9 @@ void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
 }
 
 int Engine::latencySamples() const noexcept HBA_NONBLOCKING {
-    return impl_->limiter.latency() + impl_->busOsL.latencySamples();
+    return impl_->limiter.latency() + (impl_->osFactor > 1 ? impl_->busOsL.latencySamples() : 0);
 }
+int Engine::oversamplingFactor() const noexcept HBA_NONBLOCKING { return impl_->osFactor; }
 double Engine::sampleRate() const noexcept HBA_NONBLOCKING { return impl_->sr; }
 
 double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
@@ -778,16 +788,16 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 const double subMono = d.busSubDelay.process(0.5 * (lowL + lowR));
                 const double xHiL = highL * (1.0 - xtalk) + highR * xtalk;
                 const double xHiR = highR * (1.0 - xtalk) + highL * xtalk;
-                double hiL = Engine::Impl::processTape2x(d.busOsL, d.busTapeL, xHiL, excDrive, dcBias);
-                double hiR = Engine::Impl::processTape2x(d.busOsR, d.busTapeR, xHiR, excDrive, dcBias * 0.96);
+                double hiL = Engine::Impl::processTape(d.busOsL, d.osFactor, d.busTapeL, xHiL, excDrive, dcBias);
+                double hiR = Engine::Impl::processTape(d.busOsR, d.osFactor, d.busTapeR, xHiR, excDrive, dcBias * 0.96);
                 d.busTone.process(hiL, hiR);
                 dryL = subMono + hiL;
                 dryR = subMono + hiR;
             } else {
                 const double xInL = inL * (1.0 - xtalk) + inR * xtalk;
                 const double xInR = inR * (1.0 - xtalk) + inL * xtalk;
-                dryL = Engine::Impl::processTape2x(d.busOsL, d.busTapeL, xInL, excDrive, dcBias);
-                dryR = Engine::Impl::processTape2x(d.busOsR, d.busTapeR, xInR, excDrive, dcBias * 0.96);
+                dryL = Engine::Impl::processTape(d.busOsL, d.osFactor, d.busTapeL, xInL, excDrive, dcBias);
+                dryR = Engine::Impl::processTape(d.busOsR, d.osFactor, d.busTapeR, xInR, excDrive, dcBias * 0.96);
                 d.busTone.process(dryL, dryR);
             }
         }
@@ -961,8 +971,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         const double xWriteL = writeL * (1.0 - xtalk) + writeR * xtalk;
         const double xWriteR = writeR * (1.0 - xtalk) + writeL * xtalk;
-        const double magL = Engine::Impl::processTape2x(d.loopOsL, d.loopTapeL, xWriteL, excDrive, dcBias);
-        const double magR = Engine::Impl::processTape2x(d.loopOsR, d.loopTapeR, xWriteR, excDrive, dcBias * 0.96);
+        const double magL = Engine::Impl::processTape(d.loopOsL, d.osFactor, d.loopTapeL, xWriteL, excDrive, dcBias);
+        const double magR =
+            Engine::Impl::processTape(d.loopOsR, d.osFactor, d.loopTapeR, xWriteR, excDrive, dcBias * 0.96);
         d.lastFluxH = tapeInDry ? d.busTapeL.lastH() : d.loopTapeL.lastH();
         d.lastFluxM = tapeInDry ? d.busTapeL.lastM() : d.loopTapeL.lastM();
         const double satAbs = std::min(1.0, std::abs(d.lastFluxM) * 1.15);

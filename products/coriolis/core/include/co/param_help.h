@@ -8,7 +8,7 @@
 
 namespace co {
 
-inline constexpr std::array<hba::core::ParamHelp, 121> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 122> kParamHelp{{
     // Macros
     {"macro1", "Drives the first programmable performance macro across its matrix routes."},
     {"macro2", "Drives the second programmable performance macro across its matrix routes."},
@@ -96,6 +96,7 @@ inline constexpr std::array<hba::core::ParamHelp, 121> kParamHelp{{
     {"limit", "Engages protective soft peak limiting at the stereo output ceiling."},
     {"ceiling", "Sets the maximum output peak ceiling of the protective limiter in decibels."},
     {"glide", "Smooths MIDI Key modulation transitions in milliseconds."},
+    {"quality", "Oversamples wet drive at 1, 2 or 4 times the host rate: higher aliases less and costs more CPU."},
 
     // Mod 1..4
     {"mod1On", "Enables or mutes Motion modulator 1 without clearing its matrix routes."},

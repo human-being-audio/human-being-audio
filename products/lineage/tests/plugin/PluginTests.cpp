@@ -925,3 +925,81 @@ TEST_CASE("A Lineage 1 lane with a negative depth turns its route over, and a tr
     CHECK(params.choice(modParam(1, ModField::rate)) == 9);
     CHECK(params.choice(modParam(1, ModField::feel)) == 2);
 }
+
+TEST_CASE("Subprint MPE switch persists in session state and isolates member channel bends", "[plugin][mpe]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    ln::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 256);
+    REQUIRE(proc.printStore.waitForIdle(10000));
+    CHECK_FALSE(proc.mpe.on());
+
+    proc.mpe.set(true);
+    CHECK(proc.mpe.on());
+
+    juce::MemoryBlock blob;
+    proc.getStateInformation(blob);
+
+    ln::PluginProcessor restored;
+    restored.prepareToPlay(48000.0, 256);
+    REQUIRE(restored.printStore.waitForIdle(10000));
+    restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK(restored.mpe.on());
+
+    // Process two Poly 4 notes on member channels 2 and 3 with an independent bend on channel 2.
+    ln::PluginModel model(restored);
+    model.set(ln::ParamId::playMode, static_cast<float>(ln::PlayMode::poly4));
+    model.set(ln::ParamId::octave, 2.0f); // 0 oct
+    model.set(ln::ParamId::subLevel, 0.0f);
+    model.set(ln::ParamId::genMix, 0.0f);
+    model.set(ln::ParamId::motion, 0.0f);
+    model.set(ln::ParamId::unison, 0.0f);
+    model.set(ln::ParamId::detune, 0.0f);
+    model.set(ln::ParamId::drive, 0.0f);
+    model.set(ln::ParamId::postDrive, 0.0f);
+    model.set(ln::ParamId::disperse, 0.0f);
+    model.set(ln::ParamId::density, 0.0f);
+    model.set(ln::ParamId::filt1Hz, 16000.0f);
+    model.set(ln::ParamId::filt1Res, 0.0f);
+    model.set(ln::ParamId::filt2Mode, 2.0f); // LP 12
+    model.set(ln::ParamId::filt2Hz, 16000.0f);
+    model.set(ln::ParamId::filt2Res, 0.0f);
+    model.set(ln::ParamId::attack, 2.0f);
+    model.set(ln::ParamId::sustain, 1.0f);
+
+    juce::AudioBuffer<float> buf(2, 256);
+    juce::MidiBuffer midi;
+    // Member bend range defaults to 48 st in MPE; bend ch 2 by +2 st (+2/48 of half-range 8192 = +341 -> 8533).
+    midi.addEvent(juce::MidiMessage::noteOn(2, 48, 0.9f), 0);
+    midi.addEvent(juce::MidiMessage::noteOn(3, 64, 0.9f), 0);
+    midi.addEvent(juce::MidiMessage::pitchWheel(2, 8192 + 341), 16);
+    buf.clear();
+    restored.processBlock(buf, midi);
+
+    std::vector<float> out;
+    out.reserve(16384);
+    for (int b = 0; b < 64; ++b) {
+        buf.clear();
+        midi.clear();
+        restored.processBlock(buf, midi);
+        if (b >= 32) {
+            const float* lp = buf.getReadPointer(0);
+            out.insert(out.end(), lp, lp + 256);
+        }
+    }
+    const auto dftDb = [&](double hz) {
+        double re = 0.0, im = 0.0;
+        const std::size_t n = out.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const double w =
+                0.5 - 0.5 * std::cos(2.0 * 3.14159265358979323846 * static_cast<double>(i) / static_cast<double>(n));
+            const double ph = 2.0 * 3.14159265358979323846 * hz * static_cast<double>(i) / 48000.0;
+            re += static_cast<double>(out[i]) * w * std::cos(ph);
+            im -= static_cast<double>(out[i]) * w * std::sin(ph);
+        }
+        return 20.0 * std::log10(std::max(2.0 * std::hypot(re, im) / static_cast<double>(n), 1.0e-12));
+    };
+    const auto midiHz = [](double m) { return 440.0 * std::pow(2.0, (m - 69.0) / 12.0); };
+    // Ch 2 bent from MIDI 48 -> 50 while Ch 3 stayed at MIDI 64.
+    CHECK(dftDb(midiHz(50.0)) > dftDb(midiHz(48.0)) + 10.0);
+    CHECK(dftDb(midiHz(64.0)) > dftDb(midiHz(66.0)) + 10.0);
+}

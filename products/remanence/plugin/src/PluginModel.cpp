@@ -13,8 +13,8 @@
 namespace rm {
 
 namespace {
-// Mix Lock is a studio routing choice (Send/Return track mode), never reverted by Undo or A/B.
-bool inHistory(ParamId id) { return id != ParamId::mixLock; }
+// Mix Lock (Send/Return track mode) and Quality (CPU budget) are studio setup choices, never reverted by Undo or A/B.
+bool inHistory(ParamId id) { return id != ParamId::mixLock && id != ParamId::quality; }
 
 } // namespace
 

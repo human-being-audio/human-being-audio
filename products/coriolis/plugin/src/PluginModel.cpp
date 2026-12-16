@@ -13,7 +13,7 @@
 namespace co {
 
 namespace {
-bool inHistory(ParamId id) { return id != ParamId::mixLock; }
+bool inHistory(ParamId id) { return id != ParamId::mixLock && id != ParamId::quality; }
 
 } // namespace
 

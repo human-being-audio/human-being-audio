@@ -14,6 +14,7 @@
 #include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/play.h>
+#include <hba/kit/touch.h>
 
 #include <visage/graphics.h>
 
@@ -28,6 +29,7 @@
 namespace tg::ui {
 
 using hba::kit::Hotspot;
+using TouchChip = hba::kit::TouchAudition::Chip;
 
 namespace {
 
@@ -387,7 +389,11 @@ class Side final : public Panel {
 
 class Stage final : public Panel {
   public:
-    explicit Stage(Context& ctx) : Panel(ctx), world_(adoptWorld(ctx)), side_(add<Side>(ctx)) {
+    explicit Stage(Context& ctx)
+        : Panel(ctx), world_(adoptWorld(ctx)), side_(add<Side>(ctx)),
+          touch_(ctx.model,
+                 {.touchPlay = static_cast<int>(ParamId::touchPlay), .holdParam = static_cast<int>(ParamId::padHold)},
+                 [this](bool on, int) { context_.model.setAudition(on); }) {
         setName("Stage");
         if (ctx.model.sourceCount() > 1) {
             std::vector<int> list;
@@ -401,15 +407,14 @@ class Stage final : public Panel {
         readout_ = &add<Hotspot>(
             ctx, [] { return std::string("Play the note"); },
             [this] {
-                if (auditioning_)
+                if (touch_.touching())
                     return;
-                auditioning_ = true;
                 auditionLeft_ = 1.0f; // a second of the note
-                context_.model.setAudition(true);
+                touch_.audition();
             });
         drone_ = &add<Hotspot>(
-            ctx, [&ctx] { return std::string(flagOf(ctx, ParamId::padHold) ? "Drone, on" : "Drone, off"); },
-            [this] { toggleDrone(); });
+            ctx, [this] { return std::string(touch_.held() ? "Drone, on" : "Drone, off"); },
+            [this] { touch_.toggleHold(); });
         for (int i = 0; i < kPadProgramCount; ++i) {
             worlds_.push_back(&add<Hotspot>(
                 ctx,
@@ -433,7 +438,7 @@ class Stage final : public Panel {
         }
     }
 
-    ~Stage() override { stopAudition(); }
+    ~Stage() override { touch_.silence(); }
 
     void resized() override {
         world_->setBounds(px(kWorldX), px(kHeroY), px(kWorldW), px(kHeroH));
@@ -454,10 +459,13 @@ class Stage final : public Panel {
     }
 
     void tick() override {
+        touch_.sync();
         if (auditionLeft_ > 0.0f) { // a pressed note's second
             auditionLeft_ -= context_.dt;
-            if (auditionLeft_ <= 0.0f)
-                stopAudition();
+            if (auditionLeft_ <= 0.0f) {
+                auditionLeft_ = 0.0f;
+                touch_.release();
+            }
         }
         drone_->sync();
         for (auto* w : worlds_)
@@ -471,9 +479,9 @@ class Stage final : public Panel {
         }
         const auto& v = context_.model.visuals();
         Key key;
-        key(static_cast<int>(context_.focus))(hoverWorld_)(hoverDrone_ ? 1.0 : 0.0)(v.heldNoteCount > 0 ? v.heldNotes[0]
-                                                                                                        : -1)(
-            v.sounding ? 1.0 : 0.0)(auditioning_ ? 1.0 : 0.0)(context_.model.rootMidi())(context_.model.wiredKey());
+        key(static_cast<int>(context_.focus))(hoverWorld_)(hoverDrone_ ? 1.0 : 0.0)(
+            v.heldNoteCount > 0 ? v.heldNotes[0] : -1)(v.sounding ? 1.0 : 0.0)(touch_.touching() ? 1.0 : 0.0)(
+            context_.model.rootMidi())(context_.model.wiredKey());
         for (std::size_t i = 0; i < kParamCount; ++i)
             key(context_.model.get(static_cast<ParamId>(i)));
         const auto m = context_.model.sceneMatrix();
@@ -516,17 +524,18 @@ class Stage final : public Panel {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        if (e.shouldTriggerPopup() || auditioning_)
-            return;
         const float x = e.position.x, y = e.position.y;
-        if (onReadout(x, y)) {
-            auditioning_ = true;
-            button_ = e.button_id;
-            context_.model.setAudition(true);
+        if (droneRect().contains(x, y)) {
+            touch_.chipDown(TouchChip::hold, e, context_, *this);
             return;
         }
-        if (droneRect().contains(x, y)) {
-            toggleDrone();
+        if (e.shouldTriggerPopup() || touch_.touching())
+            return;
+        if (onReadout(x, y)) {
+            if (e.isLeftButton()) {
+                auditionLeft_ = 0.0f;
+                touch_.audition();
+            }
             return;
         }
         if (const int w = worldTabAt(x, y); w >= 0) {
@@ -538,9 +547,8 @@ class Stage final : public Panel {
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
-        if (button_ != visage::kMouseButtonNone && e.button_id != button_ && !e.isCancelled())
-            return;
-        stopAudition();
+        auditionLeft_ = 0.0f;
+        touch_.mouseUp(e);
     }
 
   private:
@@ -550,22 +558,6 @@ class Stage final : public Panel {
         addChild(raw);
         ownedWorld_ = std::move(world);
         return raw;
-    }
-
-    void toggleDrone() {
-        const bool next = !flagOf(context_, ParamId::padHold);
-        context_.model.begin(ParamId::padHold);
-        context_.model.set(ParamId::padHold, next ? 1.0f : 0.0f);
-        context_.model.end(ParamId::padHold);
-    }
-
-    void stopAudition() {
-        auditionLeft_ = 0.0f;
-        button_ = visage::kMouseButtonNone;
-        if (!auditioning_)
-            return;
-        auditioning_ = false;
-        context_.model.setAudition(false);
     }
 
     bool onReadout(float x, float y) const { return x >= px(56.0f) && x < px(172.0f) && y < px(42.0f); }
@@ -596,7 +588,7 @@ class Stage final : public Panel {
         const auto& t = context_.theme;
         const auto& v = context_.model.visuals();
         caps(canvas, context_, "Note", px(60.0f), px(20.0f), px(12.0f), 0.44f);
-        if (v.sounding || auditioning_) {
+        if (v.sounding || touch_.touching()) {
             const double midi = context_.model.rootMidi();
             const std::string note = hba::core::midiNoteName(static_cast<int>(std::lround(midi)), false);
             const float w =
@@ -607,7 +599,7 @@ class Stage final : public Panel {
             text(canvas, context_, "\xe2\x80\x94", px(94.0f), px(14.0f), px(40.0f), px(22.0f), 14.0f, 0.42f);
         }
         const Rect dr = droneRect();
-        const bool droneOn = flagOf(context_, ParamId::padHold);
+        const bool droneOn = touch_.held();
         canvas.setColor(droneOn ? t.accentA(0.22f) : t.inkA(hoverDrone_ ? 0.08f : 0.04f));
         canvas.roundedRectangle(dr.x, dr.y, dr.w, dr.h, px(4.0f));
         canvas.setColor(droneOn ? t.accentA(0.75f) : t.inkA(0.14f));
@@ -794,12 +786,12 @@ class Stage final : public Panel {
     std::array<Smooth, kStationCount> glow_{};
     std::array<std::vector<visage::GraphData>, 10> minis_{};
     int hoverWorld_ = -1, hoverStation_ = -1;
-    bool hoverDrone_ = false, auditioning_ = false, wasLive_ = false;
+    bool hoverDrone_ = false, wasLive_ = false;
     float auditionLeft_ = 0.0f;
     Hotspot *readout_ = nullptr, *drone_ = nullptr;
     std::vector<Hotspot*> worlds_, stations_;
-    visage::MouseButton button_ = visage::kMouseButtonNone;
     std::uint64_t key_ = 0;
+    hba::kit::TouchAudition touch_;
 };
 
 } // namespace

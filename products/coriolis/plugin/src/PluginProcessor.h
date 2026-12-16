@@ -16,6 +16,8 @@
 #include <hba/host/midi_expression.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/parameters.h>
+#include <hba/host/realtime_updater.h>
+#include <hba/host/render_quality.h>
 #include <hba/host/stereo_analysis_channel.h>
 #include <hba/host/studio_processor.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -29,7 +31,9 @@ namespace co {
 using Analysis = hba::host::StereoAnalysisChannel<ui::Visuals, hba::host::SpectrumOf::none,
                                                   hba::host::MeterSource::none, hba::host::MeterSource::telemetry>;
 
-class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor> {
+class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>,
+                              private juce::AudioProcessorValueTreeState::Listener,
+                              private hba::host::RealtimeAsyncUpdater {
   public:
     PluginProcessor();
     ~PluginProcessor() override;
@@ -65,6 +69,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     };
 
     juce::AudioProcessorValueTreeState state;
+    hba::host::RenderQuality renderQuality{state.state, static_cast<int>(kQualityFactors.size())};
     hba::host::CpuLoad cpuLoad;
     CurveStore curves;
     RouteStore modulation;
@@ -74,6 +79,8 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     hba::core::History<HistorySnapshot> history;
 
   private:
+    void parameterChanged(const juce::String& id, float value) override;
+    void handleAsyncUpdate() override;
     void prepareEngine();
     Transport readTransport() const;
     void handleMidi(const juce::MidiMessage& message) noexcept;
