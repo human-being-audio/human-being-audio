@@ -397,13 +397,13 @@ class TuningHost final : private juce::ValueTree::Listener, private RealtimeAsyn
 
         std::optional<hba::core::ScalaScale> scale;
         if (!sclStr.empty()) {
-            if (const auto parsed = hba::core::parseScl(sclStr); parsed.ok())
+            if (auto parsed = hba::core::parseScl(sclStr); parsed.ok())
                 scale = std::move(*parsed.value);
         }
 
         std::optional<hba::core::ScalaKbm> kbm;
         if (!kbmStr.empty()) {
-            if (const auto parsed = hba::core::parseKbm(kbmStr); parsed.ok())
+            if (auto parsed = hba::core::parseKbm(kbmStr); parsed.ok())
                 kbm = std::move(*parsed.value);
         }
 
