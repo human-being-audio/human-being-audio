@@ -247,6 +247,25 @@ def long_guide_lines(root: Path = ROOT) -> list[str]:
             for number, line in enumerate(lines, 1) if len(line) > GUIDE_LINE_CAP]
 
 
+# Agents meet Rule Zero's motto in AGENTS.md, designers in the brief and the rules: a copy that drifts holds them to a
+# promise the Product Standard no longer makes.
+CREDO_SOURCE = "docs/HBA-Product-Standard.md"
+CREDO_COPIES = (AGENTS_GUIDE, "docs/HBA-Product-Brief.md", "docs/HBA-Product-Rules.md")
+_CREDO = re.compile(r"Invent first\. Engineer meticulously\. [^.*\n]+\.")
+
+
+def credo_drift(root: Path = ROOT) -> list[str]:
+    """Each copy of Rule Zero's motto that is missing or differs from the Product Standard's, with what it says."""
+    def motto(rel: str) -> str | None:
+        found = _CREDO.search((root / rel).read_text(encoding="utf-8"))
+        return found.group(0) if found else None
+
+    source = motto(CREDO_SOURCE)
+    if source is None:
+        return [f"{CREDO_SOURCE}: no 'Invent first. Engineer meticulously. ...' motto"]
+    return [f"{rel}: {said or 'no motto'}" for rel in CREDO_COPIES if (said := motto(rel)) != source]
+
+
 TRADEMARKS = "TRADEMARKS.md"
 _MARKS_SECTION = re.compile(r"^## The marks\n(.*?)(?=^## |\Z)", re.M | re.S)
 

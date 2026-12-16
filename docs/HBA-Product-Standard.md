@@ -1,22 +1,22 @@
 # The HBA Product Standard
 
-Human Being Audio / Studio credo and design principles / 14 December 2026
+Human Being Audio / Studio credo and design principles / 15 December 2026
 
 ## Rule Zero
 
-**Invent first. Engineer meticulously. Make it musical.**
+**Invent first. Engineer meticulously. Make it worth hearing.**
 
-Originality is the reason a product exists. Quality is the standard to which we build it. If an excellent solution already exists, we must show why musicians need ours.
+Originality is the reason a product exists. Quality is the standard to which we build it. We build for anyone who works by ear: producers, musicians, composers, sound designers, mix and mastering engineers, and the people who make film, television, games and podcasts sound right. If an excellent solution already exists, we must show why they need ours.
 
 Every new product must make a substantial contribution in at least one dimension.
 
-| Dimension | What the player gains |
+| Dimension | What they gain |
 | --- | --- |
 | Sonic | A distinctive sound or family of sounds that is difficult to achieve elsewhere. |
-| Architectural | A new interaction between sources, shapers, filters or modulation that changes what can be played. |
-| Scientific | A musical use for an original study or a creative application of published research. |
+| Architectural | A new interaction between sources, shapers, filters or modulation that changes what can be played or shaped. |
+| Scientific | A new use in sound for an original study or a creative application of published research. |
 | Interaction | A new way to perform, manipulate sound or compose. |
-| Engineering | A measured advance that makes a previously impractical musical task feasible. |
+| Engineering | A measured advance that makes a previously impractical audio task feasible. |
 
 Look beyond familiar plug-in categories. Revisit overlooked techniques, explore acoustics, physics and mathematics, and prototype unlikely combinations. A longer feature list, a cosmetic redesign or a marginal speedup alone cannot justify a new product.
 
@@ -26,15 +26,15 @@ Look beyond familiar plug-in categories. Revisit overlooked techniques, explore 
 
 Human Being Audio grew out of 25 years of making electronic music and writing software. Some of our best ideas start with an irritation halfway through a track. We can hear the part in our heads. We can almost get there with the tools we have. Then we spend the rest of the evening wiring things together.
 
-That evening is what we want to give back.
+That evening is what we want to give back to everyone who works by ear.
 
-### Give the musician a new move
+### Give them a new move
 
-Build something they can play, hear or finish that was previously out of reach. Or take a familiar job and do it so much better that they would change how they work. A few bars of music should explain why we built it.
+Build something they can play, hear or finish that was previously out of reach. Or take a familiar job and do it so much better that they would change how they work. A few bars, one scene or a single pass through the mix should explain why we built it.
 
 ### Make it sound good at the source
 
-Voice the engine until a single note, a dry hit or a modest turn of the control makes the idea clear. Give it range, nuance and a wild edge. Leave room for the musician to make it theirs.
+Voice the engine until a single note, a dry hit or a modest turn of the control makes the idea clear. Give it range, nuance and a wild edge. Leave room for whoever uses it to make it theirs.
 
 ### Experiment quickly. Choose carefully.
 
@@ -42,21 +42,21 @@ Coding agents let us build more versions of an idea. Take bigger risks, listen c
 
 ### Earn the price when the session reopens
 
-Keep the source open and the finished software affordable. Even someone who can build it from source should be glad to pay for the voicing, testing, signed builds, updates and support. They get to spend tonight making music.
+Keep the source open and the finished software affordable. Even someone who can build it from source should be glad to pay for the voicing, testing, signed builds, updates and support. They get to spend tonight on the sound, not the build.
 
 ---
 
 ## Where originality begins
 
-> What can I do in this track that I could not do before? If I could already do it, what gets substantially better?
+> What can I do in this track, cue or mix that I could not do before? If I could already do it, what gets substantially better?
 
 ### Start with the strongest alternative
 
-Name the musician, the passage and the compromise they face. Survey commercial, open-source and experimental work. Try the closest HBA product, the strongest outside alternative and a practical DAW rack. Distinguish what you tested from what you read. Give each a fair setup. Record what came close, including anything the other tool did better. A gap in our search is never evidence of a world first.
+Name who it is for, the moment in their work and the compromise they face. Survey commercial, open-source and experimental work. Try the closest HBA product, the strongest outside alternative and a practical DAW rack. Distinguish what you tested from what you read. Give each a fair setup. Record what came close, including anything the other tool did better. A gap in our search is never evidence of a world first.
 
 ### Two ways to earn a place
 
-**A new musical behaviour.** Familiar oscillators, filters, modulators, shapers and effects can make an original instrument when the way they interact changes what a player can perform. Remove the proposed coupling. If the phrase still works just as well, look elsewhere for the idea.
+**A new behaviour.** Familiar oscillators, filters, modulators, shapers and effects can make an original instrument when the way they interact changes what a player can perform. Remove the proposed coupling. If the phrase still works just as well, look elsewhere for the idea.
 
 **Try a substitution.** Replace the distinguishing block with its closest equivalent. If swapping a filter or oscillator recreates a neighbour and leaves the same playing experience, treat the idea as a variation. If the swap destroys a useful gesture, demonstrate exactly what was lost.
 
@@ -64,7 +64,7 @@ Name the musician, the passage and the compromise they face. Survey commercial, 
 
 ### Turn research into a playing test
 
-Start with a studio question, a hardware observation or a result from a recent paper. Credit the source. Reproduce the useful part beside the simplest credible alternative. Change one thing and listen in a track. Keep the failed examples. Put a playable prototype in musicians’ hands early and try it on unfamiliar material.
+Start with a studio question, a hardware observation or a result from a recent paper. Credit the source. Reproduce the useful part beside the simplest credible alternative. Change one thing and listen in a track. Keep the failed examples. Early on, put a playable prototype in the hands of the people it is for and try it on unfamiliar material.
 
 For example, [Coriander Pines’ DAFx paper on diode VCAs](https://www.dafx.de/paper-archive/2025/DAFx25_paper_44.pdf) describes distortion that changes with both input and gain. Could a ghost note and an accent have different grain even after level matching? Compare the model with a clean VCA followed by a fixed saturator. If the simpler patch gives the same control and feel, use it.
 
@@ -135,11 +135,11 @@ Design every product for desktop, MIDI hardware and an iPad app from day one. Sk
 
 ## What we have to prove
 
-> Measure what changed. Listen for what matters. Let the musician decide what stays.
+> Measure what changed. Listen for what matters. Let the ear decide what stays.
 
 ### Make a claim another person can check
 
-Save the source, settings, build, comparison and result. Match levels, align latency where appropriate and blind close calls. Compare solo, in the mix and under movement. Separate audibility from preference. Use audio-capable agents to find suspect passages and propose variants. Record who heard what. Have a musician play the build in a DAW and record their judgment separately from automated results. Flag open questions.
+Save the source, settings, build, comparison and result. Match levels, align latency where appropriate and blind close calls. Compare solo, in the mix and under movement. Separate audibility from preference. Use audio-capable agents to find suspect passages and propose variants. Record who heard what. Have someone it is built for try the build in their own DAW and record their judgment separately from automated results. Flag open questions.
 
 Try to break the claim. Sweep for aliasing under modulation, measure phase and transients, check gain and stress feedback. Null-test paths that should agree. [Diptych’s response tests](https://github.com/human-being-audio/human-being-audio/blob/a195f101ceaed20d1958076250c38c71228ab052/products/diptych/tests/engine/TruthTests.cpp) compare the display model with the engine. [FabFilter’s phase lesson with Dan Worrall](https://www.fabfilter.com/learn/equalization/linear-phase-eq) pairs a technical trade-off with audible examples.
 
