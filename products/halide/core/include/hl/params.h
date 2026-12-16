@@ -204,6 +204,7 @@ enum class ParamId : std::uint8_t {
     mod4Feel,
     mod4Swing,
     oscABank,
+    refPitch,
 
     count
 };
@@ -708,7 +709,9 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRow
     detail::lane(0, {.on = 1.0f, .rate = 5, .ratio = 4}), detail::lane(1, {.rate = 7, .shape = 1, .ratio = 4}),
     detail::lane(2, {.rate = 6, .shape = 7, .ratio = 4}), detail::lane(3, {.rate = 8, .shape = 8, .ratio = 4}),
     std::array{
-        detail::ch(ParamId::oscABank, "oscABank", "Wave Bank", choices::wavetableBank, 0, Section::osc, 0.0f, false)});
+        detail::ch(ParamId::oscABank, "oscABank", "Wave Bank", choices::wavetableBank, 0, Section::osc, 0.0f, false),
+        detail::rng(ParamId::refPitch, "refPitch", "A4 Pitch", 415.0f, 466.0f, 440.0f, Unit::hz, 1.0f, Section::voicing,
+                    0.0f, 0.0f, false, ModScale::none)});
 
 static_assert(
     [] {

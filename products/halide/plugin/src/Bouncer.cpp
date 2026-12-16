@@ -35,6 +35,7 @@ std::vector<float> Bouncer::renderAudio(const BounceRequest& req, const hba::hos
     const auto vMode = static_cast<VoiceMode>(req.params.choice(ParamId::voiceMode));
     const auto gMode = static_cast<GlideMode>(req.params.choice(ParamId::glideMode));
     engine.setVoicing(vMode, gMode);
+    engine.setTuning(req.tuning);
     constexpr int kRoot = 48;
     if (vMode == VoiceMode::poly) {
         engine.noteOn(kRoot, 0.86f);

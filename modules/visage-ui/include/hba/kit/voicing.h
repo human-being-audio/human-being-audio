@@ -25,7 +25,8 @@ struct Voicing {
     int glide = -1;     // glide time
     int bend = -1;      // pitch-bend range
     int octave = -1;
-    int quality = -1; // oversampling
+    int refPitch = -1; // A4 concert reference pitch (Hz)
+    int quality = -1;  // oversampling
     // How far the pitch has come (0..1) `seconds` into a glide of `time` seconds, as the engine plays it.
     // Empty: linear in pitch, arriving at `time`.
     std::function<float(float seconds, float time)> glideProgress;

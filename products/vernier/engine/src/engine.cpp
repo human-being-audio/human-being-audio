@@ -518,6 +518,7 @@ struct Engine::Impl {
 
     ModRoutes routes = defaultRoutes();
     ModCurves modCurves = defaultModCurves();
+    hba::dsp::TuningTable tuning = hba::dsp::TuningTable::equal12();
     ModSourceValues modSources{};
     hba::dsp::LaneClock laneClock{};
     double internalPpq = 0.0;
@@ -712,12 +713,12 @@ struct Engine::Impl {
             v.velocity = std::clamp(velocity, 0.01f, 1.0f);
         v.notePressure = 0.0f;
         v.age = ++noteCounter;
-        v.targetPitch = static_cast<double>(midiNote);
+        v.targetPitch = tuning.keyMidi(midiNote);
         if (shouldGlide) {
             if (!wasActive)
                 v.currentPitch = glideFromPitch;
         } else {
-            v.currentPitch = static_cast<double>(midiNote);
+            v.currentPitch = v.targetPitch;
         }
         if (!legatoSlide) {
             if (sounding) {
@@ -738,13 +739,15 @@ struct Engine::Impl {
     void noteOn(int midiNote, float velocity, int memberChannel, VoiceMode vMode,
                 GlideMode gMode) noexcept HBA_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
+        if (playModeNow != PlayMode::slice && !tuning.isMapped(note))
+            return;
         const int ch = std::clamp(memberChannel, 1, 16);
         if (vMode == VoiceMode::poly) {
             const int idx = allocateVoice(note, ch);
             if (chokeNow && playModeNow == PlayMode::slice)
                 chokeOthers(idx);
             const bool shouldGlide = (gMode == GlideMode::always) && hasLastNote;
-            triggerVoice(idx, note, velocity, ch, false, shouldGlide, static_cast<double>(lastMidiNote));
+            triggerVoice(idx, note, velocity, ch, false, shouldGlide, tuning.keyMidi(lastMidiNote));
             return;
         }
         const bool hadHeld = !monoStack.empty();
@@ -754,7 +757,7 @@ struct Engine::Impl {
         const bool legatoNoRetrig =
             (vMode == VoiceMode::legato) && hadHeld && v0.active && !v0.oneShotDone && playModeNow != PlayMode::slice;
         const bool shouldGlide = ((gMode == GlideMode::always) && hasLastNote) || (hadHeld && v0.active);
-        const double glideFrom = v0.active ? v0.currentPitch : static_cast<double>(lastMidiNote);
+        const double glideFrom = v0.active ? v0.currentPitch : tuning.keyMidi(lastMidiNote);
         triggerVoice(0, note, velocity, ch, legatoNoRetrig, shouldGlide, glideFrom);
         for (int i = 1; i < kMaxVoices; ++i)
             voices[static_cast<std::size_t>(i)].ampEnv.release();
@@ -773,7 +776,7 @@ struct Engine::Impl {
                     return;
                 const int top = monoStack.top();
                 v0.midiNote = top;
-                v0.targetPitch = static_cast<double>(top);
+                v0.targetPitch = tuning.keyMidi(top);
                 v0.held = true;
                 v0.notePressure = 0.0f;
                 v0.hit = playModeNow == PlayMode::slice && sliceOneShotNow;
@@ -1303,6 +1306,7 @@ struct Engine::Impl {
         const double bendRangeSt = static_cast<double>(
             kBendSemitones[static_cast<std::size_t>(std::clamp(params.choice(ParamId::bendRange), 0, 4))]);
         const double octShiftSt = 12.0 * std::round(static_cast<double>(params[ParamId::octave]));
+        tuning.setRefPitch(static_cast<double>(params[ParamId::refPitch]));
 
         float blockPeakL = 0.0f, blockPeakR = 0.0f;
         double sumSqL = 0.0, sumSqR = 0.0, sumProdLR = 0.0;
@@ -1469,6 +1473,7 @@ struct Engine::Impl {
                 auto& v = voices[static_cast<std::size_t>(vi)];
                 if (!v.active)
                     continue;
+                v.targetPitch = tuning.keyMidi(v.midiNote);
                 if (v.restartPending && v.gate <= 0.0)
                     restartVoice(v);
                 if (v.sourcePending) {
@@ -1537,8 +1542,7 @@ struct Engine::Impl {
                                   vp.xfade);
                 }
                 // The source's own samples per second at this note, to choose a mip ahead of the ticks.
-                const double noteSt = v.targetPitch + octShiftSt + vp.tune + vp.fine * 0.01;
-                const double hz = 440.0 * std::exp2((noteSt - 69.0) / 12.0);
+                const double hz = tuning.noteToHz(v.midiNote, octShiftSt + vp.tune + vp.fine * 0.01);
                 double perSecond = 0.0;
                 if (scanTable)
                     perSecond = static_cast<double>(kScanFrameLength) * hz;
@@ -1685,9 +1689,9 @@ struct Engine::Impl {
                         (v.memberChannel > 1) ? static_cast<double>(chBendSt[static_cast<std::size_t>(v.memberChannel)])
                                               : 0.0;
                     const double driftSt = 0.12 * vp.drift * v.driftA;
-                    const double noteSt =
-                        v.currentPitch + octShiftSt + vp.tune + vp.fine * 0.01 + masterBendSt + memberBendSt + driftSt;
-                    const double hz = 440.0 * std::exp2((noteSt - 69.0) / 12.0);
+                    const double offsetSt = (v.currentPitch - v.targetPitch) + octShiftSt + vp.tune + vp.fine * 0.01 +
+                                            masterBendSt + memberBendSt + driftSt;
+                    const double hz = tuning.noteToHz(v.midiNote, offsetSt);
                     vHz[static_cast<std::size_t>(vi)] = hz;
 
                     if (!v.sm.init) {
@@ -2013,6 +2017,8 @@ int Engine::latencyForOversampling(int factor) noexcept HBA_NONBLOCKING {
 
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->modCurves = curves; }
+void Engine::setTuning(const hba::dsp::TuningTable& table) noexcept HBA_NONBLOCKING { impl_->tuning = table; }
+const hba::dsp::TuningTable& Engine::tuning() const noexcept HBA_NONBLOCKING { return impl_->tuning; }
 void Engine::setNoteParams(const Params& params) noexcept HBA_NONBLOCKING { impl_->syncNoteParams(params); }
 
 void Engine::setUserSample(const SampleData* data, std::uint32_t generation) noexcept HBA_NONBLOCKING {

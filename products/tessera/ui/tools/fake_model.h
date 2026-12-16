@@ -27,6 +27,14 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
         Preset init;
         bank_.push_back(init);
         applyPreset(init);
+        mpe = [this] { return mpeOn_; };
+        setMpe = [this](bool on) { mpeOn_ = on; };
+        renderQuality = [this] { return renderQ_; };
+        setRenderQuality = [this](int step) { renderQ_ = step; };
+        tuning.label = [] { return std::string("12-TET"); };
+        tuning.status = [] { return std::string("MTS-ESP: No master (12-TET)"); };
+        tuning.hasCustom = [] { return false; };
+        tuning.mtsOnline = [] { return false; };
     }
 
     float get(ParamId id) const override { return params_[id]; }
@@ -192,6 +200,8 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     int currentIdx_ = 0;
     bool playing_ = false;
     bool touching_ = false;
+    bool mpeOn_ = false;
+    int renderQ_ = 0;
     double ppq_ = 0.0;
 };
 

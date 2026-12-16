@@ -15,6 +15,7 @@ struct BounceRequest {
     Params params{};
     ModRoutes routes{};
     ModCurves curves = defaultModCurves();
+    hba::dsp::TuningTable tuning = hba::dsp::TuningTable::equal12();
     Terrain userTerrain{};
     bool hasUserTerrain = false;
     double sampleRate = 48000.0;

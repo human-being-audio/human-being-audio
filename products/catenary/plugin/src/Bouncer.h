@@ -17,6 +17,7 @@ struct BounceRequest {
     ModRoutes routes{};
     ModCurves curves = defaultModCurves();
     FreeCurves freeCurves = defaultFreeCurves();
+    hba::dsp::TuningTable tuning = hba::dsp::TuningTable::equal12();
     double sampleRate = 48000.0;
     double bpm = 128.0;
     int oversampling = 2;

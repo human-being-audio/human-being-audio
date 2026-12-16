@@ -860,6 +860,7 @@ struct Engine::Impl {
     float meterPeakR = 0.0f;
 
     PlayMode cachedPlayMode = PlayMode::poly16;
+    hba::dsp::TuningTable tuning = hba::dsp::TuningTable::equal12();
 
     void snapSmoothers(const Params& params) noexcept HBA_NONBLOCKING {
         smCutoff1.snap(static_cast<double>(params[ParamId::cutoff1]));
@@ -1102,7 +1103,7 @@ struct Engine::Impl {
         const int prevChannel = monoChannel[top];
         v.note = prev;
         followChannel(v, prevChannel, false);
-        v.glideTo(static_cast<double>(prev));
+        v.glideTo(tuning.keyMidi(prev));
         lastNote = prev;
         if (playMode == PlayMode::mono || playMode == PlayMode::monoPunch) {
             v.punchEnv = 1.0;
@@ -1118,6 +1119,8 @@ struct Engine::Impl {
     void triggerNote(int midiNote, float velocity, PlayMode playMode, int channel,
                      bool isTouch = false) noexcept HBA_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
+        if (!tuning.isMapped(note))
+            return;
         const float vel = std::clamp(velocity, 0.01f, 1.0f);
         const int ch = isTouch ? kTouchChannel : memberChannel(channel);
         // Capture previous note BEFORE overwriting lastNote so Poly 16 glide slides from prev -> new!
@@ -1164,8 +1167,8 @@ struct Engine::Impl {
             Voice& v = voices[0];
             const bool alreadyLegato = (playMode == PlayMode::legato) && v.active && v.gate;
             if (!v.active)
-                v.currentPitchMidi = static_cast<double>(prevNote);
-            v.glideTo(static_cast<double>(note));
+                v.currentPitchMidi = tuning.keyMidi(prevNote);
+            v.glideTo(tuning.keyMidi(note));
             v.note = note;
             v.unisonSlot = 0;
             v.unisonDetuneFactor = 0.0;
@@ -1219,7 +1222,7 @@ struct Engine::Impl {
                 v.unisonLfoOffset = spreadLfo ? (static_cast<double>(u) / static_cast<double>(stackN)) : 0.0;
             }
             if (!wasActive) {
-                v.currentPitchMidi = static_cast<double>(prevNote);
+                v.currentPitchMidi = tuning.keyMidi(prevNote);
                 v.osc1.retrigger(true);
                 v.osc2.retrigger(true);
                 v.subPhase = 0.0;
@@ -1233,7 +1236,7 @@ struct Engine::Impl {
                 v.satL.reset();
                 v.satR.reset();
             }
-            v.glideTo(static_cast<double>(note));
+            v.glideTo(tuning.keyMidi(note));
             v.punchEnv = 1.0;
             v.active = true;
             v.gate = true;
@@ -1544,6 +1547,10 @@ bool Engine::hasUserWavetable() const noexcept {
 
 void Engine::setPlayMode(PlayMode mode) noexcept HBA_NONBLOCKING { impl_->cachedPlayMode = mode; }
 
+void Engine::setTuning(const hba::dsp::TuningTable& table) noexcept HBA_NONBLOCKING { impl_->tuning = table; }
+
+const hba::dsp::TuningTable& Engine::tuning() const noexcept HBA_NONBLOCKING { return impl_->tuning; }
+
 void Engine::noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING { noteOn(midiNote, velocity, 0); }
 
 void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING { noteOff(midiNote, 0); }
@@ -1794,6 +1801,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     std::array<double, kLfoLaneCount> lastLfoDepth{};
     std::array<hba::dsp::LaneTime, kLfoLaneCount> lastLfoTime{lfo1Set, lfo2Set};
 
+    d.tuning.setRefPitch(static_cast<double>(params[ParamId::refPitch]));
     for (int i = 0; i < numSamples; ++i) {
         const double cut1Base = d.smCutoff1.next(static_cast<double>(params[ParamId::cutoff1]));
         const double cut2Base = d.smCutoff2.next(static_cast<double>(params[ParamId::cutoff2]));
@@ -2370,6 +2378,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 // the glide time (vl::glideProgressAt).
                 const double vGlideSec =
                     nextHeld.glide != 0.0 ? std::clamp(glideSec + nextHeld.glide, 0.0, 1.5) : glideSec;
+                v.targetPitchMidi = d.tuning.keyMidi(v.note);
                 v.advanceGlide(osDt, vGlideSec);
 
                 // This voice's own versions of what the matrix moves.
@@ -2410,7 +2419,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 const double unisonDetuneSemi = v.unisonDetuneFactor * hba::dsp::hyperDetuneCurve(vDetune) * 0.42;
                 const double voiceMidi = v.currentPitchMidi + octaveSemi + vBend + pitchModSemi +
                                          envToPitchSt * filtEnvVal + punchSemi + unisonDetuneSemi;
-                const double freq1 = hba::dsp::midiToHz(std::clamp(voiceMidi, 8.0, 127.0));
+                const double glideDelta = v.currentPitchMidi - v.targetPitchMidi;
+                const double freq1Offset = glideDelta + octaveSemi + vBend + pitchModSemi + envToPitchSt * filtEnvVal +
+                                           punchSemi + unisonDetuneSemi;
+                const double freq1 = std::clamp(d.tuning.noteToHz(v.note, freq1Offset), hba::dsp::midiToHz(8.0),
+                                                hba::dsp::midiToHz(127.0));
 
                 const double vSync = std::clamp(syncBase + envToSync * filtEnvVal + mSync, 0.0, 1.0);
                 const double vFm = std::clamp(effFmBase + envToFm * filtEnvVal + mFm, 0.0, 1.0);
@@ -2423,9 +2436,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 const double vFBal = std::clamp(effFBal + mFBal, -1.0, 1.0);
 
                 const double syncSweepSemi = vSync * 24.0;
-                const double freq2 = hba::dsp::midiToHz(std::clamp(voiceMidi + osc2Semi + (osc2Fine + mFine) * 0.01 +
-                                                                       syncSweepSemi + osc2PitchModSemi + mOsc2Semi,
-                                                                   8.0, 132.0));
+                const double freq2Offset =
+                    freq1Offset + osc2Semi + (osc2Fine + mFine) * 0.01 + syncSweepSemi + osc2PitchModSemi + mOsc2Semi;
+                const double freq2 = std::clamp(d.tuning.noteToHz(v.note, freq2Offset), hba::dsp::midiToHz(8.0),
+                                                hba::dsp::midiToHz(132.0));
 
                 double o1L = 0.0, o1R = 0.0, o1SyncFrac = 0.0;
                 const bool o1Wrapped =
@@ -2442,11 +2456,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 // Phase-coherent Sub Oscillator (-1 octave, or Direct Mono Sub Bypass!)
                 const double subFreq =
                     subShape == SubShape::directPunch
-                        ? hba::dsp::midiToHz(
-                              std::clamp(v.currentPitchMidi + octaveSemi + vBend + punchSemi - 12.0, 8.0, 110.0))
-                        : (hba::dsp::midiToHz(std::clamp(v.currentPitchMidi + octaveSemi + vBend + pitchModSemi +
-                                                             envToPitchSt * filtEnvVal + punchSemi,
-                                                         8.0, 127.0)) *
+                        ? std::clamp(d.tuning.noteToHz(v.note, glideDelta + octaveSemi + vBend + punchSemi - 12.0),
+                                     hba::dsp::midiToHz(8.0), hba::dsp::midiToHz(110.0))
+                        : (std::clamp(d.tuning.noteToHz(v.note, glideDelta + octaveSemi + vBend + pitchModSemi +
+                                                                    envToPitchSt * filtEnvVal + punchSemi),
+                                      hba::dsp::midiToHz(8.0), hba::dsp::midiToHz(127.0)) *
                            0.5);
                 const double subDt = std::clamp(subFreq / d.osRate, 1.0e-6, 0.45);
                 v.subPhase += subDt;

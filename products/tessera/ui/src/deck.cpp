@@ -432,7 +432,7 @@ std::unique_ptr<Page> envelopesPage(Context& ctx) {
     auto page =
         std::make_unique<Page>(ctx, "ENVELOPES  ·  VOICING", [&ctx] { return choiceText(ctx, ParamId::voiceMode); });
     Page& p = *page;
-    p.setRole("Poly/Mono/Legato voicing, MPE, oversampling, glide, and Amp & Mod envelopes.");
+    p.setRole("Voice mode, glide, MPE, tuning, and envelopes.");
     hba::kit::voicingColumn(p, voicing());
 
     // Dual interactive ADSR EnvGraphs on top half of centre, standard glideGraph below!

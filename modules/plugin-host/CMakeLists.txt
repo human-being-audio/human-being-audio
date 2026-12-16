@@ -8,6 +8,9 @@ if(NOT TARGET hba_plugin_host_headers)
     # resolves the name when it generates. JUCE is left to each product: its modules add their sources to every
     # target that links them, so the product links them PRIVATE to its shared code, once.
     target_link_libraries(hba_plugin_host_headers INTERFACE hba_host_core hba_studio_kit hba_studio_ui)
+    if(TARGET hba_mts_esp_client)
+        target_link_libraries(hba_plugin_host_headers INTERFACE hba_mts_esp_client)
+    endif()
 endif()
 
 # The checks every product's plug-in tests share (the effect buses, Mutate, the on-render Quality), kept off the
@@ -62,6 +65,7 @@ if(NOT TARGET hba_plugin_host)
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/studio_processor.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/system_trash.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/telemetry_channel.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/tuning.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/user_library.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/visage_surface.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/midi_expression.cpp"

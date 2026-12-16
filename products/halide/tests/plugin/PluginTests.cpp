@@ -6,6 +6,7 @@
 #include <hba/host/model_edits.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
+#include <hba/host/test/tuning_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -329,4 +330,96 @@ TEST_CASE("Halide HostPrograms, Undo/Redo, A/B, and state-load reset/defaults wo
     CHECK(p.currentParams()[hl::ParamId::oscBFmAmt] == Catch::Approx(0.77f).margin(0.01f));
     CHECK(p.currentParams()[hl::ParamId::filt1Cutoff] ==
           Catch::Approx(hl::spec(hl::ParamId::filt1Cutoff).def).margin(2.0f));
+}
+
+TEST_CASE("Nitride plays exact frequencies under A4 reference pitch, Scala .scl/.kbm, live MTS-ESP, and MTS SysEx",
+          "[plugin][tuning]") {
+    hba::host::test::probeMicrotuning<hl::PluginProcessor>([](hl::PluginProcessor& proc) {
+        using hba::host::test::tuning_detail::setHostParam;
+        setHostParam(proc.state, "oscATable", 0.0f);
+        setHostParam(proc.state, "oscAPos", 0.0f);
+        setHostParam(proc.state, "oscAWarp", 0.0f);
+        setHostParam(proc.state, "oscALevel", 0.85f);
+        setHostParam(proc.state, "oscBLevel", 0.0f);
+        setHostParam(proc.state, "oscBFmAmt", 0.0f);
+        setHostParam(proc.state, "oscBRingAmt", 0.0f);
+        setHostParam(proc.state, "subLevel", 0.0f);
+        setHostParam(proc.state, "strikeLevel", 0.0f);
+        setHostParam(proc.state, "unisonVoices", 0.0f);
+        setHostParam(proc.state, "unisonDetune", 0.0f);
+        setHostParam(proc.state, "glideMs", 0.0f);
+        setHostParam(proc.state, "filt1Cutoff", 18000.0f);
+        setHostParam(proc.state, "filt1Res", 0.0f);
+        setHostParam(proc.state, "filt2Cutoff", 18000.0f);
+        setHostParam(proc.state, "filt2Res", 0.0f);
+        setHostParam(proc.state, "chorusMix", 0.0f);
+        setHostParam(proc.state, "phaserMix", 0.0f);
+        setHostParam(proc.state, "echoMix", 0.0f);
+        setHostParam(proc.state, "ampAttack", 2.0f);
+        setHostParam(proc.state, "ampSustain", 1.0f);
+        setHostParam(proc.state, "ampRelease", 15.0f);
+        proc.modulation.setRoutes(hl::ModRoutes{});
+    });
+}
+
+TEST_CASE("Nitride invalidates cached drag-out WAV when MTS-ESP connects, retunes, disconnects, or receives MTS SysEx",
+          "[plugin][tuning]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    hl::PluginModel m(p);
+
+    const auto renderReady = [&] {
+        m.prepareWavBounce(true);
+        for (int tries = 0; tries < 200 && p.bouncer.state() == hl::ui::BounceState::rendering; ++tries)
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        REQUIRE(p.bouncer.state() == hl::ui::BounceState::ready);
+        return p.bouncer.file();
+    };
+
+    hba::host::test::tuning_detail::MockMtsMaster master;
+    master.online.store(false, std::memory_order_release);
+    p.tuning.setMtsProvider(master.provider());
+    m.refreshVisuals();
+
+    // 1. MTS-ESP master connects while audio runs -> async notification invalidates cached WAV.
+    auto wav1 = renderReady();
+    master.online.store(true, std::memory_order_release);
+    master.note69Hz.store(432.0, std::memory_order_release);
+    {
+        juce::AudioBuffer<float> buf(2, 256);
+        buf.clear();
+        juce::MidiBuffer midi;
+        p.processBlock(buf, midi);
+    }
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return p.bouncer.state() == hl::ui::BounceState::idle; }));
+    wav1.deleteFile();
+
+    // 2. MTS-ESP master retunes while audio is stopped -> pollExternalChange() invalidates cached WAV.
+    auto wav2 = renderReady();
+    master.note69Hz.store(512.0, std::memory_order_release);
+    m.refreshVisuals();
+    CHECK(p.bouncer.state() == hl::ui::BounceState::idle);
+    wav2.deleteFile();
+
+    // 3. MTS-ESP master disconnects while audio is stopped -> pollExternalChange() invalidates cached WAV.
+    auto wav3 = renderReady();
+    master.online.store(false, std::memory_order_release);
+    m.refreshVisuals();
+    CHECK(p.bouncer.state() == hl::ui::BounceState::idle);
+    wav3.deleteFile();
+
+    // 4. Incoming real libMTSClient MTS SysEx invalidates cached WAV via audio-thread notification.
+    p.tuning.setMtsProvider(hba::host::MtsProvider::live());
+    m.refreshVisuals();
+    auto wav4 = renderReady();
+    {
+        const std::array<std::uint8_t, 10> body{0x7F, 0x7F, 0x08, 0x02, 0x00, 0x01, 0x45, 0x48, 0x00, 0x00};
+        juce::AudioBuffer<float> buf(2, 256);
+        buf.clear();
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::createSysExMessage(body.data(), static_cast<int>(body.size())), 0);
+        p.processBlock(buf, midi);
+    }
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return p.bouncer.state() == hl::ui::BounceState::idle; }));
+    wav4.deleteFile();
 }

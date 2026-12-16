@@ -29,6 +29,7 @@ std::vector<float> Bouncer::renderAudio(const BounceRequest& req, const hba::hos
     engine.prepare(sr, 256);
     engine.setRoutes(req.routes);
     engine.setModCurves(req.curves);
+    engine.setTuning(req.tuning);
     engine.setOversamplingOverride(req.oversampling);
     if (req.hasUserTerrain && req.userTerrain.valid()) {
         engine.writableUserTerrain() = req.userTerrain;

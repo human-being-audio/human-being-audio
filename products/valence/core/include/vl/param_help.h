@@ -11,7 +11,7 @@
 
 namespace vl {
 
-inline constexpr std::array<hba::core::ParamHelp, 68> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 69> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"cutoff1",
      "Sets Filter 1's cutoff, or its vowel, comb pitch or shift; key tracking, Filt Env and routes move it from here."},
@@ -120,6 +120,7 @@ inline constexpr std::array<hba::core::ParamHelp, 68> kParamHelp{{
      "Sums everything below this frequency to mono with a 24 dB/oct crossover; Off leaves the lows stereo."},
     {"touchPlay",
      "Sounds the audition chord when you press or drag the spectral bench; off by default so tweaks play no note."},
+    {"refPitch", "Sets the A4 concert reference pitch in hertz (415 to 466 Hz, default 440 Hz)."},
 }};
 
 } // namespace vl

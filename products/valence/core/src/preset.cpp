@@ -106,7 +106,8 @@ std::string serialisePreset(const Preset& preset) {
     root["name"] = preset.name;
     root["category"] = preset.category;
     for (std::size_t i = 0; i < kParams.size(); ++i) {
-        if (static_cast<ParamId>(i) == ParamId::touchPlay)
+        const auto id = static_cast<ParamId>(i);
+        if (id == ParamId::touchPlay || id == ParamId::refPitch)
             continue;
         root[std::string(kParams[i].key)] = hba::core::writeParamJson(kParams[i], preset.params.values[i], clampValue);
     }

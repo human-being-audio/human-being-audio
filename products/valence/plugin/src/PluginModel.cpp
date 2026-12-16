@@ -22,7 +22,7 @@ void PluginModel::setMacroName(int k, const std::string& name) {
 namespace {
 // Quality and Touch Play are player settings, not in the snapshot, so a step for either would undo nothing and clear
 // redo.
-bool inHistory(ParamId id) { return id != ParamId::quality && id != ParamId::touchPlay; }
+bool inHistory(ParamId id) { return id != ParamId::quality && id != ParamId::touchPlay && id != ParamId::refPitch; }
 } // namespace
 
 PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory, kRenamedFavourites) {}
@@ -75,6 +75,7 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     engine->setCustomLfoCurves(processor_.curves.all());
     engine->setModMatrix(processor_.modMatrix());
     engine->setPlayMode(static_cast<PlayMode>(params.choice(ParamId::playMode)));
+    engine->setTuning(processor_.tuning.currentTable(static_cast<double>(params[ParamId::refPitch])));
     engine->noteOn(kNote, 0.88f);
     const auto frames = static_cast<std::size_t>(std::lround(kSeconds * rate));
     std::vector<float> left(frames), right(frames);

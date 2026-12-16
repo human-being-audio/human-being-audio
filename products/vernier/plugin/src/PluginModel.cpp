@@ -41,6 +41,7 @@ void PluginModel::setModCurve(int mod, const hba::dsp::Curve& curve) {
 }
 
 void PluginModel::refreshVisuals() {
+    processor_.tuning.pollExternalChange();
     visuals_ = processor_.telemetry.read();
     if (auto now = processor_.samples.current(); now != sample_) {
         sample_ = std::move(now);
@@ -64,6 +65,7 @@ void PluginModel::setTouchPlay(bool active, int midiNote, int chordMode) {
 }
 
 void PluginModel::prepareWavBounce(bool force) {
+    processor_.tuning.pollExternalChange();
     const auto st = processor_.bouncer.state();
     if (st == ui::BounceState::rendering)
         return;
@@ -73,6 +75,7 @@ void PluginModel::prepareWavBounce(bool force) {
     req.params = processor_.currentParams();
     req.routes = processor_.modulation.routes();
     req.curves = processor_.curves.all();
+    req.tuning = processor_.tuning.currentTable(static_cast<double>(req.params[ParamId::refPitch]));
     req.sampleRate = processor_.sampleRate();
     req.bpm = processor_.lastBpm();
     req.userSample = processor_.samples.current();
@@ -82,6 +85,7 @@ void PluginModel::prepareWavBounce(bool force) {
 }
 
 void PluginModel::startWavDrag() {
+    processor_.tuning.pollExternalChange();
     if (processor_.bouncer.state() != ui::BounceState::ready)
         return;
     const auto wav = processor_.bouncer.file();
@@ -173,6 +177,7 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     engine->prepare(rate, kBlock);
     engine->setRoutes(processor_.modulation.routes());
     engine->setModCurves(processor_.curves.all());
+    engine->setTuning(processor_.tuning.currentTable(static_cast<double>(params[ParamId::refPitch])));
     engine->setOversamplingOverride(1);
     engine->setNoteParams(params);
     // The player's own sample, held for the whole measurement; Slice mode's keys start at the first slice.

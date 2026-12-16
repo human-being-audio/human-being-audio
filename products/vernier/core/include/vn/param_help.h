@@ -8,7 +8,7 @@
 
 namespace vn {
 
-inline constexpr std::array<hba::core::ParamHelp, 165> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 166> kParamHelp{{
     {"macro1", "Moves everything Macro 1 is routed to; the preset names what it does."},
     {"macro2", "Moves everything Macro 2 is routed to; the preset names what it does."},
     {"macro3", "Moves everything Macro 3 is routed to; the preset names what it does."},
@@ -180,6 +180,7 @@ inline constexpr std::array<hba::core::ParamHelp, 165> kParamHelp{{
     {"mod6Loop", "In Envelope mode, loops Func 2 from its start to the sustain point while the key is down."},
     {"mod6Feel", "Plays Func 2's cycle straight, dotted or as a triplet."},
     {"mod6Swing", "Delays every second sixteenth of Func 2."},
+    {"refPitch", "Sets concert reference pitch for A4 (415 to 466 Hz), scaling 12-TET, MTS-ESP and Scala tunings."},
 }};
 
 } // namespace vn

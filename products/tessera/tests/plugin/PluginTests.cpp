@@ -8,6 +8,7 @@
 #include <hba/host/model_edits.h>
 #include <hba/host/recall_fixture.h>
 #include <hba/host/render_quality_probe.h>
+#include <hba/host/test/tuning_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -531,4 +532,48 @@ TEST_CASE("Glacial Choir plays wheel and pressure separately and together throug
             checkAudibleChange(slot == wheel ? "wheel" : "pressure", played, repeat, control);
         }
     }
+}
+
+TEST_CASE("Delaunay microtuning follows A4 pitch, Scala .scl/.kbm, live MTS-ESP, MTS SysEx, and session recall",
+          "[plugin][tuning]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    hba::host::test::probeMicrotuning<ts::PluginProcessor>([](ts::PluginProcessor& proc) {
+        auto set = [&](const char* key, float real) {
+            auto* p = dynamic_cast<juce::RangedAudioParameter*>(proc.state.getParameter(key));
+            REQUIRE(p != nullptr);
+            p->setValueNotifyingHost(p->convertTo0to1(real));
+        };
+        proc.modulation.setRoutes({});
+        // Load a pure C4 sine user sample so WSOLA Silk grains have zero vibrato/beating sidebands.
+        std::vector<float> sine(48000u);
+        for (std::size_t i = 0u; i < sine.size(); ++i) {
+            const double ph = 2.0 * 3.14159265358979323846 * 261.6255653 * static_cast<double>(i) / 48000.0;
+            sine[i] = static_cast<float>(0.6 * std::sin(ph));
+        }
+        REQUIRE(proc.samples.loadRawPcm("SineC4", 48000.0, sine, sine, true));
+        set("source", static_cast<float>(ts::SourceKind::userSample));
+        set("grainMode", static_cast<float>(ts::GrainMode::silk));
+        set("pitchLock", 1.0f);
+        set("grainSizeMs", 65.0f);
+        set("density", 2.0f);
+        set("smoothness", 0.50f);
+        set("grainPitch", 0.0f);
+        set("shimmer", 0.0f);
+        set("stereoSpread", 0.0f);
+        set("orbitDepth", 0.0f);
+        set("jitter", 0.0f);
+        set("reverseProb", 0.0f);
+        set("filterCutoff", 18000.0f);
+        set("filterRes", 0.0f);
+        set("filterEnvAmt", 0.0f);
+        set("warmth", 0.0f);
+        set("subLevel", 0.0f);
+        set("haloMix", 0.0f);
+        set("ampAttack", 2.0f);
+        set("ampSustain", 1.0f);
+        set("ampRelease", 15.0f);
+        set("glideMs", 0.0f);
+        set("octave", 0.0f);
+        set("outputGain", 0.0f);
+    });
 }

@@ -108,7 +108,8 @@
         "libXss.so.1": "libxss1"
       },
       "optionalLibraries": {
-        "libjack.so.0": "libjack-jackd2-0|libjack0"
+        "libjack.so.0": "libjack-jackd2-0|libjack0",
+        "libMTS.so": "ODDSound MTS-ESP (installed by an MTS-ESP master plug-in)"
       }
     }
   },

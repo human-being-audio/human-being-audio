@@ -8,7 +8,7 @@
 
 namespace ct {
 
-inline constexpr std::array<hba::core::ParamHelp, 147> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 148> kParamHelp{{
     // Bank 0: Macros
     {"macro1", "Drives the first programmable performance macro across its matrix routes."},
     {"macro2", "Drives the second programmable performance macro across its matrix routes."},
@@ -181,6 +181,7 @@ inline constexpr std::array<hba::core::ParamHelp, 147> kParamHelp{{
     {"mod4Loop", "Loops the custom curve of Motion modulator 4 while a note is held."},
     {"mod4Feel", "Selects straight, triplet, or dotted timing feel for Motion modulator 4."},
     {"mod4Swing", "Applies rhythmic swing timing offset to Motion modulator 4."},
+    {"refPitch", "Sets the A4 concert reference pitch in hertz (415 to 466 Hz, default 440 Hz)."},
 }};
 
 } // namespace ct
