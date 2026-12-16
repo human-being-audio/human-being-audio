@@ -10,18 +10,24 @@
 #include <utility>
 
 namespace kd {
-// Native v22.1 selector. Build on the library worker. All subsequent draws use only
-// bounded, disjoint shortlists and never access a file, allocate or run a model.
+// Native v22.1 selector for the six drum pads, then three Flex pads drawn from the shortlist of
+// their own family. Build on the library worker. All subsequent draws use only bounded, disjoint
+// per-class shortlists and never access a file, allocate or run a model.
 class KitSelector {
-    static constexpr std::array<std::size_t, 6> caps{20, 20, 18, 18, 16, 20};
+    static constexpr std::array<std::size_t, kRoles.size()> caps{20, 20, 18, 18, 16, 20, 16, 16, 16,
+                                                                 16, 16, 16, 16, 16, 16, 16, 16};
     static constexpr std::size_t capacity = *std::max_element(caps.begin(), caps.end());
     using Mask = std::uint32_t;
     static_assert(capacity <= 32);
     static constexpr Mask bit(std::size_t i) { return Mask{1} << i; }
 
   public:
-    using Pads = std::array<std::size_t, caps.size()>;
-    using Locks = std::array<bool, caps.size()>;
+    static constexpr std::size_t kDrumPads = 6, kPadCount = 9;
+    using Pads = std::array<std::size_t, kPadCount>;
+    using Locks = std::array<bool, kPadCount>;
+    // The class each pad draws from. The first six are always their own; a Flex pad's is chosen.
+    using Families = std::array<std::uint8_t, kPadCount>;
+    static constexpr Families kDefaultFamilies{0, 1, 2, 3, 4, 5, 6, 6, 6};
     struct Clip {
         const Scores& file;
         const Scores& library;
@@ -29,7 +35,9 @@ class KitSelector {
         float oneShot = 1.f;
     };
     struct Cycle {
-        std::array<Mask, caps.size()> seen{};
+        std::array<Mask, kPadCount> seen{};
+        // The family each mask was drawn in. A Flex pad that changes family starts a fresh cycle.
+        Families family = kDefaultFamilies;
         bool operator==(const Cycle&) const = default;
     };
     struct Config {
@@ -71,8 +79,10 @@ class KitSelector {
             const float floor =
                 std::max(slot < 2 ? config.absoluteAnchor : config.absoluteSupport,
                          ranks[slot].front().score * (slot < 2 ? config.relativeAnchor : config.relativeSupport));
+            const float support =
+                std::max(config.absoluteSupport, ranks[slot].front().score * config.relativeSupport);
             for (auto r : ranks[slot])
-                pool.push_back({r.id, r.score, get(r.id).tone, r.score >= floor});
+                pool.push_back({r.id, r.score, get(r.id).tone, r.score >= floor, r.score >= support});
         }
     }
 
@@ -125,16 +135,18 @@ class KitSelector {
         }
     }
 
-    Pads first(const Pads& current, const Locks& fixed) const {
+    // Fills empty unlocked pads. The drum pads come first, so they draw exactly as they would alone.
+    Pads first(const Pads& current, const Locks& fixed, const Families& families = kDefaultFamilies) const {
         Pads next = current;
         for (std::size_t slot = 0; slot < next.size(); ++slot) {
-            if (fixed[slot] || current[slot] != SIZE_MAX)
+            if (fixed[slot] || current[slot] != SIZE_MAX || !valid(families, slot))
                 continue;
             const float minimum = slot < 2 ? config.firstAnchor : config.firstSupport;
-            for (const auto& c : pools[slot]) {
+            for (const auto& c : pool(families, slot)) {
                 if (c.score < minimum)
                     break;
-                if (std::find(current.begin(), current.end(), c.id) == current.end()) {
+                if (std::find(current.begin(), current.end(), c.id) == current.end() &&
+                    (slot < kDrumPads || std::find(next.begin(), next.end(), c.id) == next.end())) {
                     next[slot] = c.id;
                     break;
                 }
@@ -143,24 +155,30 @@ class KitSelector {
         return next;
     }
 
-    bool canChange(const Pads& current, std::size_t slot) const {
-        return slot < current.size() && choices(current, slot).available != 0;
+    bool canChange(const Pads& current, std::size_t slot, const Families& families = kDefaultFamilies) const {
+        return slot < current.size() && valid(families, slot) && choices(current, current, slot, families).available;
     }
 
-    Pads reroll(const Pads& current, const Locks& fixed, Cycle& cycle, std::uint64_t& rng) const {
+    Pads reroll(const Pads& current, const Locks& fixed, Cycle& cycle, std::uint64_t& rng,
+                const Families& families = kDefaultFamilies) const {
         Pads next = current;
         for (std::size_t slot = 0; slot < next.size(); ++slot) {
-            if (fixed[slot])
+            if (fixed[slot] || !valid(families, slot))
                 continue;
-            const auto options = choices(current, slot);
+            const auto options = choices(current, next, slot, families);
             if (!options.available)
                 continue;
             auto& seen = cycle.seen[slot];
+            if (cycle.family[slot] != families[slot]) {
+                cycle.family[slot] = families[slot];
+                seen = 0;
+            }
             seen |= options.previous;
             if (!(options.available & ~seen))
                 seen = options.previous;
-            const auto pick = draw(pools[slot], options.available & ~seen, options, rng);
-            next[slot] = pools[slot][pick].id;
+            const auto& candidates = pool(families, slot);
+            const auto pick = draw(candidates, options.available & ~seen, options, rng);
+            next[slot] = candidates[pick].id;
             seen |= bit(pick);
         }
         return next;
@@ -183,7 +201,8 @@ class KitSelector {
         std::size_t id;
         float score;
         Tone tone;
-        bool reliable;
+        // Reliable at the pad's own threshold, and at the support threshold every Flex pad uses.
+        bool reliable, support;
     };
     struct Choices {
         Mask available{}, previous{};
@@ -191,18 +210,28 @@ class KitSelector {
     Config config{};
     std::array<std::vector<Candidate>, caps.size()> pools;
 
+    static bool valid(const Families& families, std::size_t slot) {
+        return slot < kDrumPads ? families[slot] == slot : families[slot] < kRoles.size();
+    }
+    const std::vector<Candidate>& pool(const Families& families, std::size_t slot) const {
+        return pools[slot < kDrumPads ? slot : families[slot]];
+    }
     // A hand-assigned clip may live on any pad. Reserve all of them before
-    // making any draw, including those that cannot move on this roll.
-    Choices choices(const Pads& current, std::size_t slot) const {
+    // making any draw, including those that cannot move on this roll. A Flex
+    // pad can share its family with any pad, so it also avoids this roll's picks.
+    Choices choices(const Pads& current, const Pads& next, std::size_t slot, const Families& families) const {
         Choices out;
         if (current[slot] == SIZE_MAX)
             return out;
-        const auto& pool = pools[slot];
-        for (std::size_t i = 0; i < pool.size(); ++i) {
-            const auto& c = pool[i];
+        const auto& candidates = pool(families, slot);
+        const bool flex = slot >= kDrumPads;
+        for (std::size_t i = 0; i < candidates.size(); ++i) {
+            const auto& c = candidates[i];
             if (c.id == current[slot])
                 out.previous = bit(i);
-            else if (c.reliable && std::find(current.begin(), current.end(), c.id) == current.end())
+            else if ((flex ? c.support : c.reliable) &&
+                     std::find(current.begin(), current.end(), c.id) == current.end() &&
+                     (!flex || std::find(next.begin(), next.end(), c.id) == next.end()))
                 out.available |= bit(i);
         }
         return out;

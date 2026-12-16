@@ -68,6 +68,7 @@ TEST_CASE("Kit loop spans seams, releases on note off and stays silent after rel
 TEST_CASE("Kit pitch renders at device rate and a one shot ignores key up") {
     Rig a;
     a.mix.pads[0].tune = 12;
+    a.mix.pads[0].release = 1;
     a.load();
     a.sampler.noteOn(0, 1);
     a.sampler.noteOff(0);
@@ -261,6 +262,7 @@ TEST_CASE("Trim and sustain-loop endpoints are exact and exclusive at the end") 
     a.play(256);
     CHECK(a.l[255] == 0);
     p.mode = kd::Mode::shot;
+    p.release = 1;
     a.sampler.controls(a.mix);
     a.sampler.begin();
     a.sampler.noteOn(0, 1);
@@ -356,7 +358,6 @@ TEST_CASE("Waveform reprint uses the same trimmed audio and shaped gain as a ful
     p.sustain = .4f;
     p.region.start = .125;
     p.region.loopIn = .125;
-    p.fadeShot = true;
     REQUIRE(a.sampler.publish(a.sampler.request(), a.sounds, a.mix, {}, &aud));
     const auto zoom = kd::printPad(aud[0], p, 120, 184, true, 960);
     CHECK(zoom.bins[0].samples[0] == .5f);
@@ -407,7 +408,6 @@ TEST_CASE("Separated hits keep their grid, short material stays audible, and unc
 TEST_CASE("Short shots preserve their attack when release exceeds the trim") {
     Rig a;
     auto& p = a.mix.pads[0];
-    p.fadeShot = true;
     p.attack = 10;
     p.release = 60;
     a.load();
@@ -452,7 +452,6 @@ TEST_CASE("Very short stereo stretches at 44.1 kHz preserve the initial hit and 
 }
 TEST_CASE("One shot conversion keeps long plateaus and trimmed decay timing") {
     kd::Pad p;
-    p.fadeShot = true;
     p.sustain = .2f;
     auto shape = p.timedCurve(2880000, 48);
     REQUIRE(shape.valid());
@@ -631,7 +630,6 @@ TEST_CASE("Editing a sounding loop moves its boundaries without losing the key o
 TEST_CASE("Editing a one-shot changes the current hit, with no new attack or revival") {
     Rig a;
     auto& p = a.mix.pads[0];
-    p.fadeShot = true;
     a.load();
     a.sampler.noteOn(0, 1);
     a.play(96);
@@ -895,17 +893,18 @@ TEST_CASE("Each waveform core measures the actual stereo RMS under the peak") {
     CHECK(view.bins[0].rms == 0.f);
 }
 
-TEST_CASE("The six rows of the visible groove match the actual notes for all sixteen steps") {
+TEST_CASE("Every row of the default pattern plays the notes the beat display shows for all sixteen steps") {
     Rig a;
     a.load();
     a.sampler.beat(true);
     a.sampler.begin();
-    for (int step = 0; step < 16; ++step) {
+    const auto& rows = a.mix.patterns[0].steps;
+    for (std::size_t step = 0; step < kd::kSteps; ++step) {
         a.play(64);
-        REQUIRE(a.sampler.step() == step);
-        const auto hits = kd::beatHits(step);
+        REQUIRE(a.sampler.step() == static_cast<int>(step));
+        REQUIRE(a.sampler.variation() == 0);
         for (std::size_t i = 0; i < kd::kPads; ++i)
-            CHECK((hits[i] > 0.f) == (a.sampler.position(i) >= 0.f));
+            CHECK((rows[i][step] > 0) == (a.sampler.position(i) >= 0.f));
         a.play(4096);
         a.play(7500 - 4096 - 64);
     }
@@ -983,4 +982,360 @@ TEST_CASE("Long loop releases can still sound a minute after key up") {
     for (int i = 0; i < 100; ++i)
         a.play(4000);
     CHECK(a.l[2000] == 0);
+}
+
+namespace {
+// Every pad holds a unit impulse, so each step shows as one nonzero frame.
+struct Beat : Rig {
+    std::vector<float> impulse = std::vector<float>(64, 0.f);
+    std::vector<float> left, right;
+    Beat() {
+        impulse[0] = 1;
+        for (auto& s : sounds)
+            s = {impulse, {}, 48000};
+        for (auto& p : mix.patterns)
+            p = {};
+        mix.followHost = false;
+    }
+    // Plays in blocks of 128 and returns the frames where the left or right side starts a hit.
+    std::vector<std::size_t> run(std::size_t frames, bool rightSide = false) {
+        left.assign(frames, 0);
+        right.assign(frames, 0);
+        for (std::size_t at = 0; at < frames; at += 128) {
+            const auto n = std::min<std::size_t>(128, frames - at);
+            sampler.begin();
+            sampler.addTo(left.data() + at, right.data() + at, static_cast<int>(n), 1);
+        }
+        const auto& side = rightSide ? right : left;
+        std::vector<std::size_t> hits;
+        for (std::size_t n = 0; n < frames; ++n)
+            if (side[n] != 0 && (n == 0 || side[n - 1] == 0))
+                hits.push_back(n);
+        return hits;
+    }
+};
+std::vector<double> stepStarts(double bpm, float swing, std::size_t count) {
+    std::vector<double> starts;
+    double at = 0;
+    for (std::size_t k = 0; k < count; ++k) {
+        starts.push_back(at);
+        at += 48000. * 60. / bpm * kd::stepBeats(k % kd::kSteps, swing);
+    }
+    return starts;
+}
+} // namespace
+
+TEST_CASE("Beat steps start on their exact frame at any tempo and swing", "[beat]") {
+    for (const float bpm : {96.f, 120.f, 97.f, 240.f, 40.f})
+        for (const float swing : {0.f, .5f, 1.f}) {
+            CAPTURE(bpm, swing);
+            Beat b;
+            b.mix.tempo = bpm;
+            b.mix.swing = swing;
+            b.mix.patterns[0].steps[0].fill(100);
+            b.load();
+            b.sampler.beat(true);
+            const auto starts = stepStarts(bpm, swing, 33);
+            const auto hits = b.run(static_cast<std::size_t>(starts[31]) + 64);
+            REQUIRE(hits.size() == 32);
+            for (std::size_t k = 0; k < hits.size(); ++k)
+                REQUIRE(hits[k] == static_cast<std::size_t>(std::ceil(starts[k] - 1.e-6)));
+            CHECK(kd::chainFrames(kd::Chain::a, bpm, 48000) ==
+                  static_cast<std::size_t>(std::llround(starts[16] - starts[0])));
+        }
+}
+
+TEST_CASE("A step's velocity is its level out of 127, exactly as a MIDI note's", "[beat]") {
+    Beat b;
+    auto& row = b.mix.patterns[0].steps[0];
+    for (std::size_t t = 0; t < kd::kSteps; ++t)
+        row[t] = static_cast<std::uint8_t>(1 + 8 * t);
+    row[15] = 127;
+    b.load();
+    b.sampler.beat(true);
+    const auto hits = b.run(7500 * 16);
+    REQUIRE(hits.size() == kd::kSteps);
+    for (std::size_t t = 0; t < kd::kSteps; ++t)
+        CHECK(b.left[hits[t]] == static_cast<float>(row[t]) / 127.f);
+    b.sampler.beat(false);
+    b.run(128);
+    b.sampler.noteOn(0, 57 / 127.f);
+    CHECK(b.left[b.run(128).front()] == 57 / 127.f);
+}
+
+TEST_CASE("Chains play A and B in their order and report the sounding variation", "[beat]") {
+    using enum kd::Chain;
+    for (const auto chain : {a, b, ab, aaab}) {
+        CAPTURE(static_cast<int>(chain));
+        Beat beat;
+        beat.mix.chain = chain;
+        beat.mix.patterns[0].steps[0][0] = 127;
+        beat.mix.patterns[1].steps[1][0] = 127;
+        beat.mix.pads[1].pan = 1;
+        beat.load();
+        beat.sampler.beat(true);
+        for (std::size_t bar = 0; bar < 8; ++bar) {
+            const auto expected = kd::variationAt(chain, bar);
+            beat.run(128);
+            CHECK(beat.sampler.variation() == static_cast<int>(expected));
+            CHECK(beat.sampler.step() == 0);
+            CHECK((beat.left[0] != 0) == (expected == 0));
+            CHECK((beat.right[0] != 0));
+            beat.run(120000 - 128);
+        }
+        CHECK(kd::chainFrames(chain, 96, 48000) == 120000 * kd::chainBars(chain));
+    }
+}
+
+TEST_CASE("Mute and solo gate MIDI, presses and the beat with a ramp, and solo wins", "[beat]") {
+    Rig a;
+    std::vector<float> held(48000, .5f);
+    for (auto& s : a.sounds)
+        s = {held, {}, 48000};
+    a.mix.pads[0].mute = true;
+    a.mix.pads[1].pan = 1;
+    a.load();
+    a.sampler.preview(0, true);
+    a.sampler.begin();
+    a.play(256);
+    CHECK(a.l[200] == 0);
+    a.sampler.stop();
+    a.sampler.begin();
+    a.play(256);
+    a.sampler.beat(true);
+    a.sampler.begin();
+    a.play(256);
+    // The muted kick sounds nothing. Only the closed hat on step 0 is heard.
+    CHECK(a.sampler.position(0) >= 0);
+    CHECK(a.l[200] == .5f * (66 / 127.f));
+    a.sampler.stop();
+    a.sampler.begin();
+    a.play(256);
+    a.sampler.noteOn(0, 1);
+    a.play(256);
+    CHECK(a.l[200] == 0);
+    a.sampler.noteOn(1, 1);
+    a.play(256);
+    CHECK(a.r[200] == .5f);
+    CHECK(a.l[200] == 0);
+    a.mix.pads[0].solo = true;
+    a.sampler.controls(a.mix);
+    a.sampler.begin();
+    a.play(512);
+    // Three milliseconds each way and no step larger than the ramp's.
+    float jump = 0;
+    for (std::size_t n = 1; n < 512; ++n)
+        jump = std::max({jump, std::abs(a.l[n] - a.l[n - 1]), std::abs(a.r[n] - a.r[n - 1])});
+    CHECK(jump <= .5f / 144 + 1.e-6f);
+    CHECK(a.l[400] == .5f);
+    CHECK(a.r[400] == .5f);
+    CHECK(a.l[100] > 0);
+    CHECK(a.l[100] < .5f);
+    CHECK(kd::audible(a.mix, 0));
+    CHECK_FALSE(kd::audible(a.mix, 1));
+    a.mix.pads[0].solo = a.mix.pads[0].mute = false;
+    a.mix.pads[2].mute = true;
+    CHECK(kd::audible(a.mix, 1));
+    CHECK_FALSE(kd::audible(a.mix, 2));
+}
+
+TEST_CASE("A choke group silences only its own pads within a source", "[beat]") {
+    Rig a;
+    std::vector<float> held(48000, .5f);
+    for (auto& s : a.sounds)
+        s = {held, {}, 48000};
+    a.mix.pads[6].choke = a.mix.pads[7].choke = 2;
+    a.mix.pads[6].pan = a.mix.pads[8].pan = a.mix.pads[3].pan = -1;
+    a.mix.pads[7].pan = a.mix.pads[4].pan = 1;
+    a.load();
+    a.sampler.noteOn(6, 1);
+    a.play(128);
+    CHECK(a.l[100] == .5f);
+    a.sampler.noteOn(7, 1);
+    a.play(128);
+    CHECK(a.l[60] == 0);
+    CHECK(a.r[60] == .5f);
+    a.sampler.noteOn(8, 1);
+    a.sampler.noteOn(3, 1);
+    a.play(128);
+    CHECK(a.l[100] == 1);
+    CHECK(a.r[100] == .5f);
+    a.sampler.noteOn(4, 1);
+    a.play(128);
+    // The default hat pair still chokes. Pad 8 has no group and keeps playing.
+    CHECK(a.l[100] == .5f);
+    CHECK(a.r[100] == 1);
+}
+
+TEST_CASE("A tempo change mid-step rescales what is left of it without dropping or doubling a step", "[beat]") {
+    Beat b;
+    b.mix.tempo = 120;
+    b.mix.patterns[0].steps[0].fill(100);
+    b.load();
+    b.sampler.beat(true);
+    std::vector<std::size_t> hits;
+    auto play = [&](std::size_t frames, std::size_t at) {
+        for (auto h : b.run(frames))
+            hits.push_back(at + h);
+    };
+    play(33024, 0);
+    b.mix.tempo = 60;
+    b.sampler.controls(b.mix);
+    play(200000, 33024);
+    REQUIRE(hits.size() >= 16);
+    for (std::size_t k = 0; k < 6; ++k)
+        CHECK(hits[k] == 6000 * k);
+    CHECK(hits[6] == 33024 + 2 * (36000 - 33024));
+    for (std::size_t k = 7; k < 16; ++k)
+        CHECK(hits[k] == hits[6] + 12000 * (k - 6));
+    b.sampler.begin(kd::EditPlayback::hosted, 140);
+    CHECK(b.sampler.tempo() == 60);
+    b.mix.followHost = true;
+    b.sampler.controls(b.mix);
+    b.sampler.begin(kd::EditPlayback::hosted, 140);
+    CHECK(b.sampler.tempo() == 140);
+    b.sampler.begin(kd::EditPlayback::hosted, 0);
+    CHECK(b.sampler.tempo() == 60);
+}
+
+TEST_CASE("A pattern edit while the beat plays lands on the next step, never the sounding one", "[beat]") {
+    Beat b;
+    b.mix.tempo = 120;
+    b.mix.pads[1].pan = 1;
+    b.load();
+    b.sampler.beat(true);
+    b.run(3000);
+    b.mix.patterns[0].steps[1][0] = 100;
+    b.mix.patterns[0].steps[1][1] = 90;
+    b.sampler.controls(b.mix);
+    const auto hits = b.run(12000, true);
+    REQUIRE(hits.size() == 1);
+    CHECK(hits[0] == 3000);
+    CHECK(b.right[3000] == 90 / 127.f);
+}
+
+TEST_CASE("Reverse bakes the reversed sound into the render and the trim then refers to it") {
+    Rig a;
+    for (std::size_t i = 0; i < a.pcm.size(); ++i)
+        a.pcm[i] = static_cast<float>(i + 1) / 1024.f;
+    a.mix.pads[0].reverse = true;
+    a.load();
+    a.sampler.noteOn(0, 1);
+    a.play(512);
+    for (std::size_t n = 0; n < 512; ++n)
+        REQUIRE(a.l[n] == a.pcm[959 - n]);
+    a.play(1024);
+    a.mix.pads[0].region.start = a.mix.pads[0].region.loopIn = .5;
+    a.load();
+    a.sampler.noteOn(0, 1);
+    a.play(64);
+    CHECK(a.l[0] == a.pcm[479]);
+    CHECK(a.mix.pads[0].renderChanged(kd::Pad{}));
+}
+
+TEST_CASE("A pad's render is the hit a full velocity note plays, through a gate's or loop's release") {
+    for (const auto mode : {kd::Mode::shot, kd::Mode::gate, kd::Mode::loop}) {
+        CAPTURE(static_cast<int>(mode));
+        Rig a;
+        std::vector<float> tone(9000);
+        for (std::size_t i = 0; i < tone.size(); ++i)
+            tone[i] = static_cast<float>(.4 * std::sin(.03 * static_cast<double>(i)));
+        a.sounds[1] = {tone, {}, 48000};
+        auto& p = a.mix.pads[1];
+        p.mode = mode;
+        p.attack = 3;
+        p.hold = 10;
+        p.decay = 40;
+        p.sustain = .5f;
+        p.release = 30;
+        p.region = {.1, .9, .3, .6, 2};
+        kd::KitAudio view;
+        REQUIRE(a.sampler.publish(a.sampler.request(), a.sounds, a.mix, {}, &view));
+        a.sampler.controls(a.mix);
+        a.sampler.begin();
+        const auto hit = kd::renderPad(view[1], p, a.mix.matchHits);
+        REQUIRE(hit.size() > 2000);
+        const auto bounds = kd::Bounds::from(p.region, view[1].frames, 48);
+        const auto keyUp = kd::padTimeline(p, bounds.end - bounds.start, 48).keyUp;
+        const auto frames = hit.size() / 2 + 480;
+        std::vector<float> l(frames), r(frames);
+        a.sampler.noteOn(1, 1);
+        std::size_t at = 0;
+        while (at < frames) {
+            auto n = std::min<std::size_t>(128, frames - at);
+            if (mode != kd::Mode::shot && at < keyUp)
+                n = std::min(n, keyUp - at);
+            a.sampler.addTo(l.data() + at, r.data() + at, static_cast<int>(n), 1);
+            at += n;
+            if (at == keyUp)
+                a.sampler.noteOff(1);
+        }
+        for (std::size_t n = 0; n < frames; ++n) {
+            const float wantL = 2 * n < hit.size() ? hit[2 * n] : 0.f;
+            const float wantR = 2 * n < hit.size() ? hit[2 * n + 1] : 0.f;
+            REQUIRE(l[n] == wantL);
+            REQUIRE(r[n] == wantR);
+        }
+    }
+}
+
+TEST_CASE("An offline sampler adopts a rendered bank and plays the beat exactly as the live one") {
+    Rig a;
+    kd::KitAudio view;
+    REQUIRE(a.sampler.publish(a.sampler.request(), a.sounds, a.mix, {}, &view));
+    a.sampler.controls(a.mix);
+    kd::Sampler copy;
+    copy.prepare(48000);
+    REQUIRE(copy.adopt(view, {}));
+    copy.controls(a.mix);
+    a.sampler.beat(true);
+    copy.beat(true);
+    const auto frames = kd::chainFrames(a.mix.chain, a.mix.tempo, 48000) * 2;
+    std::vector<float> l1(frames), r1(frames), l2(frames), r2(frames);
+    for (std::size_t at = 0; at < frames; at += 333) {
+        const auto n = static_cast<int>(std::min<std::size_t>(333, frames - at));
+        a.sampler.begin();
+        a.sampler.addTo(l1.data() + at, r1.data() + at, n, 1);
+        copy.begin();
+        copy.addTo(l2.data() + at, r2.data() + at, n, 1);
+    }
+    CHECK(l1 == l2);
+    CHECK(r1 == r2);
+    CHECK(std::ranges::any_of(l1, [](float v) { return v != 0; }));
+    kd::Sampler other;
+    other.prepare(44100);
+    CHECK_FALSE(other.adopt(view, {}));
+}
+
+TEST_CASE("A Flex pad matches its level to its family's target and validates its family") {
+    std::vector<float> hit(4800, .3f);
+    CHECK(kd::matchedGain({hit, {}, 48000}, 0) != kd::matchedGain({hit, {}, 48000}, 3));
+    Rig a;
+    a.mix.matchHits = true;
+    a.mix.pads[6].family = 0;
+    a.mix.pads[7].family = 3;
+    kd::KitAudio view;
+    REQUIRE(a.sampler.publish(a.sampler.request(), a.sounds, a.mix, {}, &view));
+    CHECK(view[6].matchRatio == view[0].matchRatio);
+    CHECK(view[7].matchRatio == view[3].matchRatio);
+    CHECK(view[8].matchRatio != view[0].matchRatio);
+    auto bad = a.mix;
+    bad.pads[2].family = 6;
+    CHECK_FALSE(kd::validMix(bad));
+    bad = a.mix;
+    bad.pads[8].family = kd::kFamilies;
+    CHECK_FALSE(kd::validMix(bad));
+    bad = a.mix;
+    bad.pads[8].choke = kd::kChokeGroups + 1;
+    CHECK_FALSE(kd::validMix(bad));
+    bad = a.mix;
+    bad.patterns[1].steps[8][15] = 128;
+    CHECK_FALSE(kd::validMix(bad));
+    bad = a.mix;
+    bad.tempo = 241;
+    CHECK_FALSE(kd::validMix(bad));
+    CHECK(kd::validMix(kd::Mix{}));
+    CHECK(kd::Mix{}.pads[3].choke == 1);
+    CHECK(kd::Mix{}.pads[4].choke == 1);
+    CHECK(kd::Mix{}.pads[8].family == kd::kOtherDrum);
 }

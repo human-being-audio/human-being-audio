@@ -12,7 +12,20 @@ using Selector = kd::KitSelector;
 using Pads = Selector::Pads;
 using Locks = Selector::Locks;
 constexpr auto X = SIZE_MAX;
-constexpr Pads empty{X, X, X, X, X, X};
+constexpr Pads empty{X, X, X, X, X, X, X, X, X};
+using Drums = std::array<std::size_t, 6>;
+Drums drums(const Pads& kit) {
+    Drums out{};
+    std::copy_n(kit.begin(), out.size(), out.begin());
+    return out;
+}
+// No sound may sit on two pads.
+bool distinct(const Pads& kit) {
+    for (std::size_t i = 0; i < kit.size(); ++i)
+        if (kit[i] != X && std::count(kit.begin(), kit.end(), kit[i]) != 1)
+            return false;
+    return true;
+}
 
 kd::Scores hit(std::size_t role, float score, std::size_t other = X, float runnerUp = 0) {
     kd::Scores p{};
@@ -24,9 +37,9 @@ kd::Scores hit(std::size_t role, float score, std::size_t other = X, float runne
     return p;
 }
 
-// All three cases from kindred.kit_selector.v22.1 sampler_golden_vectors.json.
+// All three cases from kindred.kit_selector.v22.1 sampler_golden_vectors.json, which name the six drum pads.
 // IDs are the stable indices in the library. In the tie case tie_a precedes tie_b.
-void golden(const std::vector<kd::Scores>& file, bool smooth, Pads a, Pads b, const Pads& initial = empty,
+void golden(const std::vector<kd::Scores>& file, bool smooth, Drums a, Drums b, const Pads& initial = empty,
             const Locks& locked = {}) {
     auto library = file;
     if (smooth)
@@ -41,12 +54,14 @@ void golden(const std::vector<kd::Scores>& file, bool smooth, Pads a, Pads b, co
     const kd::Tone tone{};
     selector.build(file.size(), [&](std::size_t i) { return Selector::Clip{file[i], library[i], tone}; });
     auto kit = selector.first(initial, locked);
-    REQUIRE(kit == a);
+    REQUIRE(drums(kit) == a);
+    REQUIRE(distinct(kit));
     Selector::Cycle cycle;
     std::uint64_t rng = 22001;
     for (const auto& expected : {b, a, b}) {
         kit = selector.reroll(kit, locked, cycle, rng);
-        CHECK(kit == expected);
+        CHECK(drums(kit) == expected);
+        CHECK(distinct(kit));
     }
 }
 } // namespace
@@ -57,11 +72,19 @@ TEST_CASE("The six drum roles follow the selector's complete, sparse and locked 
             hit(3, .86f, 4, .07f), hit(4, .85f, 6, .08f), hit(6, .8f, 4, .14f), hit(5, .82f, 0, .11f),
             hit(7, .90f, 0, .04f)},
            true, {0, 3, 5, 7, 9, 11}, {1, 4, 5, 8, 9, 11});
+    // The one percussion hit there fills the first Flex pad.
+    {
+        std::vector<kd::Scores> file{hit(0, .94f, 5, .03f), hit(6, .8f, 4, .14f)};
+        Selector selector;
+        const kd::Tone tone{};
+        selector.build(file.size(), [&](std::size_t i) { return Selector::Clip{file[i], file[i], tone}; });
+        CHECK(selector.first(empty, {}) == Pads{0, X, X, X, X, X, 1, X, X});
+    }
     golden({hit(0, .93f, 5, .03f), hit(1, .91f, 2, .04f), hit(3, .89f, 4, .05f), hit(4, .82f, 6, .1f),
             hit(2, .41f, 1, .38f), hit(6, .78f, 4, .14f)},
            false, {0, 1, X, 2, 3, X}, {0, 1, X, 2, 3, X});
     golden({hit(0, .85f), hit(0, .85f), hit(1, .88f), hit(1, .95f)}, false, {0, 2, X, X, X, X}, {1, 2, X, X, X, X},
-           {X, 2, X, X, X, X}, {false, true});
+           {X, 2, X, X, X, X, X, X, X}, {false, true});
 }
 
 TEST_CASE("The native tone penalty and weighted draw follow the seven-kick reference through cycle resets") {
@@ -97,7 +120,7 @@ TEST_CASE("The blended winner competes with all 17 classes and weak alternatives
     Selector selector;
     selector.build(file.size(), [&](std::size_t i) { return Selector::Clip{file[i], library[i], tone}; });
     const auto kit = selector.first(empty, {});
-    CHECK(kit == Pads{0, X, X, X, X, 3});
+    CHECK(kit == Pads{0, X, X, X, X, 3, X, X, X});
     for (std::size_t i = 0; i < kit.size(); ++i)
         CHECK_FALSE(selector.canChange(kit, i));
     Selector::Cycle cycle;
@@ -112,10 +135,10 @@ TEST_CASE("Hand-placed hits reserve their identities even on a different unlocke
     const kd::Tone tone{};
     Selector selector;
     selector.build(scores.size(), [&](std::size_t i) { return Selector::Clip{scores[i], scores[i], tone}; });
-    const Pads partial{X, X, 5, X, X, 0};
-    CHECK(selector.first(partial, {false, true}) == Pads{1, X, 5, X, X, 0});
+    const Pads partial{X, X, 5, X, X, 0, X, X, X};
+    CHECK(selector.first(partial, {false, true}) == Pads{1, X, 5, X, X, 0, X, X, X});
     const auto kit = selector.first(partial, {});
-    REQUIRE(kit == Pads{1, 2, 5, X, X, 0});
+    REQUIRE(kit == Pads{1, 2, 5, X, X, 0, X, X, X});
     CHECK_FALSE(selector.canChange(kit, 0));
     CHECK(selector.canChange(kit, 1));
     CHECK_FALSE(selector.canChange(kit, 2));
@@ -125,7 +148,7 @@ TEST_CASE("Hand-placed hits reserve their identities even on a different unlocke
     std::uint64_t rng = 10;
     Selector::Cycle cycle;
     CHECK(selector.reroll(kit, {false, true}, cycle, rng) == kit);
-    CHECK(selector.reroll(kit, {}, cycle, rng) == Pads{1, 3, 5, X, X, 0});
+    CHECK(selector.reroll(kit, {}, cycle, rng) == Pads{1, 3, 5, X, X, 0, X, X, X});
     // Replacing our library must also retire every cached alternative.
     selector.build(0, [&](std::size_t i) { return Selector::Clip{scores[i], scores[i], tone}; });
     CHECK(selector.first(empty, {}) == empty);
@@ -141,7 +164,7 @@ TEST_CASE("A single swap and a whole kit share bounded cycles and never repeat t
     Selector selector;
     selector.build(600, [&](std::size_t i) { return Selector::Clip{scores[i % 6], scores[i % 6], tone}; });
     auto kit = selector.first(empty, {});
-    REQUIRE(kit == Pads{0, 1, 2, 3, 4, 5});
+    REQUIRE(kit == Pads{0, 1, 2, 3, 4, 5, X, X, X});
     Selector::Cycle cycle;
     std::uint64_t rng = 999;
     std::array<std::array<bool, 20>, 6> seen{};
@@ -156,7 +179,8 @@ TEST_CASE("A single swap and a whole kit share bounded cycles and never repeat t
         }
         const auto before = kit;
         kit = selector.reroll(kit, fixed, cycle, rng);
-        for (std::size_t i = 0; i < kit.size(); ++i) {
+        CHECK(std::all_of(kit.begin() + 6, kit.end(), [](auto id) { return id == X; }));
+        for (std::size_t i = 0; i < caps.size(); ++i) {
             CAPTURE(roll, i);
             if (fixed[i]) {
                 CHECK(kit[i] == before[i]);
@@ -171,4 +195,74 @@ TEST_CASE("A single swap and a whole kit share bounded cycles and never repeat t
             }
         }
     }
+}
+
+TEST_CASE("Flex pads draw their own family after the drum pads, which draw exactly as they would alone") {
+    // Two kicks, two snares, six percussion hits and two bass notes.
+    std::vector<kd::Scores> scores{hit(0, .95f), hit(0, .9f),  hit(1, .93f), hit(1, .9f),
+                                   hit(6, .9f),  hit(6, .88f), hit(6, .86f), hit(6, .84f),
+                                   hit(6, .82f), hit(6, .8f),  hit(7, .91f), hit(7, .89f)};
+    std::vector<kd::Tone> tones(scores.size());
+    for (std::size_t i = 0; i < tones.size(); ++i)
+        tones[i][i] = 1;
+    Selector selector;
+    selector.build(scores.size(), [&](std::size_t i) { return Selector::Clip{scores[i], scores[i], tones[i]}; });
+    auto kit = selector.first(empty, {});
+    CHECK(kit == Pads{0, 2, X, X, X, X, 4, 5, 6});
+    Locks flexLocked{};
+    flexLocked[6] = flexLocked[7] = flexLocked[8] = true;
+    for (std::uint64_t seed : {1u, 22001u, 987654321u}) {
+        CAPTURE(seed);
+        auto together = seed, alone = seed;
+        Selector::Cycle a, b;
+        const auto all = selector.reroll(kit, {}, a, together);
+        const auto drumsOnly = selector.reroll(kit, flexLocked, b, alone);
+        CHECK(drums(all) == drums(drumsOnly));
+        CHECK(distinct(all));
+        for (std::size_t pad = 6; pad < 9; ++pad) {
+            CHECK(all[pad] >= 4);
+            CHECK(all[pad] <= 9);
+        }
+    }
+    // A Flex pad set to Synth bass swaps only between the bass notes and starts a fresh cycle.
+    auto families = Selector::kDefaultFamilies;
+    families[8] = 7;
+    kit[8] = 10;
+    Selector::Cycle cycle;
+    std::uint64_t rng = 5;
+    Locks only{};
+    only.fill(true);
+    only[8] = false;
+    REQUIRE(selector.canChange(kit, 8, families));
+    for (int roll = 0; roll < 6; ++roll) {
+        const auto next = selector.reroll(kit, only, cycle, rng, families);
+        CHECK(next[8] == (kit[8] == 10 ? 11u : 10u));
+        CHECK(cycle.family[8] == 7);
+        kit = next;
+    }
+    // A family the selector does not know never draws.
+    families[8] = static_cast<std::uint8_t>(kd::kRoles.size());
+    CHECK_FALSE(selector.canChange(kit, 8, families));
+    CHECK(selector.reroll(kit, only, cycle, rng, families) == kit);
+    families[2] = 6;
+    CHECK(selector.first(Pads{0, 2, X, X, X, X, 4, 5, 6}, {}, families)[2] == X);
+}
+
+TEST_CASE("A Flex pad in the kick family never repeats the kick pad and uses the support threshold") {
+    // The second kick sits between the support and anchor floors: Flex may play it, the kick pad may not.
+    std::vector<kd::Scores> scores{hit(0, .95f), hit(0, .58f), hit(0, .4f)};
+    const kd::Tone tone{};
+    Selector selector;
+    selector.build(scores.size(), [&](std::size_t i) { return Selector::Clip{scores[i], scores[i], tone}; });
+    auto families = Selector::kDefaultFamilies;
+    families[6] = 0;
+    const auto kit = selector.first(empty, {}, families);
+    CHECK(kit == Pads{0, X, X, X, X, X, 1, X, X});
+    CHECK_FALSE(selector.canChange(kit, 0, families));
+    CHECK_FALSE(selector.canChange(kit, 6, families));
+    const Pads swapped{1, X, X, X, X, X, 0, X, X};
+    CHECK_FALSE(selector.canChange(swapped, 0, families));
+    Selector::Cycle cycle;
+    std::uint64_t rng = 3;
+    CHECK(selector.reroll(swapped, {}, cycle, rng, families) == swapped);
 }
