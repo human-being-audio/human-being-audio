@@ -53,6 +53,7 @@ add_executable(hba_modules_tests
     core/tests/PresetJsonTests.cpp
     core/tests/PresetOrderTests.cpp
     core/tests/RenderQualityTests.cpp
+    core/tests/SampleEngineParamsTests.cpp
     core/tests/ScalaTests.cpp
     core/tests/SweepTests.cpp
     core/tests/ValueTextTests.cpp
