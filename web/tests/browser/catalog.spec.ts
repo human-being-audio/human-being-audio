@@ -12,6 +12,7 @@ import { productPageTitle, SITE_DESCRIPTION } from "../../lib/metadata.ts";
 import type { ProductRelease } from "../../lib/releases.ts";
 import {
   FEATURED,
+  featuredOn,
   newLaunches,
   STOCKED_SHELVES,
 } from "../../lib/storefront.ts";
@@ -188,7 +189,8 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
       );
     });
     // The spotlight lists the launches that are new and the catalogue flags the same cards. The
-    // featured plug-in is one of FEATURED and not one the list already shows.
+    // featured plug-in is one of FEATURED and not one the list already shows; with none of them
+    // listed beside it, there is no featured card.
     const fresh = newLaunches(releases, new Date()).map(
       (release) => release.product
     );
@@ -203,9 +205,16 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
         .locator(".card:has(.flag)")
         .evaluateAll((flagged) => flagged.map((card) => card.id).toSorted())
     ).toEqual(fresh.toSorted());
-    const featured = await page
-      .locator(".spotlight__link")
-      .getAttribute("href");
+    const shown = listed.flatMap((href) => {
+      const slug = href?.replace(/^\/plugins\//u, "") ?? "";
+      return isProductSlug(slug) ? [slug] : [];
+    });
+    const spotlit = page.locator(".spotlight__link");
+    if (featuredOn(new Date(), shown) === undefined) {
+      await expect(spotlit).toHaveCount(0);
+      return;
+    }
+    const featured = await spotlit.getAttribute("href");
     expect(FEATURED.map((slug) => `/plugins/${slug}`)).toContain(featured);
     expect(listed).not.toContain(featured);
   });
