@@ -518,12 +518,13 @@ class Stage final : public Panel {
   public:
     explicit Stage(Context& ctx)
         : Panel(ctx), splitTokens_(ctx, ParamId::splitMode), auditionChooser_(ctx, ParamId::auditionLoop, "AUD"),
-          sources_(ctx, {static_cast<int>(ModSource::mod1), static_cast<int>(ModSource::mod2),
-                         static_cast<int>(ModSource::mod3), static_cast<int>(ModSource::mod4),
-                         static_cast<int>(ModSource::mod5), static_cast<int>(ModSource::mod6),
-                         static_cast<int>(ModSource::envA), static_cast<int>(ModSource::envB),
-                         static_cast<int>(ModSource::envC), static_cast<int>(ModSource::centroid),
-                         static_cast<int>(ModSource::flux), hba::kit::kNoSource}),
+          sources_(ctx,
+                   {static_cast<int>(ModSource::mod1), static_cast<int>(ModSource::mod2),
+                    static_cast<int>(ModSource::mod3), static_cast<int>(ModSource::mod4),
+                    static_cast<int>(ModSource::mod5), static_cast<int>(ModSource::mod6),
+                    static_cast<int>(ModSource::envA), static_cast<int>(ModSource::envB),
+                    static_cast<int>(ModSource::envC), static_cast<int>(ModSource::sideEnv),
+                    static_cast<int>(ModSource::centroid), static_cast<int>(ModSource::flux), hba::kit::kNoSource}),
           hero_(ctx),
           dragOut_(
               ctx, "DRAG WAV",

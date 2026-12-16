@@ -181,6 +181,8 @@ class Engine {
     void setTimbre(float norm01) noexcept HBA_NONBLOCKING;
     void sustain(bool down) noexcept HBA_NONBLOCKING;
     void allNotesOff() noexcept HBA_NONBLOCKING;
+    // Stage Touch Play / Hold audition: lock-free atomic state consumed at block start.
+    void setTouchPlayState(bool active, int midiNote, int chordMode = 0) noexcept HBA_NONBLOCKING;
 
     // MPE: a note on member channel 2..16 is its own voice (or voices, in Unison), which follows that channel's bend
     // (on top of the channel-wide bend), pressure (its Aftertouch) and slide (its MPE Slide) while its key is held.

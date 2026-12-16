@@ -47,6 +47,7 @@ enum class ModSource : std::uint8_t {
     macro6,
     macro7,
     macro8,
+    sideEnv, // External stereo sidechain envelope follower (0..1)
     count
 };
 inline constexpr int kModSourceCount = static_cast<int>(ModSource::count);
@@ -66,7 +67,7 @@ inline constexpr std::array<ModSourceInfo, kModSourceCount> kModSources{{
     {"Mod 5", true},     {"Mod 6", true},    {"Env A", false},   {"Env B", false},    {"Env C", false},
     {"Centroid", false}, {"Flux", false},    {"Wheel", false},   {"Pressure", false}, {"Note", true},
     {"Macro 1", false},  {"Macro 2", false}, {"Macro 3", false}, {"Macro 4", false},  {"Macro 5", false},
-    {"Macro 6", false},  {"Macro 7", false}, {"Macro 8", false},
+    {"Macro 6", false},  {"Macro 7", false}, {"Macro 8", false}, {"Side Env", false},
 }};
 
 constexpr const ModSourceInfo& modSourceInfo(ModSource source) {

@@ -577,6 +577,7 @@ struct Engine::Impl {
     std::array<hba::dsp::DcBlocker, kLaneCount> fbDcR{};
 
     std::array<double, kLaneCount> laneEnv{};
+    double sideEnv = 0.0;
     std::array<double, kLaneCount> laneLevelSmooth{};
     std::array<double, kLaneCount> laneMuteGain{1.0, 1.0, 1.0};
 
@@ -724,6 +725,7 @@ struct Engine::Impl {
         drySubApR.reset();
         limiter.reset();
         audition.reset();
+        sideEnv = 0.0;
     }
 
     void reset() noexcept HBA_NONBLOCKING {
@@ -879,7 +881,8 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
 }
 
 void Engine::process(const float* inL, const float* inR, float* outL, float* outR, int numSamples,
-                     const TransportState& transport, const MidiState& midi) noexcept HBA_NONBLOCKING {
+                     const TransportState& transport, const MidiState& midi, const float* scL,
+                     const float* scR) noexcept HBA_NONBLOCKING {
     if (numSamples <= 0 || outL == nullptr || outR == nullptr)
         return;
 
@@ -968,6 +971,7 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         modSources[ModSource::envA] = std::clamp(d.laneEnv[0], 0.0, 1.0);
         modSources[ModSource::envB] = std::clamp(d.laneEnv[1], 0.0, 1.0);
         modSources[ModSource::envC] = std::clamp(d.laneEnv[2], 0.0, 1.0);
+        modSources[ModSource::sideEnv] = std::clamp(d.sideEnv, 0.0, 1.0);
         modSources[ModSource::centroid] = static_cast<double>(d.stn.centroid());
         modSources[ModSource::flux] = static_cast<double>(d.stn.flux());
         modSources[ModSource::wheel] = std::clamp(static_cast<double>(midi.wheel), 0.0, 1.0);
@@ -1225,12 +1229,19 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         }
         }
 
-        // Track pre-module per-lane envelopes for cross-lane Env A/B/C modulation sources.
+        // Track pre-module per-lane envelopes for cross-lane Env A/B/C and external Side Env modulation sources.
         for (int lane = 0; lane < kLaneCount; ++lane) {
             const auto lu = static_cast<std::size_t>(lane);
             const double peak = std::max(std::abs(laneL[lu]), std::abs(laneR[lu]));
             const double coef = peak > d.laneEnv[lu] ? envAtk : envRel;
             d.laneEnv[lu] += coef * (peak - d.laneEnv[lu]);
+        }
+        {
+            const double sL = (scL != nullptr && std::isfinite(scL[i])) ? std::abs(static_cast<double>(scL[i])) : 0.0;
+            const double sR = (scR != nullptr && std::isfinite(scR[i])) ? std::abs(static_cast<double>(scR[i])) : sL;
+            const double scPeak = std::clamp(std::max(sL, sR), 0.0, 2.0);
+            const double coef = scPeak > d.sideEnv ? envAtk : envRel;
+            d.sideEnv += coef * (scPeak - d.sideEnv);
         }
 
         // Inject guarded cross-lane ring feedback (C -> A -> B -> C) when busFeedback > 0.

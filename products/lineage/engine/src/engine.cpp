@@ -605,12 +605,16 @@ struct Engine::Impl {
     // Note / envelope / expression state (Mono / Legato + 4-Voice Polyphonic pool with per-voice Strata!)
     struct PolyVoice {
         int midiNote = 29;
+        int channel = 0; // 0: global / non-member, 2..16: MPE member channel
         bool gate = false;
         bool sustained = false;
         double vel = 0.9;
         hba::dsp::Adsr ampEnv{kAmpEnvShape};
         std::uint64_t age = 0;
         hba::dsp::Smoother smNote{};
+        hba::dsp::Smoother smBend{};
+        hba::dsp::Smoother smPressure{};
+        hba::dsp::Smoother smSlide{};
         std::array<double, kNumVoices> voicePhase = kInitPhases;
         std::array<double, kNumVoices> slavePhase = kInitPhases;
         std::array<double, kNumVoices> fmModPhase = kInitPhases;
@@ -621,12 +625,16 @@ struct Engine::Impl {
 
         void reset() noexcept HBA_NONBLOCKING {
             midiNote = 29;
+            channel = 0;
             gate = false;
             sustained = false;
             vel = 0.9;
             ampEnv.reset();
             age = 0;
             smNote.reset();
+            smBend.reset();
+            smPressure.reset();
+            smSlide.reset();
             voicePhase = kInitPhases;
             slavePhase = kInitPhases;
             fmModPhase = kInitPhases;
@@ -649,8 +657,10 @@ struct Engine::Impl {
     double tailGate = 1.0;
 
     std::array<int, kMaxHeldNotes> noteStack{};
+    std::array<int, kMaxHeldNotes> noteChannel{};
     int noteCount = 0;
     int activeNote = 29;
+    int activeChannel = 0;
     int lastDroneChoice = 5;
     bool hasReceivedMidi = false;
     bool gate = false;
@@ -661,6 +671,15 @@ struct Engine::Impl {
     double modWheel = 0.0;
     double timbreCtrl = 0.5;
     double aftertouch = 0.0;
+    struct MemberExpression {
+        double bend = 0.0;
+        double pressure = 0.0;
+        double slide = 0.0;
+        bool sustain = false;
+    };
+    std::array<MemberExpression, 17> memberExpr{};
+    std::array<double, 128> notePressure{};
+    double memberBendRangeSt = 48.0;
     double noteRandom = 0.0;
     std::uint32_t noteCounter = 0;
     bool padNoteActive = false;
@@ -680,6 +699,7 @@ struct Engine::Impl {
     std::array<int, kModSlotCount> activeSlots{};
     int activeSlotCount = 0;
     bool hasModFeedback = false;
+    bool hasPolyExprRoutes = false;
     std::array<double, kModCount> prevModSends{};
 
     // Cached ADSR/glide one-pole & steady-state trig/pow values (zero transcendentals in steady state)
@@ -719,9 +739,30 @@ struct Engine::Impl {
 
     TelemetrySnapshot tel{};
 
+    static int memberChannel(int channel) noexcept HBA_NONBLOCKING {
+        return (channel >= 2 && channel <= 16) ? channel : 0;
+    }
+
+    bool pedalHolds(int channel) const noexcept HBA_NONBLOCKING {
+        return sustainDown || (channel > 0 && memberExpr[static_cast<std::size_t>(channel)].sustain);
+    }
+
+    double voicePressureTarget(int note, int channel) const noexcept HBA_NONBLOCKING {
+        const double memP = channel > 0 ? memberExpr[static_cast<std::size_t>(channel)].pressure : 0.0;
+        const double polyP = (note >= 0 && note < 128) ? notePressure[static_cast<std::size_t>(note)] : 0.0;
+        return std::clamp(std::max(aftertouch, std::max(memP, polyP)), 0.0, 1.0);
+    }
+
+    double voiceSlideTarget(int channel) const noexcept HBA_NONBLOCKING {
+        const double gSlide = (timbreCtrl - 0.5) * 2.0;
+        const double mSlide = channel > 0 ? memberExpr[static_cast<std::size_t>(channel)].slide : 0.0;
+        return std::clamp(gSlide + mSlide, -1.0, 1.0);
+    }
+
     void rebuildActiveRoutes() noexcept HBA_NONBLOCKING {
         activeSlotCount = 0;
         hasModFeedback = false;
+        hasPolyExprRoutes = false;
         for (int i = 0; i < kModSlotCount; ++i) {
             const auto& r = modRoutes[static_cast<std::size_t>(i)];
             if (r.active()) {
@@ -731,6 +772,10 @@ struct Engine::Impl {
                 const bool dstIsMod = (dp == ParamId::motion || (dp >= ParamId::mod1On && dp <= ParamId::mod6Swing));
                 if (srcIsMod && dstIsMod)
                     hasModFeedback = true;
+                const bool usesPolySrc = (r.source == ModSource::pressure || r.source == ModSource::slide ||
+                                          r.via == ModSource::pressure || r.via == ModSource::slide);
+                if (usesPolySrc && (dp == ParamId::outputGain || dp == ParamId::tone))
+                    hasPolyExprRoutes = true;
             }
         }
     }
@@ -921,7 +966,9 @@ struct Engine::Impl {
         tailGate = 1.0;
 
         noteCount = 0;
+        noteChannel = {};
         activeNote = 29;
+        activeChannel = 0;
         lastDroneChoice = 5;
         hasReceivedMidi = false;
         gate = false;
@@ -932,6 +979,8 @@ struct Engine::Impl {
         modWheel = 0.0;
         timbreCtrl = 0.5;
         aftertouch = 0.0;
+        memberExpr = {};
+        notePressure = {};
         noteRandom = 0.0;
         noteCounter = 0;
         padNoteActive = false;
@@ -1043,19 +1092,23 @@ struct Engine::Impl {
             noteSamples = 0;
     }
 
-    void allocPolyVoice(int note, float vel) noexcept HBA_NONBLOCKING {
+    void allocPolyVoice(int note, float vel, int channel = 0) noexcept HBA_NONBLOCKING {
         const int clamped = std::clamp(note, 12, 96);
         const double vNorm = std::clamp(static_cast<double>(vel), 0.0, 1.0);
+        const int ch = memberChannel(channel);
 
         const std::size_t chosen = hba::dsp::chooseVoice(
             polyVoices,
-            [&](const PolyVoice& pv) { return pv.midiNote == clamped && (pv.gate || pv.ampEnv.level() > 1.0e-4); },
+            [&](const PolyVoice& pv) {
+                return pv.midiNote == clamped && pv.channel == ch && (pv.gate || pv.ampEnv.level() > 1.0e-4);
+            },
             [](const PolyVoice& pv) { return !pv.gate && pv.ampEnv.level() < 1.0e-4; },
             // Released voices before held ones, the oldest first.
             [](const PolyVoice& pv) { return (pv.gate ? 1.0e9 : 0.0) + static_cast<double>(pv.age); });
         auto& pv = polyVoices[chosen];
         const bool wasQuiet = pv.ampEnv.level() < 0.02;
         pv.midiNote = clamped;
+        pv.channel = ch;
         pv.vel = vNorm;
         pv.gate = true;
         pv.sustained = false;
@@ -1070,48 +1123,59 @@ struct Engine::Impl {
             pv.strataHead = {};
             pv.prevStrataHead = {};
             pv.dirFadeHead = {};
+            pv.smBend.reset();
+            pv.smPressure.reset();
+            pv.smSlide.reset();
         }
         if (wasQuiet || currentGlideMode == GlideMode::legato)
             pv.smNote.reset();
     }
 
-    void noteOn(int note, float vel) noexcept HBA_NONBLOCKING {
+    void noteOn(int note, float vel, int channel = 0) noexcept HBA_NONBLOCKING {
         hasReceivedMidi = true;
+        const int ch = memberChannel(channel);
         if (dronePolyActive) {
             dronePolyActive = false;
             const int clamped = std::clamp(note, 12, 96);
-            if (polyVoices[0].gate && polyVoices[0].midiNote != clamped) {
+            if (polyVoices[0].gate && (polyVoices[0].midiNote != clamped || polyVoices[0].channel != ch)) {
                 polyVoices[0].gate = false;
                 polyVoices[0].ampEnv.release();
             }
         }
-        const bool overlapping = (noteCount > 0) || (sustainDown && gate);
-        noteOffFromStack(note);
-        if (noteCount < kMaxHeldNotes)
-            noteStack[static_cast<std::size_t>(noteCount++)] = note;
-        else
+        const bool overlapping = (noteCount > 0) || (pedalHolds(activeChannel) && gate);
+        noteOffFromStack(note, ch);
+        if (noteCount < kMaxHeldNotes) {
+            noteStack[static_cast<std::size_t>(noteCount)] = note;
+            noteChannel[static_cast<std::size_t>(noteCount++)] = ch;
+        } else {
             noteStack[kMaxHeldNotes - 1] = note;
-        allocPolyVoice(note, vel);
+            noteChannel[kMaxHeldNotes - 1] = ch;
+        }
+        activeChannel = ch;
+        allocPolyVoice(note, vel, ch);
         triggerNote(note, vel, true, overlapping);
     }
 
-    void noteOffFromStack(int note) noexcept HBA_NONBLOCKING {
+    void noteOffFromStack(int note, int ch) noexcept HBA_NONBLOCKING {
         for (int i = 0; i < noteCount; ++i) {
-            if (noteStack[static_cast<std::size_t>(i)] == note) {
-                for (int j = i; j < noteCount - 1; ++j)
+            if (noteStack[static_cast<std::size_t>(i)] == note && noteChannel[static_cast<std::size_t>(i)] == ch) {
+                for (int j = i; j < noteCount - 1; ++j) {
                     noteStack[static_cast<std::size_t>(j)] = noteStack[static_cast<std::size_t>(j + 1)];
+                    noteChannel[static_cast<std::size_t>(j)] = noteChannel[static_cast<std::size_t>(j + 1)];
+                }
                 --noteCount;
                 break;
             }
         }
     }
 
-    void noteOff(int note) noexcept HBA_NONBLOCKING {
-        noteOffFromStack(note);
+    void noteOff(int note, int channel = 0) noexcept HBA_NONBLOCKING {
+        const int ch = memberChannel(channel);
+        noteOffFromStack(note, ch);
         const int clamped = std::clamp(note, 12, 96);
         for (auto& pv : polyVoices) {
-            if (pv.gate && pv.midiNote == clamped) {
-                if (sustainDown)
+            if (pv.gate && pv.midiNote == clamped && pv.channel == ch) {
+                if (pedalHolds(ch))
                     pv.sustained = true;
                 else {
                     pv.gate = false;
@@ -1121,7 +1185,8 @@ struct Engine::Impl {
         }
         if (noteCount > 0) {
             activeNote = std::clamp(noteStack[static_cast<std::size_t>(noteCount - 1)], 12, 96);
-        } else if (!sustainDown && !padNoteActive) {
+            activeChannel = noteChannel[static_cast<std::size_t>(noteCount - 1)];
+        } else if (!pedalHolds(activeChannel) && !padNoteActive) {
             if (gate) {
                 gate = false;
                 ampEnv.release();
@@ -1133,22 +1198,87 @@ struct Engine::Impl {
         sustainDown = down;
         if (!down) {
             for (auto& pv : polyVoices) {
-                if (pv.sustained) {
+                if (pv.sustained && !pedalHolds(pv.channel)) {
                     pv.sustained = false;
                     pv.gate = false;
                     pv.ampEnv.release();
                 }
             }
-            if (noteCount == 0 && !padNoteActive && gate) {
+            if (noteCount == 0 && !padNoteActive && gate && !pedalHolds(activeChannel)) {
                 gate = false;
                 ampEnv.release();
             }
         }
     }
 
+    void setChannelSustain(int channel, bool down) noexcept HBA_NONBLOCKING {
+        const int ch = memberChannel(channel);
+        if (ch == 0)
+            return;
+        memberExpr[static_cast<std::size_t>(ch)].sustain = down;
+        if (!down) {
+            for (auto& pv : polyVoices) {
+                if (pv.sustained && pv.channel == ch && !pedalHolds(ch)) {
+                    pv.sustained = false;
+                    pv.gate = false;
+                    pv.ampEnv.release();
+                }
+            }
+            if (noteCount == 0 && !padNoteActive && gate && activeChannel == ch && !pedalHolds(ch)) {
+                gate = false;
+                ampEnv.release();
+            }
+        }
+    }
+
+    void releaseChannel(int channel) noexcept HBA_NONBLOCKING {
+        const int ch = memberChannel(channel);
+        if (ch == 0)
+            return;
+        memberExpr[static_cast<std::size_t>(ch)].sustain = false;
+        int kept = 0;
+        for (int i = 0; i < noteCount; ++i) {
+            const auto from = static_cast<std::size_t>(i);
+            if (noteChannel[from] == ch)
+                continue;
+            noteStack[static_cast<std::size_t>(kept)] = noteStack[from];
+            noteChannel[static_cast<std::size_t>(kept++)] = noteChannel[from];
+        }
+        noteCount = kept;
+        for (auto& pv : polyVoices) {
+            if (pv.channel == ch && (pv.gate || pv.sustained)) {
+                pv.gate = false;
+                pv.sustained = false;
+                pv.ampEnv.release();
+            }
+        }
+        if (noteCount > 0) {
+            activeNote = std::clamp(noteStack[static_cast<std::size_t>(noteCount - 1)], 12, 96);
+            activeChannel = noteChannel[static_cast<std::size_t>(noteCount - 1)];
+        } else if (activeChannel == ch && !padNoteActive && gate) {
+            gate = false;
+            ampEnv.release();
+        }
+    }
+
+    void resetChannels() noexcept HBA_NONBLOCKING {
+        memberExpr = {};
+        notePressure = {};
+        activeChannel = 0;
+        for (int i = 0; i < noteCount; ++i)
+            noteChannel[static_cast<std::size_t>(i)] = 0;
+        for (auto& pv : polyVoices) {
+            pv.channel = 0;
+            pv.smBend.reset();
+        }
+    }
+
     void allNotesOff() noexcept HBA_NONBLOCKING {
         noteCount = 0;
         sustainDown = false;
+        for (auto& m : memberExpr)
+            m.sustain = false;
+        activeChannel = 0;
         padNoteActive = false;
         gate = false;
         ampEnv.release();
@@ -1794,18 +1924,23 @@ struct Engine::Impl {
             dronePolyActive = true;
             if (!pv.gate || pv.midiNote != activeNote) {
                 pv.midiNote = activeNote;
+                pv.channel = 0;
                 pv.vel = 0.92;
                 pv.gate = true;
                 pv.sustained = false;
                 pv.ampEnv.trigger();
                 pv.age = ++voiceAgeCounter;
-                if (pv.ampEnv.level() < 0.02)
+                if (pv.ampEnv.level() < 0.02) {
                     pv.smNote.reset();
+                    pv.smBend.reset();
+                    pv.smPressure.reset();
+                    pv.smSlide.reset();
+                }
             }
         } else if (isPoly4 && !wantPadNote && noteCount == 0 && !sustainDown) {
             dronePolyActive = false;
             for (auto& pv : polyVoices) {
-                if (pv.gate) {
+                if (pv.gate && !pedalHolds(pv.channel)) {
                     pv.gate = false;
                     pv.ampEnv.release();
                 }
@@ -1882,12 +2017,37 @@ struct Engine::Impl {
             ++noteSamples;
 
             // --- Two-pass unified modulation matrix evaluation (supports Mod->Mod & Mod->Motion!) ---
+            double leadPressure = voicePressureTarget(activeNote, activeChannel);
+            double leadSlide = voiceSlideTarget(activeChannel);
+            if (isPoly4) {
+                std::uint64_t bestHeldAge = 0;
+                std::uint64_t bestAnyAge = 0;
+                const PolyVoice* bestHeld = nullptr;
+                const PolyVoice* bestAny = nullptr;
+                for (const auto& pv : polyVoices) {
+                    if (pv.ampEnv.level() <= 1.0e-6 && !pv.gate)
+                        continue;
+                    if (pv.gate && pv.age >= bestHeldAge) {
+                        bestHeldAge = pv.age;
+                        bestHeld = &pv;
+                    }
+                    if (pv.age >= bestAnyAge) {
+                        bestAnyAge = pv.age;
+                        bestAny = &pv;
+                    }
+                }
+                const PolyVoice* lead = bestHeld != nullptr ? bestHeld : bestAny;
+                if (lead != nullptr) {
+                    leadPressure = voicePressureTarget(lead->midiNote, lead->channel);
+                    leadSlide = voiceSlideTarget(lead->channel);
+                }
+            }
             ModSourceValues src{};
             src[static_cast<std::size_t>(ModSource::velocity)] = rawVelocity;
             src[static_cast<std::size_t>(ModSource::note)] = noteSourceValue(activeNote + octSt);
             src[static_cast<std::size_t>(ModSource::wheel)] = modWheel;
-            src[static_cast<std::size_t>(ModSource::pressure)] = aftertouch;
-            src[static_cast<std::size_t>(ModSource::slide)] = (timbreCtrl - 0.5) * 2.0;
+            src[static_cast<std::size_t>(ModSource::pressure)] = leadPressure;
+            src[static_cast<std::size_t>(ModSource::slide)] = leadSlide;
             src[static_cast<std::size_t>(ModSource::random)] = noteRandom;
             for (int k = 0; k < kMacroCount; ++k)
                 src[static_cast<std::size_t>(macroSource(k))] = static_cast<double>(params[macroParam(k)]);
@@ -1988,17 +2148,22 @@ struct Engine::Impl {
             double polyEnvSqSum = 0.0;
             int polyActiveCount = 0;
             double lowestPolyMidi = static_cast<double>(activeNote + octSt);
+            double lowestPolyBend = 0.0;
             double lowestPolyVel = velocityGain;
             if (isPoly4) {
                 bool foundHeld = false;
                 bool foundAny = false;
-                double lowestHeldMidi = 1.0e9, lowestHeldVel = velocityGain;
-                double lowestAnyMidi = 1.0e9, lowestAnyVel = velocityGain;
+                double lowestHeldMidi = 1.0e9, lowestHeldBend = 0.0, lowestHeldVel = velocityGain;
+                double lowestAnyMidi = 1.0e9, lowestAnyBend = 0.0, lowestAnyVel = velocityGain;
                 for (int pi = 0; pi < kMaxPolyVoices; ++pi) {
                     auto& pv = polyVoices[static_cast<std::size_t>(pi)];
                     const double pvEnv = pv.ampEnv.tick(ampRates, susLvl);
                     if (pvEnv > 1.0e-6) {
                         const double pMidi = pv.smNote.step(static_cast<double>(pv.midiNote + octSt), glideCoef);
+                        const double pBend = pv.smBend.step(
+                            pv.channel > 0 ? memberExpr[static_cast<std::size_t>(pv.channel)].bend : 0.0, controlCoef);
+                        (void)pv.smPressure.step(voicePressureTarget(pv.midiNote, pv.channel), controlCoef);
+                        (void)pv.smSlide.step(voiceSlideTarget(pv.channel), controlCoef);
                         polyMaxEnv = std::max(polyMaxEnv, pvEnv);
                         polyEnvSqSum += pvEnv * pvEnv;
                         if (pvEnv > 1.0e-3)
@@ -2007,20 +2172,24 @@ struct Engine::Impl {
                         if (pv.gate && (!foundHeld || pMidi < lowestHeldMidi)) {
                             foundHeld = true;
                             lowestHeldMidi = pMidi;
+                            lowestHeldBend = pBend;
                             lowestHeldVel = pvVel;
                         }
                         if (!foundAny || pMidi < lowestAnyMidi) {
                             foundAny = true;
                             lowestAnyMidi = pMidi;
+                            lowestAnyBend = pBend;
                             lowestAnyVel = pvVel;
                         }
                     }
                 }
                 if (foundHeld) {
                     lowestPolyMidi = lowestHeldMidi;
+                    lowestPolyBend = lowestHeldBend;
                     lowestPolyVel = lowestHeldVel;
                 } else if (foundAny) {
                     lowestPolyMidi = lowestAnyMidi;
+                    lowestPolyBend = lowestAnyBend;
                     lowestPolyVel = lowestAnyVel;
                 }
             }
@@ -2140,7 +2309,10 @@ struct Engine::Impl {
             }
 
             // Pitch & base frequency (smooth lowest-note Poly 4 sub tracking & velocity too!)
-            const double targetSubMidi = isPoly4 ? lowestPolyMidi : static_cast<double>(activeNote + octSt);
+            const double monoMemberBend =
+                activeChannel > 0 ? memberExpr[static_cast<std::size_t>(activeChannel)].bend : 0.0;
+            const double targetSubMidi = isPoly4 ? (lowestPolyMidi + lowestPolyBend)
+                                                 : (static_cast<double>(activeNote + octSt) + monoMemberBend);
             const double sNote = smNoteMidi.step(targetSubMidi, isPoly4 ? std::min(glideCoef, controlCoef) : glideCoef);
             const double sSubVel = smSubVel.step(lowestPolyVel, controlCoef);
             const double sBend = smBend.step(pitchBendSt, controlCoef);
@@ -2338,6 +2510,65 @@ struct Engine::Impl {
             const double subClean = subRotator.processCosSin(subPre, cSub, sSub) * sSubLvl * 0.45;
             masterPhase = hba::dsp::frac(masterPhase + masterInc);
 
+            // Per-voice MPE level & tone modulation in Poly 4 when Pressure/Slide routes target Output or Tone.
+            std::array<double, kMaxPolyVoices> polyExprGain{1.0, 1.0, 1.0, 1.0};
+            std::array<double, kMaxPolyVoices> polyToneVal{sTone, sTone, sTone, sTone};
+            if (isPoly4 && hasPolyExprRoutes) {
+                constexpr auto kOutDest = *modDestFor(ParamId::outputGain);
+                constexpr auto kToneDest = *modDestFor(ParamId::tone);
+                const auto& outInfo = modDestInfo(kOutDest);
+                const auto& toneInfo = modDestInfo(kToneDest);
+                double sharedOutMod = 0.0;
+                double sharedToneMod = 0.0;
+                for (int ai = 0; ai < activeSlotCount; ++ai) {
+                    const auto& r = modRoutes[static_cast<std::size_t>(activeSlots[static_cast<std::size_t>(ai)])];
+                    const bool usesPolySrc = (r.source == ModSource::pressure || r.source == ModSource::slide ||
+                                              r.via == ModSource::pressure || r.via == ModSource::slide);
+                    if (!usesPolySrc)
+                        continue;
+                    if (r.dest == kOutDest)
+                        sharedOutMod += routeSend(r, src);
+                    else if (r.dest == kToneDest)
+                        sharedToneMod += routeSend(r, src);
+                }
+                const double baseOutDb =
+                    std::clamp(applyModulation(outInfo, static_cast<double>(params[ParamId::outputGain]),
+                                               sums[static_cast<std::size_t>(kOutDest)]),
+                               -18.0, 6.0);
+                ModSourceValues pvSrc = src;
+                for (int pi = 0; pi < kMaxPolyVoices; ++pi) {
+                    const auto& pv = polyVoices[static_cast<std::size_t>(pi)];
+                    if (pv.ampEnv.level() <= 1.0e-6)
+                        continue;
+                    pvSrc[static_cast<std::size_t>(ModSource::pressure)] = pv.smPressure.value();
+                    pvSrc[static_cast<std::size_t>(ModSource::slide)] = pv.smSlide.value();
+                    double vOutMod = 0.0;
+                    double vToneMod = 0.0;
+                    for (int ai = 0; ai < activeSlotCount; ++ai) {
+                        const auto& r = modRoutes[static_cast<std::size_t>(activeSlots[static_cast<std::size_t>(ai)])];
+                        const bool usesPolySrc = (r.source == ModSource::pressure || r.source == ModSource::slide ||
+                                                  r.via == ModSource::pressure || r.via == ModSource::slide);
+                        if (!usesPolySrc)
+                            continue;
+                        if (r.dest == kOutDest)
+                            vOutMod += routeSend(r, pvSrc);
+                        else if (r.dest == kToneDest)
+                            vToneMod += routeSend(r, pvSrc);
+                    }
+                    const double vOutDb =
+                        std::clamp(applyModulation(outInfo, static_cast<double>(params[ParamId::outputGain]),
+                                                   sums[static_cast<std::size_t>(kOutDest)] - sharedOutMod + vOutMod),
+                                   -18.0, 6.0);
+                    polyExprGain[static_cast<std::size_t>(pi)] = hba::dsp::dbToGain(vOutDb - baseOutDb);
+                    const double vTone = std::clamp(
+                        applyModulation(toneInfo, static_cast<double>(params[ParamId::tone]),
+                                        sums[static_cast<std::size_t>(kToneDest)] - sharedToneMod + vToneMod) +
+                            padTone,
+                        0.0, 1.0);
+                    polyToneVal[static_cast<std::size_t>(pi)] = vTone;
+                }
+            }
+
             // 2. Read Gen 2 Strata (Full Poly 4 per-voice OR Mono, Mipmapped & Click-Free!)
             double strataRawL = 0.0, strataRawR = 0.0;
             const double polyNorm = isPoly4 ? (1.0 / std::sqrt(std::max(1.0, polyEnvSqSum))) : 1.0;
@@ -2392,9 +2623,10 @@ struct Engine::Impl {
                         auto& pv = polyVoices[static_cast<std::size_t>(pi)];
                         if (pv.ampEnv.level() <= 1.0e-6)
                             continue;
-                        const double vGain = pv.ampEnv.level() * ((1.0 - velAmt) + velAmt * pv.vel) * polyNorm;
-                        readVoiceStrata(pv.strataHead, pv.prevStrataHead, pv.dirFadeHead, pv.smNote.value() + sBend,
-                                        vGain);
+                        const double vGain = pv.ampEnv.level() * ((1.0 - velAmt) + velAmt * pv.vel) * polyNorm *
+                                             polyExprGain[static_cast<std::size_t>(pi)];
+                        readVoiceStrata(pv.strataHead, pv.prevStrataHead, pv.dirFadeHead,
+                                        pv.smNote.value() + sBend + pv.smBend.value(), vGain);
                     }
                 }
                 if (activeStrataDir == StrataDir::freeze) {
@@ -2527,7 +2759,9 @@ struct Engine::Impl {
                         if (pv.ampEnv.level() <= 1.0e-6)
                             continue;
                         const double vScale =
-                            std::clamp(hba::dsp::midiToHz(pv.smNote.value() + sBend), 18.0, 4200.0) * invOsRate;
+                            std::clamp(hba::dsp::midiToHz(pv.smNote.value() + sBend + pv.smBend.value()), 18.0,
+                                       4200.0) *
+                            invOsRate;
                         for (int v = 0; v < kNumVoices; ++v)
                             polyInc[static_cast<std::size_t>(pi)][static_cast<std::size_t>(v)] =
                                 std::clamp(vScale * cachedDetRatio[static_cast<std::size_t>(v)], 1.0e-6, 0.45);
@@ -2546,24 +2780,71 @@ struct Engine::Impl {
                 cachedHardSyncRatio = (coreMode == CoreMode::hardSync) ? (1.0 + 5.2 * std::pow(sTone, 1.25)) : 1.0;
                 cachedGrainFormant1 = (coreMode == CoreMode::virusGrain) ? (2.8 + 10.5 * std::pow(sTone, 1.2)) : 2.8;
             }
-            const double softSyncRatio = cachedSoftSyncRatio;
-            const double hardSyncRatio = cachedHardSyncRatio;
-            const double grainFormant1 = cachedGrainFormant1;
-            const double softDrive = 1.4 + 1.1 * sTone;
-            const double grainGain = 1.1 + 0.45 * sTone;
-            const double analogWarp = 0.42 * (1.0 - sTone);
-            // Smooth continuous TZFM harmonic weights (1x / 2x / 3x — zero step clicks when modulating Tone!)
-            const double fmW1 = std::clamp(1.0 - sTone * 2.0, 0.0, 1.0);
-            const double fmW2 = 1.0 - std::abs(sTone * 2.0 - 1.0);
-            const double fmW3 = std::clamp(sTone * 2.0 - 1.0, 0.0, 1.0);
-            const double fmFb = 0.25 + 0.55 * sTone;
-            const double fmIndex = 0.65 + 3.4 * sTone;
-            const double foldDrive = 1.2 + 4.0 * sTone;
+            struct ToneParams {
+                double tone = 0.0;
+                double softSyncRatio = 1.0;
+                double hardSyncRatio = 1.0;
+                double grainFormant1 = 2.8;
+                double softDrive = 1.4;
+                double grainGain = 1.1;
+                double analogWarp = 0.42;
+                double fmW1 = 1.0;
+                double fmW2 = 0.0;
+                double fmW3 = 0.0;
+                double fmFb = 0.25;
+                double fmIndex = 0.65;
+                double foldDrive = 1.2;
+            };
+            const auto makeToneParams = [&](double tv, bool useCached) noexcept -> ToneParams {
+                ToneParams tp;
+                tp.tone = tv;
+                if (useCached) {
+                    tp.softSyncRatio = cachedSoftSyncRatio;
+                    tp.hardSyncRatio = cachedHardSyncRatio;
+                    tp.grainFormant1 = cachedGrainFormant1;
+                } else {
+                    tp.softSyncRatio = (coreMode == CoreMode::softSync) ? (1.6 + 7.5 * std::pow(tv, 1.15)) : 1.0;
+                    tp.hardSyncRatio = (coreMode == CoreMode::hardSync) ? (1.0 + 5.2 * std::pow(tv, 1.25)) : 1.0;
+                    tp.grainFormant1 = (coreMode == CoreMode::virusGrain) ? (2.8 + 10.5 * std::pow(tv, 1.2)) : 2.8;
+                }
+                tp.softDrive = 1.4 + 1.1 * tv;
+                tp.grainGain = 1.1 + 0.45 * tv;
+                tp.analogWarp = 0.42 * (1.0 - tv);
+                tp.fmW1 = std::clamp(1.0 - tv * 2.0, 0.0, 1.0);
+                tp.fmW2 = 1.0 - std::abs(tv * 2.0 - 1.0);
+                tp.fmW3 = std::clamp(tv * 2.0 - 1.0, 0.0, 1.0);
+                tp.fmFb = 0.25 + 0.55 * tv;
+                tp.fmIndex = 0.65 + 3.4 * tv;
+                tp.foldDrive = 1.2 + 4.0 * tv;
+                return tp;
+            };
+            const ToneParams sharedTone = makeToneParams(sTone, true);
+            std::array<ToneParams, kMaxPolyVoices> polyToneParams{sharedTone, sharedTone, sharedTone, sharedTone};
+            if (isPoly4 && hasPolyExprRoutes) {
+                for (int pi = 0; pi < kMaxPolyVoices; ++pi) {
+                    const double tv = polyToneVal[static_cast<std::size_t>(pi)];
+                    if (std::abs(tv - sTone) > 1.0e-5)
+                        polyToneParams[static_cast<std::size_t>(pi)] = makeToneParams(tv, false);
+                }
+            }
 
             const auto evalOscBank = [&](std::array<double, kNumVoices>& vPh, std::array<double, kNumVoices>& sPh,
                                          std::array<double, kNumVoices>& fmPh, std::array<double, kNumVoices>& fmFbSt,
-                                         const std::array<double, kNumVoices>& incs, double gainScale, double& accL,
-                                         double& accR) noexcept HBA_NONBLOCKING {
+                                         const std::array<double, kNumVoices>& incs, const ToneParams& tp,
+                                         double gainScale, double& accL, double& accR) noexcept HBA_NONBLOCKING {
+                const double tone = tp.tone;
+                const double softSyncRatio = tp.softSyncRatio;
+                const double hardSyncRatio = tp.hardSyncRatio;
+                const double grainFormant1 = tp.grainFormant1;
+                const double softDrive = tp.softDrive;
+                const double grainGain = tp.grainGain;
+                const double analogWarp = tp.analogWarp;
+                const double fmW1 = tp.fmW1;
+                const double fmW2 = tp.fmW2;
+                const double fmW3 = tp.fmW3;
+                const double fmFb = tp.fmFb;
+                const double fmIndex = tp.fmIndex;
+                const double foldDrive = tp.foldDrive;
                 for (int v = 0; v < kNumVoices; ++v) {
                     const auto vi = static_cast<std::size_t>(v);
                     if (vWeight[vi] <= 1.0e-4)
@@ -2594,8 +2875,8 @@ struct Engine::Impl {
                         const double octP = hba::dsp::frac(p * 2.0);
                         const double octSaw = hba::dsp::polyBlepSaw(octP, std::min(0.45, inc * 2.0));
                         const double body = std::sin(th);
-                        sig = (0.76 * bentSaw + 0.22 * (1.0 - 0.5 * sTone) * body + 0.28 * sTone * saw2 +
-                               0.18 * sTone * octSaw) *
+                        sig = (0.76 * bentSaw + 0.22 * (1.0 - 0.5 * tone) * body + 0.28 * tone * saw2 +
+                               0.18 * tone * octSaw) *
                               0.85;
                         break;
                     }
@@ -2605,12 +2886,12 @@ struct Engine::Impl {
                         const double p2 = hba::dsp::frac(p + 0.31 + 0.07 * kDetuneOffsets[vi]);
                         const double saw2 = hba::dsp::polyBlepSaw(p2, inc);
                         const double body = std::sin(th);
-                        sig = (0.78 * saw + 0.52 * sTone * saw2 + 0.20 * (1.0 - sTone) * body) * 0.85;
+                        sig = (0.78 * saw + 0.52 * tone * saw2 + 0.20 * (1.0 - tone) * body) * 0.85;
                         break;
                     }
                     case CoreMode::pulseReese: {
                         // DC-corrected per-voice staggered PWM HyperPulse anchored by a warm PolyBLEP saw bed
-                        const double pw = std::clamp(0.50 - 0.36 * sTone + 0.045 * kDetuneOffsets[vi], 0.09, 0.91);
+                        const double pw = std::clamp(0.50 - 0.36 * tone + 0.045 * kDetuneOffsets[vi], 0.09, 0.91);
                         const double pulse = hba::dsp::polyBlepPulse(p, inc, pw) - (2.0 * pw - 1.0);
                         const double saw = hba::dsp::polyBlepSaw(p, inc);
                         sig = 0.62 * pulse + 0.38 * saw;
@@ -2729,15 +3010,16 @@ struct Engine::Impl {
                 double sumL = 0.0, sumR = 0.0;
                 if (needOscBank) {
                     if (!isPoly4) {
-                        evalOscBank(voicePhase, slavePhase, fmModPhase, fmPrev, vInc, 1.0, sumL, sumR);
+                        evalOscBank(voicePhase, slavePhase, fmModPhase, fmPrev, vInc, sharedTone, 1.0, sumL, sumR);
                     } else {
                         for (int pi = 0; pi < kMaxPolyVoices; ++pi) {
                             auto& pv = polyVoices[static_cast<std::size_t>(pi)];
                             if (pv.ampEnv.level() <= 1.0e-6)
                                 continue;
                             const double pvVel = (1.0 - velAmt) + velAmt * pv.vel;
-                            evalOscBank(pv.voicePhase, pv.slavePhase, pv.fmModPhase, pv.fmPrev,
-                                        polyInc[static_cast<std::size_t>(pi)], pv.ampEnv.level() * pvVel * polyNorm,
+                            const auto idx = static_cast<std::size_t>(pi);
+                            evalOscBank(pv.voicePhase, pv.slavePhase, pv.fmModPhase, pv.fmPrev, polyInc[idx],
+                                        polyToneParams[idx], pv.ampEnv.level() * pvVel * polyNorm * polyExprGain[idx],
                                         sumL, sumR);
                         }
                     }
@@ -3245,8 +3527,12 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
     impl_->prepare(sampleRate, maxBlockSize, oversamplingFactor);
 }
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
-void Engine::noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING { impl_->noteOn(midiNote, velocity); }
-void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOff(midiNote); }
+void Engine::noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING { impl_->noteOn(midiNote, velocity, 0); }
+void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOff(midiNote, 0); }
+void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONBLOCKING {
+    impl_->noteOn(midiNote, velocity, channel);
+}
+void Engine::noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING { impl_->noteOff(midiNote, channel); }
 void Engine::pitchBend(float semitones) noexcept HBA_NONBLOCKING {
     impl_->pitchBendSt = std::isfinite(semitones) ? std::clamp(static_cast<double>(semitones), -48.0, 48.0) : 0.0;
 }
@@ -3260,6 +3546,42 @@ void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING {
     impl_->aftertouch = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
 }
 void Engine::sustain(bool down) noexcept HBA_NONBLOCKING { impl_->sustain(down); }
+void Engine::setChannelBend(int channel, float semitones) noexcept HBA_NONBLOCKING {
+    const int ch = Impl::memberChannel(channel);
+    if (ch == 0)
+        return;
+    impl_->memberExpr[static_cast<std::size_t>(ch)].bend =
+        std::isfinite(semitones) ? std::clamp(static_cast<double>(semitones), -96.0, 96.0) : 0.0;
+}
+void Engine::setChannelPressure(int channel, float norm01) noexcept HBA_NONBLOCKING {
+    const int ch = Impl::memberChannel(channel);
+    if (ch == 0)
+        return;
+    impl_->memberExpr[static_cast<std::size_t>(ch)].pressure =
+        std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
+}
+void Engine::setChannelSlide(int channel, float norm01) noexcept HBA_NONBLOCKING {
+    const int ch = Impl::memberChannel(channel);
+    if (ch == 0)
+        return;
+    const double s = std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.5;
+    impl_->memberExpr[static_cast<std::size_t>(ch)].slide = (s - 0.5) * 2.0;
+}
+void Engine::setChannelSustain(int channel, bool down) noexcept HBA_NONBLOCKING {
+    impl_->setChannelSustain(channel, down);
+}
+void Engine::setNotePressure(int midiNote, float norm01) noexcept HBA_NONBLOCKING {
+    if (midiNote < 0 || midiNote >= 128)
+        return;
+    impl_->notePressure[static_cast<std::size_t>(midiNote)] =
+        std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
+}
+void Engine::clearNotePressures() noexcept HBA_NONBLOCKING { impl_->notePressure = {}; }
+void Engine::setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING {
+    impl_->memberBendRangeSt = std::isfinite(semitones) ? std::clamp(static_cast<double>(semitones), 1.0, 48.0) : 48.0;
+}
+void Engine::releaseChannel(int channel) noexcept HBA_NONBLOCKING { impl_->releaseChannel(channel); }
+void Engine::resetChannels() noexcept HBA_NONBLOCKING { impl_->resetChannels(); }
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING { impl_->allNotesOff(); }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->modCurves = curves; }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->setRoutes(routes); }

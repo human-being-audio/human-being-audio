@@ -22,10 +22,11 @@ class Panel : public hba::kit::Panel {
     Context& context_;
 };
 
-// Remanence's MIDI voicing: Key source glide time (90% settling one-pole).
+// Remanence's MIDI voicing: Key source glide time (90% settling one-pole) and Quality.
 inline hba::kit::Voicing voicing() {
     hba::kit::Voicing v;
     v.glide = static_cast<int>(ParamId::glide);
+    v.quality = static_cast<int>(ParamId::quality);
     v.glideProgress = [](float seconds, float time) {
         if (!(time > 1.0e-6f))
             return 1.0f;

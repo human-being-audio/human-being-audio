@@ -73,6 +73,9 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
 
     // Read-only view of the engine for the editor (stage taps are lock-free).
     const Engine& engine() const noexcept { return engine_; }
+    void setTouchPlay(bool active, int midiNote, int chordMode = 0) noexcept {
+        engine_.setTouchPlayState(active, midiNote, chordMode);
+    }
 
     juce::AudioProcessorValueTreeState state;
     // After `state`, whose tree keeps it.

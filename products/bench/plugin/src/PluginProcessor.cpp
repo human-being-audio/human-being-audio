@@ -16,7 +16,8 @@ const juce::String kQualityId{"quality"};
 PluginProcessor::PluginProcessor()
     : StudioProcessor(BusesProperties()
                           .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
+                          .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
       state(*this, nullptr, "Bench", hba::host::makeParameterLayout(kParams)), values_(state, kParams),
       curves(state, defaultModCurves()), matrix(state), presets(state, curves, matrix) {
     state.addParameterListener(kQualityId, this);
@@ -191,11 +192,12 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (matrix.pullLut(audioLutCurve_))
         engine_.setLutCurve(audioLutCurve_);
 
-    // A mono track on a stereo output plays on both sides.
-    const int mainCh = std::min(hba::host::MonoInputWidener::widenMain(*this, buffer), 2);
+    // A mono track on a stereo output plays on both sides without clobbering sidechain L on channel 1.
+    const hba::host::MonoInputWidener input(*this, buffer);
+    const int mainCh = std::min(input.channels(), 2);
     if (mainCh <= 0)
         return;
-    if (dryDelay_.advance(buffer.getArrayOfWritePointers(), mainCh, numSamples))
+    if (input.advance(dryDelay_))
         engine_.clearAudio();
 
     const Params params = values_.snapshot();
@@ -226,10 +228,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
         float* leftPtr = baseL + offset;
         float* rightPtr = baseR != nullptr ? (baseR + offset) : monoScratchR_.data();
-        if (baseR == nullptr)
-            std::memcpy(monoScratchR_.data(), leftPtr, static_cast<std::size_t>(chunk) * sizeof(float));
+        const auto [scL, scR] = input.widen(offset, chunk, leftPtr, rightPtr, monoScratchR_);
 
-        engine_.process(leftPtr, rightPtr, leftPtr, rightPtr, chunk, tr, chunkMidi);
+        engine_.process(leftPtr, rightPtr, leftPtr, rightPtr, chunk, tr, chunkMidi, scL, scR);
         dryDelay_.blend(offset, chunk, leftPtr, rightPtr);
 
         const auto& chunkTel = engine_.telemetry();

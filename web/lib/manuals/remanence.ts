@@ -1,6 +1,7 @@
 // Sendust's manual: its pages and every parameter, as products/remanence's code makes them
 // (core/include/rm/params.h, tape.h and modulation.h, engine/src/engine.cpp, ui/src, plugin/src).
 import type { ProductManual } from "../manuals.ts";
+import { ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
@@ -106,6 +107,7 @@ const manual: ProductManual = {
       body: [
         "Output combines level staging, equal-power dry/wet MIX, sidechain ducking, peak limiting and MIDI Key glide. Lock Mix (Send mode) preserves Mix when loading presets on a Send track. INPUT trims level before the tape and echo stages; OUTPUT trims the final blend before the limiter.",
         "The envelope follower listens to either main Input or Sidechain with configurable SENS, ATTACK and RELEASE, driving DUCK to tuck echoes cleanly under kicks or vocals. With Limit on, a constant-latency look-ahead peak limiter holds peaks at CEILING; Sendust reports its latency and accurate −90 dBFS tail length to the host.",
+        `QUALITY oversamples the Jiles–Atherton tape head stages at 1×, 2× or 4× (default 2×; presets, Undo and A/B leave it alone). ${ON_RENDER}`,
       ],
       sections: ["Output"],
     },
@@ -154,6 +156,8 @@ const manual: ProductManual = {
       "Its look-ahead is part of the latency Sendust reports to your host, on or off.",
     glide: "Not a modulation destination.",
     mixLock: "Presets, undo and A/B leave Mix Lock itself alone.",
+    quality:
+      "Presets, undo and A/B leave Quality alone; reported latency matches the active oversampling factor.",
     "mod{n}Speed": "The only one of a modulator’s values a host can automate.",
     "mod{n}Shape":
       "Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",

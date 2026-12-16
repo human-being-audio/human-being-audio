@@ -8,6 +8,8 @@
 #include <hba/core/note_name.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/hit.h>
+#include <hba/kit/hotspot.h>
+#include <hba/kit/touch.h>
 
 #include <visage/graphics.h>
 
@@ -375,10 +377,16 @@ class Field final : public visage::Frame, public Live {
 // keyboard the arrows move it.
 class Overlay final : public visage::Frame, public Live, public hba::ui::ParameterControl {
   public:
-    Overlay(Context& ctx, Field& field) : ctx_(ctx), field_(field) {
+    Overlay(Context& ctx, Field& field)
+        : ctx_(ctx), field_(field),
+          touch_(ctx.model, {.touchPlay = static_cast<int>(ParamId::touchPlay)}, [](bool, int) {}) {
         ctx_.live.push_back(this);
         setAcceptsKeystrokes(true);
         setName("XY pad");
+        playSpot_ = std::make_unique<hba::kit::Hotspot>(
+            ctx_, [this] { return std::string("Touch Play, ") + (touch_.enabled() ? "on" : "off"); },
+            [this] { touch_.togglePlay(); });
+        addChild(playSpot_.get());
     }
 
     std::string_view parameterKey() const override { return ctx_.model.param(ParamId::padX).key; }
@@ -396,10 +404,21 @@ class Overlay final : public visage::Frame, public Live, public hba::ui::Paramet
     }
     ~Overlay() override {
         endPadDrag();
+        ctx_.leaveTip(*this);
         std::erase(ctx_.live, static_cast<Live*>(this));
     }
 
+    void resized() override {
+        if (playSpot_) {
+            const auto r = playRect();
+            playSpot_->setBounds(r.x, r.y, r.w, r.h);
+        }
+    }
+
     void tick() override {
+        touch_.sync();
+        if (playSpot_)
+            playSpot_->sync();
         if (!isDrawing())
             return;
         bool dirty = false;
@@ -422,7 +441,7 @@ class Overlay final : public visage::Frame, public Live, public hba::ui::Paramet
         // At rest the overlay draws the next note as the routes start it: every value set, through the routes.
         Key key;
         key(choiceOf(ctx_, ParamId::padProgram))(flagOf(ctx_, ParamId::padHold) ? 1.0 : 0.0)(dragging_ ? 1.0 : 0.0)(
-            field_.axes().lo)(field_.axes().hi)(ctx_.model.rootMidi())(ctx_.model.wiredKey())(
+            hoverPlay_ ? 1.0 : 0.0)(field_.axes().lo)(field_.axes().hi)(ctx_.model.rootMidi())(ctx_.model.wiredKey())(
             static_cast<double>(ctx_.model.visuals().bpm));
         for (std::size_t i = 0; i < kParamCount; ++i)
             key(ctx_.model.get(static_cast<ParamId>(i)));
@@ -512,12 +531,41 @@ class Overlay final : public visage::Frame, public Live, public hba::ui::Paramet
             padReadout(choiceOf(ctx_, ParamId::padProgram), static_cast<int>(n.mode), dotX_, dotY_, padAmountNow(ctx_));
         pill(canvas, ctx_.px(10.0f), ctx_.px(10.0f), "Y  " + r.yLabel, r.yValue);
         pill(canvas, w - ctx_.px(196.0f), h - ctx_.px(30.0f), "X  " + r.xLabel, r.xValue);
+        drawPlayChip(canvas);
         text(canvas, ctx_, subtitle(n), w - ctx_.px(330.0f), ctx_.px(12.0f), ctx_.px(318.0f), ctx_.px(14.0f), 9.4f,
              0.5f, Weight::regular, visage::Font::kRight);
         canvas.restoreState();
     }
 
+    void mouseMove(const visage::MouseEvent& e) override {
+        const bool over = playRect().contains(e.position.x, e.position.y);
+        if (over != hoverPlay_) {
+            hoverPlay_ = over;
+            setCursorStyle(over ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
+            if (over) {
+                ctx_.hoverTip(*this, static_cast<int>(ParamId::touchPlay),
+                              "Plays the pad note whenever you press or drag the world (right-click for menu).");
+            } else {
+                ctx_.leaveTip(*this);
+            }
+            redraw();
+        }
+    }
+
+    void mouseExit(const visage::MouseEvent&) override {
+        if (hoverPlay_) {
+            hoverPlay_ = false;
+            setCursorStyle(visage::MouseCursor::Arrow);
+            ctx_.leaveTip(*this);
+            redraw();
+        }
+    }
+
     void mouseDown(const visage::MouseEvent& e) override {
+        if (playRect().contains(e.position.x, e.position.y)) {
+            touch_.chipDown(hba::kit::TouchAudition::Chip::play, e, ctx_, *this);
+            return;
+        }
         if (e.shouldTriggerPopup() || dragging_)
             return;
         if (e.repeatClickCount() >= 2) { // back to the middle, one step
@@ -538,7 +586,7 @@ class Overlay final : public visage::Frame, public Live, public hba::ui::Paramet
         startY_ = shareOf(ctx_.model, ParamId::padY, ctx_.model.get(ParamId::padY));
         ctx_.model.beginPair(ParamId::padX, ParamId::padY);
         follow(e.position.x, e.position.y, e.isShiftDown());
-        touching_ = true;
+        padTouching_ = true;
         ctx_.model.begin(ParamId::padTouch);
         ctx_.model.set(ParamId::padTouch, 1.0f);
         ctx_.model.end(ParamId::padTouch);
@@ -609,8 +657,8 @@ class Overlay final : public visage::Frame, public Live, public hba::ui::Paramet
 
     void endPadDrag() {
         button_ = visage::kMouseButtonNone;
-        if (touching_) {
-            touching_ = false;
+        if (padTouching_) {
+            padTouching_ = false;
             ctx_.model.begin(ParamId::padTouch);
             ctx_.model.set(ParamId::padTouch, 0.0f);
             ctx_.model.end(ParamId::padTouch);
@@ -734,14 +782,35 @@ class Overlay final : public visage::Frame, public Live, public hba::ui::Paramet
         return {};
     }
 
+    struct ChipRect {
+        float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+        bool contains(float px, float py) const { return px >= x && px <= x + w && py >= y && py <= y + h; }
+    };
+
+    ChipRect playRect() const { return {ctx_.px(10.0f), height() - ctx_.px(30.0f), ctx_.px(56.0f), ctx_.px(20.0f)}; }
+
+    void drawPlayChip(visage::Canvas& canvas) {
+        const auto& t = ctx_.theme;
+        const auto r = playRect();
+        const bool on = touch_.enabled();
+        canvas.setColor(on ? t.accentA(0.24f) : (hoverPlay_ ? 0xd0141519u : 0xc009090bu));
+        canvas.roundedRectangle(r.x, r.y, r.w, r.h, ctx_.px(4.0f));
+        canvas.setColor(on ? t.accentA(0.78f) : t.inkA(hoverPlay_ ? 0.28f : 0.16f));
+        canvas.roundedRectangleBorder(r.x, r.y, r.w, r.h, ctx_.px(4.0f), 1.0f);
+        text(canvas, ctx_, "PLAY", r.x, r.y + ctx_.px(3.5f), r.w, r.h - ctx_.px(6.0f), 9.2f,
+             on ? 1.0f : (hoverPlay_ ? 0.84f : 0.58f), Weight::semibold, visage::Font::kCenter);
+    }
+
     Context& ctx_;
     Field& field_;
+    hba::kit::TouchAudition touch_;
+    std::unique_ptr<hba::kit::Hotspot> playSpot_;
     Lines lines_{};
     visage::GraphData gate_;
     float dotX_ = 0.5f, dotY_ = 0.5f, ripple_ = 1.0f;
     std::uint64_t key_ = 0;
     float originX_ = 0.0f, originY_ = 0.0f, startX_ = 0.5f, startY_ = 0.5f;
-    bool dragging_ = false, touching_ = false, fine_ = false, wasSounding_ = false;
+    bool dragging_ = false, padTouching_ = false, fine_ = false, wasSounding_ = false, hoverPlay_ = false;
     visage::MouseButton button_ = visage::kMouseButtonNone;
 };
 

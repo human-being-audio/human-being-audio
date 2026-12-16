@@ -4,6 +4,7 @@
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/mutate_probe.h>
+#include <hba/host/render_quality_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -235,4 +236,56 @@ TEST_CASE(
     CHECK(take.unmarkedMoved == 0);
     CHECK(take.notOneStep == 0);
     CHECK(take.continuousMoved > 0);
+}
+
+TEST_CASE("Orbit Tension bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    hba::host::BounceSetup setup;
+    setup.patch = [](juce::AudioProcessor& p) {
+        using hba::host::setParameter;
+        setParameter(p, "mix", 1.0f);
+        setParameter(p, "drive", 1.0f);
+        setParameter(p, "subLock", 0.0f);
+        setParameter(p, "limit", 0.0f);
+        setParameter(p, "motion", 0.0f);
+        setParameter(p, "fbBtoA", 0.0f);
+        setParameter(p, "fbDtoC", 0.0f);
+        setParameter(p, "fbSpiral", 0.0f);
+        setParameter(p, "filterModel", 0.0f);
+        setParameter(p, "nodeALevel", 0.0f);
+        setParameter(p, "nodeBLevel", 0.0f);
+        setParameter(p, "nodeCLevel", 0.0f);
+        setParameter(p, "nodeDLevel", 0.0f);
+        setParameter(p, "quality", 0.0f); // 1x live
+    };
+    const auto make = [] { return std::make_unique<co::PluginProcessor>(); };
+    const auto found = hba::host::compareRenderQuality(make, setup, 2, setup.inputHz);
+    INFO("folded partials: live 1x " << found.liveFoldDb << " dB, bounced 4x " << found.bounceFoldDb << " dB");
+    CHECK(found.finite);
+    CHECK(found.liveUntouched);
+    CHECK(found.asLiveBouncesLive);
+    CHECK(found.bounceIsThatStep);
+    CHECK(found.switchesBack);
+    CHECK(found.bounceFoldDb < found.liveFoldDb - 20.0);
+
+    const auto session = hba::host::checkRenderQualitySession(make, 2);
+    CHECK(session.restored == 2);
+    CHECK(session.oldSession == hba::core::kRenderAsLive);
+}
+
+TEST_CASE("Orbit Tension updates Quality and reported latency without a MessageManager", "[plugin][render-quality]") {
+    REQUIRE(juce::MessageManager::getInstanceWithoutCreating() == nullptr);
+    auto proc = std::make_unique<co::PluginProcessor>();
+    proc->prepareToPlay(48000.0, 256);
+    auto* quality = proc->state.getParameter("quality");
+    REQUIRE(quality != nullptr);
+
+    quality->setValueNotifyingHost(0.0f); // 1x
+    const int lat1x = proc->getLatencySamples();
+    quality->setValueNotifyingHost(0.5f); // 2x
+    const int lat2x = proc->getLatencySamples();
+    quality->setValueNotifyingHost(1.0f); // 4x
+    const int lat4x = proc->getLatencySamples();
+    CHECK(lat1x < lat2x);
+    CHECK(lat2x < lat4x);
 }

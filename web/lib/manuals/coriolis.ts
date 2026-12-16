@@ -1,6 +1,7 @@
 // Orbit Tension's manual: its pages and every parameter, as products/coriolis's code makes them
 // (core/include/co/params.h, field_law.h and modulation.h, engine/src/engine.cpp, ui/src, plugin/src).
 import type { ProductManual } from "../manuals.ts";
+import { ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
@@ -90,6 +91,7 @@ const manual: ProductManual = {
       body: [
         "Output gathers pre-chain Input gain, equal-power dry/wet Mix with session-level Mix Lock, wet Duck driven by the follower, post-chain Output trim, a safety Limiter with Ceiling, MIDI Key Glide and the envelope follower’s Source (Input or external Sidechain), Sensitivity, Attack and Release.",
         "Lock Mix keeps your current dry/wet balance intact while browsing factory or user presets (excluded from Undo and A/B). Enable Sidechain as the Follower Source to pump wet spaces around a kick drum or drive Env to Morph from another track’s rhythm.",
+        `QUALITY oversamples the wet ESP bus drive at 1×, 2× or 4× (default 2×; presets, Undo and A/B leave it alone). ${ON_RENDER}`,
       ],
       sections: ["Output"],
     },
@@ -207,6 +209,8 @@ const manual: ProductManual = {
       "Release time of the envelope follower, from 10.0 ms to 2.00 s.",
     glide:
       "Portamento smoothing time for the MIDI Key modulation source, from 0.00 ms to 2.00 s.",
+    quality:
+      "Presets, Undo and A/B leave Quality alone; reported latency adjusts cleanly for the active oversampling factor.",
     motion:
       "Global depth scaling all four Motion modulators together (0% to 100%).",
     "mod{n}Speed":

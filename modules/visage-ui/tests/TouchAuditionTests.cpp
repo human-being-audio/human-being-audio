@@ -17,20 +17,24 @@ using Chip = TouchAudition::Chip;
 using Pressed = TouchAudition::Pressed;
 
 constexpr int kTouchPlay = 0;
+constexpr int kHoldParam = 1;
 
 class FakeModel final : public hba::kit::Model {
   public:
-    int paramCount() const override { return 1; }
-    const ParamInfo& param(int) const override { return info_; }
-    float get(int) const override { return value; }
+    int paramCount() const override { return 2; }
+    const ParamInfo& param(int id) const override { return id == kHoldParam ? holdInfo_ : info_; }
+    float get(int id) const override { return id == kHoldParam ? holdValue : value; }
     void begin(int) override {
         ++begins;
         ++open;
     }
-    void set(int, float real) override {
+    void set(int id, float real) override {
         if (open == 0)
             ++unbracketed;
-        value = real;
+        if (id == kHoldParam)
+            holdValue = real;
+        else
+            value = real;
     }
     void end(int) override {
         ++ends;
@@ -45,10 +49,12 @@ class FakeModel final : public hba::kit::Model {
     void savePreset() override {}
 
     float value = 0.0f;
+    float holdValue = 0.0f;
     int begins = 0, ends = 0, open = 0, unbracketed = 0;
 
   private:
     ParamInfo info_{.key = "touchPlay", .name = "Touch Play", .kind = Kind::toggle, .max = 1.0f};
+    ParamInfo holdInfo_{.key = "padHold", .name = "Drone", .kind = Kind::toggle, .max = 1.0f};
 };
 
 struct Played {
@@ -279,4 +285,43 @@ TEST_CASE("Closing the editor stops what sounds, and only that", "[kit][touch]")
         r.touch.reset();
         CHECK(r.heard.empty());
     }
+}
+
+TEST_CASE("A host-backed holdParam stays in sync with the model, offers a menu, and survives close", "[kit][touch]") {
+    Rig r({.touchPlay = kTouchPlay, .chords = 1, .chord = 0, .follows = false, .holdParam = kHoldParam});
+    CHECK_FALSE(r.touch->held());
+    CHECK(r.touch->chipPress(Chip::hold, kRightClick) == Pressed::menu);
+    CHECK(r.touch->chipPress(Chip::hold, kClick) == Pressed::changed);
+    CHECK(r.model.holdValue == 1.0f);
+    CHECK(r.touch->held());
+    CHECK(r.model.begins == 1);
+    CHECK(r.model.ends == 1);
+    CHECK(r.model.open == 0);
+    CHECK(r.model.unbracketed == 0);
+
+    // An external parameter write stays reflected immediately.
+    r.model.holdValue = 0.0f;
+    CHECK_FALSE(r.touch->held());
+
+    // Pressing audition while hold is off, then turning hold on via automation still releases the temporary audition.
+    r.touch->audition();
+    CHECK(r.heard == std::vector<Played>{{true, 0}});
+    r.model.holdValue = 1.0f;
+    r.touch->release();
+    CHECK(r.heard == std::vector<Played>{{true, 0}, {false, 0}});
+    CHECK_FALSE(r.touch->touching());
+
+    // Pressing audition while hold is off, then flipping hold via toggleHold also stops the temporary audition.
+    r.model.holdValue = 0.0f;
+    r.touch->audition();
+    CHECK(r.heard.size() == 3);
+    r.touch->toggleHold();
+    CHECK(r.heard.size() == 4);
+    CHECK(r.heard.back() == Played{false, 0});
+    CHECK(r.model.holdValue == 1.0f);
+
+    // Closing the editor leaves the saved host holdParam intact.
+    r.touch.reset();
+    CHECK(r.model.holdValue == 1.0f);
+    CHECK(r.heard.size() == 4);
 }
