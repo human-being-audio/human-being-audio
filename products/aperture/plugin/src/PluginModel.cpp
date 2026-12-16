@@ -73,21 +73,33 @@ std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> 
 
 hba::core::Level PluginModel::signalLevel(const Params& params) const {
     constexpr double kRate = 48000.0;
-    constexpr int kBlock = 256, kBlocks = 64;
+    constexpr int kBlock = 256, kBlocks = 188; // ~1.00 s: covers max pre-delay (250 ms / 1/4 beat) plus wet tail
     static const auto kAudio = hba::core::testSignal(hba::core::TestSource::mix, kBlock * kBlocks, kRate, 172.0);
+    static const auto kKey = hba::core::testSignal(hba::core::TestSource::drums, kBlock * kBlocks, kRate, 172.0);
+    Params p = params;
+    // Clear momentary holds that would mute wet input on a fresh Engine.
+    p[ParamId::freeze] = 0.0f;
+    p[ParamId::choke] = 0.0f;
     auto engine = std::make_unique<Engine>();
     engine->prepare(kRate, kBlock);
     engine->setRoutes(processor_.routes());
     engine->setModCurves(processor_.curves.all());
+    // When MIDI Door is Gate, hold a representative note so the door opens and the wet chamber sounds.
+    if (static_cast<MidiDoor>(p.choice(ParamId::midiDoor)) == MidiDoor::gate)
+        engine->noteOn(60);
     std::vector<float> left(static_cast<std::size_t>(kBlock * kBlocks)), right(left.size());
+    std::vector<float> scL(left.size()), scR(left.size());
     for (std::size_t i = 0; i < left.size(); ++i) {
         left[i] = kAudio[i * 2];
         right[i] = kAudio[i * 2 + 1];
+        scL[i] = kKey[i * 2];
+        scR[i] = kKey[i * 2 + 1];
     }
     double ppq = 0.0;
     for (int b = 0; b < kBlocks; ++b) {
         const auto at = static_cast<std::size_t>(b * kBlock);
-        engine->process(params, Transport{172.0, ppq, true}, left.data() + at, right.data() + at, kBlock);
+        engine->process(p, Transport{172.0, ppq, true}, left.data() + at, right.data() + at, kBlock, scL.data() + at,
+                        scR.data() + at);
         ppq += 172.0 / 60.0 * kBlock / kRate;
     }
     return hba::core::measureLevel(left, right, kRate);
