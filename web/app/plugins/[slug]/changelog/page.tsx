@@ -25,7 +25,10 @@ import { manualPath } from "../../../../lib/manuals.ts";
 import { pageMeta, pluginCard } from "../../../../lib/metadata.ts";
 import { PORTAL } from "../../../../lib/store.ts";
 import { pluginPath } from "../../../../lib/structured-data.ts";
-import { readProductReleaseForPage } from "../../../../server/releases.ts";
+import {
+  readProductReleaseForPage,
+  readProductReleaseHistory,
+} from "../../../../server/releases.ts";
 import { run } from "../../../../server/runtime.ts";
 
 import "./changelog.css";
@@ -134,7 +137,10 @@ const ChangelogPage = async ({ params }: ChangelogPageProps) => {
   const entries = readProductChangelog(slug);
   const knownVersions = new Set(entries.map((entry) => entry.version));
   // A product whose release couldn't be read has no entry here: the note then says nothing.
-  const { release } = await run(readProductReleaseForPage(slug));
+  const [{ release }, history] = await Promise.all([
+    run(readProductReleaseForPage(slug)),
+    run(readProductReleaseHistory(slug)),
+  ]);
   const published = release?.version;
   const releaseLabel = entries.length === 1 ? "release" : "releases";
 
@@ -151,7 +157,19 @@ const ChangelogPage = async ({ params }: ChangelogPageProps) => {
         <h1>{product.name} version history</h1>
         <p className="changelog-hero__lede">
           {entries.length} {releaseLabel} recorded in the repository, newest
-          first — rendered from the same files the release workflow publishes.
+          first — rendered from the same files the release workflow publishes.{" "}
+          {product.tier === "paid" ? (
+            <>
+              Your order in <a href={PORTAL}>Polar ↗</a> keeps the two newest
+              versions ready to download; see{" "}
+              <Link href="/support#updates">older installers</Link> for earlier
+              builds.
+            </>
+          ) : (
+            <>
+              Each published version links directly to its installers on GitHub.
+            </>
+          )}
         </p>
         <InstalledVersionNote
           name={product.name}
@@ -192,45 +210,66 @@ const ChangelogPage = async ({ params }: ChangelogPageProps) => {
       </header>
 
       <div className="changelog-body wrap">
-        {entries.map((entry) => (
-          <article
-            aria-labelledby={`${versionAnchor(entry.version)}-title`}
-            className="changelog-entry"
-            id={versionAnchor(entry.version)}
-            key={entry.version}
-          >
-            <header className="changelog-entry__head">
-              <h2 id={`${versionAnchor(entry.version)}-title`}>
-                <span className="changelog-entry__version mono">
-                  {entry.version}
-                </span>
-                {entry.subtitle !== undefined && (
-                  <span className="changelog-entry__subtitle">
-                    {entry.subtitle}
+        {entries.map((entry) => {
+          const publishedEntry = history.get(entry.version);
+          return (
+            <article
+              aria-labelledby={`${versionAnchor(entry.version)}-title`}
+              className="changelog-entry"
+              id={versionAnchor(entry.version)}
+              key={entry.version}
+            >
+              <header className="changelog-entry__head">
+                <h2 id={`${versionAnchor(entry.version)}-title`}>
+                  <span className="changelog-entry__version mono">
+                    {entry.version}
                   </span>
-                )}
-              </h2>
-              <a
-                className="changelog-entry__source mono"
-                href={entry.sourceUrl}
-              >
-                Source note ↗
-              </a>
-            </header>
-            <div className="changelog-prose">
-              <Markdown
-                components={buildMarkdownComponents(
-                  slug,
-                  entry.version,
-                  knownVersions
-                )}
-                remarkPlugins={[remarkGfm]}
-              >
-                {entry.body}
-              </Markdown>
-            </div>
-          </article>
-        ))}
+                  {entry.subtitle !== undefined && (
+                    <span className="changelog-entry__subtitle">
+                      {entry.subtitle}
+                    </span>
+                  )}
+                </h2>
+                <div className="changelog-entry__meta mono">
+                  {publishedEntry !== undefined &&
+                    publishedEntry.date.length > 0 && (
+                      <time
+                        className="changelog-entry__date"
+                        dateTime={publishedEntry.date}
+                      >
+                        {publishedEntry.date}
+                      </time>
+                    )}
+                  {publishedEntry !== undefined && (
+                    <a
+                      className="changelog-entry__source"
+                      href={publishedEntry.url}
+                    >
+                      {product.tier === "free"
+                        ? "Installers ↗"
+                        : "GitHub release ↗"}
+                    </a>
+                  )}
+                  <a className="changelog-entry__source" href={entry.sourceUrl}>
+                    Source note ↗
+                  </a>
+                </div>
+              </header>
+              <div className="changelog-prose">
+                <Markdown
+                  components={buildMarkdownComponents(
+                    slug,
+                    entry.version,
+                    knownVersions
+                  )}
+                  remarkPlugins={[remarkGfm]}
+                >
+                  {entry.body}
+                </Markdown>
+              </div>
+            </article>
+          );
+        })}
       </div>
     </main>
   );

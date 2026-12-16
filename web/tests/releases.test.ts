@@ -27,6 +27,7 @@ import {
   readFinalRelease,
   readFinalReleasesForPage,
   readProductReleaseForPage,
+  readProductReleaseHistory,
   readReleasesForPage,
   releasesInMonth,
 } from "../server/releases.ts";
@@ -1086,4 +1087,46 @@ void test("an installer whose URL can't be decoded withholds only its product, a
   );
   assert.deepEqual([...page.errors.keys()], ["livecut-redux"]);
   assert.equal(page.unavailable, false);
+});
+
+void test("readProductReleaseHistory collects stable and prerelease publish dates and degrades cleanly on GitHub failure", async () => {
+  const rows: MockRow[] = [
+    {
+      assets: [],
+      published_at: "2026-12-15T04:00:00Z",
+      tag_name: "cutline/v4.0.1",
+      target_commitish: "aaaa",
+    },
+    {
+      assets: [],
+      published_at: "2026-10-01T12:00:00Z",
+      tag_name: "cutline/v1.0.0-beta.1",
+      target_commitish: "bbbb",
+    },
+    {
+      assets: [],
+      published_at: "2026-12-14T00:00:00Z",
+      tag_name: "tract-form/v4.1.2",
+      target_commitish: "cccc",
+    },
+  ];
+  const history = await readWith(
+    (url) => (isApi(url) && pageOf(url) === "1" ? rows : []),
+    readProductReleaseHistory("cutline")
+  );
+  assert.deepEqual(history.get("4.0.1"), {
+    date: "2026-12-15",
+    url: `${STUDIO.repository}/releases/tag/cutline/v4.0.1`,
+  });
+  assert.deepEqual(history.get("1.0.0-beta.1"), {
+    date: "2026-10-01",
+    url: `${STUDIO.repository}/releases/tag/cutline/v1.0.0-beta.1`,
+  });
+  assert.equal(history.has("4.1.2"), false);
+
+  const degraded = await readWith(
+    () => new Response("Unavailable", { status: 503 }),
+    readProductReleaseHistory("cutline").pipe(after("8 seconds"))
+  );
+  assert.equal(degraded.size, 0);
 });

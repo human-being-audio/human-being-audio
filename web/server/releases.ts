@@ -347,6 +347,47 @@ export const readProductReleaseForPage = Effect.fn("readProductReleaseForPage")(
   }
 );
 
+export interface ReleaseHistoryEntry {
+  readonly date: string;
+  readonly url: string;
+}
+
+// Published GitHub release dates and tag URLs for every version of `slug` (stable and prerelease).
+// Returns an empty map if GitHub cannot be read so changelog pages always render cleanly.
+export const readProductReleaseHistory = Effect.fn("readProductReleaseHistory")(
+  function* (slug: ProductSlug) {
+    const github = yield* Github;
+    const prefix = `${slug}/v`;
+    return yield* Stream.runCollect(github.releases).pipe(
+      Effect.map((listed) => {
+        const byVersion = new Map<string, ReleaseHistoryEntry>();
+        for (const release of listed) {
+          if (!release.tag.startsWith(prefix)) {
+            continue;
+          }
+          const version = release.tag.slice(prefix.length);
+          if (version.length === 0) {
+            continue;
+          }
+          const date =
+            release.publishedAt !== undefined &&
+            release.publishedAt.length >= 10
+              ? release.publishedAt.slice(0, 10)
+              : "";
+          byVersion.set(version, { date, url: releasePage(release.tag) });
+        }
+        return byVersion;
+      }),
+      Effect.catchTag("GithubError", (error) =>
+        Effect.logError(
+          `GitHub's release history for ${slug} could not be read`,
+          error
+        ).pipe(Effect.as(new Map<string, ReleaseHistoryEntry>()))
+      )
+    );
+  }
+);
+
 // Each archived product's free release as /archive renders it: null where there is none yet or
 // it could not be read, logged, and answered on the page with the final release's link.
 export const readFinalReleasesForPage = Effect.fn("readFinalReleasesForPage")(

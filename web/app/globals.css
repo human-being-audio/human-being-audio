@@ -135,7 +135,7 @@
   [style*="--hue"] {
     --accent: oklch(0.75 0.16 var(--hue));
     --accent-ink: light-dark(
-      oklch(0.5 0.15 var(--hue)),
+      oklch(0.46 0.15 var(--hue)),
       oklch(0.82 0.12 var(--hue))
     );
     --accent-wash: color-mix(in oklab, var(--accent) 13%, var(--paper));
@@ -1349,6 +1349,86 @@
       padding-inline-start: 1.2rem;
       display: grid;
       gap: 0.3rem;
+    }
+    & ol {
+      padding-inline-start: 1.35rem;
+      display: grid;
+      gap: 0.35rem;
+    }
+  }
+
+  .hosts-table__wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-2);
+    background: var(--surface);
+  }
+  .hosts-table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--step--1);
+    text-align: start;
+    & th,
+    & td {
+      padding: var(--space-3) var(--space-4);
+      border-block-end: 1px solid var(--line);
+      text-align: start;
+      vertical-align: top;
+    }
+    & th {
+      font-family: var(--font-mono);
+      font-size: var(--step--2);
+      font-stretch: 87.5%;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-2);
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    & tbody tr:last-child td {
+      border-block-end: 0;
+    }
+    & td:first-child {
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    & td:nth-child(2) {
+      font-size: var(--step--2);
+      color: var(--ink-2);
+      white-space: nowrap;
+    }
+    & td:last-child {
+      color: var(--ink-2);
+    }
+    @media (width < 42rem) {
+      display: block;
+      & thead {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      & tbody {
+        display: block;
+      }
+      & tr {
+        display: grid;
+        gap: 0.25rem;
+        padding: var(--space-3) var(--space-4);
+        border-block-end: 1px solid var(--line);
+        &:last-child {
+          border-block-end: 0;
+        }
+      }
+      & td,
+      & td:first-child,
+      & td:nth-child(2) {
+        padding: 0;
+        border: 0;
+        white-space: normal;
+      }
     }
   }
 

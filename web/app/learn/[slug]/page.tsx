@@ -9,6 +9,11 @@ import { lessons } from "../../../lib/lessons.ts";
 import { PRODUCT_MEDIA } from "../../../lib/media.ts";
 import { lessonCard, pageMeta } from "../../../lib/metadata.ts";
 import { practice } from "../../../lib/practice.ts";
+import {
+  FIELD_GUIDE_UPLOAD_DATE,
+  videoJsonLd,
+} from "../../../lib/structured-data.ts";
+import JsonLd from "../../json-ld.tsx";
 import { Film, Loop } from "../player.tsx";
 import PoleFieldGuide from "../pole-field/pole-field-guide.tsx";
 
@@ -48,6 +53,17 @@ const Page = async (props: PageProps) => {
   const source = `${STUDIO.repository}/blob/main/products/${slug}/engine/src/engine.cpp#L${guide.line}`;
   return (
     <main className="wrap guides lesson" id="main" style={style}>
+      <JsonLd
+        data={videoJsonLd({
+          contentUrl: `/learn/${slug}/film.mp4`,
+          description: guide.intro,
+          durationSeconds: 39,
+          name: `${title} · ${name}`,
+          pageUrl: `/learn/${slug}`,
+          thumbnailUrl: `/learn/${slug}/poster.webp`,
+          uploadDate: FIELD_GUIDE_UPLOAD_DATE,
+        })}
+      />
       <header className="guide-opening">
         <div>
           <p className="label">

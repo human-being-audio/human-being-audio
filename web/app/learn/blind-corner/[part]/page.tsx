@@ -6,6 +6,11 @@ import type { CSSProperties } from "react";
 import { course } from "../../../../lib/blind-corner.ts";
 import { PRODUCTS_BY_SLUG, STUDIO } from "../../../../lib/catalog.ts";
 import { pageMeta } from "../../../../lib/metadata.ts";
+import {
+  FIELD_GUIDE_UPLOAD_DATE,
+  videoJsonLd,
+} from "../../../../lib/structured-data.ts";
+import JsonLd from "../../../json-ld.tsx";
 import { Film } from "../../player.tsx";
 import { Comparison, Rack, Transport } from "../studio.tsx";
 
@@ -66,6 +71,17 @@ const Page = async (props: Props) => {
   };
   return (
     <main id="main" className="wrap guides lesson bc-lesson" style={style}>
+      <JsonLd
+        data={videoJsonLd({
+          contentUrl: `/learn/blind-corner/${id}/film.mp4`,
+          description: intro,
+          durationSeconds: 56,
+          name: `${title} · Blind Corner`,
+          pageUrl: `/learn/blind-corner/${chapter.slug}`,
+          thumbnailUrl: `/learn/blind-corner/${id}/poster.webp`,
+          uploadDate: FIELD_GUIDE_UPLOAD_DATE,
+        })}
+      />
       <header className="guide-opening">
         <div>
           <p className="label">

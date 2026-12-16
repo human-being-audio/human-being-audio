@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import manifest from "../../app/audioManifest.json" with { type: "json" };
 import { PRODUCTS, STUDIO } from "../../lib/catalog.ts";
 import { PRODUCT_MEDIA } from "../../lib/media.ts";
+import { productPageTitle, SITE_DESCRIPTION } from "../../lib/metadata.ts";
 import type { ProductRelease } from "../../lib/releases.ts";
 import {
   FEATURED,
@@ -51,11 +52,19 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
   expect(ogUrl).not.toBeNull();
   expect(new URL(ogUrl ?? "").href).toBe(new URL("/", STUDIO.website).href);
   const studioMark = page.locator(".site-header .wordmark img");
-  const tabIcon = await page.locator('link[rel="icon"]').getAttribute("href");
-  expect(tabIcon).not.toBeNull();
+  const iconHrefs = await page
+    .locator('link[rel="icon"]')
+    .evaluateAll((elements) =>
+      elements
+        .map((el) => el.getAttribute("href"))
+        .filter((href): href is string => href !== null)
+    );
+  expect(iconHrefs.some((href) => href.includes("favicon.ico"))).toBe(true);
   expect(await studioMark.count()).toBe(1);
-  if (tabIcon !== null) {
-    await expect(studioMark).toHaveAttribute("src", tabIcon);
+  const markSrc = await studioMark.getAttribute("src");
+  expect(markSrc).not.toBeNull();
+  if (markSrc !== null) {
+    expect(iconHrefs).toContain(markSrc);
   }
   await page.getByRole("link", { name: "Browse the plugins" }).click();
   const cards = page.locator(".card[data-plugin]");
@@ -73,11 +82,11 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
     STOCKED_SHELVES.map(({ shelf }) => shelf.label)
   );
 
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    "content",
+    SITE_DESCRIPTION
+  );
   await runSequentially(PRODUCTS, async ({ slug, name, tagline }) => {
-    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
-      "content",
-      new RegExp(name, "u")
-    );
     const card = page.locator(`#${slug}`);
     await expect(card.getByRole("link", { exact: true, name })).toHaveAttribute(
       "href",
@@ -296,7 +305,9 @@ test("every plug-in page states its facts, offer, files, structured data and ins
 
   await runSequentially(PRODUCTS, async ({ slug, name, kind, tagline }) => {
     await page.goto(`/plugins/${slug}`);
-    await expect(page).toHaveTitle(`${name} · ${kind} · Human Being Audio`);
+    await expect(page).toHaveTitle(
+      `${productPageTitle({ kind, name, slug })} · Human Being Audio`
+    );
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       "href",
       new URL(`/plugins/${slug}`, STUDIO.website).href

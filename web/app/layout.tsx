@@ -3,10 +3,10 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { PRODUCTS, STUDIO } from "../lib/catalog.ts";
+import { STUDIO } from "../lib/catalog.ts";
 import { FAQ_PATH } from "../lib/faq.ts";
 import { COPYRIGHT, STEINBERG_TRADEMARKS } from "../lib/legal.ts";
-import { pageMeta } from "../lib/metadata.ts";
+import { pageMeta, SITE_DESCRIPTION, SITE_TITLE } from "../lib/metadata.ts";
 import { PORTAL, SUPPORT_EMAIL } from "../lib/store.ts";
 import { onVercel } from "../server/config.ts";
 import { run } from "../server/runtime.ts";
@@ -25,20 +25,15 @@ import StudioChannels from "./studio-channels.ts";
 import { markImage } from "./studio-mark.ts";
 import TrackClicks from "./track-clicks.tsx";
 
-const productNames = new Intl.ListFormat("en").format(
-  PRODUCTS.map((product) => product.name)
-);
-const siteTitle = "Human Being Audio · Open-source audio plugins";
-const siteDescription = `${productNames}. Open-source audio effects and instruments for macOS, Windows and Ubuntu.`;
-
 export const metadata: Metadata = {
-  description: siteDescription,
+  description: SITE_DESCRIPTION,
   icons: { icon: markImage.src },
   metadataBase: new URL(STUDIO.website),
   // Leave og/twitter title and description unset so each route fills them from its own
   // title/description; child segments inherit these objects wholesale otherwise.
-  ...pageMeta("/"),
-  title: { default: siteTitle, template: "%s · Human Being Audio" },
+  // Root uses app/opengraph-image.tsx directly so pass `null` here.
+  ...pageMeta("/", null),
+  title: { default: SITE_TITLE, template: "%s · Human Being Audio" },
   twitter: {
     card: "summary_large_image",
   },
