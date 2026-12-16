@@ -333,6 +333,8 @@ class Bench final : public Panel {
             showControlMenu(context_, *this, *id, e.position);
             return;
         }
+        if (!e.isLeftButton())
+            return;
         if (e.repeatClickCount() >= 2) {
             context_.model.begin(*id);
             context_.model.set(*id, spec(*id).def);

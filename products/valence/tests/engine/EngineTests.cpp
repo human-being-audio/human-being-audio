@@ -2458,6 +2458,7 @@ TEST_CASE("Touch Play auditions a chord in poly, its root in mono, and releases 
 
     // Touch Play owns its voices separately from incoming MIDI on the same pitch: releasing either keeps the other.
     play.params[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::poly16);
+    play.run(256);
     play.engine.noteOn(48, 0.9f);
     play.run(4096);
     play.engine.setTouchPlayState(true, 48, 0);
@@ -2480,4 +2481,23 @@ TEST_CASE("Touch Play auditions a chord in poly, its root in mono, and releases 
     play.engine.setTouchPlayState(false, 48, 0);
     play.run(24000);
     CHECK_FALSE(play.engine.telemetry().sounding);
+
+    // Starting an audition in Mono, switching to Poly before stopping, then returning to Mono and releasing a MIDI
+    // key must not resurrect the stopped audition from monoStack.
+    play.params[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::mono);
+    play.engine.setTouchPlayState(true, 48, 0);
+    play.run(4096);
+    CHECK(play.engine.telemetry().activeVoices == 1);
+    play.params[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::poly16);
+    play.engine.setTouchPlayState(false, 48, 0);
+    play.run(24000);
+    CHECK_FALSE(play.engine.telemetry().sounding);
+    play.params[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::mono);
+    play.run(256);
+    play.engine.noteOn(60, 0.9f);
+    play.run(4096);
+    play.engine.noteOff(60);
+    play.run(24000);
+    CHECK_FALSE(play.engine.telemetry().sounding);
+    CHECK(play.engine.telemetry().activeVoices == 0);
 }

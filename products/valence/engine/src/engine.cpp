@@ -1364,9 +1364,33 @@ struct Engine::Impl {
         const bool mono = isMonoPlayMode(playMode);
 
         auto releaseTouch = [&]() noexcept {
-            for (int i = 0; i < touchNoteCount; ++i) {
-                if (touchNotes[static_cast<std::size_t>(i)] >= 0)
-                    releaseNote(touchNotes[static_cast<std::size_t>(i)], playMode, 0, true);
+            if (lastTouchMono && isMonoPlayMode(playMode)) {
+                for (int i = 0; i < touchNoteCount; ++i) {
+                    if (touchNotes[static_cast<std::size_t>(i)] >= 0)
+                        releaseNote(touchNotes[static_cast<std::size_t>(i)], playMode, 0, true);
+                }
+            } else {
+                // Remove any touch-owned mono-stack entries and release all touch-owned voices directly so
+                // switching between Mono and Poly while auditioning never strands a stack entry or voice.
+                int kept = 0;
+                for (int i = 0; i < monoHeldCount; ++i) {
+                    const auto from = static_cast<std::size_t>(i);
+                    if (monoChannel[from] == kTouchChannel)
+                        continue;
+                    monoStack[static_cast<std::size_t>(kept)] = monoStack[from];
+                    monoChannel[static_cast<std::size_t>(kept++)] = monoChannel[from];
+                }
+                monoHeldCount = kept;
+                for (auto& v : voices) {
+                    if (v.active && v.channel == kTouchChannel) {
+                        v.gate = false;
+                        v.sustained = false;
+                        v.ampEnv.release();
+                        v.filtEnv.release();
+                    }
+                }
+                if (lfoNote >= 0 && lfoChannel == kTouchChannel && !lfoCarriesOn(lfoNote, kTouchChannel))
+                    lfoRelease();
             }
             touchNoteCount = 0;
             for (auto& x : touchNotes)
