@@ -6,7 +6,7 @@
 // written once for every product's table.
 //
 // The lane_params.h pattern: a product names its stems (Kindred's "pad" and "Pad", numbered per pad) and the order
-// it wants; sampleRows gives back neutral rows (field, key, name, range, default, taper, unit, labels, the engines
+// it wants; sampleRows gives back neutral rows (field, key, name, range, default, skew, unit, labels, the engines
 // that read it) that the product writes in its own ParamSpec, which knows its kinds, modulation scales and sections.
 // So Kindred's nine pads and Kymogram's one voice read alike. The engines clamp to these same ranges (the modules
 // suite holds them equal), so no product can offer travel an engine takes away.
@@ -30,7 +30,7 @@ enum class SampleField : std::uint8_t {
     smooth,
     spacing,
     taps,
-    shape,
+    taper,
     // Spectral
     fill,
     blur,
@@ -61,11 +61,12 @@ enum SampleEngineBit : std::uint8_t {
 // that measurement); the row's maximum and the engine's clamp read this one constant.
 inline constexpr int kPartialLimit = 256;
 
-// The choice rows' labels: Taps 1..8 (index 0 is one tap), and the grain window Shape in the engine's order.
+// The choice rows' labels: Taps 1..8 (index 0 is one tap), and the grain window Taper in the engine's order.
+// ("Shape" is the design system's word for a modulator's cycle.)
 inline constexpr std::array<std::string_view, 8> kGrainTapLabels{"1", "2", "3", "4", "5", "6", "7", "8"};
-inline constexpr std::array<std::string_view, 4> kGrainShapeLabels{"Smooth", "Sharp", "Pluck", "Swell"};
+inline constexpr std::array<std::string_view, 4> kGrainTaperLabels{"Smooth", "Sharp", "Pluck", "Swell"};
 
-// A row's range, default, taper and unit, by field: what every product offers.
+// A row's range, default, skew and unit, by field: what every product offers.
 struct SampleRange {
     float min = 0.0f;
     float max = 1.0f;  // a choice's maximum is its label count less one
@@ -85,7 +86,7 @@ inline constexpr std::array<SampleRange, kSampleFieldCount> kSampleRanges{{
     {.def = 1.0f, .unit = Unit::percent, .engines = kGranularBit},
     {.unit = Unit::percent, .engines = kGranularBit},
     {.max = 7.0f, .choices = kGrainTapLabels, .engines = kGranularBit},
-    {.max = 3.0f, .choices = kGrainShapeLabels, .engines = kGranularBit},
+    {.max = 3.0f, .choices = kGrainTaperLabels, .engines = kGranularBit},
 
     {.unit = Unit::percent, .engines = kSpectralBit},
     {.unit = Unit::percent, .engines = kSpectralBit},
@@ -114,13 +115,13 @@ constexpr const SampleRange& sampleRange(SampleField field) { return kSampleRang
 
 // The key suffix of each field: "pad1" + "Size".
 inline constexpr std::array<std::string_view, kSampleFieldCount> kSampleKeySuffixes{
-    "Size", "Density", "Jitter", "Spread",   "Smooth", "Spacing", "Taps",       "Shape", "Fill",  "Blur",   "Sift",
+    "Size", "Density", "Jitter", "Spread",   "Smooth", "Spacing", "Taps",       "Taper", "Fill",  "Blur",   "Sift",
     "Low",  "High",    "Comb",   "Partials", "Wobble", "OddEven", "Inharmonic", "Shift", "Noise", "Formant"};
 
 // Each field's display word, after the product's stem: "Pad 1" + "Size".
 using SampleWords = std::array<std::string_view, kSampleFieldCount>;
 inline constexpr SampleWords kSampleWords{
-    "Size", "Density", "Jitter", "Spread",   "Smooth", "Spacing",  "Taps",       "Shape", "Fill",  "Blur",   "Sift",
+    "Size", "Density", "Jitter", "Spread",   "Smooth", "Spacing",  "Taps",       "Taper", "Fill",  "Blur",   "Sift",
     "Low",  "High",    "Comb",   "Partials", "Wobble", "Odd/Even", "Inharmonic", "Shift", "Noise", "Formant"};
 
 // What every row of one product's instance shares. With an empty key stem and no number the key is the suffix
@@ -218,7 +219,7 @@ constexpr SampleRow sampleRow(const SampleText& text, int index, SampleField fie
 // Every field in the order the engines list them: Granular, Spectral, Additive, then Formant.
 inline constexpr std::array<SampleField, kSampleFieldCount> kSampleOrder{
     SampleField::size,    SampleField::density, SampleField::jitter,     SampleField::spread, SampleField::smooth,
-    SampleField::spacing, SampleField::taps,    SampleField::shape,      SampleField::fill,   SampleField::blur,
+    SampleField::spacing, SampleField::taps,    SampleField::taper,      SampleField::fill,   SampleField::blur,
     SampleField::sift,    SampleField::low,     SampleField::high,       SampleField::comb,   SampleField::partials,
     SampleField::wobble,  SampleField::oddEven, SampleField::inharmonic, SampleField::shift,  SampleField::noise,
     SampleField::formant};
