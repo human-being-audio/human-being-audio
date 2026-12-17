@@ -187,8 +187,9 @@ class PartialEngine {
             const double q = read(c, raw);
             int n = std::min(frames - done, kRun);
             if (c.looped && !c.hold && c.step != 0.0) {
-                // Not past the loop's end inside a piece: the read folds between pieces.
-                const double room = c.step > 0.0 ? c.loop.b - q : q - c.loop.a;
+                // Not past the loop's end, nor where a ping-pong turns, inside a piece: the read folds between pieces.
+                const double turn = c.loop.wrap == LoopWrap::pingPong ? kPingPongTurn : 0.0;
+                const double room = c.step > 0.0 ? c.loop.b - turn - q : q - (c.loop.a - turn);
                 n = std::clamp(static_cast<int>(std::ceil(room / std::abs(c.step))), 1, n);
             }
             if (moving) {
@@ -280,6 +281,14 @@ class PartialEngine {
         return c.looped ? foldIntoLoop(c.loop, position) : position;
     }
 
+    // How far round its ping-pong a head at `raw` is from where it turns at the start (kPingPongTurn, as
+    // foldIntoLoop folds it): on the way up within [0, length], on the way back past it.
+    static double pingPongPhase(const LoopSpan& loop, double raw) noexcept HBA_NONBLOCKING {
+        const double length = loop.length();
+        const double x = std::fmod(raw - (loop.a - kPingPongTurn), 2.0 * length);
+        return x < 0.0 ? x + 2.0 * length : x;
+    }
+
     // The read's step and direction from the head at `raw`: none in a held loop, turned round on a ping-pong's way
     // back.
     static double pieceStep(Call& c, const SampleHead& head, double step, double raw) noexcept HBA_NONBLOCKING {
@@ -288,9 +297,7 @@ class PartialEngine {
             return 0.0;
         if (c.looped && c.loop.wrap == LoopWrap::pingPong) {
             const double length = c.loop.length();
-            double x = std::fmod(raw - c.loop.a, 2.0 * length);
-            if (x < 0.0)
-                x += 2.0 * length;
+            const double x = pingPongPhase(c.loop, raw);
             if (x > length || (x == length && step > 0.0)) {
                 c.dir = -c.dir;
                 return -step;
@@ -299,9 +306,12 @@ class PartialEngine {
         return step;
     }
 
-    // [lo, hi): where the reads may go.
+    // [lo, hi): where the reads may go. A ping-pong's reach from turn to turn, both included.
     static void bounds(const Call& c, double& lo, double& hi) noexcept HBA_NONBLOCKING {
-        if (c.looped) {
+        if (c.looped && c.loop.wrap == LoopWrap::pingPong) {
+            lo = c.loop.a - kPingPongTurn;
+            hi = std::nextafter(c.loop.b - kPingPongTurn, c.loop.b);
+        } else if (c.looped) {
             lo = c.loop.a;
             hi = c.loop.b;
         } else {
@@ -358,15 +368,9 @@ class PartialEngine {
 
     // A read that folded into its loop, out of it: where it reads, moving the way it reads there, its clock as it was.
     static void unfold(Splice& s) noexcept HBA_NONBLOCKING {
-        if (s.span.wrap == LoopWrap::pingPong && s.span.active()) {
-            const double length = s.span.length();
-            double x = std::fmod(s.pos - s.span.a, 2.0 * length);
-            if (x < 0.0)
-                x += 2.0 * length;
-            if (x > length) {
-                s.dir = -s.dir;
-                s.sense = -s.sense;
-            }
+        if (s.span.wrap == LoopWrap::pingPong && s.span.active() && pingPongPhase(s.span, s.pos) > s.span.length()) {
+            s.dir = -s.dir;
+            s.sense = -s.sense;
         }
         s.pos = foldIntoLoop(s.span, s.pos);
         s.folds = false;
