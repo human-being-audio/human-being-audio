@@ -24,10 +24,11 @@ target_include_directories(kd_engine_tests PRIVATE "${PROJECT_SOURCE_DIR}/engine
 # The README's memory figures, which a test measures.
 target_compile_definitions(kd_engine_tests PRIVATE KD_README="${PROJECT_SOURCE_DIR}/README.md")
 if(HBA_RTSAN)
-    hba_realtime_suite(kd_engine_tests "~[benchmark]~[timing]")
+    hba_realtime_suite(kd_engine_tests "~[benchmark]")
 else()
-    catch_discover_tests(kd_engine_tests TEST_SPEC "~[timing]" DISCOVERY_MODE PRE_TEST)
-    catch_discover_tests(kd_engine_tests TEST_SPEC "[timing]" DISCOVERY_MODE PRE_TEST PROPERTIES RUN_SERIAL TRUE)
+    catch_discover_tests(kd_engine_tests TEST_SPEC "~[benchmark]" DISCOVERY_MODE PRE_TEST)
+    # A wall-clock budget needs the machine to itself.
+    catch_discover_tests(kd_engine_tests TEST_SPEC "[benchmark]" DISCOVERY_MODE PRE_TEST PROPERTIES RUN_SERIAL TRUE)
 endif()
 
 if(KD_BUILD_PLUGIN)

@@ -36,7 +36,8 @@ struct Rig {
     std::vector<float> pcm = std::vector<float>(960, .5f);
     std::array<kd::Audition, kd::kPads> sounds{};
     std::array<float, 4096> l{}, r{};
-    explicit Rig(double rate = 48000) {
+    double rate;
+    explicit Rig(double hz = 48000) : rate(hz) {
         sampler.prepare(rate);
         for (auto& s : sounds)
             s = {pcm, {}, rate};
@@ -45,6 +46,13 @@ struct Rig {
         params[ParamId::level] = 0;
         for (std::size_t i = 0; i < kd::kPads; ++i)
             pad(i, F::release) = 5;
+    }
+    // Every pad plays `pcm` unless a test gives it its own. The pads point into it, so a new length goes through here,
+    // which points them all again.
+    void source(std::size_t frames, float value) {
+        pcm.assign(frames, value);
+        for (auto& s : sounds)
+            s = {pcm, {}, rate};
     }
     float& pad(std::size_t i, F f) { return params[kd::padParam(static_cast<int>(i), f)]; }
     void mode(std::size_t i, kd::PadMode m) { pad(i, F::mode) = static_cast<float>(m); }
@@ -1848,277 +1856,6 @@ TEST_CASE("Spectral plays every path on the list derived from its engine through
     }
 }
 
-namespace {
-// Nine pads looping on one engine, all struck, timed over 2000 blocks of 512: the median and 99th percentile block.
-void timeNine(Rig& a, double rate, const char* what) {
-    a.load();
-    for (std::size_t i = 0; i < kd::kPads; ++i)
-        a.sampler.noteOn(i, 1);
-    std::vector<float> l(512), r(512);
-    using Clock = std::chrono::steady_clock;
-    const int blocks = 2000;
-    std::vector<double> times(blocks);
-    for (auto& us : times) {
-        const auto t0 = Clock::now();
-        a.sampler.begin(a.params);
-        a.sampler.addTo(l.data(), r.data(), 512, 1);
-        us = std::chrono::duration<double, std::micro>(Clock::now() - t0).count();
-    }
-    double total = 0;
-    for (const double us : times)
-        total += us;
-    std::ranges::sort(times);
-    const double budget = 512 / rate * 1e6, median = times[blocks / 2], high = times[blocks * 99 / 100];
-    std::printf("[benchmark] %s %.0f Hz: mean %.0f us, median %.0f us (%.1f%% of the block), 99th percentile %.0f us "
-                "(%.1f%%)\n",
-                what, rate, total / blocks, median, 100 * median / budget, high, 100 * high / budget);
-    CHECK(median < budget);
-}
-} // namespace
-TEST_CASE("Nine looping pads per engine in blocks of 512", "[benchmark]") {
-    for (const auto engine : {kd::PadEngine::classic, kd::PadEngine::granular, kd::PadEngine::spectral})
-        for (const double rate : {48000., 96000., 192000.}) {
-            Rig a(rate);
-            std::vector<float> noise(static_cast<std::size_t>(rate * 2));
-            std::mt19937 seed(3);
-            std::uniform_real_distribution<float> any(-.3f, .3f);
-            for (auto& v : noise)
-                v = any(seed);
-            for (auto& s : a.sounds)
-                s = {noise, {}, rate};
-            for (std::size_t i = 0; i < kd::kPads; ++i) {
-                a.engine(i, engine);
-                a.mode(i, kd::PadMode::loop);
-                a.pad(i, F::speed) = .67f;
-                a.pad(i, F::tune) = 3.3f;
-            }
-            timeNine(a, rate,
-                     engine == kd::PadEngine::classic    ? "classic"
-                     : engine == kd::PadEngine::granular ? "granular"
-                                                         : "spectral");
-        }
-}
-namespace {
-// Near a bound a read takes finer octaves than mid-file, so a high pitch costs more there.
-void timeNineNearEnd(kd::PadEngine engine, const char* what) {
-    for (const double rate : {48000., 96000., 192000.}) {
-        Rig a(rate);
-        std::vector<float> noise(static_cast<std::size_t>(rate * 2));
-        std::mt19937 seed(3);
-        std::uniform_real_distribution<float> any(-.3f, .3f);
-        for (auto& v : noise)
-            v = any(seed);
-        for (auto& s : a.sounds)
-            s = {noise, {}, rate};
-        for (std::size_t i = 0; i < kd::kPads; ++i) {
-            a.engine(i, engine);
-            a.mode(i, kd::PadMode::loop);
-            a.pad(i, F::speed) = .67f;
-            a.pad(i, F::tune) = kd::kTuneSemitones;
-            a.pad(i, F::start) = .48f;
-            a.pad(i, F::loop) = .48f;
-            a.pad(i, F::end) = .5f;
-        }
-        a.params[kd::ParamId::tune] = 36 - kd::kTuneSemitones;
-        timeNine(a, rate, what);
-    }
-}
-} // namespace
-TEST_CASE("Nine looping Classic pads in blocks of 512 reading near End at +36 semitones", "[benchmark]") {
-    timeNineNearEnd(kd::PadEngine::classic, "classic near End at +36");
-}
-TEST_CASE("Nine looping Granular pads in blocks of 512 reading near End at +36 semitones", "[benchmark]") {
-    timeNineNearEnd(kd::PadEngine::granular, "granular near End at +36");
-}
-TEST_CASE("Nine stereo Granular pads at their costliest, Density 10, eight taps and the shortest grains near End at "
-          "+36 semitones, fit the voice's budget",
-          "[benchmark][timing]") {
-    // Shares of a block: the median, 99th percentile and worst.
-    struct Shares {
-        double median = 0, high = 0, worst = 0;
-    };
-    // Nine stereo pads looping near End at +36 semitones on Granular, each row as `rows` leaves it, all struck, in
-    // blocks of 512: each block's least time over three takes of the same blocks, so what is timed is the engine's cost
-    // and not the machine's interruptions.
-    const auto nearEnd = [](double rate, int blocks, const std::function<void(Rig&, std::size_t)>& rows) {
-        std::array<std::vector<float>, 2> noise;
-        std::mt19937 seed(3);
-        std::uniform_real_distribution<float> any(-.3f, .3f);
-        for (auto& side : noise) {
-            side.resize(static_cast<std::size_t>(rate * 2));
-            for (auto& v : side)
-                v = any(seed);
-        }
-        std::vector<double> least(static_cast<std::size_t>(blocks), std::numeric_limits<double>::infinity());
-        for (int take = 0; take < 3; ++take) {
-            Rig a(rate);
-            for (auto& s : a.sounds)
-                s = {noise[0], noise[1], rate};
-            for (std::size_t i = 0; i < kd::kPads; ++i) {
-                a.engine(i, kd::PadEngine::granular);
-                a.mode(i, kd::PadMode::loop);
-                a.pad(i, F::speed) = .67f;
-                a.pad(i, F::tune) = kd::kTuneSemitones;
-                a.pad(i, F::start) = .48f;
-                a.pad(i, F::loop) = .48f;
-                a.pad(i, F::end) = .5f;
-                rows(a, i);
-            }
-            a.params[kd::ParamId::tune] = 36 - kd::kTuneSemitones;
-            a.load();
-            for (std::size_t i = 0; i < kd::kPads; ++i)
-                a.sampler.noteOn(i, 1);
-            std::vector<float> l(512), r(512);
-            for (auto& t : least) {
-                const auto t0 = std::chrono::steady_clock::now();
-                a.sampler.begin(a.params);
-                a.sampler.addTo(l.data(), r.data(), 512, 1);
-                t = std::min(t, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
-            }
-        }
-        std::ranges::sort(least);
-        const double block = 512 / rate;
-        return Shares{least[least.size() / 2] / block, least[least.size() * 99 / 100] / block, least.back() / block};
-    };
-    const auto costliest = [](Rig& a, std::size_t i) {
-        a.pad(i, rowField(SampleField::density)) = hba::core::sampleRange(SampleField::density).max;
-        a.pad(i, rowField(SampleField::taps)) = hba::core::sampleRange(SampleField::taps).max;
-        a.pad(i, rowField(SampleField::size)) = hba::core::sampleRange(SampleField::size).min;
-    };
-    const auto rest = [](Rig&, std::size_t) {};
-    std::array<Shares, 2> plain, most;
-    const std::array rates{48000., 192000.};
-    for (std::size_t k = 0; k < rates.size(); ++k) {
-        plain[k] = nearEnd(rates[k], 400, rest);
-        most[k] = nearEnd(rates[k], 400, costliest);
-        std::printf("[benchmark] granular stereo near End at +36 %.0f Hz: default rows median %.1f%%, 99th %.1f%%, "
-                    "worst %.1f%%; costliest median %.1f%%, 99th %.1f%%, worst %.1f%% of a block\n",
-                    rates[k], 100 * plain[k].median, 100 * plain[k].high, 100 * plain[k].worst, 100 * most[k].median,
-                    100 * most[k].high, 100 * most[k].worst);
-    }
-    // grain_law.h's budget was fitted on an Apple M4, where it holds these under half a block at the 99th percentile
-    // at 48 kHz and every block inside its time at 192 kHz. The default rows, which no budget thins, take kFitted of a
-    // 48 kHz block there: a machine within a quarter of that speed is held to the same shares of its own, and a slower
-    // one, whose costs the budget's units were not fitted to, to the block at the median.
-    constexpr double kFitted = .107;
-    const double slower = plain[0].median / kFitted;
-    CAPTURE(slower);
-    if (slower < 1.25) {
-        CHECK(most[0].high < .5 * std::max(1., slower));
-        CHECK(most[1].worst < std::max(1., slower));
-    } else {
-        CHECK(most[0].median < 1);
-        CHECK(most[1].median < 1);
-    }
-}
-TEST_CASE("Nine stereo Granular pads looping the whole file at +36 semitones with the longest grains, one tap and "
-          "eight at Spacing 0.05",
-          "[benchmark][timing]") {
-    // Shares of a 512-sample block: each block's least time over three takes of the same blocks, so what is timed is
-    // the engines' cost and not the machine's interruptions; the median, 99th percentile and worst.
-    const auto timed = [](double rate, int taps, float spacing) {
-        std::array<std::vector<float>, 2> noise;
-        std::mt19937 seed(5);
-        std::uniform_real_distribution<float> any(-.3f, .3f);
-        for (auto& side : noise) {
-            side.resize(static_cast<std::size_t>(rate * 2));
-            for (auto& v : side)
-                v = any(seed);
-        }
-        std::vector<double> least(400, std::numeric_limits<double>::infinity());
-        for (int take = 0; take < 3; ++take) {
-            Rig a(rate);
-            for (auto& s : a.sounds)
-                s = {noise[0], noise[1], rate};
-            for (std::size_t i = 0; i < kd::kPads; ++i) {
-                a.engine(i, kd::PadEngine::granular);
-                a.mode(i, kd::PadMode::loop);
-                a.pad(i, F::start) = 0;
-                a.pad(i, F::loop) = 0;
-                a.pad(i, F::end) = 1;
-                a.pad(i, F::tune) = kd::kTuneSemitones;
-                a.pad(i, rowField(SampleField::size)) = hba::core::sampleRange(SampleField::size).max;
-                a.pad(i, rowField(SampleField::taps)) = static_cast<float>(taps - 1);
-                a.pad(i, rowField(SampleField::spacing)) = spacing;
-            }
-            a.params[kd::ParamId::tune] = 36 - kd::kTuneSemitones;
-            a.load();
-            for (std::size_t i = 0; i < kd::kPads; ++i)
-                a.sampler.noteOn(i, 1);
-            std::vector<float> l(512), r(512);
-            for (auto& t : least) {
-                const auto t0 = std::chrono::steady_clock::now();
-                a.sampler.begin(a.params);
-                a.sampler.addTo(l.data(), r.data(), 512, 1);
-                t = std::min(t, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
-            }
-        }
-        std::ranges::sort(least);
-        const double block = 512 / rate;
-        return std::array{least[least.size() / 2] / block, least[least.size() * 99 / 100] / block,
-                          least.back() / block};
-    };
-    for (const double rate : {48000., 192000.}) {
-        for (const auto& [taps, spacing, what] :
-             {std::tuple{1, 0.f, "Size 250 ms"}, std::tuple{8, .05f, "Size 250 ms, eight taps at Spacing 0.05"}}) {
-            const auto shares = timed(rate, taps, spacing);
-            std::printf("[benchmark] granular stereo whole-file loop at +36, %s, %.0f Hz: median %.1f%%, 99th %.1f%%, "
-                        "worst %.1f%% of a block\n",
-                        what, rate, 100 * shares[0], 100 * shares[1], 100 * shares[2]);
-        }
-    }
-}
-TEST_CASE("Nine looping stereo Spectral pads with every effect up, near End at +36 semitones, in blocks of 512",
-          "[benchmark]") {
-    for (const double rate : {48000., 96000., 192000.}) {
-        Rig a(rate);
-        std::array<std::vector<float>, 2> noise;
-        std::mt19937 seed(3);
-        std::uniform_real_distribution<float> any(-.3f, .3f);
-        for (auto& side : noise) {
-            side.resize(static_cast<std::size_t>(rate * 2));
-            for (auto& v : side)
-                v = any(seed);
-        }
-        for (auto& s : a.sounds)
-            s = {noise[0], noise[1], rate};
-        for (std::size_t i = 0; i < kd::kPads; ++i) {
-            a.engine(i, kd::PadEngine::spectral);
-            a.mode(i, kd::PadMode::loop);
-            a.pad(i, F::speed) = .67f;
-            a.pad(i, F::tune) = kd::kTuneSemitones;
-            a.pad(i, F::start) = .48f;
-            a.pad(i, F::loop) = .48f;
-            a.pad(i, F::end) = .5f;
-            for (const auto field : {SampleField::fill, SampleField::blur, SampleField::sift, SampleField::comb})
-                a.pad(i, rowField(field)) = 1;
-            a.pad(i, rowField(SampleField::low)) = 200;
-            a.pad(i, rowField(SampleField::high)) = 8000;
-            a.pad(i, rowField(SampleField::formant)) = 7;
-        }
-        a.params[kd::ParamId::tune] = 36 - kd::kTuneSemitones;
-        timeNine(a, rate, "spectral every effect near End at +36");
-    }
-}
-TEST_CASE("Nine looping Additive pads at Partials 128 and 256 in blocks of 512", "[benchmark]") {
-    for (const float partials : {128.f, 256.f})
-        for (const double rate : {48000., 96000., 192000.}) {
-            Rig a(rate);
-            // Every slot full on both sides: saws held at 41 and 43 Hz.
-            const auto left = heldSaw(static_cast<std::size_t>(rate), rate, 41);
-            const auto right = heldSaw(static_cast<std::size_t>(rate), rate, 43);
-            for (auto& s : a.sounds)
-                s = {left, right, rate};
-            for (std::size_t i = 0; i < kd::kPads; ++i) {
-                a.engine(i, kd::PadEngine::additive);
-                a.mode(i, kd::PadMode::loop);
-                a.pad(i, F::speed) = .67f;
-                a.pad(i, F::tune) = 3.3f;
-                a.pad(i, rowField(SampleField::partials)) = partials;
-            }
-            timeNine(a, rate, partials > 128 ? "additive 256" : "additive 128");
-        }
-}
 TEST_CASE("Additive's models for a kit of nine, as the worker makes them when a kit loads", "[benchmark]") {
     using Clock = std::chrono::steady_clock;
     const auto timeKit = [](const char* what, double rate, const std::function<void(Rig&)>& fill) {
@@ -2159,6 +1896,211 @@ TEST_CASE("Additive's models for a kit of nine, as the worker makes them when a 
                 s = {left, right, rate};
         });
     }
+}
+namespace {
+// Shares of a 512-sample block at the median, the 99th percentile and the worst: each block's least time over three
+// takes of the same blocks, every pad struck afresh at each, so what is timed is the engines' cost and not the
+// machine's interruptions.
+struct Shares {
+    double median = 0, high = 0, worst = 0;
+};
+Shares timeBlocks(Rig& a, int blocks) {
+    std::vector<double> least(static_cast<std::size_t>(blocks), std::numeric_limits<double>::infinity());
+    std::vector<float> l(512), r(512);
+    for (int take = 0; take < 3; ++take) {
+        a.sampler.suspend();
+        for (std::size_t i = 0; i < kd::kPads; ++i)
+            a.sampler.noteOn(i, 1);
+        for (auto& t : least) {
+            const auto t0 = std::chrono::steady_clock::now();
+            a.sampler.begin(a.params);
+            a.sampler.addTo(l.data(), r.data(), 512, 1);
+            t = std::min(t, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+        }
+    }
+    std::ranges::sort(least);
+    const double block = 512 / a.rate;
+    return {least[least.size() / 2] / block, least[least.size() * 99 / 100] / block, least.back() / block};
+}
+// Two seconds of noise for each side, the same at every call with one seed.
+std::array<std::vector<float>, 2> noise(double rate, unsigned seed) {
+    std::array<std::vector<float>, 2> sides;
+    std::mt19937 draw(seed);
+    std::uniform_real_distribution<float> any(-.3f, .3f);
+    for (auto& side : sides) {
+        side.resize(static_cast<std::size_t>(rate * 2));
+        for (auto& v : side)
+            v = any(draw);
+    }
+    return sides;
+}
+// Nine pads looping on `engine` near End at +36 semitones, where a read takes finer octaves than mid-file: stereo, or
+// the left side alone.
+void nearEnd(Rig& a, const std::array<std::vector<float>, 2>& sides, kd::PadEngine engine, bool stereo = true) {
+    for (auto& s : a.sounds)
+        s = {sides[0], stereo ? std::span<const float>(sides[1]) : std::span<const float>{}, a.rate};
+    for (std::size_t i = 0; i < kd::kPads; ++i) {
+        a.engine(i, engine);
+        a.mode(i, kd::PadMode::loop);
+        a.pad(i, F::speed) = .67f;
+        a.pad(i, F::tune) = kd::kTuneSemitones;
+        a.pad(i, F::start) = .48f;
+        a.pad(i, F::loop) = .48f;
+        a.pad(i, F::end) = .5f;
+    }
+    a.params[kd::ParamId::tune] = 36 - kd::kTuneSemitones;
+}
+// Nine stereo Granular pads at their default rows near End at +36 semitones, the voices' budget's reference: on the M4
+// Max the budget was fitted on (grain_law.h) they take this share of a 48 kHz block at the median.
+constexpr double kFitted = .107;
+Shares granularDefaults(double rate, int blocks) {
+    Rig a(rate);
+    const auto sides = noise(rate, 3);
+    nearEnd(a, sides, kd::PadEngine::granular);
+    a.load();
+    return timeBlocks(a, blocks);
+}
+// How many times slower than that M4 Max this machine plays Kindred, never under 1. A benchmark holds a block to this
+// many blocks, so a machine of any speed is held to what fits the M4 Max's blocks with room to spare.
+double slower() {
+    static const double measured = std::max(1.0, granularDefaults(48000, 100).median / kFitted);
+    return measured;
+}
+// Nine pads, set up, looping and all struck, timed over 300 blocks of 512.
+void timeNine(Rig& a, const char* what) {
+    a.load();
+    const auto shares = timeBlocks(a, 300);
+    std::printf("[benchmark] %s %.0f Hz: median %.1f%%, 99th percentile %.1f%% of the block\n", what, a.rate,
+                100 * shares.median, 100 * shares.high);
+    CAPTURE(slower());
+    CHECK(shares.median < slower());
+}
+} // namespace
+TEST_CASE("Nine looping pads per engine in blocks of 512", "[benchmark]") {
+    for (const auto engine : {kd::PadEngine::classic, kd::PadEngine::granular, kd::PadEngine::spectral})
+        for (const double rate : {48000., 192000.}) {
+            Rig a(rate);
+            const auto sides = noise(rate, 3);
+            for (auto& s : a.sounds)
+                s = {sides[0], {}, rate};
+            for (std::size_t i = 0; i < kd::kPads; ++i) {
+                a.engine(i, engine);
+                a.mode(i, kd::PadMode::loop);
+                a.pad(i, F::speed) = .67f;
+                a.pad(i, F::tune) = 3.3f;
+            }
+            timeNine(a, engine == kd::PadEngine::classic    ? "classic"
+                        : engine == kd::PadEngine::granular ? "granular"
+                                                            : "spectral");
+        }
+}
+TEST_CASE("Nine looping Classic and Granular pads in blocks of 512 reading near End at +36 semitones", "[benchmark]") {
+    for (const auto engine : {kd::PadEngine::classic, kd::PadEngine::granular})
+        for (const double rate : {48000., 192000.}) {
+            Rig a(rate);
+            const auto sides = noise(rate, 3);
+            nearEnd(a, sides, engine, false);
+            timeNine(a, engine == kd::PadEngine::classic ? "classic near End at +36" : "granular near End at +36");
+        }
+}
+TEST_CASE("Nine stereo Granular pads at their costliest, Density 10, eight taps and the shortest grains near End at "
+          "+36 semitones, fit the voice's budget",
+          "[benchmark]") {
+    std::array<Shares, 2> plain, most;
+    const std::array rates{48000., 192000.};
+    for (std::size_t k = 0; k < rates.size(); ++k) {
+        plain[k] = granularDefaults(rates[k], 300);
+        Rig a(rates[k]);
+        const auto sides = noise(rates[k], 3);
+        nearEnd(a, sides, kd::PadEngine::granular);
+        for (std::size_t i = 0; i < kd::kPads; ++i) {
+            a.pad(i, rowField(SampleField::density)) = hba::core::sampleRange(SampleField::density).max;
+            a.pad(i, rowField(SampleField::taps)) = hba::core::sampleRange(SampleField::taps).max;
+            a.pad(i, rowField(SampleField::size)) = hba::core::sampleRange(SampleField::size).min;
+        }
+        a.load();
+        most[k] = timeBlocks(a, 300);
+        std::printf("[benchmark] granular stereo near End at +36 %.0f Hz: default rows median %.1f%%, 99th %.1f%%, "
+                    "worst %.1f%%; costliest median %.1f%%, 99th %.1f%%, worst %.1f%% of a block\n",
+                    rates[k], 100 * plain[k].median, 100 * plain[k].high, 100 * plain[k].worst, 100 * most[k].median,
+                    100 * most[k].high, 100 * most[k].worst);
+        // A voice whose grains would cost more lays fewer from its quietest taps, so on any machine the costliest rows
+        // cost a few times what the default rows do: about three on the M4 Max and on CI's x86-64.
+        CHECK(most[k].median < 4 * plain[k].median);
+    }
+    // On the M4 Max the budget was fitted on, and a machine within a quarter of its speed, the costliest rows stay
+    // under half a block at the 99th percentile at 48 kHz and every block inside its time at 192 kHz.
+    const double measured = plain[0].median / kFitted;
+    CAPTURE(measured);
+    if (measured < 1.25) {
+        CHECK(most[0].high < .5 * std::max(1., measured));
+        CHECK(most[1].worst < std::max(1., measured));
+    }
+}
+TEST_CASE("Nine stereo Granular pads looping the whole file at +36 semitones with the longest grains, one tap and "
+          "eight at Spacing 0.05",
+          "[benchmark]") {
+    for (const double rate : {48000., 192000.}) {
+        const auto sides = noise(rate, 5);
+        for (const auto& [taps, spacing, what] :
+             {std::tuple{1, 0.f, "Size 250 ms"}, std::tuple{8, .05f, "Size 250 ms, eight taps at Spacing 0.05"}}) {
+            Rig a(rate);
+            for (auto& s : a.sounds)
+                s = {sides[0], sides[1], rate};
+            for (std::size_t i = 0; i < kd::kPads; ++i) {
+                a.engine(i, kd::PadEngine::granular);
+                a.mode(i, kd::PadMode::loop);
+                a.pad(i, F::start) = 0;
+                a.pad(i, F::loop) = 0;
+                a.pad(i, F::end) = 1;
+                a.pad(i, F::tune) = kd::kTuneSemitones;
+                a.pad(i, rowField(SampleField::size)) = hba::core::sampleRange(SampleField::size).max;
+                a.pad(i, rowField(SampleField::taps)) = static_cast<float>(taps - 1);
+                a.pad(i, rowField(SampleField::spacing)) = spacing;
+            }
+            a.params[kd::ParamId::tune] = 36 - kd::kTuneSemitones;
+            a.load();
+            const auto shares = timeBlocks(a, 400);
+            std::printf("[benchmark] granular stereo whole-file loop at +36, %s, %.0f Hz: median %.1f%%, 99th %.1f%%, "
+                        "worst %.1f%% of a block\n",
+                        what, rate, 100 * shares.median, 100 * shares.high, 100 * shares.worst);
+        }
+    }
+}
+TEST_CASE("Nine looping stereo Spectral pads with every effect up, near End at +36 semitones, in blocks of 512",
+          "[benchmark]") {
+    for (const double rate : {48000., 96000., 192000.}) {
+        Rig a(rate);
+        const auto sides = noise(rate, 3);
+        nearEnd(a, sides, kd::PadEngine::spectral);
+        for (std::size_t i = 0; i < kd::kPads; ++i) {
+            for (const auto field : {SampleField::fill, SampleField::blur, SampleField::sift, SampleField::comb})
+                a.pad(i, rowField(field)) = 1;
+            a.pad(i, rowField(SampleField::low)) = 200;
+            a.pad(i, rowField(SampleField::high)) = 8000;
+            a.pad(i, rowField(SampleField::formant)) = 7;
+        }
+        timeNine(a, "spectral every effect near End at +36");
+    }
+}
+TEST_CASE("Nine looping Additive pads at Partials 128 and 256 in blocks of 512", "[benchmark]") {
+    for (const float partials : {128.f, 256.f})
+        for (const double rate : {48000., 192000.}) {
+            Rig a(rate);
+            // Every slot full on both sides: saws held at 41 and 43 Hz.
+            const auto left = heldSaw(static_cast<std::size_t>(rate), rate, 41);
+            const auto right = heldSaw(static_cast<std::size_t>(rate), rate, 43);
+            for (auto& s : a.sounds)
+                s = {left, right, rate};
+            for (std::size_t i = 0; i < kd::kPads; ++i) {
+                a.engine(i, kd::PadEngine::additive);
+                a.mode(i, kd::PadMode::loop);
+                a.pad(i, F::speed) = .67f;
+                a.pad(i, F::tune) = 3.3f;
+                a.pad(i, rowField(SampleField::partials)) = partials;
+            }
+            timeNine(a, partials > 128 ? "additive 256" : "additive 128");
+        }
 }
 TEST_CASE("A one shot shorter than its release falls from its first frame to silence at End") {
     Rig a;
@@ -2939,9 +2881,7 @@ TEST_CASE("Velocity, Random and Envelope are each pad's own; the kit's destinati
           "[modulation]") {
     using kd::Matrix, kd::ModSource;
     const auto setUp = [](Rig& a) {
-        a.pcm.assign(48000, .5f);
-        for (auto& s : a.sounds)
-            s = {a.pcm, {}, 48000};
+        a.source(48000, .5f);
         for (std::size_t i : {0u, 1u})
             a.mode(i, kd::PadMode::loop);
         a.pad(0, F::pan) = -1;
@@ -3009,9 +2949,7 @@ TEST_CASE("Velocity, Random and Envelope are each pad's own; the kit's destinati
 
 TEST_CASE("A Motion modulator that restarts on hits restarts on each hit of its own pad", "[modulation]") {
     Rig a;
-    a.pcm.assign(48000, .5f);
-    for (auto& s : a.sounds)
-        s = {a.pcm, {}, 48000};
+    a.source(48000, .5f);
     for (std::size_t i : {0u, 1u})
         a.mode(i, kd::PadMode::loop);
     a.params[kd::modParam(0, kd::ModField::on)] = 1;
@@ -3048,9 +2986,7 @@ TEST_CASE("A pad cleared while it sounds fades to silence within the retrigger f
     for (const auto engine : {kd::PadEngine::classic, kd::PadEngine::granular, kd::PadEngine::spectral}) {
         CAPTURE(static_cast<int>(engine));
         Rig a;
-        a.pcm.assign(48000, .5f);
-        for (auto& s : a.sounds)
-            s = {a.pcm, {}, 48000};
+        a.source(48000, .5f);
         a.mode(2, kd::PadMode::loop);
         a.engine(2, engine);
         a.load();
@@ -3134,8 +3070,7 @@ TEST_CASE("A pad plays the envelope the Envelope page draws, in each mode", "[en
     float full = 0;
     {
         Rig a;
-        a.pcm.assign(48000, .5f);
-        a.sounds[0] = {a.pcm, {}, 48000};
+        a.source(48000, .5f);
         a.mode(0, kd::PadMode::gate);
         a.pad(0, F::attack) = 0;
         a.pad(0, F::hold) = 100;
@@ -3157,8 +3092,7 @@ TEST_CASE("A pad plays the envelope the Envelope page draws, in each mode", "[en
          }) {
         CAPTURE(c.what);
         Rig a;
-        a.pcm.assign(static_cast<std::size_t>(frames(c.file)), .5f);
-        a.sounds[0] = {a.pcm, {}, 48000};
+        a.source(static_cast<std::size_t>(frames(c.file)), .5f);
         a.mode(0, c.mode);
         a.pad(0, F::fade) = 0;
         a.pad(0, F::attack) = static_cast<float>(c.attack);

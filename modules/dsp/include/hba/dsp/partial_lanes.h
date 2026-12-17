@@ -90,8 +90,27 @@ template <typename V> [[gnu::always_inline]] inline V sineTurns(const V& t) noex
     return z + z * z2 * p;
 }
 
+// floor(s), exact inside +-2^31, where the phases here stay. Baseline x86-64 has no vector floor, so there
+// __builtin_elementwise_floor would call the C library's floorf once a lane; a conversion to int and back gives the
+// same value from instructions it has. Where a vector floor is one instruction, that is quicker.
+template <typename V> [[gnu::always_inline]] inline V floorWhole(const V& s) noexcept HBA_NONBLOCKING {
+#if defined(__aarch64__) || defined(__SSE4_1__)
+    return __builtin_elementwise_floor(s);
+#else
+    if constexpr (std::is_floating_point_v<V>) {
+        const auto whole = static_cast<V>(static_cast<std::int32_t>(s));
+        return s < whole ? whole - V(1) : whole;
+    } else {
+        using Mask = decltype(s < s);
+        const V whole = __builtin_convertvector(__builtin_convertvector(s, Mask), V);
+        // A lane's mask is -1 where it is true, so this takes one from each lane that was rounded up.
+        return whole + __builtin_convertvector(s < whole, V);
+    }
+#endif
+}
+
 template <typename V> [[gnu::always_inline]] inline V wrapTurns(const V& t) noexcept HBA_NONBLOCKING {
-    return t - __builtin_elementwise_floor(t + 0.5f);
+    return t - floorWhole(t + 0.5f);
 }
 
 } // namespace lanes_detail
