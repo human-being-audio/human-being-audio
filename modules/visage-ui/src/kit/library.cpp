@@ -55,6 +55,8 @@ std::atomic<int> unshownPrints_{0};
 struct Entry {
     int index = 0; // position in the model's preset list
     std::string name, category, searchTerms;
+    std::string remark;
+    bool warns = false;
     std::optional<std::uint64_t> pendingKey;
     bool hasPrint = false;
     bool favourite = false;
@@ -74,7 +76,7 @@ std::string favouriteKey(const Entry& e) { return e.category + "/" + e.name; }
 
 // Match each word independently across name, category and any extra terms from the product.
 bool matches(const Entry& e, const std::string& search) {
-    const std::string hay = folded(e.name + " " + e.category + " " + e.searchTerms);
+    const std::string hay = folded(e.name + " " + e.category + " " + e.searchTerms + " " + e.remark);
     std::size_t at = 0;
     while (at < search.size()) {
         const std::size_t end = std::min(search.find(' ', at), search.size());
@@ -178,7 +180,16 @@ class Grid final : public Panel {
             char num[8];
             std::snprintf(num, sizeof num, "%03d", e.index + 1);
             tabular(canvas, context_, num, x, y, rh, 10.5f, 0.38f * fade);
-            text(canvas, context_, e.name, x + px(34.0f), y, cw - px(34.0f) - px(76.0f), rh, 12.5f,
+            // The remark sits right of the name, before the star; the name gives way to it.
+            const float nameRight = cw - px(76.0f);
+            float remarkW = 0.0f;
+            if (!e.remark.empty()) {
+                remarkW = std::min(capsWidth(context_, e.remark, 8.5f), (nameRight - px(34.0f)) * 0.5f);
+                caps(canvas, context_, e.remark, x + nameRight - remarkW, y, rh, (e.warns ? 0.9f : 0.42f) * fade, 8.5f,
+                     visage::Font::kLeft, remarkW, e.warns ? t.alert : kInk);
+            }
+            const float nameW = nameRight - px(34.0f) - (remarkW > 0.0f ? remarkW + px(8.0f) : 0.0f);
+            text(canvas, context_, fitText(context_, e.name, nameW, 12.5f), x + px(34.0f), y, nameW, rh, 12.5f,
                  (isCurrent ? 1.0f : (hot ? 0.95f : 0.8f)) * fade, isCurrent ? Weight::medium : Weight::regular);
             // The star: always there for a favourite, offered on hover for the rest.
             if (e.favourite || hot) {
@@ -588,6 +599,8 @@ class Library final : public Panel {
             e.name = std::move(list[i].name);
             e.category = std::move(list[i].category);
             e.searchTerms = std::move(list[i].searchTerms);
+            e.remark = std::move(list[i].remark);
+            e.warns = list[i].warns;
             e.owned = files().firstUser >= 0 && e.index >= files().firstUser;
             std::uint64_t key = 0;
             std::function<Print()> job;

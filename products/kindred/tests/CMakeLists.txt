@@ -60,7 +60,7 @@ if(KD_BUILD_PLUGIN)
     file(GLOB kd_ui_scripts CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/scripts/*.txt")
     foreach(script IN LISTS kd_ui_scripts)
         get_filename_component(name "${script}" NAME_WE)
-        add_test(NAME "ui.script.${name}" COMMAND kd-kit-ui-snapshot --script "${script}" --no-shots)
+        add_test(NAME "ui.script.${name}" COMMAND ${KD_UI_HARNESS} --script "${script}" --no-shots)
     endforeach()
 endif()
 

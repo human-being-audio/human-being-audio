@@ -43,8 +43,8 @@ down 96 147
 up 96 147
 expect families 8191
 # The search: every word must match.
-down 330 80
-up 330 80
+down 540 80
+up 540 80
 type snare
 tick 5
 expect results 64

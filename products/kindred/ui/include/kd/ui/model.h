@@ -170,6 +170,15 @@ struct ScanStatus {
     float done = 0.0f;  // 0..1
     std::string stage;  // "Reading", "Listening", "Placing"
     std::string notice; // a warning to show until it is dismissed, empty for none
+    std::string map;    // the id of the map being made or made again
+};
+
+// A map: the sounds of one or more folders, each heard and placed by how it sounds. One is open on the stage.
+struct MapEntry {
+    std::string id, name;
+    std::vector<std::string> folders;
+    int sounds = 0;
+    bool open = false;
 };
 
 // What the studio kit reads of Kindred beyond its tables (hba/kit/typed_model.h).
@@ -236,6 +245,13 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     // Asks for a folder and maps it (the plug-in: an asynchronous chooser), and maps the same folder again.
     virtual void chooseFolder() {}
     virtual void rescan() {}
+    // The maps made so far; open one on the stage, map one's folders again, forget one (its index only: the sounds
+    // stay where they are), and stop the mapping under way.
+    virtual std::vector<MapEntry> maps() const { return {}; }
+    virtual void openMap(const std::string& /*id*/) {}
+    virtual void refreshMap(const std::string& /*id*/) {}
+    virtual void removeMap(const std::string& /*id*/) {}
+    virtual void cancelScan() {}
 
     // ---- The pads.
     virtual PadSound padSound(int pad) const = 0;

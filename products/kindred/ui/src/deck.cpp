@@ -60,9 +60,9 @@ std::string choiceText(const Context& ctx, ParamId id) { return hba::kit::choice
 
 // ---- Browse
 
-// The sounds as a list: the pinned sound's kin nearest first, everything the search and filters let through, or the
-// starred. A click plays one, a double-click pins it; Up and Down walk the list playing each, Return puts the one
-// selected on the pad; drag one onto a pad; right-click for the rest.
+// The sounds as a list: the pinned sound's kin nearest first (with nothing pinned, what the map shows), everything the
+// search and filters let through, or the starred. A click plays one, a double-click pins it; Up and Down walk the list
+// playing each, Return puts the one selected on the pad; drag one onto a pad; right-click for the rest.
 class SoundList final : public visage::Frame, public Live {
   public:
     static constexpr float kRowH = 24.0f, kTop = 22.0f;
@@ -75,6 +75,10 @@ class SoundList final : public visage::Frame, public Live {
     ~SoundList() override { std::erase(ctx_.live, static_cast<Live*>(this)); }
 
     SoundId selected() const { return selected_; }
+    // The row under the pointer, kNoSound for none.
+    SoundId hovered() const {
+        return hot_ >= 0 && hot_ < static_cast<int>(items_.size()) ? items_[static_cast<std::size_t>(hot_)] : kNoSound;
+    }
 
     void tick() override {
         if (!isDrawing())
@@ -98,6 +102,7 @@ class SoundList final : public visage::Frame, public Live {
         float maxD = 0.0f;
         for (const auto& n : near_)
             maxD = std::max(maxD, n.distance);
+        const Columns col = columns();
         for (int r = 0; r <= rows; ++r) {
             const int index = first + r;
             if (index < 0 || index >= static_cast<int>(items_.size()))
@@ -121,37 +126,29 @@ class SoundList final : public visage::Frame, public Live {
                 canvas.setColor(familyColour(s->family, 0.6f * (1.0f - phase)));
                 canvas.ring(px(8.0f) + dot - rr, cy - rr, rr * 2.0f, std::max(1.0f, px(1.0f)));
             }
-            float x = px(22.0f);
-            if (ctx_.listTab == ListTab::nearby) {
-                tabular(canvas, ctx_, std::to_string(index + 1), x, y, rowH, 9.5f, 0.38f, Weight::regular,
-                        visage::Font::kRight, px(14.0f));
-                x += px(22.0f);
-            }
-            const float nameW = px(128.0f);
-            text(canvas, ctx_, hba::kit::fitText(ctx_, s->name, nameW, 11.5f), x, y, nameW, rowH, 11.5f,
+            if (col.number > 0.0f)
+                tabular(canvas, ctx_, std::to_string(index + 1), col.numberX, y, rowH, 9.5f, 0.38f, Weight::regular,
+                        visage::Font::kRight, col.number);
+            text(canvas, ctx_, hba::kit::fitText(ctx_, s->name, col.name, 11.5f), col.nameX, y, col.name, rowH, 11.5f,
                  sel ? 1.0f : 0.82f, sel ? Weight::medium : Weight::regular);
-            x += nameW + px(8.0f);
-            caps(canvas, ctx_, kFamilyNames[std::min<std::size_t>(s->family, kFamilyCount - 1)], x, y, rowH, 0.42f,
-                 8.5f, visage::Font::kLeft, px(88.0f));
-            x += px(96.0f);
-            const float waveW = px(92.0f);
-            drawPeaks(canvas, m.soundPeaks(id), 0.0, 1.0, false, x, y + px(5.0f), waveW, rowH - px(10.0f),
-                      familyColour(s->family, sel ? 0.85f : 0.55f));
-            x += waveW + px(10.0f);
-            tabular(canvas, ctx_, lengthText(s->seconds), x, y, rowH, 10.0f, 0.55f, Weight::regular,
-                    visage::Font::kRight, px(52.0f));
-            x += px(58.0f);
-            if (ctx_.listTab == ListTab::nearby && maxD > 0.0f) {
+            caps(canvas, ctx_, kFamilyNames[std::min<std::size_t>(s->family, kFamilyCount - 1)], col.familyX, y, rowH,
+                 0.42f, kFamilySize, visage::Font::kLeft, col.family);
+            if (col.wave > 0.0f)
+                drawPeaks(canvas, m.soundPeaks(id), 0.0, 1.0, false, col.waveX, y + px(5.0f), col.wave,
+                          rowH - px(10.0f), familyColour(s->family, sel ? 0.85f : 0.55f));
+            tabular(canvas, ctx_, lengthText(s->seconds), col.lengthX, y, rowH, kLengthSize, 0.55f, Weight::regular,
+                    visage::Font::kRight, col.length);
+            if (col.bar > 0.0f && maxD > 0.0f) {
                 // How near: a short bar, full for the nearest.
                 const auto& n = near_[static_cast<std::size_t>(index)];
-                const float w = px(30.0f) * std::clamp(1.0f - n.distance / (maxD * 1.15f), 0.08f, 1.0f);
+                const float w = col.bar * std::clamp(1.0f - n.distance / (maxD * 1.15f), 0.08f, 1.0f);
                 canvas.setColor(t.inkA(0.12f));
-                canvas.rectangle(x, cy - px(1.0f), px(30.0f), px(2.0f));
+                canvas.rectangle(col.barX, cy - px(1.0f), col.bar, px(2.0f));
                 canvas.setColor(t.inkA(0.6f));
-                canvas.rectangle(x, cy - px(1.0f), w, px(2.0f));
+                canvas.rectangle(col.barX, cy - px(1.0f), w, px(2.0f));
             }
             if (m.starred(id))
-                drawStar(canvas, width() - px(10.0f), cy, px(4.5f), t.accent);
+                drawStar(canvas, col.starX, cy, px(4.5f), t.accent);
         }
         canvas.restoreState();
         if (items_.empty())
@@ -269,6 +266,46 @@ class SoundList final : public visage::Frame, public Live {
     }
 
   private:
+    static constexpr float kFamilySize = 8.5f, kLengthSize = 10.0f;
+
+    // The pinned sound's kin, nearest first, rather than what the map shows.
+    bool kin() const { return ctx_.listTab == ListTab::nearby && ctx_.model.pinned() != kNoSound; }
+
+    // Where each of a row's columns starts and how wide it is, from its text measured as it draws at this size: the
+    // text keeps a floor (kMinTextPx) the layout does not, so at the smallest sizes a column sized in design pixels
+    // would be narrower than its words. The waveform takes what is left.
+    struct Columns {
+        float numberX = 0, number = 0, nameX = 0, name = 0, familyX = 0, family = 0, waveX = 0, wave = 0, lengthX = 0,
+              length = 0, barX = 0, bar = 0, starX = 0;
+    };
+    Columns columns() const {
+        Columns c;
+        const float gap = px(8.0f);
+        float family = 0.0f;
+        for (const auto name : kFamilyNames)
+            family = std::max(family, hba::kit::capsWidth(ctx_, name, kFamilySize));
+        c.family = std::ceil(family);
+        c.length = std::ceil(hba::kit::textWidth(ctx_, "0000 ms", kLengthSize));
+        c.number = kin() ? std::ceil(hba::kit::textWidth(ctx_, "00", 9.5f)) : 0.0f;
+        c.bar = kin() ? px(30.0f) : 0.0f;
+        const float star = px(14.0f);
+        float x = px(22.0f);
+        c.numberX = x;
+        if (c.number > 0.0f)
+            x += c.number + gap;
+        c.nameX = x;
+        const float rest =
+            width() - x - (c.family + gap) - (c.length + gap) - (c.bar > 0.0f ? c.bar + gap : 0.0f) - star - gap;
+        c.name = std::max(px(60.0f), std::round(rest * 0.52f));
+        c.wave = std::max(0.0f, rest - c.name - gap);
+        c.familyX = c.nameX + c.name + gap;
+        c.waveX = c.familyX + c.family + gap;
+        c.lengthX = c.waveX + c.wave + (c.wave > 0.0f ? gap : 0.0f);
+        c.barX = c.lengthX + c.length + gap;
+        c.starX = width() - px(10.0f);
+        return c;
+    }
+
     float px(float v) const { return ctx_.px(v); }
     int visibleRows() const { return std::max(1, static_cast<int>((height() - px(kTop)) / px(kRowH))); }
     int indexAt(float y) const {
@@ -304,10 +341,10 @@ class SoundList final : public visage::Frame, public Live {
         const auto& m = ctx_.model;
         Key k;
         const auto& b = m.browse();
-        k(ctx_.listTab)(m.map().revision);
+        k(ctx_.listTab)(m.map().revision)(m.pinned());
         switch (ctx_.listTab) {
         case ListTab::nearby:
-            k(m.pinned())(b.query)(b.families)(b.starredOnly)(b.match);
+            k(b.query)(b.families)(b.starredOnly)(b.match)(b.sort)(m.results().size());
             break;
         case ListTab::results:
             k(b.query)(b.families)(b.starredOnly)(b.sort)(m.results().size());
@@ -328,9 +365,13 @@ class SoundList final : public visage::Frame, public Live {
         near_.clear();
         switch (ctx_.listTab) {
         case ListTab::nearby:
-            near_ = m.nearby();
-            for (const auto& n : near_)
-                items_.push_back(n.sound);
+            if (kin()) {
+                near_ = m.nearby();
+                for (const auto& n : near_)
+                    items_.push_back(n.sound);
+            } else {
+                items_ = m.results(); // nothing pinned: what the map shows, in the chosen order
+            }
             break;
         case ListTab::results:
             items_ = m.results();
@@ -350,7 +391,7 @@ class SoundList final : public visage::Frame, public Live {
     std::string emptyText() const {
         switch (ctx_.listTab) {
         case ListTab::nearby:
-            return ctx_.model.pinned() == kNoSound ? "Pin a sound on the map to hear its kin" : "No kin in view";
+            return kin() ? "No kin in view" : "Nothing matches the search";
         case ListTab::results:
             return "Nothing matches the search";
         case ListTab::starred:
@@ -363,13 +404,13 @@ class SoundList final : public visage::Frame, public Live {
         const auto& m = ctx_.model;
         std::string s;
         switch (ctx_.listTab) {
-        case ListTab::nearby: {
-            const auto* pin = m.sound(m.pinned());
-            s = pin ? std::to_string(items_.size()) + " nearest by " +
-                          std::string(kMatchNames[static_cast<std::size_t>(m.browse().match)])
-                    : std::string("Nearest");
-            break;
-        }
+        case ListTab::nearby:
+            if (kin()) {
+                s = std::to_string(items_.size()) + " nearest by " +
+                    std::string(kMatchNames[static_cast<std::size_t>(m.browse().match)]);
+                break;
+            }
+            [[fallthrough]]; // nothing pinned: the list is what the map shows
         case ListTab::results:
             s = std::to_string(items_.size()) + " shown  \xc2\xb7  " +
                 std::string(kSortNames[static_cast<std::size_t>(m.browse().sort)]);
@@ -384,7 +425,7 @@ class SoundList final : public visage::Frame, public Live {
     std::uint64_t drawKey() const {
         Key k;
         k(source_)(selected_)(hot_)(scroll_)(ctx_.model.listening())(ctx_.model.peaksRevision())(width())(height())(
-            ctx_.scale)(focusCue_.visible);
+            ctx_.scale)(ctx_.displayScale())(focusCue_.visible);
         return k.value();
     }
 
@@ -458,11 +499,12 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
     auto& list = p.own<SoundList>(ctx);
     p.place(list, kCentreX, kPlotTop, kCentreW, kPlotH);
 
-    // The sound the list has selected: its card, and what to do with it.
+    // The sound under the pointer (in the list or on the map), else the one the list has selected: its card. Under
+    // it, what to do with the selected one; absent while nothing is.
+    using Look = hba::kit::TextButton::Look;
     auto& put = p.own<hba::kit::TextButton>(ctx, "Put on pad", [&ctx, &list] {
-        if (list.selected() != kNoSound && ctx.model.assign(ctx.pad, list.selected())) {
+        if (list.selected() != kNoSound && ctx.model.assign(ctx.pad, list.selected()))
             ctx.audition(ctx.pad);
-        }
     });
     auto& pin = p.own<hba::kit::TextButton>(ctx, "Pin", [&ctx, &list] {
         if (list.selected() != kNoSound)
@@ -472,36 +514,58 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
         if (list.selected() != kNoSound)
             ctx.model.star(list.selected(), !ctx.model.starred(list.selected()));
     });
-    for (auto* b : {&put, &pin, &star})
-        b->setJustification(visage::Font::kLeft);
-    const float cardY = kPlotTop + 22.0f;
-    alsoLayout(p, [&p, &put, &pin, &star, cardY] {
-        const float y = cardY + 112.0f + 12.0f;
-        put.setBounds(p.px(kRightX), p.px(y), p.px(150.0f), p.px(22.0f));
-        pin.setBounds(p.px(kRightX + 160.0f), p.px(y), p.px(50.0f), p.px(22.0f));
-        star.setBounds(p.px(kRightX + 218.0f), p.px(y), p.px(78.0f), p.px(22.0f));
+    put.setLook(Look::primary);
+    pin.setLook(Look::framed);
+    star.setLook(Look::framed);
+    constexpr float kCardY = kPlotTop + 22.0f, kButtonsY = kCardY + 124.0f, kButtonH = 28.0f, kGap = 8.0f;
+    alsoLayout(p, [&p, &put, &pin, &star] {
+        const float half = (kRightW - kGap) * 0.5f;
+        put.setBounds(p.px(kRightX), p.px(kButtonsY), p.px(kRightW), p.px(kButtonH));
+        pin.setBounds(p.px(kRightX), p.px(kButtonsY + kButtonH + kGap), p.px(half), p.px(kButtonH));
+        star.setBounds(p.px(kRightX + half + kGap), p.px(kButtonsY + kButtonH + kGap), p.px(half), p.px(kButtonH));
     });
-    p.onTick = [&ctx, &list, &put, &star, last = std::uint64_t{0}]() mutable {
+    const auto shown = [&ctx, &list] {
+        const SoundId h = list.hovered() != kNoSound ? list.hovered() : ctx.hovered;
+        return h != kNoSound ? h : list.selected();
+    };
+    p.onTick = [&ctx, &list, &put, &pin, &star, shown, last = std::uint64_t{0}]() mutable {
         const SoundId s = list.selected();
-        const PadSound ps = ctx.model.padSound(ctx.pad);
-        put.setLabel("Put on " + std::to_string(ctx.pad + 1) + " " +
-                     std::string(kPadNames[static_cast<std::size_t>(ctx.pad)]));
-        put.setEnabled(s != kNoSound && !ps.locked);
-        star.setLabel(s != kNoSound && ctx.model.starred(s) ? "Unstar" : "Star");
+        const bool any = s != kNoSound;
+        for (auto* b : {&put, &pin, &star})
+            if (b->isVisible() != any) // Visage redraws on every setVisible(true)
+                b->setVisible(any);
+        if (any) {
+            const PadSound ps = ctx.model.padSound(ctx.pad);
+            const auto* sound = ctx.model.sound(s);
+            const std::string pad =
+                std::to_string(ctx.pad + 1) + " " + std::string(kPadNames[static_cast<std::size_t>(ctx.pad)]);
+            const bool there = ps.sound == s;
+            put.setLabel(ps.locked ? pad + " is locked"
+                         : there   ? "On " + pad
+                         : sound   ? "Put " + sound->name + " on " + pad
+                                   : "Put on " + pad);
+            put.setEnabled(!ps.locked && !there);
+            const bool pinned = ctx.model.pinned() == s;
+            pin.setLabel(pinned ? "Pinned" : "Pin");
+            pin.setEnabled(!pinned);
+            star.setLabel(ctx.model.starred(s) ? "Unstar" : "Star");
+        }
         Key k;
-        k(s)(ctx.model.peaksRevision())(ctx.model.starred(s));
+        k(s)(shown())(ctx.model.peaksRevision())(ctx.model.starred(s))(ctx.model.pinned());
         const bool changed = k.value() != last;
         last = k.value();
         return changed;
     };
-    p.onDraw = [&p, &ctx, &list, cardY](visage::Canvas& canvas) {
-        const SoundId s = list.selected();
-        caps(canvas, ctx, "Selected", p.px(kRightX), p.px(kPlotTop), p.px(14.0f), 0.45f, 9.0f);
+    p.onDraw = [&p, &ctx, &list, shown](visage::Canvas& canvas) {
+        const SoundId s = shown();
+        const bool hovering = s != list.selected();
+        caps(canvas, ctx, hovering ? "Under the pointer" : "Selected", p.px(kRightX), p.px(kPlotTop), p.px(14.0f),
+             0.45f, 9.0f);
         if (s == kNoSound) {
-            text(canvas, ctx, "Nothing selected", p.px(kRightX), p.px(cardY), p.px(kRightW), p.px(20.0f), 11.5f, 0.4f);
+            text(canvas, ctx, "Nothing selected", p.px(kRightX), p.px(kCardY), p.px(kRightW), p.px(20.0f), 11.5f, 0.4f);
             return;
         }
-        drawSoundCard(canvas, ctx, s, p.px(kRightX), p.px(cardY), p.px(kRightW));
+        drawSoundCard(canvas, ctx, s, p.px(kRightX), p.px(kCardY), p.px(kRightW));
     };
     return page;
 }
@@ -1048,7 +1112,7 @@ class PatternGrid final : public visage::Frame, public Live {
         const auto& m = ctx_.model;
         const auto& v = m.visuals();
         const auto& steps = m.pattern().variations[static_cast<std::size_t>(ctx_.variation)];
-        const float cellW = cellWidth(), rowH = rowHeight(), x0 = px(kLabelW), y0 = px(kHeadH);
+        const float cellW = cellWidth(), rowH = rowHeight(), x0 = labelW(), y0 = px(kHeadH);
         const float gap = std::max(1.0f, px(2.0f)), r = px(2.5f);
         for (int s = 0; s < kSteps; ++s)
             tabular(canvas, ctx_, std::to_string(s + 1), x0 + cellW * static_cast<float>(s), 0.0f, px(14.0f), 8.5f,
@@ -1065,7 +1129,7 @@ class PatternGrid final : public visage::Frame, public Live {
             const bool sel = p == ctx_.pad;
             tabular(canvas, ctx_, std::to_string(p + 1), 0.0f, y, rowH, 9.5f, sel ? 0.9f : 0.4f, Weight::semibold,
                     visage::Font::kLeft, 0.0f, sel ? t.accent : hba::kit::kInk);
-            text(canvas, ctx_, std::string(kPadNames[static_cast<std::size_t>(p)]), px(14.0f), y, px(kLabelW - 18.0f),
+            text(canvas, ctx_, std::string(kPadNames[static_cast<std::size_t>(p)]), nameX(), y, x0 - nameX() - px(4.0f),
                  rowH, 10.5f, sel ? 0.95f : 0.62f);
             const unsigned colour = ps.empty() ? t.inkA(0.6f) : familyColour(ps.family);
             for (int s = 0; s < kSteps; ++s) {
@@ -1154,16 +1218,27 @@ class PatternGrid final : public visage::Frame, public Live {
 
   private:
     float px(float v) const { return ctx_.px(v); }
-    float cellWidth() const { return (width() - px(kLabelW)) / static_cast<float>(kSteps); }
+    // The names' column, as wide as its widest name draws at this size: text keeps a floor (kMinTextPx) the layout does
+    // not, so at the smallest sizes a column sized in design pixels would run the names into the grid.
+    float nameX() const {
+        return std::max(px(14.0f), std::ceil(textWidth(ctx_, "0", 9.5f, Weight::semibold) + px(5.0f)));
+    }
+    float labelW() const {
+        float widest = 0.0f;
+        for (const auto name : kPadNames)
+            widest = std::max(widest, textWidth(ctx_, name, 10.5f));
+        return std::max(px(kLabelW), std::ceil(nameX() + widest + std::max(5.0f, px(8.0f))));
+    }
+    float cellWidth() const { return (width() - labelW()) / static_cast<float>(kSteps); }
     float rowHeight() const { return (height() - px(kHeadH)) / static_cast<float>(kPadCount); }
     int rowAt(float y) const {
         const int r = static_cast<int>(std::floor((y - px(kHeadH)) / rowHeight()));
         return r >= 0 && r < kPadCount ? r : -1;
     }
     int stepAt(float x) const {
-        if (x < px(kLabelW))
+        if (x < labelW())
             return -1;
-        const int s = static_cast<int>(std::floor((x - px(kLabelW)) / cellWidth()));
+        const int s = static_cast<int>(std::floor((x - labelW()) / cellWidth()));
         return std::clamp(s, 0, kSteps - 1);
     }
     std::uint8_t cell(int p, int s) const {
@@ -1210,7 +1285,7 @@ class PatternGrid final : public visage::Frame, public Live {
         const auto& m = ctx_.model;
         const auto& v = m.visuals();
         Key k;
-        k(ctx_.variation)(ctx_.pad)(v.playing)(v.step)(v.variation)(width())(height())(ctx_.scale);
+        k(ctx_.variation)(ctx_.pad)(v.playing)(v.step)(v.variation)(width())(height())(ctx_.scale)(ctx_.displayScale());
         const auto& steps = m.pattern().variations[static_cast<std::size_t>(ctx_.variation)];
         for (const auto& row : steps)
             k.bytes(row.data(), row.size());

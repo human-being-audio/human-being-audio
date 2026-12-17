@@ -675,6 +675,9 @@ void drawGrid(visage::Canvas& canvas, const Graph& graph, const Axis& x, const s
     const auto& t = ctx.theme;
     const float line = std::max(1.0f, graph.px(0.8f));
     const float px0 = graph.plotX(), py0 = graph.plotY(), pw = graph.plotW(), ph = graph.plotH();
+    // A label that would run into the one before it is left out (its line stays): on an axis that crowds its first
+    // lines together (a hit's square-root time), or where text keeps its floor at the smallest sizes.
+    float lastRight = -1.0e9f;
     for (const auto& g : xs) {
         const float u = x.unit(g.at);
         if (u < -0.001f || u > 1.001f)
@@ -686,14 +689,19 @@ void drawGrid(visage::Canvas& canvas, const Graph& graph, const Axis& x, const s
         // A label at either end of the axis lines up inside the frame instead of running off it.
         const float half = graph.px(30.0f), lw = textWidth(ctx, g.label, 9.5f);
         auto just = visage::Font::kCenter;
-        float bx = lx - half;
+        float bx = lx - half, left = lx - lw * 0.5f;
         if (lx - lw * 0.5f < 0.0f) {
             just = visage::Font::kLeft;
             bx = 0.0f;
+            left = 0.0f;
         } else if (lx + lw * 0.5f > graph.width()) {
             just = visage::Font::kRight;
             bx = graph.width() - 2.0f * half;
+            left = graph.width() - lw;
         }
+        if (left < lastRight + graph.px(6.0f))
+            continue;
+        lastRight = left + lw;
         text(canvas, ctx, g.label, bx, py0 + ph + graph.px(3.0f), 2.0f * half, graph.px(13.0f), 9.5f, 0.42f,
              Weight::regular, just);
     }

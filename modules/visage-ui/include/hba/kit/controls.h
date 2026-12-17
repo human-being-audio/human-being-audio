@@ -355,9 +355,14 @@ class TextButton final : public visage::Frame, public Live, public hba::ui::Acti
     TextButton(Context& context, std::string label, std::function<void()> onClick, float designSize = 11.5f);
     ~TextButton() override;
 
+    // How it is drawn: bare text (the default), framed as an action the page offers (as DragOut is), or framed in
+    // the product's light as the page's main action.
+    enum class Look { text, framed, primary };
+
     void setLabel(std::string label);
     void setEnabled(bool enabled);
     void setActive(bool active);
+    void setLook(Look look);
     void setJustification(visage::Font::Justification j) { just_ = j; }
     void setWeight(Weight w) { weight_ = w; }
     void setOnRightClick(std::function<void()> fn) { onRight_ = std::move(fn); }
@@ -381,6 +386,7 @@ class TextButton final : public visage::Frame, public Live, public hba::ui::Acti
     float size_;
     Weight weight_ = Weight::regular;
     visage::Font::Justification just_ = visage::Font::kCenter;
+    Look look_ = Look::text;
     Smooth hover_;
     Smooth press_;
     bool enabled_ = true, active_ = false, hovered_ = false;
