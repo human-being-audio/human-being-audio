@@ -496,6 +496,62 @@ TEST_CASE("Step -0 holds and reads backwards; +0 holds and reads forwards", "[ds
     }
 }
 
+TEST_CASE("A steady tone holds its own level at the defaults, the head still or moving, from the file's start, its "
+          "middle or an onset",
+          "[dsp][sample][grain]") {
+    for (const double hz : {110.0, 440.0, 2000.0}) {
+        const std::vector<float> tone = sine(hz, kRate, 6.0);
+        std::vector<float> late(frames(7.0), 0.0f); // silence, then the tone from an onset at 1 s
+        std::copy(tone.begin(), tone.end(), late.begin() + static_cast<std::ptrdiff_t>(frames(1.0)));
+        const SampleView fromZero = monoView(tone, kRate), onset = monoView(late, kRate);
+        for (const double step : {0.0, 0.25, 1.0, 4.0})
+            for (const int where : {0, 1, 2}) {
+                CAPTURE(hz, step, where);
+                Rig<GrainEngine> rig;
+                const double at = where == 0 ? 0.0 : where == 1 ? kRate * 0.1 : kRate * 1.0;
+                const Take t = rig.play(where == 2 ? onset : fromZero, {at, step}, frames(1.0));
+                const double db = toDb(rms(t.left.data(), frames(0.3), frames(0.9)) / (0.5 / std::sqrt(2.0)));
+                CAPTURE(db);
+                CHECK(std::abs(db) < 1.0);
+            }
+    }
+}
+
+TEST_CASE("A head that stays holds what is where it is around an onset, forwards and backwards",
+          "[dsp][sample][grain]") {
+    // A quiet 220 Hz tone, then a loud 110 Hz one from an onset at 1 s. The head is on the onset closer to it than an
+    // attack's lead and the room for the shortest grain and the stop before it (5 ms at 48 kHz): it holds the loud
+    // tone forwards and the quiet one backwards. Further off it never reaches the onset and holds the tone it is in.
+    constexpr double tau = 2.0 * 3.14159265358979323846;
+    std::vector<float> x(frames(3.0));
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        const double t = static_cast<double>(i) / kRate;
+        x[i] = static_cast<float>(i < frames(1.0) ? 0.1 * std::sin(tau * 220.0 * t) : 0.5 * std::sin(tau * 110.0 * t));
+    }
+    const SampleView v = monoView(x, kRate);
+    OnsetFinder finder;
+    finder.prepare();
+    const double onset = finder.next(v, kRate * 0.9, kRate * 1.1);
+    REQUIRE(onset != OnsetFinder::kNone);
+    for (const double pitch : {1.0, 2.0}) {
+        const double on = 0.005 * kRate * pitch;
+        for (const double step : {0.0, -0.0})
+            for (const double ms : {-60.0, -20.0, -10.0, -7.0, -2.0, -1.0, 0.0, 1.0, 2.0, 5.0, 10.0, 20.0, 60.0}) {
+                const double head = onset + ms * 1.0e-3 * kRate;
+                const bool forwards = !std::signbit(step);
+                const bool loud = forwards ? head >= onset - on : head > onset + on;
+                CAPTURE(pitch, forwards, ms, loud);
+                Rig<GrainEngine> rig;
+                rig.pitch = pitch;
+                const Take t = rig.play(v, {head, step}, frames(1.0));
+                const double db =
+                    toDb(rms(t.left.data(), frames(0.3), t.left.size()) / ((loud ? 0.5 : 0.1) / std::sqrt(2.0)));
+                CAPTURE(db);
+                CHECK(std::abs(db) < 1.0);
+            }
+    }
+}
+
 TEST_CASE("Backwards from a view whose first is past zero, nothing before first is read", "[dsp][sample][grain]") {
     const Loop loop = hitLoop(kRate);
     std::vector<float> l = loop.left, r = loop.right;
