@@ -192,7 +192,13 @@ TEST_CASE("Every parameter's text reads back as itself through a host's float ro
              [](const ParamSpec& s, const std::string& text) { return parseValueText(s, text); }))
         FAIL_CHECK(problem);
     CHECK(formatValue(spec(ParamId::pad1Speed), 1.0f) == "100%");
-    CHECK(formatValue(spec(ParamId::pad1Speed), 0.0f) == "0.0%");
+    CHECK(formatValue(spec(ParamId::pad1Speed), 0.0f) == "0%");
+    INFO("A percentage reads whole unless its row places a point finely, and a value that is not zero never reads 0");
+    CHECK(formatValue(spec(macroParam(0)), 0.374f) == "37%");
+    CHECK(formatValue(spec(macroParam(0)), 0.004f) == "0.4%");
+    CHECK(formatValue(spec(ParamId::swing), 0.0f) == "0%");
+    CHECK(formatValue(spec(ParamId::pad1Start), 0.034f) == "3.4%");
+    CHECK(formatValue(spec(ParamId::pad1Start), 0.0f) == "0.0%");
     CHECK(formatValue(spec(ParamId::tempo), 96.0f) == "96.0 BPM");
     CHECK(formatValue(spec(ParamId::pad2Mode), 2.0f) == "Loop");
     CHECK(parseValueText(spec(ParamId::tempo), "120 bpm") == 120.0f);
