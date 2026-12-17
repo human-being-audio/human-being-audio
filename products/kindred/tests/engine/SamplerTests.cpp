@@ -1578,6 +1578,32 @@ TEST_CASE("Granular plays every path on the list derived from its engine through
                     });
             }
     }
+    SECTION("Eight taps a few milliseconds apart over many hits, live and with no deadline, at Density 10, round a "
+            "loop whose End lies between frames, Start moving") {
+        for (const bool deadline : {true, false})
+            for (const double rate : {44100., 192000.}) {
+                CAPTURE(deadline, rate);
+                auto w = granular;
+                w.rate = rate;
+                w.frames = 256;
+                w.blocks = 200;
+                walk(
+                    w,
+                    [&](Rig& a) {
+                        a.sampler.setDeadline(deadline);
+                        a.mode(0, PadMode::loop);
+                        a.pad(0, rowField(SampleField::taps)) = 8;
+                        a.pad(0, rowField(SampleField::spacing)) = .02f;
+                        a.pad(0, rowField(SampleField::density)) = 10;
+                        a.pad(0, F::loop) = .2f;
+                        a.pad(0, F::end) = static_cast<float>(.9 + .37 / rate);
+                    },
+                    [](Rig& a, int b) {
+                        if (b % 40 == 20)
+                            a.pad(0, F::start) = static_cast<float>(.2 + (b * 37 % 50) / 100.);
+                    });
+            }
+    }
 }
 
 TEST_CASE("Spectral plays every path on the list derived from its engine through the cell", "[engine]") {
@@ -2344,20 +2370,40 @@ TEST_CASE("Nothing past End sounds on any engine, forward or reversed, at any pi
 }
 
 namespace {
-// The period of a steady tone in samples: the lag near `about` at which it best matches itself, between samples.
+// The period of a steady tone in samples, within half a sample of `about`: where its Hann-windowed spectrum peaks,
+// found by golden section to about 1e-7 of a sample. The window keeps the tone's mirror image, and a span of no whole
+// number of periods, from pulling the peak.
 double periodNear(const std::vector<float>& x, double about) {
-    const auto match = [&](int lag) {
-        double sum = 0;
-        for (std::size_t n = 0; n + static_cast<std::size_t>(lag) < x.size(); ++n)
-            sum += static_cast<double>(x[n]) * x[n + static_cast<std::size_t>(lag)];
-        return sum / static_cast<double>(x.size() - static_cast<std::size_t>(lag));
+    const auto n = x.size();
+    const auto power = [&](double period) {
+        const double w = 2 * std::numbers::pi / period;
+        double re = 0, im = 0;
+        for (std::size_t i = 0; i < n; ++i) {
+            const double hann = .5 - .5 * std::cos(2 * std::numbers::pi * double(i) / double(n - 1));
+            re += hann * x[i] * std::cos(w * double(i));
+            im += hann * x[i] * std::sin(w * double(i));
+        }
+        return re * re + im * im;
     };
-    int best = static_cast<int>(std::lround(about));
-    for (int lag = best - 4; lag <= best + 4; ++lag)
-        if (match(lag) > match(best))
-            best = lag;
-    const double below = match(best - 1), at = match(best), above = match(best + 1);
-    return best + .5 * (below - above) / (below - 2 * at + above);
+    const double golden = (std::sqrt(5.) - 1) / 2;
+    double a = about - .5, b = about + .5;
+    double c = b - golden * (b - a), d = a + golden * (b - a), pc = power(c), pd = power(d);
+    while (b - a > 1e-7) {
+        if (pc > pd) {
+            b = d;
+            d = c;
+            pd = pc;
+            c = b - golden * (b - a);
+            pc = power(c);
+        } else {
+            a = c;
+            c = d;
+            pc = pd;
+            d = a + golden * (b - a);
+            pd = power(d);
+        }
+    }
+    return (a + b) / 2;
 }
 } // namespace
 TEST_CASE("A loop plays at its own period on every engine, forward or reversed, its bounds between frames",
@@ -2376,6 +2422,9 @@ TEST_CASE("A loop plays at its own period on every engine, forward or reversed, 
          {kd::PadEngine::classic, kd::PadEngine::granular, kd::PadEngine::additive, kd::PadEngine::spectral})
         for (const float tune : {0.f, 5.f}) {
             const double expected = length / std::exp2(tune / 12);
+            // Additive plays the partial its analysis measured, true to about 1e-5 of the tone's frequency; the others
+            // read the file itself.
+            const double within = engine == kd::PadEngine::additive ? 2e-3 : 1e-5;
             std::array<double, 2> period{};
             for (const bool reverse : {false, true}) {
                 CAPTURE(static_cast<int>(engine), tune, reverse);
@@ -2398,11 +2447,84 @@ TEST_CASE("A loop plays at its own period on every engine, forward or reversed, 
                 }
                 period[reverse ? 1 : 0] = periodNear(out, expected);
                 CAPTURE(static_cast<int>(engine), tune, reverse, period[reverse ? 1 : 0]);
-                CHECK(std::abs(period[reverse ? 1 : 0] - expected) < .02);
+                CHECK(std::abs(period[reverse ? 1 : 0] - expected) < within);
             }
             CAPTURE(static_cast<int>(engine), tune, period[0], period[1]);
-            CHECK(std::abs(period[1] - period[0]) < .02);
+            CHECK(std::abs(period[1] - period[0]) < within);
         }
+}
+
+TEST_CASE("Classic's loop seam between frames adds nothing to its read of a seamless tone, forward or reversed",
+          "[engine][truth]") {
+    constexpr double rate = 48000;
+    constexpr auto n = static_cast<std::size_t>(rate);
+    // How far any sample lies from the tone at `hz` that fits `x` best, re its level, in dB.
+    const auto residual = [](const std::vector<double>& x, double hz) {
+        const double w = 2 * std::numbers::pi * hz / rate;
+        double ss = 0, cc = 0, sc = 0, ys = 0, yc = 0;
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            const double si = std::sin(w * double(i)), co = std::cos(w * double(i));
+            ss += si * si;
+            cc += co * co;
+            sc += si * co;
+            ys += x[i] * si;
+            yc += x[i] * co;
+        }
+        const double det = ss * cc - sc * sc, a = (ys * cc - yc * sc) / det, b = (yc * ss - ys * sc) / det;
+        double worst = 0;
+        for (std::size_t i = 0; i < x.size(); ++i)
+            worst = std::max(worst, std::abs(x[i] - a * std::sin(w * double(i)) - b * std::cos(w * double(i))));
+        return 20 * std::log10(worst / std::hypot(a, b) + 1e-30);
+    };
+    // A pad's left output from a fifth of a second in, for 16000 samples.
+    const auto played = [](Rig& a) {
+        a.load();
+        a.sampler.noteOn(0, 1);
+        a.play(4000);
+        std::vector<double> out;
+        for (int block = 0; block < 4; ++block) {
+            a.play(4000);
+            out.insert(out.end(), a.l.begin(), a.l.begin() + 4000);
+        }
+        return out;
+    };
+    // The shortest loop and a longer one, each ending between frames, with tones of whole cycles round them.
+    for (const double frames : {kd::kMinRegionFrames + .63, 1000.63}) {
+        const float loop = .4f, end = static_cast<float>(.4 + frames / rate);
+        const auto region = kd::playedRegion(loop, loop, end, true, kd::minRegionLength(double(n)));
+        const double length = (region.end - region.loop) * double(n);
+        REQUIRE(std::abs(length - std::round(length)) > .1);
+        for (const double near : {600.0, 8000.0})
+            for (const float tune : {0.f, 7.f}) {
+                const double hz = std::round(near * length / rate) * rate / length, step = std::exp2(tune / 12);
+                const auto tone = sine(n, hz, rate, .5f);
+                CAPTURE(length, hz, tune);
+                // Classic's own read of the tone, with no seam: a one shot through the middle of the file.
+                Rig plain(rate);
+                plain.sounds[0] = {tone, {}, rate};
+                plain.pad(0, F::start) = .1f;
+                plain.pad(0, F::end) = .9f;
+                plain.pad(0, F::tune) = tune;
+                const double own = residual(played(plain), hz * step);
+                for (const float fade : {0.f, 1.f, 20.f})
+                    for (const bool reverse : {false, true}) {
+                        Rig a(rate);
+                        a.sounds[0] = {tone, {}, rate};
+                        a.mode(0, kd::PadMode::loop);
+                        a.pad(0, F::reverse) = reverse ? 1.f : 0.f;
+                        a.pad(0, F::start) = loop;
+                        a.pad(0, F::loop) = loop;
+                        a.pad(0, F::end) = end;
+                        a.pad(0, F::fade) = fade;
+                        a.pad(0, F::tune) = tune;
+                        const double db = residual(played(a), hz * step);
+                        CAPTURE(fade, reverse, db, own);
+                        // A seam leaves no more than Classic's own read does, or than the seam kernel's error (under
+                        // -103 dB, SampleReader::kSeamHalfTaps) where that read is exact.
+                        CHECK(db < std::max(own + 1, -110.0));
+                    }
+            }
+    }
 }
 
 namespace {

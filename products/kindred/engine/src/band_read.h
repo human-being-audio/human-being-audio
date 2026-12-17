@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <numbers>
 #include <vector>
@@ -105,12 +106,77 @@ inline int octaveFor(std::size_t octaves, double speed) noexcept HBA_NONBLOCKING
     return speed < 2 ? 0 : std::min(static_cast<int>(std::log2(speed)), static_cast<int>(octaves));
 }
 
+struct CarryCache;
+
+// Where a loop carries the taps a read takes past its End: each takes the file's value `by` frames away (a loop's
+// length toward its start), on the side `past` that End bounds, read through the shared reader's seam kernel in
+// `seam` (SampleReader::sharedTable) and kept in `cache`.
+struct Carry {
+    enum Side : std::uint8_t { none, above, below };
+    double by = 0;
+    Side past = none;
+    const hba::dsp::SampleReader::Table* seam = nullptr;
+    CarryCache* cache = nullptr;
+};
+
+// The frames a loop carries a read's taps to past its End, nearest End first, made as reads first take them and kept
+// while the file, its bounds and the loop stay as they are: a frame there costs the seam kernel's taps once, not once
+// for every read that takes it.
+struct CarryCache {
+    static constexpr std::ptrdiff_t kFrames = 1024;
+    const float* file = nullptr;
+    std::ptrdiff_t lo = 0, hi = 0, made = 0;
+    double by = 0;
+    Carry::Side past = Carry::none;
+    std::array<Frame, kFrames> frames{};
+    void clear() noexcept HBA_NONBLOCKING {
+        file = nullptr;
+        made = 0;
+    }
+};
+
+// Two planes' frames [lo, hi) at `y` between them, as the shared reader reads a tap its loop carries there: its seam
+// kernel over the frames round `y`, its weights scaled to sum to one. On a whole frame, that frame.
+inline Frame seamAt(const hba::dsp::SampleReader::Table& seam, const float* left, const float* right, std::ptrdiff_t lo,
+                    std::ptrdiff_t hi, double y) noexcept HBA_NONBLOCKING {
+    using Reader = hba::dsp::SampleReader;
+    const double whole = std::floor(y);
+    if (y == whole) {
+        const auto i = static_cast<std::ptrdiff_t>(whole);
+        return i >= lo && i < hi ? Frame{left[i], right[i]} : Frame{};
+    }
+    const auto first = std::max(lo, static_cast<std::ptrdiff_t>(std::ceil(y - Reader::kSeamHalfTaps))),
+               last = std::min(hi - 1, static_cast<std::ptrdiff_t>(std::floor(y + Reader::kSeamHalfTaps)));
+    double l = 0, r = 0, sum = 0;
+    for (auto k = first; k <= last; ++k) {
+        const double x = std::abs(static_cast<double>(k) - y) * Reader::kTableResolution;
+        if (!(x < static_cast<double>(Reader::kSeamHalfTaps * Reader::kTableResolution)))
+            continue;
+        const auto at = static_cast<std::size_t>(x);
+        const double w = static_cast<double>(seam.seamValue[at]) +
+                         (x - static_cast<double>(at)) * static_cast<double>(seam.seamSlope[at]);
+        sum += w;
+        l += w * left[k];
+        r += w * right[k];
+    }
+    return sum > 0 ? Frame{static_cast<float>(l / sum), static_cast<float>(r / sum)} : Frame{};
+}
+
+// What a loop carries the tap at frame `k` past a bound of [lo, hi) to.
+inline Frame carried(const Carry& carry, const float* left, const float* right, std::ptrdiff_t lo, std::ptrdiff_t hi,
+                     std::ptrdiff_t k) noexcept HBA_NONBLOCKING {
+    double y = static_cast<double>(k) + carry.by;
+    while (carry.past == Carry::above ? y >= static_cast<double>(hi) : y < static_cast<double>(lo))
+        y += carry.by;
+    return seamAt(*carry.seam, left, right, lo, hi, y);
+}
+
 // Two planes' frames [lo, hi) at `q`, read `widen` times as fast as their rate: a frame itself on a whole frame at
 // their own rate, otherwise band-limited. Inside the frames the kernel's weights are scaled to sum to one, so a level
-// passes exactly; outside them is silence.
+// passes exactly; outside them is silence, but where `carry` takes the taps past one bound round a loop.
 template <int Radius>
 Frame read(const Kernel<Radius>& kernel, const float* left, const float* right, std::ptrdiff_t lo, std::ptrdiff_t hi,
-           double q, double widen) noexcept HBA_NONBLOCKING {
+           double q, double widen, const Carry& carry = {}) noexcept HBA_NONBLOCKING {
     const double whole = std::floor(q);
     const auto i = static_cast<std::ptrdiff_t>(whole);
     widen = std::max(1.0, widen);
@@ -127,7 +193,39 @@ Frame read(const Kernel<Radius>& kernel, const float* left, const float* right, 
         l += w * left[k];
         r += w * right[k];
     }
-    const double norm = first == low && last == high && sum > 0 ? 1 / sum : 1 / widen;
+    const bool above = carry.seam && carry.past == Carry::above && carry.by <= -1 && high >= hi;
+    const bool below = carry.seam && carry.past == Carry::below && carry.by >= 1 && low < lo;
+    if (above || below) {
+        CarryCache* cache = carry.cache;
+        if (cache && (cache->file != left || cache->lo != lo || cache->hi != hi || cache->by != carry.by ||
+                      cache->past != carry.past)) {
+            cache->file = left;
+            cache->lo = lo;
+            cache->hi = hi;
+            cache->by = carry.by;
+            cache->past = carry.past;
+            cache->made = 0;
+        }
+        const auto from = above ? std::max(hi, low) : low, to = above ? high : std::min(lo - 1, high);
+        for (auto k = from; k <= to; ++k) {
+            const auto j = above ? k - hi : lo - 1 - k;
+            Frame x;
+            if (cache && j < CarryCache::kFrames) {
+                for (; cache->made <= j; ++cache->made)
+                    cache->frames[static_cast<std::size_t>(cache->made)] =
+                        carried(carry, left, right, lo, hi, above ? hi + cache->made : lo - 1 - cache->made);
+                x = cache->frames[static_cast<std::size_t>(j)];
+            } else {
+                x = carried(carry, left, right, lo, hi, k);
+            }
+            const double w = kernel.at((static_cast<double>(k) - q) / widen);
+            sum += w;
+            l += w * x.left;
+            r += w * x.right;
+        }
+    }
+    const bool full = (first == low || below) && (last == high || above);
+    const double norm = full && sum > 0 ? 1 / sum : 1 / widen;
     return {static_cast<float>(l * norm), static_cast<float>(r * norm)};
 }
 
@@ -140,10 +238,11 @@ struct Bounds {
 // octaves[k - 1]), taking only the frames in `bounds`. An octave's samples are made from frames up to
 // SampleReader::kLevelReach of its own samples away, so where a bound falls inside the file a read whose taps would
 // take one made past it crosses down to the octave below over SampleReader::kLevelFade of that octave's samples, as the
-// shared reader does; the file itself is cut exactly. Nothing lies past the file's own ends.
+// shared reader does; the file itself is cut exactly, or carried round a loop by `carry`. Nothing lies past the file's
+// own ends.
 template <int Radius>
 Frame readClip(const Kernel<Radius>& kernel, const Planes& file, const std::vector<Planes>& octaves, int octave,
-               Bounds bounds, double q, double speed) noexcept HBA_NONBLOCKING {
+               Bounds bounds, double q, double speed, const Carry& carry = {}) noexcept HBA_NONBLOCKING {
     using Reader = hba::dsp::SampleReader;
     const auto n = std::ssize(file.left);
     const double room = std::min(bounds.lo > 0 ? q - static_cast<double>(bounds.lo) : kEndless,
@@ -152,7 +251,7 @@ Frame readClip(const Kernel<Radius>& kernel, const Planes& file, const std::vect
         const auto& planes = k ? octaves[static_cast<std::size_t>(k - 1)] : file;
         const std::ptrdiff_t below = (std::ptrdiff_t{1} << k) - 1;
         return read(kernel, planes.left.data(), planes.right.data(), (bounds.lo + below) >> k, (bounds.hi + below) >> k,
-                    std::ldexp(q, -k), std::ldexp(speed, -k));
+                    std::ldexp(q, -k), std::ldexp(speed, -k), k ? Carry{} : carry);
     };
     std::array<double, 8> weight{};
     int clear = std::clamp(octave, 0, static_cast<int>(std::min(octaves.size(), weight.size() - 1)));

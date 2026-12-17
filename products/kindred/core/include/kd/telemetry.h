@@ -54,8 +54,8 @@ struct Report {
     std::array<std::array<GrainMark, kReportGrains>, kPadCount> grains{};
     std::array<std::uint8_t, kPadCount> grainCount{};
     // The share of its grains each tap of that hit lays (hba::dsp::grainTapShare, of the Density it asks): 1 where it
-    // lays every grain, less as the voice's budget thins it, 0 where only its attacks sound, past Taps, and for a tap
-    // that has not begun yet. Every tap 1 while the pad plays no Granular hit.
+    // lays every grain and for a tap that has not started yet, less as the voice's budget thins it, 0 where only its
+    // attacks sound and past Taps. Every tap 1 while the pad plays no Granular hit.
     std::array<std::array<float, kReportTaps>, kPadCount> tapShare{};
     // The newest frame each pad's newest hit sounds while Spectral plays it, dB re a full-scale sine in each band;
     // spectralLive marks the pads it is for.

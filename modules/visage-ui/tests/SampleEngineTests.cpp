@@ -708,8 +708,9 @@ TEST_CASE("A tap the voice's budget thins is drawn dimmer by its share of the gr
             for (int block = 0; block < 40; ++block)
                 voice.play(params, 8.0, 512);
             shares.clear();
-            for (const float d : voice.report.density)
-                shares.push_back(static_cast<float>(hba::dsp::grainTapShare(d, hba::dsp::kGrainDensityMax)));
+            for (std::size_t k = 0; k < 8; ++k)
+                shares.push_back(static_cast<float>(hba::dsp::grainTapShare(
+                    voice.report.density[k], hba::dsp::kGrainDensityMax, voice.report.waiting[k])));
             const auto drawn = drawnShares();
             REQUIRE(drawn.size() == 8);
             bool fewer = false;
@@ -724,20 +725,35 @@ TEST_CASE("A tap the voice's budget thins is drawn dimmer by its share of the gr
             CHECK(drawn.front() >= drawn.back());
         }
     }
-    SECTION("A tap the head has not brought in lays nothing yet, and is not thinned") {
-        model.values[spacing] = 1.0f;
-        const double apart = hba::dsp::grainTapOffset(1, 1.0, 1.0) / 2.0;
-        head = static_cast<float>(0.25 + 1.5 * apart); // taps 0 and 1 have begun
-        shares = {1.0f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-        picture.refresh();
-        CHECK(picture.tapShare(0) == 1.0);
-        CHECK(picture.tapShare(1) == 0.5);
-        for (int k = 2; k < 8; ++k)
-            CHECK(picture.tapShare(k) == 1.0);
-        CHECK(picture.thinned());
-        shares = {1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-        picture.refresh();
-        CHECK_FALSE(picture.thinned());
+    SECTION("A tap whose head has not reached where the voice started lays nothing yet, and is not thinned") {
+        Voice voice(tone(96000, 220.0, 48000.0), 0.1, 1.0, 48000.0);
+        hba::dsp::GrainEngine::Params params;
+        params.taps = hba::dsp::kGrainMaxTaps;
+        params.spacing = 1.0;
+        // The head's frames past where the voice started before tap k starts.
+        const auto due = [](int k) { return hba::dsp::grainTapOffset(k, 1.0, 48000.0); };
+        int checked = 0;
+        for (int block = 0; block < 400 && voice.head.position - 0.1 * 96000.0 < due(7) + 1024.0; ++block) {
+            voice.play(params, 1.0, 256);
+            const double past = voice.head.position - 0.1 * 96000.0;
+            shares.clear();
+            for (std::size_t k = 0; k < 8; ++k) {
+                CAPTURE(block, k);
+                const bool waiting = voice.report.waiting[k];
+                // The engine's own say, against where its head is: none waits once its head has passed the start.
+                if (std::abs(past - due(static_cast<int>(k))) > 300.0)
+                    CHECK(waiting == (past < due(static_cast<int>(k))));
+                if (waiting)
+                    CHECK(voice.report.density[k] == 0.0f);
+                shares.push_back(static_cast<float>(
+                    hba::dsp::grainTapShare(voice.report.density[k], params.density, voice.report.waiting[k])));
+            }
+            picture.refresh();
+            // Nothing here costs the voice more than its budget: a tap that waits is not thinned.
+            CHECK_FALSE(picture.thinned());
+            ++checked;
+        }
+        CHECK(checked > 50);
     }
     SECTION("Silent, nothing is thinned; the parameters as set lay every grain") {
         shares = {1.0f, 0.25f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};

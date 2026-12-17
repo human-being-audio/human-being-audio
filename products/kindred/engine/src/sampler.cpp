@@ -113,15 +113,24 @@ struct EndCut {
 };
 
 // The clip `p` frames into the order it plays, read `speed` times as fast as the file, from octave `octave`, taking
-// none of it from `end` on.
-Frame tapeRead(const Span& s, std::size_t end, int octave, double p, double speed) noexcept HBA_NONBLOCKING {
+// none of it from `end` on. In a loop, a tap past End takes what follows End as the loop's start: the file's value a
+// loop's length back, read as the shared reader reads a tap its loop carries (with `seam`, kept in `cache`), so a
+// loop that ends between frames is as seamless as the file while every read keeps Classic's own kernel.
+Frame tapeRead(const Span& s, const hba::dsp::SampleReader::Table* seam, detail::CarryCache& cache, std::size_t end,
+               int octave, double p, double speed) noexcept HBA_NONBLOCKING {
     const auto& c = *s.clip;
     const auto n = std::ssize(c.planes.left);
     const auto e = static_cast<std::ptrdiff_t>(end);
     const detail::Bounds bounds = s.reverse ? detail::Bounds{n - e, n} : detail::Bounds{0, e};
     const double from = s.reverse ? s.frames - 1 - p : p;
-    return s.ms > 50 ? detail::readClip(detail::kWide, c.planes, c.octaves, octave, bounds, from, speed)
-                     : detail::readClip(detail::kNarrow, c.planes, c.octaves, octave, bounds, from, speed);
+    detail::Carry carry;
+    if (s.mode == PadMode::loop && p >= s.lo && p < s.hi)
+        carry = {.by = s.reverse ? s.hi - s.lo : s.lo - s.hi,
+                 .past = s.reverse ? detail::Carry::below : detail::Carry::above,
+                 .seam = seam,
+                 .cache = &cache};
+    return s.ms > 50 ? detail::readClip(detail::kWide, c.planes, c.octaves, octave, bounds, from, speed, carry)
+                     : detail::readClip(detail::kNarrow, c.planes, c.octaves, octave, bounds, from, speed, carry);
 }
 
 // Classic: the region read as a tape at Speed x 2^(Tune / 12), its pitch and length moving together. The tape crosses
@@ -133,6 +142,7 @@ class Tape {
     bool ending() const noexcept HBA_NONBLOCKING { return ending_; }
     void start(const Span& s, const PadPlay& p, double at, double in) noexcept HBA_NONBLOCKING {
         readers_ = {};
+        carried_.clear();
         wrapped_ = ending_ = false;
         head_ = at;
         step_ = p.reading.step;
@@ -150,7 +160,7 @@ class Tape {
             readers_.lead = readers_.spawn(octave(s), tape->pos, kEndless, crossing, 0);
         }
     }
-    Frame next(const Span& s, bool& playing) noexcept HBA_NONBLOCKING {
+    Frame next(const Span& s, const hba::dsp::SampleReader::Table* seam, bool& playing) noexcept HBA_NONBLOCKING {
         // What still reads past a new End is a crossing: over Fade, or between octaves at least a millisecond.
         if (!ending_)
             cut_.follow(s.hi, std::max(1.0, std::max(s.fade, s.ms)));
@@ -163,7 +173,7 @@ class Tape {
             if (!g.active)
                 continue;
             if (const double w = g.gain(); w > 0) {
-                const auto x = tapeRead(s, end, g.octave, g.pos, step_);
+                const auto x = tapeRead(s, seam, carried_, end, g.octave, g.pos, step_);
                 l += w * x.left;
                 r += w * x.right;
             }
@@ -226,6 +236,7 @@ class Tape {
     Readers readers_;
     Ramp stop_;
     EndCut cut_;
+    detail::CarryCache carried_;
     double head_ = 0, step_ = 1;
     bool wrapped_{}, ending_{};
 };
@@ -411,7 +422,10 @@ struct Engines {
     hba::dsp::GrainEngine granular;
     hba::dsp::PartialEngine additive;
     hba::dsp::SpectralEngine spectral;
+    // The shared reader's kernels, which Classic reads a loop's seam with (tapeRead).
+    const hba::dsp::SampleReader::Table* seam = nullptr;
     void prepare(double maxRate) {
+        seam = &hba::dsp::SampleReader::sharedTable();
         granular.prepare(maxRate);
         additive.prepare(maxRate);
         spectral.prepare(maxRate);
@@ -577,7 +591,7 @@ struct Voice {
         case Engine::spectral:
             return seam.next(engines.spectral, span, spectralParams(play), playing);
         }
-        return tape.next(span, playing);
+        return tape.next(span, engines.seam, playing);
     }
     // Render the outgoing millisecond before a new hit or bank takes the voice.
     void fade(double ms) noexcept HBA_NONBLOCKING {
@@ -1143,8 +1157,8 @@ struct Sampler::Impl {
         const double asked =
             std::clamp(row(v.play, SampleField::density), hba::dsp::kGrainDensityMin, hba::dsp::kGrainDensityMax);
         for (std::size_t k = 0; k < kReportTaps; ++k)
-            report.tapShare[i][k] =
-                static_cast<float>(hba::dsp::grainTapShare(static_cast<double>(grainReport.density[k]), asked));
+            report.tapShare[i][k] = static_cast<float>(
+                hba::dsp::grainTapShare(static_cast<double>(grainReport.density[k]), asked, grainReport.waiting[k]));
     }
     // The newest frame the pad's voice sounds, band by band.
     void reportSpectrum(std::size_t i, const Voice& v) noexcept HBA_NONBLOCKING {
