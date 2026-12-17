@@ -18,6 +18,7 @@
 #include <numbers>
 #include <random>
 #include <thread>
+#include <utility>
 #include <vector>
 namespace {
 using F = kd::PadField;
@@ -330,6 +331,47 @@ TEST_CASE("A reversed Granular pad's grains lie on the file as it lies, inside i
         CHECK(report.grains[1][g].seconds <= 0);
     }
     CHECK(std::abs(a.sampler.position(1) - (.75f - 20 * 512.f / 48000)) < 1e-3f);
+}
+TEST_CASE("Spectral's Low and High act on the frequencies a pad sounds at its Tune, where the Engine tab draws them",
+          "[engine][truth]") {
+    // A 1 kHz tone sounds at 2 kHz a Tune of +12 and at 500 Hz at -12; the Engine tab draws its measured row there
+    // (SpectralPicture::lift), on the axis Low and High sit on. A band that holds 700 Hz to 1.5 kHz, both measured
+    // frequency's neighbours, keeps the tone where the band's law keeps the frequency it sounds at.
+    const auto tone = sine(48000, 1000, 48000, .5f);
+    const auto level = [&](float tune, float low, float high) {
+        Rig a;
+        a.sounds[0] = {tone, {}, 48000};
+        a.engine(0, kd::PadEngine::spectral);
+        a.mode(0, kd::PadMode::gate);
+        a.pad(0, F::tune) = tune;
+        a.pad(0, F::low) = low;
+        a.pad(0, F::high) = high;
+        a.load();
+        a.sampler.noteOn(0, 1);
+        for (int k = 0; k < 8; ++k)
+            a.play(1024);
+        double sum = 0;
+        for (int k = 0; k < 8; ++k) {
+            a.play(1024);
+            for (int n = 0; n < 1024; ++n)
+                sum += static_cast<double>(a.l[static_cast<std::size_t>(n)]) * a.l[static_cast<std::size_t>(n)];
+        }
+        return 10 * std::log10(sum / (8 * 1024) + 1e-30);
+    };
+    for (const float tune : {-12.f, 12.f}) {
+        CAPTURE(tune);
+        const double sounds = 1000 * std::exp2(tune / 12.0);
+        const double open = level(tune, 20, 20000);
+        for (const auto& [low, high] : {std::pair{700.f, 20000.f}, std::pair{20.f, 1500.f}}) {
+            CAPTURE(low, high);
+            const double kept = hba::dsp::spectralBandGain(sounds, low, high);
+            const double got = level(tune, low, high) - open;
+            if (kept >= 1)
+                CHECK(std::abs(got) < 1);
+            else
+                CHECK(got < -40);
+        }
+    }
 }
 TEST_CASE("The three points are exact, End exclusive, and a loop repeats [Loop, End) after one pass from Start") {
     Rig a;
