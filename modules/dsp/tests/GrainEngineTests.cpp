@@ -75,6 +75,18 @@ std::vector<float> toneBeforeHit(double rate) {
     return x;
 }
 
+// A 0.8 sine at `hz` starting abruptly at 50 ms and decaying over `decay` seconds, silent after 14 ms: all of it within
+// an attack's hold, so nothing but the attack plays it.
+std::vector<float> burst(double hz, double rate, double decay) {
+    std::vector<float> x(frames(0.4, rate), 0.0f);
+    const std::size_t from = frames(0.05, rate);
+    for (std::size_t m = 0; m < frames(0.014, rate); ++m) {
+        const double t = static_cast<double>(m) / rate;
+        x[from + m] = static_cast<float>(0.8 * std::sin(2.0 * 3.14159265358979323846 * hz * t) * std::exp(-t / decay));
+    }
+    return x;
+}
+
 } // namespace
 
 TEST_CASE("Grain windows are their formulas, peak where they say and fade to nothing", "[dsp][sample][grain]") {
@@ -122,6 +134,36 @@ TEST_CASE("Taps fall by their decay, and their sum keeps the level between in st
         CHECK(inStep == Approx(-apart).margin(1.0e-9));
         CHECK(inStep < 3.6);
     }
+}
+
+TEST_CASE("A hit's copies through the taps add up as they line up: in step, apart and out of phase",
+          "[dsp][sample][grain]") {
+    // A 1 kHz tone at 48 kHz under a flat attack: a period is 48 samples and its peak falls on one.
+    constexpr int span = 480, before = 480;
+    std::vector<float> envelope(span, 1.0f), left(before + span), right(before + span);
+    for (int i = 0; i < before + span; ++i)
+        left[static_cast<std::size_t>(i)] = right[static_cast<std::size_t>(i)] =
+            static_cast<float>(std::sin(2.0 * 3.14159265358979323846 * static_cast<double>(i) / 48.0));
+    std::array<GrainTapCopy, kGrainMaxTaps> copies{};
+    double gains = 0.0;
+    for (int k = 0; k < kGrainMaxTaps; ++k) {
+        copies[static_cast<std::size_t>(k)] = {k, 0, 0};
+        gains += grainTapGain(k);
+    }
+    const auto peak = [&](const GrainTapCopy* c, int count, int length = span) {
+        return grainTapAttackPeak(envelope.data(), left.data(), right.data(), before, length, c, count);
+    };
+    CHECK(peak(copies.data(), kGrainMaxTaps) == Approx(gains).epsilon(1.0e-6));
+    // Each further from the last than an attack lasts sounds alone.
+    for (int k = 0; k < kGrainMaxTaps; ++k)
+        copies[static_cast<std::size_t>(k)] = {k, k * span, k * span};
+    CHECK(peak(copies.data(), kGrainMaxTaps) == Approx(1.0).epsilon(1.0e-6));
+    // Held in a loop: tap 1 starts with tap 0, reading half a period behind it.
+    const std::array<GrainTapCopy, 2> opposed{GrainTapCopy{0, 0, 0}, GrainTapCopy{1, 0, 24}};
+    CHECK(peak(opposed.data(), 2) == Approx(1.0 - grainTapGain(1)).margin(1.0e-6));
+    // One copy, or nothing measured, is as loud as itself.
+    CHECK(peak(opposed.data(), 1) == 1.0);
+    CHECK(peak(opposed.data(), 2, 0) == 1.0);
 }
 
 TEST_CASE("Overlapping grains are summed to their windows' level, in step or apart", "[dsp][sample][grain]") {
@@ -303,6 +345,66 @@ TEST_CASE("Granular keeps a hit's onset, attack and level with nothing before it
             CAPTURE(level);
             CHECK(std::abs(level) < 0.5);
         }
+    }
+}
+
+TEST_CASE("A hit peaks where Taps 1 plays it at every Taps and Spacing, in step, apart and between",
+          "[dsp][sample][grain]") {
+    constexpr double fileRate = 48000.0;
+    const std::array spacings{0.0, 0.001, 0.004, 0.02, 0.1, 0.3};
+    for (const double rate : hba::core::test::sweep({48000.0, 44100.0, 192000.0}))
+        for (const int source : hba::core::test::sweep({0, 1, 2})) {
+            const auto x = source == 2 ? hitFile(Hit::hat, fileRate, 0.05, 0.4)
+                                       : burst(source == 0 ? 70.0 : 1100.0, fileRate, source == 0 ? 0.006 : 0.003);
+            const SampleView v = monoView(x, fileRate);
+            for (const auto& [step, pitch] : {std::pair{1.0, 1.0}, std::pair{0.5, 1.5}, std::pair{-1.0, 1.0}}) {
+                const double speed = std::abs(step) * fileRate / rate;
+                const auto n = static_cast<std::size_t>(static_cast<double>(x.size()) / speed);
+                const SampleHead head{step > 0.0 ? 0.0 : static_cast<double>(x.size() - 1), step * fileRate / rate};
+                Rig<GrainEngine> one(rate);
+                one.pitch = pitch;
+                const double reference = peakAbs(one.play(v, head, n).left, 0, n);
+                for (const int taps : {2, kGrainMaxTaps})
+                    for (const double spacing : spacings) {
+                        CAPTURE(rate, source, step, pitch, taps, spacing);
+                        Rig<GrainEngine> rig(rate);
+                        rig.pitch = pitch;
+                        rig.params.taps = taps;
+                        rig.params.spacing = spacing;
+                        const double db = toDb(peakAbs(rig.play(v, head, n).left, 0, n) / reference);
+                        CAPTURE(db);
+                        // A broadband hit's copies a few milliseconds apart peak where each falls between the output's
+                        // samples, which one shared read of the hit cannot follow: within 3 dB (exact at 48 kHz).
+                        const bool between = source == 2 && spacing > 0.0 && spacing < 0.1 && rate != fileRate;
+                        CHECK(std::abs(db) < (between ? 3.0 : 0.5));
+                    }
+            }
+        }
+}
+
+TEST_CASE("A hit keeps its peak while Taps and Spacing move under it", "[dsp][sample][grain]") {
+    const auto x = burst(70.0, kRate, 0.006);
+    const SampleView v = monoView(x, kRate);
+    Rig<GrainEngine> one;
+    const double reference = peakAbs(one.play(v, {0.0, 1.0}, x.size()).left, 0, x.size());
+    // From 2.5 ms after the onset: taps that join a hit sounding, and taps that leave it.
+    for (const auto& [from, to, spacingFrom, spacingTo] :
+         {std::tuple{kGrainMaxTaps, 1, 0.3, 0.3}, std::tuple{1, kGrainMaxTaps, 0.3, 0.3},
+          std::tuple{kGrainMaxTaps, kGrainMaxTaps, 0.3, 0.0}, std::tuple{kGrainMaxTaps, kGrainMaxTaps, 0.0, 0.3},
+          std::tuple{kGrainMaxTaps, 1, 0.0, 0.0}, std::tuple{1, kGrainMaxTaps, 0.0, 0.0}}) {
+        CAPTURE(from, to, spacingFrom, spacingTo);
+        Rig<GrainEngine> rig;
+        rig.params.taps = from;
+        rig.params.spacing = spacingFrom;
+        const Take t = rig.play(v, {0.0, 1.0}, x.size(), 32, false, [&](int, std::size_t at, SampleView&, SampleHead&) {
+            if (at >= frames(0.0525)) {
+                rig.params.taps = to;
+                rig.params.spacing = spacingTo;
+            }
+        });
+        const double db = toDb(peakAbs(t.left, 0, t.left.size()) / reference);
+        CAPTURE(db);
+        CHECK(std::abs(db) < 0.5);
     }
 }
 
@@ -865,7 +967,8 @@ TEST_CASE("A 6 Hz vibrato on the pitch has no steps", "[dsp][sample][grain]") {
     }
 }
 
-TEST_CASE("Granular's parameters swept every call stay finite, bounded and within the file's level outside an attack",
+TEST_CASE("Granular's parameters swept every call stay finite, bounded and within the file's level, an attack within "
+          "0.5 dB of it",
           "[dsp][sample][grain]") {
     const Loop loop = hitLoop(kRate);
     SampleView v = stereoView(loop.left, loop.right, kRate);
@@ -904,14 +1007,15 @@ TEST_CASE("Granular's parameters swept every call stay finite, bounded and withi
                                 });
         calls.back().second = rig.engine->attacked();
         CHECK(allFinite(t, 4.0));
-        // Outside an attack it is never louder than the file.
-        double grains = 0.0;
+        double grains = 0.0, attacks = 0.0;
         for (std::size_t i = 0; i < calls.size(); ++i) {
             const std::size_t to = i + 1 < calls.size() ? calls[i + 1].first : t.left.size();
-            if (!calls[i].second)
-                grains = std::max({grains, peakAbs(t.left, calls[i].first, to), peakAbs(t.right, calls[i].first, to)});
+            double& most = calls[i].second ? attacks : grains;
+            most = std::max({most, peakAbs(t.left, calls[i].first, to), peakAbs(t.right, calls[i].first, to)});
         }
+        CAPTURE(grains / source, attacks / source);
         CHECK(grains <= source);
+        CHECK(toDb(attacks / source) < 0.5);
     }
 }
 

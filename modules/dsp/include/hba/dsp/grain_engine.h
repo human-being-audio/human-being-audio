@@ -12,7 +12,9 @@
 // Hits keep their attacks (sample_onsets.h): where the engine starts and where the head crosses an onset, the file is
 // read verbatim through the attack and the grains take over after it, already overlapped as if they had been
 // playing. A grain stops short of the next onset ahead of it, so a stretch leaves a gap before a hit rather than an
-// early copy of it, and no grain re-reads the attack once it has played.
+// early copy of it, and no grain re-reads the attack once it has played. Every tap that reaches a hit plays its
+// attack, and the copies are scaled together by how they line up (setLevel), so a hit peaks where the file's does at
+// any Taps and Spacing, in step or apart, while the grains between hits keep the taps' own level.
 //
 // A head that stays (step 0) holds what is where it is, at its own level. One on an onset (closer to it than an
 // attack's lead, or than the shortest grain fits before it) plays the attack and then holds what follows the attack's
@@ -55,6 +57,7 @@
 #include <cstdint>
 #include <limits>
 #include <tuple>
+#include <vector>
 
 namespace hba::dsp {
 
@@ -105,6 +108,12 @@ class GrainEngine {
         reader_.prepare();
         windows_ = &GrainWindows::shared();
         finder_.prepare(4096);
+        // An attack's span as tapsPeak samples it above kMeasureRate, and its read from as far before it.
+        const auto span = static_cast<std::size_t>(
+            std::ceil((kAttackLeadSeconds + kAttackHoldSeconds + kAttackFadeSeconds) * kMeasureRate) + 2.0);
+        copyEnvelope_.assign(span, 0.0f);
+        copyLeft_.assign(2 * span, 0.0f);
+        copyRight_.assign(2 * span, 0.0f);
         reset(0u);
     }
 
@@ -152,7 +161,7 @@ class GrainEngine {
             for (int k = 0; k < active; ++k) {
                 const auto i = static_cast<std::size_t>(k);
                 for (auto& at : streams_[i].attacks)
-                    attackSample(c, at, attack[i], attackL[i], attackR[i]);
+                    attackSample(c, at, streams_[i].gain, attack[i], attackL[i], attackR[i]);
                 if (attack[i] > 1.0) {
                     attackL[i] /= attack[i];
                     attackR[i] /= attack[i];
@@ -311,6 +320,7 @@ class GrainEngine {
         bool on = false, pending = false, fromStart = false, rolled = false;
         int dir = 1;
         double onset = 0.0; // file frames
+        double hit = std::numeric_limits<double>::quiet_NaN(); // the hit's onset it plays, as its copies share it
         double phase = 0.0; // output samples from the onset (from the start for fromStart)
         double begin = 0.0; // the phase it starts sounding at
         double ramp = 0.0;  // samples its gain rises over from `begin` (0: the law's own)
@@ -318,6 +328,13 @@ class GrainEngine {
         double cutLeft = -1.0, cutLen = 1.0;
         double stop = 0.0; // a start's attack on a head that stays ends before an onset it would otherwise read
         bool stops = false;
+        // Its sound against its stream's gain (setLevel), what it leaves the grains not: the level it plays at, the
+        // level it falls to over an attack's lead and how far a sample, and the stream gain, the taps' normalisation
+        // and the lineup it was set for.
+        double level = 1.0, target = 1.0, fall = 0.0;
+        double cap = 1.0, norm = 1.0;
+        int taps = 1;
+        double lag = 0.0;
         SampleBounds bounds{}; // as a grain's
         LoopSpan loop{};
     };
@@ -327,6 +344,32 @@ class GrainEngine {
         SampleBounds bounds{};
         LoopSpan loop{};
         float left = 0.0f, right = 0.0f;
+    };
+
+    // A hit, the taps' copies of it, and how much louder they make it (tapsPeak): one level for every tap's attack of
+    // it, whichever tap's measures it.
+    struct TapsPeak {
+        const float* data = nullptr;
+        SampleBounds bounds{};
+        LoopSpan loop{};
+        double onset = 0.0, rho = 0.0;
+        int dir = 0, count = 0;
+        std::array<GrainTapCopy, kGrainMaxTaps> copies{};
+        double peak = 1.0;
+
+        bool same(const TapsPeak& o) const noexcept HBA_NONBLOCKING {
+            if (data == nullptr || data != o.data || bounds.first != o.bounds.first ||
+                bounds.frames != o.bounds.frames || loop.a != o.loop.a || loop.b != o.loop.b ||
+                loop.wrap != o.loop.wrap || onset != o.onset || rho != o.rho || dir != o.dir || count != o.count)
+                return false;
+            for (int i = 0; i < count; ++i) {
+                const GrainTapCopy& m = copies[static_cast<std::size_t>(i)];
+                const GrainTapCopy& n = o.copies[static_cast<std::size_t>(i)];
+                if (m.tap != n.tap || m.start != n.start || m.behind != n.behind)
+                    return false;
+            }
+            return true;
+        }
     };
 
     struct Stream {
@@ -379,6 +422,8 @@ class GrainEngine {
         int frames = 0;
         int taps = 1;
         double spacingFrames = 0.0;
+        // Output samples between two taps' copies of a hit: Spacing at the head's speed, or at its read's held.
+        double lag = 0.0;
         double stopSpan = 1.0;
         double cross = 1.0;
         double lead = 1.0, holdFade = 1.0; // output samples
@@ -415,6 +460,8 @@ class GrainEngine {
             s.fresh = true;
         }
         finder_.reset();
+        peaks_ = {};
+        nextPeak_ = 0;
         readWork_ = -1.0;
         readSamples_ = 0.0;
         birthWork_ = 0.0;
@@ -461,6 +508,7 @@ class GrainEngine {
         params_.budget = p.budget;
         c.taps = params_.taps;
         c.spacingFrames = grainTapOffset(1, params_.spacing, view.rate);
+        c.lag = c.spacingFrames / (c.step != 0.0 ? std::abs(c.step) : c.rho);
         c.stopSpan = std::max(1.0, kAttackLeadSeconds * rate * c.rho);
         c.cross = std::max(1.0, kGrainCrossSeconds * rate);
         c.lead = kAttackLeadSeconds * rate;
@@ -655,23 +703,44 @@ class GrainEngine {
         for (const auto& a : s.attacks)
             if ((a.on || a.pending) && !a.fromStart && a.dir == c.dir && std::abs(a.onset - onset) < same)
                 return;
-        Attack* slot = &s.attacks[0];
-        for (auto& a : s.attacks)
-            if (!a.on && !a.pending) {
-                slot = &a;
-                break;
-            }
-        if (slot->on || slot->pending) {
-            // Both busy: take the older's place.
-            slot = s.attacks[0].phase >= s.attacks[1].phase ? &s.attacks[0] : &s.attacks[1];
-        }
-        Attack& a = *slot;
-        a = Attack{};
+        Attack& a = freeAttack(s);
         a.pending = true;
         a.dir = c.dir;
-        a.onset = onset;
+        a.onset = a.hit = onset;
         a.begin = -(c.dir > 0 ? c.lead : c.holdFade);
         a.phase = -at; // counts up to the begin as the samples pass
+    }
+
+    // A stream's attack not sounding, else the older's place.
+    static Attack& freeAttack(Stream& s) noexcept HBA_NONBLOCKING {
+        for (auto& a : s.attacks)
+            if (!a.on && !a.pending)
+                return a = Attack{};
+        Attack& a = s.attacks[0].phase >= s.attacks[1].phase ? s.attacks[0] : s.attacks[1];
+        return a = Attack{};
+    }
+
+    // A tap that Spacing moves past a crossing onto a hit tap 0's attack is playing (the head itself did not jump, so
+    // tap 0's attack goes on) plays the hit too, from where it lands: it is one of the hit's copies, so their level
+    // holds, where its grains would read the hit at the taps' in-step level over tap 0's.
+    void join(const Call& c, int k, double p0) noexcept HBA_NONBLOCKING {
+        if (k == 0 || k >= c.taps)
+            return;
+        for (const Attack& b : streams_[0].attacks) {
+            if (!b.on || !std::isfinite(b.hit) || b.cutLeft >= 0.0 || b.dir != c.dir)
+                continue;
+            const double phase = c.dir * (p0 - b.hit) / c.rho;
+            const double begin = -(c.dir > 0 ? c.lead : c.holdFade);
+            if (!(phase > begin && phase < (c.dir > 0 ? c.holdFade : c.lead)))
+                continue;
+            Attack& a = freeAttack(streams_[static_cast<std::size_t>(k)]);
+            a.pending = true;
+            a.dir = c.dir;
+            a.onset = a.hit = b.hit;
+            a.begin = begin;
+            a.phase = phase; // past its begin: it rises over a lead from here (activate)
+            return;
+        }
     }
 
     // The head moved further than a crossing: what plays fades out over one while a grain where the head is now fades
@@ -691,6 +760,7 @@ class GrainEngine {
             if (a.on)
                 cut(a.cutLeft, a.cutLen, c.cross);
         crossTo(c, k, p0);
+        join(c, k, p0);
     }
 
     // A grain where the head is, entering at its peak over a crossing; one crossing at a time.
@@ -926,8 +996,11 @@ class GrainEngine {
         a.bounds = boundsOf(*c.view);
         a.loop = inLoop(c.loop, c.head) ? c.loop : LoopSpan{};
         const double onset = holdPast(c, s, h);
-        if (onset != OnsetFinder::kNone)
+        if (onset != OnsetFinder::kNone) {
             s.scanned = std::max(0.0, c.dir * (onset - h)); // found, not to be scheduled again
+            a.hit = onset;
+            setLevel(c, k, a); // a start on a hit plays its attack
+        }
         if (c.step == 0.0) {
             // A head that stays never reaches an onset further on: the start's attack does not play it either.
             const double from = c.dir * h + c.lead * c.rho + c.stopSpan + shortestGrain(c);
@@ -959,24 +1032,146 @@ class GrainEngine {
             a.ramp = c.lead;
             a.pos = a.dir * r.lo;
         }
+        setLevel(c, static_cast<int>(&s - streams_.data()), a);
+    }
+
+    // An attack's gain at `phase` as its law and its ramp in make it, before a cut or a stop ends it.
+    static double attackEnvelope(const Call& c, const Attack& a, double phase) noexcept HBA_NONBLOCKING {
+        double g = 0.0;
+        if (a.fromStart)
+            g = attackGain(phase / c.rate, true);
+        else if (a.dir > 0)
+            g = phase < 0.0 ? 1.0 : attackGain(phase / c.rate, true);
+        else
+            g = attackGain(-phase / c.rate, false);
+        if (a.ramp > 0.0)
+            g *= rise((phase - a.begin) / a.ramp);
+        else if (!a.fromStart && a.dir > 0)
+            g *= rise((phase - a.begin) / -a.begin);
+        return g;
+    }
+
+    // A hit's attack sounds in every tap that reaches it, and its copies sum as they line up: in step they add as
+    // amplitudes, far apart each sounds alone. Each attack's level against its stream's (whose gain carries the taps'
+    // normalisation) scales them together so their sum peaks where the file's attack does, tap 0's copy alone as loud
+    // as the file and the rest its echoes at their taps' levels.
+    // Tap k's copy plays at grainTapGain(k) over the measured peak (tapsPeak), copies out of phase lifted back to the
+    // file's peak by at most kLiftMost. Its level holds only while the lineup it was measured for does: the copies of a
+    // hit sounding together play at the quietest level any of them was measured for, a lift falls once Taps, Spacing
+    // or the head's speed move, and a copy's stream gain counts only up to what it was, so a lineup that moves while a
+    // hit sounds never makes it louder than either lineup would.
+    void setLevel(const Call& c, int k, Attack& a) noexcept HBA_NONBLOCKING {
+        const bool several = c.taps > 1;
+        a.taps = c.taps;
+        a.lag = c.lag;
+        a.fall = 0.0;
+        a.norm = several ? grainTapNormalisation(c.taps) : 1.0;
+        a.cap = grainTapGain(k) * a.norm;
+        double coherence = several ? 1.0 / std::max(tapsPeak(c, a), 1.0 / kLiftMost) : 1.0; // over grainTapGain(k)
+        for (const Stream& s : streams_)
+            for (const Attack& b : s.attacks)
+                if (b.on && &b != &a && b.hit == a.hit && b.dir == a.dir)
+                    coherence = std::min(coherence, b.target * b.norm);
+        a.level = a.target = coherence / a.norm;
+        for (Stream& s : streams_)
+            for (Attack& b : s.attacks)
+                if (b.on && &b != &a && b.hit == a.hit && b.dir == a.dir)
+                    lower(c, b, coherence / b.norm);
+    }
+
+    // An attack's level falls to `to` over an attack's lead, if that is quieter.
+    static void lower(const Call& c, Attack& a, double to) noexcept HBA_NONBLOCKING {
+        if (!(to < a.target))
+            return;
+        a.target = to;
+        a.fall = std::max(a.fall, (a.level - a.target) / std::max(1.0, c.lead));
+    }
+
+    // How much louder the taps make the hit an attack plays than one copy of it, the taps lined up as they are now:
+    // moving, each crosses it Spacing behind the one before at the head's speed (round a loop, Spacing folded into
+    // it); held in a loop, each sounds from Spacing behind the head at once, and one whose read does not reach the hit
+    // within an attack plays something else. Measured from the file once per hit and lineup, at every output sample up
+    // to kMeasureRate and as often above it (a hit costs what it does there), each copy a whole number of those behind.
+    double tapsPeak(const Call& c, const Attack& a) noexcept HBA_NONBLOCKING {
+        const double unit = std::max(1.0, c.rate / kMeasureRate);
+        const double end = a.fromStart || a.dir > 0 ? c.holdFade : c.lead;
+        const double length = end - a.phase; // output samples
+        const int span =
+            static_cast<int>(std::min(std::ceil(length / unit), static_cast<double>(copyEnvelope_.size())));
+        if (span <= 0)
+            return 1.0;
+        const double speed = std::abs(c.step);
+        const bool wraps = a.loop.active() && a.loop.wrap == LoopWrap::loop;
+        constexpr double kFar = 1.0e7; // units: never within an attack of another copy
+        TapsPeak key;
+        key.count = 1;
+        for (int k = 1; k < c.taps; ++k) {
+            double apart = c.spacingFrames * k;
+            if (wraps)
+                apart = std::fmod(apart, a.loop.length());
+            double start = 0.0, behind = 0.0; // units
+            if (speed > 0.0) {
+                start = behind = apart / speed / unit;
+            } else if (a.loop.active()) {
+                behind = apart / c.rho / unit;
+                if (!(behind < span))
+                    continue;
+            } else {
+                continue;
+            }
+            if (!(start < kFar))
+                continue;
+            key.copies[static_cast<std::size_t>(key.count++)] = {k, static_cast<int>(std::lround(start)),
+                                                                 static_cast<int>(std::lround(behind))};
+        }
+        if (key.count < 2)
+            return 1.0;
+        int before = 0;
+        bool overlap = false;
+        for (int i = 0; i < key.count; ++i) {
+            const GrainTapCopy& m = key.copies[static_cast<std::size_t>(i)];
+            before = std::max(before, m.behind - m.start);
+            for (int j = 0; j < i; ++j)
+                overlap = overlap || std::abs(m.start - key.copies[static_cast<std::size_t>(j)].start) < span;
+        }
+        before = std::min(before, span);
+        if (!overlap)
+            return 1.0;
+        key.data = c.view->channel[0];
+        key.bounds = a.bounds;
+        key.loop = a.loop;
+        key.onset = a.onset;
+        key.rho = c.rho;
+        key.dir = a.dir;
+        for (const TapsPeak& p : peaks_)
+            if (p.same(key))
+                return p.peak;
+        for (int i = 0; i < before + span; ++i) {
+            const double pos = a.onset + a.dir * c.rho * (a.phase + (i - before) * unit);
+            float l = 0.0f, r = 0.0f;
+            const int taps = reader_.read(*c.view, a.bounds, a.loop.active() ? foldIntoLoop(a.loop, pos) : pos, c.rho,
+                                          a.loop, l, r, c.keep);
+            weighed_ += taps * c.frameWork;
+            copyLeft_[static_cast<std::size_t>(i)] = l;
+            copyRight_[static_cast<std::size_t>(i)] = r;
+        }
+        for (int i = 0; i < span; ++i)
+            copyEnvelope_[static_cast<std::size_t>(i)] =
+                static_cast<float>(attackEnvelope(c, a, a.phase + static_cast<double>(i) * unit));
+        key.peak = grainTapAttackPeak(copyEnvelope_.data(), copyLeft_.data(), copyRight_.data(), before, span,
+                                      key.copies.data(), key.count);
+        peaks_[static_cast<std::size_t>(nextPeak_)] = key;
+        nextPeak_ = (nextPeak_ + 1) % static_cast<int>(peaks_.size());
+        return key.peak;
     }
 
     // The attack's gain and read for this sample, added to a, l and r.
-    void attackSample(const Call& c, Attack& a, double& gain, double& l, double& r) noexcept HBA_NONBLOCKING {
+    void attackSample(const Call& c, Attack& a, double streamGain, double& gain, double& l,
+                      double& r) noexcept HBA_NONBLOCKING {
         if (!a.on)
             return;
-        double g = 0.0;
-        if (a.fromStart)
-            g = attackGain(a.phase / c.rate, true);
-        else if (a.dir > 0)
-            g = a.phase < 0.0 ? 1.0 : attackGain(a.phase / c.rate, true);
-        else
-            g = attackGain(-a.phase / c.rate, false);
+        double g = attackEnvelope(c, a, a.phase);
         const bool over = a.fromStart || a.dir > 0 ? a.phase >= c.holdFade : a.phase >= c.lead;
-        if (a.ramp > 0.0)
-            g *= rise((a.phase - a.begin) / a.ramp);
-        else if (!a.fromStart && a.dir > 0)
-            g *= rise((a.phase - a.begin) / -a.begin);
         bool cutDone = false;
         if (a.cutLeft >= 0.0) {
             g *= rise(a.cutLeft / a.cutLen);
@@ -1009,9 +1204,14 @@ class GrainEngine {
                 if (attackReads_ < static_cast<int>(attackRead_.size()))
                     attackRead_[static_cast<std::size_t>(attackReads_++)] = {at, a.bounds, a.loop, xl, xr};
             }
+            if (a.target * a.norm > 1.0 && (c.taps != a.taps || c.lag != a.lag))
+                lower(c, a, 1.0 / a.norm);
+            if (a.level > a.target)
+                a.level = std::max(a.target, a.level - a.fall);
+            const double level = streamGain > a.cap ? a.level * (a.cap / streamGain) : a.level;
             gain += g;
-            l += g * xl;
-            r += g * xr;
+            l += g * level * xl;
+            r += g * level * xr;
         }
         a.phase += 1.0;
         a.pos += a.dir * c.rho;
@@ -1381,6 +1581,14 @@ class GrainEngine {
     // This sample's attack reads, for the taps that read the same place.
     std::array<AttackRead, 2 * kGrainMaxTaps> attackRead_{};
     int attackReads_ = 0;
+    // An attack measured through the taps (tapsPeak): the rate it is measured at, its gain and its read, and the last
+    // few hits and lineups.
+    static constexpr double kMeasureRate = 48000.0;
+    // The most an attack's copies out of phase are lifted back toward the file's peak.
+    static constexpr double kLiftMost = 2.0;
+    std::vector<float> copyEnvelope_, copyLeft_, copyRight_;
+    std::array<TapsPeak, 4> peaks_{};
+    int nextPeak_ = 0;
     Params params_{};
     Limits limits_{};
     bool limitsKnown_ = false;

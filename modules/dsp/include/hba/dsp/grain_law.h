@@ -179,6 +179,76 @@ inline double grainTapNormalisation(int taps) noexcept HBA_NONBLOCKING {
     return 1.0 / std::sqrt(sum * std::sqrt(squares));
 }
 
+// One tap's copy of a hit's attack: which tap, the sample it starts sounding at, and how many samples its read is
+// behind tap 0's (a tap that crosses the hit later reads it that much later; taps that start together at different
+// places read behind by how far apart they are).
+struct GrainTapCopy {
+    int tap = 0;
+    int start = 0;
+    int behind = 0;
+};
+
+// The copies starting before `t` summed there, tap k grainTapGain(k) as loud: the larger side's magnitude.
+inline double grainTapCopiesAt(int t, const float* envelope, const float* left, const float* right, int before,
+                               int span, const GrainTapCopy* copies, const double* gains,
+                               int count) noexcept HBA_NONBLOCKING {
+    double l = 0.0, r = 0.0;
+    for (int i = 0; i < count; ++i) {
+        const int phase = t - copies[i].start;
+        const int read = t - copies[i].behind + before;
+        if (phase < 0 || phase >= span || read < 0 || read >= before + span)
+            continue;
+        const double g = gains[i] * envelope[phase];
+        l += g * left[read];
+        r += g * right[read];
+    }
+    return std::max(std::abs(l), std::abs(r));
+}
+
+// How much louder a hit's attack sounds through the taps than copies[0] (tap 0's, starting at 0 and behind by 0)
+// alone: `envelope` holds the attack's gain over its `span` samples, `left` and `right` its read from `before` samples
+// before copies[0] starts (a copy reading further behind than that reads nothing). Taps in step make it their gains'
+// sum, taps further apart than an attack lasts make it one, and copies that overlap out of phase can make it less.
+inline double grainTapAttackPeak(const float* envelope, const float* left, const float* right, int before, int span,
+                                 const GrainTapCopy* copies, int count) noexcept HBA_NONBLOCKING {
+    count = std::clamp(count, 0, kGrainMaxTaps);
+    if (count < 2 || span <= 0 || before < 0)
+        return 1.0;
+    std::array<double, kGrainMaxTaps> gains{};
+    for (int i = 0; i < count; ++i)
+        gains[static_cast<std::size_t>(i)] = grainTapGain(copies[i].tap);
+    double alone = 0.0;
+    for (int t = copies[0].start; t < copies[0].start + span; ++t)
+        alone = std::max(alone, grainTapCopiesAt(t, envelope, left, right, before, span, copies, gains.data(), 1));
+    // Every sample any copy sounds at, by when the copies start.
+    std::array<int, kGrainMaxTaps> order{};
+    for (int i = 0; i < count; ++i) {
+        int at = i;
+        while (at > 0 && copies[order[static_cast<std::size_t>(at - 1)]].start > copies[i].start) {
+            order[static_cast<std::size_t>(at)] = order[static_cast<std::size_t>(at - 1)];
+            --at;
+        }
+        order[static_cast<std::size_t>(at)] = i;
+    }
+    double sum = 0.0;
+    int from = copies[order[0]].start;
+    int to = from + span;
+    for (std::size_t i = 1; i <= static_cast<std::size_t>(count); ++i) {
+        const bool last = i == static_cast<std::size_t>(count);
+        if (!last && copies[order[i]].start < to) {
+            to = std::max(to, copies[order[i]].start + span);
+            continue;
+        }
+        for (int t = from; t < to; ++t)
+            sum = std::max(sum, grainTapCopiesAt(t, envelope, left, right, before, span, copies, gains.data(), count));
+        if (!last) {
+            from = copies[order[i]].start;
+            to = from + span;
+        }
+    }
+    return alone > 0.0 ? sum / alone : 1.0;
+}
+
 // What a stream's overlapping grains are divided by so that they sum to the level of their windows' sum, held at
 // one: where they read in step (`coherence` 1, as lined-up grains do) their amplitudes add, so it is the windows'
 // sum; where they do not (0, noise read at other places) their powers add, so it is the root of their squares' sum.
