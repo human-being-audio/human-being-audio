@@ -54,6 +54,8 @@ inline double grainLength(double sizeMs, double rate, double rho, double fileRat
 // frame, 19.6 ns a grain sounding and 1.26 ns a frame compared, besides 8.3 ns and 8.9 ns a tap that no thinning
 // saves. The allowance is the same time a second at every rate: nine voices at the costliest settings Granular
 // reaches take under half a core at 48 kHz at the 99th percentile of 512-sample blocks, and under one at 192 kHz.
+// So a voice at 192 kHz lays about a quarter of the grains it lays at 48 kHz where the budget binds: a render with no
+// deadline lifts it (GrainEngine::Params::budget) and plays at every rate what an unbudgeted voice plays.
 inline constexpr double kGrainWorkAt48k = 1200.0;
 inline constexpr double kGrainWork = 29.0;
 inline constexpr double kGrainCompareWork = 1.87;
@@ -82,6 +84,14 @@ inline double grainTapDensity(int k, int taps, double density, double perGrain,
     if (!(perGrain > 0.0) || !(allowance >= 0.0) || std::max(taps, 1) * density * perGrain <= allowance)
         return density;
     return std::clamp(allowance / perGrain - std::max(k, 0) * density, 0.0, density);
+}
+
+// What a picture shows of a tap's thinning: the Density its grains start at (GrainEngine::Report::density[k]) over the
+// Density asked, 1 where it lays every grain, less as the budget thins it, 0 where only its attacks sound and past
+// Taps. Grains shed fade over a crossing, so their marks fall under their windows (GrainEngine::Mark::level). With
+// the budget lifted every tap reads 1.
+inline double grainTapShare(double played, double asked) noexcept HBA_NONBLOCKING {
+    return asked > 0.0 && played > 0.0 ? std::min(played / asked, 1.0) : 0.0;
 }
 
 // The four windows, tabulated once: Smooth a Hann window; Sharp flat with a tenth of the grain fading at each end;

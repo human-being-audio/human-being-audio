@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <limits>
 #include <memory>
+#include <tuple>
 #include <vector>
 
 using Catch::Approx;
@@ -1325,6 +1326,86 @@ TEST_CASE("A voice thinned or shed before plays from its start as a new one does
         CHECK(take(*used, rate) == take(*fresh, rate));
         // Again, after the same take: a tap thinned part way keeps nothing of where its last grain fell.
         CHECK(take(*used, rate) == take(*fresh, rate));
+    }
+}
+
+TEST_CASE("With the budget lifted a voice lays every grain at every rate, and plays as a live one does where it fits",
+          "[dsp][sample][grain]") {
+    const Clip clip;
+    struct Take {
+        std::vector<float> out;
+        double sounding = 0.0; // grains sounding, over the take's calls
+        double share = 1.0;    // the least of its grains any tap laid on any call (grainTapShare)
+        bool pastTaps = true;  // every tap past Taps reported at Density 0
+    };
+    const auto take = [&](GrainEngine::Params p, bool budget, double rate, double semitones, bool nearEnd) {
+        p.budget = budget;
+        auto engine = std::make_unique<GrainEngine>();
+        engine->prepare(192000.0);
+        const SampleView v = clip.view(nearEnd);
+        const LoopSpan loop = loopSpan(v);
+        SampleHead head{v.loopA, 0.67 * v.rate / rate};
+        engine->start(v, head, rate, 5);
+        Take t;
+        std::array<float, 32> left{}, right{};
+        GrainEngine::Report report;
+        const auto calls = frames(0.2, rate) / 32;
+        for (std::size_t call = 0; call < calls; ++call) {
+            engine->render(v, head, rate, std::exp2(semitones / 12.0), p, left.data(), right.data(), 32);
+            head.position += head.step * 32;
+            if (inLoop(loop, head.position - head.step * 32))
+                head.position = foldIntoLoop(loop, head.position);
+            t.out.insert(t.out.end(), left.begin(), left.end());
+            t.out.insert(t.out.end(), right.begin(), right.end());
+            t.sounding += engine->sounding();
+            engine->report(report);
+            for (std::size_t k = 0; k < static_cast<std::size_t>(kGrainMaxTaps); ++k) {
+                if (k < static_cast<std::size_t>(p.taps))
+                    t.share = std::min(t.share, grainTapShare(report.density[k], p.density));
+                else
+                    t.pastTaps = t.pastTaps && report.density[k] == 0.0f;
+            }
+        }
+        t.sounding /= static_cast<double>(calls);
+        return t;
+    };
+    SECTION("where the budget fits, lifting it changes nothing") {
+        for (const auto& [density, taps, size, semitones] :
+             {std::tuple{2.0, 1, 40.0, 0.0}, std::tuple{3.0, 2, 40.0, 7.0}, std::tuple{4.0, 3, 40.0, 0.0},
+              std::tuple{4.0, 3, 250.0, -12.0}, std::tuple{2.0, 2, 10.0, 12.0}}) {
+            CAPTURE(density, taps, size, semitones);
+            GrainEngine::Params p;
+            p.density = density;
+            p.taps = taps;
+            p.size = size;
+            const Take live = take(p, true, 48000.0, semitones, false);
+            const Take lifted = take(p, false, 48000.0, semitones, false);
+            CHECK(live.share == 1.0);
+            CHECK(lifted.share == 1.0);
+            CHECK(live.pastTaps);
+            CHECK(lifted.out == live.out);
+        }
+    }
+    SECTION("where it binds, the live voice thins and the lifted one lays every grain, at 48 and 192 kHz") {
+        for (const double rate : {48000.0, 192000.0})
+            for (const auto& [size, semitones, nearEnd] :
+                 {std::tuple{2.0, 36.0, true}, std::tuple{250.0, 19.0, false}}) {
+                CAPTURE(rate, size, semitones, nearEnd);
+                const Take live = take(costliest(size), true, rate, semitones, nearEnd);
+                const Take lifted = take(costliest(size), false, rate, semitones, nearEnd);
+                CHECK(live.share < 0.5);
+                CHECK(lifted.share == 1.0);
+                // Each tap's grains overlap Density deep: eight taps of ten.
+                CHECK(lifted.sounding >= 0.9 * kGrainMaxTaps * kGrainDensityMax);
+                CHECK(live.sounding < 0.5 * lifted.sounding);
+            }
+    }
+    SECTION("a picture reads each tap's share of its grains") {
+        CHECK(grainTapShare(10.0f, 10.0) == 1.0);
+        CHECK(grainTapShare(2.5f, 10.0) == 0.25);
+        CHECK(grainTapShare(0.0f, 10.0) == 0.0);
+        CHECK(grainTapShare(4.0f, 0.0) == 0.0);
+        CHECK(grainTapShare(std::numeric_limits<double>::quiet_NaN(), 4.0) == 0.0);
     }
 }
 
