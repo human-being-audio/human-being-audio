@@ -131,4 +131,64 @@ inline double rms(const float* x, std::size_t from, std::size_t to) {
 
 inline double toDb(double x) { return 20.0 * std::log10(std::max(x, 1.0e-12)); }
 
+// A held low wave, band-limited to 20 kHz: a saw, a square, a pulse of duty 0.15, or a Reese (two saws 24 cents
+// apart).
+enum class LowWave { saw, square, pulse, reese };
+
+inline constexpr std::array<LowWave, 4> kLowWaves{LowWave::saw, LowWave::square, LowWave::pulse, LowWave::reese};
+
+inline const char* lowWaveName(LowWave w) {
+    return w == LowWave::saw ? "saw" : w == LowWave::square ? "square" : w == LowWave::pulse ? "pulse" : "reese";
+}
+
+// One period of wave w at hz (not a Reese), its harmonics below 20 kHz and 0.45 of the rate, in kLowWavePoints
+// points and one more that closes it.
+inline constexpr std::size_t kLowWavePoints = 8192;
+
+inline std::vector<double> lowWavePeriod(LowWave w, double hz, double rate) {
+    constexpr double pi = 3.14159265358979323846;
+    const int top = static_cast<int>(std::min(20000.0, 0.45 * rate) / hz);
+    std::vector<double> period(kLowWavePoints + 1, 0.0);
+    for (std::size_t i = 0; i < kLowWavePoints; ++i) {
+        const double x = 2.0 * pi * static_cast<double>(i) / static_cast<double>(kLowWavePoints);
+        const double c1 = std::cos(x), s1 = std::sin(x);
+        double c = 1.0, s = 0.0, y = 0.0;
+        for (int k = 1; k <= top; ++k) {
+            const double ck = c * c1 - s * s1;
+            s = s * c1 + c * s1;
+            c = ck;
+            const double kk = static_cast<double>(k);
+            if (w == LowWave::square)
+                y += k % 2 == 1 ? 4.0 / (pi * kk) * s : 0.0;
+            else if (w == LowWave::pulse)
+                y += 2.0 / (pi * kk) * std::sin(pi * kk * 0.15) * c;
+            else
+                y += (k % 2 == 1 ? 2.0 : -2.0) / (pi * kk) * s;
+        }
+        period[i] = y;
+    }
+    period[kLowWavePoints] = period[0];
+    return period;
+}
+
+// Adds wave w at hz from frame `at` to the end of x, at `amplitude` (each of a Reese's saws at 0.6 of it).
+inline void addLowWave(std::vector<float>& x, std::size_t at, double rate, LowWave w, double hz, double amplitude) {
+    const bool reese = w == LowWave::reese;
+    const std::array<double, 2> tones{reese ? hz * std::pow(2.0, -12.0 / 1200.0) : hz,
+                                      reese ? hz * std::pow(2.0, 12.0 / 1200.0) : 0.0};
+    for (const double f : tones) {
+        if (f == 0.0)
+            continue;
+        const std::vector<double> period = lowWavePeriod(reese ? LowWave::saw : w, f, rate);
+        const double gain = reese ? 0.6 * amplitude : amplitude;
+        for (std::size_t i = at; i < x.size(); ++i) {
+            const double cycles = f * static_cast<double>(i - at) / rate;
+            const double p = (cycles - std::floor(cycles)) * static_cast<double>(kLowWavePoints);
+            const auto j = std::min(static_cast<std::size_t>(p), kLowWavePoints - 1);
+            const double u = p - static_cast<double>(j);
+            x[i] += static_cast<float>(gain * ((1.0 - u) * period[j] + u * period[j + 1]));
+        }
+    }
+}
+
 } // namespace hba::dsp::test

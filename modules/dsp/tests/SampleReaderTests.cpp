@@ -31,6 +31,21 @@ double toneDb(const std::vector<float>& y, double hz, double rate, double amplit
     return toDb(2.0 * std::abs(acc) / static_cast<double>(y.size()) / amplitude);
 }
 
+// Every onset in the view, first to last.
+std::vector<double> onsetsOf(const SampleView& v) {
+    OnsetFinder f;
+    f.prepare();
+    std::vector<double> found;
+    double from = -1.0;
+    while (true) {
+        const double at = f.next(v, from, static_cast<double>(v.frames));
+        if (at == OnsetFinder::kNone)
+            return found;
+        found.push_back(at);
+        from = at;
+    }
+}
+
 } // namespace
 
 TEST_CASE("A view's direction is the sign of its step, -0 reading backwards", "[dsp][sample]") {
@@ -174,23 +189,22 @@ TEST_CASE("The attack law rises over the lead, holds and falls", "[dsp][sample]"
     CHECK(attackGain(-0.5 * kAttackLeadSeconds, true) == 1.0);
 }
 
-TEST_CASE("Onsets are found within a millisecond, a frame at a time as at once", "[dsp][sample]") {
+TEST_CASE("Onsets are found within a frame, a frame at a time as at once", "[dsp][sample]") {
+    for (const double rate : {44100.0, 96000.0, 192000.0}) {
+        const Loop loop = hitLoop(rate);
+        const std::vector<double> found = onsetsOf(stereoView(loop.left, loop.right, loop.rate));
+        INFO(rate << " Hz");
+        REQUIRE(found.size() == loop.onsets.size());
+        for (std::size_t i = 0; i < found.size(); ++i)
+            CHECK(std::abs(found[i] - static_cast<double>(loop.onsets[i])) <= 1.0);
+    }
+
     const Loop loop = hitLoop(48000.0);
     const SampleView v = stereoView(loop.left, loop.right, loop.rate);
-    OnsetFinder once;
-    once.prepare();
-    std::vector<double> found;
-    double from = -1.0;
-    while (true) {
-        const double at = once.next(v, from, static_cast<double>(v.frames));
-        if (at == OnsetFinder::kNone)
-            break;
-        found.push_back(at);
-        from = at;
-    }
+    const std::vector<double> found = onsetsOf(v);
     REQUIRE(found.size() == loop.onsets.size());
     for (std::size_t i = 0; i < found.size(); ++i)
-        CHECK(std::abs(found[i] - static_cast<double>(loop.onsets[i])) < 0.001 * loop.rate);
+        CHECK(std::abs(found[i] - static_cast<double>(loop.onsets[i])) <= 1.0);
 
     // The head moving one frame a call finds the same onsets.
     OnsetFinder walk;
@@ -230,6 +244,57 @@ TEST_CASE("A held low tone's own swing is no onset", "[dsp][sample]") {
     const double start = f.next(v, -1.0, 10.0);
     CHECK((start >= 0.0 && start <= 2.0));
     CHECK(f.next(v, 10.0, static_cast<double>(x.size())) == OnsetFinder::kNone);
+}
+
+TEST_CASE("A held low wave's edges are no onsets, down to 20 Hz", "[dsp][sample]") {
+    for (const double rate : {44100.0, 48000.0, 96000.0})
+        for (const LowWave w : kLowWaves)
+            for (const double hz : {20.0, 30.0, 40.0, 50.0}) {
+                std::vector<float> x(static_cast<std::size_t>(1.2 * rate), 0.0f);
+                const auto start = static_cast<std::size_t>(0.1 * rate);
+                addLowWave(x, start, rate, w, hz, 0.5);
+                const std::vector<double> found = onsetsOf(monoView(x, rate));
+                INFO(lowWaveName(w) << " at " << hz << " Hz, " << rate << " Hz");
+                REQUIRE(found.size() == 1);
+                // The wave starts where a saw or a square is still near zero.
+                CHECK(std::abs(found[0] - static_cast<double>(start)) < 0.0005 * rate);
+            }
+}
+
+TEST_CASE("A flam's grace note and its stroke are two onsets", "[dsp][sample]") {
+    for (const double rate : {44100.0, 48000.0, 96000.0})
+        for (const Hit h : kHits) {
+            std::vector<float> x(static_cast<std::size_t>(0.5 * rate), 0.0f);
+            const auto grace = static_cast<std::size_t>(0.05 * rate);
+            const auto stroke = grace + static_cast<std::size_t>(0.015 * rate);
+            addHit(x, grace, rate, h, 1, std::pow(10.0, -10.0 / 20.0));
+            addHit(x, stroke, rate, h, 2);
+            const std::vector<double> found = onsetsOf(monoView(x, rate));
+            INFO(hitName(h) << " at " << rate << " Hz");
+            REQUIRE(found.size() == 2);
+            CHECK(std::abs(found[0] - static_cast<double>(grace)) <= 1.0);
+            CHECK(std::abs(found[1] - static_cast<double>(stroke)) <= 1.0);
+        }
+}
+
+TEST_CASE("A kick over a held low saw is found wherever it falls on the saw's cycle", "[dsp][sample]") {
+    constexpr int kPlaces = 32;
+    for (const double rate : {44100.0, 48000.0, 96000.0})
+        for (int place = 0; place < kPlaces; ++place) {
+            std::vector<float> x(static_cast<std::size_t>(0.8 * rate), 0.0f);
+            const auto start = static_cast<std::size_t>(0.1 * rate);
+            // The saw's peak 13 dB under the kick's.
+            addLowWave(x, start, rate, LowWave::saw, 40.0, 0.2);
+            const double at = 0.5 + 0.025 * static_cast<double>(place) / kPlaces;
+            const auto kick = static_cast<std::size_t>(at * rate);
+            addHit(x, kick, rate, Hit::kick);
+            const std::vector<double> found = onsetsOf(monoView(x, rate));
+            INFO("kick " << place << "/" << kPlaces << " of a period on, at " << rate << " Hz");
+            REQUIRE(found.size() == 2);
+            CHECK(std::abs(found[0] - static_cast<double>(start)) < 0.0005 * rate);
+            CHECK(found[1] - static_cast<double>(kick) >= -1.0);
+            CHECK(found[1] - static_cast<double>(kick) < 0.001 * rate);
+        }
 }
 
 TEST_CASE("A flat spectrum has no formant to move; a resonance moves with the ratio", "[dsp][sample]") {
