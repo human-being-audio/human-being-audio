@@ -349,38 +349,54 @@ TEST_CASE("Granular keeps a hit's onset, attack and level with nothing before it
     }
 }
 
-TEST_CASE("A hit peaks where Taps 1 plays it at every Taps and Spacing, in step, apart and between",
-          "[dsp][sample][grain]") {
+namespace {
+// One source's hits at every rate, step, Taps and Spacing: a test a source, so each keeps well inside a test's time
+// under the sanitizers.
+void tapsPeakWhereOneDoes(int source) {
     constexpr double fileRate = 48000.0;
     const std::array spacings{0.0, 0.001, 0.004, 0.02, 0.1, 0.3};
+    const auto x = source == 2 ? hitFile(Hit::hat, fileRate, 0.05, 0.4)
+                               : burst(source == 0 ? 70.0 : 1100.0, fileRate, source == 0 ? 0.006 : 0.003);
+    const SampleView v = monoView(x, fileRate);
     for (const double rate : hba::core::test::sweep({48000.0, 44100.0, 192000.0}))
-        for (const int source : hba::core::test::sweep({0, 1, 2})) {
-            const auto x = source == 2 ? hitFile(Hit::hat, fileRate, 0.05, 0.4)
-                                       : burst(source == 0 ? 70.0 : 1100.0, fileRate, source == 0 ? 0.006 : 0.003);
-            const SampleView v = monoView(x, fileRate);
-            for (const auto& [step, pitch] : {std::pair{1.0, 1.0}, std::pair{0.5, 1.5}, std::pair{-1.0, 1.0}}) {
-                const double speed = std::abs(step) * fileRate / rate;
-                const auto n = static_cast<std::size_t>(static_cast<double>(x.size()) / speed);
-                const SampleHead head{step > 0.0 ? 0.0 : static_cast<double>(x.size() - 1), step * fileRate / rate};
-                Rig<GrainEngine> one(rate);
-                one.pitch = pitch;
-                const double reference = peakAbs(one.play(v, head, n).left, 0, n);
-                for (const int taps : {2, kGrainMaxTaps})
-                    for (const double spacing : spacings) {
-                        CAPTURE(rate, source, step, pitch, taps, spacing);
-                        Rig<GrainEngine> rig(rate);
-                        rig.pitch = pitch;
-                        rig.params.taps = taps;
-                        rig.params.spacing = spacing;
-                        const double db = toDb(peakAbs(rig.play(v, head, n).left, 0, n) / reference);
-                        CAPTURE(db);
-                        // Above 48 kHz a broadband hit's copies are measured every rate / 48 kHz samples, and pitched
-                        // up its top peaks between them: within 1 dB (grainTapAttackPeak).
-                        const bool between = source == 2 && spacing > 0.0 && spacing < 0.1 && rate != fileRate;
-                        CHECK(std::abs(db) < (between ? 1.0 : 0.5));
-                    }
-            }
+        for (const auto& [step, pitch] : {std::pair{1.0, 1.0}, std::pair{0.5, 1.5}, std::pair{-1.0, 1.0}}) {
+            const double speed = std::abs(step) * fileRate / rate;
+            const auto n = static_cast<std::size_t>(static_cast<double>(x.size()) / speed);
+            const SampleHead head{step > 0.0 ? 0.0 : static_cast<double>(x.size() - 1), step * fileRate / rate};
+            Rig<GrainEngine> one(rate);
+            one.pitch = pitch;
+            const double reference = peakAbs(one.play(v, head, n).left, 0, n);
+            for (const int taps : {2, kGrainMaxTaps})
+                for (const double spacing : spacings) {
+                    CAPTURE(rate, source, step, pitch, taps, spacing);
+                    Rig<GrainEngine> rig(rate);
+                    rig.pitch = pitch;
+                    rig.params.taps = taps;
+                    rig.params.spacing = spacing;
+                    const double db = toDb(peakAbs(rig.play(v, head, n).left, 0, n) / reference);
+                    CAPTURE(db);
+                    // Above 48 kHz a broadband hit's copies are measured every rate / 48 kHz samples, and pitched up
+                    // its top peaks between them: within 1 dB (grainTapAttackPeak).
+                    const bool between = source == 2 && spacing > 0.0 && spacing < 0.1 && rate != fileRate;
+                    CHECK(std::abs(db) < (between ? 1.0 : 0.5));
+                }
         }
+}
+} // namespace
+
+TEST_CASE("A low hit peaks where Taps 1 plays it at every Taps and Spacing, in step, apart and between",
+          "[dsp][sample][grain]") {
+    tapsPeakWhereOneDoes(0);
+}
+
+TEST_CASE("A high hit peaks where Taps 1 plays it at every Taps and Spacing, in step, apart and between",
+          "[dsp][sample][grain]") {
+    tapsPeakWhereOneDoes(1);
+}
+
+TEST_CASE("A hat peaks where Taps 1 plays it at every Taps and Spacing, in step, apart and between",
+          "[dsp][sample][grain]") {
+    tapsPeakWhereOneDoes(2);
 }
 
 TEST_CASE("A hit keeps its peak while Taps and Spacing move under it", "[dsp][sample][grain]") {
