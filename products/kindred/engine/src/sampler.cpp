@@ -539,12 +539,13 @@ struct Voice {
             const double s = sustain.next();
             const auto shape = env.next(play.times, s) * strength.next();
             if (span.mode == PadMode::oneShot && !env.released()) {
-                // A one shot releases from the next frame so that its release ends at End; one whose head does not
-                // move never reaches End, so its key holds it.
+                // A one shot releases from the next frame so that its release ends at End, though never while its
+                // attack rises, which would fall from nearly nothing (kd::envelope::oneShot); one whose head does
+                // not move never reaches End, so its key holds it.
                 if (const double step = headStep(); step == 0) {
                     if (!held)
                         env.release();
-                } else if (!ending()) {
+                } else if (!ending() && env.stage() != Ahdsr::Stage::attack) {
                     const double left = (span.hi - head()) / step - 1;
                     if (left <= play.times.release)
                         env.release(std::max(1.0, left));

@@ -25,7 +25,8 @@ inline constexpr std::array<hba::core::ParamHelp, 65> kParamHelp{{
     {"pad{n}Hold", "How long the pad stays at full level before it decays."},
     {"pad{n}Decay", "How long the pad takes to fall from full level to its sustain level."},
     {"pad{n}Sustain", "The level the pad holds while its note is down."},
-    {"pad{n}Release", "How long the pad takes to fade once its note is released or its sound ends."},
+    {"pad{n}Release",
+     "How long the pad takes to fade once its note is released, or, on a One shot pad, to fade out by End."},
     {"pad{n}Mode", "One shot plays the whole region, Gate plays while the note is held, Loop repeats it while held."},
     {"pad{n}Engine", "Classic reads the sound like tape; Granular, Additive and Spectral resynthesise it, keeping "
                      "Speed and Tune apart."},

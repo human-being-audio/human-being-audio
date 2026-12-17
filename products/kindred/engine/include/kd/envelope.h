@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include <hba/dsp/nonblocking.h>
+#include <kd/pad_envelope.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -14,8 +15,8 @@ struct AhdsrTimes {
     double least = 1;
 };
 
-// Attack rises in a straight line to full, Hold stays there, Decay falls to the sustain level and Release to silence
-// along (1 - x)^2. Every stage ends on its frame, so a one shot's release keyed to End finishes there.
+// kd/pad_envelope.h's law, a frame at a time. Every stage ends on its frame, so a one shot's release keyed to End
+// finishes there.
 class Ahdsr {
   public:
     enum class Stage : std::uint8_t { attack, hold, decay, sustain, release, done };
@@ -69,8 +70,7 @@ class Ahdsr {
             case Stage::decay: {
                 const double frames = std::max(t.decay, t.least);
                 if (frames >= 1 && x_ < kEnd) {
-                    const double u = 1 - x_;
-                    value_ = sustain + (1 - sustain) * u * u;
+                    value_ = sustain + (1 - sustain) * envelope::fall(x_);
                     x_ += 1 / frames;
                     return value_;
                 }
@@ -82,8 +82,7 @@ class Ahdsr {
             case Stage::release: {
                 const double span = std::max(span_ > 0 ? span_ : t.release, t.least);
                 if (span >= 1 && x_ < kEnd) {
-                    const double u = 1 - x_;
-                    value_ = from_ * u * u;
+                    value_ = from_ * envelope::fall(x_);
                     x_ += 1 / span;
                     return value_;
                 }

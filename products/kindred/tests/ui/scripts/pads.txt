@@ -8,9 +8,19 @@ drag 440 706
 drag 500 706
 up 500 706
 expect pad1Start 0.257 0.012
-# The Envelope tab: Release, dragged along a time axis that holds still while it moves.
+# The Envelope tab, One shot: the axis spans the hit, 0.438 s of Kick 008's 0.59 s from that Start, and the release
+# ends at End, so Release is dragged where it starts (0.378 s), along an axis that holds still while it moves.
 focus 1 9
 tick 40
+down 741 507
+drag 700 507
+drag 660 507
+up 660 507
+expect pad1Release 150 4
+# Gate: the key lets go, so Release is dragged where it ends.
+param pad1Mode 1
+param pad1Release 60
+tick 20
 down 693 718
 drag 740 718
 drag 780 718

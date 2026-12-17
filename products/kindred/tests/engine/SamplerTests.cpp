@@ -5,6 +5,7 @@
 #include <hba/dsp/spectral_engine.h>
 #include <kd/hit_level.h>
 #include <kd/engine.h>
+#include <kd/pad_envelope.h>
 #include <kd/sampler.h>
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
@@ -2587,4 +2588,78 @@ TEST_CASE("A print asked to stop ends within a block or a model frame and return
     asked = 0;
     CHECK(kd::renderBeat(view, {}, a.params, a.beat, 120, 48000, {}, [&] { return ++asked > 3; }).empty());
     CHECK(asked == 4);
+}
+
+TEST_CASE("A pad plays the envelope the Envelope page draws, in each mode", "[engine][truth]") {
+    // Times in milliseconds; `at` is when a Gate or Loop pad's key goes up, `file` the file's length.
+    struct Case {
+        const char* what;
+        kd::PadMode mode;
+        double attack, hold, decay, sustain, release, at, file;
+    };
+    const auto frames = [](double ms) { return ms * 48; };
+    // The pad's own gain, its envelope full.
+    float full = 0;
+    {
+        Rig a;
+        a.pcm.assign(48000, .5f);
+        a.sounds[0] = {a.pcm, {}, 48000};
+        a.mode(0, kd::PadMode::gate);
+        a.pad(0, F::attack) = 0;
+        a.pad(0, F::hold) = 100;
+        a.pad(0, F::fade) = 0;
+        a.load();
+        a.sampler.noteOn(0, 1);
+        a.play(2048);
+        full = a.l[1000];
+        REQUIRE(full > .1f);
+        REQUIRE(a.l[0] == full);
+    }
+    for (const auto& c : {
+             Case{"Gate", kd::PadMode::gate, 10, 5, 20, .4, 30, 60, 1000},
+             Case{"Gate let go while it decays", kd::PadMode::gate, 10, 5, 40, .3, 25, 30, 1000},
+             Case{"Loop", kd::PadMode::loop, 4, 0, 30, .6, 50, 45, 20},
+             Case{"One shot", kd::PadMode::oneShot, 10, 5, 20, .4, 30, 0, 120},
+             Case{"One shot shorter than its release", kd::PadMode::oneShot, 4, 0, 20, .4, 60, 0, 40},
+             Case{"One shot that ends while it rises", kd::PadMode::oneShot, 30, 0, 20, .4, 60, 0, 20},
+         }) {
+        CAPTURE(c.what);
+        Rig a;
+        a.pcm.assign(static_cast<std::size_t>(frames(c.file)), .5f);
+        a.sounds[0] = {a.pcm, {}, 48000};
+        a.mode(0, c.mode);
+        a.pad(0, F::fade) = 0;
+        a.pad(0, F::attack) = static_cast<float>(c.attack);
+        a.pad(0, F::hold) = static_cast<float>(c.hold);
+        a.pad(0, F::decay) = static_cast<float>(c.decay);
+        a.pad(0, F::sustain) = static_cast<float>(c.sustain);
+        a.pad(0, F::release) = static_cast<float>(c.release);
+        a.load();
+        const kd::envelope::Shape shape{frames(c.attack), frames(c.hold), frames(c.decay), c.sustain,
+                                        frames(c.release)};
+        const auto go = c.mode == kd::PadMode::oneShot ? kd::envelope::oneShot(shape, frames(c.file))
+                                                       : kd::envelope::byKey(shape, frames(c.at));
+        // A frame's step along the steepest stage: the engine lets go a frame after the law does.
+        double shortest = frames(c.release);
+        for (const double t : {shape.attack, shape.decay, go.over})
+            if (t > 0)
+                shortest = std::min(shortest, t);
+        const double within = 2.5 / shortest;
+        const auto total = static_cast<std::size_t>(go.at + go.over + frames(10));
+        const auto up = c.mode == kd::PadMode::oneShot ? total : static_cast<std::size_t>(frames(c.at));
+        a.sampler.noteOn(0, 1);
+        double worst = 0;
+        std::size_t n = 0;
+        while (n < total) {
+            if (n == up)
+                a.sampler.noteOff(0);
+            const auto block = std::min<std::size_t>({512, total - n, n < up ? up - n : total});
+            a.play(static_cast<int>(block));
+            for (std::size_t k = 0; k < block; ++k, ++n) {
+                const double heard = a.l[k] / full, drawn = kd::envelope::level(shape, go, static_cast<double>(n));
+                worst = std::max(worst, std::abs(heard - drawn));
+            }
+        }
+        CHECK(worst < within);
+    }
 }
