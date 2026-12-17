@@ -71,11 +71,16 @@ TEST_CASE("A loop folds positions round itself, or mirrored for ping-pong", "[ds
     CHECK(foldIntoLoop(loop, 350.0) == Approx(150.0));
     CHECK(foldIntoLoop(loop, 90.0) == Approx(290.0));
 
+    // PingPong turns half a frame inside each end, where the reader's taps turn: at 99.5 and 299.5.
     v.wrap = LoopWrap::pingPong;
     const LoopSpan pp = loopSpan(v);
-    CHECK(foldIntoLoop(pp, 350.0) == Approx(250.0));
+    CHECK(foldIntoLoop(pp, 350.0) == Approx(249.0));
     CHECK(foldIntoLoop(pp, 520.0) == Approx(120.0));
-    CHECK(foldIntoLoop(pp, 90.0) == Approx(110.0));
+    CHECK(foldIntoLoop(pp, 90.0) == Approx(109.0));
+    CHECK(foldIntoLoop(pp, 299.5) == Approx(299.5));
+    CHECK(foldIntoLoop(pp, 99.5) == Approx(99.5));
+    CHECK(inLoop(pp, 99.5));
+    CHECK_FALSE(inLoop(loop, 99.5));
 
     v.wrap = LoopWrap::none;
     CHECK_FALSE(loopSpan(v).active());
@@ -255,6 +260,87 @@ TEST_CASE("The reader never reads outside the view, and a short loop reads only 
     lv.wrap = LoopWrap::pingPong;
     reader.read(lv, 45.5, 2.0, loopSpan(lv), l, r);
     CHECK(l == Approx(1.0f).margin(1.0e-5));
+}
+
+TEST_CASE("A loop that begins or ends between frames reads at its seam as the unlooped file does", "[dsp][sample]") {
+    constexpr double rate = 48000.0, tau = 6.283185307179586;
+    SampleReader reader;
+    reader.prepare();
+    // A tone seamless round the loop: whole cycles in a loop's length, and for pingPong even about both turns.
+    for (const LoopWrap wrap : {LoopWrap::loop, LoopWrap::pingPong})
+        for (const int place : {0, 1, 2}) // inside the file, ending at its End, starting at its first frame
+            for (const double hz : {110.0, 1990.0, 7990.0, 15000.0})
+                for (const int cycles : {3, 7}) {
+                    const double length = cycles * rate / hz / (wrap == LoopWrap::pingPong ? 2.0 : 1.0);
+                    double a = 20000.37;
+                    std::size_t first = 0, frames = 60000;
+                    if (place == 1) {
+                        frames = 40000;
+                        a = 40000.0 - length;
+                    } else if (place == 2) {
+                        first = 20000;
+                        a = 20000.0;
+                    }
+                    CAPTURE(wrap, place, hz, length);
+                    const double turn = a - kPingPongTurn, w = tau * hz / rate;
+                    std::vector<float> x(80000);
+                    for (std::size_t i = 0; i < x.size(); ++i) {
+                        const auto at = static_cast<double>(i);
+                        x[i] = static_cast<float>(wrap == LoopWrap::loop ? 0.5 * std::sin(w * at + 0.3)
+                                                                         : 0.5 * std::cos(w * (at - turn)));
+                    }
+                    SampleView looped = monoView(x, rate);
+                    looped.first = first;
+                    looped.frames = frames;
+                    looped.loopA = a;
+                    looped.loopB = a + length;
+                    looped.wrap = wrap;
+                    const SampleView whole = monoView(x, rate);
+                    const LoopSpan span = loopSpan(looped);
+                    const double lo = wrap == LoopWrap::loop ? a : turn;
+                    const double hi = lo + length;
+                    double most = 0.0;
+                    for (const double speed : {0.61, 1.0, 3.3})
+                        for (double d = 0.0; d < 13.0 * speed; d += 0.173)
+                            for (const double at : {lo + d, hi - 0.01 - d}) {
+                                float l = 0, r = 0, u = 0, v = 0;
+                                reader.read(looped, at, speed, span, l, r);
+                                reader.read(whole, at, speed, u, v);
+                                most = std::max(most, std::abs(static_cast<double>(l) - static_cast<double>(u)));
+                            }
+                    CHECK(20.0 * std::log10(most / 0.5 + 1.0e-30) < -105.0);
+                }
+}
+
+TEST_CASE("A loop that ends between frames reads beside it only as far as the seam kernel reaches", "[dsp][sample]") {
+    SampleReader reader;
+    reader.prepare();
+    for (const LoopWrap wrap : {LoopWrap::loop, LoopWrap::pingPong})
+        for (const bool atEnd : {false, true}) {
+            CAPTURE(wrap, atEnd);
+            // Clear of the bounds the seam kernel reaches its own half-width beside the loop; where the loop runs to
+            // the End, the continuation past it is read a whole number of loops inward, up to twice as far.
+            const double a = 100.3, b = 105.8;
+            const double reach = atEnd ? 2 * SampleReader::kSeamHalfTaps + 2 : SampleReader::kSeamHalfTaps + 1;
+            std::vector<float> x(200);
+            for (std::size_t i = 0; i < x.size(); ++i) {
+                const auto at = static_cast<double>(i);
+                x[i] = at > a - reach && at < b + reach ? 1.0f : 100.0f;
+            }
+            SampleView v = monoView(x, 48000.0);
+            v.frames = atEnd ? 106 : 200;
+            v.loopA = a;
+            v.loopB = b;
+            v.wrap = wrap;
+            float most = 0.0f;
+            for (const double speed : {1.0, 2.0})
+                for (double at = a - 0.5; at < b; at += 0.137) {
+                    float l = 0, r = 0;
+                    reader.read(v, at, speed, loopSpan(v), l, r);
+                    most = std::max(most, std::abs(l - 1.0f));
+                }
+            CHECK(most < 1.0e-5f);
+        }
 }
 
 TEST_CASE("The attack law rises over the lead, holds and falls", "[dsp][sample]") {

@@ -593,8 +593,9 @@ class GrainEngine {
         // starts again at its start; a ping-pong loop's head turns at its end and reaches nothing past it.
         const bool looped = c.loop.wrap == LoopWrap::loop && inLoop(c.loop, p0);
         const bool bounces = c.loop.wrap == LoopWrap::pingPong && inLoop(c.loop, p0);
-        const double lo = c.dir > 0 ? c.loop.a : -c.loop.b;
-        const double hi = c.dir > 0 ? c.loop.b : -c.loop.a;
+        const double turn = bounces ? kPingPongTurn : 0.0;
+        const double lo = c.dir > 0 ? c.loop.a - turn : turn - c.loop.b;
+        const double hi = c.dir > 0 ? c.loop.b - turn : turn - c.loop.a;
         for (int piece = 0; piece < 8 && s.scanned < end; ++piece) {
             double from = u0 + (s.scanned - s.path);
             double to = u0 + (end - s.path);

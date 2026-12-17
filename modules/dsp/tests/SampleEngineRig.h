@@ -97,11 +97,11 @@ double largestStepWhileMoving(int moving, LoopWrap wrap, double step, double sem
         const LoopSpan loop = loopSpan(v);
         if (wrap == LoopWrap::loop) {
             pos = foldIntoLoop(loop, pos);
-        } else if (pos > loop.b) {
-            pos = std::max(loop.a, 2.0 * loop.b - pos);
+        } else if (const double a = loop.a - kPingPongTurn, b = loop.b - kPingPongTurn; pos > b) {
+            pos = std::max(a, 2.0 * b - pos);
             step = -std::abs(step);
-        } else if (pos < loop.a) {
-            pos = std::min(loop.b, 2.0 * loop.a - pos);
+        } else if (pos < a) {
+            pos = std::min(b, 2.0 * a - pos);
             step = std::abs(step);
         }
         engine.render(v, {pos, step}, rate, std::exp2(semitones / 12.0), p, l.data(), r.data(),
