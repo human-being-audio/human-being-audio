@@ -127,6 +127,8 @@ class Sampler {
   public:
     Sampler();
     ~Sampler();
+    // Never on the audio thread: the rate it plays at, 8 to 768 kHz, any other leaving it silent. Its voices' engines
+    // are sized for that rate, and made again only when it changes.
     void prepare(double rate);
     void suspend() noexcept HBA_NONBLOCKING;
     void reset() noexcept HBA_NONBLOCKING;

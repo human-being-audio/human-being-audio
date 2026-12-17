@@ -13,10 +13,14 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <numbers>
 #include <random>
+#include <regex>
+#include <string>
 #include <thread>
 #include <tuple>
 #include <utility>
@@ -1184,9 +1188,117 @@ TEST_CASE("The allocation count sees this thread's allocations and frees, and no
     churn(3);
     CHECK(counted.allocated() == 3);
     CHECK(counted.freed() == 3);
+    CHECK(counted.bytes() == 48);
     std::thread([&] { churn(100); }).join();
     CHECK(counted.allocated() < 100);
     CHECK(counted.freed() < 100);
+    CHECK(counted.bytes() < 1600);
+}
+namespace {
+// What the README says an instance takes, in MiB, at 48, 96 and 192 kHz.
+std::array<double, 3> readmeInstanceMiB() {
+    std::ifstream in(KD_README);
+    const std::string text{std::istreambuf_iterator<char>(in), {}};
+    const std::regex figures(
+        R"(about ([0-9.]+) MiB an instance at 48 kHz, ([0-9.]+) MiB at 96 kHz and ([0-9.]+) MiB at 192 kHz)");
+    std::smatch m;
+    REQUIRE(std::regex_search(text, m, figures));
+    return {std::stod(m[1].str()), std::stod(m[2].str()), std::stod(m[3].str())};
+}
+} // namespace
+TEST_CASE("An instance takes what the README says at 48, 96 and 192 kHz, and makes its engines again only for a new "
+          "rate",
+          "[engine]") {
+    const auto readme = readmeInstanceMiB();
+    {
+        // The tables every sampler shares are made by the first.
+        kd::Sampler first;
+        first.prepare(192000);
+    }
+    constexpr std::array rates{48000.0, 96000.0, 192000.0};
+    for (std::size_t k = 0; k < rates.size(); ++k) {
+        // Counted before anything the test reports allocates.
+        std::size_t bytes{}, freed{}, again{}, invalid{}, remade{};
+        {
+            kd::test::Allocations made;
+            kd::Sampler sampler;
+            sampler.prepare(rates[k]);
+            bytes = made.bytes();
+            freed = made.freed();
+            const auto before = made.allocated();
+            sampler.prepare(rates[k]);
+            again = made.allocated() - before;
+            // An invalid rate silences it and keeps its engines, which the rate they were made for finds again.
+            sampler.prepare(1e6);
+            sampler.prepare(rates[k]);
+            invalid = made.allocated() - before;
+            sampler.prepare(rates[(k + 1) % rates.size()]);
+            remade = made.allocated() - before;
+        }
+        const auto mib = static_cast<double>(bytes) / (1 << 20);
+        CAPTURE(rates[k], mib, readme[k]);
+        // Nothing made is let go, so what was asked for is what it keeps.
+        CHECK(freed == 0);
+        CHECK(std::abs(mib - readme[k]) <= .05 * readme[k]);
+        CHECK(again == 0);
+        CHECK(invalid == 0);
+        CHECK(remade > 0);
+    }
+}
+TEST_CASE("A prepare at a new rate while every engine sounds silences them, then the sampler plays as one made at that "
+          "rate, allocating nothing as it plays",
+          "[engine]") {
+    using kd::PadEngine;
+    constexpr std::array engines{PadEngine::classic, PadEngine::granular, PadEngine::additive, PadEngine::spectral};
+    const auto source = struck(48000, 48000, 55, 1);
+    const auto setUp = [&](Rig& a) {
+        for (std::size_t i = 0; i < kd::kPads; ++i) {
+            a.sounds[i] = {source, {}, 48000};
+            a.engine(i, engines[i % engines.size()]);
+            a.mode(i, kd::PadMode::loop);
+            a.pad(i, F::loop) = .3f;
+            a.pad(i, F::tune) = static_cast<float>(i) * 2.5f - 10;
+        }
+        a.load();
+    };
+    constexpr int blocks = 60, frames = 512;
+    // Every pad struck, then `blocks` blocks played into `l` and `r`: what was allocated and freed while it played.
+    const auto play = [&](Rig& a, std::vector<float>& l, std::vector<float>& r) {
+        l.assign(static_cast<std::size_t>(blocks * frames), 0.f);
+        r.assign(l.size(), 0.f);
+        kd::test::Allocations counted;
+        for (int b = 0; b < blocks; ++b) {
+            a.begin();
+            if (b == 0)
+                for (std::size_t i = 0; i < kd::kPads; ++i)
+                    a.sampler.noteOn(i, .9f);
+            const auto at = static_cast<std::size_t>(b * frames);
+            a.sampler.addTo(l.data() + at, r.data() + at, frames, 1);
+        }
+        return std::pair{counted.allocated(), counted.freed()};
+    };
+    Rig moved;
+    setUp(moved);
+    std::vector<float> l1, r1, l2, r2;
+    CHECK(play(moved, l1, r1) == std::pair<std::size_t, std::size_t>{});
+    for (const double rate : {96000.0, 192000.0, 44100.0, 48000.0}) {
+        CAPTURE(rate);
+        REQUIRE(moved.sampler.report().sounding);
+        moved.sampler.prepare(rate);
+        moved.begin();
+        moved.play(frames);
+        CHECK(std::ranges::all_of(moved.l, [](float v) { return v == 0; }));
+        CHECK_FALSE(moved.sampler.report().sounding);
+        setUp(moved);
+        Rig made(rate);
+        setUp(made);
+        CHECK(play(moved, l1, r1) == std::pair<std::size_t, std::size_t>{});
+        CHECK(play(made, l2, r2) == std::pair<std::size_t, std::size_t>{});
+        CHECK(l1 == l2);
+        CHECK(r1 == r2);
+        CHECK(std::ranges::all_of(l1, [](float v) { return std::isfinite(v); }));
+        CHECK(std::ranges::any_of(l1, [](float v) { return std::abs(v) > .01f; }));
+    }
 }
 TEST_CASE("The audio thread allocates and frees nothing while a worker swaps the kit and the audition and models "
           "arrive mid-block",

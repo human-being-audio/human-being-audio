@@ -417,18 +417,18 @@ hba::dsp::PartialParams partialParams(const PadPlay& p) noexcept HBA_NONBLOCKING
             .formant = f(SampleField::formant)};
 }
 
-// The engines behind the seam, sized once off the audio thread and kept by the voice for its life.
+// The engines behind the seam, sized off the audio thread for the rate the sampler plays at.
 struct Engines {
     hba::dsp::GrainEngine granular;
     hba::dsp::PartialEngine additive;
     hba::dsp::SpectralEngine spectral;
     // The shared reader's kernels, which Classic reads a loop's seam with (tapeRead).
     const hba::dsp::SampleReader::Table* seam = nullptr;
-    void prepare(double maxRate) {
+    void prepare(double rate) {
         seam = &hba::dsp::SampleReader::sharedTable();
-        granular.prepare(maxRate);
-        additive.prepare(maxRate);
-        spectral.prepare(maxRate);
+        granular.prepare(rate);
+        additive.prepare(rate);
+        spectral.prepare(rate);
     }
 };
 
@@ -831,6 +831,8 @@ struct Sampler::Impl {
     hba::dsp::SampleExchange<Controls> beats;
     detail::Resampler converter;
     std::atomic<double> rate{};
+    // The rate every voice's engines are sized for; 0 until a valid prepare.
+    double sized{};
     std::atomic<Ticket> ticket{}, invalid{};
     std::atomic<unsigned> events{};
     static_assert(std::atomic<float>::is_always_lock_free);
@@ -1207,19 +1209,23 @@ struct Sampler::Impl {
         t.hostPlaying = hostPlaying;
     }
 };
-Sampler::Sampler() : impl_(std::make_unique<Impl>()) {
-    for (auto& layer : impl_->layers)
-        for (auto& v : layer)
-            v.engines.prepare(detail::kMaximumRate);
-    reset();
-}
+Sampler::Sampler() : impl_(std::make_unique<Impl>()) { reset(); }
 Sampler::~Sampler() = default;
 void Sampler::prepare(double rate) {
+    auto& a = *impl_;
     if (!detail::validRate(rate))
         rate = 0;
-    if (impl_->rate.exchange(rate) != rate)
+    if (a.rate.exchange(rate) != rate)
         reset();
-    impl_->ms = rate / 1000;
+    a.ms = rate / 1000;
+    // Granular's attack tracks grow with the rate. A host that prepares again at the rate it had keeps them; one at a
+    // new rate has every voice silenced above before they are made again.
+    if (rate > 0 && rate != a.sized) {
+        for (auto& layer : a.layers)
+            for (auto& v : layer)
+                v.engines.prepare(rate);
+        a.sized = rate;
+    }
 }
 void Sampler::reset() noexcept HBA_NONBLOCKING {
     impl_->invalid = ++impl_->ticket;

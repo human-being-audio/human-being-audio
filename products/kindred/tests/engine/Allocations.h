@@ -13,8 +13,10 @@ class Allocations {
     Allocations& operator=(const Allocations&) = delete;
     std::size_t allocated() const;
     std::size_t freed() const;
+    // The bytes those allocations asked for.
+    std::size_t bytes() const;
 
   private:
-    std::size_t allocatedBefore, freedBefore;
+    std::size_t allocatedBefore, freedBefore, bytesBefore;
 };
 } // namespace kd::test

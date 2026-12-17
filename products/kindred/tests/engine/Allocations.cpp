@@ -11,10 +11,12 @@
 
 namespace {
 thread_local int scopes = 0;
-thread_local std::size_t allocations = 0, frees = 0;
+thread_local std::size_t allocations = 0, frees = 0, asked = 0;
 void* allocate(std::size_t size, std::size_t align) {
-    if (scopes > 0)
+    if (scopes > 0) {
         ++allocations;
+        asked += size;
+    }
     if (align <= alignof(std::max_align_t)) {
         if (auto* memory = std::malloc(size ? size : 1))
             return memory;
@@ -57,8 +59,9 @@ void operator delete(void* memory, std::size_t, std::align_val_t align) noexcept
 }
 
 namespace kd::test {
-Allocations::Allocations() : allocatedBefore(allocations), freedBefore(frees) { ++scopes; }
+Allocations::Allocations() : allocatedBefore(allocations), freedBefore(frees), bytesBefore(asked) { ++scopes; }
 Allocations::~Allocations() { --scopes; }
 std::size_t Allocations::allocated() const { return allocations - allocatedBefore; }
 std::size_t Allocations::freed() const { return frees - freedBefore; }
+std::size_t Allocations::bytes() const { return asked - bytesBefore; }
 } // namespace kd::test
