@@ -301,14 +301,9 @@ int GranularPicture::taps(bool played) {
 int GranularPicture::spacings(bool played) { return std::max(1, taps(played) - 1); }
 
 double GranularPicture::tapShare(int tap) {
-    if (tap < 0 || static_cast<std::size_t>(tap) >= shares_.size() || !(sound_.seconds > 0.0))
+    if (tap < 0 || static_cast<std::size_t>(tap) >= shares_.size())
         return 1.0;
-    const double head = sound_.head, start = sound_.start;
-    const bool looping = sound_.looped() && head >= std::min(sound_.loop, sound_.end) - 1.0e-6 &&
-                         head <= std::max(sound_.loop, sound_.end) + 1.0e-6;
-    const double apart = tapSeconds(true) / sound_.seconds;
-    const bool begun = tap == 0 || looping || sound_.direction() * (head - start) >= apart * tap - 1.0e-9;
-    return begun ? std::clamp(static_cast<double>(shares_[static_cast<std::size_t>(tap)]), 0.0, 1.0) : 1.0;
+    return std::clamp(static_cast<double>(shares_[static_cast<std::size_t>(tap)]), 0.0, 1.0);
 }
 
 bool GranularPicture::thinned() {

@@ -78,9 +78,9 @@ struct GranularSetup {
     int taper = -1;                             // the window's shape (a choice); -1: the law's first
     std::function<Sound()> sound;               // read every frame
     std::function<std::vector<Grain>()> grains; // what sounds now, read every frame it sounds; empty while silent
-    // The share of its grains each tap lays now, head first (hba::dsp::grainTapShare): 1 where it lays every grain,
-    // less where the voice's budget thins it, 0 where only its attacks sound. Read every frame it sounds; unset or
-    // empty, every tap lays all of its own.
+    // The share of its grains each tap lays now, head first (hba::dsp::grainTapShare): 1 where it lays every grain
+    // and for a tap that has not started yet, less where the voice's budget thins it, 0 where only its attacks sound.
+    // Read every frame it sounds; unset or empty, every tap lays all of its own.
     std::function<std::vector<float>()> tapShares;
     std::function<Wave()> wave; // read when `key` changes
     // Changes whenever the sound or its wave does (a new sound, its peaks arriving).
@@ -127,9 +127,7 @@ class GranularPicture final : public Panel {
     // `age`, so its whole length is that over 1 - age, and it began that far back along the way it reads. A grain at
     // its very end, which sounds nothing, is left out.
     std::vector<GrainWindow> liveWindows();
-    // The share of its grains tap `tap` lays now: what the engine reports once the tap has begun (the head is its
-    // offset past Start, or reads in a loop), else 1, for a tap the head has not brought in lays none yet and is
-    // thinned by nothing. 1 while nothing sounds.
+    // The share of its grains tap `tap` lays now, as the engine reports it; 1 while nothing sounds.
     double tapShare(int tap);
     // Whether any tap that plays lays fewer than all its grains: what the caption's quiet "thinned" says.
     bool thinned();
