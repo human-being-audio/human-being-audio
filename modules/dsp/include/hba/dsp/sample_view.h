@@ -116,12 +116,18 @@ inline LoopSpan loopSpan(const SampleView& view) noexcept HBA_NONBLOCKING {
     return s;
 }
 
-// Whether the head is inside the loop (its ends included), so the reads keep to it.
+// Where pingPong turns: half a frame inside each end, where the loop's first and last frames meet their own
+// reflections. The reader's taps turn there too, so a read is symmetric about the turn and a head turning there
+// has no corner, and a loop of whole frames reads only its own (nothing at or past b, nor past End when it ends there).
+inline constexpr double kPingPongTurn = 0.5;
+
+// Whether the head is inside the loop (its ends included, and for pingPong where it turns), so the reads keep to it.
 inline bool inLoop(const LoopSpan& loop, double position) noexcept HBA_NONBLOCKING {
-    return loop.active() && position >= loop.a - 1.0e-6 && position <= loop.b + 1.0e-6;
+    const double from = loop.wrap == LoopWrap::pingPong ? loop.a - kPingPongTurn : loop.a;
+    return loop.active() && position >= from - 1.0e-6 && position <= loop.b + 1.0e-6;
 }
 
-// A position folded into the loop: round it for loop, mirrored at its ends for pingPong.
+// A position folded into the loop: round it for loop, mirrored where it turns for pingPong.
 inline double foldIntoLoop(const LoopSpan& loop, double position) noexcept HBA_NONBLOCKING {
     if (!loop.active() || !std::isfinite(position))
         return position;
@@ -132,10 +138,11 @@ inline double foldIntoLoop(const LoopSpan& loop, double position) noexcept HBA_N
             x += length;
         return loop.a + x;
     }
-    double x = std::fmod(position - loop.a, 2.0 * length);
+    const double from = loop.a - kPingPongTurn;
+    double x = std::fmod(position - from, 2.0 * length);
     if (x < 0.0)
         x += 2.0 * length;
-    return loop.a + (x <= length ? x : 2.0 * length - x);
+    return from + (x <= length ? x : 2.0 * length - x);
 }
 
 } // namespace hba::dsp

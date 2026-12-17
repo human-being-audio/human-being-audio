@@ -2,6 +2,7 @@
 // The additive bank: the analysis into partials, noise and onsets, the law its parameters follow, and the engine
 // that plays it at any speed, each held to the file it came from.
 #include "SampleHits.h"
+#include "SampleMoves.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <hba/core/sample_engine_params.h>
@@ -1107,6 +1108,25 @@ TEST_CASE("A head stopped on an onset sustains once its attack has played", "[ds
         for (std::size_t a = seconds(0.05); a + seconds(0.1) <= t.left.size(); a += seconds(0.1))
             CHECK(std::abs(toDb(rms(t.left.data(), a, a + seconds(0.1))) - file) <= 0.5);
     }
+}
+
+TEST_CASE("No attack reads a frame a move gave up once its crossing is over, while First, End and a loop between "
+          "frames move",
+          "[dsp][partial]") {
+    const std::vector<float> x = sine(110.0, kRate, 3.0);
+    const PartialModel m = analyse(monoView(x, kRate));
+    for (const LoopWrap wrap : {LoopWrap::none, LoopWrap::loop, LoopWrap::pingPong})
+        for (const double step : {0.67, -0.67})
+            for (const double semitones : {0.0, 19.0}) {
+                CAPTURE(wrap, step, semitones);
+                int spoiled = 0;
+                float loudest = 0.0f;
+                CHECK(nonFiniteWhileMoving<PartialEngine>(
+                          x, rowDefaults(), wrap, step, semitones,
+                          [&](const SampleView& v) { return PartialView{&m, v}; }, spoiled, loudest) == 0);
+                CHECK(spoiled > 10);
+                CHECK(loudest > 0.1f);
+            }
 }
 
 TEST_CASE("A bound or loop moved under the attack leaves its read where it was", "[dsp][partial]") {
