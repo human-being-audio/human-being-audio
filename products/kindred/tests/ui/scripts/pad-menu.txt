@@ -1,6 +1,6 @@
-# A pad's menu: Copy then Paste puts one pad's sound on another; Swap With trades two pads' sounds, settings and steps;
-# New Sound draws another of the pad's role; Clear empties it. A locked pad greys Paste, New Sound and Clear, and an
-# empty one Play, Copy and Clear.
+# A pad's menu: Copy then Paste puts one pad's sound on another; Swap With trades two pads' sounds, settings and
+# steps; New Sound draws another of the pad's role; Clear empties it; Show in Map pins the pad's sound. A locked pad
+# greys Paste, New Sound and Clear, and an empty one Play, Copy and Clear.
 focus 0
 tick 30
 expect pad.0.sound 7
@@ -72,3 +72,13 @@ dismiss
 move 700 700
 tick 300
 still 20
+# Show in Map pins the pad's sound, whose kin then line up in Browse.
+expect pinned -1
+expect pad.2.sound 7
+right 1
+down 1155 195
+up 1155 195
+right 0
+choose Show in Map
+tick 5
+expect pinned 7

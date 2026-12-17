@@ -42,7 +42,7 @@ CC 120 and 123 stop every pad. Pan balances the stereo channels. Leave headroom 
 
 ## Sound maps
 
-A map is one or more folders, analysed once and saved locally. Open a saved map and it reopens from local storage; refresh it to take in added, removed and changed files. Scanning runs in the background, and cancelling it leaves the open map as it was. Starting again with the same folders reuses the analysis already done. Removing a map keeps the original audio and its analysis files. A kit stays playable when you change maps: a pad keeps its sound, and Nearby for a pad needs its exact sample on the open map. Identical audio appears once. Classification is an estimate, and a recording longer than 30 seconds has a 30-second preview.
+A map is one or more folders, analysed once and saved locally. Open a saved map and it reopens from local storage; refresh it to take in added, removed and changed files. Scanning runs in the background, and cancelling it leaves the open map as it was. Starting again with the same folders reuses the analysis already done. Removing a map keeps the original audio and its analysis files. A kit stays playable when you change maps: a pad keeps its sound, and a pad's Show in Map needs its exact sample on the open map. Identical audio appears once. Classification is an estimate, and a recording longer than 30 seconds has a 30-second preview.
 
 Maps store metadata, waveform summaries and model features locally. The current kit and a limited number of recently heard sounds remain decoded in memory. Kindred does not collect project audio. For session recall keep the original folders reachable and allow the kit to finish preparing before playback or export.
 
