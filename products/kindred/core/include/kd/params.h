@@ -959,6 +959,30 @@ inline Region padRegion(const Params& played, int pad, double frames) noexcept H
                         padMode(played, pad) == PadMode::loop, minRegionLength(frames));
 }
 
+// Start, Loop and End are measured in the order a pad plays, so a reversed pad's point p lies at 1 - p of its file:
+// where a picture of the file as it lies draws it, and where a point dragged there puts it.
+inline double onFile(double played, bool reverse) noexcept HBA_NONBLOCKING { return reverse ? 1.0 - played : played; }
+
+// A pad's region on its file as it lies, whichever way it plays: its three points, what a hit plays [lo, hi] and
+// what its loop repeats [loopLo, loopHi].
+struct FileRegion {
+    double start = 0.0, loop = 0.0, end = 1.0;
+    double lo = 0.0, hi = 1.0, loopLo = 0.0, loopHi = 1.0;
+    bool reverse = false;
+};
+inline FileRegion fileRegion(const Region& r, bool reverse) noexcept HBA_NONBLOCKING {
+    FileRegion f;
+    f.reverse = reverse;
+    f.start = onFile(r.start, reverse);
+    f.loop = onFile(r.loop, reverse);
+    f.end = onFile(r.end, reverse);
+    f.lo = std::min(f.start, f.end);
+    f.hi = std::max(f.start, f.end);
+    f.loopLo = std::min(f.loop, f.end);
+    f.loopHi = std::max(f.loop, f.end);
+    return f;
+}
+
 // A pad's transposition and speed as played: its own and the kit's, added and multiplied.
 inline double padTune(const Params& played, int pad) noexcept HBA_NONBLOCKING {
     return static_cast<double>(played[padParam(pad, PadField::tune)]) + static_cast<double>(played[ParamId::tune]);

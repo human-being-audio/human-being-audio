@@ -341,6 +341,12 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     }
     // A pad's region as it plays now, from playedParams (core: kd::padRegion, the function the engine plays).
     Region playedRegion(int pad) const;
+    // The same on the file as it lies, whichever way the pad plays: what every picture of the file draws.
+    FileRegion playedFileRegion(int pad) const;
+    bool reversed(int pad, bool played = true) const {
+        const auto id = padParam(pad, PadField::reverse);
+        return (played ? playedParams()[id] : restParams()[id]) >= 0.5f;
+    }
 };
 
 } // namespace kd::ui

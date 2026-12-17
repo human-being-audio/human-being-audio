@@ -16,8 +16,9 @@
 
 namespace kd {
 
-// A grain a Granular pad plays, from its engine's report: where it reads now as a fraction of the file in the order it
-// plays, the seconds of file it has still to read, its window now (0..1) and its tap (0: the head's own stream).
+// A grain a Granular pad plays, from its engine's report: where it reads now as a fraction of the file as it lies, the
+// seconds of file it has still to read (negative where it reads toward the file's start, as a reversed pad's do), its
+// window now (0..1) and its tap (0: the head's own stream).
 struct GrainMark {
     float at = 0, seconds = 0, level = 0;
     std::uint8_t tap = 0;
@@ -41,8 +42,8 @@ struct Report {
     std::array<float, kModCount> modSend{};
     std::array<hba::dsp::LaneTime, kModCount> modTime{};
     std::array<double, kModCount> modClock{};
-    // Each pad's play head as a fraction of its file in the order it plays, -1 while silent, and the loudest sample it
-    // sent to its bus over the block.
+    // Each pad's play head as a fraction of its file as it lies, whichever way it plays, -1 while silent, and the
+    // loudest sample it sent to its bus over the block.
     std::array<float, kPadCount> padPosition{-1, -1, -1, -1, -1, -1, -1, -1, -1};
     std::array<float, kPadCount> padLevel{};
     // The grains each pad's newest hit plays while Granular plays it: the first grainCount of each row.

@@ -476,30 +476,28 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         return std::clamp(v.playing ? v.variation : ctx_.variation, 0, kVariations - 1);
     }
 
-    // The whole file faint and the part the pad plays lit, as it plays (backwards when reversed), with the loop's
-    // start marked on a Loop pad and the play head while it sounds.
+    // The whole file faint, as it lies, and the part the pad plays lit where it falls on the file whichever way it
+    // plays, with Start, End, the loop's start on a Loop pad and the play head while it sounds.
     void drawWave(visage::Canvas& canvas, const PadSound& ps, unsigned colour, float x, float y, float w, float h,
                   float level) const {
         auto& m = ctx_.model;
         const Peaks peaks = m.padPeaks(pad_);
-        const Region r = m.playedRegion(pad_);
-        const bool reverse = m.played(static_cast<int>(padParam(pad_, PadField::reverse))) >= 0.5f;
+        const FileRegion f = m.playedFileRegion(pad_);
         const auto mode = static_cast<PadMode>(std::lround(m.played(static_cast<int>(padParam(pad_, PadField::mode)))));
         const float gain = 0.92f;
         drawPeaks(canvas, peaks, 0.0, 1.0, false, x, y, w, h, ctx_.theme.inkA(0.13f), gain);
-        const float x0 = x + w * static_cast<float>(r.start), x1 = x + w * static_cast<float>(r.end);
+        const auto onPlate = [x, w](double v) { return x + w * static_cast<float>(v); };
+        const float lo = onPlate(f.lo), hi = onPlate(f.hi);
         canvas.saveState();
-        canvas.trimClampBounds(x0, y - px(2.0f), std::max(1.0f, x1 - x0), h + px(4.0f));
+        canvas.trimClampBounds(lo, y - px(2.0f), std::max(1.0f, hi - lo), h + px(4.0f));
         const float lit = (0.78f + 0.22f * level) * (silenced() ? 0.35f : 1.0f);
         drawPeaks(canvas, peaks, 0.0, 1.0, false, x, y, w, h, hba::ui::colour::withAlpha(colour, lit), gain);
         canvas.restoreState();
         const float th = std::max(1.0f, px(1.0f));
-        vline(canvas, std::round(x0), y, h, th, ctx_.theme.inkA(0.35f));
-        vline(canvas, std::round(x1), y, h, th, ctx_.theme.inkA(0.2f));
+        vline(canvas, std::round(onPlate(f.start)), y, h, th, ctx_.theme.inkA(0.35f));
+        vline(canvas, std::round(onPlate(f.end)), y, h, th, ctx_.theme.inkA(0.2f));
         if (mode == PadMode::loop)
-            vline(canvas, std::round(x + w * static_cast<float>(r.loop)), y, h, th,
-                  hba::ui::colour::withAlpha(colour, 0.9f));
-        (void)reverse;
+            vline(canvas, std::round(onPlate(f.loop)), y, h, th, hba::ui::colour::withAlpha(colour, 0.9f));
         (void)ps;
         const float at = m.visuals().padPosition[static_cast<std::size_t>(pad_)];
         if (at >= 0.0f && at <= 1.0f)

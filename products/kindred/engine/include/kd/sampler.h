@@ -157,8 +157,8 @@ class Sampler {
     int variation() const;
     // The tempo the beat plays at: the host's when the kit follows it and the host reports one.
     double tempo() const;
-    // Where the pad's newest voice reads, as a fraction of its file in the order it plays (mirrored when reversed);
-    // -1 while silent.
+    // Where the pad's newest voice reads, as a fraction of its file as it lies, whichever way it plays; -1 while
+    // silent.
     float position(std::size_t pad) const;
 
     // Audio thread. The matrix's routes and the Motion modulators' curves, from the next control tick.

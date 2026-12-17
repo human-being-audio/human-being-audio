@@ -642,43 +642,47 @@ bool fieldPlays(Model& model, int pad, PadField field) {
     }
 }
 
-// The region handles store where they put the region as played, through the routes, as Diptych's do.
-void throughRoutesX(Context& ctx, Graph::Handle& h, ParamId id, float y) {
-    h.place = [&ctx, id, y](bool played) {
+// The region handles sit on the file as it lies and store where they put the region as played, through the routes,
+// as Diptych's do: a reversed pad's Start lies at the file's right of its End.
+void throughRoutesX(Context& ctx, Graph::Handle& h, int pad, ParamId id, float y) {
+    h.place = [&ctx, pad, id, y](bool played) {
         const float v = played ? ctx.model.played(static_cast<int>(id)) : ctx.model.restParams()[id];
-        return visage::Point{std::clamp(v, 0.0f, 1.0f), y};
+        const double at = onFile(static_cast<double>(std::clamp(v, 0.0f, 1.0f)), ctx.model.reversed(pad, played));
+        return visage::Point{static_cast<float>(at), y};
     };
-    h.pick = [&ctx, id](visage::Point unit) {
-        ctx.model.set(id, ctx.model.throughRoutes(id, static_cast<double>(std::clamp(unit.x, 0.0f, 1.0f))));
+    h.pick = [&ctx, pad, id](visage::Point unit) {
+        const double at = onFile(static_cast<double>(std::clamp(unit.x, 0.0f, 1.0f)), ctx.model.reversed(pad, false));
+        ctx.model.set(id, ctx.model.throughRoutes(id, at));
     };
 }
 
 void samplePicture(Graph& g, Context& ctx, int pad) {
     const auto id = [pad](PadField f) { return padParam(pad, f); };
-    // The file, with the part a hit plays lit as the engine plays it (kd::padRegion), its loop on a Loop pad, the
-    // play head while it sounds, and the region's three points as handles.
+    // The file as it lies, with the part a hit plays lit as the engine plays it (kd::padRegion), its loop on a Loop
+    // pad, the play head while it sounds, and the region's three points as handles, all where they fall on the file
+    // whichever way the pad plays.
     g.setInsets(6.0f, 26.0f, 6.0f, 18.0f);
     Graph::Handle start = hba::kit::handleX(ctx.model, "Start", id(PadField::start));
-    throughRoutesX(ctx, start, id(PadField::start), 0.06f);
+    throughRoutesX(ctx, start, pad, id(PadField::start), 0.06f);
     g.addHandle(std::move(start));
     Graph::Handle end = hba::kit::handleX(ctx.model, "End", id(PadField::end));
-    throughRoutesX(ctx, end, id(PadField::end), 0.06f);
+    throughRoutesX(ctx, end, pad, id(PadField::end), 0.06f);
     g.addHandle(std::move(end));
     Graph::Handle loop = hba::kit::handleX(ctx.model, "Loop", id(PadField::loop));
-    throughRoutesX(ctx, loop, id(PadField::loop), 0.94f);
+    throughRoutesX(ctx, loop, pad, id(PadField::loop), 0.94f);
     loop.shown = [&ctx, pad] { return fieldPlays(ctx.model, pad, PadField::loop); };
     g.addHandle(std::move(loop));
     g.watch = [&ctx, pad] {
         const PadSound s = ctx.model.padSound(pad);
         Key k;
         k(s.sound)(s.name)(s.family)(ctx.model.peaksRevision())(ctx.model.padPeaks(pad).bins())(
-            ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)]);
+            ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)])(ctx.model.reversed(pad));
         return k.asFloat();
     };
     g.animate = [&ctx, pad] {
         return ctx.model.sounding() || ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)] >= 0.0f;
     };
-    g.onPaint = [&ctx, pad, id](visage::Canvas& canvas, Graph& graph) {
+    g.onPaint = [&ctx, pad](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const PadSound s = ctx.model.padSound(pad);
         if (s.empty()) {
@@ -688,8 +692,9 @@ void samplePicture(Graph& g, Context& ctx, int pad) {
             return;
         }
         const Region r = ctx.model.playedRegion(pad);
+        const FileRegion f = fileRegion(r, ctx.model.reversed(pad));
         const auto mode = padMode(ctx.model.playedParams(), pad);
-        const bool reverse = ctx.model.played(static_cast<int>(id(PadField::reverse))) >= 0.5f;
+        const bool reverse = f.reverse;
         const auto& played = ctx.model.playedParams();
         const auto engine = padEngine(played, pad);
         const Reading reading = readSpeed(engine, padTune(played, pad), padSpeed(played, pad));
@@ -726,27 +731,26 @@ void samplePicture(Graph& g, Context& ctx, int pad) {
                     h = graph.plotH() - graph.px(28.0f);
         hline(canvas, x, y + h * 0.5f, w, th, t.inkA(0.08f));
         drawPeaks(canvas, peaks, 0.0, 1.0, false, x, y, w, h, t.inkA(0.14f));
-        const float x0 = graph.toX(static_cast<float>(r.start)), x1 = graph.toX(static_cast<float>(r.end));
+        const float lo = graph.toX(static_cast<float>(f.lo)), hi = graph.toX(static_cast<float>(f.hi));
         canvas.setColor(hba::ui::colour::withAlpha(colour, 0.06f));
-        canvas.rectangle(x0, graph.plotY(), x1 - x0, graph.plotH());
+        canvas.rectangle(lo, graph.plotY(), hi - lo, graph.plotH());
         if (mode == PadMode::loop) {
-            const float xl = graph.toX(static_cast<float>(r.loop));
+            const float l0 = graph.toX(static_cast<float>(f.loopLo)), l1 = graph.toX(static_cast<float>(f.loopHi));
             canvas.setColor(hba::ui::colour::withAlpha(colour, 0.08f));
-            canvas.rectangle(xl, graph.plotY(), x1 - xl, graph.plotH());
-            caps(canvas, ctx, "Loop", xl + graph.px(5.0f), graph.plotY() + graph.plotH() - graph.px(15.0f),
+            canvas.rectangle(l0, graph.plotY(), l1 - l0, graph.plotH());
+            caps(canvas, ctx, "Loop", l0 + graph.px(5.0f), graph.plotY() + graph.plotH() - graph.px(15.0f),
                  graph.px(12.0f), 0.5f, 8.0f);
         }
         canvas.saveState();
-        canvas.trimClampBounds(x0, graph.plotY(), std::max(1.0f, x1 - x0), graph.plotH());
+        canvas.trimClampBounds(lo, graph.plotY(), std::max(1.0f, hi - lo), graph.plotH());
         drawPeaks(canvas, peaks, 0.0, 1.0, false, x, y, w, h, hba::ui::colour::withAlpha(colour, 0.92f));
         canvas.restoreState();
-        vline(canvas, x0, graph.plotY(), graph.plotH(), th, t.inkA(0.5f));
-        vline(canvas, x1, graph.plotY(), graph.plotH(), th, t.inkA(0.3f));
-        if (reverse) { // which way it plays: from the end
-            const float ay = graph.plotY() + graph.px(6.0f), s6 = graph.px(4.0f);
+        vline(canvas, graph.toX(static_cast<float>(f.start)), graph.plotY(), graph.plotH(), th, t.inkA(0.5f));
+        vline(canvas, graph.toX(static_cast<float>(f.end)), graph.plotY(), graph.plotH(), th, t.inkA(0.3f));
+        if (reverse) { // which way it plays: from Start, at the region's right, leftward
+            const float ay = graph.plotY() + graph.px(6.0f), s6 = graph.px(4.0f), ax = hi - graph.px(8.0f);
             canvas.setColor(t.inkA(0.6f));
-            canvas.triangle(x1 - graph.px(8.0f), ay - s6, x1 - graph.px(8.0f), ay + s6, x1 - graph.px(8.0f) - s6 * 1.4f,
-                            ay);
+            canvas.triangle(ax, ay - s6, ax, ay + s6, ax - s6 * 1.4f, ay);
         }
         const float at = ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)];
         if (at >= 0.0f && at <= 1.0f)
@@ -964,13 +968,19 @@ void classicPicture(Graph& g, Context& ctx) {
 
 void engineTab(Page& p, Context& ctx, int pad) {
     const auto id = [pad](PadField f) { return static_cast<int>(padParam(pad, f)); };
+    // The region on the file as it lies, its loop on a Loop pad, and the pitch the engine reads it at.
     const auto sound = [&ctx, pad] {
         const PadSound s = ctx.model.padSound(pad);
-        const Region r = ctx.model.playedRegion(pad);
+        const FileRegion f = ctx.model.playedFileRegion(pad);
+        const auto& played = ctx.model.playedParams();
+        const bool looped = padMode(played, pad) == PadMode::loop;
         return engines::Sound{.seconds = s.empty() ? 0.0 : s.seconds,
-                              .start = static_cast<float>(r.start),
-                              .end = static_cast<float>(r.end),
-                              .head = ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)]};
+                              .start = static_cast<float>(f.start),
+                              .end = static_cast<float>(f.end),
+                              .loop = looped ? static_cast<float>(f.loop) : -1.0f,
+                              .head = ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)],
+                              .pitch =
+                                  readSpeed(padEngine(played, pad), padTune(played, pad), padSpeed(played, pad)).pitch};
     };
     const auto analysed = [&ctx, pad] {
         const PadSound s = ctx.model.padSound(pad);
@@ -984,6 +994,7 @@ void engineTab(Page& p, Context& ctx, int pad) {
     granular.spacing = id(PadField::spacing);
     granular.taps = id(PadField::taps);
     granular.density = id(PadField::density);
+    granular.taper = id(PadField::taper);
     granular.sound = sound;
     granular.grains = [&ctx, pad] { return ctx.model.padGrains(pad); };
     granular.wave = [&ctx, pad] { return waveOf(ctx.model.padPeaks(pad)); };
@@ -995,6 +1006,8 @@ void engineTab(Page& p, Context& ctx, int pad) {
     };
     granular.tapSeconds = laws::tapSeconds;
     granular.tapGain = laws::tapGain;
+    granular.grainSeconds = laws::grainSeconds;
+    granular.window = laws::grainWindow;
 
     engines::AdditiveSetup additive;
     additive.partials = id(PadField::partials);
@@ -1007,12 +1020,15 @@ void engineTab(Page& p, Context& ctx, int pad) {
     spectral.low = id(PadField::low);
     spectral.high = id(PadField::high);
     spectral.sift = id(PadField::sift);
+    spectral.comb = id(PadField::comb);
+    spectral.formant = id(PadField::formant);
     spectral.sound = sound;
     spectral.spectrum = [&ctx, pad] { return ctx.model.padSpectrum(pad); };
     spectral.key = analysed;
     spectral.live = [&ctx, pad] { return ctx.model.padLevels(pad); };
     spectral.siftGain = laws::siftGain;
     spectral.bandGain = laws::bandGain;
+    spectral.combGain = laws::combGain;
     spectral.hue = kHue;
 
     // One picture, and one set of values and choices, for each engine, in PadEngine's order.

@@ -437,6 +437,8 @@ struct Voice {
     const PreparedClip* clip() const noexcept HBA_NONBLOCKING { return span.clip; }
     bool active() const noexcept HBA_NONBLOCKING { return span.clip || index < length; }
     double head() const noexcept HBA_NONBLOCKING { return engine == Engine::classic ? tape.head() : seam.now; }
+    // The frame the head reads, on the file as it lies.
+    double onFile() const noexcept HBA_NONBLOCKING { return span.reverse ? span.frames - 1 - head() : head(); }
     double headStep() const noexcept HBA_NONBLOCKING { return engine == Engine::classic ? tape.headStep() : seam.step; }
     bool ending() const noexcept HBA_NONBLOCKING { return engine == Engine::classic ? tape.ending() : seam.ending; }
     bool granular() const noexcept HBA_NONBLOCKING { return engine == Engine::granular; }
@@ -1109,15 +1111,15 @@ struct Sampler::Impl {
             }
         }
     }
-    // The grains the pad's voice plays, where they read in the order it plays.
+    // The grains the pad's voice plays, where they read on the file as it lies: the engine reads a reversed pad's
+    // file backwards, so its grains' positions are the file's own.
     void reportGrains(std::size_t i, const Voice& v) noexcept HBA_NONBLOCKING {
         v.engines.granular.report(grainReport);
         const auto n = std::min(static_cast<std::size_t>(std::max(0, grainReport.count)), kReportGrains);
         const double frames = v.span.frames, hz = ms * 1000;
         for (std::size_t k = 0; k < n; ++k) {
             const auto& g = grainReport.grains[k];
-            const double at = v.span.reverse ? frames - 1 - g.position : g.position;
-            report.grains[i][k] = {static_cast<float>(at / frames), static_cast<float>(std::abs(g.span) / hz), g.level,
+            report.grains[i][k] = {static_cast<float>(g.position / frames), static_cast<float>(g.span / hz), g.level,
                                    g.tap};
         }
         report.grainCount[i] = static_cast<std::uint8_t>(n);
@@ -1538,7 +1540,7 @@ void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NON
             a.reportGrains(i, *newest);
         if (newest && newest->spectral())
             a.reportSpectrum(i, *newest);
-        a.position[i].store(newest ? static_cast<float>(newest->head() / newest->span.frames) : -1.f,
+        a.position[i].store(newest ? static_cast<float>(newest->onFile() / newest->span.frames) : -1.f,
                             std::memory_order_relaxed);
     }
     a.fillReport();

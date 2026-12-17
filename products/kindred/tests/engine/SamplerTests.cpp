@@ -282,16 +282,54 @@ TEST_CASE("The envelope rises, holds, decays to sustain and releases from where 
     CHECK(std::abs(a.l[48] - .03125f) < 1.e-5f);
     CHECK(a.l[96] == 0);
 }
-TEST_CASE("Position follows the read and stops at the region's end") {
+TEST_CASE("Position follows the read on the file as it lies and stops at the region's end") {
     Rig a;
     a.pad(0, F::tune) = 12;
+    a.pad(1, F::reverse) = 1;
     a.load();
     a.sampler.noteOn(0, 1);
-    a.play(240);
+    a.sampler.noteOn(1, 1);
+    a.play(120);
+    CHECK(std::abs(a.sampler.position(0) - .25f) < 3.f / 960);
+    // Reversed, it reads from the file's end toward its start.
+    CHECK(std::abs(a.sampler.position(1) - (1 - 120.f / 960)) < 3.f / 960);
+    CHECK(a.sampler.position(2) < 0);
+    a.play(120);
     CHECK(std::abs(a.sampler.position(0) - .5f) < 3.f / 960);
-    CHECK(a.sampler.position(1) < 0);
     a.play(240);
     CHECK(a.sampler.position(0) < 0);
+}
+TEST_CASE("A reversed Granular pad's grains lie on the file as it lies, inside its region, and read toward its start") {
+    Rig a;
+    const auto tone = sine(48000, 220, 48000, .5f);
+    a.sounds[0] = a.sounds[1] = {tone, {}, 48000};
+    for (const std::size_t i : {std::size_t{0}, std::size_t{1}}) {
+        a.engine(i, kd::PadEngine::granular);
+        a.mode(i, kd::PadMode::gate);
+        a.pad(i, F::start) = .25f;
+        a.pad(i, F::end) = .75f;
+    }
+    a.pad(1, F::reverse) = 1;
+    a.load();
+    const auto& report = a.sampler.report();
+    a.sampler.noteOn(0, 1);
+    a.sampler.noteOn(1, 1);
+    for (int k = 0; k < 20; ++k)
+        a.play(512);
+    REQUIRE(report.grainCount[0] > 0);
+    REQUIRE(report.grainCount[1] > 0);
+    // Forward from .25 and reversed from .75 (its Start, on the file as it lies), each a fifth of a second in.
+    for (std::size_t g = 0; g < report.grainCount[0]; ++g) {
+        CHECK(report.grains[0][g].at >= .25f - 1e-3f);
+        CHECK(report.grains[0][g].at < .5f);
+        CHECK(report.grains[0][g].seconds >= 0);
+    }
+    for (std::size_t g = 0; g < report.grainCount[1]; ++g) {
+        CHECK(report.grains[1][g].at <= .75f + 1e-3f);
+        CHECK(report.grains[1][g].at > .5f);
+        CHECK(report.grains[1][g].seconds <= 0);
+    }
+    CHECK(std::abs(a.sampler.position(1) - (.75f - 20 * 512.f / 48000)) < 1e-3f);
 }
 TEST_CASE("The three points are exact, End exclusive, and a loop repeats [Loop, End) after one pass from Start") {
     Rig a;
@@ -2124,8 +2162,10 @@ TEST_CASE("Frames a move of End gives up are read on any engine only while it cr
                                             std::numeric_limits<float>::quiet_NaN();
                                     g.to = g.from;
                                 }
-                            // End steps in toward the head, where the reads are, until it is just ahead of it.
-                            if (const float to = std::max(a.sampler.position(0) + .01f, end - .01f);
+                            // End steps in toward the head, where the reads are, until it is just ahead of it in
+                            // the order the pad plays (position is on the file as it lies).
+                            const float head = reverse ? 1 - a.sampler.position(0) : a.sampler.position(0);
+                            if (const float to = std::max(head + .01f, end - .01f);
                                 at > 0 && at % gap == 0 && to < end) {
                                 const auto was = past(end);
                                 end = to;

@@ -83,5 +83,6 @@ Region Model::playedRegion(int pad) const {
     const PadSound s = padSound(pad);
     return padRegion(playedParams(), pad, s.frames > 0.0 ? s.frames : 48000.0);
 }
+FileRegion Model::playedFileRegion(int pad) const { return fileRegion(playedRegion(pad), reversed(pad)); }
 
 } // namespace kd::ui

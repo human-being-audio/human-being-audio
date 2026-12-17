@@ -50,6 +50,8 @@ With Follow host off, or with no host position (the standalone app), an armed pa
 
 **One shot** plays the whole region, **Gate** plays while the note is held and stops at End, and **Loop** plays from Start, then repeats from Loop to End while the note is held, crossfading at the seam by Fade.
 
+Every picture of a pad's file draws it as it lies. **Reverse** plays it from Start toward the file's beginning, so a reversed pad's Start, Loop and End, the part it plays, its head and its grains sit where they read on the file, Start to the right of End, and a handle still sets the point it is named for. The Engine tab draws what sounds at the pad's Tune: Granular's grains as much of the file as each reads at that pitch, in the window its Taper chooses, wrapped into a loop as the engine wraps them; Additive's partials and Spectral's measured spectrum at the frequencies they sound, where Low and High act, with Sift reading each frame after the band, Comb and Formant as the engine does.
+
 ## Sound maps
 
 A map is one or more folders, analysed once and saved locally. Open a saved map and it reopens from local storage; refresh it to take in added, removed and changed files. Scanning runs in the background, and cancelling it leaves the open map as it was. Starting again with the same folders reuses the analysis already done. Removing a map keeps the original audio and its analysis files. A kit stays playable when you change maps: a pad keeps its sound, and a pad's Show in Map needs its exact sample on the open map. Identical audio appears once. Classification is an estimate, and a recording longer than 30 seconds has a 30-second preview.
