@@ -424,6 +424,14 @@ TEST_CASE("A grain reads as much of the sound as the engine's law says at the so
         CHECK(model.values[size] == Catch::Approx(60.0f).margin(0.5f));
         model.values[size] = 100.0f;
     }
+    // Its reach stops where the engine's does, however high the sound plays.
+    model.values[size] = 250.0f;
+    pitch = 16.0;
+    picture.refresh();
+    CHECK(picture.grainSpan(true) == Catch::Approx(hba::dsp::kGrainReachSeconds));
+    pitch = 1.0;
+    model.values[size] = 100.0f;
+    picture.refresh();
     for (int t = 0; t < hba::dsp::kGrainTaperCount; ++t) {
         CAPTURE(t);
         model.values[taper] = static_cast<float>(t);
