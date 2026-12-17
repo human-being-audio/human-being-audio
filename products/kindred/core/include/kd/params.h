@@ -788,9 +788,14 @@ inline std::optional<ParamId> findParam(std::string_view key) {
     return std::nullopt;
 }
 
-// "+12.0 st", "100%", "35.0 ms", "-9.0 dB", "96.0 BPM", "x1.5", a choice's name, "On".
+// Output plays silence at its floor (outputGain), so the floor reads as silence.
+inline constexpr std::string_view kSilentText = "-inf dB";
+
+// "+12.0 st", "100%", "35.0 ms", "-9.0 dB", "-inf dB", "96.0 BPM", "x1.5", a choice's name, "On".
 inline std::string formatValue(const ParamSpec& s, float real) {
     const float v = clampValue(s, real);
+    if (s.id == ParamId::level && v <= s.min)
+        return std::string(kSilentText);
     if (s.kind != ParamKind::continuous) {
         const auto index = static_cast<std::size_t>(
             std::clamp(static_cast<int>(std::lround(v)), 0, static_cast<int>(s.choices.size()) - 1));
@@ -822,7 +827,7 @@ inline std::string lowerTrimmed(std::string_view text) {
 } // namespace detail
 
 // A typed value, read the way formatValue writes it (and the shared forms: "0.5 s", "-3 dB", "150%", a choice's name,
-// "on"/"off", "120 bpm"). Clamped to the range; nothing if unreadable.
+// "on"/"off", "120 bpm"; Output's "-inf" or "off" is its floor). Clamped to the range; nothing if unreadable.
 inline std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
     if (s.kind != ParamKind::continuous) {
         const std::string t = detail::lowerTrimmed(text);
@@ -847,6 +852,12 @@ inline std::optional<float> parseValueText(const ParamSpec& s, std::string_view 
     }
     std::string_view number = text;
     std::string lowered;
+    if (s.id == ParamId::level) {
+        const auto t = detail::lowerTrimmed(text);
+        if (t == "-inf" || t == "-inf db" || t == "-infinity" || t == "-\xe2\x88\x9e" || t == "-\xe2\x88\x9e db" ||
+            t == "off")
+            return s.min;
+    }
     if (s.id == ParamId::tempo) {
         lowered = detail::lowerTrimmed(text);
         if (lowered.size() >= 3 && lowered.ends_with("bpm"))

@@ -2549,3 +2549,14 @@ TEST_CASE("A pad cleared while it sounds fades to silence within the retrigger f
         CHECK(a.sampler.report().padPosition[2] == -1);
     }
 }
+
+TEST_CASE("Output reads -inf dB exactly where it plays silence", "[engine]") {
+    kd::Params p;
+    const auto& s = kd::spec(kd::ParamId::level);
+    for (int tenth = static_cast<int>(s.min * 10); tenth <= static_cast<int>(s.max * 10); ++tenth) {
+        p[kd::ParamId::level] = static_cast<float>(tenth) * .1f;
+        const auto text = kd::formatValue(s, p[kd::ParamId::level]);
+        CAPTURE(text);
+        CHECK((kd::outputGain(p) == 0) == (text == kd::kSilentText));
+    }
+}
