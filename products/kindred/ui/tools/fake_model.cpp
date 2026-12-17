@@ -555,6 +555,8 @@ void FakeModel::refreshVisuals() {
         const Region r = playedRegion(p);
         const auto& pad = pads_[i];
         const double speed = readSpeed(padEngine(played, p), padTune(played, p), padSpeed(played, p)).step;
+        if (pad.empty()) // cleared while it played: as the engine, its voice stops
+            v.padPosition[i] = -1.0f;
         if (v.padPosition[i] >= 0.0f && pad.seconds > 0.0) {
             double at = static_cast<double>(v.padPosition[i]) + dt * speed / pad.seconds;
             if (padMode(played, p) == PadMode::loop && held_[i] && at >= r.end)
@@ -712,6 +714,8 @@ std::optional<float> FakeModel::value(const std::string& key) const {
         return scan_.scanning ? scan_.done : -1.0f;
     if (key == "notice")
         return scan_.notice.empty() ? 0.0f : 1.0f;
+    if (key == "dragOut") // the pad last dragged out of the window, -1 for none
+        return static_cast<float>(draggedOut_);
     if (key.starts_with("map.open.")) // 1 when the map with this id is the one open
         for (const auto& m : maps_)
             if (m.id == key.substr(9))

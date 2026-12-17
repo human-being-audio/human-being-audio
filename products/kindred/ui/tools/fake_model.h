@@ -104,6 +104,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     void pastePad(int pad) override;
     void newKit() override;
     void rollPad(int pad) override;
+    void dragPadOut(int pad) override { draggedOut_ = pad; }
     void strike(int pad, float velocity) override;
     void release(int pad) override;
     // Stand-ins for what the engines report, drawn from each sound's own recipe: grains around the head, a partial
@@ -174,6 +175,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
 
     std::array<PadSound, kPadCount> pads_{};
     PadSound clipboard_;
+    int draggedOut_ = -1; // the pad last dragged out of the window
     Pattern pattern_;
     std::vector<Groove> grooves_;
     std::array<ExportState, 3> exports_{};

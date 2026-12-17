@@ -95,9 +95,11 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
             return;
         hover_.target = hovered_ ? 1.0f : 0.0f;
         const bool moving = hover_.step(static_cast<float>(ctx_.dt), 0.05f);
+        // An empty pad draws no play head, so one the report still has for it asks for no frames.
         const auto& v = ctx_.model.visuals();
-        const bool sounding = v.padLevel[static_cast<std::size_t>(pad_)] > 0.002f ||
-                              v.padPosition[static_cast<std::size_t>(pad_)] >= 0.0f;
+        const bool sounding =
+            !ctx_.model.padSound(pad_).empty() && (v.padLevel[static_cast<std::size_t>(pad_)] > 0.002f ||
+                                                   v.padPosition[static_cast<std::size_t>(pad_)] >= 0.0f);
         if (moving || sounding || wasSounding_ || drawKey() != drawn_)
             redraw();
         wasSounding_ = sounding;

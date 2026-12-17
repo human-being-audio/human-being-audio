@@ -1,0 +1,36 @@
+# The Pattern page's grooves: a groove replaces the variation being edited, Copy A to B copies it, Clear empties it.
+focus 2
+tick 30
+expect pattern.0.0.4 112
+expect pattern.1.0.3 108
+down 100 727
+up 100 727
+offers Four on the floor
+offers Copy A to B
+choose Half time
+expect pattern.0.0.0 118
+expect pattern.0.0.4 0
+expect pattern.0.7.0 100
+expect pattern.1.0.3 108
+down 100 727
+up 100 727
+choose Copy A to B
+expect pattern.1.0.3 0
+expect pattern.1.0.0 118
+down 100 727
+up 100 727
+choose Clear A
+expect pattern.0.0.0 0
+expect pattern.1.0.0 118
+# Editing B, the menu clears B.
+down 87 627
+up 87 627
+tick 2
+down 100 727
+up 100 727
+lacks Clear A
+choose Clear B
+expect pattern.1.0.0 0
+move 700 400
+tick 300
+still 20

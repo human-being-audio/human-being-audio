@@ -1,0 +1,74 @@
+# A pad's menu: Copy then Paste puts one pad's sound on another; Swap With trades two pads' sounds, settings and steps;
+# New Sound draws another of the pad's role; Clear empties it. A locked pad greys Paste, New Sound and Clear, and an
+# empty one Play, Copy and Clear.
+focus 0
+tick 30
+expect pad.0.sound 7
+expect pad.1.sound 76
+expect pad.2.sound 151
+right 1
+down 924 195
+up 924 195
+right 0
+choose Copy
+right 1
+down 1155 195
+up 1155 195
+right 0
+choose Paste
+expect pad.2.sound 7
+# Swap With: pad 1, muted, trades its sound, mute and steps with pad 2.
+param pad1Mute 1
+right 1
+down 924 195
+up 924 195
+right 0
+choose 2  Snare
+expect pad.0.sound 76
+expect pad.1.sound 7
+expect pad1Mute 0
+expect pad2Mute 1
+expect pattern.0.1.0 112
+expect pattern.0.0.4 104
+# New Sound: a kick again on the kick's pad.
+right 1
+down 924 195
+up 924 195
+right 0
+choose New Sound
+expect pad.0.family 0
+# Locked, then unlocked.
+right 1
+down 924 195
+up 924 195
+right 0
+choose Lock
+expect pad.0.locked 1
+right 1
+down 924 195
+up 924 195
+right 0
+greyed Paste
+greyed New Sound
+greyed Clear
+choose Unlock
+expect pad.0.locked 0
+# Clear, and what an empty pad offers.
+right 1
+down 924 195
+up 924 195
+right 0
+choose Clear
+expect pad.0.sound -1
+right 1
+down 924 195
+up 924 195
+right 0
+greyed Play
+greyed Copy
+greyed Clear
+offers Paste
+dismiss
+move 700 700
+tick 300
+still 20
