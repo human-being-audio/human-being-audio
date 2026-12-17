@@ -6,7 +6,8 @@
 // the one before (grain_law.h). A new grain starts every Size / Density, Jitter from where the head is, and Smooth
 // looks for the start within reach that lines its waveform up with the grain already playing; at the read's own
 // speed that is the file played through unbroken. Grains are summed over their windows' sum wherever that passes
-// one, so overlapping windows of any Taper sum to one, and Density below two leaves the gaps a pulse should have.
+// one, so overlapping windows of any Taper sum to one, and Density below two leaves the gaps a pulse should have. A
+// grain reads at most kGrainReachSeconds of the file: where Size at the read's speed would read more, it is shorter.
 //
 // Hits keep their attacks (sample_onsets.h): where the engine starts and where the head crosses an onset, the file is
 // read verbatim through the attack and the grains take over after it, already overlapped as if they had been
@@ -82,8 +83,7 @@ class GrainEngine {
         (void)maxRate;
         reader_.prepare();
         windows_ = &GrainWindows::shared();
-        for (auto& s : streams_)
-            s.finder.prepare(2048);
+        finder_.prepare(4096);
         reset(0u);
     }
 
@@ -99,6 +99,7 @@ class GrainEngine {
 
     void render(const SampleView& view, const SampleHead& head, double rate, double pitchRatio, const Params& params,
                 float* left, float* right, int frames) noexcept HBA_NONBLOCKING {
+        attacked_ = false;
         for (int n = 0; n < frames; ++n) {
             left[n] = 0.0f;
             if (right != nullptr)
@@ -112,6 +113,7 @@ class GrainEngine {
         for (int k = 0; k < kGrainMaxTaps; ++k)
             if (k < c.taps || streams_[static_cast<std::size_t>(k)].live)
                 prepareStream(c, k);
+        checkAhead(c);
         const bool mono = right == nullptr;
         int active = 0;
         for (int k = 0; k < kGrainMaxTaps; ++k)
@@ -173,7 +175,7 @@ class GrainEngine {
             if (!g.active)
                 continue;
             Mark m;
-            m.position = static_cast<float>(g.pos);
+            m.position = static_cast<float>(g.fold ? foldIntoLoop(g.loop, g.pos) : g.pos);
             m.span = static_cast<float>(g.dir * std::max(0.0, g.len - g.age) * lastRho_);
             m.level = static_cast<float>(windows_ != nullptr ? windows_->at(g.taper, g.age / g.len) : 0.0);
             m.tap = g.stream;
@@ -189,6 +191,9 @@ class GrainEngine {
                 out.grains[quietest] = m;
         }
     }
+
+    // Whether the last call played any of an attack: the file read verbatim around an onset (sample_onsets.h).
+    bool attacked() const noexcept HBA_NONBLOCKING { return attacked_; }
 
     // How many grains are sounding.
     int sounding() const noexcept HBA_NONBLOCKING {
@@ -208,6 +213,9 @@ class GrainEngine {
         double fadeIn = 0.0, fadeInLen = 0.0;
         double cutLeft = -1.0, cutLen = 1.0;
         double holdW = 1.0;
+        // Read coordinates: how far ahead it was checked for an onset, and the furthest it may read
+        // (kGrainReachSeconds from where it began).
+        double clear = 0.0, limit = 0.0;
         double panL = 1.0, panR = 1.0;
         std::int8_t dir = 1;
         std::uint8_t stream = 0;
@@ -234,7 +242,6 @@ class GrainEngine {
     };
 
     struct Stream {
-        OnsetFinder finder;
         std::array<Attack, 2> attacks{};
         double head = 0.0;   // its head at the call's start
         double expect = 0.0; // where its head should be at the next call
@@ -253,6 +260,7 @@ class GrainEngine {
         double sinceJump = std::numeric_limits<double>::infinity(); // output samples
         double follow = 0.0;                                        // where the newest grain reads now, ended or not
         int followDir = 0;
+        LoopSpan followLoop{}; // the loop shorter than itself the newest grain reads round, else none
         int dir = 1;
         int young = -1;
         int grains = 0;
@@ -307,12 +315,13 @@ class GrainEngine {
             s.sinceJump = std::numeric_limits<double>::infinity();
             s.follow = 0.0;
             s.followDir = 0;
+            s.followLoop = {};
             s.path = s.scanned = s.travel = 0.0;
             s.live = s.atEdge = s.seam = s.hasExpect = s.hasLast = s.scanFromEdge = false;
             s.rescan = s.rebound = false;
             s.fresh = true;
-            s.finder.reset();
         }
+        finder_.reset();
         random_.seed(seed * 2654435761u + 0x9E3779B9u);
         limitsKnown_ = false;
         started_ = false;
@@ -490,7 +499,7 @@ class GrainEngine {
                 }
             }
             s.scanFromEdge = false;
-            const double found = s.finder.next(*c.view, c.dir * from, c.dir * to);
+            const double found = finder_.next(*c.view, c.dir * from, c.dir * to);
             if (found == OnsetFinder::kNone) {
                 s.scanned += to - std::max(from, looped ? lo : from);
                 s.scanFromEdge = looped && to >= hi;
@@ -719,7 +728,7 @@ class GrainEngine {
                 s.countdown = 0.0;
                 return;
             }
-        const double size = std::clamp(p.size, kGrainSizeMinMs, kGrainSizeMaxMs) * 1.0e-3 * c.rate;
+        const double size = grainLength(p.size, c.rate, c.rho, c.view->rate);
         const double density = std::clamp(p.density, kGrainDensityMin, kGrainDensityMax);
         s.countdown += std::max(1.0, size / density);
         // On an attack the grain goes on from where the attack reads; else its middle reads where the head will be
@@ -728,7 +737,7 @@ class GrainEngine {
         for (const auto& a : s.attacks)
             if (a.on && !a.fromStart && (latest == nullptr || a.phase < latest->phase))
                 latest = &a;
-        const double len = std::clamp(p.size, kGrainSizeMinMs, kGrainSizeMaxMs) * 1.0e-3 * c.rate;
+        const double len = size;
         const int i = latest != nullptr
                           ? birth(c, k, latest->pos, 0.0, 0.0, true)
                           : birth(c, k, streamHead(c, k, n), 0.0, 0.0, true, 0.5 * len * (c.rho - std::abs(c.step)));
@@ -748,7 +757,7 @@ class GrainEngine {
     // The head is on an onset where that onset's attack would already have begun (a lead before it) or still holds
     // grains back (its guard after it): grains start past it, as they would had the head played through it. A head
     // that stays is on one too where not even the shortest grain would fit before it. The last such onset, else kNone.
-    static double holdPast(const Call& c, Stream& s, double h) noexcept HBA_NONBLOCKING {
+    double holdPast(const Call& c, Stream& s, double h) noexcept HBA_NONBLOCKING {
         const int dir = c.dir;
         const double after = (dir > 0 ? c.holdFade : c.lead) * c.rho;
         const double before = c.lead * c.rho + (c.step == 0.0 ? c.stopSpan + shortestGrain(c) : 0.0);
@@ -756,7 +765,7 @@ class GrainEngine {
         const double to = dir * h + before;
         double last = OnsetFinder::kNone;
         for (int i = 0; i < 4; ++i) {
-            const double onset = s.finder.next(*c.view, dir * from, dir * to);
+            const double onset = finder_.next(*c.view, dir * from, dir * to);
             if (onset == OnsetFinder::kNone)
                 break;
             last = onset;
@@ -800,7 +809,7 @@ class GrainEngine {
             // A head that stays never reaches an onset further on: the start's attack does not play it either.
             const double from = c.dir * h + c.lead * c.rho + c.stopSpan + shortestGrain(c);
             const double to = c.dir * h + c.holdFade * c.rho;
-            const double ahead = s.finder.next(*c.view, c.dir * from, c.dir * to);
+            const double ahead = finder_.next(*c.view, c.dir * from, c.dir * to);
             if (ahead != OnsetFinder::kNone) {
                 a.stops = true;
                 a.stop = ahead;
@@ -857,6 +866,7 @@ class GrainEngine {
             cutDone = cutDone || dist <= 0.0;
         }
         if (g > 0.0) {
+            attacked_ = true;
             const double at = a.loop.active() ? foldIntoLoop(a.loop, a.pos) : a.pos;
             float xl = 0.0f, xr = 0.0f;
             reader_.read(*c.view, a.bounds, at, c.rho, a.loop, xl, xr, c.keep);
@@ -873,7 +883,7 @@ class GrainEngine {
     // The grains a stream would have playing now had it been playing all along, every one reading from `at`.
     void preRoll(const Call& c, int k, double at) noexcept HBA_NONBLOCKING {
         const Params& p = *c.params;
-        const double len = std::clamp(p.size, kGrainSizeMinMs, kGrainSizeMaxMs) * 1.0e-3 * c.rate;
+        const double len = grainLength(p.size, c.rate, c.rho, c.view->rate);
         const double hop = std::max(1.0, len / std::clamp(p.density, kGrainDensityMin, kGrainDensityMax));
         const double wait = std::max(0.0, streams_[static_cast<std::size_t>(k)].countdown);
         Stream& s = streams_[static_cast<std::size_t>(k)];
@@ -903,7 +913,7 @@ class GrainEngine {
         if (slot < 0)
             return -1;
         const GrainTaper taper = static_cast<GrainTaper>(std::clamp(static_cast<int>(p.taper), 0, 3));
-        double len = std::clamp(p.size, kGrainSizeMinMs, kGrainSizeMaxMs) * 1.0e-3 * c.rate;
+        double len = grainLength(p.size, c.rate, c.rho, c.view->rate);
         if (age < 0.0)
             age = GrainWindows::peak(taper) * len;
         const int dir = c.dir;
@@ -926,7 +936,7 @@ class GrainEngine {
             // less room than a grain, leaving the search for a start that lines up (Smooth) up to half the room.
             const double lo = std::max(r.lo, std::max(s.floor, s.guard));
             const double free = std::clamp(p.smooth, 0.0, 1.0) * kGrainSearchSeconds * c.view->rate;
-            const double onset = s.finder.next(*c.view, dir * lo, dir * (lo + span + free + c.stopSpan));
+            const double onset = finder_.next(*c.view, dir * lo, dir * (lo + span + free + c.stopSpan));
             if (onset != OnsetFinder::kNone) {
                 const double fits = dir * onset - c.stopSpan - lo;
                 const double want = std::min(span, fits - std::min(free, 0.5 * fits));
@@ -985,7 +995,7 @@ class GrainEngine {
                 // A head that stays never reaches the next onset's attack: its grains end before the onset.
                 const double whole = c.step == 0.0 ? span : 0.0;
                 const double reach = std::max(dir * at, u) + radius + c.stopSpan + whole;
-                const double onset = s.finder.next(*c.view, dir * std::max(dir * at, s.floor), dir * reach);
+                const double onset = finder_.next(*c.view, dir * std::max(dir * at, s.floor), dir * reach);
                 if (onset != OnsetFinder::kNone)
                     uHi = std::max(uLo, std::min(uHi, dir * onset - c.stopSpan - whole));
             }
@@ -1006,11 +1016,16 @@ class GrainEngine {
             }
         } else if (!fold) {
             u = std::clamp(std::max(u, s.guard), r.lo, std::max(r.lo, r.hi - span));
+        } else if (s.followDir == dir && s.followLoop.active() && sameLoop(s.followLoop, c.loop)) {
+            // Round a loop shorter than a grain, the grain starts where the one before it reads, whole laps nearer
+            // the loop: the two read the same frames as they cross, so the loop sounds at the read's speed however
+            // the head moves in it.
+            u = dir * lapNear(c.loop, s.follow);
         }
         if (c.step == 0.0 && !fold) {
             // A head that stays never reaches the next onset's attack: a grain closer to it than its length is
             // shortened to end before it.
-            const double onset = s.finder.next(*c.view, dir * std::max(u, s.floor), dir * (u + span + c.stopSpan));
+            const double onset = finder_.next(*c.view, dir * std::max(u, s.floor), dir * (u + span + c.stopSpan));
             if (onset != OnsetFinder::kNone) {
                 const double fits = dir * onset - c.stopSpan - u;
                 if (fits < c.rho * 2.0)
@@ -1044,15 +1059,48 @@ class GrainEngine {
         }
         s.follow = g.pos;
         s.followDir = dir;
+        s.followLoop = fold ? c.loop : LoopSpan{};
         if (!fold) {
-            const double onset = s.finder.next(*c.view, g.pos, g.pos + dir * span);
+            const double onset = finder_.next(*c.view, g.pos, g.pos + dir * span);
             if (onset != OnsetFinder::kNone) {
                 g.stops = true;
                 g.stop = onset;
             }
+            g.clear = u + span;
+            g.limit = u + kGrainReachSeconds * c.view->rate;
         }
         ++s.grains;
         return slot;
+    }
+
+    // The pitch holds for a call and moves every grain sounding: a grain whose read now reaches past where it was
+    // checked for an onset is checked on to its end, and one that would read past its reach stops there.
+    void checkAhead(const Call& c) noexcept HBA_NONBLOCKING {
+        for (auto& g : grains_) {
+            if (!g.active || g.stops || g.fold || g.hold)
+                continue;
+            double end = g.dir * g.pos + std::max(0.0, g.len - g.age) * c.rho;
+            if (end <= g.clear + 1.0)
+                continue;
+            if (end > g.limit) {
+                end = g.limit;
+                g.stops = true;
+                g.stop = g.dir * g.limit;
+            }
+            const double onset = finder_.next(*c.view, g.dir * g.clear, g.dir * end);
+            if (onset != OnsetFinder::kNone) {
+                g.stops = true;
+                g.stop = onset;
+            }
+            g.clear = end;
+        }
+    }
+
+    // Position p moved by whole laps of the loop (a ping-pong's lap is there and back) to its first lap: it reads
+    // what p does.
+    static double lapNear(const LoopSpan& loop, double p) noexcept HBA_NONBLOCKING {
+        const double lap = (loop.wrap == LoopWrap::pingPong ? 2.0 : 1.0) * loop.length();
+        return p - lap * std::floor((p - loop.a) / lap);
     }
 
     int freeSlot() noexcept HBA_NONBLOCKING {
@@ -1123,6 +1171,8 @@ class GrainEngine {
 
     std::array<Grain, kMaxGrains> grains_{};
     std::array<Stream, kGrainMaxTaps> streams_{};
+    // One for every tap: what it answers depends on the query alone, and the taps read near one another.
+    OnsetFinder finder_;
     SampleReader reader_;
     const GrainWindows* windows_ = nullptr;
     XorShift32 random_;
@@ -1135,6 +1185,7 @@ class GrainEngine {
     int next_ = 0;
     int taps_ = 0;
     bool started_ = false;
+    bool attacked_ = false;
 };
 
 } // namespace hba::dsp

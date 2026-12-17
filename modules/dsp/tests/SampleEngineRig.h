@@ -136,6 +136,21 @@ inline double strongest(const std::vector<float>& y, std::size_t from, std::size
     return at;
 }
 
+// A tone's mean period in y[from, to), in samples: between its first and last rising zero crossing, each placed
+// between the samples either side of it. 0 where it crosses fewer than twice.
+inline double meanPeriod(const std::vector<float>& y, std::size_t from, std::size_t to) {
+    double first = -1.0, last = -1.0;
+    int crossings = 0;
+    for (std::size_t i = from + 1; i < to && i < y.size(); ++i)
+        if (y[i - 1] < 0.0f && y[i] >= 0.0f) {
+            const double x = static_cast<double>(i - 1) + static_cast<double>(y[i - 1] / (y[i - 1] - y[i]));
+            if (crossings++ == 0)
+                first = x;
+            last = x;
+        }
+    return crossings > 1 ? (last - first) / (crossings - 1) : 0.0;
+}
+
 inline double peakAbs(const std::vector<float>& y, std::size_t from, std::size_t to) {
     double p = 0.0;
     for (std::size_t i = from; i < to && i < y.size(); ++i)

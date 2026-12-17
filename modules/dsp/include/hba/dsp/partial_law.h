@@ -14,7 +14,7 @@
 //   moved by 2^(st / 12), each partial taking formantGain at f''; the noise bands take it at their centres.
 // Then as played: f'' times pitch plus Shift (Hz), each partial faded out between 0.45 and 0.5 of the output rate and
 // below 10 Hz (hba/dsp/partial_lanes.h, bandLimitGain). Noise n (0..2) scales the noise part. At the defaults
-// (Partials 64, Wobble 1, the rest 0, Noise 1) every partial is the frame's, bit for bit.
+// (Partials at its limit, kPartialLimit, Wobble 1, the rest 0, Noise 1) every partial is the frame's, bit for bit.
 #pragma once
 
 #include <hba/dsp/bark_bands.h>

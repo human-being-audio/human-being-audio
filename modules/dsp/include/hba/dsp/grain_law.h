@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The Granular engine's laws (hba/dsp/grain_engine.h), each one the engine calls: a grain's window for each Taper,
-// how loud each tap is and how the taps sum, a grain's pan, and where a grain starts so that it lines up with the
-// one already playing (Smooth).
+// The Granular engine's laws (hba/dsp/grain_engine.h), each one the engine calls: a grain's length and window for
+// each Taper, how loud each tap is and how the taps sum, a grain's pan, and where a grain starts so that it lines up
+// with the one already playing (Smooth).
 #pragma once
 
 #include <hba/dsp/nonblocking.h>
@@ -35,6 +35,16 @@ inline constexpr double kGrainSearchSeconds = 0.012;
 // How long a jump of the head crosses over, and how long the template that lines grains up is.
 inline constexpr double kGrainCrossSeconds = kSampleCrossSeconds;
 inline constexpr int kGrainTemplate = 64;
+// The most of the file one grain reads, in seconds of it: Size 250 ms played eight times as fast. A grain is checked
+// for the onset ahead of it over all it reads, so this bounds what one birth may have to scan.
+inline constexpr double kGrainReachSeconds = 2.0;
+
+// A grain's length in output samples at `rate`: Size, shortened where at `rho` file frames a sample it would read
+// more than kGrainReachSeconds of a file at `fileRate`.
+inline double grainLength(double sizeMs, double rate, double rho, double fileRate) noexcept HBA_NONBLOCKING {
+    const double len = std::clamp(sizeMs, kGrainSizeMinMs, kGrainSizeMaxMs) * 1.0e-3 * rate;
+    return rho > 0.0 ? std::min(len, std::max(1.0, kGrainReachSeconds * fileRate / rho)) : len;
+}
 
 // The four windows, tabulated once: Smooth a Hann window; Sharp flat with a tenth of the grain fading at each end;
 // Pluck in over the first twentieth and out as a quarter cosine; Swell the reverse of Pluck. Each peaks at 1.
