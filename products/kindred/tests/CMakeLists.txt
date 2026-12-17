@@ -7,7 +7,7 @@ target_compile_definitions(kd_core_tests PRIVATE KD_MODEL_PATH="${PROJECT_SOURCE
 hba_build_for_host_only(kd_core_tests)
 target_link_libraries(kd_core_tests PRIVATE kd_core Catch2::Catch2WithMain kd_warnings)
 catch_discover_tests(kd_core_tests DISCOVERY_MODE PRE_TEST)
-target_sources(kd_core_tests PRIVATE core/PatternTests.cpp)
+target_sources(kd_core_tests PRIVATE core/PatternTests.cpp core/PresetTests.cpp)
 target_sources(kd_core_tests PRIVATE core/ParamsTests.cpp core/ParameterReferenceTests.cpp)
 target_compile_definitions(kd_core_tests PRIVATE KD_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 target_link_libraries(kd_core_tests PRIVATE hba_core_testing)
