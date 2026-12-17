@@ -1310,15 +1310,17 @@ TEST_CASE("A still editor allocates and writes nothing, a print renders only whe
     CHECK(b.padFile(0).existsAsFile());
     CHECK(b.print(kd::Browser::kBeatPrint) == kd::Browser::Print::ready);
 
-    // A macro the host automates leaves the prints out of date and renders nothing until one is asked for again.
+    // A macro, Output or Swing the host automates leaves the prints out of date and renders nothing until one is
+    // asked for again.
     const auto beat = b.beatFile();
     const auto drags = exports.getChildFile("Drag").getNumberOfChildFiles(juce::File::findDirectories);
-    for (int i = 1; i <= 20; ++i) {
-        auto params = p.currentParams();
-        params[kd::macroParam(0)] = static_cast<float>(i) / 20.f;
-        p.setParams(params);
-        frame();
-    }
+    for (const kd::ParamId id : {kd::macroParam(0), kd::ParamId::level, kd::ParamId::swing})
+        for (int i = 1; i <= 20; ++i) {
+            auto params = p.currentParams();
+            params[id] = kd::fromNormalised(kd::kParams[static_cast<std::size_t>(id)], static_cast<float>(i) / 20.f);
+            p.setParams(params);
+            frame();
+        }
     juce::Thread::sleep(300);
     frame();
     CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);

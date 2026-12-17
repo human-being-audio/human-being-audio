@@ -284,6 +284,8 @@ struct ParamSpec {
     float mutate = 0.0f;
     // A continuous value that plays in whole numbers (Partials): held to them and written without a fraction.
     bool whole = false;
+    // A percentage placed finely (a region's points) is written to a tenth below 10%; every other is written whole.
+    bool fine = false;
 };
 
 namespace choices {
@@ -367,6 +369,10 @@ constexpr ParamSpec automated(ParamSpec s) {
     s.automatable = true;
     return s;
 }
+constexpr ParamSpec fine(ParamSpec s) {
+    s.fine = true;
+    return s;
+}
 constexpr ParamSpec unrouted(ParamSpec s) {
     s.mod = ModScale::none;
     return s;
@@ -390,9 +396,9 @@ constexpr std::array<ParamSpec, kPadLiveFieldCount> padLiveRows(int pad, const P
                          Unit::semitones, 1.0f, Section::sample, kTuneSemitones)),
         automated(ranged(id(F::speed), keys[at(F::speed)], names[at(F::speed)], 0.0f, kSpeedMax, 1.0f, Unit::percent,
                          kSpeedSkew, Section::sample, 1.0f)),
-        automated(amount(id(F::start), keys[at(F::start)], names[at(F::start)], 0.0f, Section::sample, 1.0f)),
-        automated(amount(id(F::end), keys[at(F::end)], names[at(F::end)], 1.0f, Section::sample, 1.0f)),
-        automated(amount(id(F::loop), keys[at(F::loop)], names[at(F::loop)], 0.0f, Section::sample, 1.0f)),
+        fine(automated(amount(id(F::start), keys[at(F::start)], names[at(F::start)], 0.0f, Section::sample, 1.0f))),
+        fine(automated(amount(id(F::end), keys[at(F::end)], names[at(F::end)], 1.0f, Section::sample, 1.0f))),
+        fine(automated(amount(id(F::loop), keys[at(F::loop)], names[at(F::loop)], 0.0f, Section::sample, 1.0f))),
     }};
 }
 
@@ -791,7 +797,7 @@ inline std::optional<ParamId> findParam(std::string_view key) {
 // Output plays silence at its floor (outputGain), so the floor reads as silence.
 inline constexpr std::string_view kSilentText = "-inf dB";
 
-// "+12.0 st", "100%", "35.0 ms", "-9.0 dB", "-inf dB", "96.0 BPM", "x1.5", a choice's name, "On".
+// "+12.0 st", "37%", "3.4%" (a fine one), "35.0 ms", "-9.0 dB", "-inf dB", "96.0 BPM", "x1.5", a choice's name, "On".
 inline std::string formatValue(const ParamSpec& s, float real) {
     const float v = clampValue(s, real);
     if (s.id == ParamId::level && v <= s.min)
@@ -806,6 +812,9 @@ inline std::string formatValue(const ParamSpec& s, float real) {
     const double shown = hba::core::withoutRoundTripNoise(v, s.min, s.max);
     if (s.whole && s.unit == Unit::none)
         return std::to_string(std::lround(shown));
+    // Whole, but never zero for a value that is not: 0.4% keeps its digit.
+    if (s.unit == Unit::percent && !s.fine)
+        return hba::core::value_text_detail::number(shown * 100.0, 0, valueStyle(s).sign) + "%";
     if (s.id == ParamId::tempo) {
         char text[24];
         std::snprintf(text, sizeof text, "%.1f BPM", shown);
