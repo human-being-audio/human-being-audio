@@ -1360,6 +1360,30 @@ TEST_CASE("Nine looping pads per engine in blocks of 512", "[benchmark]") {
                                                          : "spectral");
         }
 }
+TEST_CASE("Nine looping Granular pads in blocks of 512 reading near End at +36 semitones", "[benchmark]") {
+    // Near a bound the reader takes finer octave levels than mid-file, so a high pitch costs more there.
+    for (const double rate : {48000., 96000., 192000.}) {
+        Rig a(rate);
+        std::vector<float> noise(static_cast<std::size_t>(rate * 2));
+        std::mt19937 seed(3);
+        std::uniform_real_distribution<float> any(-.3f, .3f);
+        for (auto& v : noise)
+            v = any(seed);
+        for (auto& s : a.sounds)
+            s = {noise, {}, rate};
+        for (std::size_t i = 0; i < kd::kPads; ++i) {
+            a.engine(i, kd::PadEngine::granular);
+            a.mode(i, kd::PadMode::loop);
+            a.pad(i, F::speed) = .67f;
+            a.pad(i, F::tune) = kd::kTuneSemitones;
+            a.pad(i, F::start) = .48f;
+            a.pad(i, F::loop) = .48f;
+            a.pad(i, F::end) = .5f;
+        }
+        a.params[kd::ParamId::tune] = 36 - kd::kTuneSemitones;
+        timeNine(a, rate, "granular near End at +36");
+    }
+}
 TEST_CASE("Nine looping Additive pads at Partials 128 and 256 in blocks of 512", "[benchmark]") {
     for (const float partials : {128.f, 256.f})
         for (const double rate : {48000., 96000., 192000.}) {
