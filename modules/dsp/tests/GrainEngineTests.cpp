@@ -457,6 +457,29 @@ TEST_CASE("A tone that would fold back when pitched up is filtered out", "[dsp][
     }
 }
 
+TEST_CASE("With octave levels made from the whole file, a loop cut at its end reads nothing past it",
+          "[dsp][sample][grain]") {
+    // Silence up to the cut at 12000, loud past it: a level made from the whole file holds that near the cut.
+    std::vector<float> x(frames(0.5), 0.0f);
+    for (std::size_t i = 12000; i < x.size(); ++i)
+        x[i] = 0.8f;
+    const Octaves o = octaves(x, 7);
+    SampleView v = monoView(x, kRate);
+    o.attach(v);
+    v.frames = 12000;
+    v.loopA = 4800.0;
+    v.loopB = 12000.0;
+    v.wrap = LoopWrap::loop;
+    for (const double step : {0.5, 1.0, 2.0})
+        for (const double semitones : {0.0, 12.0, 19.0, 36.0}) {
+            CAPTURE(step, semitones);
+            Rig<GrainEngine> rig;
+            rig.pitch = std::exp2(semitones / 12.0);
+            const Take t = rig.play(v, {0.0, step}, frames(1.0));
+            CHECK(peakAbs(t.left, 0, t.left.size()) < 1.0e-6);
+        }
+}
+
 TEST_CASE("Step -0 holds and reads backwards; +0 holds and reads forwards", "[dsp][sample][grain]") {
     const auto x = saw(110.0, kRate, 3.0);
     const SampleView v = monoView(x, kRate);

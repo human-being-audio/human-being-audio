@@ -50,11 +50,23 @@ struct SampleView {
     double loopB = 0.0;
     LoopWrap wrap = LoopWrap::none;
     // Optional octave levels, band-limited by the caller: level[k - 1] is level k (k = 1..levels), each channel's
-    // frames >> k at rate / 2^k, its sample j at level-0 frame j * 2^k. Positions stay in level-0 frames. An engine
-    // reading faster than the file reads the level that brings the read nearest to one frame a sample.
+    // frames >> k at rate / 2^k, its sample j at level-0 frame j * 2^k with no delay, low-passed below rate / 2^(k+1)
+    // and made from no frames further than SampleReader::kLevelReach * 2^k from that frame (each octave halved from
+    // the one above by a linear-phase low-pass reaching no more than kLevelReach of its own samples does that). They
+    // may be made from the whole file: a read takes no level sample made from frames outside [first, frames), or the
+    // loop it folds in, so a cut or a loop is as exact with levels as without. Positions stay in level-0 frames. An
+    // engine reading faster than the file reads the level that brings the read nearest to one frame a sample.
     std::array<std::array<const float*, 2>, kMaxLevels> level{};
     int levels = 0;
 };
+
+// The frames a read may take: a view's [first, frames), or those a sounding grain began with.
+struct SampleBounds {
+    std::size_t first = 0;
+    std::size_t frames = 0;
+};
+
+inline SampleBounds boundsOf(const SampleView& view) noexcept HBA_NONBLOCKING { return {view.first, view.frames}; }
 
 // Where the sound is read and how fast that moves, in the file's frames per output sample. Zero holds (a freeze);
 // negative reads backwards, and so does -0: a held reverse head keeps reading backwards. The caller moves it, wraps
