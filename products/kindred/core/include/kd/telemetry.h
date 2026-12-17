@@ -24,6 +24,8 @@ struct GrainMark {
 };
 // The most a pad reports: the engine's own report holds the loudest this many.
 inline constexpr std::size_t kReportGrains = 64;
+// The bands of Spectral's report (hba::dsp::SpectralEngine::kReportBands, reportHz).
+inline constexpr std::size_t kReportBands = 48;
 
 struct Report {
     // Every parameter as played at the block's last control tick, the routes applied for the pad hit last (the kit's
@@ -46,6 +48,10 @@ struct Report {
     // The grains each pad's newest hit plays while Granular plays it: the first grainCount of each row.
     std::array<std::array<GrainMark, kReportGrains>, kPadCount> grains{};
     std::array<std::uint8_t, kPadCount> grainCount{};
+    // The newest frame each pad's newest hit sounds while Spectral plays it, dB re a full-scale sine in each band;
+    // spectralLive marks the pads it is for.
+    std::array<std::array<float, kReportBands>, kPadCount> spectralLevel{};
+    std::array<bool, kPadCount> spectralLive{};
     // The pad hit last, -1 before any.
     int lastPad = -1;
     // The beat's sounding step and variation, both -1 while it is stopped.

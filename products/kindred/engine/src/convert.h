@@ -2,6 +2,7 @@
 #pragma once
 #include "kd/engine.h"
 #include <hba/dsp/control.h>
+#include <hba/dsp/hit_grid.h>
 #include <hba/dsp/partial_model.h>
 
 #include <algorithm>
@@ -40,20 +41,28 @@ struct PartialSlot {
     std::atomic<float> progress{};
 };
 
+// Spectral's picture of a clip (kd::measureSpectrum), made once on a worker after the clip is published, as the
+// partials are.
+struct SpectrumSlot {
+    std::mutex making;
+    std::unique_ptr<const hba::dsp::hit::Cells> made;
+    std::atomic<const hba::dsp::hit::Cells*> ready{};
+};
+
 struct PreparedClip {
     // The player's, frame by frame. The sampler moves it into `planes`.
     std::vector<Frame> audio;
     // The sampler's: the clip in two planes, and an octave lower at a time, each band-limited below its own Nyquist,
-    // which a fast read takes, and the two sides' mean, which the interim grain reader aligns its grains on.
+    // which a fast read takes.
     Planes planes;
     std::vector<Planes> octaves;
-    std::vector<float> mono;
     std::uint64_t token = 0;
     float matchRatio = 1.f;
     // 1 for a mono file (both planes hold it): the shared engines read one side, and Additive's model has one.
     int channels = 2;
-    // Shared as const: only the worker that analyses the clip writes it, once.
+    // Shared as const: only the worker that analyses the clip writes them, once each.
     mutable PartialSlot partials;
+    mutable SpectrumSlot spectrum;
 };
 
 // Windowed sinc at the narrower Nyquist. Common integer sample rates cycle through a small exact

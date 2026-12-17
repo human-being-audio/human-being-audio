@@ -160,6 +160,17 @@ class AdditivePicture final : public Panel {
 
 // ---- Spectral -------------------------------------------------------------------------------------------------
 
+// The engine's newest frame as it sounds, from its report: each band's frequency and level, dB re a full-scale sine.
+struct LiveSpectrum {
+    std::vector<float> hz, db;
+};
+// A band of the newest frame as the picture draws it beside the head: its height up the frequency axis and how far
+// its level reaches, 0 at kLiveFloorDb and under, 1 at full scale.
+struct LiveBand {
+    float y = 0.0f, reach = 0.0f;
+};
+inline constexpr float kLiveFloorDb = -90.0f;
+
 struct SpectralSetup {
     int low = -1, high = -1;      // Hz: nothing sounds below Low or above High
     int sift = -1;                // 0 keeps every bin, 1 a few peaks
@@ -168,10 +179,13 @@ struct SpectralSetup {
     // its whole length; null while it is being measured. Read when `key` changes.
     std::function<std::shared_ptr<const hba::dsp::hit::Cells>()> spectrum;
     std::function<float()> key; // changes whenever the measured spectrum does
-    // The engine's law: how far under each frame's loudest bin, in dB, a bin must be to be dropped at `sift`
-    // (0 keeps everything).
-    std::function<double(double sift)> keptWithinDb;
-    float hue = 0.0f; // the heat map's hue, degrees (OKLCH)
+    // The engine's laws, as gains on a bin's amplitude: what Sift leaves of a bin `dbUnderLoudest` (0 or less) under
+    // its frame's loudest at `sift`, and what Low and High leave of `hz`. Unset, Sift keeps everything and the band is
+    // cut sharp at Low and High.
+    std::function<double(double dbUnderLoudest, double sift)> siftGain;
+    std::function<double(double hz, double low, double high)> bandGain;
+    std::function<LiveSpectrum()> live; // read every frame; empty while the pad is silent
+    float hue = 0.0f;                   // the heat map's hue, degrees (OKLCH)
 };
 
 class SpectralPicture final : public Panel {
@@ -184,6 +198,11 @@ class SpectralPicture final : public Panel {
     Graph& graph() { return graph_; }
     // The line above the picture: what it shows as it plays now, from the parameters it was given.
     std::string caption();
+    // How much of the band's shade covers the height `yUnit` (0 at the foot, 1 at the top): all of it where Low and
+    // High leave nothing, none where they leave everything.
+    float shadeAt(float yUnit);
+    // The newest frame's bands as drawn beside the head, in the report's order; empty while nothing sounds.
+    std::vector<LiveBand> liveBands();
 
   private:
     void paintGround(visage::Canvas& canvas);
@@ -204,8 +223,10 @@ class SpectralPicture final : public Panel {
 
 // ---- What the pictures draw, as numbers ---------------------------------------------------------------------------
 
-// The cells Sift keeps of `db`: each column's cells more than `within` dB under its loudest fall to the floor.
-void siftCells(const hba::dsp::hit::Cells& db, double within, hba::dsp::hit::Cells& out);
+// What Sift leaves of `db`, a column read as a frame: each cell scaled by `gain` of how far under its column's loudest
+// it is (0 or less, in dB), down to the floor; every cell kept whole without a law.
+void siftCells(const hba::dsp::hit::Cells& db, const std::function<double(double dbUnderLoudest)>& gain,
+               hba::dsp::hit::Cells& out);
 // The spacing whose law puts the taps `seconds` apart (the inverse of `tapSeconds`, by bisection over
 // [lo, hi]).
 double spacingFor(const std::function<double(double, double)>& tapSeconds, double seconds, double sizeSeconds,

@@ -5,6 +5,7 @@
 #include "kd/patterns.h"
 
 #include <hba/core/hash.h>
+#include <hba/dsp/spectral_engine.h>
 #include <hba/host/audio_files.h>
 #include <hba/host/external_file_drag.h>
 
@@ -129,6 +130,8 @@ void PluginModel::refreshVisuals() {
     visuals_.padPosition = report.padPosition;
     grains_ = report.grains;
     grainCount_ = report.grainCount;
+    spectralLevel_ = report.spectralLevel;
+    spectralLive_ = report.spectralLive;
     visuals_.padLevel = report.padLevel;
     visuals_.step = report.step;
     visuals_.variation = std::max(0, report.variation);
@@ -207,11 +210,13 @@ void PluginModel::follow() {
 }
 
 // The model is drawn through the pad's law as it plays (kd::partialTracks); its rows are rounded so that a row
-// modulated every frame redraws it only as fast as the picture can show.
+// modulated every frame redraws it only as fast as the picture can show. Spectral's picture changes once, when its
+// spectrum is measured.
 std::uint64_t PluginModel::partialSignature(std::size_t pad) const {
     const auto audio = browser_.renderedPad(pad);
     hba::core::Fnv1a key;
-    key(reinterpret_cast<std::uintptr_t>(audio.source.get()))(std::lround(100 * kd::partialProgress(audio)));
+    key(reinterpret_cast<std::uintptr_t>(audio.source.get()))(std::lround(100 * kd::partialProgress(audio)))(
+        kd::padSpectrum(audio) != nullptr);
     const auto& played = playedParams();
     for (const auto field :
          {hba::core::SampleField::wobble, hba::core::SampleField::oddEven, hba::core::SampleField::inharmonic,
@@ -228,6 +233,18 @@ std::vector<hba::kit::engines::Grain> PluginModel::padGrains(int pad) const {
     for (std::size_t g = 0; g < std::min<std::size_t>(grainCount_[i], kReportGrains); ++g) {
         const auto& m = grains_[i][g];
         out.push_back({m.at, m.seconds, m.level, m.tap});
+    }
+    return out;
+}
+
+hba::kit::engines::LiveSpectrum PluginModel::padLevels(int pad) const {
+    const auto i = padId(pad);
+    if (i == none || !spectralLive_[i])
+        return {};
+    hba::kit::engines::LiveSpectrum out;
+    for (std::size_t b = 0; b < kReportBands; ++b) {
+        out.hz.push_back(static_cast<float>(hba::dsp::SpectralEngine::reportHz(static_cast<int>(b))));
+        out.db.push_back(spectralLevel_[i][b]);
     }
     return out;
 }
@@ -256,6 +273,11 @@ hba::kit::engines::PartialModel PluginModel::padPartials(int pad) const {
         picture.model = std::move(model);
     }
     return picture.model;
+}
+
+std::shared_ptr<const hba::dsp::hit::Cells> PluginModel::padSpectrum(int pad) const {
+    const auto i = padId(pad);
+    return i == none ? nullptr : kd::padSpectrum(browser_.renderedPad(i));
 }
 
 std::vector<hba::kit::PresetInfo> PluginModel::presets() const {

@@ -55,6 +55,13 @@ drag 840 650
 drag 840 600
 up 840 600
 expect pad1Sift 0.557 0.01
+# The frame sounding now reaches right of the head; at rest nothing redraws.
+note on
+tick 14
+shot engine-spectral-live.png
+note off
+tick 300
+still 20
 # Additive: Shift carries the strongest partial, Partials is how many sound.
 param pad1Engine 2
 tick 60

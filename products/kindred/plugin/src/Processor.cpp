@@ -86,7 +86,7 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     // Offline the host waits, so a bounce plays Additive from its first hit, as the pad plays live once analysed.
     if (isNonRealtime())
         sampler.makeModels();
-    else if (sampler.partialsAsked())
+    else if (sampler.analysisAsked())
         triggerAsyncUpdate();
     // An audition plays at the output level as set; the kit plays it as its routes move it.
     const auto gain = static_cast<float>(outputGain(params));
@@ -262,7 +262,7 @@ void Processor::handleAsyncUpdate() {
         instance->restore();
     else if (rebuilt && prepared())
         instance->prepare();
-    if (const auto asked = sampler.takePartialAsks())
+    if (const auto asked = sampler.takeAnalysisAsks())
         instance->analyse(asked);
 }
 juce::AudioProcessorEditor* Processor::createEditor() { return new PluginEditor(*this); }

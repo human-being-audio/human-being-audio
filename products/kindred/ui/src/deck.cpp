@@ -975,7 +975,9 @@ void engineTab(Page& p, Context& ctx, int pad) {
     spectral.sound = sound;
     spectral.spectrum = [&ctx, pad] { return ctx.model.padSpectrum(pad); };
     spectral.key = analysed;
-    spectral.keptWithinDb = laws::siftWithinDb;
+    spectral.live = [&ctx, pad] { return ctx.model.padLevels(pad); };
+    spectral.siftGain = laws::siftGain;
+    spectral.bandGain = laws::bandGain;
     spectral.hue = kHue;
 
     // One picture, and one set of values and choices, for each engine, in PadEngine's order.

@@ -299,7 +299,7 @@ struct Browser::Work {
     struct Analysis {
         Generation ticket{};
         KitAudio sounds{};
-        std::uint32_t pads{};
+        AnalysisAsks pads{};
     };
     struct Analysed {
         std::uint32_t pads{};
@@ -307,7 +307,7 @@ struct Browser::Work {
     };
     // The pads asked for since the kit was last built; a newer request replaces one not yet started, so each carries
     // them all, and a model already made costs nothing.
-    std::uint32_t asked{};
+    AnalysisAsks asked{};
     hba::host::LatestRender<Analysis, Analysed> analyser;
     Work(Engine& e, Sampler& sm, Path p)
         : engine(e), sampler(sm), cache(p == Path() ? indexDirectory() : p),
@@ -336,9 +336,12 @@ struct Browser::Work {
         auto out = std::make_shared<Analysed>();
         const auto started = std::chrono::steady_clock::now();
         const auto stale = [&] { return job.ticket != kitId.load(); };
-        for (Id i = 0; i < kPads && !stale(); ++i)
-            if ((job.pads & (1u << i)) && kd::analysePartials(job.sounds[i], stale))
+        for (Id i = 0; i < kPads && !stale(); ++i) {
+            if ((job.pads.partials & (1u << i)) && kd::analysePartials(job.sounds[i], stale))
                 out->pads |= 1u << i;
+            if ((job.pads.spectra & (1u << i)) && kd::measureSpectrum(job.sounds[i], stale))
+                out->pads |= 1u << i;
+        }
         out->seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
         return out;
     }
@@ -1109,7 +1112,7 @@ void Browser::timerCallback() {
         if (result && result->ticket == work->kitId.load()) {
             work->building = false;
             work->rendered = result->sounds;
-            analyse(0);
+            analyse({});
             refreshFiles();
             if (result->notice.isNotEmpty())
                 warn(result->notice);
@@ -1316,14 +1319,14 @@ void Browser::applyKit() {
             keys[i] = s->clip.digest;
     host.sampler.controls(host.kit.get().beat, keys);
 }
-void Browser::analyse(std::uint32_t pads) {
-    work->asked |= pads;
+void Browser::analyse(AnalysisAsks asks) {
+    work->asked |= asks;
     if (work->asked && !work->building && work->kitId.load() != 0)
         work->analyser.request({work->kitId.load(), work->rendered, work->asked});
 }
 void Browser::loadKit() {
     work->built = host.kit.get().labels;
-    work->asked = 0;
+    work->asked = {};
     if (!hasKit()) {
         host.sampler.clear();
         work->rendered = {};

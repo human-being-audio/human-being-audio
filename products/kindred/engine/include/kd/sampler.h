@@ -6,6 +6,7 @@
 #include <kd/modulation.h>
 #include <kd/params.h>
 #include <kd/telemetry.h>
+#include <hba/dsp/hit_grid.h>
 
 #include <array>
 #include <cmath>
@@ -90,6 +91,23 @@ struct PartialTracks {
 PartialTracks partialTracks(const PadAudio&, const std::array<float, hba::core::kSampleFieldCount>& rows, int columns);
 // How far the pad's Additive model is made, 0..1: 1 once it is, 0 for an empty pad. Cheap enough to read every frame.
 float partialProgress(const PadAudio&) noexcept;
+// What the Engine tab draws under Spectral: the pad's clip measured as frequency over time (hba::dsp::hit::measure, its
+// two sides, its whole length) in dB re its loudest cell, made by one worker, never the audio thread, unless it is
+// made. `cancelled` is asked before it starts; false when it did not.
+bool measureSpectrum(const PadAudio&, const std::function<bool()>& cancelled = {});
+// The pad's measured spectrum, keeping its clip alive; null until it is made.
+std::shared_ptr<const hba::dsp::hit::Cells> padSpectrum(const PadAudio&);
+// What the pads ask a worker to make, a bit a pad: Additive's model of a pad set to Additive, Spectral's measured
+// spectrum of one set to Spectral.
+struct AnalysisAsks {
+    std::uint32_t partials = 0, spectra = 0;
+    explicit operator bool() const noexcept { return (partials | spectra) != 0; }
+    AnalysisAsks& operator|=(const AnalysisAsks& o) noexcept {
+        partials |= o.partials;
+        spectra |= o.spectra;
+        return *this;
+    }
+};
 // The output level as gain: its lowest step is silence.
 inline double outputGain(const Params& p) noexcept HBA_NONBLOCKING {
     const auto db = static_cast<double>(p[ParamId::level]);
@@ -151,11 +169,12 @@ class Sampler {
     void addTo(float* l, float* r, int frames, float gain) noexcept HBA_NONBLOCKING;
     // Audio thread, after addTo: what the block played.
     const Report& report() const noexcept HBA_NONBLOCKING;
-    // The pads, a bit each, set to Additive whose clips have no model yet, each clip asked for once a bank; reading
-    // clears them. The message thread hands them to the worker that makes the models (analysePartials).
-    std::uint32_t takePartialAsks();
+    // The pads set to Additive whose clips have no model yet and those set to Spectral whose clips have no measured
+    // spectrum, each clip asked for once a bank; reading clears them. The message thread hands them to the worker
+    // that makes them (analysePartials, measureSpectrum).
+    AnalysisAsks takeAnalysisAsks();
     // Whether a pad has asked since the last take: what the audio thread checks before it wakes the message thread.
-    bool partialsAsked() const noexcept HBA_NONBLOCKING;
+    bool analysisAsked() const noexcept HBA_NONBLOCKING;
     // After begin, on a thread that may wait (a host's offline render): makes the models of the pads set to Additive
     // that have none, so their hits play Additive from the first. Live, a hit before its model plays Classic instead.
     void makeModels();

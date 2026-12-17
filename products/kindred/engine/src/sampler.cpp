@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "kd/sampler.h"
 #include "kd/hit_level.h"
+#include "band_read.h"
 #include "convert.h"
-#include "interim_grains.h"
+#include "seam.h"
 #include <hba/core/motion.h>
 #include <hba/dsp/grain_engine.h>
 #include <hba/dsp/partial_engine.h>
+#include <hba/dsp/spectral_engine.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/lane_math.h>
@@ -290,21 +292,15 @@ struct Seam {
         }
         return v;
     }
-    // The interim reader keeps both planes; the shared engines read a mono file as one channel, and Additive reads
-    // the clip's model beside it once the worker has made it. The octave levels are made from the whole clip, so near
-    // End they carry what lies past it: the shared engines take none, and band-limit a fast read themselves.
+    // The engines read a mono file as one channel, and Additive reads the clip's model beside it once the worker has
+    // made it. Every engine reads the octave levels, which halve() makes within the shared reader's reach of a bound.
     template <SampleEngine E> typename EngineView<E>::type viewOf(const E&, const Span& s) noexcept HBA_NONBLOCKING {
         SampleView v = view(s);
-        if constexpr (std::is_same_v<E, detail::InterimGrains>) {
+        v.channels = s.clip->channels;
+        if constexpr (std::is_same_v<E, hba::dsp::PartialEngine>)
+            return {s.clip->partials.ready.load(std::memory_order_acquire), v};
+        else
             return v;
-        } else {
-            v.channels = s.clip->channels;
-            v.levels = 0;
-            if constexpr (std::is_same_v<E, hba::dsp::PartialEngine>)
-                return {s.clip->partials.ready.load(std::memory_order_acquire), v};
-            else
-                return v;
-        }
     }
     template <SampleEngine E>
     void refill(E& engine, const Span& s, const typename E::Params& params) noexcept HBA_NONBLOCKING {
@@ -330,13 +326,10 @@ struct Seam {
 // What turns a pad's file, region and speed into samples: Classic is the cell's own tape; the rest sit behind the
 // seam.
 enum class Engine : std::uint8_t { classic, granular, additive, spectral };
-// Granular plays the interim reader until hba/dsp's engine crosses a loop moved under its grains and sustains a head
-// frozen on an onset.
-constexpr bool kSharedGranular = false;
 Engine engineOf(const PadPlay& p) noexcept HBA_NONBLOCKING {
     switch (p.engine) {
     case PadEngine::granular:
-        return kSharedGranular ? Engine::granular : Engine::spectral;
+        return Engine::granular;
     case PadEngine::additive:
         return Engine::additive;
     case PadEngine::spectral:
@@ -363,6 +356,15 @@ hba::dsp::GrainEngine::Params grainParams(const PadPlay& p) noexcept HBA_NONBLOC
             .taper = static_cast<hba::dsp::GrainTaper>(std::clamp(
                 static_cast<int>(std::lround(row(p, SampleField::taper))), 0, hba::dsp::kGrainTaperCount - 1))};
 }
+hba::dsp::SpectralEngine::Params spectralParams(const PadPlay& p) noexcept HBA_NONBLOCKING {
+    return {.fill = row(p, SampleField::fill),
+            .blur = row(p, SampleField::blur),
+            .sift = row(p, SampleField::sift),
+            .low = row(p, SampleField::low),
+            .high = row(p, SampleField::high),
+            .comb = row(p, SampleField::comb),
+            .formant = row(p, SampleField::formant)};
+}
 hba::dsp::PartialParams partialParams(const PadPlay& p) noexcept HBA_NONBLOCKING {
     const auto f = [&](SampleField field) noexcept HBA_NONBLOCKING { return static_cast<float>(row(p, field)); };
     return {.partials = f(SampleField::partials),
@@ -378,7 +380,7 @@ hba::dsp::PartialParams partialParams(const PadPlay& p) noexcept HBA_NONBLOCKING
 struct Engines {
     hba::dsp::GrainEngine granular;
     hba::dsp::PartialEngine additive;
-    detail::InterimGrains spectral;
+    hba::dsp::SpectralEngine spectral;
     void prepare(double maxRate) {
         granular.prepare(maxRate);
         additive.prepare(maxRate);
@@ -409,6 +411,7 @@ struct Voice {
     double headStep() const noexcept HBA_NONBLOCKING { return engine == Engine::classic ? tape.headStep() : seam.step; }
     bool ending() const noexcept HBA_NONBLOCKING { return engine == Engine::classic ? tape.ending() : seam.ending; }
     bool granular() const noexcept HBA_NONBLOCKING { return engine == Engine::granular; }
+    bool spectral() const noexcept HBA_NONBLOCKING { return engine == Engine::spectral; }
     // Silent and empty, as made, keeping what its engines were sized with.
     void clear() noexcept HBA_NONBLOCKING {
         span = {};
@@ -539,20 +542,9 @@ struct Voice {
         case Engine::additive:
             return seam.next(engines.additive, span, partialParams(play), playing);
         case Engine::spectral:
-            return seam.next(engines.spectral, span, interimParams(), playing);
+            return seam.next(engines.spectral, span, spectralParams(play), playing);
         }
         return tape.next(span, playing);
-    }
-    // The interim reader plays Granular's Size, Jitter and Spread.
-    detail::InterimGrains::Params interimParams() const noexcept HBA_NONBLOCKING {
-        const double start = span.first * span.frames;
-        return {std::max(1.0, span.fade),
-                span.reverse ? span.frames - 1 - start : start,
-                span.reverse ? span.frames - 1 - span.hi : span.hi,
-                span.clip->mono.empty() ? nullptr : span.clip->mono.data(),
-                row(play, SampleField::size),
-                row(play, SampleField::jitter),
-                row(play, SampleField::spread)};
     }
     // Render the outgoing millisecond before a new hit or bank takes the voice.
     void fade(double ms) noexcept HBA_NONBLOCKING {
@@ -670,6 +662,35 @@ bool analysePartials(const PadAudio& a, const std::function<bool()>& cancelled) 
     slot.ready.store(slot.made.get(), std::memory_order_release);
     slot.progress.store(1, std::memory_order_relaxed);
     return true;
+}
+bool measureSpectrum(const PadAudio& a, const std::function<bool()>& cancelled) {
+    if (!a.source || a.source->spectrum.ready.load(std::memory_order_acquire))
+        return true;
+    const auto& c = *a.source;
+    auto& slot = c.spectrum;
+    const std::lock_guard making(slot.making);
+    if (slot.ready.load(std::memory_order_acquire))
+        return true;
+    if (cancelled && cancelled())
+        return false;
+    auto db = std::make_unique<hba::dsp::hit::Cells>();
+    if (!c.planes.left.empty() && a.rate > 0) {
+        hba::dsp::hit::Cells power{};
+        hba::dsp::hit::measure(c.planes.left, c.planes.right, a.rate, static_cast<double>(c.planes.size()) / a.rate,
+                               power, nullptr);
+        hba::dsp::hit::toDb(power, static_cast<double>(*std::ranges::max_element(power)), *db);
+    } else {
+        db->fill(hba::dsp::hit::kFloorDb);
+    }
+    slot.made = std::move(db);
+    slot.ready.store(slot.made.get(), std::memory_order_release);
+    return true;
+}
+std::shared_ptr<const hba::dsp::hit::Cells> padSpectrum(const PadAudio& a) {
+    if (!a.source)
+        return nullptr;
+    const auto* made = a.source->spectrum.ready.load(std::memory_order_acquire);
+    return made ? std::shared_ptr<const hba::dsp::hit::Cells>(a.source, made) : nullptr;
 }
 float partialProgress(const PadAudio& a) noexcept {
     if (!a.source)
@@ -814,10 +835,11 @@ struct Sampler::Impl {
     std::array<float, kPads> peak{};
     Report report{};
     hba::dsp::GrainEngine::Report grainReport{};
-    // Pads set to Additive whose clips have no model yet, a bit each, for the worker; each clip is asked for once a
-    // bank.
-    std::atomic<std::uint32_t> partialAsks{};
-    std::array<const PreparedClip*, kPads> asked{};
+    hba::dsp::SpectralEngine::Report spectralReport{};
+    // Pads set to Additive whose clips have no model yet, and to Spectral whose clips have no measured spectrum, a bit
+    // each, for the worker; each clip is asked for once a bank.
+    std::atomic<std::uint32_t> partialAsks{}, spectrumAsks{};
+    std::array<const PreparedClip*, kPads> askedPartials{}, askedSpectra{};
 
     PadMod& view() noexcept HBA_NONBLOCKING { return last >= 0 ? mods[static_cast<std::size_t>(last)] : none; }
     bool sounding(std::size_t i) const noexcept HBA_NONBLOCKING {
@@ -1036,17 +1058,25 @@ struct Sampler::Impl {
             frames = whole;
         until = frames;
     }
-    void askPartials(bool pulled) noexcept HBA_NONBLOCKING {
+    void askAnalyses(bool pulled) noexcept HBA_NONBLOCKING {
         const auto& b = banks.current();
         for (std::size_t i = 0; i < kPads; ++i) {
             if (pulled)
-                asked[i] = nullptr;
+                askedPartials[i] = askedSpectra[i] = nullptr;
             const auto* clip = b.clips[i].get();
-            if (!clip || clip == asked[i] || padEngine(set, static_cast<int>(i)) != PadEngine::additive ||
-                clip->partials.ready.load(std::memory_order_acquire))
+            if (!clip)
                 continue;
-            asked[i] = clip;
-            partialAsks.fetch_or(1u << i, std::memory_order_relaxed);
+            const auto engine = padEngine(set, static_cast<int>(i));
+            if (engine == PadEngine::additive && clip != askedPartials[i] &&
+                !clip->partials.ready.load(std::memory_order_acquire)) {
+                askedPartials[i] = clip;
+                partialAsks.fetch_or(1u << i, std::memory_order_relaxed);
+            }
+            if (engine == PadEngine::spectral && clip != askedSpectra[i] &&
+                !clip->spectrum.ready.load(std::memory_order_acquire)) {
+                askedSpectra[i] = clip;
+                spectrumAsks.fetch_or(1u << i, std::memory_order_relaxed);
+            }
         }
     }
     // The grains the pad's voice plays, where they read in the order it plays.
@@ -1061,6 +1091,13 @@ struct Sampler::Impl {
                                    g.tap};
         }
         report.grainCount[i] = static_cast<std::uint8_t>(n);
+    }
+    // The newest frame the pad's voice sounds, band by band.
+    void reportSpectrum(std::size_t i, const Voice& v) noexcept HBA_NONBLOCKING {
+        static_assert(static_cast<std::size_t>(hba::dsp::SpectralEngine::kReportBands) == kReportBands);
+        v.engines.spectral.report(spectralReport);
+        report.spectralLevel[i] = spectralReport.level;
+        report.spectralLive[i] = true;
     }
     void fillReport() noexcept HBA_NONBLOCKING {
         auto& t = report;
@@ -1168,12 +1205,10 @@ bool Sampler::publish(Ticket id, const std::array<Audition, kPads>& audio, const
         const auto frames = rendered->audio.size();
         planes.left.resize(frames);
         planes.right.resize(frames);
-        rendered->mono.resize(frames);
         for (std::size_t n = 0; n < frames; ++n) {
             const auto f = rendered->audio[n];
             planes.left[n] = f.left;
             planes.right[n] = f.right;
-            rendered->mono[n] = .5f * (f.left + f.right);
         }
         rendered->audio = {};
         // Down to the octave a read 256 times as fast takes: Tune and Speed at their ends, the kit's and a pad's.
@@ -1285,7 +1320,10 @@ void Sampler::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING {
 }
 void Sampler::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 const Report& Sampler::report() const noexcept HBA_NONBLOCKING { return impl_->report; }
-std::uint32_t Sampler::takePartialAsks() { return impl_->partialAsks.exchange(0, std::memory_order_relaxed); }
+AnalysisAsks Sampler::takeAnalysisAsks() {
+    return {impl_->partialAsks.exchange(0, std::memory_order_relaxed),
+            impl_->spectrumAsks.exchange(0, std::memory_order_relaxed)};
+}
 void Sampler::makeModels() {
     auto& a = *impl_;
     const auto& b = a.banks.current();
@@ -1293,8 +1331,9 @@ void Sampler::makeModels() {
         if (const auto& clip = b.clips[i]; clip && padEngine(a.set, static_cast<int>(i)) == PadEngine::additive)
             analysePartials({clip, clip->planes.size(), a.ms * 1000});
 }
-bool Sampler::partialsAsked() const noexcept HBA_NONBLOCKING {
-    return impl_->partialAsks.load(std::memory_order_relaxed) != 0;
+bool Sampler::analysisAsked() const noexcept HBA_NONBLOCKING {
+    return (impl_->partialAsks.load(std::memory_order_relaxed) | impl_->spectrumAsks.load(std::memory_order_relaxed)) !=
+           0;
 }
 void Sampler::begin(const Params& set, bool offline, const HostClock& host) noexcept HBA_NONBLOCKING {
     auto& a = *impl_;
@@ -1325,7 +1364,7 @@ void Sampler::begin(const Params& set, bool offline, const HostClock& host) noex
     (void)a.beats.pull();
     a.advance();
     a.set = set;
-    a.askPartials(pulled);
+    a.askAnalyses(pulled);
     if (a.restart.exchange(false))
         a.restartHits();
     // The host's clock from where it is now; its start restarts Random.
@@ -1463,8 +1502,11 @@ void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NON
             }
         }
         a.report.grainCount[i] = 0;
+        a.report.spectralLive[i] = false;
         if (newest && newest->granular())
             a.reportGrains(i, *newest);
+        if (newest && newest->spectral())
+            a.reportSpectrum(i, *newest);
         a.position[i].store(newest ? static_cast<float>(newest->head() / newest->span.frames) : -1.f,
                             std::memory_order_relaxed);
     }
@@ -1474,7 +1516,7 @@ void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NON
 namespace {
 // A print plays off the audio thread, so it makes the models its Additive pads ask for before it plays them.
 void makeAsked(Sampler& sampler, const KitAudio& kit) {
-    const auto asked = sampler.takePartialAsks();
+    const auto asked = sampler.takeAnalysisAsks().partials;
     for (std::size_t i = 0; i < kPads; ++i)
         if (asked & (1u << i))
             analysePartials(kit[i]);

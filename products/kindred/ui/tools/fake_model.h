@@ -108,10 +108,12 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     void strike(int pad, float velocity) override;
     void release(int pad) override;
     // Stand-ins for what the engines report, drawn from each sound's own recipe: grains around the head, a partial
-    // model that takes a moment to make after a sound is assigned, and the measured spectrum of the same partials.
+    // model that takes a moment to make after a sound is assigned, the measured spectrum of the same partials, and
+    // that spectrum's column at the head as the frame Spectral sounds.
     std::vector<hba::kit::engines::Grain> padGrains(int pad) const override;
     hba::kit::engines::PartialModel padPartials(int pad) const override;
     std::shared_ptr<const hba::dsp::hit::Cells> padSpectrum(int pad) const override;
+    hba::kit::engines::LiveSpectrum padLevels(int pad) const override;
     std::uint64_t analysisRevision() const override { return analysisRevision_; }
 
     // The pattern and the transport.

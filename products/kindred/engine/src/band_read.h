@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A file read at any speed without folding back, and the windowed read heads Classic's tape and the interim grain
-// reader are made of.
+// A file read at any speed without folding back, and the windowed read heads Classic's tape is made of.
 #pragma once
 
 #include "convert.h"
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/sample_reader.h>
 
 #include <algorithm>
 #include <array>
@@ -62,6 +62,9 @@ inline const Kernel<16> kWide;
 // frame j is the source's frame 2j.
 inline Planes halve(const Planes& in) {
     constexpr int radius = 64;
+    static_assert(radius <= hba::dsp::SampleReader::kLevelReach,
+                  "the shared engines read a level only where its filter took no frame past a bound: a level's "
+                  "filter may reach no further than SampleReader::kLevelReach of the samples it halves");
     static const auto taps = [] {
         // Stopping all from the lower rate's Nyquist frequency on.
         constexpr double cutoff = .5 - 4. / (radius + 1);
@@ -128,7 +131,7 @@ Frame read(const Kernel<Radius>& kernel, const float* left, const float* right, 
     return {static_cast<float>(l * norm), static_cast<float>(r * norm)};
 }
 
-// One read head: Classic's tape, or a grain. Its window fades in over `in` and out over the last `out` of `len`
+// One read head of Classic's tape. Its window fades in over `in` and out over the last `out` of `len`
 // frames; a cut fades it out from wherever it is.
 struct Reader {
     bool active = false;
@@ -136,8 +139,6 @@ struct Reader {
     // A reader whose age is below zero waits that many frames before it starts.
     double pos = 0, age = 0, len = kEndless, in = 0, out = 0;
     double cutLeft = 0, cutLen = 0, cutFrom = 1;
-    // Each side's share of what it reads: a grain spread across the field.
-    double left = 1, right = 1;
     double gain() const noexcept HBA_NONBLOCKING {
         if (age < 0 || !(age < len))
             return 0;
@@ -180,10 +181,10 @@ struct Reader {
 
 inline constexpr std::size_t kReaders = 8;
 
-// The read heads a voice plays with, summed through their windows.
+// The read heads a tape plays with, summed through their windows.
 struct Readers {
     std::array<Reader, kReaders> all{};
-    int lead = -1; // the tape, or the youngest grain
+    int lead = -1; // the tape now; the rest fade out
 
     // A free reader, else the quietest, reading from `at` in octave `octave`.
     int spawn(int octave, double at, double len, double in, double out, double delay = 0) noexcept HBA_NONBLOCKING {

@@ -271,6 +271,8 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     // The pad's sound measured as frequency over time (hba/dsp/hit_grid.h: measure, then toDb re its loudest cell)
     // over its whole length; null while it is measured.
     virtual std::shared_ptr<const hba::dsp::hit::Cells> padSpectrum(int /*pad*/) const { return nullptr; }
+    // The newest frame a Spectral pad sounds now, from the engine's report: empty while it is silent.
+    virtual hba::kit::engines::LiveSpectrum padLevels(int /*pad*/) const { return {}; }
     // Changes whenever any pad's padPartials or padSpectrum does, an analysis's progress included.
     virtual std::uint64_t analysisRevision() const { return 0; }
     // Each is one undo step. assign and assignFile refuse a locked pad (false); a file is decoded as every product
