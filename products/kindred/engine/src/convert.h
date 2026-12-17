@@ -2,6 +2,7 @@
 #pragma once
 #include "kd/engine.h"
 #include <hba/dsp/control.h>
+#include <hba/dsp/partial_model.h>
 
 #include <algorithm>
 #include <array>
@@ -9,6 +10,8 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <memory>
+#include <mutex>
 #include <numeric>
 #include <vector>
 
@@ -27,6 +30,16 @@ struct Planes {
     std::size_t size() const noexcept HBA_NONBLOCKING { return left.size(); }
 };
 
+// Additive's model of a clip, made once on a worker after the clip is published (kd::analysePartials). The audio
+// thread plays it once `ready` holds it; `progress` is how far its analysis is, 0..1. A print's worker may ask for the
+// model while the browser's makes it, so the one that makes it holds `making`.
+struct PartialSlot {
+    std::mutex making;
+    std::unique_ptr<const hba::dsp::PartialModel> made;
+    std::atomic<const hba::dsp::PartialModel*> ready{};
+    std::atomic<float> progress{};
+};
+
 struct PreparedClip {
     // The player's, frame by frame. The sampler moves it into `planes`.
     std::vector<Frame> audio;
@@ -37,6 +50,10 @@ struct PreparedClip {
     std::vector<float> mono;
     std::uint64_t token = 0;
     float matchRatio = 1.f;
+    // 1 for a mono file (both planes hold it): the shared engines read one side, and Additive's model has one.
+    int channels = 2;
+    // Shared as const: only the worker that analyses the clip writes it, once.
+    mutable PartialSlot partials;
 };
 
 // Windowed sinc at the narrower Nyquist. Common integer sample rates cycle through a small exact

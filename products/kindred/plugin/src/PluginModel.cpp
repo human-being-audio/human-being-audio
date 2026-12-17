@@ -4,6 +4,7 @@
 #include "Family.h"
 #include "kd/patterns.h"
 
+#include <hba/core/hash.h>
 #include <hba/host/audio_files.h>
 #include <hba/host/external_file_drag.h>
 
@@ -126,6 +127,8 @@ void PluginModel::refreshVisuals() {
     visuals_.modSend = report.modSend;
     visuals_.modTime = report.modTime;
     visuals_.padPosition = report.padPosition;
+    grains_ = report.grains;
+    grainCount_ = report.grainCount;
     visuals_.padLevel = report.padLevel;
     visuals_.step = report.step;
     visuals_.variation = std::max(0, report.variation);
@@ -191,11 +194,68 @@ void PluginModel::follow() {
     if (const auto next = toUi(processor_.kit.get().beat); next != pattern_)
         pattern_ = next;
 
-    for (std::size_t pad = 0; pad < kPads; ++pad)
+    for (std::size_t pad = 0; pad < kPads; ++pad) {
         if (browser_.renderedPad(pad).source.get() != padPictures_[pad].source) {
             padPictures_[pad] = {};
             ++peaksRevision_;
         }
+        if (const auto signature = partialSignature(pad); signature != partialPictures_[pad].signature) {
+            partialPictures_[pad].signature = signature;
+            ++analysisRevision_;
+        }
+    }
+}
+
+// The model is drawn through the pad's law as it plays (kd::partialTracks); its rows are rounded so that a row
+// modulated every frame redraws it only as fast as the picture can show.
+std::uint64_t PluginModel::partialSignature(std::size_t pad) const {
+    const auto audio = browser_.renderedPad(pad);
+    hba::core::Fnv1a key;
+    key(reinterpret_cast<std::uintptr_t>(audio.source.get()))(std::lround(100 * kd::partialProgress(audio)));
+    const auto& played = playedParams();
+    for (const auto field :
+         {hba::core::SampleField::wobble, hba::core::SampleField::oddEven, hba::core::SampleField::inharmonic,
+          hba::core::SampleField::noise, hba::core::SampleField::formant})
+        key(std::lround(200 * played[padParam(static_cast<int>(pad), padField(field))]));
+    return key.value();
+}
+
+std::vector<hba::kit::engines::Grain> PluginModel::padGrains(int pad) const {
+    const auto i = padId(pad);
+    if (i == none)
+        return {};
+    std::vector<hba::kit::engines::Grain> out;
+    for (std::size_t g = 0; g < std::min<std::size_t>(grainCount_[i], kReportGrains); ++g) {
+        const auto& m = grains_[i][g];
+        out.push_back({m.at, m.seconds, m.level, m.tap});
+    }
+    return out;
+}
+
+hba::kit::engines::PartialModel PluginModel::padPartials(int pad) const {
+    const auto i = padId(pad);
+    if (i == none)
+        return {};
+    auto& picture = partialPictures_[i];
+    if (picture.drawn != picture.signature) {
+        picture.drawn = picture.signature;
+        constexpr int kColumns = 160;
+        const auto audio = browser_.renderedPad(i);
+        std::array<float, hba::core::kSampleFieldCount> rows{};
+        const auto& played = playedParams();
+        for (std::size_t f = 0; f < rows.size(); ++f)
+            rows[f] = played[padParam(pad, padField(static_cast<hba::core::SampleField>(f)))];
+        auto tracks = kd::partialTracks(audio, rows, kColumns);
+        hba::kit::engines::PartialModel model;
+        if (audio.source && tracks.progress < 1) {
+            model.analysing = true;
+            model.progress = tracks.progress;
+        }
+        for (std::size_t k = 0; k < tracks.hz.size(); ++k)
+            model.partials.push_back({std::move(tracks.hz[k]), std::move(tracks.level[k])});
+        picture.model = std::move(model);
+    }
+    return picture.model;
 }
 
 std::vector<hba::kit::PresetInfo> PluginModel::presets() const {

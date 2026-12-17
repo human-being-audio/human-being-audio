@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <vector>
 namespace kd {
 // Nonzero content hashes allow the worker to reuse unchanged rendered sounds.
@@ -74,6 +75,21 @@ std::vector<float> renderPad(const PadAudio&, const Params&, std::size_t pad, co
 // every tail reach the loop's start: interleaved stereo at `rate`, through the routes, without the output level.
 std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
                               double bpm, double rate, const Modulation& = {});
+// Additive's model of a pad's clip (hba/dsp/partial_model.h), made by one worker, never the audio thread, unless it is
+// made: the pad's Additive plays it from then on, and is silent until then. `cancelled` is asked once a model frame;
+// false when it stopped the analysis.
+bool analysePartials(const PadAudio&, const std::function<bool()>& cancelled = {});
+// Additive's model of a pad's sound as the editor draws it: each slot's partial, strongest first, at `columns` times
+// evenly across the file, its frequency in Hz (0 where it is silent) and its level re the loudest partial, through
+// the law with the pad's `rows` but every slot and no Shift, which the picture applies itself. `progress` is how far
+// the analysis is, 1 once the model is made; the tracks are empty until then.
+struct PartialTracks {
+    std::vector<std::vector<float>> hz, level;
+    float progress = 0;
+};
+PartialTracks partialTracks(const PadAudio&, const std::array<float, hba::core::kSampleFieldCount>& rows, int columns);
+// How far the pad's Additive model is made, 0..1: 1 once it is, 0 for an empty pad. Cheap enough to read every frame.
+float partialProgress(const PadAudio&) noexcept;
 // The output level as gain: its lowest step is silence.
 inline double outputGain(const Params& p) noexcept HBA_NONBLOCKING {
     const auto db = static_cast<double>(p[ParamId::level]);
@@ -135,6 +151,11 @@ class Sampler {
     void addTo(float* l, float* r, int frames, float gain) noexcept HBA_NONBLOCKING;
     // Audio thread, after addTo: what the block played.
     const Report& report() const noexcept HBA_NONBLOCKING;
+    // The pads, a bit each, set to Additive whose clips have no model yet, each clip asked for once a bank; reading
+    // clears them. The message thread hands them to the worker that makes the models (analysePartials).
+    std::uint32_t takePartialAsks();
+    // Whether a pad has asked since the last take: what the audio thread checks before it wakes the message thread.
+    bool partialsAsked() const noexcept HBA_NONBLOCKING;
 
   private:
     struct Impl;
