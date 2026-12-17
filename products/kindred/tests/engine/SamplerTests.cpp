@@ -18,6 +18,7 @@
 #include <numbers>
 #include <random>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 namespace {
@@ -1896,6 +1897,63 @@ TEST_CASE("Nine stereo Granular pads at their costliest, Density 10, eight taps 
     } else {
         CHECK(most[0].median < 1);
         CHECK(most[1].median < 1);
+    }
+}
+TEST_CASE("Nine stereo Granular pads looping the whole file at +36 semitones with the longest grains, one tap and "
+          "eight at Spacing 0.05",
+          "[benchmark][timing]") {
+    // Shares of a 512-sample block: each block's least time over three takes of the same blocks, so what is timed is
+    // the engines' cost and not the machine's interruptions; the median, 99th percentile and worst.
+    const auto timed = [](double rate, int taps, float spacing) {
+        std::array<std::vector<float>, 2> noise;
+        std::mt19937 seed(5);
+        std::uniform_real_distribution<float> any(-.3f, .3f);
+        for (auto& side : noise) {
+            side.resize(static_cast<std::size_t>(rate * 2));
+            for (auto& v : side)
+                v = any(seed);
+        }
+        std::vector<double> least(400, std::numeric_limits<double>::infinity());
+        for (int take = 0; take < 3; ++take) {
+            Rig a(rate);
+            for (auto& s : a.sounds)
+                s = {noise[0], noise[1], rate};
+            for (std::size_t i = 0; i < kd::kPads; ++i) {
+                a.engine(i, kd::PadEngine::granular);
+                a.mode(i, kd::PadMode::loop);
+                a.pad(i, F::start) = 0;
+                a.pad(i, F::loop) = 0;
+                a.pad(i, F::end) = 1;
+                a.pad(i, F::tune) = kd::kTuneSemitones;
+                a.pad(i, rowField(SampleField::size)) = hba::core::sampleRange(SampleField::size).max;
+                a.pad(i, rowField(SampleField::taps)) = static_cast<float>(taps - 1);
+                a.pad(i, rowField(SampleField::spacing)) = spacing;
+            }
+            a.params[kd::ParamId::tune] = 36 - kd::kTuneSemitones;
+            a.load();
+            for (std::size_t i = 0; i < kd::kPads; ++i)
+                a.sampler.noteOn(i, 1);
+            std::vector<float> l(512), r(512);
+            for (auto& t : least) {
+                const auto t0 = std::chrono::steady_clock::now();
+                a.sampler.begin(a.params);
+                a.sampler.addTo(l.data(), r.data(), 512, 1);
+                t = std::min(t, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+            }
+        }
+        std::ranges::sort(least);
+        const double block = 512 / rate;
+        return std::array{least[least.size() / 2] / block, least[least.size() * 99 / 100] / block,
+                          least.back() / block};
+    };
+    for (const double rate : {48000., 192000.}) {
+        for (const auto& [taps, spacing, what] :
+             {std::tuple{1, 0.f, "Size 250 ms"}, std::tuple{8, .05f, "Size 250 ms, eight taps at Spacing 0.05"}}) {
+            const auto shares = timed(rate, taps, spacing);
+            std::printf("[benchmark] granular stereo whole-file loop at +36, %s, %.0f Hz: median %.1f%%, 99th %.1f%%, "
+                        "worst %.1f%% of a block\n",
+                        what, rate, 100 * shares[0], 100 * shares[1], 100 * shares[2]);
+        }
     }
 }
 TEST_CASE("Nine looping stereo Spectral pads with every effect up, near End at +36 semitones, in blocks of 512",
