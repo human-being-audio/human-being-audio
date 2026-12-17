@@ -15,6 +15,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <iterator>
@@ -301,7 +302,52 @@ TEST_CASE("Vernier's library files every factory category in the order the bank 
     REQUIRE(bank.size() == static_cast<std::size_t>(p.getNumPrograms()));
     // Each category once and together: a category the library does not know would sort apart from its own.
     CHECK(firstSeen(library) == firstSeen(bank));
-    CHECK(firstSeen(library).size() == 9);
+    CHECK(firstSeen(library).size() == 12);
+}
+
+TEST_CASE("Each engine preset has an engine macro and a separate wheel gesture", "[plugin][programs]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    using P = vn::ParamId;
+    constexpr std::array bits{hba::core::kGranularBit, hba::core::kAdditiveBit, hba::core::kSpectralBit};
+    std::array<int, bits.size()> counts{};
+    const auto& all = p.presets.all();
+    for (int i = 0; i < p.getNumPrograms(); ++i) {
+        const auto& preset = all.at(static_cast<std::size_t>(i));
+        for (std::size_t k = 0; k < bits.size(); ++k) {
+            if (preset.category != vn::choices::engine[k + 1])
+                continue;
+            CAPTURE(preset.name);
+            ++counts[k];
+            CHECK(preset.params.choice(P::engine) == static_cast<int>(k + 1));
+            const auto mode = static_cast<vn::PlayMode>(preset.params.choice(P::playMode));
+            CHECK((mode == vn::PlayMode::chromatic || mode == vn::PlayMode::slice));
+            CHECK(preset.params.choice(P::source) != vn::kUserSource);
+            bool first = false;
+            bool wheel = false;
+            for (const auto& route : preset.routes) {
+                if (!route.active())
+                    continue;
+                if (route.source == vn::ModSource::wheel) {
+                    wheel = true;
+                    CHECK(std::none_of(preset.routes.begin(), preset.routes.end(), [&](const auto& other) {
+                        return other.active() && other.source == vn::ModSource::macro1 && other.dest == route.dest;
+                    }));
+                }
+                const auto param = vn::Matrix::destInfo(route.dest).param;
+                if (param < P::sampleFirst)
+                    continue;
+                const auto field =
+                    static_cast<hba::core::SampleField>(static_cast<int>(param) - static_cast<int>(P::sampleFirst));
+                CHECK((hba::core::sampleRange(field).engines & bits[k]) != 0);
+                first |= route.source == vn::ModSource::macro1;
+            }
+            CHECK(first);
+            CHECK(wheel);
+        }
+    }
+    for (const int count : counts)
+        CHECK(count >= 8);
 }
 
 TEST_CASE("Vernier HostPrograms, Undo/Redo, A/B, and state-load reset/defaults work end to end", "[plugin][programs]") {

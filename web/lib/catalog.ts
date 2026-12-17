@@ -710,7 +710,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 60 factory presets with eight level-compensated macros each, six drawable modulators, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+      "Includes 84 factory presets with eight custom macros each, six drawable modulators, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare. Explore Granular, Additive and Spectral with eight sounds per engine.",
   },
   catenary: {
     kind: "Physical-modeling, VPM & formant-exciter synthesizer",

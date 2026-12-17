@@ -637,7 +637,280 @@ TABLE = {
         "Width: chorusMix 0.5, spread 0.3",
         "Attack: ampAttack -0.7",
     ],
+    # Granular
+    "60-glass-spindles": [
+        "Threads: engineSpacing 0.81",
+        "Flecks: engineSize -0.9, engineSmooth -0.51",
+        "Flood: engineDensity 0.49",
+        "Rush: timeSpeed 0.73, outputGain -0.63 early",
+        "Hush: zFreq -0.42",
+        "Pluck: ampAttack -0.94, ampSustain -0.55",
+        "Halo: roomMix 0.43, roomShimmer 0.49",
+        "Wings: engineSpread 0.51, chorusMix 0.46",
+    ],
+    "61-roller-bearings": [
+        "Flam: engineSpacing 0.41",
+        "Roll: engineSize -0.8, engineTaper -0.57",
+        "Rattle: engineJitter 0.52",
+        "Rush: timeSpeed 0.83",
+        "Impact: preamp 0.57, zDrive 0.37",
+        "Dust: bits -0.27, dacClock -0.57",
+        "Split: engineSpread 0.68",
+        "Triplets: delayMix 0.39, delayFeedback 0.32",
+    ],
+    "62-cable-bass": [
+        "Fray: engineSize -0.91, engineSmooth -0.66",
+        "Growl: zMorph 0.56",
+        "Stride: engineSpacing 0.65",
+        "Quiver: mod1Speed 0.85",
+        "Weight: subLevel 0.37, outputGain -0.3",
+        "Bite: preamp 0.56, zDrive 0.38",
+        "Surge: timeSpeed 0.9",
+        "Stereo: engineSpread 0.65, chorusMix 0.25",
+    ],
+    "63-choir-cutups": [
+        "Syllable: start 0.37, engineSize -0.55",
+        "Chatter: mod1Speed 0.88",
+        "Sputter: engineSize -0.91, engineSmooth -0.56",
+        "Mouth: zMorph 0.54, zFreq -0.18",
+        "Choir: engineTaps 0.46, engineSpacing 0.44",
+        "Grain: engineDensity -0.12, engineJitter 0.56",
+        "Crunch: bits -0.47, dacClock -0.57",
+        "Throw: delayMix 0.47, delayFeedback 0.35",
+    ],
+    "64-shuffle-chord": [
+        "Swing: engineSpacing 0.59, delayMix 0.28",
+        "Latch: timeSpeed -0.73, ampSustain 0.47, outputGain -0.13",
+        "Chop: loopLength -0.69",
+        "Smear: engineSize 0.79, engineTaper 0.33, engineDensity 0.41",
+        "Mellow: zFreq -0.28, zEnvAmt -0.19",
+        "Fuzz: preamp 0.59, zDrive 0.54",
+        "Vinyl: bits -0.51, dacClock -0.56",
+        "Dub: delayMix 0.43, delayFeedback 0.32, roomMix 0.2",
+    ],
+    "65-snow-chimes": [
+        "Shards: engineSize -0.87, engineTaper -0.72",
+        "Tumble: engineJitter 0.47, engineDensity 0.34",
+        "Rewind: timeSpeed 0.93",
+        "Glass: start -0.17, outputGain -0.11",
+        "Ring: ampDecay 0.62, ampRelease 0.59, outputGain -0.09",
+        "Frost: bits -0.48, dacClock -0.48",
+        "Echo: delayMix 0.42, delayFeedback 0.31",
+        "Shimmer: roomMix 0.48, roomShimmer 0.51",
+    ],
+    "66-ratchet-press": [
+        "Ratchet: engineSpacing 0.51",
+        "Skitter: engineJitter 0.58",
+        "Mesh: engineSize 0.97, engineDensity 0.36",
+        "Punch: zMorph 0.41, zFreq -0.21, outputGain -0.17 early",
+        "Spring: tune 0.34",
+        "Dirt: bits -0.24, dacClock -0.56",
+        "Scatter: engineSpread 0.71",
+        "Repeats: delayMix 0.44, delayFeedback 0.27",
+    ],
+    "67-velour-swell": [
+        "Flakes: engineSize -0.95",
+        "Ribbon: engineTaps 0.45, engineSpacing 0.62",
+        "Surge: engineDensity 0.55, engineJitter 0.46",
+        "Flutter: timeSpeed 0.97",
+        "Grain: engineSmooth -0.48, bits -0.48, dacClock -0.47",
+        "Strike: ampAttack -0.89, ampRelease -0.54",
+        "Swirl: chorusMix 0.61, chorusDepth 0.5",
+        "Sky: roomMix 0.43, roomShimmer 0.6",
+    ],
+    # Additive
+    "68-copper-keys": [
+        "Stretch: engineInharmonic 0.068",
+        "Brass: engineFormant 0.16",
+        "Reed: engineOddEven -0.47, enginePartials -0.46",
+        "Hammer: ampDecay -0.57, ampSustain -0.22, engineNoise 0.41",
+        "Chime: engineShift 0.017",
+        "Bark: preamp 0.61, zDrive 0.34",
+        "Felt: zFreq -0.33, fltDecay -0.44",
+        "Hall: roomMix 0.45, delayMix 0.19",
+    ],
+    "69-hollow-reese": [
+        "Snarl: engineInharmonic 0.092",
+        "Round: enginePartials -0.95, zFreq -0.15",
+        "Breath: engineNoise 0.58",
+        "Formant: engineFormant 0.23, outputGain -0.06",
+        "Skew: engineShift 0.009",
+        "Throb: mod1Speed 0.94, zMorph 0.23",
+        "Drive: preamp 0.53, zDrive 0.46",
+        "Width: chorusMix 0.55, chorusDepth 0.51",
+    ],
+    "70-porcelain-rain": [
+        "Stretch: engineInharmonic -0.082",
+        "Chalk: engineNoise 0.53, outputGain -0.07",
+        "Tines: engineShift 0.048",
+        "Thin: enginePartials -0.88, engineOddEven 0.47",
+        "Velvet: zFreq -0.39",
+        "Ring: ampDecay 0.64, ampRelease 0.72, outputGain -0.29",
+        "Cascade: delayMix 0.4, delayFeedback 0.31",
+        "Dome: roomMix 0.48, roomShimmer 0.44",
+    ],
+    "71-reed-solo": [
+        "Throat: engineFormant 0.24, outputGain 0.28 early",
+        "Breath: engineNoise 0.61, outputGain -0.09",
+        "Growl: engineInharmonic 0.041, outputGain 0.1",
+        "Twist: engineShift 0.024",
+        "Vibrato: mod2Depth 0.97",
+        "Hollow: zMorph 0.56, zFreq -0.19",
+        "Push: preamp 0.62, zDrive 0.49",
+        "Answer: delayMix 0.43, delayFeedback 0.29",
+    ],
+    "72-undertow-strings": [
+        "Bowing: engineFormant 0.2, outputGain 0.34",
+        "Wince: engineInharmonic -0.041",
+        "Hollow: engineOddEven -0.56, enginePartials -0.79",
+        "Rosin: preamp 0.64, zDrive 0.39",
+        "Drift: engineShift -0.008",
+        "Swell: ampAttack 0.72, ampRelease 0.39",
+        "Dusk: zFreq -0.33",
+        "Gallery: roomMix 0.49, roomShimmer 0.43",
+    ],
+    "73-split-drawbars": [
+        "Registers: engineOddEven -0.72, enginePartials 0.69",
+        "Detune: engineInharmonic 0.046",
+        "Thin: engineFormant 0.18, outputGain -0.23 early",
+        "Wind: engineNoise 0.54, outputGain -0.1",
+        "Rotary: chorusMix 0.57, chorusRate 0.83",
+        "Perc: ampDecay -0.57, ampSustain -0.51",
+        "Overload: preamp 0.58, zDrive 0.38",
+        "Bounce: delayMix 0.42, delayFeedback 0.26",
+    ],
+    "74-tin-parade": [
+        "Clang: engineShift 0.082",
+        "Rust: engineNoise 0.68",
+        "Rattle: engineInharmonic -0.28",
+        "Muffle: engineFormant -0.23, zFreq -0.16",
+        "Jog: timeSpeed 0.88",
+        "Clock: dacClock -0.61, bits -0.46",
+        "Scramble: start 0.38",
+        "Yard: roomMix 0.48, roomSize 0.35, outputGain -0.1",
+    ],
+    "75-bronze-marimba": [
+        "Metal: engineInharmonic 0.26",
+        "Wood: enginePartials -0.85, engineFormant -0.18",
+        "Stick: engineNoise 0.52",
+        "Bent: engineShift 0.065",
+        "Snap: zFreq 0.29, fltDecay 0.59",
+        "Decay: ampDecay 0.74, ampRelease 0.52, outputGain -0.06",
+        "Double: delayMix 0.41, delayFeedback 0.24",
+        "Room: roomMix 0.48, roomSize 0.32",
+    ],
+    # Spectral
+    "76-blue-hour": [
+        "Isolate: engineSift 0.85 early, engineComb 0.31",
+        "Vowels: engineFormant 0.22",
+        "Plume: engineFill 0.71",
+        "Hang: engineBlur 0.51, ampRelease 0.58, outputGain -0.08",
+        "Veil: engineHigh -0.97",
+        "Rise: ampAttack 0.91",
+        "Chorus: chorusMix 0.54, chorusDepth 0.5",
+        "Stars: roomMix 0.41, roomShimmer 0.59",
+    ],
+    "77-chrome-break": [
+        "Teeth: engineComb 0.44, engineSift 0.32, outputGain 0.2",
+        "Spray: engineFill 0.75",
+        "Smear: engineBlur 0.64",
+        "Tin: engineFormant 0.16",
+        "Drop: tune -0.3",
+        "Stretch: timeSpeed -0.49",
+        "Pixel: dacClock -0.56, bits -0.32",
+        "Skips: delayMix 0.43, delayFeedback 0.28",
+    ],
+    "78-underground-wire": [
+        "Tunnel: engineHigh -0.84, engineFormant -0.12",
+        "Reed: engineComb 0.37",
+        "Wash: engineFill 0.68, engineBlur 0.45",
+        "Chug: loopLength -0.62, timeSpeed 0.49",
+        "Notch: zMorph 0.59, zFreq -0.18",
+        "Bark: zDrive 0.56, preamp 0.46",
+        "Floor: subLevel 0.36, outputGain -0.17",
+        "Flutter: chorusMix 0.5, chorusDepth 0.43",
+    ],
+    "79-whistle-stop": [
+        "Whistle: engineSift 0.38",
+        "Shape: engineFormant 0.19",
+        "Steam: engineFill 0.64",
+        "Rail: engineComb 0.46",
+        "Sigh: engineBlur 0.57, ampRelease 0.56",
+        "Trill: mod2Depth 0.97",
+        "Breath: timeSpeed 0.65",
+        "Echo: delayMix 0.44, delayFeedback 0.31",
+    ],
+    "80-chapel-organ": [
+        "Stops: engineFormant 0.21, engineComb -0.54, outputGain -0.12",
+        "Mist: engineFill 0.7",
+        "Flute: engineSift 0.76 early, engineHigh -0.72",
+        "Vault: engineBlur 0.48, ampRelease 0.52",
+        "Shade: engineHigh -0.93",
+        "Spin: chorusMix 0.47, chorusRate 0.95",
+        "Bite: preamp 0.61, zDrive 0.46",
+        "Choir: roomShimmer 0.69, roomMix 0.43",
+    ],
+    "81-pinprick": [
+        "Needle: engineSift 0.51 early, engineLow 0.87",
+        "Alloy: engineComb 0.64",
+        "Dust: engineFill 0.64",
+        "Bell: engineFormant 0.21",
+        "Felt: engineHigh -0.74",
+        "Tail: engineBlur 0.61, ampDecay 0.68, ampRelease 0.56, outputGain -0.12",
+        "Triplet: delayMix 0.45, delayFeedback 0.34",
+        "Cloud: roomMix 0.44, roomShimmer 0.55",
+    ],
+    "82-ghost-platform": [
+        "Dissolve: engineBlur 0.42, engineFill 0.46, outputGain -0.16",
+        "Tuned: engineComb 0.63",
+        "Isolate: engineSift 0.56",
+        "Under: engineFormant -0.17, outputGain 0.16",
+        "Reel: timeSpeed 0.88",
+        "Sparks: engineHigh -0.91",
+        "Crush: dacClock -0.51, bits -0.47",
+        "Tunnel: delayMix 0.43, delayFeedback 0.35",
+    ],
+    "83-sunken-ninth": [
+        "Surface: engineFormant 0.33, outputGain -0.09",
+        "Sink: engineHigh -0.94",
+        "Vapour: engineFill -0.55",
+        "Peaks: engineSift 0.71 early, engineComb 0.48",
+        "Harp: engineComb 0.76",
+        "Tide: timeSpeed 0.36",
+        "Pulse: ampAttack -0.92, ampRelease -0.83",
+        "Horizon: roomMix 0.5, roomShimmer 0.66",
+    ],
 }
+
+
+def sample_destinations() -> tuple[dict, dict]:
+    """Read the shared rows as params.h's sampleSpec does, including the indices behind Taps and Taper."""
+    text = (ROOT.parents[1] / "modules/core/include/hba/core/sample_engine_params.h").read_text(encoding="utf-8")
+
+    def labels(name: str) -> list[str]:
+        body = text.split(name + "{", 1)[1].split("};", 1)[0]
+        return [m[1] for m in re.finditer(r'"([^"]+)"', body)]
+
+    suffixes = labels("kSampleKeySuffixes")
+    ranges = re.findall(r"\{([^{}]*\.engines\s*=[^{}]*)\}", text)
+    if not ranges or len(ranges) != len(suffixes):
+        sys.exit("assign_macros.py: expected one sample range per key in sample_engine_params.h")
+    limit = text.split("int kPartialLimit = ", 1)[1].split(";", 1)[0]
+    out, choices = {}, {}
+    for suffix, row in zip(suffixes, ranges):
+        key = "engine" + suffix
+        fields = dict(re.findall(r"\.(\w+)\s*=\s*([^,\s]+)", row))
+        lo = num(fields.get("min", "0"))
+        hi = num(fields.get("max", "1").replace("static_cast<float>(kPartialLimit)", limit))
+        default = num(fields.get("def", "0"))
+        log = num(fields.get("skew", "1")) == 0
+        out[key] = (lo, hi, default, "octaves" if log else "linear", 2.0 if log else hi - lo)
+        if "choices" in fields:
+            choices[key] = labels(fields["choices"])
+    return out, choices
+
+
+SAMPLE_ROWS, SAMPLE_CHOICES = sample_destinations()
 
 
 def lane_destinations(text: str, value) -> dict:
@@ -702,6 +975,7 @@ def destinations() -> dict:
             reach = value(args[10]) if len(args) > 10 else 0.0
             out[key] = (lo, hi, value(args[5]), scale, reach or (2.0 if scale == "octaves" else (hi - lo) / 2))
     out.update(lane_destinations(text, value))
+    out.update(SAMPLE_ROWS)
     return out
 
 
@@ -712,8 +986,13 @@ def rewritten(stem: str, preset: dict) -> dict:
 
 def problems(stem: str, preset: dict) -> list[str]:
     out = []
+    values = dict(preset["params"])
+    for key, labels in SAMPLE_CHOICES.items():
+        if isinstance(values.get(key), str):
+            values[key] = labels.index(values[key])
+    dests = destinations()
     for k, (name, routes) in enumerate(map(parse, TABLE[stem]), 1):
-        flat = goes_flat(routes, preset["params"], destinations(), RESPONSES)
+        flat = goes_flat(routes, values, dests, RESPONSES)
         if flat is not None:
             out.append(
                 f"macro {k} ({name}): every route reaches the end of its range by {flat:.0%} of the travel, "

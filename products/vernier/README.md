@@ -32,6 +32,18 @@ The session contains the audio and its Additive analysis. A missing or damaged a
 from the audio. Missing parameter rows take their defaults when an older session opens.
 The 24 built-in sources share one set of analyses across instances in the same process.
 
+## Play the new factory sounds
+
+The original 60 programs keep their numbers. Open the library from the top bar and pick an
+engine category. Each has eight sounds. **Macro 1** always moves the selected engine, and
+each preset has a separate mod wheel gesture. The samples are built in.
+
+| Category | Try this | Then play |
+| --- | --- | --- |
+| Granular · 061–068 | Hold **Glass Spindles** and turn Threads to separate the choir into three streams. | Play **Roller Bearings** from MIDI 60 up. Push the wheel to slow each slice and turn Flam to split the hits. |
+| Additive · 069–076 | Play soft and loud chords on **Copper Keys**. Velocity brings out more partials and Stretch pulls them apart. | Play a legato bass line on **Hollow Reese** and move the wheel through the odd and even harmonics. |
+| Spectral · 077–084 | Hold **Blue Hour** and turn Isolate to strip the choir back to its strongest peaks. | Hold one low note on **Sunken Ninth**. Turn Surface to lift the formants while the chord stays at the same pitch. |
+
 ## Highlights
 - **24 sources or your own sample:** Twelve 64-frame scan tables (Formant Choir to Synth String) and twelve samples (Minor 9 Stab, Jungle Break, Reese Sub, Vocal Chop and more), or drop an audio file anywhere on the editor or press `LOAD`: up to 30 s, its pitch detected, up to 16 slices placed on its transients, and the sample saved inside the session.
 - **Loop windows in four play modes:** `Chromatic`, `Wavescan` (smooth or stepped through a scan table's frames), `Slice` (up to sixteen slices from C4) and `Loop Synth`, played `Forward`, `Reverse`, `Ping-Pong`, `Step` or `One Shot`, with a crossfaded seam, zero-crossing lock, Freeze, Start Random and Velocity to Start; slices found by spectral flux on the transients.
@@ -40,7 +52,7 @@ The 24 built-in sources share one set of analyses across instances in the same p
 - **Morphing z-plane filter:** sixteen pole-and-zero models (`Peak Morph` to `Allpass Warp`), 6- or 12-pole, morphed, swept, transformed and driven per voice, with keytrack, its own envelope and velocity.
 - **The caliper:** the whole source with the loop window's jaws (drag across for Start, up and down for the converter's clock, wheel for length), the crossfade and every voice's playhead as they play, slices or the scan table's frames in depth, the z-plane map and response over the live spectrum, the converter's staircase, voices and a stereo scope; `PLAY`, `HOLD`, a chord button and `WAV` drag-out of the current sound.
 - **Bus and space:** bus drive, ensemble, a tempo-synced ping-pong dub delay and a Shimmer Room, then output and limiter.
-- **Modulation & workflow:** 60 factory presets in nine categories with eight level-compensated macros each, four LFOs and two function generators with drawable shapes, a 32-slot via-scaled matrix with per-route response maps, MPE, level-bounded `Mutate`, MIDI CC Learn, Undo/Redo and A/B compare.
+- **Modulation & workflow:** 84 factory presets in twelve categories with eight level-compensated macros each, four LFOs and two function generators with drawable shapes, a 32-slot via-scaled matrix with per-route response maps, MPE, level-bounded `Mutate`, MIDI CC Learn, Undo/Redo and A/B compare.
 
 ## Building
 ```bash

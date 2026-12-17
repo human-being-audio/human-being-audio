@@ -15,7 +15,7 @@ const manual: ProductManual = {
     "Drop an audio file anywhere on the editor, or press LOAD. Kymogram reads up to its first 30 seconds in mono or stereo, detects its pitch and places up to 16 slices on transients. Your session keeps the audio and its Additive analysis.",
     "Click the play-mode chip (or the Source station's PLAY MODE) to switch between Chromatic, Wavescan, Slice and Loop Synth. In Slice mode the slices appear as pills along the top of the waveform and play from C4 up.",
     "Open Engine, choose Granular and play a fresh note. Set Taps to 3 and pull the spacing handle to fan the reads out across the recording. Raise Spread to hear them separate in stereo.",
-    "Press WAV to render the current sound, then drag it onto your DAW's timeline. Open the preset library from the top bar for the 60 factory presets, each with eight macros written for its own sound.",
+    "Press WAV to render the current sound, then drag it onto your DAW's timeline. Open the preset library from the top bar for 84 sounds. The Granular, Additive and Spectral categories have eight each. Try Threads on Glass Spindles, Stretch on Copper Keys and Isolate on Blue Hour. Each is the first macro.",
   ],
   examples: [
     {

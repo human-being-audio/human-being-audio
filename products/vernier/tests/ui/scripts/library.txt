@@ -1,0 +1,56 @@
+# At different pixel densities the library can omit category counts to fit. Reach the last three tabs by keyboard.
+focus 9
+tick 12
+expect presets.in.Granular 8
+expect presets.in.Additive 8
+expect presets.in.Spectral 8
+down 74 495
+up 74 495
+key Tab
+shift 1
+key Tab
+shift 0
+focused Preset categories
+key Left
+key Left
+key Left
+tick 12
+down 120 535
+up 120 535
+tick 16
+expect engine 1
+expect engineSize 87 0.01
+focus 9
+tick 12
+down 74 495
+up 74 495
+key Tab
+shift 1
+key Tab
+shift 0
+focused Preset categories
+key Left
+key Left
+tick 12
+down 120 535
+up 120 535
+tick 16
+expect engine 2
+expect enginePartials 19
+focus 9
+tick 12
+down 74 495
+up 74 495
+key Tab
+shift 1
+key Tab
+shift 0
+focused Preset categories
+key Left
+tick 12
+shot vn-library-spectral.png
+down 120 535
+up 120 535
+tick 16
+expect engine 3
+expect engineHigh 7400 0.1

@@ -1844,6 +1844,19 @@
   "vernier": {
     "categories": [
       {
+        "category": "Additive",
+        "presets": [
+          "Bronze Marimba",
+          "Copper Keys",
+          "Hollow Reese",
+          "Porcelain Rain",
+          "Reed Solo",
+          "Split Drawbars",
+          "Tin Parade",
+          "Undertow Strings"
+        ]
+      },
+      {
         "category": "Bass",
         "presets": [
           "Dark Writhe",
@@ -1867,6 +1880,19 @@
           "Reverse Roller",
           "Rust Machine",
           "Twelve Bit Rollers"
+        ]
+      },
+      {
+        "category": "Granular",
+        "presets": [
+          "Cable Bass",
+          "Choir Cutups",
+          "Glass Spindles",
+          "Ratchet Press",
+          "Roller Bearings",
+          "Shuffle Chord",
+          "Snow Chimes",
+          "Velour Swell"
         ]
       },
       {
@@ -1930,6 +1956,19 @@
         ]
       },
       {
+        "category": "Spectral",
+        "presets": [
+          "Blue Hour",
+          "Chapel Organ",
+          "Chrome Break",
+          "Ghost Platform",
+          "Pinprick",
+          "Sunken Ninth",
+          "Underground Wire",
+          "Whistle Stop"
+        ]
+      },
+      {
         "category": "Textures",
         "presets": [
           "Abyss Drone",
@@ -1944,7 +1983,7 @@
         ]
       }
     ],
-    "total": 60
+    "total": 84
   },
   "catenary": {
     "categories": [
