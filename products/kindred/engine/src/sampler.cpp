@@ -499,6 +499,27 @@ std::size_t regionFrames(const PadAudio& a, const Params& params, std::size_t pa
     const double frames = (r.end - r.start) * static_cast<double>(a.frames) / (step > 0 ? step : 1.0);
     return static_cast<std::size_t>(std::ceil(std::min(frames, 0x1p52)));
 }
+std::vector<float> padPeaks(const PadAudio& a, std::size_t bins) {
+    if (!a.source || bins == 0)
+        return {};
+    const auto& planes = a.source->planes;
+    const std::size_t frames = planes.size();
+    if (frames == 0)
+        return {};
+    std::vector<float> out(2 * bins);
+    for (std::size_t b = 0; b < bins; ++b) {
+        const std::size_t from = b * frames / bins, to = std::max(from + 1, (b + 1) * frames / bins);
+        float lo = 0, hi = 0;
+        for (std::size_t n = from; n < to && n < frames; ++n) {
+            const float l = planes.left[n], r = planes.right.empty() ? l : planes.right[n];
+            lo = std::min({lo, l, r});
+            hi = std::max({hi, l, r});
+        }
+        out[2 * b] = lo;
+        out[2 * b + 1] = hi;
+    }
+    return out;
+}
 namespace {
 struct Controls {
     Beat beat;
@@ -542,6 +563,7 @@ struct Sampler::Impl {
     std::atomic<Ticket> ticket{}, invalid{};
     std::atomic<unsigned> events{};
     static_assert(std::atomic<float>::is_always_lock_free);
+    std::array<std::atomic<float>, kPads> pressed{};
     std::array<std::atomic<float>, kPads> position{};
     unsigned upNextBlock{};
     std::atomic<bool> playing{}, halt{}, restart{};
@@ -922,9 +944,12 @@ void Sampler::clear() {
     impl_->invalid = ++impl_->ticket;
     stop();
 }
-void Sampler::preview(std::size_t i, bool down) {
+void Sampler::preview(std::size_t i, bool down, float velocity) {
     if (i >= kPads)
         return;
+    if (down)
+        impl_->pressed[i].store(std::isfinite(velocity) ? std::clamp(velocity, 0.f, 1.f) : 1.f,
+                                std::memory_order_relaxed);
     // One atomic word preserves the order of a whole tap across a block boundary.
     const unsigned bit = 1u << i, up = bit << kPads;
     auto events = impl_->events.load();
@@ -1018,7 +1043,7 @@ void Sampler::begin(const Params& set, bool offline, const HostClock& host) noex
     const unsigned downs = events & ((1u << kPads) - 1), ups = events >> kPads;
     for (std::size_t i = 0; i < kPads; ++i) {
         if (downs & (1u << i))
-            a.trigger(mouse, i, 1);
+            a.trigger(mouse, i, a.pressed[i].load(std::memory_order_relaxed));
         else if ((ups | a.upNextBlock) & (1u << i))
             a.up(mouse, i);
     }

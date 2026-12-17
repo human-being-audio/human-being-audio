@@ -10,6 +10,7 @@
 #include <hba/kit/play.h>
 #include <hba/kit/field.h>
 #include <hba/kit/text.h>
+#include <hba/ui/controls.h>
 
 #include <visage/ui.h>
 
@@ -218,6 +219,9 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
                 endCarry();
                 held_ = false;
                 ctx_.model.release(pad_);
+#if defined(__linux__)
+                hba::ui::releasePointerForFileDrag(*this, e); // Visage's X11 grab would keep the drag from starting
+#endif
                 ctx_.model.dragPadOut(pad_);
                 return;
             }

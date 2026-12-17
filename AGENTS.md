@@ -242,7 +242,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
   - `catenary` — 12-voice polyphonic physical-modeling, VPM & formant-exciter synthesizer with Dispersive Waveguides, 16-mode Coupled Chladni Modal Body, 3-band Formant Skirt & 4-lane Free EG (JUCE 9 + Visage 1.0)
   - `varactor` — 12-voice West Coast complex-oscillator, ADAA2 wavefolder, nonlinear CdS vactrol low-pass gate, diode-acid filter & 32-step polymetric parameter-lock sequencer / arpeggiator synthesizer, in development (JUCE 9 + Visage 1.0)
   - `sistrum` — 8-voice physical & analog hi-hat, cymbal, granular shaker & 4-lane polymetric micro-groove top-loop synthesizer, in development (JUCE 9 + Visage 1.0)
-  - `kindred` — Offline sample browser with 48 kHz audio classification, a timbre map and pinned comparisons, in development (JUCE 9)
+  - `kindred` — Nine-pad sample instrument on a 48 kHz timbre map of the player's own sounds, with four pad engines, a step pattern and factory kits as recipes drawn from the map, in development (JUCE 9 + Visage 1.0)
   - `afterbar` — Experimental audio-to-MIDI transcription and composition tool (JUCE 9)
 - `factory/`:
   - Python release packaging (`factory/release/`: VST3, AU, CLAP and the app; the pinned `pluginval.sh` and `clap-validator.sh` that CI and releases run; `linux-install.sh`, the `install.sh` of the Ubuntu archives, which installs for the user and uninstalls only what it installed)

@@ -1,0 +1,14 @@
+00-init.json
+01-dusty-bap.json
+02-garage-shuffle.json
+03-trap-room.json
+04-electro-gate.json
+05-tape-stop.json
+06-loop-scrub.json
+07-chopped-break.json
+08-grain-cloud.json
+09-spectral-metal.json
+10-frozen-air.json
+11-additive-bells.json
+12-partial-bass.json
+13-formant-toms.json

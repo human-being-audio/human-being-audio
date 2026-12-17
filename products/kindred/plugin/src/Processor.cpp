@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Processor.h"
 #include "Browser.h"
+#include "PluginEditor.h"
 #include <hba/host/host_transport.h>
 #include <algorithm>
 #include <cmath>
@@ -113,6 +114,9 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     play(frames);
     midi.clear();
     telemetry.publish(sampler.report());
+    const auto peaks = hba::host::samplePeaks(audio.getReadPointer(0), audio.getReadPointer(1), frames);
+    meterLeft.publishPeak(peaks.left);
+    meterRight.publishPeak(peaks.right);
 }
 
 // An audition plays to its end; a pad's sound, read at its pace, then releases. A head that does not move holds a
@@ -207,8 +211,8 @@ void Processor::setStateInformation(const void* data, int bytes) {
     learn_.restore(session);
     curves.reloadFromState();
     modulation.reloadFromState();
-    kit.reloadFromState();
     presets.reloadFromState();
+    kit.reloadFromState(recipeSeed(presets.currentName()));
     history = {}; // undo and A/B belong to the session that was replaced
     failure.clear();
     engine.clear();
@@ -240,8 +244,7 @@ void Processor::handleAsyncUpdate() {
     else if (prepared())
         instance->prepare();
 }
-// The studio kit's editor replaces the generic one at integration.
-juce::AudioProcessorEditor* Processor::createEditor() { return new juce::GenericAudioProcessorEditor(*this); }
+juce::AudioProcessorEditor* Processor::createEditor() { return new PluginEditor(*this); }
 } // namespace kd
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new kd::Processor(); }

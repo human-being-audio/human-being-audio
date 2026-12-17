@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PluginModel.h"
 #include "Processor.h"
 #include <catch2/catch_test_macros.hpp>
 #include <memory>
@@ -444,7 +445,8 @@ TEST_CASE("A sound the kit names that no map or reference holds leaves its pad s
     const juce::ScopedJuceInitialiser_GUI gui;
     Folder fixture;
     kd::Processor p(fixture.root.getChildFile("cache"));
-    auto original = p.kit.get();
+    // A kit of the player's own, which no map fills by itself.
+    kd::Kit original;
     original.pads[1].locked = true;
     original.pads[1].sha256 = std::string(64, 'a');
     original.pads[1].sound = "Lost Snare";
@@ -494,6 +496,22 @@ TEST_CASE("A recipe's pads draw the same sounds from the same map, and a locked 
     const auto keep = drawn(7, 2);
     CHECK(keep.pads[2].locked);
     CHECK_FALSE(keep.pads[2].sha256.empty());
+
+    // A pad locked while empty stays empty, one the same draw fills when it is not locked.
+    const auto filled = static_cast<std::size_t>(
+        std::ranges::find_if(first.pads, [](const auto& pad) { return !pad.sha256.empty(); }) - first.pads.begin());
+    REQUIRE(filled < kd::kPads);
+    auto empty = recipe;
+    empty.pads[filled].locked = true;
+    kd::Processor p(cache);
+    auto& b = p.browser();
+    b.open(fixture.dir);
+    ready(b);
+    p.kit.set(empty, 7);
+    ready(b);
+    CHECK(p.kit.get().pads[filled].locked);
+    CHECK(p.kit.get().pads[filled].sha256.empty());
+    CHECK_FALSE(b.padSource(static_cast<kd::Id>(filled)));
 }
 
 TEST_CASE("Every kit value survives the host, an unknown one is skipped and a damaged one is refused") {
@@ -699,6 +717,8 @@ TEST_CASE("New kit fills empty unlocked pads from the new map only on request", 
     }
     REQUIRE(hba::core::writeWavFloat(other.getChildFile("Hit.wav").getFullPathName().toStdString(), kick, 1, 48000));
     kd::Processor p(f.root.getChildFile("cache"));
+    // A kit of the player's own, not a recipe that draws from whichever map opens.
+    p.kit.set(kd::Kit{});
     auto& b = p.browser();
     const auto settled = [&] { return !b.scanning() && !b.ranking() && !b.kitBusy(); };
     b.createMap("Pitched", {f.dir});
@@ -844,4 +864,59 @@ TEST_CASE("What the browser shows dirties the host session only when it changes"
     p.setSession(s);
     CHECK(listener.changes == 3);
     p.removeListener(&listener);
+}
+
+TEST_CASE("The library calls a factory kit a recipe and counts the sounds a saved kit would leave silent") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    kd::PluginModel model(p);
+    auto& b = p.browser();
+    b.open(fixture.dir);
+    ready(b);
+    const auto list = model.presets();
+    REQUIRE(list.size() >= p.presets.all().size());
+    for (std::size_t i = 0; i < p.presets.all().size(); ++i)
+        if (p.presets.all()[i].category != hba::host::kUserPresetCategory) {
+            CAPTURE(list[i].name);
+            CHECK(list[i].remark == "Recipe");
+            CHECK_FALSE(list[i].warns);
+        }
+
+    kd::Kit saved;
+    b.assignPin(0);
+    saved.pads[0] = p.kit.get().pads[0];
+    REQUIRE_FALSE(saved.pads[0].sha256.empty());
+    CHECK(b.missing(saved) == 0);
+    saved.pads[1].sha256 = std::string(64, 'a');
+    saved.pads[1].sound = "Lost Snare";
+    CHECK(b.missing(saved) == 1);
+    saved.pads[2].sha256 = std::string(64, 'b');
+    saved.pads[2].reference = std::string(64, 'c');
+    CHECK(b.missing(saved) == 2);
+}
+
+TEST_CASE("A pin's neighbours reach the editor under a new browse revision, and a kit with no sounds has no beat to "
+          "render") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    kd::PluginModel model(p);
+    auto& b = p.browser();
+    b.open(fixture.dir);
+    ready(b);
+
+    // The neighbours arrive from a worker after the pin itself; a view keyed on the pin alone would keep none.
+    const kd::ui::SoundId other = model.pinned() == 0 ? 1 : 0;
+    model.pin(other, false);
+    REQUIRE(model.pinned() == other);
+    REQUIRE(model.nearby().empty());
+    const auto asked = model.browseRevision();
+    ready(b);
+    REQUIRE_FALSE(model.nearby().empty());
+    CHECK(model.browseRevision() != asked);
+
+    p.kit.set(kd::Kit{});
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.hasKit() && !b.kitBusy(); }));
+    CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
 }

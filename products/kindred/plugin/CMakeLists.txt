@@ -2,16 +2,16 @@ include("${PROJECT_SOURCE_DIR}/../../cmake/StudioProduct.cmake")
 hba_product(kindred)
 
 juce_add_binary_data(KindredData HEADER_NAME KindredData.h NAMESPACE KindredData
-    SOURCES "${PROJECT_SOURCE_DIR}/models/Kindred.kdm"
-            "${PROJECT_SOURCE_DIR}/brand/logo/kindred-logotype-on-dark.svg"
-            "${PROJECT_SOURCE_DIR}/brand/icon/kindred-tile.svg"
-            "${HBA_STUDIO_ROOT}/modules/visage-ui/fonts/Inter-Regular.ttf"
-            "${HBA_STUDIO_ROOT}/modules/visage-ui/fonts/Inter-Medium.ttf"
-            "${HBA_STUDIO_ROOT}/modules/visage-ui/fonts/Inter-SemiBold.ttf")
+    SOURCES "${PROJECT_SOURCE_DIR}/models/Kindred.kdm")
+file(GLOB KD_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.json")
+juce_add_binary_data(KindredPresets HEADER_NAME KindredPresetsData.h NAMESPACE KindredPresetsData
+    SOURCES ${KD_PRESET_FILES})
+add_embedded_resources(kd_brand "kd_brand.h" "kd::brand"
+    "${PROJECT_SOURCE_DIR}/brand/logo/kindred-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/logo/kindred-mark-on-dark.svg")
 
 juce_add_plugin(Kindred
     PRODUCT_NAME "${HBA_name}"
-    DESCRIPTION "Sample map and nearby sound browser"
+    DESCRIPTION "Sample map and nine-pad kit"
     COMPANY_NAME "${HBA_publisher}"
     COMPANY_WEBSITE "${HBA_website}"
     BUNDLE_ID "${HBA_bundle}"
@@ -28,19 +28,15 @@ juce_add_plugin(Kindred
     ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
     COPY_PLUGIN_AFTER_BUILD ${KD_INSTALL_PLUGIN})
 
-# The studio kit's editor (ui/) joins the plug-in at integration; until then the host shows its generic editor.
-target_sources(Kindred PRIVATE Processor.cpp Presets.cpp Library.cpp Maps.cpp Browser.cpp Favourites.cpp Listing.cpp)
-target_include_directories(Kindred PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/ui"
-    "${HBA_STUDIO_ROOT}/modules/visage-ui/include" "${HBA_STUDIO_ROOT}/modules/plugin-host/core/include" "${HBA_STUDIO_ROOT}/modules/plugin-host/include")
+target_sources(Kindred PRIVATE src/Processor.cpp src/Presets.cpp src/Library.cpp src/Maps.cpp src/Browser.cpp
+    src/Favourites.cpp src/Listing.cpp src/KitFile.cpp src/PluginModel.cpp src/PluginEditor.cpp)
+target_include_directories(Kindred PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(Kindred SYSTEM INTERFACE "${JUCE_SOURCE_DIR}/modules")
 target_compile_definitions(Kindred PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
-    JUCE_MODAL_LOOPS_PERMITTED=$<BOOL:${KD_BUILD_TESTS}>)
-target_link_libraries(Kindred PRIVATE juce::juce_audio_utils juce::juce_cryptography
-    PUBLIC KindredData hba_studio_ui kd_engine kd_core juce::juce_recommended_config_flags)
-target_sources(Kindred PRIVATE KitFile.cpp "${HBA_STUDIO_ROOT}/modules/plugin-host/src/system_trash.cpp")
-if(WIN32)
-    target_link_libraries(Kindred PRIVATE ole32 shell32) # system_trash.cpp
-endif()
+    JUCE_MODAL_LOOPS_PERMITTED=0)
+target_link_libraries(Kindred PRIVATE hba_plugin_host KindredPresets kd_brand juce::juce_audio_utils
+    juce::juce_cryptography
+    PUBLIC KindredData hba_plugin_host_headers kd_ui kd_engine kd_core juce::juce_recommended_config_flags)
 
 # Local study builds may use the reviewed one-shots. Attach them to bundle targets before signing.
 set(KD_STUDIO_KIT "" CACHE PATH "Kindred Studio sample directory")

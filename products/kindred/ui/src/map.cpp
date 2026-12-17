@@ -270,6 +270,9 @@ class SoundMap final : public visage::Frame, public Live {
                 const SoundId out = pressed_;
                 endCarry();
                 pressed_ = kNoSound;
+#if defined(__linux__)
+                hba::ui::releasePointerForFileDrag(*this, e); // Visage's X11 grab would keep the drag from starting
+#endif
                 ctx_.model.dragSoundOut(out);
                 return;
             }
@@ -394,7 +397,8 @@ class SoundMap final : public visage::Frame, public Live {
         Key k;
         const auto& b = m.browse();
         k(m.map().revision)(m.map().sounds.size())(b.query)(b.families)(b.starredOnly)(b.match)(m.starredCount());
-        k(m.results().size())(m.pinned())(m.listening())(m.peaksRevision())(hovered_)(ctx_.hoveredFamily)(ctx_.carried);
+        k(m.results().size())(m.browseRevision())(m.pinned())(m.listening())(m.peaksRevision())(
+            hovered_)(ctx_.hoveredFamily)(ctx_.carried);
         const auto v = m.mapView();
         k(v.zoom)(v.x)(v.y)(ctx_.pad)(ctx_.focus)(width())(height())(ctx_.scale)(focusCue_.visible);
         for (int p = 0; p < kPadCount; ++p)
@@ -754,7 +758,7 @@ class FamilyLegend final : public visage::Frame, public Live {
         Key k;
         const auto& b = ctx_.model.browse();
         k(b.families)(b.starredOnly)(b.query)(ctx_.model.starredCount())(ctx_.model.map().revision)(hot_);
-        k(ctx_.model.results().size())(width())(ctx_.scale);
+        k(ctx_.model.results().size())(ctx_.model.browseRevision())(width())(ctx_.scale);
         return k.value();
     }
     static void drawStar(visage::Canvas& canvas, float cx, float cy, float r, unsigned colour) {

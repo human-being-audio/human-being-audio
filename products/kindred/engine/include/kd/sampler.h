@@ -62,6 +62,9 @@ using KitAudio = std::array<PadAudio, kPads>;
 // How long a pad's region plays once through, Start to End, in frames at the prepared rate. A head that does not move
 // plays it as long as the file does.
 std::size_t regionFrames(const PadAudio&, const Params&, std::size_t pad) noexcept HBA_NONBLOCKING;
+// The pad's decoded file as `bins` pairs of its lowest and highest sample of either side, across its whole length;
+// empty for an empty pad.
+std::vector<float> padPeaks(const PadAudio&, std::size_t bins);
 // One full-velocity hit of a pad as the kit plays it, through the same sampler and its routes, with its level, pan and
 // bus level but not the output level, muted or not: interleaved stereo at the prepared rate. It is the pad's first hit
 // since the matrix's Random restarted. Gate and Loop pads release after regionFrames.
@@ -97,7 +100,8 @@ class Sampler {
     // Message thread: the beat, and the sound each pad must hold to play.
     void controls(const Beat&, const SoundKeys& expected = {});
     void clear();
-    void preview(std::size_t pad, bool down);
+    // A press on the pad, at `velocity` (0..1), or its release.
+    void preview(std::size_t pad, bool down, float velocity = 1.f);
     void beat(bool play);
     void stop();
     bool running() const;

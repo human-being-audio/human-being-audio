@@ -212,6 +212,9 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     // through (what each legend chip would show).
     virtual const std::vector<SoundId>& results() const = 0;
     virtual std::array<int, kFamilyCount> familyCounts() const = 0;
+    // Changes whenever the counts, the shown sounds or the pin's neighbours do, which a worker may finish after the
+    // browse state that asked for them; what draws them keys on it.
+    virtual std::uint64_t browseRevision() const { return 0; }
     virtual bool starred(SoundId sound) const = 0;
     virtual void star(SoundId sound, bool on) = 0;
     virtual int starredCount() const = 0;
