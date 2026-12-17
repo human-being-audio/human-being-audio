@@ -266,7 +266,8 @@ TEST_CASE("A loop that begins or ends between frames reads at its seam as the un
     constexpr double rate = 48000.0, tau = 6.283185307179586;
     SampleReader reader;
     reader.prepare();
-    // A tone seamless round the loop: whole cycles in a loop's length, and for pingPong even about both turns.
+    // A tone seamless round the loop: whole cycles in a loop's length, and for pingPong even about both turns. Each
+    // read makes its own seam, then one SeamScope keeps the seam's taps for every read, as an engine's call does.
     for (const LoopWrap wrap : {LoopWrap::loop, LoopWrap::pingPong})
         for (const int place : {0, 1, 2}) // inside the file, ending at its End, starting at its first frame
             for (const double hz : {110.0, 1990.0, 7990.0, 15000.0})
@@ -299,16 +300,21 @@ TEST_CASE("A loop that begins or ends between frames reads at its seam as the un
                     const LoopSpan span = loopSpan(looped);
                     const double lo = wrap == LoopWrap::loop ? a : turn;
                     const double hi = lo + length;
-                    double most = 0.0;
-                    for (const double speed : {0.61, 1.0, 3.3})
-                        for (double d = 0.0; d < 13.0 * speed; d += 0.173)
-                            for (const double at : {lo + d, hi - 0.01 - d}) {
-                                float l = 0, r = 0, u = 0, v = 0;
-                                reader.read(looped, at, speed, span, l, r);
-                                reader.read(whole, at, speed, u, v);
-                                most = std::max(most, std::abs(static_cast<double>(l) - static_cast<double>(u)));
-                            }
-                    CHECK(20.0 * std::log10(most / 0.5 + 1.0e-30) < -105.0);
+                    const auto worst = [&] {
+                        double most = 0.0;
+                        for (const double speed : {0.61, 1.0, 3.3})
+                            for (double d = 0.0; d < 13.0 * speed; d += 0.173)
+                                for (const double at : {lo + d, hi - 0.01 - d}) {
+                                    float l = 0, r = 0, u = 0, v = 0;
+                                    reader.read(looped, at, speed, span, l, r);
+                                    reader.read(whole, at, speed, u, v);
+                                    most = std::max(most, std::abs(static_cast<double>(l) - static_cast<double>(u)));
+                                }
+                        return 20.0 * std::log10(most / 0.5 + 1.0e-30);
+                    };
+                    CHECK(worst() < -105.0);
+                    const SampleReader::SeamScope seams(reader);
+                    CHECK(worst() < -105.0);
                 }
 }
 
@@ -332,14 +338,20 @@ TEST_CASE("A loop that ends between frames reads beside it only as far as the se
             v.loopA = a;
             v.loopB = b;
             v.wrap = wrap;
-            float most = 0.0f;
-            for (const double speed : {1.0, 2.0})
-                for (double at = a - 0.5; at < b; at += 0.137) {
-                    float l = 0, r = 0;
-                    reader.read(v, at, speed, loopSpan(v), l, r);
-                    most = std::max(most, std::abs(l - 1.0f));
-                }
-            CHECK(most < 1.0e-5f);
+            const auto worst = [&] {
+                float most = 0.0f;
+                for (const double speed : {1.0, 2.0})
+                    for (double at = a - 0.5; at < b; at += 0.137) {
+                        float l = 0, r = 0;
+                        reader.read(v, at, speed, loopSpan(v), l, r);
+                        most = std::max(most, std::abs(l - 1.0f));
+                    }
+                return most;
+            };
+            CHECK(worst() < 1.0e-5f);
+            // A SeamScope's kept taps reach no further than a read's own.
+            const SampleReader::SeamScope seams(reader);
+            CHECK(worst() < 1.0e-5f);
         }
 }
 

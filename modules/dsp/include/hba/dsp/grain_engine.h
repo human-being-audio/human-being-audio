@@ -129,6 +129,7 @@ class GrainEngine {
 
     void render(const SampleView& view, const SampleHead& head, double rate, double pitchRatio, const Params& params,
                 float* left, float* right, int frames) noexcept HBA_NONBLOCKING {
+        const SampleReader::SeamScope seams(reader_);
         attacked_ = false;
         weighed_ = 0.0;
         compared_ = 0.0;
