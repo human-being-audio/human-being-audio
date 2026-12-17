@@ -35,7 +35,9 @@ TEST_CASE("PROCESSOR_STATE and PIN_RECALL survive host storage without embedding
 }
 
 #include "Browser.h"
+#include "engine/Allocations.h"
 #include <hba/host/message_thread.h>
+#include <hba/host/offline_export.h>
 #include <hba/core/wav.h>
 #include <hba/core/preset_json.h>
 #include <functional>
@@ -1216,4 +1218,88 @@ TEST_CASE("A pin's neighbours reach the editor under a new browse revision, and 
     p.kit.set(kd::Kit{});
     REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.hasKit() && !b.kitBusy(); }));
     CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
+}
+
+TEST_CASE("A still editor allocates and writes nothing, a print renders only when asked for, and automation renders "
+          "nothing") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 64);
+    kd::PluginModel model(p);
+    auto& b = p.browser();
+    b.open(fixture.dir);
+    ready(b);
+    b.assignPin(0);
+    ready(b);
+    REQUIRE(b.renderedPad(0).source);
+    auto pattern = model.pattern();
+    pattern.variations[0][0][0] = 100;
+    pattern.variations[0][0][8] = 80;
+    model.setPattern(pattern);
+    ready(b);
+
+    const auto exports = hba::host::exportFolder("Kindred");
+    const auto files = [&] {
+        return exports.getNumberOfChildFiles(juce::File::findFiles, "*.mid") +
+               exports.getChildFile("Drag").getNumberOfChildFiles(juce::File::findDirectories);
+    };
+    const auto frame = [&] {
+        model.refreshVisuals();
+        for (const auto kind : {kd::ui::ExportKind::midi, kd::ui::ExportKind::wav, kd::ui::ExportKind::kit})
+            (void)model.exportState(kind);
+    };
+    frame();
+    const auto before = files();
+    std::size_t allocated = 0;
+    {
+        kd::test::Allocations counted;
+        for (int i = 0; i < 200; ++i)
+            frame();
+        allocated = counted.allocated();
+    }
+    CHECK(allocated == 0);
+    CHECK(files() == before);
+    CHECK(model.exportState(kd::ui::ExportKind::midi) == kd::ui::ExportState::ready);
+    CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
+    CHECK(b.print(0) == kd::Browser::Print::none);
+
+    // The drag writes the pattern's file once, and writes it again only when the pattern changes.
+    const auto midi = b.patternFile();
+    REQUIRE(midi.existsAsFile());
+    CHECK(b.patternFile() == midi);
+    pattern.variations[0][0][4] = 60;
+    model.setPattern(pattern);
+    CHECK(b.patternFile() != midi);
+
+    // Asked for, the beat's print renders and stays ready while nothing changes.
+    model.renderExport(kd::ui::ExportKind::wav);
+    CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::working);
+    REQUIRE(hba::host::runMessageThreadUntil(
+        [&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
+    CHECK(b.beatFile().existsAsFile());
+    CHECK(b.print(0) == kd::Browser::Print::none);
+    model.askPadPrint(0);
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return b.print(0) == kd::Browser::Print::ready; }));
+    CHECK(b.padFile(0).existsAsFile());
+    CHECK(b.print(kd::Browser::kBeatPrint) == kd::Browser::Print::ready);
+
+    // A macro the host automates leaves the prints out of date and renders nothing until one is asked for again.
+    const auto beat = b.beatFile();
+    const auto drags = exports.getChildFile("Drag").getNumberOfChildFiles(juce::File::findDirectories);
+    for (int i = 1; i <= 20; ++i) {
+        auto params = p.currentParams();
+        params[kd::macroParam(0)] = static_cast<float>(i) / 20.f;
+        p.setParams(params);
+        frame();
+    }
+    juce::Thread::sleep(300);
+    frame();
+    CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
+    CHECK(b.print(0) == kd::Browser::Print::none);
+    CHECK(exports.getChildFile("Drag").getNumberOfChildFiles(juce::File::findDirectories) == drags);
+    model.renderExport(kd::ui::ExportKind::wav);
+    REQUIRE(hba::host::runMessageThreadUntil(
+        [&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
+    CHECK(b.beatFile() != beat);
 }

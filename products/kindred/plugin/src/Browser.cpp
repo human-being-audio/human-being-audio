@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Browser.h"
 #include <kd/kit_selector.h>
+#include <hba/core/hash.h>
 #include <hba/core/history.h>
 #include "PreviewCache.h"
 #include "Favourites.h"
@@ -15,6 +16,7 @@
 #include <hba/host/system_trash.h>
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <utility>
 #include <list>
@@ -254,6 +256,7 @@ struct Browser::Work {
     std::atomic<Generation> kitId{};
     bool building{};
     KitAudio rendered{};
+    std::uint64_t renderedRevision{};
     // The kit worker owns at most one decode per pad, even through a long pitch drag.
     Previews previews;
     std::array<Decoded, kPads> decoded{};
@@ -551,6 +554,8 @@ struct Browser::Files : juce::Timer {
         Text name;
         bool operator==(const DragBeat&) const = default;
     };
+    // A print for each pad, then the beat's (kBeatPrint).
+    using Prints = std::array<bool, kPads + 1>;
     struct DragJob {
         Generation ticket{};
         KitAudio audio{};
@@ -561,6 +566,8 @@ struct Browser::Files : juce::Timer {
         ModCurves curves = defaultModCurves();
         std::array<DragPad, kPads> pads{};
         DragBeat beat;
+        // The prints asked for; one asked for earlier that is still current is kept, and no other is made.
+        Prints wanted{};
     };
     struct Drags {
         Generation ticket{};
@@ -572,6 +579,7 @@ struct Browser::Files : juce::Timer {
         std::array<Path, kPads> pads{};
         DragBeat beatInput;
         Path beat;
+        Prints failed{};
     };
     struct ExportJob {
         Generation ticket{};
@@ -604,8 +612,18 @@ struct Browser::Files : juce::Timer {
     std::atomic<std::size_t> exportDone{}, exportCount{};
     // Message thread only.
     DragJob asked;
+    std::uint64_t askedAt{};
     Generation exportAsked{};
     bool exportCancelled{};
+    // The job the prints would read now and whether each newest print was made from it, worked out again only when
+    // the kit's print revision or the newest prints change: a still editor asks nothing of them.
+    std::optional<DragJob> current;
+    std::uint64_t currentAt{}, freshAt{};
+    std::shared_ptr<const Drags> freshDone;
+    Prints fresh{};
+    // The pattern's MIDI file and what it was written from.
+    Path midi;
+    std::uint64_t midiKey{};
     hba::host::LatestRender<DragJob, Drags> drags;
     hba::host::LatestRender<ExportJob, Exported> exporter;
     hba::host::LatestRender<FileJob, Measured> reader;
@@ -622,6 +640,28 @@ struct Browser::Files : juce::Timer {
     }
 
     static DragJob ask(const Browser& b);
+    const DragJob& job(const Browser& b, std::uint64_t revision) {
+        if (!current || currentAt != revision) {
+            current = ask(b);
+            currentAt = revision;
+        }
+        return *current;
+    }
+    const Prints& freshFor(const Browser& b, std::uint64_t revision) {
+        auto done = drags.latest();
+        if (revision != freshAt || done != freshDone) {
+            const auto& now = job(b, revision);
+            fresh = {};
+            if (done && done->routes == now.routes && done->curves == now.curves) {
+                for (Id i = 0; i < kPads; ++i)
+                    fresh[i] = done->inputs[i] == now.pads[i] && done->pads[i] != Path();
+                fresh[kPads] = done->beatInput == now.beat && done->beat != Path();
+            }
+            freshAt = revision;
+            freshDone = std::move(done);
+        }
+        return fresh;
+    }
     static bool beats(const KitAudio& audio, const Beat& beat) {
         for (std::size_t b = 0; b < chainBars(beat.chain); ++b)
             for (Id i = 0; i < kPads; ++i)
@@ -638,11 +678,13 @@ struct Browser::Files : juce::Timer {
     }
 
     std::shared_ptr<const Drags> drag(const DragJob& job) {
-        const auto root = hba::host::exportFolder("Kindred").getChildFile("Drag");
-        if (!root.createDirectory())
-            return {};
         auto out = std::make_shared<Drags>();
         out->ticket = job.ticket;
+        const auto root = hba::host::exportFolder("Kindred").getChildFile("Drag");
+        if (!root.createDirectory()) {
+            out->failed = job.wanted;
+            return out;
+        }
         out->audio = job.audio;
         out->inputs = job.pads;
         out->routes = job.routes;
@@ -665,24 +707,31 @@ struct Browser::Files : juce::Timer {
                 out->pads[i] = prior->pads[i];
                 continue;
             }
+            if (!job.wanted[i])
+                continue;
             const auto dir = folder(Text(static_cast<int>(i + 1)));
             const auto file = dir.getChildFile(job.pads[i].name + ".wav");
             if (dir != Path() &&
                 kit::writeWav24(file, renderPad(audio, job.params, i, {job.routes, job.curves}), audio.rate))
                 out->pads[i] = file;
+            else
+                out->failed[i] = true;
         }
         if (beats(job.audio, job.beat.beat)) {
             if (prior && prior->beatInput == job.beat && prior->routes == job.routes && prior->curves == job.curves &&
                 prior->beat.existsAsFile())
                 out->beat = prior->beat;
-            else if (const auto dir = folder("beat"); dir != Path()) {
+            else if (job.wanted[kBeatPrint]) {
                 const auto rate = rateOf(job.audio);
+                const auto dir = folder("beat");
                 const auto file = dir.getChildFile(job.beat.name + ".wav");
-                if (kit::writeWav24(file,
-                                    renderBeat(job.audio, job.keys, job.beat.params, job.beat.beat, job.bpm, rate,
-                                               {job.routes, job.curves}),
-                                    rate))
+                if (dir != Path() && kit::writeWav24(file,
+                                                     renderBeat(job.audio, job.keys, job.beat.params, job.beat.beat,
+                                                                job.bpm, rate, {job.routes, job.curves}),
+                                                     rate))
                     out->beat = file;
+                else
+                    out->failed[kBeatPrint] = true;
             }
         }
         // A file dragged in the last minute may still be being read.
@@ -897,6 +946,7 @@ void Browser::restore() {
     data.reset();
     host.sampler.clear();
     work->rendered = {};
+    ++work->renderedRevision;
     work->kitId = 0;
     work->building = false;
     work->pads.fill(none);
@@ -1112,8 +1162,8 @@ void Browser::timerCallback() {
         if (result && result->ticket == work->kitId.load()) {
             work->building = false;
             work->rendered = result->sounds;
+            ++work->renderedRevision;
             analyse({});
-            refreshFiles();
             if (result->notice.isNotEmpty())
                 warn(result->notice);
             if (result->error.isNotEmpty()) {
@@ -1135,7 +1185,6 @@ void Browser::timerCallback() {
 void Browser::update() {
     host.setSession(state);
     ++changed;
-    refreshFiles();
 }
 void Browser::rank() {
     anticipate(none);
@@ -1327,6 +1376,7 @@ void Browser::loadKit() {
     if (!hasKit()) {
         host.sampler.clear();
         work->rendered = {};
+        ++work->renderedRevision;
         work->kitId = 0;
         work->building = false;
         return;
@@ -1728,36 +1778,54 @@ Browser::Files::DragJob Browser::Files::ask(const Browser& b) {
         juce::File::createLegalFileName((name.empty() ? Text("Kindred") : Text::fromUTF8(name.c_str())) + " beat");
     return job;
 }
-void Browser::refreshFiles() {
-    if (!files || work->building || !host.prepared())
+std::uint64_t Browser::printRevision() const {
+    hba::core::Fnv1a key;
+    for (const float v : host.currentParams().values)
+        key(std::bit_cast<std::uint32_t>(v));
+    key(host.modulation.revision())(host.curves.revision())(host.kit.revision())(work->renderedRevision);
+    return key(host.state.state.getProperty(PresetTraits::nameProperty).toString().hashCode64()).value();
+}
+Browser::Print Browser::print(Id what) const {
+    if (!files || what > kPads || work->building)
+        return Print::none;
+    const auto revision = printRevision();
+    const auto& now = files->job(*this, revision);
+    if (what < kPads ? !now.audio[what].source : !Files::beats(now.audio, now.beat.beat))
+        return Print::none;
+    if (files->freshFor(*this, revision)[what])
+        return Print::ready;
+    const auto done = files->drags.latest();
+    const bool answered = done && done->ticket >= files->asked.ticket;
+    if (files->asked.ticket && files->asked.wanted[what])
+        return !answered ? Print::working : done->failed[what] ? Print::failed : Print::none;
+    return Print::none;
+}
+void Browser::askPrint(Id what) {
+    if (!files || what > kPads || work->building || !host.prepared())
         return;
-    auto job = Files::ask(*this);
-    const auto& asked = files->asked;
-    if (asked.ticket && asked.pads == job.pads && asked.beat == job.beat && asked.bpm == job.bpm &&
-        asked.routes == job.routes && asked.curves == job.curves)
+    const auto state = print(what);
+    const auto revision = printRevision();
+    if (state == Print::ready || (state == Print::working && files->askedAt == revision))
         return;
+    const auto& now = files->job(*this, revision);
+    if (what < kPads ? !now.audio[what].source : !Files::beats(now.audio, now.beat.beat))
+        return;
+    auto job = now;
+    const auto done = files->drags.latest();
+    // A render still running for an earlier ask is replaced by this one, which makes its prints too.
+    if (files->asked.ticket && !(done && done->ticket >= files->asked.ticket))
+        job.wanted = files->asked.wanted;
+    job.wanted[what] = true;
     job.ticket = ++files->dragId;
     files->asked = job;
+    files->askedAt = revision;
     files->drags.request(std::move(job));
 }
 Path Browser::padFile(Id pad) const {
-    if (pad >= kPads || work->building)
-        return {};
-    const auto done = files->drags.latest();
-    const auto now = Files::ask(*this);
-    return done && done->inputs[pad] == now.pads[pad] && done->routes == now.routes && done->curves == now.curves
-               ? done->pads[pad]
-               : Path();
+    return pad < kPads && print(pad) == Print::ready ? files->freshDone->pads[pad] : Path();
 }
-// The tempo is the one the beat played at when it was last changed: a host's tempo change alone renders nothing.
-Path Browser::beatFile() const {
-    if (work->building)
-        return {};
-    const auto done = files->drags.latest();
-    const auto now = Files::ask(*this);
-    return done && done->beatInput == now.beat && done->routes == now.routes && done->curves == now.curves ? done->beat
-                                                                                                           : Path();
-}
+Path Browser::beatFile() const { return print(kBeatPrint) == Print::ready ? files->freshDone->beat : Path(); }
+bool Browser::hasPattern() const { return kit::beatNotes(host.kit.get().beat) != 0; }
 Path Browser::patternFile() const {
     const auto& k = host.kit.get();
     if (!kit::beatNotes(k.beat))
@@ -1767,7 +1835,14 @@ Path Browser::patternFile() const {
     const auto kitName = host.presets.currentName();
     const auto name = juce::File::createLegalFileName(
         (kitName.empty() ? Text("Kindred") : Text::fromUTF8(kitName.c_str())) + " beat.mid");
-    return hba::host::writeTempMidiFile("Kindred", name, bytes);
+    hba::core::Fnv1a key;
+    key.bytes(bytes.data(), bytes.size());
+    key(std::string_view(name.toRawUTF8()));
+    if (files->midiKey != key.value() || !files->midi.existsAsFile()) {
+        files->midi = hba::host::writeTempMidiFile("Kindred", name, bytes);
+        files->midiKey = files->midi != Path() ? key.value() : 0;
+    }
+    return files->midi;
 }
 
 void Browser::exportKit(const Path& parent) {

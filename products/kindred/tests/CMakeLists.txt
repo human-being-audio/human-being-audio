@@ -28,7 +28,7 @@ else()
 endif()
 
 if(KD_BUILD_PLUGIN)
-    add_executable(kd_plugin_tests Tests.cpp LibraryTests.cpp)
+    add_executable(kd_plugin_tests Tests.cpp LibraryTests.cpp engine/Allocations.cpp)
     hba_build_for_host_only(kd_plugin_tests)
     target_link_libraries(kd_plugin_tests PRIVATE Kindred hba_plugin_host_testing Catch2::Catch2WithMain kd_warnings)
     catch_discover_tests(kd_plugin_tests DISCOVERY_MODE PRE_TEST)

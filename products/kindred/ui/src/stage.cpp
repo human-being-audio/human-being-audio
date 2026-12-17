@@ -182,7 +182,10 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
             hba::ui::drawKeyboardFocus(canvas, *this, ctx_.scale);
     }
 
-    void mouseEnter(const visage::MouseEvent&) override { hovered_ = true; }
+    void mouseEnter(const visage::MouseEvent&) override {
+        hovered_ = true;
+        ctx_.model.askPadPrint(pad_);
+    }
     void mouseExit(const visage::MouseEvent&) override { hovered_ = false; }
 
     void mouseDown(const visage::MouseEvent& e) override {
@@ -201,6 +204,7 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         moved_ = false;
         held_ = true;
         button_ = e.button_id;
+        ctx_.model.askPadPrint(pad_);
         const float velocity = std::clamp(1.0f - 0.65f * e.position.y / std::max(1.0f, height()), 0.3f, 1.0f);
         ctx_.selectPad(pad_, true);
         ctx_.hold(pad_, velocity);
@@ -788,6 +792,7 @@ class Stage final : public Panel {
             ctx.model.setBrowse(b);
         });
         newKit_.setJustification(visage::Font::kRight);
+        wav_.onHover([&ctx] { ctx.model.renderExport(ExportKind::wav); });
 
         legend_ = makeFamilyLegend(ctx);
         addChild(legend_.get());

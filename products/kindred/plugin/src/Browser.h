@@ -113,13 +113,23 @@ class Browser final : private juce::Timer {
     // the beat's chain as "<kit>.mid" and the kit file. Never writes over a file.
     void exportKit(const juce::File& parent);
     ExportState exportState() const;
-    // Drag-out files, kept current by a worker after every change to the kit. Empty while one is out of date.
-    // The kit's values change from the host as well, so whoever draws the kit asks again each frame.
-    void refreshFiles();
+    // The prints a drag hands a host, each pad's sound and one pass of the beat's chain as the kit plays it (without
+    // the Output level), rendered on a worker from the kit as it is when one is asked for: the pointer over its pad
+    // or corner, a click, a drag. Nothing renders on a change alone, the host's automation included. A print is
+    // ready while the kit still plays as it was made.
+    enum class Print : std::uint8_t { none, working, ready, failed };
+    static constexpr Id kBeatPrint = kPads;
+    void askPrint(Id what);
+    Print print(Id what) const;
+    // The print when it is ready, else none.
     juce::File padFile(Id pad) const;
-    juce::File patternFile() const;
-    // One pass of the beat's chain as the kit plays it, without the Output level.
     juce::File beatFile() const;
+    bool hasPattern() const;
+    // The pattern as MIDI, written when it is dragged and again only when its notes, swing, tempo or name change.
+    juce::File patternFile() const;
+    // Changes with anything a print or an export reads (parameters, matrix, Motion, the kit, its sounds and name),
+    // and costs a read of each: what the editor keys its work on.
+    std::uint64_t printRevision() const;
     // Stars, the family filter and the results list. The map, the count, keyboard steps and the list show what the
     // search, the families and the starred filter all let through; Nearby's own search sees only the search.
     void star(Id sound, bool starred);

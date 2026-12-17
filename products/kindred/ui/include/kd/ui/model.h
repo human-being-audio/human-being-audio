@@ -292,6 +292,8 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     // Plays a pad as a hit at `velocity` (0..1) would, and lets it go (Gate and Loop pads stop on release).
     virtual void strike(int pad, float velocity) = 0;
     virtual void release(int /*pad*/) {}
+    // The pointer came over a pad, or pressed it: render its print, so it is ready if the press becomes a drag.
+    virtual void askPadPrint(int /*pad*/) {}
     // The pad's print (its region as it plays) dragged out of the window as a WAV.
     virtual void dragPadOut(int /*pad*/) {}
 

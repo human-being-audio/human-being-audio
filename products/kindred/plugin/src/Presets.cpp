@@ -36,6 +36,7 @@ void KitStore::keep(const Kit& kit) {
 void KitStore::reloadFromState(std::uint64_t seed) {
     kit_ = read(state_.state).value_or(Kit{});
     seed_ = seed;
+    ++revision_;
 }
 
 std::optional<Kit> KitStore::read(const juce::ValueTree& session) {
@@ -45,6 +46,7 @@ std::optional<Kit> KitStore::read(const juce::ValueTree& session) {
 }
 
 void KitStore::write() {
+    ++revision_;
     state_.state.setProperty(kKitProperty, juce::String::fromUTF8(serialiseKit(kit_).c_str()), nullptr);
 }
 

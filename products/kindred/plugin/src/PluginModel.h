@@ -83,6 +83,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, Process
     void rollPad(int pad) override { browser_.roll(padId(pad)); }
     void strike(int pad, float velocity) override;
     void release(int pad) override;
+    void askPadPrint(int pad) override;
     void dragPadOut(int pad) override;
 
     // The pattern and the transport.
@@ -150,7 +151,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, Process
     std::unique_ptr<juce::FileChooser> chooser_;
     // The kit's folder last exported, and the kit it holds: a later edit makes it out of date.
     juce::File kitExport_;
-    std::optional<Processor::HistorySnapshot> exported_;
+    std::optional<std::uint64_t> exported_;
 };
 
 } // namespace kd
