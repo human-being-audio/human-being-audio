@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Allocations.h"
+#include "convert.h"
 #include <hba/core/test/sweep.h>
 #include <kd/hit_level.h>
 #include <kd/sampler.h>
@@ -1611,11 +1612,87 @@ TEST_CASE("Granular's head moves with Start while the hit plays; Classic takes S
         CHECK(std::abs(a.sampler.position(0) - (moved + .1f)) < .01f);
     }
 }
+TEST_CASE("Behind the seam frames a move of End gives up are read only while it crosses over, forward or reversed",
+          "[engine]") {
+    // The cell crosses a moved End over in Fade, and an engine fades a read the move excluded over
+    // kSampleCrossSeconds: after both, and the call they began in, the frames given up are spoiled. Long grains and
+    // taps reach End from well behind the head. Classic's tape is the cell's own, and its kernel reads up to its
+    // radius past End.
+    constexpr double rate = 48000;
+    constexpr int block = 64, gap = 960;
+    for (const auto engine : {kd::PadEngine::granular, kd::PadEngine::additive})
+        for (const double fade : {0.0, 5.0})
+            for (const bool reverse : {false, true})
+                for (const auto mode : {kd::PadMode::gate, kd::PadMode::loop})
+                    for (const float tune : {0.f, 19.f}) {
+                        CAPTURE(static_cast<int>(engine), fade, reverse, static_cast<int>(mode), tune);
+                        const int after =
+                            static_cast<int>(std::ceil((fade / 1000 + hba::dsp::kSampleCrossSeconds) * rate)) + block;
+                        Rig a;
+                        a.sounds[0] = {sine(48000, 110, rate, .5f), {}, rate};
+                        a.engine(0, engine);
+                        a.mode(0, mode);
+                        a.pad(0, F::reverse) = reverse ? 1.f : 0.f;
+                        a.pad(0, F::fade) = static_cast<float>(fade);
+                        a.pad(0, F::start) = .1f;
+                        a.pad(0, F::loop) = .2f;
+                        a.pad(0, F::tune) = tune;
+                        a.pad(0, F::speed) = .25f;
+                        a.pad(0, F::size) = 200;
+                        a.pad(0, F::taps) = 3;
+                        a.pad(0, F::spacing) = .2f;
+                        a.pad(0, F::end) = .5f;
+                        kd::KitAudio view{};
+                        a.load({}, &view);
+                        auto& clip = const_cast<kd::detail::PreparedClip&>(*view[0].source);
+                        const auto n = clip.planes.size();
+                        const bool looping = mode == kd::PadMode::loop;
+                        // The first frame past End, in the order the pad plays.
+                        const auto past = [&](float end) {
+                            const auto r = kd::playedRegion(.1, .2, end, looping, kd::minRegionLength(double(n)));
+                            return static_cast<std::size_t>(std::ceil(r.end * static_cast<double>(n)));
+                        };
+                        struct GivenUp {
+                            std::size_t from = 0, to = 0;
+                            int at = 0;
+                        };
+                        std::vector<GivenUp> given;
+                        a.sampler.noteOn(0, 1);
+                        float end = .5f;
+                        bool finite = true;
+                        for (int at = 0; at < 30000; at += block) {
+                            for (auto& g : given)
+                                if (g.to > g.from && at - g.at >= after) {
+                                    for (std::size_t i = g.from; i < g.to; ++i)
+                                        clip.planes.left[i] = clip.planes.right[i] =
+                                            std::numeric_limits<float>::quiet_NaN();
+                                    g.to = g.from;
+                                }
+                            // End steps in toward the head, where the reads are, until it is just ahead of it.
+                            if (const float to = std::max(a.sampler.position(0) + .01f, end - .01f);
+                                at > 0 && at % gap == 0 && to < end) {
+                                const auto was = past(end);
+                                end = to;
+                                a.pad(0, F::end) = end;
+                                const auto now = past(end);
+                                given.push_back(reverse ? GivenUp{n - was, n - now, at} : GivenUp{now, was, at});
+                            }
+                            a.begin();
+                            a.play(block);
+                            for (int i = 0; i < block; ++i)
+                                finite = finite && std::isfinite(a.l[static_cast<std::size_t>(i)]) &&
+                                         std::isfinite(a.r[static_cast<std::size_t>(i)]);
+                        }
+                        CHECK(finite);
+                        CHECK(given.size() > 10);
+                    }
+}
+
 TEST_CASE("Behind the seam nothing past End sounds, forward or reversed, at any pitch and speed", "[engine]") {
     for (const auto engine : {kd::PadEngine::granular, kd::PadEngine::additive})
         for (const bool reverse : {false, true})
             for (const auto mode : {kd::PadMode::oneShot, kd::PadMode::gate, kd::PadMode::loop})
-                for (const float tune : {0.f, 3.3f, 19.f})
+                for (const float tune : {0.f, 3.3f, 19.f, 36.f})
                     for (const float speed : {.5f, 1.f, 1.7f}) {
                         CAPTURE(static_cast<int>(engine), reverse, static_cast<int>(mode), tune, speed);
                         // Silence up to End in the order it plays, a loud level past it.
@@ -1630,7 +1707,9 @@ TEST_CASE("Behind the seam nothing past End sounds, forward or reversed, at any 
                         a.pad(0, F::reverse) = reverse ? 1.f : 0.f;
                         a.pad(0, F::end) = .5f;
                         a.pad(0, F::loop) = .2f;
-                        a.pad(0, F::tune) = tune;
+                        // The pad's Tune and the kit's together reach further than either.
+                        a.pad(0, F::tune) = std::min(tune, kd::kTuneSemitones);
+                        a.params[kd::ParamId::tune] = tune - a.pad(0, F::tune);
                         a.pad(0, F::speed) = speed;
                         a.load();
                         a.sampler.noteOn(0, 1);
@@ -1640,8 +1719,6 @@ TEST_CASE("Behind the seam nothing past End sounds, forward or reversed, at any 
                             for (std::size_t n = 0; n < 2400; ++n)
                                 most = std::max({most, std::abs(a.l[n]), std::abs(a.r[n])});
                         }
-                        // An octave level is low-passed over the whole file, so its last samples before the cut carry
-                        // the filter's tail of what lies past it, far under hearing.
                         CHECK(most < 1e-5f);
                     }
 }

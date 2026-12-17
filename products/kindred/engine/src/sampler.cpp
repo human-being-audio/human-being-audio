@@ -291,15 +291,14 @@ struct Seam {
         return v;
     }
     // The interim reader keeps both planes; the shared engines read a mono file as one channel, and Additive reads
-    // the clip's model beside it once the worker has made it. The octave levels are made from the whole clip, so near
-    // End they carry what lies past it: the shared engines take none, and band-limit a fast read themselves.
+    // the clip's model beside it once the worker has made it. Every engine reads the octave levels, which halve()
+    // makes within the shared reader's reach of a bound.
     template <SampleEngine E> typename EngineView<E>::type viewOf(const E&, const Span& s) noexcept HBA_NONBLOCKING {
         SampleView v = view(s);
         if constexpr (std::is_same_v<E, detail::InterimGrains>) {
             return v;
         } else {
             v.channels = s.clip->channels;
-            v.levels = 0;
             if constexpr (std::is_same_v<E, hba::dsp::PartialEngine>)
                 return {s.clip->partials.ready.load(std::memory_order_acquire), v};
             else
@@ -330,13 +329,10 @@ struct Seam {
 // What turns a pad's file, region and speed into samples: Classic is the cell's own tape; the rest sit behind the
 // seam.
 enum class Engine : std::uint8_t { classic, granular, additive, spectral };
-// Granular plays the interim reader until hba/dsp's engine crosses a loop moved under its grains and sustains a head
-// frozen on an onset.
-constexpr bool kSharedGranular = false;
 Engine engineOf(const PadPlay& p) noexcept HBA_NONBLOCKING {
     switch (p.engine) {
     case PadEngine::granular:
-        return kSharedGranular ? Engine::granular : Engine::spectral;
+        return Engine::granular;
     case PadEngine::additive:
         return Engine::additive;
     case PadEngine::spectral:
@@ -543,7 +539,7 @@ struct Voice {
         }
         return tape.next(span, playing);
     }
-    // The interim reader plays Granular's Size, Jitter and Spread.
+    // The interim Spectral plays the Granular rows Size, Jitter and Spread.
     detail::InterimGrains::Params interimParams() const noexcept HBA_NONBLOCKING {
         const double start = span.first * span.frames;
         return {std::max(1.0, span.fade),

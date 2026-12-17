@@ -5,6 +5,7 @@
 
 #include "convert.h"
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/sample_reader.h>
 
 #include <algorithm>
 #include <array>
@@ -62,6 +63,9 @@ inline const Kernel<16> kWide;
 // frame j is the source's frame 2j.
 inline Planes halve(const Planes& in) {
     constexpr int radius = 64;
+    static_assert(radius <= hba::dsp::SampleReader::kLevelReach,
+                  "the shared engines read a level only where its filter took no frame past a bound: a level's "
+                  "filter may reach no further than SampleReader::kLevelReach of the samples it halves");
     static const auto taps = [] {
         // Stopping all from the lower rate's Nyquist frequency on.
         constexpr double cutoff = .5 - 4. / (radius + 1);

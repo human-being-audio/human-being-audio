@@ -19,6 +19,8 @@ set_source_files_properties(core/ParameterReferenceTests.cpp PROPERTIES COMPILE_
 add_executable(kd_engine_tests engine/PlayerTests.cpp engine/SamplerTests.cpp engine/Allocations.cpp)
 hba_build_for_host_only(kd_engine_tests)
 target_link_libraries(kd_engine_tests PRIVATE kd_engine hba_core_testing Catch2::Catch2WithMain kd_warnings)
+# The cell's prepared clip, so a test can spoil the frames a move gave up once nothing may read them.
+target_include_directories(kd_engine_tests PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
 if(HBA_RTSAN)
     hba_realtime_suite(kd_engine_tests "~[benchmark]")
 else()
