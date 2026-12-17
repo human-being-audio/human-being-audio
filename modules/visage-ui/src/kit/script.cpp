@@ -101,6 +101,12 @@ std::optional<visage::KeyCode> keyNamed(const std::string& name) {
     for (const auto& [n, code] : keys)
         if (name == n)
             return code;
+    // The keys that move through a list a page, or to an end, at a time.
+    static const std::pair<const char*, K> paging[] = {
+        {"Home", K::Home}, {"End", K::End}, {"PageUp", K::PageUp}, {"PageDown", K::PageDown}};
+    for (const auto& [n, code] : paging)
+        if (name == n)
+            return code;
     // A letter, by its capital: "M".
     if (name.size() == 1 && name[0] >= 'A' && name[0] <= 'Z')
         return static_cast<K>(name[0] - 'A' + 'a');

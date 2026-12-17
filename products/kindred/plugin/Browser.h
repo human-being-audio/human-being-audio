@@ -2,7 +2,6 @@
 #pragma once
 #include "Processor.h"
 #include "Maps.h"
-#include <hba/host/preset_save.h>
 #include <optional>
 
 namespace kd {
@@ -15,6 +14,7 @@ struct ScanState {
 using Id = std::size_t;
 inline constexpr Id none = std::numeric_limits<Id>::max();
 using Group = std::array<Id, kBankSize>;
+struct PadReference;
 
 // Message-thread view. Long jobs take immutable snapshots and publish only complete results.
 class Browser final : private juce::Timer {
@@ -33,20 +33,22 @@ class Browser final : private juce::Timer {
     void pin(Id sound, bool play = true);
     void history(int delta);
     bool canStep(int delta) const;
-    void view(bool nearby);
-    void showKit();
-    void routeMidi(bool kit);
     void roll(Id pad = none);
     void assignPin(Id pad);
     bool canAssignPin(Id pad) const;
     Id pinPad() const;
-    void lockPad(Id pad);
-    void undoKit();
-    bool canUndoKit() const;
-    void redoKit();
-    bool canRedoKit() const;
-    // The end of a drag that edited the kit: one undo step, dropped if nothing changed.
-    void finishKitGesture();
+    // Each an edit of the kit's document: one undo step, unless it falls inside beginKitEdit and endKitEdit.
+    void lockPad(Id pad, bool locked);
+    void clearPad(Id pad);
+    // The two pads trade sounds, their own settings and their rows of the pattern.
+    void swapPads(Id a, Id b);
+    void copyPad(Id pad);
+    bool canPaste() const;
+    void pastePad(Id pad);
+    void setBeat(const Beat& beat);
+    // Edits between these are one undo step, dropped if nothing changed.
+    void beginKitEdit();
+    void endKitEdit();
     bool hasKit() const;
     bool kitBusy() const;
     PadAudio renderedPad(Id index) const;
@@ -55,14 +57,10 @@ class Browser final : private juce::Timer {
     const Sound* padSource(Id pad) const;
     const Profile* padProfile(Id pad) const;
     bool canRoll(Id pad = none) const;
-    // The kit's values and beat, one undo step unless it continues a drag.
-    void edit(const Params& params, const Beat& beat, bool continuedDrag = false);
     void focus(Match mode);
     void filter(const juce::String& query);
     void acceptSearch();
     void position(float zoom, float x, float y);
-    void options(bool reduced, bool contrast);
-    void resize(int width, int height);
     // Hover can warm decoded frames. Only an explicit listen publishes audio.
     PreviewStats cacheStats() const;
     void anticipate(Id id);
@@ -100,15 +98,6 @@ class Browser final : private juce::Timer {
     void setFamily(Id pad, std::uint8_t family);
     // One of kGrooves (kd/patterns.h): both variations, tempo, swing and chain as one undo step.
     void groove(std::size_t index);
-    // The player's kits, ~/Music/Human Being Audio/Kindred/Kits, by name.
-    static juce::File kitDirectory();
-    std::vector<juce::String> kits() const;
-    // Never replaces a kit of the same name unless `replace` is set.
-    hba::host::PresetSaveResult saveKit(const juce::String& name, bool replace = false);
-    // One undo step. A sound in neither the map nor the pads' references leaves its pad silent and is reported.
-    bool openKit(const juce::String& name);
-    // To the system's trash, never deleted outright.
-    bool deleteKit(const juce::String& name);
     struct ExportState {
         bool running{};
         std::size_t done{}, count{};
@@ -121,9 +110,11 @@ class Browser final : private juce::Timer {
     void cancelExport();
     ExportState exportState() const;
     // Drag-out files, kept current by a worker after every change to the kit. Empty while one is out of date.
+    // The kit's values change from the host as well, so whoever draws the kit asks again each frame.
+    void refreshFiles();
     juce::File padFile(Id pad) const;
     juce::File patternFile() const;
-    // One pass of the beat's chain as the kit plays it, without the Audition level.
+    // One pass of the beat's chain as the kit plays it, without the Output level.
     juce::File beatFile() const;
     // Stars, the family filter and the results list. The map, the count, keyboard steps and the list show what the
     // search, the families and the starred filter all let through; Nearby's own search sees only the search.
@@ -154,11 +145,9 @@ class Browser final : private juce::Timer {
     void bank();
     void applyKit();
     void loadKit();
-    void indexKit();
-    void switchKit();
+    void adopt();
+    void change(const Kit& next, bool rebuild);
     void replacePads(const std::array<Id, kPads>& next, bool hand = false);
-    void rememberKit();
-    void stepKit(bool redo);
     void warn(juce::String text);
     void start(const juce::File&, Session target, ScanMode mode = ScanMode::open, MapInfo map = {});
     Processor& host;
@@ -173,8 +162,11 @@ class Browser final : private juce::Timer {
     std::unique_ptr<Work> work;
 
     void placePads(const std::array<Id, kPads>& next, bool hand);
+    // One sound on one pad, one undo step; a Flex pad takes its family.
+    void put(Id pad, std::shared_ptr<const PadReference> ref);
+    bool locked(Id pad) const;
     void reproject();
-    void refreshFiles();
+    bool editing = false;
     struct Files;
     friend struct Files;
     std::unique_ptr<Files> files;

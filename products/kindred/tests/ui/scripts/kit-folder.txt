@@ -1,0 +1,25 @@
+# The kit as a folder of its pads' prints, in the kit's header: a click renders it, and once it is there a drag hands
+# it out. A drag before then, or a press let go elsewhere, does neither.
+focus 0
+tick 30
+expect export.kit 0
+down 1090 120
+drag 1060 160
+up 1060 160
+tick 2
+expect export.kit 0
+expect exportDragged -1
+down 1090 120
+up 1090 120
+tick 2
+expect export.kit 1
+tick 40
+expect export.kit 2
+down 1090 120
+drag 1060 200
+tick 2
+expect exportDragged 2
+up 1060 200
+move 700 700
+tick 300
+still 20

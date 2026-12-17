@@ -28,6 +28,8 @@ struct Rig {
         for (auto& s : sounds)
             s = {pcm, {}, rate};
         params[ParamId::matchHits] = 0;
+        // Output at unity, so a level a test reads is the pad's own.
+        params[ParamId::level] = 0;
         for (std::size_t i = 0; i < kd::kPads; ++i)
             pad(i, F::release) = 5;
     }

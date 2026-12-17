@@ -1,85 +1,105 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
-#include "Library.h"
 #include "Family.h"
+#include "Library.h"
+#include "Presets.h"
+#include <hba/core/history.h>
+#include <hba/host/cpu_load.h>
+#include <hba/host/host_programs.h>
+#include <hba/host/midi_learn.h>
+#include <hba/host/parameters.h>
+#include <hba/host/realtime_updater.h>
+#include <hba/host/studio_processor.h>
 #include <hba/host/telemetry_channel.h>
 #include <kd/sampler.h>
 #include <juce_audio_processors/juce_audio_processors.h>
-#include <mutex>
+#include <atomic>
 
 namespace kd {
 class Browser;
-struct KitState {
-    std::array<juce::String, kPads> hashes{}, references{};
-    std::array<bool, kPads> locked{};
-    Params params{};
-    Beat beat{};
-    Labels labels = defaultLabels();
-    juce::String name;
-    bool open = false;
-    bool operator==(const KitState&) const = default;
-};
+// What the browser shows: the map, the pin, the search and its filters, and where the map is looking. The session
+// keeps it beside the kit.
 struct Session {
-    KitState kit;
-    bool kitMidi = false;
     juce::String location, mapId, pin, query;
     float zoom = 1, x = 0, y = 0;
-    bool nearby = false, reduceMotion = false, highContrast = false;
     Match match = Match::overall;
-    int width = 0, height = 0;
-    // The map's family filter, its starred-only view and the results list's order.
     std::uint32_t families = kAllFamilies;
     bool starredOnly = false;
     Sort sort = Sort::map;
     bool operator==(const Session&) const = default;
 };
 
-class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater {
+class Processor final : public hba::host::StudioProcessor<Processor>, private hba::host::RealtimeAsyncUpdater {
   public:
     explicit Processor(juce::File cache = {});
     ~Processor() override;
-    const juce::String getName() const override { return "Kindred"; }
     void prepareToPlay(double rate, int frames) override;
     void releaseResources() override;
+    void reset() override;
     void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override;
+    void processBlockBypassed(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override;
     bool isBusesLayoutSupported(const BusesLayout& buses) const override;
-    bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override;
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return {}; }
-    void changeProgramName(int, const juce::String&) override {}
-    bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
     void getStateInformation(juce::MemoryBlock& data) override;
     void setStateInformation(const void* data, int bytes) override;
+    hba::host::MidiLearn& midiLearn() override { return learn_; }
 
+    // The kit's values as the next block plays them.
+    Params currentParams() const noexcept { return values_.snapshot(); }
+    // Sets the parameters that differ, each as the host is told of an edit.
+    void setParams(const Params& params);
+    ModRoutes routes() const { return modulation.routes(); }
+    void setRoutes(const ModRoutes& routes) { modulation.setRoutes(routes); }
+    MacroNames macroNames() const { return modulation.macroNames(); }
+    void setMacroNames(const MacroNames& names) { modulation.setMacroNames(names); }
+    // What a print plays through.
+    Modulation modulationNow() const { return {modulation.routes(), curves.all()}; }
+
+    // Everything a kit carries: one undo step restores it all.
+    struct HistorySnapshot {
+        std::array<float, kParamCount> params{};
+        ModCurves curves = defaultModCurves();
+        ModRoutes routes = defaultRoutes();
+        MacroNames macroNames = defaultMacroNames();
+        std::string presetName;
+        Kit kit;
+        bool operator==(const HistorySnapshot&) const = default;
+    };
+    HistorySnapshot snapshot() const;
+    // One undo step for an edit of the kit's document, taken before it.
+    void rememberKit() { history.push(snapshot()); }
+
+    Session session() const;
+    void setSession(const Session& next);
+    juce::String error() const { return failure; }
+    void clearError() { failure.clear(); }
+    Browser& browser();
+    bool prepared() const { return ready.load(); }
+
+    juce::AudioProcessorValueTreeState state;
+    hba::host::CpuLoad cpuLoad;
+    CurveStore curves;
+    RouteStore modulation;
+    KitStore kit;
+    Presets presets;
+    hba::host::HostPrograms programs{*this, presets};
+    hba::core::History<HistorySnapshot> history;
     Engine engine;
     Sampler sampler;
     // What the kit last played, the matrix's sources and Motion included, for the editor.
     hba::host::TelemetryChannel<Report> telemetry;
-    juce::AudioParameterFloat& level;
-    Session session() const;
-    void setSession(Session next);
-    juce::String error() const;
-    void clearError();
-    Browser& browser();
-    bool prepared() const { return ready.load(); }
-    // The kit's values as the next block plays them.
-    void publish(const Params& params);
-    Params played() const;
 
   private:
     void handleAsyncUpdate() override;
     juce::File folder;
-    mutable std::mutex stateLock;
-    Session state;
     juce::String failure;
-    std::atomic<bool> ready{}, restore{}, kitMidi{};
-    static_assert(std::atomic<float>::is_always_lock_free);
-    std::array<std::atomic<float>, kParamCount> values;
+    std::atomic<bool> ready{}, restore{};
+    hba::host::ParameterSnapshotter<Params, decltype(kParams)> values_;
+    ModRoutes audioRoutes_ = defaultRoutes();
+    ModCurves audioCurves_ = defaultModCurves();
     std::unique_ptr<Browser> instance;
+    // After `state`, whose parameters it moves.
+    hba::host::MidiLearn learn_{*this, {}};
 };
 } // namespace kd

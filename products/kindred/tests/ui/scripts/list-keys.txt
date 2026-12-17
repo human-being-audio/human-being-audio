@@ -1,0 +1,34 @@
+# The list's keys, over all 600 results in map order: Down steps and plays, Page Down and Page Up go a page at a time,
+# End and Home to the ends, S stars the selected sound, Return puts it on the selected pad.
+focus 0
+tick 30
+down 128 495
+up 128 495
+tick 5
+down 450 514
+up 450 514
+tick 5
+expect listening 211
+key Down
+expect listening 221
+key PageDown
+tick 2
+expect listening 229
+key End
+tick 2
+expect listening 494
+key PageUp
+tick 2
+expect listening 515
+key Home
+tick 2
+expect listening 211
+expect starred 7
+key S
+expect starred 8
+key Return
+tick 3
+expect pad.0.sound 211
+move 700 400
+tick 300
+still 20

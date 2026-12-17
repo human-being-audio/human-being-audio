@@ -2,50 +2,18 @@
 #pragma once
 #include "engine.h"
 #include "envelope.h"
+#include <kd/kit.h>
 #include <kd/modulation.h>
 #include <kd/params.h>
 #include <kd/telemetry.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 namespace kd {
-// Kick, snare, clap, closed hat, open hat and tom, then three Flex pads that hold any family.
-inline constexpr std::size_t kPads = kPadCount, kFlex = 6, kSteps = 16, kLabels = 17, kChokeGroups = 4;
-inline constexpr std::uint8_t kOtherDrum = 6;
 // Nonzero content hashes allow the worker to reuse unchanged rendered sounds.
 using SoundKeys = std::array<std::array<std::uint8_t, 32>, kPads>;
-// A step's velocity is 1 to 127. Zero is a rest.
-struct Pattern {
-    std::array<std::array<std::uint8_t, kSteps>, kPads> steps{};
-    bool operator==(const Pattern&) const = default;
-};
-enum class Chain : std::uint8_t { a, b, ab, aaab };
-constexpr std::size_t chainBars(Chain c) noexcept HBA_NONBLOCKING {
-    return c == Chain::aaab ? 4 : c == Chain::ab ? 2 : 1;
-}
-// 0 plays A and 1 plays B in this bar of the chain.
-constexpr std::size_t variationAt(Chain c, std::size_t bar) noexcept HBA_NONBLOCKING {
-    return c == Chain::b ? 1 : c == Chain::ab ? bar % 2 : c == Chain::aaab ? (bar % 4 == 3 ? 1 : 0) : 0;
-}
-// Swing delays every off sixteenth, from straight at 0 to a 75 % shuffle at 1.
-constexpr double stepBeats(std::size_t step, float swing) noexcept HBA_NONBLOCKING {
-    const double share = .5 + .25 * static_cast<double>(swing);
-    return .5 * (step % 2 ? 1 - share : share);
-}
-Pattern defaultPattern(bool b);
-// The kit's beat: what the sampler plays besides its parameters.
-struct Beat {
-    std::array<Pattern, 2> patterns{defaultPattern(false), defaultPattern(true)};
-    Chain chain = Chain::a;
-    bool operator==(const Beat&) const = default;
-};
-bool validBeat(const Beat&);
-// Each pad's model label (Library.h's kRoles): the first six pads their own, a Flex pad that of the sound it holds.
-// Level matching aims each hit at its label's loudness.
-using Labels = std::array<std::uint8_t, kPads>;
-Labels defaultLabels();
-bool validLabels(const Labels&);
 // Solo wins: while any pad is soloed, exactly the soloed pads sound, muted or not.
 bool audible(const Params&, std::size_t pad) noexcept HBA_NONBLOCKING;
 
@@ -98,6 +66,15 @@ std::size_t regionFrames(const PadAudio&, const Params&, std::size_t pad) noexce
 // bus level but not the output level, muted or not: interleaved stereo at the prepared rate. It is the pad's first hit
 // since the matrix's Random restarted. Gate and Loop pads release after regionFrames.
 std::vector<float> renderPad(const PadAudio&, const Params&, std::size_t pad, const Modulation& = {});
+// One chain pass of the beat as an offline sampler plays the bank `audio` was rendered into, after one pass that lets
+// every tail reach the loop's start: interleaved stereo at `rate`, through the routes, without the output level.
+std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
+                              double bpm, double rate, const Modulation& = {});
+// The output level as gain: its lowest step is silence.
+inline double outputGain(const Params& p) noexcept HBA_NONBLOCKING {
+    const auto db = static_cast<double>(p[ParamId::level]);
+    return db <= static_cast<double>(spec(ParamId::level).min) ? 0.0 : std::pow(10.0, db / 20.0);
+}
 // The beat's whole chain in frames at this tempo. Swing moves steps within the bar, never the bar.
 std::size_t chainFrames(Chain chain, double bpm, double rate) noexcept HBA_NONBLOCKING;
 

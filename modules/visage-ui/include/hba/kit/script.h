@@ -20,8 +20,8 @@
 // processor (hba/host/midi_learn.h) and its JUCE range are not in the harness.
 // `hover` moves the pointer and lets MS (1000) of editor time pass; `size` shows the editor at one of the size
 // menu's steps (coordinates stay in design pixels). `key` presses F2, Delete, Backspace, Return,
-// Escape, Tab, Space, an arrow, a digit or a letter (by its capital: `key M`) on the control last clicked, with Shift
-// held while `shift 1` holds it.
+// Escape, Tab, Space, an arrow, Home, End, PageUp, PageDown, a digit or a letter (by its capital: `key M`) on the
+// control last clicked, with Shift held while `shift 1` holds it.
 // `still` first lets the library draw every fingerprint it is measuring, then counts its N frames.
 // It prints "gestures open at end: N". A gesture left open, an `expect` that does not hold, a `still` during which
 // anything redraws (an idle editor must not), a `type` with no text field showing or a `key` nothing took fails the

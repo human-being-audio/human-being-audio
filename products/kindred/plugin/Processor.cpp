@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Processor.h"
 #include "Browser.h"
-#include "KitFile.h"
 #include <hba/host/host_transport.h>
 #include <algorithm>
 #include <cmath>
@@ -9,22 +8,7 @@
 namespace kd {
 namespace {
 constexpr double kLongestTail = 600;
-
-juce::AudioParameterFloat& addLevel(juce::AudioProcessor& processor) {
-    juce::NormalisableRange<float> range(-60.f, 0.f, .1f);
-    range.setSkewForCentre(-18.f);
-    auto* param = new juce::AudioParameterFloat(
-        {"level", 1}, "Audition", range, -9.f,
-        juce::AudioParameterFloatAttributes()
-            .withLabel("dB")
-            .withStringFromValueFunction(
-                [](float value, int) { return value <= -60.f ? juce::String("Mute") : juce::String(value, 1); })
-            .withValueFromStringFunction([](const juce::String& text) {
-                return text.trim().equalsIgnoreCase("Mute") ? -60.f : text.getFloatValue();
-            }));
-    processor.addParameter(param);
-    return *param;
-}
+const juce::Identifier kBrowse{"KindredBrowse"};
 
 bool valid(const Session& s) {
     return (s.mapId.isEmpty() ||
@@ -32,16 +16,16 @@ bool valid(const Session& s) {
            (s.location.isEmpty() || juce::File::isAbsolutePath(s.location)) && s.location.length() <= 8192 &&
            s.pin.length() <= 8192 && s.query.length() <= 256 && s.match >= Match::overall &&
            s.match <= Match::instrument && s.zoom >= 1 && s.zoom <= 64 && std::abs(s.x) <= 1 && std::abs(s.y) <= 1 &&
-           s.width >= 0 && s.height >= 0 && s.width <= 4096 && s.height <= 4096;
+           (s.families & ~kAllFamilies) == 0 && s.families != 0 && s.sort >= Sort::map && s.sort <= Sort::length;
 }
 } // namespace
 
 Processor::Processor(juce::File cache)
-    : AudioProcessor(BusesProperties().withOutput("Audition", juce::AudioChannelSet::stereo(), true)),
-      level(addLevel(*this)), folder(std::move(cache)) {
-    publish(Params{});
-}
-Processor::~Processor() { cancelPendingUpdate(); }
+    : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      state(*this, nullptr, "Kindred", hba::host::makeParameterLayout(kParams)),
+      curves(state, defaultModCurves(), juce::Identifier("KindredModCurves"), true), modulation(state), kit(state),
+      presets(state, curves, modulation, kit), folder(std::move(cache)), values_(state, kParams) {}
+Processor::~Processor() { stopUpdates(); }
 
 bool Processor::isBusesLayoutSupported(const BusesLayout& buses) const {
     return buses.getMainInputChannelSet().isDisabled() &&
@@ -51,6 +35,9 @@ bool Processor::isBusesLayoutSupported(const BusesLayout& buses) const {
 void Processor::prepareToPlay(double rate, int) {
     engine.prepare(rate);
     sampler.prepare(rate);
+    cpuLoad.prepare(rate);
+    sampler.setRoutes(audioRoutes_);
+    sampler.setModCurves(audioCurves_);
     ready.store(true);
     triggerAsyncUpdate();
 }
@@ -60,32 +47,46 @@ void Processor::releaseResources() {
     engine.suspend();
     sampler.suspend();
 }
+void Processor::reset() {
+    engine.stop();
+    sampler.reset();
+}
+
+void Processor::processBlockBypassed(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(audio.getNumSamples());
+    learn_.process(midi);
+    juce::AudioProcessor::processBlockBypassed(audio, midi);
+}
 
 void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
+    const auto cpu = cpuLoad.measure(audio.getNumSamples());
     juce::ScopedNoDenormals denormals;
+    learn_.process(midi);
     const int frames = audio.getNumSamples();
-    if (audio.getNumChannels() < 2 || !prepared()) {
+    if (audio.getNumChannels() < 2 || !prepared() || frames <= 0) {
         audio.clear();
         midi.clear();
         return;
     }
-    const auto gain = juce::Decibels::decibelsToGain(level.get(), -60.f);
-    const bool kit = kitMidi.load();
+    const Params params = values_.snapshot();
+    if (curves.pull(audioCurves_))
+        sampler.setModCurves(audioCurves_);
+    if (modulation.pull(audioRoutes_))
+        sampler.setRoutes(audioRoutes_);
     struct {
         double bpm = 0, ppq = 0;
         bool playing = false;
     } transport;
     (void)hba::host::readHostTransport(getPlayHead(), transport);
     engine.begin(isNonRealtime());
-    Params params;
-    for (std::size_t i = 0; i < params.values.size(); ++i)
-        params.values[i] = values[i].load(std::memory_order_relaxed);
     sampler.begin(params, isNonRealtime(), {transport.bpm, transport.ppq, transport.playing});
+    // An audition plays at the output level as set; the kit plays it as its routes move it.
+    const auto gain = static_cast<float>(outputGain(params));
     int offset = 0;
     auto play = [&](int to) {
         if (to > offset) {
             engine.process(audio.getWritePointer(0, offset), audio.getWritePointer(1, offset), to - offset, gain);
-            sampler.addTo(audio.getWritePointer(0, offset), audio.getWritePointer(1, offset), to - offset, gain);
+            sampler.addTo(audio.getWritePointer(0, offset), audio.getWritePointer(1, offset), to - offset, 1);
             offset = to;
         }
     };
@@ -93,7 +94,7 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
         if (event.numBytes != 3)
             continue;
         const int code = event.data[0] & 0xf0, key = event.data[1];
-        if (kit && (code == 0x90 || code == 0x80)) {
+        if (code == 0x90 || code == 0x80) {
             const auto note = std::find(kPadNotes.begin(), kPadNotes.end(), key);
             if (note == kPadNotes.end())
                 continue;
@@ -103,9 +104,6 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
                 sampler.noteOff(i);
             else
                 sampler.noteOn(i, static_cast<float>(event.data[2]) / 127.f);
-        } else if (code == 0x90 && key >= 36 && key < 36 + kBankSize && event.data[2] > 0) {
-            play(std::clamp(event.samplePosition, offset, frames));
-            (void)engine.triggerSlot(engine.bankGeneration(), key - 36, true);
         } else if (code == 0xb0 && (key == 120 || key == 123)) {
             play(std::clamp(event.samplePosition, offset, frames));
             engine.stop();
@@ -119,132 +117,103 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
 
 // An audition plays to its end; a pad's sound, read at its pace, then releases. A head that does not move holds a
 // one shot only while its key is down, so its tail is its release. A very slow head is held to ten minutes, as long
-// as a print may be.
+// as a print may be. Every route counts at the end of its travel that lengthens the tail most.
 double Processor::getTailLengthSeconds() const {
-    const auto p = played();
+    const auto [low, high] = Matrix::ends(currentParams(), modulation.routes());
     double tail = kPreviewSeconds;
     for (int pad = 0; pad < kPadCount; ++pad) {
-        const double step = readSpeed(padEngine(p, pad), padTune(p, pad), padSpeed(p, pad)).step;
+        const double step = readSpeed(padEngine(low, pad), padTune(low, pad), padSpeed(low, pad)).step;
         const double reading = step > 0 ? std::min(kPreviewSeconds / step, kLongestTail) : 0.0;
-        tail = std::max(tail, reading + p[padParam(pad, PadField::release)] / 1000.0);
+        tail = std::max(tail, reading + high[padParam(pad, PadField::release)] / 1000.0);
     }
     return tail + .01;
 }
-void Processor::publish(const Params& params) {
-    for (std::size_t i = 0; i < values.size(); ++i)
-        values[i].store(params.values[i], std::memory_order_relaxed);
+
+void Processor::setParams(const Params& params) {
+    const auto now = currentParams();
+    for (const auto& s : kParams) {
+        if (params[s.id] == now[s.id])
+            continue;
+        if (auto* parameter = state.getParameter(hba::host::toJuce(s.key))) {
+            parameter->beginChangeGesture();
+            parameter->setValueNotifyingHost(parameter->convertTo0to1(params[s.id]));
+            parameter->endChangeGesture();
+        }
+    }
 }
-Params Processor::played() const {
-    Params params;
-    for (std::size_t i = 0; i < values.size(); ++i)
-        params.values[i] = values[i].load(std::memory_order_relaxed);
-    return params;
+
+Processor::HistorySnapshot Processor::snapshot() const {
+    HistorySnapshot s;
+    for (std::size_t i = 0; i < kParams.size(); ++i)
+        if (const auto* parameter = state.getParameter(hba::host::toJuce(kParams[i].key)))
+            s.params[i] = parameter->convertFrom0to1(parameter->getValue());
+    s.curves = curves.all();
+    s.routes = modulation.routes();
+    s.macroNames = modulation.macroNames();
+    s.presetName = presets.currentName();
+    s.kit = kit.get();
+    return s;
 }
 
 Session Processor::session() const {
-    std::lock_guard lock(stateLock);
-    return state;
-}
-juce::String Processor::error() const {
-    std::lock_guard lock(stateLock);
-    return failure;
-}
-void Processor::clearError() {
-    std::lock_guard lock(stateLock);
-    failure.clear();
-}
-void Processor::setSession(Session next) {
-    bool changed = false;
-    {
-        std::lock_guard lock(stateLock);
-        // A queued host recall owns the session until the message thread consumes it.
-        if (restore.load())
-            return;
-        changed = state.kit != next.kit || state.kitMidi != next.kitMidi || state.mapId != next.mapId ||
-                  state.pin != next.pin || state.query != next.query || state.match != next.match ||
-                  state.location != next.location;
-        changed = changed || state.families != next.families || state.starredOnly != next.starredOnly ||
-                  state.sort != next.sort;
-        kitMidi.store(next.kitMidi);
-        publish(next.kit.params);
-        state = std::move(next);
-    }
-    if (changed)
-        updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+    const auto tree = state.state.getChildWithName(kBrowse);
+    Session s;
+    if (!tree.isValid())
+        return s;
+    s.location = tree.getProperty("folder").toString();
+    s.mapId = tree.getProperty("mapId").toString();
+    s.pin = tree.getProperty("pin").toString();
+    s.query = tree.getProperty("filter").toString();
+    s.match = static_cast<Match>(static_cast<int>(tree.getProperty("focus", 0)));
+    s.zoom = static_cast<float>(static_cast<double>(tree.getProperty("zoom", 1.0)));
+    s.x = static_cast<float>(static_cast<double>(tree.getProperty("x", 0.0)));
+    s.y = static_cast<float>(static_cast<double>(tree.getProperty("y", 0.0)));
+    s.families =
+        static_cast<std::uint32_t>(static_cast<int>(tree.getProperty("families", static_cast<int>(kAllFamilies))));
+    s.starredOnly = tree.getProperty("starredOnly", false);
+    s.sort = static_cast<Sort>(static_cast<int>(tree.getProperty("sort", 0)));
+    return valid(s) ? s : Session{};
 }
 
-void Processor::getStateInformation(juce::MemoryBlock& data) {
-    const auto s = session();
-    juce::XmlElement xml("Kindred");
-    xml.setAttribute("format", 2);
-    xml.setAttribute("folder", s.location);
-    xml.setAttribute("mapId", s.mapId);
-    xml.setAttribute("pin", s.pin);
-    xml.setAttribute("filter", s.query);
-    xml.setAttribute("nearby", s.nearby);
-    xml.setAttribute("focus", static_cast<int>(s.match));
-    xml.setAttribute("zoom", static_cast<double>(s.zoom));
-    xml.setAttribute("x", static_cast<double>(s.x));
-    xml.setAttribute("y", static_cast<double>(s.y));
-    xml.setAttribute("width", s.width);
-    xml.setAttribute("height", s.height);
-    xml.setAttribute("reduceMotion", s.reduceMotion);
-    xml.setAttribute("highContrast", s.highContrast);
-    xml.setAttribute("gain", static_cast<double>(level.get()));
-    xml.setAttribute("kitMidi", s.kitMidi);
-    xml.setAttribute("families", static_cast<int>(s.families));
-    xml.setAttribute("starredOnly", s.starredOnly);
-    xml.setAttribute("sort", static_cast<int>(s.sort));
-    if (s.kit != KitState{})
-        xml.setAttribute("kit", juce::String::fromUTF8(kit::write(s.kit, true).c_str()));
-    copyXmlToBinary(xml, data);
+void Processor::setSession(const Session& next) {
+    // A queued host recall owns the session until the message thread takes it.
+    if (restore.load() || next == session())
+        return;
+    auto tree = state.state.getOrCreateChildWithName(kBrowse, nullptr);
+    tree.setProperty("folder", next.location, nullptr);
+    tree.setProperty("mapId", next.mapId, nullptr);
+    tree.setProperty("pin", next.pin, nullptr);
+    tree.setProperty("filter", next.query, nullptr);
+    tree.setProperty("focus", static_cast<int>(next.match), nullptr);
+    tree.setProperty("zoom", static_cast<double>(next.zoom), nullptr);
+    tree.setProperty("x", static_cast<double>(next.x), nullptr);
+    tree.setProperty("y", static_cast<double>(next.y), nullptr);
+    tree.setProperty("families", static_cast<int>(next.families), nullptr);
+    tree.setProperty("starredOnly", next.starredOnly, nullptr);
+    tree.setProperty("sort", static_cast<int>(next.sort), nullptr);
+    updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
 }
+
+void Processor::getStateInformation(juce::MemoryBlock& data) { writeSession(state.copyState(), data); }
 
 void Processor::setStateInformation(const void* data, int bytes) {
-    auto fail = [&] {
-        std::lock_guard lock(stateLock);
-        failure = "Could not read this Kindred session. The current map is unchanged.";
-    };
-    if (data == nullptr || bytes < 8 || bytes > 131072)
-        return fail();
-    const auto xml = getXmlFromBinary(data, bytes);
-    if (!xml || !xml->hasTagName("Kindred") || xml->getIntAttribute("format") != 2)
-        return fail();
-    Session s;
-    s.kitMidi = xml->getBoolAttribute("kitMidi");
-    s.location = xml->getStringAttribute("folder");
-    s.mapId = xml->getStringAttribute("mapId");
-    s.pin = xml->getStringAttribute("pin");
-    s.query = xml->getStringAttribute("filter");
-    s.nearby = xml->getBoolAttribute("nearby");
-    s.match = static_cast<Match>(xml->getIntAttribute("focus", -1));
-    s.zoom = static_cast<float>(xml->getDoubleAttribute("zoom"));
-    s.x = static_cast<float>(xml->getDoubleAttribute("x"));
-    s.y = static_cast<float>(xml->getDoubleAttribute("y"));
-    s.width = xml->getIntAttribute("width");
-    s.height = xml->getIntAttribute("height");
-    s.reduceMotion = xml->getBoolAttribute("reduceMotion");
-    s.highContrast = xml->getBoolAttribute("highContrast");
-    s.families = static_cast<std::uint32_t>(xml->getIntAttribute("families", static_cast<int>(kAllFamilies)));
-    s.starredOnly = xml->getBoolAttribute("starredOnly");
-    s.sort = static_cast<Sort>(xml->getIntAttribute("sort"));
-    if ((s.families & ~kAllFamilies) != 0 || s.families == 0 || s.sort < Sort::map || s.sort > Sort::length)
-        return fail();
-    const auto db = static_cast<float>(xml->getDoubleAttribute("gain", 1));
-    const bool kitRead = !xml->hasAttribute("kit") || kit::read(xml->getStringAttribute("kit").toStdString(), s.kit);
-    if (!kitRead || !valid(s) || !std::isfinite(db) || db < -60.f || db > 0.f)
-        return fail();
-    {
-        std::lock_guard lock(stateLock);
-        kitMidi.store(s.kitMidi);
-        publish(s.kit.params);
-        state = std::move(s);
-        restore.store(true);
-        failure.clear();
+    // A session starts from the defaults: whatever it does not carry reads as its default.
+    auto session = readSession(data, bytes);
+    if (!session.isValid() || !KitStore::read(session)) {
+        failure = "Could not read this Kindred session. The current kit is unchanged.";
+        return;
     }
-    level.setValueNotifyingHost(level.convertTo0to1(db));
+    state.replaceState(session);
+    learn_.restore(session);
+    curves.reloadFromState();
+    modulation.reloadFromState();
+    kit.reloadFromState();
+    presets.reloadFromState();
+    history = {}; // undo and A/B belong to the session that was replaced
+    failure.clear();
     engine.clear();
     sampler.clear();
+    restore.store(true);
     triggerAsyncUpdate();
 }
 
@@ -260,7 +229,7 @@ Browser& Processor::browser() {
 void Processor::handleAsyncUpdate() {
     const bool recalled = restore.exchange(false);
     if (!instance) {
-        // A host may trigger the pin with no editor, including a freshly inserted instrument.
+        // A host may play the kit with no editor, a freshly inserted instrument included.
         if ((recalled && (session().location.isNotEmpty() || session().mapId.isNotEmpty())) ||
             (prepared() && Browser::starter().isDirectory()))
             (void)browser();
@@ -271,7 +240,7 @@ void Processor::handleAsyncUpdate() {
     else if (prepared())
         instance->prepare();
 }
-// The studio kit's editor replaces the browser's own at integration.
+// The studio kit's editor replaces the generic one at integration.
 juce::AudioProcessorEditor* Processor::createEditor() { return new juce::GenericAudioProcessorEditor(*this); }
 } // namespace kd
 
