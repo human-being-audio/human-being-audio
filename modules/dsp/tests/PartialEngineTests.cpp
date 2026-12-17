@@ -1033,3 +1033,201 @@ TEST_CASE("The report says what plays", "[dsp][partial]") {
     e.render(other, head, kRate, 1.0, rowDefaults(), l.data(), nullptr, 64);
     CHECK(peak(l, 0, l.size()) == 0.0);
 }
+
+namespace {
+
+// The largest step between two samples of y.
+double largestStep(const std::vector<float>& y) {
+    double most = 0.0;
+    for (std::size_t i = 1; i < y.size(); ++i)
+        most = std::max(most, static_cast<double>(std::abs(y[i] - y[i - 1])));
+    return most;
+}
+
+// A sine's own largest step between two samples.
+double sineStep(double hz, double amplitude, double rate = kRate) { return kTau * hz / rate * amplitude; }
+
+// The largest step the bank's fastest crossfade adds: 1.5 ms of raised cosine into an attack, between two sines of
+// `amplitude` in any phase (pi / 2 x 2 amplitude / 72 samples at 48 kHz).
+double entryStep(double amplitude) { return kTau / 4.0 * 2.0 * amplitude / (PartialEngine::kEntrySeconds * kRate); }
+
+// A host's head over a loop that may move under it: wrapped into it, or turned at its ends for a ping-pong.
+void keepInLoop(Call& c) {
+    const LoopSpan span = loopSpan(c.view.file);
+    if (!span.active())
+        return;
+    double& p = c.head.position;
+    if (span.wrap == LoopWrap::loop) {
+        p = foldIntoLoop(span, p);
+    } else if (p >= span.b) {
+        p = 2.0 * span.b - p;
+        c.setup.step = -1.0;
+    } else if (p < span.a) {
+        p = 2.0 * span.a - p;
+        c.setup.step = 1.0;
+    }
+}
+
+} // namespace
+
+TEST_CASE("A head stopped on an onset sustains once its attack has played", "[dsp][partial]") {
+    // At 252be0ab9 a 55 Hz sine stopped at frame 0, in the lead of its onset at frame 1, fell silent once its attack
+    // had played, and stopped on the onset held 52 cents sharp; a kick stopped on its onset held no partial, only its
+    // noise. Each now holds the first frame after the attack's hold: the sine within 0.05 dB and 2 cents of itself,
+    // the kick's partials within 0.25 dB of its file there.
+    const auto x = sine(55.0, kRate, 2.0, 0.25);
+    const SampleView v = monoView(x, kRate);
+    const PartialModel m = analyse(v);
+    REQUIRE(m.onsets.size() == 1);
+    for (const double at : {0.0, static_cast<double>(m.onsets[0])})
+        for (const double step : {0.0, -0.0}) {
+            CAPTURE(at, std::signbit(step));
+            Setup s;
+            s.position = at;
+            s.step = step;
+            s.stereo = false;
+            const Take t = play({&m, v}, s, seconds(1.05));
+            CHECK(std::abs(toneDb(t.left, seconds(0.05), seconds(1.05), 55.0, kRate, 0.25)) <= 0.1);
+            CHECK(std::abs(cents(toneHz(t.left, seconds(0.05), seconds(1.05), kRate, 55.0), 55.0)) <= 2.0);
+            for (std::size_t a = seconds(0.05); a + seconds(0.1) <= t.left.size(); a += seconds(0.1))
+                CHECK(std::abs(toDb(rms(t.left.data(), a, a + seconds(0.1))) - toDb(0.25 / std::sqrt(2.0))) <= 0.1);
+        }
+    const auto kick = hitFile(Hit::kick, kRate);
+    const SampleView kv = monoView(kick, kRate);
+    const PartialModel km = analyse(kv);
+    const auto onset = static_cast<std::size_t>(km.onsets[0]);
+    const double file = toDb(rms(kick.data(), onset + seconds(0.015), onset + seconds(0.025)));
+    for (const double step : {0.0, -0.0}) {
+        CAPTURE(std::signbit(step));
+        Setup s;
+        s.position = static_cast<double>(onset);
+        s.step = step;
+        s.params.noise = 0.0f; // the noise held is the noise of one frame, not steady over 100 ms
+        s.stereo = false;
+        const Take t = play({&km, kv}, s, seconds(1.05));
+        for (std::size_t a = seconds(0.05); a + seconds(0.1) <= t.left.size(); a += seconds(0.1))
+            CHECK(std::abs(toDb(rms(t.left.data(), a, a + seconds(0.1))) - file) <= 0.5);
+    }
+}
+
+TEST_CASE("A bound or loop moved under the attack leaves its read where it was", "[dsp][partial]") {
+    // At 252be0ab9 the attack's read folded into each call's loop, so a loop moved under it moved the read: with the
+    // loop's start moved the largest step was 0.035 (loop) and 0.28 (ping-pong), with the first moved 0.0063, and with
+    // the loop's or the file's end moved below 4800 the wraps that then landed in the onset's lead stepped 0.082 and
+    // 0.020, against the sine's own 0.0018. Now no read steps more than the sine, and a wrap into the lead no more
+    // than the sine and the crossfade into the attack it plays.
+    const auto x = sine(55.0, kRate, 2.0, 0.25);
+    const SampleView clean = monoView(x, kRate);
+    const PartialModel m = analyse(clean);
+    enum class Move { loopStart, loopEnd, first, end, noLoop, loopAway };
+    for (const LoopWrap wrap : {LoopWrap::loop, LoopWrap::pingPong})
+        for (const Move move : {Move::loopStart, Move::loopEnd, Move::first, Move::end, Move::noLoop, Move::loopAway}) {
+            CAPTURE(static_cast<int>(wrap), static_cast<int>(move));
+            SampleView v = clean;
+            v.wrap = wrap;
+            v.loopA = 0.0;
+            v.loopB = 4800.0;
+            Setup s;
+            s.stereo = false;
+            const Take t = play({&m, v}, s, seconds(0.2), [&](Call& c) {
+                keepInLoop(c);
+                if (c.done != 64)
+                    return;
+                SampleView& f = c.view.file;
+                switch (move) {
+                case Move::loopStart:
+                    f.loopA = 2160.0;
+                    c.head.position += 2160.0;
+                    break;
+                case Move::loopEnd:
+                    f.loopB = 3000.0;
+                    break;
+                case Move::first:
+                    f.wrap = LoopWrap::none;
+                    f.first = 2160;
+                    c.head.position += 2160.0;
+                    break;
+                case Move::end:
+                    f.frames = 3000;
+                    break;
+                case Move::noLoop:
+                    f.wrap = LoopWrap::none;
+                    break;
+                case Move::loopAway:
+                    f.loopA = 9600.0;
+                    f.loopB = 14400.0;
+                    c.head.position += 9600.0;
+                    break;
+                }
+            });
+            const bool intoLead = move == Move::loopEnd || move == Move::end;
+            CHECK(largestStep(t.left) <= 1.05 * sineStep(55.0, 0.25) + (intoLead ? entryStep(0.25) : 0.0));
+        }
+}
+
+TEST_CASE("Tune changed every call keeps the attack's read continuous, either way", "[dsp][partial]") {
+    // At 252be0ab9 the attack's law was found from its read's distance at each call's pitch, so a pitch changed
+    // between calls jumped it: reversed from the end with Tune alternating by 1, 3, 6, 12 and 24 semitones the largest
+    // step was 0.083, 0.23, 0.34, 0.29 and 0.49, as much forward from mid-sound, and up to 0.027 from the onset. The
+    // law's clock now runs in output time: no step is larger than the sine's own at the higher pitch.
+    const auto x = sine(55.0, kRate, 2.0, 0.25);
+    const SampleView v = monoView(x, kRate);
+    const PartialModel m = analyse(v);
+    for (const double semitones : {1.0, 3.0, 6.0, 12.0, 24.0})
+        for (const double from : {static_cast<double>(x.size() - 1), 0.0, 0.5 * kRate}) {
+            CAPTURE(semitones, from);
+            Setup s;
+            s.position = from;
+            s.step = from > 0.5 * kRate ? -1.0 : 1.0;
+            s.stereo = false;
+            const Take t = play({&m, v}, s, seconds(0.1), [&](Call& c) {
+                c.setup.pitch = std::exp2((c.index % 2 != 0 ? semitones : -semitones) / 12.0);
+            });
+            CHECK(largestStep(t.left) <= 1.05 * sineStep(55.0 * std::exp2(semitones / 12.0), 0.25));
+        }
+}
+
+TEST_CASE("First, end, loop, head, direction and Tune changed every call play a steady tone without a click",
+          "[dsp][partial]") {
+    // As a cell drives the bank: a sine of 0.25 with a tone 200 times louder outside every bound the calls set (never
+    // to be heard), each call a new first, end, loop, head, direction and pitch (within an octave either way), in calls
+    // of 7 and 32 frames, with no loop, a loop and a ping-pong. The largest step allowed is the sine's own at the top
+    // pitch and the bank's fastest crossfade (entryStep, 0.011). At 252be0ab9 a loop stepped 0.43 to 0.50; now 55 Hz
+    // steps 0.0059 at most (its own 0.0036) and 220 Hz 0.0144 (its own).
+    for (const double hz : {55.0, 220.0}) {
+        std::vector<float> x = sine(hz, kRate, 2.0, 0.25);
+        for (std::size_t i = 0; i < x.size(); ++i)
+            if (i < seconds(0.1) || i >= seconds(1.9))
+                x[i] = static_cast<float>(50.0 * std::sin(kTau * 3000.0 * static_cast<double>(i) / kRate));
+        const SampleView clean = monoView(x, kRate);
+        const PartialModel m = analyse(clean);
+        for (const LoopWrap wrap : {LoopWrap::none, LoopWrap::loop, LoopWrap::pingPong})
+            for (const int block : {7, 32}) {
+                CAPTURE(hz, static_cast<int>(wrap), block);
+                SampleView v = clean;
+                v.wrap = wrap;
+                std::mt19937 random(11);
+                std::uniform_real_distribution<double> unit(0.0, 1.0);
+                Setup s;
+                s.position = 0.3 * kRate;
+                s.block = block;
+                s.stereo = false;
+                const Take t = play({&m, v}, s, seconds(1.0), [&](Call& c) {
+                    SampleView& f = c.view.file;
+                    f.first = seconds(0.1 + 0.3 * unit(random));
+                    f.frames = seconds(1.6 + 0.3 * unit(random));
+                    f.loopA = (0.5 + 0.4 * unit(random)) * kRate;
+                    f.loopB = (1.1 + 0.4 * unit(random)) * kRate;
+                    const double lo = wrap == LoopWrap::none ? static_cast<double>(f.first) : f.loopA;
+                    const double hi = wrap == LoopWrap::none ? static_cast<double>(f.frames) : f.loopB;
+                    c.head.position = lo + (hi - lo) * unit(random);
+                    c.setup.step = unit(random) < 0.5 ? -1.0 : 1.0;
+                    c.setup.pitch = std::exp2(2.0 * unit(random) - 1.0);
+                });
+                for (std::size_t i = 0; i < t.left.size(); ++i)
+                    REQUIRE(std::isfinite(t.left[i]));
+                CHECK(peak(t.left, 0, t.left.size()) <= 0.26);
+                CHECK(largestStep(t.left) <= sineStep(2.0 * hz, 0.25) + entryStep(0.25));
+            }
+    }
+}

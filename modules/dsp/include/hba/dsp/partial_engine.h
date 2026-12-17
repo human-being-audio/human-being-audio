@@ -14,17 +14,23 @@
 //   correlation per band.
 // - Attack: where a render starts, and where the head reaches an onset, the file is read verbatim at the played
 //   pitch (hba/dsp/sample_reader.h) under attackGain (hba/dsp/sample_onsets.h), the bank's own sound taking the
-//   rest, so a hit's first 15 ms are the file's own, as in every sample engine. Going forward the read starts so
-//   that it reaches the onset with the head; going backward it starts 25 ms above the onset. A forward head that
-//   reaches an onset restarts the lanes there, with the phases the hit was analysed with.
-// - Bounds: a read keeps to the file's [first, frames), or to the loop while the call starts in it, and never reads
-//   across an onset ahead of the head. Within 2 ms of the bound the head moves toward, the partials and noise fade
-//   out; a bound moved past the head between calls fades them over 2 ms, and the verbatim read holds its last sample
-//   as it fades, so nothing is read past either end. A loop shorter than a hop holds the model at its centre.
+//   rest, so a hit's first 15 ms are the file's own, as in every sample engine. The law's clock runs in output time
+//   from where the read began, so a pitch moved under it changes how fast the read moves, never where its law is.
+//   Going forward the read starts so that it reaches the onset with the head (a head already inside the lead starts
+//   it late, faded in over 1.5 ms); going backward it starts 25 ms above the onset. A forward head that reaches an
+//   onset restarts the lanes there, with the phases the hit was analysed with, when the attack plays whole over
+//   them; else they glide on. With two reads playing a third is not started, as cutting either would click.
+// - Bounds: a read keeps to the file's [first, frames), or folds into the loop it started in, and never reads across
+//   an onset ahead of the head. A loop that moves, or that the head leaves, lets go of a read folding into it: the
+//   read fades over 2 ms from where it is, bounded only by the file. Within 2 ms of the bound the head moves toward,
+//   the partials and noise fade out; a bound moved past the head between calls fades them over 2 ms, and the
+//   verbatim read holds its last sample as it fades, so nothing is read past either end. A loop shorter than a hop
+//   holds the model at its centre.
 // - Jumps (a head not where the last call left it, a loop's wrap): the lanes glide to the new place in two 1.5 ms
 //   stages, a lane whose partial changes first fading where it is; no phase is reset and the noise runs on. Landing
 //   inside an attack from outside it plays the attack from there, faded in over 1.5 ms.
-// - Step 0 holds the partials and noise where the head is; -0 does too, as a reverse head.
+// - Step 0 holds the partials and noise where the head is; -0 does too, as a reverse head. Held inside an attack
+//   they hold the frame where its verbatim read's hold ends, so a hit stopped on its onset sustains after it.
 // Not done: a start away from an onset has phases unrelated to the file's, so the verbatim read's last 10 ms cross
 // into partials out of phase with it; Wobble moves frequency only; Shift moves partials, not the noise.
 #pragma once
@@ -237,14 +243,18 @@ class PartialEngine {
         double edgeSamples = 96.0;
     };
 
-    // A verbatim read of the file under attackGain, seconds = sense (pos - origin) / (file rate x pitch).
+    // A verbatim read of the file under attackGain. Its clock starts at sense (pos - origin) / (file rate x pitch)
+    // and runs in output time, so a pitch that moves under it moves the read's speed, never the law.
     struct Splice {
         bool active = false;
         double pos = 0.0;
         double origin = 0.0;
+        double seconds = 0.0;
         int dir = 1;
         int sense = 1;
         bool fromStart = false;
+        bool folds = false; // reads folded into `span`, the loop it started in
+        LoopSpan span;
         float entry = 1.0f; // 0..1 along the raised-cosine fade-in of an attack entered by a jump
         float entryStep = 0.0f;
         float edge = 1.0f; // the fade toward a bound, falling no faster than over kEdgeSeconds
@@ -328,21 +338,90 @@ class PartialEngine {
         return seconds >= -kAttackLeadSeconds && seconds < kAttackHoldSeconds + kAttackFadeSeconds ? i : -1;
     }
 
+    // A verbatim read from file frame `pos` of the attack at `origin`, its clock set where it reads at this pitch.
+    static Splice spliceAt(const Call& c, double pos, double origin, int sense) noexcept HBA_NONBLOCKING {
+        Splice s;
+        s.pos = pos;
+        s.origin = origin;
+        s.dir = c.dir;
+        s.sense = sense;
+        s.seconds = static_cast<double>(sense) * (pos - origin) / (c.model->rate * c.pitch);
+        s.folds = c.looped;
+        s.span = c.loop;
+        return s;
+    }
+
+    static bool sameSpan(const LoopSpan& a, const LoopSpan& b) noexcept HBA_NONBLOCKING {
+        return a.a == b.a && a.b == b.b && a.wrap == b.wrap;
+    }
+
+    // A read that folded into its loop, out of it: where it reads, moving the way it reads there, its clock as it was.
+    static void unfold(Splice& s) noexcept HBA_NONBLOCKING {
+        if (s.span.wrap == LoopWrap::pingPong && s.span.active()) {
+            const double length = s.span.length();
+            double x = std::fmod(s.pos - s.span.a, 2.0 * length);
+            if (x < 0.0)
+                x += 2.0 * length;
+            if (x > length) {
+                s.dir = -s.dir;
+                s.sense = -s.sense;
+            }
+        }
+        s.pos = foldIntoLoop(s.span, s.pos);
+        s.folds = false;
+    }
+
     void addSplice(const Call& c, const Splice& s) noexcept HBA_NONBLOCKING {
-        // The one playing gives way over kEdgeSeconds.
-        for (auto& v : splices_)
-            if (v.active && v.outStep == 0.0f)
-                v.outStep = static_cast<float>(1.0 / c.edgeSamples);
-        Splice* slot = &splices_[0];
+        // With both reads busy the new one is not played: taking either over would cut it.
+        Splice* slot = nullptr;
         for (auto& v : splices_)
             if (!v.active) {
                 slot = &v;
                 break;
             }
-        if (slot->active) // both busy: take the one further faded
-            slot = splices_[0].out <= splices_[1].out ? &splices_[0] : &splices_[1];
+        if (slot == nullptr)
+            return;
+        // The one playing gives way over kEdgeSeconds.
+        for (auto& v : splices_)
+            if (v.active && v.outStep == 0.0f)
+                v.outStep = static_cast<float>(1.0 / c.edgeSamples);
         *slot = s;
         slot->active = true;
+    }
+
+    // Whether the attack at `origin` is playing whole, so the lanes can restart under it unheard.
+    bool covered(double origin) const noexcept HBA_NONBLOCKING {
+        for (const auto& s : splices_)
+            if (s.active && s.origin == origin && s.outStep == 0.0f && s.entry >= 1.0f && !s.frozen && s.edge >= 1.0f &&
+                s.law >= 0.999f)
+                return true;
+        return false;
+    }
+
+    // Where a held head (step 0) reads the model: where it is, or, short of an attack's hold's end, there, where the
+    // attack gives way to the bank; never past the bounds.
+    static double heldAt(const Call& c, double position) noexcept HBA_NONBLOCKING {
+        if (c.step != 0.0 || c.hold)
+            return position;
+        const int onset = attackAround(c, position);
+        if (onset < 0)
+            return position;
+        // The first frame after the verbatim read's hold: one frame, not a blend of two that a track may change
+        // between.
+        const auto& m = *c.model;
+        const double at = static_cast<double>(m.onsets[static_cast<std::size_t>(onset)]);
+        const double hop = static_cast<double>(m.hop);
+        double after = at + std::ceil(kAttackHoldSeconds * m.rate * c.pitch / hop) * hop;
+        const int s = partial::segmentAt(m, at);
+        if (s >= 0) {
+            const auto& seg = m.segments[static_cast<std::size_t>(s)];
+            after = std::min(after, static_cast<double>(seg.start) + static_cast<double>(seg.frameCount - 1) * hop);
+        }
+        if (!(position < after))
+            return position;
+        double lo = 0.0, hi = 0.0;
+        bounds(c, lo, hi);
+        return std::max(position, std::min(after, std::nextafter(hi, lo)));
     }
 
     static float middlePower(const partial::NoiseRead& n, std::size_t b) noexcept HBA_NONBLOCKING {
@@ -398,7 +477,7 @@ class PartialEngine {
     void begin(const Call& c, double position) noexcept HBA_NONBLOCKING {
         edge_ = edgeTarget(c, position);
         int segment = -1;
-        const int n = targets(c, position, edge_, segment);
+        const int n = targets(c, heldAt(c, position), edge_, segment);
         const int onset = attackAround(c, position);
         const auto& m = *c.model;
         if (onset >= 0 && c.dir > 0) {
@@ -413,17 +492,10 @@ class PartialEngine {
         landNoise();
         noiseFrame(c, position);
         noiseFrame(c, position);
-        Splice s;
-        s.pos = position;
-        s.dir = c.dir;
+        Splice s = onset >= 0 && c.dir > 0
+                       ? spliceAt(c, position, static_cast<double>(m.onsets[static_cast<std::size_t>(onset)]), 1)
+                       : spliceAt(c, position, position, c.dir);
         s.fromStart = true;
-        if (onset >= 0 && c.dir > 0) {
-            s.origin = static_cast<double>(m.onsets[static_cast<std::size_t>(onset)]);
-            s.sense = 1;
-        } else {
-            s.origin = position;
-            s.sense = c.dir;
-        }
         addSplice(c, s);
         report_.attack = 1.0f;
         counter_ = 0;
@@ -446,11 +518,7 @@ class PartialEngine {
         const int onset = attackAround(c, to);
         if (onset < 0 || attackAround(c, from) == onset)
             return;
-        Splice s;
-        s.pos = to;
-        s.origin = static_cast<double>(c.model->onsets[static_cast<std::size_t>(onset)]);
-        s.dir = c.dir;
-        s.sense = 1;
+        Splice s = spliceAt(c, to, static_cast<double>(c.model->onsets[static_cast<std::size_t>(onset)]), 1);
         s.entry = 0.0f;
         s.entryStep = static_cast<float>(1.0 / std::max(1.0, kEntrySeconds * c.rate));
         addSplice(c, s);
@@ -493,7 +561,7 @@ class PartialEngine {
                 if (it != on.end() && static_cast<double>(*it) <= p)
                     p = std::nextafter(static_cast<double>(*it), position);
             }
-            return p;
+            return heldAt(c, p);
         };
         // The fade toward a bound: to its target at the ramp's end, falling and rising no faster than kEdgeSeconds.
         const auto fade = [&](int samples) {
@@ -548,7 +616,8 @@ class PartialEngine {
     }
 
     // One noise frame shaped at `position`, overlap-added into the next noiseHop_ samples.
-    void noiseFrame(const Call& c, double position) noexcept HBA_NONBLOCKING {
+    void noiseFrame(const Call& c, double head) noexcept HBA_NONBLOCKING {
+        const double position = heldAt(c, head);
         if (inside(c, position)) {
             const partial::FrameRead r = frameAt(c, position);
             partial::NoiseRead read;
@@ -641,6 +710,7 @@ class PartialEngine {
         int at = 0;
         int onset = 0;
         bool restart = false; // else an attack's start
+        double reaches = 0.0; // the sample the head reaches the onset at
     };
 
     // The onsets a piece's read reaches: attack starts and, going forward, lane restarts, in sample order.
@@ -652,10 +722,10 @@ class PartialEngine {
         const double s = std::abs(c.step);
         const double lead = kAttackLeadSeconds * c.rate;
         const double above = (kAttackHoldSeconds + kAttackFadeSeconds) * c.rate;
-        const auto push = [&](double at, int onset, bool restart) {
+        const auto push = [&](double at, int onset, bool restart, double reaches) {
             const double j = std::ceil(at);
             if (j >= 0.0 && j < static_cast<double>(n) && count < static_cast<int>(out.size()))
-                out[static_cast<std::size_t>(count++)] = {static_cast<int>(j), onset, restart};
+                out[static_cast<std::size_t>(count++)] = {static_cast<int>(j), onset, restart, reaches};
         };
         if (c.step > 0.0) {
             const double from = p0 - s, to = p0 + s * (static_cast<double>(n) + lead);
@@ -664,15 +734,16 @@ class PartialEngine {
             for (; it != on.end() && static_cast<double>(*it) <= to; ++it) {
                 const auto i = static_cast<int>(it - on.begin());
                 const double k = (static_cast<double>(*it) - p0) / s;
-                push(k - lead, i, false);
-                push(k, i, true);
+                // A head already inside the lead (one that stood or turned there) starts the attack now, late.
+                push(k >= 0.0 && k < lead ? 0.0 : k - lead, i, false, k);
+                push(k, i, true, k);
             }
         } else {
             const double from = p0 - s * (static_cast<double>(n) + above), to = p0 + s;
             auto it = std::lower_bound(on.begin(), on.end(), from,
                                        [](std::size_t o, double q) { return static_cast<double>(o) < q; });
             for (; it != on.end() && static_cast<double>(*it) < to; ++it)
-                push((p0 - static_cast<double>(*it)) / s - above, static_cast<int>(it - on.begin()), false);
+                push((p0 - static_cast<double>(*it)) / s - above, static_cast<int>(it - on.begin()), false, 0.0);
         }
         std::sort(out.begin(), out.begin() + count, [](const Event& a, const Event& b) {
             return a.at < b.at || (a.at == b.at && !a.restart && b.restart);
@@ -691,19 +762,29 @@ class PartialEngine {
                 const auto& m = *c.model;
                 const double o = static_cast<double>(m.onsets[static_cast<std::size_t>(e.onset)]);
                 if (e.restart) {
-                    restart(c, e.onset);
+                    // Under the attack whole the lanes restart in its phases; else they glide on.
+                    if (covered(o))
+                        restart(c, e.onset);
+                    else
+                        counter_ = 0;
                 } else {
                     bool playing = false;
                     for (const auto& s : splices_)
-                        playing = playing || (s.active && s.origin == o && s.outStep == 0.0f);
+                        playing = playing || (s.active && s.origin == o && s.outStep == 0.0f && s.dir == c.dir);
                     if (!playing) {
-                        Splice s;
-                        s.origin = o;
-                        s.dir = c.dir;
-                        s.sense = 1;
                         const double reach = m.rate * c.pitch;
-                        s.pos = c.dir > 0 ? o - kAttackLeadSeconds * reach
-                                          : o + (kAttackHoldSeconds + kAttackFadeSeconds) * reach;
+                        const double lead = kAttackLeadSeconds * c.rate;
+                        const double before = e.reaches - static_cast<double>(j);
+                        const bool late = c.dir > 0 && before < lead - 1.0;
+                        Splice s = spliceAt(c,
+                                            c.dir < 0 ? o + (kAttackHoldSeconds + kAttackFadeSeconds) * reach
+                                            : late    ? o - before * reach / c.rate
+                                                      : o - kAttackLeadSeconds * reach,
+                                            o, 1);
+                        if (late) {
+                            s.entry = 0.0f;
+                            s.entryStep = static_cast<float>(1.0 / std::max(1.0, kEntrySeconds * c.rate));
+                        }
                         addSplice(c, s);
                     }
                 }
@@ -752,13 +833,19 @@ class PartialEngine {
             return;
         }
         const SampleView& file = c.view->file;
-        const double reach = file.rate * c.pitch;
         const double speed = file.rate / c.rate * c.pitch;
+        const double tick = 1.0 / c.rate;
         const auto fall = static_cast<float>(1.0 / c.edgeSamples);
         const bool middle = c.out == partial::LaneOut::middle;
-        const LoopSpan fold = c.looped ? c.loop : LoopSpan{};
-        double lo = 0.0, hi = 0.0;
-        bounds(c, lo, hi);
+        // A read not folding keeps to the file's [first, frames): the loop it left, or never had, does not bound it.
+        const double lo = static_cast<double>(file.first), hi = static_cast<double>(file.frames);
+        for (auto& s : splices_)
+            if (s.active && s.folds && !(c.looped && sameSpan(s.span, c.loop))) {
+                // Its loop moved or was left: it gives way where it reads.
+                unfold(s);
+                if (s.outStep == 0.0f)
+                    s.outStep = fall;
+            }
         float share = 0.0f;
         for (int i = 0; i < n; ++i) {
             float g = 0.0f, sl = 0.0f, sr = 0.0f;
@@ -767,23 +854,25 @@ class PartialEngine {
                     continue;
                 float law = 0.0f;
                 if (!s.frozen) {
-                    const double seconds = static_cast<double>(s.sense) * (s.pos - s.origin) / reach;
-                    law = static_cast<float>(attackGain(seconds, s.fromStart));
-                    if (!c.looped) {
-                        // Toward a bound the read fades out, no faster than over kEdgeSeconds, and holds past it.
+                    law = static_cast<float>(attackGain(s.seconds, s.fromStart));
+                    if (!s.folds) {
+                        // Toward a bound the read fades out and holds past it; the fade moves no faster than over
+                        // kEdgeSeconds either way.
                         const double room = s.dir > 0 ? hi - s.pos : s.pos - lo;
                         const auto target = static_cast<float>(std::clamp(room / speed / c.edgeSamples, 0.0, 1.0));
-                        s.edge = std::max(target, s.edge - fall);
+                        s.edge = std::clamp(target, s.edge - fall, s.edge + fall);
                         if (!(room > 0.0) || !(s.pos >= lo && s.pos < hi))
                             s.frozen = true;
                     }
                     if (!s.frozen)
-                        reader_.read(file, c.looped ? foldIntoLoop(fold, s.pos) : s.pos, speed, fold, s.lastL, s.lastR);
+                        reader_.read(file, s.folds ? foldIntoLoop(s.span, s.pos) : s.pos, speed,
+                                     s.folds ? s.span : LoopSpan{}, s.lastL, s.lastR);
                     const int travel = s.sense * s.dir;
-                    if ((travel > 0 && seconds >= kAttackHoldSeconds + kAttackFadeSeconds) ||
-                        (travel < 0 && seconds <= -kAttackLeadSeconds))
+                    if ((travel > 0 && s.seconds >= kAttackHoldSeconds + kAttackFadeSeconds) ||
+                        (travel < 0 && s.seconds <= -kAttackLeadSeconds))
                         s.active = false;
                     s.pos += static_cast<double>(s.dir) * speed;
+                    s.seconds += static_cast<double>(travel) * tick;
                     if (s.entry < 1.0f)
                         s.entry = std::min(1.0f, s.entry + s.entryStep);
                     s.law = law;
