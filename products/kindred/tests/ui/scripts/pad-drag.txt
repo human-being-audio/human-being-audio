@@ -1,0 +1,24 @@
+# A pad carried onto another trades places with it; carried past the window's edge, its print leaves as a file and the
+# kit stays as it was.
+focus 0
+tick 30
+expect dragOut -1
+down 924 195
+drag 980 195
+drag 1155 195
+up 1155 195
+tick 2
+expect pad.0.sound 151
+expect pad.2.sound 7
+down 1040 195
+drag 1100 120
+drag 1300 60
+tick 2
+expect dragOut 1
+up 1300 60
+tick 2
+expect pad.1.sound 76
+expect pad.0.sound 151
+move 700 700
+tick 300
+still 20

@@ -95,9 +95,11 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
             return;
         hover_.target = hovered_ ? 1.0f : 0.0f;
         const bool moving = hover_.step(static_cast<float>(ctx_.dt), 0.05f);
+        // An empty pad draws no play head, so one the report still has for it asks for no frames.
         const auto& v = ctx_.model.visuals();
-        const bool sounding = v.padLevel[static_cast<std::size_t>(pad_)] > 0.002f ||
-                              v.padPosition[static_cast<std::size_t>(pad_)] >= 0.0f;
+        const bool sounding =
+            !ctx_.model.padSound(pad_).empty() && (v.padLevel[static_cast<std::size_t>(pad_)] > 0.002f ||
+                                                   v.padPosition[static_cast<std::size_t>(pad_)] >= 0.0f);
         if (moving || sounding || wasSounding_ || drawKey() != drawn_)
             redraw();
         wasSounding_ = sounding;
@@ -163,8 +165,9 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
                  noteW);
 
         const float waveY = px(22.0f), waveH = h - px(22.0f) - px(30.0f);
-        if (ps.empty()) {
-            text(canvas, ctx_, "Drop a sound", 0.0f, waveY, w, waveH, 10.5f, 0.3f, Weight::regular,
+        if (ps.empty()) { // below the marks' row, above the steps
+            const float y = waveY + px(12.0f);
+            text(canvas, ctx_, "Drop a sound", 0.0f, y, w, h - px(14.0f) - y, 10.5f, 0.3f, Weight::regular,
                  visage::Font::kCenter);
         } else {
             drawWave(canvas, ps, colour, in, waveY, w - 2.0f * in, waveH, level);
@@ -809,6 +812,9 @@ class Stage final : public Panel {
         // The maps over the map, opened from the header; what the model has to say over both.
         mapsButton_ = &add<hba::kit::TextButton>(ctx, "Maps", [this] { showMaps(!sheet_->isVisible()); }, 11.0f);
         mapsButton_->setLook(hba::kit::TextButton::Look::framed);
+        guide_ = makeGuide(ctx, [this] { return sheet_->isVisible(); });
+        guide_->setVisible(false);
+        addChild(guide_.get());
         sheet_ = makeMapsSheet(ctx, [this] { showMaps(false); });
         sheet_->setVisible(false);
         addChild(sheet_.get());
@@ -837,6 +843,7 @@ class Stage final : public Panel {
         midi_.setBounds(px(kRight - 2.0f * kDragW - 8.0f), px(kFooterY + 3.0f), px(kDragW), px(kFooterH - 6.0f));
         wav_.setBounds(px(kRight - kDragW), px(kFooterY + 3.0f), px(kDragW), px(kFooterH - 6.0f));
         mapsButton_->setBounds(px(kMapsButtonX), px(kHeaderY), px(64.0f), px(kHeaderH));
+        guide_->setBounds(px(kMapX), px(kBoxY), px(kMapW), px(kMapH));
         sheet_->setBounds(px(kMapX), px(kBoxY), px(kMapW), px(kMapH));
         const float noticeY = kBoxY + kMapH - noticeBarGap() - noticeBarHeight();
         notice_->setBounds(px(kPlotX), px(noticeY), px(kMapX + kMapW - 10.0f - kPlotX), px(noticeBarHeight()));
@@ -858,11 +865,11 @@ class Stage final : public Panel {
         // The map's name and how many sounds it holds, or how far the mapping has come.
         // Both fit before the Maps button: the count measured, the name given what is left.
         const auto scan = m.scan();
-        const std::string name = m.map().name.empty() ? "No folder" : m.map().name;
+        const std::string name = m.map().name.empty() ? "No map yet" : m.map().name;
         std::string count;
         if (scan.scanning)
             count = scan.stage + "  " + std::to_string(std::lround(scan.done * 100.0f)) + "%";
-        else
+        else if (!m.map().sounds.empty())
             count = countText(static_cast<int>(m.map().sounds.size())) + " sounds";
         const float countW = textWidth(context_, count, 11.5f);
         const float nameRoom = px(kMapsButtonX - 14.0f - kMarginX) - countW - px(10.0f);
@@ -948,7 +955,7 @@ class Stage final : public Panel {
     hba::kit::SourceStrip* sources_ = nullptr;
     Hotspot* browse_ = nullptr;
     hba::kit::TextButton* mapsButton_ = nullptr;
-    std::unique_ptr<visage::Frame> sheet_, notice_;
+    std::unique_ptr<visage::Frame> guide_, sheet_, notice_;
     CarryLayer* carry_ = nullptr;
     std::uint64_t drawnHeader_ = 0;
 };
