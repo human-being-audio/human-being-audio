@@ -809,9 +809,21 @@ class GrainEngine {
                                double to) noexcept HBA_NONBLOCKING {
             if (swapped)
                 return false;
-            if (folds)
-                return now.inLoop && sameLoop(loop, now.loop);
             const double a = std::min(from, to), b = std::max(from, to);
+            // A read folds its taps round its loop wherever they reach past its ends, as well as its position where
+            // that folds: it then takes the loop's frames and those its seam reaches beside them, which only the same
+            // loop, still inside the bounds, keeps.
+            if (folds || (loop.active() && (a - kernel - 1.0 < loop.a || b + kernel + 1.0 > loop.b))) {
+                if (!now.inLoop || !sameLoop(loop, now.loop))
+                    return false;
+                double reachLo = 0.0, reachHi = 0.0;
+                SampleReader::foldReach(loop, reachLo, reachHi);
+                if (std::min(static_cast<double>(had.frames), reachHi) > static_cast<double>(now.bounds.frames) ||
+                    std::max(static_cast<double>(had.first), reachLo) < static_cast<double>(now.bounds.first))
+                    return false;
+                if (folds)
+                    return true;
+            }
             if (a < lo - 1.0e-6 || b > hi + 1.0e-6)
                 return false;
             if (now.bounds.first > had.first && a - kernel < static_cast<double>(now.bounds.first))

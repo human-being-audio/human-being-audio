@@ -4,6 +4,7 @@
 // caller's contract (calls of any size, a live view, -0, mono) holds.
 #include "SampleEngineRig.h"
 #include "SampleHits.h"
+#include "SampleMoves.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -1317,6 +1318,27 @@ constexpr bool timedBuild() {
 }
 
 } // namespace
+
+TEST_CASE("No grain reads a frame a move gave up once its crossing is over, while First, End and a loop between "
+          "frames move",
+          "[dsp][sample][grain]") {
+    const std::vector<float> x = sine(110.0, kRate, 3.0);
+    GrainEngine::Params p;
+    p.size = 200.0;
+    p.taps = 3;
+    p.spacing = 0.2;
+    for (const LoopWrap wrap : {LoopWrap::none, LoopWrap::loop, LoopWrap::pingPong})
+        for (const double step : {0.67, -0.67})
+            for (const double semitones : {0.0, 19.0}) {
+                CAPTURE(wrap, step, semitones);
+                int spoiled = 0;
+                float loudest = 0.0f;
+                CHECK(nonFiniteWhileMoving<GrainEngine>(
+                          x, p, wrap, step, semitones, [](const SampleView& v) { return v; }, spoiled, loudest) == 0);
+                CHECK(spoiled > 10);
+                CHECK(loudest > 0.1f);
+            }
+}
 
 TEST_CASE("A voice's grains cost no more than its budget at the costliest settings", "[dsp][sample][grain]") {
     const Clip clip;

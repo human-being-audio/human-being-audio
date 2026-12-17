@@ -161,6 +161,16 @@ class SampleReader {
         return read(view, boundsOf(view), position, rate, LoopSpan{}, left, right);
     }
 
+    // The frames a read folded in `loop` may take, [lo, hi), within its bounds: the loop's own where it begins and
+    // ends on whole frames, and where either end lies between frames those the seam kernel reaches beside it too. Only
+    // level 0 folds near the loop's ends, where no level's taps are clear of them.
+    static void foldReach(const LoopSpan& loop, double& lo, double& hi) noexcept HBA_NONBLOCKING {
+        const bool whole = loop.a == std::floor(loop.a) && loop.b == std::floor(loop.b);
+        const double beside = whole ? 0.0 : kSeamHalfTaps + 1.0;
+        lo = loop.a - beside;
+        hi = loop.b + beside;
+    }
+
     // How many frames a read at `rate` weighs clear of every bound and loop: what it costs there.
     int taps(const SampleView& view, double rate, double keepHz = kKeepHz) const noexcept HBA_NONBLOCKING {
         const double speed = std::abs(std::isfinite(rate) ? rate : 1.0);
