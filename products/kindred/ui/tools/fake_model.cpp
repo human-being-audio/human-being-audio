@@ -472,6 +472,13 @@ void FakeModel::newKit() {
     }
 }
 
+// A render takes a moment, as the offline print does.
+void FakeModel::renderExport(ExportKind kind) {
+    const auto k = static_cast<std::size_t>(kind);
+    exports_[k] = ExportState::working;
+    exportDue_[k] = now_ + 0.3;
+}
+
 void FakeModel::rollPad(int pad) {
     auto& p = pads_[static_cast<std::size_t>(pad)];
     if (p.locked)
@@ -569,6 +576,9 @@ void FakeModel::refreshVisuals() {
     }
     if (listening_ != kNoSound && now_ - listenedAt_ > map_.sounds[listening_].seconds + 0.15)
         listening_ = kNoSound;
+    for (std::size_t k = 0; k < exports_.size(); ++k)
+        if (exports_[k] == ExportState::working && now_ >= exportDue_[k])
+            exports_[k] = ExportState::ready;
     followAnalysis();
 
     // The modulators and the matrix, as the engine runs them.
@@ -716,6 +726,13 @@ std::optional<float> FakeModel::value(const std::string& key) const {
         return scan_.notice.empty() ? 0.0f : 1.0f;
     if (key == "dragOut") // the pad last dragged out of the window, -1 for none
         return static_cast<float>(draggedOut_);
+    if (key == "exportDragged") // the export last dragged out: 0 MIDI, 1 WAV, 2 the kit's folder; -1 for none
+        return static_cast<float>(draggedExport_);
+    for (const auto& [name, kind] :
+         {std::pair{"export.midi", ExportKind::midi}, std::pair{"export.wav", ExportKind::wav},
+          std::pair{"export.kit", ExportKind::kit}})
+        if (key == name) // 0 idle, 1 rendering, 2 ready, 3 failed
+            return static_cast<float>(exports_[static_cast<std::size_t>(kind)]);
     if (key.starts_with("map.open.")) // 1 when the map with this id is the one open
         for (const auto& m : maps_)
             if (m.id == key.substr(9))
