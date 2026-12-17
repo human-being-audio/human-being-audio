@@ -2233,10 +2233,8 @@ TEST_CASE("A loop plays at its own period on every engine, forward or reversed, 
                         out.insert(out.end(), a.l.begin(), a.l.begin() + 4000);
                 }
                 period[reverse ? 1 : 0] = periodNear(out, expected);
-                // Granular's grains sound at Tune while its head moves at Speed, so at a Tune its period is held only
-                // to its other reading.
-                if (engine != kd::PadEngine::granular || tune == 0)
-                    CHECK(std::abs(period[reverse ? 1 : 0] - expected) < .02);
+                CAPTURE(static_cast<int>(engine), tune, reverse, period[reverse ? 1 : 0]);
+                CHECK(std::abs(period[reverse ? 1 : 0] - expected) < .02);
             }
             CAPTURE(static_cast<int>(engine), tune, period[0], period[1]);
             CHECK(std::abs(period[1] - period[0]) < .02);
