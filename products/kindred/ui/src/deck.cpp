@@ -13,6 +13,7 @@
 #include <hba/kit/text.h>
 
 #include "kd/ui/engine_laws.h"
+#include <kd/pad_envelope.h>
 
 #include <visage/ui.h>
 
@@ -497,7 +498,10 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
     p.setTabs(
         {"Nearby", "Results", "Starred"}, [&ctx] { return static_cast<int>(ctx.listTab); },
         [&ctx](int i) { ctx.listTab = static_cast<ListTab>(i); }, "Sounds shown");
-    p.setRole("Pin a sound and its kin line up in the list by how near they sound.");
+    // The title is the pin, so the page says so while there is one: the card on the right is the selection.
+    static constexpr std::string_view kUnpinned = "Pin a sound and its kin line up in the list by how near they sound.";
+    static constexpr std::string_view kPinned = "Pinned. Its kin line up in the list by how near they sound.";
+    p.setRole(std::string(ctx.model.sound(ctx.model.pinned()) != nullptr ? kPinned : kUnpinned));
     p.choices(
         [] {
             std::vector<std::string> v;
@@ -560,7 +564,15 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
         const SoundId h = list.hovered() != kNoSound ? list.hovered() : ctx.hovered;
         return h != kNoSound ? h : list.selected();
     };
-    p.onTick = [&ctx, &list, &put, &pin, &star, shown, last = std::uint64_t{0}]() mutable {
+    p.onTick = [&p, &ctx, &list, &put, &pin, &star, shown, last = std::uint64_t{0},
+                said = ctx.model.sound(ctx.model.pinned()) != nullptr]() mutable {
+        bool moved = false;
+        if (const bool pinned = ctx.model.sound(ctx.model.pinned()) != nullptr; pinned != said) {
+            said = pinned;
+            p.setRole(std::string(pinned ? kPinned : kUnpinned));
+            p.resized();
+            moved = true;
+        }
         const SoundId s = list.selected();
         const bool any = s != kNoSound;
         for (auto* b : {&put, &pin, &star})
@@ -586,7 +598,7 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
         k(s)(shown())(ctx.model.peaksRevision())(ctx.model.starred(s))(ctx.model.pinned());
         const bool changed = k.value() != last;
         last = k.value();
-        return changed;
+        return changed || moved;
     };
     p.onDraw = [&p, &ctx, &list, shown](visage::Canvas& canvas) {
         const SoundId s = shown();
@@ -641,43 +653,47 @@ bool fieldPlays(Model& model, int pad, PadField field) {
     }
 }
 
-// The region handles store where they put the region as played, through the routes, as Diptych's do.
-void throughRoutesX(Context& ctx, Graph::Handle& h, ParamId id, float y) {
-    h.place = [&ctx, id, y](bool played) {
+// The region handles sit on the file as it lies and store where they put the region as played, through the routes,
+// as Diptych's do: a reversed pad's Start lies at the file's right of its End.
+void throughRoutesX(Context& ctx, Graph::Handle& h, int pad, ParamId id, float y) {
+    h.place = [&ctx, pad, id, y](bool played) {
         const float v = played ? ctx.model.played(static_cast<int>(id)) : ctx.model.restParams()[id];
-        return visage::Point{std::clamp(v, 0.0f, 1.0f), y};
+        const double at = onFile(static_cast<double>(std::clamp(v, 0.0f, 1.0f)), ctx.model.reversed(pad, played));
+        return visage::Point{static_cast<float>(at), y};
     };
-    h.pick = [&ctx, id](visage::Point unit) {
-        ctx.model.set(id, ctx.model.throughRoutes(id, static_cast<double>(std::clamp(unit.x, 0.0f, 1.0f))));
+    h.pick = [&ctx, pad, id](visage::Point unit) {
+        const double at = onFile(static_cast<double>(std::clamp(unit.x, 0.0f, 1.0f)), ctx.model.reversed(pad, false));
+        ctx.model.set(id, ctx.model.throughRoutes(id, at));
     };
 }
 
 void samplePicture(Graph& g, Context& ctx, int pad) {
     const auto id = [pad](PadField f) { return padParam(pad, f); };
-    // The file, with the part a hit plays lit as the engine plays it (kd::padRegion), its loop on a Loop pad, the
-    // play head while it sounds, and the region's three points as handles.
+    // The file as it lies, with the part a hit plays lit as the engine plays it (kd::padRegion), its loop on a Loop
+    // pad, the play head while it sounds, and the region's three points as handles, all where they fall on the file
+    // whichever way the pad plays.
     g.setInsets(6.0f, 26.0f, 6.0f, 18.0f);
     Graph::Handle start = hba::kit::handleX(ctx.model, "Start", id(PadField::start));
-    throughRoutesX(ctx, start, id(PadField::start), 0.06f);
+    throughRoutesX(ctx, start, pad, id(PadField::start), 0.06f);
     g.addHandle(std::move(start));
     Graph::Handle end = hba::kit::handleX(ctx.model, "End", id(PadField::end));
-    throughRoutesX(ctx, end, id(PadField::end), 0.06f);
+    throughRoutesX(ctx, end, pad, id(PadField::end), 0.06f);
     g.addHandle(std::move(end));
     Graph::Handle loop = hba::kit::handleX(ctx.model, "Loop", id(PadField::loop));
-    throughRoutesX(ctx, loop, id(PadField::loop), 0.94f);
+    throughRoutesX(ctx, loop, pad, id(PadField::loop), 0.94f);
     loop.shown = [&ctx, pad] { return fieldPlays(ctx.model, pad, PadField::loop); };
     g.addHandle(std::move(loop));
     g.watch = [&ctx, pad] {
         const PadSound s = ctx.model.padSound(pad);
         Key k;
         k(s.sound)(s.name)(s.family)(ctx.model.peaksRevision())(ctx.model.padPeaks(pad).bins())(
-            ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)]);
+            ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)])(ctx.model.reversed(pad));
         return k.asFloat();
     };
     g.animate = [&ctx, pad] {
         return ctx.model.sounding() || ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)] >= 0.0f;
     };
-    g.onPaint = [&ctx, pad, id](visage::Canvas& canvas, Graph& graph) {
+    g.onPaint = [&ctx, pad](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const PadSound s = ctx.model.padSound(pad);
         if (s.empty()) {
@@ -687,8 +703,9 @@ void samplePicture(Graph& g, Context& ctx, int pad) {
             return;
         }
         const Region r = ctx.model.playedRegion(pad);
+        const FileRegion f = fileRegion(r, ctx.model.reversed(pad));
         const auto mode = padMode(ctx.model.playedParams(), pad);
-        const bool reverse = ctx.model.played(static_cast<int>(id(PadField::reverse))) >= 0.5f;
+        const bool reverse = f.reverse;
         const auto& played = ctx.model.playedParams();
         const auto engine = padEngine(played, pad);
         const Reading reading = readSpeed(engine, padTune(played, pad), padSpeed(played, pad));
@@ -725,27 +742,26 @@ void samplePicture(Graph& g, Context& ctx, int pad) {
                     h = graph.plotH() - graph.px(28.0f);
         hline(canvas, x, y + h * 0.5f, w, th, t.inkA(0.08f));
         drawPeaks(canvas, peaks, 0.0, 1.0, false, x, y, w, h, t.inkA(0.14f));
-        const float x0 = graph.toX(static_cast<float>(r.start)), x1 = graph.toX(static_cast<float>(r.end));
+        const float lo = graph.toX(static_cast<float>(f.lo)), hi = graph.toX(static_cast<float>(f.hi));
         canvas.setColor(hba::ui::colour::withAlpha(colour, 0.06f));
-        canvas.rectangle(x0, graph.plotY(), x1 - x0, graph.plotH());
+        canvas.rectangle(lo, graph.plotY(), hi - lo, graph.plotH());
         if (mode == PadMode::loop) {
-            const float xl = graph.toX(static_cast<float>(r.loop));
+            const float l0 = graph.toX(static_cast<float>(f.loopLo)), l1 = graph.toX(static_cast<float>(f.loopHi));
             canvas.setColor(hba::ui::colour::withAlpha(colour, 0.08f));
-            canvas.rectangle(xl, graph.plotY(), x1 - xl, graph.plotH());
-            caps(canvas, ctx, "Loop", xl + graph.px(5.0f), graph.plotY() + graph.plotH() - graph.px(15.0f),
+            canvas.rectangle(l0, graph.plotY(), l1 - l0, graph.plotH());
+            caps(canvas, ctx, "Loop", l0 + graph.px(5.0f), graph.plotY() + graph.plotH() - graph.px(15.0f),
                  graph.px(12.0f), 0.5f, 8.0f);
         }
         canvas.saveState();
-        canvas.trimClampBounds(x0, graph.plotY(), std::max(1.0f, x1 - x0), graph.plotH());
+        canvas.trimClampBounds(lo, graph.plotY(), std::max(1.0f, hi - lo), graph.plotH());
         drawPeaks(canvas, peaks, 0.0, 1.0, false, x, y, w, h, hba::ui::colour::withAlpha(colour, 0.92f));
         canvas.restoreState();
-        vline(canvas, x0, graph.plotY(), graph.plotH(), th, t.inkA(0.5f));
-        vline(canvas, x1, graph.plotY(), graph.plotH(), th, t.inkA(0.3f));
-        if (reverse) { // which way it plays: from the end
-            const float ay = graph.plotY() + graph.px(6.0f), s6 = graph.px(4.0f);
+        vline(canvas, graph.toX(static_cast<float>(f.start)), graph.plotY(), graph.plotH(), th, t.inkA(0.5f));
+        vline(canvas, graph.toX(static_cast<float>(f.end)), graph.plotY(), graph.plotH(), th, t.inkA(0.3f));
+        if (reverse) { // which way it plays: from Start, at the region's right, leftward
+            const float ay = graph.plotY() + graph.px(6.0f), s6 = graph.px(4.0f), ax = hi - graph.px(8.0f);
             canvas.setColor(t.inkA(0.6f));
-            canvas.triangle(x1 - graph.px(8.0f), ay - s6, x1 - graph.px(8.0f), ay + s6, x1 - graph.px(8.0f) - s6 * 1.4f,
-                            ay);
+            canvas.triangle(ax, ay - s6, ax, ay + s6, ax - s6 * 1.4f, ay);
         }
         const float at = ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)];
         if (at >= 0.0f && at <= 1.0f)
@@ -753,38 +769,79 @@ void samplePicture(Graph& g, Context& ctx, int pad) {
     };
 }
 
-// A hit's amplitude envelope, drawn in true time on an axis that holds still while a handle is held: a straight rise
-// over Attack, Hold at the top, a one-pole fall over Decay to Sustain (each 99% of the way), Sustain while the pad is
-// held (Gate and Loop), and a one-pole fall over Release.
+// A hit's amplitude envelope, drawn in true time on an axis that holds still while a handle is held, by the law the
+// engine plays (kd/pad_envelope.h) and only as the pad's mode plays it. A Gate or Loop pad, and a one shot whose head
+// does not move, sustains while its key is down, drawn as a stretch marked Held, then releases; any other one shot
+// lasts its region at its speed and releases so that the release ends at End.
 struct EnvelopeAxis {
     double seconds = 1.0; // the whole axis
-    double held = 0.2;    // the stretch drawn for Sustain
+    double held = 0.2;    // the stretch drawn for a key held down
 };
 
 double niceSeconds(double s) {
-    for (const double n : {0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 15.0})
+    for (const double n : {0.05, 0.1,  0.2,  0.3,  0.5,  0.75, 1.0,  1.5,  2.0,   3.0,   4.0,  6.0,
+                           8.0,  10.0, 15.0, 20.0, 30.0, 45.0, 60.0, 90.0, 120.0, 180.0, 300.0})
         if (s <= n)
             return n;
-    return 20.0;
+    return 600.0;
+}
+
+// The seconds between the time axis's labels: the first that leaves no more than eight.
+double labelStep(double seconds) {
+    for (const double n : {0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0, 60.0})
+        if (seconds / n <= 8.0)
+            return n;
+    return 120.0;
+}
+
+// What a pad's envelope is drawn from: its stages in seconds and when it is let go, `held` drawn for a key held down.
+struct EnvelopeDrawn {
+    envelope::Shape shape;
+    envelope::LetGo go;
+    bool keyed = false; // let go by its key
+    double end = 0.0;   // where it falls silent
+};
+EnvelopeDrawn envelopeDrawn(const Params& p, int pad, const PadSound& sound, double held) {
+    const auto at = [&](PadField f) { return static_cast<double>(p[padParam(pad, f)]); };
+    EnvelopeDrawn e;
+    e.shape = {at(PadField::attack) * 0.001, at(PadField::hold) * 0.001, at(PadField::decay) * 0.001,
+               at(PadField::sustain), at(PadField::release) * 0.001};
+    const double up = e.shape.attack + e.shape.hold + e.shape.decay + held;
+    if (padMode(p, pad) == PadMode::oneShot) {
+        const double step = readSpeed(padEngine(p, pad), padTune(p, pad), padSpeed(p, pad)).step;
+        // An empty pad plays nothing: it is drawn as long as its stages.
+        double played = up + e.shape.release;
+        if (!sound.empty() && sound.seconds > 0.0) {
+            const auto r = padRegion(p, pad, sound.frames);
+            played = step > 0.0 ? (r.end - r.start) * sound.seconds / step : 0.0;
+        }
+        if (played > 0.0) {
+            e.go = envelope::oneShot(e.shape, played);
+            e.end = played;
+            return e;
+        }
+    }
+    e.keyed = true;
+    e.go = envelope::byKey(e.shape, up);
+    e.end = up + e.shape.release;
+    return e;
 }
 
 void envelopePicture(Graph& g, Context& ctx, int pad) {
     const auto id = [pad](PadField f) { return padParam(pad, f); };
     g.setInsets(30.0f, 26.0f, 10.0f, 18.0f);
     const auto axis = std::make_shared<EnvelopeAxis>();
-    const auto ms = [&ctx, id](PadField f, bool played) {
-        const auto pid = id(f);
-        return static_cast<double>(played ? ctx.model.played(static_cast<int>(pid)) : ctx.model.restParams()[pid]) *
-               0.001;
+    const auto drawn = [&ctx, pad, axis](bool played) {
+        return envelopeDrawn(played ? ctx.model.playedParams() : ctx.model.restParams(), pad, ctx.model.padSound(pad),
+                             axis->held);
     };
     // Laid out wherever a handle is placed (a press finds its handle before anything is drawn), held while one moves.
-    const auto refreshAxis = [axis, ms, &g] {
+    const auto refreshAxis = [axis, drawn, &g] {
         if (g.held())
             return;
-        const double total = ms(PadField::attack, false) + ms(PadField::hold, false) + ms(PadField::decay, false) +
-                             ms(PadField::release, false);
-        axis->held = std::max(0.02, total * 0.22);
-        axis->seconds = niceSeconds((total + axis->held) * 1.08);
+        const auto& s = drawn(false).shape;
+        axis->held = std::max(0.02, (s.attack + s.hold + s.decay + s.release) * 0.22);
+        axis->seconds = niceSeconds(drawn(false).end * 1.08);
     };
     const auto u = [axis](double s) { return static_cast<float>(s / axis->seconds); };
     const auto store = [&ctx, id](PadField f, double seconds) {
@@ -797,56 +854,61 @@ void envelopePicture(Graph& g, Context& ctx, int pad) {
     // Hold before Attack: where they meet (both 0 at rest), the press takes Hold, which pulls the two apart; Attack
     // following it would never let them part.
     Graph::Handle hold = hba::kit::handleX(ctx.model, "Hold", id(PadField::hold));
-    hold.place = [ms, u, refreshAxis](bool played) {
+    hold.place = [drawn, u, refreshAxis](bool played) {
         refreshAxis();
-        return visage::Point{u(ms(PadField::attack, played) + ms(PadField::hold, played)), 1.0f};
+        const auto& s = drawn(played).shape;
+        return visage::Point{u(s.attack + s.hold), 1.0f};
     };
-    hold.pick = [axis, store, ms](visage::Point unit) {
-        store(PadField::hold, unit.x * axis->seconds - ms(PadField::attack, false));
+    hold.pick = [axis, store, drawn](visage::Point unit) {
+        store(PadField::hold, unit.x * axis->seconds - drawn(false).shape.attack);
     };
     g.addHandle(std::move(hold));
     Graph::Handle attack = hba::kit::handleX(ctx.model, "Attack", id(PadField::attack));
-    attack.place = [ms, u, refreshAxis](bool played) {
+    attack.place = [drawn, u, refreshAxis](bool played) {
         refreshAxis();
-        return visage::Point{u(ms(PadField::attack, played)), 1.0f};
+        return visage::Point{u(drawn(played).shape.attack), 1.0f};
     };
     attack.pick = [axis, store](visage::Point unit) { store(PadField::attack, unit.x * axis->seconds); };
     g.addHandle(std::move(attack));
     Graph::Handle decay = hba::kit::handle(ctx.model, "Decay", id(PadField::decay), id(PadField::sustain));
-    decay.place = [&ctx, id, ms, u, refreshAxis](bool played) {
+    decay.place = [drawn, u, refreshAxis](bool played) {
         refreshAxis();
-        const float s = played ? ctx.model.played(static_cast<int>(id(PadField::sustain)))
-                               : ctx.model.restParams()[id(PadField::sustain)];
-        return visage::Point{u(ms(PadField::attack, played) + ms(PadField::hold, played) + ms(PadField::decay, played)),
-                             s};
+        const auto& s = drawn(played).shape;
+        return visage::Point{u(s.attack + s.hold + s.decay), static_cast<float>(s.sustain)};
     };
-    decay.pick = [&ctx, id, axis, store, ms](visage::Point unit) {
-        store(PadField::decay, unit.x * axis->seconds - ms(PadField::attack, false) - ms(PadField::hold, false));
+    decay.pick = [&ctx, id, axis, store, drawn](visage::Point unit) {
+        const auto& s = drawn(false).shape;
+        store(PadField::decay, unit.x * axis->seconds - s.attack - s.hold);
         const auto sid = id(PadField::sustain);
         ctx.model.set(sid, ctx.model.throughRoutes(sid, static_cast<double>(std::clamp(unit.y, 0.0f, 1.0f))));
     };
     g.addHandle(std::move(decay));
+    // Where the release ends, for a pad its key lets go; where it starts, for a one shot whose release ends at End.
     Graph::Handle release = hba::kit::handleX(ctx.model, "Release", id(PadField::release));
-    release.place = [ms, u, axis, refreshAxis](bool played) {
+    release.place = [drawn, u, refreshAxis](bool played) {
         refreshAxis();
-        return visage::Point{u(ms(PadField::attack, played) + ms(PadField::hold, played) + ms(PadField::decay, played) +
-                               axis->held + ms(PadField::release, played)),
-                             0.0f};
+        const auto e = drawn(played);
+        if (e.keyed)
+            return visage::Point{u(e.end), 0.0f};
+        return visage::Point{u(e.go.at), static_cast<float>(envelope::unreleased(e.shape, e.go.at))};
     };
-    release.pick = [axis, store, ms](visage::Point unit) {
-        store(PadField::release, unit.x * axis->seconds - ms(PadField::attack, false) - ms(PadField::hold, false) -
-                                     ms(PadField::decay, false) - axis->held);
+    release.pick = [axis, store, drawn](visage::Point unit) {
+        const auto e = drawn(false);
+        const double x = unit.x * axis->seconds;
+        store(PadField::release, e.keyed ? x - e.go.at : e.end - x);
     };
     g.addHandle(std::move(release));
 
     const auto trace = std::make_shared<hba::kit::Trace>();
     const auto ghost = std::make_shared<hba::kit::Trace>();
-    g.onPaint = [&ctx, id, axis, ms, refreshAxis, trace, ghost](visage::Canvas& canvas, Graph& graph) {
+    g.onPaint = [&ctx, axis, drawn, refreshAxis, trace, ghost](visage::Canvas& canvas, Graph& graph) {
         refreshAxis();
-        const auto& t = ctx.theme;
-        hba::kit::drawCaption(canvas, graph, "LEVEL  \xc2\xb7  SECONDS  \xc2\xb7  DECAY AND RELEASE 99% OF THE WAY");
+        const auto rest = drawn(false);
+        hba::kit::drawCaption(canvas, graph,
+                              rest.keyed ? "LEVEL  \xc2\xb7  SECONDS"
+                                         : "LEVEL  \xc2\xb7  SECONDS  \xc2\xb7  THE RELEASE ENDS AT END");
         std::vector<GridLine> xs;
-        const double step = axis->seconds > 6.0 ? 2.0 : axis->seconds > 2.0 ? 0.5 : axis->seconds > 0.5 ? 0.1 : 0.05;
+        const double step = labelStep(axis->seconds);
         for (double at = 0.0; at <= axis->seconds + 1e-9; at += step) {
             char lab[16];
             std::snprintf(lab, sizeof lab, step < 0.1 ? "%.2f" : step < 1.0 ? "%.1f" : "%.0f", at);
@@ -854,45 +916,33 @@ void envelopePicture(Graph& g, Context& ctx, int pad) {
         }
         const Axis time{0.0f, static_cast<float>(axis->seconds)}, level{0.0f, 1.0f};
         hba::kit::drawGrid(canvas, graph, time, xs, level, {{0.0f, "0", false}, {0.5f, "", false}, {1.0f, "1", false}});
-        const auto curve = [&](bool played) {
-            const double a = ms(PadField::attack, played), h = ms(PadField::hold, played),
-                         d = ms(PadField::decay, played), r = ms(PadField::release, played);
-            const double s = static_cast<double>(played ? ctx.model.played(static_cast<int>(id(PadField::sustain)))
-                                                        : ctx.model.restParams()[id(PadField::sustain)]);
-            constexpr double k = 4.60517; // ln 100: 99% of the way over the stage's time
+        const auto curve = [&](const EnvelopeDrawn& e) {
             std::array<float, 240> v{};
             for (std::size_t i = 0; i < v.size(); ++i) {
                 const double x = axis->seconds * static_cast<double>(i) / static_cast<double>(v.size() - 1);
-                double y = 0.0;
-                if (x < a)
-                    y = a > 0.0 ? x / a : 1.0;
-                else if (x < a + h)
-                    y = 1.0;
-                else if (x < a + h + d + axis->held) {
-                    const double e = x - a - h;
-                    y = s + (1.0 - s) * (d > 0.0 ? std::exp(-k * e / d) : 0.0);
-                } else {
-                    const double hold0 = s + (1.0 - s) * (d > 0.0 ? std::exp(-k * axis->held / d - k) : 0.0);
-                    const double e = x - a - h - d - axis->held;
-                    y = r > 0.0 ? hold0 * std::exp(-k * e / r) : 0.0;
-                }
-                v[i] = static_cast<float>(y);
+                v[i] = static_cast<float>(envelope::level(e.shape, e.go, x));
             }
             return v;
         };
         if (graph.sounding()) {
-            ghost->set(curve(false), 0.0f, 1.0f);
+            ghost->set(curve(rest), 0.0f, 1.0f);
             ghost->draw(canvas, graph, hba::kit::Trace::Look::ghost);
         }
-        trace->set(curve(graph.sounding()), 0.0f, 1.0f);
+        trace->set(curve(graph.sounding() ? drawn(true) : rest), 0.0f, 1.0f);
         trace->draw(canvas, graph, hba::kit::Trace::Look::light, 0.0f);
-        // Where the pad is held: Sustain, while a Gate or Loop pad is held down.
-        const double a = ms(PadField::attack, false), h = ms(PadField::hold, false), d = ms(PadField::decay, false);
-        const float x0 = graph.toX(static_cast<float>((a + h + d) / axis->seconds));
-        const float x1 = graph.toX(static_cast<float>((a + h + d + axis->held) / axis->seconds));
-        caps(canvas, ctx, "Held", x0, graph.plotY() + graph.plotH() - graph.px(14.0f), graph.px(12.0f), 0.38f, 8.0f,
-             visage::Font::kCenter, x1 - x0);
-        (void)t;
+        const float labelY = graph.plotY() + graph.plotH() - graph.px(14.0f);
+        if (rest.keyed) {
+            // While the key is down: Sustain, for as long as it is held.
+            const float x0 = graph.toX(static_cast<float>((rest.go.at - axis->held) / axis->seconds));
+            const float x1 = graph.toX(static_cast<float>(rest.go.at / axis->seconds));
+            caps(canvas, ctx, "Held", x0, labelY, graph.px(12.0f), 0.38f, 8.0f, visage::Font::kCenter, x1 - x0);
+        } else {
+            const float x = graph.toX(static_cast<float>(rest.end / axis->seconds));
+            vline(canvas, x, graph.plotY(), graph.plotH(), std::max(1.0f, graph.px(1.0f)), ctx.theme.inkA(0.35f));
+            const float w = graph.px(40.0f);
+            caps(canvas, ctx, "End", x - w - graph.px(4.0f), labelY, graph.px(12.0f), 0.38f, 8.0f, visage::Font::kRight,
+                 w);
+        }
     };
 }
 
@@ -929,13 +979,19 @@ void classicPicture(Graph& g, Context& ctx) {
 
 void engineTab(Page& p, Context& ctx, int pad) {
     const auto id = [pad](PadField f) { return static_cast<int>(padParam(pad, f)); };
+    // The region on the file as it lies, its loop on a Loop pad, and the pitch the engine reads it at.
     const auto sound = [&ctx, pad] {
         const PadSound s = ctx.model.padSound(pad);
-        const Region r = ctx.model.playedRegion(pad);
+        const FileRegion f = ctx.model.playedFileRegion(pad);
+        const auto& played = ctx.model.playedParams();
+        const bool looped = padMode(played, pad) == PadMode::loop;
         return engines::Sound{.seconds = s.empty() ? 0.0 : s.seconds,
-                              .start = static_cast<float>(r.start),
-                              .end = static_cast<float>(r.end),
-                              .head = ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)]};
+                              .start = static_cast<float>(f.start),
+                              .end = static_cast<float>(f.end),
+                              .loop = looped ? static_cast<float>(f.loop) : -1.0f,
+                              .head = ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)],
+                              .pitch =
+                                  readSpeed(padEngine(played, pad), padTune(played, pad), padSpeed(played, pad)).pitch};
     };
     const auto analysed = [&ctx, pad] {
         const PadSound s = ctx.model.padSound(pad);
@@ -949,6 +1005,7 @@ void engineTab(Page& p, Context& ctx, int pad) {
     granular.spacing = id(PadField::spacing);
     granular.taps = id(PadField::taps);
     granular.density = id(PadField::density);
+    granular.taper = id(PadField::taper);
     granular.sound = sound;
     granular.grains = [&ctx, pad] { return ctx.model.padGrains(pad); };
     granular.wave = [&ctx, pad] { return waveOf(ctx.model.padPeaks(pad)); };
@@ -960,6 +1017,8 @@ void engineTab(Page& p, Context& ctx, int pad) {
     };
     granular.tapSeconds = laws::tapSeconds;
     granular.tapGain = laws::tapGain;
+    granular.grainSeconds = laws::grainSeconds;
+    granular.window = laws::grainWindow;
 
     engines::AdditiveSetup additive;
     additive.partials = id(PadField::partials);
@@ -972,12 +1031,15 @@ void engineTab(Page& p, Context& ctx, int pad) {
     spectral.low = id(PadField::low);
     spectral.high = id(PadField::high);
     spectral.sift = id(PadField::sift);
+    spectral.comb = id(PadField::comb);
+    spectral.formant = id(PadField::formant);
     spectral.sound = sound;
     spectral.spectrum = [&ctx, pad] { return ctx.model.padSpectrum(pad); };
     spectral.key = analysed;
     spectral.live = [&ctx, pad] { return ctx.model.padLevels(pad); };
     spectral.siftGain = laws::siftGain;
     spectral.bandGain = laws::bandGain;
+    spectral.combGain = laws::combGain;
     spectral.hue = kHue;
 
     // One picture, and one set of values and choices, for each engine, in PadEngine's order.
@@ -1363,6 +1425,8 @@ std::unique_ptr<Page> patternPage(Context& ctx) {
         "PLAYS", 11.5f, 14.0f);
     p.toggle(ParamId::followHost, "Follow host");
     auto& grooves = p.own<hba::kit::TextButton>(ctx, "Grooves", [] {});
+    grooves.setLook(hba::kit::TextButton::Look::framed);
+    grooves.setMenu(true);
     grooves.setJustification(visage::Font::kLeft);
     grooves.setOnClick([&ctx, &grooves] {
         visage::PopupMenu menu;
@@ -1395,7 +1459,18 @@ std::unique_ptr<Page> patternPage(Context& ctx) {
     auto& grid = p.own<PatternGrid>(ctx);
     p.place(grid, kCentreX, kPlotTop, kCentreW, kPlotH);
     p.valueAt(ParamId::swing, "SWING", 0, 0);
-    p.valueAt(ParamId::tempo, "TEMPO", 1, 0).setRelevant([&ctx] { return ctx.model.get(ParamId::followHost) < 0.5f; });
+    // Following the host, the pattern plays at the host's tempo, which the transport reads; its own is out of play.
+    auto& tempo = p.valueAt(ParamId::tempo, "TEMPO", 1, 0);
+    const auto own = [&ctx] { return ctx.model.get(ParamId::followHost) < 0.5f; };
+    tempo.setVisible(own());
+    auto before = std::move(p.onTick);
+    p.onTick = [before = std::move(before), own, &tempo] {
+        const bool dirty = before && before();
+        if (tempo.isVisible() == own())
+            return dirty;
+        tempo.setVisible(own());
+        return true;
+    };
     p.valueAt(ParamId::tune, "KIT TUNE", 0, 1);
     p.valueAt(ParamId::speed, "KIT SPEED", 1, 1);
     p.valueAt(ParamId::bodyLevel, "BODY", 0, 2);

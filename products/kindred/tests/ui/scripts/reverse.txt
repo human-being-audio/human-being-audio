@@ -1,0 +1,32 @@
+# A reversed pad: the Sample page draws the file as it lies, so Start sits at the right of End and the lit region
+# where the hit reads; a handle still sets the point it is named for, in the order the pad plays.
+focus 1 0
+param pad1Reverse 1
+tick 40
+still 20
+shot reverse-sample.png
+# Start, from the file's right edge leftward: a quarter of the file in from its end.
+down 853 706
+drag 800 706
+drag 731 706
+up 731 706
+expect pad1Start 0.257 0.012
+# End, from the file's left edge rightward.
+down 378 706
+drag 440 706
+drag 500 706
+up 500 706
+expect pad1End 0.743 0.012
+tick 5
+shot reverse-region.png
+# Granular on the same pad: Size measured from Start leftward, the way the hit plays.
+focus 1 18
+param pad1Engine 1
+tick 60
+still 20
+shot reverse-granular.png
+down 700 537
+drag 690 537
+drag 668 537
+up 668 537
+expect pad1Size 79.4 2

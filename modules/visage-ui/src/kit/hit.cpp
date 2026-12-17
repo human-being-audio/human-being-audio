@@ -51,7 +51,7 @@ const visage::Gradient& faintRamp() {
 }
 
 void paintHeat(visage::Canvas& canvas, const Graph& g, const Axis& time, const grid::Cells& db, float seconds,
-               const visage::Gradient& ramp) {
+               const visage::Gradient& ramp, float lift) {
     // Column u sits at the axis unit u * sqrt(seconds / axis seconds): linear across the quad. Only the columns
     // that start inside the plot.
     const float reach = time.unit(seconds);
@@ -60,13 +60,20 @@ void paintHeat(visage::Canvas& canvas, const Graph& g, const Axis& time, const g
         --columns;
     const float x0 = g.toX(0.0f);
     const float x1 = g.toX(reach * static_cast<float>(columns) / grid::kColumns);
-    const float yTop = g.toY(1.0f), yBottom = g.toY(0.0f);
+    const float yTop = g.toY(1.0f + lift), yBottom = g.toY(lift);
     visage::HeatMapData heat(columns, grid::kRows);
     for (int c = 0; c < columns; ++c)
         for (int r = 0; r < grid::kRows; ++r) // the texture's first row is the top: the highest frequency
             heat.set(c, grid::kRows - 1 - r, heatLevel(db[static_cast<std::size_t>(c * grid::kRows + r)]));
     canvas.setColor(visage::Brush::horizontal(ramp));
+    if (lift == 0.0f) {
+        canvas.heatMap(heat, x0, yTop, x1 - x0, yBottom - yTop);
+        return;
+    }
+    canvas.saveState();
+    canvas.trimClampBounds(g.plotX(), g.plotY(), g.plotW(), g.plotH());
     canvas.heatMap(heat, x0, yTop, x1 - x0, yBottom - yTop);
+    canvas.restoreState();
 }
 
 // The studio's value text (hba/core/value_text.h): "1.23 kHz", "0.4 ms", "1.20 s", never a "0 ms" that isn't.

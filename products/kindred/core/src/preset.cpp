@@ -82,6 +82,8 @@ Json writeKitInto(Json root, const Kit& kit) {
         patterns[std::string(kVariations[v])] = std::move(rows);
     }
     root["patterns"] = std::move(patterns);
+    if (kit.seed != 0)
+        root["seed"] = kit.seed;
     return root;
 }
 
@@ -172,6 +174,13 @@ bool readKitFrom(const Json& root, Kit& out, std::string* error) {
                 kit.beat.patterns[v].steps[pad][t] = static_cast<std::uint8_t>(row[t].get<int>());
             }
         }
+    }
+    if (root.contains("seed")) {
+        if (!root["seed"].is_number_unsigned()) {
+            setPresetError(error, "\"seed\" is a whole number");
+            return false;
+        }
+        kit.seed = root["seed"].get<std::uint64_t>();
     }
     out = std::move(kit);
     return true;

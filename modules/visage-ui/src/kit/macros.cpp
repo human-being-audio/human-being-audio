@@ -14,9 +14,24 @@ namespace hba::kit {
 
 namespace {
 
+// A macro's own name if it has one, else what it moves.
+std::string macroLabel(const Context& ctx, int k) {
+    if (std::string named = ctx.model.macroName(k); !named.empty())
+        return named;
+    const int source = ctx.model.macroSource(k);
+    std::string first;
+    int count = 0;
+    for (int i = 0; i < ctx.model.routeSlots(); ++i)
+        if (const Route slot = ctx.model.route(i); slot.source == source && count++ == 0)
+            first = ctx.model.destName(slot.dest);
+    if (count == 0)
+        return "MACRO " + std::to_string(k + 1);
+    return count > 1 ? first + " +" + std::to_string(count - 1) : first;
+}
+
 class MacroSlot final : public ParamFrame {
   public:
-    MacroSlot(Context& ctx, int k) : ParamFrame(ctx, ctx.model.macroParam(k)), k_(k) {
+    MacroSlot(Context& ctx, int k, MacroLook look) : ParamFrame(ctx, ctx.model.macroParam(k)), k_(k), look_(look) {
         setName("Macro " + std::to_string(k + 1));
     }
     ~MacroSlot() override {
@@ -186,37 +201,50 @@ class MacroSlot final : public ParamFrame {
                        lit ? 1.0f : (routes.empty() ? 0.5f : 0.9f), Weight::medium, visage::Font::kCenter,
                        lit ? t.bg : t.ink);
 
-        // Its own name if it has one, else what it moves.
-        std::string label = "MACRO " + std::to_string(k_ + 1);
-        if (const std::string named = ctx.model.macroName(k_); !named.empty()) {
-            label = named;
-        } else if (!routes.empty()) {
-            label = ctx.model.destName(routes.front().dest);
-            if (routes.size() > 1)
-                label += " +" + std::to_string(routes.size() - 1);
+        const std::string label = macroLabel(ctx, k_);
+        const float labelAlpha = routes.empty() ? lerp(0.32f, 0.6f, hov) : lerp(0.6f, 0.95f, hov);
+        const float valueAlpha = routes.empty() ? 0.5f : 0.95f;
+        if (look_ == MacroLook::counted) {
+            caps(canvas, ctx, label, ctx.px(18.0f), ctx.px(2.5f), ctx.px(13.0f), labelAlpha, 8.0f);
+            char value[8];
+            std::snprintf(value, sizeof value, "%d", static_cast<int>(std::lround(this->value() * 100.0f)));
+            hba::kit::text(canvas, ctx, value, 0.0f, 0.0f, w, ctx.px(16.0f), 10.5f, valueAlpha, Weight::regular,
+                           visage::Font::kRight);
+        } else {
+            const std::string value = ctx.model.format(id(), this->value());
+            const float labelX = ctx.px(18.0f), gap = ctx.px(6.0f);
+            const float room = w - labelX - textWidth(ctx, value, 10.5f) - gap;
+            bool valued = active() || carrying_;
+            if (!valued) {
+                const float widest = w - labelX - textWidth(ctx, ctx.model.format(id(), 1.0f), 10.5f) - gap;
+                valued = true;
+                for (int k = 0; k < ctx.model.macroCount() && valued; ++k)
+                    valued = capsWidth(ctx, macroLabel(ctx, k), 8.0f) <= widest;
+            }
+            caps(canvas, ctx, valued ? fitCaps(ctx, label, room, 8.0f) : label, labelX, ctx.px(2.5f), ctx.px(13.0f),
+                 labelAlpha, 8.0f);
+            if (valued)
+                hba::kit::text(canvas, ctx, value, 0.0f, 0.0f, w, ctx.px(16.0f), 10.5f, valueAlpha, Weight::regular,
+                               visage::Font::kRight);
         }
-        caps(canvas, ctx, label, ctx.px(18.0f), ctx.px(2.5f), ctx.px(13.0f),
-             routes.empty() ? lerp(0.32f, 0.6f, hov) : lerp(0.6f, 0.95f, hov), 8.0f);
-        char value[8];
-        std::snprintf(value, sizeof value, "%d", static_cast<int>(std::lround(this->value() * 100.0f)));
-        hba::kit::text(canvas, ctx, value, 0.0f, 0.0f, w, ctx.px(16.0f), 10.5f, routes.empty() ? 0.5f : 0.95f,
-                       Weight::regular, visage::Font::kRight);
 
         const float y = ctx.px(22.0f), line = std::max(1.0f, ctx.px(1.0f));
         canvas.setColor(t.inkA(0.16f + 0.1f * hov));
         canvas.rectangle(0.0f, y, w, line);
         canvas.setColor(t.inkA(routes.empty() ? 0.45f : 0.95f));
         canvas.rectangle(0.0f, y - ctx.px(0.5f), w * std::clamp(shown_.value, 0.0f, 1.0f), ctx.px(2.0f));
-        // One tick per target under the bar.
-        for (std::size_t i = 0; i < std::min<std::size_t>(routes.size(), 12); ++i) {
-            canvas.setColor(t.inkA(0.45f));
-            canvas.rectangle(static_cast<float>(i) * ctx.px(5.0f), y + ctx.px(4.0f), ctx.px(3.0f), line);
+        if (look_ == MacroLook::counted) {
+            for (std::size_t i = 0; i < std::min<std::size_t>(routes.size(), 12); ++i) {
+                canvas.setColor(t.inkA(0.45f));
+                canvas.rectangle(static_cast<float>(i) * ctx.px(5.0f), y + ctx.px(4.0f), ctx.px(3.0f), line);
+            }
         }
         // The controller that moves it, at the other end of the row.
         drawLearnMark(canvas, ctx, id(), 0.0f, y + ctx.px(1.0f), ctx.px(7.0f), visage::Font::kRight, w);
     }
 
     int k_;
+    MacroLook look_;
     Spring shown_;
     Smooth hover_;
     float key_ = -1.0f, downX_ = 0.0f, downY_ = 0.0f;
@@ -229,9 +257,9 @@ class MacroBar final : public Panel {
     static constexpr float kSlotPitch = 118.0f;
 
   public:
-    MacroBar(Context& ctx, MacroBarStatus status) : Panel(ctx), status_(std::move(status)) {
+    MacroBar(Context& ctx, MacroBarStatus status, MacroLook look) : Panel(ctx), status_(std::move(status)) {
         for (int k = 0; k < ctx.model.macroCount(); ++k)
-            slots_.push_back(&add<MacroSlot>(ctx, k));
+            slots_.push_back(&add<MacroSlot>(ctx, k, look));
     }
 
     void resized() override {
@@ -310,8 +338,8 @@ class MacroBar final : public Panel {
 
 } // namespace
 
-std::unique_ptr<Panel> makeMacroBar(Context& context, MacroBarStatus status) {
-    return std::make_unique<MacroBar>(context, std::move(status));
+std::unique_ptr<Panel> makeMacroBar(Context& context, MacroBarStatus status, MacroLook look) {
+    return std::make_unique<MacroBar>(context, std::move(status), look);
 }
 
 } // namespace hba::kit

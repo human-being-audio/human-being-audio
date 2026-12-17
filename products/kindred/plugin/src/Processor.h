@@ -54,8 +54,6 @@ class Processor final : public hba::host::StudioProcessor<Processor>, private hb
     void setRoutes(const ModRoutes& routes) { modulation.setRoutes(routes); }
     MacroNames macroNames() const { return modulation.macroNames(); }
     void setMacroNames(const MacroNames& names) { modulation.setMacroNames(names); }
-    // What a print plays through.
-    Modulation modulationNow() const { return {modulation.routes(), curves.all()}; }
 
     // Everything a kit carries: one undo step restores it all.
     struct HistorySnapshot {
@@ -100,6 +98,8 @@ class Processor final : public hba::host::StudioProcessor<Processor>, private hb
     // rebuild: the next async update loads the kit again, for a new rate.
     std::atomic<bool> ready{}, restore{}, rebuild{};
     hba::host::ParameterSnapshotter<Params, decltype(kParams)> values_;
+    // Audio thread: the last block was bypassed.
+    bool bypassed_ = false;
     ModRoutes audioRoutes_ = defaultRoutes();
     ModCurves audioCurves_ = defaultModCurves();
     std::unique_ptr<Browser> instance;

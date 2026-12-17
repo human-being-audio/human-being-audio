@@ -5,6 +5,7 @@
 #include <hba/dsp/spectral_engine.h>
 #include <kd/hit_level.h>
 #include <kd/engine.h>
+#include <kd/pad_envelope.h>
 #include <kd/sampler.h>
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
@@ -17,6 +18,7 @@
 #include <numbers>
 #include <random>
 #include <thread>
+#include <utility>
 #include <vector>
 namespace {
 using F = kd::PadField;
@@ -281,16 +283,95 @@ TEST_CASE("The envelope rises, holds, decays to sustain and releases from where 
     CHECK(std::abs(a.l[48] - .03125f) < 1.e-5f);
     CHECK(a.l[96] == 0);
 }
-TEST_CASE("Position follows the read and stops at the region's end") {
+TEST_CASE("Position follows the read on the file as it lies and stops at the region's end") {
     Rig a;
     a.pad(0, F::tune) = 12;
+    a.pad(1, F::reverse) = 1;
     a.load();
     a.sampler.noteOn(0, 1);
-    a.play(240);
+    a.sampler.noteOn(1, 1);
+    a.play(120);
+    CHECK(std::abs(a.sampler.position(0) - .25f) < 3.f / 960);
+    // Reversed, it reads from the file's end toward its start.
+    CHECK(std::abs(a.sampler.position(1) - (1 - 120.f / 960)) < 3.f / 960);
+    CHECK(a.sampler.position(2) < 0);
+    a.play(120);
     CHECK(std::abs(a.sampler.position(0) - .5f) < 3.f / 960);
-    CHECK(a.sampler.position(1) < 0);
     a.play(240);
     CHECK(a.sampler.position(0) < 0);
+}
+TEST_CASE("A reversed Granular pad's grains lie on the file as it lies, inside its region, and read toward its start") {
+    Rig a;
+    const auto tone = sine(48000, 220, 48000, .5f);
+    a.sounds[0] = a.sounds[1] = {tone, {}, 48000};
+    for (const std::size_t i : {std::size_t{0}, std::size_t{1}}) {
+        a.engine(i, kd::PadEngine::granular);
+        a.mode(i, kd::PadMode::gate);
+        a.pad(i, F::start) = .25f;
+        a.pad(i, F::end) = .75f;
+    }
+    a.pad(1, F::reverse) = 1;
+    a.load();
+    const auto& report = a.sampler.report();
+    a.sampler.noteOn(0, 1);
+    a.sampler.noteOn(1, 1);
+    for (int k = 0; k < 20; ++k)
+        a.play(512);
+    REQUIRE(report.grainCount[0] > 0);
+    REQUIRE(report.grainCount[1] > 0);
+    // Forward from .25 and reversed from .75 (its Start, on the file as it lies), each a fifth of a second in.
+    for (std::size_t g = 0; g < report.grainCount[0]; ++g) {
+        CHECK(report.grains[0][g].at >= .25f - 1e-3f);
+        CHECK(report.grains[0][g].at < .5f);
+        CHECK(report.grains[0][g].seconds >= 0);
+    }
+    for (std::size_t g = 0; g < report.grainCount[1]; ++g) {
+        CHECK(report.grains[1][g].at <= .75f + 1e-3f);
+        CHECK(report.grains[1][g].at > .5f);
+        CHECK(report.grains[1][g].seconds <= 0);
+    }
+    CHECK(std::abs(a.sampler.position(1) - (.75f - 20 * 512.f / 48000)) < 1e-3f);
+}
+TEST_CASE("Spectral's Low and High act on the frequencies a pad sounds at its Tune, where the Engine tab draws them",
+          "[engine][truth]") {
+    // A 1 kHz tone sounds at 2 kHz a Tune of +12 and at 500 Hz at -12; the Engine tab draws its measured row there
+    // (SpectralPicture::lift), on the axis Low and High sit on. A band that holds 700 Hz to 1.5 kHz, both measured
+    // frequency's neighbours, keeps the tone where the band's law keeps the frequency it sounds at.
+    const auto tone = sine(48000, 1000, 48000, .5f);
+    const auto level = [&](float tune, float low, float high) {
+        Rig a;
+        a.sounds[0] = {tone, {}, 48000};
+        a.engine(0, kd::PadEngine::spectral);
+        a.mode(0, kd::PadMode::gate);
+        a.pad(0, F::tune) = tune;
+        a.pad(0, F::low) = low;
+        a.pad(0, F::high) = high;
+        a.load();
+        a.sampler.noteOn(0, 1);
+        for (int k = 0; k < 8; ++k)
+            a.play(1024);
+        double sum = 0;
+        for (int k = 0; k < 8; ++k) {
+            a.play(1024);
+            for (int n = 0; n < 1024; ++n)
+                sum += static_cast<double>(a.l[static_cast<std::size_t>(n)]) * a.l[static_cast<std::size_t>(n)];
+        }
+        return 10 * std::log10(sum / (8 * 1024) + 1e-30);
+    };
+    for (const float tune : {-12.f, 12.f}) {
+        CAPTURE(tune);
+        const double sounds = 1000 * std::exp2(tune / 12.0);
+        const double open = level(tune, 20, 20000);
+        for (const auto& [low, high] : {std::pair{700.f, 20000.f}, std::pair{20.f, 1500.f}}) {
+            CAPTURE(low, high);
+            const double kept = hba::dsp::spectralBandGain(sounds, low, high);
+            const double got = level(tune, low, high) - open;
+            if (kept >= 1)
+                CHECK(std::abs(got) < 1);
+            else
+                CHECK(got < -40);
+        }
+    }
 }
 TEST_CASE("The three points are exact, End exclusive, and a loop repeats [Loop, End) after one pass from Start") {
     Rig a;
@@ -2123,8 +2204,10 @@ TEST_CASE("Frames a move of End gives up are read on any engine only while it cr
                                             std::numeric_limits<float>::quiet_NaN();
                                     g.to = g.from;
                                 }
-                            // End steps in toward the head, where the reads are, until it is just ahead of it.
-                            if (const float to = std::max(a.sampler.position(0) + .01f, end - .01f);
+                            // End steps in toward the head, where the reads are, until it is just ahead of it in
+                            // the order the pad plays (position is on the file as it lies).
+                            const float head = reverse ? 1 - a.sampler.position(0) : a.sampler.position(0);
+                            if (const float to = std::max(head + .01f, end - .01f);
                                 at > 0 && at % gap == 0 && to < end) {
                                 const auto was = past(end);
                                 end = to;
@@ -2233,10 +2316,8 @@ TEST_CASE("A loop plays at its own period on every engine, forward or reversed, 
                         out.insert(out.end(), a.l.begin(), a.l.begin() + 4000);
                 }
                 period[reverse ? 1 : 0] = periodNear(out, expected);
-                // Granular's grains sound at Tune while its head moves at Speed, so at a Tune its period is held only
-                // to its other reading.
-                if (engine != kd::PadEngine::granular || tune == 0)
-                    CHECK(std::abs(period[reverse ? 1 : 0] - expected) < .02);
+                CAPTURE(static_cast<int>(engine), tune, reverse, period[reverse ? 1 : 0]);
+                CHECK(std::abs(period[reverse ? 1 : 0] - expected) < .02);
             }
             CAPTURE(static_cast<int>(engine), tune, period[0], period[1]);
             CHECK(std::abs(period[1] - period[0]) < .02);
@@ -2549,5 +2630,118 @@ TEST_CASE("A pad cleared while it sounds fades to silence within the retrigger f
         a.play(512);
         CHECK(std::ranges::all_of(a.l, [](float v) { return v == 0; }));
         CHECK(a.sampler.report().padPosition[2] == -1);
+    }
+}
+
+TEST_CASE("Output reads -inf dB exactly where it plays silence", "[engine]") {
+    kd::Params p;
+    const auto& s = kd::spec(kd::ParamId::level);
+    for (int tenth = static_cast<int>(s.min * 10); tenth <= static_cast<int>(s.max * 10); ++tenth) {
+        p[kd::ParamId::level] = static_cast<float>(tenth) * .1f;
+        const auto text = kd::formatValue(s, p[kd::ParamId::level]);
+        CAPTURE(text);
+        CHECK((kd::outputGain(p) == 0) == (text == kd::kSilentText));
+    }
+}
+
+TEST_CASE("A print asked to stop ends within a block or a model frame and returns nothing", "[engine]") {
+    Rig a;
+    std::vector<float> tone(48000);
+    for (std::size_t n = 0; n < tone.size(); ++n)
+        tone[n] = .5f * static_cast<float>(std::sin(2 * std::numbers::pi * 220 * static_cast<double>(n) / 48000.));
+    a.sounds[0] = {tone, {}, 48000};
+    // A stopped tape sounds to the print's ten-minute limit.
+    a.pad(0, F::speed) = 0;
+    kd::KitAudio view;
+    a.load({}, &view, false);
+    int asked = 0;
+    CHECK(kd::renderPad(view[0], a.params, 0, {}, [&] { return ++asked > 3; }).empty());
+    CHECK(asked == 4);
+
+    // Additive's model is made inside the render: it stops at a frame, and the render at its first block.
+    a.engine(0, kd::PadEngine::additive);
+    a.pad(0, F::speed) = 1;
+    asked = 0;
+    CHECK(kd::renderPad(view[0], a.params, 0, {}, [&] { return ++asked > 3; }).empty());
+    CHECK(asked == 5);
+
+    a.engine(0, kd::PadEngine::classic);
+    REQUIRE_FALSE(kd::renderBeat(view, {}, a.params, a.beat, 120, 48000).empty());
+    asked = 0;
+    CHECK(kd::renderBeat(view, {}, a.params, a.beat, 120, 48000, {}, [&] { return ++asked > 3; }).empty());
+    CHECK(asked == 4);
+}
+
+TEST_CASE("A pad plays the envelope the Envelope page draws, in each mode", "[engine][truth]") {
+    // Times in milliseconds; `at` is when a Gate or Loop pad's key goes up, `file` the file's length.
+    struct Case {
+        const char* what;
+        kd::PadMode mode;
+        double attack, hold, decay, sustain, release, at, file;
+    };
+    const auto frames = [](double ms) { return ms * 48; };
+    // The pad's own gain, its envelope full.
+    float full = 0;
+    {
+        Rig a;
+        a.pcm.assign(48000, .5f);
+        a.sounds[0] = {a.pcm, {}, 48000};
+        a.mode(0, kd::PadMode::gate);
+        a.pad(0, F::attack) = 0;
+        a.pad(0, F::hold) = 100;
+        a.pad(0, F::fade) = 0;
+        a.load();
+        a.sampler.noteOn(0, 1);
+        a.play(2048);
+        full = a.l[1000];
+        REQUIRE(full > .1f);
+        REQUIRE(a.l[0] == full);
+    }
+    for (const auto& c : {
+             Case{"Gate", kd::PadMode::gate, 10, 5, 20, .4, 30, 60, 1000},
+             Case{"Gate let go while it decays", kd::PadMode::gate, 10, 5, 40, .3, 25, 30, 1000},
+             Case{"Loop", kd::PadMode::loop, 4, 0, 30, .6, 50, 45, 20},
+             Case{"One shot", kd::PadMode::oneShot, 10, 5, 20, .4, 30, 0, 120},
+             Case{"One shot shorter than its release", kd::PadMode::oneShot, 4, 0, 20, .4, 60, 0, 40},
+             Case{"One shot that ends while it rises", kd::PadMode::oneShot, 30, 0, 20, .4, 60, 0, 20},
+         }) {
+        CAPTURE(c.what);
+        Rig a;
+        a.pcm.assign(static_cast<std::size_t>(frames(c.file)), .5f);
+        a.sounds[0] = {a.pcm, {}, 48000};
+        a.mode(0, c.mode);
+        a.pad(0, F::fade) = 0;
+        a.pad(0, F::attack) = static_cast<float>(c.attack);
+        a.pad(0, F::hold) = static_cast<float>(c.hold);
+        a.pad(0, F::decay) = static_cast<float>(c.decay);
+        a.pad(0, F::sustain) = static_cast<float>(c.sustain);
+        a.pad(0, F::release) = static_cast<float>(c.release);
+        a.load();
+        const kd::envelope::Shape shape{frames(c.attack), frames(c.hold), frames(c.decay), c.sustain,
+                                        frames(c.release)};
+        const auto go = c.mode == kd::PadMode::oneShot ? kd::envelope::oneShot(shape, frames(c.file))
+                                                       : kd::envelope::byKey(shape, frames(c.at));
+        // A frame's step along the steepest stage: the engine lets go a frame after the law does.
+        double shortest = frames(c.release);
+        for (const double t : {shape.attack, shape.decay, go.over})
+            if (t > 0)
+                shortest = std::min(shortest, t);
+        const double within = 2.5 / shortest;
+        const auto total = static_cast<std::size_t>(go.at + go.over + frames(10));
+        const auto up = c.mode == kd::PadMode::oneShot ? total : static_cast<std::size_t>(frames(c.at));
+        a.sampler.noteOn(0, 1);
+        double worst = 0;
+        std::size_t n = 0;
+        while (n < total) {
+            if (n == up)
+                a.sampler.noteOff(0);
+            const auto block = std::min<std::size_t>({512, total - n, n < up ? up - n : total});
+            a.play(static_cast<int>(block));
+            for (std::size_t k = 0; k < block; ++k, ++n) {
+                const double heard = a.l[k] / full, drawn = kd::envelope::level(shape, go, static_cast<double>(n));
+                worst = std::max(worst, std::abs(heard - drawn));
+            }
+        }
+        CHECK(worst < within);
     }
 }

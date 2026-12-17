@@ -200,6 +200,12 @@ TEST_CASE("Every parameter's text reads back as itself through a host's float ro
     CHECK(parseValueText(spec(ParamId::pad1Engine), "spectral") == 3.0f);
     CHECK(parseValueText(spec(ParamId::pad4Choke), "3") == 3.0f);
     CHECK_FALSE(parseValueText(spec(ParamId::pad1Tune), "loud").has_value());
+    INFO("Output's floor reads and types as silence");
+    CHECK(formatValue(spec(ParamId::level), kOutputMinDb) == "-inf dB");
+    CHECK(formatValue(spec(ParamId::level), kOutputMinDb + .1f) == "-59.9 dB");
+    for (const auto* typed : {"-inf", "-INF dB", " off ", "-\xe2\x88\x9e", "-infinity"})
+        CHECK(parseValueText(spec(ParamId::level), typed) == kOutputMinDb);
+    CHECK(parseValueText(spec(ParamId::level), "-59.9 dB") == -59.9f);
     INFO("The output's middle is -18 dB, as the audition level's was");
     CHECK_THAT(fromNormalised(spec(ParamId::level), 0.5f), WithinAbs(-18.0, 0.01));
     INFO("Speed's middle is 100% and its quarter a quarter speed, as Kymogram's");

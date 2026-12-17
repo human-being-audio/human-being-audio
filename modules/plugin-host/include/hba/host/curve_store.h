@@ -47,6 +47,8 @@ template <int LaneCount> class CurveStore {
     }
 
     LaneCurves all() const { return mailbox_.get(); }
+    // Changes with every edit and reload: what an editor keys work on that reads the curves.
+    std::uint64_t revision() const noexcept { return mailbox_.revision(); }
 
     hba::dsp::Curve get(int lane) const {
         if (lane < 0 || lane >= LaneCount)

@@ -4,6 +4,7 @@
 #include "hba/kit/text.h"
 
 #include <hba/core/hash.h>
+#include <hba/dsp/spectral_envelope.h>
 
 #include <algorithm>
 #include <cmath>
@@ -57,34 +58,29 @@ double hann(double t) {
     return s * s;
 }
 
-// A grain's window from x0 to x1, `h` either side of `y`, filled in columns.
-void window(visage::Canvas& canvas, float x0, float x1, float y, float h, unsigned argb, float column) {
-    const float w = x1 - x0;
-    if (!(w > 0.0f) || !(h > 0.0f))
+// A grain's window outlined `h` either side of `y`: it reads `span` (a fraction of the sound, negative backwards) from
+// `from`, each point where `place` puts it (wrapped into a loop), as high as `shape` at how far along it is. A wrap is
+// a break in the outline, not a line across the loop.
+template <class Shape, class Place>
+void outline(visage::Canvas& canvas, const Graph& g, double from, double span, float y, float h, Shape shape,
+             Place place, unsigned argb, float thickness) {
+    if (!(std::abs(span) > 0.0))
         return;
-    const int n = std::clamp(static_cast<int>(w / std::max(1.0f, column)), 1, 256);
+    const int steps =
+        std::clamp(static_cast<int>(std::abs(g.toX(static_cast<float>(span)) - g.toX(0.0f)) / g.px(2.0f)), 24, 160);
     canvas.setColor(argb);
-    for (int i = 0; i < n; ++i) {
-        const float a = static_cast<float>(hann((static_cast<double>(i) + 0.5) / n));
-        canvas.rectangle(x0 + w * static_cast<float>(i) / static_cast<float>(n), y - h * a,
-                         std::max(1.0f, w / static_cast<float>(n)), 2.0f * h * a);
-    }
-}
-
-// The same window's outline.
-void outline(visage::Canvas& canvas, float x0, float x1, float y, float h, unsigned argb, float thickness) {
-    const float w = x1 - x0;
-    if (!(w > 0.0f))
-        return;
-    constexpr int kSteps = 32;
-    canvas.setColor(argb);
-    float px = x0, top = y, bottom = y;
-    for (int i = 1; i <= kSteps; ++i) {
-        const float t = static_cast<float>(i) / kSteps;
-        const float a = static_cast<float>(hann(t));
-        const float x = x0 + w * t;
-        canvas.segment(px, top, x, y - h * a, thickness, true);
-        canvas.segment(px, bottom, x, y + h * a, thickness, true);
+    double was = place(from);
+    float px = g.toX(static_cast<float>(was)), top = y, bottom = y;
+    for (int i = 1; i <= steps; ++i) {
+        const double t = static_cast<double>(i) / steps;
+        const double at = place(from + span * t);
+        const auto a = static_cast<float>(shape(t));
+        const float x = g.toX(static_cast<float>(at));
+        if (std::abs((at - was) - span / steps) < 0.5 * std::abs(span) / steps) {
+            canvas.segment(px, top, x, y - h * a, thickness, true);
+            canvas.segment(px, bottom, x, y + h * a, thickness, true);
+        }
+        was = at;
         px = x;
         top = y - h * a;
         bottom = y + h * a;
@@ -117,16 +113,17 @@ void drawMessage(visage::Canvas& canvas, const Graph& g, const std::string& said
          11.5f, 0.45f, Weight::regular, visage::Font::kCenter);
 }
 
-// The region a hit plays, shaded on a plot that runs over the whole sound (`unit` places a fraction of it).
+// The region a hit plays, shaded on a plot that runs over the whole sound (`unit` places a fraction of it), its start
+// the brighter edge whichever way it plays.
 template <class Unit> void drawRegion(visage::Canvas& canvas, const Graph& g, const Sound& s, Unit unit) {
     const auto& t = g.context().theme;
     const float th = std::max(1.0f, g.px(1.0f));
-    const float x0 = g.toX(unit(s.start)), x1 = g.toX(unit(s.end));
+    const float x0 = g.toX(unit(s.lo())), x1 = g.toX(unit(s.hi()));
     canvas.setColor(t.bgA(0.55f));
     canvas.rectangle(g.plotX(), g.plotY(), std::max(0.0f, x0 - g.plotX()), g.plotH());
     canvas.rectangle(x1, g.plotY(), std::max(0.0f, g.plotX() + g.plotW() - x1), g.plotH());
-    vline(canvas, x0, g.plotY(), g.plotH(), th, t.inkA(0.45f));
-    vline(canvas, x1, g.plotY(), g.plotH(), th, t.inkA(0.25f));
+    vline(canvas, g.toX(unit(s.start)), g.plotY(), g.plotH(), th, t.inkA(0.45f));
+    vline(canvas, g.toX(unit(s.end)), g.plotY(), g.plotH(), th, t.inkA(0.25f));
 }
 
 void drawHead(visage::Canvas& canvas, const Graph& g, float x) {
@@ -135,17 +132,45 @@ void drawHead(visage::Canvas& canvas, const Graph& g, float x) {
 
 } // namespace
 
-void siftCells(const grid::Cells& db, const std::function<double(double)>& gain, grid::Cells& out) {
+double Sound::folded(double at) const {
+    if (!looped())
+        return at;
+    const double a = std::min(loop, end), length = std::max(loop, end) - a;
+    double x = std::fmod(at - a, length);
+    if (x < 0.0)
+        x += length;
+    return a + x;
+}
+
+void siftCells(const grid::Cells& db, const std::function<double(double)>& gain, grid::Cells& out,
+               const grid::Cells* weighed) {
+    const grid::Cells& by = weighed != nullptr ? *weighed : db;
     for (int c = 0; c < grid::kColumns; ++c) {
         const auto* column = db.data() + static_cast<std::ptrdiff_t>(c) * grid::kRows;
+        const auto* heard = by.data() + static_cast<std::ptrdiff_t>(c) * grid::kRows;
         auto* kept = out.data() + static_cast<std::ptrdiff_t>(c) * grid::kRows;
-        const float loudest = *std::max_element(column, column + grid::kRows);
+        const float loudest = *std::max_element(heard, heard + grid::kRows);
         for (int r = 0; r < grid::kRows; ++r) {
-            const double g = gain ? gain(static_cast<double>(column[r] - loudest)) : 1.0;
+            const double g = gain ? gain(static_cast<double>(heard[r] - loudest)) : 1.0;
             kept[r] = g > 0.0 ? std::max(grid::kFloorDb, column[r] + static_cast<float>(20.0 * std::log10(g)))
                               : grid::kFloorDb;
         }
     }
+}
+
+double sizeFor(const std::function<double(double, double)>& grainSeconds, double seconds, double pitch, double lo,
+               double hi) {
+    if (!grainSeconds)
+        return std::clamp(seconds, lo, hi);
+    if (seconds <= grainSeconds(lo, pitch))
+        return lo;
+    if (seconds >= grainSeconds(hi, pitch))
+        return hi;
+    for (int i = 0; i < 48; ++i) {
+        const double mid = 0.5 * (lo + hi);
+        (grainSeconds(mid, pitch) < seconds ? lo : hi) = mid;
+    }
+    return 0.5 * (lo + hi);
 }
 
 double spacingFor(const std::function<double(double, double)>& tapSeconds, double seconds, double sizeSeconds,
@@ -190,16 +215,19 @@ GranularPicture::GranularPicture(Context& context, GranularSetup setup)
     g.onPaint = [this](visage::Canvas& canvas, Graph& graph) { paintLive(canvas, graph); };
     auto& model = context_.model;
 
-    // A grain's length, measured from Start: the window a hit's first grain reads.
+    // A grain's length, measured from Start the way the hit plays: the window its first grain reads, as much of the
+    // sound as a grain reads at the pitch it plays.
     Graph::Handle size = handle(model, "Size", setup_.size, -1);
     size.place = [this](bool played) {
-        const double span = sound_.seconds > 0.0 ? sizeSeconds(played) / sound_.seconds : 0.0;
-        return visage::Point{clamp01(sound_.start + static_cast<float>(span)), 0.86f};
+        const double span = sound_.seconds > 0.0 ? grainSpan(played) / sound_.seconds : 0.0;
+        return visage::Point{clamp01(sound_.start + sound_.direction() * static_cast<float>(span)), 0.86f};
     };
     size.pick = [this](visage::Point u) {
         const auto& info = context_.model.param(setup_.size);
-        const double ms = (static_cast<double>(u.x) - sound_.start) * sound_.seconds * 1000.0;
-        context_.model.set(setup_.size, std::clamp(static_cast<float>(ms), info.min, info.max));
+        const double seconds = sound_.direction() * (static_cast<double>(u.x) - sound_.start) * sound_.seconds;
+        const double s = sizeFor(setup_.grainSeconds, seconds, sound_.pitch, static_cast<double>(info.min) * 0.001,
+                                 static_cast<double>(info.max) * 0.001);
+        context_.model.set(setup_.size, std::clamp(static_cast<float>(s * 1000.0), info.min, info.max));
     };
     size.shown = [this] { return sound_.seconds > 0.0 && setup_.size >= 0; };
     g.addHandle(std::move(size));
@@ -209,11 +237,12 @@ GranularPicture::GranularPicture(Context& context, GranularSetup setup)
     Graph::Handle spacing = handle(model, "Spacing", setup_.spacing, -1);
     spacing.place = [this](bool played) {
         const double span = sound_.seconds > 0.0 ? tapSeconds(played) / sound_.seconds * spacings(played) : 0.0;
-        return visage::Point{clamp01(sound_.start + static_cast<float>(span)), 0.14f};
+        return visage::Point{clamp01(sound_.start + sound_.direction() * static_cast<float>(span)), 0.14f};
     };
     spacing.pick = [this](visage::Point u) {
         const auto& info = context_.model.param(setup_.spacing);
-        const double seconds = (static_cast<double>(u.x) - sound_.start) * sound_.seconds / spacings(false);
+        const double seconds =
+            sound_.direction() * (static_cast<double>(u.x) - sound_.start) * sound_.seconds / spacings(false);
         const double s = spacingFor(setup_.tapSeconds, seconds, sizeSeconds(false), static_cast<double>(info.min),
                                     static_cast<double>(info.max));
         context_.model.set(setup_.spacing, static_cast<float>(s));
@@ -251,6 +280,16 @@ double GranularPicture::tapSeconds(bool played) {
     return setup_.tapSeconds(static_cast<double>(value(context_.model, setup_.spacing, played)), sizeSeconds(played));
 }
 double GranularPicture::tapGain(int tap) const { return setup_.tapGain ? setup_.tapGain(tap) : 1.0; }
+double GranularPicture::grainSpan(bool played) {
+    const double size = sizeSeconds(played);
+    return setup_.grainSeconds ? setup_.grainSeconds(size, sound_.pitch) : size;
+}
+int GranularPicture::taper(bool played) {
+    return setup_.taper < 0 ? 0 : static_cast<int>(std::lround(value(context_.model, setup_.taper, played)));
+}
+double GranularPicture::windowAt(double x, bool played) {
+    return setup_.window ? setup_.window(taper(played), x) : hann(x);
+}
 int GranularPicture::taps(bool played) {
     if (setup_.taps < 0)
         return 1;
@@ -263,11 +302,18 @@ std::vector<TapRead> GranularPicture::tapReads(bool played) {
     if (!(sound_.seconds > 0.0))
         return out;
     const int n = taps(played);
-    const double apart = tapSeconds(played) / sound_.seconds;
-    const double head = std::min(static_cast<double>(sound_.end), sound_.start + apart * (n - 1));
+    const double dir = sound_.direction(), apart = tapSeconds(played) / sound_.seconds;
+    const double length = std::abs(static_cast<double>(sound_.end) - sound_.start);
+    const double head = sound_.start + dir * std::min(length, apart * (n - 1));
+    const bool looping = sound_.looped() && head >= std::min(sound_.loop, sound_.end) - 1.0e-9 &&
+                         head <= std::max(sound_.loop, sound_.end) + 1.0e-9;
     for (int k = 0; k < n; ++k) {
-        const double at = head - apart * k;
-        if (at < static_cast<double>(sound_.start) - 1.0e-9)
+        const double at = head - dir * apart * k;
+        if (looping) {
+            out.push_back({sound_.folded(at), tapGain(k), k});
+            continue;
+        }
+        if (dir * (at - sound_.start) < -1.0e-9)
             break;
         out.push_back({at, tapGain(k), k});
     }
@@ -280,11 +326,14 @@ float GranularPicture::groundKey() {
     mix(h, sound_.seconds);
     mix(h, sound_.start);
     mix(h, sound_.end);
+    mix(h, sound_.loop);
+    mix(h, sound_.pitch);
     const float size = value(context_.model, setup_.size, true), spacing = value(context_.model, setup_.spacing, true);
     const int n = taps(true);
     mix(h, size);
     mix(h, spacing);
     mix(h, n);
+    mix(h, taper(true));
     mix(h, context_.scale);
     mix(h, width());
     mix(h, height());
@@ -305,24 +354,28 @@ void GranularPicture::paintGround(visage::Canvas& canvas) {
     drawWave(canvas, wave_, x, y, w, h, t.inkA(0.3f));
     drawRegion(canvas, g, sound_, [](float f) { return f; });
 
-    // One grain for each tap, behind the head, as loud as the law makes it; the head's drawn last, on top.
+    // One grain for each tap, behind the head, as loud as the law makes it, read the way the hit plays with the
+    // window its taper draws and wrapped into the loop as the engine wraps it; the head's drawn last, on top.
     const float th = std::max(1.0f, g.px(1.0f));
-    const double size = sizeSeconds(true) / sound_.seconds, apart = tapSeconds(true) / sound_.seconds;
+    const double dir = sound_.direction();
+    const double size = grainSpan(true) / sound_.seconds, apart = tapSeconds(true) / sound_.seconds;
     const auto reads = tapReads(true);
-    for (auto read = reads.rbegin(); read != reads.rend(); ++read) {
-        if (read->at >= 1.0)
-            continue;
-        const float x0 = g.toX(static_cast<float>(read->at));
-        const float x1 = g.toX(static_cast<float>(std::min(1.0, read->at + size)));
-        outline(canvas, x0, x1, y + h * 0.5f, h * 0.5f, t.accentA(0.75f * static_cast<float>(read->level)), th);
-    }
+    const bool looping = !reads.empty() && sound_.looped() && reads.front().at >= std::min(sound_.loop, sound_.end) &&
+                         reads.front().at <= std::max(sound_.loop, sound_.end);
+    const int shape = taper(true);
+    const auto along = [this, shape](double x) { return setup_.window ? setup_.window(shape, x) : hann(x); };
+    for (auto read = reads.rbegin(); read != reads.rend(); ++read)
+        outline(
+            canvas, g, read->at, dir * size, y + h * 0.5f, h * 0.5f, along,
+            [this, looping](double at) { return std::clamp(looping ? sound_.folded(at) : at, 0.0, 1.0); },
+            t.accentA(0.75f * static_cast<float>(read->level)), th);
     // What Size measures, the hit's first grain from Start, and Spacing, the last step from tap 1 up to the head.
     const float x0 = g.toX(sound_.start);
-    bracket(canvas, x0, g.toX(clamp01(sound_.start + static_cast<float>(size))), g.toY(0.86f), g.px(4.0f), t.inkA(0.4f),
-            th);
+    bracket(canvas, x0, g.toX(clamp01(sound_.start + static_cast<float>(dir * size))), g.toY(0.86f), g.px(4.0f),
+            t.inkA(0.4f), th);
     if (setup_.tapSeconds && setup_.spacing >= 0) {
-        const double to = sound_.start + apart * spacings(true);
-        bracket(canvas, g.toX(clamp01(static_cast<float>(to - apart))), g.toX(clamp01(static_cast<float>(to))),
+        const double to = sound_.start + dir * apart * spacings(true);
+        bracket(canvas, g.toX(clamp01(static_cast<float>(to - dir * apart))), g.toX(clamp01(static_cast<float>(to))),
                 g.toY(0.14f), g.px(4.0f), t.inkA(0.4f), th);
     }
 }
@@ -345,13 +398,23 @@ void GranularPicture::paintLive(visage::Canvas& canvas, Graph& graph) {
     drawCaption(canvas, graph, caption());
     if (sound_.head < 0.0f || !setup_.grains)
         return;
-    // The grains sounding now, where they read and as loud as they are.
-    const float y = graph.plotY() + graph.px(14.0f), h = graph.plotH() - graph.px(28.0f);
+    // The grains sounding now: where each reads, as loud as its window is there, and a hairline over what it has
+    // still to read (wrapped into the loop where it reads in one). The report holds no grain's age, so no more of
+    // its window is drawn than the engine says.
+    const float y = graph.plotY() + graph.px(14.0f), h = graph.plotH() - graph.px(28.0f), mid = y + h * 0.5f;
+    const float hair = std::max(1.0f, graph.px(1.0f)), stem = std::max(1.0f, graph.px(2.0f));
+    const double lo = std::min(sound_.loop, sound_.end), hi = std::max(sound_.loop, sound_.end);
     for (const auto& grain : setup_.grains()) {
-        const float span = static_cast<float>(static_cast<double>(grain.seconds) / sound_.seconds);
-        const float x0 = graph.toX(clamp01(grain.at)), x1 = graph.toX(clamp01(grain.at + span));
-        const float alpha = 0.42f * static_cast<float>(tapGain(grain.tap));
-        window(canvas, x0, x1, y + h * 0.5f, h * 0.5f * clamp01(grain.level), t.accentA(alpha), graph.px(2.0f));
+        const double span = static_cast<double>(grain.seconds) / sound_.seconds;
+        const bool looping = sound_.looped() && grain.at >= lo - 1.0e-6 && grain.at <= hi + 1.0e-6;
+        const auto alpha = static_cast<float>(tapGain(grain.tap));
+        const float x = graph.toX(clamp01(grain.at)), a = h * 0.5f * clamp01(grain.level);
+        canvas.setColor(t.accentA(0.85f * alpha));
+        canvas.rectangle(x - 0.5f * stem, mid - a, stem, 2.0f * a);
+        outline(
+            canvas, graph, grain.at, span, mid, 0.0f, [](double) { return 0.0; },
+            [this, looping](double at) { return std::clamp(looping ? sound_.folded(at) : at, 0.0, 1.0); },
+            t.accentA(0.3f * alpha), hair);
     }
     drawHead(canvas, graph, graph.toX(clamp01(sound_.head)));
 }
@@ -378,7 +441,8 @@ AdditivePicture::AdditivePicture(Context& context, AdditiveSetup setup)
     count.shown = [this] { return ready() && setup_.partials >= 0; };
     g.addHandle(std::move(count));
 
-    // Shift, on the strongest partial: where it sounds, moved by the Hz every partial moves.
+    // Shift, on the strongest partial: where it sounds at the pitch the sound plays, moved by the Hz every partial
+    // moves.
     Graph::Handle shift = handle(model, "Shift", -1, setup_.shift);
     shift.place = [this, freq](bool played) {
         const Peak p = model_.partials.empty() ? Peak{} : loudest(model_.partials.front());
@@ -386,12 +450,12 @@ AdditivePicture::AdditivePicture(Context& context, AdditiveSetup setup)
         const float x =
             p.frame < 0 ? 0.5f
                         : (static_cast<float>(p.frame) + 0.5f) / static_cast<float>(std::max<std::size_t>(1, frames));
-        const float hz = (p.hz > 0.0f ? p.hz : 1000.0f) + this->shift(played);
+        const float hz = (p.hz > 0.0f ? p.hz : 1000.0f) * pitch() + this->shift(played);
         return visage::Point{x, clamp01(freq.unit(std::max(hz, freq.min)))};
     };
     shift.pick = [this, freq](visage::Point u) {
         const Peak p = model_.partials.empty() ? Peak{} : loudest(model_.partials.front());
-        const float base = p.hz > 0.0f ? p.hz : 1000.0f;
+        const float base = (p.hz > 0.0f ? p.hz : 1000.0f) * pitch();
         const auto& info = context_.model.param(setup_.shift);
         context_.model.set(setup_.shift, std::clamp(freq.value(u.y) - base, info.min, info.max));
     };
@@ -425,6 +489,7 @@ int AdditivePicture::sounding(bool played) {
     return std::max(0, static_cast<int>(std::lround(value(context_.model, setup_.partials, played))));
 }
 float AdditivePicture::shift(bool played) { return value(context_.model, setup_.shift, played); }
+float AdditivePicture::pitch() const { return static_cast<float>(sound_.pitch > 0.0 ? sound_.pitch : 1.0); }
 
 float AdditivePicture::groundKey() {
     hba::core::Fnv1a h;
@@ -436,6 +501,7 @@ float AdditivePicture::groundKey() {
     const float moved = shift(true);
     mix(h, n);
     mix(h, moved);
+    mix(h, sound_.pitch);
     mix(h, context_.scale);
     mix(h, width());
     mix(h, height());
@@ -463,10 +529,10 @@ void AdditivePicture::paintGround(visage::Canvas& canvas) {
         drawMessage(canvas, g, sound_.seconds > 0.0 ? "No partials in this sound" : "No sound");
         return;
     }
-    // Each partial across the sound, as loud as it is: the ones that sound in the light, moved by Shift; the
-    // rest faint where the model found them.
+    // Each partial across the sound, as loud as it is, at the pitch the sound plays: the ones that sound in the light,
+    // moved by Shift; the rest faint.
     const int n = sounding(true);
-    const float moved = shift(true);
+    const float moved = shift(true), ratio = pitch();
     const float th = std::max(1.0f, g.px(1.2f));
     for (int pass = 0; pass < 2; ++pass)
         for (std::size_t i = 0; i < model_.partials.size(); ++i) {
@@ -486,7 +552,7 @@ void AdditivePicture::paintGround(visage::Canvas& canvas) {
                 if (level < 0.02f)
                     continue;
                 const float add = lit ? moved : 0.0f;
-                const float ha = p.hz[f] + add, hb = p.hz[e] + add;
+                const float ha = p.hz[f] * ratio + add, hb = p.hz[e] * ratio + add;
                 if (ha < freq.min || hb < freq.min)
                     continue;
                 const float xa = g.toX((static_cast<float>(f) + 0.5f) / static_cast<float>(frames));
@@ -572,8 +638,74 @@ void SpectralPicture::refresh() {
     if (k != spectrumKey_ && setup_.spectrum) {
         spectrumKey_ = k;
         db_ = setup_.spectrum();
-        siftKept_ = -1.0f;
+        keptKey_ = -1.0f;
     }
+}
+
+float SpectralPicture::lift() const {
+    const Axis freq = hit::frequencyAxis();
+    const double ratio = sound_.pitch > 0.0 ? sound_.pitch : 1.0;
+    return static_cast<float>(std::log(ratio) / std::log(static_cast<double>(freq.max / freq.min)));
+}
+
+float SpectralPicture::shapeKey() {
+    auto& model = context_.model;
+    hba::core::Fnv1a h;
+    for (const int id : {setup_.sift, setup_.low, setup_.high, setup_.comb, setup_.formant}) {
+        const float v = value(model, id, true);
+        mix(h, v);
+    }
+    mix(h, sound_.pitch);
+    return keyOf(h);
+}
+
+const grid::Cells& SpectralPicture::kept() {
+    if (!db_)
+        return kept_;
+    const float key = shapeKey();
+    if (key == keptKey_)
+        return kept_;
+    keptKey_ = key;
+    auto& model = context_.model;
+    const double sift = setup_.sift >= 0 ? static_cast<double>(value(model, setup_.sift, true)) : 0.0;
+    const double low = setup_.low >= 0 ? static_cast<double>(value(model, setup_.low, true)) : 0.0;
+    const double high =
+        setup_.high >= 0 ? static_cast<double>(value(model, setup_.high, true)) : std::numeric_limits<double>::max();
+    const double comb = setup_.comb >= 0 ? static_cast<double>(value(model, setup_.comb, true)) : 0.0;
+    const double formant = setup_.formant >= 0 ? static_cast<double>(value(model, setup_.formant, true)) : 0.0;
+    const double pitch = sound_.pitch > 0.0 ? sound_.pitch : 1.0;
+    // Each cell as the engine weighs it before Sift, at the frequency it sounds: through Low and High, the comb and
+    // the formant shift of its own frame's shape.
+    std::array<double, grid::kRows> fixed{};
+    for (int r = 0; r < grid::kRows; ++r) {
+        const double hz = static_cast<double>(grid::rowHz(r)) * pitch;
+        const double band = setup_.bandGain ? setup_.bandGain(hz, low, high) : (hz > low && hz < high ? 1.0 : 0.0);
+        const double combed = setup_.combGain && comb > 0.0 ? setup_.combGain(hz, comb, pitch) : 1.0;
+        fixed[static_cast<std::size_t>(r)] = band * combed;
+    }
+    const double ratio = std::exp2(formant / 12.0);
+    hba::dsp::SpectralEnvelope shape;
+    for (int c = 0; c < grid::kColumns; ++c) {
+        const auto* column = db_->data() + static_cast<std::ptrdiff_t>(c) * grid::kRows;
+        auto* w = weighed_.data() + static_cast<std::ptrdiff_t>(c) * grid::kRows;
+        if (formant != 0.0) {
+            shape.clear();
+            for (int r = 0; r < grid::kRows; ++r)
+                shape.add(static_cast<double>(grid::rowHz(r)) * pitch, std::pow(10.0, 0.1 * column[r]));
+            shape.finish();
+        }
+        for (int r = 0; r < grid::kRows; ++r) {
+            const double hz = static_cast<double>(grid::rowHz(r)) * pitch;
+            const double gain =
+                fixed[static_cast<std::size_t>(r)] * (formant != 0.0 ? shape.formantGain(hz, ratio) : 1.0);
+            w[r] = column[r] + static_cast<float>(20.0 * std::log10(std::max(gain, 1.0e-12)));
+        }
+    }
+    const auto law = setup_.siftGain;
+    siftCells(*db_,
+              law ? std::function<double(double)>([&law, sift](double under) { return law(under, sift); }) : nullptr,
+              kept_, &weighed_);
+    return kept_;
 }
 
 Axis SpectralPicture::timeAxis() const {
@@ -586,9 +718,7 @@ float SpectralPicture::groundKey() {
     mix(h, sound_.seconds);
     mix(h, sound_.start);
     mix(h, sound_.end);
-    // What Sift keeps, in steps finer than a cell's colour moves.
-    const float sift = std::round(value(context_.model, setup_.sift, true) * 400.0f);
-    mix(h, sift);
+    mix(h, shapeKey());
     mix(h, context_.scale);
     mix(h, width());
     mix(h, height());
@@ -598,18 +728,8 @@ float SpectralPicture::groundKey() {
 void SpectralPicture::paintGround(visage::Canvas& canvas) {
     const Graph& g = graph_;
     const Axis time = timeAxis(), freq = hit::frequencyAxis();
-    if (db_) {
-        const float sift = setup_.sift >= 0 ? value(context_.model, setup_.sift, true) : 0.0f;
-        if (sift != siftKept_) {
-            siftKept_ = sift;
-            const auto law = setup_.siftGain;
-            siftCells(*db_,
-                      law ? std::function<double(double)>([&law, sift](double under) { return law(under, sift); })
-                          : nullptr,
-                      kept_);
-        }
-        hit::paintHeat(canvas, g, time, kept_, static_cast<float>(sound_.seconds), ramp_);
-    }
+    if (db_)
+        hit::paintHeat(canvas, g, time, kept(), static_cast<float>(sound_.seconds), ramp_, lift());
     drawGrid(canvas, g, time, hit::timeLines(time.max), freq, frequencyLines(50.0f, 10000.0f));
     if (!db_)
         drawMessage(canvas, g, sound_.seconds > 0.0 ? "Measuring the sound" : "No sound");
@@ -680,10 +800,20 @@ void SpectralPicture::paintLive(visage::Canvas& canvas, Graph& graph) {
         }
     }
     flush(foot);
+    // Each edge named at its far end, on the side of it the band keeps: the limit it is.
     for (const int id : {setup_.low, setup_.high})
         if (id >= 0) {
             const float y = graph.toY(clamp01(freq.unit(std::max(value(model, id, true), freq.min))));
             hline(canvas, graph.plotX(), y, graph.plotW(), th, t.accentA(0.6f));
+            const bool low = id == setup_.low;
+            const char* name = low ? "LOW" : "HIGH";
+            const float lh = graph.px(12.0f), pad = graph.px(3.0f);
+            const float lw = capsWidth(graph.context(), name, 7.5f);
+            const float lx = graph.plotX() + graph.plotW() - graph.px(26.0f) - lw;
+            const float ly = std::clamp(low ? y - lh - graph.px(2.0f) : y + graph.px(2.0f), top, foot - lh);
+            canvas.setColor(t.bgA(0.7f));
+            canvas.roundedRectangle(lx - pad, ly, lw + 2.0f * pad, lh, graph.px(2.5f));
+            caps(canvas, graph.context(), name, lx, ly, lh, 0.75f, 7.5f, visage::Font::kLeft, lw);
         }
     drawCaption(canvas, graph, caption());
     if (sound_.head < 0.0f)

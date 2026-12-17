@@ -57,6 +57,9 @@ struct Kit {
     std::array<KitPad, kPads> pads{};
     Labels labels = defaultLabels();
     Beat beat{};
+    // What the pads a recipe leaves to fill are drawn with: the same seed fills them alike from the same map, after a
+    // load, an undo, A/B or a recall.
+    std::uint64_t seed = 0;
     bool operator==(const Kit&) const = default;
 };
 } // namespace kd

@@ -292,6 +292,8 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     // Plays a pad as a hit at `velocity` (0..1) would, and lets it go (Gate and Loop pads stop on release).
     virtual void strike(int pad, float velocity) = 0;
     virtual void release(int /*pad*/) {}
+    // The pointer came over a pad, or pressed it: render its print, so it is ready if the press becomes a drag.
+    virtual void askPadPrint(int /*pad*/) {}
     // The pad's print (its region as it plays) dragged out of the window as a WAV.
     virtual void dragPadOut(int /*pad*/) {}
 
@@ -339,6 +341,12 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     }
     // A pad's region as it plays now, from playedParams (core: kd::padRegion, the function the engine plays).
     Region playedRegion(int pad) const;
+    // The same on the file as it lies, whichever way the pad plays: what every picture of the file draws.
+    FileRegion playedFileRegion(int pad) const;
+    bool reversed(int pad, bool played = true) const {
+        const auto id = padParam(pad, PadField::reverse);
+        return (played ? playedParams()[id] : restParams()[id]) >= 0.5f;
+    }
 };
 
 } // namespace kd::ui

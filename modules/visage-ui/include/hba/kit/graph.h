@@ -193,6 +193,13 @@ class Trace {
     unsigned tint_ = 0;
 };
 
+// Which of an axis's labels are drawn, each given as its left edge and width, in order along the axis: both ends
+// stay, as they say the axis's span, and an inner label that would come within `gap` of a kept one is left out (on an
+// axis that crowds its first lines together, a hit's square-root time, or where text keeps its floor at small sizes).
+struct LabelSpan {
+    float left = 0.0f, width = 0.0f;
+};
+std::vector<bool> keptLabels(const std::vector<LabelSpan>& spans, float gap);
 // The grid behind a plot: hairlines at each line, labels along the bottom and left edges.
 void drawGrid(visage::Canvas& canvas, const Graph& graph, const Axis& x, const std::vector<GridLine>& xs, const Axis& y,
               const std::vector<GridLine>& ys);

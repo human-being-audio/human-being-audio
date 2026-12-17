@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The sample engines' pictures (hba/kit/sample_engine.h): their handles sit where the parameters and the engine's laws
 // put them, Sift and the band leave what Spectral's laws say, and the inverse of a tap law finds the spacing that put
-// the taps there.
+// the taps there. A sound played backwards, a loop and a pitch are drawn as the engines play them.
 #include <hba/dsp/grain_law.h>
+#include <hba/dsp/sample_view.h>
 #include <hba/dsp/spectral_law.h>
+#include <hba/kit/graph.h>
 #include <hba/kit/sample_engine.h>
 
 #include <catch2/catch_approx.hpp>
@@ -12,6 +14,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <vector>
 
 namespace {
 
@@ -20,7 +23,7 @@ using hba::kit::ParamInfo;
 namespace engines = hba::kit::engines;
 namespace grid = hba::dsp::hit;
 
-enum Id : int { size, spacing, taps, partials, shift, low, high, sift, count };
+enum Id : int { size, spacing, taps, partials, shift, low, high, sift, taper, comb, formant, count };
 
 class FakeModel final : public hba::kit::Model {
   public:
@@ -33,6 +36,9 @@ class FakeModel final : public hba::kit::Model {
         info_[low] = {.key = "low", .name = "Low", .min = 20.0f, .max = 20000.0f, .def = 20.0f, .skew = 0.0f};
         info_[high] = {.key = "high", .name = "High", .min = 20.0f, .max = 20000.0f, .def = 20000.0f, .skew = 0.0f};
         info_[sift] = {.key = "sift", .name = "Sift", .min = 0.0f, .max = 1.0f};
+        info_[taper] = {.key = "taper", .name = "Taper", .kind = Kind::choice, .max = 3.0f};
+        info_[comb] = {.key = "comb", .name = "Comb", .min = 0.0f, .max = 1.0f};
+        info_[formant] = {.key = "formant", .name = "Formant", .min = -24.0f, .max = 24.0f};
         for (int i = 0; i < count; ++i)
             values[static_cast<std::size_t>(i)] = info_[static_cast<std::size_t>(i)].def;
     }
@@ -58,6 +64,24 @@ class FakeModel final : public hba::kit::Model {
 
 // A stand-in law: taps a quarter second apart at full spacing, whatever the size.
 double quarterSecond(double s, double) { return 0.25 * s; }
+
+// A handle pressed where it is drawn and dragged to `to` (plot units), as the player drags it.
+void dragHandle(hba::kit::Graph& g, std::size_t index, visage::Point to) {
+    const auto from = g.unitOf(index);
+    visage::MouseEvent e;
+    e.button_id = visage::kMouseButtonLeft;
+    e.button_state = visage::kMouseButtonLeft;
+    e.window_position = e.position = {g.toX(from.x), g.toY(from.y)};
+    g.mouseDown(e);
+    e.window_position = e.position = {g.toX(to.x), g.toY(to.y)};
+    g.mouseDrag(e);
+    g.mouseUp(e);
+}
+
+// The grain law at a file played at the output's rate.
+double grainSeconds(double sizeSeconds, double pitch) {
+    return hba::dsp::grainLength(sizeSeconds * 1000.0, 48000.0, pitch, 48000.0) * pitch / 48000.0;
+}
 
 } // namespace
 
@@ -301,4 +325,209 @@ TEST_CASE("Each picture's caption reads only the parameters it was given", "[kit
     engines::SpectralPicture sifted(ctx, spectral);
     sifted.refresh();
     CHECK(sifted.caption() == "sift " + model.format(sift, 0.0f));
+}
+
+TEST_CASE("A sound played backwards measures Size and Spacing from its Start toward its End, its taps ahead of the "
+          "head on the file",
+          "[kit][engines]") {
+    FakeModel model;
+    hba::kit::Context ctx(model);
+    model.values[size] = 100.0f;  // 0.1 s
+    model.values[spacing] = 0.8f; // 0.2 s by the law
+    model.values[taps] = 2.0f;    // three
+    engines::GranularSetup setup;
+    setup.size = size;
+    setup.spacing = spacing;
+    setup.taps = taps;
+    // Played from .75 back to .1 of the sound as it lies.
+    setup.sound = [] { return engines::Sound{.seconds = 2.0, .start = 0.75f, .end = 0.1f}; };
+    setup.tapSeconds = quarterSecond;
+    engines::GranularPicture picture(ctx, setup);
+    picture.setBounds(0.0f, 0.0f, 800.0f, 300.0f);
+    picture.refresh();
+    auto& g = picture.graph();
+    CHECK(g.unitOf(0).x == Catch::Approx(0.75f - 0.1f / 2.0f));
+    CHECK(g.unitOf(1).x == Catch::Approx(0.75f - 2.0f * 0.2f / 2.0f));
+    const auto reads = picture.tapReads(true);
+    REQUIRE(reads.size() == 3);
+    for (const auto& read : reads)
+        CHECK(read.at == Catch::Approx(0.75 - 0.2 + 0.1 * read.tap));
+    // A handle dragged leftward on the file lengthens what it measures.
+    dragHandle(g, 0, {0.75f - 0.15f / 2.0f, 0.86f});
+    CHECK(model.values[size] == Catch::Approx(150.0f).margin(0.5f));
+}
+
+TEST_CASE("Once the head is in a loop every tap reads, wrapped into the loop as the engine wraps it",
+          "[kit][engines]") {
+    FakeModel model;
+    hba::kit::Context ctx(model);
+    model.values[spacing] = 1.0f;
+    model.values[taps] = 7.0f;
+    engines::GranularSetup setup;
+    setup.size = size;
+    setup.spacing = spacing;
+    setup.taps = taps;
+    setup.tapSeconds = [](double s, double) { return hba::dsp::grainTapOffset(1, s, 1.0); };
+    const double apart = hba::dsp::grainTapOffset(1, 1.0, 1.0) / 2.0;
+    for (const bool backwards : {false, true}) {
+        CAPTURE(backwards);
+        // A short loop at the region's end: the head stops at End, inside it.
+        const engines::Sound sound = backwards
+                                         ? engines::Sound{.seconds = 2.0, .start = 0.75f, .end = 0.25f, .loop = 0.3f}
+                                         : engines::Sound{.seconds = 2.0, .start = 0.25f, .end = 0.75f, .loop = 0.7f};
+        setup.sound = [sound] { return sound; };
+        engines::GranularPicture picture(ctx, setup);
+        picture.refresh();
+        const auto reads = picture.tapReads(true);
+        REQUIRE(reads.size() == 8);
+        hba::dsp::LoopSpan loop;
+        loop.a = std::min(sound.loop, sound.end);
+        loop.b = std::max(sound.loop, sound.end);
+        loop.wrap = hba::dsp::LoopWrap::loop;
+        const double dir = backwards ? -1.0 : 1.0;
+        for (const auto& read : reads) {
+            CAPTURE(read.tap);
+            const double expected = hba::dsp::foldIntoLoop(loop, sound.end - dir * apart * read.tap);
+            CHECK(read.at == Catch::Approx(expected).margin(1.0e-9));
+            CHECK(read.at >= loop.a - 1.0e-9);
+            CHECK(read.at <= loop.b + 1.0e-9);
+        }
+    }
+}
+
+TEST_CASE("A grain reads as much of the sound as the engine's law says at the sound's pitch, in the window its taper "
+          "draws",
+          "[kit][engines]") {
+    FakeModel model;
+    hba::kit::Context ctx(model);
+    model.values[size] = 100.0f;
+    engines::GranularSetup setup;
+    setup.size = size;
+    setup.taper = taper;
+    setup.grainSeconds = grainSeconds;
+    setup.window = [](int t, double x) {
+        return hba::dsp::GrainWindows::exact(static_cast<hba::dsp::GrainTaper>(t), x);
+    };
+    double pitch = 1.0;
+    setup.sound = [&pitch] { return engines::Sound{.seconds = 4.0, .start = 0.25f, .end = 1.0f, .pitch = pitch}; };
+    engines::GranularPicture picture(ctx, setup);
+    picture.setBounds(0.0f, 0.0f, 800.0f, 300.0f);
+    for (const double p : {0.5, 1.0, 2.0, 4.0}) {
+        CAPTURE(p);
+        pitch = p;
+        picture.refresh();
+        // An octave up a grain reads twice as much of the sound.
+        CHECK(picture.grainSpan(true) == Catch::Approx(0.1 * p));
+        CHECK(picture.graph().unitOf(0).x == Catch::Approx(0.25 + 0.1 * p / 4.0));
+        // Its handle, dragged, sets the size that reads that far.
+        dragHandle(picture.graph(), 0, {static_cast<float>(0.25 + 0.06 * p / 4.0), 0.86f});
+        CHECK(model.values[size] == Catch::Approx(60.0f).margin(0.5f));
+        model.values[size] = 100.0f;
+    }
+    for (int t = 0; t < hba::dsp::kGrainTaperCount; ++t) {
+        CAPTURE(t);
+        model.values[taper] = static_cast<float>(t);
+        for (const double x : {0.01, 0.04, 0.3, 0.5, 0.92, 0.99})
+            CHECK(picture.windowAt(x, true) ==
+                  Catch::Approx(hba::dsp::GrainWindows::exact(static_cast<hba::dsp::GrainTaper>(t), x)));
+    }
+}
+
+TEST_CASE("Sift reads how far under the loudest a cell is after what weighs it, as the engine does", "[kit][engines]") {
+    grid::Cells db{}, weighed{}, kept{};
+    db.fill(grid::kFloorDb);
+    weighed.fill(grid::kFloorDb);
+    // Each column: a loud cell the band cuts by 60 dB and a cell 20 dB under it the band leaves.
+    for (int c = 0; c < grid::kColumns; ++c) {
+        const auto at = static_cast<std::size_t>(c * grid::kRows);
+        db[at + 10] = 0.0f;
+        db[at + 50] = -20.0f;
+        weighed[at + 10] = -60.0f;
+        weighed[at + 50] = -20.0f;
+    }
+    const auto law = [](double under) { return hba::dsp::spectralSiftGain(under, 0.9); };
+    REQUIRE(law(-20.0) == 0.0);
+    engines::siftCells(db, law, kept);
+    CHECK(kept[50] == grid::kFloorDb);
+    // Weighed, the cell the band leaves is the loudest the engine hears, so Sift keeps it whole.
+    engines::siftCells(db, law, kept, &weighed);
+    CHECK(kept[50] == Catch::Approx(-20.0f));
+    CHECK(kept[10] == grid::kFloorDb);
+}
+
+TEST_CASE("Spectral's and Additive's frequencies are the ones that sound at the sound's pitch", "[kit][engines]") {
+    FakeModel model;
+    hba::kit::Context ctx(model);
+    const auto freq = hba::kit::hit::frequencyAxis();
+    double pitch = 2.0;
+    engines::SpectralSetup spectral;
+    spectral.low = low;
+    spectral.high = high;
+    spectral.sift = sift;
+    spectral.sound = [&pitch] { return engines::Sound{.seconds = 1.0, .pitch = pitch}; };
+    spectral.bandGain = hba::dsp::spectralBandGain;
+    spectral.siftGain = hba::dsp::spectralSiftGain;
+    // One row loud in every frame: 1 kHz as measured.
+    auto cells = std::make_shared<grid::Cells>();
+    cells->fill(grid::kFloorDb);
+    int row = 0;
+    while (grid::rowHz(row + 1) <= 1000.0f)
+        ++row;
+    for (int c = 0; c < grid::kColumns; ++c)
+        (*cells)[static_cast<std::size_t>(c * grid::kRows + row)] = 0.0f;
+    spectral.spectrum = [cells] { return cells; };
+    spectral.key = [] { return 1.0f; };
+    engines::SpectralPicture sp(ctx, spectral);
+    for (const double p : {0.5, 1.0, 2.0}) {
+        CAPTURE(p);
+        pitch = p;
+        sp.refresh();
+        // The measured row is drawn where it sounds: its frequency times the pitch, up the same axis Low and High
+        // sit on.
+        const float drawn = freq.unit(grid::rowHz(row)) + sp.lift();
+        CHECK(drawn == Catch::Approx(freq.unit(grid::rowHz(row) * static_cast<float>(p))).margin(1.0e-5));
+    }
+    // A High between the measured and the sounding frequency leaves the row an octave down and cuts it an octave up:
+    // with every other cell at the floor, the cut row is no longer the loudest Sift hears.
+    model.values[high] = 1500.0f;
+    model.values[sift] = 0.5f;
+    pitch = 0.5;
+    sp.refresh();
+    CHECK(sp.kept()[static_cast<std::size_t>(row)] == Catch::Approx(0.0f));
+    pitch = 2.0;
+    sp.refresh();
+    CHECK(sp.shadeAt(freq.unit(grid::rowHz(row) * 2.0f)) == Catch::Approx(1.0f));
+
+    model.values[shift] = 150.0f;
+    engines::AdditiveSetup additive;
+    additive.partials = partials;
+    additive.shift = shift;
+    additive.sound = [&pitch] { return engines::Sound{.seconds = 1.0, .pitch = pitch}; };
+    additive.model = [] {
+        engines::PartialModel m;
+        m.partials.push_back({{220.0f, 220.0f, 221.0f, 0.0f}, {0.5f, 1.0f, 0.7f, 0.0f}});
+        return m;
+    };
+    engines::AdditivePicture ap(ctx, additive);
+    for (const double p : {0.5, 2.0}) {
+        CAPTURE(p);
+        pitch = p;
+        ap.refresh();
+        CHECK(ap.graph().unitOf(1).y == Catch::Approx(freq.unit(220.0f * static_cast<float>(p) + 150.0f)));
+    }
+}
+
+TEST_CASE("An axis keeps the labels at both its ends and leaves out an inner one that would crowd a kept one",
+          "[ui][axis]") {
+    using hba::kit::keptLabels;
+    using hba::kit::LabelSpan;
+    using Kept = std::vector<bool>;
+    // A hit's square-root time crowds its first lines: the second gives way to the first.
+    CHECK(keptLabels({{0, 20}, {22, 20}, {60, 20}, {200, 20}}, 6) == Kept{true, false, true, true});
+    // The label beside the right end gives way to it, where it used to push the end out.
+    CHECK(keptLabels({{0, 20}, {60, 20}, {170, 20}, {195, 20}}, 6) == Kept{true, true, false, true});
+    // Two ends too close for both: the first stays.
+    CHECK(keptLabels({{0, 20}, {22, 20}}, 6) == Kept{true, false});
+    CHECK(keptLabels({{0, 20}}, 6) == Kept{true});
+    CHECK(keptLabels({}, 6).empty());
 }

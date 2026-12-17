@@ -788,9 +788,14 @@ inline std::optional<ParamId> findParam(std::string_view key) {
     return std::nullopt;
 }
 
-// "+12.0 st", "100%", "35.0 ms", "-9.0 dB", "96.0 BPM", "x1.5", a choice's name, "On".
+// Output plays silence at its floor (outputGain), so the floor reads as silence.
+inline constexpr std::string_view kSilentText = "-inf dB";
+
+// "+12.0 st", "100%", "35.0 ms", "-9.0 dB", "-inf dB", "96.0 BPM", "x1.5", a choice's name, "On".
 inline std::string formatValue(const ParamSpec& s, float real) {
     const float v = clampValue(s, real);
+    if (s.id == ParamId::level && v <= s.min)
+        return std::string(kSilentText);
     if (s.kind != ParamKind::continuous) {
         const auto index = static_cast<std::size_t>(
             std::clamp(static_cast<int>(std::lround(v)), 0, static_cast<int>(s.choices.size()) - 1));
@@ -822,7 +827,7 @@ inline std::string lowerTrimmed(std::string_view text) {
 } // namespace detail
 
 // A typed value, read the way formatValue writes it (and the shared forms: "0.5 s", "-3 dB", "150%", a choice's name,
-// "on"/"off", "120 bpm"). Clamped to the range; nothing if unreadable.
+// "on"/"off", "120 bpm"; Output's "-inf" or "off" is its floor). Clamped to the range; nothing if unreadable.
 inline std::optional<float> parseValueText(const ParamSpec& s, std::string_view text) {
     if (s.kind != ParamKind::continuous) {
         const std::string t = detail::lowerTrimmed(text);
@@ -847,6 +852,12 @@ inline std::optional<float> parseValueText(const ParamSpec& s, std::string_view 
     }
     std::string_view number = text;
     std::string lowered;
+    if (s.id == ParamId::level) {
+        const auto t = detail::lowerTrimmed(text);
+        if (t == "-inf" || t == "-inf db" || t == "-infinity" || t == "-\xe2\x88\x9e" || t == "-\xe2\x88\x9e db" ||
+            t == "off")
+            return s.min;
+    }
     if (s.id == ParamId::tempo) {
         lowered = detail::lowerTrimmed(text);
         if (lowered.size() >= 3 && lowered.ends_with("bpm"))
@@ -946,6 +957,30 @@ inline Region padRegion(const Params& played, int pad, double frames) noexcept H
                         static_cast<double>(played[padParam(pad, PadField::loop)]),
                         static_cast<double>(played[padParam(pad, PadField::end)]),
                         padMode(played, pad) == PadMode::loop, minRegionLength(frames));
+}
+
+// Start, Loop and End are measured in the order a pad plays, so a reversed pad's point p lies at 1 - p of its file:
+// where a picture of the file as it lies draws it, and where a point dragged there puts it.
+inline double onFile(double played, bool reverse) noexcept HBA_NONBLOCKING { return reverse ? 1.0 - played : played; }
+
+// A pad's region on its file as it lies, whichever way it plays: its three points, what a hit plays [lo, hi] and
+// what its loop repeats [loopLo, loopHi].
+struct FileRegion {
+    double start = 0.0, loop = 0.0, end = 1.0;
+    double lo = 0.0, hi = 1.0, loopLo = 0.0, loopHi = 1.0;
+    bool reverse = false;
+};
+inline FileRegion fileRegion(const Region& r, bool reverse) noexcept HBA_NONBLOCKING {
+    FileRegion f;
+    f.reverse = reverse;
+    f.start = onFile(r.start, reverse);
+    f.loop = onFile(r.loop, reverse);
+    f.end = onFile(r.end, reverse);
+    f.lo = std::min(f.start, f.end);
+    f.hi = std::max(f.start, f.end);
+    f.loopLo = std::min(f.loop, f.end);
+    f.loopHi = std::max(f.loop, f.end);
+    return f;
 }
 
 // A pad's transposition and speed as played: its own and the kit's, added and multiplied.

@@ -145,10 +145,21 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         const bool muted = on(PadField::mute), soloed = on(PadField::solo);
         const float offer = hover_.value;
         const Chips c = chips();
-        const float roleX = in + px(11.0f);
+        // The note keeps its room beside the role while nothing lit or locked takes that end of the row: the role is
+        // shortened, every pad's alike, before the note is dropped, and the note goes before the role does.
+        const float roleX = in + px(11.0f), noteGap = px(8.0f);
+        const float noteW = hba::kit::capsWidth(ctx_, padNote(pad_), 8.0f);
+        float widestNote = 0.0f;
+        for (int k = 0; k < kPadCount; ++k)
+            widestNote = std::max(widestNote, hba::kit::capsWidth(ctx_, padNote(k), 8.0f));
         const float roleEnd = (muted || soloed ? c.mute.x() - px(4.0f) : w - in) - (ps.locked ? px(14.0f) : 0.0f);
-        const std::string role = fitRole(w - in - roleX, roleEnd - roleX);
-        const float roleW = hba::kit::capsWidth(ctx_, role, 8.5f);
+        bool noted = !(muted || soloed) && !ps.locked;
+        std::string role =
+            noted ? fitRole(w - in - roleX - widestNote - noteGap, roleEnd - noteW - noteGap - roleX) : std::string();
+        if (role.empty()) {
+            role = fitRole(w - in - roleX, roleEnd - roleX);
+            noted = noted && role.empty();
+        }
         caps(canvas, ctx_, role, roleX, px(5.0f), px(13.0f), open ? 0.85f : 0.55f, 8.5f);
         // Mute and solo at the right while either is on or the pointer is on the plate; then the lock, or the note
         // it plays from MIDI where the role leaves room for it.
@@ -158,10 +169,9 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
             drawChip(canvas, c.solo, "S", soloed, offer, t.accent);
             right = c.mute.x() - px(5.0f);
         }
-        const float noteW = hba::kit::capsWidth(ctx_, padNote(pad_), 8.0f);
         if (ps.locked)
             drawLock(canvas, right - px(8.0f), px(6.5f), px(10.0f), t.inkA(0.75f), std::max(1.0f, px(1.2f)));
-        else if (right == w - in && roleX + roleW + px(8.0f) + noteW <= right)
+        else if (noted && right == w - in)
             caps(canvas, ctx_, padNote(pad_), right - noteW, px(5.0f), px(13.0f), 0.3f, 8.0f, visage::Font::kLeft,
                  noteW);
 
@@ -182,7 +192,10 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
             hba::ui::drawKeyboardFocus(canvas, *this, ctx_.scale);
     }
 
-    void mouseEnter(const visage::MouseEvent&) override { hovered_ = true; }
+    void mouseEnter(const visage::MouseEvent&) override {
+        hovered_ = true;
+        ctx_.model.askPadPrint(pad_);
+    }
     void mouseExit(const visage::MouseEvent&) override { hovered_ = false; }
 
     void mouseDown(const visage::MouseEvent& e) override {
@@ -201,6 +214,7 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         moved_ = false;
         held_ = true;
         button_ = e.button_id;
+        ctx_.model.askPadPrint(pad_);
         const float velocity = std::clamp(1.0f - 0.65f * e.position.y / std::max(1.0f, height()), 0.3f, 1.0f);
         ctx_.selectPad(pad_, true);
         ctx_.hold(pad_, velocity);
@@ -472,30 +486,28 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         return std::clamp(v.playing ? v.variation : ctx_.variation, 0, kVariations - 1);
     }
 
-    // The whole file faint and the part the pad plays lit, as it plays (backwards when reversed), with the loop's
-    // start marked on a Loop pad and the play head while it sounds.
+    // The whole file faint, as it lies, and the part the pad plays lit where it falls on the file whichever way it
+    // plays, with Start, End, the loop's start on a Loop pad and the play head while it sounds.
     void drawWave(visage::Canvas& canvas, const PadSound& ps, unsigned colour, float x, float y, float w, float h,
                   float level) const {
         auto& m = ctx_.model;
         const Peaks peaks = m.padPeaks(pad_);
-        const Region r = m.playedRegion(pad_);
-        const bool reverse = m.played(static_cast<int>(padParam(pad_, PadField::reverse))) >= 0.5f;
+        const FileRegion f = m.playedFileRegion(pad_);
         const auto mode = static_cast<PadMode>(std::lround(m.played(static_cast<int>(padParam(pad_, PadField::mode)))));
         const float gain = 0.92f;
         drawPeaks(canvas, peaks, 0.0, 1.0, false, x, y, w, h, ctx_.theme.inkA(0.13f), gain);
-        const float x0 = x + w * static_cast<float>(r.start), x1 = x + w * static_cast<float>(r.end);
+        const auto onPlate = [x, w](double v) { return x + w * static_cast<float>(v); };
+        const float lo = onPlate(f.lo), hi = onPlate(f.hi);
         canvas.saveState();
-        canvas.trimClampBounds(x0, y - px(2.0f), std::max(1.0f, x1 - x0), h + px(4.0f));
+        canvas.trimClampBounds(lo, y - px(2.0f), std::max(1.0f, hi - lo), h + px(4.0f));
         const float lit = (0.78f + 0.22f * level) * (silenced() ? 0.35f : 1.0f);
         drawPeaks(canvas, peaks, 0.0, 1.0, false, x, y, w, h, hba::ui::colour::withAlpha(colour, lit), gain);
         canvas.restoreState();
         const float th = std::max(1.0f, px(1.0f));
-        vline(canvas, std::round(x0), y, h, th, ctx_.theme.inkA(0.35f));
-        vline(canvas, std::round(x1), y, h, th, ctx_.theme.inkA(0.2f));
+        vline(canvas, std::round(onPlate(f.start)), y, h, th, ctx_.theme.inkA(0.35f));
+        vline(canvas, std::round(onPlate(f.end)), y, h, th, ctx_.theme.inkA(0.2f));
         if (mode == PadMode::loop)
-            vline(canvas, std::round(x + w * static_cast<float>(r.loop)), y, h, th,
-                  hba::ui::colour::withAlpha(colour, 0.9f));
-        (void)reverse;
+            vline(canvas, std::round(onPlate(f.loop)), y, h, th, hba::ui::colour::withAlpha(colour, 0.9f));
         (void)ps;
         const float at = m.visuals().padPosition[static_cast<std::size_t>(pad_)];
         if (at >= 0.0f && at <= 1.0f)
@@ -788,6 +800,7 @@ class Stage final : public Panel {
             ctx.model.setBrowse(b);
         });
         newKit_.setJustification(visage::Font::kRight);
+        wav_.onHover([&ctx] { ctx.model.renderExport(ExportKind::wav); });
 
         legend_ = makeFamilyLegend(ctx);
         addChild(legend_.get());

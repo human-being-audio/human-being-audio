@@ -34,9 +34,10 @@ const visage::Gradient& faintRamp();
 
 // Paints one layer's cells (dB re the loudest, hba::dsp::hit::Cells), measured over `seconds`, across `graph`'s
 // plot on the time axis `time` (square-root columns on a square-root axis lie linearly across one GPU quad,
-// interpolated between the measured cells). Paint the grid after it (drawGrid backs its labels).
+// interpolated between the measured cells). Paint the grid after it (drawGrid backs its labels). `lift` draws the rows
+// that much of the frequency axis higher (a pitch's log over the axis's), cut at the plot.
 void paintHeat(visage::Canvas& canvas, const Graph& graph, const Axis& time, const hba::dsp::hit::Cells& db,
-               float seconds, const visage::Gradient& ramp);
+               float seconds, const visage::Gradient& ramp, float lift = 0.0f);
 
 // Hover text: "185 Hz", "4.9 kHz"; "80 ms", "1.20 s"; "-31 dB".
 std::string hzText(double hz);

@@ -184,7 +184,7 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
             std::snprintf(buf, sizeof buf, "STOPPED     %.1f BPM%s", bpm, host ? "  HOST" : "");
         return std::string(buf);
     };
-    return hba::kit::makeMacroBar(context, std::move(status));
+    return hba::kit::makeMacroBar(context, std::move(status), hba::kit::MacroLook::units);
 }
 
 std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context) {

@@ -145,8 +145,7 @@ void PluginModel::refreshVisuals() {
     const auto db = [](float peak) { return peak > 0 ? std::max(-100.f, 20.f * std::log10(peak)) : -100.f; };
     visuals_.peakDbLeft = db(processor_.meterLeft.takePeak());
     visuals_.peakDbRight = db(processor_.meterRight.takePeak());
-    browser_.refreshFiles();
-    if (exported_ && *exported_ != processor_.snapshot()) {
+    if (exported_ && *exported_ != browser_.printRevision()) {
         exported_.reset();
         kitExport_ = juce::File();
     }
@@ -487,10 +486,19 @@ void PluginModel::release(int pad) {
         processor_.sampler.preview(i, false);
 }
 
-void PluginModel::dragPadOut(int pad) {
+void PluginModel::askPadPrint(int pad) {
     if (const auto i = padId(pad); i != none)
-        if (const auto file = browser_.padFile(i); file.existsAsFile())
-            hba::host::dragExternalFile(file, dragSource_);
+        browser_.askPrint(i);
+}
+
+void PluginModel::dragPadOut(int pad) {
+    const auto i = padId(pad);
+    if (i == none)
+        return;
+    if (const auto file = browser_.padFile(i); file.existsAsFile())
+        hba::host::dragExternalFile(file, dragSource_);
+    else
+        browser_.askPrint(i);
 }
 
 void PluginModel::setPattern(const ui::Pattern& pattern) {
@@ -506,12 +514,19 @@ juce::File PluginModel::kitFolder() const {
 ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {
     switch (kind) {
     case ui::ExportKind::midi:
-        return browser_.patternFile().existsAsFile() ? ui::ExportState::ready : ui::ExportState::working;
+        return browser_.hasPattern() ? ui::ExportState::ready : ui::ExportState::idle;
     case ui::ExportKind::wav:
-        if (browser_.beatFile().existsAsFile())
+        switch (browser_.print(Browser::kBeatPrint)) {
+        case Browser::Print::ready:
             return ui::ExportState::ready;
-        // A kit with no sound on any pad renders nothing.
-        return browser_.hasKit() ? ui::ExportState::working : ui::ExportState::idle;
+        case Browser::Print::working:
+            return ui::ExportState::working;
+        case Browser::Print::failed:
+            return ui::ExportState::failed;
+        case Browser::Print::none:
+            return ui::ExportState::idle;
+        }
+        return ui::ExportState::idle;
     case ui::ExportKind::kit: {
         const auto state = browser_.exportState();
         if (state.running)
@@ -526,10 +541,10 @@ ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {
 }
 
 void PluginModel::renderExport(ui::ExportKind kind) {
-    if (kind != ui::ExportKind::kit) {
-        browser_.refreshFiles();
+    if (kind == ui::ExportKind::wav)
+        browser_.askPrint(Browser::kBeatPrint);
+    if (kind != ui::ExportKind::kit)
         return;
-    }
     if (browser_.exportState().running)
         return;
     // A folder of its own each time: the export never writes over a file, and a drag may still be reading the last.
@@ -537,7 +552,7 @@ void PluginModel::renderExport(ui::ExportKind kind) {
                      .getChildFile("Kindred Kits")
                      .getChildFile(juce::Uuid().toString());
     if (kitExport_.createDirectory().wasOk()) {
-        exported_ = processor_.snapshot();
+        exported_ = browser_.printRevision();
         browser_.exportKit(kitExport_);
     }
 }
@@ -550,6 +565,8 @@ void PluginModel::dragExport(ui::ExportKind kind) {
         break;
     case ui::ExportKind::wav:
         file = browser_.beatFile();
+        if (!file.existsAsFile())
+            browser_.askPrint(Browser::kBeatPrint);
         break;
     case ui::ExportKind::kit:
         file = kitFolder();

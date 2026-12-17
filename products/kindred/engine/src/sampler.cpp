@@ -437,6 +437,8 @@ struct Voice {
     const PreparedClip* clip() const noexcept HBA_NONBLOCKING { return span.clip; }
     bool active() const noexcept HBA_NONBLOCKING { return span.clip || index < length; }
     double head() const noexcept HBA_NONBLOCKING { return engine == Engine::classic ? tape.head() : seam.now; }
+    // The frame the head reads, on the file as it lies.
+    double onFile() const noexcept HBA_NONBLOCKING { return span.reverse ? span.frames - 1 - head() : head(); }
     double headStep() const noexcept HBA_NONBLOCKING { return engine == Engine::classic ? tape.headStep() : seam.step; }
     bool ending() const noexcept HBA_NONBLOCKING { return engine == Engine::classic ? tape.ending() : seam.ending; }
     bool granular() const noexcept HBA_NONBLOCKING { return engine == Engine::granular; }
@@ -539,12 +541,13 @@ struct Voice {
             const double s = sustain.next();
             const auto shape = env.next(play.times, s) * strength.next();
             if (span.mode == PadMode::oneShot && !env.released()) {
-                // A one shot releases from the next frame so that its release ends at End; one whose head does not
-                // move never reaches End, so its key holds it.
+                // A one shot releases from the next frame so that its release ends at End, though never while its
+                // attack rises, which would fall from nearly nothing (kd::envelope::oneShot); one whose head does
+                // not move never reaches End, so its key holds it.
                 if (const double step = headStep(); step == 0) {
                     if (!held)
                         env.release();
-                } else if (!ending()) {
+                } else if (!ending() && env.stage() != Ahdsr::Stage::attack) {
                     const double left = (span.hi - head()) / step - 1;
                     if (left <= play.times.release)
                         env.release(std::max(1.0, left));
@@ -1108,15 +1111,15 @@ struct Sampler::Impl {
             }
         }
     }
-    // The grains the pad's voice plays, where they read in the order it plays.
+    // The grains the pad's voice plays, where they read on the file as it lies: the engine reads a reversed pad's
+    // file backwards, so its grains' positions are the file's own.
     void reportGrains(std::size_t i, const Voice& v) noexcept HBA_NONBLOCKING {
         v.engines.granular.report(grainReport);
         const auto n = std::min(static_cast<std::size_t>(std::max(0, grainReport.count)), kReportGrains);
         const double frames = v.span.frames, hz = ms * 1000;
         for (std::size_t k = 0; k < n; ++k) {
             const auto& g = grainReport.grains[k];
-            const double at = v.span.reverse ? frames - 1 - g.position : g.position;
-            report.grains[i][k] = {static_cast<float>(at / frames), static_cast<float>(std::abs(g.span) / hz), g.level,
+            report.grains[i][k] = {static_cast<float>(g.position / frames), static_cast<float>(g.span / hz), g.level,
                                    g.tap};
         }
         report.grainCount[i] = static_cast<std::uint8_t>(n);
@@ -1289,7 +1292,8 @@ void Sampler::controls(const Beat& b, const SoundKeys& expected) {
 }
 void Sampler::clear() {
     impl_->invalid = ++impl_->ticket;
-    stop();
+    impl_->events = 0;
+    impl_->halt = true;
 }
 void Sampler::preview(std::size_t i, bool down, float velocity) {
     if (i >= kPads)
@@ -1536,7 +1540,7 @@ void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NON
             a.reportGrains(i, *newest);
         if (newest && newest->spectral())
             a.reportSpectrum(i, *newest);
-        a.position[i].store(newest ? static_cast<float>(newest->head() / newest->span.frames) : -1.f,
+        a.position[i].store(newest ? static_cast<float>(newest->onFile() / newest->span.frames) : -1.f,
                             std::memory_order_relaxed);
     }
     a.fillReport();
@@ -1544,14 +1548,16 @@ void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NON
 
 namespace {
 // A print plays off the audio thread, so it makes the models its Additive pads ask for before it plays them.
-void makeAsked(Sampler& sampler, const KitAudio& kit) {
+void makeAsked(Sampler& sampler, const KitAudio& kit, const std::function<bool()>& cancelled) {
     const auto asked = sampler.takeAnalysisAsks().partials;
     for (std::size_t i = 0; i < kPads; ++i)
         if (asked & (1u << i))
-            analysePartials(kit[i]);
+            analysePartials(kit[i], cancelled);
 }
+bool stopped(const std::function<bool()>& cancelled) { return cancelled && cancelled(); }
 } // namespace
-std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_t pad, const Modulation& mod) {
+std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_t pad, const Modulation& mod,
+                             const std::function<bool()>& cancelled) {
     std::vector<float> out;
     if (pad >= kPads || !a.source || a.source->planes.left.empty() || !(a.rate > 0))
         return out;
@@ -1565,7 +1571,7 @@ std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_
     sampler.setRoutes(printedRoutes(mod.routes));
     sampler.setModCurves(mod.curves);
     sampler.begin(set);
-    makeAsked(sampler, kit);
+    makeAsked(sampler, kit, cancelled);
     sampler.noteOn(pad, 1);
     const auto keyUp = regionFrames(a, params, pad);
     // A print is at most ten minutes long.
@@ -1573,6 +1579,8 @@ std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_
     constexpr std::size_t block = 64;
     std::array<float, block> l{}, r{};
     for (std::size_t at = 0; at < limit;) {
+        if (stopped(cancelled))
+            return {};
         auto n = std::min(block, limit - at);
         if (at < keyUp)
             n = std::min(n, keyUp - at);
@@ -1596,7 +1604,7 @@ std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_
 }
 
 std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
-                              double bpm, double rate, const Modulation& mod) {
+                              double bpm, double rate, const Modulation& mod, const std::function<bool()>& cancelled) {
     std::vector<float> out;
     const auto pass = chainFrames(beat.chain, bpm, rate);
     if (!pass)
@@ -1614,8 +1622,10 @@ std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, cons
     std::vector<float> l(2 * pass), r(2 * pass);
     for (std::size_t at = 0; at < l.size();) {
         const auto n = std::min<std::size_t>(512, l.size() - at);
+        if (stopped(cancelled))
+            return {};
         sampler.begin(set, false, {bpm});
-        makeAsked(sampler, audio);
+        makeAsked(sampler, audio, cancelled);
         sampler.addTo(l.data() + at, r.data() + at, static_cast<int>(n), 1);
         at += n;
     }

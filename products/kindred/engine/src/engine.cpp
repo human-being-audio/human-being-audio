@@ -21,7 +21,7 @@ static_assert(std::atomic<double>::is_always_lock_free && std::atomic<std::uint6
 
 // The selection, cancellation and trigger travel together. A stale key press cannot revive
 // a replaced bank or cancel a later solo request by writing half a command.
-enum class Action : std::uint64_t { none, play, stop, midi };
+enum class Action : std::uint64_t { none, play, stop };
 struct Intent {
     std::uint64_t solo : 29 = 0;
     std::uint64_t bank : 28 = 0;
@@ -130,13 +130,13 @@ struct Engine::Impl {
         if (offline && active != nullptr && active->token != request.bank)
             dropVoice();
         // Drain browser commands during an export without playing a hover, click or retrigger.
-        if (offline && request.action != Action::midi && request.action != Action::stop)
+        if (offline && request.action != Action::stop)
             return;
         if (!offline && incoming && !request.canceled && clips.current().token == request.solo) {
             change(&clips.current(), -1, true);
             return;
         }
-        if ((request.action == Action::play || request.action == Action::midi) && index >= 0) {
+        if (request.action == Action::play && index >= 0) {
             // Until the first trigger the worker can freely replace unread generations. On pull the
             // previous bank stays valid for the crossfade, just as the previous solo clip does.
             banks.pull();
@@ -259,7 +259,7 @@ std::uint64_t Engine::bankGeneration() const noexcept HBA_NONBLOCKING {
     return impl_->intent.load(std::memory_order_acquire).bank == generation ? generation : 0;
 }
 
-bool Engine::triggerSlot(std::uint64_t generation, int slot, bool midi) noexcept HBA_NONBLOCKING {
+bool Engine::triggerSlot(std::uint64_t generation, int slot) noexcept HBA_NONBLOCKING {
     if (slot < 0 || slot >= kBankSize)
         return false;
     const auto ready = impl_->ready.load(std::memory_order_acquire);
@@ -270,7 +270,7 @@ bool Engine::triggerSlot(std::uint64_t generation, int slot, bool midi) noexcept
                    if (i.bank == generation) {
                        i.canceled = true;
                        i.sound = static_cast<std::uint64_t>(slot + 1);
-                       i.action = midi ? Action::midi : Action::play;
+                       i.action = Action::play;
                    }
                })
                .bank == generation;

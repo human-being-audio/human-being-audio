@@ -48,7 +48,7 @@ class Engine {
     [[nodiscard]] std::uint64_t requestBank() noexcept HBA_NONBLOCKING;
     [[nodiscard]] bool publishBank(std::uint64_t generation, std::span<const Audition> clips);
     [[nodiscard]] std::uint64_t bankGeneration() const noexcept HBA_NONBLOCKING;
-    [[nodiscard]] bool triggerSlot(std::uint64_t generation, int slot, bool midi = false) noexcept HBA_NONBLOCKING;
+    [[nodiscard]] bool triggerSlot(std::uint64_t generation, int slot) noexcept HBA_NONBLOCKING;
 
     // Any thread. Stop cancels pending work but keeps the accepted clip. Clear also forgets that clip.
     void stop() noexcept HBA_NONBLOCKING;

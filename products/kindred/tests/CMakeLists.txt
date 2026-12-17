@@ -28,10 +28,11 @@ else()
 endif()
 
 if(KD_BUILD_PLUGIN)
-    add_executable(kd_plugin_tests Tests.cpp LibraryTests.cpp)
+    add_executable(kd_plugin_tests Tests.cpp LibraryTests.cpp engine/Allocations.cpp)
     hba_build_for_host_only(kd_plugin_tests)
     target_link_libraries(kd_plugin_tests PRIVATE Kindred hba_plugin_host_testing Catch2::Catch2WithMain kd_warnings)
-    catch_discover_tests(kd_plugin_tests DISCOVERY_MODE PRE_TEST)
+    catch_discover_tests(kd_plugin_tests TEST_SPEC "~[timing]" DISCOVERY_MODE PRE_TEST)
+    catch_discover_tests(kd_plugin_tests TEST_SPEC "[timing]" DISCOVERY_MODE PRE_TEST PROPERTIES RUN_SERIAL TRUE)
 endif()
 
 if(KD_BUILD_PLUGIN)
@@ -65,8 +66,7 @@ if(KD_BUILD_PLUGIN)
     endforeach()
 endif()
 
-# The studio kit's sample-engine pictures, first composed here: their tests need Visage, which the modules job does not
-# build.
+# The studio kit's sample-engine pictures: their tests need Visage, which the modules job does not build.
 if(TARGET kd_ui)
     add_executable(kd-ui-tests "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/SampleEngineTests.cpp")
     hba_build_for_host_only(kd-ui-tests)

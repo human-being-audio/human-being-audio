@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Single source of truth for the eight macros of Kindred's factory kits.
 
 Each kit's macros move what that kit is built on: its pads' pitch, speed and region, their envelopes, the engines'

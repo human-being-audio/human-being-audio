@@ -20,6 +20,7 @@
 
 #include <hba/dsp/hit_grid.h>
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <string>
@@ -33,20 +34,29 @@ struct Wave {
     bool empty() const { return low.empty() || low.size() != high.size(); }
 };
 
-// The sound a picture is of, every position a fraction of its length.
+// The sound a picture is of, every position a fraction of its length as it lies. A hit plays from `start` to `end`, so
+// a sound played backwards has its start on the right.
 struct Sound {
     double seconds = 0.0;
     float start = 0.0f, end = 1.0f; // the region a hit plays
+    float loop = -1.0f;             // where a loop goes back to, repeating up to `end`; negative: no loop
     float head = -1.0f;             // where the engine reads now; negative while nothing sounds
+    double pitch = 1.0;             // the ratio the engine moves the sound's pitch by (its Tune)
+    float lo() const { return std::min(start, end); }
+    float hi() const { return std::max(start, end); }
+    float direction() const { return end < start ? -1.0f : 1.0f; }
+    bool looped() const { return loop >= 0.0f && loop != end; }
+    // A position as the engine reads it once its head is in the loop: wrapped into the loop, else as it is.
+    double folded(double at) const;
 };
 
 // ---- Granular -------------------------------------------------------------------------------------------------
 
 // A grain the engine is playing, from its report.
 struct Grain {
-    float at = 0.0f;      // where it reads, a fraction of the sound
-    float seconds = 0.0f; // how long it lasts
-    float level = 0.0f;   // its window's peak, 0..1
+    float at = 0.0f;      // where it reads now, a fraction of the sound
+    float seconds = 0.0f; // the seconds of the sound it has still to read, negative where it reads toward the start
+    float level = 0.0f;   // its window now, 0..1
     int tap = 0;          // its stream: 0 the head's own, then each tap further behind it
 };
 
@@ -55,6 +65,7 @@ struct GranularSetup {
     int spacing = -1;                           // how far apart in the sound the taps read
     int taps = -1;                              // how many streams (a choice, its index + 1); -1: one
     int density = -1;                           // how many grains overlap; -1: not shown in the caption
+    int taper = -1;                             // the window's shape (a choice); -1: the law's first
     std::function<Sound()> sound;               // read every frame
     std::function<std::vector<Grain>()> grains; // what sounds now, read every frame it sounds; empty while silent
     std::function<Wave()> wave;                 // read when `key` changes
@@ -65,6 +76,10 @@ struct GranularSetup {
     // (unset: every tap as loud).
     std::function<double(double spacing, double sizeSeconds)> tapSeconds;
     std::function<double(int tap)> tapGain;
+    // How many seconds of the sound a grain `sizeSeconds` long reads at the sound's pitch (unset: `sizeSeconds`), and
+    // its window at `x` (0..1) along it for a taper's index (unset: a Hann window).
+    std::function<double(double sizeSeconds, double pitch)> grainSeconds;
+    std::function<double(int taper, double x)> window;
 };
 
 // Where a tap reads, a fraction of the sound, and its level against the head's own.
@@ -86,8 +101,12 @@ class GranularPicture final : public Panel {
     std::string caption();
     // The taps as the ground draws them: the head where it reads once every tap has begun (each begins as the head
     // passes Start by its offset, and the head stops at End), each tap behind it by the law, those that would read
-    // before Start left out, head first.
+    // before Start left out, head first. Once the head is in a loop every tap reads, wrapped into it.
     std::vector<TapRead> tapReads(bool played);
+    // The seconds of the sound one grain reads, by the law at the sound's pitch.
+    double grainSpan(bool played);
+    // The window's height at `x` along a grain (0..1), by the taper the parameters choose.
+    double windowAt(double x, bool played);
 
   private:
     void paintGround(visage::Canvas& canvas);
@@ -95,6 +114,7 @@ class GranularPicture final : public Panel {
     float groundKey();
     double sizeSeconds(bool played);
     double tapSeconds(bool played);
+    int taper(bool played);
     double tapGain(int tap) const;
     int taps(bool played);
     // How many tap spacings lie between Start and the Spacing handle: between the last tap and the head.
@@ -148,6 +168,7 @@ class AdditivePicture final : public Panel {
     float groundKey();
     int sounding(bool played);
     float shift(bool played);
+    float pitch() const;
     bool ready() const { return !model_.analysing && !model_.partials.empty() && sound_.seconds > 0.0; }
 
     AdditiveSetup setup_;
@@ -171,19 +192,24 @@ struct LiveBand {
 };
 inline constexpr float kLiveFloorDb = -90.0f;
 
+// The picture's frequencies are the ones that sound: the measured spectrum drawn up the axis by the sound's pitch,
+// where Low, High, Comb and Formant act on it.
 struct SpectralSetup {
     int low = -1, high = -1;      // Hz: nothing sounds below Low or above High
     int sift = -1;                // 0 keeps every bin, 1 a few peaks
+    int comb = -1;                // how deep the comb cuts between a root's harmonics
+    int formant = -1;             // semitones the spectrum's shape moves (hba::dsp::SpectralEnvelope)
     std::function<Sound()> sound; // read every frame
     // The sound measured as frequency over time (hba::dsp::hit::measure, then toDb: dB re its loudest cell) over
     // its whole length; null while it is being measured. Read when `key` changes.
     std::function<std::shared_ptr<const hba::dsp::hit::Cells>()> spectrum;
     std::function<float()> key; // changes whenever the measured spectrum does
     // The engine's laws, as gains on a bin's amplitude: what Sift leaves of a bin `dbUnderLoudest` (0 or less) under
-    // its frame's loudest at `sift`, and what Low and High leave of `hz`. Unset, Sift keeps everything and the band is
-    // cut sharp at Low and High.
+    // its frame's loudest at `sift`, what Low and High leave of `hz`, and what Comb leaves of `hz` with the sound
+    // played at `pitch`. Unset, Sift keeps everything, the band is cut sharp at Low and High and Comb leaves all.
     std::function<double(double dbUnderLoudest, double sift)> siftGain;
     std::function<double(double hz, double low, double high)> bandGain;
+    std::function<double(double hz, double comb, double pitch)> combGain;
     std::function<LiveSpectrum()> live; // read every frame; empty while the pad is silent
     float hue = 0.0f;                   // the heat map's hue, degrees (OKLCH)
 };
@@ -203,19 +229,24 @@ class SpectralPicture final : public Panel {
     float shadeAt(float yUnit);
     // The newest frame's bands as drawn beside the head, in the report's order; empty while nothing sounds.
     std::vector<LiveBand> liveBands();
+    // The measured cells as the ground draws them, what Sift leaves of each; and how much of the frequency axis they
+    // are drawn higher, so that each sits at the frequency it sounds at the sound's pitch.
+    const hba::dsp::hit::Cells& kept();
+    float lift() const;
 
   private:
     void paintGround(visage::Canvas& canvas);
     void paintLive(visage::Canvas& canvas, Graph& graph);
     float groundKey();
+    float shapeKey();
     Axis timeAxis() const;
 
     SpectralSetup setup_;
     Sound sound_;
     std::shared_ptr<const hba::dsp::hit::Cells> db_;
     float spectrumKey_ = -1.0e30f;
-    float siftKept_ = -1.0f; // the Sift `kept_` was cut at
-    hba::dsp::hit::Cells kept_{};
+    float keptKey_ = -1.0f; // what `kept_` was cut for: Sift and what weighs the cells before it
+    hba::dsp::hit::Cells kept_{}, weighed_{};
     visage::Gradient ramp_;
     hit::Layer& ground_;
     Graph& graph_;
@@ -224,9 +255,15 @@ class SpectralPicture final : public Panel {
 // ---- What the pictures draw, as numbers ---------------------------------------------------------------------------
 
 // What Sift leaves of `db`, a column read as a frame: each cell scaled by `gain` of how far under its column's loudest
-// it is (0 or less, in dB), down to the floor; every cell kept whole without a law.
+// it is (0 or less, in dB), down to the floor; every cell kept whole without a law. `weighed`, where given, is the
+// cells as the engine weighs them before Sift (after Low, High, Comb and Formant): how far under the loudest a cell
+// is, and which is loudest, are read from it.
 void siftCells(const hba::dsp::hit::Cells& db, const std::function<double(double dbUnderLoudest)>& gain,
-               hba::dsp::hit::Cells& out);
+               hba::dsp::hit::Cells& out, const hba::dsp::hit::Cells* weighed = nullptr);
+// The size whose law makes a grain read `seconds` of the sound at `pitch` (the inverse of `grainSeconds`, by
+// bisection over [lo, hi] seconds).
+double sizeFor(const std::function<double(double, double)>& grainSeconds, double seconds, double pitch, double lo,
+               double hi);
 // The spacing whose law puts the taps `seconds` apart (the inverse of `tapSeconds`, by bisection over
 // [lo, hi]).
 double spacingFor(const std::function<double(double, double)>& tapSeconds, double seconds, double sizeSeconds,

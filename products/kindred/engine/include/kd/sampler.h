@@ -70,12 +70,16 @@ std::size_t regionFrames(const PadAudio&, const Params&, std::size_t pad) noexce
 std::vector<float> padPeaks(const PadAudio&, std::size_t bins);
 // One full-velocity hit of a pad as the kit plays it, through the same sampler and its routes, with its level, pan and
 // bus level but not the output level, muted or not: interleaved stereo at the prepared rate. It is the pad's first hit
-// since the matrix's Random restarted. Gate and Loop pads release after regionFrames.
-std::vector<float> renderPad(const PadAudio&, const Params&, std::size_t pad, const Modulation& = {});
+// since the matrix's Random restarted. Gate and Loop pads release after regionFrames. `cancelled` is asked once a
+// block and once a model frame: true stops the render, which returns nothing.
+std::vector<float> renderPad(const PadAudio&, const Params&, std::size_t pad, const Modulation& = {},
+                             const std::function<bool()>& cancelled = {});
 // One chain pass of the beat as an offline sampler plays the bank `audio` was rendered into, after one pass that lets
 // every tail reach the loop's start: interleaved stereo at `rate`, through the routes, without the output level.
+// `cancelled` as renderPad's.
 std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
-                              double bpm, double rate, const Modulation& = {});
+                              double bpm, double rate, const Modulation& = {},
+                              const std::function<bool()>& cancelled = {});
 // Additive's model of a pad's clip (hba/dsp/partial_model.h), made by one worker, never the audio thread, unless it is
 // made: the pad's Additive plays it from then on, and a hit struck before then plays Classic to its end. `cancelled`
 // is asked once a model frame; false when it stopped the analysis.
@@ -134,6 +138,8 @@ class Sampler {
     bool adopt(const KitAudio& audio, const SoundKeys& keys);
     // Message thread: the beat, and the sound each pad must hold to play.
     void controls(const Beat&, const SoundKeys& expected = {});
+    // Forgets the bank and silences every voice. Whether the beat is armed is the player's and the session's, so a
+    // kit rebuilt, emptied or recalled leaves it as it was.
     void clear();
     // A press on the pad, at `velocity` (0..1), or its release.
     void preview(std::size_t pad, bool down, float velocity = 1.f);
@@ -151,8 +157,8 @@ class Sampler {
     int variation() const;
     // The tempo the beat plays at: the host's when the kit follows it and the host reports one.
     double tempo() const;
-    // Where the pad's newest voice reads, as a fraction of its file in the order it plays (mirrored when reversed);
-    // -1 while silent.
+    // Where the pad's newest voice reads, as a fraction of its file as it lies, whichever way it plays; -1 while
+    // silent.
     float position(std::size_t pad) const;
 
     // Audio thread. The matrix's routes and the Motion modulators' curves, from the next control tick.
