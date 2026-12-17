@@ -33,7 +33,8 @@
 // Density and Taps would cost more, the quietest taps lay fewer grains (grainTapDensity; the report's `density`), at
 // a read's cost of late, so a setting thins as a modulation sweeps it and plays as it did wherever it fits. Where the
 // grains already sounding cost more than births can follow (the pitch or Size moved, or the reads near a bound), the
-// quietest fade out over a crossing until those left fit. Under a full attack a grain reads nothing.
+// quietest fade out over a crossing until those left fit. Under a full attack a grain reads nothing. A render with no
+// deadline lifts the budget (Params::budget) and plays every grain.
 //
 // A one-frame call does the per-sample work only: onsets are looked up in what OnsetFinder holds, and a grain's
 // values are made when it starts.
@@ -70,6 +71,9 @@ class GrainEngine {
         double spacing = 0.0;
         int taps = 1; // 1..8: the Taps row's choice + 1
         GrainTaper taper = GrainTaper::smooth;
+        // Off where nothing waits for the audio (a bounce, a print): every tap lays every grain and none is shed, at
+        // every rate, so what is rendered at 192 kHz is what an unbudgeted voice plays.
+        bool budget = true;
     };
 
     static constexpr int kMaxGrains = 192;
@@ -88,7 +92,8 @@ class GrainEngine {
     struct Report {
         int count = 0;
         std::array<Mark, 64> grains{};
-        // The Density each tap's grains start at: Density, or less where the voice's budget thins them (grain_law.h).
+        // The Density each tap's grains start at: Density, or less where the voice's budget thins them, and 0 past
+        // Taps (grainTapShare, grain_law.h).
         std::array<float, kGrainMaxTaps> density{};
     };
 
@@ -231,7 +236,8 @@ class GrainEngine {
     void report(Report& out) const noexcept HBA_NONBLOCKING {
         out.count = 0;
         for (int k = 0; k < kGrainMaxTaps; ++k)
-            out.density[static_cast<std::size_t>(k)] = static_cast<float>(played_[static_cast<std::size_t>(k)]);
+            out.density[static_cast<std::size_t>(k)] =
+                k < taps_ ? static_cast<float>(played_[static_cast<std::size_t>(k)]) : 0.0f;
         constexpr int capacity = static_cast<int>(std::tuple_size_v<decltype(out.grains)>);
         for (const auto& g : grains_) {
             if (!g.active)
@@ -373,6 +379,7 @@ class GrainEngine {
         double lead = 1.0, holdFade = 1.0; // output samples
         double allowance = 0.0;            // frames weighed a sample (grain_law.h)
         double frameWork = 1.0;            // what a frame a read weighs counts
+        bool budget = true;
         const Params* params = nullptr;
     };
 
@@ -446,6 +453,7 @@ class GrainEngine {
         params_.spacing = std::clamp(number(p.spacing, defaults.spacing), 0.0, 1.0);
         params_.taps = std::clamp(p.taps, 1, kGrainMaxTaps);
         params_.taper = static_cast<GrainTaper>(std::clamp(static_cast<int>(p.taper), 0, kGrainTaperCount - 1));
+        params_.budget = p.budget;
         c.taps = params_.taps;
         c.spacingFrames = grainTapOffset(1, params_.spacing, view.rate);
         c.stopSpan = std::max(1.0, kAttackLeadSeconds * rate * c.rho);
@@ -454,6 +462,7 @@ class GrainEngine {
         c.holdFade = (kAttackHoldSeconds + kAttackFadeSeconds) * rate;
         c.params = &params_;
         c.allowance = grainWorkAllowance(rate);
+        c.budget = params_.budget;
         c.frameWork = view.channels > 1 ? kGrainStereoWork : 1.0;
         if (rate != workRate_) {
             workRate_ = rate;
@@ -1208,6 +1217,8 @@ class GrainEngine {
 
     // The Density tap k's grains start at, `size` output samples long (grain_law.h).
     double tapDensity(const Call& c, int k, double size, double density) const noexcept HBA_NONBLOCKING {
+        if (!c.budget)
+            return density;
         return grainTapDensity(k, c.taps, density, readWork_ + birthWork_ / std::max(size, 1.0), c.allowance);
     }
 
@@ -1217,7 +1228,7 @@ class GrainEngine {
     // as gone. A read's cost, not this moment's, says how many: reads round a short loop cost more near its seam and
     // less away from it, and the one grain that is left always plays.
     void shed(const Call& c, int stepped, int fading) noexcept HBA_NONBLOCKING {
-        if (!(recent_ > kGrainShedOver * c.allowance))
+        if (!c.budget || !(recent_ > kGrainShedOver * c.allowance))
             return;
         const int fit = std::max(1, static_cast<int>(c.allowance / readWork_));
         for (int excess = stepped - fading - fit; excess > 0; --excess) {
