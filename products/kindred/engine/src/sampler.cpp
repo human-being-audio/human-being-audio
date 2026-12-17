@@ -662,6 +662,35 @@ bool analysePartials(const PadAudio& a, const std::function<bool()>& cancelled) 
     slot.progress.store(1, std::memory_order_relaxed);
     return true;
 }
+bool measureSpectrum(const PadAudio& a, const std::function<bool()>& cancelled) {
+    if (!a.source || a.source->spectrum.ready.load(std::memory_order_acquire))
+        return true;
+    const auto& c = *a.source;
+    auto& slot = c.spectrum;
+    const std::lock_guard making(slot.making);
+    if (slot.ready.load(std::memory_order_acquire))
+        return true;
+    if (cancelled && cancelled())
+        return false;
+    auto db = std::make_unique<hba::dsp::hit::Cells>();
+    if (!c.planes.left.empty() && a.rate > 0) {
+        hba::dsp::hit::Cells power{};
+        hba::dsp::hit::measure(c.planes.left, c.planes.right, a.rate, static_cast<double>(c.planes.size()) / a.rate,
+                               power, nullptr);
+        hba::dsp::hit::toDb(power, static_cast<double>(*std::ranges::max_element(power)), *db);
+    } else {
+        db->fill(hba::dsp::hit::kFloorDb);
+    }
+    slot.made = std::move(db);
+    slot.ready.store(slot.made.get(), std::memory_order_release);
+    return true;
+}
+std::shared_ptr<const hba::dsp::hit::Cells> padSpectrum(const PadAudio& a) {
+    if (!a.source)
+        return nullptr;
+    const auto* made = a.source->spectrum.ready.load(std::memory_order_acquire);
+    return made ? std::shared_ptr<const hba::dsp::hit::Cells>(a.source, made) : nullptr;
+}
 float partialProgress(const PadAudio& a) noexcept {
     if (!a.source)
         return 0;
@@ -805,10 +834,10 @@ struct Sampler::Impl {
     std::array<float, kPads> peak{};
     Report report{};
     hba::dsp::GrainEngine::Report grainReport{};
-    // Pads set to Additive whose clips have no model yet, a bit each, for the worker; each clip is asked for once a
-    // bank.
-    std::atomic<std::uint32_t> partialAsks{};
-    std::array<const PreparedClip*, kPads> asked{};
+    // Pads set to Additive whose clips have no model yet, and to Spectral whose clips have no measured spectrum, a bit
+    // each, for the worker; each clip is asked for once a bank.
+    std::atomic<std::uint32_t> partialAsks{}, spectrumAsks{};
+    std::array<const PreparedClip*, kPads> askedPartials{}, askedSpectra{};
 
     PadMod& view() noexcept HBA_NONBLOCKING { return last >= 0 ? mods[static_cast<std::size_t>(last)] : none; }
     bool sounding(std::size_t i) const noexcept HBA_NONBLOCKING {
@@ -1027,17 +1056,25 @@ struct Sampler::Impl {
             frames = whole;
         until = frames;
     }
-    void askPartials(bool pulled) noexcept HBA_NONBLOCKING {
+    void askAnalyses(bool pulled) noexcept HBA_NONBLOCKING {
         const auto& b = banks.current();
         for (std::size_t i = 0; i < kPads; ++i) {
             if (pulled)
-                asked[i] = nullptr;
+                askedPartials[i] = askedSpectra[i] = nullptr;
             const auto* clip = b.clips[i].get();
-            if (!clip || clip == asked[i] || padEngine(set, static_cast<int>(i)) != PadEngine::additive ||
-                clip->partials.ready.load(std::memory_order_acquire))
+            if (!clip)
                 continue;
-            asked[i] = clip;
-            partialAsks.fetch_or(1u << i, std::memory_order_relaxed);
+            const auto engine = padEngine(set, static_cast<int>(i));
+            if (engine == PadEngine::additive && clip != askedPartials[i] &&
+                !clip->partials.ready.load(std::memory_order_acquire)) {
+                askedPartials[i] = clip;
+                partialAsks.fetch_or(1u << i, std::memory_order_relaxed);
+            }
+            if (engine == PadEngine::spectral && clip != askedSpectra[i] &&
+                !clip->spectrum.ready.load(std::memory_order_acquire)) {
+                askedSpectra[i] = clip;
+                spectrumAsks.fetch_or(1u << i, std::memory_order_relaxed);
+            }
         }
     }
     // The grains the pad's voice plays, where they read in the order it plays.
@@ -1274,7 +1311,10 @@ void Sampler::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING {
 }
 void Sampler::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 const Report& Sampler::report() const noexcept HBA_NONBLOCKING { return impl_->report; }
-std::uint32_t Sampler::takePartialAsks() { return impl_->partialAsks.exchange(0, std::memory_order_relaxed); }
+AnalysisAsks Sampler::takeAnalysisAsks() {
+    return {impl_->partialAsks.exchange(0, std::memory_order_relaxed),
+            impl_->spectrumAsks.exchange(0, std::memory_order_relaxed)};
+}
 void Sampler::makeModels() {
     auto& a = *impl_;
     const auto& b = a.banks.current();
@@ -1282,8 +1322,9 @@ void Sampler::makeModels() {
         if (const auto& clip = b.clips[i]; clip && padEngine(a.set, static_cast<int>(i)) == PadEngine::additive)
             analysePartials({clip, clip->planes.size(), a.ms * 1000});
 }
-bool Sampler::partialsAsked() const noexcept HBA_NONBLOCKING {
-    return impl_->partialAsks.load(std::memory_order_relaxed) != 0;
+bool Sampler::analysisAsked() const noexcept HBA_NONBLOCKING {
+    return (impl_->partialAsks.load(std::memory_order_relaxed) | impl_->spectrumAsks.load(std::memory_order_relaxed)) !=
+           0;
 }
 void Sampler::begin(const Params& set, bool offline, const HostClock& host) noexcept HBA_NONBLOCKING {
     auto& a = *impl_;
@@ -1314,7 +1355,7 @@ void Sampler::begin(const Params& set, bool offline, const HostClock& host) noex
     (void)a.beats.pull();
     a.advance();
     a.set = set;
-    a.askPartials(pulled);
+    a.askAnalyses(pulled);
     if (a.restart.exchange(false))
         a.restartHits();
     // The host's clock from where it is now; its start restarts Random.
@@ -1463,7 +1504,7 @@ void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NON
 namespace {
 // A print plays off the audio thread, so it makes the models its Additive pads ask for before it plays them.
 void makeAsked(Sampler& sampler, const KitAudio& kit) {
-    const auto asked = sampler.takePartialAsks();
+    const auto asked = sampler.takeAnalysisAsks().partials;
     for (std::size_t i = 0; i < kPads; ++i)
         if (asked & (1u << i))
             analysePartials(kit[i]);

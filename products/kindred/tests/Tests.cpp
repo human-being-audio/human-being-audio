@@ -585,6 +585,43 @@ TEST_CASE("A pad set to Additive asks, the worker makes its model, and the pad a
     CHECK(block.getMagnitude(0, 64) > .001f);
 }
 
+TEST_CASE("A pad set to Spectral asks, the worker measures its sound, and its picture then draws it") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder f;
+    kd::Processor p(f.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 64);
+    auto& b = p.browser();
+    b.open(f.dir);
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
+    b.assignPin(0);
+    ready(b);
+    const auto clip = b.renderedPad(0);
+    REQUIRE(clip.source);
+    kd::PluginModel model(p);
+    model.refreshVisuals();
+    CHECK(model.padSpectrum(0) == nullptr);
+    auto params = p.currentParams();
+    pad(params, kd::PadField::engine) = static_cast<float>(kd::PadEngine::spectral);
+    p.setParams(params);
+    model.refreshVisuals();
+    const auto asked = model.analysisRevision();
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> block(2, 64);
+    REQUIRE(hba::host::runMessageThreadUntil([&] {
+        p.processBlock(block, midi);
+        return kd::padSpectrum(clip) != nullptr;
+    }));
+    model.refreshVisuals();
+    CHECK(model.analysisRevision() != asked);
+    const auto db = model.padSpectrum(0);
+    REQUIRE(db != nullptr);
+    // dB re its loudest cell: the loudest at 0, nothing under the floor.
+    CHECK(*std::ranges::max_element(*db) == 0.f);
+    CHECK(*std::ranges::min_element(*db) >= hba::dsp::hit::kFloorDb);
+    // Additive's model is not asked for a pad on Spectral.
+    CHECK(kd::partialProgress(clip) == 0);
+}
+
 TEST_CASE("Live, an Additive hit before its model is made plays Classic; offline, the first hit plays Additive") {
     const juce::ScopedJuceInitialiser_GUI gui;
     Folder f;

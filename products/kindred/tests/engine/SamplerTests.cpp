@@ -38,7 +38,8 @@ struct Rig {
     float& pad(std::size_t i, F f) { return params[kd::padParam(static_cast<int>(i), f)]; }
     void mode(std::size_t i, kd::PadMode m) { pad(i, F::mode) = static_cast<float>(m); }
     void engine(std::size_t i, kd::PadEngine e) { pad(i, F::engine) = static_cast<float>(e); }
-    // Additive's pads have their models made, as the worker makes them once they ask.
+    // Additive's pads have their models made, and Spectral's their spectra measured, as the worker makes them once
+    // they ask.
     void load(const kd::SoundKeys& keys = {}, kd::KitAudio* view = nullptr, bool makeModels = true) {
         kd::KitAudio made{};
         REQUIRE(sampler.publish(sampler.request(), sounds, labels, keys, &made));
@@ -46,10 +47,13 @@ struct Rig {
             *view = made;
         sampler.controls(beat, keys);
         sampler.begin(params);
-        const auto asked = sampler.takePartialAsks();
-        for (std::size_t i = 0; i < kd::kPads; ++i)
-            if (makeModels && (asked & (1u << i)))
+        const auto asked = sampler.takeAnalysisAsks();
+        for (std::size_t i = 0; i < kd::kPads; ++i) {
+            if (makeModels && (asked.partials & (1u << i)))
                 REQUIRE(kd::analysePartials(made[i]));
+            if (makeModels && (asked.spectra & (1u << i)))
+                REQUIRE(kd::measureSpectrum(made[i]));
+        }
     }
     void begin() { sampler.begin(params); }
     void play(int frames) {

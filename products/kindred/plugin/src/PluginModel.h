@@ -68,6 +68,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, Process
     std::uint64_t peaksRevision() const override { return peaksRevision_; }
     std::vector<hba::kit::engines::Grain> padGrains(int pad) const override;
     hba::kit::engines::PartialModel padPartials(int pad) const override;
+    std::shared_ptr<const hba::dsp::hit::Cells> padSpectrum(int pad) const override;
     std::uint64_t analysisRevision() const override { return analysisRevision_; }
     bool assign(int pad, ui::SoundId sound) override;
     bool assignFile(int pad, const std::string& path) override;

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <numbers>
 #include <string>
 
@@ -134,14 +135,16 @@ void drawHead(visage::Canvas& canvas, const Graph& g, float x) {
 
 } // namespace
 
-void siftCells(const grid::Cells& db, double within, grid::Cells& out) {
-    const float keep = static_cast<float>(std::max(0.0, within));
+void siftCells(const grid::Cells& db, const std::function<double(double)>& gain, grid::Cells& out) {
     for (int c = 0; c < grid::kColumns; ++c) {
         const auto* column = db.data() + static_cast<std::ptrdiff_t>(c) * grid::kRows;
         auto* kept = out.data() + static_cast<std::ptrdiff_t>(c) * grid::kRows;
         const float loudest = *std::max_element(column, column + grid::kRows);
-        for (int r = 0; r < grid::kRows; ++r)
-            kept[r] = within <= 0.0 || column[r] >= loudest - keep ? column[r] : grid::kFloorDb;
+        for (int r = 0; r < grid::kRows; ++r) {
+            const double g = gain ? gain(static_cast<double>(column[r] - loudest)) : 1.0;
+            kept[r] = g > 0.0 ? std::max(grid::kFloorDb, column[r] + static_cast<float>(20.0 * std::log10(g)))
+                              : grid::kFloorDb;
+        }
     }
 }
 
@@ -599,7 +602,11 @@ void SpectralPicture::paintGround(visage::Canvas& canvas) {
         const float sift = setup_.sift >= 0 ? value(context_.model, setup_.sift, true) : 0.0f;
         if (sift != siftKept_) {
             siftKept_ = sift;
-            siftCells(*db_, setup_.keptWithinDb ? setup_.keptWithinDb(static_cast<double>(sift)) : 0.0, kept_);
+            const auto law = setup_.siftGain;
+            siftCells(*db_,
+                      law ? std::function<double(double)>([&law, sift](double under) { return law(under, sift); })
+                          : nullptr,
+                      kept_);
         }
         hit::paintHeat(canvas, g, time, kept_, static_cast<float>(sound_.seconds), ramp_);
     }
@@ -623,26 +630,48 @@ std::string SpectralPicture::caption() {
     return text;
 }
 
+float SpectralPicture::shadeAt(float yUnit) {
+    auto& model = context_.model;
+    const double hz = static_cast<double>(hit::frequencyAxis().value(clamp01(yUnit)));
+    const double low = setup_.low >= 0 ? static_cast<double>(value(model, setup_.low, true)) : 0.0;
+    const double high =
+        setup_.high >= 0 ? static_cast<double>(value(model, setup_.high, true)) : std::numeric_limits<double>::max();
+    const double kept = setup_.bandGain ? setup_.bandGain(hz, low, high) : (hz > low && hz < high ? 1.0 : 0.0);
+    return static_cast<float>(1.0 - std::clamp(kept, 0.0, 1.0));
+}
+
 void SpectralPicture::paintLive(visage::Canvas& canvas, Graph& graph) {
     if (!db_)
         return;
     const auto& t = context_.theme;
     auto& model = context_.model;
     const Axis freq = hit::frequencyAxis();
-    // Nothing sounds outside Low..High: shaded, with a hairline at each.
+    // What Low and High leave, shaded by the law a pixel row at a time (rows of one shade as one), with a hairline at
+    // each.
     const float th = std::max(1.0f, graph.px(1.0f));
-    if (setup_.low >= 0) {
-        const float y = graph.toY(clamp01(freq.unit(std::max(value(model, setup_.low, true), freq.min))));
-        canvas.setColor(t.bgA(0.62f));
-        canvas.rectangle(graph.plotX(), y, graph.plotW(), graph.plotY() + graph.plotH() - y);
-        hline(canvas, graph.plotX(), y, graph.plotW(), th, t.accentA(0.6f));
+    const float step = std::max(1.0f, graph.px(1.0f));
+    const float top = graph.plotY(), foot = graph.plotY() + graph.plotH();
+    float runFrom = top, runShade = -1.0f;
+    const auto flush = [&](float to) {
+        if (runShade > 0.0f && to > runFrom) {
+            canvas.setColor(t.bgA(0.62f * runShade));
+            canvas.rectangle(graph.plotX(), runFrom, graph.plotW(), to - runFrom);
+        }
+    };
+    for (float y = top; y < foot; y += step) {
+        const float shade = shadeAt(1.0f - (y + 0.5f * step - top) / graph.plotH());
+        if (shade != runShade) {
+            flush(y);
+            runFrom = y;
+            runShade = shade;
+        }
     }
-    if (setup_.high >= 0) {
-        const float y = graph.toY(clamp01(freq.unit(std::max(value(model, setup_.high, true), freq.min))));
-        canvas.setColor(t.bgA(0.62f));
-        canvas.rectangle(graph.plotX(), graph.plotY(), graph.plotW(), y - graph.plotY());
-        hline(canvas, graph.plotX(), y, graph.plotW(), th, t.accentA(0.6f));
-    }
+    flush(foot);
+    for (const int id : {setup_.low, setup_.high})
+        if (id >= 0) {
+            const float y = graph.toY(clamp01(freq.unit(std::max(value(model, id, true), freq.min))));
+            hline(canvas, graph.plotX(), y, graph.plotW(), th, t.accentA(0.6f));
+        }
     drawCaption(canvas, graph, caption());
     if (sound_.head >= 0.0f)
         drawHead(canvas, graph, graph.toX(timeAxis().unit(sound_.head * static_cast<float>(sound_.seconds))));

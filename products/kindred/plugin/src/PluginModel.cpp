@@ -207,11 +207,13 @@ void PluginModel::follow() {
 }
 
 // The model is drawn through the pad's law as it plays (kd::partialTracks); its rows are rounded so that a row
-// modulated every frame redraws it only as fast as the picture can show.
+// modulated every frame redraws it only as fast as the picture can show. Spectral's picture changes once, when its
+// spectrum is measured.
 std::uint64_t PluginModel::partialSignature(std::size_t pad) const {
     const auto audio = browser_.renderedPad(pad);
     hba::core::Fnv1a key;
-    key(reinterpret_cast<std::uintptr_t>(audio.source.get()))(std::lround(100 * kd::partialProgress(audio)));
+    key(reinterpret_cast<std::uintptr_t>(audio.source.get()))(std::lround(100 * kd::partialProgress(audio)))(
+        kd::padSpectrum(audio) != nullptr);
     const auto& played = playedParams();
     for (const auto field :
          {hba::core::SampleField::wobble, hba::core::SampleField::oddEven, hba::core::SampleField::inharmonic,
@@ -256,6 +258,11 @@ hba::kit::engines::PartialModel PluginModel::padPartials(int pad) const {
         picture.model = std::move(model);
     }
     return picture.model;
+}
+
+std::shared_ptr<const hba::dsp::hit::Cells> PluginModel::padSpectrum(int pad) const {
+    const auto i = padId(pad);
+    return i == none ? nullptr : kd::padSpectrum(browser_.renderedPad(i));
 }
 
 std::vector<hba::kit::PresetInfo> PluginModel::presets() const {
