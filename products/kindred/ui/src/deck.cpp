@@ -497,7 +497,7 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
     p.setTabs(
         {"Nearby", "Results", "Starred"}, [&ctx] { return static_cast<int>(ctx.listTab); },
         [&ctx](int i) { ctx.listTab = static_cast<ListTab>(i); });
-    p.setRole("Pin a sound and its kin line up by how near they sound.");
+    p.setRole("Pin a sound and its kin line up in the list by how near they sound.");
     p.choices(
         [] {
             std::vector<std::string> v;

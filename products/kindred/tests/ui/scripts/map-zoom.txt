@@ -1,0 +1,20 @@
+# The map's wheel zooms about the pointer: the sound under it stays under it, so a click there pins the same sound a
+# click before the zoom would have (a zoom about the map's centre would put another there). A Near by mode changes
+# what is near without moving the pin.
+wheel 300 160 4
+tick 5
+expect zoom 2
+expect pinned -1
+down 300 160
+up 300 160
+tick 5
+expect pinned 213
+expect match 0
+down 124 626
+up 124 626
+tick 5
+expect match 1
+expect pinned 213
+move 700 700
+tick 300
+still 20
