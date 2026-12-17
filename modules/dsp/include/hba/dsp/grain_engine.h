@@ -74,11 +74,15 @@ class GrainEngine {
 
     static constexpr int kMaxGrains = 192;
 
-    // What the editor draws: each grain sounding, where it is in the file, how far it reads and how loud it is.
+    // What the editor draws: each grain sounding, where it is in the file, how far it reads, how loud it is and where
+    // in its window. `level` is GrainWindows::at(taper, age) but where the grain fades in, is cut, stops before an
+    // onset or holds at a bound: what it sounded at the last sample, before its tap's attack and normaliser.
     struct Mark {
-        float position = 0.0f; // file frames, where it reads now
+        float position = 0.0f; // file frames, where it reads next
         float span = 0.0f;     // file frames still to read, negative when reading backwards
-        float level = 0.0f;    // its window now
+        float level = 0.0f;    // its window and fades at the last sample
+        float age = 0.0f;      // where in its window it was then: 0 at its birth, 1 at its end
+        GrainTaper taper = GrainTaper::smooth;
         std::uint8_t tap = 0;
     };
     struct Report {
@@ -235,7 +239,9 @@ class GrainEngine {
             Mark m;
             m.position = static_cast<float>(g.fold ? foldIntoLoop(g.loop, g.pos) : g.pos);
             m.span = static_cast<float>(g.dir * std::max(0.0, g.len - g.age) * lastRho_);
-            m.level = static_cast<float>(windows_ != nullptr ? windows_->at(g.taper, g.age / g.len) : 0.0);
+            m.level = static_cast<float>(g.gain);
+            m.age = static_cast<float>(std::clamp(g.played / g.len, 0.0, 1.0));
+            m.taper = g.taper;
             m.tap = g.stream;
             if (out.count < capacity) {
                 out.grains[static_cast<std::size_t>(out.count++)] = m;
@@ -276,6 +282,7 @@ class GrainEngine {
         double fadeIn = 0.0, fadeInLen = 0.0;
         double cutLeft = -1.0, cutLen = 1.0;
         double holdW = 1.0;
+        double gain = 0.0, played = 0.0; // its window and fades at the last sample, and its age then
         // Read coordinates: how far ahead it was checked for an onset, and the furthest it may read
         // (kGrainReachSeconds from where it began).
         double clear = 0.0, limit = 0.0;
@@ -1302,6 +1309,8 @@ class GrainEngine {
                 w *= room > fade ? fade / room : 1.0;
             }
         }
+        g.gain = w;
+        g.played = g.age;
         // Under an attack that leaves it no room it sounds nothing, so it reads nothing.
         const bool reads = w > 0.0 && attack[i] < 1.0;
         if (reads) {

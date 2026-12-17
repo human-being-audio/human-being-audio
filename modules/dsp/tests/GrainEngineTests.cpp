@@ -1051,6 +1051,71 @@ TEST_CASE("The report holds the grains sounding, the loudest where more sound", 
     CHECK(most > static_cast<int>(report.grains.size()));
 }
 
+TEST_CASE("Each grain reported is where its window says: its age and taper give its level", "[dsp][sample][grain]") {
+    const auto tone = sine(220.0, kRate, 6.0);
+    const SampleView v = monoView(tone, kRate);
+    const GrainWindows& windows = GrainWindows::shared();
+    for (const GrainTaper taper : kTapers) {
+        CAPTURE(static_cast<int>(taper));
+        Rig<GrainEngine> rig;
+        rig.params.density = 4.0;
+        rig.params.taps = 3;
+        rig.params.spacing = 0.1;
+        rig.params.size = 80.0;
+        rig.params.taper = taper;
+        GrainEngine::Report report;
+        int marks = 0;
+        float lowest = 1.0f, highest = 0.0f, youngest = 1.0f, oldest = 0.0f;
+        rig.play(v, {kRate * 2.0, 0.8}, frames(0.5), 32, false, [&](int call, std::size_t, SampleView&, SampleHead&) {
+            if (call == 0)
+                return;
+            rig.engine->report(report);
+            for (int i = 0; i < report.count; ++i) {
+                const auto& m = report.grains[static_cast<std::size_t>(i)];
+                CHECK(m.taper == taper);
+                CHECK(m.age >= 0.0f);
+                CHECK(m.age <= 1.0f);
+                CHECK(m.level == Approx(windows.at(taper, m.age)).margin(1.0e-5));
+                lowest = std::min(lowest, m.level);
+                highest = std::max(highest, m.level);
+                youngest = std::min(youngest, m.age);
+                oldest = std::max(oldest, m.age);
+                ++marks;
+            }
+        });
+        CHECK(marks > 1000);
+        CHECK(youngest < 0.05f);
+        CHECK(oldest > 0.95f);
+        CHECK(lowest < 0.2f);
+        CHECK(highest > 0.95f);
+    }
+}
+
+TEST_CASE("A grain cut short reports the fade it sounds, under its window", "[dsp][sample][grain]") {
+    const auto tone = sine(220.0, kRate, 6.0);
+    const SampleView v = monoView(tone, kRate);
+    const GrainWindows& windows = GrainWindows::shared();
+    Rig<GrainEngine> rig;
+    rig.params.density = 4.0;
+    rig.params.size = 200.0;
+    GrainEngine::Report report;
+    bool below = false;
+    // The head jumps a second on: the grains sounding fade out over a crossing while those where it lands fade in.
+    rig.play(v, {kRate * 2.0, 1.0}, frames(0.3), 32, false, [&](int call, std::size_t, SampleView&, SampleHead& h) {
+        if (call == 200)
+            h.position += kRate;
+        if (call != 201)
+            return;
+        rig.engine->report(report);
+        for (int i = 0; i < report.count; ++i) {
+            const auto& m = report.grains[static_cast<std::size_t>(i)];
+            CHECK(m.level <= windows.at(m.taper, m.age) + 1.0e-5f);
+            below = below || m.level < windows.at(m.taper, m.age) - 0.01f;
+        }
+    });
+    CHECK(below);
+}
+
 namespace {
 
 std::vector<float> noise(std::size_t n, std::uint32_t seed) {
