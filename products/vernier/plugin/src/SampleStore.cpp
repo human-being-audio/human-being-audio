@@ -66,10 +66,10 @@ bool SampleStore::load(const juce::File& file) {
             return;
         if (!sample)
             return fail("Could not analyse " + source.name);
-        auto packed = pack(source, *sample->partials);
+        const auto packed = pack(source, *sample->partials);
         if (!packed.isValid())
             return fail("Could not save " + source.name + " in the session");
-        publish(std::move(sample), std::move(packed), describe(source, report), true, token);
+        publish(std::move(sample), packed, describe(source, report), true, token);
     });
     return true;
 }
@@ -139,7 +139,7 @@ std::string SampleStore::describe(const Source& source, const ImportReport& repo
     return buf;
 }
 
-void SampleStore::publish(std::shared_ptr<const SampleData> sample, juce::ValueTree packed, std::string note,
+void SampleStore::publish(std::shared_ptr<const SampleData> sample, const juce::ValueTree& packed, std::string note,
                           bool loaded, std::uint32_t token) {
     {
         const std::lock_guard<std::mutex> guard(lock_);
@@ -148,7 +148,7 @@ void SampleStore::publish(std::shared_ptr<const SampleData> sample, juce::ValueT
             return;
         ++generation_;
         current_ = std::move(sample);
-        packed_ = std::move(packed);
+        packed_ = packed;
         note_ = std::move(note);
         engine_.setUserSample(current_, generation_);
     }
@@ -271,7 +271,7 @@ void SampleStore::restoreState(juce::ValueTree& session) {
         child.setProperty("version", kStateVersion, nullptr);
         child.setProperty("partials", partial_state::save(*sample->partials, flac), nullptr);
     }
-    publish(std::move(sample), std::move(child), describe(source, report), false);
+    publish(std::move(sample), child, describe(source, report), false);
 }
 
 } // namespace vn

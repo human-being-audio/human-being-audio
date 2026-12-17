@@ -46,7 +46,7 @@ class SampleStore {
     };
 
     // token: the load request this sample answers, or 0 for a recalled session, which always wins.
-    void publish(std::shared_ptr<const SampleData> sample, juce::ValueTree packed, std::string note, bool loaded,
+    void publish(std::shared_ptr<const SampleData> sample, const juce::ValueTree& packed, std::string note, bool loaded,
                  std::uint32_t token = 0);
     // Reads `file` into `out`, or says in a sentence why it did not load.
     static std::string decode(const juce::File& file, Source& out);
