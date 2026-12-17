@@ -44,10 +44,9 @@ struct PreparedClip {
     // The player's, frame by frame. The sampler moves it into `planes`.
     std::vector<Frame> audio;
     // The sampler's: the clip in two planes, and an octave lower at a time, each band-limited below its own Nyquist,
-    // which a fast read takes, and the two sides' mean, which the interim grain reader aligns its grains on.
+    // which a fast read takes.
     Planes planes;
     std::vector<Planes> octaves;
-    std::vector<float> mono;
     std::uint64_t token = 0;
     float matchRatio = 1.f;
     // 1 for a mono file (both planes hold it): the shared engines read one side, and Additive's model has one.

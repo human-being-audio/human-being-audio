@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "kd/sampler.h"
 #include "kd/hit_level.h"
+#include "band_read.h"
 #include "convert.h"
-#include "interim_grains.h"
+#include "seam.h"
 #include <hba/core/motion.h>
 #include <hba/dsp/grain_engine.h>
 #include <hba/dsp/partial_engine.h>
+#include <hba/dsp/spectral_engine.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/lane_math.h>
@@ -290,20 +292,15 @@ struct Seam {
         }
         return v;
     }
-    // The interim reader keeps both planes; the shared engines read a mono file as one channel, and Additive reads
-    // the clip's model beside it once the worker has made it. Every engine reads the octave levels, which halve()
-    // makes within the shared reader's reach of a bound.
+    // The engines read a mono file as one channel, and Additive reads the clip's model beside it once the worker has
+    // made it. Every engine reads the octave levels, which halve() makes within the shared reader's reach of a bound.
     template <SampleEngine E> typename EngineView<E>::type viewOf(const E&, const Span& s) noexcept HBA_NONBLOCKING {
         SampleView v = view(s);
-        if constexpr (std::is_same_v<E, detail::InterimGrains>) {
+        v.channels = s.clip->channels;
+        if constexpr (std::is_same_v<E, hba::dsp::PartialEngine>)
+            return {s.clip->partials.ready.load(std::memory_order_acquire), v};
+        else
             return v;
-        } else {
-            v.channels = s.clip->channels;
-            if constexpr (std::is_same_v<E, hba::dsp::PartialEngine>)
-                return {s.clip->partials.ready.load(std::memory_order_acquire), v};
-            else
-                return v;
-        }
     }
     template <SampleEngine E>
     void refill(E& engine, const Span& s, const typename E::Params& params) noexcept HBA_NONBLOCKING {
@@ -359,6 +356,15 @@ hba::dsp::GrainEngine::Params grainParams(const PadPlay& p) noexcept HBA_NONBLOC
             .taper = static_cast<hba::dsp::GrainTaper>(std::clamp(
                 static_cast<int>(std::lround(row(p, SampleField::taper))), 0, hba::dsp::kGrainTaperCount - 1))};
 }
+hba::dsp::SpectralEngine::Params spectralParams(const PadPlay& p) noexcept HBA_NONBLOCKING {
+    return {.fill = row(p, SampleField::fill),
+            .blur = row(p, SampleField::blur),
+            .sift = row(p, SampleField::sift),
+            .low = row(p, SampleField::low),
+            .high = row(p, SampleField::high),
+            .comb = row(p, SampleField::comb),
+            .formant = row(p, SampleField::formant)};
+}
 hba::dsp::PartialParams partialParams(const PadPlay& p) noexcept HBA_NONBLOCKING {
     const auto f = [&](SampleField field) noexcept HBA_NONBLOCKING { return static_cast<float>(row(p, field)); };
     return {.partials = f(SampleField::partials),
@@ -374,7 +380,7 @@ hba::dsp::PartialParams partialParams(const PadPlay& p) noexcept HBA_NONBLOCKING
 struct Engines {
     hba::dsp::GrainEngine granular;
     hba::dsp::PartialEngine additive;
-    detail::InterimGrains spectral;
+    hba::dsp::SpectralEngine spectral;
     void prepare(double maxRate) {
         granular.prepare(maxRate);
         additive.prepare(maxRate);
@@ -535,20 +541,9 @@ struct Voice {
         case Engine::additive:
             return seam.next(engines.additive, span, partialParams(play), playing);
         case Engine::spectral:
-            return seam.next(engines.spectral, span, interimParams(), playing);
+            return seam.next(engines.spectral, span, spectralParams(play), playing);
         }
         return tape.next(span, playing);
-    }
-    // The interim Spectral plays the Granular rows Size, Jitter and Spread.
-    detail::InterimGrains::Params interimParams() const noexcept HBA_NONBLOCKING {
-        const double start = span.first * span.frames;
-        return {std::max(1.0, span.fade),
-                span.reverse ? span.frames - 1 - start : start,
-                span.reverse ? span.frames - 1 - span.hi : span.hi,
-                span.clip->mono.empty() ? nullptr : span.clip->mono.data(),
-                row(play, SampleField::size),
-                row(play, SampleField::jitter),
-                row(play, SampleField::spread)};
     }
     // Render the outgoing millisecond before a new hit or bank takes the voice.
     void fade(double ms) noexcept HBA_NONBLOCKING {
@@ -1164,12 +1159,10 @@ bool Sampler::publish(Ticket id, const std::array<Audition, kPads>& audio, const
         const auto frames = rendered->audio.size();
         planes.left.resize(frames);
         planes.right.resize(frames);
-        rendered->mono.resize(frames);
         for (std::size_t n = 0; n < frames; ++n) {
             const auto f = rendered->audio[n];
             planes.left[n] = f.left;
             planes.right[n] = f.right;
-            rendered->mono[n] = .5f * (f.left + f.right);
         }
         rendered->audio = {};
         // Down to the octave a read 256 times as fast takes: Tune and Speed at their ends, the kit's and a pad's.

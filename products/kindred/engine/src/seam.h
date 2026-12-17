@@ -5,8 +5,8 @@
 // the head (where the file is read and how fast that moves, from Start, Speed and the loop's wrap), the AHDSR,
 // velocity and matched level, level, pan, the bus, choke, mute and solo, and the millisecond a retrigger crosses
 // over. Classic is the cell's own band-limited tape read. Every other engine sits behind this seam and only turns
-// "this file, read here, moving this fast, at this pitch" into samples: Granular and Additive are hba/dsp's own
-// engines (grain_engine.h, partial_engine.h); Spectral plays the interim grain reader until its engine lands.
+// "this file, read here, moving this fast, at this pitch" into samples: Granular, Additive and Spectral are hba/dsp's
+// own engines (grain_engine.h, partial_engine.h, spectral_engine.h).
 //
 // What the cell hands an engine, every call (hba/dsp/sample_view.h has the contract every engine keeps):
 // - view: the pad's file at the device rate (Kindred decodes every sound to it on its worker), two planes (a mono
