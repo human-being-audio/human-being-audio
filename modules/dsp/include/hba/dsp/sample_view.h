@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -89,8 +90,11 @@ inline bool readable(const SampleView& view) noexcept HBA_NONBLOCKING {
            std::isfinite(view.rate);
 }
 
-// +1 forwards, -1 backwards: the sign of the step, -0 included.
-inline int readDirection(const SampleHead& head) noexcept HBA_NONBLOCKING { return std::signbit(head.step) ? -1 : 1; }
+// +1 forwards, -1 backwards: the sign of the step, -0 included. Read from its bits: Windows' std::signbit calls into
+// the C runtime, which a nonblocking function may not.
+inline int readDirection(const SampleHead& head) noexcept HBA_NONBLOCKING {
+    return std::bit_cast<std::uint64_t>(head.step) >> 63u ? -1 : 1;
+}
 
 // A side's samples: a mono view's one channel for both.
 inline const float* side(const SampleView& view, int c) noexcept HBA_NONBLOCKING {

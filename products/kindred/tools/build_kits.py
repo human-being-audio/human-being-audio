@@ -362,12 +362,13 @@ def grooves() -> dict[str, dict]:
     text = (ROOT / "core/include/kd/patterns.h").read_text(encoding="utf-8")
     body = text[text.index("kGrooves{{") :]
     tokens = re.findall(r'"([^"]*)"|(-?\d*\.?\d+)f?', body[: body.index("}};")])
-    values = [s if s else float(n) for s, n in tokens]
-    out = {}
+    values: list[str | float] = [s if s else float(n) for s, n in tokens]
+    out: dict[str, dict] = {}
     per = 1 + 9 + 9 + 3
     for at in range(0, len(values), per):
-        name, *rows = values[at : at + 19]
-        tempo, swing, chain = values[at + 19 : at + per]
+        name = str(values[at])
+        rows = [str(row) for row in values[at + 1 : at + 19]]
+        tempo, swing, chain = (float(v) for v in values[at + 19 : at + per])
         steps = [[0 if c == "." else 1 + 14 * int(c) for c in row] for row in rows]
         out[name] = {"a": steps[:9], "b": steps[9:], "tempo": tempo, "swing": swing, "chain": int(chain)}
     return out

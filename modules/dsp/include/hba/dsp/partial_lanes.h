@@ -73,10 +73,14 @@ inline float fastExp2(float x) noexcept HBA_NONBLOCKING {
 
 namespace lanes_detail {
 
+// Always inlined: on x86 built without AVX, an eight-float vector passed to or returned from a call changes the
+// calling convention, which clang reports as an error.
+
 // sin(2 pi t) for t in [-0.5, 0.5], folded to a quarter turn; the first term left out is under 6e-8.
-template <typename V> inline V sineTurns(V t) noexcept HBA_NONBLOCKING {
+template <typename V> [[gnu::always_inline]] inline V sineTurns(const V& t) noexcept HBA_NONBLOCKING {
     const V a = __builtin_elementwise_abs(t);
-    const V folded = __builtin_elementwise_min(a, 0.5f - a);
+    const V rest = 0.5f - a;
+    const V folded = a < rest ? a : rest;
     const V z = __builtin_elementwise_copysign(folded, t) * 6.28318530717958648f;
     const V z2 = z * z;
     V p = z2 * (-1.0f / 39916800.0f) + 1.0f / 362880.0f;
@@ -86,7 +90,7 @@ template <typename V> inline V sineTurns(V t) noexcept HBA_NONBLOCKING {
     return z + z * z2 * p;
 }
 
-template <typename V> inline V wrapTurns(V t) noexcept HBA_NONBLOCKING {
+template <typename V> [[gnu::always_inline]] inline V wrapTurns(const V& t) noexcept HBA_NONBLOCKING {
     return t - __builtin_elementwise_floor(t + 0.5f);
 }
 
