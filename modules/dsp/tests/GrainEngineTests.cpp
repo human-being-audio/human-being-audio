@@ -1406,7 +1406,70 @@ TEST_CASE("With the budget lifted a voice lays every grain at every rate, and pl
         CHECK(grainTapShare(0.0f, 10.0) == 0.0);
         CHECK(grainTapShare(4.0f, 0.0) == 0.0);
         CHECK(grainTapShare(std::numeric_limits<double>::quiet_NaN(), 4.0) == 0.0);
+        CHECK(grainTapShare(0.0f, 10.0, true) == 1.0);
     }
+}
+
+TEST_CASE("The report tells a tap that has not started from one thinned to nothing", "[dsp][sample][grain]") {
+    constexpr double rate = 48000.0;
+    std::vector<float> x(static_cast<std::size_t>(3.0 * rate));
+    for (std::size_t i = 0; i < x.size(); ++i)
+        x[i] = static_cast<float>(0.5 * std::sin(0.031 * static_cast<double>(i)));
+    GrainEngine::Params p;
+    p.taps = 3;
+    p.spacing = 1.0; // each tap a quarter of a second behind the one before
+    for (const double step : {1.0, -1.0})
+        for (const bool looped : {false, true}) {
+            CAPTURE(step, looped);
+            SampleView v = monoView(x, rate);
+            if (looped) {
+                v.loopA = 0.5 * rate;
+                v.loopB = 2.5 * rate;
+                v.wrap = LoopWrap::loop;
+            }
+            auto engine = std::make_unique<GrainEngine>();
+            engine->prepare(rate);
+            SampleHead head{1.5 * rate, step};
+            engine->start(v, head, rate, 3);
+            std::array<float, 32> left{}, right{};
+            GrainEngine::Report report;
+            // After `seconds`: which taps wait, and each tap's share.
+            const auto at = [&](double seconds, std::array<bool, kGrainMaxTaps>& waiting,
+                                std::array<double, kGrainMaxTaps>& share) {
+                const std::size_t until = frames(seconds, rate);
+                while (static_cast<std::size_t>((head.position - 1.5 * rate) * step) + 32 <= until) {
+                    engine->render(v, head, rate, 1.0, p, left.data(), right.data(), 32);
+                    head.position += head.step * 32;
+                }
+                engine->report(report);
+                for (std::size_t k = 0; k < static_cast<std::size_t>(kGrainMaxTaps); ++k) {
+                    waiting[k] = report.waiting[k];
+                    share[k] = grainTapShare(report.density[k], p.density, report.waiting[k]);
+                }
+            };
+            std::array<bool, kGrainMaxTaps> waiting{};
+            std::array<double, kGrainMaxTaps> share{};
+            at(0.1, waiting, share);
+            CHECK_FALSE(waiting[0]);
+            CHECK(waiting[1] == !looped);
+            CHECK(waiting[2] == !looped);
+            CHECK(report.density[1] == (looped ? static_cast<float>(p.density) : 0.0f));
+            for (std::size_t k = 0; k < 3; ++k)
+                CHECK(share[k] == 1.0);
+            for (std::size_t k = 3; k < static_cast<std::size_t>(kGrainMaxTaps); ++k) {
+                CHECK_FALSE(waiting[k]);
+                CHECK(share[k] == 0.0);
+            }
+            at(0.35, waiting, share);
+            CHECK_FALSE(waiting[1]);
+            CHECK(report.density[1] == static_cast<float>(p.density));
+            CHECK(waiting[2] == !looped);
+            at(0.6, waiting, share);
+            for (std::size_t k = 0; k < 3; ++k) {
+                CHECK_FALSE(waiting[k]);
+                CHECK(share[k] == 1.0);
+            }
+        }
 }
 
 TEST_CASE("Nine voices at the costliest settings, in blocks of 512", "[benchmark]") {

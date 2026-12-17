@@ -88,9 +88,12 @@ inline double grainTapDensity(int k, int taps, double density, double perGrain,
 
 // What a picture shows of a tap's thinning: the Density its grains start at (GrainEngine::Report::density[k]) over the
 // Density asked, 1 where it lays every grain, less as the budget thins it, 0 where only its attacks sound and past
-// Taps. Grains shed fade over a crossing, so their marks fall under their windows (GrainEngine::Mark::level). With
-// the budget lifted every tap reads 1.
-inline double grainTapShare(double played, double asked) noexcept HBA_NONBLOCKING {
+// Taps. A tap that has not started yet (Report::waiting[k]: its head has not reached where the voice started) is not
+// thinned and reads 1, though it lays nothing yet. Grains shed fade over a crossing, so their marks fall under their
+// windows (GrainEngine::Mark::level). With the budget lifted every tap reads 1.
+inline double grainTapShare(double played, double asked, bool waiting = false) noexcept HBA_NONBLOCKING {
+    if (waiting)
+        return 1.0;
     return asked > 0.0 && played > 0.0 ? std::min(played / asked, 1.0) : 0.0;
 }
 

@@ -95,6 +95,9 @@ class GrainEngine {
         // The Density each tap's grains start at: Density, or less where the voice's budget thins them, and 0 past
         // Taps (grainTapShare, grain_law.h).
         std::array<float, kGrainMaxTaps> density{};
+        // A tap within Taps that has not started: its head, Spacing behind the voice's, has not yet reached where the
+        // voice started (outside a loop), so it lays nothing and its density reads 0 without being thinned.
+        std::array<bool, kGrainMaxTaps> waiting{};
     };
 
     void prepare(double maxRate) {
@@ -235,9 +238,11 @@ class GrainEngine {
     // The grains sounding now; where more sound than the report holds, the loudest.
     void report(Report& out) const noexcept HBA_NONBLOCKING {
         out.count = 0;
-        for (int k = 0; k < kGrainMaxTaps; ++k)
-            out.density[static_cast<std::size_t>(k)] =
-                k < taps_ ? static_cast<float>(played_[static_cast<std::size_t>(k)]) : 0.0f;
+        for (int k = 0; k < kGrainMaxTaps; ++k) {
+            const auto at = static_cast<std::size_t>(k);
+            out.density[at] = k < taps_ ? static_cast<float>(played_[at]) : 0.0f;
+            out.waiting[at] = k < taps_ && !streams_[at].live;
+        }
         constexpr int capacity = static_cast<int>(std::tuple_size_v<decltype(out.grains)>);
         for (const auto& g : grains_) {
             if (!g.active)
