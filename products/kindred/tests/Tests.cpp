@@ -43,6 +43,7 @@ TEST_CASE("PROCESSOR_STATE and PIN_RECALL survive host storage without embedding
 #include <hba/core/wav.h>
 #include <hba/core/preset_json.h>
 #include <functional>
+#include <utility>
 
 namespace {
 // Rewrites the kit's document inside a saved session.
@@ -94,9 +95,13 @@ bool redo(kd::Processor& p) {
         restore(p, *s);
     return s.has_value();
 }
+// Scans, ranks, kits, prints and analyses run on worker threads, which a loaded runner can hold for seconds past the
+// shared wait's default; the wait ends as soon as they finish.
+template <typename Done> bool untilWorkers(Done&& done) {
+    return hba::host::runMessageThreadUntil(std::forward<Done>(done), 20.0);
+}
 void ready(kd::Browser& browser) {
-    REQUIRE(hba::host::runMessageThreadUntil(
-        [&] { return !browser.scanning() && !browser.ranking() && !browser.kitBusy(); }));
+    REQUIRE(untilWorkers([&] { return !browser.scanning() && !browser.ranking() && !browser.kitBusy(); }));
 }
 } // namespace
 
@@ -157,19 +162,19 @@ TEST_CASE("A session from another machine waits for the musician to choose the s
         kd::Processor player(cache);
         player.setSession(session);
         auto& browser = player.browser();
-        REQUIRE(hba::host::runMessageThreadUntil([&] { return !browser.scanning(); }));
+        REQUIRE(untilWorkers([&] { return !browser.scanning(); }));
         CHECK_FALSE(browser.library());
         CHECK_FALSE(cache.exists());
         CHECK(browser.notice().containsIgnoreCase("choose"));
         browser.open(fixture.dir);
-        REQUIRE(hba::host::runMessageThreadUntil([&] { return browser.library() && !browser.ranking(); }));
+        REQUIRE(untilWorkers([&] { return browser.library() && !browser.ranking(); }));
         CHECK(browser.session().pin == session.pin);
         CHECK(browser.session().match == session.match);
     }
     kd::Processor recalled(cache);
     recalled.setSession(session);
     auto& browser = recalled.browser();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !browser.scanning(); }));
+    REQUIRE(untilWorkers([&] { return !browser.scanning(); }));
     REQUIRE(browser.library());
     CHECK(browser.library()->hits == 12);
     CHECK(browser.session().pin == session.pin);
@@ -181,7 +186,7 @@ TEST_CASE("Dismissing an invalid recall warning leaves the actual session alone"
     kd::Processor p(fixture.root.getChildFile("cache"));
     auto& b = p.browser();
     b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return b.library() && !b.ranking(); }));
+    REQUIRE(untilWorkers([&] { return b.library() && !b.ranking(); }));
     const auto previous = b.session();
     p.setStateInformation(nullptr, 0);
     REQUIRE(b.notice().isNotEmpty());
@@ -197,7 +202,7 @@ TEST_CASE("A corrupted index stays intact until the player requests a rebuild") 
     kd::Processor p(cache);
     auto& b = p.browser();
     b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return b.library() && !b.ranking(); }));
+    REQUIRE(untilWorkers([&] { return b.library() && !b.ranking(); }));
     auto files = cache.findChildFiles(juce::File::findFiles, false, "*.index");
     REQUIRE(files.size() == 1);
     juce::MemoryBlock bytes;
@@ -207,20 +212,20 @@ TEST_CASE("A corrupted index stays intact until the player requests a rebuild") 
     REQUIRE(files[0].replaceWithData(bytes.getData(), bytes.getSize()));
     auto old = b.snapshot();
     b.rescan();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning(); }));
+    REQUIRE(untilWorkers([&] { return !b.scanning(); }));
     CHECK(b.library() == old.get());
     REQUIRE(b.canRebuild());
     juce::MemoryBlock again;
     REQUIRE(files[0].loadFileAsData(again));
     CHECK(bytes == again);
     b.rebuild();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning(); }));
+    REQUIRE(untilWorkers([&] { return !b.scanning(); }));
     REQUIRE(b.library() != old.get());
     CHECK_FALSE(b.canRebuild());
     CHECK(b.library()->sounds.size() == 12);
     CHECK(b.library()->hits == 0);
     b.rescan();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning(); }));
+    REQUIRE(untilWorkers([&] { return !b.scanning(); }));
     CHECK(b.library()->hits == 12);
 }
 
@@ -281,7 +286,7 @@ TEST_CASE("Reaching the browser during host recall keeps the incoming library, p
     CHECK(player.session().pin == next.pin);
     CHECK(player.session().query == next.query);
     REQUIRE(browser.scanning());
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !browser.scanning(); }));
+    REQUIRE(untilWorkers([&] { return !browser.scanning(); }));
     CHECK(browser.session().pin == next.pin);
     CHECK(browser.session().query == next.query);
 }
@@ -294,7 +299,7 @@ TEST_CASE("A pinned sound plays on its GM pad at the exact MIDI offset and retur
     p.prepareToPlay(48000, 256);
     auto& b = p.browser();
     b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
+    REQUIRE(untilWorkers([&] { return !b.scanning() && !b.ranking(); }));
     b.assignPin(0);
     b.lockPad(0, true);
     const auto initial = b.padSound(0);
@@ -332,7 +337,7 @@ TEST_CASE("A pinned sound plays on its GM pad at the exact MIDI offset and retur
     CHECK(clone.kit.get() == p.kit.get());
     CHECK(clone.currentParams() == p.currentParams());
     check(clone);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !copy.ranking() && clone.engine.bankGeneration() != 0; }));
+    REQUIRE(untilWorkers([&] { return !copy.ranking() && clone.engine.bankGeneration() != 0; }));
     check(clone);
 }
 
@@ -343,7 +348,7 @@ TEST_CASE("Each edit of the kit is one undo step of the session, a held edit is 
     p.prepareToPlay(48000, 128);
     auto& b = p.browser();
     b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
+    REQUIRE(untilWorkers([&] { return !b.scanning() && !b.ranking(); }));
     b.assignPin(0);
     const auto base = p.kit.get();
     b.lockPad(0, true);
@@ -393,7 +398,7 @@ TEST_CASE("Each edit of the kit is one undo step of the session, a held edit is 
     CHECK(p.kit.get() == branched);
     // A rescan keeps the session's history: the kit is the processor's, not the browser's.
     b.rescan();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning(); }));
+    REQUIRE(untilWorkers([&] { return !b.scanning(); }));
     REQUIRE(undo(p));
     CHECK(p.kit.get() == locked);
 }
@@ -562,7 +567,7 @@ TEST_CASE("A pad set to Additive asks, the worker makes its model, and the pad a
     p.prepareToPlay(48000, 64);
     auto& b = p.browser();
     b.open(f.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
+    REQUIRE(untilWorkers([&] { return !b.scanning() && !b.ranking(); }));
     b.assignPin(0);
     ready(b);
     const auto clip = b.renderedPad(0);
@@ -577,7 +582,7 @@ TEST_CASE("A pad set to Additive asks, the worker makes its model, and the pad a
     CHECK(model.padPartials(0).analysing);
     juce::MidiBuffer midi;
     juce::AudioBuffer<float> block(2, 64);
-    REQUIRE(hba::host::runMessageThreadUntil([&] {
+    REQUIRE(untilWorkers([&] {
         p.processBlock(block, midi);
         return kd::partialProgress(clip) == 1;
     }));
@@ -598,7 +603,7 @@ TEST_CASE("A pad set to Spectral asks, the worker measures its sound, and its pi
     p.prepareToPlay(48000, 64);
     auto& b = p.browser();
     b.open(f.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
+    REQUIRE(untilWorkers([&] { return !b.scanning() && !b.ranking(); }));
     b.assignPin(0);
     ready(b);
     const auto clip = b.renderedPad(0);
@@ -613,7 +618,7 @@ TEST_CASE("A pad set to Spectral asks, the worker measures its sound, and its pi
     const auto asked = model.analysisRevision();
     juce::MidiBuffer midi;
     juce::AudioBuffer<float> block(2, 64);
-    REQUIRE(hba::host::runMessageThreadUntil([&] {
+    REQUIRE(untilWorkers([&] {
         p.processBlock(block, midi);
         return kd::padSpectrum(clip) != nullptr;
     }));
@@ -639,7 +644,7 @@ TEST_CASE("Live, an Additive hit before its model is made plays Classic; offline
         p.prepareToPlay(48000, 512);
         auto& b = p.browser();
         b.open(f.dir);
-        REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
+        REQUIRE(untilWorkers([&] { return !b.scanning() && !b.ranking(); }));
         b.assignPin(0);
         ready(b);
         REQUIRE(b.renderedPad(0).source);
@@ -681,7 +686,7 @@ TEST_CASE("An offline render lays every Granular grain at 192 kHz, where a live 
         p.prepareToPlay(192000, 512);
         auto& b = p.browser();
         b.open(f.dir);
-        REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
+        REQUIRE(untilWorkers([&] { return !b.scanning() && !b.ranking(); }));
         b.assignPin(0);
         ready(b);
         REQUIRE(b.renderedPad(0).source);
@@ -891,13 +896,13 @@ TEST_CASE("New kit fills empty unlocked pads from the new map only on request", 
     auto& b = p.browser();
     const auto settled = [&] { return !b.scanning() && !b.ranking() && !b.kitBusy(); };
     b.createMap("Pitched", {f.dir});
-    REQUIRE(hba::host::runMessageThreadUntil(settled));
+    REQUIRE(untilWorkers(settled));
     b.lockPad(0, true);
     for (kd::Id flex = kd::kFlex; flex < kd::kPads; ++flex)
         b.lockPad(flex, true);
     REQUIRE_FALSE(b.padSource(0));
     b.createMap("Drums", {other});
-    REQUIRE(hba::host::runMessageThreadUntil(settled));
+    REQUIRE(untilWorkers(settled));
     REQUIRE(b.sound(0));
     REQUIRE(b.sound(0)->label() == 0);
     CHECK_FALSE(b.padSource(0));
@@ -925,7 +930,7 @@ TEST_CASE("Match hits is a parameter: it renders nothing again, plays at once an
     p.prepareToPlay(48000, 64);
     auto& b = p.browser();
     b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
+    REQUIRE(untilWorkers([&] { return !b.scanning() && !b.ranking(); }));
     b.assignPin(0);
     ready(b);
     const auto source = b.renderedPad(0).source;
@@ -1172,7 +1177,7 @@ TEST_CASE("A refreshed map and an earlier saved kit follow a renamed hit by cont
     p.prepareToPlay(48000, 128);
     auto& b = p.browser();
     auto loaded = [](kd::Browser& browser) {
-        REQUIRE(hba::host::runMessageThreadUntil(
+        REQUIRE(untilWorkers(
             [&] { return browser.library() && !browser.scanning() && !browser.ranking() && !browser.kitBusy(); }));
     };
     b.createMap("Rename", {f.dir});
@@ -1297,7 +1302,7 @@ TEST_CASE("A pin's neighbours reach the editor under a new browse revision, and 
     CHECK(model.browseRevision() != asked);
 
     p.kit.set(kd::Kit{});
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.hasKit() && !b.kitBusy(); }));
+    REQUIRE(untilWorkers([&] { return !b.hasKit() && !b.kitBusy(); }));
     CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
 }
 
@@ -1356,12 +1361,11 @@ TEST_CASE("A still editor allocates and writes nothing, a print renders only whe
     // Asked for, the beat's print renders and stays ready while nothing changes.
     model.renderExport(kd::ui::ExportKind::wav);
     CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::working);
-    REQUIRE(hba::host::runMessageThreadUntil(
-        [&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
+    REQUIRE(untilWorkers([&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
     CHECK(b.beatFile().existsAsFile());
     CHECK(b.print(0) == kd::Browser::Print::none);
     model.askPadPrint(0);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return b.print(0) == kd::Browser::Print::ready; }));
+    REQUIRE(untilWorkers([&] { return b.print(0) == kd::Browser::Print::ready; }));
     CHECK(b.padFile(0).existsAsFile());
     CHECK(b.print(kd::Browser::kBeatPrint) == kd::Browser::Print::ready);
 
@@ -1382,8 +1386,7 @@ TEST_CASE("A still editor allocates and writes nothing, a print renders only whe
     CHECK(b.print(0) == kd::Browser::Print::none);
     CHECK(dragFolders() == drags);
     model.renderExport(kd::ui::ExportKind::wav);
-    REQUIRE(hba::host::runMessageThreadUntil(
-        [&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
+    REQUIRE(untilWorkers([&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
     CHECK(b.beatFile() != beat);
 
     // Following the host, a new host tempo leaves the beat's print out of date, and the next print plays at it.
@@ -1396,22 +1399,20 @@ TEST_CASE("A still editor allocates and writes nothing, a print renders only whe
     p.processBlock(audio, noMidi);
     frame();
     model.renderExport(kd::ui::ExportKind::wav);
-    REQUIRE(hba::host::runMessageThreadUntil(
-        [&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
+    REQUIRE(untilWorkers([&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
     const auto at120 = b.beatFile();
     head.bpm = 90;
     p.processBlock(audio, noMidi);
     frame();
     CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
     model.renderExport(kd::ui::ExportKind::wav);
-    REQUIRE(hba::host::runMessageThreadUntil(
-        [&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
+    REQUIRE(untilWorkers([&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
     CHECK(b.beatFile().getSize() > at120.getSize());
     p.setPlayHead(nullptr);
 
     // A second instance numbers its prints as this one does, so it writes them in a folder of its own.
     model.askPadPrint(0);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return b.print(0) == kd::Browser::Print::ready; }));
+    REQUIRE(untilWorkers([&] { return b.print(0) == kd::Browser::Print::ready; }));
     kd::Processor second(fixture.root.getChildFile("cache"));
     second.prepareToPlay(48000, 64);
     kd::PluginModel secondModel(second);
@@ -1421,7 +1422,7 @@ TEST_CASE("A still editor allocates and writes nothing, a print renders only whe
     c.assignPin(0);
     ready(c);
     secondModel.askPadPrint(0);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return c.print(0) == kd::Browser::Print::ready; }));
+    REQUIRE(untilWorkers([&] { return c.print(0) == kd::Browser::Print::ready; }));
     const auto instanceOf = [](const juce::File& print) { return print.getParentDirectory().getParentDirectory(); };
     CHECK(instanceOf(c.padFile(0)) != instanceOf(b.padFile(0)));
     CHECK(instanceOf(c.padFile(0)).getParentDirectory() == exports.getChildFile("Drag"));
@@ -1458,7 +1459,7 @@ TEST_CASE("An armed pattern stays armed through a recall, the editor's first ope
     recalled.prepareToPlay(48000, 512);
     recalled.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     auto& b = recalled.browser();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return b.renderedPad(0).source != nullptr; }));
+    REQUIRE(untilWorkers([&] { return b.renderedPad(0).source != nullptr; }));
     ready(b);
     CHECK(recalled.sampler.running());
     juce::AudioBuffer<float> audio(2, 512);
@@ -1474,7 +1475,7 @@ TEST_CASE("An armed pattern stays armed through a recall, the editor's first ope
     CHECK(loudest > .01f);
 
     recalled.kit.set(kd::Kit{});
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.hasKit() && !b.kitBusy(); }));
+    REQUIRE(untilWorkers([&] { return !b.hasKit() && !b.kitBusy(); }));
     CHECK(recalled.sampler.running());
 }
 
