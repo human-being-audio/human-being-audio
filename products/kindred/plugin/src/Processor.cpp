@@ -83,7 +83,10 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     const bool present = hba::host::readHostTransport(getPlayHead(), transport) && transport.hasPpq;
     engine.begin(isNonRealtime());
     sampler.begin(params, isNonRealtime(), {transport.bpm, transport.ppq, transport.playing, present});
-    if (sampler.partialsAsked())
+    // Offline the host waits, so a bounce plays Additive from its first hit, as the pad plays live once analysed.
+    if (isNonRealtime())
+        sampler.makeModels();
+    else if (sampler.partialsAsked())
         triggerAsyncUpdate();
     // An audition plays at the output level as set; the kit plays it as its routes move it.
     const auto gain = static_cast<float>(outputGain(params));

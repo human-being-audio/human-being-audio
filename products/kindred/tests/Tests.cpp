@@ -585,6 +585,47 @@ TEST_CASE("A pad set to Additive asks, the worker makes its model, and the pad a
     CHECK(block.getMagnitude(0, 64) > .001f);
 }
 
+TEST_CASE("Live, an Additive hit before its model is made plays Classic; offline, the first hit plays Additive") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder f;
+    // How long pad 1's first hit sounds, struck in the block its engine is set to Additive, an octave up: Classic
+    // reads the file twice as fast, Additive keeps its length.
+    const auto hitFrames = [&](bool offline) {
+        kd::Processor p(f.root.getChildFile(offline ? "offline" : "live"));
+        p.setNonRealtime(offline);
+        p.prepareToPlay(48000, 512);
+        auto& b = p.browser();
+        b.open(f.dir);
+        REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
+        b.assignPin(0);
+        ready(b);
+        REQUIRE(b.renderedPad(0).source);
+        CHECK(kd::partialProgress(b.renderedPad(0)) == 0);
+        auto params = p.currentParams();
+        pad(params, kd::PadField::engine) = static_cast<float>(kd::PadEngine::additive);
+        pad(params, kd::PadField::mode) = static_cast<float>(kd::PadMode::oneShot);
+        pad(params, kd::PadField::tune) = 12;
+        p.setParams(params);
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[0], 1.f), 0);
+        juce::AudioBuffer<float> block(2, 512);
+        std::size_t last = 0;
+        for (std::size_t at = 0; at < 48000; at += 512) {
+            p.processBlock(block, midi);
+            midi.clear();
+            for (int n = 0; n < 512; ++n)
+                if (std::abs(block.getSample(0, n)) > 1e-4f)
+                    last = at + static_cast<std::size_t>(n);
+        }
+        return last;
+    };
+    const auto live = hitFrames(false), offline = hitFrames(true);
+    CAPTURE(live, offline);
+    // The fixture's clips are 7200 frames long.
+    CHECK(live < 5400);
+    CHECK(offline > 6600);
+}
+
 TEST_CASE("A kit keeps playing across maps, trades only the chosen pad, undoes and recalls both sources",
           "[kit-maps]") {
     const juce::ScopedJuceInitialiser_GUI gui;

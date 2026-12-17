@@ -1166,7 +1166,7 @@ TEST_CASE("Additive plays every path on its RealtimeSanitizer list through the c
                     });
             }
     }
-    SECTION("A model with no partials, one with every slot, and none made yet") {
+    SECTION("A model with no partials, one with every slot, and a hit before the model is made") {
         auto none = additive;
         none.silent = true;
         CHECK(walk(none, [](Rig&) {}) == 0);
@@ -1183,7 +1183,7 @@ TEST_CASE("Additive plays every path on its RealtimeSanitizer list through the c
         CHECK(walk(additive, [](Rig& a) { a.pad(0, rowField(SampleField::partials)) = 256; }) > .01f);
         auto unmade = additive;
         unmade.makeModels = false;
-        CHECK(walk(unmade, [](Rig&) {}) == 0);
+        CHECK(walk(unmade, [](Rig&) {}) > .01f);
     }
 }
 
@@ -1557,6 +1557,39 @@ TEST_CASE("Additive's head held still on an onset waits for the Additive bank's 
     for (std::size_t n = 0; n < 2400; ++n)
         most = std::max(most, std::abs(a.l[n]));
     CHECK(most > .3f);
+}
+TEST_CASE("An Additive hit before its clip's model is made plays Classic to its end; the next hit plays Additive",
+          "[engine]") {
+    // An octave up: Classic reads the file twice as fast, Additive keeps its length.
+    const auto tone = sine(9600, 220, 48000, .5f);
+    Rig a;
+    a.sounds[0] = {tone, {}, 48000};
+    a.engine(0, kd::PadEngine::additive);
+    a.pad(0, F::tune) = 12;
+    kd::KitAudio view{};
+    a.load({}, &view, false);
+    const auto hitFrames = [&a](const std::function<void(int)>& during) {
+        a.sampler.noteOn(0, 1);
+        std::size_t last = 0;
+        for (int block = 0; block < 40; ++block) {
+            during(block);
+            a.begin();
+            a.play(512);
+            for (std::size_t n = 0; n < 512; ++n)
+                if (std::abs(a.l[n]) > 1e-4f)
+                    last = static_cast<std::size_t>(block) * 512 + n;
+        }
+        return last;
+    };
+    // The model made while the Classic hit sounds leaves that hit Classic.
+    const auto early = hitFrames([&](int block) {
+        if (block == 2)
+            REQUIRE(kd::analysePartials(view[0]));
+    });
+    const auto later = hitFrames([](int) {});
+    CAPTURE(early, later);
+    CHECK(early < 4800 + 600);
+    CHECK(later > 9000);
 }
 TEST_CASE("Granular's head moves with Start while the hit plays; Classic takes Start at the hit", "[engine]") {
     for (const auto engine : {kd::PadEngine::granular, kd::PadEngine::classic}) {

@@ -429,8 +429,13 @@ struct Voice {
     }
     // Where the region is now, from the rest as set and Start as hit for Classic, as set for every other engine,
     // whose head moves with it.
-    void update(const PadPlay& p, int ramp, double ms) noexcept HBA_NONBLOCKING {
-        play = p;
+    void update(const PadPlay& set, int ramp, double ms) noexcept HBA_NONBLOCKING {
+        play = set;
+        if (engine == Engine::classic && set.engine != PadEngine::classic) {
+            play.engine = PadEngine::classic;
+            play.reading = readSpeed(PadEngine::classic, set.tune, set.speed);
+        }
+        const PadPlay& p = play;
         aim(sustain, p.sustain, ramp);
         if (!span.clip)
             return;
@@ -458,7 +463,10 @@ struct Voice {
         span.frames = static_cast<double>(sound.planes.size());
         span.mode = p.mode;
         span.reverse = p.reverse;
+        // Until the clip's model is made an Additive hit plays Classic, the whole hit, so no note changes engine.
         engine = engineOf(p);
+        if (engine == Engine::additive && !sound.partials.ready.load(std::memory_order_acquire))
+            engine = Engine::classic;
         span.first =
             playedRegion(p.start, p.loop, p.end, span.mode == PadMode::loop, minRegionLength(span.frames)).start;
         sustain.snap(p.sustain);
@@ -473,7 +481,7 @@ struct Voice {
         const double at = std::round(span.first * span.frames), in = at > 0 ? p.fade : 0;
         switch (engine) {
         case Engine::classic:
-            tape.start(span, p, at, in);
+            tape.start(span, play, at, in);
             break;
         case Engine::granular:
             seam.start(engines.granular, span, p, at, in, seed);
@@ -1278,6 +1286,13 @@ void Sampler::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING {
 void Sampler::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 const Report& Sampler::report() const noexcept HBA_NONBLOCKING { return impl_->report; }
 std::uint32_t Sampler::takePartialAsks() { return impl_->partialAsks.exchange(0, std::memory_order_relaxed); }
+void Sampler::makeModels() {
+    auto& a = *impl_;
+    const auto& b = a.banks.current();
+    for (std::size_t i = 0; i < kPads; ++i)
+        if (const auto& clip = b.clips[i]; clip && padEngine(a.set, static_cast<int>(i)) == PadEngine::additive)
+            analysePartials({clip, clip->planes.size(), a.ms * 1000});
+}
 bool Sampler::partialsAsked() const noexcept HBA_NONBLOCKING {
     return impl_->partialAsks.load(std::memory_order_relaxed) != 0;
 }

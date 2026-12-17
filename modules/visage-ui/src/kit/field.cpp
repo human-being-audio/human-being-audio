@@ -94,6 +94,14 @@ void EditField::finish(bool commit) {
         done(typed);
 }
 
+// Visage's text editor hands Tab only to the next text field, so two fields showing would hold it between them; the
+// window's order moves it on from a field as from any control.
+bool EditField::keyPress(const visage::KeyEvent& key) {
+    if (key.keyCode() == visage::KeyCode::Tab && !key.isMainModifier())
+        return false;
+    return visage::TextEditor::keyPress(key);
+}
+
 void EditField::focusChanged(bool focused, bool clicked) {
     visage::TextEditor::focusChanged(focused, clicked);
     if (!focused && !persistent_)

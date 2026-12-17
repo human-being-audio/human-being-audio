@@ -47,7 +47,7 @@ struct Grain {
     float at = 0.0f;      // where it reads, a fraction of the sound
     float seconds = 0.0f; // how long it lasts
     float level = 0.0f;   // its window's peak, 0..1
-    int tap = 0;          // its stream: 0 the head's own, then each tap further on
+    int tap = 0;          // its stream: 0 the head's own, then each tap further behind it
 };
 
 struct GranularSetup {
@@ -60,9 +60,18 @@ struct GranularSetup {
     std::function<Wave()> wave;                 // read when `key` changes
     // Changes whenever the sound or its wave does (a new sound, its peaks arriving).
     std::function<float()> key;
-    // The engine's law: how far apart, in seconds of the sound, the taps read at `spacing` with grains `sizeSeconds`
-    // long. Monotonic in spacing.
+    // The engine's laws: how far apart, in seconds of the sound, the taps read at `spacing` with grains `sizeSeconds`
+    // long (tap k reads k of these behind the head; monotonic in spacing), and tap k's level against the head's own
+    // (unset: every tap as loud).
     std::function<double(double spacing, double sizeSeconds)> tapSeconds;
+    std::function<double(int tap)> tapGain;
+};
+
+// Where a tap reads, a fraction of the sound, and its level against the head's own.
+struct TapRead {
+    double at = 0.0;
+    double level = 1.0;
+    int tap = 0;
 };
 
 class GranularPicture final : public Panel {
@@ -75,6 +84,10 @@ class GranularPicture final : public Panel {
     Graph& graph() { return graph_; }
     // The line above the picture: what it shows as it plays now, from the parameters it was given.
     std::string caption();
+    // The taps as the ground draws them: the head where it reads once every tap has begun (each begins as the head
+    // passes Start by its offset, and the head stops at End), each tap behind it by the law, those that would read
+    // before Start left out, head first.
+    std::vector<TapRead> tapReads(bool played);
 
   private:
     void paintGround(visage::Canvas& canvas);
@@ -82,7 +95,10 @@ class GranularPicture final : public Panel {
     float groundKey();
     double sizeSeconds(bool played);
     double tapSeconds(bool played);
+    double tapGain(int tap) const;
     int taps(bool played);
+    // How many tap spacings lie between Start and the Spacing handle: between the last tap and the head.
+    int spacings(bool played);
 
     GranularSetup setup_;
     Sound sound_;

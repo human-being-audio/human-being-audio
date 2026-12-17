@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The sample engines' pictures (hba/kit/sample_engine.h): their handles sit where the parameters and the engine's laws
 // put them, Sift keeps what its law says, and the inverse of a tap law finds the spacing that put the taps there.
+#include <hba/dsp/grain_law.h>
 #include <hba/kit/sample_engine.h>
 
 #include <catch2/catch_approx.hpp>
@@ -105,6 +106,46 @@ TEST_CASE("Size and Spacing measure from Start, to the scale of the sound", "[ki
     auto& g = picture.graph();
     CHECK(g.unitOf(0).x == Catch::Approx(0.25f + 0.1f / 2.0f));
     CHECK(g.unitOf(1).x == Catch::Approx(0.25f + 0.2f / 2.0f));
+}
+
+TEST_CASE("The taps read behind the head at the Granular engine's offsets and gains, none before Start",
+          "[kit][engines]") {
+    FakeModel model;
+    hba::kit::Context ctx(model);
+    model.values[spacing] = 0.8f;
+    engines::GranularSetup setup;
+    setup.size = size;
+    setup.spacing = spacing;
+    setup.taps = taps;
+    setup.sound = [] { return engines::Sound{.seconds = 2.0, .start = 0.25f, .end = 0.9f}; };
+    setup.tapSeconds = [](double s, double) { return hba::dsp::grainTapOffset(1, s, 1.0); };
+    setup.tapGain = hba::dsp::grainTapGain;
+    engines::GranularPicture picture(ctx, setup);
+    picture.refresh();
+    const auto behind = [](int k, double s) { return hba::dsp::grainTapOffset(k, s, 1.0) / 2.0; };
+    for (const int n : {1, 2, 4, 8}) {
+        CAPTURE(n);
+        model.values[taps] = static_cast<float>(n - 1);
+        const auto reads = picture.tapReads(true);
+        const double head = std::min(0.9, 0.25 + behind(n - 1, 0.8));
+        int expected = 0;
+        while (expected < n && head - behind(expected, 0.8) >= 0.25 - 1.0e-9)
+            ++expected;
+        REQUIRE(static_cast<int>(reads.size()) == expected);
+        for (const auto& read : reads) {
+            CHECK(read.at == Catch::Approx(head - behind(read.tap, 0.8)));
+            CHECK(read.level == Catch::Approx(hba::dsp::grainTapGain(read.tap)));
+        }
+        // The Spacing handle is on the head, as many spacings past Start as there are taps behind it.
+        CHECK(picture.graph().unitOf(1).x == Catch::Approx(std::min(1.0, 0.25 + behind(1, 0.8) * std::max(1, n - 1))));
+    }
+    // Eight taps a quarter second apart cannot all begin before the head stops at End.
+    model.values[spacing] = 1.0f;
+    model.values[taps] = 7.0f;
+    const auto reads = picture.tapReads(true);
+    REQUIRE(reads.size() == 6);
+    CHECK(reads.front().at == Catch::Approx(0.9));
+    CHECK(reads.back().at == Catch::Approx(0.9 - behind(5, 1.0)));
 }
 
 TEST_CASE("Low and High sit at their frequencies; Shift on the strongest partial where it is loudest",

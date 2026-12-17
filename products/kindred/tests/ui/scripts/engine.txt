@@ -3,7 +3,8 @@ focus 1 18
 tick 40
 still 20
 lacks Pluck
-# Granular: Size measured from Start along the top, Spacing (the second tap's first grain) along the bottom.
+# Granular: Size measured from Start along the top, Spacing along the bottom at the head, its taps behind it; three
+# taps put the head two spacings past Start.
 param pad1Engine 1
 tick 60
 still 20
@@ -18,7 +19,7 @@ down 375 689
 drag 430 689
 drag 497 689
 up 497 689
-expect pad1Spacing 0.604 0.01
+expect pad1Spacing 0.302 0.01
 # Its own choices: the window's taper and the taps.
 down 290 661
 up 290 661

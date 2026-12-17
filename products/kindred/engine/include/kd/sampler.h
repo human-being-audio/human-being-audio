@@ -156,6 +156,9 @@ class Sampler {
     std::uint32_t takePartialAsks();
     // Whether a pad has asked since the last take: what the audio thread checks before it wakes the message thread.
     bool partialsAsked() const noexcept HBA_NONBLOCKING;
+    // After begin, on a thread that may wait (a host's offline render): makes the models of the pads set to Additive
+    // that have none, so their hits play Additive from the first. Live, a hit before its model plays Classic instead.
+    void makeModels();
 
   private:
     struct Impl;
