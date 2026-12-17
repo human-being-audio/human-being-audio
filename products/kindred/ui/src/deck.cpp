@@ -389,6 +389,8 @@ class SoundList final : public visage::Frame, public Live {
     }
 
     std::string emptyText() const {
+        if (ctx_.model.map().sounds.empty())
+            return "No sounds mapped yet";
         switch (ctx_.listTab) {
         case ListTab::nearby:
             return kin() ? "No kin in view" : "Nothing matches the search";

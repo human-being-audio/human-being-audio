@@ -1,0 +1,18 @@
+# from: library:empty
+# A first run: nothing mapped, so the first steps show over the map, and Return on them maps a folder. Once its sounds
+# are on the map the steps go and the map opens.
+tick 30
+expect maps 0
+expect results 0
+down 450 330
+up 450 330
+key Return
+tick 5
+expect maps 1
+expect scanning 0.5 0.5
+tick 200
+expect scanning -1
+expect map.open.folder1 1
+expect results 600
+tick 300
+still 20

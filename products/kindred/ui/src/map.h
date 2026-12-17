@@ -38,6 +38,11 @@ std::unique_ptr<visage::Frame> makeNoticeBar(Context& context);
 float noticeBarHeight();
 float noticeBarGap();
 
+// The first steps, over the map while it holds no sounds and `covered` is false: what Kindred does with the player's
+// own sounds in three steps, Map a Folder (with its progress while mapping), and Not Now, which puts it away until the
+// editor opens again. Return maps a folder, Escape puts it away.
+std::unique_ptr<visage::Frame> makeGuide(Context& context, std::function<bool()> covered);
+
 // A map's pixel transform: the sounds' bounding box fitted to a plot, zoomed about a centre.
 struct MapFrame {
     float minX = 0.0f, minY = 0.0f, spanX = 1.0f, spanY = 1.0f; // the sounds' bounding box

@@ -161,8 +161,9 @@ FakeModel::FakeModel() {
 
 void FakeModel::buildLibrary() {
     std::uint64_t rng = 0x5eedf00dull;
+    const auto revision = map_.revision;
     map_ = {};
-    map_.revision = 1;
+    map_.revision = revision + 1;
     map_.name = "Studio";
     sounds_.clear();
     for (int f = 0; f < kFamilyCount; ++f) {
@@ -405,6 +406,8 @@ SoundId FakeModel::pickNear(int family, SoundId around, std::uint32_t& seed) con
 }
 
 void FakeModel::fillKit(std::uint32_t seed) {
+    if (map_.sounds.empty())
+        return;
     for (int p = 0; p < kPadCount; ++p) {
         auto& pad = pads_[static_cast<std::size_t>(p)];
         if (pad.locked)
@@ -647,7 +650,29 @@ void FakeModel::stepPreset(int delta) {
     loadPreset(((preset_ + delta) % n + n) % n);
 }
 
+// A first run: no map made yet, so no sounds and an empty kit.
+void FakeModel::startEmpty() {
+    maps_.clear();
+    const auto revision = map_.revision;
+    map_ = {};
+    map_.revision = revision + 1;
+    sounds_.clear();
+    starred_.clear();
+    starredCount_ = 0;
+    history_.clear();
+    historyAt_ = 0;
+    pinned_ = listening_ = kNoSound;
+    pads_ = {};
+    analysed_.fill(kNoSound);
+    refilter();
+    refreshVisuals();
+}
+
 bool FakeModel::loadFile(const std::string& path) {
+    if (path == "library:empty") {
+        startEmpty();
+        return true;
+    }
     const auto list = presets();
     for (std::size_t i = 0; i < list.size(); ++i)
         if (path == "kit:" + list[i].name) {
@@ -941,6 +966,10 @@ void FakeModel::followScan() {
     if (scan_.done < 1.0f)
         return;
     scan_.scanning = false;
+    if (map_.sounds.empty()) { // the first map of a first run
+        buildLibrary();
+        refilter();
+    }
     if (auto* m = mapNamed(scan_.map)) {
         m->sounds = static_cast<int>(map_.sounds.size());
         scan_.notice = "2 files in " + m->name + " could not be read and are left out.";

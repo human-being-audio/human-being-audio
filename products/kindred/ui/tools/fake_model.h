@@ -139,6 +139,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     };
 
     void buildLibrary();
+    void startEmpty();
     void refilter();
     void fillKit(std::uint32_t seed);
     SoundId pickNear(int family, SoundId around, std::uint32_t& seed) const;
