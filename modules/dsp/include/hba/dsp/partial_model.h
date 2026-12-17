@@ -15,8 +15,12 @@
 // a 384 kHz file costs what a 48 kHz one does. How, by measurement on hits and on tones (the numbers are in the
 // tests):
 // - Onsets: hba/dsp/sample_onsets.h's OnsetFinder, the one every sample engine uses.
-// - Frames: one every kHopSeconds, each window centred on its time over the file inside its segment (the rest taken
-//   as silence, each level normalised by the window inside it), so a hit's first frames see only the hit.
+// - Frames: one every kHopSeconds, each window centred on its time over the file inside its segment, so a hit's first
+//   frames see only the hit. A window that would reach past the segment is squeezed into it, not cut (Framer::lay):
+//   a cut one's step to 0 pulls the frequencies near an onset by up to 50 cents and reads as noise 10 to 30 dB under
+//   every partial there. A squeezed frame's level is normalised by its own window, its frequency is read at its own
+//   time between its measure and a neighbour's, and its noise is measured as its shorter half's lobe and sidelobes
+//   would leak.
 // - Windows: the shortest of 43, 85 and 171 ms Hann windows that parts the sound's partials by kCrowdBins, from their
 //   spacing measured first on kSpacingFrames frames with the longest (or the file's pitch, where lower).
 // - Partials: the peaks of that window and, where it is 43 ms, of the 85 ms one below kLongBelowHz, as 43 ms cannot
@@ -289,6 +293,9 @@ inline constexpr double kLongestWindowSeconds = 0.1707;
 // Partials closer than this many bins of a window are not parted by it: its floor and reassignment tests then fail
 // (measured on saws: 4.7 bins part, 3.4 do not).
 inline constexpr double kCrowdBins = 4.5;
+// A partial's image below 0 Hz pulls its reassigned frequency until it lies this many bins of the window away
+// (measured on a 55 Hz sine near its onset: 4.7 bins pull it 10 cents).
+inline constexpr double kImageBins = 6.0;
 inline constexpr int kSpacingFrames = 16;        // frames the spacing is measured on, spread over the file
 inline constexpr double kSpacingFloorDb = -40.0; // partials counted toward it: within this of a frame's strongest
 inline constexpr std::array<double, 3> kBandWindowSeconds{0.0213, 0.0107, 0.00533};
@@ -367,11 +374,23 @@ inline double hannLeak(double d) {
     return s * s;
 }
 
+// The same past its main lobe without the zeros between its sidelobes: what a squeezed window (Framer::lay) leaks,
+// whose sidelobes fall as a Hann's do but not on its grid.
+inline double hannLeakBound(double d) {
+    const double a = std::abs(d);
+    if (a < 2.0)
+        return hannLeak(a);
+    const double s = 1.0 / (kPi * a * (a * a - 1.0));
+    return s * s;
+}
+
 struct Peak {
     float hz = 0.0f;
     std::array<float, 2> amp{};
     float power = 0.0f;
     float phase = 0.0f; // turns of sine at the frame's centre (first frames of a segment only)
+    float when = 0.0f;  // analysis samples from the frame's centre to its window's centre of energy
+    float parts = 0.0f; // the lowest frequency its window holds apart from its image below 0 Hz
 };
 
 struct Track {
@@ -379,7 +398,7 @@ struct Track {
     int first = 0; // global frame
     bool atOnset = false;
     float phase = 0.0f;
-    std::vector<float> hz, a0, a1;
+    std::vector<float> hz, a0, a1, when, parts;
     int gap = 0;
     double energy = 0.0;
     float steady = 0.0f;
@@ -391,6 +410,9 @@ struct Track {
 struct Framer {
     int length = 0;
     std::vector<float> w, dw;
+    std::vector<float> used, dUsed; // the window the last fill laid, by index (0 where it laid none)
+    int lobe = 0;                   // the length of the Hann whose main lobe the last one's is as wide as
+    double centroid = 0.0;          // samples from `centre` to the last one's centre of energy
     void make(int n) {
         length = n;
         w.assign(static_cast<std::size_t>(n), 0.0f);
@@ -400,26 +422,76 @@ struct Framer {
             w[static_cast<std::size_t>(i)] = static_cast<float>(std::sin(phase) * std::sin(phase));
             dw[static_cast<std::size_t>(i)] = static_cast<float>(kPi / static_cast<double>(n) * std::sin(2.0 * phase));
         }
+        used = w;
+        dUsed = dw;
     }
-    // Fills h (and d) with the windowed signal, samples outside [lo, hi) silent; returns the window's energy there
-    // and, in `inside`, how many of its samples lie there.
-    double fill(const std::vector<float>& x, long centre, long lo, long hi, float* h, float* d, int& inside) const {
-        double squares = 0.0;
-        inside = 0;
+
+    // Lays the window over [lo, hi) round `centre` into used and dUsed; returns how many samples it covers. Whole
+    // where it fits; where it would reach past either end it is squeezed, not cut: each half spans only what lies on
+    // its side, a half shorter than an eighth of the window moving the peak inward. A cut Hann steps from near 1 to 0,
+    // and that step's slow sidelobes pull the frequencies it reassigns and read as noise beside every partial. A
+    // squeezed window's peak is as narrow as its span makes it, standing on a skirt as wide as its shorter half's.
+    int lay(long centre, long lo, long hi) {
         const int half = length / 2;
+        if (centre - half >= lo && centre + half <= hi) {
+            used = w;
+            dUsed = dw;
+            lobe = length;
+            centroid = 0.0;
+            return length;
+        }
+        for (std::size_t i = 0; i < used.size(); ++i)
+            used[i] = dUsed[i] = 0.0f;
+        lobe = 0;
+        centroid = 0.0;
+        if (hi <= lo)
+            return 0;
+        const long least = std::max(1L, std::min(static_cast<long>(half) / 4, (hi - lo) / 2));
+        long peak = centre;
+        if (peak < lo + least)
+            peak = lo + least;
+        if (peak > hi - least)
+            peak = hi - least;
+        const long rise = std::max(0L, std::min(peak - lo, peak - (centre - half)));
+        const long fall = std::max(0L, std::min(hi - peak, centre + half - peak));
+        double energy = 0.0, moment = 0.0;
+        const auto put = [&](long at, double value, double slope) {
+            const long i = at - (centre - half);
+            if (i >= 0 && i < length) {
+                used[static_cast<std::size_t>(i)] = static_cast<float>(value);
+                dUsed[static_cast<std::size_t>(i)] = static_cast<float>(slope);
+                energy += value * value;
+                moment += value * value * static_cast<double>(at - centre);
+            }
+        };
+        for (long t = 0; t < rise; ++t) {
+            const double a = 0.5 * kPi * (static_cast<double>(t) + 0.5) / static_cast<double>(rise);
+            put(peak - rise + t, std::sin(a) * std::sin(a), 0.5 * kPi / static_cast<double>(rise) * std::sin(2.0 * a));
+        }
+        for (long t = 0; t < fall; ++t) {
+            const double a = 0.5 * kPi * (static_cast<double>(t) + 0.5) / static_cast<double>(fall);
+            put(peak + t, std::cos(a) * std::cos(a), -0.5 * kPi / static_cast<double>(fall) * std::sin(2.0 * a));
+        }
+        lobe = static_cast<int>(2 * std::min(rise, fall));
+        centroid = energy > 0.0 ? moment / energy : 0.0;
+        return static_cast<int>(rise + fall);
+    }
+
+    // Fills h (and d) with the signal under the window laid over [lo, hi) and the file; returns the window's energy
+    // and, in `inside`, how many samples it covers.
+    double fill(const std::vector<float>& x, long centre, long lo, long hi, float* h, float* d, int& inside) {
+        double squares = 0.0;
+        const int half = length / 2;
+        inside = lay(centre, std::max(lo, 0L), std::min(hi, static_cast<long>(x.size())));
         for (int i = 0; i < length; ++i) {
             const long at = centre - half + i;
             const auto slot = static_cast<std::size_t>((i - half + length) % length);
-            float v = 0.0f;
-            if (at >= lo && at < hi && at >= 0 && at < static_cast<long>(x.size())) {
-                v = x[static_cast<std::size_t>(at)];
-                const double wi = w[static_cast<std::size_t>(i)];
-                squares += wi * wi;
-                ++inside;
-            }
-            h[slot] = v * w[static_cast<std::size_t>(i)];
+            const auto ui = static_cast<std::size_t>(i);
+            const float v = used[ui] != 0.0f ? x[static_cast<std::size_t>(at)] : 0.0f;
+            squares += static_cast<double>(used[ui]) * used[ui];
+            h[slot] = v * used[ui];
             if (d != nullptr)
-                d[slot] = v * dw[static_cast<std::size_t>(i)];
+                d[slot] = v * dUsed[ui];
         }
         return squares;
     }
@@ -430,6 +502,8 @@ struct Spectrum {
     int n = 0;
     double squares = 0.0;
     int inside = 0;
+    int lobe = 0;      // Framer::lobe of the window taken
+    double when = 0.0; // its Framer::centroid
     std::unique_ptr<RealFft<kMaxFft>> fft;
     Framer framer;
     std::array<std::vector<float>, 2> reH, imH, reD, imD;
@@ -463,6 +537,8 @@ struct Spectrum {
             fft->forwardStereo(a.data(), b.data(), reH[0].data(), imH[0].data(), reH[1].data(), imH[1].data(),
                                sRe.data(), sIm.data());
         }
+        lobe = framer.lobe;
+        when = framer.centroid;
     }
 
     double power(std::size_t c, std::size_t k) const {
@@ -471,10 +547,9 @@ struct Spectrum {
 };
 
 // The partials standing in spectrum `s` between fLo and fHi (Hz, at analysis rate ar), added to `out`; with each
-// one's phase at the frame's centre when `phase` (window `s.framer` laid over [lo, hi) round `centre`).
+// one's phase at the frame's centre when `phase` (under the window `s.framer` last laid).
 inline void findPeaks(const Spectrum& s, std::size_t channels, double ar, double fLo, double fHi, bool phase,
-                      long centre, long lo, long hi, std::vector<float>& power, std::vector<float>& ifHz,
-                      std::vector<Peak>& out) {
+                      std::vector<float>& power, std::vector<float>& ifHz, std::vector<Peak>& out) {
     if (!(s.squares > 1.0e-9) || s.inside <= 8)
         return;
     const auto n = static_cast<std::size_t>(s.n);
@@ -547,6 +622,8 @@ inline void findPeaks(const Spectrum& s, std::size_t channels, double ar, double
         Peak pk;
         pk.hz = f;
         pk.power = p;
+        pk.when = static_cast<float>(s.when);
+        pk.parts = static_cast<float>(0.5 * kImageBins * ar / static_cast<double>(std::max(1, s.lobe)));
         for (std::size_t c = 0; c < channels; ++c) {
             double e = 0.0;
             for (std::size_t j = l; j <= r; ++j)
@@ -563,12 +640,9 @@ inline void findPeaks(const Spectrum& s, std::size_t channels, double ar, double
                 kTwoPi * (static_cast<double>(f) / ar - static_cast<double>(kb) / static_cast<double>(n));
             double wr = 0.0, wi = 0.0;
             for (int i = 0; i < s.n; ++i) {
-                const long at = centre - s.n / 2 + i;
-                if (!(at >= lo && at < hi))
-                    continue;
                 const double m = static_cast<double>(i - s.n / 2);
-                wr += s.framer.w[static_cast<std::size_t>(i)] * std::cos(theta * m);
-                wi += s.framer.w[static_cast<std::size_t>(i)] * std::sin(theta * m);
+                wr += s.framer.used[static_cast<std::size_t>(i)] * std::cos(theta * m);
+                wi += s.framer.used[static_cast<std::size_t>(i)] * std::sin(theta * m);
             }
             const double phi =
                 std::atan2(static_cast<double>(s.imH[c][kb]), static_cast<double>(s.reH[c][kb])) - std::atan2(wi, wr);
@@ -706,7 +780,7 @@ PartialAnalysis analysePartials(const SampleView& file, PartialModel& model, Can
             std::vector<float> power(pa::kMaxFft / 2 + 1), ifHz(pa::kMaxFft / 2 + 1);
             std::vector<pa::Peak> found;
             probe.take(x, centre, lo, hi, true, a, d, sRe, sIm);
-            pa::findPeaks(probe, ch, ar, 0.0, topHz, false, centre, lo, hi, power, ifHz, found);
+            pa::findPeaks(probe, ch, ar, 0.0, topHz, false, power, ifHz, found);
             float strongest = 0.0f;
             for (const auto& pk : found)
                 strongest = std::max(strongest, pk.amp[0] + pk.amp[1]);
@@ -764,12 +838,12 @@ PartialAnalysis analysePartials(const SampleView& file, PartialModel& model, Can
             const long centre = frameAt(seg, k, lo, hi);
             std::vector<pa::Peak> found, low;
             shortS.take(x, centre, lo, hi, true, a, d, sRe, sIm);
-            pa::findPeaks(shortS, ch, ar, 0.0, topHz, k == 0, centre, lo, hi, power, ifHz, found);
+            pa::findPeaks(shortS, ch, ar, 0.0, topHz, k == 0, power, ifHz, found);
             if (splitHz > 0.0) {
                 // Below the split the long window's partials, and the short window's where the long one has none
                 // within the short window's lobe (a partial gliding too fast for the long window).
                 longS.take(x, centre, lo, hi, true, a, d, sRe, sIm);
-                pa::findPeaks(longS, ch, ar, 0.0, splitHz, k == 0, centre, lo, hi, power, ifHz, low);
+                pa::findPeaks(longS, ch, ar, 0.0, splitHz, k == 0, power, ifHz, low);
                 const double lobeHz = pa::kMainLobeBins * ar / shortLength * shortLength / std::max(1, shortS.inside);
                 found.erase(std::remove_if(found.begin(), found.end(),
                                            [&](const pa::Peak& pk) {
@@ -845,10 +919,14 @@ PartialAnalysis analysePartials(const SampleView& file, PartialModel& model, Can
                     t.hz.push_back(0.5f * (t.hz.back() + pk.hz));
                     t.a0.push_back(0.5f * (t.a0.back() + pk.amp[0]));
                     t.a1.push_back(0.5f * (t.a1.back() + pk.amp[1]));
+                    t.when.push_back(0.5f * (t.when.back() + pk.when));
+                    t.parts.push_back(std::max(t.parts.back(), pk.parts));
                 }
                 t.hz.push_back(pk.hz);
                 t.a0.push_back(pk.amp[0]);
                 t.a1.push_back(pk.amp[1]);
+                t.when.push_back(pk.when);
+                t.parts.push_back(pk.parts);
                 t.gap = 0;
             }
             std::vector<std::size_t> still;
@@ -866,6 +944,8 @@ PartialAnalysis analysePartials(const SampleView& file, PartialModel& model, Can
                 t.hz.push_back(here[pi].hz);
                 t.a0.push_back(here[pi].amp[0]);
                 t.a1.push_back(here[pi].amp[1]);
+                t.when.push_back(here[pi].when);
+                t.parts.push_back(here[pi].parts);
                 tracks.push_back(std::move(t));
                 still.push_back(tracks.size() - 1);
             }
@@ -877,6 +957,49 @@ PartialAnalysis analysePartials(const SampleView& file, PartialModel& model, Can
                  tracks.end());
     if (cancelled())
         return stop();
+
+    // A squeezed window too short to hold a partial apart from its image below 0 Hz reads it pulled: such a frame takes
+    // the frequency of the track's nearest frame that does.
+    for (auto& t : tracks) {
+        const std::vector<float> measured = t.hz;
+        const std::size_t n = measured.size();
+        const auto held = [&](std::size_t at) { return measured[at] >= t.parts[at]; };
+        for (std::size_t i = 0; i < n; ++i) {
+            if (held(i))
+                continue;
+            for (std::size_t away = 1; away < n; ++away) {
+                if (i + away < n && held(i + away)) {
+                    t.hz[i] = measured[i + away];
+                    break;
+                }
+                if (away <= i && held(i - away)) {
+                    t.hz[i] = measured[i - away];
+                    break;
+                }
+            }
+        }
+    }
+
+    // A squeezed window gives the frequency where its energy lies, not at its frame's time: a sweep near an onset
+    // reads late. Such a frame is read at its own time between its measure and the neighbour's on the time's other
+    // side; never beyond the two, so a steady partial's small errors are not stretched.
+    for (auto& t : tracks) {
+        const std::vector<float> measured = t.hz;
+        const std::size_t n = measured.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const double ti = static_cast<double>(t.when[i]);
+            const bool before = ti > 0.0 && i > 0, after = ti < 0.0 && i + 1 < n;
+            if (!before && !after)
+                continue;
+            const std::size_t j = before ? i - 1 : i + 1;
+            const double tj = (static_cast<double>(j) - static_cast<double>(i)) * static_cast<double>(hopA) +
+                              static_cast<double>(t.when[j]);
+            if (!(before ? tj < 0.0 : tj > 0.0))
+                continue;
+            const double fi = measured[i], fj = measured[j];
+            t.hz[i] = static_cast<float>(fi + (fj - fi) * ti / (ti - tj));
+        }
+    }
 
     for (auto& t : tracks) {
         double logSum = 0.0;
@@ -1033,7 +1156,8 @@ PartialAnalysis analysePartials(const SampleView& file, PartialModel& model, Can
                     return false;
                 const double bin = ar / s.n;
                 const double norm = 2.0 / (static_cast<double>(s.n) * s.squares);
-                const double ownBins = static_cast<double>(s.n) / static_cast<double>(s.inside);
+                // A squeezed window's skirt is left out and taken off as its shorter half's lobe and sidelobes.
+                const double ownBins = static_cast<double>(s.n) / static_cast<double>(std::max(1, s.lobe));
                 const auto k0 = static_cast<std::size_t>(std::max(1.0, std::ceil(partial::bandEdge(model, b) / bin)));
                 const auto k1 = static_cast<std::size_t>(
                     std::min(static_cast<double>(s.n / 2) + 1.0,
@@ -1057,7 +1181,8 @@ PartialAnalysis analysePartials(const SampleView& file, PartialModel& model, Can
                         }
                         if (dist > 40.0)
                             continue;
-                        const double r = pa::hannLeak(dist) / (3.0 * ownBins);
+                        const double r =
+                            (s.lobe == s.n ? pa::hannLeak(dist) : pa::hannLeakBound(dist)) / (3.0 * ownBins);
                         for (std::size_t c = 0; c < ch; ++c) {
                             const double amp = model.amp[cell * ch + c];
                             leak[c] += amp * amp * r;
