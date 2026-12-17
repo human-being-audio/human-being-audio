@@ -1485,3 +1485,42 @@ TEST_CASE("A Motion modulator that restarts on hits restarts on each hit of its 
     CHECK(a.sampler.report().lastPad == 1);
     CHECK(clock() <= quarters(960));
 }
+
+TEST_CASE("A pad cleared while it sounds fades to silence within the retrigger fade and reports nothing", "[engine]") {
+    for (const auto engine : {kd::PadEngine::classic, kd::PadEngine::granular}) {
+        CAPTURE(static_cast<int>(engine));
+        Rig a;
+        a.pcm.assign(48000, .5f);
+        for (auto& s : a.sounds)
+            s = {a.pcm, {}, 48000};
+        a.mode(2, kd::PadMode::loop);
+        a.engine(2, engine);
+        a.load();
+        a.sampler.noteOn(2, 1);
+        a.play(512);
+        REQUIRE(a.sampler.report().padPosition[2] >= 0);
+        REQUIRE(a.sampler.report().padLevel[2] > 0);
+        const float before = a.l[511];
+        // Clear, or a Paste or Swap that leaves the pad empty: the kit is published without its sound.
+        a.sounds[2] = {};
+        a.load();
+        a.play(48);
+        std::vector<float> fade{before};
+        fade.insert(fade.end(), a.l.begin(), a.l.begin() + 48);
+        INFO("It falls over the millisecond a retrigger fades in, never in one step");
+        CHECK(largestStep(fade) < .02f);
+        CHECK(a.sampler.report().padPosition[2] == -1);
+        a.play(512);
+        CHECK(std::ranges::all_of(a.l, [](float v) { return v == 0; }));
+        CHECK(std::ranges::all_of(a.r, [](float v) { return v == 0; }));
+        const auto& report = a.sampler.report();
+        CHECK(report.padPosition[2] == -1);
+        CHECK(report.padLevel[2] == 0);
+        CHECK_FALSE(report.sounding);
+        INFO("A hit on the empty pad plays nothing");
+        a.sampler.noteOn(2, 1);
+        a.play(512);
+        CHECK(std::ranges::all_of(a.l, [](float v) { return v == 0; }));
+        CHECK(a.sampler.report().padPosition[2] == -1);
+    }
+}
