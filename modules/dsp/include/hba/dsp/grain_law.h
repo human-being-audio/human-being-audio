@@ -33,7 +33,7 @@ inline constexpr double kGrainTapDecay = 0.7;
 // than half the period of anything above 42 Hz.
 inline constexpr double kGrainSearchSeconds = 0.012;
 // How long a jump of the head crosses over, and how long the template that lines grains up is.
-inline constexpr double kGrainCrossSeconds = 0.004;
+inline constexpr double kGrainCrossSeconds = kSampleCrossSeconds;
 inline constexpr int kGrainTemplate = 64;
 
 // The four windows, tabulated once: Smooth a Hann window; Sharp flat with a tenth of the grain fading at each end;

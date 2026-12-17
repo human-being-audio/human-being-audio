@@ -12,8 +12,15 @@
 // takes level k = floor(log2 r) (at most the levels there are), so its kernel is never more than twice as wide;
 // with no levels the kernel widens up to kMaxRate and folds back only beyond it. A read on a whole frame at a rate
 // up to one is that frame's sample exactly. The weights are normalised to sum to one, so a constant reads as itself
-// at every fractional position. Frames outside the view's [first, frames) read as zero; inside a loop (`fold`) the
-// kernel's taps continue round it, so a loop shorter than the kernel still reads only itself.
+// at every fractional position. Frames outside [first, frames) read as zero; inside a loop (`fold`) the kernel's taps
+// continue round it, so a loop shorter than the kernel still reads only itself.
+//
+// A level's samples are made from frames up to kLevelReach of its samples either side (sample_view.h), so near a
+// bound they hold what lies past it. A read whose taps at level k would take such a sample takes the highest level
+// below whose taps do not, down to level 0, where the cut and the fold are exact: it crosses from one level to the
+// next over kLevelFade of the upper level's samples, inside the clear part, so the change is never a step. Away from
+// the bounds a read is its level's alone, exactly as without them. Near a bound a read faster than kMaxRate takes
+// level 0 and folds back as it would with no levels.
 #pragma once
 
 #include <hba/dsp/control.h>
@@ -50,6 +57,11 @@ class SampleReader {
     // Kaiser beta: about 70 dB of stop band, the pass band flat to about 0.41 of the read's sample rate.
     static constexpr double kBeta = 7.0;
     static constexpr int kTableResolution = 512; // table points per tap
+    // The furthest a level's filter may reach, in that level's samples (sample_view.h), and how many of them a read
+    // crosses over in as it nears a bound and takes the level below. The fade is within the reach, so no two
+    // crossings overlap and a read never takes more than two levels.
+    static constexpr int kLevelReach = 64;
+    static constexpr int kLevelFade = 8;
 
     static constexpr int kKernels = 3;
     static constexpr std::array<int, kKernels> kHalfTapsOf{kHalfTaps, 8, 4};
@@ -83,14 +95,90 @@ class SampleReader {
     }
 
     // Reads both sides at `position` (absolute level-0 frames) moving `rate` frames per output sample (its magnitude
-    // sets the band limit); a mono view gives the same to both. With `fold` active the taps stay inside its loop.
-    // `keepHz` is the highest frequency of the file that is heard: kKeepHz over the pitch it is played at.
-    void read(const SampleView& view, double position, double rate, const LoopSpan& fold, float& left, float& right,
-              double keepHz = kKeepHz) const noexcept HBA_NONBLOCKING {
+    // sets the band limit); a mono view gives the same to both. Only `bounds` is read (the view's own unless the
+    // caller keeps another), and with `fold` active the taps stay inside its loop. `keepHz` is the highest frequency
+    // of the file that is heard: kKeepHz over the pitch it is played at.
+    void read(const SampleView& view, const SampleBounds& bounds, double position, double rate, const LoopSpan& fold,
+              float& left, float& right, double keepHz = kKeepHz) const noexcept HBA_NONBLOCKING {
         left = right = 0.0f;
         if (table_ == nullptr || !std::isfinite(position))
             return;
-        const int k = levelFor(view, rate);
+        const double speed = std::abs(std::isfinite(rate) ? rate : 1.0);
+        const double keep = std::isfinite(keepHz) ? keepHz : kKeepHz;
+        const int top = levelFor(view, speed);
+        if (top == 0) {
+            readLevel(view, bounds, 0, position, speed, fold, keep, left, right);
+            return;
+        }
+        // What the level filters must stay clear of: the loop where the read folds in it, else the bounds.
+        double lo = static_cast<double>(bounds.first), hi = static_cast<double>(bounds.frames);
+        if (fold.active()) {
+            lo = std::max(lo, fold.a);
+            hi = std::min(hi, fold.b);
+        }
+        const double room = std::min(position - lo, hi - 1.0 - position);
+        std::array<double, SampleView::kMaxLevels + 1> weight{};
+        int clear = top;
+        for (; clear > 0; --clear) {
+            weight[static_cast<std::size_t>(clear)] = levelWeight(view, clear, speed, keep, room);
+            if (weight[static_cast<std::size_t>(clear)] >= 1.0)
+                break;
+        }
+        readLevel(view, bounds, clear, position, speed, fold, keep, left, right);
+        for (int k = clear + 1; k <= top; ++k) {
+            const double w = weight[static_cast<std::size_t>(k)];
+            if (w <= 0.0)
+                continue;
+            float l = 0.0f, r = 0.0f;
+            readLevel(view, bounds, k, position, speed, fold, keep, l, r);
+            left += static_cast<float>(w) * (l - left);
+            right += static_cast<float>(w) * (r - right);
+        }
+    }
+
+    void read(const SampleView& view, double position, double rate, const LoopSpan& fold, float& left, float& right,
+              double keepHz = kKeepHz) const noexcept HBA_NONBLOCKING {
+        read(view, boundsOf(view), position, rate, fold, left, right, keepHz);
+    }
+
+    void read(const SampleView& view, double position, double rate, float& left,
+              float& right) const noexcept HBA_NONBLOCKING {
+        read(view, boundsOf(view), position, rate, LoopSpan{}, left, right);
+    }
+
+    // Kernel k at `taps` taps from its centre (0 beyond its half-width): what read() weighs a frame by, before the
+    // weights are normalised.
+    double kernel(double taps, int k = 0) const noexcept HBA_NONBLOCKING {
+        const auto ki = static_cast<std::size_t>(k);
+        const double x = taps * kTableResolution;
+        if (!(x < static_cast<double>(kHalfTapsOf[ki] * kTableResolution)))
+            return 0.0;
+        const auto i = static_cast<std::size_t>(x);
+        const double t = x - static_cast<double>(i);
+        return static_cast<double>(table_->value[ki][i]) + t * static_cast<double>(table_->slope[ki][i]);
+    }
+
+    static const Table& sharedTable() {
+        static const Table table = build();
+        return table;
+    }
+
+  private:
+    // How much of a read at level k is the level's own, `room` level-0 frames from the nearer bound: 1 where its taps
+    // and what made them are clear of it by kLevelFade of the level's samples, 0 where they reach it.
+    double levelWeight(const SampleView& view, int k, double speed, double keep,
+                       double room) const noexcept HBA_NONBLOCKING {
+        const double scaleK = std::ldexp(1.0, -k);
+        const double r = std::clamp(speed * scaleK, 1.0, kMaxRate);
+        const int half = kHalfTapsOf[static_cast<std::size_t>(kernelFor(view.rate * scaleK / r, keep))];
+        const double clearance = room * scaleK - half * r - kLevelReach;
+        return std::clamp(clearance / kLevelFade, 0.0, 1.0);
+    }
+
+    // One level's read: level 0 is the file itself.
+    void readLevel(const SampleView& view, const SampleBounds& bounds, int k, double position, double speed,
+                   const LoopSpan& fold, double keep, float& left, float& right) const noexcept HBA_NONBLOCKING {
+        left = right = 0.0f;
         const double scaleK = std::ldexp(1.0, -k);
         const float* a = k == 0 ? side(view, 0) : view.level[static_cast<std::size_t>(k - 1)][0];
         const float* b =
@@ -99,12 +187,12 @@ class SampleReader {
             return;
         const bool stereo = view.channels > 1;
         const double pos = position * scaleK;
-        const double r = std::clamp(std::abs(std::isfinite(rate) ? rate : 1.0) * scaleK, 1.0, kMaxRate);
-        const int kernelIndex = kernelFor(view.rate * scaleK / r, std::isfinite(keepHz) ? keepHz : kKeepHz);
+        const double r = std::clamp(speed * scaleK, 1.0, kMaxRate);
+        const int kernelIndex = kernelFor(view.rate * scaleK / r, keep);
         const int half = kHalfTapsOf[static_cast<std::size_t>(kernelIndex)];
-        const long start =
-            k == 0 ? static_cast<long>(view.first) : static_cast<long>((view.first + (std::size_t{1} << k) - 1) >> k);
-        const long end = static_cast<long>(view.frames >> k);
+        const long start = k == 0 ? static_cast<long>(bounds.first)
+                                  : static_cast<long>((bounds.first + (std::size_t{1} << k) - 1) >> k);
+        const long end = static_cast<long>(bounds.frames >> k);
         const double reach = half * r;
         const auto firstTap = static_cast<long>(std::ceil(pos - reach));
         const auto lastTap = static_cast<long>(std::floor(pos + reach));
@@ -158,29 +246,6 @@ class SampleReader {
         right = stereo ? static_cast<float>(sumR / weights) : left;
     }
 
-    void read(const SampleView& view, double position, double rate, float& left,
-              float& right) const noexcept HBA_NONBLOCKING {
-        read(view, position, rate, LoopSpan{}, left, right);
-    }
-
-    // Kernel k at `taps` taps from its centre (0 beyond its half-width): what read() weighs a frame by, before the
-    // weights are normalised.
-    double kernel(double taps, int k = 0) const noexcept HBA_NONBLOCKING {
-        const auto ki = static_cast<std::size_t>(k);
-        const double x = taps * kTableResolution;
-        if (!(x < static_cast<double>(kHalfTapsOf[ki] * kTableResolution)))
-            return 0.0;
-        const auto i = static_cast<std::size_t>(x);
-        const double t = x - static_cast<double>(i);
-        return static_cast<double>(table_->value[ki][i]) + t * static_cast<double>(table_->slope[ki][i]);
-    }
-
-    static const Table& sharedTable() {
-        static const Table table = build();
-        return table;
-    }
-
-  private:
     static Table build() {
         Table t;
         const double norm = sample_reader_detail::besselI0(kBeta);
