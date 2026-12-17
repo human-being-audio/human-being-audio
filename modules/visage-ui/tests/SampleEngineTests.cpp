@@ -11,6 +11,7 @@
 
 #include <array>
 #include <cmath>
+#include <limits>
 
 namespace {
 
@@ -236,6 +237,35 @@ TEST_CASE("Low and High sit at their frequencies; Shift on the strongest partial
     const auto at = ap.graph().unitOf(1);
     CHECK(at.x == Catch::Approx(1.5f / 4.0f));
     CHECK(at.y == Catch::Approx(freq.unit(220.0f + 150.0f)));
+}
+
+TEST_CASE("The frame sounding now is drawn beside the head at its bands' frequencies and levels, only while it sounds",
+          "[kit][engines]") {
+    FakeModel model;
+    hba::kit::Context ctx(model);
+    const auto freq = hba::kit::hit::frequencyAxis();
+    float head = -1.0f;
+    engines::SpectralSetup spectral;
+    spectral.sound = [&head] { return engines::Sound{.seconds = 1.0, .head = head}; };
+    spectral.live = [] {
+        return engines::LiveSpectrum{{20.0f, 100.0f, 1000.0f, 20000.0f},
+                                     {-120.0f, -90.0f, -45.0f, std::numeric_limits<float>::quiet_NaN()}};
+    };
+    engines::SpectralPicture picture(ctx, spectral);
+    picture.refresh();
+    CHECK(picture.liveBands().empty());
+    head = 0.5f;
+    picture.refresh();
+    const auto bands = picture.liveBands();
+    REQUIRE(bands.size() == 4);
+    CHECK(bands[0].y == 0.0f); // under the picture's floor: on its edge
+    CHECK(bands[1].y == Catch::Approx(freq.unit(100.0f)));
+    CHECK(bands[2].y == Catch::Approx(freq.unit(1000.0f)));
+    CHECK(bands[3].y == 1.0f);
+    CHECK(bands[0].reach == 0.0f);
+    CHECK(bands[1].reach == 0.0f);
+    CHECK(bands[2].reach == Catch::Approx(0.5f));
+    CHECK(bands[3].reach == 0.0f); // a level that is not a number draws as silence
 }
 
 TEST_CASE("Each picture's caption reads only the parameters it was given", "[kit][engines]") {

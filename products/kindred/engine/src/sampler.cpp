@@ -411,6 +411,7 @@ struct Voice {
     double headStep() const noexcept HBA_NONBLOCKING { return engine == Engine::classic ? tape.headStep() : seam.step; }
     bool ending() const noexcept HBA_NONBLOCKING { return engine == Engine::classic ? tape.ending() : seam.ending; }
     bool granular() const noexcept HBA_NONBLOCKING { return engine == Engine::granular; }
+    bool spectral() const noexcept HBA_NONBLOCKING { return engine == Engine::spectral; }
     // Silent and empty, as made, keeping what its engines were sized with.
     void clear() noexcept HBA_NONBLOCKING {
         span = {};
@@ -834,6 +835,7 @@ struct Sampler::Impl {
     std::array<float, kPads> peak{};
     Report report{};
     hba::dsp::GrainEngine::Report grainReport{};
+    hba::dsp::SpectralEngine::Report spectralReport{};
     // Pads set to Additive whose clips have no model yet, and to Spectral whose clips have no measured spectrum, a bit
     // each, for the worker; each clip is asked for once a bank.
     std::atomic<std::uint32_t> partialAsks{}, spectrumAsks{};
@@ -1089,6 +1091,13 @@ struct Sampler::Impl {
                                    g.tap};
         }
         report.grainCount[i] = static_cast<std::uint8_t>(n);
+    }
+    // The newest frame the pad's voice sounds, band by band.
+    void reportSpectrum(std::size_t i, const Voice& v) noexcept HBA_NONBLOCKING {
+        static_assert(static_cast<std::size_t>(hba::dsp::SpectralEngine::kReportBands) == kReportBands);
+        v.engines.spectral.report(spectralReport);
+        report.spectralLevel[i] = spectralReport.level;
+        report.spectralLive[i] = true;
     }
     void fillReport() noexcept HBA_NONBLOCKING {
         auto& t = report;
@@ -1493,8 +1502,11 @@ void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NON
             }
         }
         a.report.grainCount[i] = 0;
+        a.report.spectralLive[i] = false;
         if (newest && newest->granular())
             a.reportGrains(i, *newest);
+        if (newest && newest->spectral())
+            a.reportSpectrum(i, *newest);
         a.position[i].store(newest ? static_cast<float>(newest->head() / newest->span.frames) : -1.f,
                             std::memory_order_relaxed);
     }

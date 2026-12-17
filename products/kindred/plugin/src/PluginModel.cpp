@@ -5,6 +5,7 @@
 #include "kd/patterns.h"
 
 #include <hba/core/hash.h>
+#include <hba/dsp/spectral_engine.h>
 #include <hba/host/audio_files.h>
 #include <hba/host/external_file_drag.h>
 
@@ -129,6 +130,8 @@ void PluginModel::refreshVisuals() {
     visuals_.padPosition = report.padPosition;
     grains_ = report.grains;
     grainCount_ = report.grainCount;
+    spectralLevel_ = report.spectralLevel;
+    spectralLive_ = report.spectralLive;
     visuals_.padLevel = report.padLevel;
     visuals_.step = report.step;
     visuals_.variation = std::max(0, report.variation);
@@ -230,6 +233,18 @@ std::vector<hba::kit::engines::Grain> PluginModel::padGrains(int pad) const {
     for (std::size_t g = 0; g < std::min<std::size_t>(grainCount_[i], kReportGrains); ++g) {
         const auto& m = grains_[i][g];
         out.push_back({m.at, m.seconds, m.level, m.tap});
+    }
+    return out;
+}
+
+hba::kit::engines::LiveSpectrum PluginModel::padLevels(int pad) const {
+    const auto i = padId(pad);
+    if (i == none || !spectralLive_[i])
+        return {};
+    hba::kit::engines::LiveSpectrum out;
+    for (std::size_t b = 0; b < kReportBands; ++b) {
+        out.hz.push_back(static_cast<float>(hba::dsp::SpectralEngine::reportHz(static_cast<int>(b))));
+        out.db.push_back(spectralLevel_[i][b]);
     }
     return out;
 }

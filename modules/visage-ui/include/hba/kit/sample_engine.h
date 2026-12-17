@@ -160,6 +160,17 @@ class AdditivePicture final : public Panel {
 
 // ---- Spectral -------------------------------------------------------------------------------------------------
 
+// The engine's newest frame as it sounds, from its report: each band's frequency and level, dB re a full-scale sine.
+struct LiveSpectrum {
+    std::vector<float> hz, db;
+};
+// A band of the newest frame as the picture draws it beside the head: its height up the frequency axis and how far
+// its level reaches, 0 at kLiveFloorDb and under, 1 at full scale.
+struct LiveBand {
+    float y = 0.0f, reach = 0.0f;
+};
+inline constexpr float kLiveFloorDb = -90.0f;
+
 struct SpectralSetup {
     int low = -1, high = -1;      // Hz: nothing sounds below Low or above High
     int sift = -1;                // 0 keeps every bin, 1 a few peaks
@@ -173,7 +184,8 @@ struct SpectralSetup {
     // cut sharp at Low and High.
     std::function<double(double dbUnderLoudest, double sift)> siftGain;
     std::function<double(double hz, double low, double high)> bandGain;
-    float hue = 0.0f; // the heat map's hue, degrees (OKLCH)
+    std::function<LiveSpectrum()> live; // read every frame; empty while the pad is silent
+    float hue = 0.0f;                   // the heat map's hue, degrees (OKLCH)
 };
 
 class SpectralPicture final : public Panel {
@@ -189,6 +201,8 @@ class SpectralPicture final : public Panel {
     // How much of the band's shade covers the height `yUnit` (0 at the foot, 1 at the top): all of it where Low and
     // High leave nothing, none where they leave everything.
     float shadeAt(float yUnit);
+    // The newest frame's bands as drawn beside the head, in the report's order; empty while nothing sounds.
+    std::vector<LiveBand> liveBands();
 
   private:
     void paintGround(visage::Canvas& canvas);

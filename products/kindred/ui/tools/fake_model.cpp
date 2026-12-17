@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "fake_model.h"
 
+#include "kd/telemetry.h"
 #include "kd/ui/engine_laws.h"
 
 #include <hba/core/motion.h>
@@ -964,6 +965,26 @@ std::shared_ptr<const hba::dsp::hit::Cells> FakeModel::padSpectrum(int pad) cons
     hba::dsp::hit::toDb(power, static_cast<double>(*std::max_element(power.begin(), power.end())), *db);
     spectra_[sound] = db;
     return db;
+}
+
+engines::LiveSpectrum FakeModel::padLevels(int pad) const {
+    const auto i = static_cast<std::size_t>(std::clamp(pad, 0, kPadCount - 1));
+    const float head = visuals_.padPosition[i];
+    const auto db = padSpectrum(pad);
+    if (head < 0.0f || !db || padEngine(params_, pad) != PadEngine::spectral)
+        return {};
+    namespace grid = hba::dsp::hit;
+    const int column =
+        std::clamp(static_cast<int>(std::sqrt(head) * static_cast<float>(grid::kColumns)), 0, grid::kColumns - 1);
+    engines::LiveSpectrum out;
+    for (int b = 0; b < static_cast<int>(kd::kReportBands); ++b) {
+        const auto hz = static_cast<float>(20.0 * std::pow(1000.0, static_cast<double>(b) / (kd::kReportBands - 1)));
+        const float unitUp = std::log(hz / grid::kLowHz) / std::log(grid::kHighHz / grid::kLowHz);
+        const int row = std::clamp(static_cast<int>(unitUp * grid::kRows), 0, grid::kRows - 1);
+        out.hz.push_back(hz);
+        out.db.push_back((*db)[static_cast<std::size_t>(column * grid::kRows + row)] - 6.0f);
+    }
+    return out;
 }
 
 std::vector<engines::Grain> FakeModel::padGrains(int pad) const {

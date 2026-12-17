@@ -2,6 +2,7 @@
 #include "Allocations.h"
 #include "convert.h"
 #include <hba/core/test/sweep.h>
+#include <hba/dsp/spectral_engine.h>
 #include <kd/hit_level.h>
 #include <kd/sampler.h>
 #include <catch2/catch_test_macros.hpp>
@@ -878,6 +879,41 @@ TEST_CASE("A pad's render is the hit a full velocity note plays, through every e
                 REQUIRE(r[n] == wantR);
             }
         }
+}
+TEST_CASE("The report carries the frame a Spectral hit sounds, at the tone it plays, only for its pad and while it "
+          "sounds") {
+    Rig a;
+    const auto tone = sine(48000, 1000, 48000, .5f);
+    a.sounds[2] = a.sounds[3] = {tone, {}, 48000};
+    a.engine(2, kd::PadEngine::spectral);
+    a.engine(3, kd::PadEngine::granular);
+    a.load();
+    const auto& report = a.sampler.report();
+    a.play(512);
+    CHECK_FALSE(report.spectralLive[2]);
+    a.sampler.noteOn(2, 1);
+    a.sampler.noteOn(3, 1);
+    for (int k = 0; k < 40; ++k)
+        a.play(512);
+    REQUIRE(report.spectralLive[2]);
+    CHECK_FALSE(report.spectralLive[3]);
+    CHECK(report.grainCount[3] > 0);
+    // The loudest band is the one nearest the tone; its level is a half-scale sine's, give or take the bands' width.
+    std::size_t loudest = 0;
+    for (std::size_t b = 0; b < kd::kReportBands; ++b) {
+        REQUIRE(std::isfinite(report.spectralLevel[2][b]));
+        if (report.spectralLevel[2][b] > report.spectralLevel[2][loudest])
+            loudest = b;
+    }
+    const double hz = hba::dsp::SpectralEngine::reportHz(static_cast<int>(loudest));
+    CHECK(std::abs(std::log2(hz / 1000.)) < .1);
+    CHECK(report.spectralLevel[2][loudest] < 0.f);
+    CHECK(report.spectralLevel[2][loudest] > -12.f);
+    a.sampler.noteOff(2);
+    a.sampler.noteOff(3);
+    for (int k = 0; k < 400 && report.sounding; ++k)
+        a.play(512);
+    CHECK_FALSE(report.spectralLive[2]);
 }
 TEST_CASE("An offline sampler adopts a decoded bank and plays the beat exactly as the live one, grain for grain") {
     Rig a;

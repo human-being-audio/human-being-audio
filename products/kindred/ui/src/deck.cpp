@@ -975,6 +975,7 @@ void engineTab(Page& p, Context& ctx, int pad) {
     spectral.sound = sound;
     spectral.spectrum = [&ctx, pad] { return ctx.model.padSpectrum(pad); };
     spectral.key = analysed;
+    spectral.live = [&ctx, pad] { return ctx.model.padLevels(pad); };
     spectral.siftGain = laws::siftGain;
     spectral.bandGain = laws::bandGain;
     spectral.hue = kHue;

@@ -640,6 +640,19 @@ float SpectralPicture::shadeAt(float yUnit) {
     return static_cast<float>(1.0 - std::clamp(kept, 0.0, 1.0));
 }
 
+std::vector<LiveBand> SpectralPicture::liveBands() {
+    if (!setup_.live || sound_.head < 0.0f)
+        return {};
+    const auto now = setup_.live();
+    const Axis freq = hit::frequencyAxis();
+    std::vector<LiveBand> out;
+    for (std::size_t i = 0; i < std::min(now.hz.size(), now.db.size()); ++i) {
+        const float db = std::isfinite(now.db[i]) ? now.db[i] : kLiveFloorDb;
+        out.push_back({clamp01(freq.unit(now.hz[i])), clamp01(1.0f - db / kLiveFloorDb)});
+    }
+    return out;
+}
+
 void SpectralPicture::paintLive(visage::Canvas& canvas, Graph& graph) {
     if (!db_)
         return;
@@ -673,8 +686,18 @@ void SpectralPicture::paintLive(visage::Canvas& canvas, Graph& graph) {
             hline(canvas, graph.plotX(), y, graph.plotW(), th, t.accentA(0.6f));
         }
     drawCaption(canvas, graph, caption());
-    if (sound_.head >= 0.0f)
-        drawHead(canvas, graph, graph.toX(timeAxis().unit(sound_.head * static_cast<float>(sound_.seconds))));
+    if (sound_.head < 0.0f)
+        return;
+    const float x = graph.toX(timeAxis().unit(sound_.head * static_cast<float>(sound_.seconds)));
+    // The frame sounding now, its level reaching right of the head as a spectrum turned on its side.
+    if (const auto bands = liveBands(); bands.size() > 1) {
+        const float reach = std::min(graph.px(56.0f), graph.plotX() + graph.plotW() - x);
+        canvas.setColor(t.accentA(0.9f));
+        for (std::size_t i = 1; i < bands.size(); ++i)
+            canvas.segment(x + bands[i - 1].reach * reach, graph.toY(bands[i - 1].y), x + bands[i].reach * reach,
+                           graph.toY(bands[i].y), graph.px(1.2f), true);
+    }
+    drawHead(canvas, graph, x);
 }
 
 } // namespace hba::kit::engines
