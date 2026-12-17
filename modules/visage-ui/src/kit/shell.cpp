@@ -223,6 +223,43 @@ std::string Shell::focusedName() {
     return focused_->name();
 }
 
+Shell::TabTurn Shell::turnTabs(int limit) {
+    const auto tab = [this]() -> visage::Frame* {
+        if (!showing(focused_) || !key(visage::KeyCode::Tab))
+            host_.window().onKeyPress().callback(visage::KeyEvent(visage::KeyCode::Tab, visage::kModifierNone, true));
+        return showing(focused_) ? focused_ : nullptr;
+    };
+    TabTurn turn;
+    const bool alone = host_.focusOrder().size() < 2;
+    visage::Frame* const start = showing(focused_) ? focused_ : nullptr;
+    visage::Frame* before = start;
+    visage::Frame* first = nullptr;
+    while (static_cast<int>(turn.names.size()) < limit) {
+        visage::Frame* const at = tab();
+        if (at == nullptr)
+            break;
+        if (at == before && !alone) {
+            if (turn.names.empty())
+                turn.names.emplace_back(at->name());
+            turn.kept = true;
+            break;
+        }
+        if (first == nullptr)
+            first = at;
+        else if (start == nullptr && at == first) {
+            turn.closed = true;
+            break;
+        }
+        turn.names.emplace_back(at->name());
+        if (at == start) {
+            turn.closed = true;
+            break;
+        }
+        before = at;
+    }
+    return turn;
+}
+
 namespace {
 // The option whose name starts with `label`, in submenus too; enabled ones first.
 const visage::PopupMenu* findOption(const visage::PopupMenu& menu, const std::string& label, bool enabledOnly) {

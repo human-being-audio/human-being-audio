@@ -496,7 +496,7 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
     Page& p = *page;
     p.setTabs(
         {"Nearby", "Results", "Starred"}, [&ctx] { return static_cast<int>(ctx.listTab); },
-        [&ctx](int i) { ctx.listTab = static_cast<ListTab>(i); });
+        [&ctx](int i) { ctx.listTab = static_cast<ListTab>(i); }, "Sounds shown");
     p.setRole("Pin a sound and its kin line up in the list by how near they sound.");
     p.choices(
         [] {
@@ -1084,7 +1084,7 @@ std::unique_ptr<Page> padPage(Context& ctx, int pad, PadTab tab) {
         tabs.emplace_back(name);
     p.setTabs(
         std::move(tabs), [&ctx] { return static_cast<int>(ctx.padTab); },
-        [&ctx](int i) { ctx.padTab = static_cast<PadTab>(i); });
+        [&ctx](int i) { ctx.padTab = static_cast<PadTab>(i); }, "Pad page");
     p.setRole(std::string(spec.role));
     for (const auto f : spec.tokens)
         p.tokens(padParam(pad, f), fieldCaption(pad, f).c_str(), 11.5f, 12.0f);

@@ -141,8 +141,11 @@ class Page : public Panel, public hba::ui::DescribedGroup {
         return g;
     }
 
-    void setTabs(std::vector<std::string> items, std::function<int()> selected, std::function<void(int)> onSelect) {
+    // `name` is what a screen reader calls the row: what its tabs choose.
+    void setTabs(std::vector<std::string> items, std::function<int()> selected, std::function<void(int)> onSelect,
+                 std::string name = {}) {
         tabs_ = &add<TabRow>(context_, std::move(items), std::move(selected), std::move(onSelect), 9.8f, 16.0f);
+        tabs_->setName(std::move(name));
     }
 
     void setNote(std::string note) { note_ = std::move(note); }

@@ -347,6 +347,7 @@ class Library final : public Panel {
           rename_(add<TextButton>(ctx, "Rename\u2026", [this] { act(files().rename); })),
           trash_(add<TextButton>(ctx, kTrashLabel, [this] { act(files().trash); })),
           folder_(add<TextButton>(ctx, "Show Folder", [this] { run(files().showFolder); })) {
+        categories_.setName("Preset categories");
         search_.keepOpen(12.0f, "Search presets", [this](const std::string& text) {
             search_text_ = folded(text);
             filter();

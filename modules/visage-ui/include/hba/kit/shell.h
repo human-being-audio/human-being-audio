@@ -61,6 +61,14 @@ class Shell {
     bool key(visage::KeyCode code, int modifiers = 0);
     // The name of the control with the keyboard focus, empty when none has it.
     std::string focusedName();
+    // A whole turn of the editor with Tab, from the stop after the focus until the focus is back where it was (or,
+    // when none had it, from the first stop until Tab returns there): each stop's name in order, and whether the turn
+    // came back. A stop that keeps Tab while there are others ends it, `kept`.
+    struct TabTurn {
+        std::vector<std::string> names;
+        bool closed = false, kept = false;
+    };
+    TabTurn turnTabs(int limit = 1000);
     // Chooses the option of the menu last opened on a control whose name starts with `label` (in its submenus too),
     // as a click on it would, and closes the menu. False when no menu is open or no enabled option is so named.
     bool choose(const std::string& label);

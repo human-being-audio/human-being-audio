@@ -307,6 +307,23 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
                 std::cerr << "focused: got '" << got << "', wanted '" << name << "'\n";
                 ++failures;
             }
+        } else if (cmd == "named") {
+            const auto turn = shell.turnTabs();
+            std::cout << "named: " << turn.names.size() << " Tab stops\n";
+            for (std::size_t i = 0; i < turn.names.size(); ++i)
+                if (turn.names[i].empty()) {
+                    std::cerr << "named: Tab stop " << i + 1 << ", after '" << (i > 0 ? turn.names[i - 1] : "")
+                              << "', has no name\n";
+                    ++failures;
+                }
+            if (!turn.closed) {
+                std::cerr << "named: "
+                          << (turn.names.empty() ? std::string("Tab reaches nothing")
+                              : turn.kept        ? "Tab stays on '" + turn.names.back() + "'"
+                                                 : "Tab did not come back after '" + turn.names.back() + "'")
+                          << "\n";
+                ++failures;
+            }
         } else if (cmd == "choose") { // the rest of the line: the start of an option's name on the menu last opened
             std::string label;
             std::getline(ls, label);

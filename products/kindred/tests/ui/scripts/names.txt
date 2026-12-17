@@ -1,0 +1,56 @@
+# Every control Tab reaches has a name a screen reader reads, and Tab leaves every one: a whole turn of the editor on
+# each station, each of a pad's pages and engines, the Motion pages, the matrix and the kits.
+tick 40
+named
+focus 0 0
+tick 10
+named
+focus 1 0
+tick 10
+named
+focus 1 9
+tick 10
+named
+focus 1 18
+tick 10
+named
+param pad1Engine 1
+tick 10
+named
+param pad1Engine 2
+tick 10
+named
+param pad1Engine 3
+tick 10
+named
+focus 2 0
+tick 10
+named
+focus 3 0
+tick 10
+named
+focus 3 4
+tick 10
+named
+focus 3 5
+tick 10
+named
+focus 3 6
+tick 10
+named
+focus 3 7
+tick 10
+named
+focus 4 0
+tick 10
+named
+# From the kits' own search, Tab moves on in the editor's order, and Shift+Tab back, rather than to the other search.
+down 1110 495
+up 1110 495
+focused Search presets
+key Tab
+focused New kit
+shift 1
+key Tab
+shift 0
+focused Search presets
