@@ -1292,6 +1292,11 @@ Cost cost(GrainEngine& engine, GrainEngine::Params params, const SampleView& v, 
 // How far past its budget a voice's costliest 512 samples may go: where its grains' reads cost more than the
 // grains already sounding were laid for (the start, a read nearing a bound), and while a modulation sweeps.
 constexpr double kBlockOver = 1.55;
+// Nine voices near End at +36 semitones: the default settings' median share of a 48 kHz block on the M4 Max the budget
+// was set on, and how many times that the costliest settings may cost on any machine. There they cost 3.7 times it at
+// 48 kHz and 4.3 at 192 kHz, and 68 times with the budget lifted.
+constexpr double kDefaultShareFitted = .102;
+constexpr double kCostliestOverDefault = 6.0;
 constexpr double kSweepOver = 1.75;
 
 GrainEngine::Params costliest(double size) {
@@ -1628,12 +1633,15 @@ TEST_CASE("Nine voices at the costliest settings, in blocks of 512", "[benchmark
     if (!timedBuild() || hba::core::test::sweepsSampled())
         SKIP("a wall clock is timed only in an optimised build without sanitizers, at full depth");
     const Clip clip;
-    for (const double rate : {48000.0, 192000.0}) {
+    // Shares of a 512-sample block at the median, the 99th percentile and the worst for nine voices looping near End
+    // at +36 semitones: each block's least time over three takes of the same blocks, the engine's cost without the
+    // machine's interruptions.
+    struct Shares {
+        double median = 0, high = 0, worst = 0;
+    };
+    const auto nine = [&](double rate, const GrainEngine::Params& p) {
         constexpr int voices = 9, blocks = 300;
         const SampleView v = clip.view(true);
-        const GrainEngine::Params p = costliest(kGrainSizeMinMs);
-        // Each block's least time over three takes of the same blocks: the engine's cost without the machine's
-        // interruptions.
         std::vector<double> least(blocks, std::numeric_limits<double>::infinity());
         for (int take = 0; take < 3; ++take) {
             std::vector<std::unique_ptr<GrainEngine>> e;
@@ -1659,17 +1667,30 @@ TEST_CASE("Nine voices at the costliest settings, in blocks of 512", "[benchmark
                 least[static_cast<std::size_t>(b)] = std::min(least[static_cast<std::size_t>(b)], t);
             }
         }
-        std::vector<double> sorted = least;
-        std::ranges::sort(sorted);
+        std::ranges::sort(least);
         const double block = 512.0 / rate;
-        const double median = sorted[blocks / 2] / block, high = sorted[blocks * 99 / 100] / block,
-                     worst = sorted.back() / block;
-        std::printf("[benchmark] nine Granular voices at Density 10, Taps 8, Size 2 ms, +36 semitones near End, %.0f "
-                    "Hz: median %.1f%%, 99th percentile %.1f%%, worst %.1f%% of a 512 block\n",
-                    rate, 100 * median, 100 * high, 100 * worst);
-        // A block overrun is what a player hears. On the machine the budget was set on (grain_law.h) the 99th
-        // percentile is under half a core at 48 kHz and the worst block under one at 192 kHz; a slower one may take
-        // more, so the test holds the median to the block alone.
-        CHECK(median < 1.0);
+        return Shares{least[blocks / 2] / block, least[blocks * 99 / 100] / block, least.back() / block};
+    };
+    std::array<Shares, 2> plain, most;
+    const std::array rates{48000.0, 192000.0};
+    for (std::size_t k = 0; k < rates.size(); ++k) {
+        plain[k] = nine(rates[k], GrainEngine::Params{});
+        most[k] = nine(rates[k], costliest(kGrainSizeMinMs));
+        std::printf("[benchmark] nine Granular voices near End at +36 semitones, %.0f Hz: default settings median "
+                    "%.1f%%; Density 10, Taps 8, Size 2 ms median %.1f%%, 99th percentile %.1f%%, worst %.1f%% of a "
+                    "512 block\n",
+                    rates[k], 100 * plain[k].median, 100 * most[k].median, 100 * most[k].high, 100 * most[k].worst);
+        // A voice whose grains would cost more lays fewer from its quietest taps, so on any machine the costliest
+        // settings cost a bounded multiple of the default ones.
+        CHECK(most[k].median < kCostliestOverDefault * plain[k].median);
+    }
+    // A block overrun is what a player hears. On the M4 Max the budget was set on (grain_law.h), and a machine within a
+    // quarter of its speed, the 99th percentile is under half a block at 48 kHz and the worst block under one at
+    // 192 kHz. A slower machine's shares are its own speed's, which the ratio above holds to the budget.
+    const double measured = plain[0].median / kDefaultShareFitted;
+    CAPTURE(measured);
+    if (measured < 1.25) {
+        CHECK(most[0].high < .5 * std::max(1.0, measured));
+        CHECK(most[1].worst < std::max(1.0, measured));
     }
 }

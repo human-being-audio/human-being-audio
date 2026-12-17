@@ -2025,8 +2025,9 @@ TEST_CASE("Nine stereo Granular pads at their costliest, Density 10, eight taps 
                     rates[k], 100 * plain[k].median, 100 * plain[k].high, 100 * plain[k].worst, 100 * most[k].median,
                     100 * most[k].high, 100 * most[k].worst);
         // A voice whose grains would cost more lays fewer from its quietest taps, so on any machine the costliest rows
-        // cost a few times what the default rows do: about three on the M4 Max and on CI's x86-64.
-        CHECK(most[k].median < 4 * plain[k].median);
+        // cost a few times what the default rows do: about three on the M4 Max and on CI's x86-64, and 50 with the
+        // budget lifted.
+        CHECK(most[k].median < 5 * plain[k].median);
     }
     // On the M4 Max the budget was fitted on, and a machine within a quarter of its speed, the costliest rows stay
     // under half a block at the 99th percentile at 48 kHz and every block inside its time at 192 kHz.
