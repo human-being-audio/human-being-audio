@@ -1071,10 +1071,9 @@ void keepInLoop(Call& c) {
 } // namespace
 
 TEST_CASE("A head stopped on an onset sustains once its attack has played", "[dsp][partial]") {
-    // At 252be0ab9 a 55 Hz sine stopped at frame 0, in the lead of its onset at frame 1, fell silent once its attack
-    // had played, and stopped on the onset held 52 cents sharp; a kick stopped on its onset held no partial, only its
-    // noise. Each now holds the first frame after the attack's hold: the sine within 0.05 dB and 2 cents of itself,
-    // the kick's partials within 0.25 dB of its file there.
+    // A 55 Hz sine stopped at frame 0, in the lead of its onset at frame 1, or on the onset, and a kick stopped on its
+    // onset each hold the first frame after the attack's hold: the sine within 0.05 dB and 2 cents of itself, the
+    // kick's partials within 0.25 dB of its file there, not its noise alone.
     const auto x = sine(55.0, kRate, 2.0, 0.25);
     const SampleView v = monoView(x, kRate);
     const PartialModel m = analyse(v);
@@ -1111,11 +1110,9 @@ TEST_CASE("A head stopped on an onset sustains once its attack has played", "[ds
 }
 
 TEST_CASE("A bound or loop moved under the attack leaves its read where it was", "[dsp][partial]") {
-    // At 252be0ab9 the attack's read folded into each call's loop, so a loop moved under it moved the read: with the
-    // loop's start moved the largest step was 0.035 (loop) and 0.28 (ping-pong), with the first moved 0.0063, and with
-    // the loop's or the file's end moved below 4800 the wraps that then landed in the onset's lead stepped 0.082 and
-    // 0.020, against the sine's own 0.0018. Now no read steps more than the sine, and a wrap into the lead no more
-    // than the sine and the crossfade into the attack it plays.
+    // The attack keeps the read it began with, so a loop's start, the first frame, or the loop's or the file's end
+    // moved under it moves nothing: no read steps more than the sine's own 0.0018, and a wrap into the onset's lead
+    // no more than the sine and the crossfade into the attack it plays.
     const auto x = sine(55.0, kRate, 2.0, 0.25);
     const SampleView clean = monoView(x, kRate);
     const PartialModel m = analyse(clean);
@@ -1166,10 +1163,9 @@ TEST_CASE("A bound or loop moved under the attack leaves its read where it was",
 }
 
 TEST_CASE("Tune changed every call keeps the attack's read continuous, either way", "[dsp][partial]") {
-    // At 252be0ab9 the attack's law was found from its read's distance at each call's pitch, so a pitch changed
-    // between calls jumped it: reversed from the end with Tune alternating by 1, 3, 6, 12 and 24 semitones the largest
-    // step was 0.083, 0.23, 0.34, 0.29 and 0.49, as much forward from mid-sound, and up to 0.027 from the onset. The
-    // law's clock now runs in output time: no step is larger than the sine's own at the higher pitch.
+    // The attack's law runs on output time, not on its read's distance at each call's pitch, so Tune alternating by 1,
+    // 3, 6, 12 and 24 semitones, reversed from the end, forward from mid-sound and from the onset, steps no more than
+    // the sine's own at the higher pitch.
     const auto x = sine(55.0, kRate, 2.0, 0.25);
     const SampleView v = monoView(x, kRate);
     const PartialModel m = analyse(v);
@@ -1192,8 +1188,8 @@ TEST_CASE("First, end, loop, head, direction and Tune changed every call play a 
     // As a cell drives the bank: a sine of 0.25 with a tone 200 times louder outside every bound the calls set (never
     // to be heard), each call a new first, end, loop, head, direction and pitch (within an octave either way), in calls
     // of 7 and 32 frames, with no loop, a loop and a ping-pong. The largest step allowed is the sine's own at the top
-    // pitch and the bank's fastest crossfade (entryStep, 0.011). At 252be0ab9 a loop stepped 0.43 to 0.50; now 55 Hz
-    // steps 0.0059 at most (its own 0.0036) and 220 Hz 0.0144 (its own).
+    // pitch and the bank's fastest crossfade (entryStep, 0.011): 55 Hz steps 0.0059 at most (its own 0.0036) and
+    // 220 Hz 0.0144 (its own).
     for (const double hz : {55.0, 220.0}) {
         std::vector<float> x = sine(hz, kRate, 2.0, 0.25);
         for (std::size_t i = 0; i < x.size(); ++i)

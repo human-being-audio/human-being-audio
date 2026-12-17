@@ -18,7 +18,7 @@ Kindred is in development: it is built and tested, and not released.
 
 ## MIDI
 
-MIDI always plays the nine pads. Auditioning the pin's neighbours from MIDI was removed: a drum rack must not change what a key plays by which page is showing. Hear the pin and its neighbours by clicking them.
+MIDI always plays the nine pads: a drum rack must not change what a key plays by which page is showing. Hear the pin and its neighbours by clicking them.
 
 | Pad | MIDI note | Initial bus |
 | --- | ---: | --- |
@@ -59,12 +59,6 @@ Maps store metadata, waveform summaries and model features locally. The current 
 ## Level matching
 
 **Match hits** starts on. Each sound plays at a level set by the pad it occupies, so a new sound sits where the one it replaced sat. A worker measures stereo energy from the onset for up to one second, giving the first 250 ms full weight, and a peak ceiling can reduce the correction. Turned off, each pad plays its sound at the map's own gain. Undo, Redo and session recall include it. Matching leaves room for loud attacks and often lowers the overall level; edits and overlapping hits can still peak above full scale.
-
-## Removed
-
-- **MIDI audition of the pin's neighbours.** MIDI always plays the nine pads: a drum rack must not change what a key plays by which page is showing.
-- **The Help page.** Each control describes itself in its tooltip and to a screen reader, and Tab reaches the search, the map, the list and the pads first.
-- **Hear edits**, which played a pad while its region was dragged. A region's handles move its parameters; play the pad to hear them.
 
 ## Boundaries for further work
 

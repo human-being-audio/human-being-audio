@@ -1309,9 +1309,6 @@ Id Browser::padSound(Id i) const { return i < kPads && sound(work->pads[i]) ? wo
 const Sound* Browser::padSource(Id i) const {
     return i < kPads && work->references[i] ? &work->references[i]->sound : nullptr;
 }
-const Profile* Browser::padProfile(Id i) const {
-    return i < kPads && work->references[i] ? &work->references[i]->profile : nullptr;
-}
 void Browser::applyKit() {
     SoundKeys keys{};
     for (Id i = 0; i < kPads; ++i)
@@ -1574,7 +1571,6 @@ void Browser::position(float z, float x, float y) {
     update();
 }
 
-PreviewStats Browser::cacheStats() const { return work->previews.stats(); }
 void Browser::anticipate(Id id) {
     ++work->hoverId;
     work->hover = none;
@@ -1612,10 +1608,6 @@ void Browser::listen(Id id, bool independent) {
     work->player.request({++work->audioId, 0, solo, data, {}, id});
     startTimerHz(60);
 }
-void Browser::playSlot(int index) {
-    if (index >= 0 && index < kBankSize)
-        listen(slots[static_cast<Id>(index)]);
-}
 void Browser::stop() {
     anticipate(none);
     host.sampler.stop();
@@ -1652,10 +1644,6 @@ void Browser::clearNotice() {
 bool Browser::canCheckShots() const {
     return data && !scanning() && data->mapId.isNotEmpty() && data->notice.isNotEmpty() && notice() == data->notice;
 }
-void Browser::checkShots() {
-    if (canCheckShots())
-        start({}, state, ScanMode::qualify, {data->mapId, data->mapName, {}});
-}
 bool Browser::canRebuild() const { return work->rebuild && host.error().isEmpty(); }
 void Browser::rebuild() {
     if (canRebuild())
@@ -1686,25 +1674,6 @@ void Browser::assignFile(Id pad, const Path& file) {
         return;
     files->reader.request({++files->fileId, pad, file});
     files->startTimerHz(30);
-}
-void Browser::setFamily(Id pad, std::uint8_t family) {
-    auto kit = host.kit.get();
-    if (pad < kFlex || pad >= kPads || family >= kLabels || kit.pads[pad].locked || kit.labels[pad] == family)
-        return;
-    if (!editing)
-        host.rememberKit();
-    kit.labels[pad] = family;
-    host.kit.keep(kit);
-    auto probe = work->pads;
-    probe[pad] = none;
-    auto next = work->selector.first(probe, onlyPad(pad), familiesOf(kit.labels));
-    if (next[pad] == none)
-        next[pad] = work->pads[pad];
-    if (next == work->pads) {
-        loadKit();
-        update();
-    } else
-        placePads(next, false);
 }
 void Browser::groove(std::size_t index) {
     if (index >= kGrooves.size())
@@ -1823,10 +1792,6 @@ void Browser::exportKit(const Path& parent) {
     files->exporter.request(
         {files->exportAsked, parent, work->rendered, keys, preset, names, beatTempo(preset.params, host.sampler)});
 }
-void Browser::cancelExport() {
-    ++files->exportId;
-    files->exportCancelled = true;
-}
 Browser::ExportState Browser::exportState() const {
     ExportState out;
     const auto done = files->exporter.latest();
@@ -1895,21 +1860,12 @@ void Browser::sort(Sort order) {
     update();
 }
 const std::array<Id, kFamilies>& Browser::familyCounts() const { return shelf->shown.perFamily; }
-Id Browser::starredShown() const { return shelf->shown.starred; }
 const std::vector<Id>& Browser::results() const {
     if (shelf->resultsAt != shelf->version) {
         shelf->listedResults = listed(shelf->order(), mask);
         shelf->resultsAt = shelf->version;
     }
     return shelf->listedResults;
-}
-const std::vector<Id>& Browser::starredResults() const {
-    shelf->syncStars();
-    if (shelf->starredAt != shelf->version) {
-        shelf->listedStarred = shelf->stars.empty() ? std::vector<Id>{} : listed(shelf->order(), mask, shelf->stars);
-        shelf->starredAt = shelf->version;
-    }
-    return shelf->listedStarred;
 }
 bool Browser::sorting() const { return data && shelf->readyFor != data.get(); }
 float Browser::distance(Id slot) const { return slot > 0 && slot < kBankSize ? shelf->distance[slot] : -1.f; }

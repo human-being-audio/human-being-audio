@@ -62,7 +62,6 @@ class Browser final : private juce::Timer {
     // A pad can hold a sound outside the current map. Only padSound is a map index.
     Id padSound(Id pad) const;
     const Sound* padSource(Id pad) const;
-    const Profile* padProfile(Id pad) const;
     bool canRoll(Id pad = none) const;
     // How many of a kit's sounds loading it would leave silent: in no open map, with no record of where they were.
     int missing(const Kit& kit) const;
@@ -71,16 +70,13 @@ class Browser final : private juce::Timer {
     void acceptSearch();
     void position(float zoom, float x, float y);
     // Hover can warm decoded frames. Only an explicit listen publishes audio.
-    PreviewStats cacheStats() const;
     void anticipate(Id id);
     void listen(Id sound, bool independent = false);
-    void playSlot(int slot);
     void stop();
     // Stops the sound auditioned on its own, and only that: the pads and the pattern play on.
     void stopListening();
     void clearNotice();
     bool canCheckShots() const;
-    void checkShots();
     bool canRebuild() const;
     void rebuild();
     juce::String notice() const;
@@ -105,8 +101,6 @@ class Browser final : private juce::Timer {
     void assign(Id pad, Id sound);
     // A dropped file, read and measured on a worker, then placed as one undo step and recalled by reference.
     void assignFile(Id pad, const juce::File& file);
-    // A Flex pad's family, and the map's most confident sound of it when there is one: one undo step.
-    void setFamily(Id pad, std::uint8_t family);
     // One of kGrooves (kd/patterns.h): both variations, tempo, swing and chain as one undo step.
     void groove(std::size_t index);
     struct ExportState {
@@ -118,7 +112,6 @@ class Browser final : private juce::Timer {
     // A new folder in `parent`, named for the kit: "NN Role - Sound.wav" at 24 bits for every pad with a sound,
     // the beat's chain as "<kit>.mid" and the kit file. Never writes over a file.
     void exportKit(const juce::File& parent);
-    void cancelExport();
     ExportState exportState() const;
     // Drag-out files, kept current by a worker after every change to the kit. Empty while one is out of date.
     // The kit's values change from the host as well, so whoever draws the kit asks again each frame.
@@ -139,11 +132,8 @@ class Browser final : private juce::Timer {
     void sort(Sort order);
     Sort sort() const { return state.sort; }
     const std::array<Id, kFamilies>& familyCounts() const;
-    Id starredShown() const;
-    // The shown sounds in the chosen order, and the starred ones among them. Until the map's orders are worked out
-    // the list keeps the map's own order.
+    // The shown sounds in the chosen order. Until the map's orders are worked out the list keeps the map's own order.
     const std::vector<Id>& results() const;
-    const std::vector<Id>& starredResults() const;
     bool sorting() const;
     // How far a nearby slot sits from the pin in the current match, as the model measures it; below zero if unknown.
     float distance(Id slot) const;

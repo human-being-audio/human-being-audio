@@ -1,4 +1,5 @@
 #!/usr/bin/env -S uv run --quiet
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # /// script
 # requires-python = ">=3.11"
 # dependencies = ["fonttools==4.69.1", "uharfbuzz==0.57.0", "picosvg==0.23.0"]

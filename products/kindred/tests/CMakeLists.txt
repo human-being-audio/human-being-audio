@@ -65,8 +65,7 @@ if(KD_BUILD_PLUGIN)
     endforeach()
 endif()
 
-# The studio kit's sample-engine pictures, first composed here: their tests need Visage, which the modules job does not
-# build.
+# The studio kit's sample-engine pictures: their tests need Visage, which the modules job does not build.
 if(TARGET kd_ui)
     add_executable(kd-ui-tests "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/SampleEngineTests.cpp")
     hba_build_for_host_only(kd-ui-tests)

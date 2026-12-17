@@ -7,9 +7,9 @@
 //
 // The lane_params.h pattern: a product names its stems (Kindred's "pad" and "Pad", numbered per pad) and the order
 // it wants; sampleRows gives back neutral rows (field, key, name, range, default, skew, unit, labels, the engines
-// that read it) that the product writes in its own ParamSpec, which knows its kinds, modulation scales and sections.
-// So Kindred's nine pads and Kymogram's one voice read alike. The engines clamp to these same ranges (the modules
-// suite holds them equal), so no product can offer travel an engine takes away.
+// that read it) that the product writes in its own ParamSpec, which knows its kinds, modulation scales and sections,
+// so every product that plays these engines offers the same rows. The engines clamp to these same ranges (the
+// modules suite holds them equal), so no product can offer travel an engine takes away.
 
 #include <hba/core/value_text.h>
 
@@ -57,8 +57,9 @@ enum SampleEngineBit : std::uint8_t {
     kAdditiveBit = 1u << 2,
 };
 
-// Additive's most partials: nine voices of 256 cost about a tenth of a core at 48 kHz. The row's maximum and the
-// engine's clamp read this one constant.
+// Additive's most partials: nine voices of 256 cost about a tenth of a core at 48 kHz. The row's maximum reads this;
+// hba_dsp, which does not depend on hba_core, keeps its own hba::dsp::kPartialLimit for the bank's clamp, and the
+// modules suite's static_assert holds the two equal.
 inline constexpr int kPartialLimit = 256;
 
 // The choice rows' labels: Taps 1..8 (index 0 is one tap), and the grain window Taper in the engine's order.

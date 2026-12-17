@@ -54,8 +54,6 @@ class Processor final : public hba::host::StudioProcessor<Processor>, private hb
     void setRoutes(const ModRoutes& routes) { modulation.setRoutes(routes); }
     MacroNames macroNames() const { return modulation.macroNames(); }
     void setMacroNames(const MacroNames& names) { modulation.setMacroNames(names); }
-    // What a print plays through.
-    Modulation modulationNow() const { return {modulation.routes(), curves.all()}; }
 
     // Everything a kit carries: one undo step restores it all.
     struct HistorySnapshot {
