@@ -17,8 +17,10 @@
 // - Onsets: hba/dsp/sample_onsets.h's OnsetFinder, the one every sample engine uses.
 // - Frames: one every kHopSeconds, each window centred on its time over the file inside its segment (the rest taken
 //   as silence, each level normalised by the window inside it), so a hit's first frames see only the hit.
-// - Partials: the peaks of a 43 ms Hann window, and below kLongBelowHz of an 85 ms one (throughout when the file's
-//   pitch is under kLowPitchHz), as 43 ms cannot part a kick's tail from its neighbours. A peak is a partial when it
+// - Windows: the shortest of 43, 85 and 171 ms Hann windows that parts the sound's partials by kCrowdBins, from their
+//   spacing measured first on kSpacingFrames frames with the longest (or the file's pitch, where lower).
+// - Partials: the peaks of that window and, where it is 43 ms, of the 85 ms one below kLongBelowHz, as 43 ms cannot
+//   part a kick's tail from its own image below 0 Hz. A peak is a partial when it
 //   stands kProminence over its lobe's valleys and kOverFloor over the spectrum around it, and its neighbours'
 //   reassigned frequencies lean toward its own (a gliding partial's do, a noise peak's do not). Peaks are tracked
 //   frame to frame (one frame's gap bridged); tracks under kMinTrackFrames are dropped; slots go to tracks by energy.
@@ -282,7 +284,12 @@ inline constexpr double kHopSeconds = 0.00533;
 inline constexpr double kShortWindowSeconds = 0.0427;
 inline constexpr double kLongWindowSeconds = 0.0853;
 inline constexpr double kLongBelowHz = 160.0; // partials under this come from the long window
-inline constexpr double kLowPitchHz = 105.0;  // a file pitched under this uses the long window throughout
+inline constexpr double kLongestWindowSeconds = 0.1707;
+// Partials closer than this many bins of a window are not parted by it: its floor and reassignment tests then fail
+// (measured on saws: 4.7 bins part, 3.4 do not).
+inline constexpr double kCrowdBins = 4.5;
+inline constexpr int kSpacingFrames = 16;        // frames the spacing is measured on, spread over the file
+inline constexpr double kSpacingFloorDb = -40.0; // partials counted toward it: within this of a frame's strongest
 inline constexpr std::array<double, 3> kBandWindowSeconds{0.0213, 0.0107, 0.00533};
 inline constexpr std::array<double, 2> kBandWindowSplitHz{400.0, 2000.0};
 inline constexpr double kHighestPartial = 0.475; // of the analysis rate
@@ -675,11 +682,60 @@ PartialAnalysis analysePartials(const SampleView& file, PartialModel& model, Can
         return std::lround((static_cast<double>(seg.start) + static_cast<double>(k) * model.hop) / factor);
     };
 
-    // The windows: partials from the long one below kLongBelowHz and the short one above (the long one throughout
-    // for a low-pitched file), the noise from one per band.
-    const bool lowPitch = file.pitchHz > 0.0f && file.pitchHz < static_cast<float>(pa::kLowPitchHz);
-    const int longLength = pa::pow2Near(ar * pa::kLongWindowSeconds);
-    const int shortLength = lowPitch ? longLength : pa::pow2Near(ar * pa::kShortWindowSeconds);
+    // The windows: the shortest that parts the partials (below kLongBelowHz the long one, for the shortest), from the
+    // partials' spacing: the lower quarter of the frames' median spacing between neighbours.
+    const int longestLength = std::min(pa::kMaxFft, pa::pow2Near(ar * pa::kLongestWindowSeconds));
+    double spacing = file.pitchHz > 0.0f ? static_cast<double>(file.pitchHz) : 1.0e9;
+    {
+        pa::Spectrum probe;
+        probe.make(longestLength);
+        std::vector<double> medians;
+        for (int i = 0; i < pa::kSpacingFrames; ++i) {
+            const auto at = static_cast<std::size_t>((static_cast<double>(i) + 0.5) / pa::kSpacingFrames *
+                                                     static_cast<double>(frames));
+            const int s = partial::segmentAt(model, static_cast<double>(at));
+            if (s < 0)
+                continue;
+            const auto& seg = model.segments[static_cast<std::size_t>(s)];
+            long lo = 0, hi = 0;
+            const int k =
+                std::min(seg.frameCount - 1, static_cast<int>((at - seg.start) / static_cast<std::size_t>(model.hop)));
+            const long centre = frameAt(seg, k, lo, hi);
+            std::vector<float> a(pa::kMaxFft), d(pa::kMaxFft), sRe(pa::kMaxFft), sIm(pa::kMaxFft);
+            std::vector<float> power(pa::kMaxFft / 2 + 1), ifHz(pa::kMaxFft / 2 + 1);
+            std::vector<pa::Peak> found;
+            probe.take(x, centre, lo, hi, true, a, d, sRe, sIm);
+            pa::findPeaks(probe, ch, ar, 0.0, topHz, false, centre, lo, hi, power, ifHz, found);
+            float strongest = 0.0f;
+            for (const auto& pk : found)
+                strongest = std::max(strongest, pk.amp[0] + pk.amp[1]);
+            std::vector<double> hz;
+            for (const auto& pk : found)
+                if (pk.amp[0] + pk.amp[1] >= strongest * std::pow(10.0f, pa::kSpacingFloorDb / 20.0f))
+                    hz.push_back(static_cast<double>(pk.hz));
+            if (hz.size() < 3)
+                continue;
+            std::sort(hz.begin(), hz.end());
+            std::vector<double> gaps;
+            for (std::size_t j = 1; j < hz.size(); ++j)
+                gaps.push_back(hz[j] - hz[j - 1]);
+            std::nth_element(gaps.begin(), gaps.begin() + static_cast<std::ptrdiff_t>(gaps.size() / 2), gaps.end());
+            medians.push_back(gaps[gaps.size() / 2]);
+            if (cancelled())
+                return stop();
+        }
+        if (!medians.empty()) {
+            std::sort(medians.begin(), medians.end());
+            spacing = std::min(spacing, medians[medians.size() / 4]);
+        }
+    }
+    const auto parts = [&](int length) { return spacing >= pa::kCrowdBins * ar / static_cast<double>(length); };
+    const int shortest = pa::pow2Near(ar * pa::kShortWindowSeconds);
+    const int middle = pa::pow2Near(ar * pa::kLongWindowSeconds);
+    const int window = parts(shortest) ? shortest : parts(middle) ? middle : longestLength;
+    const bool lowPitch = window != shortest;
+    const int longLength = lowPitch ? window : middle;
+    const int shortLength = window;
     model.reach = longLength / 2 * factor + 31 * (factor - 1); // and each halving's 63 taps
     const double splitHz = lowPitch ? 0.0 : pa::kLongBelowHz;
     pa::Spectrum shortS, longS;
@@ -954,7 +1010,8 @@ PartialAnalysis analysePartials(const SampleView& file, PartialModel& model, Can
 
     // The noisy part: each band's density from the bins away from the frame's partials (their main lobes left out,
     // their sidelobes taken off), from the band's own window, else the short window's finer bins, else the nearest
-    // bands'; times the band's width.
+    // bands' but no more than the band holds beyond its partials (so a comb too dense to see between keeps none);
+    // times the band's width.
     model.noise.assign(static_cast<std::size_t>(frameTotal) * PartialModel::kBands * ch, 0.0f);
     if (ch == 2)
         model.coherence.assign(static_cast<std::size_t>(frameTotal) * PartialModel::kBands, 1.0f);
@@ -1061,10 +1118,30 @@ PartialAnalysis analysePartials(const SampleView& file, PartialModel& model, Can
                         }
                     }
                 if (best >= 0.0) {
-                    const double width = std::max(0.0, std::min(partial::bandEdge(model, b + 1), 0.5 * ar) -
-                                                           partial::bandEdge(model, b));
-                    for (std::size_t c = 0; c < ch; ++c)
-                        density[b][c] = std::max(0.0, pick[c] * width);
+                    const double top = std::min(partial::bandEdge(model, b + 1), 0.5 * ar);
+                    const double width = std::max(0.0, top - partial::bandEdge(model, b));
+                    if (!fineTaken) {
+                        fine.take(x, centre, lo, hi, false, a, d, sRe, sIm);
+                        fineTaken = true;
+                    }
+                    const double bin = ar / fine.n;
+                    const double norm = 2.0 / (static_cast<double>(fine.n) * std::max(fine.squares, 1.0e-30));
+                    const auto k0 =
+                        static_cast<std::size_t>(std::max(1.0, std::ceil(partial::bandEdge(model, b) / bin)));
+                    const auto k1 =
+                        static_cast<std::size_t>(std::min(static_cast<double>(fine.n / 2) + 1.0, std::ceil(top / bin)));
+                    for (std::size_t c = 0; c < ch; ++c) {
+                        double held = 0.0;
+                        for (std::size_t kb = k0; kb < k1; ++kb)
+                            held += fine.power(c, kb) * norm;
+                        for (std::size_t sl = 0; sl < slotCount; ++sl) {
+                            const auto cell = f * slotCount + sl;
+                            const double ph = model.hz[cell];
+                            if (ph >= partial::bandEdge(model, b) && ph < top)
+                                held -= 0.5 * static_cast<double>(model.amp[cell * ch + c]) * model.amp[cell * ch + c];
+                        }
+                        density[b][c] = std::clamp(pick[c] * width, 0.0, std::max(0.0, held));
+                    }
                 }
             }
             for (std::size_t b = 0; b < PartialModel::kBands; ++b) {

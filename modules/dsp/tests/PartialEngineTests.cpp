@@ -8,6 +8,7 @@
 #include <hba/dsp/partial_engine.h>
 #include <hba/dsp/partial_law.h>
 #include <hba/dsp/partial_model.h>
+#include <hba/dsp/stft.h>
 
 #include <algorithm>
 #include <cmath>
@@ -275,6 +276,182 @@ TEST_CASE("A hat is noise, and a pitched tone has no noise to speak of", "[dsp][
         CHECK(toDb(std::sqrt(noise / partials)) <= -40.0);
         CHECK(m.fundamentalHz > 0.0f);
         CHECK(std::abs(cents(m.fundamentalHz, 220.0)) <= 5.0);
+    }
+}
+
+TEST_CASE("A low tone's close partials are parted without being told its pitch", "[dsp][partial]") {
+    for (const double f0 : {55.0, 70.0, 110.0}) {
+        CAPTURE(f0);
+        const auto x = harmonicTone(f0, kRate, 1.5, 200);
+        const PartialModel m = analyse(monoView(x, kRate)); // pitchHz 0: the analysis measures the spacing
+        const auto frame = static_cast<std::size_t>(m.frameCount() / 2);
+        int parted = 0;
+        for (int s = 0; s < m.slots; ++s) {
+            const float hz = m.hz[frame * static_cast<std::size_t>(m.slots) + static_cast<std::size_t>(s)];
+            const double k = std::round(hz / f0);
+            parted += hz > 0.0f && k >= 1.0 && std::abs(cents(hz, k * f0)) <= 2.0 ? 1 : 0;
+        }
+        const int expected = std::min(kPartialLimit, static_cast<int>(std::min(200.0, 0.45 * kRate / f0)));
+        CHECK(parted >= expected - 2);
+        CHECK(std::abs(cents(m.fundamentalHz, f0)) <= 2.0);
+    }
+}
+
+// A bass as a player would load one: a band-limited saw at f0, or two saws detuned apart by `detuneCents` (a Reese).
+std::vector<float> lowBass(double f0, double detuneCents, double length) {
+    std::vector<float> x(seconds(length));
+    const int saws = detuneCents > 0.0 ? 2 : 1;
+    for (int s = 0; s < saws; ++s) {
+        const double hz = saws == 1 ? f0 : f0 * std::exp2((s == 0 ? -0.5 : 0.5) * detuneCents / 1200.0);
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            double v = 0.0;
+            const double t = kTau * hz * static_cast<double>(i) / kRate + s * 1.3;
+            for (int k = 1; hz * k < 0.45 * kRate; ++k)
+                v += std::sin(k * t) / k;
+            x[i] += static_cast<float>(0.25 / saws * v);
+        }
+    }
+    return x;
+}
+
+// Two signals' power in each third of an octave from 31.5 Hz to `topHz` over [from, to): Welch, Hann frames of
+// 16384 (2.9 Hz bins) every 4096. Only the bands within 30 dB of the first signal's loudest are kept, as a band
+// holding no harmonic of a low saw holds only its neighbours' leakage.
+struct Bands {
+    std::vector<double> a, b;
+};
+Bands thirdOctaves(const std::vector<float>& a, const std::vector<float>& b, std::size_t from, std::size_t to,
+                   double topHz) {
+    constexpr int kN = 16384;
+    static RealFft<kN> fft;
+    fft.prepare(kN);
+    std::vector<float> wa(kN), wb(kN), reA(kN), imA(kN), reB(kN), imB(kN), sRe(kN), sIm(kN);
+    std::vector<double> pa(kN / 2 + 1), pb(kN / 2 + 1);
+    for (std::size_t at = from; at + kN <= to; at += kN / 4) {
+        for (int i = 0; i < kN; ++i) {
+            const auto w = static_cast<float>(0.5 - 0.5 * std::cos(kTau * (i + 0.5) / kN));
+            wa[static_cast<std::size_t>(i)] = w * a[at + static_cast<std::size_t>(i)];
+            wb[static_cast<std::size_t>(i)] = w * b[at + static_cast<std::size_t>(i)];
+        }
+        fft.forwardStereo(wa.data(), wb.data(), reA.data(), imA.data(), reB.data(), imB.data(), sRe.data(), sIm.data());
+        for (std::size_t k = 0; k <= kN / 2; ++k) {
+            pa[k] += static_cast<double>(reA[k]) * reA[k] + static_cast<double>(imA[k]) * imA[k];
+            pb[k] += static_cast<double>(reB[k]) * reB[k] + static_cast<double>(imB[k]) * imB[k];
+        }
+    }
+    Bands all;
+    for (double centre = 31.5; centre * std::exp2(1.0 / 6.0) <= topHz; centre *= std::exp2(1.0 / 3.0)) {
+        double sa = 1.0e-30, sb = 1.0e-30;
+        for (std::size_t k = 0; k <= kN / 2; ++k) {
+            const double hz = static_cast<double>(k) * kRate / kN;
+            if (hz >= centre * std::exp2(-1.0 / 6.0) && hz < centre * std::exp2(1.0 / 6.0)) {
+                sa += pa[k];
+                sb += pb[k];
+            }
+        }
+        all.a.push_back(10.0 * std::log10(sa));
+        all.b.push_back(10.0 * std::log10(sb));
+    }
+    const double loudest = *std::max_element(all.a.begin(), all.a.end());
+    Bands kept;
+    for (std::size_t i = 0; i < all.a.size(); ++i)
+        if (all.a[i] >= loudest - 30.0) {
+            kept.a.push_back(all.a[i]);
+            kept.b.push_back(all.b[i]);
+        }
+    return kept;
+}
+
+// The shared OnsetFinder still takes each cycle of a wave below 50 Hz for a hit, cutting the file into one segment a
+// cycle, so no window parts its partials. These wait for its fix ([!mayfail]: they run, and say so when they fail);
+// drop the tag when it lands.
+TEST_CASE("A 30 and a 40 Hz saw analyse to their harmonics and play back their spectrum (waits for the onset finder)",
+          "[dsp][partial][!mayfail]") {
+    for (const double f0 : {30.0, 40.0}) {
+        CAPTURE(f0);
+        const auto x = lowBass(f0, 0.0, 1.5);
+        const SampleView v = monoView(x, kRate);
+        const PartialModel m = analyse(v);
+        CHECK(m.segments.size() <= 2); // the file's start at most: no segment a cycle
+        CHECK(std::abs(cents(m.fundamentalHz, f0)) <= 4.0);
+        // Over the middle fifth every one of the first 40 harmonics sounds, within 4 cents (a 171 ms window's
+        // sidelobes of the louder harmonic below pull the lowest few flat) and 0.5 dB.
+        for (int frame = m.frameCount() * 2 / 5; frame < m.frameCount() * 3 / 5; ++frame) {
+            for (int k = 1; k <= 40; ++k) {
+                double nearest = 1.0e9, level = 0.0;
+                for (int s = 0; s < m.slots; ++s) {
+                    const auto cell = static_cast<std::size_t>(frame) * static_cast<std::size_t>(m.slots) +
+                                      static_cast<std::size_t>(s);
+                    if (m.hz[cell] > 0.0f && m.amp[cell] > 0.0f && std::abs(cents(m.hz[cell], k * f0)) < nearest) {
+                        nearest = std::abs(cents(m.hz[cell], k * f0));
+                        level = m.amp[cell];
+                    }
+                }
+                CAPTURE(frame, k);
+                CHECK(nearest <= 4.0);
+                CHECK(std::abs(toDb(level / (0.25 / k))) <= 0.5);
+            }
+        }
+        // Played back at Speed 1 and Tune 0 with every partial, each third of an octave holds the file's power
+        // within 0.5 dB, up to where 256 partials reach.
+        Setup s;
+        s.stereo = false;
+        s.params.partials = static_cast<float>(kPartialLimit);
+        const Take t = play({&m, v}, s, x.size());
+        const Bands bands = thirdOctaves(x, t.left, seconds(0.2), seconds(1.5), 0.6 * kPartialLimit * f0);
+        REQUIRE(bands.a.size() >= 10);
+        for (std::size_t b = 0; b < bands.a.size(); ++b) {
+            CAPTURE(b, bands.a[b], bands.b[b]);
+            CHECK(std::abs(bands.b[b] - bands.a[b]) <= 0.5);
+        }
+    }
+}
+
+TEST_CASE("An E1 Reese analyses to its beating harmonics and plays back its spectrum (waits for the onset finder)",
+          "[dsp][partial][!mayfail]") {
+    constexpr double f0 = 41.2034, detune = 16.0;
+    const double lo = f0 * std::exp2(-0.5 * detune / 1200.0), hi = f0 * std::exp2(0.5 * detune / 1200.0);
+    const auto x = lowBass(f0, detune, 1.5);
+    const SampleView v = monoView(x, kRate);
+    const PartialModel m = analyse(v);
+    CHECK(m.segments.size() <= 2);
+    CHECK(std::abs(cents(m.fundamentalHz, f0)) <= 4.0);
+    // A pair under 9.2 Hz apart (harmonics 2 to 24) is one partial at its middle whose level beats: wherever its beat
+    // is open (the envelope at least 0.7) it sounds, within 8 cents and 2 dB of the beat.
+    for (int frame = 0; frame < m.frameCount(); ++frame) {
+        const double t = static_cast<double>(frame) * m.hop / kRate;
+        if (t < 0.2 || t > 1.3)
+            continue;
+        for (int k = 2; k <= 24; ++k) {
+            const double beat = std::abs(std::cos(3.14159265358979 * k * (hi - lo) * t + 0.65 * k));
+            if (beat < 0.7)
+                continue;
+            double nearest = 1.0e9, level = 0.0;
+            for (int s = 0; s < m.slots; ++s) {
+                const auto cell =
+                    static_cast<std::size_t>(frame) * static_cast<std::size_t>(m.slots) + static_cast<std::size_t>(s);
+                if (m.hz[cell] > 0.0f && m.amp[cell] > 0.0f &&
+                    std::abs(cents(m.hz[cell], k * 0.5 * (lo + hi))) < nearest) {
+                    nearest = std::abs(cents(m.hz[cell], k * 0.5 * (lo + hi)));
+                    level = m.amp[cell];
+                }
+            }
+            CAPTURE(t, k, beat);
+            CHECK(nearest <= 8.0);
+            CHECK(std::abs(toDb(level / (0.25 / k * beat))) <= 2.0);
+        }
+    }
+    // Pairs 10 to 26 Hz apart (harmonics 27 to 78, 1.1 to 3.2 kHz) are neither one partial nor two at 171 ms: they
+    // play as band noise at their level. So the spectrum holds within 2 dB in each third of an octave to 5 kHz.
+    Setup s;
+    s.stereo = false;
+    s.params.partials = static_cast<float>(kPartialLimit);
+    const Take t = play({&m, v}, s, x.size());
+    const Bands bands = thirdOctaves(x, t.left, seconds(0.2), seconds(1.5), 5000.0);
+    REQUIRE(bands.a.size() >= 10);
+    for (std::size_t b = 0; b < bands.a.size(); ++b) {
+        CAPTURE(b, bands.a[b], bands.b[b]);
+        CHECK(std::abs(bands.b[b] - bands.a[b]) <= 2.0);
     }
 }
 
