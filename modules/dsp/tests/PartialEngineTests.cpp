@@ -989,6 +989,70 @@ TEST_CASE("A loop's wrap glides, and its reads keep inside the loop", "[dsp][par
     }
 }
 
+TEST_CASE("A ping-pong loop's read turns where every engine's does, half a frame inside its ends", "[dsp][partial]") {
+    // A tone and a ping-pong loop between frames, the head carried round it as a host carries it (reflected where it
+    // turns, its step turned with it), in calls of 7 and 13. Each control (every controlPeriod samples from the start,
+    // the tone never gliding) reads the model where foldIntoLoop puts the head at that sample, the fold the reader and
+    // the other engines turn at (kPingPongTurn): the read turns with no corner and laps in twice the loop's length, as
+    // theirs do. Crept through each turn at 0.005 frames a sample, the half frame beside it holds controls.
+    const auto x = harmonicTone(220.0, kRate, 1.5, 4);
+    SampleView v = monoView(x, kRate);
+    const PartialModel m = analyse(v);
+    v.loopA = 0.5 * kRate + 0.37;
+    v.loopB = v.loopA + 3000.3;
+    v.wrap = LoopWrap::pingPong;
+    const LoopSpan span = loopSpan(v);
+    REQUIRE(span.length() > static_cast<double>(m.hop));
+    const double from = span.a - kPingPongTurn, to = span.b - kPingPongTurn;
+    struct Run {
+        double position, step;
+        std::size_t frames;
+    };
+    for (const Run run : {Run{to - 1.0, 0.005, 400}, Run{from + 1.0, -0.005, 400},
+                          Run{span.a + 100.0, 1.0, seconds(0.4)}, Run{span.a + 100.0, -2.7, seconds(0.4)}})
+        for (const int block : {7, 13}) {
+            CAPTURE(run.position - span.a, run.step, block);
+            PartialEngine e;
+            e.prepare(kRate);
+            double position = run.position, step = run.step;
+            e.start({&m, v}, {position, step}, kRate, 7);
+            std::vector<float> out(static_cast<std::size_t>(block));
+            const auto period = static_cast<std::size_t>(partial::controlPeriod(kRate));
+            double lo = to, hi = from, worst = 0.0;
+            int reads = 0;
+            for (std::size_t done = 0; done < run.frames; done += static_cast<std::size_t>(block)) {
+                e.render({&m, v}, {position, step}, kRate, 1.0, rowDefaults(), out.data(), nullptr, block);
+                const std::size_t at = (period - done % period) % period;
+                if (at < static_cast<std::size_t>(block)) {
+                    const double read = e.report().position;
+                    const double head = position + step * static_cast<double>(at);
+                    worst = std::max(worst, std::abs(foldIntoLoop(span, head) - read));
+                    lo = std::min(lo, read);
+                    hi = std::max(hi, read);
+                    ++reads;
+                }
+                position += step * block;
+                if (position > to) {
+                    position = 2.0 * to - position;
+                    step = -step;
+                } else if (position < from) {
+                    position = 2.0 * from - position;
+                    step = -step;
+                }
+            }
+            CAPTURE(reads, worst, to - hi, lo - from);
+            CHECK(reads > 5);
+            CHECK(worst < 1.0e-6);
+            // The read reaches the turn it crept through, and in laps both, within a control's travel of each.
+            const double reach = 32.0 * std::abs(run.step) + 1.0e-6;
+            const bool laps = std::abs(run.step) >= 1.0;
+            if (laps || run.step > 0.0)
+                CHECK(to - hi <= reach);
+            if (laps || run.step < 0.0)
+                CHECK(lo - from <= reach);
+        }
+}
+
 TEST_CASE("A tone played four times higher folds nothing back", "[dsp][partial]") {
     std::vector<float> x(seconds(1.0));
     for (std::size_t i = 0; i < x.size(); ++i) {

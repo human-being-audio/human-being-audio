@@ -70,6 +70,13 @@ inline constexpr double kGrainShedOver = 1.25;
 inline constexpr double kGrainShedSeconds = 0.001;
 inline constexpr int kGrainShedEvery = 32;
 
+// What the reads only the taps' starts make may weigh past tap 0's, of a voice's allowance (GrainEngine): copies of a
+// hit or of the start that read the same frames share their reads, and starts Spacing apart round a loop, which read
+// frames no other copy reads, play as far as this fits, the quietest giving way. Measured at Taps 8 and the most
+// Density from a loop's start, Spacing 0.0005 to 0.2, up to 19 semitones up: no 512-sample block weighs more than 1.3
+// times the allowance at 44.1 to 192 kHz.
+inline constexpr double kGrainAttackShare = 0.2;
+
 inline double grainWorkAllowance(double rate) noexcept HBA_NONBLOCKING {
     return kGrainWorkAt48k * 48000.0 / std::max(rate, 1.0);
 }
@@ -209,6 +216,10 @@ inline double grainTapCopiesAt(int t, const float* envelope, const float* left, 
 // alone: `envelope` holds the attack's gain over its `span` samples, `left` and `right` its read from `before` samples
 // before copies[0] starts (a copy reading further behind than that reads nothing). Taps in step make it their gains'
 // sum, taps further apart than an attack lasts make it one, and copies that overlap out of phase can make it less.
+// GrainEngine measures every rate / 48 kHz output samples and plays each copy where it measured it, so over snares and
+// hats at Taps 2 to 8, Spacing 0.0002 to 0.1, speed -1 to 1 and pitch 0.7 to 1.5 the taps' attack peaks within 1.6 dB
+// of Taps 1's at 44.1 and 48 kHz and within 2.6 dB at 192 kHz, where a pitched-up broadband hit peaks between the
+// samples measured. At 88.2, 96 and 176.4 kHz, a fraction of a unit apart or peaking between, within -3.8 to +3.2 dB.
 inline double grainTapAttackPeak(const float* envelope, const float* left, const float* right, int before, int span,
                                  const GrainTapCopy* copies, int count) noexcept HBA_NONBLOCKING {
     count = std::clamp(count, 0, kGrainMaxTaps);

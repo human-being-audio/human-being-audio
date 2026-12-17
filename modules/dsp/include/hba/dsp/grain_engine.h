@@ -104,7 +104,6 @@ class GrainEngine {
     };
 
     void prepare(double maxRate) {
-        (void)maxRate;
         reader_.prepare();
         windows_ = &GrainWindows::shared();
         finder_.prepare(4096);
@@ -114,6 +113,15 @@ class GrainEngine {
         copyEnvelope_.assign(span, 0.0f);
         copyLeft_.assign(2 * span, 0.0f);
         copyRight_.assign(2 * span, 0.0f);
+        // A track holds an attack's whole length at the highest rate: copies further apart than that never overlap.
+        trackLength_ =
+            static_cast<std::int64_t>(std::ceil((kAttackLeadSeconds + kAttackHoldSeconds + kAttackFadeSeconds) *
+                                                std::max(std::isfinite(maxRate) ? maxRate : 0.0, kMeasureRate))) +
+            2;
+        const auto slots = static_cast<std::size_t>(kAttackTracks * trackLength_);
+        trackCoord_.assign(slots, kNoCoord);
+        trackLeft_.assign(slots, 0.0f);
+        trackRight_.assign(slots, 0.0f);
         reset(0u);
     }
 
@@ -320,7 +328,7 @@ class GrainEngine {
     struct Attack {
         bool on = false, pending = false, fromStart = false, rolled = false;
         int dir = 1;
-        double onset = 0.0; // file frames
+        double onset = 0.0;                                    // file frames
         double hit = std::numeric_limits<double>::quiet_NaN(); // the hit's onset it plays, as its copies share it
         double phase = 0.0; // output samples from the onset (from the start for fromStart)
         double begin = 0.0; // the phase it starts sounding at
@@ -338,6 +346,25 @@ class GrainEngine {
         double lag = 0.0;
         SampleBounds bounds{}; // as a grain's
         LoopSpan loop{};
+        int track = -1;         // the copies' track it reads on (joinTrack), else none
+        std::int64_t coord = 0; // where on it: one further every sample
+        std::int64_t from = 0;  // where it joined
+        std::int64_t alone = 0; // where it stops reading alone: a copy before it read on from there
+    };
+
+    // Copies of one hit, or of the voice's start, read the same frames a few samples apart: tap k's a whole number of
+    // samples after another's, or Spacing behind it round a loop. A track holds what its copies read by where on it,
+    // so each place is read once while they sound: where it was, the furthest place read and its position, and on
+    // which hit, file, bounds and loop.
+    struct Track {
+        bool live = false, fromStart = false;
+        double key = 0.0; // the hit's onset, or for the start the voice's origin
+        int dir = 1;
+        const float* data = nullptr;
+        SampleBounds bounds{};
+        LoopSpan loop{};
+        std::int64_t refCoord = 0;
+        double refPos = 0.0;
     };
 
     struct AttackRead {
@@ -461,6 +488,7 @@ class GrainEngine {
             s.fresh = true;
         }
         finder_.reset();
+        tracks_ = {};
         peaks_ = {};
         nextPeak_ = 0;
         readWork_ = -1.0;
@@ -862,6 +890,7 @@ class GrainEngine {
                 if (swapped) {
                     a.bounds = now.bounds;
                     a.loop = fold;
+                    a.track = -1;
                 }
                 cut(a.cutLeft, a.cutLen, c.cross);
                 s.rebound = true;
@@ -1024,6 +1053,9 @@ class GrainEngine {
                 a.stop = ahead;
             }
         }
+        joinTrack(c, k, a);
+        if (!startFits(c, k, a))
+            a = Attack{};
         preRoll(c, k, h);
     }
 
@@ -1045,7 +1077,134 @@ class GrainEngine {
             a.ramp = c.lead;
             a.pos = a.dir * r.lo;
         }
-        setLevel(c, static_cast<int>(&s - streams_.data()), a);
+        const int k = static_cast<int>(&s - streams_.data());
+        setLevel(c, k, a);
+        joinTrack(c, k, a);
+    }
+
+    // A copy of a hit, or of the start, joins the track of the copies already sounding it (Track) before its gain has
+    // risen, its position moved onto theirs by at most half a sample's read, or for a hit's copy to where tapsPeak
+    // measured it (lineUp): from then on where it reads is where they read a whole number of samples before. The first
+    // starts the track. One tap has no copies to share with.
+    void joinTrack(const Call& c, int k, Attack& a) noexcept HBA_NONBLOCKING {
+        a.track = -1;
+        a.coord = 0;
+        if (c.taps < 2 || trackLength_ <= 0)
+            return;
+        const double key = a.fromStart ? origin_ : a.hit;
+        if (!std::isfinite(key) || !std::isfinite(a.pos))
+            return;
+        const float* data = c.view->channel[0];
+        int free = -1;
+        for (int t = 0; t < kAttackTracks; ++t) {
+            const Track& tr = tracks_[static_cast<std::size_t>(t)];
+            if (!tr.live || !trackInUse(t)) {
+                free = free < 0 ? t : free;
+                continue;
+            }
+            if (tr.fromStart != a.fromStart || tr.key != key || tr.dir != a.dir || tr.data != data ||
+                tr.bounds.first != a.bounds.first || tr.bounds.frames != a.bounds.frames || !sameLoop(tr.loop, a.loop))
+                continue;
+            // Round a loop, places a whole period apart read the same frames the same way.
+            double apart = a.pos - tr.refPos;
+            if (a.loop.active())
+                apart = std::remainder(apart, (a.loop.wrap == LoopWrap::pingPong ? 2.0 : 1.0) * a.loop.length());
+            const double steps = std::round(a.dir * apart / c.rho);
+            if (!(std::abs(steps) < 1.0e12))
+                return;
+            a.track = t;
+            a.coord = tr.refCoord + static_cast<std::int64_t>(steps);
+            lineUp(c, k, a);
+            a.from = a.coord;
+            a.pos = tr.refPos + a.dir * c.rho * static_cast<double>(a.coord - tr.refCoord);
+            a.alone = aloneTo(c, a);
+            return;
+        }
+        if (free < 0)
+            return;
+        Track& tr = tracks_[static_cast<std::size_t>(free)];
+        tr = Track{true, a.fromStart, key, a.dir, data, a.bounds, a.loop, 0, a.pos};
+        for (std::int64_t i = 0; i < trackLength_; ++i)
+            trackCoord_[static_cast<std::size_t>(free * trackLength_ + i)] = kNoCoord;
+        a.track = free;
+        a.alone = aloneTo(c, a);
+    }
+
+    // A copy of a hit that tap 0's copy is sounding on its track sits exactly where tapsPeak measured it behind that
+    // one, which its read reaches within half that measure's unit: the copies sum as their level was set for.
+    void lineUp(const Call& c, int k, Attack& a) const noexcept HBA_NONBLOCKING {
+        if (k <= 0 || !std::isfinite(a.hit))
+            return;
+        for (const Attack& b : streams_[0].attacks) {
+            if (!b.on || b.track != a.track || b.hit != a.hit || b.dir != a.dir || b.fromStart != a.fromStart)
+                continue;
+            double start = 0.0, behind = 0.0;
+            if (!lineup(c, k, a, measureSpan(c, a), start, behind))
+                return;
+            const double unit = measureUnit(c);
+            const auto lag = static_cast<std::int64_t>(std::lround(std::round(behind) * unit));
+            if (static_cast<double>(std::abs(b.coord - lag - a.coord)) <= std::ceil(0.5 * unit) + 1.0)
+                a.coord = b.coord - lag;
+            return;
+        }
+    }
+
+    // The samples left of an attack from where it is.
+    static double attackLeft(const Call& c, const Attack& a) noexcept HBA_NONBLOCKING {
+        return std::max(0.0, (a.fromStart || a.dir > 0 ? c.holdFade : c.lead) - a.phase);
+    }
+
+    // Where a copy that has just joined its track stops reading alone: at once where a copy before it has read where
+    // it is, else where the nearest copy ahead of it joined, else at its end. A track holds trackLength_ places behind
+    // the furthest read: a copy further behind than that finds them read over.
+    std::int64_t aloneTo(const Call& c, const Attack& a) const noexcept HBA_NONBLOCKING {
+        std::int64_t to = a.coord + static_cast<std::int64_t>(std::ceil(attackLeft(c, a)));
+        if (tracks_[static_cast<std::size_t>(a.track)].refCoord - a.coord >= trackLength_)
+            return to;
+        for (const auto& s : streams_)
+            for (const auto& b : s.attacks) {
+                if (!b.on || &b == &a || b.track != a.track)
+                    continue;
+                if (b.from <= a.coord && a.coord < b.coord && b.coord - a.coord < trackLength_)
+                    return a.coord;
+                if (b.from > a.coord)
+                    to = std::min(to, b.from);
+            }
+        return to;
+    }
+
+    // Past what a voice's allowance leaves its taps' starts (kGrainAttackShare), the quietest give way and their taps
+    // start with their grains: a start's copy that reads frames no copy before it read costs a read a sample for as
+    // long as it does, counted over kGrainWorkSeconds. Tap 0's always plays, as does a start on a hit (its grains are
+    // held past the hit), and every one where the budget is lifted.
+    bool startFits(const Call& c, int k, const Attack& a) const noexcept HBA_NONBLOCKING {
+        if (k == 0 || !c.budget || std::isfinite(a.hit))
+            return true;
+        const double window = std::max(1.0, kGrainWorkSeconds * c.rate);
+        const double read = reader_.taps(*c.view, c.rho, c.keep) * c.frameWork;
+        const auto share = [&](const Attack& b) noexcept HBA_NONBLOCKING {
+            const double left = b.track < 0 ? attackLeft(c, b) : static_cast<double>(b.alone - b.coord);
+            return read * std::clamp(left, 0.0, window) / window;
+        };
+        double used = share(a);
+        for (std::size_t j = 1; j < streams_.size(); ++j)
+            for (const auto& b : streams_[j].attacks)
+                if (b.on && &b != &a)
+                    used += share(b);
+        return used <= kGrainAttackShare * c.allowance;
+    }
+
+    bool trackInUse(int t) const noexcept HBA_NONBLOCKING {
+        for (const auto& s : streams_)
+            for (const auto& a : s.attacks)
+                if (a.on && a.track == t)
+                    return true;
+        return false;
+    }
+
+    std::size_t trackSlot(int t, std::int64_t coord) const noexcept HBA_NONBLOCKING {
+        const std::int64_t at = ((coord % trackLength_) + trackLength_) % trackLength_;
+        return static_cast<std::size_t>(t * trackLength_ + at);
     }
 
     // An attack's gain at `phase` as its law and its ramp in make it, before a cut or a stop ends it.
@@ -1106,36 +1265,17 @@ class GrainEngine {
     // within an attack plays something else. Measured from the file once per hit and lineup, at every output sample up
     // to kMeasureRate and as often above it (a hit costs what it does there), each copy a whole number of those behind.
     double tapsPeak(const Call& c, const Attack& a) noexcept HBA_NONBLOCKING {
-        const double unit = std::max(1.0, c.rate / kMeasureRate);
-        const double end = a.fromStart || a.dir > 0 ? c.holdFade : c.lead;
-        const double length = end - a.phase; // output samples
-        const int span =
-            static_cast<int>(std::min(std::ceil(length / unit), static_cast<double>(copyEnvelope_.size())));
+        const double unit = measureUnit(c);
+        const int span = measureSpan(c, a);
         if (span <= 0)
             return 1.0;
-        const double speed = std::abs(c.step);
-        const bool wraps = a.loop.active() && a.loop.wrap == LoopWrap::loop;
-        constexpr double kFar = 1.0e7; // units: never within an attack of another copy
         TapsPeak key;
         key.count = 1;
         for (int k = 1; k < c.taps; ++k) {
-            double apart = c.spacingFrames * k;
-            if (wraps)
-                apart = std::fmod(apart, a.loop.length());
-            double start = 0.0, behind = 0.0; // units
-            if (speed > 0.0) {
-                start = behind = apart / speed / unit;
-            } else if (a.loop.active()) {
-                behind = apart / c.rho / unit;
-                if (!(behind < span))
-                    continue;
-            } else {
-                continue;
-            }
-            if (!(start < kFar))
-                continue;
-            key.copies[static_cast<std::size_t>(key.count++)] = {k, static_cast<int>(std::lround(start)),
-                                                                 static_cast<int>(std::lround(behind))};
+            double start = 0.0, behind = 0.0;
+            if (lineup(c, k, a, span, start, behind))
+                key.copies[static_cast<std::size_t>(key.count++)] = {k, static_cast<int>(std::lround(start)),
+                                                                     static_cast<int>(std::lround(behind))};
         }
         if (key.count < 2)
             return 1.0;
@@ -1178,6 +1318,33 @@ class GrainEngine {
         return key.peak;
     }
 
+    // The output samples tapsPeak measures an attack at one of: each one up to kMeasureRate, and as often above it.
+    static double measureUnit(const Call& c) noexcept HBA_NONBLOCKING { return std::max(1.0, c.rate / kMeasureRate); }
+
+    // The units of an attack left to measure from where it is.
+    int measureSpan(const Call& c, const Attack& a) const noexcept HBA_NONBLOCKING {
+        return static_cast<int>(
+            std::min(std::ceil(attackLeft(c, a) / measureUnit(c)), static_cast<double>(copyEnvelope_.size())));
+    }
+
+    // Where tap k's copy of the hit `a` plays sits behind tap 0's as tapsPeak measures them, in its units: `start`
+    // where its attack begins, `behind` where it reads. False where it does not sound within `span` of tap 0's.
+    static bool lineup(const Call& c, int k, const Attack& a, int span, double& start,
+                       double& behind) noexcept HBA_NONBLOCKING {
+        constexpr double kFar = 1.0e7; // units: never within an attack of another copy
+        const double unit = measureUnit(c);
+        double apart = c.spacingFrames * k;
+        if (a.loop.active() && a.loop.wrap == LoopWrap::loop)
+            apart = std::fmod(apart, a.loop.length());
+        if (const double speed = std::abs(c.step); speed > 0.0) {
+            start = behind = apart / speed / unit;
+            return start < kFar;
+        }
+        start = 0.0;
+        behind = apart / c.rho / unit;
+        return a.loop.active() && behind < span;
+    }
+
     // The attack's gain and read for this sample, added to a, l and r.
     void attackSample(const Call& c, Attack& a, double streamGain, double& gain, double& l,
                       double& r) noexcept HBA_NONBLOCKING {
@@ -1200,23 +1367,10 @@ class GrainEngine {
             attacked_ = true;
             const double at = a.loop.active() ? foldIntoLoop(a.loop, a.pos) : a.pos;
             float xl = 0.0f, xr = 0.0f;
-            // Taps whose attacks read the same place this sample (Spacing 0) share the one read.
-            const AttackRead* same = nullptr;
-            for (int j = 0; j < attackReads_; ++j) {
-                const AttackRead& e = attackRead_[static_cast<std::size_t>(j)];
-                if (e.at == at && e.bounds.first == a.bounds.first && e.bounds.frames == a.bounds.frames &&
-                    e.loop.a == a.loop.a && e.loop.b == a.loop.b && e.loop.wrap == a.loop.wrap)
-                    same = &e;
-            }
-            if (same != nullptr) {
-                xl = same->left;
-                xr = same->right;
-            } else {
-                const int taps = reader_.read(*c.view, a.bounds, at, c.rho, a.loop, xl, xr, c.keep);
-                weighed_ += taps * c.frameWork;
-                if (attackReads_ < static_cast<int>(attackRead_.size()))
-                    attackRead_[static_cast<std::size_t>(attackReads_++)] = {at, a.bounds, a.loop, xl, xr};
-            }
+            if (a.track >= 0)
+                trackRead(c, a, at, xl, xr);
+            else
+                sharedRead(c, a, at, xl, xr);
             if (a.target * a.norm > 1.0 && (c.taps != a.taps || c.lag != a.lag))
                 lower(c, a, 1.0 / a.norm);
             if (a.level > a.target)
@@ -1228,8 +1382,46 @@ class GrainEngine {
         }
         a.phase += 1.0;
         a.pos += a.dir * c.rho;
+        ++a.coord;
         if (over || cutDone)
             a.on = false;
+    }
+
+    // A copy on a track takes what a copy before it read there; the first to get there reads it.
+    void trackRead(const Call& c, const Attack& a, double at, float& xl, float& xr) noexcept HBA_NONBLOCKING {
+        const std::size_t slot = trackSlot(a.track, a.coord);
+        if (trackCoord_[slot] == a.coord) {
+            xl = trackLeft_[slot];
+            xr = trackRight_[slot];
+            return;
+        }
+        const int taps = reader_.read(*c.view, a.bounds, at, c.rho, a.loop, xl, xr, c.keep);
+        weighed_ += taps * c.frameWork;
+        trackCoord_[slot] = a.coord;
+        trackLeft_[slot] = xl;
+        trackRight_[slot] = xr;
+        Track& tr = tracks_[static_cast<std::size_t>(a.track)];
+        if (a.coord > tr.refCoord) {
+            tr.refCoord = a.coord;
+            tr.refPos = a.pos;
+        }
+    }
+
+    // Attacks on no track that read the same place this sample share the one read.
+    void sharedRead(const Call& c, const Attack& a, double at, float& xl, float& xr) noexcept HBA_NONBLOCKING {
+        for (int j = 0; j < attackReads_; ++j) {
+            const AttackRead& e = attackRead_[static_cast<std::size_t>(j)];
+            if (e.at == at && e.bounds.first == a.bounds.first && e.bounds.frames == a.bounds.frames &&
+                e.loop.a == a.loop.a && e.loop.b == a.loop.b && e.loop.wrap == a.loop.wrap) {
+                xl = e.left;
+                xr = e.right;
+                return;
+            }
+        }
+        const int taps = reader_.read(*c.view, a.bounds, at, c.rho, a.loop, xl, xr, c.keep);
+        weighed_ += taps * c.frameWork;
+        if (attackReads_ < static_cast<int>(attackRead_.size()))
+            attackRead_[static_cast<std::size_t>(attackReads_++)] = {at, a.bounds, a.loop, xl, xr};
     }
 
     // The grains a stream would have playing now had it been playing all along, every one reading from `at`.
@@ -1600,6 +1792,13 @@ class GrainEngine {
     // The most an attack's copies out of phase are lifted back toward the file's peak.
     static constexpr double kLiftMost = 2.0;
     std::vector<float> copyEnvelope_, copyLeft_, copyRight_;
+    // The copies' tracks, and each one's reads by where on it, trackLength_ places a track.
+    static constexpr int kAttackTracks = 4;
+    static constexpr std::int64_t kNoCoord = std::numeric_limits<std::int64_t>::min();
+    std::array<Track, kAttackTracks> tracks_{};
+    std::int64_t trackLength_ = 0;
+    std::vector<std::int64_t> trackCoord_;
+    std::vector<float> trackLeft_, trackRight_;
     std::array<TapsPeak, 4> peaks_{};
     int nextPeak_ = 0;
     Params params_{};

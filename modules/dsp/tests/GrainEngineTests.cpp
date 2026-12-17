@@ -374,10 +374,10 @@ TEST_CASE("A hit peaks where Taps 1 plays it at every Taps and Spacing, in step,
                         rig.params.spacing = spacing;
                         const double db = toDb(peakAbs(rig.play(v, head, n).left, 0, n) / reference);
                         CAPTURE(db);
-                        // A broadband hit's copies a few milliseconds apart peak where each falls between the output's
-                        // samples, which one shared read of the hit cannot follow: within 3 dB (exact at 48 kHz).
+                        // Above 48 kHz a broadband hit's copies are measured every rate / 48 kHz samples, and pitched
+                        // up its top peaks between them: within 1 dB (grainTapAttackPeak).
                         const bool between = source == 2 && spacing > 0.0 && spacing < 0.1 && rate != fileRate;
-                        CHECK(std::abs(db) < (between ? 3.0 : 0.5));
+                        CHECK(std::abs(db) < (between ? 1.0 : 0.5));
                     }
             }
         }
@@ -1384,6 +1384,32 @@ TEST_CASE("A voice's grains keep to their budget while a modulation sweeps the p
             CHECK(sized.mean <= 1.02 * allowance);
             CHECK(sized.block <= kSweepOver * allowance);
         }
+}
+
+TEST_CASE("A voice's taps keep to their budget at small Spacing, where their copies of a hit and of the start read",
+          "[dsp][sample][grain]") {
+    // Taps 8 at the most Density from the start of a loop: eight starts and copies of every hit from a few samples to
+    // a few hundred milliseconds apart. Those that read the same frames share their reads; starts that read frames no
+    // other copy reads give way past kGrainAttackShare.
+    constexpr double kAttackOver = 1.35;
+    const Clip clip;
+    auto engine = std::make_unique<GrainEngine>();
+    engine->prepare(192000.0);
+    for (const double rate : {44100.0, 48000.0, 192000.0})
+        for (const double spacing : hba::core::test::sweep({0.0005, 0.005, 0.02, 0.05, 0.2}))
+            for (const double size : {2.0, 250.0})
+                for (const double semitones : {0.0, 19.0})
+                    for (const bool nearEnd : {false, true}) {
+                        CAPTURE(rate, spacing, size, semitones, nearEnd);
+                        GrainEngine::Params p = costliest(size);
+                        p.spacing = spacing;
+                        const Cost c = cost(*engine, p, clip.view(nearEnd), rate, 0.5,
+                                            [&](std::size_t, double& pitch, GrainEngine::Params&) {
+                                                pitch = std::exp2(semitones / 12.0);
+                                            });
+                        CAPTURE(c.block / grainWorkAllowance(rate));
+                        CHECK(c.block <= kAttackOver * grainWorkAllowance(rate));
+                    }
 }
 
 TEST_CASE("Ordinary settings thin only at Density 4 and Taps 3 pitched up, at 44.1 and 48 kHz",
