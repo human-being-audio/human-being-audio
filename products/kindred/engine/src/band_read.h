@@ -131,6 +131,49 @@ Frame read(const Kernel<Radius>& kernel, const float* left, const float* right, 
     return {static_cast<float>(l * norm), static_cast<float>(r * norm)};
 }
 
+// The frames [lo, hi) of a file a read may take.
+struct Bounds {
+    std::ptrdiff_t lo = 0, hi = 0;
+};
+
+// A clip read at its frame `q`, `speed` times as fast as the file, from octave `octave` (0 the file itself, k its
+// octaves[k - 1]), taking only the frames in `bounds`. An octave's samples are made from frames up to
+// SampleReader::kLevelReach of its own samples away, so where a bound falls inside the file a read whose taps would
+// take one made past it crosses down to the octave below over SampleReader::kLevelFade of that octave's samples, as the
+// shared reader does; the file itself is cut exactly. Nothing lies past the file's own ends.
+template <int Radius>
+Frame readClip(const Kernel<Radius>& kernel, const Planes& file, const std::vector<Planes>& octaves, int octave,
+               Bounds bounds, double q, double speed) noexcept HBA_NONBLOCKING {
+    using Reader = hba::dsp::SampleReader;
+    const auto n = std::ssize(file.left);
+    const double room = std::min(bounds.lo > 0 ? q - static_cast<double>(bounds.lo) : kEndless,
+                                 bounds.hi < n ? static_cast<double>(bounds.hi) - 1 - q : kEndless);
+    const auto level = [&](int k) noexcept HBA_NONBLOCKING {
+        const auto& planes = k ? octaves[static_cast<std::size_t>(k - 1)] : file;
+        const std::ptrdiff_t below = (std::ptrdiff_t{1} << k) - 1;
+        return read(kernel, planes.left.data(), planes.right.data(), (bounds.lo + below) >> k, (bounds.hi + below) >> k,
+                    std::ldexp(q, -k), std::ldexp(speed, -k));
+    };
+    std::array<double, 8> weight{};
+    int clear = std::clamp(octave, 0, static_cast<int>(std::min(octaves.size(), weight.size() - 1)));
+    const int top = clear;
+    for (; clear > 0; --clear) {
+        const double taps = Radius * std::max(1.0, std::ldexp(speed, -clear));
+        auto& w = weight[static_cast<std::size_t>(clear)];
+        w = std::clamp((std::ldexp(room, -clear) - taps - Reader::kLevelReach) / Reader::kLevelFade, 0.0, 1.0);
+        if (w >= 1)
+            break;
+    }
+    Frame f = level(clear);
+    for (int k = clear + 1; k <= top; ++k)
+        if (const double w = weight[static_cast<std::size_t>(k)]; w > 0) {
+            const Frame g = level(k);
+            f.left += static_cast<float>(w) * (g.left - f.left);
+            f.right += static_cast<float>(w) * (g.right - f.right);
+        }
+    return f;
+}
+
 // One read head of Classic's tape. Its window fades in over `in` and out over the last `out` of `len`
 // frames; a cut fades it out from wherever it is.
 struct Reader {

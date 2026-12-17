@@ -90,16 +90,38 @@ double wrap(const Span& s, double at) noexcept HBA_NONBLOCKING {
     return s.lo + (into < 0 ? into + span : into);
 }
 
-// The clip `p` frames into the order it plays, read `speed` times as fast as the file, from octave `octave`.
-Frame tapeRead(const Span& s, int octave, double p, double speed) noexcept HBA_NONBLOCKING {
+// The End a hit's reads are cut at, in the order it plays. It follows End out at once and in only `hold` frames after
+// End last moved in, so that what reads past the new End fades over its crossing first; while the end fades it stays.
+struct EndCut {
+    double at = 0, hold = 0, last = 0;
+    void start(double hi) noexcept HBA_NONBLOCKING {
+        at = last = hi;
+        hold = 0;
+    }
+    void follow(double hi, double crossing) noexcept HBA_NONBLOCKING {
+        if (hi < last)
+            hold = crossing;
+        last = hi;
+        if (hi >= at || hold <= 0)
+            at = hi;
+    }
+    void keep(double hi) noexcept HBA_NONBLOCKING { at = std::max(hi, at); }
+    // The first frame past it, in the order the clip plays.
+    std::size_t end(const Span& s) const noexcept HBA_NONBLOCKING {
+        return std::min(static_cast<std::size_t>(std::ceil(std::clamp(at, 0.0, s.frames))), s.clip->planes.size());
+    }
+};
+
+// The clip `p` frames into the order it plays, read `speed` times as fast as the file, from octave `octave`, taking
+// none of it from `end` on.
+Frame tapeRead(const Span& s, std::size_t end, int octave, double p, double speed) noexcept HBA_NONBLOCKING {
     const auto& c = *s.clip;
-    const auto& planes = octave ? c.octaves[static_cast<std::size_t>(octave - 1)] : c.planes;
+    const auto n = std::ssize(c.planes.left);
+    const auto e = static_cast<std::ptrdiff_t>(end);
+    const detail::Bounds bounds = s.reverse ? detail::Bounds{n - e, n} : detail::Bounds{0, e};
     const double from = s.reverse ? s.frames - 1 - p : p;
-    const double q = std::ldexp(from, -octave), widen = std::ldexp(speed, -octave);
-    const auto *l = planes.left.data(), *r = planes.right.data();
-    const auto n = std::ssize(planes.left);
-    return s.ms > 50 ? detail::read(detail::kWide, l, r, 0, n, q, widen)
-                     : detail::read(detail::kNarrow, l, r, 0, n, q, widen);
+    return s.ms > 50 ? detail::readClip(detail::kWide, c.planes, c.octaves, octave, bounds, from, speed)
+                     : detail::readClip(detail::kNarrow, c.planes, c.octaves, octave, bounds, from, speed);
 }
 
 // Classic: the region read as a tape at Speed x 2^(Tune / 12), its pitch and length moving together. The tape crosses
@@ -115,6 +137,7 @@ class Tape {
         head_ = at;
         step_ = p.reading.step;
         stop_.snap(stopGain(p));
+        cut_.start(s.hi);
         readers_.lead = readers_.spawn(octave(s), at, kEndless, in, 0);
     }
     void update(const Span& s, const PadPlay& p, int ramp) noexcept HBA_NONBLOCKING {
@@ -128,14 +151,19 @@ class Tape {
         }
     }
     Frame next(const Span& s, bool& playing) noexcept HBA_NONBLOCKING {
+        // What still reads past a new End is a crossing: over Fade, or between octaves at least a millisecond.
+        if (!ending_)
+            cut_.follow(s.hi, std::max(1.0, std::max(s.fade, s.ms)));
         steer(s);
+        const auto end = cut_.end(s);
+        cut_.hold -= 1;
         double l = 0, r = 0;
         playing = false;
         for (auto& g : readers_.all) {
             if (!g.active)
                 continue;
             if (const double w = g.gain(); w > 0) {
-                const auto x = tapeRead(s, g.octave, g.pos, step_);
+                const auto x = tapeRead(s, end, g.octave, g.pos, step_);
                 l += w * x.left;
                 r += w * x.right;
             }
@@ -173,6 +201,7 @@ class Tape {
         if (s.mode != PadMode::loop) {
             if (head_ + fade * step_ >= hi) {
                 ending_ = true;
+                cut_.keep(hi);
                 readers_.all[static_cast<std::size_t>(readers_.lead)].cut(head_ < hi ? (hi - head_) / step_ : fade);
             }
             return;
@@ -181,7 +210,8 @@ class Tape {
         // tape up to its length before the loop. A stopped tape that End passes crosses over in Fade.
         const double reach = std::min(fade * step_, .5 * (hi - lo));
         if (head_ >= hi || (wrapped_ && head_ < lo - reach - 1)) {
-            // Past End: the old tape plays on past it where the file goes on.
+            // End moved in behind the head: the old tape plays on through the frames it gave up, which the cut keeps
+            // for the crossing.
             jump(s, wrap(s, head_), step_ > 0 ? reach / step_ : fade);
             return;
         }
@@ -189,12 +219,13 @@ class Tape {
         if (left <= reach) {
             if (lo >= left) // the audio before the loop meets its start as the old tape meets End
                 jump(s, lo - left, left / step_);
-            else if (hi + reach > s.frames) // no audio either side: through silence, keeping the period
+            else // nothing past End sounds, and too little comes before the loop: through silence, keeping the period
                 jump(s, lo, reach / step_, left / step_);
         }
     }
     Readers readers_;
     Ramp stop_;
+    EndCut cut_;
     double head_ = 0, step_ = 1;
     bool wrapped_{}, ending_{};
 };
@@ -207,9 +238,8 @@ struct Seam {
     double age = 0, in = 0;
     // Once the end fades, how long it takes and what is left of it.
     double endLen = 0, endLeft = 0;
-    // The End the view is cut at: it stays while the end fades, and for a crossing after End moves in, so that what
-    // reads past End fades.
-    double cut = 0, hold = 0, lastHi = 0;
+    // The End the view is cut at.
+    EndCut cut;
     bool ending = false, wrapped = false;
     std::array<float, kChunk> left{}, right{};
     double from = 0, by = 0;
@@ -222,8 +252,8 @@ struct Seam {
         update(p);
         age = 0;
         in = fadeIn;
-        endLen = endLeft = hold = 0;
-        cut = lastHi = s.hi;
+        endLen = endLeft = 0;
+        cut.start(s.hi);
         ending = wrapped = false;
         have = at = 0;
         engine.start(viewOf(engine, s), fileHead(s, pos), s.ms * 1000, seed);
@@ -240,7 +270,7 @@ struct Seam {
             s.mode != PadMode::loop && !ending && head + s.fade * step >= s.hi) {
             ending = true;
             endLen = endLeft = head < s.hi ? (s.hi - head) / step : s.fade;
-            cut = std::max(s.hi, cut);
+            cut.keep(s.hi);
         }
         if (at == have)
             refill(engine, s, params);
@@ -273,15 +303,10 @@ struct Seam {
         v.levels = static_cast<int>(std::min<std::size_t>(c.octaves.size(), SampleView::kMaxLevels));
         for (std::size_t k = 0; k < static_cast<std::size_t>(v.levels); ++k)
             v.level[k] = {c.octaves[k].left.data(), c.octaves[k].right.data()};
-        if (!ending) {
-            if (s.hi < lastHi)
-                hold = std::max(1.0, s.fade);
-            lastHi = s.hi;
-            if (s.hi >= cut || hold <= 0)
-                cut = s.hi;
-        }
+        if (!ending)
+            cut.follow(s.hi, std::max(1.0, s.fade));
         const auto n = c.planes.size();
-        const auto end = std::min(static_cast<std::size_t>(std::ceil(std::clamp(cut, 0.0, s.frames))), n);
+        const auto end = cut.end(s);
         v.first = s.reverse ? n - end : 0;
         v.frames = s.reverse ? n : end;
         if (s.mode == PadMode::loop) {
@@ -314,7 +339,7 @@ struct Seam {
                 n = static_cast<int>(std::clamp(std::ceil((s.hi - pos) / step), 1.0, static_cast<double>(kChunk)));
         }
         engine.render(viewOf(engine, s), fileHead(s, pos), s.ms * 1000, pitch, params, left.data(), right.data(), n);
-        hold -= n;
+        cut.hold -= n;
         from = pos;
         by = step;
         pos += n * step;

@@ -1549,8 +1549,9 @@ TEST_CASE("Nine looping pads per engine in blocks of 512", "[benchmark]") {
                                                          : "spectral");
         }
 }
-TEST_CASE("Nine looping Granular pads in blocks of 512 reading near End at +36 semitones", "[benchmark]") {
-    // Near a bound the reader takes finer octave levels than mid-file, so a high pitch costs more there.
+namespace {
+// Near a bound a read takes finer octaves than mid-file, so a high pitch costs more there.
+void timeNineNearEnd(kd::PadEngine engine, const char* what) {
     for (const double rate : {48000., 96000., 192000.}) {
         Rig a(rate);
         std::vector<float> noise(static_cast<std::size_t>(rate * 2));
@@ -1561,7 +1562,7 @@ TEST_CASE("Nine looping Granular pads in blocks of 512 reading near End at +36 s
         for (auto& s : a.sounds)
             s = {noise, {}, rate};
         for (std::size_t i = 0; i < kd::kPads; ++i) {
-            a.engine(i, kd::PadEngine::granular);
+            a.engine(i, engine);
             a.mode(i, kd::PadMode::loop);
             a.pad(i, F::speed) = .67f;
             a.pad(i, F::tune) = kd::kTuneSemitones;
@@ -1570,8 +1571,15 @@ TEST_CASE("Nine looping Granular pads in blocks of 512 reading near End at +36 s
             a.pad(i, F::end) = .5f;
         }
         a.params[kd::ParamId::tune] = 36 - kd::kTuneSemitones;
-        timeNine(a, rate, "granular near End at +36");
+        timeNine(a, rate, what);
     }
+}
+} // namespace
+TEST_CASE("Nine looping Classic pads in blocks of 512 reading near End at +36 semitones", "[benchmark]") {
+    timeNineNearEnd(kd::PadEngine::classic, "classic near End at +36");
+}
+TEST_CASE("Nine looping Granular pads in blocks of 512 reading near End at +36 semitones", "[benchmark]") {
+    timeNineNearEnd(kd::PadEngine::granular, "granular near End at +36");
 }
 TEST_CASE("Nine looping stereo Spectral pads with every effect up, near End at +36 semitones, in blocks of 512",
           "[benchmark]") {
@@ -1929,15 +1937,15 @@ TEST_CASE("Behind the seam the head moves with Start while the hit plays; Classi
         CHECK(std::abs(a.sampler.position(0) - (moved + .1f)) < .01f);
     }
 }
-TEST_CASE("Behind the seam frames a move of End gives up are read only while it crosses over, forward or reversed",
+TEST_CASE("Frames a move of End gives up are read on any engine only while it crosses over, forward or reversed",
           "[engine]") {
     // The cell crosses a moved End over in Fade, and an engine fades a read the move excluded over
     // kSampleCrossSeconds: after both, and the call they began in, the frames given up are spoiled. Long grains and
-    // taps reach End from well behind the head. Classic's tape is the cell's own, and its kernel reads up to its
-    // radius past End.
+    // taps reach End from well behind the head; Classic's tape crosses over in Fade.
     constexpr double rate = 48000;
     constexpr int block = 64, gap = 960;
-    for (const auto engine : {kd::PadEngine::granular, kd::PadEngine::additive, kd::PadEngine::spectral})
+    for (const auto engine :
+         {kd::PadEngine::classic, kd::PadEngine::granular, kd::PadEngine::additive, kd::PadEngine::spectral})
         for (const double fade : {0.0, 5.0})
             for (const bool reverse : {false, true})
                 for (const auto mode : {kd::PadMode::gate, kd::PadMode::loop})
@@ -2006,8 +2014,9 @@ TEST_CASE("Behind the seam frames a move of End gives up are read only while it 
                     }
 }
 
-TEST_CASE("Behind the seam nothing past End sounds, forward or reversed, at any pitch and speed", "[engine]") {
-    for (const auto engine : {kd::PadEngine::granular, kd::PadEngine::additive, kd::PadEngine::spectral})
+TEST_CASE("Nothing past End sounds on any engine, forward or reversed, at any pitch and speed", "[engine]") {
+    for (const auto engine :
+         {kd::PadEngine::classic, kd::PadEngine::granular, kd::PadEngine::additive, kd::PadEngine::spectral})
         for (const bool reverse : {false, true})
             for (const auto mode : {kd::PadMode::oneShot, kd::PadMode::gate, kd::PadMode::loop})
                 for (const float tune : {0.f, 3.3f, 19.f, 36.f})
