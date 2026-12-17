@@ -375,11 +375,9 @@ Bands thirdOctaves(const std::vector<float>& a, const std::vector<float>& b, std
     return kept;
 }
 
-// The shared OnsetFinder still takes each cycle of a wave below 50 Hz for a hit, cutting the file into one segment a
-// cycle, so no window parts its partials. These wait for its fix ([!mayfail]: they run, and say so when they fail);
-// drop the tag when it lands.
-TEST_CASE("A 30 and a 40 Hz saw analyse to their harmonics and play back their spectrum (waits for the onset finder)",
-          "[dsp][partial][!mayfail]") {
+// A held wave below 50 Hz has a period longer than the onset finder's quiet time: a segment a cycle would leave no
+// window long enough to part its partials.
+TEST_CASE("A 30 and a 40 Hz saw analyse to their harmonics and play back their spectrum", "[dsp][partial]") {
     for (const double f0 : {30.0, 40.0}) {
         CAPTURE(f0);
         const auto x = lowBass(f0, 0.0, 1.5);
@@ -420,8 +418,7 @@ TEST_CASE("A 30 and a 40 Hz saw analyse to their harmonics and play back their s
     }
 }
 
-TEST_CASE("An E1 Reese analyses to its beating harmonics and plays back its spectrum (waits for the onset finder)",
-          "[dsp][partial][!mayfail]") {
+TEST_CASE("An E1 Reese analyses to its beating harmonics and plays back its spectrum", "[dsp][partial]") {
     constexpr double f0 = 41.2034, detune = 16.0;
     const double lo = f0 * std::exp2(-0.5 * detune / 1200.0), hi = f0 * std::exp2(0.5 * detune / 1200.0);
     const auto x = lowBass(f0, detune, 1.5);
