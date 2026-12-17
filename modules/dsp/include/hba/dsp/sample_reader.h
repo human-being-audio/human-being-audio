@@ -13,7 +13,11 @@
 // with no levels the kernel widens up to kMaxRate and folds back only beyond it. A read on a whole frame at a rate
 // up to one is that frame's sample exactly. The weights are normalised to sum to one, so a constant reads as itself
 // at every fractional position. Frames outside [first, frames) read as zero; inside a loop (`fold`) the kernel's taps
-// continue round it, so a loop shorter than the kernel still reads only itself.
+// continue round it, so a loop of whole frames shorter than the kernel still reads only itself. Where the loop
+// begins or ends between frames a tap it carries lands between frames too, and takes the file's value there: read
+// with the seam kernel (kSeamHalfTaps, kSeamBeta) from the frames round that point, those beside the loop included,
+// so a seamless loop reads at its seam as the unlooped file does. PingPong turns half a frame inside each end
+// (kPingPongTurn, sample_view.h), the taps as the positions.
 //
 // A level's samples are made from frames up to kLevelReach of its samples either side (sample_view.h), so near a
 // bound they hold what lies past it. A read whose taps at level k would take such a sample takes the highest level
@@ -68,11 +72,17 @@ class SampleReader {
 
     static constexpr int kKernels = 3;
     static constexpr std::array<int, kKernels> kHalfTapsOf{kHalfTaps, 8, 4};
+    // What a tap carried between frames by a loop is read with: its error is under the reads' own, so a tap read
+    // there differs from the frame it stands for by under -103 dB from 0 to 16 kHz at 48 kHz (the reads' own
+    // kernel's is about -72 dB).
+    static constexpr int kSeamHalfTaps = 20;
+    static constexpr double kSeamBeta = 10.5;
 
     struct Table {
         // value and slope at each point, from 0 to the kernel's half-width in taps, for each kernel
         std::array<std::array<float, kHalfTaps * kTableResolution + 2>, kKernels> value{};
         std::array<std::array<float, kHalfTaps * kTableResolution + 2>, kKernels> slope{};
+        std::array<float, kSeamHalfTaps * kTableResolution + 2> seamValue{}, seamSlope{};
     };
 
     // The highest frequency of the file a read keeps flat unless told otherwise: what is heard at pitch 1.
@@ -87,6 +97,26 @@ class SampleReader {
     // Builds (once for the process) and binds the kernel. May allocate; call before the first read.
     void prepare() { table_ = &sharedTable(); }
     bool prepared() const noexcept HBA_NONBLOCKING { return table_ != nullptr; }
+
+    // While one is held, a tap a loop carries between frames is read once with the seam kernel for every read folded
+    // in that loop, not once a read: the frames inside the bounds must not change meanwhile, as within an engine's
+    // call (sample_view.h). Without one every read makes its own.
+    class SeamScope {
+      public:
+        explicit SeamScope(SampleReader& reader) noexcept HBA_NONBLOCKING : reader_(reader) {
+            reader_.forgetSeams();
+            reader_.keeping_ = true;
+        }
+        ~SeamScope() noexcept HBA_NONBLOCKING {
+            reader_.keeping_ = false;
+            reader_.forgetSeams();
+        }
+        SeamScope(const SeamScope&) = delete;
+        SeamScope& operator=(const SeamScope&) = delete;
+
+      private:
+        SampleReader& reader_;
+    };
 
     // The level a read at `rate` takes from `view`.
     static int levelFor(const SampleView& view, double rate) noexcept HBA_NONBLOCKING {
@@ -149,6 +179,16 @@ class SampleReader {
     int read(const SampleView& view, double position, double rate, float& left,
              float& right) const noexcept HBA_NONBLOCKING {
         return read(view, boundsOf(view), position, rate, LoopSpan{}, left, right);
+    }
+
+    // The frames a read folded in `loop` may take, [lo, hi), within its bounds: the loop's own where it begins and
+    // ends on whole frames, and where either end lies between frames those the seam kernel reaches beside it too. Only
+    // level 0 folds near the loop's ends, where no level's taps are clear of them.
+    static void foldReach(const LoopSpan& loop, double& lo, double& hi) noexcept HBA_NONBLOCKING {
+        const bool whole = loop.a == std::floor(loop.a) && loop.b == std::floor(loop.b);
+        const double beside = whole ? 0.0 : kSeamHalfTaps + 1.0;
+        lo = loop.a - beside;
+        hi = loop.b + beside;
     }
 
     // How many frames a read at `rate` weighs clear of every bound and loop: what it costs there.
@@ -263,6 +303,9 @@ class SampleReader {
         Fast fast{};
         std::int64_t start = 0, end = 0, firstTap = 0, lastTap = -1, ia = 0, period = 0;
         bool mirror = false;
+        // A loop that begins or ends between frames, its ends at the level's scale: read by readFolded.
+        bool fractional = false;
+        double loopA = 0.0, loopB = 0.0;
         std::size_t frame = 0;
     };
 
@@ -312,12 +355,24 @@ class SampleReader {
         s.firstTap = static_cast<Index>(std::ceil(pos - plan.reach));
         s.lastTap = static_cast<Index>(std::floor(pos + plan.reach));
         if (fold.active()) {
-            s.ia = static_cast<Index>(std::llround(std::clamp(fold.a * scaleK, -kFarFrames, kFarFrames)));
-            const auto ib = static_cast<Index>(std::llround(std::clamp(fold.b * scaleK, -kFarFrames, kFarFrames)));
-            s.period = std::max(Index{1}, ib - s.ia);
+            const double loopA = std::clamp(fold.a * scaleK, -kFarFrames, kFarFrames);
+            const double loopB = std::clamp(fold.b * scaleK, -kFarFrames, kFarFrames);
             s.mirror = fold.wrap == LoopWrap::pingPong;
-            if (s.firstTap >= s.ia && s.lastTap < s.ia + s.period)
-                s.period = 0; // the whole kernel is inside: nothing to fold
+            if (loopA == std::floor(loopA) && loopB == std::floor(loopB)) {
+                s.ia = static_cast<Index>(std::llround(loopA));
+                const auto ib = static_cast<Index>(std::llround(loopB));
+                s.period = std::max(Index{1}, ib - s.ia);
+                if (s.firstTap >= s.ia && s.lastTap < s.ia + s.period)
+                    s.period = 0; // the whole kernel is inside: nothing to fold
+            } else {
+                s.fractional = true;
+                s.loopA = loopA;
+                s.loopB = loopB;
+                const double first = static_cast<double>(s.firstTap), last = static_cast<double>(s.lastTap);
+                const bool inside = s.mirror ? first >= loopA - kPingPongTurn && last <= loopB - kPingPongTurn
+                                             : first >= loopA && last < loopB;
+                s.period = inside ? 0 : 1;
+            }
         }
         if (s.period == 0 && (s.lastTap < s.start || s.firstTap >= s.end))
             return Kind::none;
@@ -492,6 +547,8 @@ class SampleReader {
         case Kind::general:
             break;
         }
+        if (s.fractional && s.period != 0)
+            return readFolded(s, left, right);
         using Index = std::int64_t;
         const Fast& f = s.fast;
         const Index ia = s.ia, period = s.period, start = s.start, end = s.end;
@@ -519,31 +576,376 @@ class SampleReader {
         return f.taps;
     }
 
+    // What a read folded in a loop that begins or ends between frames takes beside the taps inside it: the level's
+    // frames, its bounds and the loop at its scale.
+    struct SeamSpan {
+        const float* a = nullptr;
+        const float* b = nullptr;
+        bool stereo = false;
+        std::int64_t start = 0, end = 0;
+        double loopA = 0.0, loopB = 0.0;
+        bool mirror = false;
+    };
+    static bool sameSpan(const SeamSpan& x, const SeamSpan& y) noexcept HBA_NONBLOCKING {
+        return x.a == y.a && x.b == y.b && x.stereo == y.stereo && x.start == y.start && x.end == y.end &&
+               x.loopA == y.loopA && x.loopB == y.loopB && x.mirror == y.mirror;
+    }
+    static SeamSpan spanOf(const Setup& s) noexcept HBA_NONBLOCKING {
+        return {s.fast.a, s.fast.b, s.fast.stereo, s.start, s.end, s.loopA, s.loopB, s.mirror};
+    }
+
+    // A read whose taps cross a loop that begins or ends between frames. A tap outside the loop takes the file's
+    // value at the point inside it that the loop puts there (a loop's length on, or mirrored where pingPong turns),
+    // read at unit rate with the seam kernel from the frames round that point. Past the bounds, where there are no
+    // frames, the loop's continuation stands in for them, made from the frames inside; where a loop shorter than the
+    // seam kernel runs to a bound that runs out too, the integer fold's frames stand in for the rest. Each tap's value
+    // is the loop's, the bounds' and the file's alone, whichever taps were taken before it.
+    class Seam {
+      public:
+        Seam() = default;
+        Seam(const Table& table, const SeamSpan& span) noexcept HBA_NONBLOCKING
+            : table_(&table),
+              s_(span),
+              length_(span.loopB - span.loopA),
+              firstFrame_(static_cast<std::int64_t>(std::ceil(span.loopA))),
+              frames_(std::max<std::int64_t>(1, static_cast<std::int64_t>(std::ceil(span.loopB)) - firstFrame_)) {}
+
+        const SeamSpan& span() const noexcept HBA_NONBLOCKING { return s_; }
+        // Tap i of the outer read: whether the loop folds it, and if so the file's value where.
+        bool folds(std::int64_t i) const noexcept HBA_NONBLOCKING {
+            const auto x = static_cast<double>(i);
+            return s_.mirror ? x < s_.loopA - kPingPongTurn || x > s_.loopB - kPingPongTurn
+                             : x < s_.loopA || x >= s_.loopB;
+        }
+        // The first tap the loop folds past its end, and the first before its start, counting outward.
+        std::int64_t firstAbove() const noexcept HBA_NONBLOCKING {
+            return s_.mirror ? static_cast<std::int64_t>(std::floor(s_.loopB - kPingPongTurn)) + 1
+                             : static_cast<std::int64_t>(std::ceil(s_.loopB));
+        }
+        std::int64_t firstBelow() const noexcept HBA_NONBLOCKING {
+            return static_cast<std::int64_t>(std::ceil(s_.mirror ? s_.loopA - kPingPongTurn : s_.loopA)) - 1;
+        }
+        void tap(std::int64_t i, double& l, double& r) noexcept HBA_NONBLOCKING {
+            std::int64_t base = 0;
+            double t = 0.0;
+            place(i, base, t);
+            point(base, t, l, r, Depth::outer);
+        }
+        int work() const noexcept HBA_NONBLOCKING { return work_; }
+
+      private:
+        enum class Depth : std::uint8_t { outer, continuation };
+
+        // Where the loop puts tap i, as a frame and the fraction past it: shift by whole loops, or mirror.
+        void place(std::int64_t i, std::int64_t& base, double& t) const noexcept HBA_NONBLOCKING {
+            const auto x = static_cast<double>(i);
+            if (!s_.mirror) {
+                double n = std::floor((x - s_.loopA) / length_);
+                for (int pass = 0; pass < 2; ++pass) {
+                    const double q = x - n * length_;
+                    n += q < s_.loopA ? -1.0 : q >= s_.loopB ? 1.0 : 0.0;
+                }
+                shifted(i, -n * length_, base, t);
+                return;
+            }
+            const double a = s_.loopA - kPingPongTurn, span = 2.0 * length_;
+            const double n = std::floor((x - a) / span);
+            if (x - a - n * span <= length_)
+                shifted(i, -n * span, base, t);
+            else
+                mirrored(i, 2.0 * a + (n + 1.0) * span, base, t);
+        }
+        // Tap i at i + c, or at c - i, as a frame and a fraction shared by every tap moved by the same c.
+        static void shifted(std::int64_t i, double c, std::int64_t& base, double& t) noexcept HBA_NONBLOCKING {
+            const double whole = std::floor(c);
+            base = i + static_cast<std::int64_t>(whole);
+            t = c - whole;
+        }
+        static void mirrored(std::int64_t i, double c, std::int64_t& base, double& t) noexcept HBA_NONBLOCKING {
+            const double whole = std::floor(c);
+            base = static_cast<std::int64_t>(whole) - i;
+            t = c - whole;
+        }
+
+        // The file's value at frame `base` plus `t`: the frame itself, or the kernel's sum round it.
+        void point(std::int64_t base, double t, double& l, double& r, Depth depth) noexcept HBA_NONBLOCKING {
+            if (t <= 0.0) {
+                frame(base, l, r, depth);
+                ++work_;
+                return;
+            }
+            Weights& w = depth == Depth::outer ? outer_ : continuation_;
+            weigh(w, t);
+            double sumL = 0.0, sumR = 0.0;
+            const std::int64_t from = base - kSeamHalfTaps + 1;
+            work_ += 2 * kSeamHalfTaps;
+            if (from >= s_.start && from + 2 * kSeamHalfTaps <= s_.end) {
+                const float* a = s_.a + from;
+                for (int n = 0; n < 2 * kSeamHalfTaps; ++n)
+                    sumL += w.g[static_cast<std::size_t>(n)] * static_cast<double>(a[n]);
+                if (s_.stereo) {
+                    const float* b = s_.b + from;
+                    for (int n = 0; n < 2 * kSeamHalfTaps; ++n)
+                        sumR += w.g[static_cast<std::size_t>(n)] * static_cast<double>(b[n]);
+                } else {
+                    sumR = sumL;
+                }
+                l = sumL * w.norm;
+                r = sumR * w.norm;
+                return;
+            }
+            for (int n = 0; n < 2 * kSeamHalfTaps; ++n) {
+                double fl = 0.0, fr = 0.0;
+                frame(from + n, fl, fr, depth);
+                sumL += w.g[static_cast<std::size_t>(n)] * fl;
+                sumR += w.g[static_cast<std::size_t>(n)] * fr;
+            }
+            l = sumL * w.norm;
+            r = sumR * w.norm;
+        }
+
+        // The seam kernel's weights about a point `t` past a frame, normalised, the last ones kept: the taps a loop
+        // moves by the same distance share them.
+        struct Weights {
+            std::array<double, 2 * kSeamHalfTaps> g{};
+            double t = -1.0, norm = 0.0;
+        };
+        void weigh(Weights& out, double t) const noexcept HBA_NONBLOCKING {
+            if (t == out.t)
+                return;
+            out.t = t;
+            double sum = 0.0;
+            constexpr int half = kSeamHalfTaps;
+            for (int n = 0; n < 2 * half; ++n) {
+                const double d = n < half ? t + (half - 1 - n) : (n - half + 1) - t;
+                const double x = d * kTableResolution;
+                double w = 0.0;
+                if (x < static_cast<double>(half * kTableResolution)) {
+                    const auto j = static_cast<std::size_t>(x);
+                    w = static_cast<double>(table_->seamValue[j]) +
+                        (x - static_cast<double>(j)) * static_cast<double>(table_->seamSlope[j]);
+                }
+                out.g[static_cast<std::size_t>(n)] = w;
+                sum += w;
+            }
+            out.norm = sum > 1.0e-9 ? 1.0 / sum : 0.0;
+        }
+
+        // A frame of the file, or past the bounds the loop's continuation there, made in order outward from the
+        // bound; while one is made, from the frames inside the bounds and its own side's continuation already made,
+        // the loop's own frames where there are none.
+        void frame(std::int64_t j, double& l, double& r, Depth depth) noexcept HBA_NONBLOCKING {
+            if (j >= s_.start && j < s_.end) {
+                const auto at = static_cast<std::size_t>(j);
+                l = static_cast<double>(s_.a[at]);
+                r = s_.stereo ? static_cast<double>(s_.b[at]) : l;
+                return;
+            }
+            const bool past = j >= s_.end;
+            const std::int64_t m = past ? j - s_.end : s_.start - 1 - j;
+            Side& side = past ? past_ : before_;
+            if (depth == Depth::outer && m < kMade) {
+                while (side.made <= m)
+                    make(past, side);
+                l = side.l[static_cast<std::size_t>(m)];
+                r = side.r[static_cast<std::size_t>(m)];
+                return;
+            }
+            if (depth == Depth::continuation && &side == making_ && m < side.made) {
+                l = side.l[static_cast<std::size_t>(m)];
+                r = side.r[static_cast<std::size_t>(m)];
+                return;
+            }
+            loopFrame(j, l, r);
+        }
+
+        static constexpr int kMade = kSeamHalfTaps + 1;
+        // How many repeats a continuation frame looks through for one the bounds hold: enough for a loop of one frame.
+        static constexpr int kRepeats = 2 * kSeamHalfTaps + 4;
+        struct Side {
+            std::array<double, kMade> l{}, r{};
+            int made = 0;
+        };
+
+        // The next frame of the continuation past one bound: the file where the loop repeats it, the nearest repeat
+        // (whole loops inward, or mirrored where pingPong turns) whose kernel the bounds hold; with none, the nearest,
+        // reading the continuation made so far.
+        void make(bool past, Side& side) noexcept HBA_NONBLOCKING {
+            const std::int64_t j = past ? s_.end + side.made : s_.start - 1 - side.made;
+            std::int64_t base = 0;
+            double t = 0.0;
+            bool held = false;
+            for (int k = 0; k < kRepeats && !held; ++k) {
+                repeat(j, past, k, base, t);
+                held = t <= 0.0 ? base >= s_.start && base < s_.end
+                                : base - kSeamHalfTaps + 1 >= s_.start && base + kSeamHalfTaps < s_.end;
+            }
+            if (!held)
+                repeat(j, past, 0, base, t);
+            double l = 0.0, r = 0.0;
+            making_ = &side;
+            point(base, t, l, r, Depth::continuation);
+            making_ = nullptr;
+            side.l[static_cast<std::size_t>(side.made)] = l;
+            side.r[static_cast<std::size_t>(side.made)] = r;
+            ++side.made;
+        }
+
+        // Repeat k of frame j past a bound, inward: k + 1 loops on, or for pingPong mirrored where it turns (even k)
+        // and then 2 loops on each other time.
+        void repeat(std::int64_t j, bool past, int k, std::int64_t& base, double& t) const noexcept HBA_NONBLOCKING {
+            const double inward = past ? -1.0 : 1.0;
+            if (s_.mirror && k % 2 == 0)
+                mirrored(j, 2.0 * ((past ? s_.loopB : s_.loopA) - kPingPongTurn) + inward * k * length_, base, t);
+            else
+                shifted(j, inward * (k + 1) * length_, base, t);
+        }
+
+        // A frame of the loop itself for a frame past the bounds the continuation has not reached: the integer fold.
+        void loopFrame(std::int64_t j, double& l, double& r) const noexcept HBA_NONBLOCKING {
+            const std::int64_t span = s_.mirror ? 2 * frames_ : frames_;
+            const std::int64_t m = ((j - firstFrame_) % span + span) % span;
+            const std::int64_t at = firstFrame_ + (m < frames_ ? m : 2 * frames_ - 1 - m);
+            if (at < s_.start || at >= s_.end) {
+                l = r = 0.0;
+                return;
+            }
+            const auto i = static_cast<std::size_t>(at);
+            l = static_cast<double>(s_.a[i]);
+            r = s_.stereo ? static_cast<double>(s_.b[i]) : l;
+        }
+
+        const Table* table_ = nullptr;
+        SeamSpan s_{};
+        double length_ = 1.0;
+        std::int64_t firstFrame_ = 0, frames_ = 1;
+        Weights outer_{}, continuation_{};
+        Side past_{}, before_{};
+        const Side* making_ = nullptr;
+        int work_ = 0;
+    };
+
+    // The taps a loop carries between frames, kept for every read folded in it while a SeamScope is held: outward from
+    // the first tap past each end, as far as a read from inside the loop reaches at the widest kernel.
+    static constexpr int kSeamKept = kHalfTaps * static_cast<int>(kMaxRate) + 2;
+    // The loops whose taps are kept at once: the one the reads fold in, one a crossing fades out of, and one more.
+    static constexpr int kSeamLoops = 3;
+    struct SeamKept {
+        bool live = false;
+        Seam seam{};
+        std::int64_t above = 0, below = 0;
+        int aboveMade = 0, belowMade = 0;
+        std::array<double, kSeamKept> aboveL{}, aboveR{}, belowL{}, belowR{};
+
+        // Folded tap i, made now if no read has taken it since the scope began.
+        void take(std::int64_t i, double& l, double& r) noexcept HBA_NONBLOCKING {
+            const bool up = i >= above;
+            const std::int64_t m = up ? i - above : below - i;
+            if (m < 0 || m >= kSeamKept) {
+                seam.tap(i, l, r);
+                return;
+            }
+            auto& sideL = up ? aboveL : belowL;
+            auto& sideR = up ? aboveR : belowR;
+            int& made = up ? aboveMade : belowMade;
+            const std::int64_t from = up ? above : below, step = up ? 1 : -1;
+            while (made <= m) {
+                const auto at = static_cast<std::size_t>(made);
+                seam.tap(from + step * made, sideL[at], sideR[at]);
+                ++made;
+            }
+            l = sideL[static_cast<std::size_t>(m)];
+            r = sideR[static_cast<std::size_t>(m)];
+        }
+    };
+
+    SeamKept& keptFor(const Setup& s) const noexcept HBA_NONBLOCKING {
+        const SeamSpan span = spanOf(s);
+        for (auto& k : seams_)
+            if (k.live && sameSpan(k.seam.span(), span))
+                return k;
+        SeamKept& k = seams_[static_cast<std::size_t>(nextSeam_)];
+        nextSeam_ = (nextSeam_ + 1) % kSeamLoops;
+        k.live = true;
+        k.seam = Seam(*table_, span);
+        k.above = k.seam.firstAbove();
+        k.below = k.seam.firstBelow();
+        k.aboveMade = k.belowMade = 0;
+        return k;
+    }
+
+    int readFolded(const Setup& s, float& left, float& right) const noexcept HBA_NONBLOCKING {
+        const Fast& f = s.fast;
+        Seam alone{};
+        SeamKept* kept = nullptr;
+        if (keeping_)
+            kept = &keptFor(s);
+        else
+            alone = Seam(*table_, spanOf(s));
+        const Seam& seam = kept != nullptr ? kept->seam : alone;
+        const int before = seam.work();
+        double sumL = 0.0, sumR = 0.0, weights = 0.0;
+        for (std::int64_t i = s.firstTap; i <= s.lastTap; ++i) {
+            const double w = kernel(std::abs(static_cast<double>(i) - f.pos) * f.scale, f.kernelIndex);
+            weights += w;
+            if (w == 0.0)
+                continue;
+            if (!seam.folds(i)) {
+                if (i < s.start || i >= s.end)
+                    continue;
+                const auto at = static_cast<std::size_t>(i);
+                sumL += w * static_cast<double>(f.a[at]);
+                if (f.stereo)
+                    sumR += w * static_cast<double>(f.b[at]);
+                continue;
+            }
+            double l = 0.0, r = 0.0;
+            if (kept != nullptr)
+                kept->take(i, l, r);
+            else
+                alone.tap(i, l, r);
+            sumL += w * l;
+            sumR += w * r;
+        }
+        finish(f, weights, sumL, sumR, left, right);
+        return f.taps + seam.work() - before;
+    }
+
     static Table build() {
         Table t;
-        const double norm = sample_reader_detail::besselI0(kBeta);
-        for (std::size_t k = 0; k < kKernels; ++k) {
-            const double half = kHalfTapsOf[k];
-            const auto value = [norm, half](double x) {
+        const auto fill = [](float* values, float* slopes, std::size_t n, double half, double beta) {
+            const double norm = sample_reader_detail::besselI0(beta);
+            const auto value = [norm, half, beta](double x) {
                 if (x >= half)
                     return 0.0;
                 const double sinc = x == 0.0 ? 1.0 : std::sin(kPi * x) / (kPi * x);
                 const double u = x / half;
-                return sinc * sample_reader_detail::besselI0(kBeta * std::sqrt(std::max(0.0, 1.0 - u * u))) / norm;
+                return sinc * sample_reader_detail::besselI0(beta * std::sqrt(std::max(0.0, 1.0 - u * u))) / norm;
             };
-            const std::size_t n = t.value[k].size();
             for (std::size_t i = 0; i < n; ++i) {
                 const double y0 = value(static_cast<double>(i) / kTableResolution);
                 const double y1 = value(static_cast<double>(i + 1) / kTableResolution);
-                t.value[k][i] = static_cast<float>(y0);
-                t.slope[k][i] = static_cast<float>(y1 - y0);
+                values[i] = static_cast<float>(y0);
+                slopes[i] = static_cast<float>(y1 - y0);
             }
-        }
+        };
+        for (std::size_t k = 0; k < kKernels; ++k)
+            fill(t.value[k].data(), t.slope[k].data(), t.value[k].size(), kHalfTapsOf[k], kBeta);
+        fill(t.seamValue.data(), t.seamSlope.data(), t.seamValue.size(), kSeamHalfTaps, kSeamBeta);
         return t;
     }
 
     const Table* table_ = nullptr;
     mutable Plan plan_{};
+    void forgetSeams() noexcept HBA_NONBLOCKING {
+        for (auto& k : seams_)
+            k.live = false;
+        nextSeam_ = 0;
+    }
+
+    mutable std::array<SeamKept, kSeamLoops> seams_{};
+    mutable int nextSeam_ = 0;
+    bool keeping_ = false;
 };
 
 } // namespace hba::dsp

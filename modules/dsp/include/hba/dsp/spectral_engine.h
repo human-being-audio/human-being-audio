@@ -187,6 +187,7 @@ class SpectralEngine {
 
     void render(const SampleView& view, const SampleHead& head, double rate, double pitchRatio, const Params& params,
                 float* left, float* right, int frames) noexcept HBA_NONBLOCKING {
+        const SampleReader::SeamScope seams(reader_);
         for (int i = 0; i < frames; ++i) {
             left[i] = 0.0f;
             if (right != nullptr)

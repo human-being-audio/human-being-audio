@@ -5,6 +5,7 @@
 // view, moving bounds and loops, -0, mono, any rate) holds.
 #include "SampleEngineRig.h"
 #include "SampleHits.h"
+#include "SampleMoves.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -782,6 +783,26 @@ TEST_CASE("A 6 Hz vibrato on the pitch has no steps", "[dsp][sample][spectral]")
         CHECK(roughness(t.left, frames(0.05), t.left.size()) <
               2.0 * roughness(sine(220.0 * std::exp2(50.0 / 1200.0), kRate, 0.1), 0, frames(0.1)));
     }
+}
+
+TEST_CASE("No frame reads what a move gave up once its crossing is over, while First, End and a loop between frames "
+          "move",
+          "[dsp][sample][spectral]") {
+    const std::vector<float> x = sine(110.0, kRate, 3.0);
+    SpectralEngine::Params p;
+    p.blur = 0.5;
+    p.formant = 3.0;
+    for (const LoopWrap wrap : {LoopWrap::none, LoopWrap::loop, LoopWrap::pingPong})
+        for (const double step : {0.67, -0.67})
+            for (const double semitones : {0.0, 19.0}) {
+                CAPTURE(wrap, step, semitones);
+                int spoiled = 0;
+                float loudest = 0.0f;
+                CHECK(nonFiniteWhileMoving<SpectralEngine>(
+                          x, p, wrap, step, semitones, [](const SampleView& v) { return v; }, spoiled, loudest) == 0);
+                CHECK(spoiled > 10);
+                CHECK(loudest > 0.1f);
+            }
 }
 
 TEST_CASE("Spectral's parameters swept every call stay finite and bounded", "[dsp][sample][spectral]") {
