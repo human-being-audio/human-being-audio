@@ -48,9 +48,8 @@
 
 namespace hba::dsp {
 
-// The most partials the bank plays (the Partials row's maximum, hba/core/sample_engine_params.h) and its default.
+// The most partials the bank plays: the Partials row's maximum (hba/core/sample_engine_params.h).
 inline constexpr int kPartialLimit = 256;
-inline constexpr int kPartialDefault = 64;
 
 struct PartialModel {
     static constexpr int kBands = kBarkCount;

@@ -26,20 +26,33 @@ constexpr double kTau = 2.0 * 3.14159265358979323846;
 constexpr double kRate = 48000.0;
 
 static_assert(kPartialLimit == hba::core::kPartialLimit, "the bank's limit is the Partials row's maximum");
-static_assert(hba::core::sampleRange(hba::core::SampleField::partials).def == static_cast<float>(kPartialDefault));
-static_assert(hba::core::sampleRange(hba::core::SampleField::wobble).def == PartialParams{}.wobble);
-static_assert(hba::core::sampleRange(hba::core::SampleField::noise).def == PartialParams{}.noise);
+static_assert(hba::core::sampleRange(hba::core::SampleField::partials).max == static_cast<float>(kPartialLimit));
 static_assert(hba::core::sampleRange(hba::core::SampleField::noise).max == 2.0f);
 static_assert(hba::core::sampleRange(hba::core::SampleField::shift).max == 1000.0f);
 static_assert(hba::core::sampleRange(hba::core::SampleField::formant).max ==
               static_cast<float>(hba::dsp::kFormantLimitDb));
+
+// The Additive rows' defaults, as a product plays them.
+PartialParams rowDefaults() {
+    using hba::core::SampleField;
+    using hba::core::sampleRange;
+    PartialParams p;
+    p.partials = sampleRange(SampleField::partials).def;
+    p.wobble = sampleRange(SampleField::wobble).def;
+    p.oddEven = sampleRange(SampleField::oddEven).def;
+    p.inharmonic = sampleRange(SampleField::inharmonic).def;
+    p.shift = sampleRange(SampleField::shift).def;
+    p.noise = sampleRange(SampleField::noise).def;
+    p.formant = sampleRange(SampleField::formant).def;
+    return p;
+}
 
 struct Setup {
     double position = 0.0;
     double step = 1.0;
     double rate = kRate;
     double pitch = 1.0;
-    PartialParams params{};
+    PartialParams params = rowDefaults();
     int block = 32;
     std::uint32_t seed = 7;
     bool stereo = true;
@@ -554,16 +567,16 @@ TEST_CASE("Odd/Even and Partials take levels as the law says", "[dsp][partial]")
         const Take t = play(pv, s, x.size());
         return toneDb(t.left, seconds(0.2), seconds(0.8), 220.0 * k, kRate, 0.3 / k);
     };
-    PartialParams odd;
+    PartialParams odd = rowDefaults();
     odd.oddEven = 0.75f; // odd harmonics above the first fall to 1 - 0.75
     CHECK(std::abs(level(odd, 1)) <= 0.2);
     CHECK(std::abs(level(odd, 3) - toDb(0.25)) <= 0.3);
     CHECK(std::abs(level(odd, 2)) <= 0.2);
-    PartialParams even;
+    PartialParams even = rowDefaults();
     even.oddEven = -1.0f;
     CHECK(level(even, 2) <= -60.0);
     CHECK(std::abs(level(even, 3)) <= 0.2);
-    PartialParams few;
+    PartialParams few = rowDefaults();
     few.partials = 2.5f; // the strongest two whole, the third at half
     CHECK(std::abs(level(few, 1)) <= 0.2);
     CHECK(std::abs(level(few, 3) - toDb(0.5)) <= 0.3);
@@ -576,7 +589,7 @@ TEST_CASE("Formant moves the spectrum's shape, not its partials", "[dsp][partial
     const PartialModel m = analyse(v);
     const PartialView pv{&m, v};
     std::array<PartialPoint, kPartialLimit> flat{}, up{};
-    PartialParams p;
+    PartialParams p = rowDefaults();
     const int n0 = partialPicture(pv, 0.5 * kRate, p, 1.0, kRate, flat.data(), kPartialLimit);
     p.formant = 12.0f;
     const int n1 = partialPicture(pv, 0.5 * kRate, p, 1.0, kRate, up.data(), kPartialLimit);
@@ -661,7 +674,7 @@ TEST_CASE("Parameters swept every block stay finite and bounded", "[dsp][partial
     CHECK(most <= 16.0);
 }
 
-TEST_CASE("At its defaults the bank plays the file at its level", "[dsp][partial]") {
+TEST_CASE("At its rows' defaults the bank plays the file at its level", "[dsp][partial]") {
     const Loop loop = hitLoop(kRate);
     const SampleView v = stereoView(loop.left, loop.right, kRate);
     const PartialModel m = analyse(v);
@@ -1008,11 +1021,11 @@ TEST_CASE("The report says what plays", "[dsp][partial]") {
     SampleHead head{static_cast<double>(m.onsets[0]), 1.0};
     e.start({&m, v}, head, kRate, 1);
     std::vector<float> l(64);
-    e.render({&m, v}, head, kRate, 1.0, PartialParams{}, l.data(), nullptr, 64);
+    e.render({&m, v}, head, kRate, 1.0, rowDefaults(), l.data(), nullptr, 64);
     CHECK(e.report().attack == 1.0f);
     for (int i = 0; i < 100; ++i) {
         head.position += 64.0;
-        e.render({&m, v}, head, kRate, 1.0, PartialParams{}, l.data(), nullptr, 64);
+        e.render({&m, v}, head, kRate, 1.0, rowDefaults(), l.data(), nullptr, 64);
     }
     CHECK(e.report().attack == 0.0f);
     CHECK(e.report().sounding >= 1);
@@ -1020,6 +1033,6 @@ TEST_CASE("The report says what plays", "[dsp][partial]") {
     CHECK(std::abs(e.report().position - head.position) <= 64.0);
     PartialView other{&m, v};
     other.file.rate = 44100.0; // not the file the model came from
-    e.render(other, head, kRate, 1.0, PartialParams{}, l.data(), nullptr, 64);
+    e.render(other, head, kRate, 1.0, rowDefaults(), l.data(), nullptr, 64);
     CHECK(peak(l, 0, l.size()) == 0.0);
 }

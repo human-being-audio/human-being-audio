@@ -31,22 +31,23 @@
 
 namespace hba::dsp {
 
-// The Additive rows (hba/core/sample_engine_params.h), in their units.
+// The Additive rows (hba/core/sample_engine_params.h), in their units. As made, the source as it is (every partial,
+// nothing moved); a product sets each from its row, whose defaults are the product's.
 struct PartialParams {
-    float partials = static_cast<float>(kPartialDefault); // 1..kPartialLimit
-    float wobble = 1.0f;                                  // 0..1
-    float oddEven = 0.0f;                                 // -1..1
-    float inharmonic = 0.0f;                              // -1..1
-    float shift = 0.0f;                                   // Hz, -1000..1000
-    float noise = 1.0f;                                   // 0..2
-    float formant = 0.0f;                                 // semitones, -24..24
+    float partials = static_cast<float>(kPartialLimit); // 1..kPartialLimit
+    float wobble = 1.0f;                                // 0..1
+    float oddEven = 0.0f;                               // -1..1
+    float inharmonic = 0.0f;                            // -1..1
+    float shift = 0.0f;                                 // Hz, -1000..1000
+    float noise = 1.0f;                                 // 0..2
+    float formant = 0.0f;                               // semitones, -24..24
 };
 
 namespace partial {
 
 // A call's parameters as the law uses them, every value clamped to its row's range.
 struct Law {
-    float partials = static_cast<float>(kPartialDefault);
+    float partials = static_cast<float>(kPartialLimit);
     float wobble = 1.0f;
     float oddEven = 0.0f;
     float exponent = 1.0f; // Inharmonic's
@@ -57,8 +58,8 @@ struct Law {
     static Law of(const PartialParams& p, const PartialModel& m) noexcept HBA_NONBLOCKING {
         const auto finite = [](float v, float fallback) { return std::isfinite(v) ? v : fallback; };
         Law law;
-        law.partials = std::clamp(finite(p.partials, static_cast<float>(kPartialDefault)), 1.0f,
-                                  static_cast<float>(kPartialLimit));
+        law.partials =
+            std::clamp(finite(p.partials, static_cast<float>(kPartialLimit)), 1.0f, static_cast<float>(kPartialLimit));
         law.wobble = std::clamp(finite(p.wobble, 1.0f), 0.0f, 1.0f);
         law.oddEven = std::clamp(finite(p.oddEven, 0.0f), -1.0f, 1.0f);
         const float inh = std::clamp(finite(p.inharmonic, 0.0f), -1.0f, 1.0f);
