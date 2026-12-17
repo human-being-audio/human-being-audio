@@ -134,6 +134,8 @@ class Sampler {
     bool adopt(const KitAudio& audio, const SoundKeys& keys);
     // Message thread: the beat, and the sound each pad must hold to play.
     void controls(const Beat&, const SoundKeys& expected = {});
+    // Forgets the bank and silences every voice. Whether the beat is armed is the player's and the session's, so a
+    // kit rebuilt, emptied or recalled leaves it as it was.
     void clear();
     // A press on the pad, at `velocity` (0..1), or its release.
     void preview(std::size_t pad, bool down, float velocity = 1.f);

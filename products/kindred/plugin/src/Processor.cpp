@@ -5,6 +5,7 @@
 #include <hba/host/host_transport.h>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace kd {
 namespace {
@@ -57,12 +58,17 @@ void Processor::reset() {
 void Processor::processBlockBypassed(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(audio.getNumSamples());
     learn_.process(midi);
+    // A bypassed block drops its note-offs, so a pad held into the bypass would sound on after it: every voice goes
+    // now, the kit and the armed beat stay.
+    if (!std::exchange(bypassed_, true))
+        sampler.suspend();
     juce::AudioProcessor::processBlockBypassed(audio, midi);
 }
 
 void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(audio.getNumSamples());
     juce::ScopedNoDenormals denormals;
+    bypassed_ = false;
     learn_.process(midi);
     const int frames = audio.getNumSamples();
     if (audio.getNumChannels() < 2 || !prepared() || frames <= 0) {
@@ -188,7 +194,8 @@ Session Processor::session() const {
 
 void Processor::setSession(const Session& next) {
     // A queued host recall owns the session until the message thread takes it.
-    if (restore.load() || next == session())
+    const auto was = session();
+    if (restore.load() || next == was)
         return;
     auto tree = state.state.getOrCreateChildWithName(kBrowse, nullptr);
     tree.setProperty("folder", next.location, nullptr);
@@ -202,7 +209,10 @@ void Processor::setSession(const Session& next) {
     tree.setProperty("families", static_cast<int>(next.families), nullptr);
     tree.setProperty("starredOnly", next.starredOnly, nullptr);
     tree.setProperty("sort", static_cast<int>(next.sort), nullptr);
-    updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+    // Where the map looks, the search, the filters, the order and the match are kept with the session but change no
+    // sound, so only the pin and the map mark the host's project changed.
+    if (next.pin != was.pin || next.location != was.location || next.mapId != was.mapId)
+        updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
 }
 
 // Whether the beat is armed belongs to the session, not to the kit: presets and A/B leave it alone.
@@ -229,7 +239,7 @@ void Processor::setStateInformation(const void* data, int bytes) {
     curves.reloadFromState();
     modulation.reloadFromState();
     presets.reloadFromState();
-    kit.reloadFromState(recipeSeed(presets.currentName()));
+    kit.reloadFromState();
     history = {}; // undo and A/B belong to the session that was replaced
     failure.clear();
     engine.clear();

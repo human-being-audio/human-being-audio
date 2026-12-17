@@ -1289,7 +1289,8 @@ void Sampler::controls(const Beat& b, const SoundKeys& expected) {
 }
 void Sampler::clear() {
     impl_->invalid = ++impl_->ticket;
-    stop();
+    impl_->events = 0;
+    impl_->halt = true;
 }
 void Sampler::preview(std::size_t i, bool down, float velocity) {
     if (i >= kPads)

@@ -1283,7 +1283,7 @@ void Browser::adopt() {
             KitSelector::Locks again = fixed;
             for (Id i = 0; i < kPads; ++i)
                 again[i] = fixed[i] || drawn[i] == none;
-            auto rng = host.kit.seed();
+            auto rng = kit.seed;
             KitSelector::Cycle cycle;
             drawn = work->selector.reroll(drawn, again, cycle, rng, families);
             for (Id i = 0; i < kPads; ++i) {

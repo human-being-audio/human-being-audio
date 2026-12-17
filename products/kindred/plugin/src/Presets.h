@@ -38,16 +38,13 @@ class KitStore {
     explicit KitStore(juce::AudioProcessorValueTreeState& state);
     const Kit& get() const { return kit_; }
     // A kit from outside the browser (a preset, an undo step): the browser is told at once, and finds its sounds.
-    // `seed` is what a recipe's pads draw with.
-    void set(const Kit& kit, std::uint64_t seed = 0);
+    void set(const Kit& kit);
     // The browser's own edit, which it has already played.
     void keep(const Kit& kit);
-    std::uint64_t seed() const { return seed_; }
     // Changes whenever the document does.
     std::uint64_t revision() const { return revision_; }
-    // After the host restores a session; the browser restores from it. A session saved before a recipe's pads were
-    // drawn draws them as its preset does: `seed` is the preset's.
-    void reloadFromState(std::uint64_t seed);
+    // After the host restores a session; the browser restores from it.
+    void reloadFromState();
     // A session's kit: an empty one when it keeps none, nothing when the one it keeps is damaged.
     static std::optional<Kit> read(const juce::ValueTree& session);
     std::function<void()> onChange;
@@ -56,7 +53,7 @@ class KitStore {
     void write();
     juce::AudioProcessorValueTreeState& state_;
     Kit kit_;
-    std::uint64_t seed_ = 0, revision_ = 0;
+    std::uint64_t revision_ = 0;
 };
 
 struct PresetTraits {
