@@ -3,6 +3,7 @@
 // a snare (a 180 Hz tone under a noise burst) and a closed hat (a tick of differenced noise), each from silence.
 #pragma once
 
+#include <hba/dsp/sample_reader.h>
 #include <hba/dsp/sample_view.h>
 
 #include <algorithm>
@@ -112,6 +113,51 @@ inline SampleView stereoView(const std::vector<float>& l, const std::vector<floa
     v.frames = std::min(l.size(), r.size());
     v.rate = rate;
     return v;
+}
+
+// Octave levels as a caller may make them (sample_view.h), from the whole file: each octave halved from the one
+// above by a Kaiser-windowed low-pass reaching SampleReader::kLevelReach of its own samples, the furthest allowed.
+struct Octaves {
+    std::vector<std::vector<float>> level;
+    void attach(SampleView& v) const {
+        v.levels = static_cast<int>(level.size());
+        for (std::size_t k = 0; k < level.size(); ++k)
+            v.level[k] = {level[k].data(), level[k].data()};
+    }
+};
+
+inline Octaves octaves(const std::vector<float>& x, int count) {
+    constexpr int reach = SampleReader::kLevelReach;
+    constexpr double pi = 3.14159265358979323846, beta = 8.0;
+    // Its stop band starts at the lower rate's Nyquist.
+    constexpr double cutoff = 0.25 - 2.5 / (2.0 * reach);
+    std::vector<double> h(2 * reach + 1);
+    double sum = 0.0;
+    for (int t = -reach; t <= reach; ++t) {
+        const double u = static_cast<double>(t) / (reach + 1);
+        const double sinc = t == 0 ? 2.0 * cutoff : std::sin(2.0 * pi * cutoff * t) / (pi * t);
+        const double w =
+            sample_reader_detail::besselI0(beta * std::sqrt(1.0 - u * u)) / sample_reader_detail::besselI0(beta);
+        sum += h[static_cast<std::size_t>(t + reach)] = sinc * w;
+    }
+    Octaves o;
+    const std::vector<float>* above = &x;
+    for (int k = 0; k < count; ++k) {
+        const auto n = static_cast<long>(above->size());
+        std::vector<float> y(static_cast<std::size_t>((n + 1) / 2));
+        for (long j = 0; j < static_cast<long>(y.size()); ++j) {
+            double acc = 0.0;
+            for (int t = -reach; t <= reach; ++t) {
+                const long i = 2 * j + t;
+                if (i >= 0 && i < n)
+                    acc += h[static_cast<std::size_t>(t + reach)] / sum * (*above)[static_cast<std::size_t>(i)];
+            }
+            y[static_cast<std::size_t>(j)] = static_cast<float>(acc);
+        }
+        o.level.push_back(std::move(y));
+        above = &o.level.back();
+    }
+    return o;
 }
 
 inline std::vector<float> sine(double hz, double rate, double seconds, double amplitude = 0.5) {

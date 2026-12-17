@@ -457,6 +457,29 @@ TEST_CASE("A tone that would fold back when pitched up is filtered out", "[dsp][
     }
 }
 
+TEST_CASE("With octave levels made from the whole file, a loop cut at its end reads nothing past it",
+          "[dsp][sample][grain]") {
+    // Silence up to the cut at 12000, loud past it: a level made from the whole file holds that near the cut.
+    std::vector<float> x(frames(0.5), 0.0f);
+    for (std::size_t i = 12000; i < x.size(); ++i)
+        x[i] = 0.8f;
+    const Octaves o = octaves(x, 7);
+    SampleView v = monoView(x, kRate);
+    o.attach(v);
+    v.frames = 12000;
+    v.loopA = 4800.0;
+    v.loopB = 12000.0;
+    v.wrap = LoopWrap::loop;
+    for (const double step : {0.5, 1.0, 2.0})
+        for (const double semitones : {0.0, 12.0, 19.0, 36.0}) {
+            CAPTURE(step, semitones);
+            Rig<GrainEngine> rig;
+            rig.pitch = std::exp2(semitones / 12.0);
+            const Take t = rig.play(v, {0.0, step}, frames(1.0));
+            CHECK(peakAbs(t.left, 0, t.left.size()) < 1.0e-6);
+        }
+}
+
 TEST_CASE("Step -0 holds and reads backwards; +0 holds and reads forwards", "[dsp][sample][grain]") {
     const auto x = saw(110.0, kRate, 3.0);
     const SampleView v = monoView(x, kRate);
@@ -470,6 +493,62 @@ TEST_CASE("Step -0 holds and reads backwards; +0 holds and reads forwards", "[ds
         CHECK(level > 0.5 * rms(x.data(), 0, x.size()));
         const bool asFile = (skew < 0.0) == (fileSkew < 0.0);
         CHECK(asFile == !std::signbit(step));
+    }
+}
+
+TEST_CASE("A steady tone holds its own level at the defaults, the head still or moving, from the file's start, its "
+          "middle or an onset",
+          "[dsp][sample][grain]") {
+    for (const double hz : {110.0, 440.0, 2000.0}) {
+        const std::vector<float> tone = sine(hz, kRate, 6.0);
+        std::vector<float> late(frames(7.0), 0.0f); // silence, then the tone from an onset at 1 s
+        std::copy(tone.begin(), tone.end(), late.begin() + static_cast<std::ptrdiff_t>(frames(1.0)));
+        const SampleView fromZero = monoView(tone, kRate), onset = monoView(late, kRate);
+        for (const double step : {0.0, 0.25, 1.0, 4.0})
+            for (const int where : {0, 1, 2}) {
+                CAPTURE(hz, step, where);
+                Rig<GrainEngine> rig;
+                const double at = where == 0 ? 0.0 : where == 1 ? kRate * 0.1 : kRate * 1.0;
+                const Take t = rig.play(where == 2 ? onset : fromZero, {at, step}, frames(1.0));
+                const double db = toDb(rms(t.left.data(), frames(0.3), frames(0.9)) / (0.5 / std::sqrt(2.0)));
+                CAPTURE(db);
+                CHECK(std::abs(db) < 1.0);
+            }
+    }
+}
+
+TEST_CASE("A head that stays holds what is where it is around an onset, forwards and backwards",
+          "[dsp][sample][grain]") {
+    // A quiet 220 Hz tone, then a loud 110 Hz one from an onset at 1 s. The head is on the onset closer to it than an
+    // attack's lead and the room for the shortest grain and the stop before it (5 ms at 48 kHz): it holds the loud
+    // tone forwards and the quiet one backwards. Further off it never reaches the onset and holds the tone it is in.
+    constexpr double tau = 2.0 * 3.14159265358979323846;
+    std::vector<float> x(frames(3.0));
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        const double t = static_cast<double>(i) / kRate;
+        x[i] = static_cast<float>(i < frames(1.0) ? 0.1 * std::sin(tau * 220.0 * t) : 0.5 * std::sin(tau * 110.0 * t));
+    }
+    const SampleView v = monoView(x, kRate);
+    OnsetFinder finder;
+    finder.prepare();
+    const double onset = finder.next(v, kRate * 0.9, kRate * 1.1);
+    REQUIRE(onset != OnsetFinder::kNone);
+    for (const double pitch : {1.0, 2.0}) {
+        const double on = 0.005 * kRate * pitch;
+        for (const double step : {0.0, -0.0})
+            for (const double ms : {-60.0, -20.0, -10.0, -7.0, -2.0, -1.0, 0.0, 1.0, 2.0, 5.0, 10.0, 20.0, 60.0}) {
+                const double head = onset + ms * 1.0e-3 * kRate;
+                const bool forwards = !std::signbit(step);
+                const bool loud = forwards ? head >= onset - on : head > onset + on;
+                CAPTURE(pitch, forwards, ms, loud);
+                Rig<GrainEngine> rig;
+                rig.pitch = pitch;
+                const Take t = rig.play(v, {head, step}, frames(1.0));
+                const double db =
+                    toDb(rms(t.left.data(), frames(0.3), t.left.size()) / ((loud ? 0.5 : 0.1) / std::sqrt(2.0)));
+                CAPTURE(db);
+                CHECK(std::abs(db) < 1.0);
+            }
     }
 }
 
@@ -498,7 +577,22 @@ TEST_CASE("Backwards from a view whose first is past zero, nothing before first 
     }
 }
 
-TEST_CASE("A live view: frames shrinking and first rising between calls are never read past", "[dsp][sample][grain]") {
+TEST_CASE("A live view: frames given up by End and First are read only while a crossing fades",
+          "[dsp][sample][grain]") {
+    // What a move gives up is spoiled once a crossing (and the call it began in) has passed.
+    const int calls = static_cast<int>(std::ceil(kGrainCrossSeconds * kRate / 32.0)) + 1;
+    struct GivenUp {
+        std::size_t from = 0, to = 0;
+        int call = 0;
+    };
+    const auto spoil = [&](std::vector<GivenUp>& given, int call, std::vector<float>& l, std::vector<float>& r) {
+        for (auto& g : given)
+            if (g.to > g.from && call - g.call >= calls) {
+                for (std::size_t i = g.from; i < g.to; ++i)
+                    l[i] = r[i] = std::numeric_limits<float>::quiet_NaN();
+                g.to = g.from;
+            }
+    };
     const Loop loop = hitLoop(kRate);
     for (const bool forward : {true, false}) {
         CAPTURE(forward);
@@ -507,22 +601,22 @@ TEST_CASE("A live view: frames shrinking and first rising between calls are neve
         Rig<GrainEngine> rig;
         rig.params.jitter = 0.5;
         rig.params.size = 120.0;
+        std::vector<GivenUp> given;
         const SampleHead head{forward ? kRate * 0.2 : kRate * 1.8, forward ? 0.5 : -0.5};
         const Take t =
             rig.play(v, head, frames(1.0), 32, false, [&](int call, std::size_t, SampleView& view, SampleHead&) {
-                // Every call the edge ahead of the head moves toward it, and what it gave up is spoiled.
+                // Every call the edge ahead of the head moves toward it.
+                spoil(given, call, l, r);
                 if (call == 0)
                     return;
                 if (forward) {
                     const std::size_t was = view.frames;
                     view.frames = std::max<std::size_t>(view.frames - 300, frames(0.25));
-                    for (std::size_t i = view.frames; i < was; ++i)
-                        l[i] = r[i] = std::numeric_limits<float>::quiet_NaN();
+                    given.push_back({view.frames, was, call});
                 } else {
                     const std::size_t was = view.first;
                     view.first = std::min<std::size_t>(view.first + 300, frames(1.75));
-                    for (std::size_t i = was; i < view.first; ++i)
-                        l[i] = r[i] = std::numeric_limits<float>::quiet_NaN();
+                    given.push_back({was, view.first, call});
                 }
             });
         CHECK(allFinite(t, 4.0));
@@ -534,14 +628,106 @@ TEST_CASE("A live view: frames shrinking and first rising between calls are neve
     rig.params.size = 200.0;
     rig.params.taps = 3;
     rig.params.spacing = 0.5;
+    std::vector<GivenUp> given;
     const Take t =
-        rig.play(v, {0.0, 1.0}, frames(1.5), 32, false, [&](int, std::size_t at, SampleView& view, SampleHead&) {
+        rig.play(v, {0.0, 1.0}, frames(1.5), 32, false, [&](int call, std::size_t at, SampleView& view, SampleHead&) {
+            spoil(given, call, l, r);
             const std::size_t was = view.first;
             view.first = std::min<std::size_t>(at > 2000 ? at - 2000 : 0, view.frames);
-            for (std::size_t i = was; i < view.first; ++i)
-                l[i] = r[i] = std::numeric_limits<float>::quiet_NaN();
+            given.push_back({was, view.first, call});
         });
     CHECK(allFinite(t, 4.0));
+}
+
+namespace {
+
+// A 0.5 sine at 110 Hz played round a loop while First (0), End (1) or the loop (2) moves every call, the caller
+// folding the head into the loop (or turning it at a ping-pong loop's ends) as a sampler cell does: the largest
+// step between two samples.
+double largestStepWhileMoving(int moving, LoopWrap wrap, double step, double semitones) {
+    constexpr double tau = 2.0 * 3.14159265358979323846;
+    const std::vector<float> x = sine(110.0, kRate, 6.0);
+    SampleView v = monoView(x, kRate);
+    v.wrap = wrap;
+    v.loopA = 48000.0;
+    v.loopB = 72000.0;
+    GrainEngine engine;
+    engine.prepare(kRate);
+    double pos = 50000.0;
+    engine.start(v, {pos, step}, kRate, 7);
+    const GrainEngine::Params p;
+    std::array<float, 32> l{}, r{};
+    float last = 0.0f, most = 0.0f;
+    for (std::size_t at = 0; at < frames(2.0); at += l.size()) {
+        const double t = static_cast<double>(at) / kRate;
+        if (moving == 0)
+            v.first = static_cast<std::size_t>(24000.0 + 23000.0 * std::sin(tau * 0.37 * t));
+        if (moving == 1)
+            v.frames =
+                static_cast<std::size_t>(static_cast<double>(x.size()) - 70000.0 + 60000.0 * std::sin(tau * 0.41 * t));
+        if (moving == 2) {
+            v.loopA = 48000.0 + 12000.0 * std::sin(tau * 0.43 * t);
+            v.loopB = v.loopA + 9000.0 + 6000.0 * std::sin(tau * 0.29 * t);
+        }
+        const LoopSpan loop = loopSpan(v);
+        if (wrap == LoopWrap::loop) {
+            pos = foldIntoLoop(loop, pos);
+        } else if (pos > loop.b) {
+            pos = std::max(loop.a, 2.0 * loop.b - pos);
+            step = -std::abs(step);
+        } else if (pos < loop.a) {
+            pos = std::min(loop.b, 2.0 * loop.a - pos);
+            step = std::abs(step);
+        }
+        engine.render(v, {pos, step}, kRate, std::exp2(semitones / 12.0), p, l.data(), r.data(),
+                      static_cast<int>(l.size()));
+        for (const float y : l) {
+            if (at > 0)
+                most = std::max(most, std::abs(y - last));
+            last = y;
+        }
+        pos += step * static_cast<double>(l.size());
+    }
+    return most;
+}
+
+// The largest step a sampler cell allows a 0.5 sine at 110 Hz: nine times its own, at pitch 1.
+constexpr double kCellStepBound = 0.064;
+
+} // namespace
+
+TEST_CASE("Moving the loop under the head never moves a read already sounding", "[dsp][sample][grain]") {
+    // The loop's start moves past the head, which the caller folds into the new loop.
+    const std::vector<float> x = sine(110.0, kRate, 1.0);
+    for (const std::size_t when : {20000u, 25000u, 30720u, 35000u}) {
+        CAPTURE(when);
+        SampleView v = monoView(x, kRate);
+        v.wrap = LoopWrap::loop;
+        v.loopA = 9600.0;
+        v.loopB = 14400.0;
+        Rig<GrainEngine> rig;
+        const Take t = rig.play(v, {0.0, 1.0}, frames(0.85), 32, false,
+                                [&](int, std::size_t at, SampleView& view, SampleHead& head) {
+                                    if (at < when || view.loopA == 12000.0)
+                                        return;
+                                    view.loopA = 12000.0;
+                                    head.position = foldIntoLoop(loopSpan(view), head.position);
+                                });
+        float most = 0.0f;
+        for (std::size_t i = 1; i < t.left.size(); ++i)
+            most = std::max(most, std::abs(t.left[i] - t.left[i - 1]));
+        CHECK(most < kCellStepBound);
+    }
+}
+
+TEST_CASE("First, End and the loop moved every call, looping or ping-pong, never click", "[dsp][sample][grain]") {
+    for (const int moving : {0, 1, 2})
+        for (const LoopWrap wrap : {LoopWrap::loop, LoopWrap::pingPong})
+            for (const double step : {1.0, -1.0, 2.0})
+                for (const double semitones : {0.0, 12.0}) {
+                    CAPTURE(moving, static_cast<int>(wrap), step, semitones);
+                    CHECK(largestStepWhileMoving(moving, wrap, step, semitones) < kCellStepBound);
+                }
 }
 
 TEST_CASE("A start between two hits sounds nothing from before it", "[dsp][sample][grain]") {

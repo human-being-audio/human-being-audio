@@ -130,7 +130,7 @@ TEST_CASE("The reader passes the band and stops what would fold back", "[dsp][sa
 }
 
 TEST_CASE("The reader takes an octave level when reading fast", "[dsp][sample]") {
-    std::vector<float> base(1024, 1.0f), half(512, 2.0f), quarter(256, 4.0f);
+    std::vector<float> base(8192, 1.0f), half(4096, 2.0f), quarter(2048, 4.0f);
     SampleView v = monoView(base, 48000.0);
     v.level[0] = {half.data(), nullptr};
     v.level[1] = {quarter.data(), nullptr};
@@ -142,10 +142,86 @@ TEST_CASE("The reader takes an octave level when reading fast", "[dsp][sample]")
     SampleReader reader;
     reader.prepare();
     float l = 0, r = 0;
-    reader.read(v, 300.3, 5.0, l, r);
+    reader.read(v, 4000.3, 5.0, l, r);
     CHECK(l == Approx(4.0f).margin(1.0e-5));
-    reader.read(v, 300.3, 2.0, l, r);
+    reader.read(v, 4000.3, 2.0, l, r);
     CHECK(l == Approx(2.0f).margin(1.0e-5));
+}
+
+TEST_CASE("With octave levels made from the whole file, a cut and a loop read nothing past them", "[dsp][sample]") {
+    // Loud outside [12000, 24000), silent inside: what a level made from the whole file holds near the cut.
+    constexpr double rate = 48000.0;
+    std::vector<float> x(48000, 0.0f);
+    for (std::size_t i = 0; i < x.size(); ++i)
+        if (i < 12000 || i >= 24000)
+            x[i] = static_cast<float>(
+                0.8 + 0.5 * std::sin(2.0 * 3.14159265358979323846 * 3000.0 * static_cast<double>(i) / rate));
+    const Octaves o = octaves(x, 7);
+    SampleView v = monoView(x, rate);
+    o.attach(v);
+    v.first = 12000;
+    v.frames = 24000;
+    SampleReader reader;
+    reader.prepare();
+    float l = 0, r = 0;
+    for (const double speed : {1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, SampleReader::kMaxRate, 32.0, 64.0}) {
+        CAPTURE(speed);
+        float most = 0.0f;
+        for (double at = 12000.0; at < 24000.0; at += 0.37) {
+            reader.read(v, at, speed, l, r);
+            most = std::max(most, std::abs(l));
+        }
+        CHECK(most < 1.0e-6f);
+    }
+    // A silent loop inside loud frames, read round it.
+    std::vector<float> y(48000);
+    for (std::size_t i = 0; i < y.size(); ++i)
+        y[i] = i >= 14000 && i < 20000 ? 0.0f : 0.8f;
+    const Octaves p = octaves(y, 7);
+    for (const LoopWrap wrap : {LoopWrap::loop, LoopWrap::pingPong}) {
+        SampleView lv = monoView(y, rate);
+        p.attach(lv);
+        lv.loopA = 14000.0;
+        lv.loopB = 20000.0;
+        lv.wrap = wrap;
+        float most = 0.0f;
+        for (const double speed : {2.0, 4.0, 8.0, SampleReader::kMaxRate})
+            for (double at = 14000.0; at < 20000.0; at += 0.61) {
+                reader.read(lv, at, speed, loopSpan(lv), l, r);
+                most = std::max(most, std::abs(l));
+            }
+        CHECK(most < 1.0e-6f);
+    }
+}
+
+TEST_CASE("A read nearing a cut crosses to the levels below without a step", "[dsp][sample]") {
+    constexpr double rate = 48000.0, hz = 700.0;
+    const std::vector<float> x = sine(hz, rate, 2.0);
+    const Octaves o = octaves(x, 7);
+    SampleView v = monoView(x, rate);
+    o.attach(v);
+    v.first = 2000;
+    v.frames = 90000;
+    SampleReader reader;
+    reader.prepare();
+    float l = 0, r = 0;
+    for (const double speed : {2.0, 3.0, 5.0, 8.0, 12.0, SampleReader::kMaxRate}) {
+        CAPTURE(speed);
+        // From well inside up to where level 0's own kernel meets the cut.
+        double worst = 0.0, change = 0.0, before = 0.0;
+        bool first = true;
+        for (double at = 84000.37; at < 90000.0 - 2.0 - SampleReader::kHalfTaps * speed; at += speed) {
+            reader.read(v, at, speed, l, r);
+            const double error = l - 0.5 * std::sin(2.0 * 3.14159265358979323846 * hz * at / rate);
+            worst = std::max(worst, std::abs(error));
+            if (!first)
+                change = std::max(change, std::abs(error - before));
+            before = error;
+            first = false;
+        }
+        CHECK(worst < 2.0e-4);
+        CHECK(change < 1.0e-4);
+    }
 }
 
 TEST_CASE("The reader never reads outside the view, and a short loop reads only itself", "[dsp][sample]") {
