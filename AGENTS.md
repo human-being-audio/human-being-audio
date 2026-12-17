@@ -77,6 +77,16 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
     - `hit_grid.h` (a one-shot measured as frequency over time, offline: the hit pictures' ground)
     - `random.h`
     - `sample_exchange.h`
+    - `sample_view.h` (`SampleView`, `SampleHead`, `LoopSpan` and the calls every sample engine shares: `prepare`, then nonblocking `start`, `render` and `report`; `kSampleCrossSeconds`, the crossover every engine's moves take)
+    - `sample_reader.h` (`SampleReader`: a stored file read at any rate through a Kaiser sinc of 12, 8 or 4 taps a side chosen by rate, with octave levels for reads far above it, never past a cut or a loop)
+    - `sample_onsets.h` (`OnsetFinder`, the onsets a hit's attack is read from, a held low wave's own edges left out, and the attack's lead, hold and fade)
+    - `spectral_envelope.h` (a frame's Bark-band spectral envelope, which Formant moves)
+    - `grain_law.h` and `grain_engine.h` (`GrainEngine`, Granular: grains read around a moving head, the four Tapers, up to eight taps, a hit's attack read as the file has it)
+    - `spectral_law.h` and `spectral_engine.h` (`SpectralEngine`, Spectral: a peak-locked phase vocoder over the stored file whose hits keep their attacks; Low, High, Comb, Sift, Blur, Fill and Formant; frames made at 48 kHz at every rate)
+    - `partial_lanes.h` (the additive bank's oscillators: groups of eight ramped sines in SIMD, band-limited near Nyquist, added into the output)
+    - `partial_model.h` (a file analysed offline into partials, Bark-band noise and onsets: `analysePartials` on a worker thread, deterministic and cancellable, its window chosen from the measured partial spacing; `PartialView`, the model with the file it came from)
+    - `partial_law.h` (`PartialParams` and the law Partials, Wobble, Odd/Even, Inharmonic, Shift, Noise and Formant follow; `partialPicture`, what a picture draws of it)
+    - `partial_engine.h` (`PartialEngine`, Additive: the model played at any speed, backward and stopped, each hit's attack read as the file has it, kept to its bounds and the loop)
     - `scattering.h`
     - `spice_drive.h`
     - `stft.h`
@@ -109,9 +119,10 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
     - the Undo/Redo every processor owns (`history.h`: `History`, with per-slot A/B histories and `pushCoalesced` + `parameterTag(id)` coalescing)
     - the parameter reference each product's test writes from its table for the website's manual (`param_reference.h`: `products/<product>/docs/parameters.json`)
     - the modulation matrix's routes, scales and sums every engine shares (`modulation.h`: a route's amount, response map and `via`, the second source that scales it)
-    - the matrix itself built from a product's parameter and source tables (`matrix.h`: `ModMatrix`, its destinations, routes and sums, and `ends`, the parameters with every route at either end of its travel, which a reported tail covers)
+    - the matrix itself built from a product's parameter and source tables (`matrix.h`: `ModMatrix`, its destinations, routes and sums, and `ends`, the parameters with every route at either end of its travel, which a reported tail covers; its optional last argument is the destination index, `std::uint8_t` unless a product's table has more than 255 destinations, as Kindred's has)
     - the Motion modulators every engine shares (`motion.h`: `modConfigs`, `modTime`, `liveModConfigs`, and `runModulators`, with or without a `Motion` scale parameter)
     - a Motion lane's parameter rows, written once for every product's table (`lane_params.h`: `laneRows`, whose Swing and Free-rate ranges come from `lane_math.h`, and `joinRows`)
+    - the rows Granular, Spectral and Additive read, written once for every product's table as `lane_params.h` writes Motion's (`sample_engine_params.h`: `SampleField`, `sampleRows`, `kPartialLimit`; Kindred's pads)
     - how values read and are typed (`value_text.h`: units, formatting, parsing)
     - the Quality step a bounce plays at (`render_quality.h`)
     - the JSON of the player's favourites and saved shapes (`user_library.h`)
@@ -153,6 +164,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
       - a one-shot's audition pads and WAV drag-out corner (`play.h`)
       - a stage's Touch Play: a press that plays only while the product's `touchPlay` is on, HOLD (local or backed by a host `holdParam`), the chord, the PLAY and HOLD chips' grammar, and the press ended by any release, a cancelled one too (`touch.h`: `TouchAudition`, told only how the product plays; Catenary, Nitride, Delaunay, Kymogram, Hitglide, Tract Form, Torus Glide, Subprint and HBA-2X9)
       - the hit picture — heat map, cached layer, engine-clock playhead (`hit.h`)
+      - the sample engines' pictures, Granular, Additive and Spectral, each the control of its engine (`sample_engine.h`: plain data plus parameter ids, the engine's laws passed in; its tests are `modules/visage-ui/tests/SampleEngineTests.cpp`, which Kindred's `kd-ui-tests` build)
       - a place on a drawn surface that the keyboard and a screen reader can reach (`Hotspot`, `hotspot.h`)
       - MIDI learn on any control (`learn.h`: the menu's Learn and Forget, the control waiting, its CC mark, the editor's notices)
       - `Shell` (window, clock, overlay, off-screen driving, keyboard focus as a window gives it: a click to the control it lands on, Tab along the window's order; `shell.h`)
