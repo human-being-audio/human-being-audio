@@ -52,6 +52,7 @@ struct Rig {
     }
     void begin() { sampler.begin(params); }
     void play(int frames) {
+        REQUIRE(static_cast<std::size_t>(frames) <= l.size());
         l.fill(0);
         r.fill(0);
         sampler.addTo(l.data(), r.data(), frames, 1);
@@ -422,15 +423,6 @@ const std::array<Swept, 17> kSwept{{{padField(F::end), .05f, 1},
                                     {ParamId::speed, 0, 4},
                                     {ParamId::bodyLevel, -48, 6},
                                     {ParamId::level, -60, 0}}};
-// Start or End moved in Loop mode moves the loop while the attack plays.
-bool movesLoopInAttack(kd::PadMode mode, kd::PadEngine engine, ParamId id) {
-    return engine == kd::PadEngine::additive && mode == kd::PadMode::loop &&
-           (id == padField(F::start) || id == padField(F::end));
-}
-bool changesPitchReversed(kd::PadEngine engine, bool reverse, int block, ParamId id) {
-    return engine == kd::PadEngine::additive && reverse && block == 7 &&
-           (id == padField(F::tune) || id == ParamId::tune);
-}
 void sweepEveryBlock(kd::PadMode mode, kd::PadEngine engine, bool reverse, int block, const Swept& s) {
     using kd::PadMode, kd::PadEngine;
     const auto at = padField;
@@ -485,25 +477,7 @@ TEST_CASE("Every live value swept every block stays finite and never steps furth
     const bool reverse = HBA_SWEEP(0, 1) != 0;
     const int block = HBA_SWEEP(64, 512, 7);
     const auto& s = kSwept[static_cast<std::size_t>(GENERATE(range(0, 17)))];
-    if (!movesLoopInAttack(mode, engine, s.id) && !changesPitchReversed(engine, reverse, block, s.id))
-        sweepEveryBlock(mode, engine, reverse, block, s);
-}
-TEST_CASE("Additive's Start or End swept in Loop mode while the attack plays waits for the Additive bank's crossing of "
-          "a loop moved during the attack",
-          "[engine][sweep][!mayfail]") {
-    for (const bool reverse : {false, true})
-        for (const int block : {64, 512, 7})
-            for (const auto& s : kSwept)
-                if (movesLoopInAttack(kd::PadMode::loop, kd::PadEngine::additive, s.id))
-                    sweepEveryBlock(kd::PadMode::loop, kd::PadEngine::additive, reverse, block, s);
-}
-TEST_CASE("Additive's Tune swept every call while reversed waits for the Additive bank's phase at a pitch that changes "
-          "per call reversed",
-          "[engine][sweep][!mayfail]") {
-    for (const auto mode : {kd::PadMode::loop, kd::PadMode::oneShot, kd::PadMode::gate})
-        for (const auto& s : kSwept)
-            if (changesPitchReversed(kd::PadEngine::additive, true, 7, s.id))
-                sweepEveryBlock(mode, kd::PadEngine::additive, true, 7, s);
+    sweepEveryBlock(mode, engine, reverse, block, s);
 }
 TEST_CASE("Moving End or Loop across the play head crosses over in Fade to where the pad now plays") {
     for (const auto engine : {kd::PadEngine::classic, kd::PadEngine::granular, kd::PadEngine::additive}) {
@@ -1167,6 +1141,91 @@ TEST_CASE("Additive plays every path on its RealtimeSanitizer list through the c
                     });
             }
     }
+    // The struck sound's onsets are every eighth of it. Reversed, a head reads the file from its end, and an attack
+    // plays from above its onset: .498 is 2 ms above the onset at .5, .477 23 ms.
+    SECTION("A head held at step 0 or -0 inside an attack, from the hit or stopped while the attack plays") {
+        for (const bool reverse : {false, true})
+            for (const int stop : {0, 8}) {
+                CAPTURE(reverse, stop);
+                auto w = additive;
+                w.blocks = 200;
+                const float start = reverse ? (stop == 0 ? .498f : .477f) : (stop == 0 ? .252f : .2495f);
+                const auto loudest = walk(
+                    w,
+                    [&](Rig& a) {
+                        a.mode(0, PadMode::gate);
+                        a.pad(0, F::start) = start;
+                        a.pad(0, F::reverse) = reverse ? 1.f : 0.f;
+                        a.pad(0, F::speed) = stop == 0 ? 0.f : 1.f;
+                    },
+                    [&](Rig& a, int b) {
+                        if (b == stop)
+                            a.pad(0, F::speed) = 0;
+                    });
+                CHECK(loudest > .01f);
+            }
+    }
+    SECTION("A loop moved under the attack's read folding into it, which lets go and fades where it reads") {
+        for (const bool reverse : {false, true})
+            for (const auto moved : {F::end, F::loop, F::start}) {
+                CAPTURE(reverse, static_cast<int>(moved));
+                auto w = additive;
+                w.frames = 32;
+                w.blocks = 200;
+                walk(
+                    w,
+                    [&](Rig& a) {
+                        a.mode(0, PadMode::loop);
+                        a.pad(0, F::reverse) = reverse ? 1.f : 0.f;
+                        a.pad(0, F::start) = .25f;
+                        a.pad(0, F::loop) = .25f;
+                        a.pad(0, F::end) = .27f;
+                    },
+                    [&](Rig& a, int b) {
+                        if (b < 40 && b % 3 == 2)
+                            a.pad(0, moved) = (moved == F::end ? .27f : .25f) + .001f * static_cast<float>(b % 4);
+                    });
+            }
+    }
+    SECTION("A forward head that stood in an onset's lead enters its attack late, and its lanes glide on at the "
+            "onset in place of a restart") {
+        for (const float speed : {1.f, 4.f}) {
+            CAPTURE(speed);
+            auto w = additive;
+            w.frames = 32;
+            w.blocks = 300;
+            walk(
+                w,
+                [](Rig& a) {
+                    a.mode(0, PadMode::gate);
+                    a.pad(0, F::start) = .25f - .0005f;
+                    a.pad(0, F::speed) = 0;
+                },
+                [&](Rig& a, int b) {
+                    if (b == 160)
+                        a.pad(0, F::speed) = speed;
+                });
+        }
+    }
+    SECTION("A third attack's read not started while two play") {
+        for (const bool reverse : {false, true}) {
+            CAPTURE(reverse);
+            auto w = additive;
+            w.frames = 32;
+            w.blocks = 200;
+            walk(
+                w,
+                [&](Rig& a) {
+                    a.mode(0, PadMode::gate);
+                    a.pad(0, F::reverse) = reverse ? 1.f : 0.f;
+                },
+                [&](Rig& a, int b) {
+                    constexpr std::array<float, 4> onsets{.125f, .375f, .625f, .875f};
+                    if (b < 12)
+                        a.pad(0, F::start) = onsets[static_cast<std::size_t>(b % 4)] + (reverse ? -.001f : .001f);
+                });
+        }
+    }
     SECTION("A model with no partials, one with every slot, and a hit before the model is made") {
         auto none = additive;
         none.silent = true;
@@ -1544,20 +1603,26 @@ TEST_CASE("A one shot whose head does not move is held only while its key is dow
         }
     }
 }
-TEST_CASE("Additive's head held still on an onset waits for the Additive bank's sustain at a frozen onset",
-          "[engine][!mayfail]") {
-    Rig a;
-    a.sounds[0] = {sine(48000, 110, 48000, .5f), {}, 48000};
-    a.engine(0, kd::PadEngine::additive);
-    a.pad(0, F::speed) = 0;
-    a.load();
-    a.sampler.noteOn(0, 1);
-    for (int i = 0; i < 40; ++i)
-        a.play(2400);
-    float most = 0;
-    for (std::size_t n = 0; n < 2400; ++n)
-        most = std::max(most, std::abs(a.l[n]));
-    CHECK(most > .3f);
+TEST_CASE("Additive's head held still where its hit starts sustains the sound there: on the onset forward, at the "
+          "file's end reversed",
+          "[engine]") {
+    const auto tone = sine(48000, 110, 48000, .5f);
+    for (const bool reverse : {false, true}) {
+        CAPTURE(reverse);
+        Rig a;
+        a.sounds[0] = {tone, {}, 48000};
+        a.engine(0, kd::PadEngine::additive);
+        a.pad(0, F::reverse) = reverse ? 1.f : 0.f;
+        a.pad(0, F::speed) = 0;
+        a.load();
+        a.sampler.noteOn(0, 1);
+        for (int i = 0; i < 40; ++i)
+            a.play(2400);
+        float most = 0;
+        for (std::size_t n = 0; n < 2400; ++n)
+            most = std::max(most, std::abs(a.l[n]));
+        CHECK(most > .3f);
+    }
 }
 TEST_CASE("An Additive hit before its clip's model is made plays Classic to its end; the next hit plays Additive",
           "[engine]") {
@@ -1595,20 +1660,23 @@ TEST_CASE("An Additive hit before its clip's model is made plays Classic to its 
 TEST_CASE("Granular's head moves with Start while the hit plays; Classic takes Start at the hit", "[engine]") {
     for (const auto engine : {kd::PadEngine::granular, kd::PadEngine::classic}) {
         CAPTURE(static_cast<int>(engine));
+        const auto tone = sine(48000, 110, 48000, .5f);
         Rig a;
-        a.sounds[0] = {sine(48000, 110, 48000, .5f), {}, 48000};
+        a.sounds[0] = {tone, {}, 48000};
         a.engine(0, engine);
         a.mode(0, kd::PadMode::gate);
         a.load();
         a.sampler.noteOn(0, 1);
-        a.play(4800);
+        a.play(2400);
+        a.play(2400);
         CHECK(std::abs(a.sampler.position(0) - .1f) < .01f);
         a.pad(0, F::start) = .5f;
         a.begin();
         a.play(64);
         const float moved = engine == kd::PadEngine::granular ? .6f : .1f;
         CHECK(std::abs(a.sampler.position(0) - moved) < .01f);
-        a.play(4800);
+        a.play(2400);
+        a.play(2400);
         CHECK(std::abs(a.sampler.position(0) - (moved + .1f)) < .01f);
     }
 }
@@ -1628,8 +1696,9 @@ TEST_CASE("Behind the seam frames a move of End gives up are read only while it 
                         CAPTURE(static_cast<int>(engine), fade, reverse, static_cast<int>(mode), tune);
                         const int after =
                             static_cast<int>(std::ceil((fade / 1000 + hba::dsp::kSampleCrossSeconds) * rate)) + block;
+                        const auto tone = sine(48000, 110, rate, .5f);
                         Rig a;
-                        a.sounds[0] = {sine(48000, 110, rate, .5f), {}, rate};
+                        a.sounds[0] = {tone, {}, rate};
                         a.engine(0, engine);
                         a.mode(0, mode);
                         a.pad(0, F::reverse) = reverse ? 1.f : 0.f;
