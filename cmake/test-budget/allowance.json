@@ -32,6 +32,12 @@
     },
     {
       "product": "strike-body",
+      "test": "An anatomy is keyed by what it was rendered from, its sum normalised",
+      "seconds": 120,
+      "reason": "Renders every factory preset's anatomy: measured up to 24.3 s on Windows and 32.1 s on Ubuntu in merge-queue runs (2026-12-16), and stopped at 60.1 s on a Windows runner that ran every Strike Body test 1.9 times slower (2026-12-17); RealtimeSanitizer and quick PR runs sample every fifth preset."
+    },
+    {
+      "product": "strike-body",
       "test": "The anatomy measures what it says",
       "seconds": 90,
       "reason": "Measures seven sines, sixteen white noises and every layer of every factory preset through the anatomy grid: measured up to 43.7 s on Windows and 43.0 s on macOS across four full main runs (2026-12-15); RealtimeSanitizer and quick PR runs sample every fifth preset."

@@ -64,9 +64,10 @@ using detail::rise;
 using hba::dsp::Ramp;
 using Ticket = std::uint64_t;
 
-// A ramp moves on only when what it aims at does, so a value held still is reached exactly.
+// A ramp moves on only when what it aims at does, so a value held still is reached exactly. Asked for no frames it is
+// there at once, though it was still gliding toward the same value when its pad fell silent.
 void aim(Ramp& ramp, double target, int frames) noexcept HBA_NONBLOCKING {
-    if (target != ramp.target)
+    if (frames <= 0 || target != ramp.target)
         ramp.to(target, frames);
 }
 

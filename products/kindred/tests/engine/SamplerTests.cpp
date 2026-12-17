@@ -113,6 +113,44 @@ TEST_CASE("Kit sums both buses, honours velocity and chokes only the open hat") 
     CHECK(a.r[390] == 0);
     CHECK(a.l[390] > .24f);
 }
+TEST_CASE("A hit on a silent pad plays its pan at once, though a pan move was still gliding when the pad fell silent") {
+    // The hit as a new instance plays it: panned hard left from its first sample.
+    const auto hit = [](Rig& a) {
+        a.pad(0, F::pan) = -1;
+        a.begin();
+        a.sampler.noteOn(0, 1);
+        a.play(512);
+        return std::pair{std::vector<float>(a.l.begin(), a.l.begin() + 512),
+                         std::vector<float>(a.r.begin(), a.r.begin() + 512)};
+    };
+    Rig fresh;
+    fresh.load();
+    const auto [left, right] = hit(fresh);
+    REQUIRE(left[1] > .1f);
+    // Panned right, then left at a control tick: the sends glide 3 ms toward the left, and the pad falls silent at
+    // 64 frames into it, by a host's reset or by its sound ending.
+    for (const bool reset : {true, false}) {
+        CAPTURE(reset);
+        Rig a;
+        a.source(reset ? 48000 : 800, .5f);
+        a.pad(0, F::pan) = 1;
+        a.pad(0, F::release) = 0;
+        a.load();
+        a.sampler.noteOn(0, 1);
+        a.play(736);
+        a.pad(0, F::pan) = -1;
+        a.begin();
+        a.play(64);
+        if (reset)
+            a.sampler.suspend();
+        a.pad(0, F::release) = 5;
+        a.play(1024);
+        REQUIRE(std::ranges::all_of(a.l, [](float v) { return v == 0; }));
+        const auto [l, r] = hit(a);
+        CHECK(l == left);
+        CHECK(r == right);
+    }
+}
 TEST_CASE("A loop plays Start to End, repeats from Loop across seams, releases on note off and then stays silent") {
     Rig a;
     a.mode(1, kd::PadMode::loop);
@@ -526,18 +564,30 @@ const std::array<Swept, 17> kSwept{{{padField(F::end), .05f, 1},
                                     {ParamId::speed, 0, 4},
                                     {ParamId::bodyLevel, -48, 6},
                                     {ParamId::level, -60, 0}}};
-void sweepEveryBlock(kd::PadMode mode, kd::PadEngine engine, bool reverse, int block, const Swept& s) {
+// A pad playing a low tone on one engine, loaded once for every setting its sweep plays: Additive's analysis of the
+// tone alone cost three times the playing.
+struct SweptKit {
+    std::vector<float> tone = sine(96000, 55, 48000, .25f);
+    Rig rig;
+    kd::Params base;
+    explicit SweptKit(kd::PadEngine engine) {
+        rig.sounds[0] = {tone, {}, 48000};
+        rig.engine(0, engine);
+        rig.pad(0, F::release) = 60;
+        rig.load();
+        base = rig.params;
+    }
+};
+void sweepEveryBlock(SweptKit& kit, kd::PadMode mode, kd::PadEngine engine, bool reverse, int block, const Swept& s) {
     using kd::PadMode, kd::PadEngine;
     const auto at = padField;
     CAPTURE(static_cast<int>(mode), static_cast<int>(engine), reverse, block, static_cast<int>(s.id));
-    Rig a;
-    const auto tone = sine(96000, 55, 48000, .25f);
-    a.sounds[0] = {tone, {}, 48000};
+    Rig& a = kit.rig;
+    a.params = kit.base;
     a.mode(0, mode);
-    a.engine(0, engine);
     a.pad(0, F::reverse) = reverse ? 1.f : 0.f;
-    a.pad(0, F::release) = 60;
-    a.load();
+    // As a host's reset leaves the sampler: no voice, and every value taken at once in the first block.
+    a.sampler.suspend();
     // How fast the sound may move at most: the tone at the fastest read, at the loudest gain, plus the steepest of a
     // Fade-long crossing between two places in it.
     const double fastest = 55 * 16 * (s.id == at(F::tune) || s.id == ParamId::tune ? 4 : 1) *
@@ -573,31 +623,75 @@ void sweepEveryBlock(kd::PadMode mode, kd::PadEngine engine, bool reverse, int b
 }
 } // namespace
 namespace {
-// One test case an engine, so each keeps well inside a test's time on the slowest runner.
-void sweepEngine(kd::PadEngine engine) {
-    using kd::PadMode;
-    const auto mode = HBA_SWEEP(PadMode::loop, PadMode::oneShot, PadMode::gate);
+// One test case an engine and mode, so each keeps well inside a test's time on the slowest runner.
+template <kd::PadEngine engine, kd::PadMode mode> void sweepPad() {
     const bool reverse = HBA_SWEEP(0, 1) != 0;
     const int block = HBA_SWEEP(64, 512, 7);
     const auto& s = kSwept[static_cast<std::size_t>(GENERATE(range(0, 17)))];
-    sweepEveryBlock(mode, engine, reverse, block, s);
+    // Catch runs the test's body again for each setting; the kit outlives them.
+    static SweptKit kit(engine);
+    sweepEveryBlock(kit, mode, engine, reverse, block, s);
 }
 } // namespace
-TEST_CASE("Every live value swept every block on Classic stays finite and never steps further than the sound moves",
-          "[engine][sweep]") {
-    sweepEngine(kd::PadEngine::classic);
+TEST_CASE(
+    "Every live value swept every block on Classic in Loop stays finite and never steps further than the sound moves",
+    "[engine][sweep]") {
+    sweepPad<kd::PadEngine::classic, kd::PadMode::loop>();
 }
-TEST_CASE("Every live value swept every block on Granular stays finite and never steps further than the sound moves",
+TEST_CASE("Every live value swept every block on Classic in One Shot stays finite and never steps further than the "
+          "sound moves",
           "[engine][sweep]") {
-    sweepEngine(kd::PadEngine::granular);
+    sweepPad<kd::PadEngine::classic, kd::PadMode::oneShot>();
 }
-TEST_CASE("Every live value swept every block on Additive stays finite and never steps further than the sound moves",
-          "[engine][sweep]") {
-    sweepEngine(kd::PadEngine::additive);
+TEST_CASE(
+    "Every live value swept every block on Classic in Gate stays finite and never steps further than the sound moves",
+    "[engine][sweep]") {
+    sweepPad<kd::PadEngine::classic, kd::PadMode::gate>();
 }
-TEST_CASE("Every live value swept every block on Spectral stays finite and never steps further than the sound moves",
+TEST_CASE(
+    "Every live value swept every block on Granular in Loop stays finite and never steps further than the sound moves",
+    "[engine][sweep]") {
+    sweepPad<kd::PadEngine::granular, kd::PadMode::loop>();
+}
+TEST_CASE("Every live value swept every block on Granular in One Shot stays finite and never steps further than the "
+          "sound moves",
           "[engine][sweep]") {
-    sweepEngine(kd::PadEngine::spectral);
+    sweepPad<kd::PadEngine::granular, kd::PadMode::oneShot>();
+}
+TEST_CASE(
+    "Every live value swept every block on Granular in Gate stays finite and never steps further than the sound moves",
+    "[engine][sweep]") {
+    sweepPad<kd::PadEngine::granular, kd::PadMode::gate>();
+}
+TEST_CASE(
+    "Every live value swept every block on Additive in Loop stays finite and never steps further than the sound moves",
+    "[engine][sweep]") {
+    sweepPad<kd::PadEngine::additive, kd::PadMode::loop>();
+}
+TEST_CASE("Every live value swept every block on Additive in One Shot stays finite and never steps further than the "
+          "sound moves",
+          "[engine][sweep]") {
+    sweepPad<kd::PadEngine::additive, kd::PadMode::oneShot>();
+}
+TEST_CASE(
+    "Every live value swept every block on Additive in Gate stays finite and never steps further than the sound moves",
+    "[engine][sweep]") {
+    sweepPad<kd::PadEngine::additive, kd::PadMode::gate>();
+}
+TEST_CASE(
+    "Every live value swept every block on Spectral in Loop stays finite and never steps further than the sound moves",
+    "[engine][sweep]") {
+    sweepPad<kd::PadEngine::spectral, kd::PadMode::loop>();
+}
+TEST_CASE("Every live value swept every block on Spectral in One Shot stays finite and never steps further than the "
+          "sound moves",
+          "[engine][sweep]") {
+    sweepPad<kd::PadEngine::spectral, kd::PadMode::oneShot>();
+}
+TEST_CASE(
+    "Every live value swept every block on Spectral in Gate stays finite and never steps further than the sound moves",
+    "[engine][sweep]") {
+    sweepPad<kd::PadEngine::spectral, kd::PadMode::gate>();
 }
 TEST_CASE("Moving End or Loop across the play head crosses over in Fade to where the pad now plays") {
     for (const auto engine :
