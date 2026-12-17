@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Presets.h"
 
+#include <KindredPresetsData.h>
+
 #include <hba/host/parameters.h>
 #include <hba/host/preset_bank.h>
 
@@ -31,9 +33,9 @@ void KitStore::keep(const Kit& kit) {
     write();
 }
 
-void KitStore::reloadFromState() {
+void KitStore::reloadFromState(std::uint64_t seed) {
     kit_ = read(state_.state).value_or(Kit{});
-    seed_ = 0;
+    seed_ = seed;
 }
 
 std::optional<Kit> KitStore::read(const juce::ValueTree& session) {
@@ -46,7 +48,10 @@ void KitStore::write() {
     state_.state.setProperty(kKitProperty, juce::String::fromUTF8(serialiseKit(kit_).c_str()), nullptr);
 }
 
-hba::host::FactoryPresets PresetTraits::factory() { return {}; }
+hba::host::FactoryPresets PresetTraits::factory() {
+    return {KindredPresetsData::namedResourceList, KindredPresetsData::originalFilenames,
+            KindredPresetsData::namedResourceListSize, KindredPresetsData::getNamedResource};
+}
 
 int PresetTraits::categoryRank(const std::string& category) {
     const auto it = std::ranges::find(kCategories, category);

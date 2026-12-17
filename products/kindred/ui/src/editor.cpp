@@ -6,6 +6,7 @@
 #include <hba/kit/deck_editor.h>
 
 #include <algorithm>
+#include <vector>
 
 namespace kd::ui {
 
@@ -48,6 +49,27 @@ struct Editor::Impl final : hba::kit::DeckEditor<Context> {
             return isSourceOpen(source);
         };
         open({makeStage(context), makeDeck(context), makeMacroBar(context)});
+        shell.host().orderFocus = [this](std::vector<visage::Frame*>& controls) {
+            std::stable_sort(controls.begin(), controls.end(), [this](const visage::Frame* a, const visage::Frame* b) {
+                return tabRank(a) < tabRank(b);
+            });
+        };
+    }
+
+    // The search, the map, the list and the pads first; then the Browse page's tabs and tokens, then the kit's
+    // actions and the transport with the rest of the stage; the top bar and the macros last.
+    int tabRank(const visage::Frame* frame) const {
+        const auto& first = context.tabFirst;
+        if (const auto at = std::find(first.begin(), first.end(), frame); at != first.end())
+            return static_cast<int>(at - first.begin());
+        const int after = static_cast<int>(first.size());
+        for (const visage::Frame* f = frame; f != nullptr; f = f->parent()) {
+            if (f == deck.get())
+                return after;
+            if (f == stage.get())
+                return after + 1;
+        }
+        return after + 2;
     }
 };
 

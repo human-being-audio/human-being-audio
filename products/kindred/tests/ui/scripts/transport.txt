@@ -1,0 +1,28 @@
+# from: host:waiting
+# A session recalled armed waits for the host: the pattern rests, and Play disarms it rather than playing it. Play
+# while the host is stopped then plays it free at once; with Follow host off it plays free as before.
+tick 30
+expect armed 1
+expect playing 0
+down 876 427
+up 876 427
+tick 10
+expect armed 0
+expect playing 0
+down 876 427
+up 876 427
+tick 30
+expect armed 1
+expect playing 1
+expect withHost 0
+param followHost 0
+tick 10
+expect playing 1
+expect withHost 0
+down 876 427
+up 876 427
+tick 10
+expect armed 0
+move 700 700
+tick 300
+still 20

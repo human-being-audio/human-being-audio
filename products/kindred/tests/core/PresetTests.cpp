@@ -3,6 +3,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <sstream>
 #include <string>
 
 namespace {
@@ -70,4 +74,57 @@ TEST_CASE("A recipe's seed is its name's, the same in every build", "[preset]") 
     CHECK(kd::recipeSeed("Plain Kit") == kd::recipeSeed("Plain Kit"));
     CHECK(kd::recipeSeed("Plain Kit") != kd::recipeSeed("Plain kit"));
     CHECK(kd::recipeSeed("") == 0xcbf29ce484222325ULL);
+}
+
+TEST_CASE("Every factory kit is a recipe the codec reads, and the program list names each once", "[preset]") {
+    const std::filesystem::path dir = KD_PRESETS;
+    std::ifstream list(dir / "programs.txt");
+    REQUIRE(list);
+    std::set<std::string> listed;
+    for (std::string line; std::getline(list, line);)
+        if (!line.empty())
+            CHECK(listed.insert(line).second);
+    std::size_t kits = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+        if (entry.path().extension() != ".json")
+            continue;
+        ++kits;
+        CAPTURE(entry.path().filename().string());
+        std::ifstream in(entry.path());
+        std::stringstream text;
+        text << in.rdbuf();
+        std::string error;
+        const auto preset = kd::parsePreset(text.str(), &error);
+        INFO(error);
+        REQUIRE(preset);
+        CHECK(listed.contains(entry.path().filename().string()));
+        INFO("A factory kit names no sound: every pad is filled from the player's library or left empty");
+        for (const auto& pad : preset->kit.pads) {
+            CHECK(pad.sha256.empty());
+            CHECK_FALSE(pad.locked);
+        }
+        CHECK(kd::serialisePreset(*preset) == text.str());
+        int named = 0;
+        for (const auto& name : preset->macroNames)
+            named += name.empty() ? 0 : 1;
+        CHECK(named == kd::kMacroCount);
+    }
+    CHECK(kits == listed.size());
+    CHECK(kits >= 12);
+}
+
+TEST_CASE("The Init kit is every parameter at its default with every pad drawn from the map", "[preset]") {
+    std::ifstream in(std::filesystem::path(KD_PRESETS) / "00-init.json");
+    REQUIRE(in);
+    std::stringstream text;
+    text << in.rdbuf();
+    kd::Preset init;
+    init.name = "Init";
+    init.category = "Drums";
+    for (auto& pad : init.kit.pads)
+        pad.fill = true;
+    INFO("presets/00-init.json is the default kit, which every factory kit starts from: write it again from the "
+         "table (every parameter at its default, the default routes, macro names and pattern, every pad filled), "
+         "then run tools/build_kits.py");
+    CHECK(kd::serialisePreset(init) == text.str());
 }

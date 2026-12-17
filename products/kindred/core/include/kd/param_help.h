@@ -64,7 +64,7 @@ inline constexpr std::array<hba::core::ParamHelp, 65> kParamHelp{{
     {"bodyLevel", "The level of the pads sent to the Body bus."},
     {"airLevel", "The level of the pads sent to the Air bus."},
     {"tempo", "The pattern's speed when it does not follow the host."},
-    {"followHost", "Plays the pattern at the host's tempo and in time with its transport."},
+    {"followHost", "Plays the pattern at the host's tempo and position; armed by Play, it sounds while the host runs."},
     {"matchHits", "Evens out the pads' loudness, so a new sound sits at the level of the one it replaced."},
     {"mod{n}On", "Turns the Motion modulator on or off."},
     {"mod{n}Rate", "The length of one cycle in note values."},

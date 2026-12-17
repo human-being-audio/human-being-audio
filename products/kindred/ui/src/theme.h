@@ -84,6 +84,10 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
     int carriedPad = -1;
     // The pad under a window point (-1: none), which the stage answers for anything carried from the deck.
     std::function<int(visage::Point)> padAt;
+    // What Tab reaches first, in this order, as the stage and the deck make them: the search, the map, the Browse
+    // page's list, then the pads.
+    static constexpr std::size_t kTabSearch = 0, kTabMap = 1, kTabList = 2, kTabPads = 3;
+    std::array<const visage::Frame*, kTabPads + kPadCount> tabFirst{};
 
     void selectPad(int p, bool open) {
         pad = std::clamp(p, 0, kPadCount - 1);

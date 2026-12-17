@@ -119,7 +119,7 @@ class ProtocolTests(unittest.TestCase):
         for i in range(3):
             self.assertCountEqual(order[i * len(cases) : (i + 1) * len(cases)], [(i + 1, s, b) for s, b in cases])
 
-    def test_browser_uses_its_starter_sounds_without_a_synth_program(self):
+    def test_kindred_draws_its_factory_kit_from_its_starter_sounds(self):
         item = catalog.products()["kindred"]
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
@@ -141,8 +141,11 @@ class ProtocolTests(unittest.TestCase):
             starter.parent.mkdir(parents=True)
             starter.write_bytes(b"fixture")
             _, case = identify("kindred", item, path, 1)
-            self.assertEqual(case["program"], -1)
-            self.assertEqual(case["preset"], "")
+            presets = Path(__file__).resolve().parents[2] / "products/kindred/presets"
+            lines = (presets / "programs.txt").read_text(encoding="utf-8").splitlines()
+            order = [line.strip() for line in lines if line.strip()]
+            self.assertEqual(case["program"], 1)
+            self.assertEqual(case["preset"], json.loads((presets / order[1]).read_text(encoding="utf-8"))["name"])
             self.assertEqual(ROLES["audition"], ("kindred",))
 
     @staticmethod

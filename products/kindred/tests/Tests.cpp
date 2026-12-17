@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PluginModel.h"
 #include "Processor.h"
 #include <catch2/catch_test_macros.hpp>
 #include <memory>
@@ -444,7 +445,8 @@ TEST_CASE("A sound the kit names that no map or reference holds leaves its pad s
     const juce::ScopedJuceInitialiser_GUI gui;
     Folder fixture;
     kd::Processor p(fixture.root.getChildFile("cache"));
-    auto original = p.kit.get();
+    // A kit of the player's own, which no map fills by itself.
+    kd::Kit original;
     original.pads[1].locked = true;
     original.pads[1].sha256 = std::string(64, 'a');
     original.pads[1].sound = "Lost Snare";
@@ -494,6 +496,22 @@ TEST_CASE("A recipe's pads draw the same sounds from the same map, and a locked 
     const auto keep = drawn(7, 2);
     CHECK(keep.pads[2].locked);
     CHECK_FALSE(keep.pads[2].sha256.empty());
+
+    // A pad locked while empty stays empty, one the same draw fills when it is not locked.
+    const auto filled = static_cast<std::size_t>(
+        std::ranges::find_if(first.pads, [](const auto& pad) { return !pad.sha256.empty(); }) - first.pads.begin());
+    REQUIRE(filled < kd::kPads);
+    auto empty = recipe;
+    empty.pads[filled].locked = true;
+    kd::Processor p(cache);
+    auto& b = p.browser();
+    b.open(fixture.dir);
+    ready(b);
+    p.kit.set(empty, 7);
+    ready(b);
+    CHECK(p.kit.get().pads[filled].locked);
+    CHECK(p.kit.get().pads[filled].sha256.empty());
+    CHECK_FALSE(b.padSource(static_cast<kd::Id>(filled)));
 }
 
 TEST_CASE("Every kit value survives the host, an unknown one is skipped and a damaged one is refused") {
@@ -699,11 +717,15 @@ TEST_CASE("New kit fills empty unlocked pads from the new map only on request", 
     }
     REQUIRE(hba::core::writeWavFloat(other.getChildFile("Hit.wav").getFullPathName().toStdString(), kick, 1, 48000));
     kd::Processor p(f.root.getChildFile("cache"));
+    // A kit of the player's own, not a recipe that draws from whichever map opens.
+    p.kit.set(kd::Kit{});
     auto& b = p.browser();
     const auto settled = [&] { return !b.scanning() && !b.ranking() && !b.kitBusy(); };
     b.createMap("Pitched", {f.dir});
     REQUIRE(hba::host::runMessageThreadUntil(settled));
     b.lockPad(0, true);
+    for (kd::Id flex = kd::kFlex; flex < kd::kPads; ++flex)
+        b.lockPad(flex, true);
     REQUIRE_FALSE(b.padSource(0));
     b.createMap("Drums", {other});
     REQUIRE(hba::host::runMessageThreadUntil(settled));
@@ -711,6 +733,10 @@ TEST_CASE("New kit fills empty unlocked pads from the new map only on request", 
     REQUIRE(b.sound(0)->label() == 0);
     CHECK_FALSE(b.padSource(0));
     CHECK_FALSE(b.canRoll());
+    // A Flex pad with no sound of its own family falls back on the kick.
+    b.lockPad(kd::kFlex, false);
+    CHECK(b.canRoll(kd::kFlex));
+    b.lockPad(kd::kFlex, true);
     b.lockPad(0, false);
     CHECK_FALSE(b.canRoll(1));
     REQUIRE(b.canRoll());
@@ -775,7 +801,8 @@ TEST_CASE("Host restarts keep the kit's bank and offline bounces exclude auditio
     p.sampler.preview(0, true);
     REQUIRE(p.engine.triggerSlot(p.engine.bankGeneration(), 0));
     CHECK(render() == 0);
-    CHECK_FALSE(p.sampler.running());
+    // A bounce leaves the pattern armed, as the session keeps it, and silent.
+    CHECK(p.sampler.running());
     REQUIRE(p.engine.publish(p.engine.request(), wave, {}, 48000, 1));
     CHECK(render() == 0);
     p.releaseResources();
@@ -784,6 +811,182 @@ TEST_CASE("Host restarts keep the kit's bank and offline bounces exclude auditio
     REQUIRE(render() > .01f);
     CHECK(audio.getMagnitude(0, 37) == 0);
     CHECK(render() > .01f);
+}
+
+namespace {
+// A host's transport as a test moves it: its tempo, its position in quarter notes and whether it runs.
+struct TestHead final : juce::AudioPlayHead {
+    double bpm = 120, ppq = 0;
+    bool playing = false;
+    juce::Optional<PositionInfo> getPosition() const override {
+        PositionInfo info;
+        info.setBpm(bpm);
+        info.setPpqPosition(ppq);
+        info.setIsPlaying(playing);
+        return info;
+    }
+};
+} // namespace
+
+TEST_CASE("Armed by Play, the pattern plays while the host's transport runs, locked to its position, and rests when it "
+          "stops",
+          "[transport]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    constexpr double rate = 48000, perQuarter = rate / 2; // at the host's 120 BPM
+    constexpr int block = 512;
+    kd::Processor p;
+    TestHead head;
+    p.setPlayHead(&head);
+    p.prepareToPlay(rate, block);
+    p.setNonRealtime(false);
+    auto params = p.currentParams();
+    REQUIRE(params.on(kd::ParamId::followHost));
+    params[kd::ParamId::swing] = .5f;
+    p.setParams(params);
+    const std::vector<float> click(240, .5f);
+    std::array<kd::Audition, kd::kPads> sources{};
+    sources[0] = {click, {}, rate, 1};
+    REQUIRE(p.sampler.publish(p.sampler.request(), sources, kd::defaultLabels()));
+    // Pad 1 on every step of both variations.
+    kd::Beat beat;
+    for (auto& pattern : beat.patterns) {
+        pattern = {};
+        pattern.steps[0].fill(127);
+    }
+    p.sampler.controls(beat);
+
+    // The left channel of `blocks` blocks, the host's position moving with them while it runs; `midi` plays in the
+    // first.
+    juce::MidiBuffer midi;
+    const auto render = [&](int blocks) {
+        std::vector<float> out;
+        juce::AudioBuffer<float> audio(2, block);
+        for (int b = 0; b < blocks; ++b) {
+            audio.clear();
+            p.processBlock(audio, midi);
+            midi.clear();
+            out.insert(out.end(), audio.getReadPointer(0), audio.getReadPointer(0) + block);
+            if (head.playing)
+                head.ppq += block / perQuarter;
+        }
+        return out;
+    };
+    const auto onsets = [](const std::vector<float>& x) {
+        std::vector<std::size_t> at;
+        for (std::size_t i = 0; i < x.size(); ++i)
+            if (x[i] != 0 && (i == 0 || x[i - 1] == 0))
+                at.push_back(i);
+        return at;
+    };
+    // Where a hit struck at a frame first sounds: a MIDI note at frame 100.
+    midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[0], 1.f), 100);
+    const auto note = onsets(render(4));
+    REQUIRE(note.size() == 1);
+    REQUIRE(note[0] >= 100);
+    const std::size_t lag = note[0] - 100;
+    // Each step from `from` on, on the host's clock, at the first frame at or after it, over `frames`.
+    const auto steps = [&](double from, std::size_t frames) {
+        std::vector<std::size_t> at;
+        for (auto g = static_cast<std::int64_t>(std::floor(from * 4)) - 1;; ++g) {
+            const double start = std::floor(static_cast<double>(g) / 2) * .5 + (g % 2 ? kd::stepBeats(0, .5f) : 0.0);
+            if (start < from)
+                continue;
+            double frame = (start - from) * perQuarter;
+            frame = std::abs(frame - std::round(frame)) < 1e-6 ? std::round(frame) : std::ceil(frame);
+            if (frame + static_cast<double>(lag) >= static_cast<double>(frames))
+                return at;
+            at.push_back(static_cast<std::size_t>(frame) + lag);
+        }
+    };
+    const auto silent = [](const std::vector<float>& x) {
+        return std::all_of(x.begin(), x.end(), [](float v) { return v == 0; });
+    };
+
+    INFO("Not armed, the pattern stays silent while the host plays");
+    head.playing = true;
+    CHECK(silent(render(60)));
+    CHECK_FALSE(p.sampler.running());
+
+    INFO("Play while the host runs: the pattern plays with it from its next step");
+    p.sampler.beat(true);
+    const double armedAt = head.ppq;
+    auto played = render(60);
+    CHECK(onsets(played) == steps(armedAt, played.size()));
+    CHECK(p.sampler.report().withHost);
+
+    INFO("The host stops, sending CC 123 as many do: what sounds releases to silence, and the pattern stays armed");
+    head.playing = false;
+    midi.addEvent(juce::MidiMessage::allNotesOff(1), 0);
+    played = render(40);
+    CHECK(onsets(played).empty());
+    CHECK(silent({played.begin() + 2400, played.end()}));
+    CHECK(p.sampler.running());
+    CHECK_FALSE(p.sampler.report().playing);
+
+    INFO("The host starts mid-bar, between steps: the pattern plays its steps on the host's frames");
+    head.ppq = 1.375;
+    head.playing = true;
+    played = render(60);
+    REQUIRE(onsets(played).size() > 4);
+    CHECK(onsets(played).front() == 3000 + lag);
+    CHECK(onsets(played) == steps(1.375, played.size()));
+
+    INFO("Stopped and started again elsewhere, it is placed again on the host's position");
+    head.playing = false;
+    (void)render(20);
+    head.ppq = 3.0625;
+    head.playing = true;
+    played = render(60);
+    // Swung, the second sixteenth of the beat starts at 3.3125.
+    CHECK(onsets(played).front() == 6000 + lag);
+    CHECK(onsets(played) == steps(3.0625, played.size()));
+
+    INFO("Play while the host is stopped plays it free at once, until the host starts");
+    p.sampler.beat(false);
+    head.playing = false;
+    (void)render(20);
+    p.sampler.beat(true);
+    played = render(20);
+    REQUIRE_FALSE(onsets(played).empty());
+    CHECK(onsets(played).front() == lag);
+    CHECK_FALSE(p.sampler.report().withHost);
+
+    INFO("The session keeps the pattern armed, and a recalled one waits for the host");
+    juce::MemoryBlock saved;
+    p.getStateInformation(saved);
+    kd::Processor recalled;
+    TestHead other;
+    recalled.setPlayHead(&other);
+    recalled.prepareToPlay(rate, block);
+    recalled.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(recalled.sampler.running());
+    CHECK_FALSE(recalled.state.state.hasProperty("armed"));
+    p.sampler.beat(false);
+    juce::MemoryBlock stopped;
+    p.getStateInformation(stopped);
+    recalled.setStateInformation(stopped.getData(), static_cast<int>(stopped.getSize()));
+    CHECK_FALSE(recalled.sampler.running());
+
+    INFO("With Follow host off the pattern plays on its own clock whatever the host does");
+    params[kd::ParamId::followHost] = 0;
+    params[kd::ParamId::swing] = 0;
+    p.setParams(params);
+    (void)render(20);
+    p.sampler.beat(true);
+    played = render(60);
+    head.ppq = 0;
+    head.playing = true;
+    auto more = render(60);
+    head.playing = false;
+    auto last = render(60);
+    played.insert(played.end(), more.begin(), more.end());
+    played.insert(played.end(), last.begin(), last.end());
+    const auto own = onsets(played);
+    const auto spacing = static_cast<std::size_t>(rate * 60 / params[kd::ParamId::tempo] / 4);
+    REQUIRE(own.size() > 10);
+    for (std::size_t i = 1; i < own.size(); ++i)
+        CHECK(own[i] - own[i - 1] == spacing);
+    p.setPlayHead(nullptr);
 }
 
 TEST_CASE("A refreshed map and an earlier saved kit follow a renamed hit by content") {
@@ -844,4 +1047,59 @@ TEST_CASE("What the browser shows dirties the host session only when it changes"
     p.setSession(s);
     CHECK(listener.changes == 3);
     p.removeListener(&listener);
+}
+
+TEST_CASE("The library calls a factory kit a recipe and counts the sounds a saved kit would leave silent") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    kd::PluginModel model(p);
+    auto& b = p.browser();
+    b.open(fixture.dir);
+    ready(b);
+    const auto list = model.presets();
+    REQUIRE(list.size() >= p.presets.all().size());
+    for (std::size_t i = 0; i < p.presets.all().size(); ++i)
+        if (p.presets.all()[i].category != hba::host::kUserPresetCategory) {
+            CAPTURE(list[i].name);
+            CHECK(list[i].remark == "Recipe");
+            CHECK_FALSE(list[i].warns);
+        }
+
+    kd::Kit saved;
+    b.assignPin(0);
+    saved.pads[0] = p.kit.get().pads[0];
+    REQUIRE_FALSE(saved.pads[0].sha256.empty());
+    CHECK(b.missing(saved) == 0);
+    saved.pads[1].sha256 = std::string(64, 'a');
+    saved.pads[1].sound = "Lost Snare";
+    CHECK(b.missing(saved) == 1);
+    saved.pads[2].sha256 = std::string(64, 'b');
+    saved.pads[2].reference = std::string(64, 'c');
+    CHECK(b.missing(saved) == 2);
+}
+
+TEST_CASE("A pin's neighbours reach the editor under a new browse revision, and a kit with no sounds has no beat to "
+          "render") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    kd::PluginModel model(p);
+    auto& b = p.browser();
+    b.open(fixture.dir);
+    ready(b);
+
+    // The neighbours arrive from a worker after the pin itself; a view keyed on the pin alone would keep none.
+    const kd::ui::SoundId other = model.pinned() == 0 ? 1 : 0;
+    model.pin(other, false);
+    REQUIRE(model.pinned() == other);
+    REQUIRE(model.nearby().empty());
+    const auto asked = model.browseRevision();
+    ready(b);
+    REQUIRE_FALSE(model.nearby().empty());
+    CHECK(model.browseRevision() != asked);
+
+    p.kit.set(kd::Kit{});
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.hasKit() && !b.kitBusy(); }));
+    CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
 }

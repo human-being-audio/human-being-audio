@@ -370,7 +370,7 @@ class SoundList final : public visage::Frame, public Live {
         const auto& m = ctx_.model;
         Key k;
         const auto& b = m.browse();
-        k(ctx_.listTab)(m.map().revision)(m.pinned());
+        k(ctx_.listTab)(m.map().revision)(m.pinned())(m.browseRevision());
         switch (ctx_.listTab) {
         case ListTab::nearby:
             k(b.query)(b.families)(b.starredOnly)(b.match)(b.sort)(m.results().size());
@@ -455,8 +455,8 @@ class SoundList final : public visage::Frame, public Live {
 
     std::uint64_t drawKey() const {
         Key k;
-        k(source_)(selected_)(hot_)(scroll_)(ctx_.model.listening())(ctx_.model.peaksRevision())(width())(height())(
-            ctx_.scale)(ctx_.displayScale())(focusCue_.visible);
+        k(source_)(selected_)(hot_)(scroll_)(ctx_.model.listening())(ctx_.model.peaksRevision())(
+            ctx_.model.starredCount())(width())(height())(ctx_.scale)(ctx_.displayScale())(focusCue_.visible);
         return k.value();
     }
 
@@ -497,7 +497,7 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
     p.setTabs(
         {"Nearby", "Results", "Starred"}, [&ctx] { return static_cast<int>(ctx.listTab); },
         [&ctx](int i) { ctx.listTab = static_cast<ListTab>(i); });
-    p.setRole("Pin a sound and its kin line up by how near they sound.");
+    p.setRole("Pin a sound and its kin line up in the list by how near they sound.");
     p.choices(
         [] {
             std::vector<std::string> v;
@@ -528,6 +528,7 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
         "RESULTS IN", 11.0f, 11.0f);
 
     auto& list = p.own<SoundList>(ctx);
+    ctx.tabFirst[Context::kTabList] = &list;
     p.place(list, kCentreX, kPlotTop, kCentreW, kPlotH);
 
     // The sound under the pointer (in the list or on the map), else the one the list has selected: its card. Under

@@ -73,18 +73,17 @@ def identify(slug, item, directory, program):
     info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
     if info["CFBundleIdentifier"] != item["bundle"]:
         raise ValueError(f"{bundle} does not match the catalog bundle ID")
-    if item.get("kind") == "browser":
+    # A Kindred kit is a recipe that draws its pads from the open map: the studio set it opens on.
+    if DEFAULT_ROLE.get(slug) == "audition":
         starter = bundle / "Contents/Resources/Kindred Studio/Cutline/Snare 18 · Dry.wav"
         if not starter.is_file():
             raise ValueError(f"{bundle} needs the Kindred Studio samples for the audition workload")
-        program, preset = -1, ""
-    else:
-        presets = ROOT / "products" / slug / "presets"
-        lines = (presets / "programs.txt").read_text(encoding="utf-8").splitlines()
-        order = [line.strip() for line in lines if line.strip()]
-        if not 0 <= program < len(order):
-            raise ValueError(f"{slug} has no factory program {program}")
-        preset = json.loads((presets / order[program]).read_text(encoding="utf-8"))["name"]
+    presets = ROOT / "products" / slug / "presets"
+    lines = (presets / "programs.txt").read_text(encoding="utf-8").splitlines()
+    order = [line.strip() for line in lines if line.strip()]
+    if not 0 <= program < len(order):
+        raise ValueError(f"{slug} has no factory program {program}")
+    preset = json.loads((presets / order[program]).read_text(encoding="utf-8"))["name"]
     binary = bundle / "Contents/MacOS" / info["CFBundleExecutable"]
     return bundle, dict(
         name=item["name"],

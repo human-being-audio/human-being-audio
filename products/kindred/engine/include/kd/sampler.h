@@ -40,12 +40,13 @@ struct Modulation {
     ModCurves curves = defaultModCurves();
 };
 
-// The host's transport as a block starts: its tempo (0 when it reports none), its position in quarter notes, and
-// whether it runs.
+// The host's transport as a block starts: its tempo (0 when it reports none), its position in quarter notes, whether
+// it runs, and whether it reports a position at all (a host without one leaves the beat on its own clock).
 struct HostClock {
     double bpm = 0;
     double ppq = 0;
     bool playing = false;
+    bool present = false;
 };
 
 namespace detail {
@@ -62,6 +63,9 @@ using KitAudio = std::array<PadAudio, kPads>;
 // How long a pad's region plays once through, Start to End, in frames at the prepared rate. A head that does not move
 // plays it as long as the file does.
 std::size_t regionFrames(const PadAudio&, const Params&, std::size_t pad) noexcept HBA_NONBLOCKING;
+// The pad's decoded file as `bins` pairs of its lowest and highest sample of either side, across its whole length;
+// empty for an empty pad.
+std::vector<float> padPeaks(const PadAudio&, std::size_t bins);
 // One full-velocity hit of a pad as the kit plays it, through the same sampler and its routes, with its level, pan and
 // bus level but not the output level, muted or not: interleaved stereo at the prepared rate. It is the pad's first hit
 // since the matrix's Random restarted. Gate and Loop pads release after regionFrames.
@@ -97,9 +101,16 @@ class Sampler {
     // Message thread: the beat, and the sound each pad must hold to play.
     void controls(const Beat&, const SoundKeys& expected = {});
     void clear();
-    void preview(std::size_t pad, bool down);
+    // A press on the pad, at `velocity` (0..1), or its release.
+    void preview(std::size_t pad, bool down, float velocity = 1.f);
+    // The player's Play: it arms the beat, which plays at once on its own clock unless it follows a host whose
+    // transport is stopped; armed and following, it sounds while the host runs, locked to its position. `play` false
+    // disarms it.
     void beat(bool play);
+    // A recalled session's armed state: armed, the beat waits for a host it follows, and plays at once without one.
+    void arm(bool armed);
     void stop();
+    // Whether the beat is armed.
     bool running() const;
     // The sounding step, 0 to 15, and its variation, 0 for A and 1 for B. Both are -1 while the beat is stopped.
     int step() const;

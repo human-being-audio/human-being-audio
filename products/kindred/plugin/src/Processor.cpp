@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Processor.h"
 #include "Browser.h"
+#include "PluginEditor.h"
 #include <hba/host/host_transport.h>
 #include <algorithm>
 #include <cmath>
@@ -75,11 +76,12 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
         sampler.setRoutes(audioRoutes_);
     struct {
         double bpm = 0, ppq = 0;
-        bool playing = false;
+        bool playing = false, hasPpq = false;
     } transport;
-    (void)hba::host::readHostTransport(getPlayHead(), transport);
+    // A host that gives no position cannot lead the beat, which then plays on its own clock.
+    const bool present = hba::host::readHostTransport(getPlayHead(), transport) && transport.hasPpq;
     engine.begin(isNonRealtime());
-    sampler.begin(params, isNonRealtime(), {transport.bpm, transport.ppq, transport.playing});
+    sampler.begin(params, isNonRealtime(), {transport.bpm, transport.ppq, transport.playing, present});
     // An audition plays at the output level as set; the kit plays it as its routes move it.
     const auto gain = static_cast<float>(outputGain(params));
     int offset = 0;
@@ -113,6 +115,9 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     play(frames);
     midi.clear();
     telemetry.publish(sampler.report());
+    const auto peaks = hba::host::samplePeaks(audio.getReadPointer(0), audio.getReadPointer(1), frames);
+    meterLeft.publishPeak(peaks.left);
+    meterRight.publishPeak(peaks.right);
 }
 
 // An audition plays to its end; a pad's sound, read at its pace, then releases. A head that does not move holds a
@@ -194,7 +199,15 @@ void Processor::setSession(const Session& next) {
     updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
 }
 
-void Processor::getStateInformation(juce::MemoryBlock& data) { writeSession(state.copyState(), data); }
+// Whether the beat is armed belongs to the session, not to the kit: presets and A/B leave it alone.
+static const juce::Identifier kArmed{"armed"};
+
+void Processor::getStateInformation(juce::MemoryBlock& data) {
+    auto session = state.copyState();
+    if (sampler.running())
+        session.setProperty(kArmed, true, nullptr);
+    writeSession(session, data);
+}
 
 void Processor::setStateInformation(const void* data, int bytes) {
     // A session starts from the defaults: whatever it does not carry reads as its default.
@@ -203,16 +216,19 @@ void Processor::setStateInformation(const void* data, int bytes) {
         failure = "Could not read this Kindred session. The current kit is unchanged.";
         return;
     }
+    const bool armed = session.getProperty(kArmed, false);
+    session.removeProperty(kArmed, nullptr);
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();
     modulation.reloadFromState();
-    kit.reloadFromState();
     presets.reloadFromState();
+    kit.reloadFromState(recipeSeed(presets.currentName()));
     history = {}; // undo and A/B belong to the session that was replaced
     failure.clear();
     engine.clear();
     sampler.clear();
+    sampler.arm(armed);
     restore.store(true);
     triggerAsyncUpdate();
 }
@@ -240,8 +256,7 @@ void Processor::handleAsyncUpdate() {
     else if (prepared())
         instance->prepare();
 }
-// The studio kit's editor replaces the generic one at integration.
-juce::AudioProcessorEditor* Processor::createEditor() { return new juce::GenericAudioProcessorEditor(*this); }
+juce::AudioProcessorEditor* Processor::createEditor() { return new PluginEditor(*this); }
 } // namespace kd
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new kd::Processor(); }

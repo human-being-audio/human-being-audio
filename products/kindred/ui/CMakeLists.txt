@@ -21,8 +21,8 @@ target_link_libraries(kd_ui PUBLIC kd_core hba_studio_kit PRIVATE hba_dsp visage
 
 # The off-screen harness: a synthetic library behind a model, shots and scripted sessions. Its name is written in this
 # block alone: the ui.script tests and its own usage text read KD_UI_HARNESS.
-add_executable(kd-kit-ui-snapshot tools/snapshot.cpp tools/fake_model.cpp tools/fake_model.h)
-hba_build_for_host_only(kd-kit-ui-snapshot)
-target_link_libraries(kd-kit-ui-snapshot PRIVATE kd_ui kd_warnings)
-set(KD_UI_HARNESS kd-kit-ui-snapshot CACHE INTERNAL "The editor's off-screen harness")
+add_executable(kd-ui-snapshot tools/snapshot.cpp tools/fake_model.cpp tools/fake_model.h)
+hba_build_for_host_only(kd-ui-snapshot)
+target_link_libraries(kd-ui-snapshot PRIVATE kd_ui kd_warnings)
+set(KD_UI_HARNESS kd-ui-snapshot CACHE INTERNAL "The editor's off-screen harness")
 target_compile_definitions(${KD_UI_HARNESS} PRIVATE KD_UI_HARNESS="${KD_UI_HARNESS}")

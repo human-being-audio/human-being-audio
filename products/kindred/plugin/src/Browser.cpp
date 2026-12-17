@@ -325,7 +325,8 @@ struct Browser::Work {
             const auto progress = [&](Stage stage, Id n, Id count) {
                 const std::lock_guard lock(progressLock);
                 if (!cancel() && (status.stage != stage || n >= status.done || n == 0))
-                    status = {stage, n, count, job.map.name.isNotEmpty() ? job.map.name : job.path.getFileName()};
+                    status = {stage, n, count, job.map.name.isNotEmpty() ? job.map.name : job.path.getFileName(),
+                              job.map.id};
             };
             if (job.map.id.isNotEmpty() && job.mode == ScanMode::recall)
                 out->library = pool.get(maps, job.map.id, cancel);
@@ -963,7 +964,7 @@ void Browser::start(const Path& root, Session target, ScanMode mode, MapInfo map
         work->status = {mode == ScanMode::qualify                         ? Stage::qualify
                         : map.id.isNotEmpty() && mode == ScanMode::recall ? Stage::opening
                                                                           : Stage::discover,
-                        0, 0, map.name.isNotEmpty() ? map.name : root.getFileName()};
+                        0, 0, map.name.isNotEmpty() ? map.name : root.getFileName(), map.id};
     }
     work->loader.request({id, root, mode, std::move(map)});
     startTimerHz(mode == ScanMode::recall ? 200 : 60);
@@ -1197,7 +1198,7 @@ void Browser::adopt() {
     if (data) {
         KitSelector::Locks fixed{};
         for (Id i = 0; i < kPads; ++i)
-            fixed[i] = !kit.pads[i].fill || !kit.pads[i].sha256.empty();
+            fixed[i] = !kit.pads[i].fill || !kit.pads[i].sha256.empty() || kit.pads[i].locked;
         if (!std::ranges::all_of(fixed, [](bool f) { return f; })) {
             const auto families = familiesOf(kit.labels);
             auto drawn = work->selector.first(work->pads, fixed, families);
@@ -1244,6 +1245,31 @@ PadAudio Browser::renderedPad(Id index) const {
     if (index >= kPads || work->building)
         return {};
     return work->rendered[index];
+}
+int Browser::missing(const Kit& kit) const {
+    if (digests_.first != data.get()) {
+        digests_ = {data.get(), {}};
+        if (data)
+            for (const auto& sound : data->sounds)
+                digests_.second.insert(sound.clip.digest);
+    }
+    const auto records = work->referenceDirectory();
+    int out = 0;
+    for (const auto& pad : kit.pads) {
+        if (pad.sha256.empty())
+            continue;
+        juce::MemoryBlock bytes;
+        bytes.loadFromHexString(Text::fromUTF8(pad.sha256.c_str()));
+        Digest key{};
+        if (bytes.getSize() == key.size())
+            bytes.copyTo(key.data(), 0, key.size());
+        const bool mapped = bytes.getSize() == key.size() && digests_.second.contains(key);
+        const auto record = Text::fromUTF8(pad.reference.c_str());
+        const bool recorded = record.length() == 64 && record.containsOnly("0123456789abcdef") &&
+                              records.getChildFile(record).existsAsFile();
+        out += mapped || recorded ? 0 : 1;
+    }
+    return out;
 }
 bool Browser::hasKit() const {
     return std::ranges::any_of(work->references, [](const auto& ref) { return bool(ref); });
@@ -1558,6 +1584,12 @@ void Browser::playSlot(int index) {
 void Browser::stop() {
     anticipate(none);
     host.sampler.stop();
+    host.engine.stop();
+    ++work->audioId;
+    work->preparing = false;
+}
+void Browser::stopListening() {
+    anticipate(none);
     host.engine.stop();
     ++work->audioId;
     work->preparing = false;

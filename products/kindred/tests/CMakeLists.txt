@@ -9,7 +9,8 @@ target_link_libraries(kd_core_tests PRIVATE kd_core Catch2::Catch2WithMain kd_wa
 catch_discover_tests(kd_core_tests DISCOVERY_MODE PRE_TEST)
 target_sources(kd_core_tests PRIVATE core/PatternTests.cpp core/PresetTests.cpp)
 target_sources(kd_core_tests PRIVATE core/ParamsTests.cpp core/ParameterReferenceTests.cpp)
-target_compile_definitions(kd_core_tests PRIVATE KD_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
+target_compile_definitions(kd_core_tests PRIVATE KD_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json"
+    KD_PRESETS="${PROJECT_SOURCE_DIR}/presets")
 target_link_libraries(kd_core_tests PRIVATE hba_core_testing)
 # The shared macro writes its three tests on one line, which line-based names cannot tell apart: this file names them
 # as every other product's tests do.
@@ -27,8 +28,7 @@ endif()
 if(KD_BUILD_PLUGIN)
     add_executable(kd_plugin_tests Tests.cpp LibraryTests.cpp)
     hba_build_for_host_only(kd_plugin_tests)
-    target_include_directories(kd_plugin_tests PRIVATE "${HBA_STUDIO_ROOT}/modules/plugin-host/testing/include")
-    target_link_libraries(kd_plugin_tests PRIVATE Kindred Catch2::Catch2WithMain kd_warnings)
+    target_link_libraries(kd_plugin_tests PRIVATE Kindred hba_plugin_host_testing Catch2::Catch2WithMain kd_warnings)
     catch_discover_tests(kd_plugin_tests DISCOVERY_MODE PRE_TEST)
 endif()
 
@@ -36,7 +36,6 @@ if(KD_BUILD_PLUGIN)
     add_executable(kd-evaluate ../tools/Evaluate.cpp)
     hba_build_for_host_only(kd-evaluate)
     target_link_libraries(kd-evaluate PRIVATE Kindred kd_warnings nlohmann_json::nlohmann_json)
-    add_custom_target(editor-harness DEPENDS kd_plugin_tests)
 endif()
 
 if(KD_BUILD_PLUGIN AND APPLE)

@@ -164,17 +164,22 @@ std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context) {
     status.key = [&context] {
         const auto& v = context.model.visuals();
         Key k;
-        k(v.playing ? 1.0 : 0.0)(v.step)(std::round(v.bpm * 10.0))(context.model.get(ParamId::followHost));
+        k(v.playing ? 1.0 : 0.0)(v.armed)(v.withHost)(v.step)(std::round(v.bpm * 10.0));
+        k(context.model.get(ParamId::followHost));
         return k.asFloat();
     };
+    // The pattern's state: playing with the host, playing free on its own clock, armed and waiting for the host, or
+    // stopped; then its tempo, the host's when it follows one.
     status.text = [&context] {
         const auto& v = context.model.visuals();
         const bool host = context.model.get(ParamId::followHost) >= 0.5f;
         const double bpm = host ? v.bpm : static_cast<double>(context.model.get(ParamId::tempo));
-        char buf[64];
+        char buf[80];
         if (v.playing && v.step >= 0)
-            std::snprintf(buf, sizeof buf, "PLAYING %s  %d/16     %.1f BPM%s", v.variation == 0 ? "A" : "B", v.step + 1,
-                          bpm, host ? "  HOST" : "");
+            std::snprintf(buf, sizeof buf, "PLAYING %s  %d/16  %s     %.1f BPM", v.variation == 0 ? "A" : "B",
+                          v.step + 1, v.withHost ? "WITH HOST" : "FREE", bpm);
+        else if (v.armed && !v.playing)
+            std::snprintf(buf, sizeof buf, "ARMED  WAITING FOR HOST     %.1f BPM", bpm);
         else
             std::snprintf(buf, sizeof buf, "STOPPED     %.1f BPM%s", bpm, host ? "  HOST" : "");
         return std::string(buf);

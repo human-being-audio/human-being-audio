@@ -117,6 +117,12 @@ class SoundMap final : public visage::Frame, public Live {
     void tick() override {
         if (!isDrawing())
             return;
+        // A pin made anywhere (the list, a pad's Show in Map, the keys) is revealed once; a pan afterwards is the
+        // player's own.
+        if (const SoundId pinned = ctx_.model.pinned(); pinned != revealed_) {
+            revealed_ = pinned;
+            reveal(pinned);
+        }
         const auto key = drawKey();
         const bool moving = ctx_.model.listening() != kNoSound || ctx_.model.visuals().sounding;
         if (key != drawn_ || moving)
@@ -270,6 +276,9 @@ class SoundMap final : public visage::Frame, public Live {
                 const SoundId out = pressed_;
                 endCarry();
                 pressed_ = kNoSound;
+#if defined(__linux__)
+                hba::ui::releasePointerForFileDrag(*this, e); // Visage's X11 grab would keep the drag from starting
+#endif
                 ctx_.model.dragSoundOut(out);
                 return;
             }
@@ -394,7 +403,8 @@ class SoundMap final : public visage::Frame, public Live {
         Key k;
         const auto& b = m.browse();
         k(m.map().revision)(m.map().sounds.size())(b.query)(b.families)(b.starredOnly)(b.match)(m.starredCount());
-        k(m.results().size())(m.pinned())(m.listening())(m.peaksRevision())(hovered_)(ctx_.hoveredFamily)(ctx_.carried);
+        k(m.results().size())(m.browseRevision())(m.pinned())(m.listening())(m.peaksRevision())(
+            hovered_)(ctx_.hoveredFamily)(ctx_.carried);
         const auto v = m.mapView();
         k(v.zoom)(v.x)(v.y)(ctx_.pad)(ctx_.focus)(width())(height())(ctx_.scale)(focusCue_.visible);
         for (int p = 0; p < kPadCount; ++p)
@@ -483,14 +493,24 @@ class SoundMap final : public visage::Frame, public Live {
         if (best == kNoSound)
             return true;
         ctx_.model.pin(best, true);
-        const auto q = f.toScreen(map.sounds[best].x, map.sounds[best].y);
-        if (q.x < f.plotX || q.y < f.plotY || q.x > f.plotX + f.plotW || q.y > f.plotY + f.plotH) {
-            MapView v = f.view;
-            v.x = buckets_.unitX(map.sounds[best].x);
-            v.y = buckets_.unitY(map.sounds[best].y);
-            ctx_.model.setMapView(heldView(v));
-        }
+        reveal(best);
         return true;
+    }
+
+    // A sound outside the view comes into it, centred, at the zoom the player chose.
+    void reveal(SoundId sound) {
+        const auto& map = ctx_.model.map();
+        if (sound >= map.sounds.size())
+            return;
+        buckets_.build(map);
+        const MapFrame f = mapFrame();
+        const auto q = f.toScreen(map.sounds[sound].x, map.sounds[sound].y);
+        if (q.x >= f.plotX && q.y >= f.plotY && q.x <= f.plotX + f.plotW && q.y <= f.plotY + f.plotH)
+            return;
+        MapView v = f.view;
+        v.x = buckets_.unitX(map.sounds[sound].x);
+        v.y = buckets_.unitY(map.sounds[sound].y);
+        ctx_.model.setMapView(heldView(v));
     }
 
     void openMenu(SoundId id, visage::Point at) {
@@ -622,6 +642,7 @@ class SoundMap final : public visage::Frame, public Live {
     SoundId hovered_ = kNoSound, pressed_ = kNoSound;
     visage::Point press_{};
     MapView viewAtPress_{};
+    SoundId revealed_ = kNoSound;
     visage::MouseButton button_ = visage::kMouseButtonNone;
     bool panning_ = false, moved_ = false;
 };
@@ -754,7 +775,7 @@ class FamilyLegend final : public visage::Frame, public Live {
         Key k;
         const auto& b = ctx_.model.browse();
         k(b.families)(b.starredOnly)(b.query)(ctx_.model.starredCount())(ctx_.model.map().revision)(hot_);
-        k(ctx_.model.results().size())(width())(ctx_.scale);
+        k(ctx_.model.results().size())(ctx_.model.browseRevision())(width())(ctx_.scale);
         return k.value();
     }
     static void drawStar(visage::Canvas& canvas, float cx, float cy, float r, unsigned colour) {

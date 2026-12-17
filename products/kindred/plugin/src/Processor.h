@@ -10,6 +10,7 @@
 #include <hba/host/parameters.h>
 #include <hba/host/realtime_updater.h>
 #include <hba/host/studio_processor.h>
+#include <hba/host/peak_meter.h>
 #include <hba/host/telemetry_channel.h>
 #include <kd/sampler.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -89,6 +90,8 @@ class Processor final : public hba::host::StudioProcessor<Processor>, private hb
     Sampler sampler;
     // What the kit last played, the matrix's sources and Motion included, for the editor.
     hba::host::TelemetryChannel<Report> telemetry;
+    // The output's sample peaks since the editor last read them.
+    hba::host::PeakSinceLastRead meterLeft, meterRight;
 
   private:
     void handleAsyncUpdate() override;

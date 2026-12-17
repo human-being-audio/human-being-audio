@@ -10,6 +10,7 @@
 #include <hba/kit/play.h>
 #include <hba/kit/field.h>
 #include <hba/kit/text.h>
+#include <hba/ui/controls.h>
 
 #include <visage/ui.h>
 
@@ -218,6 +219,9 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
                 endCarry();
                 held_ = false;
                 ctx_.model.release(pad_);
+#if defined(__linux__)
+                hba::ui::releasePointerForFileDrag(*this, e); // Visage's X11 grab would keep the drag from starting
+#endif
                 ctx_.model.dragPadOut(pad_);
                 return;
             }
@@ -667,9 +671,10 @@ class Transport final : public visage::Frame, public Live, public hba::ui::Actio
         const float b = h, cx = b * 0.5f, cy = h * 0.5f;
         canvas.setColor(t.inkA(onButton_ ? 0.22f : 0.12f));
         canvas.ring(cx - b * 0.42f, cy - b * 0.42f, b * 0.84f, th);
+        // Armed, the button stops it; in the accent while it plays, in ink while it waits for the host.
         canvas.setColor(v.playing ? t.accent : t.inkA(0.85f));
         const float s = b * 0.16f;
-        if (v.playing)
+        if (v.armed)
             canvas.rectangle(cx - s, cy - s, s * 2.0f, s * 2.0f);
         else
             canvas.triangle(cx - s * 0.8f, cy - s * 1.15f, cx - s * 0.8f, cy + s * 1.15f, cx + s * 1.25f, cy);
@@ -730,11 +735,11 @@ class Transport final : public visage::Frame, public Live, public hba::ui::Actio
     void activate() override { ctx_.setFocus(Focus::pattern); }
 
   private:
-    void togglePlay() { ctx_.model.setPlaying(!ctx_.model.visuals().playing); }
+    void togglePlay() { ctx_.model.setPlaying(!ctx_.model.visuals().armed); }
     std::uint64_t drawKey() const {
         const auto& v = ctx_.model.visuals();
         Key k;
-        k(v.playing)(v.step)(v.variation)(std::round(v.bpm * 10.0))(ctx_.model.get(ParamId::tempo));
+        k(v.playing)(v.armed)(v.step)(v.variation)(std::round(v.bpm * 10.0))(ctx_.model.get(ParamId::tempo));
         k(ctx_.model.get(ParamId::followHost))(ctx_.model.pattern().chain)(ctx_.focus)(onButton_)(width())(ctx_.scale);
         k(focusCue_.visible);
         return k.value();
@@ -800,6 +805,10 @@ class Stage final : public Panel {
 
         for (int p = 0; p < kPadCount; ++p)
             pads_[static_cast<std::size_t>(p)] = &add<PadPlate>(ctx, p, [this](visage::Point w) { return padAt(w); });
+        ctx.tabFirst[Context::kTabSearch] = &search_;
+        ctx.tabFirst[Context::kTabMap] = map_.get();
+        for (std::size_t p = 0; p < pads_.size(); ++p)
+            ctx.tabFirst[Context::kTabPads + p] = pads_[p];
 
         {
             std::vector<int> list;

@@ -499,6 +499,27 @@ std::size_t regionFrames(const PadAudio& a, const Params& params, std::size_t pa
     const double frames = (r.end - r.start) * static_cast<double>(a.frames) / (step > 0 ? step : 1.0);
     return static_cast<std::size_t>(std::ceil(std::min(frames, 0x1p52)));
 }
+std::vector<float> padPeaks(const PadAudio& a, std::size_t bins) {
+    if (!a.source || bins == 0)
+        return {};
+    const auto& planes = a.source->planes;
+    const std::size_t frames = planes.size();
+    if (frames == 0)
+        return {};
+    std::vector<float> out(2 * bins);
+    for (std::size_t b = 0; b < bins; ++b) {
+        const std::size_t from = b * frames / bins, to = std::max(from + 1, (b + 1) * frames / bins);
+        float lo = 0, hi = 0;
+        for (std::size_t n = from; n < to && n < frames; ++n) {
+            const float l = planes.left[n], r = planes.right.empty() ? l : planes.right[n];
+            lo = std::min({lo, l, r});
+            hi = std::max({hi, l, r});
+        }
+        out[2 * b] = lo;
+        out[2 * b + 1] = hi;
+    }
+    return out;
+}
 namespace {
 struct Controls {
     Beat beat;
@@ -542,9 +563,11 @@ struct Sampler::Impl {
     std::atomic<Ticket> ticket{}, invalid{};
     std::atomic<unsigned> events{};
     static_assert(std::atomic<float>::is_always_lock_free);
+    std::array<std::atomic<float>, kPads> pressed{};
     std::array<std::atomic<float>, kPads> position{};
     unsigned upNextBlock{};
-    std::atomic<bool> playing{}, halt{}, restart{};
+    // Armed by Play; `loose` asks an armed beat to play on its own clock while a host it follows is stopped.
+    std::atomic<bool> armed{}, loose{}, halt{}, restart{};
     std::atomic<int> step{-1}, variation{-1};
     static_assert(std::atomic<double>::is_always_lock_free);
     std::atomic<double> tempo{96};
@@ -561,6 +584,11 @@ struct Sampler::Impl {
     double ms = 48, until{}, stepLength{}, bpm = 96;
     float swing{};
     bool initial = true, clock = false;
+    // Locked to the host, the beat's next step starts at `nextPpq` on the host's clock, and each block places it from
+    // the host's own position, so a host's tempo ramps never leave it drifting. `free`: armed and following a stopped
+    // host, it plays on its own clock because Play started it so.
+    bool following = false, locked = false, free = false;
+    double nextPpq = 0;
     std::size_t tick{};
 
     // The matrix. Every kTick frames (counted from the first hit out of silence, so a print meets the same ticks as
@@ -685,9 +713,11 @@ struct Sampler::Impl {
     void retime(double beat, float shuffle) noexcept HBA_NONBLOCKING {
         tempo.store(beat, std::memory_order_relaxed);
         if (clock && (beat != bpm || shuffle != swing) && stepLength > 0) {
-            const double next = ms * 60000. / beat * stepBeats(static_cast<std::size_t>(step.load()), shuffle);
+            const auto current = static_cast<std::size_t>(step.load());
+            const double quarters = stepBeats(current, shuffle), next = ms * 60000. / beat * quarters;
             until *= next / stepLength;
             stepLength = next;
+            nextPpq = ppq + (nextPpq - ppq) * quarters / stepBeats(current, swing);
         }
         bpm = beat;
         swing = shuffle;
@@ -760,12 +790,43 @@ struct Sampler::Impl {
         tick = (tick + 1) % (kSteps * 4);
         stepLength = ms * 60000. / bpm * stepBeats(t, swing);
         until += stepLength;
+        nextPpq += stepBeats(t, swing);
         for (std::size_t i = 0; i < kPads; ++i)
             up(beatClock, i);
         const auto& rows = beat.patterns[v].steps;
         for (std::size_t i = 0; i < kPads; ++i)
             if (const auto velocity = rows[i][t])
                 trigger(beatClock, i, static_cast<float>(velocity) / 127.f);
+    }
+    // The first step at or after `at` on the host's clock, sixteen to a bar of four quarter notes counted from its
+    // zero, becomes the next to sound. One already under way when the host starts or jumps is not played.
+    void align(double at) noexcept HBA_NONBLOCKING {
+        constexpr double same = 1e-9;
+        const double pair = std::floor(at / .5), first = pair * .5, second = first + stepBeats(0, swing);
+        auto index = static_cast<std::int64_t>(pair) * 2;
+        nextPpq = first;
+        if (at > second + same) {
+            index += 2;
+            nextPpq = first + .5;
+        } else if (at > first + same) {
+            index += 1;
+            nextPpq = second;
+        }
+        constexpr auto steps = static_cast<std::int64_t>(kSteps * 4);
+        tick = static_cast<std::size_t>((index % steps + steps) % steps);
+        stepLength = 0;
+    }
+    // Locked to the host, the frames until the next step from where the host is now. A host that jumped (a loop, a
+    // locate) places the beat again.
+    void follow(double at) noexcept HBA_NONBLOCKING {
+        constexpr double slack = 1e-6;
+        const double ahead = nextPpq - at;
+        if (!locked || ahead < -slack || ahead > .5)
+            align(at);
+        double frames = std::max(0.0, (nextPpq - at) * ms * 60000. / bpm);
+        if (const double whole = std::round(frames); std::abs(frames - whole) < 1e-6)
+            frames = whole;
+        until = frames;
     }
     void fillReport() noexcept HBA_NONBLOCKING {
         auto& t = report;
@@ -801,6 +862,8 @@ struct Sampler::Impl {
         t.bpm = bpm;
         t.ppq = ppq;
         t.playing = clock;
+        t.armed = armed.load(std::memory_order_relaxed);
+        t.withHost = clock && locked;
         t.sounding = clock || !idle();
         t.hostPlaying = hostPlaying;
     }
@@ -829,7 +892,9 @@ void Sampler::suspend() noexcept HBA_NONBLOCKING {
     a.events = 0;
     a.upNextBlock = 0;
     a.restartHits();
-    panic();
+    // A host preparing again keeps the beat armed.
+    a.clock = a.locked = a.free = false;
+    a.step = a.variation = -1;
 }
 Ticket Sampler::request() { return ++impl_->ticket; }
 bool Sampler::publish(Ticket id, const std::array<Audition, kPads>& audio, const Labels& labels, const SoundKeys& keys,
@@ -922,9 +987,12 @@ void Sampler::clear() {
     impl_->invalid = ++impl_->ticket;
     stop();
 }
-void Sampler::preview(std::size_t i, bool down) {
+void Sampler::preview(std::size_t i, bool down, float velocity) {
     if (i >= kPads)
         return;
+    if (down)
+        impl_->pressed[i].store(std::isfinite(velocity) ? std::clamp(velocity, 0.f, 1.f) : 1.f,
+                                std::memory_order_relaxed);
     // One atomic word preserves the order of a whole tap across a block boundary.
     const unsigned bit = 1u << i, up = bit << kPads;
     auto events = impl_->events.load();
@@ -932,23 +1000,33 @@ void Sampler::preview(std::size_t i, bool down) {
     }
 }
 void Sampler::stop() {
-    impl_->playing = false;
+    impl_->armed = false;
     impl_->events = 0;
     impl_->halt = true;
 }
-void Sampler::beat(bool play) { impl_->playing = play; }
-bool Sampler::running() const { return impl_->playing; }
+void Sampler::beat(bool play) {
+    impl_->loose = play;
+    impl_->armed = play;
+}
+void Sampler::arm(bool armed) {
+    impl_->loose = false;
+    impl_->armed = armed;
+}
+bool Sampler::running() const { return impl_->armed; }
 int Sampler::step() const { return impl_->step; }
 int Sampler::variation() const { return impl_->variation; }
 double Sampler::tempo() const { return impl_->tempo; }
 float Sampler::position(std::size_t pad) const {
     return pad < kPads ? impl_->position[pad].load(std::memory_order_relaxed) : -1.f;
 }
+// Hosts send CC 120 and 123 when their transport stops, so a beat following the host stays armed for its next start;
+// one playing on its own clock stops.
 void Sampler::panic() noexcept HBA_NONBLOCKING {
     auto& a = *impl_;
     a.fade();
-    a.playing = false;
-    a.clock = false;
+    if (!a.following)
+        a.armed = false;
+    a.clock = a.locked = a.free = false;
     a.step = a.variation = -1;
 }
 void Sampler::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING {
@@ -970,8 +1048,7 @@ const Report& Sampler::report() const noexcept HBA_NONBLOCKING { return impl_->r
 void Sampler::begin(const Params& set, bool offline, const HostClock& host) noexcept HBA_NONBLOCKING {
     auto& a = *impl_;
     if (offline) {
-        a.playing = false;
-        a.clock = false;
+        a.clock = a.locked = a.free = false;
         a.step = a.variation = -1;
         a.events = 0;
         a.upNextBlock = 0;
@@ -981,7 +1058,7 @@ void Sampler::begin(const Params& set, bool offline, const HostClock& host) noex
     }
     if (a.halt.exchange(false)) {
         a.fade();
-        a.clock = false;
+        a.clock = a.locked = a.free = false;
         a.step = a.variation = -1;
     }
     if (a.banks.pull()) {
@@ -1018,25 +1095,43 @@ void Sampler::begin(const Params& set, bool offline, const HostClock& host) noex
     const unsigned downs = events & ((1u << kPads) - 1), ups = events >> kPads;
     for (std::size_t i = 0; i < kPads; ++i) {
         if (downs & (1u << i))
-            a.trigger(mouse, i, 1);
+            a.trigger(mouse, i, a.pressed[i].load(std::memory_order_relaxed));
         else if ((ups | a.upNextBlock) & (1u << i))
             a.up(mouse, i);
     }
     a.upNextBlock = downs & ups;
-    if (!a.playing && a.clock) {
-        for (auto& v : a.layers[beatClock])
-            v.fade(a.ms);
+    // Armed, the beat plays on its own clock without a host to follow; following one, it plays while the host runs,
+    // or while it is stopped when Play started it so, until the host starts.
+    const bool armed = a.armed.load(std::memory_order_relaxed);
+    a.following = set.on(ParamId::followHost) && host.present;
+    if (a.loose.exchange(false) && armed)
+        a.free = true;
+    if (!armed || (a.following && host.playing))
+        a.free = false;
+    const bool run = armed && (!a.following || host.playing || a.free);
+    const bool lock = run && a.following && host.playing;
+    if (!run && a.clock) {
+        // Disarmed, the beat's voices fade at once; the host stopping lets them release as a step ends them.
+        for (std::size_t i = 0; i < kPads; ++i)
+            if (armed)
+                a.up(beatClock, i);
+            else
+                a.layers[beatClock][i].fade(a.ms);
         a.clock = false;
         a.step = a.variation = -1;
     }
-    if (a.playing && !a.clock) {
+    if (run && !a.clock) {
         a.clock = true;
         a.until = a.stepLength = 0;
         a.tick = 0;
+        a.locked = false;
         a.restartHits();
         if (!a.hostPlaying)
             a.ppq = 0;
     }
+    if (lock)
+        a.follow(host.ppq);
+    a.locked = lock;
 }
 void Sampler::noteOn(std::size_t i, float velocity) noexcept HBA_NONBLOCKING { impl_->trigger(midi, i, velocity); }
 void Sampler::noteOff(std::size_t i) noexcept HBA_NONBLOCKING {

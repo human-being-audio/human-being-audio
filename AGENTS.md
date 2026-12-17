@@ -125,7 +125,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
   - `modules/visage-ui` (`hba_visage_ui`):
     - single embedded Inter font bundle (`hba::ui::fonts`)
     - studio dark-chrome colour tokens, `colour::lerpArgb`/`scaleRgb`, `fontPx`, the one place a font is made and always with its display's scale, and the `Live` flag (`theme.h`)
-    - the shared Visage window/timer host `StudioEditorWindow` (`editor_window.h`)
+    - the shared Visage window/timer host `StudioEditorWindow` (`editor_window.h`, with the Tab order a product may rank through `orderFocus`)
     - how big an editor is shown (`editor_size.h`: the size menu's steps, the scale it opens at, and `EditorDesign`, a design size that fails to compile unless the editor opens whole on a 1366×768 screen)
     - `linearToDb`, the keyboard-focus ring, and `FocusVisibility` (`controls.h`)
     - the host preset menu's grouping (`preset_menu.h`: `forEachPresetGroup`, `copyABMenuLabel`)
@@ -155,15 +155,15 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
       - the hit picture — heat map, cached layer, engine-clock playhead (`hit.h`)
       - a place on a drawn surface that the keyboard and a screen reader can reach (`Hotspot`, `hotspot.h`)
       - MIDI learn on any control (`learn.h`: the menu's Learn and Forget, the control waiting, its CC mark, the editor's notices)
-      - `Shell` (window, clock, overlay, off-screen driving; `shell.h`)
-        - with the shared harness script language (`script.h`)
+      - `Shell` (window, clock, overlay, off-screen driving, keyboard focus as a window gives it: a click to the control it lands on, Tab along the window's order; `shell.h`)
+        - with the shared harness script language (`script.h`, whose `focused` names the control the keys go to)
         - the check for open or mismatched parameter and matrix gestures (`snapshot_gestures.h`: `SnapshotGestures`)
         - the harness's whole command line (`snapshot_main.h`: `runSnapshotMain`, a product's `<ns>-ui-snapshot` given its note, its own keys and, where it has them, its own shot options, and `--display-scale S`, the display's scale it draws at: 1 unless asked, whatever the machine's screen, so a picture or a test is the same on every machine; 2 draws as a Retina display does, and a test preset asks every `ui.script` test for one through `HBA_DISPLAY_SCALE`)
         - under `EditorBase`, which every product's `Editor` derives from for what a host drives (attach, size, Linux events, a PNG; `editor.h`)
     - a product's deck is its context, the stations, Motion, library and where a modulation source opens (`studio_context.h`: `StudioContext<Model, Focus>`, `DeckPlan`, `choiceOf`, `flagOf`, `Key`, the top bar's and the library's shared wiring)
     - its editor the top bar, stage, deck and macro bar placed in the shell (`deck_editor.h`: `DeckEditor`, `DeckLayout`)
     - Colours come from `kit::Theme` (ink, near-black, the product's own accent: `oklchArgb(hue)`); text from the kit's type voices, drawn and measured at the display's scale (`text.h`; its tests are `modules/visage-ui/tests/DisplayScaleTests.cpp`, which Diptych's UI tests build); motion from frame-rate-independent easing (`anim.h`).
-    - Every product is built on it (HBA-2X9, Tract Form, Subprint, Strike Body, Kick Stencil, Cutline, Torus Glide, Pole Field, Prism Vein, Livecut Redux, Resolvent, Backplane, Phase Weld, Pairwise, Drive Braid, Lumenverb, Sendust, Peak Mantle, Hitglide, Delaunay, Nitride, Orbit Tension, Kymogram, Catenary, Varactor and Hatflux); their scripted sessions run as tests (`products/<product>/tests/ui/scripts`).
+    - Every product is built on it (HBA-2X9, Tract Form, Subprint, Strike Body, Kick Stencil, Cutline, Torus Glide, Pole Field, Prism Vein, Livecut Redux, Resolvent, Backplane, Phase Weld, Pairwise, Drive Braid, Lumenverb, Sendust, Peak Mantle, Hitglide, Delaunay, Nitride, Orbit Tension, Kymogram, Catenary, Varactor, Hatflux and Kindred); their scripted sessions run as tests (`products/<product>/tests/ui/scripts`).
   - `modules/plugin-host` (`hba_plugin_host`):
     - what in it needs no JUCE is `hba_host_core`, under `modules/plugin-host/core/include`, which the modules suite tests on its own
     - the probes the products' plug-in tests share are `hba_plugin_host_testing`, under `modules/plugin-host/testing/include`, which only tests link:
@@ -242,7 +242,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
   - `catenary` — 12-voice polyphonic physical-modeling, VPM & formant-exciter synthesizer with Dispersive Waveguides, 16-mode Coupled Chladni Modal Body, 3-band Formant Skirt & 4-lane Free EG (JUCE 9 + Visage 1.0)
   - `varactor` — 12-voice West Coast complex-oscillator, ADAA2 wavefolder, nonlinear CdS vactrol low-pass gate, diode-acid filter & 32-step polymetric parameter-lock sequencer / arpeggiator synthesizer, in development (JUCE 9 + Visage 1.0)
   - `sistrum` — 8-voice physical & analog hi-hat, cymbal, granular shaker & 4-lane polymetric micro-groove top-loop synthesizer, in development (JUCE 9 + Visage 1.0)
-  - `kindred` — Offline sample browser with 48 kHz audio classification, a timbre map and pinned comparisons, in development (JUCE 9)
+  - `kindred` — Nine-pad sample instrument on a 48 kHz timbre map of the player's own sounds, with four pad engines, a step pattern and factory kits as recipes drawn from the map, in development (JUCE 9 + Visage 1.0)
   - `afterbar` — Experimental audio-to-MIDI transcription and composition tool (JUCE 9)
 - `factory/`:
   - Python release packaging (`factory/release/`: VST3, AU, CLAP and the app; the pinned `pluginval.sh` and `clap-validator.sh` that CI and releases run; `linux-install.sh`, the `install.sh` of the Ubuntu archives, which installs for the user and uninstalls only what it installed)

@@ -503,6 +503,7 @@ void FakeModel::setPlaying(bool playing) {
     if (playing && !playing_)
         ppq_ = 0.0;
     playing_ = playing;
+    free_ = playing && !hostRunning_;
     if (!playing)
         visuals_.step = -1;
 }
@@ -514,9 +515,15 @@ void FakeModel::refreshVisuals() {
     auto& v = visuals_;
     const bool host = params_.on(ParamId::followHost);
     v.bpm = host ? 120.0 : static_cast<double>(params_[ParamId::tempo]);
-    v.playing = playing_;
-    v.hostPlaying = false;
-    if (playing_) {
+    const bool following = host && hostPresent_;
+    const bool run = playing_ && (!following || hostRunning_ || free_);
+    v.armed = playing_;
+    v.playing = run;
+    v.withHost = run && following && hostRunning_;
+    v.hostPlaying = hostRunning_;
+    if (!run)
+        v.step = -1;
+    if (run) {
         const double before = ppq_;
         ppq_ += dt * v.bpm / 60.0;
         const int stepBefore = static_cast<int>(std::floor(before * 4.0));
@@ -586,7 +593,7 @@ void FakeModel::refreshVisuals() {
     float strongest = 0.0f;
     for (int p = 0; p < kPadCount; ++p)
         strongest = std::max(strongest, v.padLevel[static_cast<std::size_t>(p)]);
-    v.sounding = playing_ || strongest > 0.01f;
+    v.sounding = run || strongest > 0.01f;
     hba::dsp::LaneClock clock;
     clock.hostPpq = ppq_;
     clock.notePpq = ppq_;
@@ -685,6 +692,13 @@ bool FakeModel::loadFile(const std::string& path) {
         startEmpty();
         return true;
     }
+    // A host whose transport the pattern follows; "host:waiting" is a session recalled armed while the host is stopped.
+    if (path == "host:stopped" || path == "host:running" || path == "host:waiting") {
+        hostPresent_ = true;
+        hostRunning_ = path == "host:running";
+        playing_ = path == "host:waiting";
+        return true;
+    }
     const auto list = presets();
     for (std::size_t i = 0; i < list.size(); ++i)
         if (path == "kit:" + list[i].name) {
@@ -694,8 +708,8 @@ bool FakeModel::loadFile(const std::string& path) {
     return false;
 }
 
-// "pad.3.sound", "pad.3.locked", "pinned", "listening", "results", "zoom", "pattern.0.1.4" (variation, pad, step),
-// "playing", "starred", "families", "chain".
+// "pad.3.sound", "pad.3.locked", "pinned", "listening", "results", "zoom", "pin.inView", "pattern.0.1.4" (variation,
+// pad, step), "playing", "armed", "withHost", "starred", "families", "chain".
 std::optional<float> FakeModel::value(const std::string& key) const {
     const auto number = [](std::string_view s) { return std::atoi(std::string(s).c_str()); };
     if (key == "pinned")
@@ -706,8 +720,26 @@ std::optional<float> FakeModel::value(const std::string& key) const {
         return static_cast<float>(results_.size());
     if (key == "zoom")
         return view_.zoom;
+    if (key == "pin.inView") { // 1 when the pinned sound lies inside what the map shows
+        if (pinned_ >= map_.sounds.size())
+            return 0.0f;
+        float x0 = 1.0f, y0 = 1.0f, x1 = 0.0f, y1 = 0.0f;
+        for (const auto& s : map_.sounds) {
+            x0 = std::min(x0, s.x);
+            y0 = std::min(y0, s.y);
+            x1 = std::max(x1, s.x);
+            y1 = std::max(y1, s.y);
+        }
+        const auto& s = map_.sounds[pinned_];
+        const float u = (s.x - x0) / (x1 - x0), v = (s.y - y0) / (y1 - y0), half = 0.5f / view_.zoom;
+        return std::abs(u - view_.x) <= half && std::abs(v - view_.y) <= half ? 1.0f : 0.0f;
+    }
     if (key == "playing")
+        return visuals_.playing ? 1.0f : 0.0f;
+    if (key == "armed")
         return playing_ ? 1.0f : 0.0f;
+    if (key == "withHost")
+        return visuals_.withHost ? 1.0f : 0.0f;
     if (key == "starred")
         return static_cast<float>(starredCount_);
     if (key == "families")

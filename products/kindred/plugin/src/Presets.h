@@ -43,8 +43,9 @@ class KitStore {
     // The browser's own edit, which it has already played.
     void keep(const Kit& kit);
     std::uint64_t seed() const { return seed_; }
-    // After the host restores a session; the browser restores from it.
-    void reloadFromState();
+    // After the host restores a session; the browser restores from it. A session saved before a recipe's pads were
+    // drawn draws them as its preset does: `seed` is the preset's.
+    void reloadFromState(std::uint64_t seed);
     // A session's kit: an empty one when it keeps none, nothing when the one it keeps is damaged.
     static std::optional<Kit> read(const juce::ValueTree& session);
     std::function<void()> onChange;

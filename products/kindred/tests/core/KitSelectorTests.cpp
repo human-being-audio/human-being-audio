@@ -19,6 +19,12 @@ Drums drums(const Pads& kit) {
     std::copy_n(kit.begin(), out.size(), out.begin());
     return out;
 }
+// The reference vectors name the six drum pads and were drawn with the Flex pads empty; held here, the Flex pads
+// cannot fall back onto the same drum sounds and the drum pads draw exactly as the reference does.
+Locks drumsOnly(Locks locks = {}) {
+    locks[6] = locks[7] = locks[8] = true;
+    return locks;
+}
 // No sound may sit on two pads.
 bool distinct(const Pads& kit) {
     for (std::size_t i = 0; i < kit.size(); ++i)
@@ -53,13 +59,13 @@ void golden(const std::vector<kd::Scores>& file, bool smooth, Drums a, Drums b, 
     Selector selector;
     const kd::Tone tone{};
     selector.build(file.size(), [&](std::size_t i) { return Selector::Clip{file[i], library[i], tone}; });
-    auto kit = selector.first(initial, locked);
+    auto kit = selector.first(initial, drumsOnly(locked));
     REQUIRE(drums(kit) == a);
     REQUIRE(distinct(kit));
     Selector::Cycle cycle;
     std::uint64_t rng = 22001;
     for (const auto& expected : {b, a, b}) {
-        kit = selector.reroll(kit, locked, cycle, rng);
+        kit = selector.reroll(kit, drumsOnly(locked), cycle, rng);
         CHECK(drums(kit) == expected);
         CHECK(distinct(kit));
     }
@@ -98,13 +104,13 @@ TEST_CASE("The native tone penalty and weighted draw follow the seven-kick refer
         tones[i][i < 3 ? 0 : i] = 1;
     }
     selector.build(scores.size(), [&](std::size_t i) { return Selector::Clip{scores[i], scores[i], tones[i]}; });
-    auto kit = selector.first(empty, {});
+    auto kit = selector.first(empty, drumsOnly());
     REQUIRE(kit[0] == 0);
     std::uint64_t rng = 22001;
     Selector::Cycle cycle;
     // kd::v22::CachedKitIndex with these seven records and this SplitMix64 seed.
     for (std::size_t expected : std::array<std::size_t, 19>{1, 3, 5, 4, 6, 2, 5, 0, 6, 3, 4, 1, 0, 3, 2, 4, 6, 5, 0}) {
-        kit = selector.reroll(kit, {}, cycle, rng);
+        kit = selector.reroll(kit, drumsOnly(), cycle, rng);
         CHECK(kit[0] == expected);
     }
 }
@@ -119,13 +125,13 @@ TEST_CASE("The blended winner competes with all 17 classes and weak alternatives
     const kd::Tone tone{};
     Selector selector;
     selector.build(file.size(), [&](std::size_t i) { return Selector::Clip{file[i], library[i], tone}; });
-    const auto kit = selector.first(empty, {});
+    const auto kit = selector.first(empty, drumsOnly());
     CHECK(kit == Pads{0, X, X, X, X, 3, X, X, X});
-    for (std::size_t i = 0; i < kit.size(); ++i)
+    for (std::size_t i = 0; i < 6; ++i)
         CHECK_FALSE(selector.canChange(kit, i));
     Selector::Cycle cycle;
     std::uint64_t rng = 7;
-    CHECK(selector.reroll(kit, {}, cycle, rng) == kit);
+    CHECK(selector.reroll(kit, drumsOnly(), cycle, rng) == kit);
     CHECK(cycle == Selector::Cycle{});
     CHECK(rng == 7);
 }
@@ -136,8 +142,8 @@ TEST_CASE("Hand-placed hits reserve their identities even on a different unlocke
     Selector selector;
     selector.build(scores.size(), [&](std::size_t i) { return Selector::Clip{scores[i], scores[i], tone}; });
     const Pads partial{X, X, 5, X, X, 0, X, X, X};
-    CHECK(selector.first(partial, {false, true}) == Pads{1, X, 5, X, X, 0, X, X, X});
-    const auto kit = selector.first(partial, {});
+    CHECK(selector.first(partial, drumsOnly({false, true})) == Pads{1, X, 5, X, X, 0, X, X, X});
+    const auto kit = selector.first(partial, drumsOnly());
     REQUIRE(kit == Pads{1, 2, 5, X, X, 0, X, X, X});
     CHECK_FALSE(selector.canChange(kit, 0));
     CHECK(selector.canChange(kit, 1));
@@ -147,8 +153,8 @@ TEST_CASE("Hand-placed hits reserve their identities even on a different unlocke
     CHECK_FALSE(selector.canChange(kit, X));
     std::uint64_t rng = 10;
     Selector::Cycle cycle;
-    CHECK(selector.reroll(kit, {false, true}, cycle, rng) == kit);
-    CHECK(selector.reroll(kit, {}, cycle, rng) == Pads{1, 3, 5, X, X, 0, X, X, X});
+    CHECK(selector.reroll(kit, drumsOnly({false, true}), cycle, rng) == kit);
+    CHECK(selector.reroll(kit, drumsOnly(), cycle, rng) == Pads{1, 3, 5, X, X, 0, X, X, X});
     // Replacing our library must also retire every cached alternative.
     selector.build(0, [&](std::size_t i) { return Selector::Clip{scores[i], scores[i], tone}; });
     CHECK(selector.first(empty, {}) == empty);
@@ -163,7 +169,7 @@ TEST_CASE("A single swap and a whole kit share bounded cycles and never repeat t
     const kd::Tone tone{};
     Selector selector;
     selector.build(600, [&](std::size_t i) { return Selector::Clip{scores[i % 6], scores[i % 6], tone}; });
-    auto kit = selector.first(empty, {});
+    auto kit = selector.first(empty, drumsOnly());
     REQUIRE(kit == Pads{0, 1, 2, 3, 4, 5, X, X, X});
     Selector::Cycle cycle;
     std::uint64_t rng = 999;
@@ -172,7 +178,7 @@ TEST_CASE("A single swap and a whole kit share bounded cycles and never repeat t
     for (std::size_t i = 0; i < seen.size(); ++i)
         seen[i][0] = true;
     for (int roll = 0; roll < 64; ++roll) {
-        Locks fixed{};
+        Locks fixed = drumsOnly();
         if (roll % 2 == 0) {
             fixed.fill(true);
             fixed[1] = false;
@@ -264,4 +270,73 @@ TEST_CASE("A Flex pad in the kick family never repeats the kick pad and uses the
     Selector::Cycle cycle;
     std::uint64_t rng = 3;
     CHECK(selector.reroll(swapped, {}, cycle, rng, families) == swapped);
+}
+
+TEST_CASE(
+    "A Flex pad whose family has nothing to give falls back in order, seeded, and only an empty library leaves it "
+    "empty") {
+    // Three of each drum family and no percussion: the Flex pads spread over Kick, Snare and Clap.
+    std::vector<kd::Scores> scores;
+    for (std::size_t role = 0; role < 6; ++role)
+        for (const float s : {.95f, .9f, .85f})
+            scores.push_back(hit(role, s));
+    std::vector<kd::Tone> tones(scores.size());
+    for (std::size_t i = 0; i < tones.size(); ++i)
+        tones[i][i] = 1;
+    const auto build = [&](Selector& selector) {
+        selector.build(scores.size(), [&](std::size_t i) { return Selector::Clip{scores[i], scores[i], tones[i]}; });
+    };
+    const auto roleOf = [](std::size_t id) { return id / 3; };
+    Selector selector;
+    build(selector);
+    const auto first = selector.first(empty, {});
+    CHECK(drums(first) == Drums{0, 3, 6, 9, 12, 15});
+    CHECK(first[6] == 1);
+    CHECK(first[7] == 4);
+    CHECK(first[8] == 7);
+    // The recipe's seeded draw: the same seed draws the same kit, every pad filled and no sound twice.
+    const auto draw = [&](std::uint64_t seed) {
+        Selector::Cycle cycle;
+        auto kit = selector.first(empty, {});
+        return selector.reroll(kit, {}, cycle, seed);
+    };
+    for (std::uint64_t seed : {1u, 22001u, 987654321u}) {
+        CAPTURE(seed);
+        const auto kit = draw(seed);
+        CHECK(kit == draw(seed));
+        CHECK(distinct(kit));
+        CHECK(std::ranges::none_of(kit, [](std::size_t id) { return id == X; }));
+        CHECK(roleOf(kit[6]) == 0);
+        CHECK(roleOf(kit[7]) == 1);
+        CHECK(roleOf(kit[8]) == 2);
+    }
+
+    // One percussion hit: the first Flex pad takes it; the next takes the first drum family no other Flex pad holds.
+    scores.push_back(hit(6, .9f));
+    tones.emplace_back();
+    tones.back()[17] = 1;
+    Selector withOne;
+    build(withOne);
+    const auto one = withOne.first(empty, {});
+    CHECK(one[6] == 18);
+    CHECK(roleOf(one[7]) == 0);
+    CHECK(roleOf(one[8]) == 1);
+    scores.pop_back();
+    tones.pop_back();
+
+    // Kicks and bass notes alone: a spare kick, then the bass notes, the only family left with something to give.
+    {
+        std::vector<kd::Scores> few{hit(0, .95f), hit(0, .9f), hit(7, .91f), hit(7, .89f), hit(7, .87f)};
+        std::vector<kd::Tone> own(few.size());
+        for (std::size_t i = 0; i < own.size(); ++i)
+            own[i][i] = 1;
+        Selector sparse;
+        sparse.build(few.size(), [&](std::size_t i) { return Selector::Clip{few[i], few[i], own[i]}; });
+        CHECK(sparse.first(empty, {}) == Pads{0, X, X, X, X, X, 1, 2, 3});
+    }
+
+    // Nothing in the library: nothing to draw.
+    Selector none;
+    none.build(0, [&](std::size_t i) { return Selector::Clip{scores[i], scores[i], tones[i]}; });
+    CHECK(none.first(empty, {}) == empty);
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include <set>
 #include "Processor.h"
 #include "Maps.h"
 #include <optional>
@@ -9,6 +10,8 @@ struct ScanState {
     Stage stage{};
     std::size_t done{}, count{};
     juce::String name;
+    // The id of the map being made again; empty for a new one.
+    juce::String map;
     bool operator==(const ScanState&) const = default;
 };
 using Id = std::size_t;
@@ -57,6 +60,8 @@ class Browser final : private juce::Timer {
     const Sound* padSource(Id pad) const;
     const Profile* padProfile(Id pad) const;
     bool canRoll(Id pad = none) const;
+    // How many of a kit's sounds loading it would leave silent: in no open map, with no record of where they were.
+    int missing(const Kit& kit) const;
     void focus(Match mode);
     void filter(const juce::String& query);
     void acceptSearch();
@@ -67,6 +72,8 @@ class Browser final : private juce::Timer {
     void listen(Id sound, bool independent = false);
     void playSlot(int slot);
     void stop();
+    // Stops the sound auditioned on its own, and only that: the pads and the pattern play on.
+    void stopListening();
     void clearNotice();
     bool canCheckShots() const;
     void checkShots();
@@ -167,6 +174,8 @@ class Browser final : private juce::Timer {
     bool locked(Id pad) const;
     void reproject();
     bool editing = false;
+    // The open map's sounds by digest, for missing(), made again when another map opens.
+    mutable std::pair<const Library*, std::set<Digest>> digests_;
     struct Files;
     friend struct Files;
     std::unique_ptr<Files> files;

@@ -160,6 +160,8 @@ struct Visuals {
     double ppq = 0.0;                                  // the host's position (quarter notes)
     bool sounding = false;                             // a pad sounds or the pattern plays
     bool playing = false;                              // the pattern plays
+    bool armed = false;                                // Play has armed it; following the host it may be waiting
+    bool withHost = false;                             // it plays locked to the host's transport
     bool hostPlaying = false;                          // the host's transport runs
     float peakDbLeft = -100.0f, peakDbRight = -100.0f; // sample peaks since the last read
 };
@@ -212,6 +214,9 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     // through (what each legend chip would show).
     virtual const std::vector<SoundId>& results() const = 0;
     virtual std::array<int, kFamilyCount> familyCounts() const = 0;
+    // Changes whenever the counts, the shown sounds or the pin's neighbours do, which a worker may finish after the
+    // browse state that asked for them; what draws them keys on it.
+    virtual std::uint64_t browseRevision() const { return 0; }
     virtual bool starred(SoundId sound) const = 0;
     virtual void star(SoundId sound, bool on) = 0;
     virtual int starredCount() const = 0;

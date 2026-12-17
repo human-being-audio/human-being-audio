@@ -1,0 +1,28 @@
+# A drag on the map never changes the pinned sound: a sound carried onto a pad lands there with the pin kept, and a
+# pan takes the pinned sound out of view and leaves it there (only a new pin is revealed).
+down 516 288
+up 516 288
+tick 5
+expect pinned 276
+down 300 160
+drag 340 160
+drag 1150 175
+up 1150 175
+tick 5
+expect pad.2.sound 213
+expect pinned 276
+wheel 516 288 4
+tick 5
+expect zoom 2
+down 600 150
+drag 560 150
+drag 200 150
+up 200 150
+tick 5
+expect pinned 276
+expect pin.inView 0
+tick 60
+expect pin.inView 0
+move 700 700
+tick 300
+still 20

@@ -39,7 +39,7 @@ python3 research/performance/run.py catenary --probe "$probe" --vst3-dir "$vst3"
 The defaults took about 15 minutes for 23 products on the M2 Pro. Use them unchanged for a comparable catalog screen. The design follows [Steinberg's processing interface](https://steinbergmedia.github.io/vst3_doc/vstinterfaces/classSteinberg_1_1Vst_1_1IAudioProcessor.html), [JUCE's processor contract](https://docs.juce.com/master/classjuce_1_1AudioProcessor.html) and [Google Benchmark's guidance on interleaving repetitions](https://github.com/google/benchmark/blob/main/docs/random_interleaving.md). Workload selection and measurement windows are studio conventions.
 
 - One process per trial. Three rounds, each containing every product and an empty-host control at 64 and 256 frames, shuffled independently with a seeded generator (2027). The manifest records the actual order. Compare the control for overhead and scheduling noise. Leave the observed values intact.
-- Stereo float32, 48 kHz, 120 BPM, 4/4. Use VST3 realtime mode and the plug-in's live quality. Select zero-based factory program 1 via the host for products with programs. Use the browser’s initial pin for Kindred. Prime with one stopped silent block. Wait until the plug-in is idle, run two seconds of active warm-up, then capture four seconds of continuous playback. Round each window up to a whole number of blocks. No preset changes or automation during timing.
+- Stereo float32, 48 kHz, 120 BPM, 4/4. Use VST3 realtime mode and the plug-in's live quality. Select zero-based factory program 1 via the host. Prime with one stopped silent block. Wait until the plug-in is idle, run two seconds of active warm-up, then capture four seconds of continuous playback. Round each window up to a whole number of blocks. No preset changes or automation during timing.
 - Schedule the worker on absolute Mach deadlines with user-interactive QoS while the main thread pumps messages. The host builds the block's input and MIDI before the deadline. Read the thread CPU clock immediately outside the two wall-clock reads that bracket JUCE's `processBlock`. Save output and timings to preallocated arrays. Validate samples, hash and serialize only after playback. Plug-in code and JUCE's VST3 adapter are inside the measurement.
 - This is paced playback in a headless host. Core Audio's device callback, real-time OS scheduling, a DAW graph, GUI/GPU work, multi-instance contention, preset browsing and offline bounce are outside the experiment. A late finish is a warning in this schedule. It cannot establish that someone would hear a dropout.
 
@@ -51,14 +51,14 @@ The defaults took about 15 minutes for 23 products on the M2 Pro. Use them uncha
 |---|---|
 | bass | MIDI 29, 29, 32, 36 on successive beats. Each sounds for 7/8 of one beat. |
 | chord | MIDI 53, 56, 60, 67 together every two beats, held for 1¾ beats. |
-| audition | Kindred plays its pin and eight neighbours on MIDI 36 through 44 in order, one key per beat. |
+| audition | Kindred plays its nine pads on their notes (36, 38, 39, 42, 46, 43, 37, 40, 41) in order, one key per beat. |
 | kick, snare | Datum on 36, Strike Body's main hit on 60. One hit per beat with a quarter-beat gate. |
 | sequence | Cutline's own pattern driven by the playing transport. |
 | mix | Stereo bass, kick, snare and hats. No sidechain. |
 | sidechain | Conduit receives the mix with a separate stereo drum key. |
 | midi-fx | Prism Vein and Recoil receive the mix plus the chord pattern. |
 
-Build Kindred with `-DKD_STUDIO_KIT="/absolute/path/Kindred Studio"` for this test. Use the 512-file studio set with the initial pin `Cutline/Snare 18 · Dry.wav`. The browser has no factory program, so its program index is `-1`. The runner checks for the WAV in the bundle. The probe verifies the loaded pin with the editor closed. Allow the initial analysis to finish before comparing cached playback across builds.
+Build Kindred with `-DKD_STUDIO_KIT="/absolute/path/Kindred Studio"` for this test. Its factory kits are recipes that draw their pads from the open map, and with no editor open that map is the 512-file studio set. The runner checks for `Cutline/Snare 18 · Dry.wav` in the bundle. Allow the initial analysis to finish before comparing cached playback across builds.
 
 Probe a particular sound with `--program` (index in `presets/programs.txt`). Use `--role` for a different compatible stimulus on one product. Hold both constant across a comparison. Different performances exercise different work, so a ranking is a list of places to investigate. It does not compare equal polyphony or establish a worst case.
 
