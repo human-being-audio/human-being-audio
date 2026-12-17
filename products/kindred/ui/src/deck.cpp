@@ -959,6 +959,7 @@ void engineTab(Page& p, Context& ctx, int pad) {
         return k.asFloat();
     };
     granular.tapSeconds = laws::tapSeconds;
+    granular.tapGain = laws::tapGain;
 
     engines::AdditiveSetup additive;
     additive.partials = id(PadField::partials);

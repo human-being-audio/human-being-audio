@@ -201,15 +201,16 @@ GranularPicture::GranularPicture(Context& context, GranularSetup setup)
     size.shown = [this] { return sound_.seconds > 0.0 && setup_.size >= 0; };
     g.addHandle(std::move(size));
 
-    // How far apart the taps read, measured from Start to the second tap's first grain.
+    // How far apart the taps read: the head, once every tap has begun, is that many spacings past Start, where the
+    // last tap begins.
     Graph::Handle spacing = handle(model, "Spacing", setup_.spacing, -1);
     spacing.place = [this](bool played) {
-        const double span = sound_.seconds > 0.0 ? tapSeconds(played) / sound_.seconds : 0.0;
+        const double span = sound_.seconds > 0.0 ? tapSeconds(played) / sound_.seconds * spacings(played) : 0.0;
         return visage::Point{clamp01(sound_.start + static_cast<float>(span)), 0.14f};
     };
     spacing.pick = [this](visage::Point u) {
         const auto& info = context_.model.param(setup_.spacing);
-        const double seconds = (static_cast<double>(u.x) - sound_.start) * sound_.seconds;
+        const double seconds = (static_cast<double>(u.x) - sound_.start) * sound_.seconds / spacings(false);
         const double s = spacingFor(setup_.tapSeconds, seconds, sizeSeconds(false), static_cast<double>(info.min),
                                     static_cast<double>(info.max));
         context_.model.set(setup_.spacing, static_cast<float>(s));
@@ -246,10 +247,28 @@ double GranularPicture::tapSeconds(bool played) {
         return 0.0;
     return setup_.tapSeconds(static_cast<double>(value(context_.model, setup_.spacing, played)), sizeSeconds(played));
 }
+double GranularPicture::tapGain(int tap) const { return setup_.tapGain ? setup_.tapGain(tap) : 1.0; }
 int GranularPicture::taps(bool played) {
     if (setup_.taps < 0)
         return 1;
     return 1 + static_cast<int>(std::lround(value(context_.model, setup_.taps, played)));
+}
+int GranularPicture::spacings(bool played) { return std::max(1, taps(played) - 1); }
+
+std::vector<TapRead> GranularPicture::tapReads(bool played) {
+    std::vector<TapRead> out;
+    if (!(sound_.seconds > 0.0))
+        return out;
+    const int n = taps(played);
+    const double apart = tapSeconds(played) / sound_.seconds;
+    const double head = std::min(static_cast<double>(sound_.end), sound_.start + apart * (n - 1));
+    for (int k = 0; k < n; ++k) {
+        const double at = head - apart * k;
+        if (at < static_cast<double>(sound_.start) - 1.0e-9)
+            break;
+        out.push_back({at, tapGain(k), k});
+    }
+    return out;
 }
 
 float GranularPicture::groundKey() {
@@ -283,23 +302,26 @@ void GranularPicture::paintGround(visage::Canvas& canvas) {
     drawWave(canvas, wave_, x, y, w, h, t.inkA(0.3f));
     drawRegion(canvas, g, sound_, [](float f) { return f; });
 
-    // The grains a hit starts with, one window for each tap at Start, each further one fainter.
+    // One grain for each tap, behind the head, as loud as the law makes it; the head's drawn last, on top.
     const float th = std::max(1.0f, g.px(1.0f));
     const double size = sizeSeconds(true) / sound_.seconds, apart = tapSeconds(true) / sound_.seconds;
-    for (int k = taps(true) - 1; k >= 0; --k) {
-        const double at = sound_.start + apart * k;
-        if (at >= 1.0)
+    const auto reads = tapReads(true);
+    for (auto read = reads.rbegin(); read != reads.rend(); ++read) {
+        if (read->at >= 1.0)
             continue;
-        const float x0 = g.toX(static_cast<float>(at)), x1 = g.toX(static_cast<float>(std::min(1.0, at + size)));
-        outline(canvas, x0, x1, y + h * 0.5f, h * 0.5f, t.accentA(0.75f / static_cast<float>(1 + k)), th);
+        const float x0 = g.toX(static_cast<float>(read->at));
+        const float x1 = g.toX(static_cast<float>(std::min(1.0, read->at + size)));
+        outline(canvas, x0, x1, y + h * 0.5f, h * 0.5f, t.accentA(0.75f * static_cast<float>(read->level)), th);
     }
-    // What Size and Spacing measure, from Start.
+    // What Size measures, the hit's first grain from Start, and Spacing, the last step from tap 1 up to the head.
     const float x0 = g.toX(sound_.start);
     bracket(canvas, x0, g.toX(clamp01(sound_.start + static_cast<float>(size))), g.toY(0.86f), g.px(4.0f), t.inkA(0.4f),
             th);
-    if (setup_.tapSeconds && setup_.spacing >= 0)
-        bracket(canvas, x0, g.toX(clamp01(sound_.start + static_cast<float>(apart))), g.toY(0.14f), g.px(4.0f),
-                t.inkA(0.4f), th);
+    if (setup_.tapSeconds && setup_.spacing >= 0) {
+        const double to = sound_.start + apart * spacings(true);
+        bracket(canvas, g.toX(clamp01(static_cast<float>(to - apart))), g.toX(clamp01(static_cast<float>(to))),
+                g.toY(0.14f), g.px(4.0f), t.inkA(0.4f), th);
+    }
 }
 
 std::string GranularPicture::caption() {
@@ -325,7 +347,7 @@ void GranularPicture::paintLive(visage::Canvas& canvas, Graph& graph) {
     for (const auto& grain : setup_.grains()) {
         const float span = static_cast<float>(static_cast<double>(grain.seconds) / sound_.seconds);
         const float x0 = graph.toX(clamp01(grain.at)), x1 = graph.toX(clamp01(grain.at + span));
-        const float alpha = grain.tap == 0 ? 0.42f : 0.42f / static_cast<float>(1 + grain.tap);
+        const float alpha = 0.42f * static_cast<float>(tapGain(grain.tap));
         window(canvas, x0, x1, y + h * 0.5f, h * 0.5f * clamp01(grain.level), t.accentA(alpha), graph.px(2.0f));
     }
     drawHead(canvas, graph, graph.toX(clamp01(sound_.head)));
