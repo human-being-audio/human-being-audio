@@ -88,6 +88,7 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     // A host that gives no position cannot lead the beat, which then plays on its own clock.
     const bool present = hba::host::readHostTransport(getPlayHead(), transport) && transport.hasPpq;
     engine.begin(isNonRealtime());
+    sampler.setDeadline(!isNonRealtime());
     sampler.begin(params, isNonRealtime(), {transport.bpm, transport.ppq, transport.playing, present});
     // Offline the host waits, so a bounce plays Additive from its first hit, as the pad plays live once analysed.
     if (isNonRealtime())

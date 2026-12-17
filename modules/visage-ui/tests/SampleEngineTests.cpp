@@ -2,6 +2,7 @@
 // The sample engines' pictures (hba/kit/sample_engine.h): their handles sit where the parameters and the engine's laws
 // put them, Sift and the band leave what Spectral's laws say, and the inverse of a tap law finds the spacing that put
 // the taps there. A sound played backwards, a loop and a pitch are drawn as the engines play them.
+#include <hba/dsp/grain_engine.h>
 #include <hba/dsp/grain_law.h>
 #include <hba/dsp/sample_view.h>
 #include <hba/dsp/spectral_law.h>
@@ -14,6 +15,9 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <memory>
+#include <numbers>
+#include <random>
 #include <vector>
 
 namespace {
@@ -81,6 +85,59 @@ void dragHandle(hba::kit::Graph& g, std::size_t index, visage::Point to) {
 // The grain law at a file played at the output's rate.
 double grainSeconds(double sizeSeconds, double pitch) {
     return hba::dsp::grainLength(sizeSeconds * 1000.0, 48000.0, pitch, 48000.0) * pitch / 48000.0;
+}
+
+// A Granular voice as a product plays one: a mono file at the output's rate, its head moved on after every block.
+struct Voice {
+    std::vector<float> file;
+    double rate = 48000.0;
+    hba::dsp::SampleView view;
+    hba::dsp::SampleHead head;
+    std::unique_ptr<hba::dsp::GrainEngine> engine = std::make_unique<hba::dsp::GrainEngine>();
+    hba::dsp::GrainEngine::Report report;
+    double pitch = 1.0;
+
+    Voice(std::vector<float> sound, double at, double step, double r) : file(std::move(sound)), rate(r) {
+        view.channel = {file.data(), nullptr};
+        view.channels = 1;
+        view.frames = file.size();
+        view.rate = rate;
+        head = {at * static_cast<double>(file.size()), step};
+        engine->prepare(rate);
+        engine->start(view, head, rate, 1u);
+    }
+    // Plays `frames` at `pitch` and reads the engine's report.
+    void play(const hba::dsp::GrainEngine::Params& params, double ratio, int frames) {
+        pitch = ratio;
+        std::vector<float> l(static_cast<std::size_t>(frames)), r(static_cast<std::size_t>(frames));
+        engine->render(view, head, rate, pitch, params, l.data(), r.data(), frames);
+        head.position += head.step * frames;
+        engine->report(report);
+    }
+    double seconds() const { return static_cast<double>(file.size()) / rate; }
+    // The report's grains as a product hands them to the picture: where each read next and what it has left from
+    // there moved back one sample's read, to the sample its gain and age tell of.
+    std::vector<engines::Grain> grains() const {
+        std::vector<engines::Grain> out;
+        const double read = (head.step < 0.0 ? -1.0 : 1.0) * pitch;
+        for (int k = 0; k < report.count; ++k) {
+            const auto& m = report.grains[static_cast<std::size_t>(k)];
+            out.push_back({.at = static_cast<float>((m.position - read) / static_cast<double>(file.size())),
+                           .seconds = static_cast<float>((m.span + read) / rate),
+                           .level = m.level,
+                           .age = m.age,
+                           .taper = static_cast<int>(m.taper),
+                           .tap = m.tap});
+        }
+        return out;
+    }
+};
+
+std::vector<float> tone(std::size_t frames, double hz, double rate) {
+    std::vector<float> out(frames);
+    for (std::size_t n = 0; n < frames; ++n)
+        out[n] = static_cast<float>(0.5 * std::sin(2.0 * std::numbers::pi * hz * static_cast<double>(n) / rate));
+    return out;
 }
 
 } // namespace
@@ -538,4 +595,160 @@ TEST_CASE("An axis keeps the labels at both its ends and leaves out an inner one
     CHECK(keptLabels({{0, 20}, {22, 20}}, 6) == Kept{true, false});
     CHECK(keptLabels({{0, 20}}, 6) == Kept{true});
     CHECK(keptLabels({}, 6).empty());
+}
+
+TEST_CASE("A live grain is drawn with the window it was born with, from where it began reading to where it ends, its "
+          "stem at the gain it sounds at",
+          "[kit][engines]") {
+    using hba::dsp::GrainTaper;
+    for (const GrainTaper shape : {GrainTaper::smooth, GrainTaper::pluck, GrainTaper::swell}) {
+        CAPTURE(static_cast<int>(shape));
+        FakeModel model;
+        hba::kit::Context ctx(model);
+        // A tone, so no onset stops a grain, read forward at the file's own speed, and in reverse.
+        for (const double step : {1.0, -1.0}) {
+            CAPTURE(step);
+            Voice voice(tone(48000, 220.0, 48000.0), step > 0.0 ? 0.2 : 0.8, step, 48000.0);
+            hba::dsp::GrainEngine::Params params;
+            params.size = 40.0;
+            params.density = 3.0;
+            params.taper = shape;
+            engines::GranularSetup setup;
+            setup.sound = [&voice, step] {
+                return engines::Sound{
+                    .seconds = voice.seconds(),
+                    .start = step > 0.0 ? 0.2f : 0.8f,
+                    .end = step > 0.0 ? 0.9f : 0.1f,
+                    .head = static_cast<float>(voice.head.position / static_cast<double>(voice.file.size()))};
+            };
+            setup.grains = [&voice] { return voice.grains(); };
+            setup.window = [](int t, double x) { return hba::dsp::GrainWindows::exact(static_cast<GrainTaper>(t), x); };
+            engines::GranularPicture picture(ctx, setup);
+            // Each grain reads 40 ms of the file at its own pitch.
+            const double length = hba::dsp::grainLength(40.0, 48000.0, 1.0, 48000.0) / 48000.0 / voice.seconds();
+            std::vector<engines::GrainWindow> before;
+            int drawn = 0, followed = 0;
+            for (int block = 0; block < 60; ++block) {
+                voice.play(params, 1.0, 64);
+                picture.refresh();
+                const auto windows = picture.liveWindows();
+                const auto grains = voice.grains();
+                std::size_t g = 0;
+                for (const auto& w : windows) {
+                    while (g < grains.size() && 1.0 - static_cast<double>(grains[g].age) < 1.0e-4)
+                        ++g;
+                    REQUIRE(g < grains.size());
+                    const auto& grain = grains[g++];
+                    CHECK(w.age == Catch::Approx(grain.age));
+                    CHECK(w.taper == static_cast<int>(shape));
+                    // Its whole window, the way it reads: what it has still to read is the rest of it.
+                    CHECK(w.span == Catch::Approx(step * length).epsilon(1.0e-3));
+                    CHECK(w.from + w.span * w.age == Catch::Approx(grain.at).margin(1.0e-6));
+                    // Where nothing fades it, its stem sits on its window.
+                    CHECK(w.level == Catch::Approx(hba::dsp::GrainWindows::shared().at(shape, w.age)).margin(1.0e-6));
+                    ++drawn;
+                    // A grain already sounding a block ago was drawn from the same place then. (The first block's
+                    // grains start part way through, as though the voice had been playing all along.)
+                    if (block == 0 || w.age * length * voice.seconds() * 48000.0 < 66.0)
+                        continue;
+                    bool same = false;
+                    for (const auto& was : before)
+                        same |= was.tap == w.tap && std::abs(was.from - w.from) < 1.0e-6 &&
+                                std::abs(was.span - w.span) < 1.0e-5;
+                    CHECK(same);
+                    ++followed;
+                }
+                before = windows;
+            }
+            CHECK(drawn > 100);
+            CHECK(followed > 50);
+        }
+    }
+}
+
+TEST_CASE("A tap the voice's budget thins is drawn dimmer by its share of the grains, and the picture says thinned",
+          "[kit][engines]") {
+    FakeModel model;
+    hba::kit::Context ctx(model);
+    model.values[taps] = 7.0f;
+    model.values[spacing] = 0.0f;
+    float head = 0.5f;
+    std::vector<float> shares;
+    engines::GranularSetup setup;
+    setup.size = size;
+    setup.spacing = spacing;
+    setup.taps = taps;
+    setup.sound = [&head] { return engines::Sound{.seconds = 2.0, .start = 0.25f, .end = 0.9f, .head = head}; };
+    setup.tapSeconds = [](double s, double) { return hba::dsp::grainTapOffset(1, s, 1.0); };
+    setup.tapGain = hba::dsp::grainTapGain;
+    setup.tapShares = [&shares] { return shares; };
+    engines::GranularPicture picture(ctx, setup);
+    const auto drawnShares = [&picture] {
+        picture.refresh();
+        std::vector<double> out;
+        for (const auto& read : picture.tapReads(true))
+            out.push_back(read.share);
+        return out;
+    };
+
+    SECTION("What the engine reports, through grainTapShare, at the costliest settings at 192 kHz") {
+        std::vector<float> noise(192000);
+        std::mt19937 seed(3);
+        std::uniform_real_distribution<float> any(-0.3f, 0.3f);
+        for (auto& v : noise)
+            v = any(seed);
+        for (const bool budget : {true, false}) {
+            CAPTURE(budget);
+            Voice voice(noise, 0.25, 0.67, 192000.0);
+            hba::dsp::GrainEngine::Params params;
+            params.size = hba::dsp::kGrainSizeMinMs;
+            params.density = hba::dsp::kGrainDensityMax;
+            params.taps = hba::dsp::kGrainMaxTaps;
+            params.budget = budget;
+            for (int block = 0; block < 40; ++block)
+                voice.play(params, 8.0, 512);
+            shares.clear();
+            for (const float d : voice.report.density)
+                shares.push_back(static_cast<float>(hba::dsp::grainTapShare(d, hba::dsp::kGrainDensityMax)));
+            const auto drawn = drawnShares();
+            REQUIRE(drawn.size() == 8);
+            bool fewer = false;
+            for (std::size_t k = 0; k < drawn.size(); ++k) {
+                CAPTURE(k);
+                CHECK(drawn[k] == Catch::Approx(shares[k]));
+                fewer |= drawn[k] < 1.0;
+            }
+            // The budget thins the quietest taps first; lifted, every tap lays every grain.
+            CHECK(fewer == budget);
+            CHECK(picture.thinned() == budget);
+            CHECK(drawn.front() >= drawn.back());
+        }
+    }
+    SECTION("A tap the head has not brought in lays nothing yet, and is not thinned") {
+        model.values[spacing] = 1.0f;
+        const double apart = hba::dsp::grainTapOffset(1, 1.0, 1.0) / 2.0;
+        head = static_cast<float>(0.25 + 1.5 * apart); // taps 0 and 1 have begun
+        shares = {1.0f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+        picture.refresh();
+        CHECK(picture.tapShare(0) == 1.0);
+        CHECK(picture.tapShare(1) == 0.5);
+        for (int k = 2; k < 8; ++k)
+            CHECK(picture.tapShare(k) == 1.0);
+        CHECK(picture.thinned());
+        shares = {1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+        picture.refresh();
+        CHECK_FALSE(picture.thinned());
+    }
+    SECTION("Silent, nothing is thinned; the parameters as set lay every grain") {
+        shares = {1.0f, 0.25f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+        picture.refresh();
+        CHECK(picture.thinned());
+        for (const auto& read : picture.tapReads(false))
+            CHECK(read.share == 1.0);
+        head = -1.0f;
+        picture.refresh();
+        CHECK_FALSE(picture.thinned());
+        for (const auto& read : picture.tapReads(true))
+            CHECK(read.share == 1.0);
+    }
 }

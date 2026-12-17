@@ -16,15 +16,19 @@
 
 namespace kd {
 
-// A grain a Granular pad plays, from its engine's report: where it reads now as a fraction of the file as it lies, the
-// seconds of file it has still to read (negative where it reads toward the file's start, as a reversed pad's do), its
-// window now (0..1) and its tap (0: the head's own stream).
+// A grain a Granular pad plays, from its engine's report, at the sample it sounded last: where it read as a fraction of
+// the file as it lies, the seconds of file left in its window from there (negative where it reads toward the file's
+// start, as a reversed pad's do), the gain it sounded at (0..1: its window, less where a crossing, a cut or a stop
+// fades it), where it was in its window (0 at its birth, 1 at its end), its window's Taper and its tap (0: the head's
+// own stream).
 struct GrainMark {
-    float at = 0, seconds = 0, level = 0;
-    std::uint8_t tap = 0;
+    float at = 0, seconds = 0, level = 0, age = 0;
+    std::uint8_t taper = 0, tap = 0;
 };
 // The most a pad reports: the engine's own report holds the loudest this many.
 inline constexpr std::size_t kReportGrains = 64;
+// Granular's most taps (hba::dsp::kGrainMaxTaps).
+inline constexpr std::size_t kReportTaps = 8;
 // The bands of Spectral's report (hba::dsp::SpectralEngine::kReportBands, reportHz).
 inline constexpr std::size_t kReportBands = 48;
 
@@ -49,6 +53,10 @@ struct Report {
     // The grains each pad's newest hit plays while Granular plays it: the first grainCount of each row.
     std::array<std::array<GrainMark, kReportGrains>, kPadCount> grains{};
     std::array<std::uint8_t, kPadCount> grainCount{};
+    // The share of its grains each tap of that hit lays (hba::dsp::grainTapShare, of the Density it asks): 1 where it
+    // lays every grain, less as the voice's budget thins it, 0 where only its attacks sound, past Taps, and for a tap
+    // that has not begun yet. Every tap 1 while the pad plays no Granular hit.
+    std::array<std::array<float, kReportTaps>, kPadCount> tapShare{};
     // The newest frame each pad's newest hit sounds while Spectral plays it, dB re a full-scale sine in each band;
     // spectralLive marks the pads it is for.
     std::array<std::array<float, kReportBands>, kPadCount> spectralLevel{};

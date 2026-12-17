@@ -265,6 +265,9 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     // What the Engine tab's pictures draw (hba/kit/sample_engine.h); each has a default so a model can come before
     // its engine reports it. The grains a Granular pad plays now, from the engine's report: empty while it is silent.
     virtual std::vector<hba::kit::engines::Grain> padGrains(int /*pad*/) const { return {}; }
+    // The share of its grains each tap of a Granular pad lays now, head first (Report::tapShare): empty while it is
+    // silent.
+    virtual std::vector<float> padTapShares(int /*pad*/) const { return {}; }
     // Additive's model of the pad's sound, analysed when a sound is assigned or Additive chosen: `analysing`, with
     // its progress, until it is made.
     virtual hba::kit::engines::PartialModel padPartials(int /*pad*/) const { return {}; }

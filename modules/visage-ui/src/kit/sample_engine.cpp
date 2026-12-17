@@ -60,14 +60,14 @@ double hann(double t) {
 
 // A grain's window outlined `h` either side of `y`: it reads `span` (a fraction of the sound, negative backwards) from
 // `from`, each point where `place` puts it (wrapped into a loop), as high as `shape` at how far along it is. A wrap is
-// a break in the outline, not a line across the loop.
+// a break in the outline, not a line across the loop. A narrow window takes no fewer than `fewest` steps.
 template <class Shape, class Place>
 void outline(visage::Canvas& canvas, const Graph& g, double from, double span, float y, float h, Shape shape,
-             Place place, unsigned argb, float thickness) {
+             Place place, unsigned argb, float thickness, int fewest = 24) {
     if (!(std::abs(span) > 0.0))
         return;
     const int steps =
-        std::clamp(static_cast<int>(std::abs(g.toX(static_cast<float>(span)) - g.toX(0.0f)) / g.px(2.0f)), 24, 160);
+        std::clamp(static_cast<int>(std::abs(g.toX(static_cast<float>(span)) - g.toX(0.0f)) / g.px(2.0f)), fewest, 160);
     canvas.setColor(argb);
     double was = place(from);
     float px = g.toX(static_cast<float>(was)), top = y, bottom = y;
@@ -264,6 +264,9 @@ void GranularPicture::tick() {
 void GranularPicture::refresh() {
     if (setup_.sound)
         sound_ = setup_.sound();
+    shares_.clear();
+    if (sound_.head >= 0.0f && setup_.tapShares)
+        shares_ = setup_.tapShares();
     const float k = setup_.key ? setup_.key() : 0.0f;
     if (k != waveKey_ && setup_.wave) {
         waveKey_ = k;
@@ -297,6 +300,39 @@ int GranularPicture::taps(bool played) {
 }
 int GranularPicture::spacings(bool played) { return std::max(1, taps(played) - 1); }
 
+double GranularPicture::tapShare(int tap) {
+    if (tap < 0 || static_cast<std::size_t>(tap) >= shares_.size() || !(sound_.seconds > 0.0))
+        return 1.0;
+    const double head = sound_.head, start = sound_.start;
+    const bool looping = sound_.looped() && head >= std::min(sound_.loop, sound_.end) - 1.0e-6 &&
+                         head <= std::max(sound_.loop, sound_.end) + 1.0e-6;
+    const double apart = tapSeconds(true) / sound_.seconds;
+    const bool begun = tap == 0 || looping || sound_.direction() * (head - start) >= apart * tap - 1.0e-9;
+    return begun ? std::clamp(static_cast<double>(shares_[static_cast<std::size_t>(tap)]), 0.0, 1.0) : 1.0;
+}
+
+bool GranularPicture::thinned() {
+    for (int k = 0; k < taps(true); ++k)
+        if (tapShare(k) < 1.0)
+            return true;
+    return false;
+}
+
+std::vector<GrainWindow> GranularPicture::liveWindows() {
+    std::vector<GrainWindow> out;
+    if (!(sound_.seconds > 0.0) || sound_.head < 0.0f || !setup_.grains)
+        return out;
+    for (const auto& grain : setup_.grains()) {
+        const double age = std::clamp(static_cast<double>(grain.age), 0.0, 1.0), left = 1.0 - age;
+        if (left < 1.0e-4)
+            continue;
+        const double span = static_cast<double>(grain.seconds) / sound_.seconds / left;
+        out.push_back({static_cast<double>(grain.at) - span * age, span, age, static_cast<double>(grain.level),
+                       grain.taper, grain.tap});
+    }
+    return out;
+}
+
 std::vector<TapRead> GranularPicture::tapReads(bool played) {
     std::vector<TapRead> out;
     if (!(sound_.seconds > 0.0))
@@ -308,14 +344,14 @@ std::vector<TapRead> GranularPicture::tapReads(bool played) {
     const bool looping = sound_.looped() && head >= std::min(sound_.loop, sound_.end) - 1.0e-9 &&
                          head <= std::max(sound_.loop, sound_.end) + 1.0e-9;
     for (int k = 0; k < n; ++k) {
-        const double at = head - dir * apart * k;
+        const double at = head - dir * apart * k, share = played ? tapShare(k) : 1.0;
         if (looping) {
-            out.push_back({sound_.folded(at), tapGain(k), k});
+            out.push_back({sound_.folded(at), tapGain(k), k, share});
             continue;
         }
         if (dir * (at - sound_.start) < -1.0e-9)
             break;
-        out.push_back({at, tapGain(k), k});
+        out.push_back({at, tapGain(k), k, share});
     }
     return out;
 }
@@ -334,6 +370,9 @@ float GranularPicture::groundKey() {
     mix(h, spacing);
     mix(h, n);
     mix(h, taper(true));
+    // Each tap's share to a 32nd: a share that wavers as the budget follows a read's cost redraws no more often.
+    for (int k = 0; k < n; ++k)
+        mix(h, static_cast<int>(std::lround(tapShare(k) * 32.0)));
     mix(h, context_.scale);
     mix(h, width());
     mix(h, height());
@@ -354,8 +393,9 @@ void GranularPicture::paintGround(visage::Canvas& canvas) {
     drawWave(canvas, wave_, x, y, w, h, t.inkA(0.3f));
     drawRegion(canvas, g, sound_, [](float f) { return f; });
 
-    // One grain for each tap, behind the head, as loud as the law makes it, read the way the hit plays with the
-    // window its taper draws and wrapped into the loop as the engine wraps it; the head's drawn last, on top.
+    // One grain for each tap, behind the head, as loud as the law makes it and dimmer by as much of its grains as the
+    // budget thins, read the way the hit plays with the window its taper draws and wrapped into the loop as the engine
+    // wraps it; the head's drawn last, on top.
     const float th = std::max(1.0f, g.px(1.0f));
     const double dir = sound_.direction();
     const double size = grainSpan(true) / sound_.seconds, apart = tapSeconds(true) / sound_.seconds;
@@ -368,7 +408,7 @@ void GranularPicture::paintGround(visage::Canvas& canvas) {
         outline(
             canvas, g, read->at, dir * size, y + h * 0.5f, h * 0.5f, along,
             [this, looping](double at) { return std::clamp(looping ? sound_.folded(at) : at, 0.0, 1.0); },
-            t.accentA(0.75f * static_cast<float>(read->level)), th);
+            t.accentA(0.75f * static_cast<float>(read->level * read->share)), th);
     // What Size measures, the hit's first grain from Start, and Spacing, the last step from tap 1 up to the head.
     const float x0 = g.toX(sound_.start);
     bracket(canvas, x0, g.toX(clamp01(sound_.start + static_cast<float>(dir * size))), g.toY(0.86f), g.px(4.0f),
@@ -395,26 +435,31 @@ void GranularPicture::paintLive(visage::Canvas& canvas, Graph& graph) {
     const auto& t = context_.theme;
     if (!(sound_.seconds > 0.0))
         return;
-    drawCaption(canvas, graph, caption());
+    const std::string said = caption();
+    drawCaption(canvas, graph, said);
+    if (thinned())
+        caps(canvas, context_, "  \xc2\xb7  thinned", graph.plotX() + capsWidth(context_, said), graph.px(1.0f),
+             graph.px(12.0f), 0.32f);
     if (sound_.head < 0.0f || !setup_.grains)
         return;
-    // The grains sounding now: where each reads, as loud as its window is there, and a hairline over what it has
-    // still to read (wrapped into the loop where it reads in one). The report holds no grain's age, so no more of
-    // its window is drawn than the engine says.
+    // The grains sounding now: each one's whole window, from where it began to where it ends (wrapped into the loop
+    // where it reads in one), and a stem where it reads, as high as the gain it sounds at: on its window, or under it
+    // where a crossing or a cut fades it.
     const float y = graph.plotY() + graph.px(14.0f), h = graph.plotH() - graph.px(28.0f), mid = y + h * 0.5f;
     const float hair = std::max(1.0f, graph.px(1.0f)), stem = std::max(1.0f, graph.px(2.0f));
     const double lo = std::min(sound_.loop, sound_.end), hi = std::max(sound_.loop, sound_.end);
-    for (const auto& grain : setup_.grains()) {
-        const double span = static_cast<double>(grain.seconds) / sound_.seconds;
-        const bool looping = sound_.looped() && grain.at >= lo - 1.0e-6 && grain.at <= hi + 1.0e-6;
-        const auto alpha = static_cast<float>(tapGain(grain.tap));
-        const float x = graph.toX(clamp01(grain.at)), a = h * 0.5f * clamp01(grain.level);
+    for (const auto& w : liveWindows()) {
+        const double at = w.from + w.span * w.age;
+        const bool looping = sound_.looped() && at >= lo - 1.0e-6 && at <= hi + 1.0e-6;
+        const auto alpha = static_cast<float>(tapGain(w.tap));
+        const auto place = [this, looping](double x) { return std::clamp(looping ? sound_.folded(x) : x, 0.0, 1.0); };
+        outline(
+            canvas, graph, w.from, w.span, mid, h * 0.5f,
+            [this, &w](double x) { return setup_.window ? setup_.window(w.taper, x) : hann(x); }, place,
+            t.accentA(0.3f * alpha), hair, 6);
+        const float x = graph.toX(static_cast<float>(place(at))), a = h * 0.5f * clamp01(static_cast<float>(w.level));
         canvas.setColor(t.accentA(0.85f * alpha));
         canvas.rectangle(x - 0.5f * stem, mid - a, stem, 2.0f * a);
-        outline(
-            canvas, graph, grain.at, span, mid, 0.0f, [](double) { return 0.0; },
-            [this, looping](double at) { return std::clamp(looping ? sound_.folded(at) : at, 0.0, 1.0); },
-            t.accentA(0.3f * alpha), hair);
     }
     drawHead(canvas, graph, graph.toX(clamp01(sound_.head)));
 }

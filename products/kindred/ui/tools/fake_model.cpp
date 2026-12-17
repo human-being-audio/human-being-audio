@@ -993,15 +993,17 @@ std::vector<engines::Grain> FakeModel::padGrains(int pad) const {
     const PadSound& s = pads_[i];
     if (head < 0.0f || !(s.seconds > 0.0) || padEngine(params_, pad) != PadEngine::granular)
         return {};
-    // The grains that overlap now: one starts every Size / Density, each read from where the head was then, each tap
-    // further behind it, none before Start. Each reports its window, as the engine's do; the picture draws its tap's
-    // gain.
+    // The grains that overlap now: one starts every Size / Density, each born where the head was then, each tap
+    // further behind it, none before Start, and read on at the sound's pitch since. Each reports its window there, as
+    // the engine's do; the picture draws its tap's gain. A tap the stand-in budget thins lays as few.
     const Params played = playedParams();
     const auto at = [&](PadField f) { return static_cast<double>(played[padParam(pad, f)]); };
     const double size = at(PadField::size) * 0.001, hop = size / std::max(1.0, at(PadField::density));
-    const double step = readSpeed(PadEngine::granular, padTune(played, pad), padSpeed(played, pad)).step;
+    const Reading reading = readSpeed(PadEngine::granular, padTune(played, pad), padSpeed(played, pad));
     const int taps = 1 + played.choice(padParam(pad, PadField::taps));
+    const int taper = played.choice(padParam(pad, PadField::taper));
     const double apart = laws::tapSeconds(at(PadField::spacing), size) / s.seconds;
+    const auto shares = padTapShares(pad);
     std::vector<engines::Grain> out;
     const auto started = static_cast<long long>(std::floor(now_ / hop));
     for (long long j = 0; static_cast<double>(j) * hop < size; ++j) {
@@ -1010,12 +1012,38 @@ std::vector<engines::Grain> FakeModel::padGrains(int pad) const {
             continue;
         std::uint64_t rng = static_cast<std::uint64_t>(started - j) * 0x9e3779b97f4a7c15ull + i;
         const double jitter = at(PadField::jitter) * 0.05 * (2.0 * static_cast<double>(unit(rng)) - 1.0);
-        const double from = static_cast<double>(head) - ago * step / s.seconds + jitter;
-        for (int k = 0; k < taps; ++k)
-            if (from - apart * k >= playedRegion(pad).start)
-                out.push_back(
-                    {static_cast<float>(from - apart * k), static_cast<float>(size), visuals_.padLevel[i], k});
+        const double from = static_cast<double>(head) - ago * reading.step / s.seconds + jitter;
+        const double laid = static_cast<double>(unit(rng));
+        for (int k = 0; k < taps; ++k) {
+            const double born = from - apart * k;
+            if (born < playedRegion(pad).start || laid >= shares[static_cast<std::size_t>(k)])
+                continue;
+            out.push_back({.at = static_cast<float>(born + ago * reading.pitch / s.seconds),
+                           .seconds = static_cast<float>((size - ago) * reading.pitch),
+                           .level = static_cast<float>(laws::grainWindow(taper, ago / size)),
+                           .age = static_cast<float>(ago / size),
+                           .taper = taper,
+                           .tap = k});
+        }
     }
+    return out;
+}
+
+std::vector<float> FakeModel::padTapShares(int pad) const {
+    const auto i = static_cast<std::size_t>(std::clamp(pad, 0, kPadCount - 1));
+    if (visuals_.padPosition[i] < 0.0f || padEngine(params_, pad) != PadEngine::granular)
+        return {};
+    // A stand-in for a voice's cost: a grain reading a sound played higher weighs more frames.
+    const Params played = playedParams();
+    const double density = std::clamp(static_cast<double>(played[padParam(pad, PadField::density)]),
+                                      hba::dsp::kGrainDensityMin, hba::dsp::kGrainDensityMax);
+    const int taps = 1 + played.choice(padParam(pad, PadField::taps));
+    const double pitch = readSpeed(PadEngine::granular, padTune(played, pad), padSpeed(played, pad)).pitch;
+    std::vector<float> out(kReportTaps, 0.0f);
+    for (int k = 0; k < taps; ++k)
+        out[static_cast<std::size_t>(k)] = static_cast<float>(hba::dsp::grainTapShare(
+            hba::dsp::grainTapDensity(k, taps, density, 40.0 * std::max(1.0, pitch), hba::dsp::kGrainWorkAt48k),
+            density));
     return out;
 }
 

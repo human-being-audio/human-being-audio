@@ -1008,6 +1008,7 @@ void engineTab(Page& p, Context& ctx, int pad) {
     granular.taper = id(PadField::taper);
     granular.sound = sound;
     granular.grains = [&ctx, pad] { return ctx.model.padGrains(pad); };
+    granular.tapShares = [&ctx, pad] { return ctx.model.padTapShares(pad); };
     granular.wave = [&ctx, pad] { return waveOf(ctx.model.padPeaks(pad)); };
     granular.key = [&ctx, pad] {
         const PadSound s = ctx.model.padSound(pad);

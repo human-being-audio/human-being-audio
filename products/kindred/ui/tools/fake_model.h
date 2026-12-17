@@ -111,6 +111,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     // model that takes a moment to make after a sound is assigned, the measured spectrum of the same partials, and
     // that spectrum's column at the head as the frame Spectral sounds.
     std::vector<hba::kit::engines::Grain> padGrains(int pad) const override;
+    std::vector<float> padTapShares(int pad) const override;
     hba::kit::engines::PartialModel padPartials(int pad) const override;
     std::shared_ptr<const hba::dsp::hit::Cells> padSpectrum(int pad) const override;
     hba::kit::engines::LiveSpectrum padLevels(int pad) const override;
