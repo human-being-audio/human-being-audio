@@ -31,6 +31,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 namespace hba::dsp {
 
@@ -62,6 +63,8 @@ class SampleReader {
     // crossings overlap and a read never takes more than two levels.
     static constexpr int kLevelReach = 64;
     static constexpr int kLevelFade = 8;
+    // Beyond this many frames from zero no view reaches: 2^52, where a double still holds every frame.
+    static constexpr double kFarFrames = 4503599627370496.0;
 
     static constexpr int kKernels = 3;
     static constexpr std::array<int, kKernels> kHalfTapsOf{kHalfTaps, 8, 4};
@@ -190,19 +193,23 @@ class SampleReader {
         const double r = std::clamp(speed * scaleK, 1.0, kMaxRate);
         const int kernelIndex = kernelFor(view.rate * scaleK / r, keep);
         const int half = kHalfTapsOf[static_cast<std::size_t>(kernelIndex)];
-        const long start = k == 0 ? static_cast<long>(bounds.first)
-                                  : static_cast<long>((bounds.first + (std::size_t{1} << k) - 1) >> k);
-        const long end = static_cast<long>(bounds.frames >> k);
+        using Index = std::int64_t;
+        const Index start = k == 0 ? static_cast<Index>(bounds.first)
+                                   : static_cast<Index>((bounds.first + (std::size_t{1} << k) - 1) >> k);
+        const Index end = static_cast<Index>(bounds.frames >> k);
         const double reach = half * r;
-        const auto firstTap = static_cast<long>(std::ceil(pos - reach));
-        const auto lastTap = static_cast<long>(std::floor(pos + reach));
+        // Far outside the view a read takes nothing, and the taps' indices stay within a 64-bit count.
+        if (!(pos > -kFarFrames && pos < kFarFrames))
+            return;
+        const auto firstTap = static_cast<Index>(std::ceil(pos - reach));
+        const auto lastTap = static_cast<Index>(std::floor(pos + reach));
 
-        long ia = 0, period = 0;
+        Index ia = 0, period = 0;
         bool mirror = false;
         if (fold.active()) {
-            ia = static_cast<long>(std::lround(fold.a * scaleK));
-            const long ib = static_cast<long>(std::lround(fold.b * scaleK));
-            period = std::max(1L, ib - ia);
+            ia = static_cast<Index>(std::llround(std::clamp(fold.a * scaleK, -kFarFrames, kFarFrames)));
+            const auto ib = static_cast<Index>(std::llround(std::clamp(fold.b * scaleK, -kFarFrames, kFarFrames)));
+            period = std::max(Index{1}, ib - ia);
             mirror = fold.wrap == LoopWrap::pingPong;
             if (firstTap >= ia && lastTap < ia + period)
                 period = 0; // the whole kernel is inside: nothing to fold
@@ -221,13 +228,13 @@ class SampleReader {
         }
         const double scale = 1.0 / r;
         double sumL = 0.0, sumR = 0.0, weights = 0.0;
-        for (long i = firstTap; i <= lastTap; ++i) {
+        for (Index i = firstTap; i <= lastTap; ++i) {
             const double w = kernel(std::abs(static_cast<double>(i) - pos) * scale, kernelIndex);
             weights += w;
-            long j = i;
+            Index j = i;
             if (period > 0) {
                 if (mirror) {
-                    const long m = ((i - ia) % (2 * period) + 2 * period) % (2 * period);
+                    const Index m = ((i - ia) % (2 * period) + 2 * period) % (2 * period);
                     j = ia + (m < period ? m : 2 * period - 1 - m);
                 } else {
                     j = ia + ((i - ia) % period + period) % period;

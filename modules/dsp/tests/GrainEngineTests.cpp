@@ -59,6 +59,16 @@ std::size_t firstAbove(const std::vector<float>& y, double fraction) {
     return y.size();
 }
 
+// A quiet 220 Hz tone at 0.01 with a loud snare from 1.5 s: before a head reaches the snare, the tone alone.
+std::vector<float> toneBeforeHit(double rate) {
+    std::vector<float> x(frames(2.5, rate));
+    for (std::size_t i = 0; i < x.size(); ++i)
+        x[i] =
+            static_cast<float>(0.01 * std::sin(2.0 * 3.14159265358979323846 * 220.0 * static_cast<double>(i) / rate));
+    addHit(x, frames(1.5, rate), rate, Hit::snare, 7);
+    return x;
+}
+
 } // namespace
 
 TEST_CASE("Grain windows are their formulas, peak where they say and fade to nothing", "[dsp][sample][grain]") {
@@ -552,6 +562,68 @@ TEST_CASE("A head that stays holds what is where it is around an onset, forwards
     }
 }
 
+TEST_CASE("A grain stops before the hit ahead of it, however far its read reaches", "[dsp][sample][grain]") {
+    // Size 250 ms read at up to 16 times the speed reaches seconds of file: the snare 0.9 s ahead of the head is
+    // never heard early, the head held, moving toward it, or the pitch rising under grains already sounding. What
+    // plays is the tone, at its level or, where grains cut short before the snare cross ones the normaliser takes for
+    // apart, up to the root of two it allows them (grain_law.h); the snare read early is louder tenfold.
+    const double bound = 0.01 * std::sqrt(2.0) * 1.03;
+    for (const double rate : {48000.0, 192000.0}) {
+        const std::vector<float> x = toneBeforeHit(rate);
+        const SampleView v = monoView(x, rate);
+        for (const double pitch : {4.0, 8.0, 16.0}) {
+            CAPTURE(rate, pitch);
+            Rig<GrainEngine> rig(rate);
+            rig.params.size = 250.0;
+            rig.pitch = pitch;
+            const Take t = rig.play(v, {0.6 * rate, 0.0}, frames(1.0, rate));
+            CHECK(peakAbs(t.left, 0, t.left.size()) < bound);
+        }
+        Rig<GrainEngine> rising(rate);
+        rising.params.size = 250.0;
+        const Take t = rising.play(
+            v, {0.9 * rate, 0.0}, frames(1.0, rate), 32, false,
+            [&](int call, std::size_t, SampleView&, SampleHead&) { rising.pitch = call % 8 < 4 ? 1.0 : 16.0; });
+        CAPTURE(rate);
+        CHECK(peakAbs(t.left, 0, t.left.size()) < bound);
+    }
+    const std::vector<float> x = toneBeforeHit(kRate);
+    const SampleView v = monoView(x, kRate);
+    for (const double step : {0.25, 1.0})
+        for (const double pitch : {4.0, 8.0, 16.0}) {
+            CAPTURE(step, pitch);
+            Rig<GrainEngine> rig;
+            rig.params.size = 250.0;
+            rig.pitch = pitch;
+            // Up to where the head is within the attack's lead of the snare, and a little more.
+            const auto before = static_cast<std::size_t>((0.9 * kRate - 0.003 * kRate * step) / step);
+            const Take t = rig.play(v, {0.6 * kRate, step}, before);
+            CHECK(peakAbs(t.left, 0, t.left.size()) < bound);
+        }
+}
+
+TEST_CASE("Round a loop shorter than a grain, a tone keeps its period at any pitch, forwards or backwards",
+          "[dsp][sample][grain]") {
+    // A tone whose period is the loop's length, between frames: the loop is seamless, and it sounds at the read's
+    // speed however the head moves in it.
+    constexpr double period = 100.8;
+    std::vector<float> tone(frames(1.0));
+    for (std::size_t i = 0; i < tone.size(); ++i)
+        tone[i] = static_cast<float>(0.5 * std::sin(2.0 * 3.14159265358979323846 * static_cast<double>(i) / period));
+    SampleView v = monoView(tone, kRate);
+    v.loopA = 0.5 * kRate + 0.37;
+    v.loopB = v.loopA + period;
+    v.wrap = LoopWrap::loop;
+    for (const double ratio : {0.75, 1.0, std::exp2(5.0 / 12.0), 2.0})
+        for (const double step : {1.0, -1.0, 0.0, 0.3}) {
+            CAPTURE(ratio, step);
+            Rig<GrainEngine> rig;
+            rig.pitch = ratio;
+            const Take t = rig.play(v, {v.loopA + 30.0, step}, frames(0.5));
+            CHECK(std::abs(meanPeriod(t.left, frames(0.1), t.left.size()) - period / ratio) < 0.02);
+        }
+}
+
 TEST_CASE("Backwards from a view whose first is past zero, nothing before first is read", "[dsp][sample][grain]") {
     const Loop loop = hitLoop(kRate);
     std::vector<float> l = loop.left, r = loop.right;
@@ -787,18 +859,25 @@ TEST_CASE("A 6 Hz vibrato on the pitch has no steps", "[dsp][sample][grain]") {
     }
 }
 
-TEST_CASE("Granular's parameters swept every call stay finite and bounded", "[dsp][sample][grain]") {
+TEST_CASE("Granular's parameters swept every call stay finite, bounded and within the file's level outside an attack",
+          "[dsp][sample][grain]") {
     const Loop loop = hitLoop(kRate);
     SampleView v = stereoView(loop.left, loop.right, kRate);
     v.loopA = kRate * 0.3;
     v.loopB = kRate * 1.3;
     v.wrap = LoopWrap::pingPong;
+    const double source = std::max(peakAbs(loop.left, 0, loop.left.size()), peakAbs(loop.right, 0, loop.right.size()));
     Noise noise{99};
     for (int chunk : {32, 7, 1}) {
         CAPTURE(chunk);
         Rig<GrainEngine> rig;
+        // Where each call began and whether it played any of an attack.
+        std::vector<std::pair<std::size_t, bool>> calls;
         const Take t = rig.play(v, {kRate * 0.1, 1.0}, frames(1.5), chunk, false,
-                                [&](int call, std::size_t, SampleView&, SampleHead& h) {
+                                [&](int call, std::size_t at, SampleView&, SampleHead& h) {
+                                    if (call > 0)
+                                        calls.back().second = rig.engine->attacked();
+                                    calls.emplace_back(at, false);
                                     auto& p = rig.params;
                                     p.size = 1.0 + 300.0 * (0.5 + 0.5 * noise.next());
                                     p.density = 0.5 + 11.0 * (0.5 + 0.5 * noise.next());
@@ -817,7 +896,16 @@ TEST_CASE("Granular's parameters swept every call stay finite and bounded", "[ds
                                     if (call % 50 == 0)
                                         h.position = kRate * (1.0 + noise.next());
                                 });
+        calls.back().second = rig.engine->attacked();
         CHECK(allFinite(t, 4.0));
+        // Outside an attack it is never louder than the file.
+        double grains = 0.0;
+        for (std::size_t i = 0; i < calls.size(); ++i) {
+            const std::size_t to = i + 1 < calls.size() ? calls[i + 1].first : t.left.size();
+            if (!calls[i].second)
+                grains = std::max({grains, peakAbs(t.left, calls[i].first, to), peakAbs(t.right, calls[i].first, to)});
+        }
+        CHECK(grains <= source);
     }
 }
 

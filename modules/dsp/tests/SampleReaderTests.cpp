@@ -10,8 +10,10 @@
 #include <hba/dsp/sample_view.h>
 #include <hba/dsp/spectral_envelope.h>
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
+#include <cstdint>
 #include <limits>
 #include <vector>
 
@@ -304,6 +306,92 @@ TEST_CASE("Onsets are found within a frame, a frame at a time as at once", "[dsp
     cut.frames = loop.onsets[2] - 100;
     CHECK(back.next(cut, static_cast<double>(loop.onsets[1]) + 10.0, static_cast<double>(v.frames)) ==
           OnsetFinder::kNone);
+}
+
+TEST_CASE("Onsets are answered whole however far a query reaches, forwards or backwards, the nearest first",
+          "[dsp][sample]") {
+    // Hits apart, a roll of more onsets than one scan holds (24 and 40 ms apart, so that no hit is the edge of a
+    // wave), then hits further apart than one scan reaches. What a head walking through finds a piece at a time is
+    // what every query asks, from one finder kept between them or a fresh one, at the smallest size prepare gives.
+    for (const double rate : {44100.0, 48000.0, 96000.0, 192000.0}) {
+        CAPTURE(rate);
+        std::vector<float> x(static_cast<std::size_t>(10.5 * rate), 0.0f);
+        std::vector<double> planted;
+        int n = 0;
+        for (double t = 0.1; t < 2.6; t += 0.21 + 0.09 * (n % 3), ++n)
+            planted.push_back(std::floor(t * rate));
+        const std::size_t rollFrom = planted.size();
+        for (double t = 2.8; t < 5.6; t += n % 2 == 0 ? 0.024 : 0.040, ++n)
+            planted.push_back(std::floor(t * rate));
+        const std::size_t rollTo = planted.size();
+        for (const double t : {6.6, 8.1, 9.9})
+            planted.push_back(std::floor(t * rate));
+        for (std::size_t i = 0; i < planted.size(); ++i) {
+            const bool roll = i >= rollFrom && i < rollTo;
+            addHit(x, static_cast<std::size_t>(planted[i]), rate, roll ? Hit::hat : kHits[i % 3],
+                   static_cast<std::uint32_t>(i + 1), roll ? 0.9 : 0.8);
+        }
+        const SampleView v = monoView(x, rate);
+
+        std::vector<double> walked;
+        OnsetFinder walk;
+        walk.prepare(OnsetFinder::kMinCells);
+        for (double f = -1.0; f < static_cast<double>(x.size()); f += 256.0)
+            if (const double at = walk.next(v, f, f + 256.0); at != OnsetFinder::kNone)
+                walked.push_back(at);
+        // What it walked through are the hits planted, all but a few of the roll's, each within a cell of where it
+        // was planted.
+        REQUIRE(walked.size() + 4 >= planted.size());
+        for (const double at : walked) {
+            double nearest = 1.0e300;
+            for (const double p : planted)
+                nearest = std::min(nearest, std::abs(at - p));
+            CHECK(nearest <= 0.0005 * rate);
+        }
+        const auto rolled = std::count_if(walked.begin(), walked.end(),
+                                          [&](double at) { return at >= planted[rollFrom] - 1.0 && at < 5.6 * rate; });
+        CHECK(rolled > 64);
+
+        const auto expected = [&](double from, double to) {
+            if (to > from) {
+                for (const double at : walked)
+                    if (at > from && at <= to)
+                        return at;
+            } else {
+                for (auto it = walked.rbegin(); it != walked.rend(); ++it)
+                    if (*it < from && *it >= to)
+                        return *it;
+            }
+            return OnsetFinder::kNone;
+        };
+        OnsetFinder kept;
+        kept.prepare(OnsetFinder::kMinCells);
+        Noise noise{static_cast<std::uint32_t>(rate)};
+        const double length = static_cast<double>(x.size());
+        for (int q = 0; q < 600; ++q) {
+            const double from = (0.5 + 0.55 * noise.next()) * length;
+            const double reach = q % 3 == 0 ? 512.0 : q % 3 == 1 ? 0.6 * rate : 1.2 * length;
+            const double to = from + (noise.next() < 0.0 ? -1.0 : 1.0) * reach * (0.5 + 0.5 * noise.next());
+            CAPTURE(q, from, to);
+            CHECK(kept.next(v, from, to) == expected(from, to));
+            if (q % 20 == 0) {
+                OnsetFinder fresh;
+                fresh.prepare(OnsetFinder::kMinCells);
+                CHECK(fresh.next(v, from, to) == expected(from, to));
+            }
+        }
+        // Backwards from the end of the roll, from the end of the file, and forwards over the long gaps: the
+        // nearest onset, however many lie beyond it.
+        OnsetFinder back;
+        back.prepare(OnsetFinder::kMinCells);
+        CHECK(back.next(v, 5.6 * rate, 0.0) == expected(5.6 * rate, 0.0));
+        CHECK(back.next(v, length, -1.0) == walked.back());
+        CHECK(back.next(v, 9.8 * rate, 0.0) == expected(9.8 * rate, 0.0));
+        OnsetFinder ahead;
+        ahead.prepare(OnsetFinder::kMinCells);
+        CHECK(ahead.next(v, 6.7 * rate, length) == expected(6.7 * rate, length));
+        CHECK(ahead.next(v, 0.0, 0.05 * rate) == OnsetFinder::kNone);
+    }
 }
 
 TEST_CASE("A held low tone's own swing is no onset", "[dsp][sample]") {
