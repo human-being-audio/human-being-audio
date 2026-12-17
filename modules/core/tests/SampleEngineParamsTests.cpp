@@ -57,7 +57,7 @@ TEST_CASE("The rows carry the spec's ranges, defaults, skews and units", "[core]
     CHECK(row(SampleField::high).def == 20000.0f);
     CHECK(row(SampleField::high).unit == Unit::hz);
     CHECK(row(SampleField::partials).max == static_cast<float>(hba::core::kPartialLimit));
-    CHECK(row(SampleField::partials).def == 64.0f);
+    CHECK(row(SampleField::partials).def == 128.0f);
     CHECK(row(SampleField::partials).whole);
     CHECK(row(SampleField::wobble).def == 1.0f);
     CHECK(row(SampleField::oddEven).min == -1.0f);

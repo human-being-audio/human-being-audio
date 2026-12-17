@@ -57,8 +57,8 @@ enum SampleEngineBit : std::uint8_t {
     kAdditiveBit = 1u << 2,
 };
 
-// Additive's most partials. Provisional until the Additive engine's measured limit replaces it (its builder owns
-// that measurement); the row's maximum and the engine's clamp read this one constant.
+// Additive's most partials: nine voices of 256 cost about a tenth of a core at 48 kHz. The row's maximum and the
+// engine's clamp read this one constant.
 inline constexpr int kPartialLimit = 256;
 
 // The choice rows' labels: Taps 1..8 (index 0 is one tap), and the grain window Taper in the engine's order.
@@ -95,10 +95,11 @@ inline constexpr std::array<SampleRange, kSampleFieldCount> kSampleRanges{{
     {.min = 20.0f, .max = 20000.0f, .def = 20000.0f, .skew = 0.0f, .unit = Unit::hz, .engines = kSpectralBit},
     {.unit = Unit::percent, .engines = kSpectralBit},
 
-    // Partials is logarithmic so the first dozen, where the sound changes most, have room on the travel.
+    // Partials is logarithmic so the first dozen, where the sound changes most, have room on the travel; 128 by
+    // default, so a 41 Hz saw keeps its partials to 5 kHz.
     {.min = 1.0f,
      .max = static_cast<float>(kPartialLimit),
-     .def = 64.0f,
+     .def = 128.0f,
      .skew = 0.0f,
      .whole = true,
      .engines = kAdditiveBit},
