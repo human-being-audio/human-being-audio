@@ -2,7 +2,9 @@
 #include "PluginModel.h"
 #include "Processor.h"
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <memory>
+#include <thread>
 
 TEST_CASE("PROCESSOR_STATE and PIN_RECALL survive host storage without embedding local audio") {
     const juce::ScopedJuceInitialiser_GUI gui;
@@ -1523,4 +1525,29 @@ TEST_CASE("A locked pad keeps its sound, its own values and the routes that reac
               return r.source != kd::ModSource::off &&
                      kd::Matrix::destInfo(r.dest).param == kd::padParam(0, kd::PadField::tune);
           }));
+}
+
+TEST_CASE("Closing while a print renders waits for a block of it, not the whole print", "[timing]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    auto p = std::make_unique<kd::Processor>(fixture.root.getChildFile("cache"));
+    p->prepareToPlay(48000, 64);
+    auto& b = p->browser();
+    b.open(fixture.dir);
+    ready(b);
+    b.assignPin(0);
+    ready(b);
+    REQUIRE(b.renderedPad(0).source);
+    // So slow a tape plays its region past the print's ten-minute limit.
+    auto params = p->currentParams();
+    pad(params, kd::PadField::speed) = .0002f;
+    p->setParams(params);
+    b.askPrint(0);
+    REQUIRE(b.print(0) == kd::Browser::Print::working);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    REQUIRE(b.print(0) == kd::Browser::Print::working);
+    const auto started = std::chrono::steady_clock::now();
+    p.reset();
+    const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
+    CHECK(took.count() < .25);
 }

@@ -1545,14 +1545,16 @@ void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NON
 
 namespace {
 // A print plays off the audio thread, so it makes the models its Additive pads ask for before it plays them.
-void makeAsked(Sampler& sampler, const KitAudio& kit) {
+void makeAsked(Sampler& sampler, const KitAudio& kit, const std::function<bool()>& cancelled) {
     const auto asked = sampler.takeAnalysisAsks().partials;
     for (std::size_t i = 0; i < kPads; ++i)
         if (asked & (1u << i))
-            analysePartials(kit[i]);
+            analysePartials(kit[i], cancelled);
 }
+bool stopped(const std::function<bool()>& cancelled) { return cancelled && cancelled(); }
 } // namespace
-std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_t pad, const Modulation& mod) {
+std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_t pad, const Modulation& mod,
+                             const std::function<bool()>& cancelled) {
     std::vector<float> out;
     if (pad >= kPads || !a.source || a.source->planes.left.empty() || !(a.rate > 0))
         return out;
@@ -1566,7 +1568,7 @@ std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_
     sampler.setRoutes(printedRoutes(mod.routes));
     sampler.setModCurves(mod.curves);
     sampler.begin(set);
-    makeAsked(sampler, kit);
+    makeAsked(sampler, kit, cancelled);
     sampler.noteOn(pad, 1);
     const auto keyUp = regionFrames(a, params, pad);
     // A print is at most ten minutes long.
@@ -1574,6 +1576,8 @@ std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_
     constexpr std::size_t block = 64;
     std::array<float, block> l{}, r{};
     for (std::size_t at = 0; at < limit;) {
+        if (stopped(cancelled))
+            return {};
         auto n = std::min(block, limit - at);
         if (at < keyUp)
             n = std::min(n, keyUp - at);
@@ -1597,7 +1601,7 @@ std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_
 }
 
 std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
-                              double bpm, double rate, const Modulation& mod) {
+                              double bpm, double rate, const Modulation& mod, const std::function<bool()>& cancelled) {
     std::vector<float> out;
     const auto pass = chainFrames(beat.chain, bpm, rate);
     if (!pass)
@@ -1615,8 +1619,10 @@ std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, cons
     std::vector<float> l(2 * pass), r(2 * pass);
     for (std::size_t at = 0; at < l.size();) {
         const auto n = std::min<std::size_t>(512, l.size() - at);
+        if (stopped(cancelled))
+            return {};
         sampler.begin(set, false, {bpm});
-        makeAsked(sampler, audio);
+        makeAsked(sampler, audio, cancelled);
         sampler.addTo(l.data() + at, r.data() + at, static_cast<int>(n), 1);
         at += n;
     }

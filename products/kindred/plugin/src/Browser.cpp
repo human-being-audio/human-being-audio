@@ -610,6 +610,9 @@ struct Browser::Files : juce::Timer {
     Browser& owner;
     std::atomic<Generation> dragId{}, exportId{}, fileId{};
     std::atomic<std::size_t> exportDone{}, exportCount{};
+    // A print stops part way only when the plug-in closes: an ask that replaces it makes its prints too, so stopping
+    // would only start them again.
+    std::atomic<bool> closed{};
     // Message thread only.
     DragJob asked;
     std::uint64_t askedAt{};
@@ -634,6 +637,7 @@ struct Browser::Files : juce::Timer {
           reader([this](const FileJob& job) { return read(job); }) {}
     ~Files() override {
         stopTimer();
+        closed = true;
         ++dragId;
         ++exportId;
         ++fileId;
@@ -692,6 +696,7 @@ struct Browser::Files : juce::Timer {
         out->beatInput = job.beat;
         const auto prior = drags.latest();
         const auto cancel = [&] { return job.ticket != dragId.load(); };
+        const auto closing = [&] { return closed.load(); };
         const auto folder = [&](const Text& what) {
             auto dir = root.getChildFile(Text(static_cast<juce::int64>(job.ticket)) + "-" + what);
             return dir.createDirectory() ? dir : Path();
@@ -711,8 +716,10 @@ struct Browser::Files : juce::Timer {
                 continue;
             const auto dir = folder(Text(static_cast<int>(i + 1)));
             const auto file = dir.getChildFile(job.pads[i].name + ".wav");
-            if (dir != Path() &&
-                kit::writeWav24(file, renderPad(audio, job.params, i, {job.routes, job.curves}), audio.rate))
+            const auto print = renderPad(audio, job.params, i, {job.routes, job.curves}, closing);
+            if (closing())
+                return {};
+            if (dir != Path() && kit::writeWav24(file, print, audio.rate))
                 out->pads[i] = file;
             else
                 out->failed[i] = true;
@@ -725,10 +732,11 @@ struct Browser::Files : juce::Timer {
                 const auto rate = rateOf(job.audio);
                 const auto dir = folder("beat");
                 const auto file = dir.getChildFile(job.beat.name + ".wav");
-                if (dir != Path() && kit::writeWav24(file,
-                                                     renderBeat(job.audio, job.keys, job.beat.params, job.beat.beat,
-                                                                job.bpm, rate, {job.routes, job.curves}),
-                                                     rate))
+                const auto print = renderBeat(job.audio, job.keys, job.beat.params, job.beat.beat, job.bpm, rate,
+                                              {job.routes, job.curves}, closing);
+                if (closing())
+                    return {};
+                if (dir != Path() && kit::writeWav24(file, print, rate))
                     out->beat = file;
                 else
                     out->failed[kBeatPrint] = true;
@@ -767,13 +775,16 @@ struct Browser::Files : juce::Timer {
         exportCount = count;
         exportDone = 0;
         for (Id i = 0; i < kPads && out->error.isEmpty(); ++i) {
+            if (!job.audio[i].source && !cancel())
+                continue;
+            const auto print = cancel() ? std::vector<float>{}
+                                        : renderPad(job.audio[i], job.preset.params, i,
+                                                    {job.preset.routes, job.preset.curves}, cancel);
             if (cancel())
                 out->error = "Export cancelled.";
-            else if (!job.audio[i].source)
-                continue;
             else if (!kit::writeWav24(
-                         folder.getChildFile(kit::padFileName(i, job.preset.kit.labels, job.names[i]) + ".wav"),
-                         renderPad(job.audio[i], job.preset.params, i, {job.preset.routes, job.preset.curves}), rate))
+                         folder.getChildFile(kit::padFileName(i, job.preset.kit.labels, job.names[i]) + ".wav"), print,
+                         rate))
                 out->error = "Could not write " + kit::padFileName(i, job.preset.kit.labels, job.names[i]) + ".wav.";
             else
                 ++exportDone;

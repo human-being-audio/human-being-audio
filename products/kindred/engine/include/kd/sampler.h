@@ -70,12 +70,16 @@ std::size_t regionFrames(const PadAudio&, const Params&, std::size_t pad) noexce
 std::vector<float> padPeaks(const PadAudio&, std::size_t bins);
 // One full-velocity hit of a pad as the kit plays it, through the same sampler and its routes, with its level, pan and
 // bus level but not the output level, muted or not: interleaved stereo at the prepared rate. It is the pad's first hit
-// since the matrix's Random restarted. Gate and Loop pads release after regionFrames.
-std::vector<float> renderPad(const PadAudio&, const Params&, std::size_t pad, const Modulation& = {});
+// since the matrix's Random restarted. Gate and Loop pads release after regionFrames. `cancelled` is asked once a
+// block and once a model frame: true stops the render, which returns nothing.
+std::vector<float> renderPad(const PadAudio&, const Params&, std::size_t pad, const Modulation& = {},
+                             const std::function<bool()>& cancelled = {});
 // One chain pass of the beat as an offline sampler plays the bank `audio` was rendered into, after one pass that lets
 // every tail reach the loop's start: interleaved stereo at `rate`, through the routes, without the output level.
+// `cancelled` as renderPad's.
 std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
-                              double bpm, double rate, const Modulation& = {});
+                              double bpm, double rate, const Modulation& = {},
+                              const std::function<bool()>& cancelled = {});
 // Additive's model of a pad's clip (hba/dsp/partial_model.h), made by one worker, never the audio thread, unless it is
 // made: the pad's Additive plays it from then on, and a hit struck before then plays Classic to its end. `cancelled`
 // is asked once a model frame; false when it stopped the analysis.

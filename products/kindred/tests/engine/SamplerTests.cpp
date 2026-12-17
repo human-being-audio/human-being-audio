@@ -2560,3 +2560,31 @@ TEST_CASE("Output reads -inf dB exactly where it plays silence", "[engine]") {
         CHECK((kd::outputGain(p) == 0) == (text == kd::kSilentText));
     }
 }
+
+TEST_CASE("A print asked to stop ends within a block or a model frame and returns nothing", "[engine]") {
+    Rig a;
+    std::vector<float> tone(48000);
+    for (std::size_t n = 0; n < tone.size(); ++n)
+        tone[n] = .5f * static_cast<float>(std::sin(2 * std::numbers::pi * 220 * static_cast<double>(n) / 48000.));
+    a.sounds[0] = {tone, {}, 48000};
+    // A stopped tape sounds to the print's ten-minute limit.
+    a.pad(0, F::speed) = 0;
+    kd::KitAudio view;
+    a.load({}, &view, false);
+    int asked = 0;
+    CHECK(kd::renderPad(view[0], a.params, 0, {}, [&] { return ++asked > 3; }).empty());
+    CHECK(asked == 4);
+
+    // Additive's model is made inside the render: it stops at a frame, and the render at its first block.
+    a.engine(0, kd::PadEngine::additive);
+    a.pad(0, F::speed) = 1;
+    asked = 0;
+    CHECK(kd::renderPad(view[0], a.params, 0, {}, [&] { return ++asked > 3; }).empty());
+    CHECK(asked == 5);
+
+    a.engine(0, kd::PadEngine::classic);
+    REQUIRE_FALSE(kd::renderBeat(view, {}, a.params, a.beat, 120, 48000).empty());
+    asked = 0;
+    CHECK(kd::renderBeat(view, {}, a.params, a.beat, 120, 48000, {}, [&] { return ++asked > 3; }).empty());
+    CHECK(asked == 4);
+}
