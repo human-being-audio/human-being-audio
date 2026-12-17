@@ -89,4 +89,6 @@ else()
     target_compile_options(hba_modules_tests PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror)
 endif()
 hba_require_nonblocking(hba_modules_tests)
-catch_discover_tests(hba_modules_tests DISCOVERY_MODE PRE_TEST)
+catch_discover_tests(hba_modules_tests TEST_SPEC "~[benchmark]" DISCOVERY_MODE PRE_TEST)
+# A wall-clock budget needs the machine to itself.
+catch_discover_tests(hba_modules_tests TEST_SPEC "[benchmark]" DISCOVERY_MODE PRE_TEST PROPERTIES RUN_SERIAL TRUE)

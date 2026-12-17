@@ -8,14 +8,19 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <hba/core/sample_engine_params.h>
+#include <hba/core/test/sweep.h>
 #include <hba/dsp/grain_engine.h>
 #include <hba/dsp/grain_law.h>
 #include <hba/dsp/sample_onsets.h>
 #include <hba/dsp/sample_reader.h>
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <limits>
+#include <memory>
 #include <vector>
 
 using Catch::Approx;
@@ -1018,16 +1023,18 @@ TEST_CASE("A looping head's grains read where it is, and its hits play alike, la
 }
 
 TEST_CASE("The report holds the grains sounding, the loudest where more sound", "[dsp][sample][grain]") {
-    const auto tone = sine(220.0, kRate, 6.0);
-    const SampleView v = monoView(tone, kRate);
-    Rig<GrainEngine> rig;
+    // At a low rate, where a voice's budget leaves room for more grains than the report holds (grain_law.h).
+    constexpr double rate = 8000.0;
+    const auto tone = sine(220.0, rate, 6.0);
+    const SampleView v = monoView(tone, rate);
+    Rig<GrainEngine> rig(rate);
     rig.params.density = 10.0;
     rig.params.taps = 8;
     rig.params.spacing = 0.2;
     rig.params.size = 250.0;
     GrainEngine::Report report;
     int most = 0;
-    rig.play(v, {kRate * 3.0, 1.0}, frames(0.5), 32, false, [&](int, std::size_t, SampleView&, SampleHead&) {
+    rig.play(v, {rate * 3.0, 1.0}, frames(0.5, rate), 32, false, [&](int, std::size_t, SampleView&, SampleHead&) {
         rig.engine->report(report);
         const int sounding = rig.engine->sounding();
         most = std::max(most, sounding);
@@ -1042,4 +1049,331 @@ TEST_CASE("The report holds the grains sounding, the loudest where more sound", 
         }
     });
     CHECK(most > static_cast<int>(report.grains.size()));
+}
+
+TEST_CASE("Each grain reported is where its window says: its age and taper give its level", "[dsp][sample][grain]") {
+    const auto tone = sine(220.0, kRate, 6.0);
+    const SampleView v = monoView(tone, kRate);
+    const GrainWindows& windows = GrainWindows::shared();
+    for (const GrainTaper taper : kTapers) {
+        CAPTURE(static_cast<int>(taper));
+        Rig<GrainEngine> rig;
+        rig.params.density = 4.0;
+        rig.params.taps = 3;
+        rig.params.spacing = 0.1;
+        rig.params.size = 80.0;
+        rig.params.taper = taper;
+        GrainEngine::Report report;
+        int marks = 0;
+        float lowest = 1.0f, highest = 0.0f, youngest = 1.0f, oldest = 0.0f;
+        rig.play(v, {kRate * 2.0, 0.8}, frames(0.5), 32, false, [&](int call, std::size_t, SampleView&, SampleHead&) {
+            if (call == 0)
+                return;
+            rig.engine->report(report);
+            for (int i = 0; i < report.count; ++i) {
+                const auto& m = report.grains[static_cast<std::size_t>(i)];
+                CHECK(m.taper == taper);
+                CHECK(m.age >= 0.0f);
+                CHECK(m.age <= 1.0f);
+                CHECK(m.level == Approx(windows.at(taper, m.age)).margin(1.0e-5));
+                lowest = std::min(lowest, m.level);
+                highest = std::max(highest, m.level);
+                youngest = std::min(youngest, m.age);
+                oldest = std::max(oldest, m.age);
+                ++marks;
+            }
+        });
+        CHECK(marks > 1000);
+        CHECK(youngest < 0.05f);
+        CHECK(oldest > 0.95f);
+        CHECK(lowest < 0.2f);
+        CHECK(highest > 0.95f);
+    }
+}
+
+TEST_CASE("A grain cut short reports the fade it sounds, under its window", "[dsp][sample][grain]") {
+    const auto tone = sine(220.0, kRate, 6.0);
+    const SampleView v = monoView(tone, kRate);
+    const GrainWindows& windows = GrainWindows::shared();
+    Rig<GrainEngine> rig;
+    rig.params.density = 4.0;
+    rig.params.size = 200.0;
+    GrainEngine::Report report;
+    bool below = false;
+    // The head jumps a second on: the grains sounding fade out over a crossing while those where it lands fade in.
+    rig.play(v, {kRate * 2.0, 1.0}, frames(0.3), 32, false, [&](int call, std::size_t, SampleView&, SampleHead& h) {
+        if (call == 200)
+            h.position += kRate;
+        if (call != 201)
+            return;
+        rig.engine->report(report);
+        for (int i = 0; i < report.count; ++i) {
+            const auto& m = report.grains[static_cast<std::size_t>(i)];
+            CHECK(m.level <= windows.at(m.taper, m.age) + 1.0e-5f);
+            below = below || m.level < windows.at(m.taper, m.age) - 0.01f;
+        }
+    });
+    CHECK(below);
+}
+
+namespace {
+
+std::vector<float> noise(std::size_t n, std::uint32_t seed) {
+    Noise source{seed};
+    std::vector<float> x(n);
+    for (auto& v : x)
+        v = static_cast<float>(0.3 * source.next());
+    return x;
+}
+
+// Two seconds of stereo noise at 48 kHz with octave levels on both sides, as a sampler cell gives a player's sound:
+// the costliest file a grain reads.
+struct Clip {
+    std::vector<float> left = noise(frames(2.0), 3), right = noise(frames(2.0), 4);
+    Octaves leftLevels = octaves(left, 7), rightLevels = octaves(right, 7);
+
+    // Looping all of it, or 40 ms at the end of its first second: where a read near a bound takes finer levels.
+    SampleView view(bool nearEnd) const {
+        SampleView v = stereoView(left, right, kRate);
+        leftLevels.attach(v);
+        for (std::size_t k = 0; k < rightLevels.level.size(); ++k)
+            v.level[k][1] = rightLevels.level[k].data();
+        v.wrap = LoopWrap::loop;
+        v.loopA = 0.0;
+        v.loopB = static_cast<double>(v.frames);
+        if (nearEnd) {
+            v.frames = frames(1.0);
+            v.loopA = 0.96 * kRate;
+            v.loopB = kRate;
+        }
+        return v;
+    }
+};
+
+// A voice's cost over a take, in frames weighed a sample (GrainEngine::weighed): its mean, and its costliest 512
+// samples, as a host's block takes them. `each` may move the pitch and the params before every call of 32.
+struct Cost {
+    double mean = 0.0, block = 0.0;
+};
+
+template <class Each>
+Cost cost(GrainEngine& engine, GrainEngine::Params params, const SampleView& v, double rate, double seconds,
+          Each each) {
+    SampleHead head{v.loopA, 0.67 * v.rate / rate};
+    engine.start(v, head, rate, 1);
+    std::array<float, 32> left{}, right{};
+    const LoopSpan loop = loopSpan(v);
+    double pitch = 1.0, all = 0.0, block = 0.0;
+    Cost c;
+    const auto n = frames(seconds, rate) / 512 * 512;
+    for (std::size_t at = 0; at < n; at += 32) {
+        each(at, pitch, params);
+        engine.render(v, head, rate, pitch, params, left.data(), right.data(), 32);
+        head.position += head.step * 32;
+        if (inLoop(loop, head.position - head.step * 32))
+            head.position = foldIntoLoop(loop, head.position);
+        all += engine.weighed() * 32;
+        block += engine.weighed() * 32;
+        if ((at + 32) % 512 == 0) {
+            c.block = std::max(c.block, block / 512);
+            block = 0.0;
+        }
+    }
+    c.mean = all / static_cast<double>(n);
+    return c;
+}
+
+// How far past its budget a voice's costliest 512 samples may go: where its grains' reads cost more than the
+// grains already sounding were laid for (the start, a read nearing a bound), and while a modulation sweeps.
+constexpr double kBlockOver = 1.55;
+constexpr double kSweepOver = 1.75;
+
+GrainEngine::Params costliest(double size) {
+    GrainEngine::Params p;
+    p.density = kGrainDensityMax;
+    p.taps = kGrainMaxTaps;
+    p.size = size;
+    return p;
+}
+
+// Whether a wall clock means anything in this build: optimised, its assertions off, and no sanitizer slowing it.
+constexpr bool timedBuild() {
+#if !defined(NDEBUG) || defined(__SANITIZE_ADDRESS__)
+    return false;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer) || __has_feature(memory_sanitizer)
+    return false;
+#else
+    return true;
+#endif
+#else
+    return true;
+#endif
+}
+
+} // namespace
+
+TEST_CASE("A voice's grains cost no more than its budget at the costliest settings", "[dsp][sample][grain]") {
+    const Clip clip;
+    auto engine = std::make_unique<GrainEngine>();
+    engine->prepare(192000.0);
+    for (const double rate : {44100.0, 48000.0, 192000.0})
+        for (const double size : hba::core::test::sweep({2.0, 10.0, 40.0, 250.0}))
+            for (const double semitones : {0.0, 19.0, 36.0})
+                for (const bool nearEnd : {false, true}) {
+                    CAPTURE(rate, size, semitones, nearEnd);
+                    const double allowance = grainWorkAllowance(rate);
+                    const Cost c = cost(
+                        *engine, costliest(size), clip.view(nearEnd), rate, 0.5,
+                        [&](std::size_t, double& pitch, GrainEngine::Params&) { pitch = std::exp2(semitones / 12.0); });
+                    CHECK(c.mean <= 1.02 * allowance);
+                    CHECK(c.block <= kBlockOver * allowance);
+                }
+}
+
+TEST_CASE("A voice's grains keep to their budget while a modulation sweeps the pitch or Size", "[dsp][sample][grain]") {
+    const Clip clip;
+    auto engine = std::make_unique<GrainEngine>();
+    engine->prepare(192000.0);
+    // A triangle each half second: from 0 to +36 semitones and back, or from 250 ms to 2 ms and back.
+    const auto triangle = [](std::size_t at, double rate) {
+        const double phase = std::fmod(static_cast<double>(at) / rate, 0.5) / 0.5;
+        return phase < 0.5 ? 2.0 * phase : 2.0 - 2.0 * phase;
+    };
+    for (const double rate : {48000.0, 192000.0})
+        for (const bool nearEnd : {false, true}) {
+            CAPTURE(rate, nearEnd);
+            const double allowance = grainWorkAllowance(rate);
+            const Cost pitched = cost(*engine, costliest(250.0), clip.view(nearEnd), rate, 1.5,
+                                      [&](std::size_t at, double& pitch, GrainEngine::Params&) {
+                                          pitch = std::exp2(36.0 * triangle(at, rate) / 12.0);
+                                      });
+            CHECK(pitched.mean <= 1.02 * allowance);
+            CHECK(pitched.block <= kSweepOver * allowance);
+            const Cost sized = cost(*engine, costliest(250.0), clip.view(nearEnd), rate, 1.5,
+                                    [&](std::size_t at, double&, GrainEngine::Params& p) {
+                                        p.size = 250.0 * std::pow(2.0 / 250.0, triangle(at, rate));
+                                    });
+            CHECK(sized.mean <= 1.02 * allowance);
+            CHECK(sized.block <= kSweepOver * allowance);
+        }
+}
+
+TEST_CASE("Ordinary settings thin only at Density 4 and Taps 3 pitched up, at 44.1 and 48 kHz",
+          "[dsp][sample][grain]") {
+    // Density 2 to 4, Taps 1 to 3, Size from 10 ms, within an octave of the file's pitch, on a stereo file: they fit
+    // the budget and play as they did before there was one, but for Density 4 with Taps 3 pitched up (its reads
+    // reach further), whose third tap thins, and Density 3 with Taps 3 at Size 10 an octave up. The first two taps
+    // never thin.
+    const Clip clip;
+    auto engine = std::make_unique<GrainEngine>();
+    engine->prepare(192000.0);
+    for (const double rate : {44100.0, 48000.0})
+        for (const double density : {2.0, 3.0, 4.0})
+            for (const int taps : {1, 2, 3})
+                for (const double size : hba::core::test::sweep({40.0, 10.0, 250.0}))
+                    for (const double semitones : {-12.0, 0.0, 7.0, 10.0}) {
+                        CAPTURE(rate, density, taps, size, semitones);
+                        GrainEngine::Params p;
+                        p.density = density;
+                        p.taps = taps;
+                        p.size = size;
+                        std::array<bool, kGrainMaxTaps> thinned{};
+                        GrainEngine::Report report;
+                        cost(*engine, p, clip.view(false), rate, 0.5,
+                             [&](std::size_t at, double& pitch, GrainEngine::Params&) {
+                                 pitch = std::exp2(semitones / 12.0);
+                                 if (at == 0)
+                                     return;
+                                 engine->report(report);
+                                 for (std::size_t k = 0; k < static_cast<std::size_t>(taps); ++k)
+                                     thinned[k] = thinned[k] || report.density[k] != static_cast<float>(density);
+                             });
+                        CHECK_FALSE(thinned[0]);
+                        CHECK_FALSE(thinned[1]);
+                        if (density < 4.0 && semitones < 10.0)
+                            CHECK_FALSE(thinned[2]);
+                        if (density < 4.0 && size > 10.0)
+                            CHECK_FALSE(thinned[2]);
+                    }
+}
+
+TEST_CASE("A voice thinned or shed before plays from its start as a new one does", "[dsp][sample][grain]") {
+    const Clip clip;
+    const auto take = [&](GrainEngine& engine, double rate) {
+        const SampleView v = clip.view(false);
+        SampleHead head{v.loopA, 0.67 * v.rate / rate};
+        engine.start(v, head, rate, 7);
+        std::vector<float> out;
+        std::array<float, 32> left{}, right{};
+        for (int call = 0; call < 300; ++call) {
+            engine.render(v, head, rate, std::exp2(10.0 / 12.0), costliest(250.0), left.data(), right.data(), 32);
+            head.position += head.step * 32;
+            out.insert(out.end(), left.begin(), left.end());
+            out.insert(out.end(), right.begin(), right.end());
+        }
+        return out;
+    };
+    auto fresh = std::make_unique<GrainEngine>();
+    fresh->prepare(192000.0);
+    auto used = std::make_unique<GrainEngine>();
+    used->prepare(192000.0);
+    cost(*used, costliest(2.0), clip.view(true), 192000.0, 0.2,
+         [](std::size_t, double& pitch, GrainEngine::Params&) { pitch = 8.0; });
+    for (const double rate : {48000.0, 192000.0}) {
+        CAPTURE(rate);
+        CHECK(take(*used, rate) == take(*fresh, rate));
+        // Again, after the same take: a tap thinned part way keeps nothing of where its last grain fell.
+        CHECK(take(*used, rate) == take(*fresh, rate));
+    }
+}
+
+TEST_CASE("Nine voices at the costliest settings, in blocks of 512", "[benchmark]") {
+    if (!timedBuild() || hba::core::test::sweepsSampled())
+        SKIP("a wall clock is timed only in an optimised build without sanitizers, at full depth");
+    const Clip clip;
+    for (const double rate : {48000.0, 192000.0}) {
+        constexpr int voices = 9, blocks = 300;
+        const SampleView v = clip.view(true);
+        const GrainEngine::Params p = costliest(kGrainSizeMinMs);
+        // Each block's least time over three takes of the same blocks: the engine's cost without the machine's
+        // interruptions.
+        std::vector<double> least(blocks, std::numeric_limits<double>::infinity());
+        for (int take = 0; take < 3; ++take) {
+            std::vector<std::unique_ptr<GrainEngine>> e;
+            std::vector<SampleHead> h(voices, SampleHead{v.loopA, 0.67 * v.rate / rate});
+            for (int k = 0; k < voices; ++k) {
+                e.push_back(std::make_unique<GrainEngine>());
+                e.back()->prepare(192000.0);
+                e.back()->start(v, h[static_cast<std::size_t>(k)], rate, static_cast<std::uint32_t>(k + 1));
+            }
+            std::array<float, 512> left{}, right{};
+            const LoopSpan loop = loopSpan(v);
+            for (int b = 0; b < blocks; ++b) {
+                const auto t0 = std::chrono::steady_clock::now();
+                for (int k = 0; k < voices; ++k) {
+                    SampleHead& head = h[static_cast<std::size_t>(k)];
+                    e[static_cast<std::size_t>(k)]->render(v, head, rate, std::exp2(3.0), p, left.data(), right.data(),
+                                                           512);
+                    head.position += head.step * 512;
+                    if (inLoop(loop, head.position - head.step * 512))
+                        head.position = foldIntoLoop(loop, head.position);
+                }
+                const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+                least[static_cast<std::size_t>(b)] = std::min(least[static_cast<std::size_t>(b)], t);
+            }
+        }
+        std::vector<double> sorted = least;
+        std::ranges::sort(sorted);
+        const double block = 512.0 / rate;
+        const double median = sorted[blocks / 2] / block, high = sorted[blocks * 99 / 100] / block,
+                     worst = sorted.back() / block;
+        std::printf("[benchmark] nine Granular voices at Density 10, Taps 8, Size 2 ms, +36 semitones near End, %.0f "
+                    "Hz: median %.1f%%, 99th percentile %.1f%%, worst %.1f%% of a 512 block\n",
+                    rate, 100 * median, 100 * high, 100 * worst);
+        // A block overrun is what a player hears. On the machine the budget was set on (grain_law.h) the 99th
+        // percentile is under half a core at 48 kHz and the worst block under one at 192 kHz; a slower one may take
+        // more, so the test holds the median to the block alone.
+        CHECK(median < 1.0);
+    }
 }
