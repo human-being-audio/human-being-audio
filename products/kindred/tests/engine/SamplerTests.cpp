@@ -1573,6 +1573,38 @@ TEST_CASE("Nine looping Granular pads in blocks of 512 reading near End at +36 s
         timeNine(a, rate, "granular near End at +36");
     }
 }
+TEST_CASE("Nine looping stereo Spectral pads with every effect up, near End at +36 semitones, in blocks of 512",
+          "[benchmark]") {
+    for (const double rate : {48000., 96000., 192000.}) {
+        Rig a(rate);
+        std::array<std::vector<float>, 2> noise;
+        std::mt19937 seed(3);
+        std::uniform_real_distribution<float> any(-.3f, .3f);
+        for (auto& side : noise) {
+            side.resize(static_cast<std::size_t>(rate * 2));
+            for (auto& v : side)
+                v = any(seed);
+        }
+        for (auto& s : a.sounds)
+            s = {noise[0], noise[1], rate};
+        for (std::size_t i = 0; i < kd::kPads; ++i) {
+            a.engine(i, kd::PadEngine::spectral);
+            a.mode(i, kd::PadMode::loop);
+            a.pad(i, F::speed) = .67f;
+            a.pad(i, F::tune) = kd::kTuneSemitones;
+            a.pad(i, F::start) = .48f;
+            a.pad(i, F::loop) = .48f;
+            a.pad(i, F::end) = .5f;
+            for (const auto field : {SampleField::fill, SampleField::blur, SampleField::sift, SampleField::comb})
+                a.pad(i, rowField(field)) = 1;
+            a.pad(i, rowField(SampleField::low)) = 200;
+            a.pad(i, rowField(SampleField::high)) = 8000;
+            a.pad(i, rowField(SampleField::formant)) = 7;
+        }
+        a.params[kd::ParamId::tune] = 36 - kd::kTuneSemitones;
+        timeNine(a, rate, "spectral every effect near End at +36");
+    }
+}
 TEST_CASE("Nine looping Additive pads at Partials 128 and 256 in blocks of 512", "[benchmark]") {
     for (const float partials : {128.f, 256.f})
         for (const double rate : {48000., 96000., 192000.}) {

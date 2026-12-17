@@ -189,6 +189,7 @@ KITS: list[dict] = [
         "category": "Textures",
         "groove": "Sparse",
         "flex": ("Synth pad", "Piano", "Harp"),
+        # Grains spliced as they fall (Smooth 0), not lined up, so the overlapping streams and taps blur into a cloud.
         "params": {
             **{
                 f"pad{pad}{field}": value
@@ -201,6 +202,7 @@ KITS: list[dict] = [
                     ("Density", 6.0),
                     ("Jitter", 0.35),
                     ("Spread", 0.8),
+                    ("Smooth", 0.0),
                     ("Taps", "4"),
                     ("Spacing", 0.3),
                     ("Taper", "Swell"),
@@ -221,14 +223,16 @@ KITS: list[dict] = [
         "category": "Textures",
         "groove": "Electro",
         "flex": ("Other pitched", "Other drum", "Other drum"),
+        # Comb at full depth rings each clap and hat at the played pitch, and Sift drops what lies more than about
+        # 45 dB under each frame's loudest, leaving the teeth.
         "params": {
             **{
                 f"pad{pad}{field}": value
                 for pad in (3, 4, 5, 7)
                 for field, value in (
                     ("Engine", "Spectral"),
-                    ("Comb", 0.4),
-                    ("Sift", 0.3),
+                    ("Comb", 0.55),
+                    ("Sift", 0.45),
                     ("Blur", 0.2),
                     ("Low", 200.0),
                     ("High", 12000.0),
@@ -327,6 +331,7 @@ KITS: list[dict] = [
         "category": "Tuned",
         "groove": "Boom bap",
         "flex": ("Other drum", "Other drum", "Other pitched"),
+        # Formant against Tune keeps each higher tom's body where the drum has it while its pitch rises.
         "params": {
             "pad6Engine": "Additive",
             "pad6Partials": 24.0,
@@ -335,10 +340,12 @@ KITS: list[dict] = [
             "pad7Engine": "Additive",
             "pad7Partials": 24.0,
             "pad7Tune": 5.0,
+            "pad7Formant": -5.0,
             "pad7Decay": 500.0,
             "pad7Sustain": 0.0,
             "pad8Engine": "Spectral",
             "pad8Tune": 10.0,
+            "pad8Formant": -10.0,
             "pad8Decay": 400.0,
             "pad8Sustain": 0.0,
             "pad4Choke": "1",
