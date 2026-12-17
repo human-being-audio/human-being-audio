@@ -800,10 +800,20 @@ void SpectralPicture::paintLive(visage::Canvas& canvas, Graph& graph) {
         }
     }
     flush(foot);
+    // Each edge named at its far end, on the side of it the band keeps: the limit it is.
     for (const int id : {setup_.low, setup_.high})
         if (id >= 0) {
             const float y = graph.toY(clamp01(freq.unit(std::max(value(model, id, true), freq.min))));
             hline(canvas, graph.plotX(), y, graph.plotW(), th, t.accentA(0.6f));
+            const bool low = id == setup_.low;
+            const char* name = low ? "LOW" : "HIGH";
+            const float lh = graph.px(12.0f), pad = graph.px(3.0f);
+            const float lw = capsWidth(graph.context(), name, 7.5f);
+            const float lx = graph.plotX() + graph.plotW() - graph.px(26.0f) - lw;
+            const float ly = std::clamp(low ? y - lh - graph.px(2.0f) : y + graph.px(2.0f), top, foot - lh);
+            canvas.setColor(t.bgA(0.7f));
+            canvas.roundedRectangle(lx - pad, ly, lw + 2.0f * pad, lh, graph.px(2.5f));
+            caps(canvas, graph.context(), name, lx, ly, lh, 0.75f, 7.5f, visage::Font::kLeft, lw);
         }
     drawCaption(canvas, graph, caption());
     if (sound_.head < 0.0f)

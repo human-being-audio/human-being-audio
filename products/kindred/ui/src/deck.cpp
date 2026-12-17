@@ -498,7 +498,10 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
     p.setTabs(
         {"Nearby", "Results", "Starred"}, [&ctx] { return static_cast<int>(ctx.listTab); },
         [&ctx](int i) { ctx.listTab = static_cast<ListTab>(i); }, "Sounds shown");
-    p.setRole("Pin a sound and its kin line up in the list by how near they sound.");
+    // The title is the pin, so the page says so while there is one: the card on the right is the selection.
+    static constexpr std::string_view kUnpinned = "Pin a sound and its kin line up in the list by how near they sound.";
+    static constexpr std::string_view kPinned = "Pinned. Its kin line up in the list by how near they sound.";
+    p.setRole(std::string(ctx.model.sound(ctx.model.pinned()) != nullptr ? kPinned : kUnpinned));
     p.choices(
         [] {
             std::vector<std::string> v;
@@ -561,7 +564,15 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
         const SoundId h = list.hovered() != kNoSound ? list.hovered() : ctx.hovered;
         return h != kNoSound ? h : list.selected();
     };
-    p.onTick = [&ctx, &list, &put, &pin, &star, shown, last = std::uint64_t{0}]() mutable {
+    p.onTick = [&p, &ctx, &list, &put, &pin, &star, shown, last = std::uint64_t{0},
+                said = ctx.model.sound(ctx.model.pinned()) != nullptr]() mutable {
+        bool moved = false;
+        if (const bool pinned = ctx.model.sound(ctx.model.pinned()) != nullptr; pinned != said) {
+            said = pinned;
+            p.setRole(std::string(pinned ? kPinned : kUnpinned));
+            p.resized();
+            moved = true;
+        }
         const SoundId s = list.selected();
         const bool any = s != kNoSound;
         for (auto* b : {&put, &pin, &star})
@@ -587,7 +598,7 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
         k(s)(shown())(ctx.model.peaksRevision())(ctx.model.starred(s))(ctx.model.pinned());
         const bool changed = k.value() != last;
         last = k.value();
-        return changed;
+        return changed || moved;
     };
     p.onDraw = [&p, &ctx, &list, shown](visage::Canvas& canvas) {
         const SoundId s = shown();
@@ -1414,6 +1425,8 @@ std::unique_ptr<Page> patternPage(Context& ctx) {
         "PLAYS", 11.5f, 14.0f);
     p.toggle(ParamId::followHost, "Follow host");
     auto& grooves = p.own<hba::kit::TextButton>(ctx, "Grooves", [] {});
+    grooves.setLook(hba::kit::TextButton::Look::framed);
+    grooves.setMenu(true);
     grooves.setJustification(visage::Font::kLeft);
     grooves.setOnClick([&ctx, &grooves] {
         visage::PopupMenu menu;
@@ -1446,7 +1459,18 @@ std::unique_ptr<Page> patternPage(Context& ctx) {
     auto& grid = p.own<PatternGrid>(ctx);
     p.place(grid, kCentreX, kPlotTop, kCentreW, kPlotH);
     p.valueAt(ParamId::swing, "SWING", 0, 0);
-    p.valueAt(ParamId::tempo, "TEMPO", 1, 0).setRelevant([&ctx] { return ctx.model.get(ParamId::followHost) < 0.5f; });
+    // Following the host, the pattern plays at the host's tempo, which the transport reads; its own is out of play.
+    auto& tempo = p.valueAt(ParamId::tempo, "TEMPO", 1, 0);
+    const auto own = [&ctx] { return ctx.model.get(ParamId::followHost) < 0.5f; };
+    tempo.setVisible(own());
+    auto before = std::move(p.onTick);
+    p.onTick = [before = std::move(before), own, &tempo] {
+        const bool dirty = before && before();
+        if (tempo.isVisible() == own())
+            return dirty;
+        tempo.setVisible(own());
+        return true;
+    };
     p.valueAt(ParamId::tune, "KIT TUNE", 0, 1);
     p.valueAt(ParamId::speed, "KIT SPEED", 1, 1);
     p.valueAt(ParamId::bodyLevel, "BODY", 0, 2);

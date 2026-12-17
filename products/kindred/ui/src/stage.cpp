@@ -145,10 +145,21 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         const bool muted = on(PadField::mute), soloed = on(PadField::solo);
         const float offer = hover_.value;
         const Chips c = chips();
-        const float roleX = in + px(11.0f);
+        // The note keeps its room beside the role while nothing lit or locked takes that end of the row: the role is
+        // shortened, every pad's alike, before the note is dropped, and the note goes before the role does.
+        const float roleX = in + px(11.0f), noteGap = px(8.0f);
+        const float noteW = hba::kit::capsWidth(ctx_, padNote(pad_), 8.0f);
+        float widestNote = 0.0f;
+        for (int k = 0; k < kPadCount; ++k)
+            widestNote = std::max(widestNote, hba::kit::capsWidth(ctx_, padNote(k), 8.0f));
         const float roleEnd = (muted || soloed ? c.mute.x() - px(4.0f) : w - in) - (ps.locked ? px(14.0f) : 0.0f);
-        const std::string role = fitRole(w - in - roleX, roleEnd - roleX);
-        const float roleW = hba::kit::capsWidth(ctx_, role, 8.5f);
+        bool noted = !(muted || soloed) && !ps.locked;
+        std::string role =
+            noted ? fitRole(w - in - roleX - widestNote - noteGap, roleEnd - noteW - noteGap - roleX) : std::string();
+        if (role.empty()) {
+            role = fitRole(w - in - roleX, roleEnd - roleX);
+            noted = noted && role.empty();
+        }
         caps(canvas, ctx_, role, roleX, px(5.0f), px(13.0f), open ? 0.85f : 0.55f, 8.5f);
         // Mute and solo at the right while either is on or the pointer is on the plate; then the lock, or the note
         // it plays from MIDI where the role leaves room for it.
@@ -158,10 +169,9 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
             drawChip(canvas, c.solo, "S", soloed, offer, t.accent);
             right = c.mute.x() - px(5.0f);
         }
-        const float noteW = hba::kit::capsWidth(ctx_, padNote(pad_), 8.0f);
         if (ps.locked)
             drawLock(canvas, right - px(8.0f), px(6.5f), px(10.0f), t.inkA(0.75f), std::max(1.0f, px(1.2f)));
-        else if (right == w - in && roleX + roleW + px(8.0f) + noteW <= right)
+        else if (noted && right == w - in)
             caps(canvas, ctx_, padNote(pad_), right - noteW, px(5.0f), px(13.0f), 0.3f, 8.0f, visage::Font::kLeft,
                  noteW);
 
