@@ -2,6 +2,7 @@
 // Shared Visage ApplicationWindow + 60fps EventTimer host for studio editors.
 #pragma once
 
+#include <hba/ui/controls.h>
 #include <hba/ui/theme.h>
 #include <visage/app.h>
 
@@ -40,17 +41,7 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
             if (onKeyInput)
                 onKeyInput();
             if (key.keyCode() == visage::KeyCode::Tab && !key.isMainModifier()) {
-                std::vector<visage::Frame*> controls;
-                const auto visit = [&](auto& self, visage::Frame& frame) -> void {
-                    for (auto* child : frame.children()) {
-                        if (!child->isVisible())
-                            continue;
-                        if (child->acceptsKeystrokes())
-                            controls.push_back(child);
-                        self(self, *child);
-                    }
-                };
-                visit(visit, window_);
+                const auto controls = focusOrder();
                 if (controls.empty())
                     return false;
                 auto focus =
@@ -59,7 +50,11 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
                     focus = focus == controls.begin() || focus == controls.end() ? controls.end() - 1 : focus - 1;
                 else if (focus == controls.end() || ++focus == controls.end())
                     focus = controls.begin();
+                FocusVisibility::tabbing = true;
                 (*focus)->requestKeyboardFocus();
+                if (!(*focus)->hasKeyboardFocus() && onFocusUnheld)
+                    onFocusUnheld(**focus);
+                FocusVisibility::tabbing = false;
                 return true;
             }
             if (!key.isMainModifier())
@@ -83,6 +78,30 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
         detach();
         context_.window = nullptr;
     }
+
+    // The controls Tab visits, in order: every visible frame that takes keys, depth first as they were added, then as
+    // orderFocus arranges them.
+    std::vector<visage::Frame*> focusOrder() {
+        std::vector<visage::Frame*> controls;
+        const auto visit = [&](auto& self, visage::Frame& frame) -> void {
+            for (auto* child : frame.children()) {
+                if (!child->isVisible())
+                    continue;
+                if (child->acceptsKeystrokes())
+                    controls.push_back(child);
+                self(self, *child);
+            }
+        };
+        visit(visit, window_);
+        if (orderFocus)
+            orderFocus(controls);
+        return controls;
+    }
+
+    // An editor that puts what a player works with first rearranges Tab's controls here.
+    std::function<void(std::vector<visage::Frame*>&)> orderFocus;
+    // The control Tab moved to when no window took it: off screen, where the editor keeps the focus itself.
+    std::function<void(visage::Frame&)> onFocusUnheld;
 
     void addPlaced(visage::Frame* child, DesignRect rect) {
         placed_.push_back({child, rect});

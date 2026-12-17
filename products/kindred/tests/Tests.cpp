@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PluginModel.h"
 #include "Processor.h"
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <memory>
+#include <thread>
 
 TEST_CASE("PROCESSOR_STATE and PIN_RECALL survive host storage without embedding local audio") {
     const juce::ScopedJuceInitialiser_GUI gui;
@@ -9,7 +12,6 @@ TEST_CASE("PROCESSOR_STATE and PIN_RECALL survive host storage without embedding
     kd::Session saved;
     saved.location = "/Music/user/Library";
     saved.pin = "Drums/One shot.wav";
-    saved.nearby = true;
     SECTION("Original mode") { saved.match = kd::Match::attack; }
     SECTION("Variety") { saved.match = kd::Match::variety; }
     SECTION("Instrument") { saved.match = kd::Match::instrument; }
@@ -17,10 +19,14 @@ TEST_CASE("PROCESSOR_STATE and PIN_RECALL survive host storage without embedding
     saved.x = .37f;
     saved.y = -.22f;
     saved.query = "snare";
+    saved.families = 5;
+    saved.starredOnly = true;
+    saved.sort = kd::Sort::length;
     source.setSession(saved);
     juce::MemoryBlock block;
     source.getStateInformation(block);
-    REQUIRE(block.getSize() < 4096);
+    // Every parameter's value and the kit's document, and not one sample: a short one-shot alone is larger.
+    REQUIRE(block.getSize() < 96 * 1024);
     kd::Processor recalled;
     recalled.setStateInformation(block.getData(), static_cast<int>(block.getSize()));
     CHECK(recalled.session() == saved);
@@ -31,11 +37,25 @@ TEST_CASE("PROCESSOR_STATE and PIN_RECALL survive host storage without embedding
 }
 
 #include "Browser.h"
-#include "Editor.h"
+#include "engine/Allocations.h"
 #include <hba/host/message_thread.h>
+#include <hba/host/offline_export.h>
 #include <hba/core/wav.h>
+#include <hba/core/preset_json.h>
+#include <functional>
+#include <utility>
 
 namespace {
+// Rewrites the kit's document inside a saved session.
+void editKit(juce::MemoryBlock& bytes, const std::function<void(hba::core::Json&)>& change) {
+    auto xml = juce::AudioProcessor::getXmlFromBinary(bytes.getData(), static_cast<int>(bytes.getSize()));
+    REQUIRE(xml);
+    auto kit = hba::core::Json::parse(xml->getStringAttribute("KindredKit").toStdString(), nullptr, false);
+    REQUIRE(kit.is_object());
+    change(kit);
+    xml->setAttribute("KindredKit", juce::String::fromUTF8(kit.dump().c_str()));
+    juce::AudioProcessor::copyXmlToBinary(*xml, bytes);
+}
 struct Folder {
     juce::File root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile(juce::Uuid().toString());
     juce::File dir = root.getChildFile("library");
@@ -51,94 +71,83 @@ struct Folder {
     }
     ~Folder() { root.deleteRecursively(); }
 };
-juce::Component* named(juce::Component& c, const juce::String& id) {
-    if (c.getComponentID() == id)
-        return &c;
-    for (auto* child : c.getChildren())
-        if (auto* hit = named(*child, id))
-            return hit;
-    return nullptr;
+// Pad 1's value of one field.
+float& pad(kd::Params& p, kd::PadField f) { return p[kd::padParam(0, f)]; }
+// What the editor's Undo, Redo and A/B restore: every parameter, the matrix, Motion and the kit's document.
+void restore(kd::Processor& p, const kd::Processor::HistorySnapshot& s) {
+    kd::Params params;
+    params.values = s.params;
+    p.setParams(params);
+    p.curves.setAll(s.curves);
+    p.setRoutes(s.routes);
+    p.setMacroNames(s.macroNames);
+    p.kit.set(s.kit);
+}
+bool undo(kd::Processor& p) {
+    const auto s = p.history.undo(p.snapshot());
+    if (s)
+        restore(p, *s);
+    return s.has_value();
+}
+bool redo(kd::Processor& p) {
+    const auto s = p.history.redo(p.snapshot());
+    if (s)
+        restore(p, *s);
+    return s.has_value();
+}
+// Scans, ranks, kits, prints and analyses run on worker threads, which a loaded runner can hold for seconds past the
+// shared wait's default; the wait ends as soon as they finish.
+template <typename Done> bool untilWorkers(Done&& done) {
+    return hba::host::runMessageThreadUntil(std::forward<Done>(done), 20.0);
+}
+void ready(kd::Browser& browser) {
+    REQUIRE(untilWorkers([&] { return !browser.scanning() && !browser.ranking() && !browser.kitBusy(); }));
 }
 } // namespace
-TEST_CASE("Kindred editor can pin and compare by keyboard while a new library is pending") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    Folder fixture;
-    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
-    kd::Processor player(fixture.root.getChildFile("cache"));
-    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
-    player.prepareToPlay(48000, 256);
-    auto& browser = player.browser();
-    browser.open(fixture.dir);
-    std::unique_ptr<juce::AudioProcessorEditor> editor(player.createEditorAndMakeActive());
-    REQUIRE(
-        hba::host::runMessageThreadUntil([&] { return !browser.scanning() && player.engine.bankGeneration() != 0; }));
-    REQUIRE(browser.count() == 12);
-    REQUIRE(named(*editor, "zoomOut") != nullptr);
-    REQUIRE_FALSE(named(*editor, "zoomOut")->isEnabled());
-    REQUIRE(editor->keyPressed(juce::KeyPress('=')));
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return named(*editor, "zoomOut")->isEnabled(); }));
-    for (auto id : {"folder", "search", "volume", "help", "map", "nearby", "reference", "overall", "attack", "body",
-                    "tail", "listen1", "pin1", "listen8", "pin8", "fit", "zoomIn", "zoomOut"}) {
-        CAPTURE(id);
-        const auto* c = named(*editor, id);
-        REQUIRE(c != nullptr);
-        CHECK(c->getTitle().isNotEmpty());
-        CHECK(c->getWantsKeyboardFocus());
-    }
-    const auto pin = browser.selected(), first = browser.group()[1];
-    REQUIRE(editor->keyPressed(juce::KeyPress('1')));
-    juce::AudioBuffer<float> out(2, 256);
-    juce::MidiBuffer midi;
-    player.processBlock(out, midi);
-    CHECK(out.getMagnitude(0, 256) > 0.f);
-    CHECK(browser.playing() == first);
-    CHECK(browser.selected() == pin);
-    REQUIRE(editor->keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
-    player.processBlock(out, midi);
-    CHECK(browser.playing() == pin);
-    browser.open(fixture.dir);
-    browser.cancel();
-    browser.pin(first);
-    browser.focus(kd::Match::tail);
-    browser.filter("Clip 11");
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !browser.ranking(); }));
-    CHECK(browser.selected() == first);
-    CHECK(browser.count() == 1);
-    browser.history(-1);
-    CHECK(browser.selected() == pin);
-    CHECK(browser.session().match == kd::Match::tail);
-}
 
-TEST_CASE("A MIDI audition starts at the event's frame and clears the incoming notes") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    kd::Processor p;
-    p.prepareToPlay(48000, 256);
-    std::array<float, 256> signal;
-    signal.fill(.5f);
-    std::array<kd::Audition, 2> sounds;
-    sounds[1] = {signal, {}, 48000, 1};
-    auto token = p.engine.requestBank();
-    REQUIRE(p.engine.publishBank(token, sounds));
-    juce::AudioBuffer<float> out(2, 256);
-    juce::MidiBuffer midi;
-    midi.addEvent(juce::MidiMessage::noteOn(1, 37, 1.f), 73);
-    p.processBlock(out, midi);
-    CHECK(midi.isEmpty());
-    CHECK(out.getMagnitude(0, 73) == 0.f);
-    CHECK(out.getMagnitude(73, 160) > .1f);
-    CHECK(p.engine.playback().slot == 1);
-}
-
-TEST_CASE("Every host audition value including Mute survives text round trips") {
+TEST_CASE("Every host parameter is the table's: the macros first, 64 automated, each typed value read back") {
     const juce::ScopedJuceInitialiser_GUI gui;
     kd::Processor player;
-    const juce::RangedAudioParameter& level = player.level;
+    const auto& parameters = player.getParameters();
+    REQUIRE(parameters.size() == kd::kParamCount);
+    int automated = 0;
+    for (int i = 0; i < parameters.size(); ++i) {
+        const auto* parameter = dynamic_cast<const juce::RangedAudioParameter*>(parameters[i]);
+        REQUIRE(parameter);
+        CAPTURE(parameter->getParameterID());
+        CHECK(parameter->getParameterID() == hba::host::toJuce(kd::kParams[static_cast<std::size_t>(i)].key));
+        automated += parameter->isAutomatable() ? 1 : 0;
+        if (i < kd::kMacroCount)
+            CHECK(parameter->isAutomatable());
+    }
+    CHECK(automated == 64);
+    const auto& level = *player.state.getParameter("level");
     for (int tenth = -600; tenth <= 0; ++tenth) {
         const float db = static_cast<float>(tenth) * .1f;
         const auto text = level.getText(level.convertTo0to1(db), 100);
         CAPTURE(text);
         CHECK(std::abs(level.convertFrom0to1(level.getValueForText(text)) - db) < .001f);
     }
+}
+
+TEST_CASE("A MIDI note on a pad's key plays it from the event's frame, and the processor clears the incoming notes") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    kd::Processor p;
+    p.prepareToPlay(48000, 256);
+    std::vector<float> wave(4800, .5f);
+    std::array<kd::Audition, kd::kPads> sources{};
+    sources[1] = {wave, {}, 48000, 1};
+    REQUIRE(p.sampler.publish(p.sampler.request(), sources, kd::defaultLabels()));
+    p.sampler.controls(kd::Beat{});
+    juce::AudioBuffer<float> out(2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 37, 1.f), 7);
+    midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[1], 1.f), 73);
+    p.processBlock(out, midi);
+    CHECK(midi.isEmpty());
+    CHECK(out.getMagnitude(0, 73) == 0.f);
+    CHECK(out.getMagnitude(73, 160) > .01f);
+    CHECK_FALSE(p.engine.playback().playing);
 }
 
 TEST_CASE("A session from another machine waits for the musician to choose the sample folder") {
@@ -153,48 +162,22 @@ TEST_CASE("A session from another machine waits for the musician to choose the s
         kd::Processor player(cache);
         player.setSession(session);
         auto& browser = player.browser();
-        REQUIRE(hba::host::runMessageThreadUntil([&] { return !browser.scanning(); }));
+        REQUIRE(untilWorkers([&] { return !browser.scanning(); }));
         CHECK_FALSE(browser.library());
         CHECK_FALSE(cache.exists());
         CHECK(browser.notice().containsIgnoreCase("choose"));
         browser.open(fixture.dir);
-        REQUIRE(hba::host::runMessageThreadUntil([&] { return browser.library() && !browser.ranking(); }));
+        REQUIRE(untilWorkers([&] { return browser.library() && !browser.ranking(); }));
         CHECK(browser.session().pin == session.pin);
         CHECK(browser.session().match == session.match);
     }
     kd::Processor recalled(cache);
     recalled.setSession(session);
     auto& browser = recalled.browser();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !browser.scanning(); }));
+    REQUIRE(untilWorkers([&] { return !browser.scanning(); }));
     REQUIRE(browser.library());
     CHECK(browser.library()->hits == 12);
     CHECK(browser.session().pin == session.pin);
-}
-
-TEST_CASE("Fast search commits the current result once and keeps the pin for no matches", "[browser-ui]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    Folder fixture;
-    kd::Processor player(fixture.root.getChildFile("cache"));
-    player.prepareToPlay(48000, 128);
-    auto& browser = player.browser();
-    browser.open(fixture.dir);
-    std::unique_ptr<juce::AudioProcessorEditor> editor(player.createEditorAndMakeActive());
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return browser.library() && !browser.ranking(); }));
-    auto* field = dynamic_cast<juce::TextEditor*>(named(*editor, "search"));
-    REQUIRE(field);
-    for (const auto& input : {"Clip 11", "Clip 6", "Impossible"}) {
-        field->setText(input, false);
-        field->onTextChange();
-        REQUIRE(browser.ranking());
-        field->onReturnKey();
-        REQUIRE(hba::host::runMessageThreadUntil([&] { return !browser.ranking(); }));
-        if (browser.count() == 0)
-            CHECK(browser.session().pin == "Clip 6.wav");
-        else
-            CHECK(browser.session().pin == juce::String(input) + ".wav");
-    }
-    browser.history(-1);
-    CHECK(browser.session().pin == "Clip 11.wav");
 }
 
 TEST_CASE("Dismissing an invalid recall warning leaves the actual session alone") {
@@ -203,7 +186,7 @@ TEST_CASE("Dismissing an invalid recall warning leaves the actual session alone"
     kd::Processor p(fixture.root.getChildFile("cache"));
     auto& b = p.browser();
     b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return b.library() && !b.ranking(); }));
+    REQUIRE(untilWorkers([&] { return b.library() && !b.ranking(); }));
     const auto previous = b.session();
     p.setStateInformation(nullptr, 0);
     REQUIRE(b.notice().isNotEmpty());
@@ -219,7 +202,7 @@ TEST_CASE("A corrupted index stays intact until the player requests a rebuild") 
     kd::Processor p(cache);
     auto& b = p.browser();
     b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return b.library() && !b.ranking(); }));
+    REQUIRE(untilWorkers([&] { return b.library() && !b.ranking(); }));
     auto files = cache.findChildFiles(juce::File::findFiles, false, "*.index");
     REQUIRE(files.size() == 1);
     juce::MemoryBlock bytes;
@@ -229,166 +212,63 @@ TEST_CASE("A corrupted index stays intact until the player requests a rebuild") 
     REQUIRE(files[0].replaceWithData(bytes.getData(), bytes.getSize()));
     auto old = b.snapshot();
     b.rescan();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning(); }));
+    REQUIRE(untilWorkers([&] { return !b.scanning(); }));
     CHECK(b.library() == old.get());
     REQUIRE(b.canRebuild());
     juce::MemoryBlock again;
     REQUIRE(files[0].loadFileAsData(again));
     CHECK(bytes == again);
     b.rebuild();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning(); }));
+    REQUIRE(untilWorkers([&] { return !b.scanning(); }));
     REQUIRE(b.library() != old.get());
     CHECK_FALSE(b.canRebuild());
     CHECK(b.library()->sounds.size() == 12);
     CHECK(b.library()->hits == 0);
     b.rescan();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning(); }));
+    REQUIRE(untilWorkers([&] { return !b.scanning(); }));
     CHECK(b.library()->hits == 12);
-}
-
-#include "Stage.h"
-#include "PadEdit.h"
-TEST_CASE("A new pin reveals itself at the current zoom and dragging never changes the reference", "[browser-ui]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    Folder fixture;
-    kd::Processor player(fixture.root.getChildFile("cache"));
-    auto& b = player.browser();
-    b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
-    kd::ui::Highlight hi;
-    kd::ui::Stage map(b, hi);
-    map.setSize(1110, 954);
-    map.refresh();
-    const auto next = b.group()[1];
-    b.position(22, -.95f, .91f);
-    map.refresh();
-    CHECK_FALSE(map.getLocalBounds().toFloat().contains(map.project(next)));
-    b.pin(next, false);
-    map.refresh();
-    CHECK(map.getLocalBounds().toFloat().contains(map.project(next)));
-    CHECK(b.session().zoom == 22.f);
-    b.view(true);
-    map.refresh();
-    CHECK(map.hit({560, 270}) == b.selected()); // radial waveform near its outer edge
-    CHECK(map.hit({560, 135}) == b.group()[1]);
-    b.history(-1);
-    map.refresh();
-    b.view(false);
-    map.refresh();
-    CHECK(map.getLocalBounds().toFloat().contains(map.project(b.selected())));
-    map.fit();
-    map.refresh();
-    const auto pin = b.selected();
-    auto point = [&](auto i) { return map.project(i); };
-    const auto down = point(next);
-    const auto mouse = juce::Desktop::getInstance().getMainMouseSource();
-    auto event = [&](juce::Point<float> pos) {
-        return juce::MouseEvent(mouse, pos, juce::ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, &map, &map, {}, down,
-                                {}, 1, false);
-    };
-    map.mouseDown(event(down));
-    map.mouseDrag(event(point(pin)));
-    map.mouseUp(event(down));
-    CHECK(b.selected() == pin);
-    map.mouseDown(event(down));
-    map.mouseUp(event(down));
-    CHECK(b.selected() == next);
-}
-
-TEST_CASE("Zoom buttons track the selection and pointer zoom preserves its own anchor", "[browser-ui]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    Folder fixture;
-    kd::Processor player(fixture.root.getChildFile("cache"));
-    auto& b = player.browser();
-    b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
-    kd::ui::Highlight hi;
-    kd::ui::Stage map(b, hi);
-    map.setSize(1110, 954);
-    map.refresh();
-    auto far = b.selected();
-    auto centre = juce::Point<float>(kd::ui::centerX, kd::ui::centerY);
-    for (kd::Id i = 0; i < b.count(); ++i)
-        if (map.project(i).getDistanceFrom(centre) > map.project(far).getDistanceFrom(centre))
-            far = i;
-    b.pin(far, false);
-    map.refresh();
-    const auto start = map.project(far);
-    REQUIRE(start.getDistanceFrom(centre) > 100.f);
-    for (int i = 0; i < 10; ++i)
-        map.zoom(1.4f);
-    CHECK(map.project(far).getDistanceFrom(start) < .01f);
-    map.fit();
-    const auto other = (far + 1) % b.count();
-    const auto target = map.project(other);
-    map.zoom(3.2f, target);
-    CHECK(map.project(other).getDistanceFrom(target) < .01f);
-    map.zoom(.1f, target);
-    CHECK(map.project(far).getDistanceFrom(start) < .01f);
-}
-
-TEST_CASE("Listening modes explain the sound they match and can change without moving the pin", "[browser-ui][lens]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    Folder fixture;
-    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Standalone);
-    kd::Processor player(fixture.root.getChildFile("cache"));
-    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
-    player.prepareToPlay(48000, 256);
-    auto& browser = player.browser();
-    browser.open(fixture.dir);
-    std::unique_ptr<juce::AudioProcessorEditor> editor(player.createEditorAndMakeActive());
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return browser.library() && !browser.ranking(); }));
-    const auto pinned = browser.selected();
-    for (auto id : {"map", "nearby", "overall", "attack", "body", "tail", "variety", "instrument"}) {
-        CAPTURE(id);
-        auto* button = dynamic_cast<juce::Button*>(named(*editor, id));
-        REQUIRE(button != nullptr);
-        CHECK(button->getWantsKeyboardFocus());
-        CHECK(button->getDescription().isNotEmpty());
-        CHECK(button->getDescription() != button->getTitle());
-        CHECK(button->getTooltip() == button->getDescription());
-    }
-    for (auto match : {kd::Match::instrument, kd::Match::variety, kd::Match::attack, kd::Match::body, kd::Match::tail,
-                       kd::Match::overall}) {
-        REQUIRE(editor->keyPressed(juce::KeyPress('L')));
-        CHECK(browser.session().match == match);
-    }
-    REQUIRE(editor->keyPressed(juce::KeyPress('L', juce::ModifierKeys::shiftModifier, 0)));
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !browser.ranking(); }));
-    CHECK(browser.session().match == kd::Match::tail);
-    CHECK(browser.selected() == pinned);
-    CHECK(browser.group()[0] == pinned);
-    REQUIRE_FALSE(editor->keyPressed(juce::KeyPress('L', juce::ModifierKeys::commandModifier, 0)));
-    CHECK(browser.session().match == kd::Match::tail);
 }
 
 TEST_CASE("The host tail covers the last audible frame of a maximum-length audition", "[tail]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     constexpr int rate = 48000;
     constexpr int frames = static_cast<int>(kd::kPreviewSeconds * rate);
-    constexpr int block = 333, offset = 127;
+    constexpr int block = 333;
     constexpr float floor = 0.00003162278f; // -90 dBFS
     std::vector<float> clip(static_cast<std::size_t>(frames), .4f);
     const std::array<kd::Audition, 1> items{{{clip, {}, rate, 1.f}}};
     kd::Processor p;
     p.prepareToPlay(rate, block);
     REQUIRE(p.engine.publishBank(p.engine.requestBank(), items));
+    REQUIRE(p.engine.triggerSlot(p.engine.bankGeneration(), 0));
     juce::AudioBuffer<float> audio(2, block);
     juce::MidiBuffer midi;
-    midi.addEvent(juce::MidiMessage::noteOn(1, 36, 1.f), offset);
     int last = -1;
-    for (int base = 0; base < frames + offset + rate; base += block) {
+    for (int base = 0; base < frames + rate; base += block) {
         p.processBlock(audio, midi);
         for (int i = 0; i < block; ++i)
             if (std::max(std::abs(audio.getSample(0, i)), std::abs(audio.getSample(1, i))) > floor)
                 last = base + i;
     }
-    CHECK(last >= offset + frames - rate / 100);
-    CHECK(last + 1 - offset <= p.getTailLengthSeconds() * rate);
+    CHECK(last >= frames - rate / 100);
+    CHECK(last + 1 <= p.getTailLengthSeconds() * rate);
     CHECK_FALSE(p.engine.playback().playing);
 }
 
-TEST_CASE("Opening the editor during host recall keeps the incoming library, pin and query") {
+TEST_CASE("A route that nearly stops a pad makes the reported tail the longest a print may be", "[tail]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    kd::Processor p;
+    p.setRoutes({});
+    CHECK(p.getTailLengthSeconds() < kd::kPreviewSeconds + 1);
+    auto routes = p.routes();
+    routes[0].source = kd::ModSource::macro1;
+    routes[0].dest = *kd::modDestFor(kd::padParam(3, kd::PadField::speed));
+    routes[0].amount = -.99f;
+    p.setRoutes(routes);
+    CHECK(p.getTailLengthSeconds() > 600);
+}
+
+TEST_CASE("Reaching the browser during host recall keeps the incoming library, pin and query") {
     const juce::ScopedJuceInitialiser_GUI gui;
     Folder fixture;
     kd::Processor source, player(fixture.root.getChildFile("cache"));
@@ -401,62 +281,14 @@ TEST_CASE("Opening the editor during host recall keeps the incoming library, pin
     source.getStateInformation(encoded);
     auto& browser = player.browser();
     player.setStateInformation(encoded.getData(), static_cast<int>(encoded.getSize()));
-    std::unique_ptr<juce::AudioProcessorEditor> editor(player.createEditorAndMakeActive());
+    (void)player.browser();
     CHECK(player.session().location == next.location);
     CHECK(player.session().pin == next.pin);
     CHECK(player.session().query == next.query);
     REQUIRE(browser.scanning());
-    browser.options(true, true);
-    browser.resize(1200, 800);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !browser.scanning(); }));
-    CHECK(browser.session().highContrast);
-    CHECK(browser.session().reduceMotion);
-    CHECK(browser.session().width == 1200);
-    CHECK(browser.session().height == 800);
+    REQUIRE(untilWorkers([&] { return !browser.scanning(); }));
     CHECK(browser.session().pin == next.pin);
-}
-
-TEST_CASE("Help permits keyboard traversal and hosted maps leave transport and notes to the DAW") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    using AP = juce::AudioProcessor;
-    AP::setTypeOfNextNewPlugin(AP::wrapperType_VST3);
-    kd::Processor player;
-    AP::setTypeOfNextNewPlugin(AP::wrapperType_Undefined);
-    std::unique_ptr<juce::AudioProcessorEditor> editor(player.createEditorAndMakeActive());
-    for (int key : {int('M'), int('L'), int('0'), int('1'), int('8'), juce::KeyPress::spaceKey})
-        CHECK_FALSE(editor->keyPressed(juce::KeyPress(key)));
-    REQUIRE(editor->keyPressed(juce::KeyPress('/', juce::ModifierKeys::shiftModifier, '?')));
-    REQUIRE(named(*editor, "guide")->isVisible());
-    CHECK_FALSE(editor->keyPressed(juce::KeyPress(juce::KeyPress::tabKey)));
-    CHECK_FALSE(editor->keyPressed(juce::KeyPress(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0)));
-    CHECK(editor->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
-    CHECK_FALSE(named(*editor, "guide")->isVisible());
-}
-
-TEST_CASE("Volume automation frames nudges and closes an interrupted drag") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    struct Changes : juce::AudioProcessorParameter::Listener {
-        juce::String events;
-        void parameterValueChanged(int, float) override { events += "value"; }
-        void parameterGestureChanged(int, bool start) override { events += start ? "[" : "]"; }
-    } changes;
-    kd::Processor player;
-    std::unique_ptr<juce::AudioProcessorEditor> editor(player.createEditorAndMakeActive());
-    auto* volume = dynamic_cast<juce::Slider*>(named(*editor, "volume"));
-    REQUIRE(volume);
-    player.level.addListener(&changes);
-    CHECK(volume->keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
-    CHECK(changes.events == "[value]");
-    changes.events.clear();
-    auto& desktop = juce::Desktop::getInstance();
-    const auto now = juce::Time::getCurrentTime();
-    const juce::Point<float> point(30, 12);
-    volume->mouseDown({desktop.getMainMouseSource(), point, juce::ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0,
-                       volume, volume, now, point, now, 1, false});
-    CHECK(changes.events.startsWithChar('['));
-    editor.reset();
-    player.level.removeListener(&changes);
-    CHECK(changes.events.endsWithChar(']'));
+    CHECK(browser.session().query == next.query);
 }
 
 TEST_CASE("A pinned sound plays on its GM pad at the exact MIDI offset and returns with the saved kit") {
@@ -467,21 +299,20 @@ TEST_CASE("A pinned sound plays on its GM pad at the exact MIDI offset and retur
     p.prepareToPlay(48000, 256);
     auto& b = p.browser();
     b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
-    b.showKit();
+    REQUIRE(untilWorkers([&] { return !b.scanning() && !b.ranking(); }));
     b.assignPin(0);
-    b.lockPad(0);
+    b.lockPad(0, true);
     const auto initial = b.padSound(0);
     b.roll();
     CHECK(b.padSound(0) == initial);
-    auto mix = b.session().kit.mix;
-    mix.pads[0].hold = 81;
-    mix.pads[0].mode = kd::Mode::loop;
-    mix.pads[0].release = 2;
-    mix.pads[0].pan = -1;
-    mix.pads[0].tune = -7;
-    b.mix(mix);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.kitBusy(); }));
+    auto params = p.currentParams();
+    pad(params, kd::PadField::hold) = 81;
+    pad(params, kd::PadField::mode) = static_cast<float>(kd::PadMode::loop);
+    pad(params, kd::PadField::release) = 2;
+    pad(params, kd::PadField::pan) = -1;
+    pad(params, kd::PadField::tune) = -7;
+    p.setParams(params);
+    ready(b);
     const auto check = [](kd::Processor& host) {
         juce::MidiBuffer midi;
         juce::AudioBuffer<float> block(2, 256);
@@ -502,497 +333,394 @@ TEST_CASE("A pinned sound plays on its GM pad at the exact MIDI offset and retur
     clone.prepareToPlay(48000, 256);
     clone.setStateInformation(raw.getData(), static_cast<int>(raw.getSize()));
     auto& copy = clone.browser();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !copy.scanning() && !copy.kitBusy(); }));
-    CHECK(copy.session().kit == b.session().kit);
+    ready(copy);
+    CHECK(clone.kit.get() == p.kit.get());
+    CHECK(clone.currentParams() == p.currentParams());
     check(clone);
-    copy.view(false);
-    CHECK_FALSE(copy.session().kit.open);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !copy.ranking() && clone.engine.bankGeneration() != 0; }));
+    REQUIRE(untilWorkers([&] { return !copy.ranking() && clone.engine.bankGeneration() != 0; }));
     check(clone);
-    copy.showKit();
-    std::unique_ptr<juce::AudioProcessorEditor> editor(clone.createEditorAndMakeActive());
-    auto* pad = dynamic_cast<juce::Button*>(named(*editor, "pad1"));
-    REQUIRE(pad);
-    juce::MidiBuffer midi;
-    juce::AudioBuffer<float> audio(2, 256);
-    pad->setState(juce::Button::buttonDown);
-    clone.processBlock(audio, midi);
-    CHECK(audio.getMagnitude(0, 0, 256) > .01f);
-    pad->setState(juce::Button::buttonNormal);
-    clone.processBlock(audio, midi);
-    CHECK(audio.getMagnitude(0, 161, 95) == 0);
-    midi.addEvent(juce::MidiMessage::noteOn(1, 36, .9f), 0);
-    clone.processBlock(audio, midi);
-    editor.reset();
-    clone.processBlock(audio, midi);
-    CHECK(audio.getMagnitude(0, 161, 95) > .01f);
 }
 
-TEST_CASE("Standalone Kit history goes both ways, groups a drag, branches and survives reopening the editor") {
+TEST_CASE("Each edit of the kit is one undo step of the session, a held edit is one, and an edit branches") {
     const juce::ScopedJuceInitialiser_GUI gui;
     Folder fixture;
-    using AP = juce::AudioProcessor;
-    AP::setTypeOfNextNewPlugin(AP::wrapperType_Standalone);
     kd::Processor p(fixture.root.getChildFile("cache"));
-    AP::setTypeOfNextNewPlugin(AP::wrapperType_Undefined);
     p.prepareToPlay(48000, 128);
     auto& b = p.browser();
     b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
-    b.showKit();
+    REQUIRE(untilWorkers([&] { return !b.scanning() && !b.ranking(); }));
     b.assignPin(0);
-    const auto base = b.session().kit;
-    b.lockPad(0);
-    const auto locked = b.session().kit;
+    const auto base = p.kit.get();
+    b.lockPad(0, true);
+    const auto locked = p.kit.get();
     CHECK_FALSE(b.canAssignPin(2));
     b.assignPin(2);
-    CHECK(b.session().kit == locked);
-    b.undoKit();
+    CHECK(p.kit.get() == locked);
+    REQUIRE(undo(p));
     REQUIRE(b.canAssignPin(2));
     b.assignPin(2);
     CHECK(b.padSound(2) == b.selected());
     CHECK(b.padSound(0) != b.selected());
-    b.undoKit();
-    CHECK(b.session().kit == base);
-    b.lockPad(0);
-    auto m = locked.mix;
-    m.pads[0].region.loopIn = .25;
-    b.mix(m);
-    m.pads[0].region.loopOut = .75;
-    b.mix(m, true);
-    const auto trimmed = b.session().kit;
-    std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditorAndMakeActive());
-    auto key = [&](bool redo) {
-        const juce::ModifierKeys mods(juce::ModifierKeys::commandModifier |
-                                      (redo ? juce::ModifierKeys::shiftModifier : 0));
-        return editor->keyPressed(juce::KeyPress('Z', mods, 0));
-    };
-    REQUIRE(key(false));
-    CHECK(b.session().kit == locked);
-    REQUIRE(key(false));
-    CHECK(b.session().kit == base);
-    p.editorBeingDeleted(editor.get());
-    editor.reset();
-    editor.reset(p.createEditorAndMakeActive());
-    REQUIRE(editor);
-    REQUIRE(key(true));
-    CHECK(b.session().kit == locked);
-    auto* redo = dynamic_cast<juce::Button*>(named(*editor, "redoKit"));
-    REQUIRE(redo);
-    REQUIRE(redo->isEnabled());
-    auto* pan = dynamic_cast<juce::Slider*>(named(*editor, "kitPan"));
-    REQUIRE(pan);
-    pan->onDragStart();
-    pan->setValue(32, juce::sendNotificationSync);
-    const auto moving = b.session().kit;
-    key(false);
-    REQUIRE(b.session().kit == moving);
-    pan->setValue(0, juce::sendNotificationSync);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !redo->isEnabled(); }));
-    pan->onDragEnd();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return redo->isEnabled(); }));
-    CHECK(b.session().kit == locked);
-    redo->onClick();
-    CHECK(b.session().kit == trimmed);
-    REQUIRE(key(false));
-    b.lockPad(2);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !redo->isEnabled(); }));
-    auto branched = b.session().kit;
-    key(true);
-    CHECK(b.session().kit == branched);
-    for (int i = 0; i < 70; ++i)
-        b.lockPad(3);
-    for (int i = 0; i < 70; ++i)
-        b.undoKit();
-    b.undoKit();
-    CHECK(b.session().kit == locked);
+    REQUIRE(undo(p));
+    CHECK(p.kit.get() == base);
+    b.lockPad(0, true);
+    auto beat = locked.beat;
+    b.beginKitEdit();
+    beat.patterns[0].steps[3][1] = 90;
+    b.setBeat(beat);
+    beat.patterns[0].steps[3][2] = 70;
+    b.setBeat(beat);
+    b.endKitEdit();
+    const auto stepped = p.kit.get();
+    REQUIRE(undo(p));
+    CHECK(p.kit.get() == locked);
+    REQUIRE(undo(p));
+    CHECK(p.kit.get() == base);
+    REQUIRE(redo(p));
+    CHECK(p.kit.get() == locked);
+    REQUIRE(p.history.canRedo());
+    // A held edit that comes back to where it started leaves no step and keeps what Redo would bring back.
+    b.beginKitEdit();
+    auto moving = locked.beat;
+    moving.patterns[1].steps[0][0] = 12;
+    b.setBeat(moving);
+    b.setBeat(locked.beat);
+    b.endKitEdit();
+    REQUIRE(p.history.canRedo());
+    CHECK(p.kit.get() == locked);
+    REQUIRE(redo(p));
+    CHECK(p.kit.get() == stepped);
+    REQUIRE(undo(p));
+    b.lockPad(2, true);
+    CHECK_FALSE(p.history.canRedo());
+    const auto branched = p.kit.get();
+    CHECK_FALSE(redo(p));
+    CHECK(p.kit.get() == branched);
+    // A rescan keeps the session's history: the kit is the processor's, not the browser's.
     b.rescan();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning(); }));
-    CHECK_FALSE(b.canUndoKit());
-    key(true);
-    CHECK(b.session().kit == locked);
+    REQUIRE(untilWorkers([&] { return !b.scanning(); }));
+    REQUIRE(undo(p));
+    CHECK(p.kit.get() == locked);
 }
 
-TEST_CASE("Kit edits preserve missing locked references and undo the complete gesture") {
+TEST_CASE("Swap, clear, copy and paste are each one undo step, and a locked pad refuses them") {
     const juce::ScopedJuceInitialiser_GUI gui;
     Folder fixture;
     kd::Processor p(fixture.root.getChildFile("cache"));
-    kd::Session original;
-    original.location = fixture.dir.getFullPathName();
-    original.kit.open = true;
-    original.kit.locked[1] = true;
-    original.kit.hashes[1] = juce::String::repeatedString("a", 64);
-    p.setSession(original);
+    p.prepareToPlay(48000, 128);
     auto& b = p.browser();
     b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
+    ready(b);
+    b.assign(0, 3);
+    b.assign(1, 5);
+    auto params = p.currentParams();
+    pad(params, kd::PadField::tune) = 5;
+    p.setParams(params);
+    params = p.currentParams();
+    auto beat = p.kit.get().beat;
+    beat.patterns[0].steps[0].fill(0);
+    beat.patterns[0].steps[0][4] = 100;
+    b.setBeat(beat);
+    const auto before = p.kit.get();
+    b.swapPads(0, 1);
+    CHECK(b.padSound(0) == 5);
+    CHECK(b.padSound(1) == 3);
+    CHECK(p.currentParams()[kd::padParam(1, kd::PadField::tune)] == params[kd::padParam(0, kd::PadField::tune)]);
+    CHECK(p.kit.get().beat.patterns[0].steps[1][4] == 100);
+    CHECK(p.kit.get().pads[0].sha256 == before.pads[1].sha256);
+    REQUIRE(undo(p));
+    CHECK(p.kit.get() == before);
+    CHECK(b.padSound(0) == 3);
+    CHECK(p.currentParams()[kd::padParam(0, kd::PadField::tune)] == params[kd::padParam(0, kd::PadField::tune)]);
+    b.clearPad(1);
+    CHECK_FALSE(b.padSource(1));
+    CHECK(p.kit.get().pads[1].sha256.empty());
+    REQUIRE(undo(p));
+    CHECK(b.padSound(1) == 5);
+    b.copyPad(1);
+    REQUIRE(b.canPaste());
+    b.lockPad(4, true);
+    b.pastePad(4);
+    CHECK_FALSE(b.padSource(4));
+    b.lockPad(4, false);
+    b.pastePad(4);
+    CHECK(b.padSound(4) == 5);
+    REQUIRE(undo(p));
+    CHECK_FALSE(b.padSource(4));
+    ready(b);
+}
+
+TEST_CASE("A sound the kit names that no map or reference holds leaves its pad silent, named, and in the kit") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    // A kit of the player's own, which no map fills by itself.
+    kd::Kit original;
+    original.pads[1].locked = true;
+    original.pads[1].sha256 = std::string(64, 'a');
+    original.pads[1].sound = "Lost Snare";
+    p.kit.set(original);
+    auto& b = p.browser();
+    b.open(fixture.dir);
+    ready(b);
     REQUIRE(b.library());
+    CHECK(b.notice().contains("Lost Snare"));
+    CHECK_FALSE(b.padSource(1));
     b.assignPin(0);
-    CHECK(b.session().kit.hashes[1] == original.kit.hashes[1]);
-    b.lockPad(0);
-    b.undoKit();
-    CHECK_FALSE(b.session().kit.locked[0]);
+    CHECK(p.kit.get().pads[1] == original.pads[1]);
+    b.lockPad(0, true);
+    REQUIRE(undo(p));
+    CHECK_FALSE(p.kit.get().pads[0].locked);
     CHECK(b.padSound(0) != kd::none);
-    b.undoKit();
-    CHECK(b.session().kit == original.kit);
+    REQUIRE(undo(p));
+    CHECK(p.kit.get() == original);
 }
 
-TEST_CASE("A kit pad can open its neighbours and use a different pin with MIDI still on the kit") {
+TEST_CASE("A recipe's pads draw the same sounds from the same map, and a locked pad keeps its own") {
     const juce::ScopedJuceInitialiser_GUI gui;
     Folder fixture;
-    kd::Processor p(fixture.root.getChildFile("cache"));
-    p.prepareToPlay(48000, 256);
+    const auto cache = fixture.root.getChildFile("cache");
+    kd::Kit recipe;
+    for (auto& pad : recipe.pads)
+        pad.fill = true;
+    const auto drawn = [&](std::uint64_t seed, int locked) {
+        kd::Processor p(cache);
+        auto& b = p.browser();
+        b.open(fixture.dir);
+        ready(b);
+        if (locked >= 0) {
+            b.assign(static_cast<kd::Id>(locked), 11);
+            b.lockPad(static_cast<kd::Id>(locked), true);
+        }
+        auto kit = recipe;
+        kit.seed = seed;
+        if (locked >= 0)
+            kit.pads[static_cast<std::size_t>(locked)] = p.kit.get().pads[static_cast<std::size_t>(locked)];
+        p.kit.set(kit);
+        ready(b);
+        return p.kit.get();
+    };
+    const auto first = drawn(7, -1);
+    CHECK(std::ranges::any_of(first.pads, [](const auto& pad) { return !pad.sha256.empty() && !pad.fill; }));
+    CHECK(drawn(7, -1) == first);
+    const auto keep = drawn(7, 2);
+    CHECK(keep.pads[2].locked);
+    CHECK_FALSE(keep.pads[2].sha256.empty());
+
+    // A pad locked while empty stays empty, one the same draw fills when it is not locked.
+    const auto filled = static_cast<std::size_t>(
+        std::ranges::find_if(first.pads, [](const auto& pad) { return !pad.sha256.empty(); }) - first.pads.begin());
+    REQUIRE(filled < kd::kPads);
+    auto empty = recipe;
+    empty.pads[filled].locked = true;
+    kd::Processor p(cache);
     auto& b = p.browser();
     b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
-    b.showKit();
-    b.assignPin(0);
-    const auto kick = b.padSound(0);
-    b.pin(1, false);
-    std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditorAndMakeActive());
-    auto press = [&](const char* name) {
-        auto* action = dynamic_cast<juce::Button*>(named(*e, name));
-        REQUIRE(action);
-        REQUIRE(action->isEnabled());
-        action->onClick();
-    };
-    press("padNearby");
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.ranking(); }));
-    CHECK_FALSE(b.session().kit.open);
-    CHECK(b.session().nearby);
-    CHECK(b.session().kitMidi);
-    CHECK(b.selected() == kick);
-    auto replacement = b.group()[1];
-    REQUIRE(replacement != kd::none);
-    b.pin(replacement, false);
-    press("kit");
-    REQUIRE(hba::host::runMessageThreadUntil(
-        [&] { return named(*e, "kitPage")->isVisible() && named(*e, "usePin")->isEnabled(); }));
-    press("usePin");
-    CHECK(b.padSound(0) == replacement);
-    press("midiTarget");
-    CHECK_FALSE(b.session().kitMidi);
-    CHECK(b.session().kit.open);
+    ready(b);
+    empty.seed = 7;
+    p.kit.set(empty);
+    ready(b);
+    CHECK(p.kit.get().pads[filled].locked);
+    CHECK(p.kit.get().pads[filled].sha256.empty());
+    CHECK_FALSE(b.padSource(static_cast<kd::Id>(filled)));
 }
 
-TEST_CASE("Sampler edits survive the host, preserve legacy varispeed and reject a damaged region") {
+TEST_CASE("Every kit value survives the host, an unknown one is skipped and a damaged one is refused") {
     const juce::ScopedJuceInitialiser_GUI gui;
     kd::Processor source;
-    auto state = source.session();
-    auto& p = state.kit.mix.pads[0];
-    REQUIRE(p.independent);
-    p.duration = 1.4f;
-    p.region = {.125, .875, .25, .625, 3};
-    p.shape = p.curve();
-    p.custom = true;
-    p.shape.points[1].bend = -.4f;
-    source.setSession(state);
+    auto params = source.currentParams();
+    pad(params, kd::PadField::start) = .125f;
+    pad(params, kd::PadField::end) = .875f;
+    pad(params, kd::PadField::loop) = .25f;
+    pad(params, kd::PadField::speed) = .7f;
+    pad(params, kd::PadField::tune) = -3.3f;
+    pad(params, kd::PadField::reverse) = 1;
+    params[kd::ParamId::swing] = .3f;
+    source.setParams(params);
+    auto kit = source.kit.get();
+    kit.beat.chain = kd::Chain::aaab;
+    kit.beat.patterns[1].steps[2][5] = 99;
+    kit.labels[7] = 4;
+    source.kit.set(kit);
     juce::MemoryBlock bytes;
     source.getStateInformation(bytes);
     kd::Processor dest;
     dest.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
-    CHECK(dest.session() == state);
-    auto xml = juce::AudioProcessor::getXmlFromBinary(bytes.getData(), static_cast<int>(bytes.getSize()));
-    REQUIRE(xml);
-    auto* kit = xml->getChildByName("Kit");
-    REQUIRE(kit);
-    kit->getChildElement(0)->setAttribute("loopOut", .1);
-    juce::AudioProcessor::copyXmlToBinary(*xml, bytes);
+    CHECK(dest.kit.get() == kit);
+    CHECK(dest.currentParams() == source.currentParams());
+    auto unknown = bytes;
+    editKit(unknown, [](auto& k) { k["future"] = 2; });
+    kd::Processor later;
+    later.setStateInformation(unknown.getData(), static_cast<int>(unknown.getSize()));
+    CHECK(later.error().isEmpty());
+    CHECK(later.kit.get() == kit);
+    editKit(bytes, [](auto& k) { k["chain"] = "C"; });
     dest.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
     CHECK(dest.error().isNotEmpty());
-    CHECK(dest.session() == state);
-    kit->removeAttribute("editVersion");
-    for (int i = 0; i < kit->getNumChildElements(); ++i)
-        kit->getChildElement(i)->deleteAllChildElements();
-    juce::AudioProcessor::copyXmlToBinary(*xml, bytes);
-    dest.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
-    CHECK(dest.error().isEmpty());
-    CHECK_FALSE(dest.session().kit.mix.pads[0].independent);
+    CHECK(dest.kit.get() == kit);
 }
 
-TEST_CASE("Kit edits use the expanded waveform, retain the other pads and undo a segment drag together") {
+TEST_CASE("A pad set to Additive asks, the worker makes its model, and the pad and its picture then play it") {
     const juce::ScopedJuceInitialiser_GUI gui;
-    Folder fixture;
-    kd::Processor p(fixture.root.getChildFile("cache"));
-    p.prepareToPlay(48000, 128);
+    Folder f;
+    kd::Processor p(f.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 64);
     auto& b = p.browser();
-    b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
-    b.showKit();
+    b.open(f.dir);
+    REQUIRE(untilWorkers([&] { return !b.scanning() && !b.ranking(); }));
     b.assignPin(0);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.kitBusy(); }));
-    std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditorAndMakeActive());
-    auto press = [&](const char* name) {
-        CAPTURE(name);
-        auto* action = dynamic_cast<juce::Button*>(named(*e, name));
-        REQUIRE(action);
-        REQUIRE(action->isEnabled());
-        action->onClick();
-    };
-    auto slider = [&](const char* name, double value) {
-        CAPTURE(name);
-        auto* c = dynamic_cast<juce::Slider*>(named(*e, name));
-        REQUIRE(c);
-        REQUIRE(c->isEnabled());
-        c->setValue(value, juce::sendNotificationSync);
-    };
-    press("sample");
-    CHECK(named(*e, "pad6")->isVisible());
-    auto* graph = dynamic_cast<kd::ui::PadEdit*>(named(*e, "padEditor"));
-    REQUIRE(graph);
-    const auto mouse = juce::Desktop::getInstance().getMainMouseSource();
-    auto drag = [&](float x, float y, float viaX, float destX, float destY, bool fine = false, bool listen = false) {
-        auto event = [&](float px, float py) {
-            const juce::ModifierKeys mods(juce::ModifierKeys::leftButtonModifier |
-                                          (fine ? juce::ModifierKeys::shiftModifier : 0));
-            return juce::MouseEvent(mouse, {px, py}, mods, 0, 0, 0, 0, 0, graph, graph, {}, {x, y}, {}, 1, false);
-        };
-        graph->mouseDown(event(x, y));
-        graph->mouseDrag(event(viaX, y));
-        graph->mouseDrag(event(destX, destY));
-        if (listen) {
-            juce::AudioBuffer<float> block(2, 128);
-            juce::MidiBuffer midi;
-            p.processBlock(block, midi);
-            CHECK(block.getMagnitude(0, 128) > .001f);
-        }
-        graph->mouseUp(event(destX, destY));
-    };
-    SECTION("Grab the loop on the waveform and navigator, retaining length, trim, audition and fine drag") {
-        slider("Start", 15);
-        slider("End", 135);
-        slider("Loop in", 30);
-        slider("Loop out", 60);
-        graph->setListening(true);
-        const auto before = b.session().kit;
-        auto loop = [&] {
-            auto region = b.session().kit.mix.pads[0].region;
-            CHECK(region.start == before.mix.pads[0].region.start);
-            CHECK(region.end == before.mix.pads[0].region.end);
-            auto frames = kd::Bounds::from(region, 7200, 48);
-            CHECK(frames.loopOut - frames.loopIn == 1440);
-            return frames.loopIn;
-        };
-        auto cursor = [&](float x, float y) {
-            graph->mouseMove(
-                juce::MouseEvent(mouse, {x, y}, {}, 0, 0, 0, 0, 0, graph, graph, {}, {x, y}, {}, 1, false));
-            return graph->getMouseCursor();
-        };
-        CHECK(cursor(319.6f, 202) == juce::MouseCursor::DraggingHandCursor);
-        CHECK(cursor(231.4f, 300) == juce::MouseCursor::LeftRightResizeCursor);
-        CHECK(cursor(700, 452) == juce::MouseCursor::NormalCursor);
-        drag(319.6f, 202, 340, 407.8f, 250, false, true);
-        CHECK(loop() == 2160);
-        b.undoKit();
-        REQUIRE(b.session().kit == before);
-        auto* in = dynamic_cast<juce::Slider*>(named(*e, "Loop in"));
-        REQUIRE(in);
-        REQUIRE(hba::host::runMessageThreadUntil([&] { return graph->ready() && in->getValue() == 30; }));
-        drag(319.6f, 202, 370, 319.6f, 202);
-        CHECK(b.canRedoKit());
-        CHECK(b.session().kit == before);
-        drag(319.6f, 452, 344, 407.8f, 452, true);
-        CHECK(loop() == 1512);
-        drag(310, 283, 500, 990, 283);
-        CHECK(loop() == 5040);
-        drag(740, 363, 470, -10, 363);
-        CHECK(loop() == 720);
-        drag(149, 378, 160, 193, 378);
-        CHECK(b.session().kit.mix.pads[0].region.loopOut == .3);
-        CHECK(b.session().kit.mix.pads[0].region.loopIn > .14);
-        slider("End", 150);
-        slider("Loop out", 150);
-        slider("Loop in", 149);
-        CHECK(cursor(953, 380) == juce::MouseCursor::LeftRightResizeCursor);
-        CHECK(cursor(934, 260) == juce::MouseCursor::DraggingHandCursor);
-        CHECK(cursor(910, 345) == juce::MouseCursor::DraggingHandCursor);
-        drag(910, 345, 750, 469, 345);
-        const auto shortLoop = kd::Bounds::from(b.session().kit.mix.pads[0].region, 7200, 48);
-        CHECK(shortLoop.loopOut - shortLoop.loopIn == 48);
-        CHECK(shortLoop.loopOut == 3600);
-        return;
-    }
-    slider("Duration", 146);
-    REQUIRE(b.kitBusy());
-    CHECK(named(*e, "Duration")->isVisible());
-    slider("Duration", 100);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.kitBusy() && graph->ready(); }));
-    drag(65, 123, 40, 153.2f, 123);
-    CHECK(std::abs(b.session().kit.mix.pads[0].region.start - .1) < .0001);
-    press("undoKit");
-    REQUIRE(hba::host::runMessageThreadUntil(
-        [&] { return b.session().kit.mix.pads[0].region.start == 0 && graph->ready(); }));
-    drag(65, 123, 85, 153.2f, 123, true);
-    CHECK(std::abs(b.session().kit.mix.pads[0].region.start - .01) < .0001);
-    slider("Start", 20);
-    CHECK(std::abs(b.session().kit.mix.pads[0].region.start - 20. / 150) < .00001);
-    press("envelope");
-    press("multi");
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return named(*e, "addPoint")->isEnabled(); }));
-    auto before = b.session().kit.mix.pads[0];
-    CHECK(before.custom);
-    press("addPoint");
-    CHECK(b.session().kit.mix.pads[0].shape.count == before.shape.count + 1);
-    press("undoKit");
-    CHECK(b.session().kit.mix.pads[0] == before);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return graph->ready(); }));
-    // The release occupies the last 60 ms of the 130 ms visible hit.
-    const auto mid = 55.f + 882.f * 100 / 130;
-    drag(mid, 249.5f, mid, mid, 210);
-    CHECK(b.session().kit.mix.pads[0].shape.points[4].bend > .3f);
-    press("undoKit");
-    CHECK(b.session().kit.mix.pads[0] == before);
-}
-
-TEST_CASE("Hear edits auditions a real drag, never a selection, and yields to cancel and close") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    Folder fixture;
-    using AP = juce::AudioProcessor;
-    AP::setTypeOfNextNewPlugin(AP::wrapperType_Standalone);
-    kd::Processor p(fixture.root.getChildFile("cache"));
-    AP::setTypeOfNextNewPlugin(AP::wrapperType_Undefined);
-    p.prepareToPlay(48000, 128);
-    auto& b = p.browser();
-    b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
-    b.showKit();
-    b.assignPin(0);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.kitBusy(); }));
-    std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditorAndMakeActive());
-    auto button = [&](const char* id) {
-        auto* v = dynamic_cast<juce::Button*>(named(*e, id));
-        REQUIRE(v);
-        return v;
-    };
-    auto* graph = dynamic_cast<kd::ui::PadEdit*>(named(*e, "padEditor"));
-    REQUIRE(graph);
-    auto event = [&](float x, float y) {
-        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), {x, y},
-                                juce::ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, graph, graph, {}, {55, 110}, {},
-                                1, false);
-    };
-    juce::AudioBuffer<float> audio(2, 128);
+    ready(b);
+    const auto clip = b.renderedPad(0);
+    REQUIRE(clip.source);
+    CHECK(kd::partialProgress(clip) == 0);
+    kd::PluginModel model(p);
+    auto params = p.currentParams();
+    pad(params, kd::PadField::engine) = static_cast<float>(kd::PadEngine::additive);
+    p.setParams(params);
+    model.refreshVisuals();
+    const auto asked = model.analysisRevision();
+    CHECK(model.padPartials(0).analysing);
     juce::MidiBuffer midi;
-    auto peak = [&] {
-        p.processBlock(audio, midi);
-        return audio.getMagnitude(0, 128);
-    };
-    button("envelope")->onClick();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return graph->ready(); }));
-    auto* monitor = button("hearEdits");
-    REQUIRE(monitor->getToggleState());
-    graph->mouseDown(event(55, 110));
-    CHECK(peak() == 0);
-    auto* inspector = dynamic_cast<juce::Slider*>(named(*e, "kitAttack"));
-    REQUIRE(inspector);
-    const auto tintedWave = [&] {
-        auto img = graph->createComponentSnapshot({100, 135, 400, 230});
-        int count = 0;
-        for (int y = 0; y < img.getHeight(); y += 4)
-            for (int x = 0; x < img.getWidth(); x += 4) {
-                auto colour = img.getPixelAt(x, y);
-                if (colour.getRed() > colour.getBlue() + 24)
-                    ++count;
-            }
-        return count;
-    };
-    REQUIRE(tintedWave() > 100);
-    graph->mouseDrag(event(75, 110));
-    CHECK(inspector->getValue() > 0);
-    CHECK(std::abs(inspector->getValue() - b.session().kit.mix.pads[0].attack) < .051);
-    CHECK(tintedWave() > 100);
-    CHECK(peak() > .001f);
-    graph->mouseDrag(event(96, 110));
-    CHECK(peak() > .001f);
-    CHECK(p.sampler.position(0) == 256.f / 7200);
-    graph->mouseUp(event(96, 110));
-    REQUIRE(monitor->getClickingTogglesState());
-    monitor->setToggleState(false, juce::sendNotificationSync);
-    CHECK_FALSE(monitor->getToggleState());
-    peak();
-    CHECK(peak() == 0);
-    graph->mouseDown(event(96, 110));
-    graph->mouseDrag(event(152, 110));
-    graph->mouseUp(event(152, 110));
-    CHECK(peak() == 0);
-    monitor->triggerClick();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return monitor->getToggleState(); }));
-    button("sample")->onClick();
-    auto* duration = dynamic_cast<juce::Slider*>(named(*e, "Duration"));
-    REQUIRE(duration);
-    duration->setValue(150, juce::sendNotificationSync);
-    REQUIRE(b.kitBusy());
-    graph->mouseDown(event(65, 123));
-    graph->mouseDrag(event(93, 123));
-    CHECK(peak() == 0);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.kitBusy() && graph->ready(); }));
-    graph->mouseDrag(event(109, 123));
-    CHECK(peak() > .0001f);
-    graph->mouseUp(event(109, 123));
-    monitor->setToggleState(false, juce::sendNotificationSync);
-    peak();
-    CHECK(peak() == 0);
-    monitor->setToggleState(true, juce::sendNotificationSync);
-    graph->mouseDown(event(118, 378));
-    graph->mouseDrag(event(173, 378));
-    CHECK(peak() > .0001f);
-    e.reset();
-    peak();
-    for (int i = 0; i < 135; ++i)
-        REQUIRE(peak() == 0);
+    juce::AudioBuffer<float> block(2, 64);
+    REQUIRE(untilWorkers([&] {
+        p.processBlock(block, midi);
+        return kd::partialProgress(clip) == 1;
+    }));
+    model.refreshVisuals();
+    CHECK(model.analysisRevision() != asked);
+    const auto made = model.padPartials(0);
+    CHECK_FALSE(made.analysing);
+    CHECK_FALSE(made.partials.empty());
+    midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[0], 1.f), 0);
+    p.processBlock(block, midi);
+    CHECK(block.getMagnitude(0, 64) > .001f);
 }
 
-TEST_CASE("Pad shortcuts open their own envelope without playing, rewriting the kit or taking an undo step") {
+TEST_CASE("A pad set to Spectral asks, the worker measures its sound, and its picture then draws it") {
     const juce::ScopedJuceInitialiser_GUI gui;
-    Folder fixture;
-    kd::Processor p(fixture.root.getChildFile("cache"));
-    p.prepareToPlay(48000, 128);
+    Folder f;
+    kd::Processor p(f.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 64);
     auto& b = p.browser();
-    b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
-    b.showKit();
-    b.assignPin(1);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.kitBusy(); }));
-    std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditorAndMakeActive());
-    auto button = [&](const char* id) {
-        auto* control = dynamic_cast<juce::Button*>(named(*e, id));
-        REQUIRE(control);
-        return control;
-    };
-    e->setVisible(true); // getComponentAt ignores a hidden root.
-    const auto before = b.session().kit;
-    for (int w : {983, 1536}) {
-        e->setSize(w, w * 2 / 3);
-        auto* edit = button("editPad2");
-        REQUIRE(edit->isVisible());
-        auto* snare = button("pad2");
-        CHECK(snare->getTooltip().contains("MIDI 38"));
-        CHECK(snare->getTooltip().contains("Ridges"));
-        auto pt = e->getLocalPoint(edit, edit->getLocalBounds().getCentre());
-        CHECK(e->getComponentAt(pt) == edit);
-        edit->onClick();
-        CHECK(button("envelope")->getToggleState());
-        CHECK(button("swapSelected")->isVisible());
-        CHECK_FALSE(button("hearEdits")->getToggleState());
-        CHECK(button("usePin")->getTitle().contains("Snare"));
-        CHECK_FALSE(edit->isVisible());
-        CHECK(snare->getTooltip().contains("MIDI 38"));
-        CHECK_FALSE(snare->getTooltip().contains("Ridges"));
-        CHECK(b.session().kit == before);
-        juce::AudioBuffer<float> audio(2, 128);
+    b.open(f.dir);
+    REQUIRE(untilWorkers([&] { return !b.scanning() && !b.ranking(); }));
+    b.assignPin(0);
+    ready(b);
+    const auto clip = b.renderedPad(0);
+    REQUIRE(clip.source);
+    kd::PluginModel model(p);
+    model.refreshVisuals();
+    CHECK(model.padSpectrum(0) == nullptr);
+    auto params = p.currentParams();
+    pad(params, kd::PadField::engine) = static_cast<float>(kd::PadEngine::spectral);
+    p.setParams(params);
+    model.refreshVisuals();
+    const auto asked = model.analysisRevision();
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> block(2, 64);
+    REQUIRE(untilWorkers([&] {
+        p.processBlock(block, midi);
+        return kd::padSpectrum(clip) != nullptr;
+    }));
+    model.refreshVisuals();
+    CHECK(model.analysisRevision() != asked);
+    const auto db = model.padSpectrum(0);
+    REQUIRE(db != nullptr);
+    // dB re its loudest cell: the loudest at 0, nothing under the floor.
+    CHECK(*std::ranges::max_element(*db) == 0.f);
+    CHECK(*std::ranges::min_element(*db) >= hba::dsp::hit::kFloorDb);
+    // Additive's model is not asked for a pad on Spectral.
+    CHECK(kd::partialProgress(clip) == 0);
+}
+
+TEST_CASE("Live, an Additive hit before its model is made plays Classic; offline, the first hit plays Additive") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder f;
+    // How long pad 1's first hit sounds, struck in the block its engine is set to Additive, an octave up: Classic
+    // reads the file twice as fast, Additive keeps its length.
+    const auto hitFrames = [&](bool offline) {
+        kd::Processor p(f.root.getChildFile(offline ? "offline" : "live"));
+        p.setNonRealtime(offline);
+        p.prepareToPlay(48000, 512);
+        auto& b = p.browser();
+        b.open(f.dir);
+        REQUIRE(untilWorkers([&] { return !b.scanning() && !b.ranking(); }));
+        b.assignPin(0);
+        ready(b);
+        REQUIRE(b.renderedPad(0).source);
+        CHECK(kd::partialProgress(b.renderedPad(0)) == 0);
+        auto params = p.currentParams();
+        pad(params, kd::PadField::engine) = static_cast<float>(kd::PadEngine::additive);
+        pad(params, kd::PadField::mode) = static_cast<float>(kd::PadMode::oneShot);
+        pad(params, kd::PadField::tune) = 12;
+        p.setParams(params);
         juce::MidiBuffer midi;
-        p.processBlock(audio, midi);
-        CHECK(audio.getMagnitude(0, 128) == 0);
-        button("pads")->onClick();
-    }
-    auto* pan = dynamic_cast<juce::Slider*>(named(*e, "kitPan"));
-    REQUIRE(pan);
-    REQUIRE(pan->getWantsKeyboardFocus());
-    CHECK(pan->getValueFromText("-45") == -45);
-    CHECK(pan->keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return b.session().kit.mix.pads[1].pan > 0; }));
-    b.undoKit();
-    CHECK(b.session().kit == before);
+        midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[0], 1.f), 0);
+        juce::AudioBuffer<float> block(2, 512);
+        std::size_t last = 0;
+        for (std::size_t at = 0; at < 48000; at += 512) {
+            p.processBlock(block, midi);
+            midi.clear();
+            for (int n = 0; n < 512; ++n)
+                if (std::abs(block.getSample(0, n)) > 1e-4f)
+                    last = at + static_cast<std::size_t>(n);
+        }
+        return last;
+    };
+    const auto live = hitFrames(false), offline = hitFrames(true);
+    CAPTURE(live, offline);
+    // The fixture's clips are 7200 frames long.
+    CHECK(live < 5400);
+    CHECK(offline > 6600);
+}
+
+TEST_CASE("An offline render lays every Granular grain at 192 kHz, where a live block thins a costly pad's quietest "
+          "taps") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder f;
+    // The least share any tap of pad 1 lays while its hit plays Granular at Density 10 with eight taps, the shortest
+    // grains read three octaves up.
+    const auto least = [&](bool offline) {
+        kd::Processor p(f.root.getChildFile(offline ? "offline" : "live"));
+        p.setNonRealtime(offline);
+        p.prepareToPlay(192000, 512);
+        auto& b = p.browser();
+        b.open(f.dir);
+        REQUIRE(untilWorkers([&] { return !b.scanning() && !b.ranking(); }));
+        b.assignPin(0);
+        ready(b);
+        REQUIRE(b.renderedPad(0).source);
+        auto params = p.currentParams();
+        using hba::core::SampleField;
+        pad(params, kd::PadField::engine) = static_cast<float>(kd::PadEngine::granular);
+        pad(params, kd::PadField::mode) = static_cast<float>(kd::PadMode::oneShot);
+        pad(params, kd::PadField::tune) = kd::kTuneSemitones;
+        pad(params, kd::PadField::speed) = .67f;
+        pad(params, kd::padField(SampleField::density)) = hba::core::sampleRange(SampleField::density).max;
+        pad(params, kd::padField(SampleField::taps)) = hba::core::sampleRange(SampleField::taps).max;
+        pad(params, kd::padField(SampleField::size)) = hba::core::sampleRange(SampleField::size).min;
+        params[kd::ParamId::tune] = 36 - kd::kTuneSemitones;
+        p.setParams(params);
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[0], 1.f), 0);
+        juce::AudioBuffer<float> block(2, 512);
+        float out = 1;
+        int reported = 0;
+        for (int at = 0; at < 96; ++at) {
+            p.processBlock(block, midi);
+            midi.clear();
+            const auto& report = p.sampler.report();
+            if (at == 0 || report.grainCount[0] == 0)
+                continue;
+            ++reported;
+            for (const float share : report.tapShare[0])
+                out = std::min(out, share);
+        }
+        CHECK(reported > 4);
+        return out;
+    };
+    CHECK(least(false) < 1);
+    CHECK(least(true) == 1);
 }
 
 TEST_CASE("A kit keeps playing across maps, trades only the chosen pad, undoes and recalls both sources",
@@ -1009,22 +737,20 @@ TEST_CASE("A kit keeps playing across maps, trades only the chosen pad, undoes a
     kd::Processor p(cache);
     p.prepareToPlay(48000, 64);
     auto& b = p.browser();
-    auto ready = [](kd::Browser& browser) {
-        REQUIRE(hba::host::runMessageThreadUntil(
-            [&] { return !browser.scanning() && !browser.ranking() && !browser.kitBusy(); }));
+    auto loaded = [](kd::Browser& browser) {
+        ready(browser);
         REQUIRE(browser.library());
     };
     b.createMap("Original", {f.dir});
-    ready(b);
+    loaded(b);
     const auto first = b.session().mapId;
     REQUIRE(first.isNotEmpty());
-    b.showKit();
     b.assignPin(0);
-    b.lockPad(0);
-    auto mix = b.session().kit.mix;
-    mix.pads[0].pan = -.5f;
-    b.mix(mix);
-    ready(b);
+    b.lockPad(0, true);
+    auto params = p.currentParams();
+    pad(params, kd::PadField::pan) = -.5f;
+    p.setParams(params);
+    loaded(b);
     auto kick = b.renderedPad(0).source;
     REQUIRE(kick);
     p.sampler.beat(true);
@@ -1034,14 +760,13 @@ TEST_CASE("A kit keeps playing across maps, trades only the chosen pad, undoes a
     REQUIRE(block.getMagnitude(0, 64) > .001f);
     b.createMap("Alternate", {other});
     // This edit occurs during the pending scan and must reach the eventual kit.
-    b.lockPad(2);
-    const auto before = b.session().kit;
-    ready(b);
+    b.lockPad(2, true);
+    const auto before = p.kit.get();
+    loaded(b);
     REQUIRE(b.library()->sounds.size() == 1);
     CHECK(first != b.session().mapId);
-    CHECK(b.session().kitMidi);
-    CHECK(b.session().kit == before);
-    CHECK(b.canUndoKit());
+    CHECK(p.kit.get() == before);
+    CHECK(p.history.canUndo());
     CHECK(p.sampler.running());
     REQUIRE(b.renderedPad(0).source == kick);
     p.processBlock(block, midi);
@@ -1050,35 +775,29 @@ TEST_CASE("A kit keeps playing across maps, trades only the chosen pad, undoes a
     REQUIRE(b.padSource(0));
     CHECK(b.padSource(0)->path.getParentDirectory() == f.dir);
     CHECK(b.padSound(0) == kd::none);
-    {
-        std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditorAndMakeActive());
-        auto* nearby = named(*editor, "padNearby");
-        REQUIRE(nearby);
-        CHECK_FALSE(nearby->isEnabled());
-    }
     CHECK_FALSE(b.canAssignPin(0));
     REQUIRE(b.canAssignPin(1));
     b.assignPin(1);
-    ready(b);
-    const auto mixed = b.session().kit;
-    CHECK(mixed.hashes[0] == before.hashes[0]);
-    CHECK(mixed.hashes[1] != before.hashes[1]);
+    loaded(b);
+    const auto mixed = p.kit.get();
+    CHECK(mixed.pads[0].sha256 == before.pads[0].sha256);
+    CHECK(mixed.pads[1].sha256 != before.pads[1].sha256);
     CHECK(b.renderedPad(0).source == kick);
     REQUIRE(b.renderedPad(1).source);
-    b.undoKit();
-    ready(b);
-    CHECK(b.session().kit == before);
-    b.redoKit();
-    ready(b);
-    CHECK(b.session().kit == mixed);
+    REQUIRE(undo(p));
+    loaded(b);
+    CHECK(p.kit.get() == before);
+    REQUIRE(redo(p));
+    loaded(b);
+    CHECK(p.kit.get() == mixed);
     juce::MemoryBlock bytes;
     p.getStateInformation(bytes);
     kd::Processor clone(cache);
     clone.prepareToPlay(48000, 64);
     clone.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
     auto& copy = clone.browser();
-    ready(copy);
-    CHECK(copy.session().kit == mixed);
+    loaded(copy);
+    CHECK(clone.kit.get() == mixed);
     REQUIRE(copy.renderedPad(0).source);
     REQUIRE(copy.renderedPad(1).source);
     CHECK(copy.renderedPad(0).frames == b.renderedPad(0).frames);
@@ -1088,34 +807,34 @@ TEST_CASE("A kit keeps playing across maps, trades only the chosen pad, undoes a
     CHECK(block.getMagnitude(0, 64) > .001f);
 
     b.openMap(first);
-    ready(b);
+    loaded(b);
     CHECK(b.padSound(0) != kd::none);
     CHECK(b.padSound(1) == kd::none);
-    b.undoKit();
-    ready(b);
-    CHECK(b.session().kit == before);
-    b.redoKit();
-    ready(b);
-    CHECK(b.session().kit == mixed);
+    REQUIRE(undo(p));
+    loaded(b);
+    CHECK(p.kit.get() == before);
+    REQUIRE(redo(p));
+    loaded(b);
+    CHECK(p.kit.get() == mixed);
     // Re-pitch a decoded, now foreign hit while its original folder is offline.
     REQUIRE(f.dir.moveFileTo(f.root.getChildFile("disconnected")));
-    mix = copy.session().kit.mix;
-    mix.pads[0].tune = -3;
-    copy.mix(mix);
+    params = clone.currentParams();
+    pad(params, kd::PadField::tune) = -3;
+    clone.setParams(params);
     ready(copy);
     REQUIRE(copy.renderedPad(0).source);
     kd::Processor offline(cache);
     offline.prepareToPlay(48000, 64);
     offline.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
     auto& partial = offline.browser();
-    ready(partial);
+    loaded(partial);
     CHECK(partial.notice().isNotEmpty());
     CHECK_FALSE(partial.renderedPad(0).source);
     CHECK(partial.renderedPad(1).source);
-    CHECK(partial.session().kit == mixed);
+    CHECK(offline.kit.get() == mixed);
     REQUIRE(f.root.getChildFile("disconnected").moveFileTo(f.dir));
     partial.rescan();
-    ready(partial);
+    loaded(partial);
     CHECK(partial.renderedPad(0).source);
     CHECK(partial.renderedPad(1).source);
     SECTION("Removing a map does not remove a saved session's independent kit") {
@@ -1124,42 +843,39 @@ TEST_CASE("A kit keeps playing across maps, trades only the chosen pad, undoes a
         missing.prepareToPlay(48000, 64);
         missing.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
         auto& kit = missing.browser();
-        REQUIRE(hba::host::runMessageThreadUntil([&] { return !kit.scanning() && !kit.kitBusy(); }));
+        ready(kit);
         CHECK(kit.notice().isNotEmpty());
         CHECK_FALSE(kit.library());
         CHECK(kit.renderedPad(0).source);
         CHECK(kit.renderedPad(1).source);
-        CHECK(kit.session().kit == mixed);
+        CHECK(missing.kit.get() == mixed);
         kit.openMap(first);
-        ready(kit);
-        CHECK(kit.session().kit == mixed);
+        loaded(kit);
+        CHECK(missing.kit.get() == mixed);
         return;
     }
     SECTION("Damaged receipt") {
-        const auto receipt = b.maps().baseDirectory().getChildFile("pads").getChildFile(mixed.references[0]);
+        const auto receipt = b.maps().baseDirectory().getChildFile("pads").getChildFile(mixed.pads[0].reference);
         REQUIRE(receipt.replaceWithText("damaged"));
         kd::Processor damaged(cache);
         damaged.prepareToPlay(48000, 64);
         damaged.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
         auto& safe = damaged.browser();
-        ready(safe);
+        loaded(safe);
         CHECK(safe.notice().isNotEmpty());
         CHECK_FALSE(safe.padSource(0));
         CHECK_FALSE(safe.renderedPad(0).source);
         CHECK(safe.renderedPad(1).source);
-        const auto xml = juce::AudioProcessor::getXmlFromBinary(bytes.getData(), static_cast<int>(bytes.getSize()));
-        REQUIRE(xml);
-        xml->getChildByName("Kit")->getChildElement(0)->setAttribute("reference", f.dir.getFullPathName());
-        juce::AudioProcessor::copyXmlToBinary(*xml, bytes);
+        editKit(bytes, [&](auto& kit) { kit["pads"][0]["reference"] = f.dir.getFullPathName().toStdString(); });
         damaged.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
         CHECK(damaged.error().isNotEmpty());
-        CHECK(damaged.session().kit == mixed);
+        CHECK(damaged.kit.get() == mixed);
         safe.openMap(first);
-        ready(safe);
+        loaded(safe);
         REQUIRE(safe.padSource(0));
         CHECK(safe.renderedPad(0).source);
         CHECK(safe.renderedPad(1).source);
-        CHECK(safe.session().kit == mixed);
+        CHECK(damaged.kit.get() == mixed);
     }
 }
 
@@ -1175,165 +891,66 @@ TEST_CASE("New kit fills empty unlocked pads from the new map only on request", 
     }
     REQUIRE(hba::core::writeWavFloat(other.getChildFile("Hit.wav").getFullPathName().toStdString(), kick, 1, 48000));
     kd::Processor p(f.root.getChildFile("cache"));
+    // A kit of the player's own, not a recipe that draws from whichever map opens.
+    p.kit.set(kd::Kit{});
     auto& b = p.browser();
-    const auto ready = [&] { return !b.scanning() && !b.ranking() && !b.kitBusy(); };
+    const auto settled = [&] { return !b.scanning() && !b.ranking() && !b.kitBusy(); };
     b.createMap("Pitched", {f.dir});
-    REQUIRE(hba::host::runMessageThreadUntil(ready));
-    b.lockPad(0);
-    b.showKit();
+    REQUIRE(untilWorkers(settled));
+    b.lockPad(0, true);
+    for (kd::Id flex = kd::kFlex; flex < kd::kPads; ++flex)
+        b.lockPad(flex, true);
     REQUIRE_FALSE(b.padSource(0));
     b.createMap("Drums", {other});
-    REQUIRE(hba::host::runMessageThreadUntil(ready));
+    REQUIRE(untilWorkers(settled));
     REQUIRE(b.sound(0));
     REQUIRE(b.sound(0)->label() == 0);
     CHECK_FALSE(b.padSource(0));
     CHECK_FALSE(b.canRoll());
-    b.lockPad(0);
-    CHECK_FALSE(b.canRoll(0));
+    // A Flex pad with no sound of its own family falls back on the kick.
+    b.lockPad(kd::kFlex, false);
+    CHECK(b.canRoll(kd::kFlex));
+    b.lockPad(kd::kFlex, true);
+    b.lockPad(0, false);
+    CHECK_FALSE(b.canRoll(1));
     REQUIRE(b.canRoll());
-    const auto before = b.session().kit;
+    const auto before = p.kit.get();
     b.roll();
     CHECK(b.padSound(0) == 0);
-    b.undoKit();
-    CHECK(b.session().kit == before);
-    b.redoKit();
+    REQUIRE(undo(p));
+    CHECK(p.kit.get() == before);
+    REQUIRE(redo(p));
     CHECK(b.padSound(0) == 0);
 }
 
-TEST_CASE("A settled map hover survives a share disconnect with no ghost playback", "[browser-ui][cache]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    Folder f;
-    kd::Processor player(f.root.getChildFile("cache"));
-    player.prepareToPlay(48000, 64);
-    auto& b = player.browser();
-    b.open(f.dir);
-    REQUIRE(hba::host::runMessageThreadUntil(
-        [&] { return b.library() && !b.ranking() && player.engine.bankGeneration() != 0; }));
-    std::vector<kd::Id> outside;
-    for (kd::Id i = 0; i < b.count(); ++i)
-        if (std::find(b.group().begin(), b.group().end(), i) == b.group().end())
-            outside.push_back(i);
-    REQUIRE(outside.size() >= 2);
-    kd::ui::Highlight hi;
-    kd::ui::Stage map(b, hi);
-    map.refresh();
-    const auto pin = b.selected();
-    map.hover(outside[0]);
-    map.hover(kd::none);
-    hba::host::runMessageThread(.085);
-    CHECK(b.cacheStats().predicted == 0);
-    map.hover(outside[1]);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return b.cacheStats().predicted == 1; }));
-    CHECK(b.cacheStats().pendingBytes > 0);
-    CHECK(b.cacheStats().pendingBytes <= 8 * 1024 * 1024);
-    CHECK(b.cacheStats().totalBytes <= 64 * 1024 * 1024);
-    CHECK(b.selected() == pin);
-    CHECK_FALSE(b.canStep(-1));
-    juce::AudioBuffer<float> audio(2, 64);
-    juce::MidiBuffer midi;
-    player.processBlock(audio, midi);
-    CHECK(audio.getMagnitude(0, 64) == 0.f);
-    REQUIRE(f.dir.moveFileTo(f.root.getChildFile("offline")));
-    b.listen(outside[1], true);
-    REQUIRE(hba::host::runMessageThreadUntil([&] {
-        player.processBlock(audio, midi);
-        return audio.getMagnitude(0, 64) > 0.f && b.playing() == outside[1];
-    }));
-    CHECK(b.cacheStats().promoted == 1);
-    CHECK(b.cacheStats().pendingBytes == 0);
-    CHECK(b.notice().isEmpty());
-    b.stop();
-    map.hover(outside[0]);
-    hba::host::runMessageThread(.1);
-    CHECK(b.notice().isEmpty());
-    CHECK(b.cacheStats().predicted == 1);
-}
-
-TEST_CASE("Checking one-shots from the notice upgrades the same revision without a folder walk", "[maps][browser-ui]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    Folder f;
-    kd::Processor player(f.root.getChildFile("cache"));
-    auto& b = player.browser();
-    auto maps = b.maps();
-    const auto map = maps.build({{}, "Earlier", {f.dir}}, {}, {});
-    REQUIRE(map);
-    REQUIRE(maps.baseDirectory().getChildFile("OneShots23").deleteRecursively());
-    // A full inventory would find this file.
-    REQUIRE(f.dir.getChildFile("broken.wav").replaceWithText("WAVE"));
-    auto editor = std::unique_ptr<juce::AudioProcessorEditor>(player.createEditorAndMakeActive());
-    auto* action = dynamic_cast<juce::Button*>(named(*editor, "notice"));
-    REQUIRE(action);
-    b.openMap(map->mapId);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return b.canCheckShots() && action->isVisible() && !b.ranking(); }));
-    const auto pin = b.selected();
-    action->onClick();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking() && !action->isVisible(); }));
-    CHECK_FALSE(b.canCheckShots());
-    CHECK(b.library()->mapRevision == map->mapRevision);
-    CHECK(b.library()->failures == 0);
-    CHECK(b.selected() == pin);
-    CHECK(b.notice().isEmpty());
-    CHECK(maps.open(map->mapId)->notice.isEmpty());
-}
-
-TEST_CASE("Level matching is a live undoable choice and older kits retain their preview gain") {
+TEST_CASE("Match hits is a parameter: it renders nothing again, plays at once and the session keeps it") {
     const juce::ScopedJuceInitialiser_GUI gui;
     Folder fixture;
     kd::Processor p(fixture.root.getChildFile("cache"));
     p.prepareToPlay(48000, 64);
     auto& b = p.browser();
     b.open(fixture.dir);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
-    b.showKit();
+    REQUIRE(untilWorkers([&] { return !b.scanning() && !b.ranking(); }));
     b.assignPin(0);
-    b.lockPad(0);
-    auto mix = b.session().kit.mix;
-    mix.pads[0].level = .61f;
-    mix.pads[0].pan = -.23f;
-    mix.bus[0] = .72f;
-    b.mix(mix);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.kitBusy(); }));
-    const auto prior = b.session().kit;
+    ready(b);
     const auto source = b.renderedPad(0).source;
     REQUIRE(source);
-    REQUIRE(prior.mix.matchHits);
-    std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditorAndMakeActive());
-    auto* plain = dynamic_cast<juce::Button*>(named(*editor, "as previewed"));
-    auto* match = dynamic_cast<juce::Button*>(named(*editor, "match hits"));
-    REQUIRE(plain);
-    REQUIRE(match);
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return match->isVisible() && match->getToggleState(); }));
-    CHECK(match->getToggleState());
-    plain->onClick();
-    auto expected = prior;
-    expected.mix.matchHits = false;
-    CHECK(b.session().kit == expected);
+    auto params = p.currentParams();
+    REQUIRE(params.on(kd::ParamId::matchHits));
+    params[kd::ParamId::matchHits] = 0;
+    p.setParams(params);
     CHECK_FALSE(b.kitBusy());
     CHECK(b.renderedPad(0).source == source);
-    b.undoKit();
-    CHECK(b.session().kit == prior);
-    b.redoKit();
-    CHECK(b.session().kit == expected);
+    CHECK_FALSE(p.currentParams().on(kd::ParamId::matchHits));
     juce::MemoryBlock block;
     p.getStateInformation(block);
     kd::Processor copy;
     copy.setStateInformation(block.getData(), static_cast<int>(block.getSize()));
-    CHECK(copy.session().kit == expected);
-    match->onClick();
-    REQUIRE(b.session().kit == prior);
-    p.getStateInformation(block);
-    auto xml = juce::AudioProcessor::getXmlFromBinary(block.getData(), static_cast<int>(block.getSize()));
-    REQUIRE(xml);
-    auto* kit = xml->getChildByName("Kit");
-    REQUIRE(kit);
-    kit->removeAttribute("matchHits");
-    juce::AudioProcessor::copyXmlToBinary(*xml, block);
-    copy.setStateInformation(block.getData(), static_cast<int>(block.getSize()));
-    CHECK(copy.error().isEmpty());
-    CHECK(copy.session().kit == expected);
+    CHECK_FALSE(copy.currentParams().on(kd::ParamId::matchHits));
+    CHECK(copy.currentParams() == p.currentParams());
 }
 
-TEST_CASE("Host restarts keep both MIDI banks and offline bounces exclude audition commands") {
+TEST_CASE("Host restarts and resets keep the kit's bank and offline bounces exclude audition commands") {
     const juce::ScopedJuceInitialiser_GUI gui;
     kd::Processor p;
     p.prepareToPlay(48000, 128);
@@ -1341,41 +958,215 @@ TEST_CASE("Host restarts keep both MIDI banks and offline bounces exclude auditi
     std::array<kd::Audition, kd::kPads> sources{};
     sources[0] = {wave, {}, 48000, 1};
     REQUIRE(p.engine.publishBank(p.engine.requestBank(), std::span(sources).first(1)));
-    kd::Mix mix;
-    REQUIRE(p.sampler.publish(p.sampler.request(), sources, mix));
-    p.sampler.controls(mix);
+    REQUIRE(p.sampler.publish(p.sampler.request(), sources, kd::defaultLabels()));
+    p.sampler.controls(kd::Beat{});
     juce::AudioBuffer<float> audio(2, 128);
     juce::MidiBuffer midi;
     auto render = [&] {
         p.processBlock(audio, midi);
         return audio.getMagnitude(0, 128);
     };
-    for (bool kit : {true, false}) {
-        CAPTURE(kit);
-        auto session = p.session();
-        session.kitMidi = kit;
-        p.setSession(session);
-        p.setNonRealtime(false);
-        p.sampler.beat(true);
-        p.sampler.preview(0, true);
-        REQUIRE(p.engine.triggerSlot(p.engine.bankGeneration(), 0));
-        REQUIRE(render() > .01f);
-        p.setNonRealtime(true);
-        p.sampler.preview(0, true);
-        REQUIRE(p.engine.triggerSlot(p.engine.bankGeneration(), 0));
-        CHECK(render() == 0);
-        CHECK_FALSE(p.sampler.running());
-        REQUIRE(p.engine.publish(p.engine.request(), wave, {}, 48000, 1));
-        CHECK(render() == 0);
-        p.releaseResources();
-        p.prepareToPlay(48000, 128);
-        midi.addEvent(juce::MidiMessage::noteOn(1, 36, 1.f), 37);
-        REQUIRE(render() > .01f);
-        CHECK(audio.getMagnitude(0, 37) == 0);
-        CHECK(render() > .01f);
-        p.releaseResources();
-        p.prepareToPlay(48000, 128);
+    p.setNonRealtime(false);
+    p.sampler.beat(true);
+    p.sampler.preview(0, true);
+    REQUIRE(p.engine.triggerSlot(p.engine.bankGeneration(), 0));
+    REQUIRE(render() > .01f);
+    p.setNonRealtime(true);
+    p.sampler.preview(0, true);
+    REQUIRE(p.engine.triggerSlot(p.engine.bankGeneration(), 0));
+    CHECK(render() == 0);
+    // A bounce leaves the pattern armed, as the session keeps it, and silent.
+    CHECK(p.sampler.running());
+    REQUIRE(p.engine.publish(p.engine.request(), wave, {}, 48000, 1));
+    CHECK(render() == 0);
+    p.releaseResources();
+    p.prepareToPlay(48000, 128);
+    midi.addEvent(juce::MidiMessage::noteOn(1, 36, 1.f), 37);
+    REQUIRE(render() > .01f);
+    CHECK(audio.getMagnitude(0, 37) == 0);
+    CHECK(render() > .01f);
+    // A host's reset stops what sounds, and the next hit plays from the same kit.
+    p.reset();
+    midi.clear();
+    CHECK(render() == 0);
+    midi.addEvent(juce::MidiMessage::noteOn(1, 36, 1.f), 0);
+    CHECK(render() > .01f);
+}
+
+namespace {
+// A host's transport as a test moves it: its tempo, its position in quarter notes and whether it runs.
+struct TestHead final : juce::AudioPlayHead {
+    double bpm = 120, ppq = 0;
+    bool playing = false;
+    juce::Optional<PositionInfo> getPosition() const override {
+        PositionInfo info;
+        info.setBpm(bpm);
+        info.setPpqPosition(ppq);
+        info.setIsPlaying(playing);
+        return info;
     }
+};
+} // namespace
+
+TEST_CASE("Armed by Play, the pattern plays while the host's transport runs, locked to its position, and rests when it "
+          "stops",
+          "[transport]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    constexpr double rate = 48000, perQuarter = rate / 2; // at the host's 120 BPM
+    constexpr int block = 512;
+    kd::Processor p;
+    TestHead head;
+    p.setPlayHead(&head);
+    p.prepareToPlay(rate, block);
+    p.setNonRealtime(false);
+    auto params = p.currentParams();
+    REQUIRE(params.on(kd::ParamId::followHost));
+    params[kd::ParamId::swing] = .5f;
+    p.setParams(params);
+    const std::vector<float> click(240, .5f);
+    std::array<kd::Audition, kd::kPads> sources{};
+    sources[0] = {click, {}, rate, 1};
+    REQUIRE(p.sampler.publish(p.sampler.request(), sources, kd::defaultLabels()));
+    // Pad 1 on every step of both variations.
+    kd::Beat beat;
+    for (auto& pattern : beat.patterns) {
+        pattern = {};
+        pattern.steps[0].fill(127);
+    }
+    p.sampler.controls(beat);
+
+    // The left channel of `blocks` blocks, the host's position moving with them while it runs; `midi` plays in the
+    // first.
+    juce::MidiBuffer midi;
+    const auto render = [&](int blocks) {
+        std::vector<float> out;
+        juce::AudioBuffer<float> audio(2, block);
+        for (int b = 0; b < blocks; ++b) {
+            audio.clear();
+            p.processBlock(audio, midi);
+            midi.clear();
+            out.insert(out.end(), audio.getReadPointer(0), audio.getReadPointer(0) + block);
+            if (head.playing)
+                head.ppq += block / perQuarter;
+        }
+        return out;
+    };
+    const auto onsets = [](const std::vector<float>& x) {
+        std::vector<std::size_t> at;
+        for (std::size_t i = 0; i < x.size(); ++i)
+            if (x[i] != 0 && (i == 0 || x[i - 1] == 0))
+                at.push_back(i);
+        return at;
+    };
+    // Where a hit struck at a frame first sounds: a MIDI note at frame 100.
+    midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[0], 1.f), 100);
+    const auto note = onsets(render(4));
+    REQUIRE(note.size() == 1);
+    REQUIRE(note[0] >= 100);
+    const std::size_t lag = note[0] - 100;
+    // Each step from `from` on, on the host's clock, at the first frame at or after it, over `frames`.
+    const auto steps = [&](double from, std::size_t frames) {
+        std::vector<std::size_t> at;
+        for (auto g = static_cast<std::int64_t>(std::floor(from * 4)) - 1;; ++g) {
+            const double start = std::floor(static_cast<double>(g) / 2) * .5 + (g % 2 ? kd::stepBeats(0, .5f) : 0.0);
+            if (start < from)
+                continue;
+            double frame = (start - from) * perQuarter;
+            frame = std::abs(frame - std::round(frame)) < 1e-6 ? std::round(frame) : std::ceil(frame);
+            if (frame + static_cast<double>(lag) >= static_cast<double>(frames))
+                return at;
+            at.push_back(static_cast<std::size_t>(frame) + lag);
+        }
+    };
+    const auto silent = [](const std::vector<float>& x) {
+        return std::all_of(x.begin(), x.end(), [](float v) { return v == 0; });
+    };
+
+    INFO("Not armed, the pattern stays silent while the host plays");
+    head.playing = true;
+    CHECK(silent(render(60)));
+    CHECK_FALSE(p.sampler.running());
+
+    INFO("Play while the host runs: the pattern plays with it from its next step");
+    p.sampler.beat(true);
+    const double armedAt = head.ppq;
+    auto played = render(60);
+    CHECK(onsets(played) == steps(armedAt, played.size()));
+    CHECK(p.sampler.report().withHost);
+
+    INFO("The host stops, sending CC 123 as many do: what sounds releases to silence, and the pattern stays armed");
+    head.playing = false;
+    midi.addEvent(juce::MidiMessage::allNotesOff(1), 0);
+    played = render(40);
+    CHECK(onsets(played).empty());
+    CHECK(silent({played.begin() + 2400, played.end()}));
+    CHECK(p.sampler.running());
+    CHECK_FALSE(p.sampler.report().playing);
+
+    INFO("The host starts mid-bar, between steps: the pattern plays its steps on the host's frames");
+    head.ppq = 1.375;
+    head.playing = true;
+    played = render(60);
+    REQUIRE(onsets(played).size() > 4);
+    CHECK(onsets(played).front() == 3000 + lag);
+    CHECK(onsets(played) == steps(1.375, played.size()));
+
+    INFO("Stopped and started again elsewhere, it is placed again on the host's position");
+    head.playing = false;
+    (void)render(20);
+    head.ppq = 3.0625;
+    head.playing = true;
+    played = render(60);
+    // Swung, the second sixteenth of the beat starts at 3.3125.
+    CHECK(onsets(played).front() == 6000 + lag);
+    CHECK(onsets(played) == steps(3.0625, played.size()));
+
+    INFO("Play while the host is stopped plays it free at once, until the host starts");
+    p.sampler.beat(false);
+    head.playing = false;
+    (void)render(20);
+    p.sampler.beat(true);
+    played = render(20);
+    REQUIRE_FALSE(onsets(played).empty());
+    CHECK(onsets(played).front() == lag);
+    CHECK_FALSE(p.sampler.report().withHost);
+
+    INFO("The session keeps the pattern armed, and a recalled one waits for the host");
+    juce::MemoryBlock saved;
+    p.getStateInformation(saved);
+    kd::Processor recalled;
+    TestHead other;
+    recalled.setPlayHead(&other);
+    recalled.prepareToPlay(rate, block);
+    recalled.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(recalled.sampler.running());
+    CHECK_FALSE(recalled.state.state.hasProperty("armed"));
+    p.sampler.beat(false);
+    juce::MemoryBlock stopped;
+    p.getStateInformation(stopped);
+    recalled.setStateInformation(stopped.getData(), static_cast<int>(stopped.getSize()));
+    CHECK_FALSE(recalled.sampler.running());
+
+    INFO("With Follow host off the pattern plays on its own clock whatever the host does");
+    params[kd::ParamId::followHost] = 0;
+    params[kd::ParamId::swing] = 0;
+    p.setParams(params);
+    (void)render(20);
+    p.sampler.beat(true);
+    played = render(60);
+    head.ppq = 0;
+    head.playing = true;
+    auto more = render(60);
+    head.playing = false;
+    auto last = render(60);
+    played.insert(played.end(), more.begin(), more.end());
+    played.insert(played.end(), last.begin(), last.end());
+    const auto own = onsets(played);
+    const auto spacing = static_cast<std::size_t>(rate * 60 / params[kd::ParamId::tempo] / 4);
+    REQUIRE(own.size() > 10);
+    for (std::size_t i = 1; i < own.size(); ++i)
+        CHECK(own[i] - own[i - 1] == spacing);
+    p.setPlayHead(nullptr);
 }
 
 TEST_CASE("A refreshed map and an earlier saved kit follow a renamed hit by content") {
@@ -1385,35 +1176,34 @@ TEST_CASE("A refreshed map and an earlier saved kit follow a renamed hit by cont
     kd::Processor p(cache);
     p.prepareToPlay(48000, 128);
     auto& b = p.browser();
-    auto ready = [](kd::Browser& browser) {
-        REQUIRE(hba::host::runMessageThreadUntil(
+    auto loaded = [](kd::Browser& browser) {
+        REQUIRE(untilWorkers(
             [&] { return browser.library() && !browser.scanning() && !browser.ranking() && !browser.kitBusy(); }));
     };
     b.createMap("Rename", {f.dir});
-    ready(b);
-    b.showKit();
+    loaded(b);
     b.assignPin(0);
-    ready(b);
+    loaded(b);
     REQUIRE(b.padSource(0));
     const auto name = f.dir.getChildFile("Moved.wav");
     juce::MemoryBlock before;
     p.getStateInformation(before);
     REQUIRE(b.padSource(0)->path.moveFileTo(name));
     b.refreshMap(b.session().mapId);
-    ready(b);
+    loaded(b);
     REQUIRE(b.padSource(0));
     CHECK(b.padSource(0)->path == name);
     kd::Processor restored(cache);
     restored.prepareToPlay(48000, 128);
     restored.setStateInformation(before.getData(), static_cast<int>(before.getSize()));
     auto& copy = restored.browser();
-    ready(copy);
+    loaded(copy);
     REQUIRE(copy.padSource(0));
     CHECK(copy.padSource(0)->path == name);
     CHECK(copy.renderedPad(0).source);
 }
 
-TEST_CASE("Nearby MIDI changes dirty the host session but resizing does not") {
+TEST_CASE("What the browser shows is kept with the session, and only the pin and the map mark it changed") {
     const juce::ScopedJuceInitialiser_GUI gui;
     struct Listener final : juce::AudioProcessorListener {
         int changes = 0;
@@ -1426,15 +1216,438 @@ TEST_CASE("Nearby MIDI changes dirty the host session but resizing does not") {
     kd::Processor p;
     p.addListener(&listener);
     auto s = p.session();
-    s.width = 1200;
     p.setSession(s);
     CHECK(listener.changes == 0);
     s.pin = "new hit";
     p.setSession(s);
-    s.query = "rim";
     p.setSession(s);
+    CHECK(listener.changes == 1);
+    s.location = juce::File::getSpecialLocation(juce::File::tempDirectory).getFullPathName();
+    p.setSession(s);
+    s.location = {};
+    s.mapId = "0123456789abcdef0123456789abcdef";
+    p.setSession(s);
+    CHECK(listener.changes == 3);
+    // Panning, zooming, each keystroke of a search, the filters, the order and the match.
+    for (int i = 1; i <= 10; ++i) {
+        s.zoom = 1.f + static_cast<float>(i) * .25f;
+        s.x = static_cast<float>(i) * .01f;
+        s.y = -static_cast<float>(i) * .01f;
+        s.query = juce::String("rimshot").substring(0, i);
+        p.setSession(s);
+    }
+    s.families = 3;
+    s.starredOnly = true;
+    s.sort = kd::Sort::length;
     s.match = kd::Match::attack;
     p.setSession(s);
     CHECK(listener.changes == 3);
+    CHECK(p.session() == s);
+    juce::MemoryBlock saved;
+    p.getStateInformation(saved);
+    kd::Processor recalled;
+    recalled.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(recalled.session() == s);
     p.removeListener(&listener);
+}
+
+TEST_CASE("The library calls a factory kit a recipe and counts the sounds a saved kit would leave silent") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    kd::PluginModel model(p);
+    auto& b = p.browser();
+    b.open(fixture.dir);
+    ready(b);
+    const auto list = model.presets();
+    REQUIRE(list.size() >= p.presets.all().size());
+    for (std::size_t i = 0; i < p.presets.all().size(); ++i)
+        if (p.presets.all()[i].category != hba::host::kUserPresetCategory) {
+            CAPTURE(list[i].name);
+            CHECK(list[i].remark == "Recipe");
+            CHECK_FALSE(list[i].warns);
+        }
+
+    kd::Kit saved;
+    b.assignPin(0);
+    saved.pads[0] = p.kit.get().pads[0];
+    REQUIRE_FALSE(saved.pads[0].sha256.empty());
+    CHECK(b.missing(saved) == 0);
+    saved.pads[1].sha256 = std::string(64, 'a');
+    saved.pads[1].sound = "Lost Snare";
+    CHECK(b.missing(saved) == 1);
+    saved.pads[2].sha256 = std::string(64, 'b');
+    saved.pads[2].reference = std::string(64, 'c');
+    CHECK(b.missing(saved) == 2);
+}
+
+TEST_CASE("A pin's neighbours reach the editor under a new browse revision, and a kit with no sounds has no beat to "
+          "render") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    kd::PluginModel model(p);
+    auto& b = p.browser();
+    b.open(fixture.dir);
+    ready(b);
+
+    // The neighbours arrive from a worker after the pin itself; a view keyed on the pin alone would keep none.
+    const kd::ui::SoundId other = model.pinned() == 0 ? 1 : 0;
+    model.pin(other, false);
+    REQUIRE(model.pinned() == other);
+    REQUIRE(model.nearby().empty());
+    const auto asked = model.browseRevision();
+    ready(b);
+    REQUIRE_FALSE(model.nearby().empty());
+    CHECK(model.browseRevision() != asked);
+
+    p.kit.set(kd::Kit{});
+    REQUIRE(untilWorkers([&] { return !b.hasKit() && !b.kitBusy(); }));
+    CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
+}
+
+TEST_CASE("A still editor allocates and writes nothing, a print renders only when asked for, automation renders "
+          "nothing, the beat's print follows the host's tempo and each instance prints in its own folder") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 64);
+    kd::PluginModel model(p);
+    auto& b = p.browser();
+    b.open(fixture.dir);
+    ready(b);
+    b.assignPin(0);
+    ready(b);
+    REQUIRE(b.renderedPad(0).source);
+    auto pattern = model.pattern();
+    pattern.variations[0][0][0] = 100;
+    pattern.variations[0][0][8] = 80;
+    model.setPattern(pattern);
+    ready(b);
+
+    const auto exports = hba::host::exportFolder("Kindred");
+    const auto dragFolders = [&] {
+        return exports.getChildFile("Drag").findChildFiles(juce::File::findDirectories, true).size();
+    };
+    const auto files = [&] { return exports.getNumberOfChildFiles(juce::File::findFiles, "*.mid") + dragFolders(); };
+    const auto frame = [&] {
+        model.refreshVisuals();
+        for (const auto kind : {kd::ui::ExportKind::midi, kd::ui::ExportKind::wav, kd::ui::ExportKind::kit})
+            (void)model.exportState(kind);
+    };
+    frame();
+    const auto before = files();
+    std::size_t allocated = 0;
+    {
+        kd::test::Allocations counted;
+        for (int i = 0; i < 200; ++i)
+            frame();
+        allocated = counted.allocated();
+    }
+    CHECK(allocated == 0);
+    CHECK(files() == before);
+    CHECK(model.exportState(kd::ui::ExportKind::midi) == kd::ui::ExportState::ready);
+    CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
+    CHECK(b.print(0) == kd::Browser::Print::none);
+
+    // The drag writes the pattern's file once, and writes it again only when the pattern changes.
+    const auto midi = b.patternFile();
+    REQUIRE(midi.existsAsFile());
+    CHECK(b.patternFile() == midi);
+    pattern.variations[0][0][4] = 60;
+    model.setPattern(pattern);
+    CHECK(b.patternFile() != midi);
+
+    // Asked for, the beat's print renders and stays ready while nothing changes.
+    model.renderExport(kd::ui::ExportKind::wav);
+    CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::working);
+    REQUIRE(untilWorkers([&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
+    CHECK(b.beatFile().existsAsFile());
+    CHECK(b.print(0) == kd::Browser::Print::none);
+    model.askPadPrint(0);
+    REQUIRE(untilWorkers([&] { return b.print(0) == kd::Browser::Print::ready; }));
+    CHECK(b.padFile(0).existsAsFile());
+    CHECK(b.print(kd::Browser::kBeatPrint) == kd::Browser::Print::ready);
+
+    // A macro, Output or Swing the host automates leaves the prints out of date and renders nothing until one is
+    // asked for again.
+    const auto beat = b.beatFile();
+    const auto drags = dragFolders();
+    for (const kd::ParamId id : {kd::macroParam(0), kd::ParamId::level, kd::ParamId::swing})
+        for (int i = 1; i <= 20; ++i) {
+            auto params = p.currentParams();
+            params[id] = kd::fromNormalised(kd::kParams[static_cast<std::size_t>(id)], static_cast<float>(i) / 20.f);
+            p.setParams(params);
+            frame();
+        }
+    juce::Thread::sleep(300);
+    frame();
+    CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
+    CHECK(b.print(0) == kd::Browser::Print::none);
+    CHECK(dragFolders() == drags);
+    model.renderExport(kd::ui::ExportKind::wav);
+    REQUIRE(untilWorkers([&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
+    CHECK(b.beatFile() != beat);
+
+    // Following the host, a new host tempo leaves the beat's print out of date, and the next print plays at it.
+    REQUIRE(p.currentParams().on(kd::ParamId::followHost));
+    TestHead head;
+    head.bpm = 120;
+    p.setPlayHead(&head);
+    juce::AudioBuffer<float> audio(2, 64);
+    juce::MidiBuffer noMidi;
+    p.processBlock(audio, noMidi);
+    frame();
+    model.renderExport(kd::ui::ExportKind::wav);
+    REQUIRE(untilWorkers([&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
+    const auto at120 = b.beatFile();
+    head.bpm = 90;
+    p.processBlock(audio, noMidi);
+    frame();
+    CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
+    model.renderExport(kd::ui::ExportKind::wav);
+    REQUIRE(untilWorkers([&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
+    CHECK(b.beatFile().getSize() > at120.getSize());
+    p.setPlayHead(nullptr);
+
+    // A second instance numbers its prints as this one does, so it writes them in a folder of its own.
+    model.askPadPrint(0);
+    REQUIRE(untilWorkers([&] { return b.print(0) == kd::Browser::Print::ready; }));
+    kd::Processor second(fixture.root.getChildFile("cache"));
+    second.prepareToPlay(48000, 64);
+    kd::PluginModel secondModel(second);
+    auto& c = second.browser();
+    c.open(fixture.dir);
+    ready(c);
+    c.assignPin(0);
+    ready(c);
+    secondModel.askPadPrint(0);
+    REQUIRE(untilWorkers([&] { return c.print(0) == kd::Browser::Print::ready; }));
+    const auto instanceOf = [](const juce::File& print) { return print.getParentDirectory().getParentDirectory(); };
+    CHECK(instanceOf(c.padFile(0)) != instanceOf(b.padFile(0)));
+    CHECK(instanceOf(c.padFile(0)).getParentDirectory() == exports.getChildFile("Drag"));
+    CHECK(c.padFile(0).existsAsFile());
+    CHECK(b.padFile(0).existsAsFile());
+}
+
+TEST_CASE("An armed pattern stays armed through a recall, the editor's first open and a kit emptied, and plays with "
+          "the host",
+          "[transport]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    const auto cache = fixture.root.getChildFile("cache");
+    juce::MemoryBlock saved;
+    {
+        kd::Processor p(cache);
+        p.prepareToPlay(48000, 512);
+        auto& b = p.browser();
+        b.open(fixture.dir);
+        ready(b);
+        b.assignPin(0);
+        ready(b);
+        kd::Beat beat = p.kit.get().beat;
+        for (auto& pattern : beat.patterns)
+            pattern.steps[0].fill(127);
+        b.setBeat(beat);
+        ready(b);
+        p.sampler.beat(true);
+        p.getStateInformation(saved);
+    }
+    kd::Processor recalled(cache);
+    TestHead head;
+    recalled.setPlayHead(&head);
+    recalled.prepareToPlay(48000, 512);
+    recalled.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    auto& b = recalled.browser();
+    REQUIRE(untilWorkers([&] { return b.renderedPad(0).source != nullptr; }));
+    ready(b);
+    CHECK(recalled.sampler.running());
+    juce::AudioBuffer<float> audio(2, 512);
+    juce::MidiBuffer midi;
+    head.playing = true;
+    float loudest = 0;
+    for (int block = 0; block < 40; ++block) {
+        audio.clear();
+        recalled.processBlock(audio, midi);
+        loudest = std::max(loudest, audio.getMagnitude(0, 512));
+        head.ppq += 512 / 24000.0;
+    }
+    CHECK(loudest > .01f);
+
+    recalled.kit.set(kd::Kit{});
+    REQUIRE(untilWorkers([&] { return !b.hasKit() && !b.kitBusy(); }));
+    CHECK(recalled.sampler.running());
+}
+
+TEST_CASE("A bypass lets every voice go: a Loop pad held into it is silent once the host plays the kit again") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 512);
+    auto& b = p.browser();
+    b.open(fixture.dir);
+    ready(b);
+    b.assignPin(0);
+    ready(b);
+    REQUIRE(b.renderedPad(0).source);
+    auto params = p.currentParams();
+    pad(params, kd::PadField::mode) = static_cast<float>(kd::PadMode::loop);
+    p.setParams(params);
+    juce::AudioBuffer<float> audio(2, 512);
+    juce::MidiBuffer midi;
+    const auto play = [&](int blocks, bool bypassed) {
+        float loudest = 0;
+        for (int block = 0; block < blocks; ++block) {
+            audio.clear();
+            if (bypassed)
+                p.processBlockBypassed(audio, midi);
+            else
+                p.processBlock(audio, midi);
+            midi.clear();
+            loudest = std::max(loudest, audio.getMagnitude(0, 512));
+        }
+        return loudest;
+    };
+    midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[0], 1.f), 0);
+    REQUIRE(play(40, false) > .01f);
+    midi.addEvent(juce::MidiMessage::noteOff(1, kd::kPadNotes[0]), 0);
+    CHECK(play(10, true) == 0);
+    (void)play(4, false);
+    CHECK(play(40, false) < 1e-6f);
+}
+
+namespace {
+// The first factory kit that leaves pads to be drawn.
+int firstRecipe(const kd::Processor& p) {
+    const auto& all = p.presets.all();
+    for (std::size_t i = 0; i < all.size(); ++i)
+        if (std::ranges::any_of(all[i].kit.pads, [](const auto& pad) { return pad.fill && pad.sha256.empty(); }))
+            return static_cast<int>(i);
+    return -1;
+}
+std::array<std::string, kd::kPads> sounds(const kd::Kit& kit) {
+    std::array<std::string, kd::kPads> out;
+    for (std::size_t i = 0; i < kd::kPads; ++i)
+        out[i] = kit.pads[i].sha256;
+    return out;
+}
+} // namespace
+
+TEST_CASE("A recipe not yet drawn draws alike after its load, an undo step, A/B and a recall: the kit carries its "
+          "seed") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    const auto cache = fixture.root.getChildFile("cache");
+    // Loaded where no map is open, the recipe's pads wait to be drawn.
+    kd::Processor before(cache);
+    const int recipe = firstRecipe(before);
+    REQUIRE(recipe >= 0);
+    const auto name = before.presets.all()[static_cast<std::size_t>(recipe)].name;
+    before.presets.load(recipe);
+    REQUIRE(before.kit.get().seed == kd::recipeSeed(name));
+    const auto snapshot = before.snapshot();
+    juce::MemoryBlock session;
+    before.getStateInformation(session);
+
+    const auto drawn = [&](const std::function<void(kd::Processor&)>& set) {
+        kd::Processor p(cache);
+        set(p);
+        auto& b = p.browser();
+        b.open(fixture.dir);
+        ready(b);
+        return sounds(p.kit.get());
+    };
+    const auto loaded = drawn([&](kd::Processor& p) { p.presets.load(recipe); });
+    REQUIRE(std::ranges::any_of(loaded, [](const auto& s) { return !s.empty(); }));
+    // Undo and A/B restore a snapshot as the editor does.
+    CHECK(drawn([&](kd::Processor& p) { restore(p, snapshot); }) == loaded);
+    CHECK(drawn([&](kd::Processor& p) {
+              p.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+          }) == loaded);
+}
+
+TEST_CASE("A locked pad keeps its sound, its own values and the routes that reach them when a kit loads; the rest "
+          "loads") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    auto& b = p.browser();
+    b.open(fixture.dir);
+    ready(b);
+    b.assign(2, 5);
+    b.assign(0, 7);
+    ready(b);
+    b.lockPad(2, true);
+    const auto heldPad = p.kit.get().pads[2];
+    REQUIRE_FALSE(heldPad.sha256.empty());
+    auto params = p.currentParams();
+    params[kd::padParam(2, kd::PadField::tune)] = 5;
+    params[kd::padParam(2, kd::PadField::decay)] = .3f;
+    params[kd::padParam(2, kd::PadField::engine)] = static_cast<float>(kd::PadEngine::granular);
+    params[kd::padParam(2, kd::PadField::size)] = 140;
+    params[kd::padParam(2, kd::PadField::choke)] = 2;
+    params[kd::padParam(0, kd::PadField::tune)] = 3;
+    params[kd::ParamId::swing] = .42f;
+    p.setParams(params);
+    const auto held = p.currentParams();
+    auto routes = p.routes();
+    routes[3] = kd::Matrix::route(kd::ModSource::macro1, kd::padParam(2, kd::PadField::tune), .5f);
+    routes[4] = kd::Matrix::route(kd::ModSource::macro1, kd::padParam(0, kd::PadField::tune), .25f);
+    p.setRoutes(routes);
+
+    const int recipe = firstRecipe(p);
+    REQUIRE(recipe >= 0);
+    const auto& preset = p.presets.all()[static_cast<std::size_t>(recipe)];
+    p.presets.load(recipe);
+    ready(b);
+    const auto now = p.currentParams();
+    for (const auto& spec : kd::kParams) {
+        CAPTURE(spec.key);
+        if (kd::padOf(spec.id) == 2)
+            CHECK(now[spec.id] == held[spec.id]);
+        else // through the host's 0..1, as a load sets it
+            CHECK(std::abs(now[spec.id] - preset.params[spec.id]) <=
+                  1e-5f * std::max(1.f, std::abs(preset.params[spec.id])));
+    }
+    CHECK(p.kit.get().pads[2] == heldPad);
+    CHECK(b.padSource(2));
+    CHECK(p.kit.get().beat == preset.kit.beat);
+    const auto loaded = p.routes();
+    const auto reaches = [&](kd::ParamId param) {
+        return std::ranges::any_of(loaded, [&](const kd::ModRoute& r) {
+            return r.source != kd::ModSource::off && kd::Matrix::destInfo(r.dest).param == param;
+        });
+    };
+    // In its own slot where the kit leaves that free, else in the first free one.
+    CHECK(std::ranges::find(loaded, routes[3]) != loaded.end());
+    CHECK(reaches(kd::padParam(0, kd::PadField::tune)) ==
+          std::ranges::any_of(preset.routes, [&](const kd::ModRoute& r) {
+              return r.source != kd::ModSource::off &&
+                     kd::Matrix::destInfo(r.dest).param == kd::padParam(0, kd::PadField::tune);
+          }));
+}
+
+TEST_CASE("Closing while a print renders waits for a block of it, not the whole print", "[timing]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    auto p = std::make_unique<kd::Processor>(fixture.root.getChildFile("cache"));
+    p->prepareToPlay(48000, 64);
+    auto& b = p->browser();
+    b.open(fixture.dir);
+    ready(b);
+    b.assignPin(0);
+    ready(b);
+    REQUIRE(b.renderedPad(0).source);
+    // So slow a tape plays its region past the print's ten-minute limit.
+    auto params = p->currentParams();
+    pad(params, kd::PadField::speed) = .0002f;
+    p->setParams(params);
+    b.askPrint(0);
+    REQUIRE(b.print(0) == kd::Browser::Print::working);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    REQUIRE(b.print(0) == kd::Browser::Print::working);
+    const auto started = std::chrono::steady_clock::now();
+    p.reset();
+    const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
+    CHECK(took.count() < .25);
 }

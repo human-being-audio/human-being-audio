@@ -41,6 +41,8 @@ float caps(visage::Canvas& canvas, const Context& context, std::string_view s, f
            float alpha = 0.5f, float designSize = 9.5f, visage::Font::Justification just = visage::Font::kLeft,
            float w = 0.0f, unsigned argb = kInk);
 float capsWidth(const Context& context, std::string_view s, float designSize = 9.5f);
+// `s` as it fits `width` in small capitals, shortened as fitText shortens plain text.
+std::string fitCaps(const Context& context, std::string_view s, float width, float designSize = 9.5f);
 
 // "G#7" for a frequency (nearest equal-tempered note).
 std::string noteName(float hz);

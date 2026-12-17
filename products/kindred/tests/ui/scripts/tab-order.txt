@@ -1,0 +1,74 @@
+# Tab from the search reaches what a player works with first: the map, the Browse page's list, the pads 1 to 9; then
+# the page's tabs and tokens, then the kit's actions and the transport. Shift+Tab walks back. A control Tab reaches
+# takes its keys at once: Down on the list plays the next sound.
+down 540 80
+up 540 80
+focused Search sounds
+key Tab
+focused Sound map
+key Tab
+focused Sounds
+key Tab
+focused 1 Kick pad
+key Tab
+focused 2 Snare pad
+key Tab
+focused 3 Clap pad
+key Tab
+focused 4 Closed hat pad
+key Tab
+focused 5 Open hat pad
+key Tab
+focused 6 Tom pad
+key Tab
+focused 7 Flex 1 pad
+key Tab
+focused 8 Flex 2 pad
+key Tab
+focused 9 Flex 3 pad
+key Tab
+key Tab
+focused Overall
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+focused Map order
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+focused New kit
+key Tab
+focused Drag MIDI out
+key Tab
+focused Drag WAV out
+key Tab
+focused Drag Kit folder out
+key Tab
+focused Pattern page
+shift 1
+key Tab
+key Tab
+key Tab
+key Tab
+focused New kit
+shift 0
+# From the search again, two Tabs to the list, where Down plays at once.
+expect listening -1
+down 540 80
+up 540 80
+key Tab
+key Tab
+focused Sounds
+key Down
+tick 2
+expect listening 221
+move 700 700
+tick 300
+still 20

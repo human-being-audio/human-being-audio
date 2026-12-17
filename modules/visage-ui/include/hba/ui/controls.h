@@ -40,15 +40,20 @@ inline void drawKeyboardFocus(visage::Canvas& canvas, const visage::Frame& contr
 // :focus-visible on the web. A control that was clicked also leaves Return and Space to the host
 // (Space is a DAW's transport), keeping only its own arrow nudges. A click is remembered across the
 // window losing and regaining focus (which hands focus back without a click); using the keyboard on
-// the control brings the cue back.
+// the control, Tab reaching it included, brings the cue back.
 struct FocusVisibility {
     bool visible = false;
     bool byClick = false;
     void changed(bool focused, bool clicked) {
         if (focused && clicked)
             byClick = true;
+        else if (focused && tabbing)
+            byClick = false;
         visible = focused && !byClick;
     }
+    // True only while the editor's window moves the focus on Tab: Visage tells the control it reaches exactly as it
+    // tells one whose window came back to the front.
+    static inline bool tabbing = false;
     void keyboardUsed() {
         byClick = false;
         visible = true;

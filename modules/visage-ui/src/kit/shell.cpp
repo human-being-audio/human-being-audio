@@ -36,6 +36,7 @@ Shell::Shell(Context& context, float designWidth, float designHeight)
     tipOverlay_ = makeTipOverlay(context_);
     learnOverlay_ = makeLearnOverlay(context_);
     host_.onKeyInput = [this] { context_.hideTip(); };
+    host_.onFocusUnheld = [this](visage::Frame& frame) { setFocus(&frame, false); };
 }
 
 Shell::~Shell() { release(); }
@@ -44,7 +45,7 @@ void Shell::release() {
     if (field_.parent() != nullptr)
         field_.parent()->removeChild(&field_);
     context_.editText = nullptr;
-    pressed_ = hovered_ = keyed_ = nullptr;
+    pressed_ = hovered_ = focused_ = nullptr;
 }
 
 void Shell::finish() {
@@ -153,7 +154,12 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
     case Pointer::down:
     case Pointer::doubleClick:
         pressed_ = target;
-        keyed_ = target;
+        {
+            visage::Frame* takesKeys = target;
+            while (takesKeys != nullptr && !takesKeys->acceptsKeystrokes())
+                takesKeys = takesKeys->parent();
+            setFocus(takesKeys, true);
+        }
         target->onMouseDown().callback(eventFor(target));
         break;
     case Pointer::drag:
@@ -176,11 +182,82 @@ bool Shell::key(visage::KeyCode code, int modifiers) {
     // hold it.
     if (learnOverlay_->acceptsKeystrokes())
         return learnOverlay_->onKeyPress().callback(visage::KeyEvent(code, modifiers, true));
-    for (visage::Frame* frame = keyed_; frame != nullptr; frame = frame->parent()) {
+    if (!showing(focused_))
+        focused_ = nullptr;
+    for (visage::Frame* frame = focused_; frame != nullptr; frame = frame->parent()) {
         if (frame->acceptsKeystrokes() && frame->onKeyPress().callback(visage::KeyEvent(code, modifiers, true)))
             return true;
     }
     return false;
+}
+
+// As Visage's window moves the focus: the one losing it hears first, and a control clicked again hears again.
+void Shell::setFocus(visage::Frame* frame, bool clicked) {
+    visage::Frame* previous = showing(focused_) ? focused_ : nullptr;
+    focused_ = frame;
+    if (previous != nullptr && previous != frame)
+        previous->processFocusChanged(false, clicked);
+    if (frame != nullptr)
+        frame->processFocusChanged(true, clicked);
+}
+
+// Whether a frame is still in the window: one a control removed may since have been deleted.
+bool Shell::showing(const visage::Frame* frame) {
+    if (frame == nullptr)
+        return false;
+    visage::Frame& window = host_.window();
+    if (frame == &window)
+        return true;
+    const std::function<bool(const visage::Frame&)> holds = [&](const visage::Frame& f) {
+        for (const auto* child : f.children())
+            if (child == frame || holds(*child))
+                return true;
+        return false;
+    };
+    return holds(window);
+}
+
+std::string Shell::focusedName() {
+    if (!showing(focused_))
+        return {};
+    return focused_->name();
+}
+
+Shell::TabTurn Shell::turnTabs(int limit) {
+    const auto tab = [this]() -> visage::Frame* {
+        if (!showing(focused_) || !key(visage::KeyCode::Tab))
+            host_.window().onKeyPress().callback(visage::KeyEvent(visage::KeyCode::Tab, visage::kModifierNone, true));
+        return showing(focused_) ? focused_ : nullptr;
+    };
+    TabTurn turn;
+    const bool alone = host_.focusOrder().size() < 2;
+    visage::Frame* const start = showing(focused_) ? focused_ : nullptr;
+    visage::Frame* before = start;
+    visage::Frame* first = nullptr;
+    while (static_cast<int>(turn.names.size()) < limit) {
+        visage::Frame* const at = tab();
+        if (at == nullptr)
+            break;
+        if (at == before && !alone) {
+            if (turn.names.empty())
+                turn.names.emplace_back(at->name());
+            turn.kept = true;
+            break;
+        }
+        if (first == nullptr)
+            first = at;
+        else if (start == nullptr && at == first) {
+            turn.closed = true;
+            break;
+        }
+        turn.names.emplace_back(at->name());
+        if (at == start) {
+            turn.closed = true;
+            break;
+        }
+        before = at;
+    }
+    return turn;
 }
 
 namespace {

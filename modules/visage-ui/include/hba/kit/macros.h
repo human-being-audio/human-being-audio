@@ -19,6 +19,11 @@ struct MacroBarStatus {
     std::function<float()> key; // changes whenever that line would
 };
 
-std::unique_ptr<Panel> makeMacroBar(Context& context, MacroBarStatus status = {});
+// How a macro reads beside its name. `counted`: a whole percentage, and one tick under its bar for each target.
+// `units`: its value as every other control reads it, in the parameter's own unit, while every name on the bar fits
+// beside its widest value (else while that macro is in hand, its bar reading it the rest of the time), and no ticks.
+enum class MacroLook { counted, units };
+
+std::unique_ptr<Panel> makeMacroBar(Context& context, MacroBarStatus status = {}, MacroLook look = MacroLook::counted);
 
 } // namespace hba::kit

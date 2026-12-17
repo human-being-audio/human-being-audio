@@ -1,0 +1,45 @@
+# A pad card's mute and solo: one click each on its M and S, which the pointer on the card offers and which stay
+# shown while lit. The click neither plays the pad nor opens its page.
+focus 0
+tick 40
+move 946 170
+tick 30
+still 20
+down 946 146
+up 946 146
+tick 2
+expect pad1Mute 1
+expect focus 0
+down 946 146
+up 946 146
+tick 2
+expect pad1Mute 0
+down 1080 146
+up 1080 146
+tick 2
+expect pad2Solo 1
+expect focus 0
+# A press on the rest of the card still opens the pad's page.
+down 1040 190
+up 1040 190
+tick 2
+expect focus 1
+# With the keys, M and S on the card that has them. After a click letters are the host's, so Tab away and back.
+focused 2 
+key Tab
+shift 1
+key Tab
+shift 0
+focused 2 
+key M
+tick 2
+expect pad2Mute 1
+key S
+tick 2
+expect pad2Solo 0
+key M
+tick 2
+expect pad2Mute 0
+move 700 700
+tick 300
+still 20

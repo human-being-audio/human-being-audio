@@ -1,114 +1,83 @@
-# Kindred sampler preview 08
+# Kindred
 
-## Try Preview 08
+Kindred listens to every sound in your folders at 48 kHz and lays them out on a map by how they sound, so a kick sits among kicks and a dusty snare beside its cousins. Pin one and hear its eight nearest neighbours. Put any sound on one of nine pads, play them from MIDI or the step pattern, and move every pad's region, speed, envelope and engine from the studio's modulation matrix, its Motion lanes and its eight macros. A kit is a preset: a factory kit is a recipe that draws its sounds from your own map.
 
-Open a saved map and listen to a few sounds. Kindred now checks and loads the local index in parallel, including the first set of Nearby matches. Existing maps need no rebuild. The original audio still has to be reachable for uncached playback.
+Kindred is in development: it is built and tested, and not released.
 
-Open **Kit → Pads** and press **Play beat**. Swap the kick, then the snare, or use **New kit**. In **Group levels**, switch between **Match hits** and **As previewed** while the beat plays. The selected pad’s **Trim** shows the correction in dB relative to Map playback. Compare the same kit with both settings before moving any faders.
+## Kits are presets
 
-- **Match hits** starts on for fresh kits. Each sound gets a level based on the pad it occupies. Repeated swaps use the same reference for that pad. A locked pad keeps its sound. The switch affects the whole kit, including locked pads. Undo, Redo and session recall include this switch.
-- **As previewed** uses the Map gain. Older saved kits open this way to preserve their previous balance. Neither setting changes Map or Nearby playback, pad faders, velocity response, envelopes or group levels.
-- Matching leaves room for loud attacks and often lowers the overall level. A worker measures stereo energy from the onset for up to one second, giving the first 250 ms full weight. A peak ceiling can reduce the correction. Edits and overlapping hits can still produce peaks above full scale. Leave headroom on the master.
+- **A factory kit is a recipe.** It carries every parameter, the matrix's routes, the Motion lanes, the eight macros and their names, the pattern with its two variations and chain, and each pad's family (kick, snare, clap, closed hat, open hat and tom, then three Flex pads that each name any family). It names no sound. When it loads, each pad draws a sound of its family from the open map, and the same map and kit draw the same sounds, after an undo, A/B or a reopened project too. A locked pad keeps its sound, or stays empty if it had none, with every value of its own (its region, envelope, engine and the engine's rows, level, tune, choke and bus) and the routes that reach them: a load changes only the kit-wide values, the pattern and the other pads. A Flex pad whose family the map has nothing of draws from Percussion, then from a drum family no other Flex pad holds, then from any family, so only an empty map leaves a pad empty. With no map open, a recipe's pads wait for one. The library marks a recipe **Recipe**.
+- **A saved kit names its sounds** by the SHA-256 of their audio, with a record of the file each came from. Loading it finds each sound in the open map, else from its record. A sound found in neither leaves its pad silent: nothing is put in its place, and a notice names it. The library marks such a kit **N missing** before you load it.
+- A new instance opens on **Init**: every parameter at its default and every pad drawn from the map. The host's program list is the factory kits in `presets/programs.txt`'s order.
+- `tools/build_kits.py` writes the factory kits, and `tools/assign_macros.py` their macros on the studio's shared rules (`factory/macros_lib.py`). The macros are not audited by render: no renderer reads a kit, and a recipe has no sounds until a map opens.
 
-## Explore the map
+## Everything moves
 
-1. Open a large map. Each bright dot plays one actual sample. Pin one and zoom around it with the wheel or pinch. More dots appear without moving the original points. Search builds a fresh set of dots for the matches. The pin and its eight neighbours remain individually available on the right.
-2. Pause over a dot before clicking. When the audio device is running, a short hover lets a worker fetch a small sound into memory. It stays silent until you listen. A click on a file still loading can use the same read. Fast passes, longer recordings and sounds already in the comparison bank skip prediction.
-3. Open **Kit** and try **New kit** or **Swap**. Kindred checks for isolated hits before automatic selection. To play a loop or another sound of your choice, pin it and use **Use pin**.
-4. If an older map offers **Check**, reconnect the originals and click it. Kindred verifies the strongest candidates for each role and works down the list as needed. This can reach the whole candidate pool in a folder full of loops. A regular **Refresh** also looks for new and changed files. Opening a saved map never starts the one-shot upgrade by itself.
+- Each pad's Level, Tune, Speed, Start, End and Loop, the eight macros, the output and the swing are the 64 parameters a host automates. Every continuous parameter, 318 of them, is a destination of the matrix: loop points, Speed (time stretch in Granular, Additive and Spectral, a tape in Classic), every engine's controls, the envelopes, pan, the bus levels and the kit's Tune and Speed. The sources are the four Motion lanes, each pad's velocity, a random value per hit and its envelope, and the eight macros.
+- A pad's mode, engine, choke group, bus, reverse, mute and solo are choices a kit sets and the session keeps.
 
+## MIDI
 
-## Sound maps
+MIDI always plays the nine pads: a drum rack must not change what a key plays by which page is showing. Hear the pin and its neighbours by clicking them.
 
-Click the **folder** beside search, or press **⌘O** in the standalone app. Pick a saved map and press **Open map**. Saved maps reopen from local storage. **Refresh** checks the source folders for additions, removals and files with changed sizes or modification times. Listening to an uncached sound still reads its original file.
-
-- **New map** accepts one or more folders. You can also drop folders on the editor. Name your map and press **Build map**. If the folder has already been indexed, the map uses the last completed analysis. A parent folder already includes its subfolders.
-- **Run in background** keeps indexing while you work. Click the folder again to see progress. **Cancel** leaves your active map intact. Start again with the same folders to reuse completed batches. Help → Reduce motion freezes the animation.
-- Edit the name and select **Rename**. **Use folders** starts a new map from the selected sources. To remove a saved view, switch away from it first, then press **Remove** and **Confirm**. This retains the original audio and local analysis files.
-- Click the sound count for library details. **Scan notes** lists missing or unreadable sounds and duplicate paths, 24 at a time. **Copy all** copies the full list including paths. Identical audio appears once. Names, loops and long recordings stay searchable. Classification is an estimate. A recording longer than 30 seconds has a 30-second preview.
-- **Kit** stays playable when you change named maps. Roll, swap or pin from the new pool. **New kit** can fill empty unlocked pads when it finds a suitable sound. Switching maps alone preserves the kit. Undo works across maps. Nearby for a pad becomes available when its exact sample is on the current map.
-
-Maps store metadata, waveform summaries and model features locally. The current kit and a limited number of recently heard sounds remain decoded in memory. This preview does not collect project audio. For session recall keep the original folders reachable and allow the kit to finish preparing before playback or export.
-
-## Find your way around
-
-**Map**, **Nearby** and **Kit** sit next to the Kindred logo. Tab shows a thin violet focus ring. Clicking a control clears it. Reduce motion in Help turns off pad transitions and the moving playhead. In Map, brighter patches show where sounds in the same family cluster. The glow and contour lines describe the whole library. Search brings matching dots forward. High contrast replaces the glow with a light rim on each match.
-
-In **Nearby**, the pinned sample wraps clockwise from the top. Its rays show the same source peaks as the straight waveform on the right. Press the centre or its waveform to replay. Slide across the eight matches to listen and double-click one to pin it.
-
-Each large **Kit** pad shows a low-to-high frequency profile of the indexed source. The back ridge shows the relative peaks of the classifier’s 96 bands. The front ridge shows the relative sustained profile. Each is scaled separately for comparison. The lines between them interpolate the two shapes. The small waveform below shows the source over time. Open **Sample** or **Envelope** to see the sound after your edits.
-
-The envelope icon beside **Swap** opens that pad silently. Drag Level, Pan or Tune vertically or horizontally and click the number below its arc to type a value. In the beat display the six rows run from kick at the top to tom at the bottom, in pad order. The pattern is fixed. The moving column follows **Play beat**.
-
-## Try the snare
-
-Open **Kit**, press the snare and choose **Envelope**. Leave **Hear edits** lit. Click **Attack** above the waveform, then drag A slowly right. The first 50 ms fill the graph so you can soften the crack a little at a time. Hold Shift for finer movement. Click **Fit** and drag D down to thin out the body. The blue-grey shape is the tuned, time-adjusted sound. The pad colour shows the peaks after the envelope. The brighter centre measures stereo RMS over the same time bins. The view starts in **dB** to reveal quiet tails. Click **dB** to switch to linear amplitude. The white line always shows linear gain.
-
-During a drag the value beside your pointer shows the actual position of the point. The inspector shows the requested settings, which may exceed the length of a short hit. While **Updating** is visible the waveform and meters show the last finished render of this view. The strip under the ruler shows where you are in the full envelope or trim. Drag it to pan when zoomed in.
-
-**Hear edits** starts on in the standalone app. Enable it in each plug-in editor when you want to preview through a running host. With the beat stopped, the first movement that changes a point plays the pad. Short hits repeat every 312.5 ms. Late points get a preview around the change, and dragging either loop marker lets you hear the join even in One shot. Lift to end the gesture. Switch off **Hear edits** for quiet editing between hits. The switch only controls automatic previews.
-
-Try **Play beat** or hold a MIDI note in Loop. Notes in progress follow the changes from the next audio block, with a 1 ms crossfade. They keep their place in the envelope. You hear the beat or the held note without added audition hits. For an attack that has already passed, listen to the next strike. When the host reports offline rendering, only MIDI plays. The internal beat, pad clicks, edit auditions and browser previews stay out of the bounce.
-
-**Live edits.wav** captures three drags in the editor at 48 kHz. From the start the snare attack gets softer. At 2.5 seconds the sample start moves into the hit and back out. At 5 seconds a single held MIDI note loops as the sustain drops and returns. The three moves use the same level and velocity.
-
-For an eight-second comparison, listen to **Time and shape.wav**. At 0, 2, 4 and 6 seconds you hear the same dry studio snare with its default settings, stretched to 165% at original pitch, down five semitones at original length and stretched to 165% with a six-point dip and return. Each note uses the same velocity and mixer gain. **Locked kick and snare.wav** changes the four supporting sounds halfway through a four-bar beat.
-
-## Edit in the kit
-
-- **Sample** shows the full rendered file. Drag A and B at the top to trim. Drag L1 and L2 below to resize the loop. When it fills the trim, shorten it first. Grab the teal area, its three-line grip or the lower teal strip in the overview to slide both ends together. Short loops lift the grip above the labels. The hand moves the loop and the horizontal arrows resize it. Shift gives one-tenth travel. A single drag is one undo step. End and Loop out are exclusive. The loop stays inside the trim. Enter precise millisecond values in the boxes. Markers follow the same fraction of the file when its length changes. Assigning a new sample resets its boundaries and keeps the pad shaping.
-- **Loop** plays from A to L2 and returns to L1 while held. Seam requests up to 20 ms of crossfade using the audio before L1. The graph reports the available blend, limited by that lead-in and one quarter of the loop. With L1 at A there is no lead-in. For a rough seam move L1 later or align the endpoints at matching zero crossings. **Gate** releases at key up and stops at B. **One shot** runs independently of key up.
-- **Stretch** sets Duration from 50% to 200% separately from Tune, one octave either way. **Repitch** links speed to pitch. New pads start in Stretch. Pitch and duration render in the background. Wait for Shaped before auditioning a new render. Audio is limited to the first 30 seconds per file.
-- **Envelope** starts its clock at A. Drag the A, H, D and R points or their labels. D sets both decay time and sustain level. R marks the start of the release. On short one-shots, attack takes priority and the remaining stages fit the available time. The inspector retains your requested settings. The graph shows the effective timing. Gate and Loop show a simulated key release. Your own note length decides the release in playback.
-- **Multi** starts from the current envelope on first use. Double-click a segment to split it, drag a dot to set its time and level, and drag a diamond vertically to bend a slope. The numbered buttons select points even when several coincide. Time is the length of that segment. Bend runs from −100 to +100. Each of the 12 possible segments can last up to 10 seconds. The last point ends at zero. **Hold here** sets the sustain point in Gate or Loop. A one-shot travels through the curve until either the sample or the curve ends. AHDSR and Multi retain their own settings when you switch back and forth. Reset on Envelope clears both curves.
-- **Precision** works in either view. Hold Shift while dragging on the graph for one-tenth sensitivity. Scroll over a detail to zoom around it, or use the plus and minus controls. When zoomed, drag the top of the strip below the ruler to pan. At 900 frames or fewer, the overview becomes signed left and right sample traces. At the closest zoom, dots mark individual frames.
-- **Readouts** use the visible window, a full-velocity hit and the signal before the mixer. The shaped waveform includes the selected hit trim before pad and group faders. Peak is the highest absolute value in either channel. Energy change compares the sums of squared samples across both channels. Linear and dB share the same source and shaped reference peak. The dB view spans 60 dB. Envelope gain stays linear from 0 to 100%. A zoomed tail can look big while measuring very quiet.
-- **Compatibility** keeps Preview 01 kits in Repitch with their original one-shot behaviour. Editing Release enables the new one-shot fade. Open a copy of older work if you intend to return to Preview 01. All standalone previews use the same Kindred preferences when launched normally.
-
-
-## Make a kit
-
-Open **Kit** and press **Play beat**. Use **New kit** to hear another set of sounds in the same 96 BPM groove. Lock your favourite pads to keep them while the others change. Volume, pan, tuning, duration, envelope, playback mode and routing stay with the pad. Each replacement starts with fresh trim, loop and seam settings. A different recording can still change the perceived balance.
-
-**Swap** changes just one unlocked pad, including from Sample and Envelope. In the standalone with the beat stopped, it previews the replacement once it is ready. With the beat running, listen for its next strike. In a plug-in, play the pad or start the beat to hear it.
-
-**Undo** and **Redo** recall up to 128 edits including whole kits, swaps, locks and mix changes. Drag back to the starting value to leave history intact. A fresh edit after Undo starts a new branch. Redo always restores the exact sounds. The picker tracks choices separately, so a fresh draw can explore other hits. History survives closing and reopening an editor on the same processor. Loading a session or restarting the app starts a fresh history. Switching between named maps preserves kit history.
-
-The picker considers the whole map, including sounds hidden by a search. A separate v23.2 model checks up to 30 seconds of each candidate. A score below 0.34 or a missing score excludes it from automatic selection. The picker also skips some repeated attacks and sounds with strong peaks four seconds or more apart. A long ringing tom or cymbal may be skipped. Use **Use pin** to assign one directly. Neither check changes manual assignments, search, class labels or map coordinates. The native v22.1 policy blends file and library scores across all 17 classes. It only offers clips that win the requested role and meet its confidence threshold. Each cycle explores a shortlist of up to 20 kicks, 20 snares, 18 claps, 18 closed hats, 16 open hats and 20 toms. Strong scores are more likely, and close tonal copies are less likely. Empty pads and hits without suitable alternatives stay put. A loop can still be misclassified as a hit.
-
-Press a pad to hear and edit it. **Nearby** pins that pad on the map and clears the search. Choose a replacement, return to **Kit** and select **Use pin**. Manual assignments can cross instrument classes. If the pin already occupies a pad, the button offers to trade the two sounds or move the pin to an empty pad. Both pads must be unlocked. **MIDI** switches between the kit and the pin plus eight neighbours. Opening your first kit selects kit MIDI. Browsing leaves that routing alone.
-
-In standalone, **Space** toggles the beat, **N** draws another kit, **S** swaps the selected pad and **Esc** stops playback. Use **Cmd/Ctrl+Z** to undo and **Cmd/Ctrl+Shift+Z** to redo. Plug-in hosts retain their own shortcuts.
-
-| Pad | MIDI note | Initial group |
+| Pad | MIDI note | Initial bus |
 | --- | ---: | --- |
 | Kick | 36 | Body |
 | Snare | 38 | Body |
-| Clap | 39 | Air |
+| Clap | 39 | Body |
 | Closed hat | 42 | Air |
 | Open hat | 46 | Air |
 | Tom | 43 | Body |
+| Flex 1 | 37 | Body |
+| Flex 2 | 40 | Body |
+| Flex 3 | 41 | Body |
 
-Pan balances the stereo channels. Leave headroom for overlapping hits. There is no limiter or saturation on the sum.
+CC 120 and 123 stop every pad. Pan balances the stereo channels. Leave headroom for overlapping hits: there is no limiter or saturation on the sum. When the host reports offline rendering, only MIDI plays: the pattern, pad presses and the map's previews stay out of the bounce.
 
-## Cache limits
+## The pattern and the host
 
-At 2,500 sounds the map switches to a progressive overview. The renderer caches up to three layouts independently of the audio features. Nearby can reuse three unfiltered results on the same map revision, pin and listening mode. Search and Nearby continue to use all matching recordings regardless of zoom. Ties in Nearby are ordered by recording digest.
+Play arms the pattern; Play again disarms it. Nothing starts it on its own, so it never plays over your MIDI clips unasked. With **Follow host** on and a host that reports its position:
 
-Prediction starts after 45 ms of steady hover and skips files above 4 seconds, 2 MiB or 262,144 frames. A single worker takes the latest request. Completed predictions use up to 16 entries or 8 MiB within the existing 512-entry, 64 MiB decoded cache. One entry and 2 MiB stay available for the next prediction. Loaded pads and the comparison bank have separate storage. An uncached sound still depends on the original drive or share.
+- Armed, the pattern sounds while the host's transport runs, at the host's tempo and locked to its position: sixteen steps to a bar of four quarter notes from the host's zero, each on the first sample at or after its place. A step already under way when the host starts or jumps is not played.
+- The host stopping silences it: what sounds releases, and the pattern waits for the host's next start, which places it again from the host's position. Hosts that send CC 120 or 123 at a stop leave it armed.
+- Play while the host is stopped plays it at once on its own clock, until the host starts.
+
+With Follow host off, or with no host position (the standalone app), an armed pattern plays on its own clock and ignores the host's transport. The macro bar reads PLAYING with the step and WITH HOST or FREE, ARMED WAITING FOR HOST, or STOPPED. The session keeps whether the pattern is armed, so a reopened project waits for the host as it did; a kit or preset does not carry it, and loading, rebuilding or emptying the kit leaves it as it is. A bypass lets every sounding pad go, so a pad held into it does not sound on after it.
+
+## Engines
+
+**Engine** chooses how a pad reads its file, live while the pad sounds. **Classic** is a tape: Speed and Tune move together, and a Speed of 0 stops the tape to silence. **Granular**, **Additive** and **Spectral** move through the file at Speed and sound at Tune apart from it, so a Speed of 0 freezes the sound. **Additive** resynthesises the file from up to 256 partials and its noise: a worker models the file once when its pad is first set to Additive, a few tenths of a second for a kit of one-shots, and a hit that starts before the model is made plays Classic to its end while the Engine tab shows Analysing. Prints, and a host's offline render, make the models before their first hit, so a bounce plays Additive from its first hit. **Granular** plays windowed grains from up to eight taps, each further behind the head and quieter, and Smooth lines each grain up with the sound it follows. **Spectral** reads the file as a phase vocoder, a frame of about 40 ms every quarter of one, that carries each partial's phase on, so a stretch or a freeze keeps the sound's pitch and level, and it reads each hit's attack as the file has it; Low and High keep a band, Comb, Sift, Blur and Fill reshape each frame, and Formant moves its shape. Speed runs from 0 to 400%, Tune two octaves either way, and the kit's own Tune and Speed add to and scale every pad's. A one shot whose Speed is 0 plays only while its key is held. A print, and the tail a host is told, last at most ten minutes, so a very slow one shot ends there. Audio is limited to the first 30 seconds per file: a longer file plays its first 30 seconds in every engine, and Additive's model covers all of them.
+
+**One shot** plays the whole region, **Gate** plays while the note is held and stops at End, and **Loop** plays from Start, then repeats from Loop to End while the note is held, crossfading at the seam by Fade.
+
+Every picture of a pad's file draws it as it lies. **Reverse** plays it from Start toward the file's beginning, so a reversed pad's Start, Loop and End, the part it plays, its head and its grains sit where they read on the file, Start to the right of End, and a handle still sets the point it is named for. The Engine tab draws what sounds at the pad's Tune: Granular's grains as much of the file as each reads at that pitch, in the window its Taper chooses, wrapped into a loop as the engine wraps them, each grain sounding now whole from where it began with a stem at the gain it sounds at, and a tap the voice's budget thins dimmer by as much as it thins, with the word thinned beside the readout; Additive's partials and Spectral's measured spectrum at the frequencies they sound, where Low and High act, with Sift reading each frame after the band, Comb and Formant as the engine does.
+
+## Sound maps
+
+A map is one or more folders, analysed once and saved locally. Open a saved map and it reopens from local storage; refresh it to take in added, removed and changed files. Scanning runs in the background, and cancelling it leaves the open map as it was. Starting again with the same folders reuses the analysis already done. Removing a map keeps the original audio and its analysis files. A kit stays playable when you change maps: a pad keeps its sound, and a pad's Show in Map needs its exact sample on the open map. Identical audio appears once. Classification is an estimate, and a recording longer than 30 seconds has a 30-second preview.
+
+Maps store metadata, waveform summaries and model features locally. The current kit and a limited number of recently heard sounds remain decoded in memory. Kindred does not collect project audio. For session recall keep the original folders reachable and allow the kit to finish preparing before playback or export.
+
+## Level matching
+
+**Match hits** starts on. Each sound plays at a level set by the pad it occupies, so a new sound sits where the one it replaced sat. A worker measures stereo energy from the onset for up to one second, giving the first 250 ms full weight, and a peak ceiling can reduce the correction. Turned off, each pad plays its sound at the map's own gain. Undo, Redo and session recall include it. Matching leaves room for loud attacks and often lowers the overall level; edits and overlapping hits can still peak above full scale.
 
 ## Boundaries for further work
 
-- The library retains the 48 kHz v16 classifier and fingerprints from Preview 06. Named maps reuse the same feature blocks. One-shot scores are kept separately under OneShots23, keyed by recording digest. Single-folder indexes use k23-01. A future model changes the ranked lists, never the audio thread. Keep the classifier identity in the index key. Existing kits recall content by digest, without embedding audio or rerunning selection. An unavailable reference stays silent and is retained until deliberately replaced. The original folder must be present and previously opened on this machine.
-- Browser prepares whole kits on a dedicated worker. The shared Blackman–Harris windowed-sinc converter renders tuned clips at the device rate. A worker-side cache reuses unchanged audio by content, tuning, duration, device rate and gain. The processor borrows immutable samples through a four-slot exchange. Allocation and ownership changes stay off the audio thread. Editing kit tone is asynchronous. Unchanged pads keep ringing across a swap.
-- MIDI, pad presses and the preview clock have independent voices. Each source gets one retriggerable voice per pad with a short outgoing fade. Hats choke one another within a source. The processor splits blocks at MIDI timestamps. The preview clock runs independently of host transport. Stopping the beat leaves your held MIDI notes alone.
-- Pad gain and balance feed two internal stereo groups through ramped sends. The groups feed the main output. A future insert belongs after a group sums its pads and before that group's output level. Prepare all processors and buffers outside playback. Measure bypass alignment, latency, tails and gain at matched loudness before adding filters or saturation. Only the existing master level is host-automatable. Kit edits are session state.
-- Independent pitch and time use [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch/tree/1.4.0) with [Signalsmith Linear](https://github.com/Signalsmith-Audio/linear/tree/0.6.6). The worker protects the first 8 ms of detected attacks and blends them into the stretched body using stereo correlation. This preserves close flams as a gesture. Very short sounds, dense attacks and large combined pitch and length changes merit careful audition. The preview has no host tempo sync or continuous time warping.
-- The sample display uses per-bin peaks for the overview. A second worker runs the same voice as playback to measure the shaped waveform, including loop passes in Envelope. It never writes a replacement source file. Edits are reversible in kit history.
+- The library retains the 48 kHz v16 classifier and fingerprints from Preview 06. Named maps reuse the same feature blocks. One-shot scores are kept separately under OneShots23, keyed by recording digest. Single-folder indexes use k23-01. A future model changes the ranked lists, never the audio thread. Keep the classifier identity in the index key. A kit recalls its sounds by digest, without embedding audio or rerunning selection.
+- Browser prepares whole kits on a dedicated worker. Each pad's file is decoded once at the device rate. Tune, Speed, Reverse and the region play live and are never rendered in. The processor borrows immutable samples through a four-slot exchange. Allocation and ownership changes stay off the audio thread. Unchanged pads keep ringing across a swap.
+- Closing waits for each worker's current step, never its whole job. A scan, an audition, a kit's build and an export stop after the file they are reading, at most 30 seconds of audio decoded and measured. Additive's analysis stops after a frame, and a print after a block. A read from a volume that stops answering, a network share dropped or a disk unplugged mid-read, blocks inside the system's own read, which nothing can interrupt: closing then waits until the system gives up on it.
+- MIDI, pad presses and the pattern have independent voices: each gets one retriggerable voice per pad with a short outgoing fade. The processor splits blocks at MIDI timestamps. Stopping the pattern leaves held MIDI notes alone.
+- Pads feed two stereo buses, Body and Air, each with its own level, and both feed the output. A future insert belongs after a bus sums its pads and before its level. Prepare all processors and buffers outside playback, and measure bypass alignment, latency, tails and gain at matched loudness before adding filters or saturation.
+- Classic reads the file through a Blackman–Harris windowed sinc, with copies an octave apart prepared on the worker for reads faster than the file. It is flat to 18 kHz at 48 kHz and keeps a tone that would fold back below −60 dB. Round a loop, what its kernel takes past End is the loop's start, read through the shared reader's seam kernel, so a loop that ends between frames is as seamless as the file: a tone of whole cycles round one is as clean as Classic's read of it with no loop, or under −110 dB where that read is exact, at any Fade, forward or reversed. The other engines sit behind one seam: the pad's cell moves the head, wraps the loop, fades the region's ends and plays the envelope, levels and pan, and the engine only turns the file at that head and pitch into samples. No engine reads past End, Classic included: near it a read takes finer octaves, which hold nothing from past it. All run on the audio thread, and a pad's print plays the pad through a sampler of its own, the matrix included, so a print is the pad's first hit sample for sample. Each of the 27 voices keeps its own Granular, Additive and Spectral engine, made for the host's rate when it prepares and made again only when that rate changes: about 29 MiB an instance at 48 kHz, 31 MiB at 96 kHz and 35 MiB at 192 kHz, about half of it Spectral's, the same at every rate, and a print's sampler as much again while it plays. On an M4 Max nine pads looping at 48 kHz take, of each 512-sample block, about 4% on Classic, 5% on Granular, 5% on Additive and 11% on Spectral, and about 8% for Classic, 11% for Granular and 29% for Spectral with every effect up, reading near End at +36 semitones. Granular keeps each voice to a budget: nine stereo pads at their costliest, Density 10 with eight taps and the shortest grains near End at +36 semitones, take about 37% of the block at 48 kHz (42% at the 99th percentile) and about half at 192 kHz (55% at the 99th percentile and 63% in the costliest block), because a voice whose grains would cost more lays fewer from its quietest taps. Prints, exports and a host's offline render wait for nothing, so they lay every grain at every rate. Additive's model is kept with the pad's clip, up to 810 KiB for each second of stereo audio. Each hit's grains and its Random come from the pad and its count of hits, which starts again when the host's transport or the pattern starts and when the sampler is restarted or takes a bank, so an exported beat is the live one hit for hit.
+- Granular reads a hit's attack as the file has it, but tap copies a few milliseconds apart do not quite add up to the file: a broadband hit peaks within 1.6 dB of the file at 44.1 and 48 kHz and within 2.6 dB at 192 kHz, and between 3.8 dB under and 3.2 dB over it at 88.2, 96 and 176.4 kHz.
+- With eight taps in step, the sound between hits is 3.5 dB louder than the file by design, while each hit peaks at the file's level.
+- At 192 kHz, nine pads each with eight taps at Spacing 0.05 and 250 ms grains, tuned up three octaves and all struck in the same block, need more than that block: about 100 to 106% of it on an M4 Max. The costliest block after it takes 53 to 58%.
+- RealtimeSanitizer runs only on Linux, in CI. Its walk through the engines should reach their newest paths: a loop seam between frames in every engine and a ping-pong turn in each shared engine (Kindred's pads have no ping-pong mode), Granular's budget both live and lifted, taps that have not started yet, an attack measured at a hit's start, at a crossing and for a tap that joins a hit, and more than four hits in flight.
 
 ## Model and audio inventory
 
-Kindred analyses audio locally at 48 kHz. It does not upload, train on or copy a collection into a project. Keep the original files and the local index available when opening a project. A kit stores hit identities, references, locks, routing, levels and playback edits. A missing source can leave its pad silent. If you move a file within a map, refresh the map to match it by content.
+Kindred analyses audio locally at 48 kHz. It does not upload, train on or copy a collection into a project. Keep the original files and the local index available when opening a project. A kit stores each pad's sound by the SHA-256 of its audio, with a record of where it was, beside its locks, settings, routes and pattern. A missing source leaves its pad silent. If you move a file within a map, refresh the map to match it by content.
 
 | Component | Frozen input | Purpose |
 | --- | --- | --- |
@@ -124,14 +93,15 @@ The checked-in model is 13,554,556 bytes with SHA-256 `8a21c8b7e09faf8a724fc6e3d
 
 ## Reproduce locally
 
-From products/kindred on the development Mac, point KD_STUDIO_KIT at the original folder named Kindred Studio. The optional demo command writes three WAV comparisons and editor snapshots. Use Kindred Studio and a fresh output path for this comparison. The harness checks all six pads for repeated hits, moves a loop, verifies eight rapid kit rolls and checks single-pad audition and history.
+From products/kindred on the development Mac, point KD_STUDIO_KIT at the original folder named Kindred Studio to build the 512-sound demonstration set into the app and plug-ins; a standard build opens your own folders without it. The editor's scripted sessions run as tests (`tests/ui/scripts`), and the `assertions` workflow plays them with Visage's assertions on.
 
 ```sh
 studio="$HOME/Music/HBA Sample Research/v13/Kindred Studio"
 cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM" -DKD_INSTALL_PLUGIN=OFF -DKD_STUDIO_KIT="$studio"
-cmake --build build/dev -j8
-ctest --test-dir build/dev -j4 --output-on-failure
-build/dev/tests/kd-ui-snapshot "$studio" "$(mktemp -d)" --kit-demo
+cmake --build --preset dev
+ctest --preset dev
+build/dev/ui/kd-ui-snapshot --script tests/ui/scripts/browse.txt
+CPM_SOURCE_CACHE="$HOME/.cache/CPM" cmake --workflow --preset assertions
 ```
 
-The engine suite includes alias rejection under fractional tuning, exact loop period, amplitude segments, independent note ownership, stale banks, retriggers and muted starts, mid-note edits, moving seams, release timing and audition handoffs. The host suite covers MIDI offsets and routing, kit recall, missing references, mouse triggers, closing the editor during a sustained note and the round trip to Nearby. Run the shared realtime-engine target with RealtimeSanitizer as well.
+The engine suite includes alias rejection under fractional tuning, exact loop period, amplitude segments, independent note ownership, stale banks, retriggers and muted starts, mid-note edits, moving seams, release timing and audition handoffs. The host suite covers MIDI offsets, kit recall, recipes and missing sounds, mouse triggers, the pattern armed and following a host's transport (locked to its position, silent when it stops, placed again where it starts, recalled armed), and every factory kit played at 44.1, 96 and 192 kHz in blocks of 0, 1, 7 and 333 samples. RealtimeSanitizer runs every engine test on Linux.

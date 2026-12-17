@@ -340,7 +340,7 @@ class CurveEditor final : public Panel {
         float x = 0.0f, w = 0.0f;
         std::string label;
     };
-    std::string itemLabel(int item) const {
+    std::string itemLabel(int item, bool tight = false) const {
         switch (item) {
         case kPoint:
             return "POINT";
@@ -350,7 +350,8 @@ class CurveEditor final : public Panel {
             return "LINE";
         case kGrid: {
             const auto& g = kGrids[static_cast<std::size_t>(grid_)];
-            return std::string("GRID  ") + (barGrid() || g.perBar == 0 ? g.bar : g.cycle);
+            const std::string value = barGrid() || g.perBar == 0 ? g.bar : g.cycle;
+            return tight ? value : "GRID  " + value;
         }
         case kInvert:
             return "INVERT";
@@ -371,12 +372,24 @@ class CurveEditor final : public Panel {
             return {};
         }
     }
+    // The tools flush left and the whole-shape edits flush right. Text keeps a floor the layout does not (kMinTextPx),
+    // so at the smallest sizes the two would meet: the gaps close first, then the grid shows its value alone.
     std::array<ItemBox, kItems> items() const {
+        const float natural = px(10.0f), least = std::max(3.0f, px(4.0f));
+        for (const bool tight : {false, true})
+            for (const float gap : {natural, least}) {
+                auto out = items(gap, tight);
+                const auto& grid = out[static_cast<std::size_t>(kGrid)];
+                if (grid.x + grid.w + least * 2.0f <= out[static_cast<std::size_t>(kInvert)].x)
+                    return out;
+            }
+        return items(least, true); // as tight as it goes
+    }
+    std::array<ItemBox, kItems> items(float gap, bool tight) const {
         std::array<ItemBox, kItems> out{};
         float x = 0.0f;
-        const float gap = px(10.0f);
         for (int i = kPoint; i <= kGrid; ++i) {
-            out[static_cast<std::size_t>(i)].label = itemLabel(i);
+            out[static_cast<std::size_t>(i)].label = itemLabel(i, tight);
             const float w = capsWidth(context_, out[static_cast<std::size_t>(i)].label, kCapsSize);
             out[static_cast<std::size_t>(i)].x = x;
             out[static_cast<std::size_t>(i)].w = w;

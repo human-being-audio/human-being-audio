@@ -1,0 +1,24 @@
+# Modulation: a source carried onto a pad's Start, which then moves while the pattern plays.
+focus 1 0
+tick 5
+down 924 78
+drag 950 300
+drag 985 622
+up 985 622
+tick 5
+expect route.15.source 1
+expect route.15.dest 11
+note on
+tick 40
+note off
+tick 300
+# The modulator's own page, the matrix and the responses.
+focus 3 0
+tick 40
+still 20
+focus 3 4
+tick 40
+still 20
+focus 3 5
+tick 40
+still 20

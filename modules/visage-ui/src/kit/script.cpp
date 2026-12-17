@@ -101,6 +101,15 @@ std::optional<visage::KeyCode> keyNamed(const std::string& name) {
     for (const auto& [n, code] : keys)
         if (name == n)
             return code;
+    // The keys that move through a list a page, or to an end, at a time.
+    static const std::pair<const char*, K> paging[] = {
+        {"Home", K::Home}, {"End", K::End}, {"PageUp", K::PageUp}, {"PageDown", K::PageDown}};
+    for (const auto& [n, code] : paging)
+        if (name == n)
+            return code;
+    // A letter, by its capital: "M".
+    if (name.size() == 1 && name[0] >= 'A' && name[0] <= 'Z')
+        return static_cast<K>(name[0] - 'A' + 'a');
     return std::nullopt;
 }
 
@@ -280,12 +289,39 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             shell.pointer(P::up, x, y, shift);
         } else if (cmd == "wheel" && ls >> x >> y >> d) {
             shell.pointer(P::wheel, x, y, shift, d);
-        } else if (cmd == "key") { // a key pressed on the control last clicked: "key F2", "key Delete"
+        } else if (cmd == "key") { // a key pressed on the control with the focus: "key F2", "key Delete"
             std::string name;
             ls >> name;
             const auto code = keyNamed(name);
             if (!code || !shell.key(*code, shift ? visage::kModifierShift : visage::kModifierNone)) {
                 std::cerr << "key " << name << ": " << (code ? "nothing took it" : "unknown key") << "\n";
+                ++failures;
+            }
+        } else if (cmd == "focused") { // the rest of the line: the start of the focused control's name
+            std::string name;
+            std::getline(ls, name);
+            if (!name.empty() && name.front() == ' ')
+                name.erase(0, 1);
+            const std::string got = shell.focusedName();
+            if (got.rfind(name, 0) != 0) {
+                std::cerr << "focused: got '" << got << "', wanted '" << name << "'\n";
+                ++failures;
+            }
+        } else if (cmd == "named") {
+            const auto turn = shell.turnTabs();
+            std::cout << "named: " << turn.names.size() << " Tab stops\n";
+            for (std::size_t i = 0; i < turn.names.size(); ++i)
+                if (turn.names[i].empty()) {
+                    std::cerr << "named: Tab stop " << i + 1 << ", after '" << (i > 0 ? turn.names[i - 1] : "")
+                              << "', has no name\n";
+                    ++failures;
+                }
+            if (!turn.closed) {
+                std::cerr << "named: "
+                          << (turn.names.empty() ? std::string("Tab reaches nothing")
+                              : turn.kept        ? "Tab stays on '" + turn.names.back() + "'"
+                                                 : "Tab did not come back after '" + turn.names.back() + "'")
+                          << "\n";
                 ++failures;
             }
         } else if (cmd == "choose") { // the rest of the line: the start of an option's name on the menu last opened

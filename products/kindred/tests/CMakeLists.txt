@@ -7,33 +7,42 @@ target_compile_definitions(kd_core_tests PRIVATE KD_MODEL_PATH="${PROJECT_SOURCE
 hba_build_for_host_only(kd_core_tests)
 target_link_libraries(kd_core_tests PRIVATE kd_core Catch2::Catch2WithMain kd_warnings)
 catch_discover_tests(kd_core_tests DISCOVERY_MODE PRE_TEST)
+target_sources(kd_core_tests PRIVATE core/PatternTests.cpp core/PresetTests.cpp)
+target_sources(kd_core_tests PRIVATE core/ParamsTests.cpp core/ParameterReferenceTests.cpp)
+target_compile_definitions(kd_core_tests PRIVATE KD_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json"
+    KD_PRESETS="${PROJECT_SOURCE_DIR}/presets")
+target_link_libraries(kd_core_tests PRIVATE hba_core_testing)
+# The shared macro writes its three tests on one line, which line-based names cannot tell apart: this file names them
+# as every other product's tests do.
+set_source_files_properties(core/ParameterReferenceTests.cpp PROPERTIES COMPILE_OPTIONS -UCATCH_CONFIG_NO_COUNTER)
 
-add_executable(kd_engine_tests engine/PlayerTests.cpp engine/SamplerTests.cpp)
+add_executable(kd_engine_tests engine/PlayerTests.cpp engine/SamplerTests.cpp engine/Allocations.cpp)
 hba_build_for_host_only(kd_engine_tests)
-target_link_libraries(kd_engine_tests PRIVATE kd_engine Catch2::Catch2WithMain kd_warnings)
+target_link_libraries(kd_engine_tests PRIVATE kd_engine hba_core_testing Catch2::Catch2WithMain kd_warnings)
+# The cell's prepared clip, so a test can spoil the frames a move gave up once nothing may read them.
+target_include_directories(kd_engine_tests PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
+# The README's memory figures, which a test measures.
+target_compile_definitions(kd_engine_tests PRIVATE KD_README="${PROJECT_SOURCE_DIR}/README.md")
 if(HBA_RTSAN)
     hba_realtime_suite(kd_engine_tests "~[benchmark]")
 else()
-    catch_discover_tests(kd_engine_tests DISCOVERY_MODE PRE_TEST)
+    catch_discover_tests(kd_engine_tests TEST_SPEC "~[benchmark]" DISCOVERY_MODE PRE_TEST)
+    # A wall-clock budget needs the machine to itself.
+    catch_discover_tests(kd_engine_tests TEST_SPEC "[benchmark]" DISCOVERY_MODE PRE_TEST PROPERTIES RUN_SERIAL TRUE)
 endif()
 
 if(KD_BUILD_PLUGIN)
-    add_executable(kd_plugin_tests Tests.cpp LibraryTests.cpp MapsPanelTests.cpp FieldTests.cpp "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/AboutTests.cpp")
+    add_executable(kd_plugin_tests Tests.cpp LibraryTests.cpp engine/Allocations.cpp)
     hba_build_for_host_only(kd_plugin_tests)
-    target_include_directories(kd_plugin_tests PRIVATE "${HBA_STUDIO_ROOT}/modules/plugin-host/testing/include")
-    target_link_libraries(kd_plugin_tests PRIVATE Kindred Catch2::Catch2WithMain kd_warnings)
-    catch_discover_tests(kd_plugin_tests DISCOVERY_MODE PRE_TEST)
+    target_link_libraries(kd_plugin_tests PRIVATE Kindred hba_plugin_host_testing Catch2::Catch2WithMain kd_warnings)
+    catch_discover_tests(kd_plugin_tests TEST_SPEC "~[timing]" DISCOVERY_MODE PRE_TEST)
+    catch_discover_tests(kd_plugin_tests TEST_SPEC "[timing]" DISCOVERY_MODE PRE_TEST PROPERTIES RUN_SERIAL TRUE)
 endif()
 
 if(KD_BUILD_PLUGIN)
     add_executable(kd-evaluate ../tools/Evaluate.cpp)
     hba_build_for_host_only(kd-evaluate)
     target_link_libraries(kd-evaluate PRIVATE Kindred kd_warnings nlohmann_json::nlohmann_json)
-    add_executable(kd-ui-snapshot ../tools/Snapshot.cpp)
-    hba_build_for_host_only(kd-ui-snapshot)
-    target_include_directories(kd-ui-snapshot PRIVATE "${HBA_STUDIO_ROOT}/modules/plugin-host/testing/include")
-    target_link_libraries(kd-ui-snapshot PRIVATE Kindred kd_warnings)
-    add_custom_target(editor-harness DEPENDS kd-ui-snapshot kd_plugin_tests)
 endif()
 
 if(KD_BUILD_PLUGIN AND APPLE)
@@ -50,4 +59,21 @@ if(KD_BUILD_PLUGIN)
     add_executable(kd-index ../tools/Index.cpp)
     hba_build_for_host_only(kd-index)
     target_link_libraries(kd-index PRIVATE Kindred kd_warnings nlohmann_json::nlohmann_json)
+endif()
+
+# The kit editor's scripted sessions: each script in ui/scripts is a test that drives the editor off screen.
+if(KD_BUILD_PLUGIN)
+    file(GLOB kd_ui_scripts CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/scripts/*.txt")
+    foreach(script IN LISTS kd_ui_scripts)
+        get_filename_component(name "${script}" NAME_WE)
+        add_test(NAME "ui.script.${name}" COMMAND ${KD_UI_HARNESS} --script "${script}" --no-shots)
+    endforeach()
+endif()
+
+# The studio kit's sample-engine pictures: their tests need Visage, which the modules job does not build.
+if(TARGET kd_ui)
+    add_executable(kd-ui-tests "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/SampleEngineTests.cpp")
+    hba_build_for_host_only(kd-ui-tests)
+    target_link_libraries(kd-ui-tests PRIVATE hba_studio_kit Catch2::Catch2WithMain kd_warnings)
+    catch_discover_tests(kd-ui-tests DISCOVERY_MODE PRE_TEST)
 endif()

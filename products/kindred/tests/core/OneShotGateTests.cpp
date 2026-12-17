@@ -87,7 +87,8 @@ TEST_CASE("KitSelector eligibility gate filters loops while keeping default Prev
     // Compatibility config (minOneShot = 0.f): exact Preview 05 behavior picks clip 0
     kd::KitSelector selDefault({.minOneShot = 0.f});
     selDefault.build(2, [&](std::size_t i) { return kd::KitSelector::Clip{scores[i], scores[i], tone, os[i]}; });
-    constexpr kd::KitSelector::Pads empty{SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX};
+    kd::KitSelector::Pads empty;
+    empty.fill(SIZE_MAX);
     CHECK(selDefault.first(empty, {})[0] == 0);
 
     // v23 config (minOneShot = 0.34f): filters clip 0 loop and picks real kick one-shot clip 1!
@@ -121,7 +122,7 @@ TEST_CASE("Ranked one-shot checks agree with exhaustive selection on sparse fold
     for (std::size_t i = 0; i < count; ++i) {
         const auto slot = i % 7;
         roles[i][slot] = .88f + .01f * static_cast<float>(i % 8);
-        // One absent role, many ties, and one non-drum category.
+        // One absent role, many ties, and the percussion family the Flex pads draw from.
         eager[i] = slot == 2 || i % 5 ? .08f : kd::kOneShotThresholdDefault;
         if (i % 19 == 0)
             targeted[i] = eager[i];
@@ -134,10 +135,10 @@ TEST_CASE("Ranked one-shot checks agree with exhaustive selection on sparse fold
     picker.qualify(
         count, [&](std::size_t i) { return clip(targeted, i); },
         [&](const auto& todo) {
-            REQUIRE(todo.size() <= 112);
+            // At most every class's shortlist at once: 112 for the drum pads and 16 for each other family.
+            REQUIRE(todo.size() <= 112 + 11 * 16);
             for (auto i : todo) {
                 REQUIRE(targeted[i] == kd::kUncheckedShot);
-                CHECK(i % 7 < 6);
                 targeted[i] = eager[i];
                 ++checked;
             }

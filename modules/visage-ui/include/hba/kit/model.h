@@ -90,6 +90,10 @@ struct PresetInfo {
     std::string name;
     std::string category;
     std::string searchTerms{};
+    // A word or two on what loading it will do, at the row's right and found by the search ("Recipe", "3 missing");
+    // `warns` shows it in the alert's colour.
+    std::string remark{};
+    bool warns = false;
 };
 
 // A drawn modulation shape the user saved (the same type the user library reads and writes).

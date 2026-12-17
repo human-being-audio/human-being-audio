@@ -416,7 +416,6 @@
     },
     "kindred": {
       "name": "Kindred",
-      "kind": "browser",
       "artifacts": "plugin/Kindred_artefacts/Release",
       "bundle": "com.humanbeingmusic.kindred",
       "manufacturerCode": "Hbmu",

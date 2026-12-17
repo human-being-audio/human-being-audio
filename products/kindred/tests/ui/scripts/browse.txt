@@ -1,0 +1,19 @@
+# The list beside the map: kin of the pinned sound, walked with the keys and put on the pad.
+down 516 288
+up 516 288
+tick 5
+expect pinned 276
+down 600 539
+up 600 539
+tick 2
+key Down
+tick 2
+key Return
+tick 2
+expect pad.0.family 5
+# The results and the starred.
+focus 0 0
+down 128 495
+up 128 495
+tick 300
+still 20

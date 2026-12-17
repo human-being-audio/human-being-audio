@@ -1,0 +1,18 @@
+# A pin made anywhere is revealed at the zoom the player chose: zoomed in on the map's top left, a synth found by the
+# search and pinned from the list comes into view on the next frame, the zoom kept.
+wheel 300 160 4
+tick 5
+expect zoom 2
+down 540 80
+up 540 80
+type synth
+tick 5
+dbl 600 514
+expect pinned 418
+expect pin.inView 0
+tick 3
+expect pin.inView 1
+expect zoom 2
+move 700 700
+tick 300
+still 20

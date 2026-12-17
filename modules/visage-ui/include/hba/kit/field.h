@@ -28,6 +28,7 @@ class EditField final : public visage::TextEditor {
     void enter(const std::string& text);
     void finish(bool commit);
     void focusChanged(bool focused, bool clicked) override;
+    bool keyPress(const visage::KeyEvent& key) override;
 
   private:
     void style(float designSize);

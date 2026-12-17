@@ -1411,7 +1411,41 @@ void TextButton::tick() {
         redraw();
 }
 
+void TextButton::setLook(Look look) {
+    if (look == look_)
+        return;
+    look_ = look;
+    redraw();
+}
+
 void TextButton::draw(visage::Canvas& canvas) {
+    if (look_ != Look::text) {
+        const auto& t = context_.theme;
+        const float h = hover_.value * (enabled_ ? 1.0f : 0.0f), r = context_.px(5.0f);
+        const float line = std::max(1.0f, context_.px(1.0f));
+        if (look_ == Look::primary && enabled_) {
+            canvas.setColor(t.accentA((0.16f + 0.1f * h) * (1.0f - 0.4f * press_.value)));
+            canvas.roundedRectangle(0.0f, 0.0f, width(), height(), r);
+            canvas.setColor(t.accentA(0.75f + 0.25f * h));
+        } else {
+            canvas.setColor(t.inkA(enabled_ ? 0.22f + 0.2f * h : 0.1f));
+        }
+        canvas.roundedRectangleBorder(0.0f, 0.0f, width(), height(), r, line);
+        const float a = (enabled_ ? lerp(0.85f, 1.0f, h) : 0.3f) * (1.0f - 0.25f * press_.value);
+        const float inset = context_.px(10.0f), chevron = menu_ ? context_.px(14.0f) : 0.0f;
+        text(canvas, context_, label_, inset, 0.0f, width() - 2.0f * inset - chevron, height(), size_, a,
+             Weight::medium, just_);
+        if (menu_) {
+            const float cx = width() - inset - context_.px(3.5f), cy = height() * 0.5f;
+            const float th = context_.px(1.2f);
+            canvas.setColor(t.inkA(0.5f + 0.4f * h));
+            canvas.segment(cx - context_.px(3.5f), cy - context_.px(2.0f), cx, cy + context_.px(2.0f), th, true);
+            canvas.segment(cx, cy + context_.px(2.0f), cx + context_.px(3.5f), cy - context_.px(2.0f), th, true);
+        }
+        if (focusCue_.visible)
+            hba::ui::drawKeyboardFocus(canvas, *this, context_.scale);
+        return;
+    }
     const float rest = !enabled_ ? 0.18f : (active_ ? 1.0f : 0.42f);
     const float a = lerp(rest, 1.0f, hover_.value) * (1.0f - 0.35f * press_.value);
     text(canvas, context_, label_, 0.0f, 0.0f, width(), height(), size_, a, active_ ? Weight::medium : weight_, just_);

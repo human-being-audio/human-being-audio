@@ -34,10 +34,14 @@ add_executable(hba_modules_tests
     dsp/tests/ExtremaOlaTests.cpp
     dsp/tests/FilterTests.cpp
     dsp/tests/GainTests.cpp
+    dsp/tests/GrainEngineTests.cpp
     dsp/tests/MotionTests.cpp
     dsp/tests/NonlinearModTests.cpp
+    dsp/tests/PartialEngineTests.cpp
     dsp/tests/ProbeTests.cpp
+    dsp/tests/SampleReaderTests.cpp
     dsp/tests/ScatteringTests.cpp
+    dsp/tests/SpectralEngineTests.cpp
     dsp/tests/TuningTests.cpp
     dsp/tests/VoiceTests.cpp
     dsp/tests/WdfTests.cpp
@@ -53,6 +57,7 @@ add_executable(hba_modules_tests
     core/tests/PresetJsonTests.cpp
     core/tests/PresetOrderTests.cpp
     core/tests/RenderQualityTests.cpp
+    core/tests/SampleEngineParamsTests.cpp
     core/tests/ScalaTests.cpp
     core/tests/SweepTests.cpp
     core/tests/ValueTextTests.cpp
@@ -84,4 +89,6 @@ else()
     target_compile_options(hba_modules_tests PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror)
 endif()
 hba_require_nonblocking(hba_modules_tests)
-catch_discover_tests(hba_modules_tests DISCOVERY_MODE PRE_TEST)
+catch_discover_tests(hba_modules_tests TEST_SPEC "~[benchmark]" DISCOVERY_MODE PRE_TEST)
+# A wall-clock budget needs the machine to itself.
+catch_discover_tests(hba_modules_tests TEST_SPEC "[benchmark]" DISCOVERY_MODE PRE_TEST PROPERTIES RUN_SERIAL TRUE)

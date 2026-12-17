@@ -1,0 +1,55 @@
+# A pad's pages: the region's handles, the envelope's, and the pad's own values.
+focus 1 0
+tick 40
+still 20
+# Start, dragged on the waveform.
+down 378 706
+drag 440 706
+drag 500 706
+up 500 706
+expect pad1Start 0.257 0.012
+# The Envelope tab, One shot: the axis spans the hit, 0.438 s of Kick 008's 0.59 s from that Start, and the release
+# ends at End, so Release is dragged where it starts (0.378 s), along an axis that holds still while it moves.
+focus 1 9
+tick 40
+down 741 507
+drag 700 507
+drag 660 507
+up 660 507
+expect pad1Release 150 4
+# Gate: the key lets go, so Release is dragged where it ends.
+param pad1Mode 1
+param pad1Release 60
+tick 20
+down 693 718
+drag 740 718
+drag 780 718
+up 780 718
+expect pad1Release 118 4
+# Each pad's own page.
+focus 1 4
+tick 40
+expect focus 1
+still 20
+# Hold sits on Attack while both rest at 0: the press takes Hold and pulls the two apart.
+focus 1 9
+tick 40
+expect pad1Hold 0
+down 402 507
+drag 430 507
+drag 460 507
+up 460 507
+expect pad1Attack 0
+expect pad1Hold 38.8 3
+# A Gate pad auditioned from the map is released half a second on, and falls silent.
+param pad1Mode 1
+focus 1 0
+tick 40
+down 516 288
+up 516 288
+tick 5
+expect pad.0.sound 276
+tick 120
+expect pad.0.level 0 0.01
+tick 300
+still 30

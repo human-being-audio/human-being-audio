@@ -81,6 +81,9 @@ class DragOut final : public visage::Frame, public Live {
     DragOut(Context& context, std::string label, std::function<Status()> status, std::function<void()> render,
             std::function<void()> drag);
     ~DragOut() override;
+    // What the corner asks of the product when the pointer comes over it: a file rendered only when asked for is
+    // then ready by the time it is dragged.
+    void onHover(std::function<void()> ask) { hoverAsk_ = std::move(ask); }
 
     void tick() override;
     void draw(visage::Canvas& canvas) override;
@@ -96,7 +99,7 @@ class DragOut final : public visage::Frame, public Live {
     Context& context_;
     std::string label_;
     std::function<Status()> status_;
-    std::function<void()> render_, drag_;
+    std::function<void()> render_, drag_, hoverAsk_;
     Status shown_;
     visage::Point pressAt_{};
     visage::MouseButton button_ = visage::kMouseButtonNone;

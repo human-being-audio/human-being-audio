@@ -324,6 +324,8 @@ void DragOut::mouseUp(const visage::MouseEvent& e) {
 void DragOut::mouseEnter(const visage::MouseEvent&) {
     hover_.target = 1.0f;
     setCursorStyle(visage::MouseCursor::Pointing);
+    if (hoverAsk_)
+        hoverAsk_();
 }
 
 void DragOut::mouseExit(const visage::MouseEvent&) {
