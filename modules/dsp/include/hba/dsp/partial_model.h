@@ -132,10 +132,11 @@ inline double bandEdge(const PartialModel& m, std::size_t b) noexcept HBA_NONBLO
 
 // The frames a read uses: global frames k0 and k1 mixed by t, inside one segment.
 struct FrameRead {
-    int segment = -1; // -1: nothing sounds here
+    int segment = -1; // -1: no partials or noise here
     int k0 = 0;
     int k1 = 0;
     float t = 0.0f;
+    bool verbatim = false; // inside the cut, but no analysis frame kept to it
 };
 
 // The segment holding `position` (the last starting at or before it), or -1 outside the model.
@@ -155,8 +156,9 @@ inline int segmentAt(const PartialModel& m, double position) noexcept HBA_NONBLO
 
 // Reads the model at `position` in [lo, hi) (the loop, or the file's [first, end)) through the frames whose times
 // lie in [lo, hi) and which saw nothing outside [first, end): between two such frames it mixes them, and short of
-// one it holds the nearest. Where there is none (a span narrower than a window, or than a hop) the two frames around
-// the position give that instant's partials. Nothing sounds outside [lo, hi) or the model.
+// one it holds the nearest. A loop narrower than a hop can hold the frames around its centre, but only if they
+// too saw nothing outside [first, end). Otherwise the bank keeps its verbatim read. Nothing sounds outside
+// [lo, hi) or the model.
 inline FrameRead readFrames(const PartialModel& m, double position, double lo, double hi, double first,
                             double end) noexcept HBA_NONBLOCKING {
     FrameRead r;
@@ -181,8 +183,17 @@ inline FrameRead readFrames(const PartialModel& m, double position, double lo, d
     const int kb = std::min(seg.frameCount - 1, static_cast<int>(std::ceil((upto - start) / hop)) - 1);
     r.segment = s;
     if (ka > kb) {
-        r.k0 = seg.firstFrame + k;
-        r.k1 = k + 1 < seg.frameCount ? r.k0 + 1 : r.k0;
+        const auto clean = [&](int frame) {
+            const double time = start + static_cast<double>(frame) * hop;
+            return (start >= first || time >= first + reach) &&
+                   (static_cast<double>(seg.end) <= end || time <= end - reach);
+        };
+        const int next = std::min(k + 1, seg.frameCount - 1);
+        const bool left = clean(k), right = clean(next);
+        if (!left && !right)
+            return {.verbatim = true};
+        r.k0 = seg.firstFrame + (left ? k : next);
+        r.k1 = seg.firstFrame + (right ? next : k);
         r.t = r.k1 != r.k0 ? static_cast<float>(frac) : 0.0f;
     } else if (k < ka || k >= kb) {
         r.k0 = r.k1 = seg.firstFrame + std::clamp(k, ka, kb);

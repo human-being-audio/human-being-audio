@@ -212,6 +212,7 @@ int main(int argc, char** argv) {
         engine.setOversamplingOverride(osOverride);
     engine.setRoutes(preset.routes);
     engine.setModCurves(preset.curves);
+    engine.setNonRealtime(true);
     engine.setNoteParams(preset.params);
 
     const int totalSamples = std::max(256, static_cast<int>(std::llround(durationSec * sr)));

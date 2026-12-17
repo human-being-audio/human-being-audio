@@ -8,7 +8,7 @@
 
 namespace vn {
 
-inline constexpr std::array<hba::core::ParamHelp, 166> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 188> kParamHelp{{
     {"macro1", "Moves everything Macro 1 is routed to; the preset names what it does."},
     {"macro2", "Moves everything Macro 2 is routed to; the preset names what it does."},
     {"macro3", "Moves everything Macro 3 is routed to; the preset names what it does."},
@@ -24,13 +24,11 @@ inline constexpr std::array<hba::core::ParamHelp, 166> kParamHelp{{
     {"loopLength",
      "How much of the source the loop window holds, down to 0.02% and never under 16 samples; scan tables play whole "
      "frames."},
-    {"loopXfade",
-     "Blends the window's end into its start so the loop seam is smooth; a scan table's frames need none."},
+    {"loopXfade", "Blends the end of a Classic loop into its start to smooth the seam."},
     {"direction", "Plays the window forward, reversed, back and forth, stepping through the source, or once."},
-    {"freeze", "Holds the source at Start: a 40 ms loop under Varispeed, still grains under Stretch and Beats."},
-    {"timeMode", "Varispeed moves pitch with speed like tape; Stretch and Beats keep the key's pitch, Beats each hit."},
-    {"timeSpeed",
-     "How fast the source plays through: 50% lasts twice as long, 0% holds still under Stretch and Beats."},
+    {"freeze", "Holds the head at the leading edge of the window, looping up to 40 ms in Classic Varispeed."},
+    {"timeMode", "In Classic, Varispeed links speed and pitch while Stretch and Beats keep the key’s pitch."},
+    {"timeSpeed", "Sets how fast the head travels, with 50% doubling the length of the passage."},
     {"timeGrain", "How long each grain of Stretch and Beats is: short for clear hits, long for smooth tones."},
     {"timeSmooth",
      "From the sampler's cyclic splice at 0% to aligned, seamless grains; in Beats, how hits' tails fill."},
@@ -40,7 +38,7 @@ inline constexpr std::array<hba::core::ParamHelp, 166> kParamHelp{{
     {"endFade", "How long a window played once fades into its end, so a slice never stops mid-sound."},
     {"tune", "Transposes the source in semitones."},
     {"dacClock", "The converter's sample rate: lower clocks alias and lose the top end like an old sampler."},
-    {"interp", "How the converter reads between samples: held steps, straight lines, a smooth curve, or a clean sinc."},
+    {"interp", "How Classic reads between samples, from held steps to a clean sinc."},
     {"bits", "The converter's bit depth: fewer bits add grain and quantisation noise."},
     {"muLaw", "Rounds on a companding curve: quiet detail keeps its steps and loud peaks get coarse ones."},
     {"recon", "The filter after the converter: a steep Butterworth, a warm gentle slope, or none at all."},
@@ -181,6 +179,28 @@ inline constexpr std::array<hba::core::ParamHelp, 166> kParamHelp{{
     {"mod6Feel", "Plays Func 2's cycle straight, dotted or as a triplet."},
     {"mod6Swing", "Delays every second sixteenth of Func 2."},
     {"refPitch", "Sets concert reference pitch for A4 (415 to 466 Hz), scaling 12-TET, MTS-ESP and Scala tunings."},
+    {"engine", "Chooses how the next Chromatic or Slice note reads the source."},
+    {"engineSize", "Sets how long each grain plays."},
+    {"engineDensity", "Sets how many grains overlap in each stream."},
+    {"engineJitter", "Scatters grain positions around the moving head."},
+    {"engineSpread", "Pans individual grains across the stereo field."},
+    {"engineSmooth", "Smooths the joins between grains."},
+    {"engineSpacing", "Sets how far behind the previous tap each stream reads."},
+    {"engineTaps", "Chooses how many streams of grains play."},
+    {"engineTaper", "Shapes the attack and release of each grain."},
+    {"engineFill", "Scatters the phases of the frequency bins to diffuse the sound."},
+    {"engineBlur", "Smears spectral detail over time."},
+    {"engineSift", "Keeps the strongest peaks as quieter frequencies fall away."},
+    {"engineLow", "Cuts frequencies below this point."},
+    {"engineHigh", "Cuts frequencies above this point."},
+    {"engineComb", "Cuts between harmonics of the root."},
+    {"enginePartials", "Limits the number of resynthesised partials, strongest first."},
+    {"engineWobble", "Restores the small pitch movements of the original partials."},
+    {"engineOddEven", "Tilts the level balance between odd and even harmonics."},
+    {"engineInharmonic", "Moves upper partials away from or towards the root."},
+    {"engineShift", "Adds the same number of hertz to every partial."},
+    {"engineNoise", "Sets the level of the noisy part of the analysed sound."},
+    {"engineFormant", "Moves the spectral envelope independently of pitch in Additive and Spectral."},
 }};
 
 } // namespace vn

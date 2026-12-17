@@ -81,6 +81,10 @@ inline bool timeActs(PlayMode mode) noexcept HBA_NONBLOCKING {
     return mode == PlayMode::chromatic || mode == PlayMode::slice;
 }
 
+inline bool usesEngine(const Params& p) noexcept HBA_NONBLOCKING {
+    return timeActs(static_cast<PlayMode>(p.choice(ParamId::playMode))) && p.choice(ParamId::engine) != 0;
+}
+
 // The time a voice plays: the one set where Time acts, Varispeed elsewhere.
 inline TimeMode timeOf(PlayMode mode, TimeMode set) noexcept HBA_NONBLOCKING {
     return timeActs(mode) ? set : TimeMode::varispeed;
@@ -88,8 +92,9 @@ inline TimeMode timeOf(PlayMode mode, TimeMode set) noexcept HBA_NONBLOCKING {
 
 // Freeze shrinks the window to a grain only under Varispeed; Stretch and Beats freeze by holding the time head.
 inline bool freezeShrinks(const Params& p) noexcept HBA_NONBLOCKING {
-    return p.on(ParamId::freeze) && timeOf(static_cast<PlayMode>(p.choice(ParamId::playMode)),
-                                           static_cast<TimeMode>(p.choice(ParamId::timeMode))) == TimeMode::varispeed;
+    return !usesEngine(p) && p.on(ParamId::freeze) &&
+           timeOf(static_cast<PlayMode>(p.choice(ParamId::playMode)),
+                  static_cast<TimeMode>(p.choice(ParamId::timeMode))) == TimeMode::varispeed;
 }
 
 // Beats: how loud the tail fills the gap after a hit, from how far the head is through the hit's segment (0..1):

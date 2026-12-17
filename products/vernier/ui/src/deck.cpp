@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Vernier's deck: the six stations (Source, Converter, Filter, Envelopes, Space, Voicing), the six modulators,
+// Vernier's deck: eight stations, the six modulators,
 // the matrix, the responses and the library. Every picture is drawn from the laws the engine plays.
 #include "drawn.h"
+#include "engine_pictures.h"
 #include "panels.h"
 
 #include "vn/space_law.h"
@@ -76,8 +77,9 @@ class SeamView final : public visage::Frame, public Live {
             return;
         Key k;
         k.add(ctx_.model.wiredKey());
-        for (ParamId id : {ParamId::source, ParamId::playMode, ParamId::start, ParamId::loopLength, ParamId::loopXfade,
-                           ParamId::direction, ParamId::freeze, ParamId::zeroLock, ParamId::scanMode})
+        for (ParamId id :
+             {ParamId::source, ParamId::engine, ParamId::playMode, ParamId::start, ParamId::loopLength,
+              ParamId::loopXfade, ParamId::direction, ParamId::freeze, ParamId::zeroLock, ParamId::scanMode})
             k.add(ctx_.model.get(id));
         k.add(static_cast<float>(ctx_.model.visuals().userGeneration + 7u * static_cast<unsigned>(shownSlice(ctx_))));
         k.add(static_cast<float>(hover_));
@@ -110,7 +112,8 @@ class SeamView final : public visage::Frame, public Live {
 
         const auto dir = static_cast<Direction>(p.choice(ParamId::direction));
         const loop::Window win = windowSamples(*s, p, shownSlice(ctx_));
-        const double xf = loop::crossfade(win, dir, static_cast<double>(p[ParamId::loopXfade]));
+        const double xf =
+            stretch::usesEngine(p) ? 0.0 : loop::crossfade(win, dir, static_cast<double>(p[ParamId::loopXfade]));
         const Stream st = stream(*s, win, dir, xf);
         const int total = static_cast<int>(st.played.size());
         if (total < 2)
@@ -149,7 +152,7 @@ class SeamView final : public visage::Frame, public Live {
         hover_ = e.position.x < 0.5f * width() ? kEnd : kStart;
         ctx_.hoverTip(*this, static_cast<int>(hover_ == kEnd ? ParamId::loopLength : ParamId::start),
                       "The loop's seam as it plays: drag either side to trim that end sample by sample (Shift for "
-                      "finer). Wheel sets Crossfade.");
+                      "finer). Wheel sets Classic crossfade.");
         redraw();
     }
     void mouseExit(const visage::MouseEvent&) override {
@@ -191,7 +194,9 @@ class SeamView final : public visage::Frame, public Live {
             ctx_.model.begin(ParamId::start);
         } else {
             const auto dir = static_cast<Direction>(set.choice(ParamId::direction));
-            const double xf = loop::crossfade({a0_, b0_}, dir, static_cast<double>(set[ParamId::loopXfade]));
+            const double xf = stretch::usesEngine(set)
+                                  ? 0.0
+                                  : loop::crossfade({a0_, b0_}, dir, static_cast<double>(set[ParamId::loopXfade]));
             perPx_ = streamSpan({a0_, b0_}, dir, xf) * 2.0 / std::max(1.0f, width());
             // In Reverse the seam runs from the window's start back into its end: the sides swap.
             trim_ = dir == Direction::reverse ? (side == kEnd ? kStart : kEnd) : side;
@@ -232,7 +237,7 @@ class SeamView final : public visage::Frame, public Live {
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
-        if (trim_ != kNone)
+        if (trim_ != kNone || usesEngine(ctx_))
             return true;
         if (std::abs(e.wheel_delta_y) < 1.0e-5f)
             return false;
@@ -472,7 +477,9 @@ std::unique_ptr<Page> sourcePage(Context& ctx) {
 
     p.valueAt(ParamId::start, "START", 0, 0);
     p.valueAt(ParamId::loopLength, "LOOP LENGTH", 1, 0).setRelevant([scanning] { return !scanning(); });
-    p.valueAt(ParamId::loopXfade, "CROSSFADE", 0, 1).setRelevant([scanning] { return !scanning(); });
+    p.valueAt(ParamId::loopXfade, "CROSSFADE", 0, 1).setRelevant([scanning, &ctx] {
+        return !scanning() && !usesEngine(ctx);
+    });
     p.valueAt(ParamId::tune, "TUNE", 1, 1);
     p.valueAt(ParamId::startRnd, "START RANDOM", 0, 2);
     p.valueAt(ParamId::velToStart, "VEL \xe2\x86\x92 START", 1, 2);
@@ -491,6 +498,7 @@ struct TimeMap {
     int count = 0;
     double window = 1.0, speed = 1.0, fit = 1.0;
     TimeMode mode = TimeMode::varispeed;
+    bool independent = false;
     bool loaded = true, acts = true, reverse = false, frozen = false;
     std::vector<double> onsets;
 };
@@ -511,9 +519,14 @@ void mapTime(Context& ctx, const Params& prm, TimeMap& m) {
     const auto dir = static_cast<Direction>(prm.choice(ParamId::direction));
     m.reverse = dir == Direction::reverse;
     m.mode = stretch::timeOf(mode, static_cast<TimeMode>(prm.choice(ParamId::timeMode)));
-    m.frozen = prm.on(ParamId::freeze) && m.mode != TimeMode::varispeed;
+    m.independent = stretch::usesEngine(prm);
+    if (m.independent)
+        m.mode = TimeMode::varispeed;
+    m.frozen = prm.on(ParamId::freeze) && (m.independent || m.mode != TimeMode::varispeed);
     m.fit = stretch::fitSpeed(s->seconds(), prm.choice(ParamId::timeFit), static_cast<double>(ctx.model.visuals().bpm));
     m.speed = m.frozen ? 0.0 : stretch::playSpeed(static_cast<double>(prm[ParamId::timeSpeed]), m.fit);
+    if (m.independent)
+        return;
     // Beats plays its hits forward and not frozen; elsewhere it stretches, as the engine does.
     const TimeMode laid =
         m.mode == TimeMode::beats && (m.frozen || m.reverse || dir == Direction::pingPong) ? TimeMode::stretch : m.mode;
@@ -533,8 +546,10 @@ void mapTime(Context& ctx, const Params& prm, TimeMap& m) {
 std::unique_ptr<Page> timePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "TIME", [&ctx] { return timeSummary(ctx); });
     Page& p = *page;
-    p.setRole("How the window plays in time: as tape, stretched, or hit by hit.");
-    p.tokens(ParamId::timeMode, "MODE", 10.5f, 11.0f);
+    p.setRole("Set the playback speed or fit the source to the beat.");
+    p.tokens(ParamId::timeMode, "CLASSIC MODE", 10.5f, 11.0f).setRelevant([&ctx] {
+        return !usesEngine(ctx) && stretch::timeActs(static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)));
+    });
     p.chooser(ParamId::timeFit, "FIT TO THE TEMPO");
     p.tokens(ParamId::sliceTrigger, "SLICE KEYS", 10.5f, 11.0f).setRelevant([&ctx] {
         return static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)) == PlayMode::slice;
@@ -545,7 +560,8 @@ std::unique_ptr<Page> timePage(Context& ctx) {
 
     const auto acting = [&ctx] { return stretch::timeActs(static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode))); };
     const auto grained = [&ctx, acting] {
-        return acting() && static_cast<TimeMode>(choiceOf(ctx, ParamId::timeMode)) != TimeMode::varispeed;
+        return !usesEngine(ctx) && acting() &&
+               static_cast<TimeMode>(choiceOf(ctx, ParamId::timeMode)) != TimeMode::varispeed;
     };
     const auto once = [&ctx] {
         return static_cast<Direction>(choiceOf(ctx, ParamId::direction)) == Direction::oneShot ||
@@ -577,25 +593,25 @@ std::unique_ptr<Page> timePage(Context& ctx) {
         // Freeze holds the grains of Stretch and Beats still; under Varispeed it holds a short loop Speed still plays.
         h.shown = [&ctx, acting] {
             return acting() && !(flagOf(ctx, ParamId::freeze) &&
-                                 static_cast<TimeMode>(choiceOf(ctx, ParamId::timeMode)) != TimeMode::varispeed);
+                                 (usesEngine(ctx) ||
+                                  static_cast<TimeMode>(choiceOf(ctx, ParamId::timeMode)) != TimeMode::varispeed));
         };
         g.addHandle(std::move(h));
     }
     g.describe = [](visage::Point u) {
         char buf[128];
-        std::snprintf(
-            buf, sizeof buf,
-            "%.2f\xc3\x97 the window's length out  \xc2\xb7  %.0f%% through the window  \xc2\xb7  grains read at "
-            "the key's pitch",
-            static_cast<double>(u.x) * TimeMap::kAcross, 100.0 * static_cast<double>(u.y));
+        std::snprintf(buf, sizeof buf,
+                      "%.2f\xc3\x97 the window's length out  \xc2\xb7  %.0f%% through the window  \xc2\xb7  drag the "
+                      "handle to set Speed",
+                      static_cast<double>(u.x) * TimeMap::kAcross, 100.0 * static_cast<double>(u.y));
         return std::string(buf);
     };
     g.watch = [&ctx] {
         Key k;
         k.add(ctx.model.wiredKey());
-        for (ParamId id : {ParamId::source, ParamId::playMode, ParamId::start, ParamId::loopLength, ParamId::direction,
-                           ParamId::freeze, ParamId::zeroLock, ParamId::timeMode, ParamId::timeGrain,
-                           ParamId::timeSmooth, ParamId::timeFit, ParamId::sliceTrigger})
+        for (ParamId id : {ParamId::source, ParamId::engine, ParamId::playMode, ParamId::start, ParamId::loopLength,
+                           ParamId::direction, ParamId::freeze, ParamId::zeroLock, ParamId::timeMode,
+                           ParamId::timeGrain, ParamId::timeSmooth, ParamId::timeFit, ParamId::sliceTrigger})
             k.add(ctx.model.get(id));
         k.add(ctx.model.visuals().bpm);
         k.add(static_cast<float>(ctx.model.visuals().userGeneration));
@@ -641,7 +657,7 @@ std::unique_ptr<Page> timePage(Context& ctx) {
         // The time head: where the window is, second by second, at Speed.
         const double toTop = m.speed > 0.0 ? m.window / m.speed : 1.0e30;
         const double headEnd = std::min(across, toTop);
-        const bool tape = m.mode == TimeMode::varispeed;
+        const bool tape = !m.independent && m.mode == TimeMode::varispeed;
         canvas.setColor(withAlpha(tape ? sapphireLight() : t.ink, tape ? 0.95f : 0.30f));
         canvas.segment(X(0.0), Y(0.0), X(headEnd), Y(m.speed * headEnd), graph.px(tape ? 2.0f : 1.0f), true);
         // The grains, each reading at the key's pitch for its length along the head (Reverse reads back, as the head
@@ -691,10 +707,11 @@ std::unique_ptr<Page> timePage(Context& ctx) {
         }
         char cap[160];
         const double out = m.speed > 0.0 ? m.window / m.speed : 0.0;
-        const std::string name = hba::kit::capsText(std::string(choices::timeMode[static_cast<std::size_t>(m.mode)]));
+        const std::string name =
+            m.independent ? "INDEPENDENT"
+                          : hba::kit::capsText(std::string(choices::timeMode[static_cast<std::size_t>(m.mode)]));
         if (m.frozen)
-            std::snprintf(cap, sizeof cap, "%s  \xc2\xb7  FROZEN: THE GRAINS HOLD WHERE THE WINDOW STARTS",
-                          name.c_str());
+            std::snprintf(cap, sizeof cap, "%s  \xc2\xb7  FROZEN AT THE LEADING EDGE", name.c_str());
         else if (m.speed <= 0.0)
             std::snprintf(cap, sizeof cap, "%s  \xc2\xb7  SPEED 0: TIME STANDS STILL", name.c_str());
         else if (m.mode == TimeMode::beats)
@@ -714,6 +731,24 @@ std::unique_ptr<Page> timePage(Context& ctx) {
 }
 
 // ============================================================================
+std::unique_ptr<Page> enginePage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "ENGINE", [&ctx] {
+        return stretch::timeActs(static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)))
+                   ? choiceText(ctx, ParamId::engine)
+                   : std::string("Classic");
+    });
+    auto& p = *page;
+    p.setRole("Choose how the next Chromatic or Slice note reads the source.");
+    p.tokens(ParamId::engine, "ENGINE", 11.0f, 12.0f).setRelevant([&ctx] {
+        return stretch::timeActs(static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)));
+    });
+    p.tokens(ParamId::playMode, "PLAY MODE", 10.5f, 11.0f);
+    auto& seam = p.own<SeamView>(ctx);
+    p.place(seam, kCentreX, kPlotTop, kCentreW, kPlotH);
+    pictures::populate(p, ctx, seam);
+    return page;
+}
+
 // 3. CONVERTER: the clock, the bits, the output filter and the preamp.
 // ============================================================================
 // Bits for a quantiser step `db` below full scale: stepDb inverted.
@@ -736,7 +771,7 @@ std::unique_ptr<Page> converterPage(Context& ctx) {
     });
     Page& p = *page;
     p.setRole("A sampler's converter: its clock, depth and filter.");
-    p.chooser(ParamId::interp, "INTERPOLATION");
+    p.chooser(ParamId::interp, "INTERPOLATION").setRelevant([&ctx] { return !usesEngine(ctx); });
     p.chooser(ParamId::recon, "OUTPUT FILTER");
     p.toggle(ParamId::muLaw, "\xc2\xb5-law companding");
     p.tokens(ParamId::subOctave, "SUB OCTAVE", 10.5f, 12.0f);
@@ -1286,6 +1321,7 @@ class Deck final : public hba::kit::DeckPages<Panel> {
     explicit Deck(Context& ctx) : DeckPages(ctx) {
         addPage(sourcePage(ctx));
         addPage(timePage(ctx));
+        addPage(enginePage(ctx));
         addPage(converterPage(ctx));
         addPage(filterPage(ctx));
         addPage(envelopesPage(ctx));

@@ -47,7 +47,6 @@ void PluginModel::refreshVisuals() {
         sample_ = std::move(now);
         processor_.bouncer.invalidate();
     }
-    processor_.samples.collect();
     // A file the player just loaded is what they want to hear: the source moves to it, as one undo step.
     if (const auto loads = processor_.samples.loads(); loads != seenLoads_) {
         seenLoads_ = loads;
@@ -135,6 +134,7 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         eng.setRoutes(preset.routes);
         eng.setModCurves(preset.curves);
         eng.setOversamplingOverride(1);
+        eng.setNonRealtime(true);
         eng.setNoteParams(preset.params);
         eng.noteOn(48, 0.85f);
         eng.noteOn(55, 0.78f);
@@ -179,10 +179,11 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     engine->setModCurves(processor_.curves.all());
     engine->setTuning(processor_.tuning.currentTable(static_cast<double>(params[ParamId::refPitch])));
     engine->setOversamplingOverride(1);
+    engine->setNonRealtime(true);
     engine->setNoteParams(params);
     // The player's own sample, held for the whole measurement; Slice mode's keys start at the first slice.
     const auto user = processor_.samples.current();
-    engine->setUserSample(user.get(), 1);
+    engine->setUserSample(user, 1);
     const bool slicing = static_cast<PlayMode>(params.choice(ParamId::playMode)) == PlayMode::slice;
     engine->noteOn(slicing ? kSliceBaseNote : kNote, 0.88f);
     const auto frames = static_cast<std::size_t>(std::lround(kSeconds * rate));

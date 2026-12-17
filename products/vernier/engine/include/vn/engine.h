@@ -46,6 +46,7 @@ class Engine {
     void prepare(double sampleRate, int maxBlockSize);
     void reset() noexcept HBA_NONBLOCKING;
 
+    void setNonRealtime(bool offline) noexcept HBA_NONBLOCKING;
     void setOversamplingOverride(int factor) noexcept HBA_NONBLOCKING;
     static int latencyForOversampling(int factor) noexcept HBA_NONBLOCKING;
 
@@ -57,10 +58,9 @@ class Engine {
     // takes them from its own params, so call this before a block's MIDI for a note at its first sample to play them.
     void setNoteParams(const Params& params) noexcept HBA_NONBLOCKING;
 
-    // The player's own sample: played from the next block. `data` must stay alive until userSampleAck() reaches
-    // `generation` or beyond for the sample that replaces it.
-    void setUserSample(const SampleData* data, std::uint32_t generation) noexcept HBA_NONBLOCKING;
-    std::uint32_t userSampleAck() const noexcept HBA_NONBLOCKING;
+    // One producer publishes the player's sample off the audio thread. Only the newest pending
+    // source is needed, even when the host has suspended playback. process() borrows it without a copy.
+    void setUserSample(std::shared_ptr<const SampleData> data, std::uint32_t generation) noexcept;
 
     void noteOn(int midiNote, float velocity, int memberChannel = 1) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote, int memberChannel = 1) noexcept HBA_NONBLOCKING;

@@ -5,6 +5,7 @@
 #include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
 #include <hba/core/param_math.h>
+#include <hba/core/sample_engine_params.h>
 #include <hba/core/value_text.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/lane_math.h>
@@ -35,7 +36,19 @@ using hba::core::Unit;
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
 
-enum class Section : std::uint8_t { macro, source, time, dac, filter, envelopes, space, voicing, motion, setup };
+enum class Section : std::uint8_t {
+    macro,
+    source,
+    time,
+    dac,
+    filter,
+    envelopes,
+    space,
+    voicing,
+    motion,
+    setup,
+    engine
+};
 
 enum class ParamId : std::uint8_t {
     // Bank 0 (0..7): macros
@@ -232,9 +245,16 @@ enum class ParamId : std::uint8_t {
 
     // Non-automatable session concert pitch reference (A4 = 415..466 Hz, default 440 Hz)
     refPitch,
-
-    count
+    engine,
+    sampleFirst,
+    count = sampleFirst + hba::core::kSampleFieldCount
 };
+
+enum class SampleEngine : std::uint8_t { classic, granular, additive, spectral };
+
+constexpr ParamId sampleParam(hba::core::SampleField field) noexcept {
+    return static_cast<ParamId>(static_cast<int>(ParamId::sampleFirst) + static_cast<int>(field));
+}
 
 inline constexpr std::size_t kParamCount = static_cast<std::size_t>(ParamId::count);
 inline constexpr int kAutomatableCount = 64;
@@ -333,9 +353,12 @@ struct ParamSpec {
     ModTiming timing = ModTiming::block;
     float mutate = 0.0f;
     Section section = Section::source;
+    bool whole = false;
+    bool steppedDestination = false;
 };
 
 namespace choices {
+inline constexpr std::array<std::string_view, 4> engine{"Classic", "Granular", "Additive", "Spectral"};
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
 inline constexpr std::array<std::string_view, kSourceCount> source{
     "Formant Choir",   "Spectral Metal", "Brass Sweep", "Bell Glass",  "Hollow Reed",  "Dark Reese",   "Acid Harmonic",
@@ -582,6 +605,19 @@ constexpr auto lane(int m, const hba::core::LaneDefaults& defaults) {
         hba::core::laneRows(kLaneText[static_cast<std::size_t>(m)], m, hba::core::kLaneOrder, defaults), laneSpec);
 }
 
+inline constexpr auto kSampleText = hba::core::sampleText(-1, {.keyStem = "engine", .nameStem = "Engine"});
+constexpr ParamSpec sampleSpec(const hba::core::SampleRow& row) {
+    auto s = rng(sampleParam(row.field), row.key, row.name, row.min, row.max, row.def, row.unit, row.skew,
+                 Section::engine, 0.0f, row.skew == 0.0f ? 0.0f : row.max - row.min, false);
+    s.whole = row.whole;
+    if (!row.choices.empty()) {
+        s.kind = ParamKind::choice;
+        s.choices = row.choices;
+        s.steppedDestination = true;
+    }
+    return s;
+}
+
 inline constexpr ParamSpec kFixedRows[]{
     detail::macro(ParamId::macro1, "macro1", "Macro 1"),
     detail::macro(ParamId::macro2, "macro2", "Macro 2"),
@@ -714,7 +750,9 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRow
     detail::lane(4, {.on = 1.0f, .rate = 6, .shape = 6, .mode = 2, .sustain = 0.55f, .loop = 1.0f}),
     detail::lane(5, {.rate = 7, .shape = 6, .mode = 2}),
     std::array<ParamSpec, 1>{detail::rng(ParamId::refPitch, "refPitch", "A4 Pitch", 415.0f, 466.0f, 440.0f, Unit::hz,
-                                         1.0f, Section::voicing, 0.0f, 0.0f, false, ModScale::none)});
+                                         1.0f, Section::voicing, 0.0f, 0.0f, false, ModScale::none)},
+    std::array{detail::ch(ParamId::engine, "engine", "Engine", choices::engine, 0, Section::engine, 0.0f, false)},
+    hba::core::writeSampleRows<ParamSpec>(hba::core::sampleRows(detail::kSampleText, -1), detail::sampleSpec));
 
 static_assert(
     [] {
@@ -736,16 +774,19 @@ inline bool isIntegerParam(const ParamSpec& spec) noexcept HBA_NONBLOCKING {
 }
 
 inline float toNormalized(const ParamSpec& spec, float real) noexcept HBA_NONBLOCKING {
-    return hba::core::toNormalisedLogSkew(real, spec.min, spec.max, spec.def, spec.skew, !isIntegerParam(spec));
+    return hba::core::toNormalisedLogSkew(spec.whole ? std::round(real) : real, spec.min, spec.max, spec.def, spec.skew,
+                                          !isIntegerParam(spec));
 }
 inline float fromNormalized(const ParamSpec& spec, float norm) noexcept HBA_NONBLOCKING {
-    return hba::core::fromNormalisedLogSkew(norm, spec.min, spec.max, spec.def, spec.skew, !isIntegerParam(spec));
+    const auto value =
+        hba::core::fromNormalisedLogSkew(norm, spec.min, spec.max, spec.def, spec.skew, !isIntegerParam(spec));
+    return spec.whole ? std::round(value) : value;
 }
 inline float clampValue(const ParamSpec& spec, float real) noexcept HBA_NONBLOCKING {
     if (!std::isfinite(real))
         return spec.def;
     const float clamped = std::clamp(real, spec.min, spec.max);
-    if (isIntegerParam(spec))
+    if (spec.whole || isIntegerParam(spec))
         return std::round(clamped);
     return clamped;
 }

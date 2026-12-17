@@ -4,6 +4,7 @@
 #include "hba/kit/text.h"
 
 #include <hba/core/hash.h>
+#include <hba/dsp/sample_view.h>
 #include <hba/dsp/spectral_envelope.h>
 
 #include <algorithm>
@@ -135,11 +136,10 @@ void drawHead(visage::Canvas& canvas, const Graph& g, float x) {
 double Sound::folded(double at) const {
     if (!looped())
         return at;
-    const double a = std::min(loop, end), length = std::max(loop, end) - a;
-    double x = std::fmod(at - a, length);
-    if (x < 0.0)
-        x += length;
-    return a + x;
+    const double frames = pingPongFrames > 0.0 ? pingPongFrames : 1.0;
+    const auto wrap = pingPongFrames > 0.0 ? hba::dsp::LoopWrap::pingPong : hba::dsp::LoopWrap::loop;
+    const hba::dsp::LoopSpan span{std::min(loop, end) * frames, std::max(loop, end) * frames, wrap};
+    return hba::dsp::foldIntoLoop(span, at * frames) / frames;
 }
 
 void siftCells(const grid::Cells& db, const std::function<double(double)>& gain, grid::Cells& out,
@@ -358,6 +358,7 @@ float GranularPicture::groundKey() {
     mix(h, sound_.start);
     mix(h, sound_.end);
     mix(h, sound_.loop);
+    mix(h, sound_.pingPongFrames);
     mix(h, sound_.pitch);
     const float size = value(context_.model, setup_.size, true), spacing = value(context_.model, setup_.spacing, true);
     const int n = taps(true);
@@ -445,7 +446,8 @@ void GranularPicture::paintLive(visage::Canvas& canvas, Graph& graph) {
     const double lo = std::min(sound_.loop, sound_.end), hi = std::max(sound_.loop, sound_.end);
     for (const auto& w : liveWindows()) {
         const double at = w.from + w.span * w.age;
-        const bool looping = sound_.looped() && at >= lo - 1.0e-6 && at <= hi + 1.0e-6;
+        const double turn = sound_.pingPongFrames > 0.0 ? hba::dsp::kPingPongTurn / sound_.pingPongFrames : 0.0;
+        const bool looping = sound_.looped() && at >= lo - turn - 1.0e-6 && at <= hi + 1.0e-6;
         const auto alpha = static_cast<float>(tapGain(w.tap));
         const auto place = [this, looping](double x) { return std::clamp(looping ? sound_.folded(x) : x, 0.0, 1.0); };
         outline(

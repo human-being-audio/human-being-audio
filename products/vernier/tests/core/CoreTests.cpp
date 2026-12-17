@@ -373,3 +373,35 @@ TEST_CASE("Choice parser accepts ergonomic ASCII fallbacks for Unicode symbols",
     REQUIRE(clock.has_value());
     CHECK(*clock == Catch::Approx(22050.0f).margin(1.0f));
 }
+
+TEST_CASE("Every engine row survives a preset and follows an automated macro through the matrix", "[core][engine]") {
+    vn::Preset sound;
+    sound.params[vn::ParamId::engine] = static_cast<float>(vn::SampleEngine::additive);
+    for (const auto field : hba::core::kSampleOrder) {
+        const auto id = vn::sampleParam(field);
+        const auto& row = vn::spec(id);
+        const auto index = static_cast<std::size_t>(field);
+        CAPTURE(row.key);
+        REQUIRE(vn::Matrix::destFor(id));
+        REQUIRE(row.def == hba::core::sampleRange(field).def);
+        sound.routes[index] = vn::Matrix::route(vn::ModSource::macro1, id, 1.0f);
+        sound.params[id] = row.min;
+    }
+    const auto copy = vn::parsePreset(vn::serializePreset(sound));
+    REQUIRE(copy);
+    CHECK(copy->params.choice(vn::ParamId::engine) == static_cast<int>(vn::SampleEngine::additive));
+    vn::ModSourceValues sources{};
+    sources[static_cast<std::size_t>(vn::ModSource::macro1)] = 1.0;
+    const auto moved = vn::Matrix::apply(copy->params, vn::Matrix::sums(copy->routes, sources));
+    for (const auto f : hba::core::kSampleOrder) {
+        const auto id = vn::sampleParam(f);
+        CAPTURE(vn::spec(id).key);
+        CHECK(copy->params[id] == vn::spec(id).min);
+        CHECK(moved[id] > copy->params[id]);
+        CHECK(moved[id] <= vn::spec(id).max);
+    }
+    const auto older = vn::parsePreset(R"({"params":{"zMorph":0.6}})");
+    REQUIRE(older);
+    CHECK(older->params.choice(vn::ParamId::engine) == 0);
+    CHECK(older->params[vn::sampleParam(hba::core::SampleField::partials)] == 128.0f);
+}

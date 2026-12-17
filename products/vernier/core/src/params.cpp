@@ -90,6 +90,8 @@ std::string formatValue(const ParamSpec& spec, float real) {
         std::snprintf(buf, sizeof(buf), "%+d oct", oct);
         return oct == 0 ? "0 oct" : std::string(buf);
     }
+    if (spec.whole)
+        return std::to_string(static_cast<int>(v));
     if (spec.id == ParamId::refPitch)
         return hba::core::formatRefPitch(v);
     const bool signedVal = spec.min < 0.0f && spec.max > 0.0f;

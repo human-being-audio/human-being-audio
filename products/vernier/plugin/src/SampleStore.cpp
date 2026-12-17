@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "SampleStore.h"
 
+#include "PartialState.h"
+
 #include <hba/host/audio_file_loader.h>
 #include <hba/host/audio_files.h>
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -13,12 +15,13 @@ namespace vn {
 
 namespace {
 
-constexpr int kStateVersion = 1;
+constexpr int kStateVersion = 2;
 constexpr double kMinRate = 8000.0;
 constexpr double kMaxRate = 384000.0;
-// The session keeps the source as 24-bit FLAC: the mono is set to that grid before it is built, so a recalled
+// The session keeps the source as 24-bit FLAC: each side is set to that grid before it is built, so a recalled
 // session rebuilds exactly the sample that played.
 constexpr int kBits = 24;
+constexpr int kChunk = 8192;
 constexpr float kFullScale = 8388608.0f; // 2^23
 
 int toCode(float x) noexcept {
@@ -46,20 +49,27 @@ bool SampleStore::load(const juce::File& file) {
         note_ = "Reading " + file.getFileName().toStdString();
     }
     loader_.addJob([this, file, token] {
-        Source source;
-        if (std::string why = decode(file, source); !why.empty()) {
-            if (request_.load(std::memory_order_acquire) == token) {
-                const std::lock_guard<std::mutex> guard(lock_);
+        const auto cancelled = [this, token] { return request_.load(std::memory_order_acquire) != token; };
+        const auto fail = [&](std::string why) {
+            const std::lock_guard<std::mutex> guard(lock_);
+            if (!cancelled())
                 note_ = std::move(why);
-            }
+        };
+        if (cancelled())
             return;
-        }
+        Source source;
+        if (std::string why = decode(file, source); !why.empty())
+            return fail(std::move(why));
         ImportReport report;
-        auto sample = buildUserSample(source.mono, source.rate, source.name, &report);
-        if (request_.load(std::memory_order_acquire) != token)
-            return; // a newer file or a recalled session won
-        std::string note = describe(source, report);
-        publish(std::move(sample), std::move(source), std::move(note), true, token);
+        auto sample = buildUserSample(source.left, source.right, source.rate, source.name, &report, {}, cancelled);
+        if (cancelled())
+            return;
+        if (!sample)
+            return fail("Could not analyse " + source.name);
+        auto packed = pack(source, *sample->partials);
+        if (!packed.isValid())
+            return fail("Could not save " + source.name + " in the session");
+        publish(std::move(sample), std::move(packed), describe(source, report), true, token);
     });
     return true;
 }
@@ -89,23 +99,27 @@ std::string SampleStore::note() const {
 }
 
 std::string SampleStore::decode(const juce::File& file, Source& out) {
-    auto loaded = hba::host::loadAudioFile(file, {.maxSeconds = kMaxImportSeconds, .mono = true});
+    auto loaded = hba::host::loadAudioFile(file, {.maxSeconds = kMaxImportSeconds});
     if (!loaded.ok())
         return loaded.error;
     const std::string name = file.getFileName().toStdString();
     if (loaded.audio.sampleRate > kMaxRate)
         return name + " has a sample rate above 384 kHz; Kymogram plays files from 8 kHz to 384 kHz.";
-    std::vector<float>& mono = loaded.audio.channels.front();
+    auto& channels = loaded.audio.channels;
     float peak = 0.0f;
-    for (const float v : mono)
-        peak = std::max(peak, std::abs(v));
+    for (const auto& channel : channels)
+        for (const auto v : channel)
+            peak = std::max(peak, std::abs(v));
     if (peak < 1.0e-6f)
         return name + " is silent.";
-    // Full scale, then the 24-bit grid the session keeps (buildUserSample sets the level it plays at).
+    // One gain for both sides preserves the balance. A mono file decodes as two identical planes.
     const float gain = 1.0f / peak;
-    for (float& v : mono)
-        v = static_cast<float>(toCode(v * gain)) / kFullScale;
-    out.mono = std::move(mono);
+    for (auto& channel : channels)
+        for (auto& v : channel)
+            v = static_cast<float>(toCode(v * gain)) / kFullScale;
+    out.left = std::move(channels[0]);
+    if (channels[1] != out.left)
+        out.right = std::move(channels[1]);
     out.rate = loaded.audio.sampleRate;
     out.name = std::move(loaded.audio.name);
     return {};
@@ -118,104 +132,123 @@ std::string SampleStore::describe(const Source& source, const ImportReport& repo
         std::snprintf(pitch, sizeof pitch, "%.1f Hz", report.detectedHz);
     else
         std::snprintf(pitch, sizeof pitch, "no pitch, played as C4");
-    const double seconds = static_cast<double>(source.mono.size()) / source.rate;
+    const double seconds = static_cast<double>(source.left.size()) / source.rate;
     const bool cut = seconds >= kMaxImportSeconds - 1.0e-6;
     std::snprintf(buf, sizeof buf, "%s  \xc2\xb7  %.2f s%s  \xc2\xb7  %s  \xc2\xb7  %d slice%s", source.name.c_str(),
                   seconds, cut ? " (the first)" : "", pitch, report.slices, report.slices == 1 ? "" : "s");
     return buf;
 }
 
-void SampleStore::publish(std::shared_ptr<const SampleData> sample, Source source, std::string note, bool loaded,
-                          std::uint32_t token) {
+void SampleStore::publish(std::shared_ptr<const SampleData> sample, juce::ValueTree packed, std::string note,
+                          bool loaded, std::uint32_t token) {
     {
         const std::lock_guard<std::mutex> guard(lock_);
         // Checked again under the lock: a session recalled since the decode's own check must not be replaced.
         if (token != 0 && request_.load(std::memory_order_acquire) != token)
             return;
         ++generation_;
-        if (current_ != nullptr)
-            retired_.push_back({std::move(current_), generation_});
         current_ = std::move(sample);
-        source_ = std::move(source);
+        packed_ = std::move(packed);
         note_ = std::move(note);
-        engine_.setUserSample(current_.get(), generation_);
+        engine_.setUserSample(current_, generation_);
     }
     if (loaded)
         loads_.fetch_add(1, std::memory_order_acq_rel);
-    collect();
-}
-
-void SampleStore::collect() {
-    const std::lock_guard<std::mutex> guard(lock_);
-    const std::uint32_t taken = engine_.userSampleAck();
-    std::erase_if(retired_, [taken](const Retired& r) { return taken >= r.until; });
 }
 
 void SampleStore::appendState(juce::ValueTree& session) const {
-    Source source;
+    juce::ValueTree packed;
     {
         const std::lock_guard<std::mutex> guard(lock_);
-        if (current_ == nullptr || source_.mono.empty())
-            return;
-        source = source_;
+        packed = packed_;
     }
+    if (packed.isValid())
+        session.appendChild(packed.createCopy(), nullptr);
+}
+
+juce::ValueTree SampleStore::pack(const Source& source, const hba::dsp::PartialModel& model) {
+    const int frames = static_cast<int>(source.left.size());
+    const int sides = source.right.empty() ? 1 : 2;
     juce::MemoryBlock flac;
     {
         std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::MemoryOutputStream>(flac, false);
         juce::FlacAudioFormat format;
+        // FLAC packs integer samples. The exact source rate lives beside the stream, including rates outside
+        // FLAC's streamable subset.
         auto writer = format.createWriterFor(
             stream,
-            juce::AudioFormatWriterOptions{}.withSampleRate(source.rate).withNumChannels(1).withBitsPerSample(kBits));
+            juce::AudioFormatWriterOptions{}.withSampleRate(48000).withNumChannels(sides).withBitsPerSample(kBits));
         if (writer == nullptr)
-            return;
-        std::vector<int> codes(source.mono.size());
-        for (std::size_t i = 0; i < codes.size(); ++i)
-            codes[i] = toCode(source.mono[i]) * 256; // left-justified, as JUCE's integer writers take them
-        const int* channels[] = {codes.data(), nullptr};
-        if (!writer->write(channels, static_cast<int>(codes.size())))
-            return;
+            return {};
+        std::array<int, kChunk> left{}, right{};
+        const int* channels[] = {left.data(), sides == 2 ? right.data() : nullptr, nullptr};
+        for (int pos = 0; pos < frames; pos += kChunk) {
+            const int count = std::min(kChunk, frames - pos);
+            for (int i = 0; i < count; ++i) {
+                const auto at = static_cast<std::size_t>(pos + i);
+                left[static_cast<std::size_t>(i)] = toCode(source.left[at]) * 256;
+                if (sides == 2)
+                    right[static_cast<std::size_t>(i)] = toCode(source.right[at]) * 256;
+            }
+            if (!writer->write(channels, count))
+                return {};
+        }
     }
     juce::ValueTree child(kChildName);
     child.setProperty("version", kStateVersion, nullptr);
     child.setProperty("rate", source.rate, nullptr);
-    child.setProperty("frames", static_cast<int>(source.mono.size()), nullptr);
+    child.setProperty("frames", frames, nullptr);
     child.setProperty("name", juce::String(source.name), nullptr);
-    child.setProperty("flac", flac, nullptr);
-    session.appendChild(child, nullptr);
+    child.setProperty("partials", partial_state::save(model, flac), nullptr);
+    child.setProperty("flac", std::move(flac), nullptr);
+    return child;
+}
+
+bool SampleStore::unpack(const juce::ValueTree& child, Source& source) {
+    const int version = child["version"];
+    if (version != 1 && version != kStateVersion)
+        return false;
+    source.rate = child["rate"];
+    source.name = child["name"].toString().toStdString();
+    const int frames = child["frames"];
+    const auto* flac = child["flac"].getBinaryData();
+    if (!flac || flac->isEmpty() || !(source.rate >= kMinRate && source.rate <= kMaxRate) || frames <= 0 ||
+        frames > std::ceil(kMaxImportSeconds * source.rate))
+        return false;
+    juce::FlacAudioFormat format;
+    std::unique_ptr<juce::AudioFormatReader> reader(
+        format.createReaderFor(new juce::MemoryInputStream(*flac, false), true));
+    if (!reader || reader->lengthInSamples != frames || reader->bitsPerSample != kBits ||
+        !(reader->numChannels == 1 || (version == kStateVersion && reader->numChannels == 2)))
+        return false;
+    const int sides = static_cast<int>(reader->numChannels);
+    source.left.resize(static_cast<std::size_t>(frames));
+    if (sides == 2)
+        source.right.resize(source.left.size());
+    std::array<int, kChunk> left{}, right{};
+    int* channels[] = {left.data(), right.data()};
+    for (int pos = 0; pos < frames; pos += kChunk) {
+        const int count = std::min(kChunk, frames - pos);
+        if (!reader->read(channels, sides, pos, count, false))
+            return false;
+        for (int i = 0; i < count; ++i) {
+            const auto at = static_cast<std::size_t>(pos + i);
+            source.left[at] = static_cast<float>(left[static_cast<std::size_t>(i)] / 256) / kFullScale;
+            if (sides == 2)
+                source.right[at] = static_cast<float>(right[static_cast<std::size_t>(i)] / 256) / kFullScale;
+        }
+    }
+    return true;
 }
 
 void SampleStore::restoreState(juce::ValueTree& session) {
     request_.fetch_add(1, std::memory_order_acq_rel); // a load still reading loses to the session
-    const auto child = session.getChildWithName(kChildName);
+    auto child = session.getChildWithName(kChildName);
     if (child.isValid())
         session.removeChild(child, nullptr);
 
     Source source;
-    bool ok = false;
-    if (child.isValid() && static_cast<int>(child["version"]) == kStateVersion) {
-        source.rate = child["rate"];
-        source.name = child["name"].toString().toStdString();
-        const int frames = child["frames"];
-        const auto* flac = child["flac"].getBinaryData();
-        const auto cap = static_cast<int>(std::ceil(kMaxImportSeconds * kMaxRate));
-        if (flac != nullptr && !flac->isEmpty() && source.rate >= kMinRate && source.rate <= kMaxRate && frames > 0 &&
-            frames <= cap) {
-            juce::FlacAudioFormat format;
-            std::unique_ptr<juce::AudioFormatReader> reader(
-                format.createReaderFor(new juce::MemoryInputStream(*flac, false), true));
-            if (reader != nullptr && reader->numChannels == 1 && reader->lengthInSamples == frames) {
-                std::vector<int> codes(static_cast<std::size_t>(frames));
-                int* channels[] = {codes.data()};
-                if (reader->read(channels, 1, 0, frames, false)) {
-                    source.mono.resize(codes.size());
-                    for (std::size_t i = 0; i < codes.size(); ++i)
-                        source.mono[i] = static_cast<float>(codes[i] / 256) / kFullScale;
-                    ok = true;
-                }
-            }
-        }
-    }
-    if (!ok) {
+    if (!child.isValid() || !unpack(child, source)) {
         bool had = false;
         {
             const std::lock_guard<std::mutex> guard(lock_);
@@ -227,10 +260,18 @@ void SampleStore::restoreState(juce::ValueTree& session) {
             publish(nullptr, {}, child.isValid() ? "The session's sample could not be read" : std::string(), false);
         return;
     }
+    const auto& flac = *child["flac"].getBinaryData();
+    std::shared_ptr<const hba::dsp::PartialModel> saved;
+    if (const auto* cache = child["partials"].getBinaryData())
+        saved = partial_state::restore(*cache, flac, source.rate, std::max(512, static_cast<int>(source.left.size())),
+                                       source.right.empty() ? 1 : 2);
     ImportReport report;
-    auto sample = buildUserSample(source.mono, source.rate, source.name, &report);
-    std::string note = describe(source, report);
-    publish(std::move(sample), std::move(source), std::move(note), false);
+    auto sample = buildUserSample(source.left, source.right, source.rate, source.name, &report, saved);
+    if (sample->partials != saved) {
+        child.setProperty("version", kStateVersion, nullptr);
+        child.setProperty("partials", partial_state::save(*sample->partials, flac), nullptr);
+    }
+    publish(std::move(sample), std::move(child), describe(source, report), false);
 }
 
 } // namespace vn

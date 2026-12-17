@@ -33,6 +33,7 @@ target_sources(Vernier PRIVATE
     src/PluginProcessor.cpp
     src/PluginProcessor.h
     src/Presets.cpp
+    src/PartialState.h
     src/SampleStore.cpp
     src/Presets.h
     src/RouteStore.h

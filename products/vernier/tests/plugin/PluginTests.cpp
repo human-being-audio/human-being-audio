@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "PartialState.h"
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
@@ -402,6 +403,16 @@ TEST_CASE("Vernier loads a dropped sample, moves the source to it in one undo st
     CHECK(live->rate == 44100.0);
     CHECK(live->sliceCount >= 2);
     CHECK(std::abs(live->rootHz - 220.0) < 3.0);
+    const auto view = vn::sampleView(*live);
+    REQUIRE(view.channels == 2);
+    REQUIRE(view.levels == vn::kSampleMips - 1);
+    REQUIRE(live->partials);
+    REQUIRE(hba::dsp::matches({live->partials.get(), view}));
+    CHECK(view.channel[1][0] == Catch::Approx(0.9f * view.channel[0][0]).margin(1e-5f));
+    for (int i = 0; i < view.levels; ++i) {
+        const auto& side = view.level[static_cast<std::size_t>(i)];
+        CHECK(side[1][0] == Catch::Approx(0.9f * side[0][0]).margin(1e-5f));
+    }
     CHECK(m.sampleNote().find("vernier-test-loop") != std::string::npos);
     CHECK(std::lround(m.get(vn::ParamId::source)) == vn::kUserSource);
     REQUIRE(m.canUndo());
@@ -443,6 +454,9 @@ TEST_CASE("Vernier loads a dropped sample, moves the source to it in one undo st
     CHECK(recalled->rootHz == live->rootHz);
     CHECK(recalled->sliceCount == live->sliceCount);
     CHECK(recalled->mips[0] == live->mips[0]);
+    CHECK(recalled->stereo == live->stereo);
+    REQUIRE(recalled->partials);
+    CHECK(*recalled->partials == *live->partials);
     CHECK(p2->samples.loads() == 0); // recalled, not loaded: the editor leaves the source alone
     CHECK(std::lround(p2->currentParams()[vn::ParamId::source]) == vn::kUserSource);
     // The sample is no parameter: the parameters' state holds no trace of it.
@@ -491,6 +505,76 @@ TEST_CASE("Vernier loads a dropped sample, moves the source to it in one undo st
     loop.deleteFile();
 }
 
+TEST_CASE("Kymogram replays the saved Additive analysis and rebuilds a damaged one from the embedded audio",
+          "[plugin][sample]") {
+    GuiSession s;
+    auto& store = s.proc->samples;
+    const auto loop = writeTestLoop("kymogram-analysis-" + juce::Uuid().toString() + ".wav");
+    REQUIRE(store.load(loop));
+    REQUIRE(waitForLoads(store, 1));
+    loop.deleteFile();
+    const auto live = store.current();
+    REQUIRE(live);
+    REQUIRE(live->partials);
+    juce::ValueTree session("Vernier");
+    store.appendState(session);
+    auto audio = session.getChildWithName("UserSample");
+    const auto* flac = audio["flac"].getBinaryData();
+    const auto* cache = audio["partials"].getBinaryData();
+    REQUIRE(flac);
+    REQUIRE(cache);
+    const auto decoded = vn::partial_state::restore(*cache, *flac, live->rate, live->length, 2);
+    REQUIRE(decoded);
+    CHECK(*decoded == *live->partials);
+    CHECK_FALSE(vn::partial_state::restore(*cache, *flac, live->rate, live->length, 1));
+    auto other = *flac;
+    other[0] ^= 1;
+    CHECK_FALSE(vn::partial_state::restore(*cache, other, live->rate, live->length, 2));
+
+    // A deliberately different analysis distinguishes true recall from analysing the file again.
+    auto marked = *decoded;
+    marked.referenceHz += 10.f;
+    const auto recall = [&](const juce::MemoryBlock& model) {
+        auto copy = session.createCopy();
+        copy.getChildWithName("UserSample").setProperty("partials", model, nullptr);
+        juce::MemoryBlock bytes;
+        juce::AudioProcessor::copyXmlToBinary(*copy.createXml(), bytes);
+        s.proc->setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
+        const auto sample = store.current();
+        REQUIRE(sample);
+        REQUIRE(sample->partials);
+        return sample->partials;
+    };
+    CHECK(*recall(vn::partial_state::save(marked, *flac)) == marked);
+    REQUIRE_FALSE(marked.track.empty());
+    marked.track[0] = static_cast<std::int32_t>(marked.steadyHz.size());
+    CHECK(*recall(vn::partial_state::save(marked, *flac)) == *live->partials);
+    CHECK(*recall(juce::MemoryBlock(cache->getData(), cache->getSize() / 2)) == *live->partials);
+}
+
+TEST_CASE("Kymogram keeps opposite-polarity stereo and a playable Classic source", "[plugin][sample]") {
+    GuiSession s;
+    auto& store = s.proc->samples;
+    const juce::TemporaryFile file(".wav");
+    std::vector<float> audio(48000);
+    for (std::size_t i = 0; i < audio.size(); i += 2) {
+        audio[i] = static_cast<float>(std::sin(std::numbers::pi * 330.0 * static_cast<double>(i) / 48000.0));
+        audio[i + 1] = -audio[i];
+    }
+    REQUIRE(hba::core::writeWavFloat(file.getFile().getFullPathName().toStdString(), audio, 2, 48000));
+    REQUIRE(store.load(file.getFile()));
+    REQUIRE(waitForLoads(store, 1));
+    const auto sample = store.current();
+    REQUIRE(sample);
+    REQUIRE(sample->partials);
+    const auto view = vn::sampleView(*sample);
+    REQUIRE(view.channels == 2);
+    CHECK(sample->rootHz == Catch::Approx(330.0).margin(1.0));
+    CHECK(std::abs(sample->mips[0][36]) > 0.5f);
+    CHECK(std::abs(view.channel[0][36]) > 0.5f);
+    CHECK(std::abs(view.channel[0][36] + view.channel[1][36]) < 1e-5f);
+}
+
 TEST_CASE("Vernier reads a damaged float file with its bad samples silent, and refuses a silent file and a rate it "
           "cannot play, saying why",
           "[plugin][sample]") {
@@ -526,6 +610,21 @@ TEST_CASE("Vernier reads a damaged float file with its bad samples silent, and r
     REQUIRE(!loaded->mips[0].empty());
     CHECK(std::ranges::all_of(loaded->mips[0], [](float v) { return std::isfinite(v); }));
     CHECK(std::abs(loaded->rootHz - 220.0) < 3.0);
+    CHECK(vn::sampleView(*loaded).channels == 1);
+    REQUIRE(loaded->partials);
+
+    juce::ValueTree legacy("Vernier");
+    p.samples.appendState(legacy);
+    auto child = legacy.getChildWithName("UserSample");
+    child.setProperty("version", 1, nullptr);
+    child.removeProperty("partials", nullptr);
+    auto reopened = std::make_unique<vn::PluginProcessor>();
+    reopened->samples.restoreState(legacy);
+    const auto restored = reopened->samples.current();
+    REQUIRE(restored);
+    CHECK(restored->mips == loaded->mips);
+    REQUIRE(restored->partials);
+    CHECK(*restored->partials == *loaded->partials);
 
     REQUIRE(
         m.loadSampleFile(write("Silence.wav", std::vector<float>(4096, 0.0f), 48000).getFullPathName().toStdString()));
@@ -577,4 +676,76 @@ TEST_CASE("Kymogram microtuning follows A4 pitch, Scala .scl/.kbm, live MTS-ESP,
         set("octave", 0.0f);
         set("outputGain", 0.0f);
     });
+}
+
+TEST_CASE("An older session opened over a live sound resets every absent engine control", "[plugin][engine]") {
+    GuiSession session;
+    auto& p = *session.proc;
+    auto old = p.state.copyState();
+    for (const auto& row : vn::kParams) {
+        if (row.section != vn::Section::engine)
+            continue;
+        const auto key = hba::host::toJuce(row.key);
+        old.removeChild(old.getChildWithProperty("id", key), nullptr);
+        auto* param = p.state.getParameter(key);
+        REQUIRE(param);
+        param->setValueNotifyingHost(row.def == row.max ? 0.0f : 1.0f);
+    }
+    REQUIRE(p.currentParams().choice(vn::ParamId::engine) == 3);
+    juce::MemoryBlock bytes;
+    juce::AudioProcessor::copyXmlToBinary(*old.createXml(), bytes);
+    p.setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
+    const auto restored = p.currentParams();
+    for (const auto& row : vn::kParams)
+        if (row.section == vn::Section::engine) {
+            CAPTURE(row.key);
+            CHECK(restored[row.id] == Catch::Approx(row.def).margin(0.0001f));
+        }
+}
+
+TEST_CASE("A DAW macro plays all 21 engine controls through a recalled matrix", "[plugin][engine]") {
+    GuiSession s;
+    using P = vn::ParamId;
+    auto& processor = *s.proc;
+    vn::PluginModel model(processor);
+    vn::ModRoutes routes{};
+    for (const auto field : hba::core::kSampleOrder) {
+        const auto id = vn::sampleParam(field);
+        model.begin(id);
+        model.set(id, vn::spec(id).min);
+        model.end(id);
+        routes[static_cast<std::size_t>(field)] = vn::Matrix::route(vn::ModSource::macro1, id, 1.0f);
+    }
+    processor.modulation.setRoutes(routes);
+    for (const auto engine : {vn::SampleEngine::granular, vn::SampleEngine::additive, vn::SampleEngine::spectral}) {
+        CAPTURE(static_cast<int>(engine));
+        model.begin(P::engine);
+        model.set(P::engine, static_cast<float>(engine));
+        model.end(P::engine);
+        juce::MemoryBlock session;
+        processor.getStateInformation(session);
+        auto fresh = std::make_unique<vn::PluginProcessor>();
+        fresh->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+        fresh->prepareToPlay(8000.0, 128);
+        auto* macro = fresh->state.getParameter("macro1");
+        REQUIRE(macro);
+        REQUIRE(macro->isAutomatable());
+        juce::AudioBuffer<float> audio(2, 128);
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 8);
+        fresh->processBlock(audio, midi);
+        const auto before = fresh->engine().telemetry().modulated;
+        macro->setValueNotifyingHost(1.0f);
+        for (int i = 0; i < 4; ++i)
+            fresh->processBlock(audio, midi);
+        const auto& t = fresh->engine().telemetry();
+        CHECK(t.sampleRate == 8000.0f);
+        REQUIRE(t.leadEngine == engine);
+        for (const auto field : hba::core::kSampleOrder) {
+            const auto id = vn::sampleParam(field);
+            CAPTURE(vn::spec(id).key);
+            CHECK(before[id] == Catch::Approx(vn::spec(id).min));
+            CHECK(t.modulated[id] > before[id]);
+        }
+    }
 }

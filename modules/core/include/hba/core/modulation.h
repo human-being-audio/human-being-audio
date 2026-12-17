@@ -59,6 +59,10 @@ template <typename ParamId> struct ModDestInfo {
 template <typename Spec> constexpr ModScale modScaleOf(const Spec& s) {
     using Kind = decltype(s.kind);
     using UnitT = decltype(s.unit);
+    // A stepped destination (grain tap count, for example) rounds the sum once, at the point of use.
+    if constexpr (requires { s.steppedDestination; })
+        if (s.steppedDestination)
+            return ModScale::linear;
     if (s.kind != Kind::continuous || s.mod == ModScale::none)
         return ModScale::none;
     if (s.mod != ModScale::automatic)

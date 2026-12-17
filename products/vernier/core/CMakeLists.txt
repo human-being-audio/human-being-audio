@@ -6,6 +6,7 @@ add_library(vn_core STATIC
     include/vn/params.h
     include/vn/preset.h
     include/vn/sample.h
+    include/vn/sample_engine.h
     include/vn/telemetry.h
     include/vn/zplane_law.h
     src/params.cpp

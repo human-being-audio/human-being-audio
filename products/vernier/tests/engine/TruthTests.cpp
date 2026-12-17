@@ -176,7 +176,7 @@ TEST_CASE("Wavescan, Loop Synth and Chromatic each play the note's own pitch", "
         REQUIRE(user != nullptr);
         vn::Engine engine;
         engine.prepare(fs, kBlock);
-        engine.setUserSample(user.get(), 1);
+        engine.setUserSample(user, 1);
         auto p = dryParams();
         p[vn::ParamId::source] = static_cast<float>(vn::kUserSource);
         p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::chromatic);
@@ -184,7 +184,6 @@ TEST_CASE("Wavescan, Loop Synth and Chromatic each play the note's own pitch", "
         p[vn::ParamId::loopLength] = 1.0f;
         p[vn::ParamId::dacClock] = 48000.0f;
         (void)render(engine, p, 1);
-        CHECK(engine.userSampleAck() == 1u);
         CHECK(engine.telemetry().userGeneration == 1u);
         // Root 330 Hz is near E4 (64); a fifth below is A3, 220 Hz.
         const double rootNote = 69.0 + 12.0 * std::log2(user->rootHz / 440.0);

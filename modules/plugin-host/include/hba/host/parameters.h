@@ -14,11 +14,26 @@
 #include <optional>
 #include <ranges>
 #include <string_view>
+#include <unordered_set>
 
 namespace hba::host {
 
 inline juce::String toJuce(std::string_view utf8) {
     return juce::String::fromUTF8(utf8.data(), static_cast<int>(utf8.size()));
+}
+
+// Call after any product migrations, before replaceState. JUCE creates absent children with the live
+// parameter value, so a previous sound would otherwise leak into a session saved before a row existed.
+template <typename Specs> void defaultMissingParameters(juce::ValueTree& session, const Specs& specs) {
+    std::unordered_set<juce::String> present;
+    for (const auto& node : session)
+        if (node.hasType("PARAM"))
+            present.insert(node.getProperty("id").toString());
+    for (const auto& spec : specs) {
+        const auto id = toJuce(spec.key);
+        if (!present.contains(id))
+            session.appendChild(juce::ValueTree("PARAM", {{"id", id}, {"value", spec.def}}), nullptr);
+    }
 }
 
 // A saved value loads back as itself, bit for bit, so saving again writes the same state (clap-validator's

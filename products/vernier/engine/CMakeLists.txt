@@ -1,6 +1,7 @@
 add_library(vn_engine STATIC
     include/vn/engine.h
     src/engine.cpp
+    src/sample_cell.h
     src/space.h)
 
 target_include_directories(vn_engine PUBLIC include)

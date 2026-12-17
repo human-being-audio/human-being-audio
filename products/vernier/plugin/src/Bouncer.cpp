@@ -34,9 +34,10 @@ std::vector<float> Bouncer::renderAudio(const BounceRequest& req, const hba::hos
     engine.setModCurves(req.curves);
     engine.setTuning(req.tuning);
     engine.setOversamplingOverride(req.oversampling);
-    engine.setUserSample(req.userSample.get(), 1);
+    engine.setUserSample(req.userSample, 1);
 
     const auto vMode = static_cast<VoiceMode>(req.params.choice(ParamId::voiceMode));
+    engine.setNonRealtime(true);
     engine.setNoteParams(req.params);
     // Slice mode plays its slices in turn, an eighth apart; otherwise a chord (or one note in mono).
     const bool slicing = static_cast<PlayMode>(req.params.choice(ParamId::playMode)) == PlayMode::slice;
