@@ -115,6 +115,8 @@ inline bool matches(const PartialView& view) noexcept HBA_NONBLOCKING {
 
 namespace partial {
 
+// The analysis's caps: 30 s of a file (the densest stereo sound, 256 partials, takes about 3.3 s on one core and
+// 24 MB of model: 187.5 frames a second of slots x (8 + 4 x channels) bytes plus the noise) and kPartialLimit slots.
 inline constexpr double kMaxAnalysedSeconds = 30.0;
 inline constexpr double kAnalysisRateLimit = 50000.0;
 
