@@ -328,7 +328,7 @@ class GrainEngine {
     struct Attack {
         bool on = false, pending = false, fromStart = false, rolled = false;
         int dir = 1;
-        double onset = 0.0; // file frames
+        double onset = 0.0;                                    // file frames
         double hit = std::numeric_limits<double>::quiet_NaN(); // the hit's onset it plays, as its copies share it
         double phase = 0.0; // output samples from the onset (from the start for fromStart)
         double begin = 0.0; // the phase it starts sounding at
