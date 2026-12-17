@@ -470,8 +470,23 @@ struct Sends {
 std::uint32_t hitHash(std::size_t pad, std::uint32_t hit, std::uint32_t salt) noexcept HBA_NONBLOCKING {
     return hba::dsp::laneHash(hba::dsp::laneHash(static_cast<std::uint32_t>(pad) * 0x9E3779B9u + salt) + hit);
 }
+// A bus's level and the output's, whose lowest step is silence.
 double busGain(const Params& p, std::size_t bus) noexcept HBA_NONBLOCKING {
-    return hba::dsp::dbToGain(static_cast<double>(p[bus ? ParamId::airLevel : ParamId::bodyLevel]));
+    return outputGain(p) * hba::dsp::dbToGain(static_cast<double>(p[bus ? ParamId::airLevel : ParamId::bodyLevel]));
+}
+// What a print plays: the kit as set and routed, but at the output's unity, every pad sounding.
+Params printed(const Params& params) noexcept {
+    auto set = params;
+    for (int i = 0; i < kPadCount; ++i)
+        set[padParam(i, PadField::mute)] = set[padParam(i, PadField::solo)] = 0;
+    set[ParamId::level] = 0;
+    return set;
+}
+ModRoutes printedRoutes(ModRoutes routes) noexcept {
+    for (auto& route : routes)
+        if (route.dest == modDestFor(ParamId::level))
+            route = {};
+    return routes;
 }
 } // namespace
 
@@ -1115,10 +1130,8 @@ std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_
     kit[pad] = a;
     if (!sampler.adopt(kit, {}))
         return out;
-    auto set = params;
-    for (int i = 0; i < kPadCount; ++i)
-        set[padParam(i, PadField::mute)] = set[padParam(i, PadField::solo)] = 0;
-    sampler.setRoutes(mod.routes);
+    const auto set = printed(params);
+    sampler.setRoutes(printedRoutes(mod.routes));
     sampler.setModCurves(mod.curves);
     sampler.begin(set);
     sampler.noteOn(pad, 1);
@@ -1147,6 +1160,37 @@ std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_
     // It ends where the hit falls silent within the block it ended in.
     for (std::size_t k = 0; k < block && out.size() >= 2 && out[out.size() - 1] == 0 && out[out.size() - 2] == 0; ++k)
         out.resize(out.size() - 2);
+    return out;
+}
+
+std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
+                              double bpm, double rate, const Modulation& mod) {
+    std::vector<float> out;
+    const auto pass = chainFrames(beat.chain, bpm, rate);
+    if (!pass)
+        return out;
+    Sampler sampler;
+    sampler.prepare(rate);
+    if (!sampler.adopt(audio, keys))
+        return out;
+    auto set = printed(params);
+    set[ParamId::followHost] = 1;
+    sampler.setRoutes(printedRoutes(mod.routes));
+    sampler.setModCurves(mod.curves);
+    sampler.controls(beat, keys);
+    sampler.beat(true);
+    std::vector<float> l(2 * pass), r(2 * pass);
+    for (std::size_t at = 0; at < l.size();) {
+        const auto n = std::min<std::size_t>(512, l.size() - at);
+        sampler.begin(set, false, {bpm});
+        sampler.addTo(l.data() + at, r.data() + at, static_cast<int>(n), 1);
+        at += n;
+    }
+    out.resize(2 * pass);
+    for (std::size_t n = 0; n < pass; ++n) {
+        out[2 * n] = l[pass + n];
+        out[2 * n + 1] = r[pass + n];
+    }
     return out;
 }
 } // namespace kd

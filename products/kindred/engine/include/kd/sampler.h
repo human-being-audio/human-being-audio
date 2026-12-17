@@ -8,6 +8,7 @@
 #include <kd/telemetry.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 namespace kd {
@@ -65,6 +66,15 @@ std::size_t regionFrames(const PadAudio&, const Params&, std::size_t pad) noexce
 // bus level but not the output level, muted or not: interleaved stereo at the prepared rate. It is the pad's first hit
 // since the matrix's Random restarted. Gate and Loop pads release after regionFrames.
 std::vector<float> renderPad(const PadAudio&, const Params&, std::size_t pad, const Modulation& = {});
+// One chain pass of the beat as an offline sampler plays the bank `audio` was rendered into, after one pass that lets
+// every tail reach the loop's start: interleaved stereo at `rate`, through the routes, without the output level.
+std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
+                              double bpm, double rate, const Modulation& = {});
+// The output level as gain: its lowest step is silence.
+inline double outputGain(const Params& p) noexcept HBA_NONBLOCKING {
+    const auto db = static_cast<double>(p[ParamId::level]);
+    return db <= static_cast<double>(spec(ParamId::level).min) ? 0.0 : std::pow(10.0, db / 20.0);
+}
 // The beat's whole chain in frames at this tempo. Swing moves steps within the bar, never the bar.
 std::size_t chainFrames(Chain chain, double bpm, double rate) noexcept HBA_NONBLOCKING;
 

@@ -41,7 +41,8 @@ constexpr std::array<std::string_view, 4> kChains{"A", "B", "AB", "AAAB"};
 constexpr std::array<std::string_view, 2> kVariations{"A", "B"};
 
 bool isHex(const std::string& text) {
-    return text.size() == 64 && std::ranges::all_of(text, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
+    return text.size() == 64 &&
+           std::ranges::all_of(text, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
 }
 
 std::optional<std::uint8_t> roleOf(const Json& value) {
@@ -115,7 +116,8 @@ bool readPad(const Json& entry, std::size_t i, Kit& kit, std::string* error) {
     if (!text("sha256", pad.sha256) || !text("reference", pad.reference) || !text("sound", pad.sound) ||
         !flag("locked", pad.locked) || !flag("fill", pad.fill))
         return fail("a value has the wrong type");
-    if ((!pad.sha256.empty() && !isHex(pad.sha256)) || (!pad.reference.empty() && (pad.sha256.empty() || !isHex(pad.reference))))
+    if ((!pad.sha256.empty() && !isHex(pad.sha256)) ||
+        (!pad.reference.empty() && (pad.sha256.empty() || !isHex(pad.reference))))
         return fail("its sound is not a SHA-256 with a reference");
     if (pad.sound.size() > 256 || (pad.sha256.empty() && !pad.sound.empty()))
         return fail("its sound's name is not one sound's");
@@ -192,7 +194,9 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
     return preset;
 }
 
-std::string serialisePreset(const Preset& preset) { return Codec::dump(writeKitInto(Codec::write(preset), preset.kit)); }
+std::string serialisePreset(const Preset& preset) {
+    return Codec::dump(writeKitInto(Codec::write(preset), preset.kit));
+}
 
 std::optional<Kit> parseKit(std::string_view json, std::string* error) {
     const auto root = Codec::parseObject(json, error);

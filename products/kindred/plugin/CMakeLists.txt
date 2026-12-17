@@ -29,7 +29,7 @@ juce_add_plugin(Kindred
     COPY_PLUGIN_AFTER_BUILD ${KD_INSTALL_PLUGIN})
 
 # The studio kit's editor (ui/) joins the plug-in at integration; until then the host shows its generic editor.
-target_sources(Kindred PRIVATE Processor.cpp Library.cpp Maps.cpp Browser.cpp Favourites.cpp Listing.cpp)
+target_sources(Kindred PRIVATE Processor.cpp Presets.cpp Library.cpp Maps.cpp Browser.cpp Favourites.cpp Listing.cpp)
 target_include_directories(Kindred PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/ui"
     "${HBA_STUDIO_ROOT}/modules/visage-ui/include" "${HBA_STUDIO_ROOT}/modules/plugin-host/core/include" "${HBA_STUDIO_ROOT}/modules/plugin-host/include")
 target_include_directories(Kindred SYSTEM INTERFACE "${JUCE_SOURCE_DIR}/modules")
