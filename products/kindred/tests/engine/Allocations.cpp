@@ -11,7 +11,7 @@
 
 namespace {
 thread_local int scopes = 0;
-thread_local std::size_t allocations = 0;
+thread_local std::size_t allocations = 0, frees = 0;
 void* allocate(std::size_t size, std::size_t align) {
     if (scopes > 0)
         ++allocations;
@@ -32,6 +32,8 @@ void* allocate(std::size_t size, std::size_t align) {
     throw std::bad_alloc();
 }
 void release(void* memory, std::size_t align) noexcept {
+    if (memory && scopes > 0)
+        ++frees;
 #if defined(_WIN32)
     if (align > alignof(std::max_align_t)) {
         _aligned_free(memory);
@@ -55,7 +57,8 @@ void operator delete(void* memory, std::size_t, std::align_val_t align) noexcept
 }
 
 namespace kd::test {
-Allocations::Allocations() : start(allocations) { ++scopes; }
+Allocations::Allocations() : allocatedBefore(allocations), freedBefore(frees) { ++scopes; }
 Allocations::~Allocations() { --scopes; }
-std::size_t Allocations::count() const { return allocations - start; }
+std::size_t Allocations::allocated() const { return allocations - allocatedBefore; }
+std::size_t Allocations::freed() const { return frees - freedBefore; }
 } // namespace kd::test

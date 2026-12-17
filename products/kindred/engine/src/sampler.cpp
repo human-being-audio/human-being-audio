@@ -312,8 +312,8 @@ struct Seam {
         if (s.mode == PadMode::loop) {
             const auto first = static_cast<double>(v.first), frames = static_cast<double>(v.frames);
             v.wrap = LoopWrap::loop;
-            v.loopA = std::clamp(s.reverse ? s.frames - 1 - s.hi : s.lo, first, frames);
-            v.loopB = std::clamp(s.reverse ? s.frames - 1 - s.lo : s.hi, first, frames);
+            v.loopA = std::clamp(s.reverse ? s.frames - s.hi : s.lo, first, frames);
+            v.loopB = std::clamp(s.reverse ? s.frames - s.lo : s.hi, first, frames);
         }
         return v;
     }
@@ -331,12 +331,16 @@ struct Seam {
     void refill(E& engine, const Span& s, const typename E::Params& params) noexcept HBA_NONBLOCKING {
         int n = kChunk;
         if (s.mode == PadMode::loop) {
-            if (pos >= s.hi || (wrapped && pos < s.lo)) {
-                pos = wrap(s, pos);
+            // Reversed, the engine's loop is the file's frames [N - End, N - Loop), those [Loop, End) play, and the
+            // head's frame p is the file's N - 1 - p: in that loop from a frame before Loop to a frame before End.
+            const double back = s.reverse ? 1 : 0;
+            if (pos >= s.hi - back || (wrapped && pos < s.lo - back)) {
+                pos = wrap(s, pos + back) - back;
                 wrapped = true;
             }
             if (step > 0)
-                n = static_cast<int>(std::clamp(std::ceil((s.hi - pos) / step), 1.0, static_cast<double>(kChunk)));
+                n = static_cast<int>(
+                    std::clamp(std::ceil((s.hi - back - pos) / step), 1.0, static_cast<double>(kChunk)));
         }
         engine.render(viewOf(engine, s), fileHead(s, pos), s.ms * 1000, pitch, params, left.data(), right.data(), n);
         cut.hold -= n;

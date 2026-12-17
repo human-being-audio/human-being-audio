@@ -77,8 +77,8 @@ std::vector<float> renderPad(const PadAudio&, const Params&, std::size_t pad, co
 std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
                               double bpm, double rate, const Modulation& = {});
 // Additive's model of a pad's clip (hba/dsp/partial_model.h), made by one worker, never the audio thread, unless it is
-// made: the pad's Additive plays it from then on, and is silent until then. `cancelled` is asked once a model frame;
-// false when it stopped the analysis.
+// made: the pad's Additive plays it from then on, and a hit struck before then plays Classic to its end. `cancelled`
+// is asked once a model frame; false when it stopped the analysis.
 bool analysePartials(const PadAudio&, const std::function<bool()>& cancelled = {});
 // Additive's model of a pad's sound as the editor draws it: each slot's partial, strongest first, at `columns` times
 // evenly across the file, its frequency in Hz (0 where it is silent) and its level re the loudest partial, through

@@ -11,10 +11,11 @@
 // What the cell hands an engine, every call (hba/dsp/sample_view.h has the contract every engine keeps):
 // - view: the pad's file at the device rate (Kindred decodes every sound to it on its worker), two planes (a mono
 //   file twice, which the shared engines read as one channel), with the file an octave lower at a time as its
-//   levels. Additive's view also holds the clip's model, made on a worker once a pad is set to Additive; until it
-//   is made the pad's Additive is silent. The view is cut at End, so nothing past End
-//   sounds: forward at `frames`, reversed at `first`. A loop's view carries [loopA, loopB) and its wrap. Once the end
-//   fades, or once End passes the head of a loop, the cut stays where it was until that crossing is over.
+//   levels. Additive's view also holds the clip's model, made on a worker once a pad is set to Additive; a hit struck
+//   before it is made plays Classic to its end. The view is cut at End, so nothing past End sounds: forward at
+//   `frames`, reversed at `first`. A loop's view carries [loopA, loopB) and its wrap: [Loop, End) forward, reversed
+//   the file's frames [N - End, N - Loop) that play as [Loop, End). Once the end fades, or once End passes the head
+//   of a loop, the cut stays where it was until that crossing is over.
 // - head: reverse is a negative step from the region's far end.
 // - rate: the output rate, the view's own in Kindred.
 // - pitchRatio: 2^(tune / 12), the pad's and the kit's together, apart from the step, for everything sounding.

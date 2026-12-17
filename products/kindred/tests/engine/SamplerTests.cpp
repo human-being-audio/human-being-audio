@@ -4,9 +4,11 @@
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/spectral_engine.h>
 #include <kd/hit_level.h>
+#include <kd/engine.h>
 #include <kd/sampler.h>
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -14,6 +16,7 @@
 #include <limits>
 #include <numbers>
 #include <random>
+#include <thread>
 #include <vector>
 namespace {
 using F = kd::PadField;
@@ -979,7 +982,7 @@ TEST_CASE("A Flex pad matches its level to its label's target, and labels and be
     CHECK_FALSE(kd::validBeat(beat));
     CHECK(kd::validBeat(kd::Beat{}));
 }
-TEST_CASE("Playing, sweeping and retriggering every pad allocates nothing on the audio thread") {
+TEST_CASE("Playing, sweeping and retriggering every pad allocates and frees nothing on the audio thread") {
     for (const auto engine :
          {kd::PadEngine::classic, kd::PadEngine::granular, kd::PadEngine::additive, kd::PadEngine::spectral}) {
         Rig a;
@@ -1012,7 +1015,8 @@ TEST_CASE("Playing, sweeping and retriggering every pad allocates nothing on the
                     a.sampler.noteOff(i);
             a.sampler.addTo(l.data(), r.data(), 512, 1);
         }
-        CHECK(counted.count() == 0);
+        CHECK(counted.allocated() == 0);
+        CHECK(counted.freed() == 0);
     }
 }
 namespace {
@@ -1042,7 +1046,7 @@ std::vector<float> heldSaw(std::size_t frames, double rate, double hz) {
     return out;
 }
 // One pad on `engine` set up by `setUp`, struck, then played `blocks` host blocks of `frames` with `each` before
-// every one; nothing allocated while it plays, and every sample finite.
+// every one; nothing allocated or freed while it plays, and every sample finite.
 struct Walk {
     kd::PadEngine engine;
     double rate = 48000;
@@ -1076,7 +1080,8 @@ float walk(const Walk& w, const std::function<void(Rig&)>& setUp, const std::fun
             loudest = std::max({loudest, std::abs(a.l[i]), std::abs(a.r[i])});
         }
     }
-    CHECK(counted.count() == 0);
+    CHECK(counted.allocated() == 0);
+    CHECK(counted.freed() == 0);
     CHECK(finite);
     return loudest;
 }
@@ -1084,6 +1089,130 @@ float walk(const Walk& w, const std::function<void(Rig&)>& setUp, const std::fun
 // first frame, and its End.
 constexpr std::array<float, 5> kStarts{.25f, .31f, .25f + .002f, 0.f, .995f};
 } // namespace
+
+TEST_CASE("The allocation count sees this thread's allocations and frees, and none of another's", "[engine]") {
+    // Called, not a new-expression, so the compiler cannot leave the pair out.
+    const auto churn = [](int times) {
+        for (int i = 0; i < times; ++i) {
+            void* volatile memory = ::operator new(16);
+            ::operator delete(memory);
+        }
+    };
+    kd::test::Allocations counted;
+    churn(3);
+    CHECK(counted.allocated() == 3);
+    CHECK(counted.freed() == 3);
+    std::thread([&] { churn(100); }).join();
+    CHECK(counted.allocated() < 100);
+    CHECK(counted.freed() < 100);
+}
+TEST_CASE("The audio thread allocates and frees nothing while a worker swaps the kit and the audition and models "
+          "arrive mid-block",
+          "[engine]") {
+    using kd::PadEngine;
+    constexpr double rate = 48000;
+    const auto first = struck(48000, rate, 55, 1), second = struck(36000, rate, 82.5, 2);
+    Rig a(rate);
+    for (auto& s : a.sounds)
+        s = {first, {}, rate};
+    constexpr std::array engines{PadEngine::classic, PadEngine::granular, PadEngine::additive, PadEngine::spectral};
+    for (std::size_t i = 0; i < kd::kPads; ++i) {
+        a.engine(i, engines[i % engines.size()]);
+        a.mode(i, i % 3 == 0 ? kd::PadMode::loop : i % 3 == 1 ? kd::PadMode::gate : kd::PadMode::oneShot);
+    }
+    kd::KitAudio kit{};
+    a.load({}, &kit, false);
+    kd::Engine audition;
+    audition.prepare(rate);
+    REQUIRE(audition.publish(audition.request(), first, {}, rate));
+    std::array<kd::Audition, kd::kPads> next{};
+    for (auto& s : next)
+        s = {second, {}, rate};
+    static_assert(kd::kBankSize == kd::kPads);
+
+    // The worker answers each stage once the audio thread asks for it, as the processor's workers do.
+    std::atomic<int> asked{0}, answered{0};
+    std::atomic<bool> failed{false};
+    std::thread worker([&] {
+        const auto await = [&](int stage) {
+            while (asked.load() < stage)
+                std::this_thread::sleep_for(std::chrono::microseconds(200));
+        };
+        await(1);
+        for (std::size_t i = 0; i < kd::kPads; ++i)
+            if (engines[i % engines.size()] == PadEngine::additive && !kd::analysePartials(kit[i]))
+                failed = true;
+        answered = 1;
+        await(2);
+        kd::KitAudio swapped{};
+        if (!a.sampler.publish(a.sampler.request(), next, a.labels, {}, &swapped))
+            failed = true;
+        if (!audition.publish(audition.request(), second, {}, rate) ||
+            !audition.publishBank(audition.requestBank(), next))
+            failed = true;
+        for (std::size_t i = 0; i < kd::kPads; ++i)
+            if (engines[i % engines.size()] == PadEngine::additive && !kd::analysePartials(swapped[i]))
+                failed = true;
+        answered = 2;
+    });
+
+    std::vector<float> l(512), r(512);
+    std::size_t allocated = 0, freed = 0;
+    int blocks = 0;
+    float classicHead = -1;
+    {
+        kd::test::Allocations counted;
+        for (; blocks < 20000 && answered.load() < 2; ++blocks) {
+            if (blocks == 40)
+                asked = 1;
+            if (answered.load() == 1 && asked.load() == 1)
+                asked = 2;
+            a.sampler.begin(a.params, false, {120, blocks * .5, true, true});
+            (void)a.sampler.analysisAsked();
+            audition.begin(false);
+            audition.process(l.data(), r.data(), 512, 1);
+            if (blocks % 23 == 0) {
+                a.sampler.addTo(l.data(), r.data(), 200, 1);
+                for (std::size_t i = 0; i < kd::kPads; ++i)
+                    a.sampler.noteOn(i, .8f);
+                a.sampler.addTo(l.data() + 200, r.data() + 200, 312, 1);
+            } else if (blocks % 23 == 11) {
+                for (std::size_t i = 0; i < kd::kPads; ++i)
+                    a.sampler.noteOff(i);
+                a.sampler.addTo(l.data(), r.data(), 512, 1);
+            } else if (blocks % 97 == 50) {
+                a.sampler.panic();
+                a.sampler.addTo(l.data(), r.data(), 512, 1);
+            } else {
+                a.sampler.addTo(l.data(), r.data(), 512, 1);
+            }
+            (void)a.sampler.report();
+            (void)audition.playback();
+        }
+        // Blocks on after the last answer, so the swapped kit and its models play too.
+        for (int more = 0; more < 200; ++more, ++blocks) {
+            a.sampler.begin(a.params, false, {120, blocks * .5, true, true});
+            audition.begin(false);
+            audition.process(l.data(), r.data(), 512, 1);
+            if (more % 23 == 0)
+                for (std::size_t i = 0; i < kd::kPads; ++i)
+                    a.sampler.noteOn(i, .8f);
+            a.sampler.addTo(l.data(), r.data(), 512, 1);
+            if (more == 0)
+                classicHead = a.sampler.report().padPosition[8];
+        }
+        allocated = counted.allocated();
+        freed = counted.freed();
+    }
+    worker.join();
+    CHECK_FALSE(failed.load());
+    CHECK(answered.load() == 2);
+    CAPTURE(blocks);
+    CHECK(allocated == 0);
+    CHECK(freed == 0);
+    // Pad 9 is a Classic one shot: a block into its hit it is a block into the swapped file, not the first.
+    CHECK(std::abs(classicHead * static_cast<float>(second.size()) - 512) < 8);
+}
 
 TEST_CASE("Additive plays every path on its RealtimeSanitizer list through the cell", "[engine]") {
     using kd::PadEngine, kd::PadMode;
@@ -2048,6 +2177,70 @@ TEST_CASE("Nothing past End sounds on any engine, forward or reversed, at any pi
                         }
                         CHECK(most < 1e-5f);
                     }
+}
+
+namespace {
+// The period of a steady tone in samples: the lag near `about` at which it best matches itself, between samples.
+double periodNear(const std::vector<float>& x, double about) {
+    const auto match = [&](int lag) {
+        double sum = 0;
+        for (std::size_t n = 0; n + static_cast<std::size_t>(lag) < x.size(); ++n)
+            sum += static_cast<double>(x[n]) * x[n + static_cast<std::size_t>(lag)];
+        return sum / static_cast<double>(x.size() - static_cast<std::size_t>(lag));
+    };
+    int best = static_cast<int>(std::lround(about));
+    for (int lag = best - 4; lag <= best + 4; ++lag)
+        if (match(lag) > match(best))
+            best = lag;
+    const double below = match(best - 1), at = match(best), above = match(best + 1);
+    return best + .5 * (below - above) / (below - 2 * at + above);
+}
+} // namespace
+TEST_CASE("A loop plays at its own period on every engine, forward or reversed, its bounds between frames",
+          "[engine]") {
+    constexpr double rate = 48000;
+    constexpr auto n = static_cast<std::size_t>(rate);
+    // About 101 frames, End most of a frame past a whole one: a period a frame short would read 0.8% sharp.
+    const float loop = .5f, end = static_cast<float>(.5 + 100.8 / rate);
+    const auto region = kd::playedRegion(loop, loop, end, true, kd::minRegionLength(double(n)));
+    const double length = (region.end - region.loop) * double(n);
+    REQUIRE(length > 100);
+    REQUIRE(length < 102);
+    // One cycle of the tone is the loop, so a loop of the right length is seamless.
+    const auto tone = sine(n, rate / length, rate, .5f);
+    for (const auto engine :
+         {kd::PadEngine::classic, kd::PadEngine::granular, kd::PadEngine::additive, kd::PadEngine::spectral})
+        for (const float tune : {0.f, 5.f}) {
+            const double expected = length / std::exp2(tune / 12);
+            std::array<double, 2> period{};
+            for (const bool reverse : {false, true}) {
+                CAPTURE(static_cast<int>(engine), tune, reverse);
+                Rig a(rate);
+                a.sounds[0] = {tone, {}, rate};
+                a.engine(0, engine);
+                a.mode(0, kd::PadMode::loop);
+                a.pad(0, F::reverse) = reverse ? 1.f : 0.f;
+                a.pad(0, F::start) = loop;
+                a.pad(0, F::loop) = loop;
+                a.pad(0, F::end) = end;
+                a.pad(0, F::tune) = tune;
+                a.load();
+                a.sampler.noteOn(0, 1);
+                std::vector<float> out;
+                for (int block = 0; block < 12; ++block) {
+                    a.play(4000);
+                    if (block >= 4)
+                        out.insert(out.end(), a.l.begin(), a.l.begin() + 4000);
+                }
+                period[reverse ? 1 : 0] = periodNear(out, expected);
+                // Granular's grains sound at Tune while its head moves at Speed, so at a Tune its period is held only
+                // to its other reading.
+                if (engine != kd::PadEngine::granular || tune == 0)
+                    CHECK(std::abs(period[reverse ? 1 : 0] - expected) < .02);
+            }
+            CAPTURE(static_cast<int>(engine), tune, period[0], period[1]);
+            CHECK(std::abs(period[1] - period[0]) < .02);
+        }
 }
 
 namespace {
