@@ -31,13 +31,19 @@ namespace hba::dsp {
 enum class LoopWrap : std::uint8_t { none, loop, pingPong };
 
 // A file in memory: one or two channels at its own rate.
+// How long a read the caller's move excluded fades for, and so how long frames given up must stay readable.
+inline constexpr double kSampleCrossSeconds = 0.004;
+
 struct SampleView {
     static constexpr int kMaxLevels = 8;
 
     std::array<const float*, 2> channel{};
     int channels = 0;
     // An engine reads only the frames [first, frames), and both may move between calls (a one shot cut at End:
-    // forward at `frames`, reversed at `first`). Positions are always the file's own frames.
+    // forward at `frames`, reversed at `first`). Positions are always the file's own frames. A read already sounding
+    // keeps the bounds and loop it began with, and fades over kSampleCrossSeconds when a move excludes it, so frames a
+    // move gives up must stay as they were for that long while `channel` is unchanged; a new `channel` is a new file,
+    // read only inside its own bounds from that call on.
     std::size_t first = 0;
     std::size_t frames = 0;
     double rate = 0.0;

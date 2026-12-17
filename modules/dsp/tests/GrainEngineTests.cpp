@@ -521,7 +521,22 @@ TEST_CASE("Backwards from a view whose first is past zero, nothing before first 
     }
 }
 
-TEST_CASE("A live view: frames shrinking and first rising between calls are never read past", "[dsp][sample][grain]") {
+TEST_CASE("A live view: frames given up by End and First are read only while a crossing fades",
+          "[dsp][sample][grain]") {
+    // What a move gives up is spoiled once a crossing (and the call it began in) has passed.
+    const int calls = static_cast<int>(std::ceil(kGrainCrossSeconds * kRate / 32.0)) + 1;
+    struct GivenUp {
+        std::size_t from = 0, to = 0;
+        int call = 0;
+    };
+    const auto spoil = [&](std::vector<GivenUp>& given, int call, std::vector<float>& l, std::vector<float>& r) {
+        for (auto& g : given)
+            if (g.to > g.from && call - g.call >= calls) {
+                for (std::size_t i = g.from; i < g.to; ++i)
+                    l[i] = r[i] = std::numeric_limits<float>::quiet_NaN();
+                g.to = g.from;
+            }
+    };
     const Loop loop = hitLoop(kRate);
     for (const bool forward : {true, false}) {
         CAPTURE(forward);
@@ -530,22 +545,22 @@ TEST_CASE("A live view: frames shrinking and first rising between calls are neve
         Rig<GrainEngine> rig;
         rig.params.jitter = 0.5;
         rig.params.size = 120.0;
+        std::vector<GivenUp> given;
         const SampleHead head{forward ? kRate * 0.2 : kRate * 1.8, forward ? 0.5 : -0.5};
         const Take t =
             rig.play(v, head, frames(1.0), 32, false, [&](int call, std::size_t, SampleView& view, SampleHead&) {
-                // Every call the edge ahead of the head moves toward it, and what it gave up is spoiled.
+                // Every call the edge ahead of the head moves toward it.
+                spoil(given, call, l, r);
                 if (call == 0)
                     return;
                 if (forward) {
                     const std::size_t was = view.frames;
                     view.frames = std::max<std::size_t>(view.frames - 300, frames(0.25));
-                    for (std::size_t i = view.frames; i < was; ++i)
-                        l[i] = r[i] = std::numeric_limits<float>::quiet_NaN();
+                    given.push_back({view.frames, was, call});
                 } else {
                     const std::size_t was = view.first;
                     view.first = std::min<std::size_t>(view.first + 300, frames(1.75));
-                    for (std::size_t i = was; i < view.first; ++i)
-                        l[i] = r[i] = std::numeric_limits<float>::quiet_NaN();
+                    given.push_back({was, view.first, call});
                 }
             });
         CHECK(allFinite(t, 4.0));
@@ -557,14 +572,106 @@ TEST_CASE("A live view: frames shrinking and first rising between calls are neve
     rig.params.size = 200.0;
     rig.params.taps = 3;
     rig.params.spacing = 0.5;
+    std::vector<GivenUp> given;
     const Take t =
-        rig.play(v, {0.0, 1.0}, frames(1.5), 32, false, [&](int, std::size_t at, SampleView& view, SampleHead&) {
+        rig.play(v, {0.0, 1.0}, frames(1.5), 32, false, [&](int call, std::size_t at, SampleView& view, SampleHead&) {
+            spoil(given, call, l, r);
             const std::size_t was = view.first;
             view.first = std::min<std::size_t>(at > 2000 ? at - 2000 : 0, view.frames);
-            for (std::size_t i = was; i < view.first; ++i)
-                l[i] = r[i] = std::numeric_limits<float>::quiet_NaN();
+            given.push_back({was, view.first, call});
         });
     CHECK(allFinite(t, 4.0));
+}
+
+namespace {
+
+// A 0.5 sine at 110 Hz played round a loop while First (0), End (1) or the loop (2) moves every call, the caller
+// folding the head into the loop (or turning it at a ping-pong loop's ends) as a sampler cell does: the largest
+// step between two samples.
+double largestStepWhileMoving(int moving, LoopWrap wrap, double step, double semitones) {
+    constexpr double tau = 2.0 * 3.14159265358979323846;
+    const std::vector<float> x = sine(110.0, kRate, 6.0);
+    SampleView v = monoView(x, kRate);
+    v.wrap = wrap;
+    v.loopA = 48000.0;
+    v.loopB = 72000.0;
+    GrainEngine engine;
+    engine.prepare(kRate);
+    double pos = 50000.0;
+    engine.start(v, {pos, step}, kRate, 7);
+    const GrainEngine::Params p;
+    std::array<float, 32> l{}, r{};
+    float last = 0.0f, most = 0.0f;
+    for (std::size_t at = 0; at < frames(2.0); at += l.size()) {
+        const double t = static_cast<double>(at) / kRate;
+        if (moving == 0)
+            v.first = static_cast<std::size_t>(24000.0 + 23000.0 * std::sin(tau * 0.37 * t));
+        if (moving == 1)
+            v.frames =
+                static_cast<std::size_t>(static_cast<double>(x.size()) - 70000.0 + 60000.0 * std::sin(tau * 0.41 * t));
+        if (moving == 2) {
+            v.loopA = 48000.0 + 12000.0 * std::sin(tau * 0.43 * t);
+            v.loopB = v.loopA + 9000.0 + 6000.0 * std::sin(tau * 0.29 * t);
+        }
+        const LoopSpan loop = loopSpan(v);
+        if (wrap == LoopWrap::loop) {
+            pos = foldIntoLoop(loop, pos);
+        } else if (pos > loop.b) {
+            pos = std::max(loop.a, 2.0 * loop.b - pos);
+            step = -std::abs(step);
+        } else if (pos < loop.a) {
+            pos = std::min(loop.b, 2.0 * loop.a - pos);
+            step = std::abs(step);
+        }
+        engine.render(v, {pos, step}, kRate, std::exp2(semitones / 12.0), p, l.data(), r.data(),
+                      static_cast<int>(l.size()));
+        for (const float y : l) {
+            if (at > 0)
+                most = std::max(most, std::abs(y - last));
+            last = y;
+        }
+        pos += step * static_cast<double>(l.size());
+    }
+    return most;
+}
+
+// The largest step a sampler cell allows a 0.5 sine at 110 Hz: nine times its own, at pitch 1.
+constexpr double kCellStepBound = 0.064;
+
+} // namespace
+
+TEST_CASE("Moving the loop under the head never moves a read already sounding", "[dsp][sample][grain]") {
+    // The loop's start moves past the head, which the caller folds into the new loop.
+    const std::vector<float> x = sine(110.0, kRate, 1.0);
+    for (const std::size_t when : {20000u, 25000u, 30720u, 35000u}) {
+        CAPTURE(when);
+        SampleView v = monoView(x, kRate);
+        v.wrap = LoopWrap::loop;
+        v.loopA = 9600.0;
+        v.loopB = 14400.0;
+        Rig<GrainEngine> rig;
+        const Take t = rig.play(v, {0.0, 1.0}, frames(0.85), 32, false,
+                                [&](int, std::size_t at, SampleView& view, SampleHead& head) {
+                                    if (at < when || view.loopA == 12000.0)
+                                        return;
+                                    view.loopA = 12000.0;
+                                    head.position = foldIntoLoop(loopSpan(view), head.position);
+                                });
+        float most = 0.0f;
+        for (std::size_t i = 1; i < t.left.size(); ++i)
+            most = std::max(most, std::abs(t.left[i] - t.left[i - 1]));
+        CHECK(most < kCellStepBound);
+    }
+}
+
+TEST_CASE("First, End and the loop moved every call, looping or ping-pong, never click", "[dsp][sample][grain]") {
+    for (const int moving : {0, 1, 2})
+        for (const LoopWrap wrap : {LoopWrap::loop, LoopWrap::pingPong})
+            for (const double step : {1.0, -1.0, 2.0})
+                for (const double semitones : {0.0, 12.0}) {
+                    CAPTURE(moving, static_cast<int>(wrap), step, semitones);
+                    CHECK(largestStepWhileMoving(moving, wrap, step, semitones) < kCellStepBound);
+                }
 }
 
 TEST_CASE("A start between two hits sounds nothing from before it", "[dsp][sample][grain]") {

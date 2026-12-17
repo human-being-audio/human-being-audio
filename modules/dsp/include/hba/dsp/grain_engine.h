@@ -16,9 +16,12 @@
 // The head's step and the pitch hold for a whole call and move every grain sounding; Size, Density, Jitter, Spread,
 // Smooth and Taper are taken by a grain when it starts and kept for its life; the taps' levels (Taps, Spacing) glide
 // over kGrainTapGlideSeconds. A jump of the head crosses over in kGrainCrossSeconds; a move of less than that each
-// call, or a wrap at the loop, is followed with no crossing. Inside a loop longer than a grain, grains end at its
-// end and the next begins at its start as they fade; inside a shorter one, grains read round it. A grain that
-// reaches the cut no sooner than the head plays on to it, with no successor re-reading the end.
+// call, or a wrap at the loop, is followed with no crossing. A grain or an attack reads the bounds and the loop it
+// began with for its whole life, so moving First, End or the loop never moves a read already sounding: one whose
+// read from there on leaves where reads may now go (or comes within its kernel of frames given up) fades over a
+// crossing while its stream starts again inside, so frames given up must stay readable that long. Inside a loop longer
+// than a grain, grains end at its end and the next begins at its start as they fade; inside a shorter one, grains read
+// round it. A grain that reaches the cut no sooner than the head plays on to it, with no successor re-reading the end.
 //
 // A one-frame call does the per-sample work only: onsets are looked up in what OnsetFinder holds, and a grain's
 // values are made when it starts.
@@ -100,6 +103,7 @@ class GrainEngine {
             !std::isfinite(head.position) || !std::isfinite(head.step))
             return;
         Call c = call(view, head, rate, pitchRatio, params, frames);
+        rebound(c);
         for (int k = 0; k < kGrainMaxTaps; ++k)
             if (k < c.taps || streams_[static_cast<std::size_t>(k)].live)
                 prepareStream(c, k);
@@ -204,6 +208,9 @@ class GrainEngine {
         std::uint8_t stream = 0;
         GrainTaper taper = GrainTaper::smooth;
         bool active = false, fold = false, hold = false, stops = false;
+        // What it reads, from its birth: the view's bounds, and the loop the reads fold in (inactive: none).
+        SampleBounds bounds{};
+        LoopSpan loop{};
     };
 
     struct Attack {
@@ -215,6 +222,8 @@ class GrainEngine {
         double ramp = 0.0;  // samples its gain rises over from `begin` (0: the law's own)
         double pos = 0.0;
         double cutLeft = -1.0, cutLen = 1.0;
+        SampleBounds bounds{}; // as a grain's
+        LoopSpan loop{};
     };
 
     struct Stream {
@@ -242,6 +251,17 @@ class GrainEngine {
         int grains = 0;
         bool live = false, fresh = true, atEdge = false, seam = false, hasExpect = false, hasLast = false;
         bool scanFromEdge = false; // the scan reached the loop's end: an onset on its start is next
+        // The caller moved what the reads may take: onsets are found again, and where a read sounding had to go,
+        // a grain where the head is crosses in.
+        bool rescan = false, rebound = false;
+    };
+
+    // What the reads may take, as the last call left it.
+    struct Limits {
+        SampleBounds bounds{};
+        LoopSpan loop{};
+        bool inLoop = false;
+        std::array<const float*, 2> channel{};
     };
 
     // What one call holds still.
@@ -282,10 +302,12 @@ class GrainEngine {
             s.followDir = 0;
             s.path = s.scanned = s.travel = 0.0;
             s.live = s.atEdge = s.seam = s.hasExpect = s.hasLast = s.scanFromEdge = false;
+            s.rescan = s.rebound = false;
             s.fresh = true;
             s.finder.reset();
         }
         random_.seed(seed * 2654435761u + 0x9E3779B9u);
+        limitsKnown_ = false;
         started_ = false;
         glideRate_ = 0.0;
         taps_ = 0;
@@ -379,19 +401,32 @@ class GrainEngine {
         const double p0 = streamHead(c, k, 0);
         const bool turned = s.hasExpect && c.dir != s.dir;
         s.path += s.travel;
+        if (s.rescan) {
+            s.rescan = false;
+            restartScan(s);
+        }
+        bool jumped = false;
         if (s.live && s.hasExpect && !turned) {
             const double moved = p0 - s.expect;
             const bool wrapped = inLoop(c.loop, p0) && std::abs(foldIntoLoop(c.loop, s.expect) - p0) < 1.0;
             if (std::abs(moved) > c.cross * c.rho && !wrapped) {
                 jump(c, k, p0);
+                jumped = true;
             } else if (wrapped && std::abs(moved) > 1.0) {
                 // The caller wrapped the head where it was not expected to be: the head goes on, its onsets found
                 // again.
-                if (!s.seam && !grainsFold(k))
+                if (!s.seam && !grainsFold(k)) {
                     jump(c, k, p0);
+                    jumped = true;
+                }
                 wrap(s);
                 restartScan(s);
             }
+        }
+        if (s.rebound) {
+            s.rebound = false;
+            if (s.live && !jumped)
+                crossTo(c, k, p0);
         }
         if (turned) {
             s.atEdge = false;
@@ -420,8 +455,9 @@ class GrainEngine {
             s.scanFromEdge = false;
         }
         // The travel ahead in read coordinates, a piece at a time: in a loop, each piece ends at its end and the next
-        // starts again at its start.
+        // starts again at its start; a ping-pong loop's head turns at its end and reaches nothing past it.
         const bool looped = c.loop.wrap == LoopWrap::loop && inLoop(c.loop, p0);
+        const bool bounces = c.loop.wrap == LoopWrap::pingPong && inLoop(c.loop, p0);
         const double lo = c.dir > 0 ? c.loop.a : -c.loop.b;
         const double hi = c.dir > 0 ? c.loop.b : -c.loop.a;
         for (int piece = 0; piece < 8 && s.scanned < end; ++piece) {
@@ -433,6 +469,12 @@ class GrainEngine {
                 to = std::min(to - laps * (hi - lo), hi);
                 if (s.scanFromEdge)
                     from = std::min(from, lo - 1.0e-6);
+            } else if (bounces) {
+                to = std::min(to, hi);
+                if (to <= from) {
+                    s.scanned = end;
+                    break;
+                }
             }
             s.scanFromEdge = false;
             const double found = s.finder.next(*c.view, c.dir * from, c.dir * to);
@@ -471,6 +513,12 @@ class GrainEngine {
     }
 
     void schedule(const Call& c, Stream& s, double onset, double at) noexcept HBA_NONBLOCKING {
+        // Found again (onsets are looked for again after a wrap, a turn, a jump or a move of the bounds, and a cut
+        // that moves moves its own): no two onsets of one file are that close (kOnsetQuietCells).
+        const double same = kOnsetQuietCells * kOnsetCellSeconds * c.view->rate;
+        for (const auto& a : s.attacks)
+            if ((a.on || a.pending) && a.dir == c.dir && std::abs(a.onset - onset) < same)
+                return;
         Attack* slot = &s.attacks[0];
         for (auto& a : s.attacks)
             if (!a.on && !a.pending) {
@@ -500,16 +548,103 @@ class GrainEngine {
         restartScan(s);
         if (s.sinceJump < c.cross)
             return;
-        s.sinceJump = 0.0;
         for (auto& g : grains_)
             if (g.active && g.stream == k)
                 cut(g.cutLeft, g.cutLen, c.cross);
         for (auto& a : s.attacks)
             if (a.on)
                 cut(a.cutLeft, a.cutLen, c.cross);
+        crossTo(c, k, p0);
+    }
+
+    // A grain where the head is, entering at its peak over a crossing; one crossing at a time.
+    void crossTo(const Call& c, int k, double p0) noexcept HBA_NONBLOCKING {
+        Stream& s = streams_[static_cast<std::size_t>(k)];
+        if (s.sinceJump < c.cross)
+            return;
+        s.sinceJump = 0.0;
         const int i = birth(c, k, p0, -1.0, c.cross, false);
         if (i >= 0)
             s.young = i;
+    }
+
+    static bool sameLoop(const LoopSpan& a, const LoopSpan& b) noexcept HBA_NONBLOCKING {
+        return a.wrap == b.wrap && (!a.active() || (a.a == b.a && a.b == b.b));
+    }
+
+    // The caller moved First, End or the loop, the head went into or out of the loop, or the file changed. Reads
+    // sounding keep what they began with; one whose read from here on leaves where reads may now go, or comes within
+    // its kernel of frames given up, fades over a crossing, and its stream starts again where the head is. A new
+    // file can only be read inside its own bounds.
+    void rebound(const Call& c) noexcept HBA_NONBLOCKING {
+        const SampleView& v = *c.view;
+        Limits now;
+        now.bounds = boundsOf(v);
+        now.loop = c.loop;
+        now.inLoop = inLoop(c.loop, c.head);
+        now.channel = {v.channel[0], v.channels > 1 ? v.channel[1] : nullptr};
+        const Limits was = limits_;
+        limits_ = now;
+        if (!limitsKnown_) {
+            limitsKnown_ = true;
+            return;
+        }
+        const bool swapped = was.channel != now.channel;
+        if (!swapped && was.bounds.first == now.bounds.first && was.bounds.frames == now.bounds.frames &&
+            was.inLoop == now.inLoop && sameLoop(was.loop, now.loop))
+            return;
+        const LoopSpan fold = now.inLoop ? now.loop : LoopSpan{};
+        const double lo = now.inLoop ? now.loop.a : static_cast<double>(now.bounds.first);
+        const double hi = now.inLoop ? now.loop.b : static_cast<double>(now.bounds.frames) - 1.0;
+        const double kernel = SampleReader::kHalfTaps * std::clamp(c.rho, 1.0, SampleReader::kMaxRate);
+        const auto stays = [&](const SampleBounds& had, const LoopSpan& loop, bool folds, double from,
+                               double to) noexcept HBA_NONBLOCKING {
+            if (swapped)
+                return false;
+            if (folds)
+                return now.inLoop && sameLoop(loop, now.loop);
+            const double a = std::min(from, to), b = std::max(from, to);
+            if (a < lo - 1.0e-6 || b > hi + 1.0e-6)
+                return false;
+            if (now.bounds.first > had.first && a - kernel < static_cast<double>(now.bounds.first))
+                return false;
+            return !(now.bounds.frames < had.frames && b + kernel > static_cast<double>(now.bounds.frames) - 1.0);
+        };
+        for (auto& s : streams_)
+            s.rescan = s.rescan || s.live;
+        for (auto& g : grains_) {
+            if (!g.active)
+                continue;
+            const double end = g.hold ? g.dir * g.edge : g.pos + g.dir * std::max(0.0, g.len - g.age) * c.rho;
+            const bool edgeMoved = g.hold && (now.inLoop || g.edge != (g.dir > 0 ? hi : -lo));
+            if (!edgeMoved && stays(g.bounds, g.loop, g.fold, g.pos, end))
+                continue;
+            if (swapped) {
+                g.bounds = now.bounds;
+                g.loop = fold;
+                g.fold = g.fold && fold.active();
+            }
+            cut(g.cutLeft, g.cutLen, c.cross);
+            Stream& s = streams_[g.stream];
+            s.rebound = true;
+            s.atEdge = false;
+            s.seam = false;
+        }
+        for (auto& s : streams_)
+            for (auto& a : s.attacks) {
+                if (!a.on)
+                    continue;
+                const double last = a.fromStart || a.dir > 0 ? c.holdFade : c.lead;
+                const double end = a.pos + a.dir * std::max(0.0, last - a.phase) * c.rho;
+                if (stays(a.bounds, a.loop, a.loop.active(), a.pos, end))
+                    continue;
+                if (swapped) {
+                    a.bounds = now.bounds;
+                    a.loop = fold;
+                }
+                cut(a.cutLeft, a.cutLen, c.cross);
+                s.rebound = true;
+            }
     }
 
     static void cut(double& left, double& len, double over) noexcept HBA_NONBLOCKING {
@@ -608,12 +743,16 @@ class GrainEngine {
         a.onset = h;
         a.pos = h;
         a.ramp = ramp ? c.lead : 0.0;
+        a.bounds = boundsOf(*c.view);
+        a.loop = inLoop(c.loop, c.head) ? c.loop : LoopSpan{};
         preRoll(c, k, h);
     }
 
     void activate(const Call& c, Stream& s, Attack& a) noexcept HBA_NONBLOCKING {
         a.pending = false;
         a.on = true;
+        a.bounds = boundsOf(*c.view);
+        a.loop = inLoop(c.loop, c.head) ? c.loop : LoopSpan{};
         if (a.phase > a.begin + 1.0) {
             a.begin = a.phase;
             a.ramp = c.lead;
@@ -652,9 +791,9 @@ class GrainEngine {
             cutDone = a.cutLeft < 0.0;
         }
         if (g > 0.0) {
-            const double at = inLoop(c.loop, c.head) ? foldIntoLoop(c.loop, a.pos) : a.pos;
+            const double at = a.loop.active() ? foldIntoLoop(a.loop, a.pos) : a.pos;
             float xl = 0.0f, xr = 0.0f;
-            reader_.read(*c.view, at, c.rho, c.loop, xl, xr, c.keep);
+            reader_.read(*c.view, a.bounds, at, c.rho, a.loop, xl, xr, c.keep);
             gain += g;
             l += g * xl;
             r += g * xr;
@@ -795,12 +934,15 @@ class GrainEngine {
         g.stream = static_cast<std::uint8_t>(k);
         g.taper = taper;
         g.fold = fold;
+        g.bounds = boundsOf(*c.view);
+        g.loop = fold || inLoop(c.loop, c.head) ? c.loop : LoopSpan{};
         g.panL = pan.left;
         g.panR = pan.right;
+        // A grain reading round a loop shorter than itself reads its laps as the one before did: in step.
         if (fadeIn > 0.0) {
             g.fadeIn = g.fadeInLen = fadeIn;
             s.coherent = 0.0;
-        } else if (!steered) {
+        } else if (!steered || fold) {
             s.coherent = 1.0;
         }
         s.follow = g.pos;
@@ -857,9 +999,9 @@ class GrainEngine {
             }
         }
         if (w > 0.0) {
-            const double at = g.fold ? foldIntoLoop(c.loop, g.pos) : g.pos;
+            const double at = g.fold ? foldIntoLoop(g.loop, g.pos) : g.pos;
             float xl = 0.0f, xr = 0.0f;
-            reader_.read(*c.view, at, c.rho, inLoop(c.loop, c.head) ? c.loop : LoopSpan{}, xl, xr, c.keep);
+            reader_.read(*c.view, g.bounds, at, c.rho, g.loop, xl, xr, c.keep);
             if (mono) {
                 numL[i] += w * xl;
                 numR[i] += w * xr;
@@ -891,6 +1033,8 @@ class GrainEngine {
     double lastRho_ = 1.0;
     double glide_ = 0.0, glideRate_ = 0.0;
     Params params_{};
+    Limits limits_{};
+    bool limitsKnown_ = false;
     int next_ = 0;
     int taps_ = 0;
     bool started_ = false;
