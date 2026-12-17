@@ -597,9 +597,10 @@ class SampleReader {
     // A read whose taps cross a loop that begins or ends between frames. A tap outside the loop takes the file's
     // value at the point inside it that the loop puts there (a loop's length on, or mirrored where pingPong turns),
     // read at unit rate with the seam kernel from the frames round that point. Past the bounds, where there are no
-    // frames, the loop's continuation stands in for them, made from the frames inside; where a loop shorter than the
-    // seam kernel runs to a bound that runs out too, the integer fold's frames stand in for the rest. Each tap's value
-    // is the loop's, the bounds' and the file's alone, whichever taps were taken before it.
+    // frames, the loop's continuation stands in for them, made from the frames inside. Where the loop fills the
+    // region between them, each continuation is read partly from the other, so the two are settled together (settle);
+    // past kMade frames from a bound the integer fold's frames stand in. Each tap's value is the loop's, the bounds'
+    // and the file's alone, whichever taps were taken before it.
     class Seam {
       public:
         Seam() = default;
@@ -732,8 +733,7 @@ class SampleReader {
         }
 
         // A frame of the file, or past the bounds the loop's continuation there, made in order outward from the
-        // bound; while one is made, from the frames inside the bounds and its own side's continuation already made,
-        // the loop's own frames where there are none.
+        // bound; while one is made, the integer fold's frames past the bounds.
         void frame(std::int64_t j, double& l, double& r, Depth depth) noexcept HBA_NONBLOCKING {
             if (j >= s_.start && j < s_.end) {
                 const auto at = static_cast<std::size_t>(j);
@@ -751,15 +751,16 @@ class SampleReader {
                 r = side.r[static_cast<std::size_t>(m)];
                 return;
             }
-            if (depth == Depth::continuation && &side == making_ && m < side.made) {
-                l = side.l[static_cast<std::size_t>(m)];
-                r = side.r[static_cast<std::size_t>(m)];
-                return;
-            }
             loopFrame(j, l, r);
         }
 
         static constexpr int kMade = kSeamHalfTaps + 1;
+        // Settling gains about 19 dB a pass on a loop longer than the kernel, at its own floor within 6 to 10 passes.
+        // From two frames it contracts wherever the loop lies (0.81 a pass at worst), and 12 passes read a seamless
+        // tone as well as 24. It stops once no frame moves by more than kSettled of the largest. Under two frames,
+        // where a loop repeats at or above half the rate, a pass can grow what is left (1.16 at worst): one pass.
+        static constexpr int kSettlePasses = 12;
+        static constexpr double kSettled = 1.0e-6;
         // How many repeats a continuation frame looks through for one the bounds hold: enough for a loop of one frame.
         static constexpr int kRepeats = 2 * kSeamHalfTaps + 4;
         struct Side {
@@ -768,27 +769,157 @@ class SampleReader {
         };
 
         // The next frame of the continuation past one bound: the file where the loop repeats it, the nearest repeat
-        // (whole loops inward, or mirrored where pingPong turns) whose kernel the bounds hold; with none, the nearest,
-        // reading the continuation made so far.
+        // (whole loops inward, or mirrored where pingPong turns) whose kernel the bounds hold. With none, both
+        // continuations are settled at once.
         void make(bool past, Side& side) noexcept HBA_NONBLOCKING {
-            const std::int64_t j = past ? s_.end + side.made : s_.start - 1 - side.made;
             std::int64_t base = 0;
             double t = 0.0;
-            bool held = false;
-            for (int k = 0; k < kRepeats && !held; ++k) {
-                repeat(j, past, k, base, t);
-                held = t <= 0.0 ? base >= s_.start && base < s_.end
-                                : base - kSeamHalfTaps + 1 >= s_.start && base + kSeamHalfTaps < s_.end;
+            if (!source(past, side.made, base, t)) {
+                settle();
+                return;
             }
-            if (!held)
-                repeat(j, past, 0, base, t);
             double l = 0.0, r = 0.0;
-            making_ = &side;
             point(base, t, l, r, Depth::continuation);
-            making_ = nullptr;
             side.l[static_cast<std::size_t>(side.made)] = l;
             side.r[static_cast<std::size_t>(side.made)] = r;
             ++side.made;
+        }
+
+        // Where frame m of the continuation past one bound is read: the nearest repeat whose kernel the bounds hold,
+        // or with none (false) the nearest.
+        bool source(bool past, int m, std::int64_t& base, double& t) const noexcept HBA_NONBLOCKING {
+            const std::int64_t j = past ? s_.end + m : s_.start - 1 - m;
+            for (int k = 0; k < kRepeats; ++k) {
+                repeat(j, past, k, base, t);
+                if (t <= 0.0 ? base >= s_.start && base < s_.end
+                             : base - kSeamHalfTaps + 1 >= s_.start && base + kSeamHalfTaps < s_.end)
+                    return true;
+            }
+            repeat(j, past, 0, base, t);
+            return false;
+        }
+
+        // Both continuations at once, where a frame of either has no repeat the bounds hold (a loop that fills the
+        // region between them): each such frame read at its nearest repeat from the frames inside and both
+        // continuations as they stand, starting from the integer fold, pass after pass until none moves. What it takes
+        // from inside the bounds, and past kMade from the integer fold, is summed once.
+        void settle() noexcept HBA_NONBLOCKING {
+            struct From {
+                std::int64_t base = 0;
+                double t = 0.0, l = 0.0, r = 0.0;
+                bool held = true;
+            };
+            std::array<std::array<From, kMade>, 2> from{};
+            double peak = 0.0;
+            for (std::size_t s = 0; s < 2; ++s) {
+                const bool past = s == 0;
+                Side& side = past ? past_ : before_;
+                for (int m = side.made; m < kMade; ++m) {
+                    From& f = from[s][static_cast<std::size_t>(m)];
+                    f.held = source(past, m, f.base, f.t);
+                    double l = 0.0, r = 0.0;
+                    if (f.held) {
+                        point(f.base, f.t, l, r, Depth::continuation);
+                    } else {
+                        fixedPart(f.base, f.t, f.l, f.r);
+                        loopFrame(past ? s_.end + m : s_.start - 1 - m, l, r);
+                    }
+                    side.l[static_cast<std::size_t>(m)] = l;
+                    side.r[static_cast<std::size_t>(m)] = r;
+                    peak = std::max(peak, std::max(std::abs(l), std::abs(r)));
+                }
+                side.made = kMade;
+            }
+            const int passes = length_ < 2.0 ? 1 : kSettlePasses;
+            for (int pass = 0; pass < passes; ++pass) {
+                double moved = 0.0;
+                for (std::size_t s = 0; s < 2; ++s) {
+                    Side& side = s == 0 ? past_ : before_;
+                    for (std::size_t m = 0; m < static_cast<std::size_t>(kMade); ++m) {
+                        const From& f = from[s][m];
+                        if (f.held)
+                            continue;
+                        double l = f.l, r = f.r;
+                        settledPart(f.base, f.t, l, r);
+                        moved = std::max(moved, std::max(std::abs(l - side.l[m]), std::abs(r - side.r[m])));
+                        side.l[m] = l;
+                        side.r[m] = r;
+                    }
+                }
+                if (moved <= kSettled * peak)
+                    break;
+            }
+        }
+
+        // Whether frame j is one of the first kMade past either bound, which settle.
+        bool settles(std::int64_t j) const noexcept HBA_NONBLOCKING {
+            return (j < s_.start && s_.start - 1 - j < kMade) || (j >= s_.end && j - s_.end < kMade);
+        }
+
+        // What the file's value at frame `base` plus `t` takes from the frames that do not settle, unnormalised.
+        void fixedPart(std::int64_t base, double t, double& l, double& r) noexcept HBA_NONBLOCKING {
+            l = r = 0.0;
+            if (t <= 0.0) {
+                if (!settles(base))
+                    frame(base, l, r, Depth::continuation);
+                ++work_;
+                return;
+            }
+            weigh(continuation_, t);
+            const Weights& w = continuation_;
+            const std::int64_t from = base - kSeamHalfTaps + 1, to = from + 2 * kSeamHalfTaps;
+            work_ += 2 * kSeamHalfTaps;
+            const std::int64_t in = std::max(from, s_.start), out = std::min(to, s_.end);
+            for (std::int64_t j = in; j < out; ++j) {
+                const auto n = static_cast<std::size_t>(j - from), at = static_cast<std::size_t>(j);
+                l += w.g[n] * static_cast<double>(s_.a[at]);
+                if (s_.stereo)
+                    r += w.g[n] * static_cast<double>(s_.b[at]);
+            }
+            if (!s_.stereo)
+                r = l;
+            for (std::int64_t j = from; j < to; ++j) {
+                if ((j >= in && j < out) || settles(j))
+                    continue;
+                double fl = 0.0, fr = 0.0;
+                loopFrame(j, fl, fr);
+                l += w.g[static_cast<std::size_t>(j - from)] * fl;
+                r += w.g[static_cast<std::size_t>(j - from)] * fr;
+            }
+        }
+
+        // The same value with what it takes from the continuations as they stand added to its fixed part, normalised.
+        void settledPart(std::int64_t base, double t, double& l, double& r) noexcept HBA_NONBLOCKING {
+            if (t <= 0.0) {
+                if (settles(base)) {
+                    const bool past = base >= s_.end;
+                    const Side& side = past ? past_ : before_;
+                    const auto m = static_cast<std::size_t>(past ? base - s_.end : s_.start - 1 - base);
+                    l += side.l[m];
+                    r += side.r[m];
+                }
+                ++work_;
+                return;
+            }
+            weigh(continuation_, t);
+            const Weights& w = continuation_;
+            const std::int64_t from = base - kSeamHalfTaps + 1, to = from + 2 * kSeamHalfTaps;
+            const std::int64_t below = std::min(to, s_.start), above = std::min(to, s_.end + kMade);
+            double sumL = 0.0, sumR = 0.0;
+            for (std::int64_t j = std::max(from, s_.start - kMade); j < below; ++j) {
+                const auto n = static_cast<std::size_t>(j - from), m = static_cast<std::size_t>(s_.start - 1 - j);
+                sumL += w.g[n] * before_.l[m];
+                sumR += w.g[n] * before_.r[m];
+                ++work_;
+            }
+            for (std::int64_t j = std::max(from, s_.end); j < above; ++j) {
+                const auto n = static_cast<std::size_t>(j - from), m = static_cast<std::size_t>(j - s_.end);
+                sumL += w.g[n] * past_.l[m];
+                sumR += w.g[n] * past_.r[m];
+                ++work_;
+            }
+            l = (l + sumL) * w.norm;
+            r = (r + sumR) * w.norm;
         }
 
         // Repeat k of frame j past a bound, inward: k + 1 loops on, or for pingPong mirrored where it turns (even k)
@@ -821,7 +952,6 @@ class SampleReader {
         std::int64_t firstFrame_ = 0, frames_ = 1;
         Weights outer_{}, continuation_{};
         Side past_{}, before_{};
-        const Side* making_ = nullptr;
         int work_ = 0;
     };
 

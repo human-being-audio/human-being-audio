@@ -15,6 +15,7 @@
 #include <complex>
 #include <cstdint>
 #include <limits>
+#include <random>
 #include <vector>
 
 using Catch::Approx;
@@ -268,8 +269,10 @@ TEST_CASE("A loop that begins or ends between frames reads at its seam as the un
     reader.prepare();
     // A tone seamless round the loop: whole cycles in a loop's length, and for pingPong even about both turns. Each
     // read makes its own seam, then one SeamScope keeps the seam's taps for every read, as an engine's call does.
+    // Placed inside the file, ending at its End, starting at its first frame, or filling the region from its first
+    // frame to an End on the loop's last frame, where the continuations past both bounds are settled together.
     for (const LoopWrap wrap : {LoopWrap::loop, LoopWrap::pingPong})
-        for (const int place : {0, 1, 2}) // inside the file, ending at its End, starting at its first frame
+        for (const int place : {0, 1, 2, 3})
             for (const double hz : {110.0, 1990.0, 7990.0, 15000.0})
                 for (const int cycles : {3, 7}) {
                     const double length = cycles * rate / hz / (wrap == LoopWrap::pingPong ? 2.0 : 1.0);
@@ -281,6 +284,10 @@ TEST_CASE("A loop that begins or ends between frames reads at its seam as the un
                     } else if (place == 2) {
                         first = 20000;
                         a = 20000.0;
+                    } else if (place == 3) {
+                        first = 20000;
+                        a = 20000.0;
+                        frames = static_cast<std::size_t>(std::ceil(a + length));
                     }
                     CAPTURE(wrap, place, hz, length);
                     const double turn = a - kPingPongTurn, w = tau * hz / rate;
@@ -312,9 +319,53 @@ TEST_CASE("A loop that begins or ends between frames reads at its seam as the un
                                 }
                         return 20.0 * std::log10(most / 0.5 + 1.0e-30);
                     };
-                    CHECK(worst() < -105.0);
+                    // Settled, a loop that fills its region reads at -110 dB here, or at -105 shorter than the seam
+                    // kernel, where frames past kMade read as the integer fold.
+                    const bool short_ = place == 3 && length < 2 * SampleReader::kSeamHalfTaps;
+                    const double floor = short_ ? -100.0 : -105.0;
+                    CHECK(worst() < floor);
                     const SampleReader::SeamScope seams(reader);
-                    CHECK(worst() < -105.0);
+                    CHECK(worst() < floor);
+                }
+}
+
+TEST_CASE("A loop that fills its region reads within three times its frames' peak, however short", "[dsp][sample]") {
+    // Noise looped from the region's first frame, or just past it, to an End on the loop's last frame or a few past:
+    // the continuations past both bounds settle together. Under two frames, where a loop repeats at or above half the
+    // rate, settling can grow what is left by up to 1.16 a pass and takes one pass; from two frames it contracts, by
+    // 0.81 a pass at worst. Settled, the loudest read is 2.6 times the frames' peak (at 2.3 frames, where the
+    // band-limited loop peaks between them; 2.0 before settling); 40 passes on a loop under two frames reach 26.
+    SampleReader reader;
+    reader.prepare();
+    std::mt19937 rng(17);
+    std::uniform_real_distribution<float> noise(-1.0f, 1.0f);
+    std::vector<float> x(2000);
+    for (auto& v : x)
+        v = noise(rng);
+    for (const LoopWrap wrap : {LoopWrap::loop, LoopWrap::pingPong})
+        for (const double past : {0.0, 0.45})
+            for (const std::size_t extra : {std::size_t{0}, std::size_t{2}})
+                for (double length = 1.01; length < 8.0; length += 0.0731) {
+                    SampleView v = monoView(x, 48000.0);
+                    v.first = 1000;
+                    v.loopA = 1000.0 + past;
+                    v.loopB = v.loopA + length;
+                    v.frames = static_cast<std::size_t>(std::ceil(v.loopB)) + extra;
+                    v.wrap = wrap;
+                    float peak = 0.0f;
+                    for (std::size_t i = v.first; i < v.frames; ++i)
+                        peak = std::max(peak, std::abs(x[i]));
+                    const double from = wrap == LoopWrap::pingPong ? v.loopA - kPingPongTurn : v.loopA;
+                    float most = 0.0f;
+                    const SampleReader::SeamScope seams(reader);
+                    for (const double speed : {0.61, 1.0, 3.3})
+                        for (double d = 0.0; d < length; d += 0.0713) {
+                            float l = 0, r = 0;
+                            reader.read(v, from + d, speed, loopSpan(v), l, r);
+                            most = std::max(most, std::abs(l));
+                        }
+                    CAPTURE(wrap, past, extra, length, most / peak);
+                    CHECK(most < 3.0f * peak);
                 }
 }
 
