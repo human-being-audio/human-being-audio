@@ -1432,8 +1432,16 @@ void TextButton::draw(visage::Canvas& canvas) {
         }
         canvas.roundedRectangleBorder(0.0f, 0.0f, width(), height(), r, line);
         const float a = (enabled_ ? lerp(0.85f, 1.0f, h) : 0.3f) * (1.0f - 0.25f * press_.value);
-        const float inset = context_.px(10.0f);
-        text(canvas, context_, label_, inset, 0.0f, width() - 2.0f * inset, height(), size_, a, Weight::medium, just_);
+        const float inset = context_.px(10.0f), chevron = menu_ ? context_.px(14.0f) : 0.0f;
+        text(canvas, context_, label_, inset, 0.0f, width() - 2.0f * inset - chevron, height(), size_, a,
+             Weight::medium, just_);
+        if (menu_) {
+            const float cx = width() - inset - context_.px(3.5f), cy = height() * 0.5f;
+            const float th = context_.px(1.2f);
+            canvas.setColor(t.inkA(0.5f + 0.4f * h));
+            canvas.segment(cx - context_.px(3.5f), cy - context_.px(2.0f), cx, cy + context_.px(2.0f), th, true);
+            canvas.segment(cx, cy + context_.px(2.0f), cx + context_.px(3.5f), cy - context_.px(2.0f), th, true);
+        }
         if (focusCue_.visible)
             hba::ui::drawKeyboardFocus(canvas, *this, context_.scale);
         return;

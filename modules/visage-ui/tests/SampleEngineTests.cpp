@@ -5,6 +5,7 @@
 #include <hba/dsp/grain_law.h>
 #include <hba/dsp/sample_view.h>
 #include <hba/dsp/spectral_law.h>
+#include <hba/kit/graph.h>
 #include <hba/kit/sample_engine.h>
 
 #include <catch2/catch_approx.hpp>
@@ -13,6 +14,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <vector>
 
 namespace {
 
@@ -513,4 +515,19 @@ TEST_CASE("Spectral's and Additive's frequencies are the ones that sound at the 
         ap.refresh();
         CHECK(ap.graph().unitOf(1).y == Catch::Approx(freq.unit(220.0f * static_cast<float>(p) + 150.0f)));
     }
+}
+
+TEST_CASE("An axis keeps the labels at both its ends and leaves out an inner one that would crowd a kept one",
+          "[ui][axis]") {
+    using hba::kit::keptLabels;
+    using hba::kit::LabelSpan;
+    using Kept = std::vector<bool>;
+    // A hit's square-root time crowds its first lines: the second gives way to the first.
+    CHECK(keptLabels({{0, 20}, {22, 20}, {60, 20}, {200, 20}}, 6) == Kept{true, false, true, true});
+    // The label beside the right end gives way to it, where it used to push the end out.
+    CHECK(keptLabels({{0, 20}, {60, 20}, {170, 20}, {195, 20}}, 6) == Kept{true, true, false, true});
+    // Two ends too close for both: the first stays.
+    CHECK(keptLabels({{0, 20}, {22, 20}}, 6) == Kept{true, false});
+    CHECK(keptLabels({{0, 20}}, 6) == Kept{true});
+    CHECK(keptLabels({}, 6).empty());
 }

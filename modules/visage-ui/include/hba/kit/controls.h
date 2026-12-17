@@ -363,6 +363,11 @@ class TextButton final : public visage::Frame, public Live, public hba::ui::Acti
     void setEnabled(bool enabled);
     void setActive(bool active);
     void setLook(Look look);
+    // Marks it as a button that opens a menu: a chevron after its label, as a Chooser draws one.
+    void setMenu(bool menu) {
+        menu_ = menu;
+        redraw();
+    }
     void setJustification(visage::Font::Justification j) { just_ = j; }
     void setWeight(Weight w) { weight_ = w; }
     void setOnRightClick(std::function<void()> fn) { onRight_ = std::move(fn); }
@@ -389,7 +394,7 @@ class TextButton final : public visage::Frame, public Live, public hba::ui::Acti
     Look look_ = Look::text;
     Smooth hover_;
     Smooth press_;
-    bool enabled_ = true, active_ = false, hovered_ = false;
+    bool enabled_ = true, active_ = false, hovered_ = false, menu_ = false;
     hba::ui::FocusVisibility focusCue_;
 };
 

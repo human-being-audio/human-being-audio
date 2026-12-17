@@ -102,8 +102,10 @@ std::string capsText(std::string_view s) {
     return out;
 }
 
-std::string fitText(const Context& context, std::string_view s, float width, float designSize, Weight weight) {
-    if (textWidth(context, s, designSize, weight) <= width)
+namespace {
+
+template <class Measure> std::string fitWith(std::string_view s, float width, Measure measure) {
+    if (measure(s) <= width)
         return std::string(s);
     const std::u32string all = visage::String::convertToUtf32(std::string(s));
     const auto utf8 = [](const std::u32string& t) { return visage::String(t).toUtf8(); };
@@ -120,16 +122,26 @@ std::string fitText(const Context& context, std::string_view s, float width, flo
     std::u32string tail = all.substr(split);
     for (std::size_t keep = split; keep > 0; --keep) {
         const std::u32string candidate = trimEnd(all.substr(0, keep)) + ellipsis + tail;
-        if (textWidth(context, utf8(candidate), designSize, weight) <= width)
+        if (measure(utf8(candidate)) <= width)
             return utf8(candidate);
     }
     // Not even the last word fits after the ellipsis: as much of the start as does.
     for (std::size_t keep = all.size(); keep > 0; --keep) {
         const std::u32string candidate = trimEnd(all.substr(0, keep)) + ellipsis;
-        if (textWidth(context, utf8(candidate), designSize, weight) <= width)
+        if (measure(utf8(candidate)) <= width)
             return utf8(candidate);
     }
     return {};
+}
+
+} // namespace
+
+std::string fitText(const Context& context, std::string_view s, float width, float designSize, Weight weight) {
+    return fitWith(s, width, [&](std::string_view t) { return textWidth(context, t, designSize, weight); });
+}
+
+std::string fitCaps(const Context& context, std::string_view s, float width, float designSize) {
+    return fitWith(s, width, [&](std::string_view t) { return capsWidth(context, t, designSize); });
 }
 
 std::string noteName(float hz) {
