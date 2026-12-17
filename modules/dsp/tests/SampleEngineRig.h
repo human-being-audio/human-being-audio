@@ -6,6 +6,8 @@
 
 #include <hba/dsp/sample_view.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -59,6 +61,60 @@ template <class Engine> struct Rig {
         return play(view, head, frames, chunk, mono, [](int, std::size_t, SampleView&, SampleHead&) {});
     }
 };
+
+// The largest step a sampler cell allows a 0.5 sine at 110 Hz: nine times its own, at pitch 1.
+inline constexpr double kCellStepBound = 0.064;
+
+// A 0.5 sine at 110 Hz played round a loop while First (0), End (1) or the loop (2) moves every call, the caller
+// folding the head into the loop (or turning it at a ping-pong loop's ends) as a sampler cell does: the largest
+// step between two samples.
+template <class Engine>
+double largestStepWhileMoving(int moving, LoopWrap wrap, double step, double semitones, double rate = 48000.0) {
+    constexpr double tau = 2.0 * 3.14159265358979323846;
+    const std::vector<float> x = sine(110.0, rate, 6.0);
+    SampleView v = monoView(x, rate);
+    v.wrap = wrap;
+    v.loopA = rate;
+    v.loopB = 1.5 * rate;
+    Engine engine;
+    engine.prepare(rate);
+    double pos = 50000.0 / 48000.0 * rate;
+    engine.start(v, {pos, step}, rate, 7);
+    const typename Engine::Params p{};
+    std::array<float, 32> l{}, r{};
+    float last = 0.0f, most = 0.0f;
+    for (std::size_t at = 0; at < static_cast<std::size_t>(2.0 * rate); at += l.size()) {
+        const double t = static_cast<double>(at) / rate;
+        if (moving == 0)
+            v.first = static_cast<std::size_t>((24000.0 + 23000.0 * std::sin(tau * 0.37 * t)) / 48000.0 * rate);
+        if (moving == 1)
+            v.frames = static_cast<std::size_t>(static_cast<double>(x.size()) -
+                                                (70000.0 - 60000.0 * std::sin(tau * 0.41 * t)) / 48000.0 * rate);
+        if (moving == 2) {
+            v.loopA = (48000.0 + 12000.0 * std::sin(tau * 0.43 * t)) / 48000.0 * rate;
+            v.loopB = v.loopA + (9000.0 + 6000.0 * std::sin(tau * 0.29 * t)) / 48000.0 * rate;
+        }
+        const LoopSpan loop = loopSpan(v);
+        if (wrap == LoopWrap::loop) {
+            pos = foldIntoLoop(loop, pos);
+        } else if (pos > loop.b) {
+            pos = std::max(loop.a, 2.0 * loop.b - pos);
+            step = -std::abs(step);
+        } else if (pos < loop.a) {
+            pos = std::min(loop.b, 2.0 * loop.a - pos);
+            step = std::abs(step);
+        }
+        engine.render(v, {pos, step}, rate, std::exp2(semitones / 12.0), p, l.data(), r.data(),
+                      static_cast<int>(l.size()));
+        for (const float y : l) {
+            if (at > 0)
+                most = std::max(most, std::abs(y - last));
+            last = y;
+        }
+        pos += step * static_cast<double>(l.size());
+    }
+    return most;
+}
 
 // The level of a sine at `hz` in y[from, to) (a least-squares fit).
 inline double toneLevel(const std::vector<float>& y, std::size_t from, std::size_t to, double hz, double rate) {

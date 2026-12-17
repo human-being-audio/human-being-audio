@@ -639,63 +639,6 @@ TEST_CASE("A live view: frames given up by End and First are read only while a c
     CHECK(allFinite(t, 4.0));
 }
 
-namespace {
-
-// A 0.5 sine at 110 Hz played round a loop while First (0), End (1) or the loop (2) moves every call, the caller
-// folding the head into the loop (or turning it at a ping-pong loop's ends) as a sampler cell does: the largest
-// step between two samples.
-double largestStepWhileMoving(int moving, LoopWrap wrap, double step, double semitones) {
-    constexpr double tau = 2.0 * 3.14159265358979323846;
-    const std::vector<float> x = sine(110.0, kRate, 6.0);
-    SampleView v = monoView(x, kRate);
-    v.wrap = wrap;
-    v.loopA = 48000.0;
-    v.loopB = 72000.0;
-    GrainEngine engine;
-    engine.prepare(kRate);
-    double pos = 50000.0;
-    engine.start(v, {pos, step}, kRate, 7);
-    const GrainEngine::Params p;
-    std::array<float, 32> l{}, r{};
-    float last = 0.0f, most = 0.0f;
-    for (std::size_t at = 0; at < frames(2.0); at += l.size()) {
-        const double t = static_cast<double>(at) / kRate;
-        if (moving == 0)
-            v.first = static_cast<std::size_t>(24000.0 + 23000.0 * std::sin(tau * 0.37 * t));
-        if (moving == 1)
-            v.frames =
-                static_cast<std::size_t>(static_cast<double>(x.size()) - 70000.0 + 60000.0 * std::sin(tau * 0.41 * t));
-        if (moving == 2) {
-            v.loopA = 48000.0 + 12000.0 * std::sin(tau * 0.43 * t);
-            v.loopB = v.loopA + 9000.0 + 6000.0 * std::sin(tau * 0.29 * t);
-        }
-        const LoopSpan loop = loopSpan(v);
-        if (wrap == LoopWrap::loop) {
-            pos = foldIntoLoop(loop, pos);
-        } else if (pos > loop.b) {
-            pos = std::max(loop.a, 2.0 * loop.b - pos);
-            step = -std::abs(step);
-        } else if (pos < loop.a) {
-            pos = std::min(loop.b, 2.0 * loop.a - pos);
-            step = std::abs(step);
-        }
-        engine.render(v, {pos, step}, kRate, std::exp2(semitones / 12.0), p, l.data(), r.data(),
-                      static_cast<int>(l.size()));
-        for (const float y : l) {
-            if (at > 0)
-                most = std::max(most, std::abs(y - last));
-            last = y;
-        }
-        pos += step * static_cast<double>(l.size());
-    }
-    return most;
-}
-
-// The largest step a sampler cell allows a 0.5 sine at 110 Hz: nine times its own, at pitch 1.
-constexpr double kCellStepBound = 0.064;
-
-} // namespace
-
 TEST_CASE("Moving the loop under the head never moves a read already sounding", "[dsp][sample][grain]") {
     // The loop's start moves past the head, which the caller folds into the new loop.
     const std::vector<float> x = sine(110.0, kRate, 1.0);
@@ -726,7 +669,7 @@ TEST_CASE("First, End and the loop moved every call, looping or ping-pong, never
             for (const double step : {1.0, -1.0, 2.0})
                 for (const double semitones : {0.0, 12.0}) {
                     CAPTURE(moving, static_cast<int>(wrap), step, semitones);
-                    CHECK(largestStepWhileMoving(moving, wrap, step, semitones) < kCellStepBound);
+                    CHECK(largestStepWhileMoving<GrainEngine>(moving, wrap, step, semitones) < kCellStepBound);
                 }
 }
 
