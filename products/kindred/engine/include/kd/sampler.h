@@ -2,7 +2,9 @@
 #pragma once
 #include "engine.h"
 #include "envelope.h"
+#include <kd/modulation.h>
 #include <kd/params.h>
+#include <kd/telemetry.h>
 
 #include <array>
 #include <cstdint>
@@ -47,8 +49,8 @@ bool validLabels(const Labels&);
 // Solo wins: while any pad is soloed, exactly the soloed pads sound, muted or not.
 bool audible(const Params&, std::size_t pad) noexcept HBA_NONBLOCKING;
 
-// One pad's values as the voice plays them this block. Classic takes Start at the hit; every other engine moves its
-// head with it.
+// One pad's values as the voice plays them this control tick. Classic takes Start at the hit; every other engine moves
+// its head with it.
 struct PadPlay {
     double gain = 1, pan = 0, tune = 0, speed = 1;
     Reading reading{};
@@ -59,7 +61,23 @@ struct PadPlay {
     PadEngine engine = PadEngine::classic;
     bool reverse = false;
     int choke = 0, bus = 0;
+    // The sample engines' rows, in hba::core::SampleField's order.
+    std::array<float, hba::core::kSampleFieldCount> rows{};
     static PadPlay of(const Params& played, std::size_t pad, double rate) noexcept HBA_NONBLOCKING;
+};
+
+// The routes and the Motion modulators' curves a kit plays with.
+struct Modulation {
+    ModRoutes routes{};
+    ModCurves curves = defaultModCurves();
+};
+
+// The host's transport as a block starts: its tempo (0 when it reports none), its position in quarter notes, and
+// whether it runs.
+struct HostClock {
+    double bpm = 0;
+    double ppq = 0;
+    bool playing = false;
 };
 
 namespace detail {
@@ -76,9 +94,10 @@ using KitAudio = std::array<PadAudio, kPads>;
 // How long a pad's region plays once through, Start to End, in frames at the prepared rate. A head that does not move
 // plays it as long as the file does.
 std::size_t regionFrames(const PadAudio&, const Params&, std::size_t pad) noexcept HBA_NONBLOCKING;
-// One full-velocity hit of a pad as the kit plays it, through the same voice, with its level, pan and bus level but
-// not the output level: interleaved stereo at the prepared rate. Gate and Loop pads release after regionFrames.
-std::vector<float> renderPad(const PadAudio&, const Params&, std::size_t pad);
+// One full-velocity hit of a pad as the kit plays it, through the same sampler and its routes, with its level, pan and
+// bus level but not the output level, muted or not: interleaved stereo at the prepared rate. It is the pad's first hit
+// since the matrix's Random restarted. Gate and Loop pads release after regionFrames.
+std::vector<float> renderPad(const PadAudio&, const Params&, std::size_t pad, const Modulation& = {});
 // The beat's whole chain in frames at this tempo. Swing moves steps within the bar, never the bar.
 std::size_t chainFrames(Chain chain, double bpm, double rate) noexcept HBA_NONBLOCKING;
 
@@ -95,7 +114,8 @@ class Sampler {
     std::uint64_t request();
     bool publish(std::uint64_t ticket, const std::array<Audition, kPads>& audio, const Labels& labels,
                  const SoundKeys& keys = {}, KitAudio* view = nullptr);
-    // An offline sampler plays another sampler's decoded bank as it is, at the rate it was decoded for.
+    // An offline sampler plays another sampler's decoded bank as it is, at the rate it was decoded for, from the
+    // first hit of every pad.
     bool adopt(const KitAudio& audio, const SoundKeys& keys);
     // Message thread: the beat, and the sound each pad must hold to play.
     void controls(const Beat&, const SoundKeys& expected = {});
@@ -113,13 +133,20 @@ class Sampler {
     // -1 while silent.
     float position(std::size_t pad) const;
 
-    // Audio thread. Call begin once per block, before its timestamped MIDI events, with the parameters as played.
-    // A host tempo of 0 means the host reports none. Offline, the pads and the beat the editor plays are silent.
-    void begin(const Params& played, bool offline = false, double hostBpm = 0) noexcept HBA_NONBLOCKING;
+    // Audio thread. The matrix's routes and the Motion modulators' curves, from the next control tick.
+    void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
+    void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
+    // Audio thread. Call begin once per block, before its timestamped MIDI events, with the parameters as set; the
+    // sampler plays them through the routes every control tick. Offline, the pads and the beat the editor plays are
+    // silent. The matrix's Random restarts, and with it every pad's count of hits, when the host's transport or the
+    // beat starts and after reset().
+    void begin(const Params& set, bool offline = false, const HostClock& host = {}) noexcept HBA_NONBLOCKING;
     void noteOn(std::size_t pad, float velocity) noexcept HBA_NONBLOCKING;
     void noteOff(std::size_t pad) noexcept HBA_NONBLOCKING;
     void panic() noexcept HBA_NONBLOCKING;
     void addTo(float* l, float* r, int frames, float gain) noexcept HBA_NONBLOCKING;
+    // Audio thread, after addTo: what the block played.
+    const Report& report() const noexcept HBA_NONBLOCKING;
 
   private:
     struct Impl;

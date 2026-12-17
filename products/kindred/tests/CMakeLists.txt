@@ -8,7 +8,12 @@ hba_build_for_host_only(kd_core_tests)
 target_link_libraries(kd_core_tests PRIVATE kd_core Catch2::Catch2WithMain kd_warnings)
 catch_discover_tests(kd_core_tests DISCOVERY_MODE PRE_TEST)
 target_sources(kd_core_tests PRIVATE core/PatternTests.cpp)
-target_sources(kd_core_tests PRIVATE core/ParamsTests.cpp)
+target_sources(kd_core_tests PRIVATE core/ParamsTests.cpp core/ParameterReferenceTests.cpp)
+target_compile_definitions(kd_core_tests PRIVATE KD_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
+target_link_libraries(kd_core_tests PRIVATE hba_core_testing)
+# The shared macro writes its three tests on one line, which line-based names cannot tell apart: this file names them
+# as every other product's tests do.
+set_source_files_properties(core/ParameterReferenceTests.cpp PROPERTIES COMPILE_OPTIONS -UCATCH_CONFIG_NO_COUNTER)
 
 add_executable(kd_engine_tests engine/PlayerTests.cpp engine/SamplerTests.cpp engine/Allocations.cpp)
 hba_build_for_host_only(kd_engine_tests)

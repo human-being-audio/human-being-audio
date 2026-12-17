@@ -136,6 +136,8 @@ struct Reader {
     // A reader whose age is below zero waits that many frames before it starts.
     double pos = 0, age = 0, len = kEndless, in = 0, out = 0;
     double cutLeft = 0, cutLen = 0, cutFrom = 1;
+    // Each side's share of what it reads: a grain spread across the field.
+    double left = 1, right = 1;
     double gain() const noexcept HBA_NONBLOCKING {
         if (age < 0 || !(age < len))
             return 0;

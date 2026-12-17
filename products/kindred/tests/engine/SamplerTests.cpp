@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <numbers>
 #include <random>
 #include <vector>
@@ -762,12 +763,12 @@ TEST_CASE("A tempo change mid-step rescales what is left of it without dropping 
     CHECK(hits[6] == 33024 + 2 * (36000 - 33024));
     for (std::size_t k = 7; k < 16; ++k)
         CHECK(hits[k] == hits[6] + 12000 * (k - 6));
-    b.sampler.begin(b.params, false, 140);
+    b.sampler.begin(b.params, false, {140});
     CHECK(b.sampler.tempo() == 60);
     b.params[ParamId::followHost] = 1;
-    b.sampler.begin(b.params, false, 140);
+    b.sampler.begin(b.params, false, {140});
     CHECK(b.sampler.tempo() == 140);
-    b.sampler.begin(b.params, false, 0);
+    b.sampler.begin(b.params, false, {0});
     CHECK(b.sampler.tempo() == 60);
 }
 TEST_CASE("A pattern edit while the beat plays lands on the next step, never the sounding one", "[beat]") {
@@ -837,10 +838,24 @@ TEST_CASE("A pad's render is the hit a full velocity note plays, through every e
             }
         }
 }
-TEST_CASE("An offline sampler adopts a decoded bank and plays the beat exactly as the live one") {
+TEST_CASE("An offline sampler adopts a decoded bank and plays the beat exactly as the live one, grain for grain") {
     Rig a;
+    std::array<std::vector<float>, kd::kPads> tones;
+    for (std::size_t i = 0; i < kd::kPads; ++i) {
+        tones[i] = sine(4800, 110. * static_cast<double>(i + 1), 48000, .3f);
+        a.sounds[i] = {tones[i], {}, 48000};
+        a.engine(i, kd::PadEngine::granular);
+        a.pad(i, F::jitter) = .5f;
+        a.pad(i, F::spread) = .5f;
+    }
     kd::KitAudio view;
     a.load({}, &view);
+    // Hits before the beat: its start begins every pad's count of hits again, as the offline sampler's adoption does.
+    a.sampler.noteOn(0, 1);
+    a.sampler.noteOn(2, 1);
+    for (int k = 0; k < 48; ++k)
+        a.play(128);
+    REQUIRE_FALSE(a.sampler.report().sounding);
     kd::Sampler copy;
     copy.prepare(48000);
     REQUIRE(copy.adopt(view, {}));
@@ -1199,4 +1214,274 @@ TEST_CASE("Behind the seam nothing past End sounds, forward or reversed, at any 
                     // the filter's tail of what lies past it, far under hearing.
                     CHECK(most < 1e-5f);
                 }
+}
+
+namespace {
+// Interleaved stereo from a hit just struck, in blocks of 128, to where the kit falls silent.
+std::vector<float> untilSilent(Rig& a, std::size_t limit = 96000) {
+    std::vector<float> out;
+    for (std::size_t at = 0; at < limit; at += 128) {
+        a.play(128);
+        for (std::size_t n = 0; n < 128; ++n) {
+            out.push_back(a.l[n]);
+            out.push_back(a.r[n]);
+        }
+        if (!a.sampler.report().sounding)
+            break;
+    }
+    return out;
+}
+std::vector<float> run(Rig& a, std::size_t frames) {
+    std::vector<float> out;
+    for (std::size_t at = 0; at < frames; at += 128) {
+        a.play(128);
+        for (std::size_t n = 0; n < 128; ++n) {
+            out.push_back(a.l[n]);
+            out.push_back(a.r[n]);
+        }
+    }
+    return out;
+}
+float sourceNow(const Rig& a, kd::ModSource s) { return a.sampler.report().source[static_cast<std::size_t>(s)]; }
+} // namespace
+
+TEST_CASE(
+    "Each hit of a pad draws its own grains with Jitter up, and the same hit with Jitter, Spread and Fill at zero",
+    "[modulation][engine]") {
+    for (const bool drawn : {true, false}) {
+        CAPTURE(drawn);
+        Rig a;
+        const auto tone = sine(9600, 220, 48000, .4f);
+        a.sounds[0] = {tone, {}, 48000};
+        a.engine(0, kd::PadEngine::granular);
+        a.pad(0, F::jitter) = drawn ? .5f : 0.f;
+        a.pad(0, F::spread) = drawn ? .5f : 0.f;
+        a.pad(0, F::fill) = 0;
+        a.load();
+        a.sampler.noteOn(0, 1);
+        const auto first = untilSilent(a);
+        a.sampler.noteOn(0, 1);
+        const auto second = untilSilent(a);
+        REQUIRE(first.size() > 2 * 9000);
+        if (drawn)
+            CHECK(first != second);
+        else
+            CHECK(first == second);
+    }
+}
+
+TEST_CASE("A pad's print is its first hit, and is its first hit again once the sampler restarts",
+          "[modulation][engine]") {
+    Rig a;
+    const auto tone = sine(9600, 220, 48000, .4f);
+    a.sounds[0] = {tone, {}, 48000};
+    a.engine(0, kd::PadEngine::granular);
+    a.pad(0, F::jitter) = .5f;
+    a.pad(0, F::spread) = .5f;
+    kd::KitAudio view;
+    a.load({}, &view);
+    auto print = kd::renderPad(view[0], a.params, 0);
+    REQUIRE(print.size() > 2 * 9000);
+    const auto hit = [&] {
+        a.sampler.noteOn(0, 1);
+        auto out = untilSilent(a);
+        out.resize(std::max(out.size(), print.size()), 0.f);
+        return out;
+    };
+    print.resize(hit().size(), 0.f);
+    const auto first = print;
+    CHECK(hit() != first);
+    a.sampler.suspend();
+    a.begin();
+    auto again = hit();
+    again.resize(first.size());
+    CHECK(again == first);
+}
+
+TEST_CASE("Random draws anew at each hit and starts its sequence again wherever the sampler restarts", "[modulation]") {
+    Rig a;
+    for (auto& p : a.beat.patterns)
+        p = {};
+    kd::KitAudio view;
+    a.load({}, &view);
+    const auto hit = [&](kd::HostClock host = {}) {
+        a.sampler.begin(a.params, false, host);
+        a.sampler.noteOn(0, 1);
+        a.play(64);
+        const float drawn = sourceNow(a, kd::ModSource::rnd);
+        for (int k = 0; k < 4; ++k) {
+            a.sampler.begin(a.params, false, host);
+            a.play(512);
+        }
+        return drawn;
+    };
+    const float first = hit(), second = hit();
+    CHECK(first != second);
+    CHECK(std::abs(first) <= 1);
+    CHECK(hit() != first);
+    INFO("A suspended sampler");
+    a.sampler.suspend();
+    CHECK(hit() == first);
+    INFO("An adopted bank, as the offline sampler takes one");
+    REQUIRE(a.sampler.adopt(view, {}));
+    CHECK(hit() == first);
+    INFO("The host's transport starting, and not while it plays");
+    (void)hit();
+    CHECK(hit({120, 0, true}) == first);
+    CHECK(hit({120, 4, true}) == second);
+    INFO("The beat starting");
+    a.sampler.beat(true);
+    CHECK(hit() == first);
+    a.sampler.beat(false);
+}
+
+TEST_CASE("Through the engine an empty response map plays the value its route moves to, and an inactive route none",
+          "[modulation][engine]") {
+    using kd::Matrix, kd::ModSource;
+    const auto low = sine(9600, 220, 48000, .4f), high = sine(9600, 330, 48000, .4f);
+    const auto render = [&](const kd::ModRoutes& routes, const std::function<void(Rig&)>& edit) {
+        Rig a;
+        a.sounds[0] = {low, {}, 48000};
+        a.sounds[1] = {high, {}, 48000};
+        a.engine(1, kd::PadEngine::granular);
+        a.mode(1, kd::PadMode::loop);
+        a.pad(1, F::loop) = .2f;
+        a.params[ParamId::macro1] = .6f;
+        a.params[ParamId::macro2] = .3f;
+        edit(a);
+        a.sampler.setRoutes(routes);
+        a.load();
+        a.sampler.noteOn(0, .8f);
+        a.sampler.noteOn(1, .6f);
+        return run(a, 12800);
+    };
+    const auto none = [](Rig&) {};
+    kd::ModRoutes routed{}, inactive{};
+    routed[0] = Matrix::route(ModSource::macro1, ParamId::pad1Tune, .37f, hba::dsp::MapCurve{});
+    routed[1] = Matrix::route(ModSource::macro2, ParamId::pad2End, -.21f);
+    inactive[0] = Matrix::route(ModSource::macro1, ParamId::pad1Tune, 0.f);
+    inactive[1] = Matrix::route(ModSource::off, ParamId::pad2End, .5f);
+    const auto plain = render({}, none);
+    CHECK(render(inactive, none) == plain);
+    const auto moved = render(routed, none);
+    CHECK(moved != plain);
+    const auto set = render({}, [&](Rig& a) {
+        kd::ModSourceValues values{};
+        values[static_cast<std::size_t>(ModSource::macro1)] = static_cast<double>(a.params[ParamId::macro1]);
+        values[static_cast<std::size_t>(ModSource::macro2)] = static_cast<double>(a.params[ParamId::macro2]);
+        const auto sums = Matrix::sums(routed, values);
+        const auto from = a.params;
+        for (const auto id : {ParamId::pad1Tune, ParamId::pad2End})
+            a.params[id] = static_cast<float>(Matrix::moved(from, sums, id));
+    });
+    CHECK(moved == set);
+}
+
+TEST_CASE("Velocity, Random and Envelope are each pad's own; the kit's destinations follow the pad hit last",
+          "[modulation]") {
+    using kd::Matrix, kd::ModSource;
+    const auto setUp = [](Rig& a) {
+        a.pcm.assign(48000, .5f);
+        for (auto& s : a.sounds)
+            s = {a.pcm, {}, 48000};
+        for (std::size_t i : {0u, 1u})
+            a.mode(i, kd::PadMode::loop);
+        a.pad(0, F::pan) = -1;
+        a.pad(1, F::pan) = 1;
+        a.pad(1, F::attack) = 50;
+    };
+    const auto velocityAt = [](const kd::Params& set, const kd::ModRoutes& routes, double velocity, ParamId id) {
+        kd::ModSourceValues values{};
+        values[static_cast<std::size_t>(ModSource::vel)] = velocity;
+        return static_cast<float>(Matrix::moved(set, Matrix::sums(routes, values), id));
+    };
+    SECTION("A pad's own destination reads its own velocity after another pad is hit") {
+        kd::ModRoutes routes{};
+        routes[0] = Matrix::route(ModSource::vel, ParamId::pad1Level, .5f);
+        const auto play = [&](bool routed) {
+            Rig a;
+            setUp(a);
+            if (routed)
+                a.sampler.setRoutes(routes);
+            else
+                a.pad(0, F::level) = velocityAt(a.params, routes, .25, ParamId::pad1Level);
+            a.load();
+            a.sampler.noteOn(0, .25f);
+            auto out = run(a, 2048);
+            CHECK(sourceNow(a, ModSource::vel) == .25f);
+            CHECK(sourceNow(a, ModSource::env) > .9f);
+            a.sampler.noteOn(1, 1);
+            a.play(128);
+            CHECK(sourceNow(a, ModSource::vel) == 1.f);
+            INFO("The kit's view is the pad hit last: its envelope has only begun to rise");
+            CHECK(sourceNow(a, ModSource::env) < .2f);
+            for (auto&& x : run(a, 4096))
+                out.push_back(x);
+            return out;
+        };
+        CHECK(play(true) == play(false));
+    }
+    SECTION("A kit destination plays the view of the pad hit last") {
+        kd::ModRoutes routes{};
+        routes[0] = Matrix::route(ModSource::vel, ParamId::bodyLevel, .5f);
+        const auto shown = [&](double velocity) {
+            Rig a;
+            setUp(a);
+            a.params[ParamId::bodyLevel] = velocityAt(a.params, routes, velocity, ParamId::bodyLevel);
+            a.load();
+            a.play(64);
+            return a.sampler.report().played[static_cast<std::size_t>(ParamId::bodyLevel)];
+        };
+        Rig a;
+        setUp(a);
+        a.sampler.setRoutes(routes);
+        a.load();
+        const auto body = [&] { return a.sampler.report().played[static_cast<std::size_t>(ParamId::bodyLevel)]; };
+        a.sampler.noteOn(0, .25f);
+        a.play(256);
+        CHECK(body() == shown(.25));
+        CHECK(a.sampler.report().lastPad == 0);
+        a.sampler.noteOn(1, 1);
+        a.play(256);
+        CHECK(body() == shown(1));
+        CHECK(a.sampler.report().lastPad == 1);
+        CHECK(body() != shown(.25));
+    }
+}
+
+TEST_CASE("A Motion modulator that restarts on hits restarts on each hit of its own pad", "[modulation]") {
+    Rig a;
+    a.pcm.assign(48000, .5f);
+    for (auto& s : a.sounds)
+        s = {a.pcm, {}, 48000};
+    for (std::size_t i : {0u, 1u})
+        a.mode(i, kd::PadMode::loop);
+    a.params[kd::modParam(0, kd::ModField::on)] = 1;
+    a.params[kd::modParam(0, kd::ModField::mode)] = static_cast<float>(kd::ModMode::oneShot);
+    kd::ModRoutes routes{};
+    routes[0] = kd::Matrix::route(kd::ModSource::mod1, ParamId::pad1Tune, .5f);
+    a.sampler.setRoutes(routes);
+    a.load();
+    // The kit's tempo is 96: a quarter note is 30000 frames. The report reads the clock at the block's last tick.
+    const auto quarters = [](double frames) { return frames / 30000.; };
+    const double tick = quarters(32);
+    const auto clock = [&] { return a.sampler.report().modClock[0]; };
+    a.sampler.noteOn(0, 1);
+    for (int k = 0; k < 8; ++k)
+        a.play(1024);
+    CHECK(clock() <= quarters(8192));
+    CHECK(clock() >= quarters(8192) - tick - 1e-9);
+    const auto phase = a.sampler.report().modPhase[0];
+    CHECK(phase > 0);
+    a.sampler.noteOn(0, 1);
+    a.play(960);
+    CHECK(clock() <= quarters(960));
+    CHECK(clock() >= quarters(960) - tick - 1e-9);
+    CHECK(a.sampler.report().modPhase[0] < phase);
+    a.play(1024);
+    INFO("Another pad's hit starts its own");
+    a.sampler.noteOn(1, 1);
+    a.play(960);
+    CHECK(a.sampler.report().lastPad == 1);
+    CHECK(clock() <= quarters(960));
 }

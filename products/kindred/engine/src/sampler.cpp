@@ -3,8 +3,10 @@
 #include "kd/hit_level.h"
 #include "convert.h"
 #include "interim_grains.h"
+#include <hba/core/motion.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
+#include <hba/dsp/lane_math.h>
 #include <hba/dsp/sample_exchange.h>
 
 #include <limits>
@@ -86,6 +88,8 @@ PadPlay PadPlay::of(const Params& p, std::size_t pad, double rate) noexcept HBA_
     out.reverse = p.on(padParam(i, PadField::reverse));
     out.choke = p.choice(padParam(i, PadField::choke));
     out.bus = p.choice(padParam(i, PadField::bus));
+    for (std::size_t f = 0; f < out.rows.size(); ++f)
+        out.rows[f] = p[padParam(i, padField(static_cast<hba::core::SampleField>(f)))];
     return out;
 }
 std::size_t chainFrames(Chain chain, double bpm, double rate) noexcept HBA_NONBLOCKING {
@@ -101,6 +105,12 @@ using detail::Readers;
 using detail::rise;
 using hba::dsp::Ramp;
 using Ticket = std::uint64_t;
+
+// A ramp moves on only when what it aims at does, so a value held still is reached exactly.
+void aim(Ramp& ramp, double target, int frames) noexcept HBA_NONBLOCKING {
+    if (target != ramp.target)
+        ramp.to(target, frames);
+}
 
 // Classic's tape falls silent as it stops, as a playback head's signal falls with the tape's speed: below this Speed
 // its gain follows Speed down to nothing, so a stopped tape holds no level. Tune alone never quietens it.
@@ -240,8 +250,9 @@ template <SampleEngine E> struct Seam {
     double age = 0, in = 0;
     // Once the end fades, how long it takes and what is left of it.
     double endLen = 0, endLeft = 0;
-    // The End the view is cut at, which stays while the end fades, and for a crossing after End passes a loop's head.
-    double cut = 0, hold = 0;
+    // The End the view is cut at: it stays while the end fades, and for a crossing after End moves in, so that what
+    // reads past End fades.
+    double cut = 0, hold = 0, lastHi = 0;
     bool ending = false, wrapped = false;
     std::array<float, kChunk> left{}, right{};
     double from = 0, by = 0;
@@ -254,7 +265,7 @@ template <SampleEngine E> struct Seam {
         age = 0;
         in = fadeIn;
         endLen = endLeft = hold = 0;
-        cut = s.hi;
+        cut = lastHi = s.hi;
         ending = wrapped = false;
         have = at = 0;
         engine.start(view(s), fileHead(s, pos), s.ms * 1000, seed);
@@ -303,8 +314,13 @@ template <SampleEngine E> struct Seam {
         v.levels = static_cast<int>(std::min<std::size_t>(c.octaves.size(), SampleView::kMaxLevels));
         for (std::size_t k = 0; k < static_cast<std::size_t>(v.levels); ++k)
             v.level[k] = {c.octaves[k].left.data(), c.octaves[k].right.data()};
-        if (!ending && hold <= 0)
-            cut = s.hi;
+        if (!ending) {
+            if (s.hi < lastHi)
+                hold = std::max(1.0, s.fade);
+            lastHi = s.hi;
+            if (s.hi >= cut || hold <= 0)
+                cut = s.hi;
+        }
         const auto n = c.planes.size();
         const auto end = std::min(static_cast<std::size_t>(std::ceil(std::clamp(cut, 0.0, s.frames))), n);
         v.first = s.reverse ? n - end : 0;
@@ -321,9 +337,6 @@ template <SampleEngine E> struct Seam {
         int n = kChunk;
         if (s.mode == PadMode::loop) {
             if (pos >= s.hi || (wrapped && pos < s.lo)) {
-                // End moved behind the head: what plays past it fades over the crossing that the wrap begins.
-                if (cut > s.hi)
-                    hold = std::max(1.0, s.fade);
                 pos = wrap(s, pos);
                 wrapped = true;
             }
@@ -378,7 +391,7 @@ struct Voice {
     // whose head moves with it.
     void update(const PadPlay& p, int ramp, double ms) noexcept HBA_NONBLOCKING {
         play = p;
-        sustain.to(p.sustain, ramp);
+        aim(sustain, p.sustain, ramp);
         if (!span.clip)
             return;
         const bool classic = engine == Engine::classic;
@@ -460,10 +473,20 @@ struct Voice {
         }
         return f;
     }
+    // Granular's rows as the interim reader plays them.
     detail::InterimGrains::Params grainParams() const noexcept HBA_NONBLOCKING {
+        using hba::core::SampleField;
+        const auto row = [&](SampleField f) noexcept HBA_NONBLOCKING {
+            return static_cast<double>(play.rows[static_cast<std::size_t>(f)]);
+        };
         const double start = span.first * span.frames;
-        return {std::max(1.0, span.fade), span.reverse ? span.frames - 1 - start : start,
-                span.clip->mono.empty() ? nullptr : span.clip->mono.data()};
+        return {std::max(1.0, span.fade),
+                span.reverse ? span.frames - 1 - start : start,
+                span.reverse ? span.frames - 1 - span.hi : span.hi,
+                span.clip->mono.empty() ? nullptr : span.clip->mono.data(),
+                row(SampleField::size),
+                row(SampleField::jitter),
+                row(SampleField::spread)};
     }
     // Render the outgoing millisecond before a new hit or bank takes the voice.
     void fade(double ms) noexcept HBA_NONBLOCKING {
@@ -483,15 +506,15 @@ struct Sends {
     void route(const PadPlay& p, int frames) noexcept HBA_NONBLOCKING {
         for (std::size_t i = 0; i < 2; ++i) {
             const double level = static_cast<std::size_t>(p.bus) == i ? p.gain : 0.0;
-            left[i].to(level * (1 - std::max(0.0, p.pan)), frames);
-            right[i].to(level * (1 + std::min(0.0, p.pan)), frames);
+            aim(left[i], level * (1 - std::max(0.0, p.pan)), frames);
+            aim(right[i], level * (1 + std::min(0.0, p.pan)), frames);
         }
     }
 };
-// What an engine's randomness starts from: the pad alone, so every hit of a pad, live or printed, sounds the same and a
-// hit's variety comes from the matrix's Random.
-std::uint32_t seedOf(std::size_t pad) noexcept HBA_NONBLOCKING {
-    return static_cast<std::uint32_t>(0x9E3779B9u * (pad + 1));
+// A pad's hit `hit` since the matrix's Random restarted, hashed with `salt`: its engine's seed and its Random draw, so
+// a hit and its print draw the same numbers and successive hits new ones.
+std::uint32_t hitHash(std::size_t pad, std::uint32_t hit, std::uint32_t salt) noexcept HBA_NONBLOCKING {
+    return hba::dsp::laneHash(hba::dsp::laneHash(static_cast<std::uint32_t>(pad) * 0x9E3779B9u + salt) + hit);
 }
 double busGain(const Params& p, std::size_t bus) noexcept HBA_NONBLOCKING {
     return hba::dsp::dbToGain(static_cast<double>(p[bus ? ParamId::airLevel : ParamId::bodyLevel]));
@@ -507,34 +530,6 @@ std::size_t regionFrames(const PadAudio& a, const Params& params, std::size_t pa
     const double frames = (r.end - r.start) * static_cast<double>(a.frames) / (step > 0 ? step : 1.0);
     return static_cast<std::size_t>(std::ceil(std::min(frames, 0x1p52)));
 }
-std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_t pad) {
-    std::vector<float> out;
-    if (pad >= kPads || !a.source || a.source->planes.left.empty() || !(a.rate > 0))
-        return out;
-    const auto p = PadPlay::of(params, pad, a.rate);
-    const double ms = a.rate / 1000;
-    auto voice = std::make_unique<Voice>();
-    voice->start(*a.source, p, 1, ms, params.on(ParamId::matchHits), seedOf(pad));
-    // The same products in the same order as Sampler::addTo, so a settled live hit is identical.
-    Sends sends;
-    sends.route(p, 0);
-    const auto group = static_cast<std::size_t>(p.bus);
-    const auto sendL = static_cast<float>(sends.left[group].next()),
-               sendR = static_cast<float>(sends.right[group].next());
-    const float amount = 1.f * static_cast<float>(busGain(params, group));
-    const auto keyUp = regionFrames(a, params, pad);
-    // A print is at most ten minutes long.
-    const auto limit = static_cast<std::size_t>(a.rate * 600);
-    for (std::size_t n = 0; voice->active() && n < limit; ++n) {
-        if (n == keyUp)
-            voice->off();
-        const auto f = voice->next();
-        out.push_back((0.f + f.left * sendL) * amount);
-        out.push_back((0.f + f.right * sendR) * amount);
-    }
-    return out;
-}
-
 namespace {
 struct Controls {
     Beat beat;
@@ -557,6 +552,18 @@ enum Source : std::size_t { midi, mouse, beatClock, sources };
 using Layer = std::array<Voice, kPads>;
 } // namespace
 
+// A pad's view of the matrix's sources: its own last hit (velocity, Random and the clock its Motion modulators restart
+// on) and every source as it reads them.
+struct PadMod {
+    ModSourceValues sources{};
+    ModConfigs live{};
+    hba::dsp::LaneClock clock{};
+    double velocity = 0, random = 0;
+    std::uint32_t hits = 0;
+    // The source whose voice holds its newest hit, -1 before any.
+    int layer = -1;
+};
+
 struct Sampler::Impl {
     std::array<Converted, kPads> cache;
     hba::dsp::SampleExchange<Bank> banks;
@@ -568,7 +575,7 @@ struct Sampler::Impl {
     static_assert(std::atomic<float>::is_always_lock_free);
     std::array<std::atomic<float>, kPads> position{};
     unsigned upNextBlock{};
-    std::atomic<bool> playing{}, halt{};
+    std::atomic<bool> playing{}, halt{}, restart{};
     std::atomic<int> step{-1}, variation{-1};
     static_assert(std::atomic<double>::is_always_lock_free);
     std::atomic<double> tempo{96};
@@ -586,6 +593,138 @@ struct Sampler::Impl {
     float swing{};
     bool initial = true, clock = false;
     std::size_t tick{};
+
+    // The matrix. Every kTick frames (counted from the first hit out of silence, so a print meets the same ticks as
+    // the live hit) the sources move, the routes are summed and every pad's values are read again; a hit reads its
+    // own at once.
+    static constexpr int kTick = 32;
+    ModRoutes routes{};
+    ModCurves curves = defaultModCurves();
+    // Whether any route sounds, and whether one reads a source each pad has its own value of.
+    bool routed = false, padRoutes = false, modRoutes = false;
+    std::array<PadMod, kPads> mods{};
+    PadMod none;
+    int last = -1, untilTick = 0;
+    Params set{}, played{};
+    ModSends lastSends{};
+    // Frames played; the kit's clock in quarter notes (the host's while it runs) and a free clock in seconds; and the
+    // frame they were last moved to.
+    double now = 0, ppq = 0, freeSec = 0, moved = 0, hostStart = 0, hostPpq = 0, hostBpm = 0;
+    bool hostPlaying = false;
+    std::array<float, kPads> peak{};
+    Report report{};
+
+    PadMod& view() noexcept HBA_NONBLOCKING { return last >= 0 ? mods[static_cast<std::size_t>(last)] : none; }
+    bool sounding(std::size_t i) const noexcept HBA_NONBLOCKING {
+        for (const auto& layer : layers)
+            if (layer[i].active())
+                return true;
+        return false;
+    }
+    double envOf(std::size_t i) const noexcept HBA_NONBLOCKING {
+        const auto& m = mods[i];
+        if (m.layer < 0)
+            return 0;
+        const auto& v = layers[static_cast<std::size_t>(m.layer)][i];
+        return v.clip() ? v.env.value() : 0;
+    }
+    // The clocks moved on to `now`.
+    void advance() noexcept HBA_NONBLOCKING {
+        const double hz = ms * 1000, frames = now - moved;
+        moved = now;
+        if (!(frames > 0))
+            return;
+        const double quarters = frames * bpm / 60 / hz, seconds = frames / hz;
+        ppq = hostPlaying ? hostPpq + (now - hostStart) * hostBpm / 60 / hz : ppq + quarters;
+        freeSec += seconds;
+        for (auto& m : mods) {
+            m.clock.notePpq += quarters;
+            m.clock.noteSec += seconds;
+        }
+    }
+    // A pad's sources now, the Motion modulators run on its clock, and the routes summed for it.
+    ModSums run(PadMod& m, double env, ModSends* sent) noexcept HBA_NONBLOCKING {
+        auto& src = m.sources;
+        for (int k = 0; k < kMacroCount; ++k)
+            src[static_cast<std::size_t>(macroSource(k))] =
+                std::clamp(static_cast<double>(set[macroParam(k)]), 0.0, 1.0);
+        src[static_cast<std::size_t>(ModSource::vel)] = m.velocity;
+        src[static_cast<std::size_t>(ModSource::rnd)] = m.random;
+        src[static_cast<std::size_t>(ModSource::env)] = env;
+        m.clock.hostPpq = ppq;
+        m.clock.freeSec = freeSec;
+        m.live = hba::core::runModulators<MotionTraits>(set, routes, curves, m.clock, src);
+        return sent ? Matrix::sums(routes, src, *sent) : Matrix::sums(routes, src);
+    }
+    // The values the pad hit last plays, the kit's own included: the routes summed for its view of the sources.
+    void playLast(double env) noexcept HBA_NONBLOCKING {
+        const auto sums = run(view(), env, &lastSends);
+        played = routed ? Matrix::apply(set, sums) : set;
+    }
+    // Whether each pad needs the routes summed for its own view of the sources: a route reads a source only a pad has,
+    // or a Motion modulator that restarts on each pad's hits.
+    bool eachPad() const noexcept HBA_NONBLOCKING {
+        if (!routed)
+            return false;
+        if (padRoutes)
+            return true;
+        if (!modRoutes)
+            return false;
+        for (int m = 0; m < kModCount; ++m) {
+            const auto mode = static_cast<ModMode>(set.choice(modParam(m, ModField::mode)));
+            if (mode == ModMode::retrig || mode == ModMode::oneShot || mode == ModMode::freeRetrig)
+                return true;
+        }
+        return false;
+    }
+    PadPlay playOf(std::size_t i, bool own) noexcept HBA_NONBLOCKING {
+        const double hz = ms * 1000;
+        if (!own)
+            return PadPlay::of(played, i, hz);
+        const auto sums = run(mods[i], envOf(i), nullptr);
+        Params mine = played;
+        for (int f = 0; f < kPadFieldCount; ++f) {
+            const auto id = padParam(static_cast<int>(i), static_cast<PadField>(f));
+            if (modDestFor(id))
+                mine[id] = static_cast<float>(Matrix::moved(set, sums, id));
+        }
+        return PadPlay::of(mine, i, hz);
+    }
+    // A control tick: every pad's values read again through the routes, and the kit's tempo and swing.
+    void control(int ramp) noexcept HBA_NONBLOCKING {
+        advance();
+        playLast(last >= 0 ? envOf(static_cast<std::size_t>(last)) : 0.0);
+        const bool each = eachPad();
+        const bool match = set.on(ParamId::matchHits);
+        for (std::size_t i = 0; i < kPads; ++i) {
+            plays[i] = playOf(i, each && static_cast<int>(i) != last && sounding(i));
+            sends[i].route(plays[i], ramp);
+            aim(gates[i], audible(set, i) ? 1 : 0, ramp);
+            for (auto& layer : layers) {
+                layer[i].update(plays[i], ramp, ms);
+                if (match != matchHits)
+                    layer[i].match(match, ramp);
+            }
+        }
+        matchHits = match;
+        for (std::size_t j = 0; j < 2; ++j)
+            aim(buses[j], busGain(played, j), ramp);
+        retime(bpm, std::clamp(played[ParamId::swing], 0.f, 1.f));
+    }
+    // The beat at a new tempo or swing: what is left of the sounding step is rescaled, so no step is dropped or
+    // doubled. Tempo moves at the block it arrives in, swing at the tick its routes move it.
+    void retime(double beat, float shuffle) noexcept HBA_NONBLOCKING {
+        tempo.store(beat, std::memory_order_relaxed);
+        if (clock && (beat != bpm || shuffle != swing) && stepLength > 0) {
+            const double next = ms * 60000. / beat * stepBeats(static_cast<std::size_t>(step.load()), shuffle);
+            until *= next / stepLength;
+            stepLength = next;
+        }
+        bpm = beat;
+        swing = shuffle;
+    }
+    int ramp() const noexcept HBA_NONBLOCKING { return initial || idle() ? 0 : static_cast<int>(ms * 3); }
+
     void fade() noexcept HBA_NONBLOCKING {
         for (auto& layer : layers)
             for (auto& v : layer)
@@ -604,13 +743,44 @@ struct Sampler::Impl {
             return;
         if (beats.current().expected[i] != b.keys[i])
             return;
+        const bool silent = idle(), quiet = !sounding(i);
+        if (silent)
+            untilTick = 0;
+        advance();
+        auto& m = mods[i];
+        const auto hit = m.hits++;
+        m.velocity = velocity;
+        m.random = static_cast<double>(hitHash(i, hit, 2)) / 2147483647.5 - 1;
+        m.clock.notePpq = m.clock.noteSec = 0;
+        m.clock.releasePpq = -1;
+        m.clock.seed = hitHash(i, hit, 1);
+        m.layer = static_cast<int>(source);
+        last = static_cast<int>(i);
+        // The hit reads its values at once, from its own velocity and Random, its envelope at rest.
+        playLast(0);
+        plays[i] = PadPlay::of(played, i, ms * 1000);
+        sends[i].route(plays[i], quiet ? 0 : ramp());
         auto& layer = layers[source];
         // A choke group silences its other pads within the same source.
-        if (const auto group = plays[i].choke)
+        if (const auto group = set.choice(padParam(static_cast<int>(i), PadField::choke)))
             for (std::size_t j = 0; j < kPads; ++j)
-                if (j != i && plays[j].choke == group)
+                if (j != i && set.choice(padParam(static_cast<int>(j), PadField::choke)) == group)
                     layer[j].fade(ms);
-        layer[i].start(*b.clips[i], plays[i], velocity, ms, matchHits, seedOf(i));
+        layer[i].start(*b.clips[i], plays[i], velocity, ms, matchHits, m.clock.seed);
+    }
+    // A key up: the voice it struck releases, and the pad's Motion modulators with it when that was its newest hit.
+    void up(Source source, std::size_t i) noexcept HBA_NONBLOCKING {
+        layers[source][i].off();
+        auto& m = mods[i];
+        if (m.layer == static_cast<int>(source) && m.clock.releasePpq < 0) {
+            advance();
+            m.clock.releasePpq = m.clock.notePpq;
+        }
+    }
+    // The matrix's Random restarts, and every pad's count of hits with it.
+    void restartHits() noexcept HBA_NONBLOCKING {
+        for (auto& m : mods)
+            m.hits = 0;
     }
     void sound() noexcept HBA_NONBLOCKING {
         const auto& beat = beats.current().beat;
@@ -622,11 +792,48 @@ struct Sampler::Impl {
         stepLength = ms * 60000. / bpm * stepBeats(t, swing);
         until += stepLength;
         for (std::size_t i = 0; i < kPads; ++i)
-            layers[beatClock][i].off();
+            up(beatClock, i);
         const auto& rows = beat.patterns[v].steps;
         for (std::size_t i = 0; i < kPads; ++i)
             if (const auto velocity = rows[i][t])
                 trigger(beatClock, i, static_cast<float>(velocity) / 127.f);
+    }
+    void fillReport() noexcept HBA_NONBLOCKING {
+        auto& t = report;
+        for (std::size_t i = 0; i < t.played.size(); ++i) {
+            const auto id = static_cast<ParamId>(i);
+            const auto dest = modDestFor(id);
+            const double value = static_cast<double>(played[id]);
+            t.played[i] = static_cast<float>(dest ? hba::core::displayValue(modDestInfo(*dest), value) : value);
+        }
+        const auto& v = view();
+        for (std::size_t s = 0; s < t.source.size(); ++s)
+            t.source[s] = static_cast<float>(v.sources[s]);
+        t.route = lastSends;
+        for (int m = 0; m < kModCount; ++m) {
+            const auto mi = static_cast<std::size_t>(m);
+            const auto time = hba::dsp::resolveLaneTime(v.live, m);
+            t.modTime[mi] = time;
+            t.modPhase[mi] = static_cast<float>(hba::dsp::resolveLanePhase(v.live, m, v.clock));
+            t.modSend[mi] = static_cast<float>(v.sources[static_cast<std::size_t>(modulatorSource(m))]);
+            t.modClock[mi] = time.mode == ModMode::freeRun      ? v.clock.freeSec
+                             : time.mode == ModMode::freeRetrig ? v.clock.noteSec
+                             : time.mode == ModMode::sync       ? v.clock.hostPpq
+                                                                : v.clock.notePpq;
+        }
+        for (std::size_t i = 0; i < kPads; ++i) {
+            t.padPosition[i] = position[i].load(std::memory_order_relaxed);
+            t.padLevel[i] = peak[i];
+            peak[i] = 0;
+        }
+        t.lastPad = last;
+        t.step = step.load(std::memory_order_relaxed);
+        t.variation = variation.load(std::memory_order_relaxed);
+        t.bpm = bpm;
+        t.ppq = ppq;
+        t.playing = clock;
+        t.sounding = clock || !idle();
+        t.hostPlaying = hostPlaying;
     }
 };
 Sampler::Sampler() : impl_(std::make_unique<Impl>()) { reset(); }
@@ -652,6 +859,7 @@ void Sampler::suspend() noexcept HBA_NONBLOCKING {
     a.initial = true;
     a.events = 0;
     a.upNextBlock = 0;
+    a.restartHits();
     panic();
 }
 Ticket Sampler::request() { return ++impl_->ticket; }
@@ -732,6 +940,7 @@ bool Sampler::adopt(const KitAudio& audio, const SoundKeys& keys) {
     for (std::size_t i = 0; i < kPads; ++i)
         bank.clips[i] = audio[i].source;
     a.banks.publish();
+    a.restart = true;
     return true;
 }
 void Sampler::controls(const Beat& b, const SoundKeys& expected) {
@@ -773,7 +982,23 @@ void Sampler::panic() noexcept HBA_NONBLOCKING {
     a.clock = false;
     a.step = a.variation = -1;
 }
-void Sampler::begin(const Params& played, bool offline, double hostBpm) noexcept HBA_NONBLOCKING {
+void Sampler::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING {
+    auto& a = *impl_;
+    a.routes = routes;
+    a.routed = a.padRoutes = a.modRoutes = false;
+    for (const auto& r : routes) {
+        if (r.source == ModSource::off || r.amount == 0)
+            continue;
+        a.routed = true;
+        for (const auto s : {r.source, r.via}) {
+            a.padRoutes |= isPadSource(s);
+            a.modRoutes |= s >= ModSource::mod1 && s <= ModSource::mod4;
+        }
+    }
+}
+void Sampler::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
+const Report& Sampler::report() const noexcept HBA_NONBLOCKING { return impl_->report; }
+void Sampler::begin(const Params& set, bool offline, const HostClock& host) noexcept HBA_NONBLOCKING {
     auto& a = *impl_;
     if (offline) {
         a.playing = false;
@@ -800,35 +1025,24 @@ void Sampler::begin(const Params& played, bool offline, double hostBpm) noexcept
             }
     }
     (void)a.beats.pull();
-    const double rate = a.ms * 1000;
-    const int ramp = a.initial || a.idle() ? 0 : static_cast<int>(a.ms * 3);
-    const bool match = played.on(ParamId::matchHits);
-    for (std::size_t i = 0; i < kPads; ++i) {
-        a.plays[i] = PadPlay::of(played, i, rate);
-        a.sends[i].route(a.plays[i], ramp);
-        a.gates[i].to(audible(played, i) ? 1 : 0, ramp);
-        for (auto& layer : a.layers) {
-            layer[i].update(a.plays[i], ramp, a.ms);
-            if (match != a.matchHits)
-                layer[i].match(match, ramp);
-        }
+    a.advance();
+    a.set = set;
+    if (a.restart.exchange(false))
+        a.restartHits();
+    // The host's clock from where it is now; its start restarts Random.
+    if (host.playing && !a.hostPlaying)
+        a.restartHits();
+    a.hostPlaying = host.playing;
+    a.hostBpm = host.bpm;
+    if (host.playing) {
+        a.hostStart = a.now;
+        a.hostPpq = a.ppq = host.ppq;
     }
-    a.matchHits = match;
-    for (std::size_t j = 0; j < 2; ++j)
-        a.buses[j].to(busGain(played, j), ramp);
-    {
-        const double bpm = played.on(ParamId::followHost) && hostBpm > 0 ? std::clamp(hostBpm, 20., 400.)
-                                                                         : static_cast<double>(played[ParamId::tempo]);
-        const auto swing = std::clamp(played[ParamId::swing], 0.f, 1.f);
-        a.tempo.store(bpm, std::memory_order_relaxed);
-        if (a.clock && (bpm != a.bpm || swing != a.swing) && a.stepLength > 0) {
-            const double next = a.ms * 60000. / bpm * stepBeats(static_cast<std::size_t>(a.step.load()), swing);
-            a.until *= next / a.stepLength;
-            a.stepLength = next;
-        }
-        a.bpm = bpm;
-        a.swing = swing;
-    }
+    a.retime(set.on(ParamId::followHost) && host.bpm > 0 ? std::clamp(host.bpm, 20., 400.)
+                                                         : static_cast<double>(set[ParamId::tempo]),
+             a.swing);
+    if (a.initial)
+        a.control(0);
     if (offline)
         return;
     const unsigned events = a.events.exchange(0);
@@ -837,7 +1051,7 @@ void Sampler::begin(const Params& played, bool offline, double hostBpm) noexcept
         if (downs & (1u << i))
             a.trigger(mouse, i, 1);
         else if ((ups | a.upNextBlock) & (1u << i))
-            a.layers[mouse][i].off();
+            a.up(mouse, i);
     }
     a.upNextBlock = downs & ups;
     if (!a.playing && a.clock) {
@@ -850,12 +1064,15 @@ void Sampler::begin(const Params& played, bool offline, double hostBpm) noexcept
         a.clock = true;
         a.until = a.stepLength = 0;
         a.tick = 0;
+        a.restartHits();
+        if (!a.hostPlaying)
+            a.ppq = 0;
     }
 }
 void Sampler::noteOn(std::size_t i, float velocity) noexcept HBA_NONBLOCKING { impl_->trigger(midi, i, velocity); }
 void Sampler::noteOff(std::size_t i) noexcept HBA_NONBLOCKING {
     if (i < kPads)
-        impl_->layers[midi][i].off();
+        impl_->up(midi, i);
 }
 void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NONBLOCKING {
     auto& a = *impl_;
@@ -864,14 +1081,25 @@ void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NON
     else if (a.main.target != gain)
         a.main.to(gain, static_cast<int>(a.ms * 3));
     a.initial = false;
-    if (!a.clock && a.idle())
+    if (!a.clock && a.idle()) {
+        // At rest the sources still move, for the editor, and the next hit starts the ticks again.
+        a.now += frames;
+        a.control(0);
+        a.untilTick = 0;
+        a.fillReport();
         return;
+    }
     for (int n = 0; n < frames; ++n) {
         if (a.clock) {
             if (a.until <= 0)
                 a.sound();
             --a.until;
         }
+        if (a.untilTick <= 0) {
+            a.control(a.ramp());
+            a.untilTick = Impl::kTick;
+        }
+        --a.untilTick;
         std::array<Frame, 2> groups{};
         for (std::size_t i = 0; i < kPads; ++i) {
             Frame f;
@@ -887,9 +1115,13 @@ void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NON
             f.left *= gate;
             f.right *= gate;
             auto& s = a.sends[i];
+            float& loudest = a.peak[i];
             for (std::size_t j = 0; j < 2; ++j) {
-                groups[j].left += f.left * static_cast<float>(s.left[j].next());
-                groups[j].right += f.right * static_cast<float>(s.right[j].next());
+                const float sl = f.left * static_cast<float>(s.left[j].next());
+                const float sr = f.right * static_cast<float>(s.right[j].next());
+                groups[j].left += sl;
+                groups[j].right += sr;
+                loudest = std::max(loudest, std::max(std::abs(sl), std::abs(sr)));
             }
         }
         const float level = static_cast<float>(a.main.next());
@@ -898,6 +1130,7 @@ void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NON
             l[n] += groups[j].left * amount;
             r[n] += groups[j].right * amount;
         }
+        a.now += 1;
     }
     // Where the newest hit reads: the one with the least of its region played.
     for (std::size_t i = 0; i < kPads; ++i) {
@@ -915,5 +1148,51 @@ void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NON
         }
         a.position[i].store(where, std::memory_order_relaxed);
     }
+    a.fillReport();
+}
+
+std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_t pad, const Modulation& mod) {
+    std::vector<float> out;
+    if (pad >= kPads || !a.source || a.source->planes.left.empty() || !(a.rate > 0))
+        return out;
+    Sampler sampler;
+    sampler.prepare(a.rate);
+    KitAudio kit{};
+    kit[pad] = a;
+    if (!sampler.adopt(kit, {}))
+        return out;
+    auto set = params;
+    for (int i = 0; i < kPadCount; ++i)
+        set[padParam(i, PadField::mute)] = set[padParam(i, PadField::solo)] = 0;
+    sampler.setRoutes(mod.routes);
+    sampler.setModCurves(mod.curves);
+    sampler.begin(set);
+    sampler.noteOn(pad, 1);
+    const auto keyUp = regionFrames(a, params, pad);
+    // A print is at most ten minutes long.
+    const auto limit = static_cast<std::size_t>(a.rate * 600);
+    constexpr std::size_t block = 64;
+    std::array<float, block> l{}, r{};
+    for (std::size_t at = 0; at < limit;) {
+        auto n = std::min(block, limit - at);
+        if (at < keyUp)
+            n = std::min(n, keyUp - at);
+        l.fill(0);
+        r.fill(0);
+        sampler.addTo(l.data(), r.data(), static_cast<int>(n), 1);
+        for (std::size_t k = 0; k < n; ++k) {
+            out.push_back(l[k]);
+            out.push_back(r[k]);
+        }
+        at += n;
+        if (at == keyUp)
+            sampler.noteOff(pad);
+        if (!sampler.report().sounding)
+            break;
+    }
+    // It ends where the hit falls silent within the block it ended in.
+    for (std::size_t k = 0; k < block && out.size() >= 2 && out[out.size() - 1] == 0 && out[out.size() - 2] == 0; ++k)
+        out.resize(out.size() - 2);
+    return out;
 }
 } // namespace kd

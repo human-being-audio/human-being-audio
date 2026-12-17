@@ -2,6 +2,7 @@
 #pragma once
 #include "Library.h"
 #include "Family.h"
+#include <hba/host/telemetry_channel.h>
 #include <kd/sampler.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <mutex>
@@ -57,6 +58,8 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
 
     Engine engine;
     Sampler sampler;
+    // What the kit last played, the matrix's sources and Motion included, for the editor.
+    hba::host::TelemetryChannel<Report> telemetry;
     juce::AudioParameterFloat& level;
     Session session() const;
     void setSession(Session next);

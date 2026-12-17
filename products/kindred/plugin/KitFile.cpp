@@ -221,7 +221,7 @@ std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, cons
     std::vector<float> l(2 * pass), r(2 * pass);
     for (std::size_t at = 0; at < l.size();) {
         const auto n = std::min<std::size_t>(512, l.size() - at);
-        sampler.begin(played, false, bpm);
+        sampler.begin(played, false, {bpm});
         sampler.addTo(l.data() + at, r.data() + at, static_cast<int>(n), 1);
         at += n;
     }

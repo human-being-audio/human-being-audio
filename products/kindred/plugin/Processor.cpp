@@ -80,7 +80,7 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     Params params;
     for (std::size_t i = 0; i < params.values.size(); ++i)
         params.values[i] = values[i].load(std::memory_order_relaxed);
-    sampler.begin(params, isNonRealtime(), transport.bpm);
+    sampler.begin(params, isNonRealtime(), {transport.bpm, transport.ppq, transport.playing});
     int offset = 0;
     auto play = [&](int to) {
         if (to > offset) {
@@ -114,6 +114,7 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     }
     play(frames);
     midi.clear();
+    telemetry.publish(sampler.report());
 }
 
 // An audition plays to its end; a pad's sound, read at its pace, then releases. A head that does not move holds a
