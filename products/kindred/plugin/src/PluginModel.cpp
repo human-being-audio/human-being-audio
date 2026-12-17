@@ -130,6 +130,7 @@ void PluginModel::refreshVisuals() {
     visuals_.padPosition = report.padPosition;
     grains_ = report.grains;
     grainCount_ = report.grainCount;
+    tapShare_ = report.tapShare;
     spectralLevel_ = report.spectralLevel;
     spectralLive_ = report.spectralLive;
     visuals_.padLevel = report.padLevel;
@@ -231,9 +232,17 @@ std::vector<hba::kit::engines::Grain> PluginModel::padGrains(int pad) const {
     std::vector<hba::kit::engines::Grain> out;
     for (std::size_t g = 0; g < std::min<std::size_t>(grainCount_[i], kReportGrains); ++g) {
         const auto& m = grains_[i][g];
-        out.push_back({m.at, m.seconds, m.level, m.tap});
+        out.push_back(
+            {.at = m.at, .seconds = m.seconds, .level = m.level, .age = m.age, .taper = m.taper, .tap = m.tap});
     }
     return out;
+}
+
+std::vector<float> PluginModel::padTapShares(int pad) const {
+    const auto i = padId(pad);
+    if (i == none || visuals_.padPosition[i] < 0)
+        return {};
+    return {tapShare_[i].begin(), tapShare_[i].end()};
 }
 
 hba::kit::engines::LiveSpectrum PluginModel::padLevels(int pad) const {

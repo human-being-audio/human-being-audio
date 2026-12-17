@@ -669,6 +669,55 @@ TEST_CASE("Live, an Additive hit before its model is made plays Classic; offline
     CHECK(offline > 6600);
 }
 
+TEST_CASE("An offline render lays every Granular grain at 192 kHz, where a live block thins a costly pad's quietest "
+          "taps") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder f;
+    // The least share any tap of pad 1 lays while its hit plays Granular at Density 10 with eight taps, the shortest
+    // grains read three octaves up.
+    const auto least = [&](bool offline) {
+        kd::Processor p(f.root.getChildFile(offline ? "offline" : "live"));
+        p.setNonRealtime(offline);
+        p.prepareToPlay(192000, 512);
+        auto& b = p.browser();
+        b.open(f.dir);
+        REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
+        b.assignPin(0);
+        ready(b);
+        REQUIRE(b.renderedPad(0).source);
+        auto params = p.currentParams();
+        using hba::core::SampleField;
+        pad(params, kd::PadField::engine) = static_cast<float>(kd::PadEngine::granular);
+        pad(params, kd::PadField::mode) = static_cast<float>(kd::PadMode::oneShot);
+        pad(params, kd::PadField::tune) = kd::kTuneSemitones;
+        pad(params, kd::PadField::speed) = .67f;
+        pad(params, kd::padField(SampleField::density)) = hba::core::sampleRange(SampleField::density).max;
+        pad(params, kd::padField(SampleField::taps)) = hba::core::sampleRange(SampleField::taps).max;
+        pad(params, kd::padField(SampleField::size)) = hba::core::sampleRange(SampleField::size).min;
+        params[kd::ParamId::tune] = 36 - kd::kTuneSemitones;
+        p.setParams(params);
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[0], 1.f), 0);
+        juce::AudioBuffer<float> block(2, 512);
+        float out = 1;
+        int reported = 0;
+        for (int at = 0; at < 96; ++at) {
+            p.processBlock(block, midi);
+            midi.clear();
+            const auto& report = p.sampler.report();
+            if (at == 0 || report.grainCount[0] == 0)
+                continue;
+            ++reported;
+            for (const float share : report.tapShare[0])
+                out = std::min(out, share);
+        }
+        CHECK(reported > 4);
+        return out;
+    };
+    CHECK(least(false) < 1);
+    CHECK(least(true) == 1);
+}
+
 TEST_CASE("A kit keeps playing across maps, trades only the chosen pad, undoes and recalls both sources",
           "[kit-maps]") {
     const juce::ScopedJuceInitialiser_GUI gui;

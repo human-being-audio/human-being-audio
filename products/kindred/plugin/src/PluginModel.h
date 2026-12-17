@@ -67,6 +67,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, Process
     ui::Peaks padPeaks(int pad) const override;
     std::uint64_t peaksRevision() const override { return peaksRevision_; }
     std::vector<hba::kit::engines::Grain> padGrains(int pad) const override;
+    std::vector<float> padTapShares(int pad) const override;
     hba::kit::engines::PartialModel padPartials(int pad) const override;
     std::shared_ptr<const hba::dsp::hit::Cells> padSpectrum(int pad) const override;
     hba::kit::engines::LiveSpectrum padLevels(int pad) const override;
@@ -137,6 +138,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, Process
     // The grains each pad's newest voice played in the last block the editor read.
     std::array<std::array<GrainMark, kReportGrains>, kPadCount> grains_{};
     std::array<std::uint8_t, kPadCount> grainCount_{};
+    std::array<std::array<float, kReportTaps>, kPadCount> tapShare_{};
     // The newest frame each pad's newest voice sounded under Spectral in the last block the editor read.
     std::array<std::array<float, kReportBands>, kPadCount> spectralLevel_{};
     std::array<bool, kPadCount> spectralLive_{};

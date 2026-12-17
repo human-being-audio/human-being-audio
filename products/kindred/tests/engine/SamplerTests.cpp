@@ -1791,6 +1791,87 @@ TEST_CASE("Nine looping Classic pads in blocks of 512 reading near End at +36 se
 TEST_CASE("Nine looping Granular pads in blocks of 512 reading near End at +36 semitones", "[benchmark]") {
     timeNineNearEnd(kd::PadEngine::granular, "granular near End at +36");
 }
+TEST_CASE("Nine stereo Granular pads at their costliest, Density 10, eight taps and the shortest grains near End at "
+          "+36 semitones, fit the voice's budget",
+          "[benchmark][timing]") {
+    // Shares of a block: the median, 99th percentile and worst.
+    struct Shares {
+        double median = 0, high = 0, worst = 0;
+    };
+    // Nine stereo pads looping near End at +36 semitones on Granular, each row as `rows` leaves it, all struck, in
+    // blocks of 512: each block's least time over three takes of the same blocks, so what is timed is the engine's cost
+    // and not the machine's interruptions.
+    const auto nearEnd = [](double rate, int blocks, const std::function<void(Rig&, std::size_t)>& rows) {
+        std::array<std::vector<float>, 2> noise;
+        std::mt19937 seed(3);
+        std::uniform_real_distribution<float> any(-.3f, .3f);
+        for (auto& side : noise) {
+            side.resize(static_cast<std::size_t>(rate * 2));
+            for (auto& v : side)
+                v = any(seed);
+        }
+        std::vector<double> least(static_cast<std::size_t>(blocks), std::numeric_limits<double>::infinity());
+        for (int take = 0; take < 3; ++take) {
+            Rig a(rate);
+            for (auto& s : a.sounds)
+                s = {noise[0], noise[1], rate};
+            for (std::size_t i = 0; i < kd::kPads; ++i) {
+                a.engine(i, kd::PadEngine::granular);
+                a.mode(i, kd::PadMode::loop);
+                a.pad(i, F::speed) = .67f;
+                a.pad(i, F::tune) = kd::kTuneSemitones;
+                a.pad(i, F::start) = .48f;
+                a.pad(i, F::loop) = .48f;
+                a.pad(i, F::end) = .5f;
+                rows(a, i);
+            }
+            a.params[kd::ParamId::tune] = 36 - kd::kTuneSemitones;
+            a.load();
+            for (std::size_t i = 0; i < kd::kPads; ++i)
+                a.sampler.noteOn(i, 1);
+            std::vector<float> l(512), r(512);
+            for (auto& t : least) {
+                const auto t0 = std::chrono::steady_clock::now();
+                a.sampler.begin(a.params);
+                a.sampler.addTo(l.data(), r.data(), 512, 1);
+                t = std::min(t, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+            }
+        }
+        std::ranges::sort(least);
+        const double block = 512 / rate;
+        return Shares{least[least.size() / 2] / block, least[least.size() * 99 / 100] / block, least.back() / block};
+    };
+    const auto costliest = [](Rig& a, std::size_t i) {
+        a.pad(i, rowField(SampleField::density)) = hba::core::sampleRange(SampleField::density).max;
+        a.pad(i, rowField(SampleField::taps)) = hba::core::sampleRange(SampleField::taps).max;
+        a.pad(i, rowField(SampleField::size)) = hba::core::sampleRange(SampleField::size).min;
+    };
+    const auto rest = [](Rig&, std::size_t) {};
+    std::array<Shares, 2> plain, most;
+    const std::array rates{48000., 192000.};
+    for (std::size_t k = 0; k < rates.size(); ++k) {
+        plain[k] = nearEnd(rates[k], 400, rest);
+        most[k] = nearEnd(rates[k], 400, costliest);
+        std::printf("[benchmark] granular stereo near End at +36 %.0f Hz: default rows median %.1f%%, 99th %.1f%%, "
+                    "worst %.1f%%; costliest median %.1f%%, 99th %.1f%%, worst %.1f%% of a block\n",
+                    rates[k], 100 * plain[k].median, 100 * plain[k].high, 100 * plain[k].worst, 100 * most[k].median,
+                    100 * most[k].high, 100 * most[k].worst);
+    }
+    // grain_law.h's budget was fitted on an Apple M4, where it holds these under half a block at the 99th percentile
+    // at 48 kHz and every block inside its time at 192 kHz. The default rows, which no budget thins, take kFitted of a
+    // 48 kHz block there: a machine within a quarter of that speed is held to the same shares of its own, and a slower
+    // one, whose costs the budget's units were not fitted to, to the block at the median.
+    constexpr double kFitted = .107;
+    const double slower = plain[0].median / kFitted;
+    CAPTURE(slower);
+    if (slower < 1.25) {
+        CHECK(most[0].high < .5 * std::max(1., slower));
+        CHECK(most[1].worst < std::max(1., slower));
+    } else {
+        CHECK(most[0].median < 1);
+        CHECK(most[1].median < 1);
+    }
+}
 TEST_CASE("Nine looping stereo Spectral pads with every effect up, near End at +36 semitones, in blocks of 512",
           "[benchmark]") {
     for (const double rate : {48000., 96000., 192000.}) {
@@ -2404,6 +2485,83 @@ TEST_CASE("A pad's print is its first hit, and is its first hit again once the s
     auto again = hit();
     again.resize(first.size());
     CHECK(again == first);
+}
+
+TEST_CASE("Without a deadline a pad at Density 10 with eight taps lays every grain at 192 kHz, and so does its print, "
+          "where a live block thins its quietest taps",
+          "[engine]") {
+    constexpr double rate = 192000;
+    std::array<std::vector<float>, 2> noise;
+    std::mt19937 seed(5);
+    std::uniform_real_distribution<float> any(-.3f, .3f);
+    for (auto& side : noise) {
+        side.resize(static_cast<std::size_t>(rate));
+        for (auto& v : side)
+            v = any(seed);
+    }
+    const auto costly = [&](Rig& a) {
+        a.sounds[0] = {noise[0], noise[1], rate};
+        a.engine(0, kd::PadEngine::granular);
+        a.pad(0, F::speed) = .67f;
+        a.pad(0, F::tune) = kd::kTuneSemitones;
+        a.pad(0, F::start) = .4f;
+        a.pad(0, F::end) = .5f;
+        a.pad(0, rowField(SampleField::density)) = hba::core::sampleRange(SampleField::density).max;
+        a.pad(0, rowField(SampleField::taps)) = hba::core::sampleRange(SampleField::taps).max;
+        a.pad(0, rowField(SampleField::size)) = hba::core::sampleRange(SampleField::size).min;
+        a.params[ParamId::tune] = 36 - kd::kTuneSemitones;
+    };
+    // The hit to silence in blocks of 128, and the least share any tap laid while it played Granular.
+    struct Hit {
+        std::vector<float> audio;
+        float least = 1;
+        int reported = 0;
+    };
+    const auto strike = [](Rig& a) {
+        Hit out;
+        a.sampler.noteOn(0, 1);
+        for (std::size_t at = 0; at < static_cast<std::size_t>(rate); at += 128) {
+            a.play(128);
+            for (std::size_t n = 0; n < 128; ++n) {
+                out.audio.push_back(a.l[n]);
+                out.audio.push_back(a.r[n]);
+            }
+            const auto& report = a.sampler.report();
+            // Each tap's first grain is laid in the hit's first block.
+            if (at > 0 && report.grainCount[0] > 0) {
+                ++out.reported;
+                for (const float share : report.tapShare[0])
+                    out.least = std::min(out.least, share);
+            }
+            if (!report.sounding)
+                break;
+        }
+        return out;
+    };
+    Rig live(rate);
+    costly(live);
+    live.load();
+    const auto thinned = strike(live);
+    REQUIRE(thinned.reported > 10);
+    CHECK(thinned.least < 1);
+
+    Rig bounce(rate);
+    costly(bounce);
+    bounce.sampler.setDeadline(false);
+    kd::KitAudio view;
+    bounce.load({}, &view);
+    const auto whole = strike(bounce);
+    REQUIRE(whole.reported > 10);
+    CHECK(whole.least == 1);
+
+    // A print is a hit with no deadline, sample for sample: every grain laid, which the live hit is not.
+    auto print = kd::renderPad(view[0], bounce.params, 0);
+    REQUIRE(print.size() > 1000);
+    auto heard = whole.audio, sparser = thinned.audio;
+    heard.resize(print.size(), 0.f);
+    sparser.resize(print.size(), 0.f);
+    CHECK(print == heard);
+    CHECK(print != sparser);
 }
 
 TEST_CASE("Random draws anew at each hit and starts its sequence again wherever the sampler restarts", "[modulation]") {

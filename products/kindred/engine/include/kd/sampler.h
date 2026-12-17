@@ -33,6 +33,9 @@ struct PadPlay {
     int choke = 0, bus = 0;
     // The sample engines' rows, in hba::core::SampleField's order.
     std::array<float, hba::core::kSampleFieldCount> rows{};
+    // Whether Granular keeps to a voice's budget, thinning its quietest taps where their grains would cost more: off
+    // where nothing waits for the audio (Sampler::setDeadline).
+    bool budget = true;
     static PadPlay of(const Params& played, std::size_t pad, double rate) noexcept HBA_NONBLOCKING;
 };
 
@@ -68,15 +71,15 @@ std::size_t regionFrames(const PadAudio&, const Params&, std::size_t pad) noexce
 // The pad's decoded file as `bins` pairs of its lowest and highest sample of either side, across its whole length;
 // empty for an empty pad.
 std::vector<float> padPeaks(const PadAudio&, std::size_t bins);
-// One full-velocity hit of a pad as the kit plays it, through the same sampler and its routes, with its level, pan and
-// bus level but not the output level, muted or not: interleaved stereo at the prepared rate. It is the pad's first hit
-// since the matrix's Random restarted. Gate and Loop pads release after regionFrames. `cancelled` is asked once a
-// block and once a model frame: true stops the render, which returns nothing.
+// One full-velocity hit of a pad as the kit plays it with no deadline (Sampler::setDeadline), through the same sampler
+// and its routes, with its level, pan and bus level but not the output level, muted or not: interleaved stereo at the
+// prepared rate. It is the pad's first hit since the matrix's Random restarted. Gate and Loop pads release after
+// regionFrames. `cancelled` is asked once a block and once a model frame: true stops the render, which returns nothing.
 std::vector<float> renderPad(const PadAudio&, const Params&, std::size_t pad, const Modulation& = {},
                              const std::function<bool()>& cancelled = {});
-// One chain pass of the beat as an offline sampler plays the bank `audio` was rendered into, after one pass that lets
-// every tail reach the loop's start: interleaved stereo at `rate`, through the routes, without the output level.
-// `cancelled` as renderPad's.
+// One chain pass of the beat as an offline sampler with no deadline plays the bank `audio` was rendered into, after one
+// pass that lets every tail reach the loop's start: interleaved stereo at `rate`, through the routes, without the
+// output level. `cancelled` as renderPad's.
 std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
                               double bpm, double rate, const Modulation& = {},
                               const std::function<bool()>& cancelled = {});
@@ -161,6 +164,10 @@ class Sampler {
     // silent.
     float position(std::size_t pad) const;
 
+    // Audio thread, before begin: whether each block must be ready before it is heard, as a live host's are. Without a
+    // deadline (a host's offline render, and every print and export, which play without one) Granular lays every grain
+    // at every rate, from the next control tick.
+    void setDeadline(bool deadline) noexcept HBA_NONBLOCKING;
     // Audio thread. The matrix's routes and the Motion modulators' curves, from the next control tick.
     void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
     void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;

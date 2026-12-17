@@ -383,7 +383,8 @@ hba::dsp::GrainEngine::Params grainParams(const PadPlay& p) noexcept HBA_NONBLOC
             .spacing = row(p, SampleField::spacing),
             .taps = 1 + static_cast<int>(std::lround(row(p, SampleField::taps))),
             .taper = static_cast<hba::dsp::GrainTaper>(std::clamp(
-                static_cast<int>(std::lround(row(p, SampleField::taper))), 0, hba::dsp::kGrainTaperCount - 1))};
+                static_cast<int>(std::lround(row(p, SampleField::taper))), 0, hba::dsp::kGrainTaperCount - 1)),
+            .budget = p.budget};
 }
 hba::dsp::SpectralEngine::Params spectralParams(const PadPlay& p) noexcept HBA_NONBLOCKING {
     return {.fill = row(p, SampleField::fill),
@@ -834,7 +835,7 @@ struct Sampler::Impl {
     std::array<Ramp, kPads> gates{};
     std::array<Ramp, 2> buses{};
     Ramp main;
-    bool matchHits = true;
+    bool matchHits = true, deadline = true;
     // The beat counts four bars so that every chain finds its variation. A tempo or swing change rescales
     // what is left of the sounding step, so no step is dropped or doubled.
     double ms = 48, until{}, stepLength{}, bpm = 96;
@@ -938,16 +939,21 @@ struct Sampler::Impl {
     }
     PadPlay playOf(std::size_t i, bool own) noexcept HBA_NONBLOCKING {
         const double hz = ms * 1000;
-        if (!own)
-            return PadPlay::of(played, i, hz);
-        const auto sums = run(mods[i], envOf(i), nullptr);
-        Params mine = played;
-        for (int f = 0; f < kPadFieldCount; ++f) {
-            const auto id = padParam(static_cast<int>(i), static_cast<PadField>(f));
-            if (modDestFor(id))
-                mine[id] = static_cast<float>(Matrix::moved(set, sums, id));
+        PadPlay out;
+        if (!own) {
+            out = PadPlay::of(played, i, hz);
+        } else {
+            const auto sums = run(mods[i], envOf(i), nullptr);
+            Params mine = played;
+            for (int f = 0; f < kPadFieldCount; ++f) {
+                const auto id = padParam(static_cast<int>(i), static_cast<PadField>(f));
+                if (modDestFor(id))
+                    mine[id] = static_cast<float>(Matrix::moved(set, sums, id));
+            }
+            out = PadPlay::of(mine, i, hz);
         }
-        return PadPlay::of(mine, i, hz);
+        out.budget = deadline;
+        return out;
     }
     // A control tick: every pad's values read again through the routes, and the kit's tempo and swing.
     void control(int ramp) noexcept HBA_NONBLOCKING {
@@ -1020,6 +1026,7 @@ struct Sampler::Impl {
         // The hit reads its values at once, from its own velocity and Random, its envelope at rest.
         playLast(0);
         plays[i] = PadPlay::of(played, i, ms * 1000);
+        plays[i].budget = deadline;
         sends[i].route(plays[i], quiet ? 0 : ramp());
         auto& layer = layers[source];
         // A choke group silences its other pads within the same source.
@@ -1114,15 +1121,30 @@ struct Sampler::Impl {
     // The grains the pad's voice plays, where they read on the file as it lies: the engine reads a reversed pad's
     // file backwards, so its grains' positions are the file's own.
     void reportGrains(std::size_t i, const Voice& v) noexcept HBA_NONBLOCKING {
+        static_assert(static_cast<std::size_t>(hba::dsp::kGrainMaxTaps) == kReportTaps);
         v.engines.granular.report(grainReport);
         const auto n = std::min(static_cast<std::size_t>(std::max(0, grainReport.count)), kReportGrains);
-        const double frames = v.span.frames, hz = ms * 1000;
+        // The engine tells where a grain reads next and what it has left from there, but its gain and age at the
+        // sample it sounded last: one sample's read back (the pitch the seam plays, the clip being at the output's
+        // rate), all four tell of the same sample, from which a picture draws the window whole.
+        const double frames = v.span.frames, hz = ms * 1000, read = (v.span.reverse ? -1 : 1) * v.seam.pitch;
         for (std::size_t k = 0; k < n; ++k) {
             const auto& g = grainReport.grains[k];
-            report.grains[i][k] = {static_cast<float>(g.position / frames), static_cast<float>(g.span / hz), g.level,
-                                   g.tap};
+            report.grains[i][k] = {.at = static_cast<float>((g.position - read) / frames),
+                                   .seconds = static_cast<float>((g.span + read) / hz),
+                                   .level = g.level,
+                                   .age = g.age,
+                                   .taper = static_cast<std::uint8_t>(g.taper),
+                                   .tap = g.tap};
         }
         report.grainCount[i] = static_cast<std::uint8_t>(n);
+        // Each tap's share of the Density the voice plays, held to the engine's range: the voice's own, which a route
+        // from its hit's velocity or Random moves apart from the kit's.
+        const double asked =
+            std::clamp(row(v.play, SampleField::density), hba::dsp::kGrainDensityMin, hba::dsp::kGrainDensityMax);
+        for (std::size_t k = 0; k < kReportTaps; ++k)
+            report.tapShare[i][k] =
+                static_cast<float>(hba::dsp::grainTapShare(static_cast<double>(grainReport.density[k]), asked));
     }
     // The newest frame the pad's voice sounds, band by band.
     void reportSpectrum(std::size_t i, const Voice& v) noexcept HBA_NONBLOCKING {
@@ -1337,6 +1359,7 @@ void Sampler::panic() noexcept HBA_NONBLOCKING {
     a.clock = a.locked = a.free = false;
     a.step = a.variation = -1;
 }
+void Sampler::setDeadline(bool deadline) noexcept HBA_NONBLOCKING { impl_->deadline = deadline; }
 void Sampler::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING {
     auto& a = *impl_;
     a.routes = routes;
@@ -1535,6 +1558,8 @@ void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NON
             }
         }
         a.report.grainCount[i] = 0;
+        for (auto& share : a.report.tapShare[i])
+            share = 1;
         a.report.spectralLive[i] = false;
         if (newest && newest->granular())
             a.reportGrains(i, *newest);
@@ -1563,6 +1588,7 @@ std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_
         return out;
     Sampler sampler;
     sampler.prepare(a.rate);
+    sampler.setDeadline(false);
     KitAudio kit{};
     kit[pad] = a;
     if (!sampler.adopt(kit, {}))
@@ -1611,6 +1637,7 @@ std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, cons
         return out;
     Sampler sampler;
     sampler.prepare(rate);
+    sampler.setDeadline(false);
     if (!sampler.adopt(audio, keys))
         return out;
     auto set = printed(params);

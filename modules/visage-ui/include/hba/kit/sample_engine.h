@@ -52,12 +52,22 @@ struct Sound {
 
 // ---- Granular -------------------------------------------------------------------------------------------------
 
-// A grain the engine is playing, from its report.
+// A grain the engine is playing, from its report, all at the sample it sounded last.
 struct Grain {
-    float at = 0.0f;      // where it reads now, a fraction of the sound
-    float seconds = 0.0f; // the seconds of the sound it has still to read, negative where it reads toward the start
-    float level = 0.0f;   // its window now, 0..1
+    float at = 0.0f;      // where it read, a fraction of the sound
+    float seconds = 0.0f; // the seconds of the sound left in its window from there, negative toward the start
+    float level = 0.0f;   // the gain it sounded at, 0..1: its window, less where a crossing or a cut fades it
+    float age = 0.0f;     // where it was in its window: 0 at its birth, 1 at its end
+    int taper = 0;        // its window's shape (the taper choice's index)
     int tap = 0;          // its stream: 0 the head's own, then each tap further behind it
+};
+
+// A grain sounding now as the picture draws it: the whole window it was born with, from where it began reading
+// (`from`, a fraction of the sound) over `span` (negative where it reads toward the start), its taper, how far along
+// it is and the gain it sounds at there.
+struct GrainWindow {
+    double from = 0.0, span = 0.0, age = 0.0, level = 0.0;
+    int taper = 0, tap = 0;
 };
 
 struct GranularSetup {
@@ -68,7 +78,11 @@ struct GranularSetup {
     int taper = -1;                             // the window's shape (a choice); -1: the law's first
     std::function<Sound()> sound;               // read every frame
     std::function<std::vector<Grain>()> grains; // what sounds now, read every frame it sounds; empty while silent
-    std::function<Wave()> wave;                 // read when `key` changes
+    // The share of its grains each tap lays now, head first (hba::dsp::grainTapShare): 1 where it lays every grain,
+    // less where the voice's budget thins it, 0 where only its attacks sound. Read every frame it sounds; unset or
+    // empty, every tap lays all of its own.
+    std::function<std::vector<float>()> tapShares;
+    std::function<Wave()> wave; // read when `key` changes
     // Changes whenever the sound or its wave does (a new sound, its peaks arriving).
     std::function<float()> key;
     // The engine's laws: how far apart, in seconds of the sound, the taps read at `spacing` with grains `sizeSeconds`
@@ -82,11 +96,13 @@ struct GranularSetup {
     std::function<double(int taper, double x)> window;
 };
 
-// Where a tap reads, a fraction of the sound, and its level against the head's own.
+// Where a tap reads, a fraction of the sound, its level against the head's own, and the share of its grains it lays
+// as it plays now (GranularPicture::tapShare; 1 for the parameters as set).
 struct TapRead {
     double at = 0.0;
     double level = 1.0;
     int tap = 0;
+    double share = 1.0;
 };
 
 class GranularPicture final : public Panel {
@@ -107,6 +123,16 @@ class GranularPicture final : public Panel {
     double grainSpan(bool played);
     // The window's height at `x` along a grain (0..1), by the taper the parameters choose.
     double windowAt(double x, bool played);
+    // The grains sounding now, each with the window it was born with: what it has still to read is its window past
+    // `age`, so its whole length is that over 1 - age, and it began that far back along the way it reads. A grain at
+    // its very end, which sounds nothing, is left out.
+    std::vector<GrainWindow> liveWindows();
+    // The share of its grains tap `tap` lays now: what the engine reports once the tap has begun (the head is its
+    // offset past Start, or reads in a loop), else 1, for a tap the head has not brought in lays none yet and is
+    // thinned by nothing. 1 while nothing sounds.
+    double tapShare(int tap);
+    // Whether any tap that plays lays fewer than all its grains: what the caption's quiet "thinned" says.
+    bool thinned();
 
   private:
     void paintGround(visage::Canvas& canvas);
@@ -123,6 +149,7 @@ class GranularPicture final : public Panel {
     GranularSetup setup_;
     Sound sound_;
     Wave wave_;
+    std::vector<float> shares_;
     float waveKey_ = -1.0e30f;
     hit::Layer& ground_;
     Graph& graph_;

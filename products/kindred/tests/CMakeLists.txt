@@ -22,9 +22,10 @@ target_link_libraries(kd_engine_tests PRIVATE kd_engine hba_core_testing Catch2:
 # The cell's prepared clip, so a test can spoil the frames a move gave up once nothing may read them.
 target_include_directories(kd_engine_tests PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
 if(HBA_RTSAN)
-    hba_realtime_suite(kd_engine_tests "~[benchmark]")
+    hba_realtime_suite(kd_engine_tests "~[benchmark]~[timing]")
 else()
-    catch_discover_tests(kd_engine_tests DISCOVERY_MODE PRE_TEST)
+    catch_discover_tests(kd_engine_tests TEST_SPEC "~[timing]" DISCOVERY_MODE PRE_TEST)
+    catch_discover_tests(kd_engine_tests TEST_SPEC "[timing]" DISCOVERY_MODE PRE_TEST PROPERTIES RUN_SERIAL TRUE)
 endif()
 
 if(KD_BUILD_PLUGIN)
