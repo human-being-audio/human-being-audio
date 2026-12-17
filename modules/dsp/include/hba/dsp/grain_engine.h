@@ -29,6 +29,12 @@
 // than a grain, grains end at its end and the next begins at its start as they fade; inside a shorter one, grains read
 // round it. A grain that reaches the cut no sooner than the head plays on to it, with no successor re-reading the end.
 //
+// A voice spends at most grainWorkAllowance a sample (grain_law.h), measured in the frames its reads weigh. Where
+// Density and Taps would cost more, the quietest taps lay fewer grains (grainTapDensity; the report's `density`), at
+// a read's cost of late, so a setting thins as a modulation sweeps it and plays as it did wherever it fits. Where the
+// grains already sounding cost more than births can follow (the pitch or Size moved, or the reads near a bound), the
+// quietest fade out over a crossing until those left fit. Under a full attack a grain reads nothing.
+//
 // A one-frame call does the per-sample work only: onsets are looked up in what OnsetFinder holds, and a grain's
 // values are made when it starts.
 #pragma once
@@ -42,6 +48,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -77,6 +84,8 @@ class GrainEngine {
     struct Report {
         int count = 0;
         std::array<Mark, 64> grains{};
+        // The Density each tap's grains start at: Density, or less where the voice's budget thins them (grain_law.h).
+        std::array<float, kGrainMaxTaps> density{};
     };
 
     void prepare(double maxRate) {
@@ -100,6 +109,9 @@ class GrainEngine {
     void render(const SampleView& view, const SampleHead& head, double rate, double pitchRatio, const Params& params,
                 float* left, float* right, int frames) noexcept HBA_NONBLOCKING {
         attacked_ = false;
+        weighed_ = 0.0;
+        compared_ = 0.0;
+        frames_ = std::max(frames, 0);
         for (int n = 0; n < frames; ++n) {
             left[n] = 0.0f;
             if (right != nullptr)
@@ -124,6 +136,7 @@ class GrainEngine {
                 stepStream(c, k, n);
             // Each stream's attacks first: how much room they leave the grains.
             std::array<double, kGrainMaxTaps> attack{}, attackL{}, attackR{};
+            attackReads_ = 0;
             for (int k = 0; k < active; ++k) {
                 const auto i = static_cast<std::size_t>(k);
                 for (auto& at : streams_[i].attacks)
@@ -134,12 +147,55 @@ class GrainEngine {
                     attack[i] = 1.0;
                 }
             }
-            std::array<double, kGrainMaxTaps> numL{}, numR{}, den{}, squares{};
-            for (auto& g : grains_) {
-                if (!g.active)
-                    continue;
-                renderGrain(c, g, mono, attack, numL, numR, den, squares);
+            // Every grain's window first, then the reads two at a time, then the sums in the grains' order.
+            int reads = 0, stepped = 0, fading = 0;
+            for (std::size_t w = 0; w < live_.size(); ++w)
+                for (std::uint64_t bits = live_[w]; bits != 0; bits &= bits - 1, ++stepped) {
+                    Grain& g = grains_[w * 64 + static_cast<std::size_t>(std::countr_zero(bits))];
+                    if (stepGrain(c, g, attack, pending_[static_cast<std::size_t>(reads)]))
+                        ++reads;
+                    fading += g.active && g.cutLeft >= 0.0 ? 1 : 0;
+                }
+            for (int j = 0; j + 1 < reads; j += 2)
+                reader_.read(*c.view, c.rho, c.keep, pending_[static_cast<std::size_t>(j)].read,
+                             pending_[static_cast<std::size_t>(j + 1)].read);
+            if (reads % 2 != 0) {
+                auto& q = pending_[static_cast<std::size_t>(reads - 1)].read;
+                q.taps = reader_.read(*c.view, *q.bounds, q.position, c.rho, *q.fold, q.left, q.right, c.keep);
             }
+            std::array<double, kGrainMaxTaps> numL{}, numR{}, den{}, squares{};
+            double weighed = 0.0;
+            for (int j = 0; j < reads; ++j) {
+                const Pending& q = pending_[static_cast<std::size_t>(j)];
+                weighed += q.read.taps;
+                const auto i = static_cast<std::size_t>(q.stream);
+                const double w = q.w;
+                if (mono) {
+                    numL[i] += w * q.read.left;
+                    numR[i] += w * q.read.right;
+                } else {
+                    numL[i] += w * q.panL * q.read.left;
+                    numR[i] += w * q.panR * q.read.right;
+                }
+                den[i] += w;
+                squares[i] += w * w;
+            }
+            // A read's cost is learnt from reads alone (grains under an attack read nothing now and will later): at
+            // first the mean of the reads so far and the estimate, which counts as kGrainShedSeconds of them (the first
+            // reads may be whole frames, which cost one), and then over the last kGrainWorkSeconds.
+            if (reads > 0) {
+                readSamples_ += 1.0;
+                readWork_ += std::max(workGlide_, 1.0 / (readSamples_ + kGrainShedSeconds * c.rate)) *
+                             (weighed * c.frameWork / reads + kGrainWork - readWork_);
+            }
+            weighed = weighed * c.frameWork + kGrainWork * stepped;
+            recent_ += recentGlide_ * (weighed - recent_);
+            if (++shedClock_ >= kGrainShedEvery) {
+                shedClock_ = 0;
+                if (stepped > 0)
+                    shed(c, stepped, fading);
+            }
+            weighed_ += weighed;
             double outL = 0.0, outR = 0.0;
             for (int k = 0; k < active; ++k) {
                 Stream& s = streams_[static_cast<std::size_t>(k)];
@@ -170,6 +226,8 @@ class GrainEngine {
     // The grains sounding now; where more sound than the report holds, the loudest.
     void report(Report& out) const noexcept HBA_NONBLOCKING {
         out.count = 0;
+        for (int k = 0; k < kGrainMaxTaps; ++k)
+            out.density[static_cast<std::size_t>(k)] = static_cast<float>(played_[static_cast<std::size_t>(k)]);
         constexpr int capacity = static_cast<int>(std::tuple_size_v<decltype(out.grains)>);
         for (const auto& g : grains_) {
             if (!g.active)
@@ -194,6 +252,11 @@ class GrainEngine {
 
     // Whether the last call played any of an attack: the file read verbatim around an onset (sample_onsets.h).
     bool attacked() const noexcept HBA_NONBLOCKING { return attacked_; }
+
+    // What the last call cost, in frames weighed a sample (grain_law.h): its grains' reads and Smooth's searches.
+    double weighed() const noexcept HBA_NONBLOCKING {
+        return frames_ > 0 ? (weighed_ + kGrainCompareWork * compared_) / frames_ : 0.0;
+    }
 
     // How many grains are sounding.
     int sounding() const noexcept HBA_NONBLOCKING {
@@ -241,6 +304,13 @@ class GrainEngine {
         LoopSpan loop{};
     };
 
+    struct AttackRead {
+        double at = 0.0;
+        SampleBounds bounds{};
+        LoopSpan loop{};
+        float left = 0.0f, right = 0.0f;
+    };
+
     struct Stream {
         std::array<Attack, 2> attacks{};
         double head = 0.0;   // its head at the call's start
@@ -250,6 +320,7 @@ class GrainEngine {
         double path = 0.0, scanned = 0.0, travel = 0.0;
         double last = 0.0; // its head at the sample before
         double countdown = 0.0;
+        double credit = 0.0; // a thinned tap's share of its grains' times, laid when it reaches one
         // Read coordinates: grains laid from the head start beyond the guard (past what the last attack played), and
         // no grain starts before the floor (the last onset the head crossed).
         double guard = -std::numeric_limits<double>::infinity();
@@ -293,6 +364,8 @@ class GrainEngine {
         double stopSpan = 1.0;
         double cross = 1.0;
         double lead = 1.0, holdFade = 1.0; // output samples
+        double allowance = 0.0;            // frames weighed a sample (grain_law.h)
+        double frameWork = 1.0;            // what a frame a read weighs counts
         const Params* params = nullptr;
     };
 
@@ -303,9 +376,10 @@ class GrainEngine {
     void reset(std::uint32_t seed) noexcept HBA_NONBLOCKING {
         for (auto& g : grains_)
             g = Grain{};
+        live_ = {};
         for (auto& s : streams_) {
             s.attacks = {};
-            s.countdown = 0.0;
+            s.countdown = s.credit = 0.0;
             s.guard = -std::numeric_limits<double>::infinity();
             s.floor = -std::numeric_limits<double>::infinity();
             s.gain = s.target = 0.0;
@@ -322,6 +396,12 @@ class GrainEngine {
             s.fresh = true;
         }
         finder_.reset();
+        readWork_ = -1.0;
+        readSamples_ = 0.0;
+        birthWork_ = 0.0;
+        played_ = {};
+        shedClock_ = 0;
+        recent_ = 0.0;
         random_.seed(seed * 2654435761u + 0x9E3779B9u);
         limitsKnown_ = false;
         started_ = false;
@@ -366,6 +446,18 @@ class GrainEngine {
         c.lead = kAttackLeadSeconds * rate;
         c.holdFade = (kAttackHoldSeconds + kAttackFadeSeconds) * rate;
         c.params = &params_;
+        c.allowance = grainWorkAllowance(rate);
+        c.frameWork = view.channels > 1 ? kGrainStereoWork : 1.0;
+        if (rate != workRate_) {
+            workRate_ = rate;
+            workGlide_ = 1.0 - std::exp(-1.0 / (kGrainWorkSeconds * rate));
+            recentGlide_ = 1.0 - std::exp(-1.0 / (kGrainShedSeconds * rate));
+        }
+        if (readWork_ < 0.0) {
+            // Before a grain has read: what a read clear of the bounds costs, and Smooth's search at its own size.
+            readWork_ = reader_.taps(view, c.rho, c.keep) * c.frameWork + kGrainWork;
+            birthWork_ = params_.smooth > 0.0 ? kGrainSearchWork : 0.0;
+        }
         if (rate != glideRate_) {
             glideRate_ = rate;
             glide_ = 1.0 - std::exp(-1.0 / (kGrainTapGlideSeconds * rate));
@@ -730,7 +822,14 @@ class GrainEngine {
             }
         const double size = grainLength(p.size, c.rate, c.rho, c.view->rate);
         const double density = std::clamp(p.density, kGrainDensityMin, kGrainDensityMax);
+        const double played = tapDensity(c, k, size, density);
+        played_[static_cast<std::size_t>(k)] = played;
         s.countdown += std::max(1.0, size / density);
+        // A tap thinned lays a grain at as many of its times as its share of Density.
+        s.credit += played / density;
+        if (s.credit < 1.0)
+            return;
+        s.credit -= 1.0;
         // On an attack the grain goes on from where the attack reads; else its middle reads where the head will be
         // then, so a stretch's grains neither run ahead of the head nor lag it.
         const Attack* latest = nullptr;
@@ -738,9 +837,11 @@ class GrainEngine {
             if (a.on && !a.fromStart && (latest == nullptr || a.phase < latest->phase))
                 latest = &a;
         const double len = size;
+        const double before = compared_;
         const int i = latest != nullptr
                           ? birth(c, k, latest->pos, 0.0, 0.0, true)
                           : birth(c, k, streamHead(c, k, n), 0.0, 0.0, true, 0.5 * len * (c.rho - std::abs(c.step)));
+        birthWork_ += 0.25 * (kGrainCompareWork * (compared_ - before) - birthWork_);
         if (i >= 0) {
             s.young = i;
             // One shortened to fit is followed as soon as its own length over the density, so the overlap holds.
@@ -869,7 +970,23 @@ class GrainEngine {
             attacked_ = true;
             const double at = a.loop.active() ? foldIntoLoop(a.loop, a.pos) : a.pos;
             float xl = 0.0f, xr = 0.0f;
-            reader_.read(*c.view, a.bounds, at, c.rho, a.loop, xl, xr, c.keep);
+            // Taps whose attacks read the same place this sample (Spacing 0) share the one read.
+            const AttackRead* same = nullptr;
+            for (int j = 0; j < attackReads_; ++j) {
+                const AttackRead& e = attackRead_[static_cast<std::size_t>(j)];
+                if (e.at == at && e.bounds.first == a.bounds.first && e.bounds.frames == a.bounds.frames &&
+                    e.loop.a == a.loop.a && e.loop.b == a.loop.b && e.loop.wrap == a.loop.wrap)
+                    same = &e;
+            }
+            if (same != nullptr) {
+                xl = same->left;
+                xr = same->right;
+            } else {
+                const int taps = reader_.read(*c.view, a.bounds, at, c.rho, a.loop, xl, xr, c.keep);
+                weighed_ += taps * c.frameWork;
+                if (attackReads_ < static_cast<int>(attackRead_.size()))
+                    attackRead_[static_cast<std::size_t>(attackReads_++)] = {at, a.bounds, a.loop, xl, xr};
+            }
             gain += g;
             l += g * xl;
             r += g * xr;
@@ -884,7 +1001,11 @@ class GrainEngine {
     void preRoll(const Call& c, int k, double at) noexcept HBA_NONBLOCKING {
         const Params& p = *c.params;
         const double len = grainLength(p.size, c.rate, c.rho, c.view->rate);
-        const double hop = std::max(1.0, len / std::clamp(p.density, kGrainDensityMin, kGrainDensityMax));
+        const double density = std::clamp(p.density, kGrainDensityMin, kGrainDensityMax);
+        const double played = tapDensity(c, k, len, density);
+        if (!(played > 0.0))
+            return;
+        const double hop = std::max(1.0, len / density) * (density / played);
         const double wait = std::max(0.0, streams_[static_cast<std::size_t>(k)].countdown);
         Stream& s = streams_[static_cast<std::size_t>(k)];
         bool first = true;
@@ -1004,12 +1125,16 @@ class GrainEngine {
                 const double rise = GrainWindows::peak(taper) * len;
                 const double offset = std::max(0.0, 0.5 * rise - 0.5 * kGrainTemplate);
                 double score = 1.0;
+                int compared = 0;
                 u = dir * grainAlignedStart(*c.view, dir, s.follow, dir * u, radius, c.rho, dir > 0 ? uLo : -uHi,
-                                            dir > 0 ? uHi : -uLo, offset, std::abs(jitterU) + 1.0, score);
+                                            dir > 0 ? uHi : -uLo, offset, std::abs(jitterU) + 1.0, score, &compared);
                 // How alike they are past what the search matched, so that matching noise does not pass for a tone.
-                if (score < 0.999)
+                if (score < 0.999) {
                     score = grainCorrelation(*c.view, dir, s.follow, dir * u, c.rho, offset + kGrainTemplate,
                                              4 * kGrainTemplate);
+                    compared += 2 * 4 * kGrainTemplate;
+                }
+                compared_ += compared;
                 s.coherent = std::clamp(score, 0.0, 1.0);
             } else if (seamNow || s.followDir != dir) {
                 s.coherent = 0.0;
@@ -1039,6 +1164,7 @@ class GrainEngine {
         Grain& g = grains_[static_cast<std::size_t>(slot)];
         g = Grain{};
         g.active = true;
+        live_[static_cast<std::size_t>(slot / 64)] |= std::uint64_t{1} << (slot % 64);
         g.pos = dir * u;
         g.age = age;
         g.len = len;
@@ -1071,6 +1197,33 @@ class GrainEngine {
         }
         ++s.grains;
         return slot;
+    }
+
+    // The Density tap k's grains start at, `size` output samples long (grain_law.h).
+    double tapDensity(const Call& c, int k, double size, double density) const noexcept HBA_NONBLOCKING {
+        return grainTapDensity(k, c.taps, density, readWork_ + birthWork_ / std::max(size, 1.0), c.allowance);
+    }
+
+    // Past kGrainShedOver of the budget (the pitch or the reads' place moving costs more than thinning births can
+    // follow, as the grains sounding play on), grains fade out over a crossing until as many sound as a read's recent
+    // cost fits, the quietest tap's first and of those the ones with least left to play: grains already fading count
+    // as gone. A read's cost, not this moment's, says how many: reads round a short loop cost more near its seam and
+    // less away from it, and the one grain that is left always plays.
+    void shed(const Call& c, int stepped, int fading) noexcept HBA_NONBLOCKING {
+        if (!(recent_ > kGrainShedOver * c.allowance))
+            return;
+        const int fit = std::max(1, static_cast<int>(c.allowance / readWork_));
+        for (int excess = stepped - fading - fit; excess > 0; --excess) {
+            Grain* least = nullptr;
+            for (auto& g : grains_)
+                if (g.active && g.cutLeft < 0.0 &&
+                    (least == nullptr || g.stream > least->stream ||
+                     (g.stream == least->stream && g.len - g.age < least->len - least->age)))
+                    least = &g;
+            if (least == nullptr)
+                return;
+            cut(least->cutLeft, least->cutLen, c.cross);
+        }
     }
 
     // The pitch holds for a call and moves every grain sounding: a grain whose read now reaches past where it was
@@ -1114,10 +1267,16 @@ class GrainEngine {
         return -1;
     }
 
-    void renderGrain(const Call& c, Grain& g, bool mono, const std::array<double, kGrainMaxTaps>& attack,
-                     std::array<double, kGrainMaxTaps>& numL, std::array<double, kGrainMaxTaps>& numR,
-                     std::array<double, kGrainMaxTaps>& den,
-                     std::array<double, kGrainMaxTaps>& squares) noexcept HBA_NONBLOCKING {
+    // A sounding grain's read this sample, made once every window is known.
+    struct Pending {
+        SampleReader::Request read{};
+        double w = 0.0, panL = 1.0, panR = 1.0;
+        std::uint8_t stream = 0;
+    };
+
+    // A grain's window this sample and its move to the next: whether it reads, and what, in `out`.
+    bool stepGrain(const Call& c, Grain& g, const std::array<double, kGrainMaxTaps>& attack,
+                   Pending& out) noexcept HBA_NONBLOCKING {
         const double x = g.age / g.len;
         double w = g.hold && x >= GrainWindows::peak(g.taper) ? g.holdW : windows_->at(g.taper, x);
         bool done = false;
@@ -1143,19 +1302,16 @@ class GrainEngine {
                 w *= room > fade ? fade / room : 1.0;
             }
         }
-        if (w > 0.0) {
-            const double at = g.fold ? foldIntoLoop(g.loop, g.pos) : g.pos;
-            float xl = 0.0f, xr = 0.0f;
-            reader_.read(*c.view, g.bounds, at, c.rho, g.loop, xl, xr, c.keep);
-            if (mono) {
-                numL[i] += w * xl;
-                numR[i] += w * xr;
-            } else {
-                numL[i] += w * g.panL * xl;
-                numR[i] += w * g.panR * xr;
-            }
-            den[i] += w;
-            squares[i] += w * w;
+        // Under an attack that leaves it no room it sounds nothing, so it reads nothing.
+        const bool reads = w > 0.0 && attack[i] < 1.0;
+        if (reads) {
+            out.read.bounds = &g.bounds;
+            out.read.fold = &g.loop;
+            out.read.position = g.fold ? foldIntoLoop(g.loop, g.pos) : g.pos;
+            out.w = w;
+            out.panL = g.panL;
+            out.panR = g.panR;
+            out.stream = g.stream;
         }
         g.pos += g.dir * c.rho;
         g.age += 1.0;
@@ -1165,11 +1321,18 @@ class GrainEngine {
             done = done || g.age >= g.len;
         if (done) {
             g.active = false;
+            const auto slot = static_cast<std::size_t>(&g - grains_.data());
+            live_[slot / 64] &= ~(std::uint64_t{1} << (slot % 64));
             --streams_[i].grains;
         }
+        return reads;
     }
 
     std::array<Grain, kMaxGrains> grains_{};
+    // The slots sounding, a bit each: a sample visits only them, in the slots' order.
+    static_assert(kMaxGrains % 64 == 0);
+    std::array<std::uint64_t, kMaxGrains / 64> live_{};
+    std::array<Pending, kMaxGrains> pending_{};
     std::array<Stream, kGrainMaxTaps> streams_{};
     // One for every tap: what it answers depends on the query alone, and the taps read near one another.
     OnsetFinder finder_;
@@ -1179,6 +1342,19 @@ class GrainEngine {
     double origin_ = 0.0, reachLo_ = 0.0, reachHi_ = 0.0;
     double lastRho_ = 1.0;
     double glide_ = 0.0, glideRate_ = 0.0;
+    // What the grains cost as they play (grain_law.h): frames weighed a sample per grain sounding (below zero before a
+    // grain has read), and per birth; the Density they last started at.
+    double readWork_ = -1.0, readSamples_ = 0.0, birthWork_ = 0.0;
+    std::array<double, kGrainMaxTaps> played_{};
+    double workGlide_ = 0.0, workRate_ = 0.0;
+    double recent_ = 0.0, recentGlide_ = 0.0; // what the grains cost over the last kGrainShedSeconds
+    double weighed_ = 0.0;                    // this call's grains, in frames weighed
+    double compared_ = 0.0;                   // frames this call's searches compared
+    int frames_ = 0;
+    int shedClock_ = 0;
+    // This sample's attack reads, for the taps that read the same place.
+    std::array<AttackRead, 2 * kGrainMaxTaps> attackRead_{};
+    int attackReads_ = 0;
     Params params_{};
     Limits limits_{};
     bool limitsKnown_ = false;
