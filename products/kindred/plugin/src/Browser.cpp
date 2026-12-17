@@ -551,6 +551,8 @@ struct Browser::Files : juce::Timer {
         std::array<const void*, kPads> sources{};
         Params params{};
         Beat beat{};
+        // The tempo it plays at, the host's while the kit follows it: no parameter changes when the host's does.
+        double bpm{};
         Text name;
         bool operator==(const DragBeat&) const = default;
     };
@@ -608,6 +610,8 @@ struct Browser::Files : juce::Timer {
     };
 
     Browser& owner;
+    // Every instance numbers its prints from one, so each writes in a folder of its own.
+    const Text instance = juce::Uuid().toString();
     std::atomic<Generation> dragId{}, exportId{}, fileId{};
     std::atomic<std::size_t> exportDone{}, exportCount{};
     // A print stops part way only when the plug-in closes: an ask that replaces it makes its prints too, so stopping
@@ -684,7 +688,8 @@ struct Browser::Files : juce::Timer {
     std::shared_ptr<const Drags> drag(const DragJob& job) {
         auto out = std::make_shared<Drags>();
         out->ticket = job.ticket;
-        const auto root = hba::host::exportFolder("Kindred").getChildFile("Drag");
+        const auto instances = hba::host::exportFolder("Kindred").getChildFile("Drag");
+        const auto root = instances.getChildFile(instance);
         if (!root.createDirectory()) {
             out->failed = job.wanted;
             return out;
@@ -742,8 +747,10 @@ struct Browser::Files : juce::Timer {
                     out->failed[kBeatPrint] = true;
             }
         }
-        // A file dragged in the last minute may still be being read.
-        const auto stale = juce::Time::getCurrentTime() - juce::RelativeTime::minutes(1);
+        // A host may go on playing a dropped file from where it lies, so a print stays a day, as the studio's other
+        // drag files do, and this instance's newest prints stay while it is open. Another instance's folder goes once
+        // nothing has been added to it for a day: if that instance is still open, its next drag prints again.
+        const auto stale = juce::Time::getCurrentTime() - juce::RelativeTime::days(1);
         for (const auto& dir : root.findChildFiles(Path::findDirectories, false)) {
             bool used = dir == out->beat.getParentDirectory();
             for (const auto& f : out->pads)
@@ -751,6 +758,9 @@ struct Browser::Files : juce::Timer {
             if (!used && dir.getLastModificationTime() < stale)
                 (void)dir.deleteRecursively();
         }
+        for (const auto& other : instances.findChildFiles(Path::findDirectories, false))
+            if (other != root && other.getLastModificationTime() < stale)
+                (void)other.deleteRecursively();
         return cancel() ? nullptr : out;
     }
 
@@ -1785,14 +1795,17 @@ Browser::Files::DragJob Browser::Files::ask(const Browser& b) {
     }
     job.beat.params = p;
     job.beat.beat = k.beat;
+    job.beat.bpm = job.bpm;
     job.beat.name =
         juce::File::createLegalFileName((name.empty() ? Text("Kindred") : Text::fromUTF8(name.c_str())) + " beat");
     return job;
 }
 std::uint64_t Browser::printRevision() const {
     hba::core::Fnv1a key;
-    for (const float v : host.currentParams().values)
+    const auto params = host.currentParams();
+    for (const float v : params.values)
         key(std::bit_cast<std::uint32_t>(v));
+    key(std::bit_cast<std::uint64_t>(beatTempo(params, host.sampler)));
     key(host.modulation.revision())(host.curves.revision())(host.kit.revision())(work->renderedRevision);
     return key(host.state.state.getProperty(PresetTraits::nameProperty).toString().hashCode64()).value();
 }

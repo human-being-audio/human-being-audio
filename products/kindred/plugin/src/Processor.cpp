@@ -52,7 +52,8 @@ void Processor::releaseResources() {
 }
 void Processor::reset() {
     engine.stop();
-    sampler.reset();
+    // A host resets between plays without preparing again, so the kit's bank stays and only what sounds stops.
+    sampler.suspend();
 }
 
 void Processor::processBlockBypassed(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {

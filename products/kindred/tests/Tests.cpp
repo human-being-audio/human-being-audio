@@ -945,7 +945,7 @@ TEST_CASE("Match hits is a parameter: it renders nothing again, plays at once an
     CHECK(copy.currentParams() == p.currentParams());
 }
 
-TEST_CASE("Host restarts keep the kit's bank and offline bounces exclude audition commands") {
+TEST_CASE("Host restarts and resets keep the kit's bank and offline bounces exclude audition commands") {
     const juce::ScopedJuceInitialiser_GUI gui;
     kd::Processor p;
     p.prepareToPlay(48000, 128);
@@ -979,6 +979,12 @@ TEST_CASE("Host restarts keep the kit's bank and offline bounces exclude auditio
     midi.addEvent(juce::MidiMessage::noteOn(1, 36, 1.f), 37);
     REQUIRE(render() > .01f);
     CHECK(audio.getMagnitude(0, 37) == 0);
+    CHECK(render() > .01f);
+    // A host's reset stops what sounds, and the next hit plays from the same kit.
+    p.reset();
+    midi.clear();
+    CHECK(render() == 0);
+    midi.addEvent(juce::MidiMessage::noteOn(1, 36, 1.f), 0);
     CHECK(render() > .01f);
 }
 
@@ -1295,8 +1301,8 @@ TEST_CASE("A pin's neighbours reach the editor under a new browse revision, and 
     CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
 }
 
-TEST_CASE("A still editor allocates and writes nothing, a print renders only when asked for, and automation renders "
-          "nothing") {
+TEST_CASE("A still editor allocates and writes nothing, a print renders only when asked for, automation renders "
+          "nothing, the beat's print follows the host's tempo and each instance prints in its own folder") {
     const juce::ScopedJuceInitialiser_GUI gui;
     Folder fixture;
     kd::Processor p(fixture.root.getChildFile("cache"));
@@ -1315,10 +1321,10 @@ TEST_CASE("A still editor allocates and writes nothing, a print renders only whe
     ready(b);
 
     const auto exports = hba::host::exportFolder("Kindred");
-    const auto files = [&] {
-        return exports.getNumberOfChildFiles(juce::File::findFiles, "*.mid") +
-               exports.getChildFile("Drag").getNumberOfChildFiles(juce::File::findDirectories);
+    const auto dragFolders = [&] {
+        return exports.getChildFile("Drag").findChildFiles(juce::File::findDirectories, true).size();
     };
+    const auto files = [&] { return exports.getNumberOfChildFiles(juce::File::findFiles, "*.mid") + dragFolders(); };
     const auto frame = [&] {
         model.refreshVisuals();
         for (const auto kind : {kd::ui::ExportKind::midi, kd::ui::ExportKind::wav, kd::ui::ExportKind::kit})
@@ -1362,7 +1368,7 @@ TEST_CASE("A still editor allocates and writes nothing, a print renders only whe
     // A macro, Output or Swing the host automates leaves the prints out of date and renders nothing until one is
     // asked for again.
     const auto beat = b.beatFile();
-    const auto drags = exports.getChildFile("Drag").getNumberOfChildFiles(juce::File::findDirectories);
+    const auto drags = dragFolders();
     for (const kd::ParamId id : {kd::macroParam(0), kd::ParamId::level, kd::ParamId::swing})
         for (int i = 1; i <= 20; ++i) {
             auto params = p.currentParams();
@@ -1374,11 +1380,53 @@ TEST_CASE("A still editor allocates and writes nothing, a print renders only whe
     frame();
     CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
     CHECK(b.print(0) == kd::Browser::Print::none);
-    CHECK(exports.getChildFile("Drag").getNumberOfChildFiles(juce::File::findDirectories) == drags);
+    CHECK(dragFolders() == drags);
     model.renderExport(kd::ui::ExportKind::wav);
     REQUIRE(hba::host::runMessageThreadUntil(
         [&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
     CHECK(b.beatFile() != beat);
+
+    // Following the host, a new host tempo leaves the beat's print out of date, and the next print plays at it.
+    REQUIRE(p.currentParams().on(kd::ParamId::followHost));
+    TestHead head;
+    head.bpm = 120;
+    p.setPlayHead(&head);
+    juce::AudioBuffer<float> audio(2, 64);
+    juce::MidiBuffer noMidi;
+    p.processBlock(audio, noMidi);
+    frame();
+    model.renderExport(kd::ui::ExportKind::wav);
+    REQUIRE(hba::host::runMessageThreadUntil(
+        [&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
+    const auto at120 = b.beatFile();
+    head.bpm = 90;
+    p.processBlock(audio, noMidi);
+    frame();
+    CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
+    model.renderExport(kd::ui::ExportKind::wav);
+    REQUIRE(hba::host::runMessageThreadUntil(
+        [&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
+    CHECK(b.beatFile().getSize() > at120.getSize());
+    p.setPlayHead(nullptr);
+
+    // A second instance numbers its prints as this one does, so it writes them in a folder of its own.
+    model.askPadPrint(0);
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return b.print(0) == kd::Browser::Print::ready; }));
+    kd::Processor second(fixture.root.getChildFile("cache"));
+    second.prepareToPlay(48000, 64);
+    kd::PluginModel secondModel(second);
+    auto& c = second.browser();
+    c.open(fixture.dir);
+    ready(c);
+    c.assignPin(0);
+    ready(c);
+    secondModel.askPadPrint(0);
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return c.print(0) == kd::Browser::Print::ready; }));
+    const auto instanceOf = [](const juce::File& print) { return print.getParentDirectory().getParentDirectory(); };
+    CHECK(instanceOf(c.padFile(0)) != instanceOf(b.padFile(0)));
+    CHECK(instanceOf(c.padFile(0)).getParentDirectory() == exports.getChildFile("Drag"));
+    CHECK(c.padFile(0).existsAsFile());
+    CHECK(b.padFile(0).existsAsFile());
 }
 
 TEST_CASE("An armed pattern stays armed through a recall, the editor's first open and a kit emptied, and plays with "
