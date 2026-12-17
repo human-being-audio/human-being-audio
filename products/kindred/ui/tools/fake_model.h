@@ -196,6 +196,9 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     Visuals visuals_{};
     double now_ = 0.0, ppq_ = 0.0;
     bool playing_ = false, patternOpen_ = false;
+    // A host's transport for the pattern to follow, once a script starts from "host:stopped", "host:running" or
+    // "host:waiting"; Play pressed while it is stopped plays the pattern free.
+    bool hostPresent_ = false, hostRunning_ = false, free_ = false;
     std::uint32_t rolls_ = 1;
 
     mutable hba::core::MidiLearn learn_{[] {

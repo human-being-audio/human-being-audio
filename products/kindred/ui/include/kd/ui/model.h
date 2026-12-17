@@ -160,6 +160,8 @@ struct Visuals {
     double ppq = 0.0;                                  // the host's position (quarter notes)
     bool sounding = false;                             // a pad sounds or the pattern plays
     bool playing = false;                              // the pattern plays
+    bool armed = false;                                // Play has armed it; following the host it may be waiting
+    bool withHost = false;                             // it plays locked to the host's transport
     bool hostPlaying = false;                          // the host's transport runs
     float peakDbLeft = -100.0f, peakDbRight = -100.0f; // sample peaks since the last read
 };

@@ -117,6 +117,12 @@ class SoundMap final : public visage::Frame, public Live {
     void tick() override {
         if (!isDrawing())
             return;
+        // A pin made anywhere (the list, a pad's Show in Map, the keys) is revealed once; a pan afterwards is the
+        // player's own.
+        if (const SoundId pinned = ctx_.model.pinned(); pinned != revealed_) {
+            revealed_ = pinned;
+            reveal(pinned);
+        }
         const auto key = drawKey();
         const bool moving = ctx_.model.listening() != kNoSound || ctx_.model.visuals().sounding;
         if (key != drawn_ || moving)
@@ -487,14 +493,24 @@ class SoundMap final : public visage::Frame, public Live {
         if (best == kNoSound)
             return true;
         ctx_.model.pin(best, true);
-        const auto q = f.toScreen(map.sounds[best].x, map.sounds[best].y);
-        if (q.x < f.plotX || q.y < f.plotY || q.x > f.plotX + f.plotW || q.y > f.plotY + f.plotH) {
-            MapView v = f.view;
-            v.x = buckets_.unitX(map.sounds[best].x);
-            v.y = buckets_.unitY(map.sounds[best].y);
-            ctx_.model.setMapView(heldView(v));
-        }
+        reveal(best);
         return true;
+    }
+
+    // A sound outside the view comes into it, centred, at the zoom the player chose.
+    void reveal(SoundId sound) {
+        const auto& map = ctx_.model.map();
+        if (sound >= map.sounds.size())
+            return;
+        buckets_.build(map);
+        const MapFrame f = mapFrame();
+        const auto q = f.toScreen(map.sounds[sound].x, map.sounds[sound].y);
+        if (q.x >= f.plotX && q.y >= f.plotY && q.x <= f.plotX + f.plotW && q.y <= f.plotY + f.plotH)
+            return;
+        MapView v = f.view;
+        v.x = buckets_.unitX(map.sounds[sound].x);
+        v.y = buckets_.unitY(map.sounds[sound].y);
+        ctx_.model.setMapView(heldView(v));
     }
 
     void openMenu(SoundId id, visage::Point at) {
@@ -626,6 +642,7 @@ class SoundMap final : public visage::Frame, public Live {
     SoundId hovered_ = kNoSound, pressed_ = kNoSound;
     visage::Point press_{};
     MapView viewAtPress_{};
+    SoundId revealed_ = kNoSound;
     visage::MouseButton button_ = visage::kMouseButtonNone;
     bool panning_ = false, moved_ = false;
 };

@@ -11,8 +11,8 @@
 
 namespace kd {
 // Native v22.1 selector for the six drum pads, then three Flex pads drawn from the shortlist of
-// their own family. Build on the library worker. All subsequent draws use only bounded, disjoint
-// per-class shortlists and never access a file, allocate or run a model.
+// their own family, or of the first that has a sound to give (source). Build on the library worker. All subsequent
+// draws use only bounded, disjoint per-class shortlists and never access a file, allocate or run a model.
 class KitSelector {
     static constexpr std::array<std::size_t, kRoles.size()> caps{20, 20, 18, 18, 16, 20, 16, 16, 16,
                                                                  16, 16, 16, 16, 16, 16, 16, 16};
@@ -36,7 +36,8 @@ class KitSelector {
     };
     struct Cycle {
         std::array<Mask, kPadCount> seen{};
-        // The family each mask was drawn in. A Flex pad that changes family starts a fresh cycle.
+        // The family each mask was drawn in. A Flex pad that changes family, or falls back to another, starts a
+        // fresh cycle.
         Families family = kDefaultFamilies;
         bool operator==(const Cycle&) const = default;
     };
@@ -141,7 +142,7 @@ class KitSelector {
             if (fixed[slot] || current[slot] != SIZE_MAX || !valid(families, slot))
                 continue;
             const float minimum = slot < 2 ? config.firstAnchor : config.firstSupport;
-            for (const auto& c : pool(families, slot)) {
+            for (const auto& c : pools[source(families, slot, next)]) {
                 if (c.score < minimum)
                     break;
                 if (std::find(current.begin(), current.end(), c.id) == current.end() &&
@@ -168,14 +169,15 @@ class KitSelector {
             if (!options.available)
                 continue;
             auto& seen = cycle.seen[slot];
-            if (cycle.family[slot] != families[slot]) {
-                cycle.family[slot] = families[slot];
+            const auto from = static_cast<std::uint8_t>(source(families, slot, next));
+            if (cycle.family[slot] != from) {
+                cycle.family[slot] = from;
                 seen = 0;
             }
             seen |= options.previous;
             if (!(options.available & ~seen))
                 seen = options.previous;
-            const auto& candidates = pool(families, slot);
+            const auto& candidates = pools[from];
             const auto pick = draw(candidates, options.available & ~seen, options, rng);
             next[slot] = candidates[pick].id;
             seen |= bit(pick);
@@ -212,9 +214,44 @@ class KitSelector {
     static bool valid(const Families& families, std::size_t slot) {
         return slot < kDrumPads ? families[slot] == slot : families[slot] < kRoles.size();
     }
-    const std::vector<Candidate>& pool(const Families& families, std::size_t slot) const {
-        return pools[slot < kDrumPads ? slot : families[slot]];
+    // The family a pad draws from. A drum pad draws only its own. A Flex pad whose family has no sound to give (none
+    // above the support floor that another pad of `kit` does not hold) falls back to Percussion, then to a drum family
+    // no other Flex pad holds a sound from (Kick first), then to any family that has one. Only a library with nothing
+    // to give leaves it empty.
+    std::size_t source(const Families& families, std::size_t slot, const Pads& kit) const {
+        if (slot < kDrumPads)
+            return slot;
+        const auto gives = [&](std::size_t family) {
+            return std::ranges::any_of(pools[family], [&](const Candidate& c) {
+                if (!c.support)
+                    return false;
+                for (std::size_t other = 0; other < kit.size(); ++other)
+                    if (other != slot && kit[other] == c.id)
+                        return false;
+                return true;
+            });
+        };
+        const auto heldByFlex = [&](std::size_t family) {
+            for (std::size_t other = kDrumPads; other < kit.size(); ++other)
+                if (other != slot && kit[other] != SIZE_MAX &&
+                    std::ranges::any_of(pools[family], [&](const Candidate& c) { return c.id == kit[other]; }))
+                    return true;
+            return false;
+        };
+        const std::size_t own = families[slot];
+        if (gives(own))
+            return own;
+        if (gives(kPercussion))
+            return kPercussion;
+        for (std::size_t drum = 0; drum < kDrumPads; ++drum)
+            if (!heldByFlex(drum) && gives(drum))
+                return drum;
+        for (std::size_t family = 0; family < pools.size(); ++family)
+            if (gives(family))
+                return family;
+        return own;
     }
+    static constexpr std::size_t kPercussion = 6; // "Other drum": what the player sees as Percussion
     // A hand-assigned clip may live on any pad. Reserve all of them before
     // making any draw, including those that cannot move on this roll. A Flex
     // pad can share its family with any pad, so it also avoids this roll's picks.
@@ -222,7 +259,7 @@ class KitSelector {
         Choices out;
         if (current[slot] == SIZE_MAX)
             return out;
-        const auto& candidates = pool(families, slot);
+        const auto& candidates = pools[source(families, slot, next)];
         const bool flex = slot >= kDrumPads;
         for (std::size_t i = 0; i < candidates.size(); ++i) {
             const auto& c = candidates[i];

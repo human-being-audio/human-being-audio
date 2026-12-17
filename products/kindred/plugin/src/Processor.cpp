@@ -76,11 +76,12 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
         sampler.setRoutes(audioRoutes_);
     struct {
         double bpm = 0, ppq = 0;
-        bool playing = false;
+        bool playing = false, hasPpq = false;
     } transport;
-    (void)hba::host::readHostTransport(getPlayHead(), transport);
+    // A host that gives no position cannot lead the beat, which then plays on its own clock.
+    const bool present = hba::host::readHostTransport(getPlayHead(), transport) && transport.hasPpq;
     engine.begin(isNonRealtime());
-    sampler.begin(params, isNonRealtime(), {transport.bpm, transport.ppq, transport.playing});
+    sampler.begin(params, isNonRealtime(), {transport.bpm, transport.ppq, transport.playing, present});
     // An audition plays at the output level as set; the kit plays it as its routes move it.
     const auto gain = static_cast<float>(outputGain(params));
     int offset = 0;
@@ -198,7 +199,15 @@ void Processor::setSession(const Session& next) {
     updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
 }
 
-void Processor::getStateInformation(juce::MemoryBlock& data) { writeSession(state.copyState(), data); }
+// Whether the beat is armed belongs to the session, not to the kit: presets and A/B leave it alone.
+static const juce::Identifier kArmed{"armed"};
+
+void Processor::getStateInformation(juce::MemoryBlock& data) {
+    auto session = state.copyState();
+    if (sampler.running())
+        session.setProperty(kArmed, true, nullptr);
+    writeSession(session, data);
+}
 
 void Processor::setStateInformation(const void* data, int bytes) {
     // A session starts from the defaults: whatever it does not carry reads as its default.
@@ -207,6 +216,8 @@ void Processor::setStateInformation(const void* data, int bytes) {
         failure = "Could not read this Kindred session. The current kit is unchanged.";
         return;
     }
+    const bool armed = session.getProperty(kArmed, false);
+    session.removeProperty(kArmed, nullptr);
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();
@@ -217,6 +228,7 @@ void Processor::setStateInformation(const void* data, int bytes) {
     failure.clear();
     engine.clear();
     sampler.clear();
+    sampler.arm(armed);
     restore.store(true);
     triggerAsyncUpdate();
 }

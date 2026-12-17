@@ -289,12 +289,22 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             shell.pointer(P::up, x, y, shift);
         } else if (cmd == "wheel" && ls >> x >> y >> d) {
             shell.pointer(P::wheel, x, y, shift, d);
-        } else if (cmd == "key") { // a key pressed on the control last clicked: "key F2", "key Delete"
+        } else if (cmd == "key") { // a key pressed on the control with the focus: "key F2", "key Delete"
             std::string name;
             ls >> name;
             const auto code = keyNamed(name);
             if (!code || !shell.key(*code, shift ? visage::kModifierShift : visage::kModifierNone)) {
                 std::cerr << "key " << name << ": " << (code ? "nothing took it" : "unknown key") << "\n";
+                ++failures;
+            }
+        } else if (cmd == "focused") { // the rest of the line: the start of the focused control's name
+            std::string name;
+            std::getline(ls, name);
+            if (!name.empty() && name.front() == ' ')
+                name.erase(0, 1);
+            const std::string got = shell.focusedName();
+            if (got.rfind(name, 0) != 0) {
+                std::cerr << "focused: got '" << got << "', wanted '" << name << "'\n";
                 ++failures;
             }
         } else if (cmd == "choose") { // the rest of the line: the start of an option's name on the menu last opened

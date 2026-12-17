@@ -6,7 +6,7 @@ Kindred is in development: it is built and tested, and not released.
 
 ## Kits are presets
 
-- **A factory kit is a recipe.** It carries every parameter, the matrix's routes, the Motion lanes, the eight macros and their names, the pattern with its two variations and chain, and each pad's family (kick, snare, clap, closed hat, open hat and tom, then three Flex pads that each name any family). It names no sound. When it loads, each pad draws a sound of its family from the open map, and the same map and kit draw the same sounds. A locked pad keeps its sound, or stays empty if it had none. With no map open, a recipe's pads wait for one. The library marks a recipe **Recipe**.
+- **A factory kit is a recipe.** It carries every parameter, the matrix's routes, the Motion lanes, the eight macros and their names, the pattern with its two variations and chain, and each pad's family (kick, snare, clap, closed hat, open hat and tom, then three Flex pads that each name any family). It names no sound. When it loads, each pad draws a sound of its family from the open map, and the same map and kit draw the same sounds. A locked pad keeps its sound, or stays empty if it had none. A Flex pad whose family the map has nothing of draws from Percussion, then from a drum family no other Flex pad holds, then from any family, so only an empty map leaves a pad empty. With no map open, a recipe's pads wait for one. The library marks a recipe **Recipe**.
 - **A saved kit names its sounds** by the SHA-256 of their audio, with a record of the file each came from. Loading it finds each sound in the open map, else from its record. A sound found in neither leaves its pad silent: nothing is put in its place, and a notice names it. The library marks such a kit **N missing** before you load it.
 - A new instance opens on **Init**: every parameter at its default and every pad drawn from the map. The host's program list is the factory kits in `presets/programs.txt`'s order.
 - `tools/build_kits.py` writes the factory kits, and `tools/assign_macros.py` their macros on the studio's shared rules (`factory/macros_lib.py`). The macros are not audited by render: no renderer reads a kit, and a recipe has no sounds until a map opens.
@@ -34,6 +34,16 @@ MIDI always plays the nine pads. Auditioning the pin's neighbours from MIDI was 
 
 CC 120 and 123 stop every pad. Pan balances the stereo channels. Leave headroom for overlapping hits: there is no limiter or saturation on the sum. When the host reports offline rendering, only MIDI plays: the pattern, pad presses and the map's previews stay out of the bounce.
 
+## The pattern and the host
+
+Play arms the pattern; Play again disarms it. Nothing starts it on its own, so it never plays over your MIDI clips unasked. With **Follow host** on and a host that reports its position:
+
+- Armed, the pattern sounds while the host's transport runs, at the host's tempo and locked to its position: sixteen steps to a bar of four quarter notes from the host's zero, each on the first sample at or after its place. A step already under way when the host starts or jumps is not played.
+- The host stopping silences it: what sounds releases, and the pattern waits for the host's next start, which places it again from the host's position. Hosts that send CC 120 or 123 at a stop leave it armed.
+- Play while the host is stopped plays it at once on its own clock, until the host starts.
+
+With Follow host off, or with no host position (the standalone app), an armed pattern plays on its own clock and ignores the host's transport. The macro bar reads PLAYING with the step and WITH HOST or FREE, ARMED WAITING FOR HOST, or STOPPED. The session keeps whether the pattern is armed, so a reopened project waits for the host as it did; a kit or preset does not carry it.
+
 ## Engines
 
 **Engine** chooses how a pad reads its file, live while the pad sounds. **Classic** is a tape: Speed and Tune move together, and a Speed of 0 stops the tape to silence. **Granular**, **Additive** and **Spectral** move through the file at Speed and sound at Tune apart from it, so a Speed of 0 freezes the sound; until their own engines arrive all three play overlapping grains. Speed runs from 0 to 400%, Tune two octaves either way, and the kit's own Tune and Speed add to and scale every pad's. A one shot whose Speed is 0 plays only while its key is held. A print, and the tail a host is told, last at most ten minutes, so a very slow one shot ends there. Audio is limited to the first 30 seconds per file.
@@ -49,6 +59,12 @@ Maps store metadata, waveform summaries and model features locally. The current 
 ## Level matching
 
 **Match hits** starts on. Each sound plays at a level set by the pad it occupies, so a new sound sits where the one it replaced sat. A worker measures stereo energy from the onset for up to one second, giving the first 250 ms full weight, and a peak ceiling can reduce the correction. Turned off, each pad plays its sound at the map's own gain. Undo, Redo and session recall include it. Matching leaves room for loud attacks and often lowers the overall level; edits and overlapping hits can still peak above full scale.
+
+## Removed
+
+- **MIDI audition of the pin's neighbours.** MIDI always plays the nine pads: a drum rack must not change what a key plays by which page is showing.
+- **The Help page.** Each control describes itself in its tooltip and to a screen reader, and Tab reaches the search, the map, the list and the pads first.
+- **Hear edits**, which played a pad while its region was dragged. A region's handles move its parameters; play the pad to hear them.
 
 ## Boundaries for further work
 
@@ -87,4 +103,4 @@ build/dev/ui/kd-ui-snapshot --script tests/ui/scripts/browse.txt
 CPM_SOURCE_CACHE="$HOME/.cache/CPM" cmake --workflow --preset assertions
 ```
 
-The engine suite includes alias rejection under fractional tuning, exact loop period, amplitude segments, independent note ownership, stale banks, retriggers and muted starts, mid-note edits, moving seams, release timing and audition handoffs. The host suite covers MIDI offsets, kit recall, recipes and missing sounds, mouse triggers, and every factory kit played at 44.1, 96 and 192 kHz in blocks of 0, 1, 7 and 333 samples. RealtimeSanitizer runs every engine test on Linux.
+The engine suite includes alias rejection under fractional tuning, exact loop period, amplitude segments, independent note ownership, stale banks, retriggers and muted starts, mid-note edits, moving seams, release timing and audition handoffs. The host suite covers MIDI offsets, kit recall, recipes and missing sounds, mouse triggers, the pattern armed and following a host's transport (locked to its position, silent when it stops, placed again where it starts, recalled armed), and every factory kit played at 44.1, 96 and 192 kHz in blocks of 0, 1, 7 and 333 samples. RealtimeSanitizer runs every engine test on Linux.

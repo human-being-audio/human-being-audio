@@ -54,10 +54,13 @@ class Shell {
     bool typeText(const std::string& text);
     // Held for the pointer events that follow: the Alt modifier, and the right button.
     void setPointerState(bool alt, bool rightButton);
-    // Presses a key on the control last clicked that takes keys (or the first of its parents that does), as the
-    // keyboard focus would have it; while a control waits for a MIDI controller, the waiting holds the keyboard and
-    // nothing else sees the key. False when none took it.
+    // Presses a key on the control with the keyboard focus, then on its parents that take keys, as a window would:
+    // a click gives the focus to the control clicked that takes keys (or the first of its parents that does) and Tab
+    // moves it. While a control waits for a MIDI controller, the waiting holds the keyboard and nothing else sees the
+    // key. False when none took it.
     bool key(visage::KeyCode code, int modifiers = 0);
+    // The name of the control with the keyboard focus, empty when none has it.
+    std::string focusedName();
     // Chooses the option of the menu last opened on a control whose name starts with `label` (in its submenus too),
     // as a click on it would, and closes the menu. False when no menu is open or no enabled option is so named.
     bool choose(const std::string& label);
@@ -95,7 +98,10 @@ class Shell {
     float forcedDt_ = 0.0f; // > 0 while a script steps time itself
     visage::Frame* pressed_ = nullptr;
     visage::Frame* hovered_ = nullptr;
-    visage::Frame* keyed_ = nullptr;
+    // Off screen no window keeps the keyboard focus, so the shell keeps it as one would.
+    visage::Frame* focused_ = nullptr;
+    void setFocus(visage::Frame* frame, bool clicked);
+    bool showing(const visage::Frame* frame);
     bool alt_ = false, right_ = false;
 };
 

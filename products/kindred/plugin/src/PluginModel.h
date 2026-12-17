@@ -86,7 +86,10 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, Process
     void beginPatternEdit() override { browser_.beginKitEdit(); }
     void endPatternEdit() override { browser_.endKitEdit(); }
     const std::vector<ui::Groove>& grooves() const override { return grooves_; }
-    void setPlaying(bool playing) override { processor_.sampler.beat(playing); }
+    void setPlaying(bool playing) override {
+        processor_.sampler.beat(playing);
+        processor_.updateHostDisplay(juce::AudioProcessor::ChangeDetails{}.withNonParameterStateChanged(true));
+    }
 
     ui::ExportState exportState(ui::ExportKind kind) const override;
     void renderExport(ui::ExportKind kind) override;

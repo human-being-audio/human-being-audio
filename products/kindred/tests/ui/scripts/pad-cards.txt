@@ -24,7 +24,13 @@ down 1040 190
 up 1040 190
 tick 2
 expect focus 1
-# With the keys, M and S on the card that has them.
+# With the keys, M and S on the card that has them. After a click letters are the host's, so Tab away and back.
+focused 2 
+key Tab
+shift 1
+key Tab
+shift 0
+focused 2 
 key M
 tick 2
 expect pad2Mute 1

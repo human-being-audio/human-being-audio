@@ -40,12 +40,13 @@ struct Modulation {
     ModCurves curves = defaultModCurves();
 };
 
-// The host's transport as a block starts: its tempo (0 when it reports none), its position in quarter notes, and
-// whether it runs.
+// The host's transport as a block starts: its tempo (0 when it reports none), its position in quarter notes, whether
+// it runs, and whether it reports a position at all (a host without one leaves the beat on its own clock).
 struct HostClock {
     double bpm = 0;
     double ppq = 0;
     bool playing = false;
+    bool present = false;
 };
 
 namespace detail {
@@ -102,8 +103,14 @@ class Sampler {
     void clear();
     // A press on the pad, at `velocity` (0..1), or its release.
     void preview(std::size_t pad, bool down, float velocity = 1.f);
+    // The player's Play: it arms the beat, which plays at once on its own clock unless it follows a host whose
+    // transport is stopped; armed and following, it sounds while the host runs, locked to its position. `play` false
+    // disarms it.
     void beat(bool play);
+    // A recalled session's armed state: armed, the beat waits for a host it follows, and plays at once without one.
+    void arm(bool armed);
     void stop();
+    // Whether the beat is armed.
     bool running() const;
     // The sounding step, 0 to 15, and its variation, 0 for A and 1 for B. Both are -1 while the beat is stopped.
     int step() const;

@@ -40,7 +40,10 @@ struct Report {
     double bpm = 96.0;
     double ppq = 0.0;
     bool sounding = false;
+    // The beat plays; it is armed (it may be waiting for the host); it plays locked to the host's transport.
     bool playing = false;
+    bool armed = false;
+    bool withHost = false;
     bool hostPlaying = false;
 };
 static_assert(std::is_trivially_copyable_v<Report>, "Report crosses a TelemetryChannel by copy");

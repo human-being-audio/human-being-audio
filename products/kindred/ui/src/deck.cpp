@@ -528,6 +528,7 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
         "RESULTS IN", 11.0f, 11.0f);
 
     auto& list = p.own<SoundList>(ctx);
+    ctx.tabFirst[Context::kTabList] = &list;
     p.place(list, kCentreX, kPlotTop, kCentreW, kPlotH);
 
     // The sound under the pointer (in the list or on the map), else the one the list has selected: its card. Under

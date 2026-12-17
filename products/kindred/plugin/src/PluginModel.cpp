@@ -133,6 +133,8 @@ void PluginModel::refreshVisuals() {
     visuals_.ppq = report.ppq;
     visuals_.sounding = report.sounding;
     visuals_.playing = report.playing;
+    visuals_.armed = report.armed;
+    visuals_.withHost = report.withHost;
     visuals_.hostPlaying = report.hostPlaying;
     const auto db = [](float peak) { return peak > 0 ? std::max(-100.f, 20.f * std::log10(peak)) : -100.f; };
     visuals_.peakDbLeft = db(processor_.meterLeft.takePeak());
