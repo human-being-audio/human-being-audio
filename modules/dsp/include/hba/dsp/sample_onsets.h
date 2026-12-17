@@ -2,13 +2,13 @@
 // A hit's onsets found in a stored file as the head reaches them, and how a sample engine keeps each attack whole.
 //
 // Nothing is stored per file: OnsetFinder measures the file's energy in half-millisecond cells around where it is
-// asked and keeps those cells, and the onsets it found among them, while the head moves on; a query past what it
-// holds scans ahead in the direction asked, so a head moving one frame a call costs a lookup, not a scan. A changed
-// file, rate or view drops what it no longer holds. Each cell holds two energies: the samples', and their first
-// differences', which weigh the top of the spectrum so a hat or a snare over a ringing kick still rises. Both are
-// measured as at about kOnsetMeasureRate whatever the file's rate (each the mean of frames boxed to that rate), so a
-// band-limited edge measures alike at 44.1 and 192 kHz and a cell costs the same; the onset's own frame is found at
-// the file's rate.
+// asked, a piece at a time, and keeps the onsets it found while the head moves on; a query past what it knows scans
+// on from the end it starts at, in the direction asked, so a head moving one frame a call costs a lookup, not a
+// scan, and a query of any reach is answered whole. A changed file, rate or view drops what it no longer holds. Each
+// cell holds two energies: the samples', and their first differences', which weigh the top of the spectrum so a hat or
+// a snare over a ringing kick still rises. Both are measured as at about kOnsetMeasureRate whatever the file's rate
+// (each the mean of frames boxed to that rate), so a band-limited edge measures alike at 44.1 and 192 kHz and a cell
+// costs the same; the onset's own frame is found at the file's rate.
 //
 // A rise is where either energy, over the next millisecond, clears kOnsetFloorDb and rises kOnsetOverWaveDb over the
 // loudest cell of the kOnsetBeforeCells before it (the loudest, not the mean, so a sine's own swing within its period
@@ -41,6 +41,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace hba::dsp {
@@ -82,60 +83,98 @@ inline double attackGain(double seconds, bool fromStart) noexcept HBA_NONBLOCKIN
 class OnsetFinder {
   public:
     static constexpr double kNone = -1.0;
-    // The onsets held at once; fewer than this many fit in any 0.6 s of file.
-    static constexpr int kMaxKnown = 32;
-    // How far a scan reaches past what was asked, in cells (64 ms).
-    static constexpr long kScanAhead = 128;
+    // How far a scan reaches past what was asked in the direction asked, in cells (64 ms): a head moving on finds
+    // the onsets ahead already known.
+    static constexpr std::int64_t kScanAhead = 128;
 
     // Room for `cells` half-millisecond cells (4096: two seconds of file), kMinCells at least, rounded up to a power
-    // of two. Allocates.
+    // of two, and for every rise and onset a scan over them can find. Allocates.
     static constexpr std::size_t kMinCells = 2048;
     void prepare(std::size_t cells = 4096) {
         std::size_t n = kMinCells;
         while (n < cells)
             n *= 2;
         energy_.assign(2 * n, 0.0f);
+        // A scan reads fewer cells than the energy holds; the rises of one kind are more than kOnsetChainCells
+        // apart, and onsets more than kOnsetQuietCells.
+        events_.assign(2 * (n / (kOnsetChainCells + 1) + 1) + 2, Event{});
+        found_.assign(n / (kOnsetQuietCells + 1) + 2, Onset{});
+        // Twice what one scan finds: room is made from the far side, never at the cost of the onsets a query
+        // starts among.
+        known_.assign(2 * found_.size(), Onset{});
         reset();
     }
 
     void reset() noexcept HBA_NONBLOCKING {
         c0_ = c1_ = 0;
         k0_ = k1_ = 0;
-        known_ = 0;
+        count_ = 0;
         key_ = {};
     }
 
     // The first onset strictly after `from` up to `to`, in the direction from one to the other: going forward the
-    // smallest onset frame in (from, to], going backward the largest in [to, from). kNone when there is none.
+    // smallest onset frame in (from, to], going backward the largest in [to, from). kNone when there is none. Any
+    // range is answered whole: what it does not know it scans a piece at a time from the `from` end, keeping what
+    // each piece finds beside what it knew, so a query that moves on with the head costs a lookup however far it
+    // reaches.
     double next(const SampleView& view, double from, double to) noexcept HBA_NONBLOCKING {
         if (!bind(view) || !std::isfinite(from) || !std::isfinite(to) || from == to)
             return kNone;
         const bool forward = to > from;
-        const double lo = std::min(from, to);
-        const double hi = std::max(from, to);
-        const long a = cellOf(lo) - 1;
-        const long b = cellOf(hi) + 1;
-        if (a < k0_ || b >= k1_ || k1_ <= k0_)
-            rescan(view, forward ? a : a - kScanAhead, forward ? b + kScanAhead : b);
-        double found = kNone;
-        for (int i = 0; i < known_; ++i) {
-            const double at = onsets_[static_cast<std::size_t>(i)];
+        // Onsets lie in the view: nothing is scanned beyond it.
+        const double lo = std::max(std::min(from, to), static_cast<double>(view.first) - 1.0);
+        const double hi = std::min(std::max(from, to), static_cast<double>(view.frames));
+        if (!(lo < hi))
+            return kNone;
+        // An onset's frame is found from the cell before its rise to its burst's end.
+        const Cell a = cellOf(lo) - kOnsetBurstCells - 1;
+        const Cell b = cellOf(hi) + 2;
+        const Cell near = forward ? a : b;
+        const Cell pieces = (b - a) / piece() + 8;
+        for (Cell guard = 0; guard < pieces; ++guard) {
+            // What it knows is kept where the query meets it or lies within a piece of it, so that queries spread
+            // over a few seconds of file (a grain jittered, taps behind a head) share it.
+            if (k1_ <= k0_ || a > k1_ + piece() || b < k0_ - piece())
+                restart(near);
+            if (k0_ > near) {
+                extend(view, false, near);
+                continue;
+            }
+            if (k1_ < near) {
+                extend(view, true, near);
+                continue;
+            }
             if (forward) {
-                if (at > from && at <= to) {
-                    found = at;
-                    break;
-                }
-            } else if (at < from && at >= to) {
-                found = at;
+                const int i = above(from);
+                if (i < count_)
+                    return frameOf(i) <= to ? frameOf(i) : kNone;
+                if (k1_ >= b)
+                    return kNone;
+                extend(view, true, b + kScanAhead);
+            } else {
+                const int i = below(from) - 1;
+                if (i >= 0)
+                    return frameOf(i) >= to ? frameOf(i) : kNone;
+                if (k0_ <= a)
+                    return kNone;
+                extend(view, false, a - kScanAhead);
             }
         }
-        return found;
+        return kNone;
     }
 
     // The cell length in frames for the view's rate.
-    long cellFrames() const noexcept HBA_NONBLOCKING { return cell_; }
+    std::int64_t cellFrames() const noexcept HBA_NONBLOCKING { return cell_; }
 
   private:
+    using Cell = std::int64_t;
+
+    // An onset's frame and the cell its rise began in.
+    struct Onset {
+        double frame = 0.0;
+        Cell cell = 0;
+    };
+
     struct Key {
         const float* a = nullptr;
         const float* b = nullptr;
@@ -145,8 +184,10 @@ class OnsetFinder {
         double rate = 0.0;
     };
 
-    long cellOf(double frame) const noexcept HBA_NONBLOCKING {
-        return static_cast<long>(std::floor(frame / static_cast<double>(cell_)));
+    // A frame's cell, clamped where a 64-bit count of cells holds it whatever the frame.
+    Cell cellOf(double frame) const noexcept HBA_NONBLOCKING {
+        constexpr double far = 4.0e15;
+        return static_cast<Cell>(std::floor(std::clamp(frame / static_cast<double>(cell_), -far, far)));
     }
 
     // Keeps the energy the view still reads as it was; any change drops the onsets found.
@@ -157,13 +198,13 @@ class OnsetFinder {
                       view.channels,   view.first,
                       view.frames,     view.rate};
         if (now.a != key_.a || now.b != key_.b || now.channels != key_.channels || now.rate != key_.rate) {
-            cell_ = std::max(1L, static_cast<long>(std::lround(kOnsetCellSeconds * view.rate)));
-            box_ = std::max(1L, static_cast<long>(std::lround(view.rate / kOnsetMeasureRate)));
+            cell_ = std::max(Cell{1}, static_cast<Cell>(std::llround(kOnsetCellSeconds * view.rate)));
+            box_ = std::max(Cell{1}, static_cast<Cell>(std::llround(view.rate / kOnsetMeasureRate)));
             c0_ = c1_ = 0;
             k0_ = k1_ = 0;
         } else if (now.frames != key_.frames || now.first != key_.first) {
-            const long below = static_cast<long>(std::min(now.frames, key_.frames)) / cell_;
-            const long above = (static_cast<long>(std::max(now.first, key_.first)) + cell_ - 1) / cell_;
+            const Cell below = static_cast<Cell>(std::min(now.frames, key_.frames)) / cell_;
+            const Cell above = (static_cast<Cell>(std::max(now.first, key_.first)) + cell_ - 1) / cell_;
             c1_ = std::clamp(below, c0_, c1_);
             c0_ = std::clamp(above, c0_, c1_);
             k0_ = k1_ = 0;
@@ -172,32 +213,34 @@ class OnsetFinder {
         return true;
     }
 
-    long capacity() const noexcept HBA_NONBLOCKING { return static_cast<long>(energy_.size() / 2); }
+    Cell capacity() const noexcept HBA_NONBLOCKING { return static_cast<Cell>(energy_.size() / 2); }
+    // The most cells one scan decides: the energy it reads around them must fit.
+    Cell piece() const noexcept HBA_NONBLOCKING { return capacity() - kContext; }
 
     // Cell c's energies: [0] the samples', [1] their differences'.
-    float* energyRef(long c) noexcept HBA_NONBLOCKING { return energy_.data() + 2 * (c & (capacity() - 1)); }
+    float* energyRef(Cell c) noexcept HBA_NONBLOCKING { return energy_.data() + 2 * (c & (capacity() - 1)); }
 
-    double energyAt(long c, int kind) noexcept HBA_NONBLOCKING {
+    double energyAt(Cell c, int kind) noexcept HBA_NONBLOCKING {
         return c >= c0_ && c < c1_ ? static_cast<double>(energyRef(c)[kind]) : 0.0;
     }
 
     // The energies are measured as at about kOnsetMeasureRate whatever the file's rate: in boxes of box_ frames
     // within the view, each box's mean and its difference from the box before. So a band-limited edge spread over
     // the frames of a fast rate measures alike wherever it falls, and a cell costs no more than at 48 kHz.
-    double boxMean(const float* x, long j) const noexcept HBA_NONBLOCKING {
+    double boxMean(const float* x, Cell j) const noexcept HBA_NONBLOCKING {
         double sum = 0.0;
-        for (long i = j * box_; i < (j + 1) * box_; ++i)
+        for (Cell i = j * box_; i < (j + 1) * box_; ++i)
             sum += static_cast<double>(x[i]);
         return sum / static_cast<double>(box_);
     }
 
     // The power of frame i (kind 0) or of its difference from the frame before (kind 1), over the channels; no
     // difference across the view's first frame.
-    static double power(const SampleView& view, long i, int kind) noexcept HBA_NONBLOCKING {
+    static double power(const SampleView& view, Cell i, int kind) noexcept HBA_NONBLOCKING {
         double p = 0.0;
         for (int ch = 0; ch < view.channels; ++ch) {
             const float* x = view.channel[static_cast<std::size_t>(ch)];
-            const double y = kind == 0 || i == static_cast<long>(view.first)
+            const double y = kind == 0 || i == static_cast<Cell>(view.first)
                                  ? (kind == 0 ? static_cast<double>(x[i]) : 0.0)
                                  : static_cast<double>(x[i]) - static_cast<double>(x[i - 1]);
             p += y * y;
@@ -206,13 +249,13 @@ class OnsetFinder {
     }
 
     // The mean powers of the view over cell c, over the boxes that start in it (0 outside the view).
-    void measure(const SampleView& view, long c, float* out) const noexcept HBA_NONBLOCKING {
+    void measure(const SampleView& view, Cell c, float* out) const noexcept HBA_NONBLOCKING {
         out[0] = out[1] = 0.0f;
-        const long j0 = (c * cell_ + box_ - 1) / box_;
-        const long j1 = ((c + 1) * cell_ + box_ - 1) / box_;
-        const long lo = (static_cast<long>(view.first) + box_ - 1) / box_; // the first whole box in the view
-        const long hi = static_cast<long>(view.frames) / box_;             // past the last
-        const long from = std::max(j0, lo), to = std::min(j1, hi);
+        const Cell j0 = (c * cell_ + box_ - 1) / box_;
+        const Cell j1 = ((c + 1) * cell_ + box_ - 1) / box_;
+        const Cell lo = (static_cast<Cell>(view.first) + box_ - 1) / box_; // the first whole box in the view
+        const Cell hi = static_cast<Cell>(view.frames) / box_;             // past the last
+        const Cell from = std::max(j0, lo), to = std::min(j1, hi);
         if (to <= from)
             return;
         const double scale = 1.0 / static_cast<double>(box_);
@@ -232,7 +275,7 @@ class OnsetFinder {
                 if (box_ == 4)
                     return static_cast<double>((at[0] + at[1]) + (at[2] + at[3])) * scale;
                 float sum = 0.0f;
-                for (long k = 0; k < box_; ++k)
+                for (Cell k = 0; k < box_; ++k)
                     sum += at[k];
                 return static_cast<double>(sum) * scale;
             };
@@ -261,8 +304,8 @@ class OnsetFinder {
     }
 
     // Makes cells [lo, hi) valid, as many as fit.
-    void ensure(const SampleView& view, long lo, long hi) noexcept HBA_NONBLOCKING {
-        const long cap = capacity();
+    void ensure(const SampleView& view, Cell lo, Cell hi) noexcept HBA_NONBLOCKING {
+        const Cell cap = capacity();
         hi = std::min(hi, lo + cap);
         if (c1_ <= c0_ || c1_ <= lo || c0_ >= hi)
             c0_ = c1_ = lo;
@@ -286,29 +329,28 @@ class OnsetFinder {
     // of silence, whether it rose kOnsetRiseDb over its base, and the period of the run of rises like it that it is
     // one of (0 if none).
     struct Event {
-        long cell = 0;
-        int kind = 0;
+        Cell cell = 0;
         double base = 0.0, now = 0.0, burst = 0.0;
-        long span = 0;
+        Cell span = 0;
+        Cell period = 0;
+        int kind = 0;
         bool fromSilence = false, strong = false;
-        long period = 0;
     };
     static constexpr int kOnsetBurstCells = 4;
     // Rises less than this many cells apart are one rise going on.
     static constexpr int kOnsetChainCells = 4;
-    static constexpr int kMaxEvents = 256;
-    static constexpr long kRepeatSlackCells = static_cast<long>(kOnsetRepeatSlack * kOnsetPeriodCells) + 1;
+    static constexpr Cell kRepeatSlackCells = static_cast<Cell>(kOnsetRepeatSlack * kOnsetPeriodCells) + 1;
     // How far a rise's verdict reads the rises before and after it: a period back to the runs before it, and theirs
     // a period back and two on (and the rises going on with the last onset a scan reports), with kSettleRises more
     // for a rise going on, or an edge's burst left out, where a scan starts or ends to come out as at any other.
-    static constexpr long kSettleRises = 32;
-    static constexpr long kReachBack = 2 * kOnsetPeriodCells + 2 + kSettleRises;
-    static constexpr long kReachAhead = 2 * kOnsetPeriodCells + kRepeatSlackCells + kOnsetChainCells + 2 + kSettleRises;
+    static constexpr Cell kSettleRises = 32;
+    static constexpr Cell kReachBack = 2 * kOnsetPeriodCells + 2 + kSettleRises;
+    static constexpr Cell kReachAhead = 2 * kOnsetPeriodCells + kRepeatSlackCells + kOnsetChainCells + 2 + kSettleRises;
     // How far before what it reports a scan starts deciding, so a hit's merging with the one before it is decided
     // as at any other scan.
-    static constexpr long kSettle = 2 * kOnsetQuietCells;
-    static constexpr long kContext = kSettle + kReachBack + kReachAhead + kOnsetBeforeCells + kOnsetBurstCells + 2;
-    static_assert(static_cast<long>(kMinCells) > kContext + 2 * kScanAhead,
+    static constexpr Cell kSettle = 2 * kOnsetQuietCells;
+    static constexpr Cell kContext = kSettle + kReachBack + kReachAhead + kOnsetBeforeCells + kOnsetBurstCells + 2;
+    static_assert(static_cast<Cell>(kMinCells) > kContext + 2 * kScanAhead,
                   "kMinCells must hold a scan's context and twice how far it reaches ahead");
 
     static bool alike(const Event& x, const Event& y) noexcept HBA_NONBLOCKING {
@@ -343,11 +385,11 @@ class OnsetFinder {
 
     // The period of a run of three rises like event i a period apart that it starts or is within (the last is a
     // period on from one before it: echo() finds it), the third taken as there past the view's last rise; 0 if none.
-    long runPeriod(int i, int count, long lastCell) const noexcept HBA_NONBLOCKING {
+    Cell runPeriod(int i, int count, Cell lastCell) const noexcept HBA_NONBLOCKING {
         const Event& e = events_[static_cast<std::size_t>(i)];
         for (int j = firstFrom(static_cast<double>(e.cell - kOnsetPeriodCells), count); j < count; ++j) {
             const Event& o = events_[static_cast<std::size_t>(j)];
-            const long period = std::abs(e.cell - o.cell);
+            const Cell period = std::abs(e.cell - o.cell);
             if (o.cell > e.cell + kOnsetPeriodCells)
                 break;
             if (j == i || period == 0 || !alike(o, e))
@@ -363,17 +405,17 @@ class OnsetFinder {
         return 0;
     }
 
-    double burstAt(long c, int kind) noexcept HBA_NONBLOCKING {
+    double burstAt(Cell c, int kind) noexcept HBA_NONBLOCKING {
         double sum = 0.0;
-        for (long q = c; q < c + kOnsetBurstCells; ++q)
+        for (Cell q = c; q < c + kOnsetBurstCells; ++q)
             sum += energyAt(q, kind);
         return sum;
     }
 
     // The most energy of event e's kind over a burst's length a period before any of its cells (within two).
-    double echo(const Event& e, long period) noexcept HBA_NONBLOCKING {
+    double echo(const Event& e, Cell period) noexcept HBA_NONBLOCKING {
         double most = 0.0;
-        for (long d = -2; d <= e.span + 2; ++d)
+        for (Cell d = -2; d <= e.span + 2; ++d)
             most = std::max(most, burstAt(e.cell - period + d, e.kind));
         return most;
     }
@@ -383,7 +425,7 @@ class OnsetFinder {
     // before a rise to hold its last edge, rising where none ran before it, as where a Reese's two saws line up.
     bool heldTwice(const Event& e, double over) noexcept HBA_NONBLOCKING {
         const double least = e.burst / over;
-        for (long period = kOnsetBeforeCells; period <= kOnsetPeriodCells; ++period)
+        for (Cell period = kOnsetBeforeCells; period <= kOnsetPeriodCells; ++period)
             if (echo(e, period) >= least && echo(e, 2 * period) >= least)
                 return true;
         return false;
@@ -415,13 +457,93 @@ class OnsetFinder {
         return e.strong || wave;
     }
 
-    // Finds the onsets in cells [a, b). A rise's verdict depends on the rises kReachBack before and kReachAhead
-    // after it, so the scan reads that far beyond [a, b) and starts deciding kSettle before a: its decisions do not
-    // depend on where it starts.
-    void rescan(const SampleView& view, long a, long b) noexcept HBA_NONBLOCKING {
-        b = std::min(b, a + capacity() - kContext);
-        const long from = a - kSettle - kReachBack;
-        long end = b + kReachAhead;
+    // The window of cells whose onsets are all known, emptied to start at `at`.
+    void restart(Cell at) noexcept HBA_NONBLOCKING {
+        k0_ = k1_ = at;
+        count_ = 0;
+    }
+
+    double frameOf(int i) const noexcept HBA_NONBLOCKING { return known_[static_cast<std::size_t>(i)].frame; }
+
+    // How many known onsets lie at or below `frame`, and below it: the first above it, and the last below it plus one.
+    int above(double frame) const noexcept HBA_NONBLOCKING {
+        int lo = 0, hi = count_;
+        while (lo < hi) {
+            const int mid = (lo + hi) / 2;
+            if (frameOf(mid) <= frame)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        return lo;
+    }
+    int below(double frame) const noexcept HBA_NONBLOCKING {
+        int lo = 0, hi = count_;
+        while (lo < hi) {
+            const int mid = (lo + hi) / 2;
+            if (frameOf(mid) < frame)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        return lo;
+    }
+
+    // Scans one piece beyond the window toward `target`, up from its top or down from its bottom, and keeps what it
+    // finds. Room is made from the far side; known_ holds twice what a piece can find, so the onsets a query starts
+    // among, at most one within its reach of where it starts, are never what makes room.
+    void extend(const SampleView& view, bool up, Cell target) noexcept HBA_NONBLOCKING {
+        const Cell a = up ? k1_ : std::max(target, k0_ - piece());
+        Cell b = up ? std::min(target, k1_ + piece()) : k0_;
+        if (b <= a) {
+            restart(target);
+            return;
+        }
+        const Cell asked = b;
+        const int n = scan(view, a, b);
+        if (!up && b < asked) {
+            // The scan ran out of room short of what is known (prepare sizes it so it never does): what it found
+            // is all that is known.
+            for (int i = 0; i < n; ++i)
+                known_[static_cast<std::size_t>(i)] = found_[static_cast<std::size_t>(i)];
+            count_ = n;
+            k0_ = a;
+            k1_ = b;
+            return;
+        }
+        const int drop = std::clamp(count_ + n - static_cast<int>(known_.size()), 0, count_);
+        if (up) {
+            if (drop > 0)
+                k0_ = std::max(k0_, known_[static_cast<std::size_t>(drop - 1)].cell + kOnsetBurstCells + 1);
+            for (int i = drop; i < count_; ++i)
+                known_[static_cast<std::size_t>(i - drop)] = known_[static_cast<std::size_t>(i)];
+            count_ -= drop;
+            for (int i = 0; i < n; ++i)
+                known_[static_cast<std::size_t>(count_ + i)] = found_[static_cast<std::size_t>(i)];
+            count_ += n;
+            k1_ = b;
+        } else {
+            if (drop > 0)
+                k1_ = known_[static_cast<std::size_t>(count_ - drop)].cell;
+            count_ -= drop;
+            for (int i = count_ - 1; i >= 0; --i)
+                known_[static_cast<std::size_t>(i + n)] = known_[static_cast<std::size_t>(i)];
+            for (int i = 0; i < n; ++i)
+                known_[static_cast<std::size_t>(i)] = found_[static_cast<std::size_t>(i)];
+            count_ += n;
+            k0_ = a;
+        }
+    }
+
+    // Finds the onsets in cells [a, b) into found_ and returns how many; b comes back where what was decided ends
+    // (lower only where what a scan holds ran out first, which prepare's sizes rule out). A rise's verdict depends on
+    // the rises kReachBack before and kReachAhead after it, so the scan reads that far beyond [a, b) and starts
+    // deciding kSettle before a: its decisions do not depend on where it starts, and pieces side by side find what
+    // one scan over them would.
+    int scan(const SampleView& view, Cell a, Cell& b) noexcept HBA_NONBLOCKING {
+        b = std::min(b, a + piece());
+        const Cell from = a - kSettle - kReachBack;
+        Cell end = b + kReachAhead;
         ensure(view, from - kOnsetBeforeCells, end + kOnsetBurstCells + 1);
         const double rise = std::pow(10.0, kOnsetRiseDb / 10.0);
         const double over = std::pow(10.0, kOnsetOverWaveDb / 10.0);
@@ -429,15 +551,16 @@ class OnsetFinder {
         // Each energy's rises on their own, so a wave's edge in one hides no hit rising in the other; and the
         // differences' against what came before but the burst of their last event out of sound (not silence), so a
         // hit just after a wave's edge rises over the wave, not over the edge.
-        std::array<long, 2> lastRise{from - kOnsetChainCells - 1, from - kOnsetChainCells - 1};
-        std::array<long, 2> lastEvent{from - kOnsetBeforeCells - kOnsetBurstCells,
+        std::array<Cell, 2> lastRise{from - kOnsetChainCells - 1, from - kOnsetChainCells - 1};
+        std::array<Cell, 2> lastEvent{from - kOnsetBeforeCells - kOnsetBurstCells,
                                       from - kOnsetBeforeCells - kOnsetBurstCells};
         std::array<int, 2> rising{-1, -1};
+        const int most = static_cast<int>(events_.size());
         int count = 0;
-        for (long c = from; c < end; ++c) {
+        for (Cell c = from; c < end; ++c) {
             for (int k = 0; k < 2; ++k) {
                 const auto kk = static_cast<std::size_t>(k);
-                const auto counts = [&](long p) {
+                const auto counts = [&](Cell p) {
                     return k == 0 || p < lastEvent[kk] || p >= lastEvent[kk] + kOnsetBurstCells;
                 };
                 const double now = 0.5 * (energyAt(c, k) + energyAt(c + 1, k));
@@ -445,7 +568,7 @@ class OnsetFinder {
                 if (!(now > floor) || (counts(c - 1) && !(now > over * energyAt(c - 1, k))))
                     continue;
                 double loudest = 0.0;
-                for (long p = c - kOnsetBeforeCells; p < c; ++p)
+                for (Cell p = c - kOnsetBeforeCells; p < c; ++p)
                     if (counts(p))
                         loudest = std::max(loudest, energyAt(p, k));
                 if (!(now > over * loudest))
@@ -463,45 +586,44 @@ class OnsetFinder {
                 }
                 rising[kk] = -1;
                 // A rise whose burst the view's end cuts short is no event: it cannot be told from the wave's.
-                if ((c + kOnsetBurstCells) * cell_ > static_cast<long>(view.frames))
+                if ((c + kOnsetBurstCells) * cell_ > static_cast<Cell>(view.frames))
                     continue;
-                if (count == kMaxEvents) {
+                if (count == most) {
                     end = c;
                     b = std::min(b, c - kReachAhead);
                     break;
                 }
                 double before = 0.0;
-                for (long p = c - kOnsetBeforeCells; p < c; ++p)
+                for (Cell p = c - kOnsetBeforeCells; p < c; ++p)
                     before = std::max(before, energyAt(p, 0));
                 const bool fromSilence = before < floor;
                 const bool strong = now > rise * loudest;
                 rising[kk] = count;
                 events_[static_cast<std::size_t>(count++)] =
-                    Event{c, k, loudest, now, burstAt(c, k), 0, fromSilence, strong, 0};
+                    Event{c, loudest, now, burstAt(c, k), 0, 0, k, fromSilence, strong};
                 if (!fromSilence)
                     lastEvent[kk] = c;
             }
         }
-        const long lastCell = static_cast<long>(view.frames) / cell_ - kOnsetBurstCells;
+        const Cell lastCell = static_cast<Cell>(view.frames) / cell_ - kOnsetBurstCells;
         for (int i = 0; i < count; ++i)
             events_[static_cast<std::size_t>(i)].period = runPeriod(i, count, lastCell);
-        known_ = 0;
-        k0_ = a;
-        k1_ = std::max(a, b);
+        b = std::max(a, b);
         // Of the hits, the first of those within the quiet cells of each other is the onset, at the earliest frame
         // of those rising with it.
-        long lastOnset = a - kSettle - kOnsetQuietCells - 1;
+        int found = 0;
+        Cell lastOnset = a - kSettle - kOnsetQuietCells - 1;
         for (int i = firstFrom(static_cast<double>(a - kSettle), count); i < count; ++i) {
             const Event& e = events_[static_cast<std::size_t>(i)];
             const bool with = e.cell - lastOnset <= kOnsetChainCells;
-            if (e.cell >= k1_ && !with)
+            if (e.cell >= b && !with)
                 break;
             if ((e.cell - lastOnset <= kOnsetQuietCells && !with) || !hit(i, count))
                 continue;
             const double cleared = std::max(e.base * (e.strong ? rise : over) / e.now, 0.01);
             if (with) {
-                if (lastOnset >= a && known_ > 0) {
-                    double& at = onsets_[static_cast<std::size_t>(known_ - 1)];
+                if (lastOnset >= a && found > 0) {
+                    double& at = found_[static_cast<std::size_t>(found - 1)].frame;
                     at = std::min(at, refine(view, e.cell, e.kind, cleared));
                 }
                 continue;
@@ -509,39 +631,40 @@ class OnsetFinder {
             lastOnset = e.cell;
             if (e.cell < a)
                 continue;
-            if (known_ == kMaxKnown) {
-                k1_ = e.cell;
+            if (found == static_cast<int>(found_.size())) {
+                b = e.cell;
                 break;
             }
-            onsets_[static_cast<std::size_t>(known_++)] = refine(view, e.cell, e.kind, cleared);
+            found_[static_cast<std::size_t>(found++)] = Onset{refine(view, e.cell, e.kind, cleared), e.cell};
         }
+        return found;
     }
 
     // The first frame from cell c - 1 whose power (of the kind that rose, frame by frame at the file's own rate)
     // clears the fraction `cleared` of that power over the millisecond the rise was measured on, within its burst.
-    double refine(const SampleView& view, long c, int kind, double cleared) const noexcept HBA_NONBLOCKING {
-        const long first = static_cast<long>(view.first);
-        const long frames = static_cast<long>(view.frames);
+    double refine(const SampleView& view, Cell c, int kind, double cleared) const noexcept HBA_NONBLOCKING {
+        const Cell first = static_cast<Cell>(view.first);
+        const Cell frames = static_cast<Cell>(view.frames);
         double now = 0.0;
-        for (long i = std::max(c * cell_, first); i < std::min((c + 2) * cell_, frames); ++i)
+        for (Cell i = std::max(c * cell_, first); i < std::min((c + 2) * cell_, frames); ++i)
             now += power(view, i, kind);
         const double level = cleared * now / static_cast<double>(2 * cell_);
-        const long from = std::max((c - 1) * cell_, first);
-        const long to = std::min((c + kOnsetBurstCells) * cell_, frames);
-        for (long i = from; i < to; ++i)
+        const Cell from = std::max((c - 1) * cell_, first);
+        const Cell to = std::min((c + kOnsetBurstCells) * cell_, frames);
+        for (Cell i = from; i < to; ++i)
             if (power(view, i, kind) > level)
                 return static_cast<double>(i);
-        return static_cast<double>(std::max(c * cell_, static_cast<long>(view.first)));
+        return static_cast<double>(std::max(c * cell_, static_cast<Cell>(view.first)));
     }
 
     std::vector<float> energy_;
-    long c0_ = 0, c1_ = 0; // cells whose energy is held
-    long k0_ = 0, k1_ = 0; // cells whose onsets are known
-    long cell_ = 24;
-    long box_ = 1;
-    std::array<double, kMaxKnown> onsets_{};
-    int known_ = 0;
-    std::array<Event, kMaxEvents> events_{};
+    std::vector<Event> events_;
+    std::vector<Onset> found_, known_;
+    Cell c0_ = 0, c1_ = 0; // cells whose energy is held
+    Cell k0_ = 0, k1_ = 0; // cells whose onsets are all in known_
+    Cell cell_ = 24;
+    Cell box_ = 1;
+    int count_ = 0;
     Key key_{};
 };
 
