@@ -2,6 +2,7 @@
 #include "map.h"
 
 #include <hba/kit/text.h>
+#include <hba/ui/controls.h>
 
 #include <visage/ui.h>
 
@@ -132,6 +133,7 @@ class SoundMap final : public visage::Frame, public Live {
         drawLattice(canvas, f);
         if (map.sounds.empty()) {
             drawEmpty(canvas);
+            drawFocus(canvas);
             return;
         }
 
@@ -217,6 +219,7 @@ class SoundMap final : public visage::Frame, public Live {
             canvas.ring(p.x - hr - px(2.0f), p.y - hr - px(2.0f), (hr + px(2.0f)) * 2.0f, std::max(1.0f, px(1.0f)));
             drawCard(canvas, p);
         }
+        drawFocus(canvas);
     }
 
     void mouseMove(const visage::MouseEvent& e) override { setHovered(soundAt(e.position)); }
@@ -312,9 +315,15 @@ class SoundMap final : public visage::Frame, public Live {
         return true;
     }
 
+    // The arrows pin the nearest shown sound that way and play it, Return puts the pinned sound on the pad, Escape
+    // stops a sound playing; S stars the pinned sound.
     bool keyPress(const visage::KeyEvent& key) override {
         using visage::KeyCode;
-        switch (key.keyCode()) {
+        const auto code = key.keyCode();
+        if (code == KeyCode::Left || code == KeyCode::Right || code == KeyCode::Up || code == KeyCode::Down ||
+            code == KeyCode::Return)
+            focusCue_.keyboardUsed();
+        switch (code) {
         case KeyCode::Left:
             return step(-1.0f, 0.0f);
         case KeyCode::Right:
@@ -336,13 +345,30 @@ class SoundMap final : public visage::Frame, public Live {
                 return false;
             ctx_.model.stopListening();
             return true;
+        case KeyCode::S: { // the pinned sound, once the keys are in use here: after a click alone a letter is the
+                           // host's
+            const SoundId p = ctx_.model.pinned();
+            if (focusCue_.byClick || key.isMainModifier() || key.isRepeat() || p == kNoSound)
+                return false;
+            ctx_.model.star(p, !ctx_.model.starred(p));
+            return true;
+        }
         default:
             return false;
         }
     }
+    void focusChanged(bool focused, bool clicked) override {
+        focusCue_.changed(focused, clicked);
+        redraw();
+    }
 
   private:
     float px(float v) const { return ctx_.px(v); }
+
+    void drawFocus(visage::Canvas& canvas) const {
+        if (focusCue_.visible)
+            hba::ui::drawKeyboardFocus(canvas, *this, ctx_.scale);
+    }
 
     MapFrame mapFrame() const {
         MapFrame f;
@@ -370,7 +396,7 @@ class SoundMap final : public visage::Frame, public Live {
         k(m.map().revision)(m.map().sounds.size())(b.query)(b.families)(b.starredOnly)(b.match)(m.starredCount());
         k(m.results().size())(m.pinned())(m.listening())(m.peaksRevision())(hovered_)(ctx_.hoveredFamily)(ctx_.carried);
         const auto v = m.mapView();
-        k(v.zoom)(v.x)(v.y)(ctx_.pad)(ctx_.focus)(width())(height())(ctx_.scale);
+        k(v.zoom)(v.x)(v.y)(ctx_.pad)(ctx_.focus)(width())(height())(ctx_.scale)(focusCue_.visible);
         for (int p = 0; p < kPadCount; ++p)
             k(m.padSound(p).sound);
         const auto scan = m.scan();
@@ -591,6 +617,7 @@ class SoundMap final : public visage::Frame, public Live {
     Context& ctx_;
     MapHooks hooks_;
     Buckets buckets_;
+    hba::ui::FocusVisibility focusCue_;
     std::uint64_t drawn_ = 0;
     SoundId hovered_ = kNoSound, pressed_ = kNoSound;
     visage::Point press_{};

@@ -769,6 +769,10 @@ class Stage final : public Panel {
           wav_(add<hba::kit::DragOut>(
               ctx, "WAV", [&ctx] { return exportStatus(ctx, ExportKind::wav); },
               [&ctx] { ctx.model.renderExport(ExportKind::wav); }, [&ctx] { ctx.model.dragExport(ExportKind::wav); })),
+          // The kit as a folder of its pads' prints, beside the kit's other whole-kit action.
+          kitOut_(add<hba::kit::DragOut>(
+              ctx, "Kit folder", [&ctx] { return exportStatus(ctx, ExportKind::kit); },
+              [&ctx] { ctx.model.renderExport(ExportKind::kit); }, [&ctx] { ctx.model.dragExport(ExportKind::kit); })),
           transport_(add<Transport>(ctx)) {
         setName("Stage");
         search_.keepOpen(12.0f, "Search sounds", [&ctx](const std::string& text) {
@@ -830,7 +834,8 @@ class Stage final : public Panel {
         legend_->setBounds(px(kLegendX), px(kLegendY), px(kLegendW), px(kMapH - (kLegendY - kBoxY) - 10.0f));
         map_->setBounds(px(kPlotX), px(kPlotY), px(kMapX + kMapW - 8.0f - kPlotX), px(kBoxY + kMapH - 8.0f - kPlotY));
         browse_->setBounds(px(kMapX), px(kBoxY), px(kLegendW + 14.0f), px(26.0f));
-        newKit_.setBounds(px(kRight - 10.0f - 90.0f), px(kBoxY + 5.0f), px(90.0f), px(22.0f));
+        newKit_.setBounds(px(kRight - 10.0f - 64.0f), px(kBoxY + 5.0f), px(64.0f), px(22.0f));
+        kitOut_.setBounds(px(kRight - 10.0f - 64.0f - 8.0f - 104.0f), px(kBoxY + 5.0f), px(104.0f), px(22.0f));
         const float padW = (kKitW - 2.0f * kPadInset - 2.0f * kPadGap) / 3.0f;
         const float padH = (kBoxY + kKitH - kPadInset - kPadsY - 2.0f * kPadGap) / 3.0f;
         for (int p = 0; p < kPadCount; ++p) {
@@ -949,6 +954,7 @@ class Stage final : public Panel {
     hba::kit::TextButton& newKit_;
     hba::kit::DragOut& midi_;
     hba::kit::DragOut& wav_;
+    hba::kit::DragOut& kitOut_;
     Transport& transport_;
     std::unique_ptr<visage::Frame> legend_, map_;
     std::array<PadPlate*, kPadCount> pads_{};

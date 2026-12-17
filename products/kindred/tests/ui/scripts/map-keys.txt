@@ -1,0 +1,28 @@
+# The map's keys: an arrow pins the nearest shown sound that way and plays it, S stars the pinned sound and S again
+# unstars it, Return puts it on the selected pad, Escape stops a sound playing.
+focus 0
+tick 30
+down 516 288
+up 516 288
+tick 5
+expect pinned 276
+expect listening 276
+key Right
+tick 3
+expect pinned 284
+expect listening 284
+expect starred 7
+key S
+expect starred 8
+key S
+expect starred 7
+key S
+expect starred 8
+key Return
+tick 3
+expect pad.0.sound 284
+key Escape
+expect listening -1
+move 700 700
+tick 300
+still 20

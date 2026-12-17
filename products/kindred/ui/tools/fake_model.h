@@ -122,7 +122,8 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     const std::vector<Groove>& grooves() const override { return grooves_; }
     void setPlaying(bool playing) override;
     ExportState exportState(ExportKind kind) const override { return exports_[static_cast<std::size_t>(kind)]; }
-    void renderExport(ExportKind kind) override { exports_[static_cast<std::size_t>(kind)] = ExportState::ready; }
+    void renderExport(ExportKind kind) override;
+    void dragExport(ExportKind kind) override { draggedExport_ = static_cast<int>(kind); }
 
     // For the harness.
     bool loadFile(const std::string& path);
@@ -179,6 +180,8 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     Pattern pattern_;
     std::vector<Groove> grooves_;
     std::array<ExportState, 3> exports_{};
+    std::array<double, 3> exportDue_{}; // when a render under way is done, on the clock
+    int draggedExport_ = -1;            // the export last dragged out
     std::array<bool, kPadCount> held_{};
     std::array<float, kPadCount> velocity_{};
 

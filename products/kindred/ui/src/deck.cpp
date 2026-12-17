@@ -231,34 +231,63 @@ class SoundList final : public visage::Frame, public Live {
         return true;
     }
 
+    // Up and Down step and play, Home and End go to the ends, Page Up and Page Down a page at a time; Return puts
+    // the selected sound on the pad. S stars it once the keys are in use here: after a click alone a letter is the
+    // host's, as on a pad.
     bool keyPress(const visage::KeyEvent& key) override {
         using visage::KeyCode;
+        if (key.isMainModifier())
+            return false;
         refresh();
-        focusCue_.keyboardUsed();
         const auto it = std::find(items_.begin(), items_.end(), selected_);
         const int at = it == items_.end() ? -1 : static_cast<int>(it - items_.begin());
+        const int last = static_cast<int>(items_.size()) - 1, page = std::max(1, visibleRows() - 1);
+        int next = at;
         switch (key.keyCode()) {
         case KeyCode::Up:
-        case KeyCode::Down: {
-            if (items_.empty())
-                return true;
-            const int next =
-                std::clamp(at + (key.keyCode() == KeyCode::Up ? -1 : 1), 0, static_cast<int>(items_.size()) - 1);
-            selected_ = items_[static_cast<std::size_t>(next)];
-            ctx_.model.listen(selected_);
-            reveal(next);
-            return true;
-        }
+            next = at - 1;
+            break;
+        case KeyCode::Down:
+            next = at + 1;
+            break;
+        case KeyCode::Home:
+            next = 0;
+            break;
+        case KeyCode::End:
+            next = last;
+            break;
+        case KeyCode::PageUp:
+            next = at - page;
+            break;
+        case KeyCode::PageDown:
+            next = at < 0 ? page : at + page;
+            break;
         case KeyCode::Return:
+            focusCue_.keyboardUsed();
             if (selected_ == kNoSound)
                 return false;
             if (ctx_.model.assign(ctx_.pad, selected_)) {
                 ctx_.audition(ctx_.pad);
             }
             return true;
+        case KeyCode::S:
+            if (focusCue_.byClick || key.isRepeat() || selected_ == kNoSound)
+                return false;
+            ctx_.model.star(selected_, !ctx_.model.starred(selected_));
+            return true;
         default:
             return false;
         }
+        focusCue_.keyboardUsed();
+        if (items_.empty())
+            return true;
+        next = std::clamp(next, 0, last);
+        if (next != at) {
+            selected_ = items_[static_cast<std::size_t>(next)];
+            ctx_.model.listen(selected_);
+        }
+        reveal(next);
+        return true;
     }
     void focusChanged(bool focused, bool clicked) override {
         focusCue_.changed(focused, clicked);
