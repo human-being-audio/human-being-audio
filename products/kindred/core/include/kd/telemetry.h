@@ -10,9 +10,20 @@
 #include <hba/dsp/lane_math.h>
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <type_traits>
 
 namespace kd {
+
+// A grain a Granular pad plays, from its engine's report: where it reads now as a fraction of the file in the order it
+// plays, the seconds of file it has still to read, its window now (0..1) and its tap (0: the head's own stream).
+struct GrainMark {
+    float at = 0, seconds = 0, level = 0;
+    std::uint8_t tap = 0;
+};
+// The most a pad reports: the engine's own report holds the loudest this many.
+inline constexpr std::size_t kReportGrains = 64;
 
 struct Report {
     // Every parameter as played at the block's last control tick, the routes applied for the pad hit last (the kit's
@@ -32,6 +43,9 @@ struct Report {
     // sent to its bus over the block.
     std::array<float, kPadCount> padPosition{-1, -1, -1, -1, -1, -1, -1, -1, -1};
     std::array<float, kPadCount> padLevel{};
+    // The grains each pad's newest hit plays while Granular plays it: the first grainCount of each row.
+    std::array<std::array<GrainMark, kReportGrains>, kPadCount> grains{};
+    std::array<std::uint8_t, kPadCount> grainCount{};
     // The pad hit last, -1 before any.
     int lastPad = -1;
     // The beat's sounding step and variation, both -1 while it is stopped.

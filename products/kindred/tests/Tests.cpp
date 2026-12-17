@@ -549,6 +549,42 @@ TEST_CASE("Every kit value survives the host, an unknown one is skipped and a da
     CHECK(dest.kit.get() == kit);
 }
 
+TEST_CASE("A pad set to Additive asks, the worker makes its model, and the pad and its picture then play it") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder f;
+    kd::Processor p(f.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 64);
+    auto& b = p.browser();
+    b.open(f.dir);
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return !b.scanning() && !b.ranking(); }));
+    b.assignPin(0);
+    ready(b);
+    const auto clip = b.renderedPad(0);
+    REQUIRE(clip.source);
+    CHECK(kd::partialProgress(clip) == 0);
+    kd::PluginModel model(p);
+    auto params = p.currentParams();
+    pad(params, kd::PadField::engine) = static_cast<float>(kd::PadEngine::additive);
+    p.setParams(params);
+    model.refreshVisuals();
+    const auto asked = model.analysisRevision();
+    CHECK(model.padPartials(0).analysing);
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> block(2, 64);
+    REQUIRE(hba::host::runMessageThreadUntil([&] {
+        p.processBlock(block, midi);
+        return kd::partialProgress(clip) == 1;
+    }));
+    model.refreshVisuals();
+    CHECK(model.analysisRevision() != asked);
+    const auto made = model.padPartials(0);
+    CHECK_FALSE(made.analysing);
+    CHECK_FALSE(made.partials.empty());
+    midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[0], 1.f), 0);
+    p.processBlock(block, midi);
+    CHECK(block.getMagnitude(0, 64) > .001f);
+}
+
 TEST_CASE("A kit keeps playing across maps, trades only the chosen pad, undoes and recalls both sources",
           "[kit-maps]") {
     const juce::ScopedJuceInitialiser_GUI gui;

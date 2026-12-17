@@ -97,7 +97,8 @@ class Processor final : public hba::host::StudioProcessor<Processor>, private hb
     void handleAsyncUpdate() override;
     juce::File folder;
     juce::String failure;
-    std::atomic<bool> ready{}, restore{};
+    // rebuild: the next async update loads the kit again, for a new rate.
+    std::atomic<bool> ready{}, restore{}, rebuild{};
     hba::host::ParameterSnapshotter<Params, decltype(kParams)> values_;
     ModRoutes audioRoutes_ = defaultRoutes();
     ModCurves audioCurves_ = defaultModCurves();

@@ -15,6 +15,7 @@
 #include <hba/host/system_trash.h>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <utility>
 #include <list>
 #include <map>
@@ -295,6 +296,19 @@ struct Browser::Work {
     double due{};
     std::atomic<Generation> hoverId{};
     hba::host::LatestRender<Prediction, Prepared> predictor;
+    struct Analysis {
+        Generation ticket{};
+        KitAudio sounds{};
+        std::uint32_t pads{};
+    };
+    struct Analysed {
+        std::uint32_t pads{};
+        double seconds{};
+    };
+    // The pads asked for since the kit was last built; a newer request replaces one not yet started, so each carries
+    // them all, and a model already made costs nothing.
+    std::uint32_t asked{};
+    hba::host::LatestRender<Analysis, Analysed> analyser;
     Work(Engine& e, Sampler& sm, Path p)
         : engine(e), sampler(sm), cache(p == Path() ? indexDirectory() : p),
           maps(p == Path() ? Maps::directory() : p.getChildFile("Maps16-02")),
@@ -305,7 +319,8 @@ struct Browser::Work {
           predictor([this](const Prediction& job) -> std::shared_ptr<Prepared> {
               previews.predict(job.sound, [&] { return job.ticket != hoverId.load(); });
               return {};
-          }) {
+          }),
+          analyser([this](const Analysis& job) { return analyse(job); }) {
         pads.fill(none);
     }
     ~Work() {
@@ -317,6 +332,16 @@ struct Browser::Work {
         ++bankId;
     }
 
+    auto analyse(const Analysis& job) -> std::shared_ptr<Analysed> {
+        auto out = std::make_shared<Analysed>();
+        const auto started = std::chrono::steady_clock::now();
+        const auto stale = [&] { return job.ticket != kitId.load(); };
+        for (Id i = 0; i < kPads && !stale(); ++i)
+            if ((job.pads & (1u << i)) && kd::analysePartials(job.sounds[i], stale))
+                out->pads |= 1u << i;
+        out->seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        return out;
+    }
     auto load(const Load& job) -> std::shared_ptr<Loaded> {
         auto out = std::make_shared<Loaded>();
         out->ticket = job.ticket;
@@ -1084,6 +1109,7 @@ void Browser::timerCallback() {
         if (result && result->ticket == work->kitId.load()) {
             work->building = false;
             work->rendered = result->sounds;
+            analyse(0);
             refreshFiles();
             if (result->notice.isNotEmpty())
                 warn(result->notice);
@@ -1290,8 +1316,14 @@ void Browser::applyKit() {
             keys[i] = s->clip.digest;
     host.sampler.controls(host.kit.get().beat, keys);
 }
+void Browser::analyse(std::uint32_t pads) {
+    work->asked |= pads;
+    if (work->asked && !work->building && work->kitId.load() != 0)
+        work->analyser.request({work->kitId.load(), work->rendered, work->asked});
+}
 void Browser::loadKit() {
     work->built = host.kit.get().labels;
+    work->asked = 0;
     if (!hasKit()) {
         host.sampler.clear();
         work->rendered = {};

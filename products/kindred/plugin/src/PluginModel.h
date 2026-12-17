@@ -66,6 +66,9 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, Process
     ui::PadSound padSound(int pad) const override;
     ui::Peaks padPeaks(int pad) const override;
     std::uint64_t peaksRevision() const override { return peaksRevision_; }
+    std::vector<hba::kit::engines::Grain> padGrains(int pad) const override;
+    hba::kit::engines::PartialModel padPartials(int pad) const override;
+    std::uint64_t analysisRevision() const override { return analysisRevision_; }
     bool assign(int pad, ui::SoundId sound) override;
     bool assignFile(int pad, const std::string& path) override;
     void clearPad(int pad) override { browser_.clearPad(padId(pad)); }
@@ -128,6 +131,17 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, Process
     };
     mutable std::array<PadPicture, kPadCount> padPictures_{};
     std::uint64_t peaksRevision_ = 1;
+    // The grains each pad's newest voice played in the last block the editor read.
+    std::array<std::array<GrainMark, kReportGrains>, kPadCount> grains_{};
+    std::array<std::uint8_t, kPadCount> grainCount_{};
+    // Each pad's Additive picture, kept until its clip, its model's progress or a row its law reads changes.
+    struct PartialPicture {
+        std::uint64_t signature = 0, drawn = ~0ull;
+        hba::kit::engines::PartialModel model;
+    };
+    mutable std::array<PartialPicture, kPadCount> partialPictures_{};
+    std::uint64_t analysisRevision_ = 1;
+    std::uint64_t partialSignature(std::size_t pad) const;
     std::unique_ptr<juce::FileChooser> chooser_;
     // The kit's folder last exported, and the kit it holds: a later edit makes it out of date.
     juce::File kitExport_;

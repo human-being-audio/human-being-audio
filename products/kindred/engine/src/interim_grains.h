@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The interim Granular, Additive and Spectral: windowed grains laid where the cell's head is, each read at the pitch,
-// so the head's speed and the pitch part. Each grain aligns on the one playing as WSOLA does, except in reverse, and
-// then moves by Jitter and sits in the field by Spread, both drawn from the hit's seed. Of Granular's rows it plays
-// Size, Jitter and Spread. It stands behind the seam until the shared engines in hba/dsp play the pad tests as it
-// does.
+// The interim Spectral: windowed grains laid where the cell's head is, each read at the pitch, so the head's speed and
+// the pitch part. Each grain aligns on the one playing as WSOLA does, except in reverse, and then moves by Jitter and
+// sits in the field by Spread, both drawn from the hit's seed. It plays the pad's Granular rows Size, Jitter and
+// Spread. It stands behind the seam until hba/dsp's Spectral engine lands.
 #pragma once
 
 #include "band_read.h"

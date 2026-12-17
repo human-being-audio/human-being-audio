@@ -40,6 +40,7 @@ void Processor::prepareToPlay(double rate, int) {
     sampler.setRoutes(audioRoutes_);
     sampler.setModCurves(audioCurves_);
     ready.store(true);
+    rebuild.store(true);
     triggerAsyncUpdate();
 }
 void Processor::releaseResources() {
@@ -82,6 +83,8 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     const bool present = hba::host::readHostTransport(getPlayHead(), transport) && transport.hasPpq;
     engine.begin(isNonRealtime());
     sampler.begin(params, isNonRealtime(), {transport.bpm, transport.ppq, transport.playing, present});
+    if (sampler.partialsAsked())
+        triggerAsyncUpdate();
     // An audition plays at the output level as set; the kit plays it as its routes move it.
     const auto gain = static_cast<float>(outputGain(params));
     int offset = 0;
@@ -244,6 +247,7 @@ Browser& Processor::browser() {
 }
 void Processor::handleAsyncUpdate() {
     const bool recalled = restore.exchange(false);
+    const bool rebuilt = rebuild.exchange(false);
     if (!instance) {
         // A host may play the kit with no editor, a freshly inserted instrument included.
         if ((recalled && (session().location.isNotEmpty() || session().mapId.isNotEmpty())) ||
@@ -253,8 +257,10 @@ void Processor::handleAsyncUpdate() {
     }
     if (recalled)
         instance->restore();
-    else if (prepared())
+    else if (rebuilt && prepared())
         instance->prepare();
+    if (const auto asked = sampler.takePartialAsks())
+        instance->analyse(asked);
 }
 juce::AudioProcessorEditor* Processor::createEditor() { return new PluginEditor(*this); }
 } // namespace kd

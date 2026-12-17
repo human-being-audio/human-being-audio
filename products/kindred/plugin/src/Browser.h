@@ -55,6 +55,9 @@ class Browser final : private juce::Timer {
     bool hasKit() const;
     bool kitBusy() const;
     PadAudio renderedPad(Id index) const;
+    // Makes Additive's models for the pads, a bit each, that the sampler asked for (Sampler::takePartialAsks), on a
+    // worker: once the kit being built has landed, and again for every pad still asked whenever more ask.
+    void analyse(std::uint32_t pads);
     // A pad can hold a sound outside the current map. Only padSound is a map index.
     Id padSound(Id pad) const;
     const Sound* padSource(Id pad) const;

@@ -4,6 +4,7 @@
 #include "kd/ui/engine_laws.h"
 
 #include <hba/core/motion.h>
+#include <hba/dsp/grain_law.h>
 #include <hba/dsp/lane_math.h>
 
 #include <algorithm>
@@ -972,8 +973,8 @@ std::vector<engines::Grain> FakeModel::padGrains(int pad) const {
     const PadSound& s = pads_[i];
     if (head < 0.0f || !(s.seconds > 0.0) || padEngine(params_, pad) != PadEngine::granular)
         return {};
-    // The grains that overlap now: one starts every Size / Density, each read from where the head was then, the taps
-    // further along, each quieter.
+    // The grains that overlap now: one starts every Size / Density, each read from where the head was then, each tap
+    // further behind it and quieter, none before Start.
     const Params played = playedParams();
     const auto at = [&](PadField f) { return static_cast<double>(played[padParam(pad, f)]); };
     const double size = at(PadField::size) * 0.001, hop = size / std::max(1.0, at(PadField::density));
@@ -990,8 +991,9 @@ std::vector<engines::Grain> FakeModel::padGrains(int pad) const {
         const double jitter = at(PadField::jitter) * 0.05 * (2.0 * static_cast<double>(unit(rng)) - 1.0);
         const double from = static_cast<double>(head) - ago * step / s.seconds + jitter;
         for (int k = 0; k < taps; ++k)
-            out.push_back({static_cast<float>(from + apart * k), static_cast<float>(size),
-                           visuals_.padLevel[i] / static_cast<float>(1 + k), k});
+            if (from - apart * k >= playedRegion(pad).start)
+                out.push_back({static_cast<float>(from - apart * k), static_cast<float>(size),
+                               visuals_.padLevel[i] * static_cast<float>(hba::dsp::grainTapGain(k)), k});
     }
     return out;
 }
