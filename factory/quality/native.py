@@ -168,10 +168,10 @@ RESEARCH_GAIN_SOURCES = (
     "products/tract-form/engine/",
     ".github/workflows/factory.yml",
 )
-# macOS products, longest first (median minutes of each product's step over 57 full CI runs to
-# 16 December 2026; ci_health.py reports drift). Every lane deals its batches in this order, so each batch gets its
-# share of the long builds. A product missing here is dealt first, its cost unknown.
+# macOS products, longest first (median minutes of each product's step; ci_health.py reports drift).
+# Used for macOS ranking checks and as the fallback ordering when a lane has no measured weight for a product.
 MACOS_LONGEST_FIRST = (
+    "kindred",
     "tessera",
     "sistrum",
     "strike-body",
@@ -201,22 +201,146 @@ MACOS_LONGEST_FIRST = (
     "halide",
     "bench",
 )
+# Per-lane median step seconds (measured over successful builds to 18 December 2026) used by greedy LPT bin-packing so
+# each runner in a lane finishes near the same wall time. A product missing here gets the lane's largest weight so new
+# products lead and spread across distinct batches.
+LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
+    "ubuntu": {
+        "livecut-redux": 708,
+        "kindred": 605,
+        "diptych": 470,
+        "tract-form": 368,
+        "remanence": 368,
+        "tessera": 366,
+        "strike-body": 366,
+        "cutline": 358,
+        "lineage": 286,
+        "sistrum": 281,
+        "aperture": 272,
+        "recoil": 268,
+        "vernier": 263,
+        "conduit": 254,
+        "datum": 252,
+        "bench": 250,
+        "torus-glide": 250,
+        "coriolis": 237,
+        "varactor": 233,
+        "pole-field": 228,
+        "prism-vein": 218,
+        "crossdrive": 214,
+        "halide": 213,
+        "valence": 204,
+        "strand": 204,
+        "crestline": 203,
+        "continuum": 200,
+        "catenary": 200,
+        "soliton": 197,
+        "afterbar": 78,
+    },
+    "macos": {
+        "kindred": 437,
+        "tessera": 376,
+        "remanence": 272,
+        "vernier": 256,
+        "tract-form": 252,
+        "cutline": 212,
+        "crossdrive": 210,
+        "diptych": 208,
+        "strike-body": 208,
+        "catenary": 208,
+        "lineage": 202,
+        "sistrum": 200,
+        "coriolis": 199,
+        "torus-glide": 199,
+        "soliton": 196,
+        "datum": 195,
+        "pole-field": 188,
+        "prism-vein": 188,
+        "conduit": 182,
+        "aperture": 178,
+        "recoil": 178,
+        "varactor": 174,
+        "crestline": 170,
+        "bench": 164,
+        "valence": 162,
+        "continuum": 162,
+        "strand": 160,
+        "halide": 154,
+        "afterbar": 37,
+    },
+    "windows": {
+        "kindred": 323,
+        "tessera": 258,
+        "tract-form": 250,
+        "strike-body": 226,
+        "remanence": 189,
+        "cutline": 184,
+        "diptych": 180,
+        "coriolis": 180,
+        "vernier": 178,
+        "torus-glide": 174,
+        "datum": 162,
+        "lineage": 160,
+        "prism-vein": 152,
+        "crossdrive": 152,
+        "pole-field": 150,
+        "strand": 148,
+        "aperture": 144,
+        "crestline": 143,
+        "valence": 141,
+        "recoil": 138,
+        "catenary": 138,
+        "conduit": 137,
+        "halide": 136,
+        "continuum": 136,
+        "sistrum": 134,
+        "soliton": 134,
+        "varactor": 129,
+        "bench": 126,
+        "afterbar": 118,
+    },
+    "realtime": {
+        "livecut-redux": 157,
+        "cutline": 68,
+        "kindred": 62,
+        "remanence": 52,
+        "coriolis": 42,
+        "datum": 35,
+        "diptych": 34,
+        "vernier": 33,
+        "tessera": 31,
+        "pole-field": 31,
+        "strike-body": 30,
+        "tract-form": 29,
+        "prism-vein": 26,
+        "strand": 24,
+        "valence": 20,
+        "catenary": 18,
+        "lineage": 16,
+        "torus-glide": 16,
+        "crossdrive": 14,
+        "crestline": 14,
+        "recoil": 12,
+        "bench": 12,
+        "continuum": 12,
+        "conduit": 11,
+        "sistrum": 10,
+        "aperture": 10,
+        "varactor": 10,
+        "halide": 10,
+        "soliton": 10,
+        "afterbar": 4,
+    },
+}
 # A job of the Ubuntu, RealtimeSanitizer, Windows or macOS lane is a batch: its runner builds, tests and validates up
 # to BATCH[lane] products in turn, one step each, and the lane's job (macos-product.yml's for macOS) has a step for
-# each place. Every job of every run shares the account's twenty runners, five of them macOS. On 2026-12-10 a
-# merge-queue build that planned a job per product and lane (about fifty on Linux) waited for runners in three waves,
-# and GitHub gave two or three macOS runners, not first come first served, and cancelled a merge-queue macOS job left
-# waiting 16 to 48 minutes ("not acquired by Runner of type hosted") four times, each time ejecting the pull request
-# and restarting its build. So a build asks for as few runners as its products fit, a full batch taking at most about
-# an hour of main's build that day (run 48522479289): a product's own job took 4 to 18 minutes on macOS, 5.5 to 14 on
-# Ubuntu, 3 to 7 on Windows and about a minute under RealtimeSanitizer, Tract Form's 4.5 and Livecut Redux's 12. Every
-# product is three Ubuntu jobs, one RealtimeSanitizer job, two Windows jobs and three macOS jobs.
-BATCH: dict[Lane, int] = {"ubuntu": 10, "realtime": 30, "windows": 15, "macos": 10}
-# A pull request runs no macOS, Windows or RealtimeSanitizer jobs unless it changes their CI, so its Ubuntu batches are
-# its whole wait: on 2026-12-14 a pull request that changed a shared header waited 41 to 61 minutes for three Ubuntu
-# batches of nine or ten products. It deals them into batches of this many. The merge queue keeps BATCH: its macOS
-# batches take longer than its Ubuntu ones.
-PULL_REQUEST_BATCH: dict[Lane, int] = {**BATCH, "ubuntu": 5}
+# each place. Under GitHub Team, the org has 60 concurrent standard jobs (Linux and Windows) and 5 concurrent macOS
+# jobs: macOS stays at 3 batches (+ Livecut = 4 <= 5) so overlapping runs do not starve or time out waiting for macOS
+# runners, while Ubuntu uses 6 batches of 5 and Windows 4 batches of 8 (cutting their critical-path wall times in half
+# and leaving ample headroom within the 60-job cap).
+BATCH: dict[Lane, int] = {"ubuntu": 5, "realtime": 30, "windows": 8, "macos": 10}
+# Pull requests use the same batch sizes (they already ran Ubuntu in batches of 5).
+PULL_REQUEST_BATCH: dict[Lane, int] = {**BATCH}
 # The plan's products that each lane's batches are dealt from.
 BATCHED: dict[Lane, ProductListKey] = {
     "ubuntu": "products",
@@ -310,20 +434,40 @@ def longest_first(products: Iterable[str]) -> list[str]:
     return sorted(products, key=lambda name: rank.get(name, -1))
 
 
-def batches(products: Sequence[str], size: int) -> list[str]:
-    """`products` dealt in turn into as few batches of at most `size` as hold them. Each batch is the space-separated
-    slugs one job builds in order."""
+def batches(products: Sequence[str], size: int, weights: Mapping[str, float] | None = None) -> list[str]:
+    """Pack `products` into as few batches of at most `size` as hold them. Each batch is the space-separated slugs one
+    job builds in order.
+
+    When `weights` is given, uses capacity-constrained greedy Longest Processing Time (LPT) bin-packing: products are
+    placed heaviest-first into whichever batch below `size` currently has the smallest total weight, unranked products
+    take the lane's largest weight so they spread across batches, and batches are ordered heaviest-first so the last
+    batch is always the lightest (receiving `shared_lint_product`). Without `weights`, deals in round-robin order."""
+    if not products:
+        return []
     count = -(-len(products) // size)
-    return [" ".join(products[first::count]) for first in range(count)]
+    if weights is None:
+        return [" ".join(products[first::count]) for first in range(count)]
+    default_weight = float(max(weights.values(), default=300))
+    # Preserve input tie-break order while sorting heaviest-first.
+    indexed = sorted(enumerate(products), key=lambda item: (-float(weights.get(item[1], default_weight)), item[0]))
+    bins: list[list[str]] = [[] for _ in range(count)]
+    loads = [0.0] * count
+    for _, slug in indexed:
+        target = min((i for i in range(count) if len(bins[i]) < size), key=lambda i: (loads[i], len(bins[i])))
+        bins[target].append(slug)
+        loads[target] += float(weights.get(slug, default_weight))
+    # Heaviest batch first, lightest last so shared_lint_product picks the lightest Ubuntu batch.
+    ordered_bins = [group for _, group in sorted(zip(loads, bins), key=lambda pair: -pair[0]) if group]
+    return [" ".join(group) for group in ordered_bins]
 
 
 def with_batches(plan: PlanBase, sizes: Mapping[Lane, int] = BATCH) -> Plan:
-    """`plan` with each lane's products dealt longest first into batches of at most `sizes[lane]`, `<lane>_batches`, and
-    the product whose clang-tidy check reads the shared modules' units, `lint_shared`."""
-    ubuntu_batches = batches(longest_first(plan[BATCHED["ubuntu"]]), sizes["ubuntu"])
-    realtime_batches = batches(longest_first(plan[BATCHED["realtime"]]), sizes["realtime"])
-    windows_batches = batches(longest_first(plan[BATCHED["windows"]]), sizes["windows"])
-    macos_batches = batches(longest_first(plan[BATCHED["macos"]]), sizes["macos"])
+    """`plan` with each lane's products packed by greedy LPT into batches of at most `sizes[lane]`, `<lane>_batches`,
+    and the product whose clang-tidy check reads the shared modules' units, `lint_shared`."""
+    ubuntu_batches = batches(plan[BATCHED["ubuntu"]], sizes["ubuntu"], LANE_SECONDS["ubuntu"])
+    realtime_batches = batches(plan[BATCHED["realtime"]], sizes["realtime"], LANE_SECONDS["realtime"])
+    windows_batches = batches(plan[BATCHED["windows"]], sizes["windows"], LANE_SECONDS["windows"])
+    macos_batches = batches(longest_first(plan[BATCHED["macos"]]), sizes["macos"], LANE_SECONDS["macos"])
     return {
         **plan,
         "macos": longest_first(plan["macos"]),

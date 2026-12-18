@@ -74,7 +74,7 @@ if ($Modules) {
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     cmake --build modules/build
     if ($LASTEXITCODE -or $NoTests) { exit $LASTEXITCODE }
-    ctest --test-dir modules/build --output-on-failure --no-tests=error --timeout 60 --output-junit junit.xml
+    ctest --test-dir modules/build -j 4 --output-on-failure --no-tests=error --timeout 60 --output-junit junit.xml
     exit $LASTEXITCODE
 }
 

@@ -207,7 +207,7 @@ PER_COMMIT = re.compile(r"^(?P<family>ccache-.+)-[0-9a-f]{40}$")
 # is another family, except for the Ubuntu packages, whose hash holds the image's version.
 CONTENT_HASHED = re.compile(
     r"^(?P<family>node-cache-.+-|cpm-plugin-v3-[^-]+-|pluginval-[^-]+-|clap-validator-[^-]+-|"
-    r"macos-ccache-tool-.+-|apt-[^-]+-[a-z]+-)"
+    r"macos-ccache-tool-.+-|apt-[^-]+-[a-z]+-|vcpkg-afterbar-win64-)"
     r"[0-9a-f]{64}(?:-(?:[0-9a-f]{64}|stock))?$"
 )
 AGGREGATOR = "Studio PR checks"  # Fails whenever any lane fails, so it never says which test flaked.

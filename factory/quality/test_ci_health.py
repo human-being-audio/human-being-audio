@@ -126,9 +126,11 @@ class CiHealthTests(unittest.TestCase):
             cache(20, f"apt-ubuntu26-build-{HASH_A}", created=old),
             cache(21, f"apt-ubuntu26-build-{HASH_B}", created=new),
             cache(22, f"apt-ubuntu26-engine-{HASH_A}", created=old),  # another list: kept
+            cache(23, f"vcpkg-afterbar-win64-{HASH_A}", created=old),
+            cache(24, f"vcpkg-afterbar-win64-{HASH_B}", created=new),
         ]
         dead = {c["id"]: why for c, why in ci_health.dead_caches(caches, open_prs=set())}
-        self.assertEqual(set(dead), {1, 4, 6, 9, 12, 18, 20})
+        self.assertEqual(set(dead), {1, 4, 6, 9, 12, 18, 20, 23})
         self.assertIn("superseded by a newer node-cache-Linux-x64-npm- entry on refs/heads/main", dead[1])
         self.assertIn("cpm-plugin-v3-macOS-", dead[6])
 

@@ -85,8 +85,9 @@ jobs:
         run: |
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
           python3 factory/quality/native.py plan --base "$BASE" --event "$EVENT" >> "$GITHUB_OUTPUT"
-          # An empty lint base checks every translation unit.
-          if [ "$EVENT" = pull_request ]; then echo "lint_base=$BASE" >> "$GITHUB_OUTPUT"; fi
+          # An empty lint base checks every translation unit (main's build). Pull requests and the merge queue use
+          # Ninja's deps log to lint every changed unit and every unit that reads a changed header.
+          if [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ]; then echo "lint_base=$BASE" >> "$GITHUB_OUTPUT"; fi
 
   format:
     needs: plan
@@ -208,8 +209,9 @@ jobs:
       - run: cmake -S modules -B modules/build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build modules/build
       # The 60 s each test has in the products' test presets (cmake/native-presets.json); these run without one.
+      # Benchmarks are marked RUN_SERIAL in modules/CMakeLists.txt, so running 4 jobs in parallel keeps them isolated.
       - id: tests
-        run: ctest --test-dir modules/build --output-on-failure --timeout 60 --output-junit junit.xml
+        run: ctest --test-dir modules/build -j 4 --output-on-failure --timeout 60 --output-junit junit.xml
       - name: Configure and build with ASan + UBSan
         env:
           CXXFLAGS: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer
@@ -221,7 +223,7 @@ jobs:
         run: python3 factory/quality/ci_summary.py ccache
       - id: san_tests
         name: Test with ASan + UBSan
-        run: ctest --test-dir modules/build-san --output-on-failure --no-tests=error --timeout 60 --output-junit junit-san.xml
+        run: ctest --test-dir modules/build-san -j 4 --output-on-failure --no-tests=error --timeout 60 --output-junit junit-san.xml
       - name: Report the tests' times and failures
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         env:
@@ -421,7 +423,13 @@ jobs:
         name: Number the batch's products
         env:
           PRODUCTS: ${{ matrix.products }}
-        run: python3 factory/quality/native.py places ubuntu "$PRODUCTS" >> "$GITHUB_OUTPUT"
+        run: |
+          # Runner-local secondary storage persists across products in the batch so shared modules (hba_studio_kit,
+          # hba_visage_ui, Catch2, Visage, FreeType) compile at most once per runner while each product's primary
+          # CCACHE_DIR stays isolated for main's per-product cache saves.
+          mkdir -p "$RUNNER_TEMP/batch-ccache"
+          echo "CCACHE_REMOTE_STORAGE=file://$RUNNER_TEMP/batch-ccache" >> "$GITHUB_ENV"
+          python3 factory/quality/native.py places ubuntu "$PRODUCTS" >> "$GITHUB_OUTPUT"
 
       # One step per place in a batch (native.py BATCH). Each runs whatever the products before it did, so one
       # product's failure fails the job without leaving the rest unbuilt, and each has the time one product's own job
@@ -460,41 +468,6 @@ jobs:
         uses: ./.github/actions/ubuntu-product
         with:
           product: ${{ steps.batch.outputs.product5 }}
-          quality-base: ${{ needs.plan.outputs.lint_base }}
-      - name: ${{ steps.batch.outputs.product6 }} · Ubuntu x64
-        if: ${{ !cancelled() && steps.batch.outputs.product6 != '' }}
-        timeout-minutes: 45
-        uses: ./.github/actions/ubuntu-product
-        with:
-          product: ${{ steps.batch.outputs.product6 }}
-          quality-base: ${{ needs.plan.outputs.lint_base }}
-      - name: ${{ steps.batch.outputs.product7 }} · Ubuntu x64
-        if: ${{ !cancelled() && steps.batch.outputs.product7 != '' }}
-        timeout-minutes: 45
-        uses: ./.github/actions/ubuntu-product
-        with:
-          product: ${{ steps.batch.outputs.product7 }}
-          quality-base: ${{ needs.plan.outputs.lint_base }}
-      - name: ${{ steps.batch.outputs.product8 }} · Ubuntu x64
-        if: ${{ !cancelled() && steps.batch.outputs.product8 != '' }}
-        timeout-minutes: 45
-        uses: ./.github/actions/ubuntu-product
-        with:
-          product: ${{ steps.batch.outputs.product8 }}
-          quality-base: ${{ needs.plan.outputs.lint_base }}
-      - name: ${{ steps.batch.outputs.product9 }} · Ubuntu x64
-        if: ${{ !cancelled() && steps.batch.outputs.product9 != '' }}
-        timeout-minutes: 45
-        uses: ./.github/actions/ubuntu-product
-        with:
-          product: ${{ steps.batch.outputs.product9 }}
-          quality-base: ${{ needs.plan.outputs.lint_base }}
-      - name: ${{ steps.batch.outputs.product10 }} · Ubuntu x64
-        if: ${{ !cancelled() && steps.batch.outputs.product10 != '' }}
-        timeout-minutes: 45
-        uses: ./.github/actions/ubuntu-product
-        with:
-          product: ${{ steps.batch.outputs.product10 }}
           quality-base: ${{ needs.plan.outputs.lint_base }}
 
       # Pull requests and the merge queue only restore: saving every run's cache would evict main's.
@@ -566,7 +539,11 @@ jobs:
         name: Number the batch's products
         env:
           PRODUCTS: ${{ matrix.products }}
-        run: python3 factory/quality/native.py places realtime "$PRODUCTS" >> "$GITHUB_OUTPUT"
+        run: |
+          # As the ubuntu job's: Catch2 and shared DSP/core objects compile at most once per batch.
+          mkdir -p "$RUNNER_TEMP/batch-ccache"
+          echo "CCACHE_REMOTE_STORAGE=file://$RUNNER_TEMP/batch-ccache" >> "$GITHUB_ENV"
+          python3 factory/quality/native.py places realtime "$PRODUCTS" >> "$GITHUB_OUTPUT"
 
       # One step per place in a batch (native.py BATCH). Each runs whatever the products before it did, so one
       # product's failure fails the job without leaving the rest unbuilt, and each has the time one product's own job
@@ -783,6 +760,7 @@ jobs:
       CCACHE_MAXSIZE: 2G
       CCACHE_SLOPPINESS: time_macros
       CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
       HBA_TEST_DEPTH: ${{ github.event_name == 'pull_request' && 'quick' || 'full' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -821,6 +799,31 @@ jobs:
         with:
           path: .tools
           key: ccache-win64-${{ steps.pins.outputs.ccache }}
+      - id: vcpkg-key
+        name: Key the Afterbar vcpkg binary cache
+        if: contains(matrix.products, 'afterbar')
+        shell: pwsh
+        run: |
+          # Include ImageOS and ImageVersion so a runner MSVC update invalidates the vcpkg ABI cache, as apt-install.sh does.
+          $payload = "$env:ImageOS`n$env:ImageVersion`n" +
+            (Get-Content -Raw products/afterbar/vcpkg.json) +
+            (Get-Content -Raw products/afterbar/vcpkg-configuration.json)
+          $bytes = [System.Text.Encoding]::UTF8.GetBytes($payload)
+          $hash = ([System.Security.Cryptography.SHA256]::HashData($bytes) | ForEach-Object { $_.ToString('x2') }) -join ''
+          "key=vcpkg-afterbar-win64-$hash" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: vcpkg
+        if: contains(matrix.products, 'afterbar')
+        with:
+          path: .vcpkg-cache
+          key: ${{ steps.vcpkg-key.outputs.key }}
+      - name: Prepare batch ccache and vcpkg directories
+        shell: pwsh
+        run: |
+          $batch = Join-Path $env:RUNNER_TEMP 'batch-ccache'
+          New-Item -ItemType Directory -Force -Path $batch, $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+          # Windows ccache rejects backslashes in file:// URLs; emit RFC 8089 file:///D:/... form.
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value ("CCACHE_REMOTE_STORAGE=file:///" + ($batch -replace '\\', '/'))
       - id: batch
         name: Number the batch's products
         shell: bash
@@ -895,62 +898,6 @@ jobs:
           product: ${{ steps.batch.outputs.product8 }}
           editor-only: ${{ needs.plan.outputs.windows_editor_only }}
           skip-tests: ${{ needs.plan.outputs.windows_skip_tests }}
-      - name: ${{ steps.batch.outputs.product9 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product9 }} · Windows x64
-        if: ${{ !cancelled() && steps.batch.outputs.product9 != '' }}
-        timeout-minutes: 60
-        uses: ./.github/actions/windows-product
-        with:
-          product: ${{ steps.batch.outputs.product9 }}
-          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
-          skip-tests: ${{ needs.plan.outputs.windows_skip_tests }}
-      - name: ${{ steps.batch.outputs.product10 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product10 }} · Windows x64
-        if: ${{ !cancelled() && steps.batch.outputs.product10 != '' }}
-        timeout-minutes: 60
-        uses: ./.github/actions/windows-product
-        with:
-          product: ${{ steps.batch.outputs.product10 }}
-          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
-          skip-tests: ${{ needs.plan.outputs.windows_skip_tests }}
-      - name: ${{ steps.batch.outputs.product11 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product11 }} · Windows x64
-        if: ${{ !cancelled() && steps.batch.outputs.product11 != '' }}
-        timeout-minutes: 60
-        uses: ./.github/actions/windows-product
-        with:
-          product: ${{ steps.batch.outputs.product11 }}
-          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
-          skip-tests: ${{ needs.plan.outputs.windows_skip_tests }}
-      - name: ${{ steps.batch.outputs.product12 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product12 }} · Windows x64
-        if: ${{ !cancelled() && steps.batch.outputs.product12 != '' }}
-        timeout-minutes: 60
-        uses: ./.github/actions/windows-product
-        with:
-          product: ${{ steps.batch.outputs.product12 }}
-          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
-          skip-tests: ${{ needs.plan.outputs.windows_skip_tests }}
-      - name: ${{ steps.batch.outputs.product13 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product13 }} · Windows x64
-        if: ${{ !cancelled() && steps.batch.outputs.product13 != '' }}
-        timeout-minutes: 60
-        uses: ./.github/actions/windows-product
-        with:
-          product: ${{ steps.batch.outputs.product13 }}
-          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
-          skip-tests: ${{ needs.plan.outputs.windows_skip_tests }}
-      - name: ${{ steps.batch.outputs.product14 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product14 }} · Windows x64
-        if: ${{ !cancelled() && steps.batch.outputs.product14 != '' }}
-        timeout-minutes: 60
-        uses: ./.github/actions/windows-product
-        with:
-          product: ${{ steps.batch.outputs.product14 }}
-          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
-          skip-tests: ${{ needs.plan.outputs.windows_skip_tests }}
-      - name: ${{ steps.batch.outputs.product15 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product15 }} · Windows x64
-        if: ${{ !cancelled() && steps.batch.outputs.product15 != '' }}
-        timeout-minutes: 60
-        uses: ./.github/actions/windows-product
-        with:
-          product: ${{ steps.batch.outputs.product15 }}
-          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
-          skip-tests: ${{ needs.plan.outputs.windows_skip_tests }}
 
       # Pull requests and the merge queue only restore: saving every run's cache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
@@ -968,6 +915,11 @@ jobs:
         with:
           path: .tools
           key: ${{ steps.ccache-tool.outputs.cache-primary-key }}
+      - if: github.ref == 'refs/heads/main' && contains(matrix.products, 'afterbar') && steps.vcpkg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .vcpkg-cache
+          key: ${{ steps.vcpkg.outputs.cache-primary-key }}
 
   # Each job is a batch of products that one macOS runner builds in turn (native.py BATCH).
   macos:

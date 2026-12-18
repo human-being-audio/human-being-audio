@@ -181,9 +181,13 @@ def keep_this_build(
     directory: str | Path | None,
     run: CommandRunner = _run_text,
     now: Callable[[], float] = time.time,
+    ref: str | None = None,
 ) -> tuple[str, str | None]:
     """Evict every entry of the ccache in `directory` that no compilation since the Unix time `since` used or wrote.
-    Returns the summary's markdown and a warning to print, or None."""
+    Returns the summary's markdown and a warning to print, or None.
+
+    When `ref` is set and is not `refs/heads/main`, the job never saves `.ccache`, so eviction is skipped after
+    verifying `since` (avoiding slow NTFS scans on Windows pull requests and merge-queue runs)."""
     if not ccache or not directory or not os.path.isdir(directory):
         return "", None
     if not since:
@@ -192,6 +196,8 @@ def keep_this_build(
             "time to $GITHUB_ENV where the job clears its ccache, before restoring it"
         )
         return f"\n{html.escape(reason)}.\n", f"::warning title={NOTICE_TITLE}::{reason}"
+    if ref and ref != "refs/heads/main":
+        return "", None
     before = megabytes(directory)
     # Every entry this build used was touched at or after `since`; the extra second covers its rounding.
     age = math.ceil(now() - float(since)) + 1
@@ -415,7 +421,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.action == "ccache":
             ccache = find_ccache()
             markdown, notice = ccache_report(ccache, os.environ.get("CCACHE_STATSLOG"))
-            kept, warning = keep_this_build(ccache, os.environ.get("HBA_CCACHE_SINCE"), os.environ.get("CCACHE_DIR"))
+            kept, warning = keep_this_build(
+                ccache,
+                os.environ.get("HBA_CCACHE_SINCE"),
+                os.environ.get("CCACHE_DIR"),
+                ref=os.environ.get("GITHUB_REF"),
+            )
             markdown += kept
             for line in (notice, warning or kept.strip()):
                 if line:
