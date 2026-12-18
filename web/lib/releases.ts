@@ -64,7 +64,10 @@ export const releaseOfTag = (
 export const isNewerVersion = (version: string, than: string): boolean =>
   version.localeCompare(than, "en", { numeric: true }) > 0;
 
-const previousNames = new Map(Object.entries(history));
+const previousNames = new Map<
+  string,
+  { name: string; since?: string; through: string }
+>(Object.entries(history));
 
 // The installer a release must hold for `os`, named after its product and version. A retired
 // product's free release holds its final release's record, whose installers keep the names it gave
@@ -77,7 +80,11 @@ export const installerFile = (
 ): string => {
   const prior = previousNames.get(name);
   const publishedName =
-    prior && !isNewerVersion(version, prior.through) ? prior.name : name;
+    prior &&
+    !isNewerVersion(version, prior.through) &&
+    (prior.since === undefined || !isNewerVersion(prior.since, version))
+      ? prior.name
+      : name;
   const stem = `${publishedName.replaceAll(" ", "-")}-${version}`;
   return recorded?.startsWith(stem) === true
     ? recorded

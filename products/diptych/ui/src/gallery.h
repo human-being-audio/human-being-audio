@@ -8,7 +8,7 @@
 
 namespace dp::ui {
 
-inline constexpr std::array<std::string_view, 5> kBrands{"HBA-2X9", "Tract Form", "Pairwise", "Nitride", "Kymogram"};
+inline constexpr std::array<std::string_view, 5> kBrands{"HBA-2X9", "Tract Form", "Diptych", "Nitride", "Kymogram"};
 constexpr std::string_view brandName(Source source) { return kBrands[static_cast<std::size_t>(source)]; }
 
 struct Voice {

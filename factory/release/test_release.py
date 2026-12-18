@@ -19,6 +19,13 @@ SOLD = [slug for slug, settings in release.PRODUCTS.items() if release.catalog.i
 
 
 class ReleaseRecordTests(unittest.TestCase):
+    def test_diptych_installers_keep_the_name_on_each_signed_release(self):
+        name = release.product("diptych")["name"]
+        self.assertEqual(name, "Diptych")
+        for version, expected in (("1.2.0", name), ("1.2.1", "Pairwise"), ("1.2.2", "Pairwise"), ("1.2.3", name)):
+            with self.subTest(version=version):
+                self.assertEqual(release.installer_name(name, version), expected)
+
     def test_manifest_binds_all_three_archives_to_the_source_commit(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)

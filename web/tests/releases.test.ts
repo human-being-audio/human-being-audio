@@ -168,6 +168,19 @@ void test("signed installers keep their published name across a rename", () => {
   );
 });
 
+void test("only Diptych 1.2.1 and 1.2.2 shipped as Pairwise", () => {
+  assert.equal(installerFile("Diptych", "1.2.0", "macos"), "Diptych-1.2.0.pkg");
+  assert.equal(
+    installerFile("Diptych", "1.2.1", "macos"),
+    "Pairwise-1.2.1.pkg"
+  );
+  assert.equal(
+    installerFile("Diptych", "1.2.2", "macos"),
+    "Pairwise-1.2.2.pkg"
+  );
+  assert.equal(installerFile("Diptych", "1.2.3", "macos"), "Diptych-1.2.3.pkg");
+});
+
 const repo = STUDIO.repository;
 const sha = "a".repeat(40);
 const digest = "b".repeat(64);
