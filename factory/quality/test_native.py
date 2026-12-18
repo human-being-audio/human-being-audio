@@ -383,12 +383,15 @@ class NativeQualityTests(unittest.TestCase):
                     "out of native.SHARED_LINT_TARGETS",
                 )
 
-    def test_only_pull_requests_limit_clang_tidy_to_changed_units(self):
+    def test_only_main_runs_full_clang_tidy(self):
         workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
         self.assertEqual(
             [line.strip() for line in workflow.splitlines() if "lint_base=" in line],
-            ['if [ "$EVENT" = pull_request ]; then echo "lint_base=$BASE" >> "$GITHUB_OUTPUT"; fi'],
-            "Pass no lint base in the merge queue or on main so clang-tidy checks every translation unit",
+            [
+                'if [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ]; then echo "lint_base=$BASE" >> "$GITHUB_OUTPUT"; fi'
+            ],
+            "Pass lint_base on pull requests and merge_group (Ninja deps lints every changed unit and header "
+            "consumer), and leave lint_base empty on main so main checks every translation unit",
         )
         self.assertIn("      lint_base: ${{ steps.plan.outputs.lint_base }}\n", workflow)
         self.assertNotIn("quality-base: ${{ needs.plan.outputs.base }}", workflow)
@@ -1231,15 +1234,26 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.batches([], 8), [])
         self.assertEqual(native.batches(["a", "b"], 8), ["a b"])
         self.assertEqual(native.batches(list("abcdefghi"), 8), ["a c e g i", "b d f h"])
+        # Greedy LPT balances total duration rather than stacking every round's heaviest product into batch 0.
+        lpt = native.batches(
+            ["p1", "p2", "p3", "p4", "p5", "p6"], 3, {"p1": 100, "p2": 90, "p3": 80, "p4": 70, "p5": 20, "p6": 10}
+        )
+        self.assertEqual(len(lpt), 2)
+        loads = [sum({"p1": 100, "p2": 90, "p3": 80, "p4": 70, "p5": 20, "p6": 10}[p] for p in b.split()) for b in lpt]
+        self.assertGreaterEqual(loads[0], loads[1], "Heaviest batch first, lightest batch last (for lint_shared)")
+        self.assertLessEqual(loads[0] - loads[1], 20)
+        # Capacity is respected even when weights are highly skewed.
+        skewed = native.batches(
+            ["huge", "a", "b", "c", "d", "e"], 3, {"huge": 1000, "a": 1, "b": 1, "c": 1, "d": 1, "e": 1}
+        )
+        self.assertTrue(all(len(b.split()) <= 3 for b in skewed))
+
         plugins = [p for p in CATALOGUE if p != "livecut-redux"]
         own = [f"products/{p}/plugin/src/PluginEditor.cpp" for p in plugins]
         message = (
-            "Every job of every run shares the account's twenty runners, five of them macOS, and on 2026-12-10 "
-            "GitHub gave two or three macOS runners and cancelled a merge-queue job left waiting for one four "
-            "times. A build asks for as few jobs per lane as its products fit; past these counts, add places to "
-            "the lane's job and raise native.BATCH. A pull request runs no macOS, Windows or "
-            "RealtimeSanitizer jobs unless it changes their CI, so it deals its Ubuntu products into the smaller "
-            "batches of native.PULL_REQUEST_BATCH"
+            "Under GitHub Team the org gets 60 concurrent standard jobs and 5 macOS jobs: macOS stays <= 4 jobs "
+            "(3 batches + Livecut) while Ubuntu runs 6 batches of 5 and Windows 4 batches of 8. Past these counts, "
+            "add places to the lane's job and raise native.BATCH."
         )
         # (changes, event, the most jobs each lane may plan, the most jobs the whole build may plan)
         cases: tuple[tuple[list[str] | None, native.Event, dict[native.Lane, int], int], ...] = (
@@ -1248,13 +1262,13 @@ class NativeQualityTests(unittest.TestCase):
             (
                 ["modules/dsp/include/hba/dsp/gain.h"],
                 "merge_group",
-                {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3},
-                17,
+                {"ubuntu": 6, "realtime": 1, "windows": 4, "macos": 3},
+                22,
             ),
-            (own[:8], "merge_group", {"ubuntu": 1, "realtime": 1, "windows": 1, "macos": 1}, 7),
-            (own[:20], "merge_group", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 12),
-            (own, "merge_group", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 14),
-            (None, "main", {"ubuntu": 3, "realtime": 1, "windows": 2, "macos": 3}, 19),
+            (own[:8], "merge_group", {"ubuntu": 2, "realtime": 1, "windows": 1, "macos": 1}, 8),
+            (own[:20], "merge_group", {"ubuntu": 4, "realtime": 1, "windows": 3, "macos": 3}, 14),
+            (own, "merge_group", {"ubuntu": 6, "realtime": 1, "windows": 4, "macos": 3}, 19),
+            (None, "main", {"ubuntu": 6, "realtime": 1, "windows": 4, "macos": 3}, 24),
         )
         for changes, event, lanes, total in cases:
             with self.subTest(changes=changes and len(changes), event=event):
@@ -1270,6 +1284,8 @@ class NativeQualityTests(unittest.TestCase):
                 for lane, runners in lanes.items():
                     batches = [batch.split() for batch in plan_batches[lane]]
                     products = plan[native.BATCHED[lane]]
+                    weights = native.LANE_SECONDS[lane]
+                    default_w = float(max(weights.values()))
                     self.assertLessEqual(len(batches), runners, f"{lane}: {message}")
                     self.assertEqual(len(batches), -(-len(products) // sizes[lane]))
                     self.assertEqual(
@@ -1277,8 +1293,12 @@ class NativeQualityTests(unittest.TestCase):
                         sorted(products),
                         f"Every product planned on {lane} is in exactly one of its batches",
                     )
-                    self.assertLessEqual(max(map(len, batches)) - min(map(len, batches)), 1)
-                    self.assertTrue(all(native.longest_first(batch) == batch for batch in batches))
+                    self.assertTrue(all(0 < len(batch) <= sizes[lane] for batch in batches))
+                    for batch in batches:
+                        batch_weights = [float(weights.get(p, default_w)) for p in batch]
+                        self.assertEqual(batch_weights, sorted(batch_weights, reverse=True))
+                    batch_totals = [sum(float(weights.get(p, default_w)) for p in batch) for batch in batches]
+                    self.assertEqual(batch_totals, sorted(batch_totals, reverse=True))
                 jobs = 2 + sum(
                     len(plan_batches[job])
                     if job in plan_batches
@@ -1286,6 +1306,19 @@ class NativeQualityTests(unittest.TestCase):
                     for job in plan["jobs"]
                 )
                 self.assertLessEqual(jobs, total, message)
+
+    def test_batch_workflows_share_ccache_and_parallelize_modules_ctest(self):
+        native_yml = (native.ROOT / ".github/workflows/native.yml").read_text()
+        macos_yml = (native.ROOT / ".github/workflows/macos-product.yml").read_text()
+        win_ps1 = (native.ROOT / "cmake/windows-release.ps1").read_text()
+        self.assertEqual(native_yml.count("CCACHE_REMOTE_STORAGE: file://${{ runner.temp }}/batch-ccache"), 2)
+        self.assertIn("CCACHE_REMOTE_STORAGE=file:///", native_yml)
+        self.assertIn("CCACHE_REMOTE_STORAGE: file://${{ runner.temp }}/batch-ccache", macos_yml)
+        self.assertIn("ctest --test-dir modules/build -j 4", native_yml)
+        self.assertIn("ctest --test-dir modules/build-san -j 4", native_yml)
+        self.assertIn("ctest --test-dir modules/build -j 4", win_ps1)
+        self.assertIn("VCPKG_DEFAULT_BINARY_CACHE:", native_yml)
+        self.assertIn("vcpkg-afterbar-win64-", native_yml)
 
     def test_a_batch_numbers_its_products_for_its_lanes_steps(self):
         self.assertEqual(native.places("ubuntu", "datum cutline"), ["product1=datum", "product2=cutline"])
@@ -1572,7 +1605,10 @@ class NativeQualityTests(unittest.TestCase):
         stale = native.refresh_checks(self.products, [action], lambda path: True)
         self.assertEqual(
             (stale["jobs"], stale["macos_batches"]),
-            (["macos"], native.batches(native.longest_first(plugins), native.BATCH["macos"])),
+            (
+                ["macos"],
+                native.batches(native.longest_first(plugins), native.BATCH["macos"], native.LANE_SECONDS["macos"]),
+            ),
         )
         for lane_key, batch_key in (
             ("ubuntu", "ubuntu_batches"),

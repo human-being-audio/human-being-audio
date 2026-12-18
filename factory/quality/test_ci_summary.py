@@ -138,6 +138,32 @@ class KeepThisBuildTests(unittest.TestCase):
         _, warning = ci_summary.keep_this_build("ccache", "1", str(self.cache), failed, now=lambda: 10)
         self.assertEqual(warning, "::warning title=ccache::ccache --evict-older-than 10s failed: unknown option")
 
+    def test_skips_eviction_off_main_while_still_requiring_since(self):
+        run = unittest.mock.Mock()
+        self.assertEqual(
+            ci_summary.keep_this_build("ccache", "1000", str(self.cache), run, ref="refs/pull/42/merge"),
+            ("", None),
+        )
+        self.assertEqual(
+            ci_summary.keep_this_build(
+                "ccache", "1000", str(self.cache), run, ref="refs/heads/gh-readonly-queue/main/pr-42"
+            ),
+            ("", None),
+        )
+        run.assert_not_called()
+        _, warning = ci_summary.keep_this_build("ccache", None, str(self.cache), run, ref="refs/pull/42/merge")
+        assert warning is not None
+        self.assertTrue(warning.startswith("::warning title=ccache::HBA_CCACHE_SINCE is not set"), warning)
+
+        def ok(command, **_):
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        markdown, warning = ci_summary.keep_this_build(
+            "ccache", "1000", str(self.cache), ok, now=lambda: 1100.0, ref="refs/heads/main"
+        )
+        self.assertIsNone(warning)
+        self.assertIn("Kept this build's", markdown)
+
 
 def budget_files(tmp, budget=60, allowance=()):
     presets, allowed = Path(tmp) / "presets.json", Path(tmp) / "allowance.json"
