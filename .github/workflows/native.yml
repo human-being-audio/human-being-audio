@@ -223,7 +223,9 @@ jobs:
         run: python3 factory/quality/ci_summary.py ccache
       - id: san_tests
         name: Test with ASan + UBSan
-        run: ctest --test-dir modules/build-san -j 4 --output-on-failure --no-tests=error --timeout 60 --output-junit junit-san.xml
+        # ASan + UBSan shadow-memory traffic inflates per-test wall time past the 60 s budget at -j 4 on a 2-core runner;
+        # -j 2 keeps each physical core busy without pushing the heaviest Granular sweep near the timeout.
+        run: ctest --test-dir modules/build-san -j 2 --output-on-failure --no-tests=error --timeout 60 --output-junit junit-san.xml
       - name: Report the tests' times and failures
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         env:

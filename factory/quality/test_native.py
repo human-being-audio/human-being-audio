@@ -1324,7 +1324,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertIn("CCACHE_REMOTE_STORAGE=file:///", native_yml)
         self.assertIn("CCACHE_REMOTE_STORAGE=file://$RUNNER_TEMP/batch-ccache", macos_yml)
         self.assertIn("ctest --test-dir modules/build -j 4", native_yml)
-        self.assertIn("ctest --test-dir modules/build-san -j 4", native_yml)
+        self.assertIn("ctest --test-dir modules/build-san -j 2", native_yml)
         self.assertIn("ctest --test-dir modules/build -j 4", win_ps1)
         self.assertIn("VCPKG_DEFAULT_BINARY_CACHE:", native_yml)
         self.assertIn("vcpkg-afterbar-win64-", native_yml)
