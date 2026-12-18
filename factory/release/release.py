@@ -83,6 +83,7 @@ class ProductItem(_ProductItemOptional):
 
 class _HistoryEntry(TypedDict):
     name: str
+    since: str
     through: str
 
 
@@ -94,9 +95,10 @@ def _load_installer_history(path: Path) -> dict[str, _HistoryEntry]:
     for key, val in raw.items():
         if isinstance(key, str) and isinstance(val, dict):
             name = val.get("name")
+            since = val.get("since", "0.0.0")
             through = val.get("through")
-            if isinstance(name, str) and isinstance(through, str):
-                out[key] = {"name": name, "through": through}
+            if isinstance(name, str) and isinstance(since, str) and isinstance(through, str):
+                out[key] = {"name": name, "since": since, "through": through}
     return out
 
 
@@ -383,8 +385,12 @@ def store_files(item: StoreItem) -> list[str]:
 
 def installer_name(name: str, version: str) -> str:
     """A signed installer and its payload keep the name they shipped under."""
+
+    def parts(value: str) -> tuple[int, ...]:
+        return tuple(map(int, value.split(".")))
+
     prior = INSTALLER_HISTORY.get(name)
-    if prior and tuple(map(int, version.split("."))) <= tuple(map(int, prior["through"].split("."))):
+    if prior and parts(prior["since"]) <= parts(version) <= parts(prior["through"]):
         return prior["name"]
     return name
 

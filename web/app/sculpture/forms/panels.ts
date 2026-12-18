@@ -1,4 +1,4 @@
-// Pairwise: two glass panels on one hinge, each carrying its own filter's resonance as a ridge that
+// Diptych: two glass panels on one hinge, each carrying its own filter's resonance as a ridge that
 // sweeps across it on the bar. Formant moves the ridges, Open raises them, Slice adds fine teeth.
 // Each panel is its filter's pad, as the plug-in's two handles are: a hand on a panel takes its
 // ridge, across moving the cutoff and up raising the resonance, the ridge growing taller and

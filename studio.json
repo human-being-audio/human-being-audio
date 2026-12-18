@@ -257,7 +257,7 @@
       "firstEdition": 2027
     },
     "diptych": {
-      "name": "Pairwise",
+      "name": "Diptych",
       "artifacts": "plugin/Diptych_artefacts/Release",
       "bundle": "com.humanbeingmusic.diptych",
       "manufacturerCode": "Hbmu",

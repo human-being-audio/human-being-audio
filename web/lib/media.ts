@@ -293,7 +293,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 2560,
         height: 1440,
         label: "In Live · Hot Ladder",
-        alt: "Pairwise in Ableton Live 12 on the reese track: the held reese clip with the automation lanes for the Close and Reso macros, and the Hot Ladder editor open on its Motion Mod 1 page",
+        alt: "Diptych in Ableton Live 12 on the reese track: the held reese clip with the automation lanes for the Close and Reso macros, and the Hot Ladder editor open on its Motion Mod 1 page",
       },
       {
         src: "/media/diptych/gallery/02-hot-ladder-serial.webp",
@@ -345,7 +345,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         width: 2560,
         height: 1440,
         label: "In Live · Halo Sides",
-        alt: "Pairwise in Ableton Live 12 on the chords track: the held chords clip with the automation lanes for the Halo and Sweep macros, and the Halo Sides editor open on its Motion Matrix page",
+        alt: "Diptych in Ableton Live 12 on the chords track: the held chords clip with the automation lanes for the Halo and Sweep macros, and the Halo Sides editor open on its Motion Matrix page",
       },
     ],
   },

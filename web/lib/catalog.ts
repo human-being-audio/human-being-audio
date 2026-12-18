@@ -476,12 +476,12 @@ const PRODUCT_DETAILS = {
     bpm: 172,
     form: "panels",
     tagline: "Pair any two of 45 filters in four circuits.",
-    alt: "Pairwise’s response graph with each filter’s own curve and the whole circuit’s in to out, the circuit diagram with its two plates, the five stations and Filter 1’s page with its model, picture and six values",
+    alt: "Diptych’s response graph with each filter’s own curve and the whole circuit’s in to out, the circuit diagram with its two plates, the five stations and Filter 1’s page with its model, picture and six values",
     body: "Put Nitride’s Phase Warp into Kymogram’s Neuro Snarl, or let an HBA-2X9 ladder shape the mid while a Tract Form filter works on the sides. Drag the two handles to hear how the filters interact and see the combined response change.",
     features: [
       [
         "Browse by instrument",
-        "Compare response shapes across HBA-2X9, Tract Form, Pairwise, Nitride and Kymogram. Pick from 23 studio filters, six Nitride models and 16 morphing Z-plane designs. Both slots offer the full collection.",
+        "Compare response shapes across HBA-2X9, Tract Form, Diptych, Nitride and Kymogram. Pick from 23 studio filters, six Nitride models and 16 morphing Z-plane designs. Both slots offer the full collection.",
       ],
       [
         "Four circuits, drawn true",

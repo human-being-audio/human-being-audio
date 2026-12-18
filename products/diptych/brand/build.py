@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["fonttools==4.69.1", "uharfbuzz==0.57.0", "picosvg==0.23.0"]
 # ///
-"""Pairwise's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
+"""Diptych's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
 The mark is the diptych itself: two arched panels hinged side by side, the first in full ink and the second
 stepped back, as Filter 2 stands behind Filter 1. Their ink touches the square. The editor draws the same mark in
@@ -42,5 +42,5 @@ def mark(pen: brand.Pen) -> str:
 assert STROKE / 2 + PANEL + STROKE + HINGE + PANEL + STROKE / 2 == brand.MARK, "the panels fill the square"
 
 if __name__ == "__main__":
-    brand.build(ROOT / "brand", "diptych", "pairwise", mark, "Diptych")
-    print("Pairwise logos and icons written")
+    brand.build(ROOT / "brand", "diptych", "diptych", mark, "Diptych")
+    print("Diptych logos and icons written")

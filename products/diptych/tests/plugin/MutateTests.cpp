@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Mutate in Pairwise: level-jump guard, marked parameter set, single-step Undo, A/B and session recall.
+// Mutate in Diptych: level-jump guard, marked parameter set, single-step Undo, A/B and session recall.
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
@@ -50,11 +50,11 @@ void pressesHold(hba::host::MutateStart start) {
 } // namespace
 
 HBA_MUTATE_TESTS(
-    "Pairwise's Mutate at full amount stays within the level limit and never falls silent, moves only what its "
+    "Diptych's Mutate at full amount stays within the level limit and never falls silent, moves only what its "
     "table marks and undoes in one step",
     "[plugin][mutate]", pressesHold)
 
-TEST_CASE("Pairwise's Mutate never varies a macro or a control it must leave alone", "[plugin][mutate]") {
+TEST_CASE("Diptych's Mutate never varies a macro or a control it must leave alone", "[plugin][mutate]") {
     Session s;
     const auto& model = *s.model;
     for (const auto id : kLeftAlone)
@@ -70,9 +70,8 @@ TEST_CASE("Pairwise's Mutate never varies a macro or a control it must leave alo
     CHECK(marked >= 8);
 }
 
-TEST_CASE(
-    "Pairwise's Mutate is one undo step in the slot it was pressed in, and its amount comes back with the session",
-    "[plugin][mutate]") {
+TEST_CASE("Diptych's Mutate is one undo step in the slot it was pressed in, and its amount comes back with the session",
+          "[plugin][mutate]") {
     Session s;
     auto& model = *s.model;
     model.setMutateAmount(0.75f);

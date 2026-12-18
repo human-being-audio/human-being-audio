@@ -7,7 +7,7 @@ namespace dp {
 
 hba::host::StudioAboutConfig aboutConfig() {
     // brand/logo/diptych-logotype-on-dark.svg is 1395.31 x 334: the mark beside "diptych" (brand/build.py).
-    auto cfg = hba::host::kitAboutConfig(1515.89f / 334.0f);
+    auto cfg = hba::host::kitAboutConfig(1395.31f / 334.0f);
     cfg.wordmarkData = ui::brand::diptych_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::diptych_logotype_on_dark_svg.size);
     cfg.monogramData = ui::brand::diptych_tile_svg.data; // the app icon's tile, as every kit product's About
