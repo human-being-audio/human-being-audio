@@ -385,10 +385,6 @@ jobs:
       # JUCE compiles in the time it was built, and no CI binary reads it: without this, those sources never hit.
       CCACHE_SLOPPINESS: time_macros
       CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
-      # Runner-local secondary storage persists across products in the batch so shared modules (hba_studio_kit,
-      # hba_visage_ui, Catch2, Visage, FreeType) compile at most once per runner while each product's primary
-      # CCACHE_DIR stays isolated for main's per-product cache saves.
-      CCACHE_REMOTE_STORAGE: file://${{ runner.temp }}/batch-ccache
       # The one product whose clang-tidy check reads the shared modules' units (native.py checked_elsewhere).
       HBA_LINT_SHARED: ${{ fromJSON(needs.plan.outputs.lint_shared) }}
     steps:
@@ -428,7 +424,11 @@ jobs:
         env:
           PRODUCTS: ${{ matrix.products }}
         run: |
+          # Runner-local secondary storage persists across products in the batch so shared modules (hba_studio_kit,
+          # hba_visage_ui, Catch2, Visage, FreeType) compile at most once per runner while each product's primary
+          # CCACHE_DIR stays isolated for main's per-product cache saves.
           mkdir -p "$RUNNER_TEMP/batch-ccache"
+          echo "CCACHE_REMOTE_STORAGE=file://$RUNNER_TEMP/batch-ccache" >> "$GITHUB_ENV"
           python3 factory/quality/native.py places ubuntu "$PRODUCTS" >> "$GITHUB_OUTPUT"
 
       # One step per place in a batch (native.py BATCH). Each runs whatever the products before it did, so one
@@ -503,8 +503,6 @@ jobs:
       CCACHE_MAXSIZE: 2G
       CCACHE_SLOPPINESS: time_macros
       CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
-      # As the ubuntu job's: Catch2 and shared DSP/core objects compile at most once per batch.
-      CCACHE_REMOTE_STORAGE: file://${{ runner.temp }}/batch-ccache
       # Where each product's step leaves its `tests` line for the last step's one notice (ci_summary.py).
       HBA_TESTS_NOTICES: ${{ github.workspace }}/.tests-notices.txt
     steps:
@@ -542,7 +540,9 @@ jobs:
         env:
           PRODUCTS: ${{ matrix.products }}
         run: |
+          # As the ubuntu job's: Catch2 and shared DSP/core objects compile at most once per batch.
           mkdir -p "$RUNNER_TEMP/batch-ccache"
+          echo "CCACHE_REMOTE_STORAGE=file://$RUNNER_TEMP/batch-ccache" >> "$GITHUB_ENV"
           python3 factory/quality/native.py places realtime "$PRODUCTS" >> "$GITHUB_OUTPUT"
 
       # One step per place in a batch (native.py BATCH). Each runs whatever the products before it did, so one

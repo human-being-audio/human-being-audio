@@ -22,8 +22,6 @@ env:
   CCACHE_MAXSIZE: 2G
   CCACHE_SLOPPINESS: time_macros
   CCACHE_STATSLOG: ${{ github.workspace }}/.ccache-stats.log
-  # As native.yml's ubuntu job's: share compiled hba_studio_kit / Visage / FreeType / Catch2 objects across the batch.
-  CCACHE_REMOTE_STORAGE: file://${{ runner.temp }}/batch-ccache
   # As native.yml's windows job's.
   HBA_TEST_DEPTH: ${{ github.event_name == 'pull_request' && 'quick' || 'full' }}
 
@@ -79,7 +77,9 @@ jobs:
         env:
           PRODUCTS: ${{ inputs.products }}
         run: |
+          # As native.yml's ubuntu job's: share compiled hba_studio_kit / Visage / FreeType / Catch2 objects across the batch.
           mkdir -p "$RUNNER_TEMP/batch-ccache"
+          echo "CCACHE_REMOTE_STORAGE=file://$RUNNER_TEMP/batch-ccache" >> "$GITHUB_ENV"
           python3 factory/quality/native.py places macos "$PRODUCTS" >> "$GITHUB_OUTPUT"
 
       # One step per place in a batch (native.py BATCH). Each runs whatever the products before it did, so one
