@@ -51,12 +51,16 @@ void write(const std::filesystem::path& path, const std::string& text) {
     std::ofstream(path) << text;
 }
 
-TEST_CASE("Dry audition: every factory sound stopped at the voice sum is finite, sounds and stays below full scale",
-          "[engine][presets][dry]") {
+constexpr std::size_t kAuditionSlices = 8;
+constexpr std::size_t kDryMatchSlices = 4;
+
+// Stride across the sorted bank so heavy polyphonic categories spread evenly across slices.
+void checkDryAuditionSlice(std::size_t slice) {
     const auto bank = factoryBank();
     REQUIRE(bank.size() >= 100);
+    const std::size_t stride = kAuditionSlices * static_cast<std::size_t>(hba::core::test::sweepStep(25));
     std::vector<DryAudition> rows;
-    for (std::size_t i = 0; i < bank.size(); i += static_cast<std::size_t>(hba::core::test::sweepStep(25))) {
+    for (std::size_t i = slice; i < bank.size(); i += stride) {
         const Preset& preset = bank[i];
         auto setup = offline::audition(preset);
         const auto designed = offline::render(preset, setup);
@@ -84,7 +88,8 @@ TEST_CASE("Dry audition: every factory sound stopped at the voice sum is finite,
     if (hba::core::test::sweepsSampled())
         return;
     const std::filesystem::path dir = TF_DRY_AUDITION_DIR;
-    write(dir / "dry-audition.tsv", hba::core::test::dryAuditionTable(rows));
+    const std::string suffix = std::to_string(slice + 1);
+    write(dir / ("dry-audition-" + suffix + ".tsv"), hba::core::test::dryAuditionTable(rows));
     std::ostringstream spreads;
     spreads.setf(std::ios::fixed);
     spreads.precision(2);
@@ -101,7 +106,7 @@ TEST_CASE("Dry audition: every factory sound stopped at the voice sum is finite,
     spread("loudest 100 ms change dB", [](const DryAudition& r) { return r.dry.loudestDb - r.designed.loudestDb; });
     spread("designed limiter GR dB", [](const DryAudition& r) { return r.limiterGrDb; });
     spread("Bark distance dB", [](const DryAudition& r) { return r.barkDistanceDb; });
-    write(dir / "dry-audition-spread.tsv", spreads.str());
+    write(dir / ("dry-audition-spread-" + suffix + ".tsv"), spreads.str());
 }
 
 // What a player can reach in the plug-in today: the three Space mixes at zero with every route into them removed,
@@ -118,11 +123,11 @@ Preset withSpaceAndLimiterOff(Preset preset) {
     return preset;
 }
 
-TEST_CASE("Dry audition: stopping at the voice sum plays what Space at zero, its routes removed and Limit off play",
-          "[engine][presets][dry]") {
+void checkDryMatchesSpaceOffSlice(std::size_t slice) {
     const auto bank = factoryBank();
     REQUIRE(bank.size() >= 100);
-    for (std::size_t i = 0; i < bank.size(); i += static_cast<std::size_t>(hba::core::test::sweepStep(25))) {
+    const std::size_t stride = kDryMatchSlices * static_cast<std::size_t>(hba::core::test::sweepStep(25));
+    for (std::size_t i = slice; i < bank.size(); i += stride) {
         CAPTURE(bank[i].name);
         auto setup = offline::audition(bank[i]);
         setup.seconds = std::min(setup.seconds, 3.0);
@@ -133,6 +138,58 @@ TEST_CASE("Dry audition: stopping at the voice sum plays what Space at zero, its
         CHECK(off.left == stopped.left);
         CHECK(off.right == stopped.right);
     }
+}
+
+// Split into strided slices so ctest -j 4 renders the 100-preset bank evenly across all cores and stays well below
+// the 60 s per-test budget on 2-core CI runners.
+TEST_CASE("Dry audition: factory sounds (1/8) stopped at the voice sum are finite, sound and stay below full scale",
+          "[engine][presets][dry]") {
+    checkDryAuditionSlice(0);
+}
+TEST_CASE("Dry audition: factory sounds (2/8) stopped at the voice sum are finite, sound and stay below full scale",
+          "[engine][presets][dry]") {
+    checkDryAuditionSlice(1);
+}
+TEST_CASE("Dry audition: factory sounds (3/8) stopped at the voice sum are finite, sound and stay below full scale",
+          "[engine][presets][dry]") {
+    checkDryAuditionSlice(2);
+}
+TEST_CASE("Dry audition: factory sounds (4/8) stopped at the voice sum are finite, sound and stay below full scale",
+          "[engine][presets][dry]") {
+    checkDryAuditionSlice(3);
+}
+TEST_CASE("Dry audition: factory sounds (5/8) stopped at the voice sum are finite, sound and stay below full scale",
+          "[engine][presets][dry]") {
+    checkDryAuditionSlice(4);
+}
+TEST_CASE("Dry audition: factory sounds (6/8) stopped at the voice sum are finite, sound and stay below full scale",
+          "[engine][presets][dry]") {
+    checkDryAuditionSlice(5);
+}
+TEST_CASE("Dry audition: factory sounds (7/8) stopped at the voice sum are finite, sound and stay below full scale",
+          "[engine][presets][dry]") {
+    checkDryAuditionSlice(6);
+}
+TEST_CASE("Dry audition: factory sounds (8/8) stopped at the voice sum are finite, sound and stay below full scale",
+          "[engine][presets][dry]") {
+    checkDryAuditionSlice(7);
+}
+
+TEST_CASE("Dry audition: stopping at the voice sum matches Space at zero and Limit off (1/4)",
+          "[engine][presets][dry]") {
+    checkDryMatchesSpaceOffSlice(0);
+}
+TEST_CASE("Dry audition: stopping at the voice sum matches Space at zero and Limit off (2/4)",
+          "[engine][presets][dry]") {
+    checkDryMatchesSpaceOffSlice(1);
+}
+TEST_CASE("Dry audition: stopping at the voice sum matches Space at zero and Limit off (3/4)",
+          "[engine][presets][dry]") {
+    checkDryMatchesSpaceOffSlice(2);
+}
+TEST_CASE("Dry audition: stopping at the voice sum matches Space at zero and Limit off (4/4)",
+          "[engine][presets][dry]") {
+    checkDryMatchesSpaceOffSlice(3);
 }
 
 } // namespace

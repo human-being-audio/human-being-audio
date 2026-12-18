@@ -53,15 +53,19 @@ install='
 # plug-ins in a fresh container of it. The image is named for what went into it and for the week: a machine that
 # keeps its images still meets a package a distribution has renamed.
 key=$(printf '%s\n%s\n%s\n' "$packages" "$install" "$(date -u +%G-%V)" | cksum | cut -d ' ' -f 1)
-preparing="hba-linux-requirements-$$"
-trap 'docker rm -f "$preparing" > /dev/null 2>&1 || true' EXIT
+tmp_dir=$(mktemp -d)
+prep_containers=()
+cleanup() {
+    local c
+    for c in "${prep_containers[@]+"${prep_containers[@]}"}"; do
+        docker rm -f "$c" > /dev/null 2>&1 || true
+    done
+    rm -rf "$tmp_dir"
+}
+trap cleanup EXIT
 
 prepare() {
-    local image=$1 name=$2 prepared=$3 attempt
-    if docker image inspect "$prepared" > /dev/null 2>&1; then
-        echo "$name's packages are already installed on this machine ($prepared)"
-        return 0
-    fi
+    local image=$1 name=$2 prepared=$3 container=$4 attempt
     # Docker Hub drops a pull now and then: one failed main's build on 2026-12-07 with nothing wrong in the commit.
     for attempt in 1 2 3; do
         docker pull --quiet --platform linux/amd64 "$image" > /dev/null && break
@@ -72,23 +76,80 @@ prepare() {
         sleep $((attempt * 10))
     done
     # --platform lets an arm64 machine run the same check under emulation.
-    docker run --name "$preparing" --platform linux/amd64 -e DEBIAN_FRONTEND=noninteractive \
+    docker run --name "$container" --platform linux/amd64 -e DEBIAN_FRONTEND=noninteractive \
         -e PACKAGES="$packages" -e NAME="$name" "$image" bash -c "$install"
-    docker commit "$preparing" "$prepared" > /dev/null
-    docker rm "$preparing" > /dev/null
-    # Last week's image, or one of an older package list, is never used again.
-    docker images --format '{{.Repository}}:{{.Tag}}' hba-linux-requirements | while read -r old; do
-        if [[ $old == "${prepared%-*}-"* && $old != "$prepared" ]]; then
-            docker rmi "$old" > /dev/null || true
-        fi
-    done
+    docker commit "$container" "$prepared" > /dev/null
+    docker rm "$container" > /dev/null
 }
 
-while IFS=$'\t' read -r -u 3 expect image name; do
-    echo "::group::$name ($image), expecting it $expect"
-    prepared="hba-linux-requirements:${image//[:\/]/-}-$key"
-    prepare "$image" "$name" "$prepared"
-    docker run --rm --platform linux/amd64 -v "$repo:/repo:ro" -v "$dir:/plugins:ro" "$prepared" \
-        python3 /repo/factory/release/linux_runtime.py load --expect "$expect" "$name" /plugins
+expects=()
+images=()
+names=()
+prepared_tags=()
+while IFS=$'\t' read -r expect image name; do
+    expects+=("$expect")
+    images+=("$image")
+    names+=("$name")
+    prepared_tags+=("hba-linux-requirements:${image//[:\/]/-}-$key")
+done < <(python3 "$runtime" distros)
+
+# Prepare missing distribution images concurrently so the first product on a fresh runner pays one pull+apt latency
+# instead of four in sequence.
+pids=()
+need_prepare=()
+for ((i = 0; i < ${#images[@]}; i++)); do
+    if docker image inspect "${prepared_tags[$i]}" > /dev/null 2>&1; then
+        need_prepare+=(0)
+        pids+=("")
+    else
+        need_prepare+=(1)
+        container="hba-linux-requirements-$$-$i"
+        prep_containers+=("$container")
+        prepare "${images[$i]}" "${names[$i]}" "${prepared_tags[$i]}" "$container" \
+            > "$tmp_dir/prep-$i.out" 2> "$tmp_dir/prep-$i.err" &
+        pids+=("$!")
+    fi
+done
+
+prep_failed=0
+for ((i = 0; i < ${#images[@]}; i++)); do
+    if [[ ${need_prepare[$i]} == 1 ]]; then
+        rc=0
+        wait "${pids[$i]}" || rc=$?
+        if [[ $rc != 0 ]]; then
+            echo "::group::${names[$i]} (${images[$i]}), prepare failed"
+            cat "$tmp_dir/prep-$i.out"
+            cat "$tmp_dir/prep-$i.err" >&2
+            echo "::endgroup::"
+            prep_failed=$rc
+        fi
+    fi
+done
+if [[ $prep_failed != 0 ]]; then
+    exit "$prep_failed"
+fi
+
+# Last week's image, or one of an older package list, is never used again. Pruned once after parallel prepares finish.
+if [[ ${#prep_containers[@]} -gt 0 ]]; then
+    docker images --format '{{.Repository}}:{{.Tag}}' hba-linux-requirements | while read -r old; do
+        for ((i = 0; i < ${#prepared_tags[@]}; i++)); do
+            prepared="${prepared_tags[$i]}"
+            if [[ $old == "${prepared%-*}-"* && $old != "$prepared" ]]; then
+                docker rmi "$old" > /dev/null || true
+            fi
+        done
+    done
+fi
+
+for ((i = 0; i < ${#images[@]}; i++)); do
+    echo "::group::${names[$i]} (${images[$i]}), expecting it ${expects[$i]}"
+    if [[ ${need_prepare[$i]} == 0 ]]; then
+        echo "${names[$i]}'s packages are already installed on this machine (${prepared_tags[$i]})"
+    else
+        cat "$tmp_dir/prep-$i.out"
+        cat "$tmp_dir/prep-$i.err" >&2
+    fi
+    docker run --rm --platform linux/amd64 -v "$repo:/repo:ro" -v "$dir:/plugins:ro" "${prepared_tags[$i]}" \
+        python3 /repo/factory/release/linux_runtime.py load --expect "${expects[$i]}" "${names[$i]}" /plugins
     echo "::endgroup::"
-done 3< <(python3 "$runtime" distros)
+done

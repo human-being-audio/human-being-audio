@@ -129,46 +129,63 @@ TEST_CASE("Spring Dub Chamber grows at 90% Feedback with its 30% Dub Resonance, 
     CHECK(std::isinf(eng.tailSeconds(p, rm::ModRoutes{})) == c.grows);
 }
 
-TEST_CASE("In every routing and head pattern the loop never grows before Feedback times the dub filter's peak "
-          "passes 100%: one head grows right there, and several by half again",
-          "[engine][dub]") {
-    using rm::HeadPattern;
-    struct Routing {
-        rm::DubRouting routing;
-        float crossFeed;
-        bool oneHead;
-    };
-    for (const Routing r :
-         {Routing{rm::DubRouting::single, 0.2f, true}, Routing{rm::DubRouting::pingPong, 0.35f, true},
-          Routing{rm::DubRouting::multiTap, 0.0f, false}, Routing{rm::DubRouting::kronecker, 0.35f, false}}) {
-        const auto patterns =
-            r.oneHead ? std::vector<HeadPattern>{HeadPattern::quarter}
-                      : hba::core::test::sweep({HeadPattern::golden, HeadPattern::quarter, HeadPattern::dotted,
-                                                HeadPattern::triplet, HeadPattern::cascade, HeadPattern::wide});
-        for (const HeadPattern pattern : patterns) {
-            for (const float res : hba::core::test::sweep({0.3f, 0.0f, 0.9f})) {
-                rm::Params p = cleanLoop(r.routing, pattern, r.crossFeed, res);
-                const double peak = dubPeak(p);
-                // Several heads meet the resonance apart in phase and hold on past it: Kronecker's Golden pattern
-                // until 1.45 times, and with no resonance and Golden or Cascade even at the most Feedback.
-                const double holdsTo = r.oneHead ? 1.04 : 1.6;
-                for (const double over : {0.96, holdsTo}) {
-                    const double fb = std::min(over / peak, 1.15);
-                    if (fb * peak >= 1.0 && fb * peak < holdsTo)
-                        continue;
-                    p[rm::ParamId::feedback] = static_cast<float>(fb);
-                    const auto out = ringAfterBurst(p, 11.0);
-                    const double early = dbfs(out, 3.0, 4.0), late = dbfs(out, 10.0, 11.0);
-                    INFO("routing " << static_cast<int>(r.routing) << ", pattern " << static_cast<int>(pattern)
-                                    << ", Dub Resonance " << res << " (peak " << 20.0 * std::log10(peak)
-                                    << " dB): Feedback " << fb << " puts the strongest mode at " << fb * peak
-                                    << ", the loop at " << early << " dBFS at 3 s and " << late << " dBFS at 10 s");
-                    if (fb * peak < 1.0)
-                        CHECK(late < early - 6.0);
-                    else // Growing, or already grown loud and held at the edge by the energy tank.
-                        CHECK((late > early + 6.0 || late > -35.0));
-                }
+namespace {
+
+void checkDubLoopRouting(rm::DubRouting routing, float crossFeed, bool oneHead,
+                         std::initializer_list<rm::HeadPattern> patternList) {
+    const auto patterns =
+        oneHead ? std::vector<rm::HeadPattern>{rm::HeadPattern::quarter} : hba::core::test::sweep(patternList);
+    for (const rm::HeadPattern pattern : patterns) {
+        for (const float res : hba::core::test::sweep({0.3f, 0.0f, 0.9f})) {
+            rm::Params p = cleanLoop(routing, pattern, crossFeed, res);
+            const double peak = dubPeak(p);
+            // Several heads meet the resonance apart in phase and hold on past it: Kronecker's Golden pattern
+            // until 1.45 times, and with no resonance and Golden or Cascade even at the most Feedback.
+            const double holdsTo = oneHead ? 1.04 : 1.6;
+            for (const double over : {0.96, holdsTo}) {
+                const double fb = std::min(over / peak, 1.15);
+                if (fb * peak >= 1.0 && fb * peak < holdsTo)
+                    continue;
+                p[rm::ParamId::feedback] = static_cast<float>(fb);
+                const auto out = ringAfterBurst(p, 11.0);
+                const double early = dbfs(out, 3.0, 4.0), late = dbfs(out, 10.0, 11.0);
+                INFO("routing " << static_cast<int>(routing) << ", pattern " << static_cast<int>(pattern)
+                                << ", Dub Resonance " << res << " (peak " << 20.0 * std::log10(peak)
+                                << " dB): Feedback " << fb << " puts the strongest mode at " << fb * peak
+                                << ", the loop at " << early << " dBFS at 3 s and " << late << " dBFS at 10 s");
+                if (fb * peak < 1.0)
+                    CHECK(late < early - 6.0);
+                else // Growing, or already grown loud and held at the edge by the energy tank.
+                    CHECK((late > early + 6.0 || late > -35.0));
             }
         }
     }
+}
+
+} // namespace
+
+// Split across routings and pattern halves so ctest -j 4 runs the 11-second dub loop sweeps in parallel.
+TEST_CASE("Single and ping-pong dub loops grow right past Feedback times the dub filter's peak", "[engine][dub]") {
+    checkDubLoopRouting(rm::DubRouting::single, 0.2f, true, {rm::HeadPattern::quarter});
+    checkDubLoopRouting(rm::DubRouting::pingPong, 0.35f, true, {rm::HeadPattern::quarter});
+}
+TEST_CASE("Multi-tap dub loop (golden, quarter, dotted) never grows before 100% and grows by half again",
+          "[engine][dub]") {
+    checkDubLoopRouting(rm::DubRouting::multiTap, 0.0f, false,
+                        {rm::HeadPattern::golden, rm::HeadPattern::quarter, rm::HeadPattern::dotted});
+}
+TEST_CASE("Multi-tap dub loop (triplet, cascade, wide) never grows before 100% and grows by half again",
+          "[engine][dub]") {
+    checkDubLoopRouting(rm::DubRouting::multiTap, 0.0f, false,
+                        {rm::HeadPattern::triplet, rm::HeadPattern::cascade, rm::HeadPattern::wide});
+}
+TEST_CASE("Kronecker dub loop (golden, quarter, dotted) never grows before 100% and grows by half again",
+          "[engine][dub]") {
+    checkDubLoopRouting(rm::DubRouting::kronecker, 0.35f, false,
+                        {rm::HeadPattern::golden, rm::HeadPattern::quarter, rm::HeadPattern::dotted});
+}
+TEST_CASE("Kronecker dub loop (triplet, cascade, wide) never grows before 100% and grows by half again",
+          "[engine][dub]") {
+    checkDubLoopRouting(rm::DubRouting::kronecker, 0.35f, false,
+                        {rm::HeadPattern::triplet, rm::HeadPattern::cascade, rm::HeadPattern::wide});
 }

@@ -183,7 +183,9 @@ TEST_CASE("Env->Morph responds dynamically to input transients and sidechain duc
     CHECK(engine.telemetry().duckGain < 0.35f);
 }
 
-TEST_CASE("Every factory sound decays after four bars of input and eight bars of silence", "[engine][preset][tail]") {
+namespace {
+
+void checkFactoryDecayQuarter(std::size_t quarter) {
     constexpr int sr = 48000, bar = 2 * sr, inputFrames = 4 * bar, frames = inputFrames + 8 * bar;
     const auto signal = co::tools::testSignal(co::tools::Source::mix, inputFrames, sr, 120.0);
     co::Engine engine;
@@ -194,8 +196,10 @@ TEST_CASE("Every factory sound decays after four bars of input and eight bars of
             paths.push_back(file.path());
     std::sort(paths.begin(), paths.end());
     REQUIRE(!paths.empty());
+    const std::size_t begin = quarter * paths.size() / 4;
+    const std::size_t end = (quarter + 1) * paths.size() / 4;
     int files = 0;
-    for (std::size_t idx = 0; idx < paths.size(); idx += static_cast<std::size_t>(hba::core::test::sweepStep(4))) {
+    for (std::size_t idx = begin; idx < end; idx += static_cast<std::size_t>(hba::core::test::sweepStep(4))) {
         const auto& path = paths[idx];
         const auto preset = co::parsePreset(hba::core::readPresetText(path));
         CAPTURE(path.filename().string());
@@ -209,9 +213,9 @@ TEST_CASE("Every factory sound decays after four bars of input and eight bars of
             right[i] = signal[2 * i + 1];
         }
         processBlocks(engine, preset->params, left, right, sr, 120.0);
-        const auto peak = [&](std::size_t start, std::size_t end) {
+        const auto peak = [&](std::size_t start, std::size_t stop) {
             float value = 0.0f;
-            for (auto i = start; i < end; ++i) {
+            for (auto i = start; i < stop; ++i) {
                 if (!std::isfinite(left[i]) || !std::isfinite(right[i]))
                     return std::numeric_limits<float>::infinity();
                 value = std::max({value, std::abs(left[i]), std::abs(right[i])});
@@ -226,6 +230,22 @@ TEST_CASE("Every factory sound decays after four bars of input and eight bars of
         ++files;
     }
     CHECK(files > 0);
+}
+
+} // namespace
+
+// Split across four quarters so ctest -j 4 runs the 12-bar tail renders in parallel across all cores.
+TEST_CASE("Factory sounds (1/4) decay after four bars of input and eight bars of silence", "[engine][preset][tail]") {
+    checkFactoryDecayQuarter(0);
+}
+TEST_CASE("Factory sounds (2/4) decay after four bars of input and eight bars of silence", "[engine][preset][tail]") {
+    checkFactoryDecayQuarter(1);
+}
+TEST_CASE("Factory sounds (3/4) decay after four bars of input and eight bars of silence", "[engine][preset][tail]") {
+    checkFactoryDecayQuarter(2);
+}
+TEST_CASE("Factory sounds (4/4) decay after four bars of input and eight bars of silence", "[engine][preset][tail]") {
+    checkFactoryDecayQuarter(3);
 }
 
 TEST_CASE("A live sidechain cannot sustain Van der Pol feedback after transport stops", "[engine][tail]") {
