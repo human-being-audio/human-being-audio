@@ -9,8 +9,23 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace kd::ui {
+
+class PadFileTarget : public visage::Frame {
+  public:
+    PadFileTarget(Context& ctx, int pad) : ctx_(ctx), pad_(pad) {}
+    bool receivesDragDropFiles() override;
+    std::string dragDropFileExtensionRegex() override;
+    void dragFilesEnter(const std::vector<std::string>& paths) override;
+    void dragFilesExit() override;
+    void dropFiles(const std::vector<std::string>& paths) override;
+
+  protected:
+    Context& ctx_;
+    const int pad_;
+};
 
 class Panel : public hba::kit::Panel {
   public:

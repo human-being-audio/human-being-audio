@@ -282,6 +282,8 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     // decodes one (hba/host/audio_file_loader.h).
     virtual bool assign(int pad, SoundId sound) = 0;
     virtual bool assignFile(int /*pad*/, const std::string& /*path*/) { return false; }
+    virtual void chooseSample(int /*pad*/) {}
+    virtual int takeDroppedPad() { return -1; }
     virtual void clearPad(int pad) = 0;
     virtual void lockPad(int pad, bool locked) = 0;
     virtual void swapPads(int a, int b) = 0;

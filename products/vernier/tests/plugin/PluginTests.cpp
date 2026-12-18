@@ -437,10 +437,22 @@ TEST_CASE("Vernier loads a dropped sample, moves the source to it in one undo st
     REQUIRE(editor != nullptr);
     CHECK(editor->isInterestedInFileDrag({loop.getFullPathName()}));
     CHECK_FALSE(editor->isInterestedInFileDrag({"/tmp/notes.txt"}));
+    CHECK_FALSE(editor->isInterestedInFileDrag({"relative.wav"}));
 
-    vn::PluginModel m(p);
+    auto* model = dynamic_cast<vn::PluginModel*>(editor->kitModel());
+    REQUIRE(model);
+    auto& m = *model;
+    const juce::StringArray items{"relative.wav", "/tmp/notes.txt", loop.getFullPathName(),
+                                  loop.getSiblingFile("other.WAV").getFullPathName()};
+    editor->fileDragEnter(items, 10, 10);
+    CHECK(m.sampleDropName() == "vernier-test-loop.wav");
+    editor->fileDragExit(items);
+    CHECK(m.sampleDropName().empty());
+    CHECK(p.samples.loads() == 0);
     REQUIRE(m.userSample() == nullptr);
-    REQUIRE(m.loadSampleFile(loop.getFullPathName().toStdString()));
+    editor->fileDragEnter(items, 10, 10);
+    editor->filesDropped(items, 10, 10);
+    CHECK(m.sampleDropName().empty());
     REQUIRE(waitForLoads(p.samples, 1));
     m.refreshVisuals();
     const vn::SampleData* live = m.userSample();

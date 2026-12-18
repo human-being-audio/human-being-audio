@@ -101,9 +101,11 @@ PluginModel::PluginModel(Processor& processor)
         grooves_.push_back(std::move(groove));
     }
     follow();
+    browser_.editingParameters = [this] { return editing(); };
 }
 
 PluginModel::~PluginModel() {
+    browser_.editingParameters = {};
     for (int pad = 0; pad < kPadCount; ++pad)
         processor_.sampler.preview(static_cast<std::size_t>(pad), false);
 }
@@ -475,17 +477,42 @@ bool PluginModel::assign(int pad, ui::SoundId sound) {
     return browser_.padSound(i) == sound;
 }
 
+void PluginModel::chooseSample(int pad) {
+    if (padId(pad) == none || padSound(pad).locked)
+        return;
+    chooser_ = std::make_unique<juce::FileChooser>("Load a sample on pad " + juce::String(pad + 1), juce::File{},
+                                                   hba::host::audioFileWildcards());
+    chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [this, pad, revision = processor_.kit.revision()](const juce::FileChooser& chosen) {
+                              if (revision == processor_.kit.revision())
+                                  assignFile(pad, utf8(chosen.getResult().getFullPathName()));
+                          });
+}
+
 bool PluginModel::assignFile(int pad, const std::string& path) {
     const auto i = padId(pad);
-    const juce::File file(juce::String::fromUTF8(path.c_str()));
-    if (i == none || processor_.kit.get().pads[i].locked || !juce::File::isAbsolutePath(file.getFullPathName()) ||
-        !file.existsAsFile() || !hba::host::isAudioFile(path))
+    const auto name = juce::String::fromUTF8(path.c_str());
+    if (i == none || !hba::host::isAudioFile(path) || !juce::File::isAbsolutePath(name))
         return false;
-    browser_.assignFile(i, file);
+    const auto ticket = browser_.assignFile(i, juce::File(name));
+    if (!ticket)
+        return false;
+    dropTicket_ = ticket;
     return true;
 }
 
+int PluginModel::takeDroppedPad() {
+    if (dropTicket_ != 0)
+        if (const auto pad = browser_.readyDrop(dropTicket_)) {
+            dropTicket_ = 0;
+            if (*pad != none)
+                return static_cast<int>(*pad);
+        }
+    return -1;
+}
+
 void PluginModel::strike(int pad, float velocity) {
+    dropTicket_ = 0;
     if (const auto i = padId(pad); i != none)
         processor_.sampler.preview(i, true, velocity);
 }

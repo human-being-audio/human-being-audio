@@ -613,6 +613,8 @@ struct Browser::Files : juce::Timer {
     // Every instance numbers its prints from one, so each writes in a folder of its own.
     const Text instance = juce::Uuid().toString();
     std::atomic<Generation> dragId{}, exportId{}, fileId{};
+    Generation fileRevision{}, droppedKit{};
+    Id droppedPad = none;
     std::atomic<std::size_t> exportDone{}, exportCount{};
     // A print stops part way only when the plug-in closes: an ask that replaces it makes its prints too, so stopping
     // would only start them again.
@@ -840,12 +842,23 @@ struct Browser::Files : juce::Timer {
 
     void timerCallback() override {
         const auto done = reader.latest();
-        if (!done || done->ticket != fileId.load())
+        if (!done || done->ticket != fileId.load() || owner.editing ||
+            (owner.editingParameters && owner.editingParameters()))
             return;
         stopTimer();
+        // An assignment, undo, lock or session recall made during analysis wins over the old request.
+        if (fileRevision != owner.host.kit.revision())
+            return;
         if (done->error.isNotEmpty())
             return owner.warn(done->reference ? done->error : "Could not use this file. " + done->error);
+        const auto previous = owner.work->kitId.load();
         place(done->pad, done->reference);
+        // A locked pad or a sound already reserved by another locked pad can refuse the assignment.
+        if (const auto kit = owner.work->kitId.load(); kit != previous) {
+            fileRevision = owner.host.kit.revision();
+            droppedKit = kit;
+            droppedPad = done->pad;
+        }
     }
     // A file that is in the map plays as that map sound, so the selector reserves it.
     void place(Id pad, std::shared_ptr<const PadReference> ref) {
@@ -962,6 +975,9 @@ Path Browser::starter() {
 }
 
 void Browser::restore() {
+    files->stopTimer();
+    ++files->fileId;
+    files->droppedPad = none;
     anticipate(none);
     cancel();
     data.reset();
@@ -1740,11 +1756,23 @@ void Browser::assign(Id pad, Id id) {
         next[pad] = id;
     replacePads(next, true);
 }
-void Browser::assignFile(Id pad, const Path& file) {
+std::uint64_t Browser::assignFile(Id pad, const Path& file) {
     if (pad >= kPads || locked(pad) || !file.existsAsFile())
-        return;
-    files->reader.request({++files->fileId, pad, file});
+        return 0;
+    files->droppedPad = none;
+    files->fileRevision = host.kit.revision();
+    const auto ticket = ++files->fileId;
+    files->reader.request({ticket, pad, file});
     files->startTimerHz(30);
+    return ticket;
+}
+std::optional<Id> Browser::readyDrop(std::uint64_t ticket) const {
+    if (ticket != files->fileId.load() || files->fileRevision != host.kit.revision())
+        return none;
+    if (files->isTimerRunning() || work->building)
+        return std::nullopt;
+    const auto pad = files->droppedPad;
+    return pad < kPads && files->droppedKit == work->kitId.load() && work->rendered[pad].source ? pad : none;
 }
 void Browser::groove(std::size_t index) {
     if (index >= kGrooves.size())

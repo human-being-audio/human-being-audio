@@ -5,6 +5,7 @@
 #include "map.h"
 #include "panels.h"
 
+#include <hba/host/audio_files.h>
 #include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/play.h>
@@ -23,6 +24,47 @@
 #include <vector>
 
 namespace kd::ui {
+
+bool PadFileTarget::receivesDragDropFiles() { return !ctx_.model.padSound(pad_).locked; }
+
+std::string PadFileTarget::dragDropFileExtensionRegex() {
+    // Visage matches the extension including the dot, case-sensitively.
+    static const auto pattern = [] {
+        std::string result = R"(^\.(?:)";
+        for (auto ext : hba::host::kAudioFileExtensions) {
+            if (ext != hba::host::kAudioFileExtensions.front())
+                result += '|';
+            for (char c : ext.substr(1)) {
+                result += '[';
+                result += c;
+                if (c >= 'a' && c <= 'z')
+                    result += static_cast<char>(c - 'a' + 'A');
+                result += ']';
+            }
+        }
+        return result + ")$";
+    }();
+    return pattern;
+}
+
+void PadFileTarget::dragFilesEnter(const std::vector<std::string>& paths) {
+    if (paths.size() != 1 || !receivesDragDropFiles() || !hba::host::isAudioFile(paths.front()))
+        return;
+    ctx_.filePad = pad_;
+    ctx_.fileName = paths.front().substr(paths.front().find_last_of("/\\") + 1);
+}
+
+void PadFileTarget::dragFilesExit() {
+    ctx_.filePad = -1;
+    ctx_.fileName.clear();
+}
+
+void PadFileTarget::dropFiles(const std::vector<std::string>& paths) {
+    dragFilesExit();
+    if (paths.size() == 1 && ctx_.model.assignFile(pad_, paths.front()))
+        ctx_.selectPad(pad_, ctx_.focus == Focus::pad);
+}
+
 namespace {
 
 using hba::kit::Hotspot;
@@ -76,10 +118,10 @@ void drawLock(visage::Canvas& canvas, float x, float y, float h, unsigned colour
 // sixteen steps of the pattern. A press plays it (harder nearer the top) and opens its page; drag it onto another pad
 // to swap them, or out of the window for its print as a WAV; drop a sound from the map or a file from outside on it;
 // right-click for the rest.
-class PadPlate final : public visage::Frame, public Live, public hba::ui::ActionControl {
+class PadPlate final : public PadFileTarget, public Live, public hba::ui::ActionControl {
   public:
     PadPlate(Context& ctx, int pad, std::function<int(visage::Point)> padAt)
-        : ctx_(ctx), pad_(pad), padAt_(std::move(padAt)) {
+        : PadFileTarget(ctx, pad), padAt_(std::move(padAt)) {
         setAcceptsKeystrokes(true);
         ctx_.live.push_back(this);
         sync();
@@ -118,7 +160,8 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         const unsigned colour = familyColour(ps.family);
         const bool open = ctx_.focus == Focus::pad && ctx_.pad == pad_;
         const bool selected = ctx_.pad == pad_;
-        const bool target = ctx_.carriedOver == pad_ && (ctx_.carried != kNoSound || ctx_.carriedPad >= 0);
+        const bool file = ctx_.filePad == pad_ && !ps.locked;
+        const bool target = file || (ctx_.carriedOver == pad_ && (ctx_.carried != kNoSound || ctx_.carriedPad >= 0));
 
         canvas.setColor(0xff121215u);
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
@@ -176,6 +219,13 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
                  noteW);
 
         const float waveY = px(22.0f), waveH = h - px(22.0f) - px(30.0f);
+        if (file) {
+            caps(canvas, ctx_, "Load source", in, waveY, waveH, 1.0f, 8.5f, visage::Font::kLeft, w - 2.0f * in,
+                 t.accent);
+            text(canvas, ctx_, hba::kit::fitText(ctx_, ctx_.fileName, w - 2.0f * in, 10.5f), in, h - px(28.0f),
+                 w - 2.0f * in, px(14.0f), 10.5f);
+            return;
+        }
         if (ps.empty()) { // below the marks' row, above the steps
             const float y = waveY + px(12.0f);
             text(canvas, ctx_, "Drop a sound", 0.0f, y, w, h - px(14.0f) - y, 10.5f, 0.3f, Weight::regular,
@@ -297,23 +347,6 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
     void activate() override {
         ctx_.selectPad(pad_, true);
         ctx_.audition(pad_);
-    }
-
-    bool receivesDragDropFiles() override { return true; }
-    void dragFilesEnter(const std::vector<std::string>&) override {
-        ctx_.carriedOver = pad_;
-        redraw();
-    }
-    void dragFilesExit() override {
-        ctx_.carriedOver = -1;
-        redraw();
-    }
-    void dropFiles(const std::vector<std::string>& paths) override {
-        ctx_.carriedOver = -1;
-        if (!paths.empty() && ctx_.model.assignFile(pad_, paths.front())) {
-            ctx_.selectPad(pad_, ctx_.focus == Focus::pad);
-            ctx_.audition(pad_);
-        }
     }
 
     void sync() {
@@ -469,6 +502,7 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         Key k;
         k(ps.sound)(ps.name)(ps.locked)(ps.family)(m.peaksRevision())(ctx_.pad)(ctx_.focus)(ctx_.carriedOver)(
             ctx_.carried)(ctx_.carriedPad);
+        k(ctx_.filePad == pad_)(ctx_.fileName);
         const Region r = m.playedRegion(pad_);
         k(r.start)(r.loop)(r.end)(m.played(static_cast<int>(padParam(pad_, PadField::mode))));
         k(m.played(static_cast<int>(padParam(pad_, PadField::reverse))))(m.visuals().step)(m.visuals().variation);
@@ -600,8 +634,6 @@ class PadPlate final : public visage::Frame, public Live, public hba::ui::Action
         ctx_.showMenu(menu, *this, at);
     }
 
-    Context& ctx_;
-    const int pad_;
     std::function<int(visage::Point)> padAt_;
     std::uint64_t drawn_ = 0;
     Smooth hover_;
@@ -879,6 +911,8 @@ class Stage final : public Panel {
 
     void tick() override {
         context_.releaseDue();
+        if (const int pad = context_.model.takeDroppedPad(); pad >= 0)
+            context_.audition(pad);
         browse_->sync();
         const auto key = headerKey();
         if (key != drawnHeader_)

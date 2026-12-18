@@ -17,7 +17,7 @@ add_library(kd_ui STATIC
     src/theme.h)
 target_include_directories(kd_ui PUBLIC include PRIVATE src)
 target_compile_features(kd_ui PUBLIC cxx_std_20)
-target_link_libraries(kd_ui PUBLIC kd_core hba_studio_kit PRIVATE hba_dsp visage kd_warnings)
+target_link_libraries(kd_ui PUBLIC kd_core hba_studio_kit PRIVATE hba_dsp hba_host_core visage kd_warnings)
 
 # The off-screen harness: a synthetic library behind a model, shots and scripted sessions. Its name is written in this
 # block alone: the ui.script tests and its own usage text read KD_UI_HARNESS.

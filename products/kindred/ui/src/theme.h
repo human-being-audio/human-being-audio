@@ -82,6 +82,9 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
     visage::Point carryAt; // where it is, window pixels
     // A pad carried onto another to swap them (-1 while none is).
     int carriedPad = -1;
+    // A native file drag can reach the pad through either its plate or its Sample picture.
+    int filePad = -1;
+    std::string fileName;
     // The pad under a window point (-1: none), which the stage answers for anything carried from the deck.
     std::function<int(visage::Point)> padAt;
     // What Tab reaches first, in this order, as the stage and the deck make them: the search, the map, the Browse

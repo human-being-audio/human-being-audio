@@ -62,8 +62,8 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     const SampleData* userSample() const { return userSource().get(); }
     virtual void chooseSample() {}
     virtual bool loadSampleFile(const std::string& /*path*/) { return false; }
-    // Whether a file is being dragged over the editor (the plug-in's editor takes the drop).
-    virtual bool sampleDropHover() const { return false; }
+    // The proposed source file while the plug-in's editor is accepting a drag.
+    virtual std::string_view sampleDropName() const { return {}; }
     // What the last load did, in a few words ("break.wav  ·  174.6 Hz  ·  8 slices", or why it failed).
     virtual std::string sampleNote() const { return {}; }
 

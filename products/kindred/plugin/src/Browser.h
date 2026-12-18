@@ -3,6 +3,7 @@
 #include <set>
 #include "Processor.h"
 #include "Maps.h"
+#include <functional>
 #include <optional>
 
 namespace kd {
@@ -100,7 +101,11 @@ class Browser final : private juce::Timer {
     // Any map sound on any pad, one undo step. A Flex pad takes the sound's family.
     void assign(Id pad, Id sound);
     // A dropped file, read and measured on a worker, then placed as one undo step and recalled by reference.
-    void assignFile(Id pad, const juce::File& file);
+    std::uint64_t assignFile(Id pad, const juce::File& file);
+    // Assignment resets the region. Wait for the editor to finish any host gesture first.
+    std::function<bool()> editingParameters;
+    // Only the editor that asked for the file should audition it. Empty while pending, none if cancelled.
+    std::optional<Id> readyDrop(std::uint64_t ticket) const;
     // One of kGrooves (kd/patterns.h): both variations, tempo, swing and chain as one undo step.
     void groove(std::size_t index);
     struct ExportState {
