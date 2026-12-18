@@ -6,6 +6,8 @@ add_library(vn_ui STATIC
     include/vn/ui/model.h
     src/deck.cpp
     src/editor.cpp
+    src/engine_pictures.h
+    src/engine_pictures.cpp
     src/kit_model.cpp
     src/mark.h
     src/pages.cpp

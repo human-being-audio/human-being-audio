@@ -41,8 +41,8 @@ inline unsigned amberLight() { return hba::kit::oklchArgb(kAmberHue, 0.80f, 0.14
 
 inline std::string midiNoteName(int midi) { return hba::core::midiNoteName(std::clamp(midi, 0, 127)); }
 
-enum class Focus { source, time, dac, filter, envelopes, space, voicing, motion, library };
-inline constexpr int kStationCount = 7;
+enum class Focus { source, time, engine, dac, filter, envelopes, space, voicing, motion, library };
+inline constexpr int kStationCount = 8;
 static_assert(static_cast<int>(Focus::motion) == kStationCount, "stations precede Motion");
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;

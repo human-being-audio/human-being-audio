@@ -76,7 +76,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
     - `probe.h` (test-bench measurement, a settled sine a frequency or one impulse response for them all: a picture's truth test)
     - `hit_grid.h` (a one-shot measured as frequency over time, offline: the hit pictures' ground)
     - `random.h`
-    - `sample_exchange.h`
+    - `sample_exchange.h` (bounded sample publication, including Kymogram’s stereo imports and their analysis)
     - `sample_view.h` (`SampleView`, `SampleHead`, `LoopSpan` and the calls every sample engine shares: `prepare`, then nonblocking `start`, `render` and `report`; `kSampleCrossSeconds`, the crossover every engine's moves take, and `kPingPongTurn`, where a ping-pong loop turns: half a frame inside each end, for reads and heads alike)
     - `sample_reader.h` (`SampleReader`: a stored file read at any rate through a Kaiser sinc of 12, 8 or 4 taps a side chosen by rate, with octave levels for reads far above it, never past a cut or a loop; a loop between frames read at its seam as the unlooped file does, the continuations past both bounds settled together where the loop fills its region; `SeamScope`, a call's seam taps kept for every read)
     - `sample_onsets.h` (`OnsetFinder`, the onsets a hit's attack is read from, answered whole for any range forward or backward, a held low wave's own edges left out, and the attack's lead, hold and fade)
@@ -122,7 +122,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
     - the matrix itself built from a product's parameter and source tables (`matrix.h`: `ModMatrix`, its destinations, routes and sums, and `ends`, the parameters with every route at either end of its travel, which a reported tail covers; its optional last argument is the destination index, `std::uint8_t` unless a product's table has more than 256 destinations, as Kindred's has)
     - the Motion modulators every engine shares (`motion.h`: `modConfigs`, `modTime`, `liveModConfigs`, and `runModulators`, with or without a `Motion` scale parameter)
     - a Motion lane's parameter rows, written once for every product's table (`lane_params.h`: `laneRows`, whose Swing and Free-rate ranges come from `lane_math.h`, and `joinRows`)
-    - the rows Granular, Spectral and Additive read, written once for every product's table as `lane_params.h` writes Motion's (`sample_engine_params.h`: `SampleField`, `sampleRows`, `kPartialLimit`; Kindred's pads)
+    - the rows Granular, Spectral and Additive read, written once for every product's table as `lane_params.h` writes Motion's (`sample_engine_params.h`: `SampleField`, `sampleRows`, `kPartialLimit`; Kindred's pads and Kymogram's voices)
     - how values read and are typed (`value_text.h`: units, formatting, parsing)
     - the Quality step a bounce plays at (`render_quality.h`)
     - the JSON of the player's favourites and saved shapes (`user_library.h`)
@@ -130,6 +130,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
     - MIDI learn's table, which controller moves which host parameter, decided on the audio thread through atomics alone (`midi_learn.h`: `MidiLearn`, the controllers and parameters never learned and why)
     - the bass-and-drums material Pairwise's and Pole Field's renderers play and their library prints are measured over (`test_signals.h`)
     - What the products' tests share and no plug-in ships is `hba_core_testing`, under `modules/core/testing/include`:
+      - the test executable’s heap counter (`hba/core/test/allocations.h`: `Allocations`, linked only through `hba_allocation_probe`)
       - the three tests every product runs over its parameter table (`hba/core/test/parameter_reference.h`: a `ParameterTable` named in `HBA_PARAMETER_REFERENCE_TESTS`)
       - how much of a sweep a test plays (`hba/core/test/sweep.h`: `sweep`, `sweepStep`, `sweepLimit` and `HBA_SWEEP`, which sample a sweep over one path's settings under RealtimeSanitizer and at the quick depth, `HBA_TEST_DEPTH=quick`, and play it whole everywhere else)
       - an environment variable as a test reads it (`hba/core/test/environment.h`)
@@ -164,7 +165,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
       - a one-shot's audition pads and WAV drag-out corner (`play.h`)
       - a stage's Touch Play: a press that plays only while the product's `touchPlay` is on, HOLD (local or backed by a host `holdParam`), the chord, the PLAY and HOLD chips' grammar, and the press ended by any release, a cancelled one too (`touch.h`: `TouchAudition`, told only how the product plays; Catenary, Nitride, Delaunay, Kymogram, Hitglide, Tract Form, Torus Glide, Subprint and HBA-2X9)
       - the hit picture — heat map, cached layer, engine-clock playhead (`hit.h`)
-      - the sample engines' pictures, Granular, Additive and Spectral, each the control of its engine (`sample_engine.h`: plain data plus parameter ids, the engine's laws passed in; its tests are `modules/visage-ui/tests/SampleEngineTests.cpp`, which Kindred's `kd-ui-tests` build)
+      - the sample engines' pictures, Granular, Additive and Spectral, each the control of its engine (`sample_engine.h`: plain data plus parameter ids, the engine's laws passed in; Kindred’s `kd-ui-tests` build `modules/visage-ui/tests/SampleEngineTests.cpp` and Kymogram’s `vn_ui_tests` check the voice pictures against the same laws)
       - a place on a drawn surface that the keyboard and a screen reader can reach (`Hotspot`, `hotspot.h`)
       - MIDI learn on any control (`learn.h`: the menu's Learn and Forget, the control waiting, its CC mark, the editor's notices)
       - `Shell` (window, clock, overlay, off-screen driving, keyboard focus as a window gives it: a click to the control it lands on, Tab along the window's order; `shell.h`)
@@ -194,7 +195,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
       - `MidiExpressionParser`
       - `mpe.h`
       - `tuning.h` (`TuningHost`: ODDSound MTS-ESP client, MIDI Tuning Standard SysEx, session-embedded Scala `.scl`/`.kbm`, and `TuningFiles` async pickers; `test/tuning_probe.h`: shared empirical audio-fundamental microtuning test suite)
-      - `parameters.h` (`makeParameterLayout`, which given only a product's table reads it through the table's own `fromNormalised`, `toNormalised`, `formatValue` and `parseValueText`, and whose ranges snap each value to where a host's 0..1 round trip leaves it (`withRoundTripSnap`), `ParameterReadout`, the engine's read of one parameter's own value, and `ParameterSnapshotter`)
+      - `parameters.h` (`makeParameterLayout`, which given only a product's table reads it through the table's own `fromNormalised`, `toNormalised`, `formatValue` and `parseValueText`, and whose ranges snap each value to where a host's 0..1 round trip leaves it (`withRoundTripSnap`), `ParameterReadout`, the engine's read of one parameter's own value, `ParameterSnapshotter`, and `defaultMissingParameters`, which fills absent parameter rows before session restore where the product opts in)
       - `render_midi_block.h`
       - `accessible_controls.h`
       - `CurveStore<N>` (per-lane properties, child-node properties, or a single packed JSON property, `curve_store.h`)
@@ -250,7 +251,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
   - `strand` — Twelve-voice additive synthesizer with three bar-synchronised harmonic clocks, in development (JUCE 9 + Visage 1.0)
   - `soliton` — Twelve-voice spectral synthesizer with 512 bandwidth-enhanced partials, viscous advection and WAV or PNG resynthesis, in development (JUCE 9 + Visage 1.0)
   - `coriolis` — 4-node cross-feedback modulation, nonlinear resonance & live audio-morphing space FX with Orbital Morph Arena, Passive Energy Tank & LR4 Sub Shield (JUCE 9 + Visage 1.0)
-  - `vernier` — Twelve-voice sampler synthesizer: loop-window, Wavescan and slice playback of 24 sources or the player's own sample through a clocked, quantised vintage converter and a morphing z-plane filter (JUCE 9 + Visage 1.0)
+  - `vernier` — Twelve-voice sampler synthesizer: Classic, Granular, Additive and Spectral, loop-window, Wavescan and slice playback of 24 sources or the player's own sample through a clocked, quantised vintage converter and a morphing z-plane filter (JUCE 9 + Visage 1.0)
   - `catenary` — 12-voice polyphonic physical-modeling, VPM & formant-exciter synthesizer with Dispersive Waveguides, 16-mode Coupled Chladni Modal Body, 3-band Formant Skirt & 4-lane Free EG (JUCE 9 + Visage 1.0)
   - `varactor` — 12-voice West Coast complex-oscillator, ADAA2 wavefolder, nonlinear CdS vactrol low-pass gate, diode-acid filter & 32-step polymetric parameter-lock sequencer / arpeggiator synthesizer, in development (JUCE 9 + Visage 1.0)
   - `sistrum` — 8-voice physical & analog hi-hat, cymbal, granular shaker & 4-lane polymetric micro-groove top-loop synthesizer, in development (JUCE 9 + Visage 1.0)

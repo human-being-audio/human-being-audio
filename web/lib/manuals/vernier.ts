@@ -1,4 +1,4 @@
-// Kymogram's manual: its caliper stage, six deck stations, Motion modulators and every parameter, as
+// Kymogram's manual: its caliper stage, eight deck stations, Motion modulators and every parameter, as
 // products/vernier's code makes them (core/include/vn/params.h, sample.h and loop_law.h, ui/src, plugin/src).
 import type { ProductManual } from "../manuals.ts";
 import { MICROTUNING, ON_RENDER } from "./kit.ts";
@@ -12,9 +12,10 @@ const manual: ProductManual = {
     "Load Kymogram on a MIDI instrument track. A new instance opens on Init: the Minor 9 Stab sample, played chromatically through the Warm Tape LP filter.",
     "Press PLAY on the caliper to hear the audition while you hold it, or HOLD to keep it sounding while you shape the sound. The chip beside them picks what the audition plays from C4: one note, Min 7, Maj 7 or 9th. Or play from a keyboard or MPE controller.",
     "Drag across the waveform to move Start, and up and down to sweep the converter's Clock. Drag the left jaw to move Start while the window's end stays put, drag the right jaw or turn the mouse wheel to set Loop Length. Hold Shift for fine moves; double-click to reset Start and Loop Length.",
-    "Drop an audio file anywhere on the editor, or press LOAD. Kymogram reads up to its first 30 seconds as mono, detects its pitch, places up to 16 slices on its transients and keeps the sample inside your session.",
+    "Drop an audio file anywhere on the editor, or press LOAD. Kymogram reads up to its first 30 seconds in mono or stereo, detects its pitch and places up to 16 slices on transients. Your session keeps the audio and its Additive analysis.",
     "Click the play-mode chip (or the Source station's PLAY MODE) to switch between Chromatic, Wavescan, Slice and Loop Synth. In Slice mode the slices appear as pills along the top of the waveform and play from C4 up.",
-    "Press WAV to render the current sound, then drag it onto your DAW's timeline. Open the preset library from the top bar for the 60 factory presets, each with eight macros written for its own sound.",
+    "Open Engine, choose Granular and play a fresh note. Set Taps to 3 and pull the spacing handle to fan the reads out across the recording. Raise Spread to hear them separate in stereo.",
+    "Press WAV to render the current sound, then drag it onto your DAW's timeline. Open the preset library from the top bar for 84 sounds. The Granular, Additive and Spectral categories have eight each. Try Threads on Glass Spindles, Stretch on Copper Keys and Isolate on Blue Hour. Each is the first macro.",
   ],
   examples: [
     {
@@ -58,7 +59,7 @@ const manual: ProductManual = {
     "Kymogram follows the studio layout: top bar, stage, deck and the macro bar. The top bar holds Kymogram's mark (click for About), the preset name and its library, the CPU figure, Mutate and its amount, A/B compare, Undo/Redo and the output meter with the limiter's gain reduction. Kymogram opens at 1280 × 800, scaled to fit smaller screens.",
     "The caliper fills the left of the stage: the source's whole waveform (or, in Wavescan, a scan table's frames in depth with the one Start picks lit in front), the loop window between its jaws with the vernier slider's tenths engraved beneath, the crossfade drawn where it plays, a playhead for each sounding voice and, in Slice mode, a pill for each slice. Its header names the source and how it plays on the left and the converter's clock, bits, interpolation and output filter on the right; its foot holds PLAY, HOLD, the audition chord, the play mode, LOAD and the WAV drag-out.",
     "On the right of the stage sit three cards. Z-Plane draws the filter's poles and zeros on a polar map (frequency around the circle, low on the right; sharper nearer the rim) beside its response over the live spectrum, with a handle for Frequency across and Morph up. Converter draws each tick held and quantised as stairs and the output filter's line through them, and is a pad for Clock across and Bits up. Voices shows the output's stereo field, the twelve voices with the notes they play, and the stereo correlation.",
-    "Below the stage, seven station tabs (Source, Time, Converter, Filter, Envelopes, Space, Voicing) open their deck pages, and the source strip beside them holds L1 to L4, F1, F2, FEnv, Vel, Key, Whl, AT, Sld and Matrix: drag a source onto any control to route it, or click it to open its page.",
+    "Below the stage, eight station tabs (Source, Time, Engine, Converter, Filter, Envelopes, Space, Voicing) open their deck pages, and the source strip beside them holds L1 to L4, F1, F2, FEnv, Vel, Key, Whl, AT, Sld and Matrix: drag a source onto any control to route it, or click it to open its page.",
   ],
   pages: [
     {
@@ -82,12 +83,23 @@ const manual: ProductManual = {
     {
       title: "Time",
       body: [
-        "TIME sets how the window plays in time, in Chromatic and Slice modes. Varispeed is tape: SPEED plays it faster or slower and the pitch follows, as a turntable does. Stretch keeps the key's pitch at any Speed: grains GRAIN long, each read at the key's pitch, are laid along a time head that moves through the window at Speed, and each is moved by up to 12 ms to where it lines up with the one before, so the joins do not comb. Beats is for drums: at each transient the whole hit plays as it was recorded, and the gap until the next is filled by looping the end of the hit.",
+        "In Chromatic and Slice modes, Speed and Fit control how fast the head travels. Classic offers three time modes. Varispeed is tape: SPEED plays it faster or slower and the pitch follows, as a turntable does. Stretch keeps the key's pitch at any Speed: grains GRAIN long, each read at the key's pitch, are laid along a time head that moves through the window at Speed, and each is moved by up to 12 ms to where it lines up with the one before, so the joins do not comb. Beats is for drums: at each transient the whole hit plays as it was recorded, and the gap until the next is filled by looping the end of the hit.",
         "SMOOTH sets how the grains join. At 0% Stretch splices short grains with almost no crossfade, the metallic, ringing time-stretch of the 1990s samplers; at 100% they overlap by half and line up over the widest search. In Beats it sets the tail: none at 0% (gated chops), faded between, held to the next hit at 100%. FIT TO THE TEMPO sets Speed so that the whole source lasts from 1 beat to 16 bars at the host's tempo, and Speed then scales that (200% plays it in half the beats).",
         "Speed is smoothed, so it can be automated, ridden from a macro or modulated per voice without clicks; at 0% time stands still, and Freeze under Stretch or Beats holds the grains where the window starts. END FADE is how long a sound played once (the One Shot direction, or a One Shot slice) fades into its end, so it never stops mid-wave. SLICE KEYS plays a slice while its key is held (Gate) or whole (One Shot), and Choke cuts the slice before when the next one starts.",
         "The picture is a time map: time out across, to four times the window's length, and the window up. Varispeed is the time head alone; Stretch draws its grains along the head, each reading at the key's pitch; Beats draws each hit from its transient, marked in amber on the left, and its tail looping the end of the hit. While a note sounds, the white line is where its head reads and the dots on the right are its grains. Drag the handle to tilt the head, which sets Speed.",
       ],
       sections: ["Time"],
+    },
+    {
+      title: "Engine",
+      body: [
+        "In Chromatic or Slice, pick an engine and play a new note. Held notes keep the engine they started with. Classic plays the mono mix with the Time page’s mode, seam crossfade and converter interpolation. Wavescan and Loop Synth always use Classic. The other engines read stereo, keep pitch independent of Speed and let you scrub a frozen head with Start.",
+        "Granular scatters small pieces of the sound around the head. Drag Size to change their length. Choose two or more Taps and drag Spacing to hear several moments at once. Increase Jitter for less regular starts and Spread for a wider image. The moving marks show the grains that actually play.",
+        "Additive rebuilds the pitched part of the sound from tracked tones. Drag Partials down to keep fewer of them, then move Shift to offset their frequencies together in Hz. Turn Noise down to uncover the tones, or raise it to bring back breath and attacks.",
+        "Spectral draws the recording and the levels coming out of the engine. Drag Low and High to isolate a band. Raise Sift to leave the strongest peaks, then turn Blur up to let them linger. Comb follows the pitch of the note. Spectral and Additive share Formant.",
+        "Every engine control, including Taps and Taper, is a matrix destination. Route a macro to the control and automate the macro in your DAW. The engine choice is saved with the sound.",
+      ],
+      sections: ["Engine"],
     },
     {
       title: "Converter",
@@ -157,11 +169,11 @@ const manual: ProductManual = {
     loopLength:
       "Drag the caliper's right jaw, or turn the mouse wheel over it.",
     freeze:
-      "Under Varispeed the held window is 40 ms long, or shorter when Loop Length is shorter; under Stretch and Beats the window stays and the grains hold where it starts.",
+      "In Granular, Additive and Spectral, move Start to scrub the frozen sound. Under Classic Varispeed the held window is 40 ms long, or shorter when Loop Length is shorter; under Stretch and Beats the window stays and the grains hold where it starts.",
     timeSpeed:
       "Drag the time map's handle on the Time page to tilt the time head.",
     timeMode:
-      "Acts in Chromatic and Slice modes; Wavescan and Loop Synth play at the key's pitch.",
+      "Sets Classic playback in Chromatic and Slice modes. Wavescan and Loop Synth play at the key’s pitch.",
     zeroLock: "On by default.",
     dacClock:
       "Drag up and down on the caliper, or across the Converter card and page, to sweep it.",

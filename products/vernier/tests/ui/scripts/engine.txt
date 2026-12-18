@@ -1,0 +1,126 @@
+# Select the engine on the stage and play the same source through each picture.
+down 248 437
+up 248 437
+tick 24
+down 130 626
+up 130 626
+tick 20
+expect engine 1
+param engineTaps 3
+param engineSpacing 0.3
+param engineDensity 4
+note on
+tick 30
+shot vn-granular.png
+down 425 537
+drag 451 537
+up 451 537
+tick 10
+expect engineSize 61.9 0.8
+down 497 689
+drag 557 689
+up 557 689
+tick 10
+expect engineSpacing 0.451 0.008
+note off
+down 185 626
+up 185 626
+tick 20
+expect engine 2
+note on
+tick 30
+shot vn-additive.png
+down 841 533
+drag 841 613
+up 841 613
+tick 10
+expect enginePartials 16 1
+down 434 603
+drag 434 592
+up 434 592
+tick 10
+expect engineShift 419.62 2
+note off
+down 246 626
+up 246 626
+tick 20
+expect engine 3
+param engineSift 0.4
+note on
+wait 300
+tick 36
+shot vn-spectral.png
+down 429 719
+drag 429 650
+up 429 650
+tick 10
+expect engineLow 249 6
+down 429 507
+drag 429 560
+up 429 560
+tick 10
+expect engineHigh 3936 90
+down 841 634
+drag 841 570
+up 841 570
+tick 10
+expect engineSift 0.702 0.008
+note off
+tick 240
+still 30
+
+# Step the named choices, assign L1 to Taps with Alt, type and nudge one partial at a time.
+focus 2
+param engine 1
+tick 16
+down 956 682
+up 956 682
+offers 8
+choose 6
+tick 8
+expect engineTaps 5
+down 1110 683
+up 1110 683
+offers Sharp
+choose Swell
+tick 8
+expect engineTaper 3
+alt 1
+down 966 697
+drag 1000 697
+up 1000 697
+alt 0
+tick 8
+expect route.18.dest 173
+expect route.18.amount 0.2 0.01
+param engine 2
+tick 18
+down 955 508
+up 955 508
+type 1
+tick 8
+expect enginePartials 1
+wheel 974 521 1
+tick 10
+expect enginePartials 2
+down 974 492
+up 974 492
+key Up
+tick 12
+expect enginePartials 3
+
+size 80
+# The choice tape offers the modulation menu just like Size and Spread.
+focus 2
+param engine 1
+tick 16
+right 1
+down 1110 683
+up 1110 683
+right 0
+offers L2
+choose L2
+tick 15
+expect route.19.dest 174
+expect route.19.source 2
+expect route.19.amount 0.35 0.01

@@ -30,7 +30,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void prepareWavBounce(bool force = false) override;
     void startWavDrag() override;
 
-    const SampleData* userSample() const override { return sample_.get(); }
+    const std::shared_ptr<const SampleData>& userSource() const override { return sample_; }
     void chooseSample() override { processor_.samples.choose(); }
     bool loadSampleFile(const std::string& path) override;
     std::string sampleNote() const override { return processor_.samples.note(); }

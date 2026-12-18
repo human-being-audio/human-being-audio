@@ -55,7 +55,11 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
 
     // The player's own sample: what the editor loads, and what it reads back. The plugin opens the system's file
     // chooser and decodes off the message thread; the off-screen harness has none.
-    virtual const SampleData* userSample() const { return nullptr; }
+    virtual const std::shared_ptr<const SampleData>& userSource() const {
+        static const std::shared_ptr<const SampleData> empty;
+        return empty;
+    }
+    const SampleData* userSample() const { return userSource().get(); }
     virtual void chooseSample() {}
     virtual bool loadSampleFile(const std::string& /*path*/) { return false; }
     // Whether a file is being dragged over the editor (the plug-in's editor takes the drop).

@@ -32,6 +32,11 @@ struct VoiceTelemetry {
     int source = 0;     // the source it reads (a voice keeps its own when the source changes under it)
 };
 
+struct GrainMark {
+    float at = 0.0f, seconds = 0.0f, level = 0.0f, age = 0.0f;
+    int taper = 0, tap = 0;
+};
+
 struct TelemetrySnapshot {
     float peakL = 0.0f;
     float peakR = 0.0f;
@@ -67,6 +72,14 @@ struct TelemetrySnapshot {
     int leadSlice = -1;
     std::array<float, stretch::kGrainSlots> grainAt{};
     std::array<float, stretch::kGrainSlots> grainLevel{};
+    SampleEngine leadEngine = SampleEngine::classic;
+    double leadPitch = 1.0;
+    double leadRate = 48000.0; // the converter rate actually heard, including glide and Drift
+    bool leadReverse = false, leadLoop = false, leadPingPong = false;
+    int grainCount = 0;
+    std::array<GrainMark, 64> grains{};
+    std::array<float, 8> tapShare{};
+    std::array<float, 48> spectralLevel{};
     // The lead voice's converter: each tick as held (stairs) and after the output filter, at the voices' rate.
     std::array<float, kTelemetryDacPts> dacSteps{};
     std::array<float, kTelemetryDacPts> dacSmooth{};

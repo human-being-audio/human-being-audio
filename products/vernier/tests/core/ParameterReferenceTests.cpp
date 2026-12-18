@@ -17,6 +17,8 @@ std::string sectionOf(const vn::ParamSpec& spec, std::size_t index) {
         return "Macros";
     case vn::Section::source:
         return "Source";
+    case vn::Section::engine:
+        return "Engine";
     case vn::Section::time:
         return "Time";
     case vn::Section::dac:

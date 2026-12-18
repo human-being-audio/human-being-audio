@@ -63,7 +63,7 @@ void PluginProcessor::parameterChanged(const juce::String&, float) {
 void PluginProcessor::handleAsyncUpdate() { syncQualityLatency(); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
-    sampleRate_ = (sampleRate > 8000.0 && std::isfinite(sampleRate)) ? sampleRate : 48000.0;
+    sampleRate_ = (sampleRate >= 8000.0 && std::isfinite(sampleRate)) ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
     standalonePpq_ = 0.0;
     cpuLoad.prepare(sampleRate_);
@@ -193,6 +193,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const int qStep = renderQuality.played(params.choice(ParamId::quality), isNonRealtime());
     engine_.setOversamplingOverride(kQualityFactors[static_cast<std::size_t>(qStep)]);
+    engine_.setNonRealtime(isNonRealtime());
     engine_.setNoteParams(params);
 
     const int bendChoice =
@@ -242,6 +243,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     auto tree = readSession(data, size);
     if (!tree.isValid())
         return;
+    hba::host::defaultMissingParameters(tree, kParams);
     samples.restoreState(tree);
     state.replaceState(tree);
     learn_.restore(state.state);

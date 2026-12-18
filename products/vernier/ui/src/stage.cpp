@@ -96,9 +96,9 @@ class Caliper final : public visage::Frame, public Live {
         const auto& snap = ctx_.model.visuals();
         Key k;
         k.add(ctx_.model.wiredKey());
-        for (ParamId id : {ParamId::source, ParamId::playMode, ParamId::start, ParamId::loopLength, ParamId::loopXfade,
-                           ParamId::direction, ParamId::freeze, ParamId::dacClock, ParamId::bits, ParamId::muLaw,
-                           ParamId::interp, ParamId::touchPlay})
+        for (ParamId id : {ParamId::source, ParamId::engine, ParamId::playMode, ParamId::start, ParamId::loopLength,
+                           ParamId::loopXfade, ParamId::direction, ParamId::freeze, ParamId::dacClock, ParamId::bits,
+                           ParamId::muLaw, ParamId::interp, ParamId::touchPlay})
             k.add(ctx_.model.get(id));
         k.add(static_cast<float>(snap.userGeneration));
         k.add(static_cast<float>(hover_ + 3 * hoverChip_ + 101 * slice()));
@@ -434,7 +434,10 @@ class Caliper final : public visage::Frame, public Live {
 
         // The crossfade: where the window's end fades into its start, as the engine plays it.
         const auto dir = static_cast<Direction>(p.choice(ParamId::direction));
-        const float xf = static_cast<float>(loop::crossfade({xa, xb}, dir, static_cast<double>(p[ParamId::loopXfade])));
+        const float xf =
+            stretch::usesEngine(p)
+                ? 0.0f
+                : static_cast<float>(loop::crossfade({xa, xb}, dir, static_cast<double>(p[ParamId::loopXfade])));
         if (xf > ctx_.px(2.0f)) {
             canvas.setColor(withAlpha(sapphireLight(), 0.16f));
             canvas.triangle(xb - xf, pl.y, xb, pl.y, xb, pl.y + pl.h);
@@ -1022,9 +1025,10 @@ class ConverterCard final : public visage::Frame, public Live {
     void tick() override {
         // What the header prints, as played: it follows Clock and Bits under modulation and rests when they do.
         const Params played = ctx_.model.playedParams();
-        const float now = std::round(played[ParamId::dacClock] / 100.0f) + 1000.0f * std::round(played[ParamId::bits]) +
-                          50000.0f * static_cast<float>(played.on(ParamId::muLaw)) +
-                          100000.0f * static_cast<float>(played.choice(ParamId::interp));
+        const float now =
+            std::round(played[ParamId::dacClock] / 100.0f) + 1000.0f * std::round(played[ParamId::bits]) +
+            50000.0f * static_cast<float>(played.on(ParamId::muLaw)) +
+            100000.0f * static_cast<float>(stretch::usesEngine(played) ? 4 : played.choice(ParamId::interp));
         if (now != drawnKey_) {
             drawnKey_ = now;
             redraw();
@@ -1228,9 +1232,9 @@ class StationStrip final : public visage::Frame, public Live {
         Key k;
         k.add(static_cast<float>(ctx_.focus));
         k.add(static_cast<float>(hovered_));
-        for (ParamId id : {ParamId::source, ParamId::playMode, ParamId::timeMode, ParamId::timeSpeed, ParamId::timeFit,
-                           ParamId::dacClock, ParamId::bits, ParamId::zModel, ParamId::ampRelease, ParamId::roomMix,
-                           ParamId::delayMix, ParamId::voiceMode})
+        for (ParamId id : {ParamId::source, ParamId::engine, ParamId::playMode, ParamId::timeMode, ParamId::timeSpeed,
+                           ParamId::timeFit, ParamId::freeze, ParamId::dacClock, ParamId::bits, ParamId::zModel,
+                           ParamId::ampRelease, ParamId::roomMix, ParamId::delayMix, ParamId::voiceMode})
             k.add(ctx_.model.get(id));
         const float now = k.asFloat();
         if (now != drawnKey_) {
@@ -1284,8 +1288,8 @@ class StationStrip final : public visage::Frame, public Live {
     }
 
   private:
-    static constexpr std::array<const char*, kStationCount> kNames{"Source",    "Time",  "Converter", "Filter",
-                                                                   "Envelopes", "Space", "Voicing"};
+    static constexpr std::array<const char*, kStationCount> kNames{"Source", "Time",      "Engine", "Converter",
+                                                                   "Filter", "Envelopes", "Space",  "Voicing"};
 
     std::pair<float, float> tab(int i) const {
         const float gap = ctx_.px(5.0f);
@@ -1307,6 +1311,9 @@ class StationStrip final : public visage::Frame, public Live {
             return std::string(choices::playMode[static_cast<std::size_t>(choiceOf(ctx_, ParamId::playMode))]);
         case Focus::time:
             return timeSummary(ctx_, true);
+        case Focus::engine:
+            return std::string(
+                choices::engine[usesEngine(ctx_) ? static_cast<std::size_t>(choiceOf(ctx_, ParamId::engine)) : 0]);
         case Focus::dac: {
             char buf[32];
             std::snprintf(buf, sizeof buf, "%g kHz \xc2\xb7 %d bit",
@@ -1351,8 +1358,8 @@ class StagePanel final : public Panel {
         zplane_.setBounds(px(760.0f), px(12.0f), px(496.0f), px(212.0f));
         converter_.setBounds(px(760.0f), px(234.0f), px(242.0f), px(124.0f));
         stereo_.setBounds(px(1014.0f), px(234.0f), px(242.0f), px(124.0f));
-        strip_.setBounds(px(24.0f), px(366.0f), px(600.0f), px(38.0f));
         const float sw = std::min(px(616.0f), sources_.contentWidth());
+        strip_.setBounds(px(24.0f), px(366.0f), px(1216.0f) - sw, px(38.0f));
         sources_.setBounds(px(1256.0f) - sw, px(373.0f), sw, px(26.0f));
     }
 

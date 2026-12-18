@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include "Allocations.h"
+#include <hba/core/test/allocations.h>
 #include "convert.h"
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/spectral_engine.h>
@@ -1186,7 +1186,7 @@ TEST_CASE("Playing, sweeping and retriggering every pad allocates and frees noth
         a.load();
         a.sampler.beat(true);
         std::vector<float> l(512), r(512);
-        kd::test::Allocations counted;
+        hba::core::test::Allocations counted;
         for (int block = 0; block < 400; ++block) {
             for (std::size_t i = 0; i < kd::kPads; ++i) {
                 a.pad(i, F::tune) = static_cast<float>(std::sin(block * .1 + static_cast<double>(i)) * 30);
@@ -1254,7 +1254,7 @@ float walk(const Walk& w, const std::function<void(Rig&)>& setUp, const std::fun
     a.load({}, nullptr, w.makeModels);
     float loudest = 0;
     bool finite = true;
-    kd::test::Allocations counted;
+    hba::core::test::Allocations counted;
     for (int b = 0; b < w.blocks; ++b) {
         if (each)
             each(a, b);
@@ -1286,7 +1286,7 @@ TEST_CASE("The allocation count sees this thread's allocations and frees, and no
             ::operator delete(memory);
         }
     };
-    kd::test::Allocations counted;
+    hba::core::test::Allocations counted;
     churn(3);
     CHECK(counted.allocated() == 3);
     CHECK(counted.freed() == 3);
@@ -1322,7 +1322,7 @@ TEST_CASE("An instance takes what the README says at 48, 96 and 192 kHz, and mak
         // Counted before anything the test reports allocates.
         std::size_t bytes{}, freed{}, again{}, invalid{}, remade{};
         {
-            kd::test::Allocations made;
+            hba::core::test::Allocations made;
             kd::Sampler sampler;
             sampler.prepare(rates[k]);
             bytes = made.bytes();
@@ -1368,7 +1368,7 @@ TEST_CASE("A prepare at a new rate while every engine sounds silences them, then
     const auto play = [&](Rig& a, std::vector<float>& l, std::vector<float>& r) {
         l.assign(static_cast<std::size_t>(blocks * frames), 0.f);
         r.assign(l.size(), 0.f);
-        kd::test::Allocations counted;
+        hba::core::test::Allocations counted;
         for (int b = 0; b < blocks; ++b) {
             a.begin();
             if (b == 0)
@@ -1457,7 +1457,7 @@ TEST_CASE("The audio thread allocates and frees nothing while a worker swaps the
     int blocks = 0;
     float classicHead = -1;
     {
-        kd::test::Allocations counted;
+        hba::core::test::Allocations counted;
         for (; blocks < 20000 && answered.load() < 2; ++blocks) {
             if (blocks == 40)
                 asked = 1;

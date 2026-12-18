@@ -37,7 +37,7 @@ TEST_CASE("PROCESSOR_STATE and PIN_RECALL survive host storage without embedding
 }
 
 #include "Browser.h"
-#include "engine/Allocations.h"
+#include <hba/core/test/allocations.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/offline_export.h>
 #include <hba/core/wav.h>
@@ -1339,7 +1339,7 @@ TEST_CASE("A still editor allocates and writes nothing, a print renders only whe
     const auto before = files();
     std::size_t allocated = 0;
     {
-        kd::test::Allocations counted;
+        hba::core::test::Allocations counted;
         for (int i = 0; i < 200; ++i)
             frame();
         allocated = counted.allocated();

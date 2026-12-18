@@ -25,7 +25,8 @@
 //   read fades over 2 ms from where it is, bounded only by the file. Within 2 ms of the bound the head moves toward,
 //   the partials and noise fade out; a bound moved past the head between calls fades them over 2 ms, and the
 //   verbatim read holds its last sample as it fades, so nothing is read past either end. A loop shorter than a hop
-//   holds the model at its centre.
+//   holds the model at its centre. A cut too short for any uncontaminated analysis frame keeps playing the
+//   bounded verbatim read at the note's pitch instead of bringing in partials or noise from outside the cut.
 // - Jumps (a head not where the last call left it, a loop's wrap): the lanes glide to the new place in two 1.5 ms
 //   stages, a lane whose partial changes first fading where it is; no phase is reset and the noise runs on. Landing
 //   inside an attack from outside it plays the attack from there, faded in over 1.5 ms.
@@ -190,7 +191,8 @@ class PartialEngine {
                 // Not past the loop's end, nor where a ping-pong turns, inside a piece: the read folds between pieces.
                 const double turn = c.loop.wrap == LoopWrap::pingPong ? kPingPongTurn : 0.0;
                 const double room = c.step > 0.0 ? c.loop.b - turn - q : q - (c.loop.a - turn);
-                n = std::clamp(static_cast<int>(std::ceil(room / std::abs(c.step))), 1, n);
+                // A head gliding to rest can take more than INT_MAX samples to reach the turn.
+                n = static_cast<int>(std::clamp(std::ceil(room / std::abs(c.step)), 1.0, static_cast<double>(n)));
             }
             if (moving) {
                 const double t = (static_cast<double>(done) + 0.5 * n) / static_cast<double>(frames);
@@ -255,6 +257,7 @@ class PartialEngine {
         int dir = 1;
         int sense = 1;
         bool fromStart = false;
+        bool verbatim = false; // the cut has no clean frame, so this read outlasts the attack
         bool folds = false; // reads folded into `span`, the loop it started in
         LoopSpan span;
         float entry = 1.0f; // 0..1 along the raised-cosine fade-in of an attack entered by a jump
@@ -448,6 +451,7 @@ class PartialEngine {
     // The targets at `position` into tHz_ .. tTrack_, each level times `gain`; returns the count. Noise targets too.
     int targets(const Call& c, double position, float gain, int& segment) noexcept HBA_NONBLOCKING {
         const partial::FrameRead r = frameAt(c, position);
+        verbatim_ = r.verbatim;
         segment = r.segment;
         partial::NoiseRead read, bands;
         partial::readNoise(*c.model, r, read);
@@ -501,6 +505,7 @@ class PartialEngine {
                        ? spliceAt(c, position, static_cast<double>(m.onsets[static_cast<std::size_t>(onset)]), 1)
                        : spliceAt(c, position, position, c.dir);
         s.fromStart = true;
+        s.verbatim = verbatim_;
         addSplice(c, s);
         report_.attack = 1.0f;
         counter_ = 0;
@@ -802,7 +807,7 @@ class PartialEngine {
             len = std::max(len, 1);
             lanes_.render(left + j, right != nullptr ? right + j : nullptr, len, c.lane, c.out);
             addNoise(left + j, right != nullptr ? right + j : nullptr, len);
-            splice(c, left + j, right != nullptr ? right + j : nullptr, len);
+            splice(c, p0 + c.step * static_cast<double>(j), left + j, right != nullptr ? right + j : nullptr, len);
             counter_ -= len;
             if (counter_ == 0)
                 landNoise();
@@ -829,14 +834,7 @@ class PartialEngine {
     }
 
     // The verbatim attacks over n samples of the bank's own sound, which they take their share of.
-    void splice(const Call& c, float* left, float* right, int n) noexcept HBA_NONBLOCKING {
-        bool any = false;
-        for (const auto& s : splices_)
-            any = any || s.active;
-        if (!any) {
-            report_.attack = 0.0f;
-            return;
-        }
+    void splice(const Call& c, double position, float* left, float* right, int n) noexcept HBA_NONBLOCKING {
         const SampleView& file = c.view->file;
         const double speed = file.rate / c.rate * c.pitch;
         const double tick = 1.0 / c.rate;
@@ -844,13 +842,32 @@ class PartialEngine {
         const bool middle = c.out == partial::LaneOut::middle;
         // A read not folding keeps to the file's [first, frames): the loop it left, or never had, does not bound it.
         const double lo = static_cast<double>(file.first), hi = static_cast<double>(file.frames);
-        for (auto& s : splices_)
-            if (s.active && s.folds && !(c.looped && sameSpan(s.span, c.loop))) {
+        bool any = false, held = false;
+        for (auto& s : splices_) {
+            if (!s.active)
+                continue;
+            any = true;
+            if (s.folds && !(c.looped && sameSpan(s.span, c.loop))) {
                 // Its loop moved or was left: it gives way where it reads.
                 unfold(s);
                 if (s.outStep == 0.0f)
                     s.outStep = fall;
             }
+            if (s.verbatim && !verbatim_)
+                s.outStep = fall;
+            held = held || (s.verbatim && s.outStep == 0.0f && !s.frozen);
+        }
+        if (verbatim_ && !held && inside(c, position)) {
+            // The window has moved onto a region without a clean frame. Enter its own read with a fade.
+            Splice s = spliceAt(c, position, position, c.dir);
+            s.verbatim = true;
+            s.entry = 0.0f;
+            s.entryStep = fall;
+            addSplice(c, s);
+        } else if (!any) {
+            report_.attack = 0.0f;
+            return;
+        }
         float share = 0.0f;
         for (int i = 0; i < n; ++i) {
             float g = 0.0f, sl = 0.0f, sr = 0.0f;
@@ -859,7 +876,7 @@ class PartialEngine {
                     continue;
                 float law = 0.0f;
                 if (!s.frozen) {
-                    law = static_cast<float>(attackGain(s.seconds, s.fromStart));
+                    law = s.verbatim ? 1.0f : static_cast<float>(attackGain(s.seconds, s.fromStart));
                     if (!s.folds) {
                         // Toward a bound the read fades out and holds past it; the fade moves no faster than over
                         // kEdgeSeconds either way.
@@ -873,8 +890,8 @@ class PartialEngine {
                         reader_.read(file, s.folds ? foldIntoLoop(s.span, s.pos) : s.pos, speed,
                                      s.folds ? s.span : LoopSpan{}, s.lastL, s.lastR);
                     const int travel = s.sense * s.dir;
-                    if ((travel > 0 && s.seconds >= kAttackHoldSeconds + kAttackFadeSeconds) ||
-                        (travel < 0 && s.seconds <= -kAttackLeadSeconds))
+                    if (!s.verbatim && ((travel > 0 && s.seconds >= kAttackHoldSeconds + kAttackFadeSeconds) ||
+                                        (travel < 0 && s.seconds <= -kAttackLeadSeconds)))
                         s.active = false;
                     s.pos += static_cast<double>(s.dir) * speed;
                     s.seconds += static_cast<double>(travel) * tick;
@@ -941,6 +958,7 @@ class PartialEngine {
     double lastShift_ = 0.0;
     bool pending_ = false;
     bool started_ = false;
+    bool verbatim_ = false;
     PartialReport report_;
 };
 

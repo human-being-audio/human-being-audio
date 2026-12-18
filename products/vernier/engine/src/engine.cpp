@@ -6,6 +6,7 @@
 #include "vn/loop_law.h"
 #include "vn/stretch_law.h"
 
+#include "sample_cell.h"
 #include "space.h"
 #include "vn/biquad.h"
 #include "vn/preset.h"
@@ -20,6 +21,7 @@
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/note_stack.h>
 #include <hba/dsp/oversampling.h>
+#include <hba/dsp/sample_exchange.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/voice_allocator.h>
 
@@ -28,6 +30,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -46,6 +49,7 @@ constexpr int kSincPhases = 256;
 constexpr double kDeclickSeconds = 0.003;
 constexpr double kOneShotFadeSeconds = 0.002;
 constexpr double kChokeSeconds = 0.005;
+constexpr double kClockDrift = 0.015;
 // A window played once always fades into its end over at least this, so it never stops mid-wave.
 constexpr double kMinEndFadeSeconds = 0.0005;
 using loop::kMinLoop;
@@ -349,6 +353,42 @@ struct Grain {
     double cut = 1.0, cutStep = 0.0; // a cut fades the grain out over stretch::kCutSeconds
 };
 
+// Both sides share tick times, never their sample holds, nonlinear history or filter state.
+struct VoiceSide {
+    double dacHeld = 0.0;
+    double blepPrev = 0.0;
+    double blepPrevCorr = 0.0;
+    ReconRamp recon;
+    PreampAdaa preamp;
+    ZPlaneRamp zplane;
+
+    void quantize(double raw, double bits, bool muLaw, double t, double& corrNow) noexcept HBA_NONBLOCKING {
+        const double q = dac::quantize(raw, bits, muLaw);
+        const double delta = q - dacHeld;
+        dacHeld = q;
+        blepPrevCorr += delta * 0.5 * t * t;
+        corrNow -= delta * 0.5 * (1.0 - t) * (1.0 - t);
+    }
+
+    double convert(double correction, const dac::Preamp& pre, double biasOut, double& zoh,
+                   double& smooth) noexcept HBA_NONBLOCKING {
+        zoh = blepPrev + blepPrevCorr;
+        blepPrev = dacHeld;
+        blepPrevCorr = correction;
+        smooth = recon.process(zoh, 0.0);
+        return (preamp.process(pre.gain * smooth + pre.bias) - biasOut) * pre.makeup;
+    }
+
+    double filter(double x, const Drive& drive) noexcept HBA_NONBLOCKING {
+        const double y = zplane.process(applyDrive(drive, x), zplane::kStageCeiling) * drive.post;
+        if (std::isfinite(y))
+            return y;
+        zplane.reset();
+        recon.reset();
+        return 0.0;
+    }
+};
+
 struct Voice {
     bool active = false;
     bool held = false;
@@ -373,6 +413,8 @@ struct Voice {
     std::uint32_t seed = 0;
     std::array<double, kFuncCount> funcSends{};
 
+    SampleEngine engine = SampleEngine::classic;
+    bool stereo = false;
     int srcIndex = 0;
     int slice = 0;
     bool sourcePending = true; // takes the block's source when it first renders
@@ -400,12 +442,7 @@ struct Voice {
     double rawA = -1.0, rawB = -1.0, snapA = 0.0, snapB = 0.0;
 
     double dacPhase = 1.0;
-    double dacHeld = 0.0;
-    double blepPrev = 0.0;
-    double blepPrevCorr = 0.0;
-    ReconRamp recon;
-    PreampAdaa preamp;
-    ZPlaneRamp zplane;
+    VoiceSide left, right;
     double subPhase = 0.0;
 
     std::uint32_t driftRng = 1;
@@ -438,6 +475,7 @@ using loop::smoothstep;
 
 struct VoiceRun {
     const SampleData* src = nullptr;
+    bool steady = false;
     bool scanMode = false; // Wavescan reading a scan table's frames
     PlayMode mode = PlayMode::chromatic;
     Direction direction = Direction::forward;
@@ -475,14 +513,19 @@ struct Engine::Impl {
     std::atomic<int> osOverride{0};
     int activeOs = 2;
 
-    std::atomic<const SampleData*> pendingUser{nullptr};
-    std::atomic<std::uint32_t> pendingUserGen{0};
-    std::atomic<std::uint32_t> userAck{0};
+    struct Import {
+        std::shared_ptr<const SampleData> data;
+        std::uint32_t generation = 0;
+    };
+    hba::dsp::SampleExchange<Import> imports;
     const SampleData* user = nullptr;
     std::uint32_t userGen = 0;
     int currentSource = 12;
 
     std::array<Voice, kMaxVoices> voices{};
+    std::array<SampleCell, kMaxVoices> cells{};
+    double preparedRate = 0.0;
+    bool offline = false;
     hba::dsp::NoteStack monoStack{};
     std::uint64_t noteCounter = 0;
     std::uint32_t seedCounter = 0;
@@ -560,6 +603,13 @@ struct Engine::Impl {
 
     void prepare(double sr) {
         sampleRate = std::clamp(std::isfinite(sr) ? sr : 48000.0, 8000.0, 768000.0);
+        if (preparedRate != sampleRate) {
+            // The converter can tick faster than a low-rate host, even just above 48 kHz with Drift.
+            const double maxRate = std::max(sampleRate, dac::kMaxClockHz * (1.0 + kClockDrift));
+            for (auto& cell : cells)
+                cell.prepare(maxRate);
+            preparedRate = sampleRate;
+        }
         ensemble.prepare(sampleRate);
         delay.prepare(sampleRate);
         room.prepare(sampleRate);
@@ -652,13 +702,9 @@ struct Engine::Impl {
         v.stepOffset = 0.0;
         v.scanPhase = 0.0;
         v.dacPhase = 1.0;
-        v.dacHeld = 0.0;
-        v.blepPrev = 0.0;
-        v.blepPrevCorr = 0.0;
+        v.left = v.right = {};
+        v.stereo = false;
         v.rawA = v.rawB = -1.0;
-        v.recon.reset();
-        v.preamp.reset();
-        v.zplane.reset();
         v.zInit = false;
         v.sm.init = false;
         v.subPhase = 0.0;
@@ -910,11 +956,10 @@ struct Engine::Impl {
     }
 
     void takeUserSample() noexcept HBA_NONBLOCKING {
-        const std::uint32_t gen = pendingUserGen.load(std::memory_order_acquire);
-        if (gen == userGen)
+        if (!imports.pull())
             return;
-        user = pendingUser.load(std::memory_order_acquire);
-        userGen = gen;
+        user = imports.current().data.get();
+        userGen = imports.current().generation;
         const int slices = user != nullptr ? std::max(1, user->sliceCount) : 1;
         for (auto& v : voices)
             if (v.active && v.srcIndex == kUserSource) {
@@ -926,7 +971,6 @@ struct Engine::Impl {
                 v.youngest = -1;
                 v.timeDone = false;
             }
-        userAck.store(gen, std::memory_order_release);
     }
 
     // The window the playhead loops in this tick (source samples), with its crossfade and period.
@@ -954,6 +998,19 @@ struct Engine::Impl {
             }
             a = v.snapA;
             b = v.snapB;
+        }
+        if (v.stereo) {
+            // Only whole file frames in [a,b) belong to a read, even when a filter reaches either edge.
+            const double last = std::min(static_cast<double>(s.length), run.mode == PlayMode::slice && s.sliceCount > 0
+                                                                            ? static_cast<double>(s.sliceEnd(v.slice))
+                                                                            : hi);
+            // A float row can place an integral cut (0.1 of 24000, say) just above a whole frame.
+            const auto cut = [](double frame) {
+                const double tolerance = std::min(0.001, frame * 0.5 * std::numeric_limits<float>::epsilon());
+                return std::ceil(frame - tolerance);
+            };
+            a = std::clamp(cut(a), lo, std::max(lo, last - 1.0));
+            b = std::min(cut(b), last);
         }
         v.winA = a;
         v.winB = b;
@@ -1082,6 +1139,50 @@ struct Engine::Impl {
         if (moveHead(v, v.pos, v.dir, run, step, loopSynth, true))
             v.oneShotDone = true;
         return readWindow(v, run, v.pos) * endGain(v, run, v.pos);
+    }
+
+    // One tick at the converter clock. The head moves in file time, independent of the read's pitch.
+    std::array<double, 2> engineRead(Voice& v, SampleCell& cell, const VoiceRun& run, double clockHz, double pitchStep,
+                                     double remaining) noexcept HBA_NONBLOCKING {
+        const double a = v.winA, b = v.winB;
+        const bool ping = !run.once && run.direction == Direction::pingPong;
+        if (!ping || run.frozen)
+            v.dir = run.direction == Direction::reverse ? -1 : 1;
+        const double speed = run.frozen ? 0.0 : v.sm.speed * run.src->rate / clockHz;
+        const double turn = ping ? hba::dsp::kPingPongTurn : 0.0;
+        if (run.once && !run.frozen && (v.dir < 0 ? v.pos < a : v.pos >= b)) {
+            v.oneShotDone = true;
+            return {};
+        }
+        if (run.frozen || v.pos < a - turn || (ping ? v.pos > b - turn : v.pos >= b))
+            v.pos = v.dir < 0 ? b - 1.0 : a;
+        const double step = static_cast<double>(v.dir) * speed;
+        const auto out = cell.tick(v.engine, *run.src, {v.pos, step}, clockHz, pitchStep * clockHz / run.src->rate,
+                                   v.seed, remaining);
+        const double gain = endGain(v, run, v.pos);
+        v.pos += step;
+        if (v.pos < a - turn || v.pos >= b - turn) {
+            if (run.once) {
+                v.pos = std::clamp(v.pos, a, b - 1.0);
+                v.oneShotDone = true;
+            } else if (ping) {
+                // Preserve the overshoot even if one tick crosses several turns.
+                const double span = b - a;
+                double phase = std::fmod(v.pos - a + turn, 2.0 * span);
+                if (phase < 0.0)
+                    phase += 2.0 * span;
+                if (phase >= span) {
+                    phase = 2.0 * span - phase;
+                    v.dir = -v.dir;
+                }
+                v.pos = a - turn + phase;
+            } else {
+                v.pos = hba::dsp::foldIntoLoop({a, b, hba::dsp::LoopWrap::loop}, v.pos);
+                if (run.direction == Direction::step)
+                    v.stepOffset += 0.25 * (b - a);
+            }
+        }
+        return {out[0] * gain, out[1] * gain};
     }
 
     // A free grain slot, else the quietest grain's, so a window looping faster than the slots turn over (a few ms
@@ -1260,8 +1361,10 @@ struct Engine::Impl {
             decim4L.reset();
             decim4R.reset();
             for (auto& v : voices) {
-                v.recon.reset();
-                v.zplane.reset();
+                v.left.recon.reset();
+                v.right.recon.reset();
+                v.left.zplane.reset();
+                v.right.zplane.reset();
             }
             activeOs = os;
         }
@@ -1284,6 +1387,7 @@ struct Engine::Impl {
             }
         }
 
+        const auto sampleEngine = static_cast<SampleEngine>(params.choice(ParamId::engine));
         const auto playMode = static_cast<PlayMode>(params.choice(ParamId::playMode));
         const auto direction = static_cast<Direction>(params.choice(ParamId::direction));
         const auto interp = static_cast<Interp>(params.choice(ParamId::interp));
@@ -1429,9 +1533,13 @@ struct Engine::Impl {
             const VoiceChunk sharedChunk = fillVoiceChunk(lastSums);
             std::array<VoiceChunk, kMaxVoices> voiceChunk{};
             if (!hasVoiceRoutes) {
-                for (int vi = 0; vi < kMaxVoices; ++vi)
-                    if (voices[static_cast<std::size_t>(vi)].active)
-                        voiceChunk[static_cast<std::size_t>(vi)] = sharedChunk;
+                for (std::size_t vi = 0; vi < voices.size(); ++vi) {
+                    if (!voices[vi].active)
+                        continue;
+                    voiceChunk[vi] = sharedChunk;
+                    if (voices[vi].engine != SampleEngine::classic || sampleEngine != SampleEngine::classic)
+                        cells[vi].setRows(params, lastSums);
+                }
             } else {
                 for (int vi = 0; vi < kMaxVoices; ++vi) {
                     auto& v = voices[static_cast<std::size_t>(vi)];
@@ -1455,7 +1563,10 @@ struct Engine::Impl {
                     for (int f = 0; f < kFuncCount; ++f)
                         v.funcSends[static_cast<std::size_t>(f)] =
                             vs[static_cast<std::size_t>(modulatorSource(kLfoCount + f))];
-                    voiceChunk[static_cast<std::size_t>(vi)] = fillVoiceChunk(Matrix::sums(routes, vs));
+                    const auto sums = Matrix::sums(routes, vs);
+                    voiceChunk[static_cast<std::size_t>(vi)] = fillVoiceChunk(sums);
+                    if (v.engine != SampleEngine::classic || sampleEngine != SampleEngine::classic)
+                        cells[static_cast<std::size_t>(vi)].setRows(params, sums);
                 }
             }
 
@@ -1479,6 +1590,7 @@ struct Engine::Impl {
                 if (v.sourcePending) {
                     v.sourcePending = false;
                     v.srcIndex = currentSource;
+                    v.engine = sampleEngine;
                     const SampleData* s0 = sourceAt(v.srcIndex);
                     const int slices = s0 ? std::max(1, s0->sliceCount) : 1;
                     v.slice = ((v.midiNote - kSliceBaseNote) % slices + slices) % slices;
@@ -1518,11 +1630,21 @@ struct Engine::Impl {
                 const SampleData* s = run.src;
                 if (s == nullptr || s->mips[0].empty())
                     continue;
-                const double clockHz = vp.clockHz * (1.0 + 0.015 * vp.drift * v.driftB);
+                const double clockHz = vp.clockHz * (1.0 + kClockDrift * vp.drift * v.driftB);
                 const bool scanTable = s->scan() && playMode == PlayMode::wavescan;
                 run.scanMode = scanTable;
                 const bool loopSynth =
                     playMode == PlayMode::loopSynth || (playMode == PlayMode::wavescan && !scanTable);
+                const bool stereo = v.engine != SampleEngine::classic && stretch::timeActs(playMode);
+                auto& cell = cells[static_cast<std::size_t>(vi)];
+                if (v.stereo != stereo) {
+                    v.stereo = stereo;
+                    v.fresh = true;
+                    if (stereo)
+                        v.right = v.left;
+                }
+                if (v.fresh)
+                    cell.starting = true;
                 run.time = scanTable || loopSynth ? TimeMode::varispeed : stretch::timeOf(playMode, timeSet);
                 run.once = direction == Direction::oneShot || v.hit;
                 run.speed =
@@ -1532,14 +1654,21 @@ struct Engine::Impl {
                         : 1.0;
                 run.grainMs = vp.grainMs;
                 run.smooth = vp.smooth;
-                run.frozen = freeze && run.time != TimeMode::varispeed;
+                run.frozen = freeze && (stereo || run.time != TimeMode::varispeed);
                 run.endFadeSamples = endFadeSec * s->rate;
                 if (!scanTable) {
                     const PlayMode windowMode = loopSynth ? PlayMode::loopSynth : playMode;
                     VoiceRun tmp = run;
                     tmp.mode = windowMode;
-                    computeWindow(v, *s, tmp, freeze && run.time == TimeMode::varispeed, zeroLock, vp.loopLength,
-                                  vp.xfade);
+                    computeWindow(v, *s, tmp, freeze && !stereo && run.time == TimeMode::varispeed, zeroLock,
+                                  vp.loopLength, stereo ? 0.0 : vp.xfade);
+                    if (stereo) {
+                        cell.configure(v.engine, *s, v.winA, v.winB, run.once, direction == Direction::pingPong,
+                                       !offline);
+                        run.steady = std::abs(v.currentPitch - v.targetPitch) < 1.0e-10 &&
+                                     (!v.sm.init || (std::abs(v.sm.clockLog - std::log2(vp.clockHz)) < 1.0e-10 &&
+                                                     std::abs(v.sm.speed - run.speed) < 1.0e-10));
+                    }
                 }
                 // The source's own samples per second at this note, to choose a mip ahead of the ticks.
                 const double hz = tuning.noteToHz(v.midiNote, octShiftSt + vp.tune + vp.fine * 0.01);
@@ -1572,7 +1701,9 @@ struct Engine::Impl {
 
                 // Converter output filter at the voices' rate, gliding to the new clock over this tick.
                 const auto rd = dac::reconDesign(recon, clockHz, osSr);
-                v.recon.setTarget(rd.sections, rd.count, osChunk);
+                v.left.recon.setTarget(rd.sections, rd.count, osChunk);
+                if (stereo)
+                    v.right.recon.setTarget(rd.sections, rd.count, osChunk);
 
                 // Filter: the setting glides with a 1.5 ms lag, its coefficients linearly across the tick.
                 const double keyOct = (v.currentPitch - 60.0) / 12.0;
@@ -1598,7 +1729,9 @@ struct Engine::Impl {
                 zs.scale = std::exp2(std::clamp(v.zScaleLog, -8.0, 8.0));
                 zs.twelve = twelvePoles;
                 const auto zd = zplane::design(zs, osSr);
-                v.zplane.setTarget(zd.sections.data(), zd.count, osChunk);
+                v.left.zplane.setTarget(zd.sections.data(), zd.count, osChunk);
+                if (stereo)
+                    v.right.zplane.setTarget(zd.sections.data(), zd.count, osChunk);
             }
 
             if (pos + chunk >= numSamples) {
@@ -1716,7 +1849,7 @@ struct Engine::Impl {
                     const bool stalled = run.mipData == nullptr || run.frozen || v.sm.speed < 1.0e-3;
                     if (v.hit && stalled && !v.held && !v.sustained && !v.ampEnv.releasing())
                         releaseVoice(v);
-                    const double clockHz = std::exp2(v.sm.clockLog) * (1.0 + 0.015 * vp.drift * v.driftB);
+                    const double clockHz = std::exp2(v.sm.clockLog) * (1.0 + kClockDrift * vp.drift * v.driftB);
                     vTickInc[static_cast<std::size_t>(vi)] = clockHz / osSr;
                     vClockHz[static_cast<std::size_t>(vi)] = clockHz;
                     vLevels[static_cast<std::size_t>(vi)] = v.sm.bits;
@@ -1736,9 +1869,9 @@ struct Engine::Impl {
                                                            12.0);
                         else
                             perSecond = s.rate * hz / std::max(1.0, s.rootHz);
-                        if (freeze && !run.scanMode && !loopSynth && run.time == TimeMode::varispeed)
+                        if (freeze && !v.stereo && !run.scanMode && !loopSynth && run.time == TimeMode::varispeed)
                             perSecond = s.rate * hz / std::max(1.0, s.rootHz);
-                        if (run.time == TimeMode::varispeed)
+                        if (!v.stereo && run.time == TimeMode::varispeed)
                             perSecond *= v.sm.speed;
                         vPerSecond[static_cast<std::size_t>(vi)] = perSecond / clockHz;
                     }
@@ -1756,7 +1889,7 @@ struct Engine::Impl {
                             if (!v.active)
                                 continue;
                             const auto& run = runs[static_cast<std::size_t>(vi)];
-                            double x = 0.0;
+                            double x = 0.0, xr = 0.0;
                             if (run.src != nullptr && run.mipData != nullptr && !v.oneShotDone) {
                                 const double tickInc = vTickInc[static_cast<std::size_t>(vi)];
                                 const double bits = vLevels[static_cast<std::size_t>(vi)];
@@ -1764,51 +1897,57 @@ struct Engine::Impl {
                                 const bool loopSynth = playMode == PlayMode::loopSynth ||
                                                        (playMode == PlayMode::wavescan && !run.scanMode);
                                 v.dacPhase += tickInc;
-                                double corrNow = 0.0;
+                                double corrNow = 0.0, corrRight = 0.0;
                                 // Up to six ticks a sample at 48 kHz on an 8 kHz host: the loop takes every one.
                                 const int maxTicks = 2 + static_cast<int>(tickInc);
                                 int guard = 0;
                                 while (v.dacPhase >= 1.0 && guard++ < maxTicks) {
                                     v.dacPhase -= 1.0;
                                     const double t = std::min(v.dacPhase / std::max(tickInc, 1.0e-9), 0.999999);
-                                    const double raw =
-                                        run.time == TimeMode::varispeed
-                                            ? tickRead(v, run, step, loopSynth)
-                                            : timeRead(v, run, v.sm.speed, step, vClockHz[static_cast<std::size_t>(vi)],
-                                                       loopSynth);
-                                    const double q = dac::quantize(raw, bits, run.muLaw);
-                                    const double delta = q - v.dacHeld;
-                                    v.dacHeld = q;
-                                    v.blepPrevCorr += delta * 0.5 * t * t;
-                                    corrNow -= delta * 0.5 * (1.0 - t) * (1.0 - t);
+                                    const auto index = static_cast<std::size_t>(vi);
+                                    if (v.stereo) {
+                                        if (v.oneShotDone)
+                                            break;
+                                        // How many more ticks, including this one, fit before the next control
+                                        // change? Round down if the last falls within a rounding error of the end.
+                                        const double remaining =
+                                            run.steady
+                                                ? 1.0 + v.dacPhase + ((chunk - n) * os - sub - 1) * tickInc - 1.0e-8
+                                                : 1.0;
+                                        const auto raw =
+                                            engineRead(v, cells[index], run, vClockHz[index], step, remaining);
+                                        v.left.quantize(raw[0], bits, run.muLaw, t, corrNow);
+                                        v.right.quantize(raw[1], bits, run.muLaw, t, corrRight);
+                                    } else {
+                                        const double raw =
+                                            run.time == TimeMode::varispeed
+                                                ? tickRead(v, run, step, loopSynth)
+                                                : timeRead(v, run, v.sm.speed, step, vClockHz[index], loopSynth);
+                                        v.left.quantize(raw, bits, run.muLaw, t, corrNow);
+                                    }
                                 }
-                                const double zoh = v.blepPrev + v.blepPrevCorr;
-                                v.blepPrev = v.dacHeld;
-                                v.blepPrevCorr = corrNow;
-                                const double smooth = v.recon.process(zoh, 0.0);
-                                x = (v.preamp.process(run.pre.gain * smooth + run.pre.bias) - run.preampBiasOut) *
-                                    run.pre.makeup;
+                                double zoh = 0.0, smooth = 0.0;
+                                if (v.stereo)
+                                    xr = v.right.convert(corrRight, run.pre, run.preampBiasOut, zoh, smooth);
+                                x = v.left.convert(corrNow, run.pre, run.preampBiasOut, zoh, smooth);
                                 if (vi == leadVoice) {
                                     dacStepRing[static_cast<std::size_t>(dacWrite)] = static_cast<float>(zoh);
                                     dacSmoothRing[static_cast<std::size_t>(dacWrite)] = static_cast<float>(smooth);
                                     dacWrite = (dacWrite + 1) % kTelemetryDacPts;
                                 }
                             }
-                            double y =
-                                v.zplane.process(applyDrive(run.drive, x), zplane::kStageCeiling) * run.drive.post;
-                            if (!std::isfinite(y)) {
-                                v.zplane.reset();
-                                v.recon.reset();
-                                y = 0.0;
-                            }
+                            double y = v.left.filter(x, run.drive);
+                            double yr = v.stereo ? v.right.filter(xr, run.drive) : y;
                             if (v.sm.sub > 1.0e-4) {
                                 v.subPhase += vHz[static_cast<std::size_t>(vi)] * run.subRatio / osSr;
                                 v.subPhase -= std::floor(v.subPhase);
-                                y += std::sin(kTwoPi * v.subPhase) * v.sm.sub * 0.7;
+                                const double subSignal = std::sin(kTwoPi * v.subPhase) * v.sm.sub * 0.7;
+                                y += subSignal;
+                                yr += subSignal;
                             }
                             const double g = vAmp[static_cast<std::size_t>(vi)] * voiceTrim;
                             mixL += y * g * run.panL;
-                            mixR += y * g * run.panR;
+                            mixR += yr * g * run.panR;
                         }
                         osBufL[static_cast<std::size_t>(sub)] = static_cast<float>(mixL);
                         osBufR[static_cast<std::size_t>(sub)] = static_cast<float>(mixR);
@@ -1923,7 +2062,9 @@ struct Engine::Impl {
                 tv.windowStart = static_cast<float>(framePos);
                 tv.windowEnd = static_cast<float>(framePos + 1.0 / static_cast<double>(kScanFrames));
             } else {
-                tv.playhead = static_cast<float>(std::clamp(v.pos / len, 0.0, 1.0));
+                const auto& cell = cells[static_cast<std::size_t>(i)];
+                const double head = v.stereo && !cell.starting ? cell.position : v.pos;
+                tv.playhead = static_cast<float>(std::clamp(head / len, 0.0, 1.0));
                 tv.windowStart = static_cast<float>(std::clamp(v.winA / len, 0.0, 1.0));
                 tv.windowEnd = static_cast<float>(std::clamp(v.winB / len, 0.0, 1.0));
             }
@@ -1935,6 +2076,11 @@ struct Engine::Impl {
         }
         // The newest voice: the slice it plays and its grains, where each reads and how loud.
         telemetry.leadSlice = -1;
+        telemetry.leadEngine = SampleEngine::classic;
+        telemetry.leadPitch = 1.0;
+        telemetry.leadRate = sampleRate;
+        telemetry.leadReverse = telemetry.leadLoop = telemetry.leadPingPong = false;
+        telemetry.grainCount = 0;
         for (int g = 0; g < stretch::kGrainSlots; ++g) {
             telemetry.grainAt[static_cast<std::size_t>(g)] = -1.0f;
             telemetry.grainLevel[static_cast<std::size_t>(g)] = 0.0f;
@@ -1955,6 +2101,8 @@ struct Engine::Impl {
             telemetry.leadSlice = playMode == PlayMode::slice ? v.slice : -1;
             const SampleData* s = sourceAt(v.srcIndex);
             const double len = s ? static_cast<double>(std::max(1, s->length)) : 1.0;
+            if (v.stereo && s != nullptr)
+                cells[static_cast<std::size_t>(telemetryLead)].report(v.engine, len, telemetry, modParams);
             for (int g = 0; g < stretch::kGrainSlots; ++g) {
                 const auto& gr = v.grains[static_cast<std::size_t>(g)];
                 if (!gr.active)
@@ -2006,6 +2154,8 @@ Engine::~Engine() = default;
 void Engine::prepare(double sampleRate, int) { impl_->prepare(sampleRate); }
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 
+void Engine::setNonRealtime(bool offline) noexcept HBA_NONBLOCKING { impl_->offline = offline; }
+
 void Engine::setOversamplingOverride(int factor) noexcept HBA_NONBLOCKING {
     impl_->osOverride.store(factor, std::memory_order_relaxed);
 }
@@ -2021,13 +2171,12 @@ void Engine::setTuning(const hba::dsp::TuningTable& table) noexcept HBA_NONBLOCK
 const hba::dsp::TuningTable& Engine::tuning() const noexcept HBA_NONBLOCKING { return impl_->tuning; }
 void Engine::setNoteParams(const Params& params) noexcept HBA_NONBLOCKING { impl_->syncNoteParams(params); }
 
-void Engine::setUserSample(const SampleData* data, std::uint32_t generation) noexcept HBA_NONBLOCKING {
-    impl_->pendingUser.store(data, std::memory_order_release);
-    impl_->pendingUserGen.store(generation, std::memory_order_release);
-}
-
-std::uint32_t Engine::userSampleAck() const noexcept HBA_NONBLOCKING {
-    return impl_->userAck.load(std::memory_order_acquire);
+void Engine::setUserSample(std::shared_ptr<const SampleData> data, std::uint32_t generation) noexcept {
+    auto& writer = impl_->imports;
+    writer.writable() = {std::move(data), generation};
+    writer.publish();
+    // Only the producer releases a source, including the previous unread publication.
+    writer.writable().data.reset();
 }
 
 void Engine::noteOn(int midiNote, float velocity, int memberChannel) noexcept HBA_NONBLOCKING {

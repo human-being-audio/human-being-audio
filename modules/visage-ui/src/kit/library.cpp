@@ -375,7 +375,7 @@ class Library final : public Panel {
     }
 
     void resized() override {
-        layoutHeader();
+        updateTabs();
         search_.restyle(12.0f); // the window may have been resized
         const float footer = hasActions() ? kFooter : 0.0f;
         grid_.setBounds(px(60.0f), px(54.0f), width() - px(120.0f), height() - px(62.0f) - px(footer));
@@ -567,23 +567,25 @@ class Library final : public Panel {
         updateTabs();
     }
 
-    void layoutHeader() {
+    void updateTabs() {
         const float available = width() - px(120.0f);
-        const float search = std::clamp(available - categories_.widthWithTrailingGap(), px(128.0f), px(220.0f));
+        const float minSearch = px(128.0f);
+        const auto favourites =
+            std::count_if(entries_.begin(), entries_.end(), [](const Entry& e) { return e.favourite; });
+        const auto setTabs = [&](bool showCounts) {
+            std::vector<std::string> tabs{"All  " + std::to_string(entries_.size()),
+                                          "Favourites  " + std::to_string(favourites)};
+            for (const auto& [name, n] : counts_)
+                tabs.push_back(showCounts ? name + "  " + std::to_string(n) : name);
+            categories_.setItems(std::move(tabs));
+        };
+        // A long bank can push the last category (often User) under the search box. Keep the names and both totals.
+        setTabs(true);
+        if (categories_.widthWithTrailingGap() > available - minSearch)
+            setTabs(false);
+        const float search = std::clamp(available - categories_.widthWithTrailingGap(), minSearch, px(220.0f));
         categories_.setBounds(px(60.0f), px(20.0f), available - search - px(8.0f), px(24.0f));
         search_.setBounds(width() - px(60.0f) - search, px(15.0f), search, px(26.0f));
-    }
-
-    void updateTabs() {
-        int favourites = 0;
-        for (const auto& e : entries_)
-            favourites += e.favourite ? 1 : 0;
-        std::vector<std::string> tabs{"All  " + std::to_string(entries_.size()),
-                                      "Favourites  " + std::to_string(favourites)};
-        for (const auto& [name, n] : counts_)
-            tabs.push_back(name + "  " + std::to_string(n));
-        categories_.setItems(std::move(tabs));
-        layoutHeader();
     }
 
     void rebuild(hba::core::PresetScan& scan) {

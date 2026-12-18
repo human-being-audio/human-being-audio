@@ -14,6 +14,8 @@ std::string_view groupOf(ParamId id) {
     switch (spec(id).section) {
     case Section::source:
         return "Source";
+    case Section::engine:
+        return "Engine";
     case Section::time:
         return "Time";
     case Section::dac:
@@ -109,7 +111,7 @@ double Model::probeReconDb(const Params& p, double hz) const {
 std::string_view Model::destGroup(int param) const { return groupOf(static_cast<ParamId>(param)); }
 
 std::vector<std::string> Model::destGroupOrder() const {
-    return {"Source", "Time", "Converter", "Filter", "Envelopes", "Space", "Voicing", "Motion"};
+    return {"Source", "Time", "Engine", "Converter", "Filter", "Envelopes", "Space", "Voicing", "Motion"};
 }
 
 } // namespace vn::ui

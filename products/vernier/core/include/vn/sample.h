@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A source as the voices read it: mono samples at their own rate with octave mip levels, its pitch, its slices and,
+// A source as the voices read it: samples at their own rate with octave mip levels, its pitch, its slices and,
 // for a scan table, its frames. The vault's sources and the player's own sample are the same thing. Built off the
 // audio thread, read-only after that.
 #pragma once
@@ -7,14 +7,20 @@
 #include "vn/params.h"
 
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/sample_view.h>
 
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
 #include <vector>
+
+namespace hba::dsp {
+struct PartialModel;
+}
 
 namespace vn {
 
@@ -37,6 +43,9 @@ struct SampleData {
     // Mip k holds length >> k samples, band-limited below its own Nyquist. A scan table's mips are its frames, one
     // after another, each frame (kScanFrameLength >> k) long.
     std::array<std::vector<float>, kScanMips> mips{};
+    // Classic reads the mono fold above. Only a stereo import needs two more planes for the sample engines.
+    std::array<std::array<std::vector<float>, kSampleMips>, 2> stereo{};
+    std::shared_ptr<const hba::dsp::PartialModel> partials;
     int frames = 0;                           // 0 for a sample, kScanFrames for a scan table
     std::array<int, kMaxSlices + 1> slices{}; // slice starts at mip 0, then the end
     int sliceCount = 0;
@@ -67,6 +76,25 @@ struct SampleData {
     }
 };
 
+inline hba::dsp::SampleView sampleView(const SampleData& data) noexcept HBA_NONBLOCKING {
+    hba::dsp::SampleView v;
+    const bool stereo = !data.stereo[0][0].empty();
+    v.channels = stereo ? 2 : 1;
+    v.frames = static_cast<std::size_t>(data.length);
+    v.rate = data.rate;
+    v.pitchHz = static_cast<float>(data.rootHz);
+    const auto planes = [&](std::size_t k) noexcept HBA_NONBLOCKING -> std::array<const float*, 2> {
+        if (stereo)
+            return {data.stereo[0][k].data(), data.stereo[1][k].data()};
+        return {data.mips[k].data(), data.mips[k].data()};
+    };
+    v.channel = planes(0);
+    v.levels = std::min(data.mipCount, stereo ? kSampleMips : kScanMips) - 1;
+    for (int k = 0; k < v.levels; ++k)
+        v.level[static_cast<std::size_t>(k)] = planes(static_cast<std::size_t>(k + 1));
+    return v;
+}
+
 // The vault: the twelve scan tables then the twelve samples, in the Source list's order. Built on first use.
 const std::array<std::shared_ptr<const SampleData>, kVaultCount>& vault();
 
@@ -82,6 +110,12 @@ struct ImportReport {
 // middle C when it has none), up to sixteen slices placed on its transients, and the mips built. Not real-time.
 std::shared_ptr<SampleData> buildUserSample(std::span<const float> mono, double rate, const std::string& name,
                                             ImportReport* report = nullptr);
+
+// An empty right plane means mono. A recalled analysis belongs to this exact pair of planes.
+std::shared_ptr<SampleData> buildUserSample(std::span<const float> left, std::span<const float> right, double rate,
+                                            const std::string& name, ImportReport* report = nullptr,
+                                            std::shared_ptr<const hba::dsp::PartialModel> saved = {},
+                                            const std::function<bool()>& cancelled = {});
 
 // The detected pitch of a stretch of audio in Hz (YIN), or 0 when it has none.
 double detectPitch(std::span<const float> mono, double rate);

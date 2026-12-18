@@ -16,9 +16,9 @@ target_link_libraries(kd_core_tests PRIVATE hba_core_testing)
 # as every other product's tests do.
 set_source_files_properties(core/ParameterReferenceTests.cpp PROPERTIES COMPILE_OPTIONS -UCATCH_CONFIG_NO_COUNTER)
 
-add_executable(kd_engine_tests engine/PlayerTests.cpp engine/SamplerTests.cpp engine/Allocations.cpp)
+add_executable(kd_engine_tests engine/PlayerTests.cpp engine/SamplerTests.cpp)
 hba_build_for_host_only(kd_engine_tests)
-target_link_libraries(kd_engine_tests PRIVATE kd_engine hba_core_testing Catch2::Catch2WithMain kd_warnings)
+target_link_libraries(kd_engine_tests PRIVATE kd_engine hba_allocation_probe Catch2::Catch2WithMain kd_warnings)
 # The cell's prepared clip, so a test can spoil the frames a move gave up once nothing may read them.
 target_include_directories(kd_engine_tests PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
 # The README's memory figures, which a test measures.
@@ -32,9 +32,9 @@ else()
 endif()
 
 if(KD_BUILD_PLUGIN)
-    add_executable(kd_plugin_tests Tests.cpp LibraryTests.cpp engine/Allocations.cpp)
+    add_executable(kd_plugin_tests Tests.cpp LibraryTests.cpp)
     hba_build_for_host_only(kd_plugin_tests)
-    target_link_libraries(kd_plugin_tests PRIVATE Kindred hba_plugin_host_testing Catch2::Catch2WithMain kd_warnings)
+    target_link_libraries(kd_plugin_tests PRIVATE Kindred hba_allocation_probe hba_plugin_host_testing Catch2::Catch2WithMain kd_warnings)
     catch_discover_tests(kd_plugin_tests TEST_SPEC "~[timing]" DISCOVERY_MODE PRE_TEST)
     catch_discover_tests(kd_plugin_tests TEST_SPEC "[timing]" DISCOVERY_MODE PRE_TEST PROPERTIES RUN_SERIAL TRUE)
 endif()

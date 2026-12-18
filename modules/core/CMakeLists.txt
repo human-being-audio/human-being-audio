@@ -11,3 +11,10 @@ if(NOT TARGET hba_core_testing)
     target_include_directories(hba_core_testing INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/testing/include")
     target_link_libraries(hba_core_testing INTERFACE hba_core)
 endif()
+
+# Only the test executables that count allocations replace global new and delete.
+if(NOT TARGET hba_allocation_probe)
+    add_library(hba_allocation_probe INTERFACE)
+    target_sources(hba_allocation_probe INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/testing/allocations.cpp")
+    target_link_libraries(hba_allocation_probe INTERFACE hba_core_testing)
+endif()

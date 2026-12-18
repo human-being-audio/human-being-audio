@@ -84,8 +84,9 @@ class GrainEngine {
     // What the editor draws: each grain sounding, where it is in the file, how far it reads, how loud it is and where
     // in its window. `level` is GrainWindows::at(taper, age) but where the grain fades in, is cut, stops before an
     // onset or holds at a bound: what it sounded at the last sample, before its tap's attack and normaliser.
+    enum class MarkAt { next, played };
     struct Mark {
-        float position = 0.0f; // file frames, where it reads next
+        float position = 0.0f; // file frames, where it reads next, or last read for MarkAt::played
         float span = 0.0f;     // file frames still to read, negative when reading backwards
         float level = 0.0f;    // its window and fades at the last sample
         float age = 0.0f;      // where in its window it was then: 0 at its birth, 1 at its end
@@ -253,8 +254,9 @@ class GrainEngine {
         reachHi_ = std::max(reachHi_, std::max(head.position, end));
     }
 
-    // The grains sounding now; where more sound than the report holds, the loudest.
-    void report(Report& out) const noexcept HBA_NONBLOCKING {
+    // The grains sounding now; where more sound than the report holds, the loudest. MarkAt::played puts the
+    // position and span at the same sample as the level and age, in the direction heard after any reflection.
+    void report(Report& out, MarkAt when = MarkAt::next) const noexcept HBA_NONBLOCKING {
         out.count = 0;
         for (int k = 0; k < kGrainMaxTaps; ++k) {
             const auto at = static_cast<std::size_t>(k);
@@ -266,8 +268,16 @@ class GrainEngine {
             if (!g.active)
                 continue;
             Mark m;
-            m.position = static_cast<float>(g.fold ? foldIntoLoop(g.loop, g.pos) : g.pos);
-            m.span = static_cast<float>(g.dir * std::max(0.0, g.len - g.age) * lastRho_);
+            const bool played = when == MarkAt::played;
+            const double at = played ? g.pos - g.dir * lastRho_ : g.pos;
+            int dir = g.dir;
+            if (played && g.fold && g.loop.wrap == LoopWrap::pingPong) {
+                const double phase = lapNear(g.loop, at + kPingPongTurn) - g.loop.a;
+                if (phase > g.loop.length() || (phase == g.loop.length() && dir > 0) || (phase == 0.0 && dir < 0))
+                    dir = -dir;
+            }
+            m.position = static_cast<float>(g.fold ? foldIntoLoop(g.loop, at) : at);
+            m.span = static_cast<float>(dir * std::max(0.0, g.len - (played ? g.played : g.age)) * lastRho_);
             m.level = static_cast<float>(g.gain);
             m.age = static_cast<float>(std::clamp(g.played / g.len, 0.0, 1.0));
             m.taper = g.taper;

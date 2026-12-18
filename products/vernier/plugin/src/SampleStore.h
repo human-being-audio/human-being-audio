@@ -15,8 +15,8 @@
 
 namespace vn {
 
-// The player's own sample. A file is decoded and analysed on the loader thread, then handed to the engine; the mono
-// audio it was built from is kept in the session, and rebuilt from there (the build is deterministic) on recall.
+// The loader prepares the sound and its session together. Every published sample already has its Additive model
+// and a lossless copy of exactly the audio the model heard.
 class SampleStore {
   public:
     explicit SampleStore(Engine& engine);
@@ -38,34 +38,28 @@ class SampleStore {
     // session without one leaves Vernier with none.
     void restoreState(juce::ValueTree& session);
 
-    // Frees the samples the engine has let go of.
-    void collect();
-
   private:
     struct Source {
-        std::vector<float> mono;
+        std::vector<float> left, right;
         double rate = 0.0;
         std::string name;
     };
 
     // token: the load request this sample answers, or 0 for a recalled session, which always wins.
-    void publish(std::shared_ptr<const SampleData> sample, Source source, std::string note, bool loaded,
+    void publish(std::shared_ptr<const SampleData> sample, const juce::ValueTree& packed, std::string note, bool loaded,
                  std::uint32_t token = 0);
     // Reads `file` into `out`, or says in a sentence why it did not load.
     static std::string decode(const juce::File& file, Source& out);
+    static juce::ValueTree pack(const Source& source, const hba::dsp::PartialModel& model);
+    static bool unpack(const juce::ValueTree& child, Source& source);
     static std::string describe(const Source& source, const ImportReport& report);
 
     Engine& engine_;
     mutable std::mutex lock_;
     std::shared_ptr<const SampleData> current_;
-    Source source_;
+    juce::ValueTree packed_;
     std::string note_;
     std::uint32_t generation_ = 0;
-    struct Retired {
-        std::shared_ptr<const SampleData> sample;
-        std::uint32_t until; // freed once the engine has taken this generation
-    };
-    std::vector<Retired> retired_;
 
     std::atomic<std::uint32_t> request_{0};
     std::atomic<std::uint32_t> loads_{0};

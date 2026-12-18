@@ -5,15 +5,19 @@
 #include "vn/sample.h"
 
 #include <hba/dsp/control.h>
+#include <hba/dsp/partial_model.h>
+#include <hba/dsp/sample_reader.h>
 #include <hba/dsp/stft.h>
 #include <hba/dsp/svf.h>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <complex>
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <numeric>
 
 namespace vn {
@@ -96,6 +100,8 @@ std::vector<float> synthHarmonics(const std::vector<double>& amp, const std::vec
 std::vector<float> decimate2(const std::vector<float>& in) {
     constexpr int kTaps = 95;
     constexpr int kHalf = kTaps / 2;
+    static_assert(kHalf <= hba::dsp::SampleReader::kLevelReach,
+                  "Shorten the FIR so an octave read cannot include audio outside a slice.");
     static const std::array<double, kTaps> kernel = [] {
         std::array<double, kTaps> k{};
         const double fc = 0.225; // cycles per input sample
@@ -117,34 +123,49 @@ std::vector<float> decimate2(const std::vector<float>& in) {
     for (int o = 0; o < n / 2; ++o) {
         const int c = 2 * o;
         double acc = 0.0;
-        for (int t = 0; t < kTaps; ++t) {
-            const int idx = std::clamp(c + t - kHalf, 0, n - 1);
-            acc += kernel[static_cast<std::size_t>(t)] * static_cast<double>(in[static_cast<std::size_t>(idx)]);
+        if (c >= kHalf && c + kHalf < n) {
+            auto i = static_cast<std::size_t>(c - kHalf);
+            for (const double k : kernel)
+                acc += k * static_cast<double>(in[i++]);
+        } else {
+            for (int t = 0; t < kTaps; ++t) {
+                const int idx = std::clamp(c + t - kHalf, 0, n - 1);
+                acc += kernel[static_cast<std::size_t>(t)] * static_cast<double>(in[static_cast<std::size_t>(idx)]);
+            }
         }
         out[static_cast<std::size_t>(o)] = static_cast<float>(acc);
     }
     return out;
 }
 
-void buildSampleMips(SampleData& s) {
-    s.mipCount = kSampleMips;
-    for (int k = 1; k < kSampleMips; ++k)
-        s.mips[static_cast<std::size_t>(k)] = decimate2(s.mips[static_cast<std::size_t>(k - 1)]);
-    // Keep each mip exactly length >> k long, whatever the rounding.
-    for (int k = 1; k < kSampleMips; ++k)
-        s.mips[static_cast<std::size_t>(k)].resize(static_cast<std::size_t>(s.length >> k), 0.0f);
-    // A band-limited octave rings past its source's peak on sharp hits; every level scales together so none clips
-    // and a voice changing level does not change loudness.
+using Levels = std::span<std::vector<float>>;
+void buildSampleMips(Levels left, Levels right = {}) {
+    // A band-limited octave can ring past the source's peak on sharp hits. Keep one gain across all levels
+    // and both sides, so changing octave never moves the stereo image.
     float peak = 0.0f;
-    for (int k = 0; k < kSampleMips; ++k)
-        for (float v : s.mips[static_cast<std::size_t>(k)])
-            peak = std::max(peak, std::abs(v));
+    for (auto plane : {left, right}) {
+        for (std::size_t k = 1; k < plane.size(); ++k)
+            plane[k] = decimate2(plane[k - 1]);
+        for (auto& level : plane)
+            for (float v : level)
+                peak = std::max(peak, std::abs(v));
+    }
     if (peak > 0.97f) {
         const float g = 0.97f / peak;
-        for (int k = 0; k < kSampleMips; ++k)
-            for (float& v : s.mips[static_cast<std::size_t>(k)])
-                v *= g;
+        for (auto plane : {left, right})
+            for (auto& level : plane)
+                for (float& v : level)
+                    v *= g;
     }
+}
+
+bool analyse(SampleData& s, const std::function<bool()>& cancelled = {}) {
+    auto model = std::make_shared<hba::dsp::PartialModel>();
+    if (hba::dsp::analysePartials(sampleView(s), *model, [&] { return cancelled && cancelled(); }) !=
+        hba::dsp::PartialAnalysis::done)
+        return false;
+    s.partials = std::move(model);
+    return true;
 }
 
 void equalSlices(SampleData& s, int count) {
@@ -256,9 +277,9 @@ double formantEnvelope(double hz, const Vowel& v, double width) {
            0.45 * gauss(hz, v.f3, 180.0 * width);
 }
 
-std::vector<std::shared_ptr<const SampleData>> buildScanTables() {
+std::vector<std::shared_ptr<SampleData>> buildScanTables() {
     constexpr double kRoot = 261.626;
-    std::vector<std::shared_ptr<const SampleData>> out;
+    std::vector<std::shared_ptr<SampleData>> out;
     // Formant Choir: a soft saw through vowels a, e, i, o, u.
     out.push_back(buildScan("Formant Choir", [](double t, auto& amp, auto&) {
         const auto v = vowelAt(t);
@@ -424,7 +445,8 @@ std::shared_ptr<SampleData> makeSample(const std::string& name, double seconds, 
     data.assign(static_cast<std::size_t>(s->length), 0.0f);
     render(data);
     normalizePeak(data, 0.891);
-    buildSampleMips(*s);
+    s->mipCount = kSampleMips;
+    buildSampleMips(Levels(s->mips).first(kSampleMips));
     equalSlices(*s, slices);
     buildOnsets(*s);
     buildOverview(*s);
@@ -711,8 +733,8 @@ void renderTapeChoir(std::vector<float>& out) {
     }
 }
 
-std::vector<std::shared_ptr<const SampleData>> buildSamples() {
-    std::vector<std::shared_ptr<const SampleData>> out;
+std::vector<std::shared_ptr<SampleData>> buildSamples() {
+    std::vector<std::shared_ptr<SampleData>> out;
     const double c3 = midiHz(48), c4 = midiHz(60), c2 = midiHz(36), c5 = midiHz(72);
     out.push_back(makeSample("Minor 9 Stab", 0.9, c3, renderMinor9Stab, 8));
     out.push_back(makeSample("Tine Dub Chord", 2.2, c3, renderTineChord, 8));
@@ -729,15 +751,16 @@ std::vector<std::shared_ptr<const SampleData>> buildSamples() {
     return out;
 }
 
-} // namespace
-
-void buildOnsets(SampleData& data) {
-    const auto starts = detectSlices(data.mips[0], data.rate, kMaxOnsets + 1);
+void assignOnsets(SampleData& data, std::span<const int> starts) {
     data.onsetCount = 0;
     for (int at : starts)
         if (at > 0 && data.onsetCount < kMaxOnsets)
             data.onsets[static_cast<std::size_t>(data.onsetCount++)] = at;
 }
+
+} // namespace
+
+void buildOnsets(SampleData& data) { assignOnsets(data, detectSlices(data.mips[0], data.rate, kMaxOnsets + 1)); }
 
 void buildOverview(SampleData& data) {
     const auto& src = data.mips[0];
@@ -758,12 +781,27 @@ void buildOverview(SampleData& data) {
 const std::array<std::shared_ptr<const SampleData>, kVaultCount>& vault() {
     static const std::array<std::shared_ptr<const SampleData>, kVaultCount> bank = [] {
         std::array<std::shared_ptr<const SampleData>, kVaultCount> b{};
-        const auto scans = buildScanTables();
+        auto sources = buildScanTables();
         const auto samples = buildSamples();
-        for (int i = 0; i < kScanTableCount; ++i)
-            b[static_cast<std::size_t>(i)] = scans[static_cast<std::size_t>(i)];
-        for (int i = 0; i < kVaultSampleCount; ++i)
-            b[static_cast<std::size_t>(kScanTableCount + i)] = samples[static_cast<std::size_t>(i)];
+        sources.insert(sources.end(), samples.begin(), samples.end());
+        // Every engine instance shares these models. Finish the vault once at construction so even a first
+        // offline note can play Additive, with no workers or lazy initialisation on the audio path.
+        std::atomic<std::size_t> next{0};
+        const auto work = [&] {
+            for (;;) {
+                const auto i = next.fetch_add(1, std::memory_order_relaxed);
+                if (i >= sources.size())
+                    break;
+                analyse(*sources[i]);
+                b[i] = sources[i];
+            }
+        };
+        std::array<std::future<void>, 3> workers;
+        for (auto& worker : workers)
+            worker = std::async(std::launch::async | std::launch::deferred, work);
+        work();
+        for (auto& worker : workers)
+            worker.get();
         return b;
     }();
     return bank;
@@ -837,7 +875,9 @@ double detectPitch(std::span<const float> mono, double rate) {
     return period > 0.0 ? rate / period : 0.0;
 }
 
-std::vector<int> detectSlices(std::span<const float> mono, double rate, int maxSlices) {
+namespace {
+// The start, then onsets in order of strength. Slice keys and Beats keep different counts of the same hits.
+std::vector<int> strongestStarts(std::span<const float> mono, double rate, int maxSlices) {
     const int n = static_cast<int>(mono.size());
     std::vector<int> starts{0};
     if (n < 4096 || maxSlices <= 1)
@@ -943,53 +983,107 @@ std::vector<int> detectSlices(std::span<const float> mono, double rate, int maxS
         if (clear)
             starts.push_back(o.at);
     }
+    return starts;
+}
+} // namespace
+
+std::vector<int> detectSlices(std::span<const float> mono, double rate, int maxSlices) {
+    auto starts = strongestStarts(mono, rate, maxSlices);
     std::sort(starts.begin(), starts.end());
     return starts;
 }
 
-std::shared_ptr<SampleData> buildUserSample(std::span<const float> mono, double rate, const std::string& name,
-                                            ImportReport* report) {
-    auto s = std::make_shared<SampleData>();
-    s->name = name;
-    s->user = true;
-    s->rate = std::clamp(rate, 4000.0, 384000.0);
-    const auto maxLen = static_cast<std::size_t>(kMaxImportSeconds * s->rate);
-    const bool truncated = mono.size() > maxLen;
-    const std::size_t len = std::min(mono.size(), maxLen);
-    // At least a few hundred samples, so the shortest loop and the mips always have room.
-    const std::size_t padded = std::max<std::size_t>(len, 512);
-    auto& data = s->mips[0];
+namespace {
+float removeDc(std::span<const float> input, std::vector<float>& data, double rate, std::size_t padded) {
     data.assign(padded, 0.0f);
-    // DC removed with a 10 Hz high-pass.
-    const double r = 1.0 - kTwoPi * 10.0 / s->rate;
-    double xPrev = 0.0, yPrev = 0.0, mean = 0.0;
-    for (std::size_t i = 0; i < std::min<std::size_t>(len, 4096); ++i)
-        mean += static_cast<double>(mono[i]);
-    mean /= static_cast<double>(std::max<std::size_t>(1, std::min<std::size_t>(len, 4096)));
-    xPrev = mean;
-    yPrev = 0.0;
+    const double r = 1.0 - kTwoPi * 10.0 / rate;
+    const auto count = std::min<std::size_t>(input.size(), 4096);
+    double xPrev = 0.0, yPrev = 0.0;
+    for (const auto v : input.first(count))
+        xPrev += std::isfinite(v) ? static_cast<double>(v) : 0.0;
+    xPrev /= static_cast<double>(std::max<std::size_t>(1, count));
     float peak = 0.0f;
-    for (std::size_t i = 0; i < len; ++i) {
-        const double x = std::isfinite(mono[i]) ? static_cast<double>(mono[i]) : 0.0;
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        const double x = std::isfinite(input[i]) ? static_cast<double>(input[i]) : 0.0;
         const double y = x - xPrev + r * yPrev;
         xPrev = x;
         yPrev = y;
         data[i] = static_cast<float>(y);
         peak = std::max(peak, std::abs(data[i]));
     }
+    return peak;
+}
+} // namespace
+
+std::shared_ptr<SampleData> buildUserSample(std::span<const float> mono, double rate, const std::string& name,
+                                            ImportReport* report) {
+    return buildUserSample(mono, {}, rate, name, report);
+}
+
+std::shared_ptr<SampleData> buildUserSample(std::span<const float> left, std::span<const float> right, double rate,
+                                            const std::string& name, ImportReport* report,
+                                            std::shared_ptr<const hba::dsp::PartialModel> saved,
+                                            const std::function<bool()>& cancelled) {
+    if (!right.empty() && left.size() != right.size())
+        return {};
+    auto s = std::make_shared<SampleData>();
+    s->name = name;
+    s->user = true;
+    s->rate = std::clamp(std::isfinite(rate) ? rate : 48000.0, 4000.0, 384000.0);
+    const auto maxLen = static_cast<std::size_t>(kMaxImportSeconds * s->rate);
+    const bool truncated = left.size() > maxLen;
+    const std::size_t len = std::min(left.size(), maxLen);
+    // At least a few hundred samples, so the shortest loop and the mips always have room.
+    const std::size_t padded = std::max<std::size_t>(len, 512);
+    auto& data = s->mips[0];
+    float peak;
+    if (right.empty()) {
+        peak = removeDc(left.first(len), data, s->rate, padded);
+    } else {
+        auto& l = s->stereo[0][0];
+        auto& r = s->stereo[1][0];
+        const float pl = removeDc(left.first(len), l, s->rate, padded);
+        const float pr = removeDc(right.first(len), r, s->rate, padded);
+        peak = std::max(pl, pr);
+        const float gain = peak > 1.0e-9f ? 0.891f / peak : 1.0f;
+        data.resize(padded);
+        float mid = 0.0f;
+        for (std::size_t i = 0; i < padded; ++i) {
+            l[i] *= gain;
+            r[i] *= gain;
+            data[i] = 0.5f * (l[i] + r[i]);
+            mid = std::max(mid, std::abs(data[i]));
+        }
+        // Phase-inverted sides still need a waveform and a pitch, and must play on Classic too.
+        if (mid < 1.0e-6f)
+            data = pl >= pr ? l : r;
+        if (cancelled && cancelled())
+            return {};
+        buildSampleMips(s->stereo[0], s->stereo[1]);
+    }
     const double peakDb = 20.0 * std::log10(std::max(1.0e-9, static_cast<double>(peak)));
     normalizePeak(data, 0.891);
     s->length = static_cast<int>(padded);
+    if (cancelled && cancelled())
+        return {};
     const double hz = detectPitch(data, s->rate);
     s->rootHz = hz > 0.0 ? hz : midiHz(60);
-    buildSampleMips(*s);
-    const auto starts = detectSlices(data, s->rate, kMaxSlices);
-    s->sliceCount = static_cast<int>(starts.size());
-    for (int i = 0; i < s->sliceCount; ++i)
-        s->slices[static_cast<std::size_t>(i)] = starts[static_cast<std::size_t>(i)];
+    s->mipCount = kSampleMips;
+    buildSampleMips(Levels(s->mips).first(kSampleMips));
+    if (cancelled && cancelled())
+        return {};
+    auto starts = strongestStarts(data, s->rate, kMaxOnsets + 1);
+    s->sliceCount = std::min(kMaxSlices, static_cast<int>(starts.size()));
+    std::copy_n(starts.begin(), s->sliceCount, s->slices.begin());
+    std::sort(s->slices.begin(), s->slices.begin() + s->sliceCount);
     s->slices[static_cast<std::size_t>(s->sliceCount)] = s->length;
-    buildOnsets(*s);
+    std::sort(starts.begin(), starts.end());
+    assignOnsets(*s, starts);
     buildOverview(*s);
+    if (saved && saved->frames == padded && hba::dsp::matches({saved.get(), sampleView(*s)}))
+        s->partials = std::move(saved);
+    else if (!analyse(*s, cancelled))
+        return {};
     if (report) {
         report->detectedHz = hz;
         report->slices = s->sliceCount;

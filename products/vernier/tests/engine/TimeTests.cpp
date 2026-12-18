@@ -61,7 +61,7 @@ struct ToneRig {
     vn::Engine engine;
     explicit ToneRig(double seconds) : sample(toneSample(seconds)) {
         engine.prepare(kFs, kBlock);
-        engine.setUserSample(sample.get(), 1);
+        engine.setUserSample(sample, 1);
     }
 };
 

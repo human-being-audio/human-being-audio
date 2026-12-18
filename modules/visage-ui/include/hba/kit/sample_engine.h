@@ -42,6 +42,7 @@ struct Sound {
     float loop = -1.0f;             // where a loop goes back to, repeating up to `end`; negative: no loop
     float head = -1.0f;             // where the engine reads now; negative while nothing sounds
     double pitch = 1.0;             // the ratio the engine moves the sound's pitch by (its Tune)
+    double pingPongFrames = 0.0;    // file length in frames for a reflected loop, zero for ordinary wrap
     float lo() const { return std::min(start, end); }
     float hi() const { return std::max(start, end); }
     float direction() const { return end < start ? -1.0f : 1.0f; }

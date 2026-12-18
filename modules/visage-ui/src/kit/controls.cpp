@@ -468,7 +468,8 @@ bool Tape::chooseStep() {
         for (std::size_t i = 0; i < info().choices.size(); ++i)
             steps.push_back({static_cast<float>(i), std::string(info().choices[i])});
     }
-    if (steps.empty())
+    // A numeric grid with no names supplies snap points only. Its readout still takes typed values.
+    if (std::none_of(steps.begin(), steps.end(), [](const GridTick& t) { return !t.label.empty(); }))
         return false;
     const float now = value();
     std::size_t current = 0;
@@ -504,7 +505,7 @@ void Tape::typeValue() {
                                   return v;
                               };
                               for (const auto& t : grid_()) {
-                                  if (fold(t.label) == fold(typed))
+                                  if (!t.label.empty() && fold(t.label) == fold(typed))
                                       real = t.value;
                               }
                           }

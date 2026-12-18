@@ -53,15 +53,28 @@ inline Span windowOf(const SampleData* s, const Params& p, int slice) {
     return {static_cast<float>(w.a / len), static_cast<float>(w.b / len)};
 }
 
+inline bool usesEngine(const Context& ctx) {
+    return choiceOf(ctx, ParamId::engine) != 0 &&
+           stretch::timeActs(static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)));
+}
+
 // How the window plays in time, in a few words: "Stretch · 50%", "Beats · Fit 1 bar", "Follows the key" where Time
 // does not act. `compact` (a station tab): "Stretch 50%", the mode alone at 100%.
 inline std::string timeSummary(const Context& ctx, bool compact = false) {
     const auto mode = static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode));
     if (!stretch::timeActs(mode))
-        return "Follows the key";
+        return compact ? "Key" : "Follows the key";
     std::string text(choices::timeMode[static_cast<std::size_t>(choiceOf(ctx, ParamId::timeMode))]);
     const int fit = choiceOf(ctx, ParamId::timeFit);
     const float speed = ctx.model.get(ParamId::timeSpeed);
+    if (usesEngine(ctx)) {
+        if (flagOf(ctx, ParamId::freeze))
+            return "Frozen";
+        if (compact)
+            return fit > 0 ? std::string(choices::timeFit[static_cast<std::size_t>(fit)])
+                           : ctx.model.format(ParamId::timeSpeed, speed);
+        text = "Independent";
+    }
     const std::string join = compact ? " " : "  \xc2\xb7  ";
     if (fit > 0)
         text += join + std::string(choices::timeFit[static_cast<std::size_t>(fit)]);
@@ -82,7 +95,9 @@ inline std::string converterReadout(const Params& p) {
     const int bits = static_cast<int>(std::lround(p[ParamId::bits]));
     std::snprintf(buf, sizeof buf, "%.1f kHz  \xc2\xb7  %d-bit%s  \xc2\xb7  %s", clock / 1000.0, bits,
                   p.on(ParamId::muLaw) ? " \xc2\xb5-law" : "",
-                  std::string(choices::interp[static_cast<std::size_t>(p.choice(ParamId::interp))]).c_str());
+                  stretch::usesEngine(p)
+                      ? "Engine"
+                      : std::string(choices::interp[static_cast<std::size_t>(p.choice(ParamId::interp))]).c_str());
     return buf;
 }
 
