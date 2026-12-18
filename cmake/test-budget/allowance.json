@@ -1,12 +1,6 @@
 {
   "allowance": [
     {
-      "product": "coriolis",
-      "test": "Every factory sound decays after four bars of input and eight bars of silence",
-      "seconds": 140,
-      "reason": "Plays every factory sound for twelve bars at 48 kHz: measured up to 64.7 s on Windows and 50.7 s on macOS across four full main runs (2026-12-15); RealtimeSanitizer and quick PR runs sample every fourth preset."
-    },
-    {
       "product": "livecut-redux",
       "test": "At any tempo, Loops' track pass is the input and its repeats are the capture, at 96 kHz",
       "seconds": 90,
@@ -23,42 +17,6 @@
       "test": "Classic Fracture and the built programs are deterministic through restarts, idle and tempo changes",
       "seconds": 90,
       "reason": "Runs Classic Fracture and all sixteen built programs through restarts, idle and tempo changes: measured up to 42.8 s under RealtimeSanitizer across four full main runs (2026-12-15)."
-    },
-    {
-      "product": "remanence",
-      "test": "In every routing and head pattern the loop never grows before Feedback times the dub filter's peak passes 100%: one head grows right there, and several by half again",
-      "seconds": 120,
-      "reason": "Sweeps Feedback across every routing, head pattern and Dub Resonance: measured up to 59.0 s on Windows and 54.7 s on macOS across four full main runs (2026-12-15)."
-    },
-    {
-      "product": "strike-body",
-      "test": "An anatomy is keyed by what it was rendered from, its sum normalised",
-      "seconds": 120,
-      "reason": "Renders every factory preset's anatomy: measured up to 24.3 s on Windows and 32.1 s on Ubuntu in merge-queue runs (2026-12-16), and stopped at 60.1 s on a Windows runner that ran every Strike Body test 1.9 times slower (2026-12-17); RealtimeSanitizer and quick PR runs sample every fifth preset."
-    },
-    {
-      "product": "strike-body",
-      "test": "The anatomy measures what it says",
-      "seconds": 90,
-      "reason": "Measures seven sines, sixteen white noises and every layer of every factory preset through the anatomy grid: measured up to 43.7 s on Windows and 43.0 s on macOS across four full main runs (2026-12-15); RealtimeSanitizer and quick PR runs sample every fifth preset."
-    },
-    {
-      "product": "strike-body",
-      "test": "The next hit the editor draws is the hit the engine plays",
-      "seconds": 80,
-      "reason": "Renders every factory preset's next hit through the editor's model and the engine: measured up to 39.4 s on Windows and 38.5 s on macOS across four full main runs (2026-12-15); quick PR runs sample every fifth preset."
-    },
-    {
-      "product": "tract-form",
-      "test": "Dry audition: every factory sound stopped at the voice sum is finite, sounds and stays below full scale",
-      "seconds": 220,
-      "reason": "Renders all 100 factory presets twice, as designed and dry, for eight beats and a two-second tail at 48 kHz: measured up to 112.3 s on Ubuntu and 104.9 s on macOS across four full main runs (2026-12-15); RealtimeSanitizer and quick PR runs sample every 25th."
-    },
-    {
-      "product": "tract-form",
-      "test": "Dry audition: stopping at the voice sum plays what Space at zero, its routes removed and Limit off play",
-      "seconds": 120,
-      "reason": "Renders all 100 factory presets twice for three seconds at 48 kHz and compares them sample for sample: measured up to 64.9 s on Ubuntu and 54.2 s on Windows across four full main runs (2026-12-15); RealtimeSanitizer and quick PR runs sample every 25th."
     }
   ]
 }

@@ -295,8 +295,16 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: llvm
         with:
-          path: C:\Program Files\LLVM
-          key: llvm-win64-${{ steps.pins.outputs.llvm }}
+          # Cache only the compiler, linker, archiver and builtins instead of the full 3 GB LLVM install (flang/lldb).
+          path: |
+            C:\Program Files\LLVM\bin\clang.exe
+            C:\Program Files\LLVM\bin\clang++.exe
+            C:\Program Files\LLVM\bin\lld-link.exe
+            C:\Program Files\LLVM\bin\llvm-ar.exe
+            C:\Program Files\LLVM\bin\llvm-lib.exe
+            C:\Program Files\LLVM\bin\llvm-ranlib.exe
+            C:\Program Files\LLVM\lib\clang
+          key: llvm-win64-slim-${{ steps.pins.outputs.llvm }}
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: ccache-tool
         with:
@@ -349,7 +357,14 @@ jobs:
       - if: github.ref == 'refs/heads/main' && steps.llvm.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: C:\Program Files\LLVM
+          path: |
+            C:\Program Files\LLVM\bin\clang.exe
+            C:\Program Files\LLVM\bin\clang++.exe
+            C:\Program Files\LLVM\bin\lld-link.exe
+            C:\Program Files\LLVM\bin\llvm-ar.exe
+            C:\Program Files\LLVM\bin\llvm-lib.exe
+            C:\Program Files\LLVM\bin\llvm-ranlib.exe
+            C:\Program Files\LLVM\lib\clang
           key: ${{ steps.llvm.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && steps.ccache-tool.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -610,126 +625,6 @@ jobs:
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product10 }}
-      - name: ${{ steps.batch.outputs.product11 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product11 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product11 }}
-      - name: ${{ steps.batch.outputs.product12 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product12 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product12 }}
-      - name: ${{ steps.batch.outputs.product13 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product13 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product13 }}
-      - name: ${{ steps.batch.outputs.product14 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product14 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product14 }}
-      - name: ${{ steps.batch.outputs.product15 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product15 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product15 }}
-      - name: ${{ steps.batch.outputs.product16 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product16 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product16 }}
-      - name: ${{ steps.batch.outputs.product17 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product17 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product17 }}
-      - name: ${{ steps.batch.outputs.product18 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product18 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product18 }}
-      - name: ${{ steps.batch.outputs.product19 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product19 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product19 }}
-      - name: ${{ steps.batch.outputs.product20 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product20 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product20 }}
-      - name: ${{ steps.batch.outputs.product21 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product21 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product21 }}
-      - name: ${{ steps.batch.outputs.product22 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product22 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product22 }}
-      - name: ${{ steps.batch.outputs.product23 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product23 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product23 }}
-      - name: ${{ steps.batch.outputs.product24 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product24 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product24 }}
-      - name: ${{ steps.batch.outputs.product25 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product25 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product25 }}
-      - name: ${{ steps.batch.outputs.product26 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product26 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product26 }}
-      - name: ${{ steps.batch.outputs.product27 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product27 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product27 }}
-      - name: ${{ steps.batch.outputs.product28 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product28 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product28 }}
-      - name: ${{ steps.batch.outputs.product29 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product29 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product29 }}
-      - name: ${{ steps.batch.outputs.product30 }} · RealtimeSanitizer
-        if: ${{ !cancelled() && steps.batch.outputs.product30 != '' }}
-        timeout-minutes: 25
-        uses: ./.github/actions/realtime-product
-        with:
-          product: ${{ steps.batch.outputs.product30 }}
       # GitHub keeps 50 annotations a job, and a full batch's products already print a ccache notice each.
       - name: Report the batch's test times
         if: ${{ !cancelled() }}
@@ -794,8 +689,16 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: llvm
         with:
-          path: C:\Program Files\LLVM
-          key: llvm-win64-${{ steps.pins.outputs.llvm }}
+          # Cache only the compiler, linker, archiver and builtins instead of the full 3 GB LLVM install (flang/lldb).
+          path: |
+            C:\Program Files\LLVM\bin\clang.exe
+            C:\Program Files\LLVM\bin\clang++.exe
+            C:\Program Files\LLVM\bin\lld-link.exe
+            C:\Program Files\LLVM\bin\llvm-ar.exe
+            C:\Program Files\LLVM\bin\llvm-lib.exe
+            C:\Program Files\LLVM\bin\llvm-ranlib.exe
+            C:\Program Files\LLVM\lib\clang
+          key: llvm-win64-slim-${{ steps.pins.outputs.llvm }}
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: ccache-tool
         with:
@@ -910,7 +813,14 @@ jobs:
       - if: github.ref == 'refs/heads/main' && steps.llvm.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: C:\Program Files\LLVM
+          path: |
+            C:\Program Files\LLVM\bin\clang.exe
+            C:\Program Files\LLVM\bin\clang++.exe
+            C:\Program Files\LLVM\bin\lld-link.exe
+            C:\Program Files\LLVM\bin\llvm-ar.exe
+            C:\Program Files\LLVM\bin\llvm-lib.exe
+            C:\Program Files\LLVM\bin\llvm-ranlib.exe
+            C:\Program Files\LLVM\lib\clang
           key: ${{ steps.llvm.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && steps.ccache-tool.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

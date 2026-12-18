@@ -822,10 +822,17 @@ TEST_CASE("The anatomy measures what it says", "[engine][anatomy]") {
             "cells  white noise, every row: worst %.2f dB, mean %.2f dB off its density x width (tolerance 1.0)\n",
             rows.worst, rows.mean());
     }
-    // Every layer of real hits: the cells' energy (power x each column's span) against the render's own.
+}
+
+namespace {
+
+void checkAnatomyLayerEnergyQuarter(std::size_t quarter) {
+    std::array<float, sb::Anatomy::kColumns * sb::Anatomy::kRows> power{};
     Stats energy;
     const auto presets = factoryPresets();
-    for (std::size_t idx = 0; idx < presets.size(); idx += static_cast<std::size_t>(hba::core::test::sweepStep(5))) {
+    const std::size_t begin = quarter * presets.size() / 4;
+    const std::size_t end = (quarter + 1) * presets.size() / 4;
+    for (std::size_t idx = begin; idx < end; idx += static_cast<std::size_t>(hba::core::test::sweepStep(5))) {
         const auto& [name, set] = presets[idx];
         const auto renders = sb::renderAnatomyLayers(set, sb::defaultRoutes(), sb::defaultModCurves(), kSr);
         for (int layer = 0; layer < sb::Anatomy::layerCount; ++layer) {
@@ -851,8 +858,45 @@ TEST_CASE("The anatomy measures what it says", "[engine][anatomy]") {
             CHECK(std::abs(db) < 1.0);
         }
     }
-    std::printf("cells  layer energy vs render: worst %.2f dB, mean %.2f dB (tolerance 1.0)\n", energy.worst,
-                energy.mean());
+    std::printf("cells  layer energy vs render (%zu/4): worst %.2f dB, mean %.2f dB (tolerance 1.0)\n", quarter + 1,
+                energy.worst, energy.mean());
+}
+
+void checkAnatomyKeyQuarter(std::size_t quarter) {
+    const auto presets = factoryPresets();
+    const std::size_t begin = quarter * presets.size() / 4;
+    const std::size_t end = (quarter + 1) * presets.size() / 4;
+    for (std::size_t idx = begin; idx < end; idx += static_cast<std::size_t>(hba::core::test::sweepStep(5))) {
+        const auto& [name, set] = presets[idx];
+        INFO(name);
+        const auto a = sb::renderAnatomy(set, sb::defaultRoutes(), sb::defaultModCurves(), kSr);
+        CHECK(a->key == sb::anatomyKey(set, sb::defaultRoutes(), sb::defaultModCurves(), kSr));
+        CHECK(a->seconds >= 0.1f);
+        CHECK(a->seconds <= 2.0f);
+        // The sum's loudest cell is 0 dB; the onset is normalised to the sum's peak.
+        float loudest = -1e9f, onsetPeak = 0.0f;
+        for (float v : a->db[sb::Anatomy::sum])
+            loudest = std::max(loudest, v);
+        for (float v : a->onset[sb::Anatomy::sum])
+            onsetPeak = std::max(onsetPeak, std::abs(v));
+        CHECK(loudest == 0.0f);
+        CHECK(onsetPeak == Catch::Approx(1.0f));
+    }
+}
+
+} // namespace
+
+TEST_CASE("The anatomy's cells hold each layer's render energy across factory presets (1/4)", "[engine][anatomy]") {
+    checkAnatomyLayerEnergyQuarter(0);
+}
+TEST_CASE("The anatomy's cells hold each layer's render energy across factory presets (2/4)", "[engine][anatomy]") {
+    checkAnatomyLayerEnergyQuarter(1);
+}
+TEST_CASE("The anatomy's cells hold each layer's render energy across factory presets (3/4)", "[engine][anatomy]") {
+    checkAnatomyLayerEnergyQuarter(2);
+}
+TEST_CASE("The anatomy's cells hold each layer's render energy across factory presets (4/4)", "[engine][anatomy]") {
+    checkAnatomyLayerEnergyQuarter(3);
 }
 
 TEST_CASE("The strike's low rows have no holes: a frame spreads what it cannot resolve", "[engine][anatomy]") {
@@ -891,28 +935,21 @@ TEST_CASE("The strike's low rows have no holes: a frame spreads what it cannot r
     }
 }
 
-TEST_CASE("An anatomy is keyed by what it was rendered from, its sum normalised", "[engine][anatomy]") {
-    const auto presets = factoryPresets();
-    for (std::size_t idx = 0; idx < presets.size(); idx += static_cast<std::size_t>(hba::core::test::sweepStep(5))) {
-        const auto& [name, set] = presets[idx];
-        INFO(name);
-        const auto a = sb::renderAnatomy(set, sb::defaultRoutes(), sb::defaultModCurves(), kSr);
-        CHECK(a->key == sb::anatomyKey(set, sb::defaultRoutes(), sb::defaultModCurves(), kSr));
-        CHECK(a->seconds >= 0.1f);
-        CHECK(a->seconds <= 2.0f);
-        // The sum's loudest cell is 0 dB; the onset is normalised to the sum's peak.
-        float loudest = -1e9f, onsetPeak = 0.0f;
-        for (float v : a->db[sb::Anatomy::sum])
-            loudest = std::max(loudest, v);
-        for (float v : a->onset[sb::Anatomy::sum])
-            onsetPeak = std::max(onsetPeak, std::abs(v));
-        CHECK(loudest == 0.0f);
-        CHECK(onsetPeak == Catch::Approx(1.0f));
-    }
+TEST_CASE("An anatomy is keyed by what it was rendered from, its sum normalised (1/4)", "[engine][anatomy]") {
+    checkAnatomyKeyQuarter(0);
     auto changed = sb::Params::defaults();
     changed.set(sb::ParamId::drive, 0.5f);
     CHECK(sb::anatomyKey(changed, {}, sb::defaultModCurves(), kSr) !=
           sb::anatomyKey(sb::Params::defaults(), {}, sb::defaultModCurves(), kSr));
+}
+TEST_CASE("An anatomy is keyed by what it was rendered from, its sum normalised (2/4)", "[engine][anatomy]") {
+    checkAnatomyKeyQuarter(1);
+}
+TEST_CASE("An anatomy is keyed by what it was rendered from, its sum normalised (3/4)", "[engine][anatomy]") {
+    checkAnatomyKeyQuarter(2);
+}
+TEST_CASE("An anatomy is keyed by what it was rendered from, its sum normalised (4/4)", "[engine][anatomy]") {
+    checkAnatomyKeyQuarter(3);
 }
 
 TEST_CASE("An anatomy renders within its interactive budget", "[engine][anatomy][timing]") {

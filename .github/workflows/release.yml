@@ -103,8 +103,15 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: runner.os == 'Windows'
         with:
-          path: C:\Program Files\LLVM
-          key: llvm-win64-${{ steps.pins.outputs.llvm }}
+          path: |
+            C:\Program Files\LLVM\bin\clang.exe
+            C:\Program Files\LLVM\bin\clang++.exe
+            C:\Program Files\LLVM\bin\lld-link.exe
+            C:\Program Files\LLVM\bin\llvm-ar.exe
+            C:\Program Files\LLVM\bin\llvm-lib.exe
+            C:\Program Files\LLVM\bin\llvm-ranlib.exe
+            C:\Program Files\LLVM\lib\clang
+          key: llvm-win64-slim-${{ steps.pins.outputs.llvm }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: runner.os == 'Windows'
         with:

@@ -1261,8 +1261,8 @@ class NativeQualityTests(unittest.TestCase):
         own = [f"products/{p}/engine/a.cpp" for p in plugins]
         message = (
             "Under GitHub Team the org gets 60 concurrent standard jobs and 5 macOS jobs: macOS stays <= 4 jobs "
-            "(3 batches + Livecut) while Ubuntu runs 6 batches of 5 and Windows 4 batches of 8. Past these counts, "
-            "add places to the lane's job and raise native.BATCH."
+            "(3 batches + Livecut) while Ubuntu runs 6 batches of 5, Windows 4 batches of 8, and RealtimeSanitizer "
+            "3 batches of 10. Past these counts, add places to the lane's job and raise native.BATCH."
         )
         # (changes, event, the most jobs each lane may plan, the most jobs the whole build may plan)
         cases: tuple[tuple[list[str] | None, native.Event, dict[native.Lane, int], int], ...] = (
@@ -1271,13 +1271,13 @@ class NativeQualityTests(unittest.TestCase):
             (
                 ["modules/dsp/include/hba/dsp/gain.h"],
                 "merge_group",
-                {"ubuntu": 6, "realtime": 1, "windows": 4, "macos": 3},
-                22,
+                {"ubuntu": 6, "realtime": 3, "windows": 4, "macos": 3},
+                24,
             ),
             (own[:8], "merge_group", {"ubuntu": 2, "realtime": 1, "windows": 1, "macos": 1}, 9),
-            (own[:20], "merge_group", {"ubuntu": 4, "realtime": 1, "windows": 3, "macos": 3}, 14),
-            (own, "merge_group", {"ubuntu": 6, "realtime": 1, "windows": 4, "macos": 3}, 19),
-            (None, "main", {"ubuntu": 6, "realtime": 1, "windows": 4, "macos": 3}, 24),
+            (own[:20], "merge_group", {"ubuntu": 4, "realtime": 2, "windows": 3, "macos": 3}, 15),
+            (own, "merge_group", {"ubuntu": 6, "realtime": 3, "windows": 4, "macos": 3}, 21),
+            (None, "main", {"ubuntu": 6, "realtime": 3, "windows": 4, "macos": 3}, 26),
         )
         for changes, event, lanes, total in cases:
             with self.subTest(changes=changes and len(changes), event=event):
@@ -1328,6 +1328,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertIn("ctest --test-dir modules/build -j 4", win_ps1)
         self.assertIn("VCPKG_DEFAULT_BINARY_CACHE:", native_yml)
         self.assertIn("vcpkg-afterbar-win64-", native_yml)
+        self.assertIn("llvm-win64-slim-", native_yml)
 
     def test_a_batch_numbers_its_products_for_its_lanes_steps(self):
         self.assertEqual(native.places("ubuntu", "datum cutline"), ["product1=datum", "product2=cutline"])

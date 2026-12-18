@@ -104,8 +104,16 @@ jobs:
         id: llvm
         if: runner.os == 'Windows'
         with:
-          path: C:\Program Files\LLVM
-          key: llvm-win64-${{ steps.pins.outputs.llvm }}
+          # Cache only the compiler, linker, archiver and builtins instead of the full 3 GB LLVM install (flang/lldb).
+          path: |
+            C:\Program Files\LLVM\bin\clang.exe
+            C:\Program Files\LLVM\bin\clang++.exe
+            C:\Program Files\LLVM\bin\lld-link.exe
+            C:\Program Files\LLVM\bin\llvm-ar.exe
+            C:\Program Files\LLVM\bin\llvm-lib.exe
+            C:\Program Files\LLVM\bin\llvm-ranlib.exe
+            C:\Program Files\LLVM\lib\clang
+          key: llvm-win64-slim-${{ steps.pins.outputs.llvm }}
 
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: ccache-win
@@ -282,7 +290,14 @@ jobs:
       - if: github.ref == 'refs/heads/main' && runner.os == 'Windows' && steps.llvm.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: C:\Program Files\LLVM
+          path: |
+            C:\Program Files\LLVM\bin\clang.exe
+            C:\Program Files\LLVM\bin\clang++.exe
+            C:\Program Files\LLVM\bin\lld-link.exe
+            C:\Program Files\LLVM\bin\llvm-ar.exe
+            C:\Program Files\LLVM\bin\llvm-lib.exe
+            C:\Program Files\LLVM\bin\llvm-ranlib.exe
+            C:\Program Files\LLVM\lib\clang
           key: ${{ steps.llvm.outputs.cache-primary-key }}
       - if: github.ref == 'refs/heads/main' && runner.os == 'Windows' && steps.ccache-win.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

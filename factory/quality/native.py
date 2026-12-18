@@ -360,9 +360,9 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
 # to BATCH[lane] products in turn, one step each, and the lane's job (macos-product.yml's for macOS) has a step for
 # each place. Under GitHub Team, the org has 60 concurrent standard jobs (Linux and Windows) and 5 concurrent macOS
 # jobs: macOS stays at 3 batches (+ Livecut = 4 <= 5) so overlapping runs do not starve or time out waiting for macOS
-# runners, while Ubuntu uses 6 batches of 5 and Windows 4 batches of 8 (cutting their critical-path wall times in half
-# and leaving ample headroom within the 60-job cap).
-BATCH: dict[Lane, int] = {"ubuntu": 5, "realtime": 30, "windows": 8, "macos": 10}
+# runners, while Ubuntu uses 6 batches of 5, Windows 4 batches of 8, and RealtimeSanitizer 3 batches of 10 (leaving
+# ample headroom within the 60-job cap).
+BATCH: dict[Lane, int] = {"ubuntu": 5, "realtime": 10, "windows": 8, "macos": 10}
 # Pull requests use the same batch sizes (they already ran Ubuntu in batches of 5).
 PULL_REQUEST_BATCH: dict[Lane, int] = {**BATCH}
 # The plan's products that each lane's batches are dealt from.
