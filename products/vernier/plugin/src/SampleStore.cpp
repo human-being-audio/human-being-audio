@@ -131,12 +131,12 @@ std::string SampleStore::describe(const Source& source, const ImportReport& repo
     if (report.detectedHz > 0.0)
         std::snprintf(pitch, sizeof pitch, "%.1f Hz", report.detectedHz);
     else
-        std::snprintf(pitch, sizeof pitch, "no pitch, played as C4");
+        std::snprintf(pitch, sizeof pitch, "no pitch (C4)");
     const double seconds = static_cast<double>(source.left.size()) / source.rate;
     const bool cut = seconds >= kMaxImportSeconds - 1.0e-6;
-    std::snprintf(buf, sizeof buf, "%s  \xc2\xb7  %.2f s%s  \xc2\xb7  %s  \xc2\xb7  %d slice%s", source.name.c_str(),
-                  seconds, cut ? " (the first)" : "", pitch, report.slices, report.slices == 1 ? "" : "s");
-    return buf;
+    std::snprintf(buf, sizeof buf, "%s%.2f s \xc2\xb7 %d slice%s \xc2\xb7 %s", cut ? "First " : "", seconds,
+                  report.slices, report.slices == 1 ? "" : "s", pitch);
+    return source.name + "  \xc2\xb7  " + buf;
 }
 
 void SampleStore::publish(std::shared_ptr<const SampleData> sample, const juce::ValueTree& packed, std::string note,

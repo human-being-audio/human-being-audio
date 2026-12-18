@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginModel.h"
 #include "Processor.h"
+#include "kd/ui/editor.h"
+#include <hba/kit/shell.h>
 #include <catch2/catch_test_macros.hpp>
+#include <algorithm>
 #include <chrono>
 #include <memory>
+#include <regex>
 #include <thread>
 
 TEST_CASE("PROCESSOR_STATE and PIN_RECALL survive host storage without embedding local audio") {
@@ -1249,6 +1253,93 @@ TEST_CASE("What the browser shows is kept with the session, and only the pin and
     recalled.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(recalled.session() == s);
     p.removeListener(&listener);
+}
+
+TEST_CASE("A file on the Sample picture or the pad auditions the assigned sound once the new bank is ready") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    p.prepareToPlay(48000.0, 256);
+    kd::PluginModel model(p);
+    kd::ui::Editor editor(model);
+    editor.shell().showAt(1.0f);
+    editor.setFocus(1, 6);
+    editor.shell().advance(40);
+    const auto tabs = editor.shell().turnTabs();
+    CHECK(std::ranges::find(tabs.names, "Load sample") != tabs.names.end());
+    // Visage searches from the innermost frame up to a willing parent, including over a graph handle.
+    const auto target = [&](float x, float y) {
+        auto* f = editor.rootFrame().frameAtPoint({x, y});
+        while (f && !f->receivesDragDropFiles())
+            f = f->parent();
+        return f;
+    };
+    auto* graph = target(610, 600);
+    auto* plate = target(922, 342);
+    REQUIRE(graph);
+    REQUIRE(plate);
+    CHECK_FALSE(target(950, 600));
+    const std::regex filter(graph->dragDropFileExtensionRegex());
+    CHECK(std::regex_search(".WaV", filter));
+    CHECK_FALSE(std::regex_search(".wav.asd", filter));
+    CHECK_FALSE(model.assignFile(6, "relative.wav"));
+    const auto path = fixture.dir.getChildFile("Clip 0.wav").getFullPathName().toStdString();
+    const auto other = fixture.dir.getChildFile("Clip 1.wav").getFullPathName().toStdString();
+    const auto before = p.kit.get();
+    graph->dragFilesEnter({path});
+    graph->dragFilesExit();
+    CHECK(p.kit.get() == before);
+    CHECK(model.takeDroppedPad() == -1);
+    plate->dropFiles({other});
+    graph->dragFilesEnter({path});
+    graph->dropFiles({path});
+    CHECK(model.takeDroppedPad() == -1);
+    REQUIRE(untilWorkers([&] { return p.browser().renderedPad(6).source != nullptr; }));
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    const auto play = [&] {
+        audio.clear();
+        p.processBlock(audio, midi);
+        return audio.getMagnitude(0, audio.getNumSamples());
+    };
+    CHECK(play() == 0.0f);
+    editor.shell().advance(1);
+    CHECK(play() > 0.001f);
+    CHECK(model.takeDroppedPad() == -1);
+    CHECK(model.padSound(6).name == "Clip 0");
+    CHECK_FALSE(model.padPeaks(6).empty());
+    CHECK(p.kit.get().pads[7] == before.pads[7]);
+    model.undo();
+    CHECK(p.kit.get() == before);
+    model.lockPad(6, true);
+    CHECK_FALSE(target(610, 600));
+    CHECK_FALSE(target(922, 342));
+    CHECK_FALSE(model.assignFile(6, path));
+    model.lockPad(6, false);
+    REQUIRE(model.assignFile(6, other));
+    model.strike(7, 0.5f);
+    model.release(7);
+    REQUIRE(untilWorkers([&] { return model.padSound(6).name == "Clip 1" && !p.browser().kitBusy(); }));
+    CHECK(model.takeDroppedPad() == -1);
+
+    // A lock, even one since released, supersedes a read or an unplayed preview.
+    REQUIRE(model.assignFile(6, path));
+    model.lockPad(6, true);
+    model.lockPad(6, false);
+    hba::host::runMessageThread(0.15);
+    CHECK(model.padSound(6).name == "Clip 1");
+    CHECK(model.takeDroppedPad() == -1);
+    REQUIRE(model.assignFile(6, path));
+    const auto start = kd::padParam(6, kd::PadField::start);
+    model.begin(start);
+    model.set(start, 0.25f);
+    hba::host::runMessageThread(0.15);
+    CHECK(model.padSound(6).name == "Clip 1");
+    model.end(start);
+    REQUIRE(untilWorkers([&] { return model.padSound(6).name == "Clip 0" && !p.browser().kitBusy(); }));
+    model.lockPad(6, true);
+    model.lockPad(6, false);
+    CHECK(model.takeDroppedPad() == -1);
 }
 
 TEST_CASE("The library calls a factory kit a recipe and counts the sounds a saved kit would leave silent") {

@@ -445,11 +445,37 @@ class SeamView final : public visage::Frame, public Live {
 // ============================================================================
 // 1. SOURCE: what plays and how its window loops.
 // ============================================================================
+// Consolidated clips can have long timestamped names. Measure only on a change and keep the
+// full name available to a screen reader even when the visible title has to be shortened.
+class SourcePage final : public Page {
+  public:
+    explicit SourcePage(Context& ctx)
+        : PageOf(ctx, "SOURCE  \xc2\xb7  LOOP", [this] { return title(); }), sourceContext_(ctx) {}
+
+    std::string groupTitle() const override {
+        const auto* source = sourceContext_.model.sourceData(choiceOf(sourceContext_, ParamId::source));
+        return source && source->user ? source->name : choiceText(sourceContext_, ParamId::source);
+    }
+
+  private:
+    std::string title() {
+        const auto name = groupTitle();
+        if (name != name_ || sourceContext_.scale != scale_ || sourceContext_.displayScale() != displayScale_) {
+            name_ = name;
+            scale_ = sourceContext_.scale;
+            displayScale_ = sourceContext_.displayScale();
+            fitted_ = hba::kit::fitText(sourceContext_, name_, sourceContext_.px(hba::kit::kLeftW + 20.0f), 31.0f,
+                                        Weight::semibold);
+        }
+        return fitted_;
+    }
+    Context& sourceContext_;
+    float scale_{}, displayScale_{};
+    std::string name_, fitted_;
+};
+
 std::unique_ptr<Page> sourcePage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "SOURCE  \xc2\xb7  LOOP", [&ctx] {
-        const SampleData* s = ctx.model.sourceData(choiceOf(ctx, ParamId::source));
-        return s != nullptr && s->user ? s->name : choiceText(ctx, ParamId::source);
-    });
+    auto page = std::make_unique<SourcePage>(ctx);
     Page& p = *page;
     p.setRole("What plays, and the window it loops.");
     p.chooser(ParamId::source, "SOURCE");

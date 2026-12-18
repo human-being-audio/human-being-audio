@@ -26,24 +26,29 @@ hba::host::StudioAboutConfig aboutConfig() {
 PluginEditor::PluginEditor(PluginProcessor& processor)
     : StudioPluginEditor(processor, {ui::kDefaultWidth, ui::kDefaultHeight}, 0xff09090bu, aboutConfig()) {}
 
-bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) {
+namespace {
+// A host can supply several items. Show precisely the source that release will load, without
+// opening any files on drag enter. Live supplies the backing file even for a trimmed clip.
+juce::String droppedSource(const juce::StringArray& files) {
     for (const auto& path : files)
-        if (hba::host::isAudioFile(path.toStdString()))
-            return true;
-    return false;
+        if (juce::File::isAbsolutePath(path) && hba::host::isAudioFile(path.toStdString()))
+            return path;
+    return {};
+}
+} // namespace
+
+bool PluginEditor::isInterestedInFileDrag(const juce::StringArray& files) { return droppedSource(files).isNotEmpty(); }
+
+void PluginEditor::fileDragEnter(const juce::StringArray& files, int, int) {
+    model_.setSampleDropName(juce::File(droppedSource(files)).getFileName().toStdString());
 }
 
-void PluginEditor::fileDragEnter(const juce::StringArray&, int, int) { model_.setSampleDropHover(true); }
-
-void PluginEditor::fileDragExit(const juce::StringArray&) { model_.setSampleDropHover(false); }
+void PluginEditor::fileDragExit(const juce::StringArray&) { model_.setSampleDropName({}); }
 
 void PluginEditor::filesDropped(const juce::StringArray& files, int, int) {
-    model_.setSampleDropHover(false);
-    for (const auto& path : files)
-        if (model_.loadSampleFile(path.toStdString())) {
-            view_.setFocus(0); // the Source page, where the window over it is set
-            return;
-        }
+    model_.setSampleDropName({});
+    if (const auto path = droppedSource(files); path.isNotEmpty() && model_.loadSampleFile(path.toStdString()))
+        view_.setFocus(0); // the Source page, where the window over it is set
 }
 
 } // namespace vn

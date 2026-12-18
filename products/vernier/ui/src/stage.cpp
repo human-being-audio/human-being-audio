@@ -102,8 +102,8 @@ class Caliper final : public visage::Frame, public Live {
             k.add(ctx_.model.get(id));
         k.add(static_cast<float>(snap.userGeneration));
         k.add(static_cast<float>(hover_ + 3 * hoverChip_ + 101 * slice()));
-        k.add(static_cast<float>(touch_.chord() + 7 * (touch_.held() ? 1 : 0) +
-                                 13 * (ctx_.model.sampleDropHover() ? 1 : 0)));
+        k.add(static_cast<float>(touch_.chord() + 7 * (touch_.held() ? 1 : 0)));
+        k(ctx_.model.sampleDropName())(ctx_.model.sampleNote());
         const float now = k.asFloat();
         if (now != drawnKey_ || snap.active || lit_) {
             lit_ = snap.active;
@@ -130,8 +130,8 @@ class Caliper final : public visage::Frame, public Live {
         const std::string name =
             s != nullptr ? (s->user ? s->name : std::string(choices::source[static_cast<std::size_t>(sourceIndex)]))
                          : std::string("User sample  \xc2\xb7  drop a file or Load");
-        caps(canvas, ctx_, name, ctx_.px(14.0f), ctx_.px(10.0f), ctx_.px(12.0f), 0.95f, 9.6f, visage::Font::kLeft,
-             ctx_.px(300.0f), sapphireLight());
+        caps(canvas, ctx_, hba::kit::fitCaps(ctx_, name, ctx_.px(300.0f), 9.6f), ctx_.px(14.0f), ctx_.px(10.0f),
+             ctx_.px(12.0f), 0.95f, 9.6f, visage::Font::kLeft, ctx_.px(300.0f), sapphireLight());
         caps(canvas, ctx_, headerDetail(s, played), ctx_.px(14.0f), ctx_.px(24.0f), ctx_.px(10.0f), 0.46f, 8.0f);
         caps(canvas, ctx_, converterReadout(played), w - ctx_.px(334.0f), ctx_.px(10.0f), ctx_.px(12.0f), 0.86f, 9.0f,
              visage::Font::kRight, ctx_.px(320.0f), vfdLight());
@@ -143,29 +143,37 @@ class Caliper final : public visage::Frame, public Live {
         canvas.roundedRectangle(pl.x, pl.y, pl.w, pl.h, ctx_.px(4.0f));
         hline(canvas, pl.x, pl.y + pl.h * 0.5f, pl.w, ctx_.px(1.0f), t.inkA(0.06f));
 
-        if (s == nullptr) {
+        if (const auto file = ctx_.model.sampleDropName(); !file.empty()) {
+            canvas.setColor(withAlpha(sapphireLight(), 0.10f));
+            canvas.roundedRectangle(pl.x, pl.y, pl.w, pl.h, ctx_.px(4.0f));
+            canvas.setColor(withAlpha(sapphireLight(), 0.85f));
+            canvas.roundedRectangleBorder(pl.x, pl.y, pl.w, pl.h, ctx_.px(4.0f), ctx_.px(1.5f));
+            const float y = pl.y + pl.h * 0.5f;
             caps(canvas, ctx_,
-                 ctx_.model.sampleDropHover() ? "Release to load" : "Drop an audio file here, or press Load", pl.x,
-                 pl.y + pl.h * 0.5f - ctx_.px(8.0f), ctx_.px(14.0f), 0.55f, 10.0f, visage::Font::kCenter, pl.w);
+                 "Load source file  ·  up to " + std::to_string(static_cast<int>(kMaxImportSeconds)) + " s", pl.x,
+                 y - ctx_.px(24.0f), ctx_.px(16.0f), 1.0f, 10.0f, visage::Font::kCenter, pl.w, sapphireLight());
+            text(canvas, ctx_, hba::kit::fitText(ctx_, file, pl.w - ctx_.px(24.0f), 14.0f), pl.x, y, pl.w,
+                 ctx_.px(22.0f), 14.0f, 0.95f, Weight::regular, visage::Font::kCenter);
+        } else if (s == nullptr) {
+            caps(canvas, ctx_, "Drop an audio file here, or press Load", pl.x, pl.y + pl.h * 0.5f - ctx_.px(8.0f),
+                 ctx_.px(14.0f), 0.55f, 10.0f, visage::Font::kCenter, pl.w);
         } else if (scansFrames(s, played)) {
             drawLouvres(canvas, pl, *s, played, snap);
         } else {
             drawSource(canvas, pl, *s, played, snap, mode);
         }
 
-        if (ctx_.model.sampleDropHover()) {
-            canvas.setColor(withAlpha(sapphireLight(), 0.10f));
-            canvas.roundedRectangle(pl.x, pl.y, pl.w, pl.h, ctx_.px(4.0f));
-            canvas.setColor(withAlpha(sapphireLight(), 0.85f));
-            canvas.roundedRectangleBorder(pl.x, pl.y, pl.w, pl.h, ctx_.px(4.0f), ctx_.px(1.5f));
-        }
-
         drawChips(canvas);
-        const std::string note = ctx_.model.sampleNote();
-        if (!note.empty())
-            caps(canvas, ctx_, note, chips_.back().x + chips_.back().w + ctx_.px(14.0f), h - ctx_.px(28.0f),
-                 ctx_.px(11.0f), 0.55f, 8.0f, visage::Font::kLeft,
-                 std::max(10.0f, w - ctx_.px(190.0f) - (chips_.back().x + chips_.back().w + ctx_.px(14.0f))));
+        std::string note = ctx_.model.sampleNote();
+        if (!note.empty()) {
+            // The name is already above the waveform. Leave space for duration, pitch and slices.
+            if (s && s->user && note.starts_with(s->name + "  ·  "))
+                note.erase(0, s->name.size() + std::string_view("  ·  ").size());
+            const float x = chips_.back().x + chips_.back().w + ctx_.px(14.0f);
+            const float room = std::max(10.0f, w - ctx_.px(184.0f) - x);
+            text(canvas, ctx_, hba::kit::fitText(ctx_, note, room, 10.0f), x, h - ctx_.px(31.0f), room, ctx_.px(14.0f),
+                 10.0f, 0.65f);
+        }
 
         canvas.setColor(t.inkA(0.08f));
         canvas.roundedRectangleBorder(0.0f, 0.0f, w, h, ctx_.px(8.0f), ctx_.px(1.0f));

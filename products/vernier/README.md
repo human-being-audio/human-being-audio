@@ -2,6 +2,12 @@
 
 Twelve-voice sampler synthesizer with a vintage converter and a morphing z-plane filter (`VST3`, `AU`, `CLAP`, `Standalone`).
 
+## Drag audio from Ableton Live 12
+
+Drag an audio clip by its title from Session or Arrangement, or a file from Live's browser, anywhere onto Kymogram. The waveform shows the source filename before you release. Kymogram loads up to the first 30 seconds and saves the audio with the session. If selecting the audio track hides Kymogram, turn off **Settings → Plug-Ins → Auto-Hide Plug-In Windows** in Live.
+
+In Live 12.4.17 on macOS, a clip drag gives the VST3 the original audio file, even for a short cut. To keep a trim, warp or pitch edit, select the range in Arrangement, choose [Consolidate](https://www.ableton.com/en/manual/arrangement-view/#consolidating-clips) (Cmd+J on Mac, Ctrl+J on Windows) and drag the resulting clip. Consolidate creates a new file before track effects.
+
 ## Sample engines
 
 Open **Engine** beside **Time**, choose **Chromatic** or **Slice** and play a new note.

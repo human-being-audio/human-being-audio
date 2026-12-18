@@ -10,6 +10,7 @@
 #include <array>
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace vn {
 
@@ -34,8 +35,8 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void chooseSample() override { processor_.samples.choose(); }
     bool loadSampleFile(const std::string& path) override;
     std::string sampleNote() const override { return processor_.samples.note(); }
-    bool sampleDropHover() const override { return dropHover_; }
-    void setSampleDropHover(bool over) { dropHover_ = over; }
+    std::string_view sampleDropName() const override { return dropName_; }
+    void setSampleDropName(std::string_view name) { dropName_ = name; }
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
     void savePreset() override { savePresetAs("Custom Kymogram"); }
@@ -54,7 +55,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     // Held between ticks, so the pointer the editor reads stays alive while it draws.
     std::shared_ptr<const SampleData> sample_;
     std::uint32_t seenLoads_ = 0;
-    bool dropHover_ = false;
+    std::string dropName_;
 };
 
 } // namespace vn

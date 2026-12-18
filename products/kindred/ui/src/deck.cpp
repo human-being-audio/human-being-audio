@@ -667,7 +667,26 @@ void throughRoutesX(Context& ctx, Graph::Handle& h, int pad, ParamId id, float y
     };
 }
 
-void samplePicture(Graph& g, Context& ctx, int pad) {
+// Visage walks up from the frame under the pointer to find a file target. Keep the graph itself in
+// charge of mouse, keyboard and modulation gestures, and accept files only inside its bounds.
+class SampleTarget final : public PadFileTarget {
+  public:
+    SampleTarget(Context& ctx, int pad) : PadFileTarget(ctx, pad), graph(ctx) { addChild(&graph); }
+    void resized() override { graph.setBounds(0.0f, 0.0f, width(), height()); }
+    Graph graph;
+};
+
+void sampleTab(Page& page, Context& ctx, int pad) {
+    auto& load = page.own<hba::kit::TextButton>(ctx, "Load sample", [&ctx, pad] { ctx.model.chooseSample(pad); });
+    load.setLook(hba::kit::TextButton::Look::framed);
+    page.place(load, kLeftX, 227.0f, 134.0f, 28.0f);
+    page.onTick = [&ctx, &load, pad] {
+        load.setEnabled(!ctx.model.padSound(pad).locked);
+        return false;
+    };
+    auto& target = page.own<SampleTarget>(ctx, pad);
+    page.place(target, kCentreX, kPlotTop, kCentreW, kPlotH);
+    auto& g = target.graph;
     const auto id = [pad](PadField f) { return padParam(pad, f); };
     // The file as it lies, with the part a hit plays lit as the engine plays it (kd::padRegion), its loop on a Loop
     // pad, the play head while it sounds, and the region's three points as handles, all where they fall on the file
@@ -688,6 +707,7 @@ void samplePicture(Graph& g, Context& ctx, int pad) {
         Key k;
         k(s.sound)(s.name)(s.family)(ctx.model.peaksRevision())(ctx.model.padPeaks(pad).bins())(
             ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)])(ctx.model.reversed(pad));
+        k(ctx.filePad == pad)(ctx.fileName)(s.locked);
         return k.asFloat();
     };
     g.animate = [&ctx, pad] {
@@ -696,10 +716,19 @@ void samplePicture(Graph& g, Context& ctx, int pad) {
     g.onPaint = [&ctx, pad](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const PadSound s = ctx.model.padSound(pad);
+        if (ctx.filePad == pad && !s.locked) {
+            const float y = graph.plotY() + graph.plotH() * 0.5f;
+            caps(canvas, ctx, "Load source on pad " + std::to_string(pad + 1), graph.plotX(), y - graph.px(21.0f),
+                 graph.px(16.0f), 1.0f, 9.5f, visage::Font::kCenter, graph.plotW(), t.accent);
+            text(canvas, ctx, hba::kit::fitText(ctx, ctx.fileName, graph.plotW(), 13.0f), graph.plotX(), y,
+                 graph.plotW(), graph.px(22.0f), 13.0f, 0.95f, Weight::regular, visage::Font::kCenter);
+            return;
+        }
         if (s.empty()) {
-            text(canvas, ctx, "Empty: drop a sound here, or click one on the map", graph.plotX(),
-                 graph.plotY() + graph.plotH() * 0.5f - graph.px(10.0f), graph.plotW(), graph.px(20.0f), 11.5f, 0.4f,
-                 Weight::regular, visage::Font::kCenter);
+            text(canvas, ctx,
+                 s.locked ? "Unlock this pad to load a sound" : "Drop an audio file here or click a sound on the map",
+                 graph.plotX(), graph.plotY() + graph.plotH() * 0.5f - graph.px(10.0f), graph.plotW(), graph.px(20.0f),
+                 11.5f, 0.4f, Weight::regular, visage::Font::kCenter);
             return;
         }
         const Region r = ctx.model.playedRegion(pad);
@@ -1122,7 +1151,8 @@ const PadTabSpec& padTabSpec(PadTab tab) {
          {PadField::choke, PadField::bus},
          {PadField::level, PadField::pan, PadField::tune, PadField::speed, PadField::start, PadField::end,
           PadField::loop, PadField::fade},
-         samplePicture},
+         nullptr,
+         sampleTab},
         {"How each hit swells and dies away.",
          {PadField::mode},
          {},

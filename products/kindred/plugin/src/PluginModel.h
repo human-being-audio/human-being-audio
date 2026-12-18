@@ -74,6 +74,8 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, Process
     std::uint64_t analysisRevision() const override { return analysisRevision_; }
     bool assign(int pad, ui::SoundId sound) override;
     bool assignFile(int pad, const std::string& path) override;
+    void chooseSample(int pad) override;
+    int takeDroppedPad() override;
     void clearPad(int pad) override { browser_.clearPad(padId(pad)); }
     void lockPad(int pad, bool locked) override { browser_.lockPad(padId(pad), locked); }
     void swapPads(int a, int b) override { browser_.swapPads(padId(a), padId(b)); }
@@ -118,6 +120,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, Process
     juce::File kitFolder() const;
 
     Browser& browser_;
+    std::uint64_t dropTicket_ = 0;
     ui::Visuals visuals_{};
     ui::MapData map_;
     const Library* mapped_ = nullptr;

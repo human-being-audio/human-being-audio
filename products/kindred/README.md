@@ -4,6 +4,12 @@ Kindred listens to every sound in your folders at 48 kHz and lays them out on a 
 
 Kindred is in development: it is built and tested, and not released.
 
+## Drag audio from Ableton Live 12
+
+Drag one audio clip by its title from Session or Arrangement onto an unlocked pad or the waveform on its **Sample** page. You can also drag a file from Live's browser. To load a file from the keyboard, tab to **Load sample** on the Sample page and press Return. Check the source name before releasing. Kindred loads up to the first 30 seconds and auditions the pad once the new sound is ready. Undo restores the previous assignment.
+
+In Live 12.4.17 on macOS, a clip drag gives the VST3 the original audio file, even for a short cut. To keep a trim, warp or pitch edit, **save the Set first**, select the range in Arrangement, choose [Consolidate](https://www.ableton.com/en/manual/arrangement-view/#consolidating-clips) (Cmd+J on Mac, Ctrl+J on Windows) and drag the resulting clip. Consolidate creates a new file before track effects. Keep it with the project because Kindred recalls samples by reference. If selecting the audio track hides Kindred, turn off **Settings → Plug-Ins → Auto-Hide Plug-In Windows** in Live.
+
 ## Kits are presets
 
 - **A factory kit is a recipe.** It carries every parameter, the matrix's routes, the Motion lanes, the eight macros and their names, the pattern with its two variations and chain, and each pad's family (kick, snare, clap, closed hat, open hat and tom, then three Flex pads that each name any family). It names no sound. When it loads, each pad draws a sound of its family from the open map, and the same map and kit draw the same sounds, after an undo, A/B or a reopened project too. A locked pad keeps its sound, or stays empty if it had none, with every value of its own (its region, envelope, engine and the engine's rows, level, tune, choke and bus) and the routes that reach them: a load changes only the kit-wide values, the pattern and the other pads. A Flex pad whose family the map has nothing of draws from Percussion, then from a drum family no other Flex pad holds, then from any family, so only an empty map leaves a pad empty. With no map open, a recipe's pads wait for one. The library marks a recipe **Recipe**.
