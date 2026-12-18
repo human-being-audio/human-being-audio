@@ -6,6 +6,7 @@ import argparse
 import functools
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -19,11 +20,12 @@ import catalog
 
 Event = Literal["pull_request", "merge_group", "main"]
 Lane = Literal["ubuntu", "realtime", "windows", "macos"]
-ProductListKey = Literal["products", "windows", "macos"]
+ProductListKey = Literal["products", "realtime", "windows", "macos"]
 
 
 class PlanBase(TypedDict):
     products: list[str]
+    realtime: list[str]
     macos: list[str]
     windows: list[str]
     windows_editor_only: bool
@@ -101,6 +103,28 @@ JOB_ORDER = (
 VENDOR = {"third_party", "libs", "build", "_deps", ".cpm-cache"}
 TRANSLATIONS = {".c", ".cc", ".cpp", ".cxx", ".m", ".mm"}
 HEADERS = {".h", ".hh", ".hpp", ".hxx", ".inl"}
+CPP_SOURCES = TRANSLATIONS | HEADERS | {".inc"}
+INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^">]+)[">]', re.M)
+CMAKE_SOURCE_RE = re.compile(r"([A-Za-z0-9_./-]+\.(?:cpp|cxx|cc|mm|c|m))(?![\w.-])")
+# Public and testing include directories declared under modules/ (checked against modules/**/CMakeLists.txt in tests).
+MODULE_INCLUDE_ROOTS = (
+    "modules/dsp/include",
+    "modules/dsp/third_party/hiir",
+    "modules/core/include",
+    "modules/core/testing/include",
+    "modules/visage-ui/include",
+    "modules/plugin-host/core/include",
+    "modules/plugin-host/include",
+    "modules/plugin-host/testing/include",
+)
+# Module source files that CMake compiles on one platform alone (checked against modules/*/CMakeLists.txt in tests).
+MACOS_ONLY_MODULE_SOURCES = frozenset({"modules/plugin-host/src/MacSurface.mm"})
+LINUX_ONLY_MODULE_SOURCES = frozenset({"modules/visage-ui/src/x11_file_drag.cpp"})
+# Files under modules/ that only the standalone modules suite reads, never a product build.
+MODULES_ONLY_FILES = frozenset({"modules/CMakeLists.txt"})
+# Module trees and product-local trees never compiled or read under HBA_RTSAN (which forces <NS>_BUILD_PLUGIN=OFF).
+NON_REALTIME_MODULES = ("modules/visage-ui/", "modules/plugin-host/")
+NON_REALTIME_PRODUCT_DIRS = ("ui/", "plugin/", "tests/ui/", "tests/plugin/", "brand/", "docs/")
 # Trees whose changed C++ lines the format job checks.
 FORMATTED = ("products/", "modules/", "research/", "factory/showcase/")
 # Shared test sources. Each consumer compiles them by path ("../../modules/<module>/tests/<file>" or the directory that
@@ -344,7 +368,7 @@ PULL_REQUEST_BATCH: dict[Lane, int] = {**BATCH}
 # The plan's products that each lane's batches are dealt from.
 BATCHED: dict[Lane, ProductListKey] = {
     "ubuntu": "products",
-    "realtime": "products",
+    "realtime": "realtime",
     "windows": "windows",
     "macos": "macos",
 }
@@ -517,42 +541,289 @@ def diptych_filter_header(path: str) -> bool:
     return path.startswith("products/vernier/core/include/") and Path(path).suffix in HEADERS
 
 
+class _ModuleGraph(TypedDict):
+    consumers: dict[str, frozenset[str]]
+    realtime_consumers: dict[str, frozenset[str]]
+    known_products: frozenset[str]
+    known_module_cpps: frozenset[str]
+
+
+def _cmake_sources(root: Path, cmake_path: Path, base_rel: str) -> set[str]:
+    """Translation unit paths named in `cmake_path`, resolved relative to `base_rel` (or repo root for modules/...)."""
+    if not cmake_path.is_file():
+        return set()
+    cleaned = "\n".join(line.split("#", 1)[0] for line in cmake_path.read_text(errors="replace").splitlines())
+    cleaned = cleaned.replace("${CMAKE_CURRENT_SOURCE_DIR}/", "").replace("${HBA_STUDIO_ROOT}/", "")
+    found: set[str] = set()
+    for match in CMAKE_SOURCE_RE.findall(cleaned):
+        rel = match if match.startswith("modules/") else f"{base_rel}/{match}"
+        if (root / rel).is_file():
+            found.add(rel)
+    return found
+
+
+def _walk_cpp(directory: Path, root: Path, *, skip_vendor: bool = True) -> list[str]:
+    if not directory.is_dir():
+        return []
+    skip = VENDOR if skip_vendor else {"build", "_deps", ".cpm-cache"}
+    out: list[str] = []
+    for parent, dirs, files in os.walk(directory):
+        dirs[:] = sorted(d for d in dirs if d not in skip)
+        for name in sorted(files):
+            path = Path(parent) / name
+            if path.suffix in CPP_SOURCES:
+                out.append(path.relative_to(root).as_posix())
+    return out
+
+
+@functools.cache
+def _module_graph(root: Path) -> _ModuleGraph:
+    """Static transitive `#include` map from files under `modules/` to the products that compile or include them."""
+    all_files: set[str] = set()
+    module_headers: dict[str, str] = {}
+    for inc_root in MODULE_INCLUDE_ROOTS:
+        inc_dir = root / inc_root
+        if not inc_dir.is_dir():
+            continue
+        for rel in _walk_cpp(inc_dir, root, skip_vendor=False):
+            all_files.add(rel)
+            module_headers[Path(rel).relative_to(inc_root).as_posix()] = rel
+    for rel in _walk_cpp(root / "modules", root):
+        all_files.add(rel)
+
+    products_dir = root / "products"
+    known_products: set[str] = set()
+    product_include_maps: dict[str, dict[str, str]] = {}
+    global_product_headers: dict[str, str] = {}
+    product_files: dict[str, list[str]] = {}
+    if products_dir.is_dir():
+        for entry in sorted(products_dir.iterdir()):
+            if not entry.is_dir() or entry.name in VENDOR:
+                continue
+            slug = entry.name
+            known_products.add(slug)
+            files = _walk_cpp(entry, root)
+            product_files[slug] = files
+            all_files.update(files)
+            prefix = f"products/{slug}/"
+            local_map: dict[str, str] = {}
+            for sub in ("core/include/", "engine/include/", "ui/include/", "plugin/include/"):
+                full_sub = prefix + sub
+                for rel in files:
+                    if rel.startswith(full_sub):
+                        key = rel.removeprefix(full_sub)
+                        local_map.setdefault(key, rel)
+                        global_product_headers.setdefault(key, rel)
+            for sub in (
+                "core/src/",
+                "engine/src/",
+                "ui/src/",
+                "ui/tools/",
+                "plugin/src/",
+                "tools/",
+                "core/",
+                "engine/",
+                "ui/",
+                "plugin/",
+                "src/",
+                "tests/",
+                "",
+            ):
+                full_sub = prefix + sub
+                for rel in files:
+                    if rel.startswith(full_sub):
+                        local_map.setdefault(rel.removeprefix(full_sub), rel)
+            product_include_maps[slug] = local_map
+
+    include_cache: dict[tuple[str, str | None], frozenset[str]] = {}
+
+    def direct_includes(rel: str, product: str | None) -> frozenset[str]:
+        key = (rel, None if rel.startswith("modules/") else product)
+        cached = include_cache.get(key)
+        if cached is not None:
+            return cached
+        full = root / rel
+        deps: set[str] = set()
+        if full.is_file():
+            parent_dir = posixpath.dirname(rel)
+            local_map = product_include_maps.get(key[1], {}) if key[1] is not None else {}
+            for inc in INCLUDE_RE.findall(full.read_text(errors="replace")):
+                cand = posixpath.normpath(posixpath.join(parent_dir, inc))
+                if cand in all_files:
+                    deps.add(cand)
+                elif inc in local_map:
+                    deps.add(local_map[inc])
+                elif inc in module_headers:
+                    deps.add(module_headers[inc])
+                elif inc in global_product_headers:
+                    deps.add(global_product_headers[inc])
+        result = frozenset(deps)
+        include_cache[key] = result
+        return result
+
+    module_closure_cache: dict[str, frozenset[str]] = {}
+
+    def module_closure(start: str) -> frozenset[str]:
+        cached = module_closure_cache.get(start)
+        if cached is not None:
+            return cached
+        seen: set[str] = set()
+        stack = [start]
+        while stack:
+            cur = stack.pop()
+            if cur in seen:
+                continue
+            seen.add(cur)
+            stack.extend(direct_includes(cur, None) - seen)
+        result = frozenset(p for p in seen if p.startswith("modules/"))
+        module_closure_cache[start] = result
+        return result
+
+    def reach_modules(roots: Iterable[str], product: str) -> set[str]:
+        seen: set[str] = set()
+        modules_reached: set[str] = set()
+        stack = list(roots)
+        while stack:
+            cur = stack.pop()
+            if cur in seen:
+                continue
+            seen.add(cur)
+            if cur.startswith("modules/"):
+                modules_reached |= module_closure(cur)
+                continue
+            stack.extend(direct_includes(cur, product) - seen)
+        return modules_reached
+
+    visage_sources = _cmake_sources(root, root / "modules/visage-ui/CMakeLists.txt", "modules/visage-ui")
+    host_sources = _cmake_sources(root, root / "modules/plugin-host/CMakeLists.txt", "modules/plugin-host")
+    alloc_sources = _cmake_sources(root, root / "modules/core/CMakeLists.txt", "modules/core")
+    modules_only_sources = _cmake_sources(root, root / "modules/CMakeLists.txt", "modules")
+    studio_proj_sources = _cmake_sources(root, root / "cmake/StudioProject.cmake", "modules")
+    clap_probe_sources = {p for p in studio_proj_sources if "/testing/" in p}
+    program_test_sources = {p for p in studio_proj_sources if "/tests/" in p}
+    known_module_cpps = frozenset(
+        visage_sources | host_sources | alloc_sources | modules_only_sources | studio_proj_sources
+    )
+
+    shared_test_ref = re.compile(r"modules/[^/\s\"']+/tests/[^\s\"')]+\.(?:cpp|cxx|cc|mm|c|m)(?![\w.-])")
+    consumers_mut: dict[str, set[str]] = {}
+    rt_consumers_mut: dict[str, set[str]] = {}
+
+    for slug in sorted(known_products):
+        cm = cmake_text(products_dir / slug)
+        all_roots = list(product_files[slug])
+        rt_prefix = f"products/{slug}/"
+        rt_roots = [
+            f for f in product_files[slug] if not f.removeprefix(rt_prefix).startswith(NON_REALTIME_PRODUCT_DIRS)
+        ]
+
+        for ref in sorted(set(shared_test_ref.findall(cm))):
+            if ref.startswith("modules/plugin-host/tests/windows/") or not (root / ref).is_file():
+                continue
+            all_roots.append(ref)
+            if not ref.startswith(NON_REALTIME_MODULES):
+                rt_roots.append(ref)
+
+        if builds_plugin_modules(slug, root):
+            all_roots.extend(visage_sources)
+            all_roots.extend(host_sources)
+        if "hba_allocation_probe" in cm:
+            all_roots.extend(alloc_sources)
+            rt_roots.extend(alloc_sources)
+        if "hba_product_tests(" in cm:
+            all_roots.extend(program_test_sources)
+            all_roots.extend(clap_probe_sources)
+        elif "hba_clap_plugins(" in cm:
+            all_roots.extend(clap_probe_sources)
+
+        for dep in reach_modules(all_roots, slug):
+            consumers_mut.setdefault(dep, set()).add(slug)
+        for dep in reach_modules(rt_roots, slug):
+            if not dep.startswith(NON_REALTIME_MODULES):
+                rt_consumers_mut.setdefault(dep, set()).add(slug)
+
+    return {
+        "consumers": {k: frozenset(v) for k, v in consumers_mut.items()},
+        "realtime_consumers": {k: frozenset(v) for k, v in rt_consumers_mut.items()},
+        "known_products": frozenset(known_products),
+        "known_module_cpps": known_module_cpps,
+    }
+
+
+def module_consumers(
+    path: str,
+    products: Sequence[str],
+    root: Path = ROOT,
+    *,
+    realtime: bool = False,
+) -> list[str] | None:
+    """The subset of `products` that transitively compile or include `path` under `modules/`.
+    Returns None when `path` cannot be scoped precisely (deleted, non-C++, or unrecognized compiled unit),
+    telling the caller to fall back conservatively to every product."""
+    if path in MODULES_ONLY_FILES:
+        return []
+    if realtime and path.startswith(NON_REALTIME_MODULES):
+        return []
+    suffix = Path(path).suffix
+    if suffix not in CPP_SOURCES or not (root / path).is_file():
+        return None
+    graph = _module_graph(root.resolve())
+    if suffix in TRANSLATIONS and path not in graph["known_module_cpps"]:
+        return None
+    table = graph["realtime_consumers"] if realtime else graph["consumers"]
+    matched = table.get(path, frozenset())
+    known = graph["known_products"]
+    return [name for name in products if name in matched or name not in known]
+
+
 def affected(
     products: Sequence[str],
     changes: Collection[str] | None,
     root: Path = ROOT,
     direct: Collection[str] = (),
+    *,
+    realtime: bool = False,
 ) -> list[str]:
-    if changes is None or any(
-        p.startswith(SHARED) or (p.startswith(("cmake/", "modules/", "factory/quality/")) and not SHARED_TESTS.match(p))
-        for p in changes
-    ):
+    if changes is None or any(p.startswith(SHARED) or p.startswith(("cmake/", "factory/quality/")) for p in changes):
         return list(products)
     # hba_product_tests (cmake/StudioProject.cmake) builds some shared tests into every product.
     studio = cmake_text(root / "cmake")
-
-    def touches(name: str, p: str) -> bool:
+    selected: set[str] = set(direct)
+    for p in changes:
+        if p.startswith("modules/") and not SHARED_TESTS.match(p):
+            scoped = module_consumers(p, products, root, realtime=realtime)
+            if scoped is None:
+                return list(products)
+            selected.update(scoped)
+            continue
         if SHARED_TESTS.match(p):
-            return names_shared_test(studio, p, "modules/") or names_shared_test(
-                cmake_text(root / "products" / name), p, "modules/"
-            )
-        if name == "livecut-redux" and p in (
-            "factory/showcase/showcase_sources.cpp",
-            "factory/showcase/showcase_common.h",
-        ):
-            return True
-        if name == "diptych" and (
-            diptych_filter_header(p) or p in DIPTYCH_MARKS or p == "products/halide/core/include/hl/params.h"
-        ):
-            return True
-        return (
-            p.startswith(f"products/{name}/")
-            and not p.endswith(".md")
-            and not p.startswith(f"products/{name}/press/")
-            and p != f"products/{name}/LICENSE"
-        )
+            if realtime and p.startswith(NON_REALTIME_MODULES):
+                continue
+            if names_shared_test(studio, p, "modules/"):
+                return list(products)
+            for name in products:
+                if names_shared_test(cmake_text(root / "products" / name), p, "modules/"):
+                    selected.add(name)
+            continue
+        if p in ("factory/showcase/showcase_sources.cpp", "factory/showcase/showcase_common.h"):
+            selected.add("livecut-redux")
+            continue
+        if diptych_filter_header(p) or p == "products/halide/core/include/hl/params.h":
+            selected.add("diptych")
+        elif not realtime and p in DIPTYCH_MARKS:
+            selected.add("diptych")
+        for name in products:
+            prefix = f"products/{name}/"
+            if (
+                p.startswith(prefix)
+                and not p.endswith(".md")
+                and not p.startswith(f"{prefix}press/")
+                and p != f"{prefix}LICENSE"
+                and (not realtime or not p.removeprefix(prefix).startswith(NON_REALTIME_PRODUCT_DIRS))
+            ):
+                selected.add(name)
 
-    return [name for name in products if name in direct or any(touches(name, p) for p in changes)]
+    return [name for name in products if name in selected]
 
 
 def modules_job_source(path: str) -> bool:
@@ -746,8 +1017,10 @@ def _selected_checks(
     windows_toolchain = {p for p in paths if p.startswith("cmake/patches/windows/") or p == "cmake/windows-release.ps1"}
     windows_editor_tests = {p for p in paths if p.startswith("modules/plugin-host/tests/windows/")}
     linux_toolchain = paths.intersection(LINUX_TOOLCHAIN)
+    linux_only_modules = paths.intersection(LINUX_ONLY_MODULE_SOURCES)
     linux_apt = {p for p in paths if p.startswith(LINUX_APT)}
     macos_toolchain = {p for p in paths if p.startswith(MACOS_TOOLCHAIN)}
+    macos_only_modules = paths.intersection(MACOS_ONLY_MODULE_SOURCES)
     format_settings = paths.intersection(FORMAT_SETTINGS)
     tidy_settings = paths.intersection(TIDY_SETTINGS)
     cross_platform = paths.difference(
@@ -755,15 +1028,20 @@ def _selected_checks(
         windows_toolchain,
         windows_editor_tests,
         linux_toolchain,
+        linux_only_modules,
         linux_apt,
         macos_toolchain,
+        macos_only_modules,
         format_settings,
         tidy_settings,
     )
     cross_platform.difference_update(scoped)
     direct: set[str] = {p for ps in scoped.values() for p in ps}
     native = affected(products, None if changes is None else cross_platform, root, direct)
-    macos = [p for p in native if p != "livecut-redux"]
+    realtime_native = affected(products, None if changes is None else cross_platform, root, direct, realtime=True)
+    macos_module_consumers = affected(products, macos_only_modules, root) if macos_only_modules else []
+    linux_module_consumers = affected(products, linux_only_modules, root) if linux_only_modules else []
+    macos = [p for p in products if (p in native or p in macos_module_consumers) and p != "livecut-redux"]
     if any(p.startswith(MACOS_WORKFLOW) for p in paths) or macos_toolchain:
         macos = [p for p in products if p != "livecut-redux"]
     windows_products = set(products if windows_toolchain else native)
@@ -778,7 +1056,12 @@ def _selected_checks(
     if windows_editor_only:
         windows = [p for p in products if p in windows or p == "torus-glide"]
     # The Ubuntu job alone installs the Linux package list, runs under the headless window manager and runs clang-tidy.
-    ubuntu = list(products) if linux_toolchain or linux_apt or tidy_settings else native
+    ubuntu = (
+        list(products)
+        if linux_toolchain or linux_apt or tidy_settings
+        else [p for p in products if p in native or p in linux_module_consumers]
+    )
+    realtime = list(products) if linux_apt else realtime_native
     jobs = ["ubuntu"] if ubuntu else []
     if (
         native
@@ -790,7 +1073,7 @@ def _selected_checks(
         jobs.append("format")
     if python:
         jobs.append("python")
-    if native or linux_apt:
+    if realtime:
         jobs.append("realtime")
     shared_tests = {p for p in cross_platform if SHARED_TESTS.match(p)}
     modules_changed = (
@@ -804,7 +1087,9 @@ def _selected_checks(
         jobs.append("windows-modules")
     if windows:
         jobs.append("windows")
-    livecut_macos = "livecut-redux" in native or (not pull_request and bool(macos_toolchain))
+    livecut_macos = "livecut-redux" in native or (
+        not pull_request and bool(macos_toolchain or "livecut-redux" in macos_module_consumers)
+    )
     if pull_request:
         macos = []
     if macos:
@@ -886,6 +1171,7 @@ def _selected_checks(
             livecut_windows_only = livecut_cpp
             livecut_build_only = livecut_cpp
             macos = []
+            realtime = []
             kept = set(jobs) - {"realtime", "macos", "windows", "livecut"}
             if windows:
                 kept.add("windows")
@@ -894,12 +1180,13 @@ def _selected_checks(
             jobs = [job for job in JOB_ORDER if job in kept]
             windows_skip_tests = "windows" in kept or "windows-modules" in kept
         else:
-            macos = windows = []
+            macos = windows = realtime = []
             windows_editor_only = livecut_windows_only = False
             jobs = [job for job in jobs if job not in PLATFORM_JOBS]
     return with_batches(
         {
             "products": ubuntu,
+            "realtime": realtime,
             "macos": macos,
             "windows": windows,
             "windows_editor_only": windows_editor_only,
@@ -988,7 +1275,8 @@ def refresh_checks(
     order = ("ubuntu", "realtime", "modules", "windows-modules", "windows", "macos", "livecut", "website", "factory")
     return with_batches(
         {
-            "products": list(products) if stale & {"ubuntu", "realtime"} else [],
+            "products": list(products) if "ubuntu" in stale else [],
+            "realtime": list(products) if "realtime" in stale else [],
             "macos": plugins if "macos" in stale else [],
             "windows": plugins if "windows" in stale else [],
             "windows_editor_only": False,
@@ -1024,6 +1312,7 @@ def main_checks(
     return with_batches(
         {
             "products": union("products"),
+            "realtime": union("realtime"),
             "macos": union("macos"),
             "windows": windows,
             "windows_editor_only": built["windows_editor_only"] and "torus-glide" not in fresh["windows"],
