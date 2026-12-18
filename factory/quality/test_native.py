@@ -739,8 +739,9 @@ class NativeQualityTests(unittest.TestCase):
         adapter = native.plan_checks(products, [test, "products/torus-glide/plugin/src/PluginEditor.cpp"])
         self.assertFalse(adapter["windows_editor_only"])
         shared = native.plan_checks(products, [test, "modules/plugin-host/include/hba/host/plugin_editor.h"])
-        self.assertEqual(shared["products"], products)
-        self.assertEqual(shared["windows"], [p for p in products if p != "livecut-redux"])
+        visage = [p for p in products if p != "afterbar"]
+        self.assertEqual(shared["products"], visage)
+        self.assertEqual(shared["windows"], [p for p in visage if p != "livecut-redux"])
         self.assertIn("livecut", shared["jobs"])
         self.assertFalse(shared["windows_editor_only"])
 
@@ -796,19 +797,26 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_a_shared_change_builds_every_product_on_windows_and_macos_in_the_queue(self):
         plugins = [p for p in CATALOGUE if p != "livecut-redux"]
+        visage_plugins = [p for p in plugins if p != "afterbar"]
         engines = ["conduit", "continuum", "aperture", "remanence", "crestline"]
         shared = "modules/plugin-host/include/hba/host/plugin_editor.h"
-        for changes in (
-            [shared],
-            [shared, *(f"products/{p}/engine/a.h" for p in engines)],
-            [f"products/{p}/plugin/src/PluginEditor.cpp" for p in CATALOGUE],
-            None,
+        for changes, expected_plugins, expects_realtime in (
+            (["modules/dsp/include/hba/dsp/gain.h"], plugins, True),
+            ([shared], visage_plugins, False),
+            ([shared, *(f"products/{p}/engine/a.h" for p in engines)], visage_plugins, True),
+            ([f"products/{p}/plugin/src/PluginEditor.cpp" for p in CATALOGUE], plugins, False),
+            (None, plugins, True),
         ):
             with self.subTest(changes=changes):
                 queue = native.plan_checks(CATALOGUE, changes, event="merge_group")
-                self.assertEqual(queue["windows"], plugins)
-                self.assertEqual(queue["macos"], native.longest_first(plugins))
-                self.assertLessEqual({"ubuntu", "realtime", "macos", "windows", "livecut"}, set(queue["jobs"]))
+                self.assertEqual(queue["windows"], expected_plugins)
+                self.assertEqual(queue["macos"], native.longest_first(expected_plugins))
+                expected_jobs = {"ubuntu", "macos", "windows", "livecut"} | (
+                    {"realtime"} if expects_realtime else set()
+                )
+                self.assertLessEqual(expected_jobs, set(queue["jobs"]))
+                if not expects_realtime:
+                    self.assertNotIn("realtime", queue["jobs"])
                 self.assertFalse(queue["windows_editor_only"] or queue["livecut_windows_only"])
 
     def test_queue_and_main_include_jobs_needed_only_to_refresh_stale_caches(self):
@@ -928,7 +936,7 @@ class NativeQualityTests(unittest.TestCase):
             ),
             (
                 "modules/visage-ui/include/hba/kit/controls.h",
-                CATALOGUE,
+                [p for p in CATALOGUE if p != "afterbar"],
                 ["ubuntu", "format", "modules", "windows-modules", "windows", "livecut"],
                 True,
                 True,
@@ -1043,7 +1051,8 @@ class NativeQualityTests(unittest.TestCase):
         for name in ("WindowsEditorSizeTests.cpp", "MacFileDropTests.mm"):
             path = f"modules/plugin-host/tests/{name}"
             plan = self.pull_request([path])
-            self.assertLessEqual({"windows", "realtime"}, set(plan["jobs"]))
+            self.assertIn("windows", plan["jobs"])
+            self.assertNotIn("realtime", plan["jobs"])
             self.assertEqual(plan["products"], native.affected(CATALOGUE, [path]))
         for path in (
             ".github/workflows/macos-product.yml",
@@ -1249,7 +1258,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertTrue(all(len(b.split()) <= 3 for b in skewed))
 
         plugins = [p for p in CATALOGUE if p != "livecut-redux"]
-        own = [f"products/{p}/plugin/src/PluginEditor.cpp" for p in plugins]
+        own = [f"products/{p}/engine/a.cpp" for p in plugins]
         message = (
             "Under GitHub Team the org gets 60 concurrent standard jobs and 5 macOS jobs: macOS stays <= 4 jobs "
             "(3 batches + Livecut) while Ubuntu runs 6 batches of 5 and Windows 4 batches of 8. Past these counts, "
@@ -1258,14 +1267,14 @@ class NativeQualityTests(unittest.TestCase):
         # (changes, event, the most jobs each lane may plan, the most jobs the whole build may plan)
         cases: tuple[tuple[list[str] | None, native.Event, dict[native.Lane, int], int], ...] = (
             (["modules/dsp/include/hba/dsp/gain.h"], "pull_request", {"ubuntu": 6, "windows": 1}, 14),
-            (own[:8], "pull_request", {"ubuntu": 2, "windows": 1}, 6),
+            (own[:8], "pull_request", {"ubuntu": 2, "windows": 1}, 7),
             (
                 ["modules/dsp/include/hba/dsp/gain.h"],
                 "merge_group",
                 {"ubuntu": 6, "realtime": 1, "windows": 4, "macos": 3},
                 22,
             ),
-            (own[:8], "merge_group", {"ubuntu": 2, "realtime": 1, "windows": 1, "macos": 1}, 8),
+            (own[:8], "merge_group", {"ubuntu": 2, "realtime": 1, "windows": 1, "macos": 1}, 9),
             (own[:20], "merge_group", {"ubuntu": 4, "realtime": 1, "windows": 3, "macos": 3}, 14),
             (own, "merge_group", {"ubuntu": 6, "realtime": 1, "windows": 4, "macos": 3}, 19),
             (None, "main", {"ubuntu": 6, "realtime": 1, "windows": 4, "macos": 3}, 24),
@@ -1315,7 +1324,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertIn("CCACHE_REMOTE_STORAGE=file:///", native_yml)
         self.assertIn("CCACHE_REMOTE_STORAGE=file://$RUNNER_TEMP/batch-ccache", macos_yml)
         self.assertIn("ctest --test-dir modules/build -j 4", native_yml)
-        self.assertIn("ctest --test-dir modules/build-san -j 4", native_yml)
+        self.assertIn("ctest --test-dir modules/build-san -j 2", native_yml)
         self.assertIn("ctest --test-dir modules/build -j 4", win_ps1)
         self.assertIn("VCPKG_DEFAULT_BINARY_CACHE:", native_yml)
         self.assertIn("vcpkg-afterbar-win64-", native_yml)
@@ -1563,6 +1572,132 @@ class NativeQualityTests(unittest.TestCase):
         self.assertGreater(found, 0)
         for shared in ("ProgramListTests.cpp", "AboutTests.cpp", "MidiLearnTests.cpp", "HostFormatTests.cpp"):
             self.assertEqual(native.affected(CATALOGUE, [f"modules/plugin-host/tests/{shared}"]), CATALOGUE)
+
+    def test_module_include_roots_cover_every_module_cmake_include_dir(self):
+        declared: set[str] = set()
+        pattern = re.compile(r'target_include_directories\([^)]*"\$\{CMAKE_CURRENT_SOURCE_DIR\}/([^"]+)"\)')
+        for cmake_file in sorted((native.ROOT / "modules").rglob("CMakeLists.txt")):
+            if cmake_file == native.ROOT / "modules/CMakeLists.txt":
+                continue
+            parent_rel = cmake_file.parent.relative_to(native.ROOT).as_posix()
+            for match in pattern.findall(cmake_file.read_text()):
+                declared.add(f"{parent_rel}/{match}")
+        self.assertEqual(
+            declared,
+            set(native.MODULE_INCLUDE_ROOTS),
+            "Keep native.MODULE_INCLUDE_ROOTS synchronized with every modules/**/CMakeLists.txt include directory",
+        )
+
+    def test_platform_only_module_sources_match_cmake_guards(self):
+        host_cmake = (native.ROOT / "modules/plugin-host/CMakeLists.txt").read_text()
+        visage_cmake = (native.ROOT / "modules/visage-ui/CMakeLists.txt").read_text()
+        self.assertRegex(host_cmake, r"if\(APPLE\)\s+target_sources\(hba_plugin_host INTERFACE[^\n]*MacSurface\.mm")
+        self.assertRegex(
+            visage_cmake,
+            r'if\(CMAKE_SYSTEM_NAME STREQUAL "Linux"\)\s+target_sources\(hba_visage_ui PRIVATE src/x11_file_drag\.cpp\)',
+        )
+
+    def test_module_dependency_graph_scopes_narrow_headers_and_falls_back_conservatively(self):
+        # Real-repo narrow headers select only their true transitive consumers.
+        self.assertEqual(
+            native.affected(CATALOGUE, ["modules/dsp/include/hba/dsp/grain_engine.h"]),
+            ["vernier", "kindred"],
+        )
+        self.assertEqual(
+            native.affected(CATALOGUE, ["modules/dsp/include/hba/dsp/modal.h"]),
+            ["cutline", "strike-body"],
+        )
+        self.assertEqual(
+            native.affected(CATALOGUE, ["modules/core/include/hba/core/drum_map.h"]),
+            ["cutline", "afterbar"],
+        )
+        self.assertEqual(
+            native.affected(CATALOGUE, ["modules/core/testing/allocations.cpp"]),
+            ["vernier", "kindred"],
+        )
+        # Headers included via a product's shared module test source (e.g. pole-field -> DspModulesTests.cpp) are caught.
+        self.assertEqual(
+            native.affected(CATALOGUE, ["modules/dsp/include/hba/dsp/envelope_curve.h"]),
+            ["pole-field", "datum"],
+        )
+        self.assertEqual(
+            native.affected(CATALOGUE, ["modules/dsp/include/hba/dsp/envelope_curve.h"], realtime=True),
+            ["pole-field", "datum"],
+        )
+        # Vendored HIIR headers flow through oversampling.h to the exact same products.
+        self.assertEqual(
+            native.affected(CATALOGUE, ["modules/dsp/third_party/hiir/hiir/Downsampler2xFpu.h"]),
+            native.affected(CATALOGUE, ["modules/dsp/include/hba/dsp/oversampling.h"]),
+        )
+        # Platform-only module sources run only on the platform that compiles them.
+        mac = native.plan_checks(CATALOGUE, ["modules/plugin-host/src/MacSurface.mm"], event="merge_group")
+        self.assertEqual(mac["jobs"], ["format", "macos", "livecut"])
+        self.assertEqual(mac["products"], [])
+        self.assertEqual(mac["windows"], [])
+        self.assertNotIn("afterbar", mac["macos"])
+        linux = native.plan_checks(CATALOGUE, ["modules/visage-ui/src/x11_file_drag.cpp"], event="merge_group")
+        self.assertEqual(linux["jobs"], ["ubuntu", "format"])
+        self.assertEqual(linux["windows"], [])
+        self.assertEqual(linux["macos"], [])
+        self.assertNotIn("afterbar", linux["products"])
+        # modules/CMakeLists.txt is read only by the standalone modules jobs.
+        mods = native.plan_checks(CATALOGUE, ["modules/CMakeLists.txt"], event="merge_group")
+        self.assertEqual(mods["jobs"], ["modules", "windows-modules"])
+        self.assertEqual((mods["products"], mods["realtime"], mods["windows"], mods["macos"]), ([], [], [], []))
+        # UI/plugin-only product edits skip RealtimeSanitizer; engine and preset edits keep it.
+        ui_edit = native.plan_checks(CATALOGUE, ["products/vernier/ui/src/stage.cpp"], event="merge_group")
+        self.assertNotIn("realtime", ui_edit["jobs"])
+        self.assertEqual(ui_edit["realtime"], [])
+        eng_edit = native.plan_checks(CATALOGUE, ["products/vernier/engine/src/engine.cpp"], event="merge_group")
+        self.assertIn("realtime", eng_edit["jobs"])
+        self.assertEqual(eng_edit["realtime"], ["vernier"])
+        preset_edit = native.plan_checks(CATALOGUE, ["products/vernier/presets/01-init.json"], event="merge_group")
+        self.assertIn("realtime", preset_edit["jobs"])
+        self.assertEqual(preset_edit["realtime"], ["vernier"])
+        # Plugin-host and visage-ui headers never trigger RealtimeSanitizer.
+        mpe_plan = native.plan_checks(CATALOGUE, ["modules/plugin-host/include/hba/host/mpe.h"], event="merge_group")
+        self.assertNotIn("realtime", mpe_plan["jobs"])
+        self.assertLess(len(mpe_plan["products"]), len(CATALOGUE))
+
+        # Synthetic fixture: transitive headers, missing/deleted fallback, non-C++ fallback, unrecognized .cpp fallback.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fixture = {
+                "modules/dsp/include/hba/dsp/leaf.h": "#pragma once\n",
+                "modules/dsp/include/hba/dsp/mid.h": '#include "hba/dsp/leaf.h"\n',
+                "modules/dsp/include/hba/dsp/unused.h": "#pragma once\n",
+                "modules/visage-ui/fonts/Inter.ttf": "font-bytes",
+                "modules/dsp/src/orphan.cpp": "int f() { return 0; }\n",
+                "products/alpha/CMakeLists.txt": "hba_product_setup(AL)\n",
+                "products/alpha/engine/a.cpp": '#include "hba/dsp/mid.h"\n',
+                "products/beta/CMakeLists.txt": "hba_product_setup(BT)\n",
+                "products/beta/ui/b.cpp": '#include "hba/dsp/leaf.h"\n',
+                "products/gamma/CMakeLists.txt": "hba_product_setup(GM)\n",
+                "products/gamma/engine/c.cpp": "int c() { return 0; }\n",
+            }
+            for rel, content in fixture.items():
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(content)
+            prods = ["alpha", "beta", "gamma"]
+            self.assertEqual(native.affected(prods, ["modules/dsp/include/hba/dsp/mid.h"], root=root), ["alpha"])
+            self.assertEqual(
+                native.affected(prods, ["modules/dsp/include/hba/dsp/leaf.h"], root=root),
+                ["alpha", "beta"],
+            )
+            self.assertEqual(
+                native.affected(prods, ["modules/dsp/include/hba/dsp/leaf.h"], root=root, realtime=True),
+                ["alpha"],
+            )
+            self.assertEqual(native.affected(prods, ["modules/dsp/include/hba/dsp/unused.h"], root=root), [])
+            # Missing/deleted header, non-C++ asset, and unrecognized compiled .cpp all fall back conservatively.
+            self.assertEqual(native.affected(prods, ["modules/dsp/include/hba/dsp/deleted.h"], root=root), prods)
+            self.assertEqual(native.affected(prods, ["modules/visage-ui/fonts/Inter.ttf"], root=root), prods)
+            self.assertEqual(native.affected(prods, ["modules/dsp/src/orphan.cpp"], root=root), prods)
+            # An unknown future product not on disk is always conservatively included.
+            self.assertEqual(
+                native.affected([*prods, "delta"], ["modules/dsp/include/hba/dsp/mid.h"], root=root),
+                ["alpha", "delta"],
+            )
 
     def test_main_reruns_only_the_jobs_whose_caches_went_stale(self):
         plugins = [p for p in self.products if p != "livecut-redux"]
