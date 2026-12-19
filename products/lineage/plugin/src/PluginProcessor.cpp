@@ -156,7 +156,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
             engine.noteOn(note, velocity, member);
             lastNote.store(note, std::memory_order_relaxed);
         }
-        void onNoteOff(int note) noexcept { engine.noteOff(note, member); }
+        void onNoteOff(int note, float velocity) noexcept { engine.noteOff(note, member, velocity); }
         void onPitchBend(float semitones) noexcept {
             if (member > 0)
                 engine.setChannelBend(member, semitones);

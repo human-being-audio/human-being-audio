@@ -347,3 +347,26 @@ TEST_CASE("Vitrelith plays exact frequencies under A4 reference pitch, Scala .sc
         proc.modulation.setRoutes(vt::ModRoutes{});
     });
 }
+
+TEST_CASE("Vitrelith hears lift speed on its own member, while ordinary MIDI retains its envelope", "[plugin][mpe]") {
+    const auto tail = [](bool enabled, int velocity) {
+        GuiSession s;
+        s.proc->mpe.set(enabled);
+        juce::AudioBuffer<float> audio(2, 256);
+        double energy = 0;
+        for (int block = 0; block < 50; ++block) {
+            juce::MidiBuffer midi;
+            if (block == 0)
+                midi.addEvent(juce::MidiMessage::noteOn(2, 53, 0.9f), 0);
+            if (block == 20)
+                midi.addEvent(juce::MidiMessage::noteOff(2, 53, static_cast<juce::uint8>(velocity)), 0);
+            audio.clear();
+            s.proc->processBlock(audio, midi);
+            if (block >= 25)
+                energy += audio.getRMSLevel(0, 0, 256);
+        }
+        return energy;
+    };
+    CHECK(tail(false, 0) == tail(false, 127));
+    CHECK(tail(true, 127) < 0.9 * tail(true, 0));
+}

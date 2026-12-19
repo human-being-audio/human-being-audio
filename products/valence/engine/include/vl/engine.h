@@ -192,7 +192,7 @@ class Engine {
     // Channel 0 is no channel: such a note plays as every note did before MPE. noteOff releases only the notes played
     // on the same channel.
     void noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONBLOCKING;
-    void noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int channel, float releaseVelocity = 0.0f) noexcept HBA_NONBLOCKING;
     void setChannelBend(int channel, float semitones) noexcept HBA_NONBLOCKING;
     void setChannelPressure(int channel, float norm01) noexcept HBA_NONBLOCKING;
     void setChannelSlide(int channel, float norm01) noexcept HBA_NONBLOCKING;

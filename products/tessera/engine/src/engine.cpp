@@ -823,7 +823,12 @@ void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONB
     }
 }
 
-void Engine::noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING {
+void Engine::noteOff(int midiNote, int channel, float releaseVelocity) noexcept HBA_NONBLOCKING {
+    if (channel >= 2) {
+        for (auto& v : impl_->voices)
+            if (v.held && v.note == midiNote && v.channel == channel)
+                v.ampEnv.setReleaseVelocity(releaseVelocity);
+    }
     const int ch = std::clamp(channel, 1, 16);
     impl_->monoStack.remove(midiNote);
     if (impl_->lastVoiceMode != VoiceMode::poly && !impl_->monoStack.empty()) {

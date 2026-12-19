@@ -126,7 +126,7 @@ class Engine {
     void noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
     void noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONBLOCKING;
-    void noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int channel, float releaseVelocity = 0.0f) noexcept HBA_NONBLOCKING;
     void pitchBend(float semitones) noexcept HBA_NONBLOCKING;
     void setModWheel(float norm01) noexcept HBA_NONBLOCKING;
     void setTimbre(float norm01) noexcept HBA_NONBLOCKING;

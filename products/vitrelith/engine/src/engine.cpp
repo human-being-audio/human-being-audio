@@ -9,6 +9,7 @@
 #include "waveguide.h"
 
 #include <hba/core/motion.h>
+#include <hba/dsp/adsr.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/denormals.h>
@@ -91,7 +92,12 @@ struct AdsrEnv {
         value = 0.0;
     }
 
-    void trigger() noexcept HBA_NONBLOCKING { stage = Stage::attack; }
+    double lift = 1.0;
+    void setReleaseVelocity(float velocity) noexcept HBA_NONBLOCKING { lift = hba::dsp::liftRate(velocity); }
+    void trigger() noexcept HBA_NONBLOCKING {
+        lift = 1.0;
+        stage = Stage::attack;
+    }
 
     void release() noexcept HBA_NONBLOCKING {
         if (stage != Stage::idle)
@@ -123,7 +129,7 @@ struct AdsrEnv {
             value += (c.sus - value) * c.susSmooth;
             return value;
         case Stage::release:
-            value += (0.0 - value) * c.rel;
+            value += (0.0 - value) * std::min(1.0, c.rel * lift);
             if (value <= 1.0e-4) {
                 value = 0.0;
                 stage = Stage::idle;
@@ -200,7 +206,7 @@ struct HybridExciterA {
 
     // Returns impulsive/tonal exciter signal and populates continuousDrive (for bow/blow/lip/reed waveguides).
     double tick(ExciterModel model, double sr, double pitchHz, double force01, double hardness01, double noiseAmt01,
-                const Coefs& coefs, double velocity, double ampGate, double& outContinuousDrive,
+                const Coefs& coefs, double velocity, double ampGate, double rubbing, double& outContinuousDrive,
                 double& outTransient) noexcept HBA_NONBLOCKING {
         const double fs = std::max(8000.0, sr);
         const double force = std::clamp(force01, 0.0, 1.0);
@@ -315,6 +321,8 @@ struct HybridExciterA {
         // Always blend explicit unvoiced formant noise boost on burst/sustain when excNoiseAmt > 0.
         if (model == ExciterModel::mallet || model == ExciterModel::pick || model == ExciterModel::click) {
             exc += formedNoise * noiseAmt01 * (0.45 * burstEnv + 0.06 * ampGate) * force * vel;
+            // Friction excites the ringing modes between strikes. Feed the resonators, never the dry attack.
+            exc += formedNoise * rubbing * (0.12 + 0.20 * hard) * force * vel;
         }
 
         outContinuousDrive = cont;
@@ -437,6 +445,8 @@ struct Voice {
     double targetPitch = 60.0;
     double currentPitch = 60.0;
     double subPhase = 0.0;
+    double contact = 0.0;
+    double contactTravel = 0.0;
     double bodyScatterPrev = 0.0;
     double freeEgPhase = 0.0;
 
@@ -466,6 +476,7 @@ struct Voice {
         targetPitch = 60.0;
         currentPitch = 60.0;
         subPhase = 0.0;
+        contact = contactTravel = 0.0;
         bodyScatterPrev = 0.0;
         freeEgPhase = 0.0;
         ampEnv.reset();
@@ -769,6 +780,7 @@ struct Engine::Impl {
             v.currentPitch = v.targetPitch;
         }
         if (!wasActive || !legatoSlide) {
+            v.contact = v.contactTravel = 0.0;
             if (!wasActive || !shouldGlide) {
                 v.waveguide.clearFast();
                 v.body.reset();
@@ -1322,6 +1334,29 @@ struct Engine::Impl {
                 }
             }
 
+            // Member fingers touch the physical model directly, including patches with no matrix routes.
+            // At rest the preset owns the strike. Moving towards an end progressively shortens the contact arm.
+            const double touchAlpha = 1.0 - std::exp(-static_cast<double>(chunk) / (0.009 * sampleRate));
+            for (std::size_t i = 0; i < voices.size(); ++i) {
+                auto& v = voices[i];
+                if (!v.active || v.memberChannel <= 1)
+                    continue;
+                auto& vp = voiceChunk[i];
+                const auto ch = static_cast<std::size_t>(v.memberChannel);
+                const double press = v.held ? std::max(chPress[ch], v.notePressure) : 0.0;
+                if (v.held)
+                    v.contactTravel += (chSlide[ch] - v.contactTravel) * touchAlpha;
+                const double slide = v.contactTravel;
+                vp.excPos += 0.82 * slide * (slide > 0 ? 0.95 - vp.excPos : vp.excPos - 0.05);
+                vp.excForce += (1.0 - vp.excForce) * (0.72 * press);
+                vp.excHardness = std::clamp(vp.excHardness + 0.22 * press + 0.18 * slide, 0.0, 1.0);
+                vp.wgNonlin += (1.0 - vp.wgNonlin) * (0.24 * press);
+                vp.wgDamp =
+                    std::clamp(vp.wgDamp - 0.12 * slide +
+                                   (v.ampEnv.stage == AdsrEnv::Stage::release ? 0.15 * (v.ampEnv.lift - 1.0) : 0.0),
+                               0.0, 1.0);
+            }
+
             // Envelopes & shared chamber/output settings for this control chunk
             const AdsrCoefs ampCoefs = makeAdsrCoefs(sampleRate, mv(ParamId::ampAttack), mv(ParamId::ampDecay),
                                                      mv(ParamId::ampSustain), mv(ParamId::ampRelease));
@@ -1489,6 +1524,12 @@ struct Engine::Impl {
                             computeWaveguideTuning(noteHz, osSr, vp.wgDecay, v.sm.wgDamp, v.sm.wgDispersion, wgModel);
                     }
                     const double ampGate = v.held || v.sustained ? 1.0 : 0.0;
+                    const double contactTarget =
+                        v.held && v.memberChannel > 1
+                            ? std::max(chPress[static_cast<std::size_t>(v.memberChannel)], v.notePressure)
+                            : 0.0;
+                    v.contact += (contactTarget - v.contact) * paramAlpha;
+                    const double rubbing = v.contact * v.contact;
 
                     // Compute keytracked + envelope-modulated post-filter spec
                     const double keyOct = (v.currentPitch - 60.0) / 12.0;
@@ -1525,7 +1566,7 @@ struct Engine::Impl {
                         double transExc = 0.0;
                         const double excA =
                             v.exciterA.tick(excModel, osSr, noteHz, v.sm.excForce, v.sm.excHardness, v.sm.excNoiseAmt,
-                                            exciter, velExcScale, ampGate, contDrive, transExc);
+                                            exciter, velExcScale, ampGate, rubbing, contDrive, transExc);
 
                         // 2. Exciter B: VPM + Self-Feedback + Ring/Sync
                         double vpmL = 0.0, vpmR = 0.0, vpmM = 0.0;
@@ -1539,7 +1580,8 @@ struct Engine::Impl {
                         const double vpmBurst = v.exciterA.burstEnv * 0.44;
                         const double vpmSustain = (0.014 + 0.42 * loopAbsorb) * (0.34 + 0.66 * menv);
                         const double totalExc = excA * v.sm.excLevel + vpmM * v.sm.vpmToRes * (vpmBurst + vpmSustain);
-                        const double totalCont = contDrive * v.sm.excLevel + vpmM * v.sm.vpmToRes * 0.08;
+                        const double totalCont =
+                            contDrive * (1.0 + 0.23 * v.contact) * v.sm.excLevel + vpmM * v.sm.vpmToRes * 0.08;
 
                         // 3. Dual-Coupled Nonlinear Resonators (Waveguide + 16-Mode Modal Body)
                         double bodyIn = 0.0;
@@ -1842,7 +1884,12 @@ void Engine::noteOn(int midiNote, float velocity, int memberChannel) noexcept HB
     impl_->noteOn(midiNote, velocity, memberChannel, impl_->lastVoiceMode, impl_->lastGlideMode);
 }
 
-void Engine::noteOff(int midiNote, int memberChannel) noexcept HBA_NONBLOCKING {
+void Engine::noteOff(int midiNote, int memberChannel, float releaseVelocity) noexcept HBA_NONBLOCKING {
+    if (memberChannel >= 2) {
+        for (auto& v : impl_->voices)
+            if (v.held && v.midiNote == midiNote && v.memberChannel == memberChannel)
+                v.ampEnv.setReleaseVelocity(releaseVelocity);
+    }
     impl_->noteOff(midiNote, memberChannel, impl_->lastVoiceMode);
 }
 

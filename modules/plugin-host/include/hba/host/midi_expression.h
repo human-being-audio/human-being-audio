@@ -41,7 +41,7 @@ class MidiExpressionParser {
     // Dispatches a 1..3-byte MIDI message to `sink` (zero heap allocation).
     // `Sink` implements:
     //   onNoteOn(int note, float velocity)
-    //   onNoteOff(int note)
+    //   onNoteOff(int note) or onNoteOff(int note, float releaseVelocity)
     //   onPitchBend(float semitones)        (at the member range on an MPE member channel)
     //   onPitchBendRange(float semitones)   (the member range, from an MPE member channel)
     //   onModWheel(float norm01)
@@ -55,7 +55,10 @@ class MidiExpressionParser {
         if (message.isNoteOn()) {
             sink.onNoteOn(message.getNoteNumber(), message.getFloatVelocity());
         } else if (message.isNoteOff()) {
-            sink.onNoteOff(message.getNoteNumber());
+            if constexpr (requires { sink.onNoteOff(0, 0.0f); })
+                sink.onNoteOff(message.getNoteNumber(), message.getFloatVelocity());
+            else
+                sink.onNoteOff(message.getNoteNumber());
         } else if (message.isPitchWheel()) {
             const float range = isMemberChannel(message.getChannel()) ? memberBendRangeSt_ : pitchBendRangeSt_;
             sink.onPitchBend(range * normalisePitchWheel(message.getPitchWheelValue()));

@@ -405,3 +405,18 @@ TEST_CASE("A member-only pressure reset and note clear preserve other fingers on
     CHECK(keys.top().channel == 2);
     CHECK(keys.top().pressure == 0.8f);
 }
+
+TEST_CASE("Release velocity is retained until pedal up and cleared by the next strike") {
+    hba::dsp::Adsr env;
+    const hba::dsp::AdsrRates rates{1.0, 1.0, 1.0, 0.1};
+    env.trigger();
+    env.tick(rates, 1.0);
+    env.setReleaseVelocity(1.0f);
+    CHECK(env.tick(rates, 1.0) == 1.0);
+    env.release();
+    CHECK(env.tick(rates, 1.0) == Catch::Approx(0.6));
+    env.trigger();
+    env.tick(rates, 1.0);
+    env.release();
+    CHECK(env.tick(rates, 1.0) == Catch::Approx(0.9));
+}

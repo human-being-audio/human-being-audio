@@ -63,7 +63,7 @@ class Engine {
     void setUserSample(std::shared_ptr<const SampleData> data, std::uint32_t generation) noexcept;
 
     void noteOn(int midiNote, float velocity, int memberChannel = 1) noexcept HBA_NONBLOCKING;
-    void noteOff(int midiNote, int memberChannel = 1) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int memberChannel = 1, float releaseVelocity = 0.0f) noexcept HBA_NONBLOCKING;
     void allNotesOff() noexcept HBA_NONBLOCKING;
     // The sustain pedal, applied at once so a note-off at the pedal's own timestamp sees it.
     void setSustain(bool down) noexcept HBA_NONBLOCKING;

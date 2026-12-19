@@ -12,6 +12,7 @@
 #include "wavefolder.h"
 
 #include <hba/core/motion.h>
+#include <hba/dsp/adsr.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/log_spectrum.h>
@@ -77,7 +78,12 @@ struct AdsrEnv {
         stage = Stage::idle;
         value = 0.0;
     }
-    void trigger() noexcept HBA_NONBLOCKING { stage = Stage::attack; }
+    double lift = 1.0;
+    void setReleaseVelocity(float velocity) noexcept HBA_NONBLOCKING { lift = hba::dsp::liftRate(velocity); }
+    void trigger() noexcept HBA_NONBLOCKING {
+        lift = 1.0;
+        stage = Stage::attack;
+    }
     void release() noexcept HBA_NONBLOCKING {
         if (stage != Stage::idle)
             stage = Stage::release;
@@ -107,7 +113,7 @@ struct AdsrEnv {
             value += (c.sus - value) * c.susSmooth;
             return value;
         case Stage::release:
-            value += (0.0 - value) * c.rel;
+            value += (0.0 - value) * std::min(1.0, c.rel * lift);
             if (value <= 1.0e-4) {
                 value = 0.0;
                 stage = Stage::idle;
@@ -1587,7 +1593,12 @@ void Engine::noteOn(int midiNote, float velocity, int memberChannel) noexcept HB
     impl_->handleNoteOn(midiNote, velocity, memberChannel, impl_->hasLastParams ? &impl_->lastParams : nullptr);
 }
 
-void Engine::noteOff(int midiNote, int memberChannel) noexcept HBA_NONBLOCKING {
+void Engine::noteOff(int midiNote, int memberChannel, float releaseVelocity) noexcept HBA_NONBLOCKING {
+    if (memberChannel >= 2) {
+        for (auto& v : impl_->voices)
+            if (v.gate && v.midiNote == midiNote && v.memberChannel == memberChannel)
+                v.ampEnv.setReleaseVelocity(releaseVelocity);
+    }
     impl_->handleNoteOff(midiNote, memberChannel, impl_->hasLastParams ? &impl_->lastParams : nullptr);
 }
 

@@ -117,7 +117,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
         float memberBendDiv;
 
         void onNoteOn(int note, float velocity) noexcept { engine.noteOn(note, velocity, member > 0 ? member : 1); }
-        void onNoteOff(int note) noexcept { engine.noteOff(note, member > 0 ? member : 1); }
+        void onNoteOff(int note, float velocity) noexcept { engine.noteOff(note, member > 0 ? member : 1, velocity); }
         void onPitchBend(float semitones) noexcept {
             if (member > 0) {
                 engine.setMemberBendRange(memberBendDiv);

@@ -55,7 +55,7 @@ class Engine {
     void resetExpression() noexcept HBA_NONBLOCKING;
 
     void noteOn(int midiNote, float velocity, int memberChannel = 1) noexcept HBA_NONBLOCKING;
-    void noteOff(int midiNote, int memberChannel = 1) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int memberChannel = 1, float releaseVelocity = 0.0f) noexcept HBA_NONBLOCKING;
     void setSustain(bool down) noexcept HBA_NONBLOCKING;
     void allNotesOff() noexcept HBA_NONBLOCKING;
 

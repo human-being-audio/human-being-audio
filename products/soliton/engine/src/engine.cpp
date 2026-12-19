@@ -843,7 +843,12 @@ void Engine::noteOn(int midiNote, float velocity, int memberChannel) noexcept HB
     impl_->pressKey(std::clamp(midiNote, 0, 127), velocity, std::clamp(memberChannel, 1, 16));
 }
 
-void Engine::noteOff(int midiNote, int memberChannel) noexcept HBA_NONBLOCKING {
+void Engine::noteOff(int midiNote, int memberChannel, float releaseVelocity) noexcept HBA_NONBLOCKING {
+    if (memberChannel >= 2) {
+        for (auto& v : impl_->voices)
+            if (v.held && v.midiNote == midiNote && v.memberChannel == memberChannel)
+                v.ampEnv.setReleaseVelocity(releaseVelocity);
+    }
     impl_->releaseKey(std::clamp(midiNote, 0, 127), std::clamp(memberChannel, 1, 16));
 }
 
