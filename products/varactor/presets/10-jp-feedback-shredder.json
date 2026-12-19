@@ -179,6 +179,11 @@
             "amount": 0.21
         },
         {
+            "source": "Pressure",
+            "dest": "fbAmount",
+            "amount": 0.18
+        },
+        {
             "source": "Slide",
             "dest": "foldAmount",
             "amount": 0.18

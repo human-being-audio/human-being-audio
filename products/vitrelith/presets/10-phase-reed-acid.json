@@ -184,7 +184,7 @@
             "source": "Pressure"
         },
         {
-            "amount": 0.28,
+            "amount": 0.12,
             "dest": "formantVowel",
             "source": "Slide"
         },

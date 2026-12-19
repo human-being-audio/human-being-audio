@@ -400,7 +400,9 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             rt("Mod 1", "lpgDamp", 0.24),
             rt("Wheel", "fmIndex", 0.36),
             rt("Pressure", "foldAmount", 0.24),
+            rt("Pressure", "lpgDecay", 0.24),
             rt("Slide", "foldSym", 0.21),
+            rt("Slide", "fmIndex", 0.12),
         ],
         make_seq(
             [0, 7, 12, 5, 10, 15, 7, 0, 12, 17, 3, 10, 14],
@@ -744,6 +746,7 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             rt("Mod 1", "oscSym", 0.28),
             rt("Seq Acc", "acidCutoff", 0.24),
             rt("Pressure", "acidCutoff", 0.21),
+            rt("Pressure", "fbAmount", 0.18),
             rt("Slide", "foldAmount", 0.18),
         ],
         make_seq(
@@ -3412,7 +3415,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.36,
             "spaceDecay": 0.70,
         },
-        [rt("Mod 1", "foldSym", 0.26), rt("Pressure", "foldAmount", 0.34), rt("Slide", "foldSym", 0.22)],
+        [
+            rt("Mod 1", "foldSym", 0.26),
+            rt("Pressure", "foldAmount", 0.34),
+            rt("Pressure", "lpgCutoff", 0.19),
+            rt("Slide", "foldSym", 0.22),
+            rt("Slide", "fmIndex", 0.08),
+        ],
         None,
     ),
     (

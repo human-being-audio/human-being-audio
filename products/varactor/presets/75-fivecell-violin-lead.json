@@ -169,9 +169,19 @@
             "amount": 0.34
         },
         {
+            "source": "Pressure",
+            "dest": "lpgCutoff",
+            "amount": 0.19
+        },
+        {
             "source": "Slide",
             "dest": "foldSym",
             "amount": 0.22
+        },
+        {
+            "source": "Slide",
+            "dest": "fmIndex",
+            "amount": 0.08
         },
         {
             "source": "Macro 1",

@@ -178,8 +178,13 @@
             "source": "Pressure"
         },
         {
-            "amount": 0.15,
+            "amount": -0.15,
             "dest": "formantMix",
+            "source": "Pressure"
+        },
+        {
+            "amount": 0.22,
+            "dest": "vpmIndex",
             "source": "Pressure"
         },
         {
