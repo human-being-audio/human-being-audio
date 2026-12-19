@@ -259,6 +259,16 @@ TEST_CASE("The host tail covers the last audible frame of a maximum-length audit
     CHECK_FALSE(p.engine.playback().playing);
 }
 
+TEST_CASE("Kindred reserves the full downward bend of a Classic one shot in its MPE tail", "[mpe][tail]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    kd::Processor p;
+    p.setRoutes({});
+    p.mpe.set(true);
+    CHECK(p.getTailLengthSeconds() >= 16 * kd::kPreviewSeconds);
+    p.mpe.set(false);
+    CHECK(p.getTailLengthSeconds() < kd::kPreviewSeconds + 1);
+}
+
 TEST_CASE("A route that nearly stops a pad makes the reported tail the longest a print may be", "[tail]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     kd::Processor p;

@@ -433,8 +433,6 @@ struct Engines {
     }
 };
 
-// A hit: its region, envelope, velocity and matched level around the engine that reads it. A new hit or bank crosses
-// over from the millisecond the old one would have played.
 // Only a MIDI hit owns a finger. Its controls are applied after the pad matrix, before the sample engine.
 // This lets a beat strike the same pad without following the finger or removing its bend.
 struct Touch {
@@ -494,6 +492,8 @@ struct Finger {
     }
 };
 
+// A hit: its region, envelope, velocity and matched level around the engine that reads it. A new hit or bank crosses
+// over from the millisecond the old one would have played.
 struct Voice {
     Span span;
     PadPlay play;
