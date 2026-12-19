@@ -66,6 +66,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     void setParamLive(ParamId id, float real) { set(id, real); }
 
   private:
+    bool mpe_ = false;
     void load(const PresetData& preset);
 
     std::unique_ptr<Engine> engine_;

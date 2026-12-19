@@ -33,6 +33,7 @@ struct TelemetrySnapshot {
     // and pitch classes; the slot playing and the next, and how far through it; whether a MIDI chord plays it, or
     // MIDI-only waits for one.
     std::array<float, kMaxVoices> voiceHz{};
+    std::array<Voice, kMaxVoices> playedVoices{};
     int voiceCount = 0;
     int rootNote = 53;
     Chord chord{};

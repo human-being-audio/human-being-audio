@@ -589,6 +589,36 @@ MACROS = {
         m("Melt", shield=-1.0, color=0.3),
         m("Space", width=1.0, spin=1.0, decay=1.0, color=0.3),
     ],
+    "51-mpe-bow-the-break.json": [
+        BRIGHT,
+        RING,
+        m("Hollow", partials=-1.0, damp=0.8),
+        STRETCH,
+        PUNCH,
+        TUNE,
+        GRIT,
+        SPACE,
+    ],
+    "52-mpe-copper-tines.json": [
+        DARK,
+        RING,
+        GROWL,
+        SHIFT,
+        m("Flange", detune=1.0, spin=1.0, spinRate=1.0, decay=-0.86, damp=-0.46),
+        SNAP,
+        COMB_GRIT,
+        m("Focus", width=(-1.0, EARLY), color=-0.65),
+    ],
+    "53-mpe-vowel-relay.json": [
+        CARRIER,
+        TAIL,
+        m("Throat", size=(-1.0, EARLY), talk=(1.0, EARLY), vowel=-0.8, carrierTilt=-0.55),
+        m("Shimmer", shimmer=(1.0, EARLY), decay=0.8, carrierTilt=0.65, airDb=0.45),
+        TUNE,
+        CROSS,
+        VOC_GRIT,
+        VOC_SPACE,
+    ],
 }
 
 

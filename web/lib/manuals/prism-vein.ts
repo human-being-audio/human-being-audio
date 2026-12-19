@@ -18,6 +18,20 @@ const manual: ProductManual = {
   ],
   examples: [
     {
+      title: "Catch one note from a snare",
+      preset: "MPE Bow the Break",
+      setup:
+        "Loop a snare on beats two and four. Route a lower-zone MPE controller to the effect and turn on MPE In on Chords. Leave MIDI hold off.",
+      steps: [
+        "Hold F, C and A♭ with three fingers. Wait for the snare to sound before pressing firmly into C. That string now rings past the next hit while the other two keep the rhythm.",
+        "Bend C up three semitones to E♭. Slide up slowly to pick out higher partials, then slide down past centre until the fundamental stands out.",
+        "Lift quickly to damp that string. Try the same phrase through MPE Copper Tines. Slide now changes the damping of one comb loop.",
+      ],
+      listen:
+        "Follow the bent note between the hits. If there is little to catch, ease off the pressure until the next snare hits. Full pressure keeps a ringing string alive and lets very little new sound into it.",
+      controls: ["decay", "partials", "damp", "hold"],
+    },
+    {
       title: "Make the ghost notes play the changes",
       preset: "Break Chords",
       setup:
@@ -68,7 +82,9 @@ const manual: ProductManual = {
       title: "Chords",
       body: [
         "PROGRESSION is Hold, which plays CHORD, or steps through the chords every 1/2 bar, 1 bar, 2 bars or 4 bars of your host’s position, starting from CHORD at bar 1 and skipping empty slots. With the host stopped, it runs on at the host’s tempo. The grid shows the four chords by pitch class: click a cell to add or remove that note, and Shift-click to make it the root. Each chord is voiced from its root, placed between A2 and G#3, with its other notes above it within the octave.",
-        "CHORDS FROM sets where the chord comes from. Progression ignores MIDI. MIDI waits for a held chord and colours nothing until one comes. MIDI, else progression plays a held chord when there is one and the progression otherwise. A MIDI chord plays the notes as you hold them, up to the lowest twelve, and the sustain pedal holds them. MIDI hold keeps the chord after you let go, until you play the next one. The pitch wheel bends the chord two semitones each way, or as far as an RPN 0 message from your controller sets.",
+        "CHORDS FROM sets where the chord comes from. Progression ignores ordinary MIDI. MIDI waits for a held chord and colours nothing until one comes. MIDI, else progression plays a held chord when there is one and the progression otherwise. A MIDI chord plays the notes as you hold them, up to the lowest twelve, and the sustain pedal holds them. MIDI hold keeps the chord after you let go, until you play the next one. The pitch wheel bends the chord two semitones each way, or as far as an RPN 0 message from your controller sets.",
+        "MPE IN stays with the session. Channel 1 moves the chord. Channels 2–16 play up to twelve individual strings, overriding Chords From while they ring. Member bends start at ±48 semitones and follow your finger independently of Glide. The pedal holds the last gesture. A faster lift shortens the release.",
+        "In Lattice, pressure extends a note’s ring towards a minute. Slide up to sweep through up to eight partials, or down to soften the overtones. In Comb, pressure stretches the ring and slide changes damping. Try MPE Vowel Relay for pressure and octave colour on a vocoder voice. The sidechain carrier keeps its own pitch.",
         `SHIFT, DETUNE, GLIDE, OCTAVE and TUNING set how the chord is played. QUALITY oversamples the grit 1×, 2× or 4×; it changes the latency, and presets and undo leave it alone. ${ON_RENDER}`,
       ],
       sections: ["Chords"],

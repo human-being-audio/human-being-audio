@@ -23,6 +23,7 @@
 #include "pv/telemetry.h"
 
 #include <hba/dsp/adaa.h>
+#include <hba/dsp/member_notes.h>
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
@@ -74,6 +75,7 @@ class Engine {
     void setChords(const Chords& chords) noexcept HBA_NONBLOCKING;
     void setTransport(const Transport& transport) noexcept HBA_NONBLOCKING { transport_ = transport; }
 
+    hba::dsp::ExpressiveChord& members() noexcept HBA_NONBLOCKING { return members_; }
     void noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
     void setSustainPedal(bool down) noexcept HBA_NONBLOCKING;
@@ -195,6 +197,15 @@ class Engine {
     double combEnvCoef_ = 0.0;
 
     // The chord as played: the voices' frequencies gliding (log2), the slot, the notes.
+    hba::dsp::ExpressiveChord members_;
+    struct String {
+        std::uint64_t strike = 0;
+        std::size_t member = 0;
+        double envelope = 0;
+    };
+    std::array<String, kMaxVoices> strings_{};
+    bool playingStrings_ = false;
+    bool updateStrings(const Params& played, double bendSt, int octave, bool hold) noexcept HBA_NONBLOCKING;
     Voices voices_{};
     std::array<double, kMaxVoices> voiceLog2_{};
     std::array<int, kMaxVoices> notes_{};

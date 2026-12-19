@@ -52,11 +52,11 @@ bool finite(const juce::AudioBuffer<float>& buffer) {
 ModRoute route(ModSource source, ParamId dest, float amount) { return makeRoute(source, dest, amount); }
 } // namespace
 
-TEST_CASE("The 50 factory presets load in six categories and every one plays finite audio with MIDI",
+TEST_CASE("The 53 factory presets load in six categories and every one plays finite audio with MIDI",
           "[plugin][presets]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
-    REQUIRE(proc->presets.all().size() == 50);
+    REQUIRE(proc->presets.all().size() == 53);
     std::set<std::string> categories;
     for (const auto& entry : proc->presets.all())
         categories.insert(entry.category);
@@ -578,4 +578,40 @@ TEST_CASE("Prism Vein bounces at its on-render Quality and plays live as before"
     const auto session = hba::host::checkRenderQualitySession(make, 2);
     CHECK(session.restored == 2);
     CHECK(session.oldSession == hba::core::kRenderAsLive);
+}
+
+TEST_CASE("MPE follows the session across presets, unison bends and bypass", "[plugin][mpe]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    REQUIRE(proc->supportsMPE());
+    REQUIRE_FALSE(proc->mpe.on());
+    proc->mpe.set(true);
+    proc->presets.load(3);
+    REQUIRE(proc->mpe.on());
+    juce::MemoryBlock state;
+    proc->getStateInformation(state);
+    proc->mpe.set(false);
+    proc->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    REQUIRE(proc->mpe.on());
+    proc->prepareToPlay(48000, 256);
+    juce::AudioBuffer<float> buffer(2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(2, 60, 0.9f), 0);
+    midi.addEvent(juce::MidiMessage::noteOn(3, 60, 0.8f), 10);
+    midi.addEvent(juce::MidiMessage::pitchWheel(3, 10240), 44);
+    midi.addEvent(juce::MidiMessage::channelPressureChange(3, 95), 56);
+    midi.addEvent(juce::MidiMessage::controllerEvent(3, 74, 127), 86);
+    for (int i = 0; i < 24; ++i) {
+        fill(buffer, 330, 48000, i * 256);
+        proc->processBlock(buffer, midi);
+        REQUIRE(finite(buffer));
+    }
+    const auto t = proc->telemetry.read();
+    REQUIRE(t.voiceCount == 2);
+    REQUIRE(t.voiceHz[1] / t.voiceHz[0] == Approx(2.0).epsilon(0.01));
+    proc->mpe.set(false);
+    proc->processBlockBypassed(buffer, midi);
+    proc->mpe.set(true);
+    proc->processBlock(buffer, midi);
+    REQUIRE_FALSE(proc->telemetry.read().midiChord);
 }

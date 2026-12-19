@@ -679,6 +679,14 @@ std::unique_ptr<Page> chordsPage(Context& ctx) {
     p.place(quality, col1, kValueTop + 2.0f * kValuePitch + 12.0f, kValueW, 22.0f);
     if (auto* render = hba::kit::renderQualityChooser(p, ParamId::quality))
         p.place(*render, col1, kValueTop + 2.0f * kValuePitch + 38.0f, kValueW, 22.0f);
+    if (ctx.model.mpe && ctx.model.setMpe) {
+        auto& input = p.own<hba::kit::SessionChooser>(
+            ctx, "MPE IN", [] { return 2; }, [](int value) { return std::string(value ? "On" : "Off"); },
+            [&ctx] { return ctx.model.mpe() ? 1 : 0; }, [&ctx](int value) { ctx.model.setMpe(value != 0); },
+            "Play over the chord on channels 2 to 16. In Lattice, press to catch a ringing note and slide up to pick "
+            "out its harmonics.");
+        p.place(input, kRightX, kValueTop + 2.0f * kValuePitch + 38.0f, kValueW, 22.0f);
+    }
     auto& from = p.own<hba::kit::Chooser>(ctx, ParamId::chordSource, "CHORDS FROM");
     p.place(from, kRightX, kValueTop + 3.0f * kValuePitch + 12.0f, 296.0f, 22.0f);
     return page;

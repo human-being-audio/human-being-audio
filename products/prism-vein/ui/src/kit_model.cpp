@@ -47,15 +47,7 @@ Voices Model::playedVoices() const {
         Voices out;
         out.count = v.voiceCount;
         out.rootNote = v.rootNote;
-        // The sides are the voicing's, from the notes' order.
-        std::array<int, kMaxVoices> notes{};
-        for (int i = 0; i < v.voiceCount; ++i)
-            notes[static_cast<std::size_t>(i)] = v.rootNote + i;
-        const Voices shape = chordVoices(notes, v.voiceCount, 0.0, Tuning::equal, 0.0, sampleRate());
-        for (int i = 0; i < v.voiceCount; ++i) {
-            out.voice[static_cast<std::size_t>(i)].hz = static_cast<double>(v.voiceHz[static_cast<std::size_t>(i)]);
-            out.voice[static_cast<std::size_t>(i)].side = shape.voice[static_cast<std::size_t>(i)].side;
-        }
+        out.voice = v.playedVoices;
         return out;
     }
     const Params p = playedParams();
@@ -75,8 +67,14 @@ float Model::wiredKey() const {
         h.add(ch.mask).add(ch.root);
     const auto& v = visuals();
     h.add(v.slot).add(v.voiceCount);
-    for (int i = 0; i < std::clamp(v.voiceCount, 0, kMaxVoices); ++i)
-        h.add(v.voiceHz[static_cast<std::size_t>(i)]);
+    for (int i = 0; i < std::clamp(v.voiceCount, 0, kMaxVoices); ++i) {
+        const auto& voice = v.playedVoices[static_cast<std::size_t>(i)];
+        h.add(static_cast<float>(voice.hz))
+            .add(voice.side)
+            .add(static_cast<float>(voice.level))
+            .add(static_cast<float>(voice.pressure))
+            .add(static_cast<float>(voice.slide));
+    }
     return static_cast<float>(h.value() % 1000003ull);
 }
 

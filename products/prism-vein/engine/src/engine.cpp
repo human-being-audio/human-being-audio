@@ -245,6 +245,9 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
 
     control_ = {};
     control_.played = params_;
+    members_.clear();
+    strings_ = {};
+    playingStrings_ = false;
     voices_ = {};
     for (auto& x : voiceLog2_)
         x = 0.0;
@@ -401,6 +404,7 @@ void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
 }
 
 void Engine::setSustainPedal(bool down) noexcept HBA_NONBLOCKING {
+    members_.sustain(1, down);
     sustainDown_ = down;
     if (!down && sustainedCount_ > 0) {
         for (auto& x : sustained_)
@@ -425,6 +429,7 @@ void Engine::setPressure(float norm01) noexcept HBA_NONBLOCKING {
 }
 
 void Engine::resetControllers() noexcept HBA_NONBLOCKING {
+    members_.reset(1);
     setSustainPedal(false);
     bendSt_ = 0.0;
     wheel_ = 0.0;
@@ -432,7 +437,9 @@ void Engine::resetControllers() noexcept HBA_NONBLOCKING {
 }
 
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
-    if (heldCount_ + sustainedCount_ > 0)
+    members_.clear();
+    strings_ = {};
+    if (playingStrings_ || heldCount_ + sustainedCount_ > 0)
         releasePpq_ = notePpq_; // the notes are let go: an Envelope modulator plays its release
     for (auto& x : held_)
         x = 0;
@@ -443,6 +450,111 @@ void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     heldCount_ = sustainedCount_ = latchedCount_ = 0;
     sustainDown_ = false;
     controlCountdown_ = 0;
+}
+
+// A string owns its filter memories until its lift dies away. Sorting by bent pitch here would
+// swap two still ringing strings as soon as the fingers crossed.
+bool Engine::updateStrings(const Params& played, double bendSt, int octave, bool hold) noexcept HBA_NONBLOCKING {
+    const auto& fingers = members_.fingers();
+    const double dt = static_cast<double>(kControlStride) / sampleRate_;
+    const double follow = 1.0 - std::exp(-dt / 0.009);
+    const double pitch = 1.0 - std::exp(-dt / 0.003);
+    bool changed = false;
+    bool continuing = false;
+    for (const auto& s : strings_) {
+        const auto& f = fingers[s.member];
+        continuing = continuing || (s.strike && s.strike == f.strike && f.active);
+    }
+    if (hold && !continuing && members_.active())
+        strings_ = {};
+    for (std::size_t i = 0; i < fingers.size(); ++i) {
+        const auto& f = fingers[i];
+        if (!f.active)
+            continue;
+        String* slot = nullptr;
+        for (auto& s : strings_) {
+            if (s.strike && s.member == i) {
+                slot = &s;
+                break;
+            }
+            if (!s.strike && !slot)
+                slot = &s;
+        }
+        if (!slot || slot->strike == f.strike)
+            continue;
+        *slot = {f.strike, i, 0.0};
+        changed = true;
+    }
+    if (changed) {
+        if (!continuing)
+            registerHit();
+        random_ = chordRandomLevel(++chordChanges_);
+    }
+
+    int span = 0, lowest = 128;
+    std::uint16_t mask = 0;
+    for (std::size_t u = 0; u < strings_.size(); ++u) {
+        auto& s = strings_[u];
+        auto& v = voices_.voice[u];
+        const auto& f = fingers[s.member];
+        if (!s.strike || s.strike != f.strike) {
+            v = {v.hz > 0.0 ? v.hz : 440.0, 0, 0};
+            s = {};
+            continue;
+        }
+        const bool fresh = s.envelope == 0;
+        if (f.active || hold) {
+            s.envelope += follow * (1.0 - s.envelope);
+        } else {
+            s.envelope *= std::exp(-6.0 * dt / (0.36 - 0.32 * f.lift));
+            if (s.envelope < 0.0025) {
+                v = {v.hz, 0, 0};
+                s = {};
+                continue;
+            }
+        }
+        mask = static_cast<std::uint16_t>(mask | (1u << (f.note % 12)));
+        lowest = std::min(lowest, f.note);
+        notes_[u] = f.note + 12 * octave;
+        span = static_cast<int>(u + 1);
+        if (fresh) {
+            v = {};
+            voiceLog2_[u] = 0.0;
+        }
+        v.level = s.envelope * (0.25 + 0.75 * f.velocity);
+        v.pressure += follow * (f.pressure - v.pressure);
+        v.slide += follow * (f.slide - v.slide);
+    }
+    if (!span) {
+        playingStrings_ = false;
+        releasePpq_ = notePpq_;
+        voices_ = {};
+        return false;
+    }
+    chordNow_.root = static_cast<std::uint8_t>(lowest % 12);
+    chordNow_.mask = mask;
+    voices_.rootNote = lowest + 12 * octave;
+    voices_.count = span;
+    midiChord_ = playingStrings_ = true;
+    const auto tuning = static_cast<Tuning>(params_.choice(ParamId::tuning));
+    std::array<int, kMaxVoices> pair{};
+    pair[0] = voices_.rootNote;
+    for (int i = 0; i < span; ++i) {
+        const auto u = static_cast<std::size_t>(i);
+        if (!strings_[u].strike)
+            continue;
+        const auto& f = fingers[strings_[u].member];
+        pair[1] = notes_[u];
+        const double detune = i == 0 ? 0.0 : (i % 2 ? 1.0 : -1.0) * played[ParamId::detune];
+        const double shift = played[ParamId::shift] + bendSt + f.bend;
+        const auto target = chordVoices(pair, 2, shift, tuning, detune, sampleRate_).voice[1];
+        const double t = std::log2(target.hz);
+        auto& logHz = voiceLog2_[u];
+        logHz += (logHz == 0.0 ? 1.0 : pitch) * (t - logHz);
+        voices_.voice[u].hz = std::exp2(logHz);
+        voices_.voice[u].side = i == 0 ? 0.0f : (i % 2 ? 0.8f : -0.8f);
+    }
+    return true;
 }
 
 void Engine::updateChord(const Params& played, double bendSt) noexcept HBA_NONBLOCKING {
@@ -468,6 +580,8 @@ void Engine::updateChord(const Params& played, double bendSt) noexcept HBA_NONBL
     const int midiCount = useLatched ? latchedCount_ : (heldCount_ + sustainedCount_);
     const int octave = params_.choice(ParamId::octave) - 2;
     control_.midiWaiting = false;
+    if ((playingStrings_ || members_.active()) && updateStrings(played, bendSt, octave, hold))
+        return;
 
     std::array<int, kMaxVoices> notes{};
     int count = 0;
@@ -536,6 +650,8 @@ void Engine::updateChord(const Params& played, double bendSt) noexcept HBA_NONBL
             voiceLog2_[u] += coef * (t - voiceLog2_[u]);
         voices_.voice[u].hz = std::exp2(voiceLog2_[u]);
         voices_.voice[u].side = target.voice[u].side;
+        voices_.voice[u].level = 1.0;
+        voices_.voice[u].pressure = voices_.voice[u].slide = 0.0;
     }
     for (int i = target.count; i < kMaxVoices; ++i)
         voiceLog2_[static_cast<std::size_t>(i)] = 0.0;
@@ -1057,18 +1173,24 @@ double Engine::carrierSample(double& right) noexcept HBA_NONBLOCKING {
     const double octave = 0.6 * static_cast<double>(control_.played[ParamId::shimmer]);
     for (int v = 0; v < voices_.count; ++v) {
         const auto u = static_cast<std::size_t>(v);
+        const auto& voice = voices_.voice[u];
+        if (voice.level == 0.0)
+            continue;
         const double inc = std::min(voices_.voice[u].hz * invSr_, 0.45);
         double& ph = carrierPhase_[u];
         ph += inc;
         ph -= std::floor(ph);
         double x = carrier == Carrier::pulse ? hba::dsp::polyBlepPulse(ph, inc, 0.5) : hba::dsp::polyBlepSaw(ph, inc);
-        if (octave > 0.001 && 2.0 * inc < 0.45) {
+        const double upper = octave + std::abs(voice.slide);
+        x *= 1.0 + std::min(0.0, voice.slide) * 0.85;
+        if (upper > 0.001 && 2.0 * inc < 0.45) {
             double& ph2 = carrierOctavePhase_[u];
             ph2 += 2.0 * inc;
             ph2 -= std::floor(ph2);
-            x += octave * (carrier == Carrier::pulse ? hba::dsp::polyBlepPulse(ph2, 2.0 * inc, 0.5)
-                                                     : hba::dsp::polyBlepSaw(ph2, 2.0 * inc));
+            x += (octave + voice.slide) * (carrier == Carrier::pulse ? hba::dsp::polyBlepPulse(ph2, 2.0 * inc, 0.5)
+                                                                     : hba::dsp::polyBlepSaw(ph2, 2.0 * inc));
         }
+        x *= voice.level * (1.0 + voice.pressure);
         const PanGains& pan = control_.carrierPan[u];
         l += x * weight * pan.left;
         r += x * weight * pan.right;
@@ -1294,7 +1416,7 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
         (void)shield_.process(highL, highR, shieldAmt, static_cast<double>(p[ParamId::shieldSens]), transL, transR,
                               bodyL, bodyR);
         const double raw = shield_.mask();
-        if (raw > 0.5 && prevTransient_ <= 0.5 && heldCount_ + sustainedCount_ == 0 &&
+        if (raw > 0.5 && prevTransient_ <= 0.5 && !playingStrings_ && heldCount_ + sustainedCount_ == 0 &&
             (lastHitSample_ < 0 || static_cast<double>(samples_ - lastHitSample_) > hitHoldSamples)) {
             registerHit();
             releasePpq_ = 0.0; // a hit is let go at once: an Envelope modulator plays its release from it
@@ -1474,10 +1596,16 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
         for (int band = 0; band < kBarkBands; ++band)
             t.tameDb[static_cast<std::size_t>(band)] = static_cast<float>(
                 -20.0 * std::log10(std::max(combTameGain(c.combTame, barkCentreHz(band), sampleRate_), 1.0e-6)));
-    for (int v = 0; v < kMaxVoices; ++v)
-        t.voiceHz[static_cast<std::size_t>(v)] =
-            v < voices_.count ? static_cast<float>(voices_.voice[static_cast<std::size_t>(v)].hz) : 0.0f;
-    t.voiceCount = voices_.count;
+    t.voiceHz = {};
+    t.voiceCount = 0;
+    for (int i = 0; i < voices_.count; ++i) {
+        const auto& v = voices_.voice[static_cast<std::size_t>(i)];
+        if (v.level <= 0.0)
+            continue;
+        const auto u = static_cast<std::size_t>(t.voiceCount++);
+        t.voiceHz[u] = static_cast<float>(v.hz);
+        t.playedVoices[u] = v;
+    }
     t.rootNote = voices_.rootNote;
     t.chord = chordNow_;
     t.slot = place_.slot;

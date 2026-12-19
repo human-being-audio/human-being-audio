@@ -29,7 +29,14 @@ expect chord.2.mask 291
 down 576 684
 up 576 684
 expect chord.2.mask 295
+expect mpe 0
+wheel 998 649 1
+tick 5
+expect mpe 1
 shot build/shots/script-chords.png
+wheel 998 649 -1
+tick 5
+expect mpe 0
 # Vowel: the names under the picture pick a vowel (A at x 64, E 89, I 111, O 134, U 160).
 focus 3
 tick 15

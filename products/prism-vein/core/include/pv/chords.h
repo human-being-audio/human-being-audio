@@ -62,6 +62,7 @@ ProgressionPlace progressionAt(const Chords& chords, int progression, int chordP
 struct Voice {
     double hz = 0.0;
     float side = 0.0f; // where it sits in the stereo field before Width and Spin, -1..1
+    double level = 1.0, pressure = 0.0, slide = 0.0;
 };
 struct Voices {
     std::array<Voice, kMaxVoices> voice{};

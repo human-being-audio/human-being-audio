@@ -106,8 +106,20 @@ void buildModes(const Voices& voices, const LatticeShape& shape, double sampleRa
             const double ring = modeT60Seconds(m.hz, shape.decayMs, shape.damp);
             m.g = std::tan(kPi * m.hz * invFs);
             m.kOut = svfKForT60WithG(m.g, ring, fs);
-            m.k = shape.frozen ? svfKForT60WithG(m.g, kFreezeT60Seconds, fs) : m.kOut;
-            const double gain = pGains[pIdx] * modeLoudness(ring);
+            const double catchAmount = shape.frozen ? 1.0 : voice.pressure * voice.pressure;
+            m.k = m.kOut;
+            if (catchAmount > 0.0)
+                m.k = std::lerp(m.kOut, svfKForT60WithG(m.g, kFreezeT60Seconds, fs), catchAmount);
+            // Slide scans by partial number, so the same gesture plays the bar and bell series too.
+            double focus = 1.0;
+            if (voice.slide > 0.0) {
+                const double centre = 1.0 + voice.slide * (std::min(8.0, shape.partials) - 1.0);
+                const double delta = (static_cast<double>(n) - centre) / (0.55 + 0.08 * centre);
+                focus += voice.slide * (3.5 / (1.0 + delta * delta) - 0.68);
+            } else if (voice.slide < 0.0) {
+                focus = std::exp2(voice.slide * static_cast<double>(n - 1));
+            }
+            const double gain = pGains[pIdx] * modeLoudness(ring) * voice.level * focus * (1.0 + voice.pressure);
             const double side = partialSide(voice, v, n, shape.width);
             const PanGains pan = panGains(spunPan(side, slot, shape.spin, shape.spinCycles));
             m.gainL = gain * pan.left;
@@ -299,16 +311,18 @@ void buildCombs(const Voices& voices, const LatticeShape& shape, double sampleRa
         auto& c = out.voice[static_cast<std::size_t>(v)];
         const double ring = modeT60Seconds(voice.hz, shape.decayMs, shape.damp);
         // The tuning is kept while its note, Damp and rate hold (the table is rebuilt every control block).
-        if (c.loop.noteHz != voice.hz || c.loop.damp != shape.damp || c.loop.sampleRate != sampleRate)
-            c.loop = combTuning(voice.hz, shape.damp, sampleRate);
-        setCombDecay(c.loop, shape.frozen ? kFreezeT60Seconds : ring);
+        const double damp = std::clamp(shape.damp - 0.75 * voice.slide, 0.0, 1.0);
+        if (c.loop.noteHz != voice.hz || c.loop.damp != damp || c.loop.sampleRate != sampleRate)
+            c.loop = combTuning(voice.hz, damp, sampleRate);
+        const double decay = ring + voice.pressure * voice.pressure * (std::max(8.0, ring) - ring);
+        setCombDecay(c.loop, shape.frozen ? kFreezeT60Seconds : decay);
         // Its level from the ring it had before Freeze held it.
         const double f0 = std::clamp(voice.hz, sampleRate / 8000.0, 0.35 * sampleRate);
         const double loudness = combLoudness(std::pow(10.0, -3.0 / (f0 * ring)));
         const double side = std::clamp(2.0 * shape.width * static_cast<double>(voice.side), -1.0, 1.0);
         const PanGains pan = panGains(spunPan(side, v * kMaxPartials, shape.spin, shape.spinCycles));
-        c.gainL = kExcite * weight * loudness * pan.left;
-        c.gainR = kExcite * weight * loudness * pan.right;
+        c.gainL = kExcite * weight * loudness * pan.left * voice.level;
+        c.gainR = kExcite * weight * loudness * pan.right * voice.level;
     }
 }
 
