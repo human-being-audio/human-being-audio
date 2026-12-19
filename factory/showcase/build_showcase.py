@@ -138,9 +138,7 @@ def mp3_path_for(slug: str, clip: dict) -> Path:
     return mp3_path
 
 
-def measure_manifest_clips(
-    manifest: dict, slugs: list[str], jobs: int
-) -> list[tuple[str, int, str, float, list[int]]]:
+def measure_manifest_clips(manifest: dict, slugs: list[str], jobs: int) -> list[tuple[str, int, str, float, list[int]]]:
     targets = [
         (slug, index, clip["id"], mp3_path_for(slug, clip))
         for slug in slugs
