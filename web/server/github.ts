@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, Option, Result, Schema, Stream } from "effect";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import { api } from "../lib/releases.ts";
 import { githubConfig } from "./config.ts";
@@ -36,6 +36,7 @@ export interface Issue {
 // no record, and is refused where it is read.
 const ReleaseAsset = Schema.Struct({
   browser_download_url: Schema.String,
+  id: Schema.optional(Schema.Int),
   digest: Schema.optional(Schema.NullOr(Schema.String)),
   name: Schema.String,
   size: Schema.optional(Schema.Finite),
@@ -98,14 +99,17 @@ export class Github extends Context.Service<
       tag: string
     ) => Effect.Effect<GithubRelease, GithubError>;
     // A file a release holds, as text. The host that serves release files never sees the token.
-    readonly releaseFile: (url: string) => Effect.Effect<string, GithubError>;
+    readonly releaseFile: (
+      url: string,
+      id?: number
+    ) => Effect.Effect<string, GithubError>;
   }
 >()("web/server/Github") {}
 
 export const GithubLive = Layer.effect(
   Github,
   Effect.gen(function* () {
-    const { token } = yield* githubConfig;
+    const { token, manifests } = yield* githubConfig;
     const http = yield* HttpClient.HttpClient;
     const vendor = {
       headers: { "User-Agent": "human-being-audio-catalogue" },
@@ -119,6 +123,12 @@ export const GithubLive = Layer.effect(
         baseUrl: api,
         token: Option.getOrUndefined(token),
       })
+    );
+    // Fetch strips Authorization when GitHub redirects to its signed download host.
+    const assets = client.pipe(
+      HttpClient.mapRequest(
+        HttpClientRequest.setHeader("accept", "application/octet-stream")
+      )
     );
     const files = http.pipe(
       vendorClient({ ...vendor, baseUrl: "", token: undefined })
@@ -191,8 +201,20 @@ export const GithubLive = Layer.effect(
 
     // A published release's files never change: Next keeps each a day.
     const releaseFile = Effect.fn("Github.releaseFile")(
-      function* (url: string) {
-        return yield* files.get(url).pipe(
+      function* (url: string, id?: number) {
+        if (Option.isSome(manifests)) {
+          const record =
+            id === undefined ? undefined : manifests.value[String(id)];
+          if (record === undefined) {
+            return yield* Effect.die(new Error(`No CI manifest for ${url}`));
+          }
+          return record;
+        }
+        const request =
+          id !== undefined && Option.isSome(token)
+            ? assets.get(`/releases/assets/${id}`)
+            : files.get(url);
+        return yield* request.pipe(
           Effect.flatMap((response) => response.text),
           revalidate(86_400)
         );
@@ -200,7 +222,17 @@ export const GithubLive = Layer.effect(
       Effect.mapError((cause) => new GithubError({ cause }))
     );
 
-    const publishedReleases = Stream.paginate(1, releasePage);
+    const publishedReleases = Stream.paginate(1, releasePage).pipe(
+      Stream.tapError((error) =>
+        Option.isSome(manifests)
+          ? Effect.die(
+              new Error("GitHub's release list could not be read", {
+                cause: error,
+              })
+            )
+          : Effect.void
+      )
+    );
 
     return Github.of({
       openIssues,
