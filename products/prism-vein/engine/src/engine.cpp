@@ -21,6 +21,8 @@ int sanitizeOversamplingFactor(int factor) noexcept HBA_NONBLOCKING {
     return (factor == 1 || factor == 2 || factor == 4) ? factor : 2;
 }
 
+constexpr double kSlowLiftSeconds = 0.36;
+
 using Shaper = hba::dsp::ShaperModel;
 constexpr std::array<Shaper, 11> kGritModels{Shaper::tube, Shaper::sine,      Shaper::fold,     Shaper::buchla,
                                              Shaper::clip, Shaper::parabolic, Shaper::asymSoft, Shaper::asymTube,
@@ -300,7 +302,7 @@ void Engine::setChords(const Chords& chords) noexcept HBA_NONBLOCKING {
 
 int Engine::latencySamples() const noexcept HBA_NONBLOCKING { return (zeroLatency_ ? 0 : kFftSize) + gritLatency_; }
 
-double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
+double Engine::tailSeconds(const Params& params, const ModRoutes& routes, bool mpe) const noexcept {
     const auto mode = static_cast<EngineMode>(params.choice(ParamId::engine));
     if (params.flag(ParamId::freeze) || params.flag(ParamId::demo))
         return std::numeric_limits<double>::infinity();
@@ -327,7 +329,10 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     // bins and the Freeze engine's cloud included; the Comb's slowest mode, under its note, rings a little past it.
     const double longestT60 =
         0.001 * reach(ParamId::decay, true) + (mode == EngineMode::comb ? kCombUnderNoteSeconds : 0.0);
-    const double ringSeconds = longestT60 * (90.0 + totalLiftDb) / 60.0;
+    // Hold keeps the last finger pressure after note-off. Otherwise the lift envelope silences it.
+    const bool latched = mpe && params.flag(ParamId::hold);
+    const double t60 = latched ? std::max(longestT60, kFreezeT60Seconds) : longestT60;
+    const double ringSeconds = t60 * (90.0 + totalLiftDb) / 60.0 + (mpe ? kSlowLiftSeconds : 0.0);
     // A spectral engine's frame holds a sample for one window past the latency.
     const bool spectral = !zeroLatency_ && (mode == EngineMode::vocoder || mode == EngineMode::freeze);
     const double frameSeconds = static_cast<double>(latencySamples() + (spectral ? kFftSize : 0)) / sampleRate_;
@@ -506,7 +511,7 @@ bool Engine::updateStrings(const Params& played, double bendSt, int octave, bool
         if (f.active || hold) {
             s.envelope += follow * (1.0 - s.envelope);
         } else {
-            s.envelope *= std::exp(-6.0 * dt / (0.36 - 0.32 * f.lift));
+            s.envelope *= std::exp(-6.0 * dt / (kSlowLiftSeconds - 0.32 * f.lift));
             if (s.envelope < 0.0025) {
                 v = {v.hz, 0, 0};
                 s = {};

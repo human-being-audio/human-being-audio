@@ -352,7 +352,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Chords that move with the bar",
-        "Four chord slots step every half, one, two or four bars, or follow the MIDI chord you hold. Pick Equal, Just or Neuro tuning, detune and glide the voices, Spin each partial around the stereo field, and make the colour talk through A, E, I, O and U formants.",
+        "Four chord slots step every half, one, two or four bars, or follow a MIDI chord. With MPE, press to catch one ringing string, bend it and slide through its harmonics. Pick Equal, Just or Neuro tuning, detune and glide the voices, Spin each partial around the stereo field, and make the colour talk through A, E, I, O and U formants.",
       ],
       [
         "Mix-safe, and modulation everywhere",
@@ -360,7 +360,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 50 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
+      "Includes 53 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
   },
   valence: {
     kind: "Virtual-analog & wavetable synth",
@@ -404,7 +404,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Targets you choose, play or borrow",
-        "Twenty-two note sets, from fifths and triads to modes and scales, on any root, the harmonic series of one note with an Odd control for hollow reeds, the chord your MIDI track holds, or the partials of another track through the sidechain. Texture sets how much of the untuned sound passes; a Low Guard keeps the kick and bass unmoved.",
+        "Twenty-two note sets, from fifths and triads to modes and scales, on any root, the harmonic series of one note with an Odd control for hollow reeds, the chord your MIDI track holds, or the partials of another track through the sidechain. With MPE, bend one note across its octaves, press to draw in nearby partials and slide to change their brightness. Texture sets how much of the untuned sound passes; a Low Guard keeps the kick and bass unmoved.",
       ],
       [
         "Stack: one line becomes a chord",
@@ -416,7 +416,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 45 factory presets, eight bespoke macros per preset, four built-in audition loops, Undo/Redo and A/B compare.",
+      "Includes 48 factory presets, eight bespoke macros per preset, four built-in audition loops, Undo/Redo and A/B compare.",
   },
   bench: {
     kind: "3-way STN & multiband modular FX workstation",

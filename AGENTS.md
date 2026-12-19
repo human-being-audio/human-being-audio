@@ -67,7 +67,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
     - `limiter.h`
     - `nonblocking.h`
     - `nonlinear_mod.h` (asymmetric ESP bus saturator, 12-stage ZDF phaser, 3-band tunable cavity, bounded Van der Pol relaxation oscillator-filter, 3D binaural Doppler orbit, and cubic Hermite delay)
-    - `member_notes.h` (MPE member and last-note priority, overlapping zone and member sustain with `MemberPedals`, and `KeyPressures` for unison notes)
+    - `member_notes.h` (MPE member and last-note priority, overlapping zone and member sustain with `MemberPedals`, `ExpressiveChord` for per-finger resonance and spectral targets, and `KeyPressures` for unison notes)
     - `modal.h` (the eigenfrequency ratios, weights and nodal orders of six struck bodies, 24 modes each: Strike Body's shell and Cutline's Resonator)
     - `note_stack.h`
     - `oscillator.h`
@@ -236,9 +236,9 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
   - `livecut-redux` — Breakbeat & spectral live slicer (JUCE 9 + Visage 1.0)
   - `datum` — Kick synthesizer with transient import and sidechain alignment (JUCE 9 + Visage 1.0)
   - `lineage` — Reese synthesizer with stereo print generation and stacking (JUCE 9 + Visage 1.0)
-  - `prism-vein` — Chord resonator & spectral colour FX: Lattice, Comb, Vocoder & Freeze engines over a mono sub, with Bark auto-tame (JUCE 9 + Visage 1.0)
+  - `prism-vein` — Chord resonator & spectral colour FX: Lattice, Comb, Vocoder & Freeze engines over a mono sub, with Bark auto-tame and per-string MPE (JUCE 9 + Visage 1.0)
   - `valence` — Dual-filter saw-stack & wavetable polyphonic synthesizer with inter-filter ADAA2 saturation (JUCE 9 + Visage 1.0)
-  - `continuum` — Phase-locked partial mover: every partial glides into the harmony you choose, with echoes that resolve into it (JUCE 9 + Visage 1.0)
+  - `continuum` — Phase-locked partial mover: every partial glides into the harmony you choose, with per-finger MPE targets and echoes that resolve into it (JUCE 9 + Visage 1.0)
   - `bench` — Phase-coherent 3-way STN & multiband modular FX workstation with drawable Poly-ADAA2 LUTs (JUCE 9 + Visage 1.0)
   - `conduit` — Cross-track acoustic force-field stereo FX with 24-band Bark carving, stereo-azimuth spectral parting, 0° kick-sub phase lock & lock-free Peer Field Bus
   - `diptych` — Dual filter: any two of the shared filter models in series, parallel, left/right or mid/side, with the modulation matrix (JUCE 9 + Visage 1.0)
@@ -255,8 +255,8 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
   - `vernier` — Twelve-voice sampler synthesizer: Classic, Granular, Additive and Spectral, loop-window, Wavescan and slice playback of 24 sources or the player's own sample through a clocked, quantised vintage converter and a morphing z-plane filter (JUCE 9 + Visage 1.0)
   - `vitrelith` — 12-voice polyphonic physical-modeling, VPM & formant-exciter synthesizer with Dispersive Waveguides, 16-mode Coupled Chladni Modal Body, 3-band Formant Skirt & 4-lane Free EG (JUCE 9 + Visage 1.0)
   - `varactor` — 12-voice West Coast complex-oscillator, ADAA2 wavefolder, nonlinear CdS vactrol low-pass gate, diode-acid filter & 32-step polymetric parameter-lock sequencer / arpeggiator synthesizer, in development (JUCE 9 + Visage 1.0)
-  - `sistrum` — 8-voice physical & analog hi-hat, cymbal, granular shaker & 4-lane polymetric micro-groove top-loop synthesizer, in development (JUCE 9 + Visage 1.0)
-  - `kindred` — Nine-pad sample instrument on a 48 kHz timbre map of the player's own sounds, with four pad engines, a step pattern and factory kits as recipes drawn from the map, in development (JUCE 9 + Visage 1.0)
+  - `sistrum` — 8-voice MPE physical & analog hi-hat, cymbal, granular shaker & 4-lane polymetric micro-groove top-loop synthesizer, in development (JUCE 9 + Visage 1.0)
+  - `kindred` — Nine-pad MPE sample instrument on a 48 kHz timbre map of the player's own sounds, with four pad engines, a step pattern and factory kits as recipes drawn from the map, in development (JUCE 9 + Visage 1.0)
   - `afterbar` — Experimental audio-to-MIDI transcription and composition tool (JUCE 9)
 - `factory/`:
   - Python release packaging (`factory/release/`: VST3, AU, CLAP and the app; the pinned `pluginval.sh` and `clap-validator.sh` that CI and releases run; `linux-install.sh`, the `install.sh` of the Ubuntu archives, which installs for the user and uninstalls only what it installed)

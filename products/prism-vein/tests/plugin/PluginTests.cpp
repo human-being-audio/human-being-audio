@@ -615,3 +615,20 @@ TEST_CASE("MPE follows the session across presets, unison bends and bypass", "[p
     proc->processBlock(buffer, midi);
     REQUIRE_FALSE(proc->telemetry.read().midiChord);
 }
+
+TEST_CASE("The host leaves time for the lift and a latched pressure catch", "[plugin][mpe]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<PluginProcessor>();
+    proc->prepareToPlay(48000, 256);
+    parameter(*proc, ParamId::demo).setValueNotifyingHost(0.0f);
+    parameter(*proc, ParamId::engine).setValueNotifyingHost(0.0f);
+    parameter(*proc, ParamId::hold).setValueNotifyingHost(0.0f);
+    const double ordinary = proc->getTailLengthSeconds();
+    REQUIRE(std::isfinite(ordinary));
+    proc->mpe.set(true);
+    CHECK(proc->getTailLengthSeconds() >= ordinary + 0.36);
+    parameter(*proc, ParamId::hold).setValueNotifyingHost(1.0f);
+    CHECK(proc->getTailLengthSeconds() >= 1.5 * kFreezeT60Seconds);
+    proc->mpe.set(false);
+    CHECK(proc->getTailLengthSeconds() == ordinary);
+}

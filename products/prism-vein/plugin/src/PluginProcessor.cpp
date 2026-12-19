@@ -134,7 +134,9 @@ PluginProcessor::~PluginProcessor() {
     stopUpdates();
 }
 
-double PluginProcessor::getTailLengthSeconds() const { return engine_.tailSeconds(currentParams(), routes()); }
+double PluginProcessor::getTailLengthSeconds() const {
+    return engine_.tailSeconds(currentParams(), routes(), mpe.on());
+}
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;

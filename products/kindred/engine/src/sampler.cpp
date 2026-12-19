@@ -487,8 +487,8 @@ struct Finger {
         const auto& member = channels[channel == 1 ? 0u : static_cast<std::size_t>(channel)].touch;
         current.bend += alpha * (master.bend + member.bend - current.bend);
         current.slide += alpha * (std::clamp(master.slide + member.slide, -1., 1.) - current.slide);
-        current.pressure +=
-            alpha * (std::max({master.pressure, member.pressure, static_cast<double>(poly)}) - current.pressure);
+        current.pressure += alpha * (std::max(std::max(master.pressure, member.pressure), static_cast<double>(poly)) -
+                                     current.pressure);
     }
 };
 

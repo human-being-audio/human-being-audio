@@ -362,15 +362,18 @@ double vocoderBandWeight(int band, int count, double hz, double sampleRate) noex
     return 0.0;
 }
 
+namespace {
+// A, E, I, O, U: Peterson and Barney's averages for an adult voice.
+constexpr std::array<std::array<double, 3>, 5> kHz{{{730.0, 1090.0, 2440.0},
+                                                    {530.0, 1840.0, 2480.0},
+                                                    {270.0, 2290.0, 3010.0},
+                                                    {570.0, 840.0, 2410.0},
+                                                    {300.0, 870.0, 2240.0}}};
+constexpr std::array<double, 3> kQ{6.0, 9.0, 12.0};
+constexpr std::array<double, 3> kGain{1.0, 0.5, 0.25};
+} // namespace
+
 Formants vowelFormants(double vowel, double sizeSt, double sampleRate) noexcept HBA_NONBLOCKING {
-    // A, E, I, O, U: Peterson and Barney's averages for an adult voice.
-    static constexpr std::array<std::array<double, 3>, 5> kHz{{{730.0, 1090.0, 2440.0},
-                                                               {530.0, 1840.0, 2480.0},
-                                                               {270.0, 2290.0, 3010.0},
-                                                               {570.0, 840.0, 2410.0},
-                                                               {300.0, 870.0, 2240.0}}};
-    static constexpr std::array<double, 3> kQ{6.0, 9.0, 12.0};
-    static constexpr std::array<double, 3> kGain{1.0, 0.5, 0.25};
     const double v = std::clamp(vowel, 0.0, 4.0);
     const int i = std::min(static_cast<int>(std::floor(v)), 3);
     const double t = v - static_cast<double>(i);
