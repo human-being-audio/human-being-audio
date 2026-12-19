@@ -748,6 +748,53 @@ class NoteTests(unittest.TestCase):
             files=self.records,
         )
 
+    def renamed_product(self):
+        key = "vitrelith"
+        path = self.dir / "Vitrelith - source code and licence.txt"
+        path.write_text("Vitrelith")
+        old = release.installer_name("Vitrelith", "1.0.2")
+        self.assertNotEqual(old, "Vitrelith", "Record the original signed names through 1.0.2")
+        names = {
+            **release.product(key)["assets"],
+            "old": f"{old}-1.0.2.pkg",
+            "note": f"{old} - source code and licence.txt",
+            "other": self.installers["windows"],
+            "older": f"{old}-1.0.1.pkg",
+        }
+        fake = FakePolar(
+            benefit_files={"single": list(names), "edition": [k for k in names if k != "note"]},
+            archived={"single": {"older": True}, "edition": {"older": True}},
+            files={k: {"name": n, "is_uploaded": True} for k, n in names.items()},
+        )
+        return path, fake, store.Polar("t", "sandbox", send=fake), {key: "single", EDITION: "edition"}
+
+    def test_rename_preserves_every_file_and_archives_only_previous_brand(self):
+        path, fake, polar, mapping = self.renamed_product()
+        before = copy.deepcopy(fake.benefit_files)
+        with self.assertRaises(ValueError):
+            store.note("vitrelith", path, polar, mapping)
+        for _ in range(2):
+            store.rename_downloads("vitrelith", path, polar, mapping)
+            self.assertEqual(fake.benefit_files["single"], [*before["single"], "file-1"])
+            self.assertEqual(fake.benefit_files["edition"], before["edition"])
+            self.assertEqual(fake.archived["single"], {"older": True, "old": True, "note": True})
+            self.assertEqual(fake.archived["edition"], {"older": True, "old": True})
+
+    def test_rename_requires_the_new_release_everywhere_before_any_write(self):
+        for reason in ("missing", "flagged", "unresolved", "unrelated"):
+            path, fake, polar, mapping = self.renamed_product()
+            if reason == "missing":
+                fake.benefit_files["edition"].remove("macos")
+            elif reason == "flagged":
+                fake.files["windows"]["flagged_malicious_at"] = "today"
+            elif reason == "unresolved":
+                del fake.files["other"]
+            else:
+                path = self.note
+            with self.subTest(reason=reason), self.assertRaises(ValueError):
+                store.rename_downloads("vitrelith", path, polar, mapping)
+            self.assertFalse([url for method, url, *_ in fake.requests if method != "GET"])
+
     def test_a_new_note_archives_the_one_it_replaces_and_nothing_else(self):
         fake = self.fake()
         polar = store.Polar("t", "sandbox", send=fake)
