@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The editor's pictures against the engine. The stage draws the manifold across its own cycle and puts the playhead
 // where the engine reports it is; at that place the lines it draws must be the partials the engine plays. At rest the
 // pictures draw the next note as the routes will start it; the engine's first control tick must play exactly that.

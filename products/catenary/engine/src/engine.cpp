@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Catenary 12-voice polyphonic Physical-Modeling, VPM & Formant-Exciter Synthesizer Engine.
 #include "ct/engine.h"
 

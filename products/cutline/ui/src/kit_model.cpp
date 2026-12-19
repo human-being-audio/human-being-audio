@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the studio kit reads of Cutline beyond its tables: the scales with ticks of their own, the matrix's groups, its
 // macros' names, and its two Motion modulators, played at the host's position while the transport is stopped.
 #include "cl/ui/model.h"

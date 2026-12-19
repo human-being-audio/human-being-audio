@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Content lint for every factory pattern in products/cutline/patterns and every fill in products/cutline/fills.
 #include "cl/groove_json.h"
 #include "cl/resolve.h"

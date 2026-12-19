@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Exact analytical DSP transfer & curve laws shared by Lineage's engine, studio kit graphs,
 // and empirical probe truth tests (precision.md: one formula, two readers).
 #pragma once

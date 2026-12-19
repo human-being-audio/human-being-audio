@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The deck's pages: Browse (the list beside the map), each pad's Sample and Envelope, the Pattern with the kit's
 // own values, Motion (four modulators, the matrix and the responses) and the kits.
 #include "panels.h"

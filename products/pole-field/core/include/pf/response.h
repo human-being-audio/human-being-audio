@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What Pole Field does to a signal, as formulas: the pole-zero sections the engine runs (their coefficients come
 // from here), the drive's transfer and its small-signal gain, the sub lock's crossover and its Fit rotation, the
 // oversampler's round trip, and the whole effect's response at any frequency. The engine renders with the

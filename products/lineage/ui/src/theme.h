@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Lineage 2.0 studio kit theme: near-black chrome, crisp ink, and Lineage's own mineral emerald
 // light (OKLCH hue 166°), plus five harmonious XY world accents.
 #pragma once

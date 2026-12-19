@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Compose's editors: the step pattern and the kit's four slots. Both edit the pattern, which is session state
 // rather than host parameters; each setPattern is coalesced by the model into one undo step per gesture.
 #include "widgets.h"

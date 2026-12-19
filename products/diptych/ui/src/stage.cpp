@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The stage: the two filters and what they make together. On the left the response, as the engine plays it
 // (dp/circuit.h): Filter 1's own curve in the product's light, Filter 2's in violet, and in ink what comes out of the
 // plug-in, with what comes in as a shade behind; a handle on each filter (across its cutoff, up and down its

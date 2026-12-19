@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Offline host for the score. Receive one JSON line and optional interleaved stereo f32, return stereo f32.
 #include <ap/engine.h>
 #include <ap/preset.h>

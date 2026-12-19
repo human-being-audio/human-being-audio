@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Sistrum canonical parameter catalog: 64 automatable performance parameters + non-automatable voicing, setup & Motion.
 #pragma once
 

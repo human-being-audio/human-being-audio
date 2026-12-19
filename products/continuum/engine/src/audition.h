@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The material Continuum plays on its own when Audition is on: a bass, a break, a pad and an arp, two bars each,
 // locked to the host's beat, so a preset can be heard without anything on the track. Zero-allocation.
 #pragma once

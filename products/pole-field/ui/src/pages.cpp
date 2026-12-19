@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The kit's shared pieces as Pole Field fills them: the macro bar (the note MIDI last played and the voicing), the
 // library's fingerprints in Pole Field's light, and the top bar with the mark drawn as brand/build.py draws it.
 #include "mark.h"

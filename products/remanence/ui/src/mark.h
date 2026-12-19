@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Remanence's mark in code — matches brand/build.py constant for constant:
 // twin counter-balanced tape reels (left in full ink, right stepped back in faded ink) bridged by a
 // taut lower oxide ribbon across the record/play head path.

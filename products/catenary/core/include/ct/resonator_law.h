@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Shared physical laws and exact analytical responses for Catenary's Dispersive Waveguide and 16-Mode Modal Body.
 // Both ct_engine and ct_ui read this header so displays match the DSP to <= 0.05 dB and <= 1 cent.
 #pragma once

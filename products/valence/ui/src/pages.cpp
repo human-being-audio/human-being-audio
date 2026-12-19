@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Valence's part of the kit's shared pages: what the library's fingerprints measure, and the mark,
 // name and meter in the top bar.
 #include "panels.h"

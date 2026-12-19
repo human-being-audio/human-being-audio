@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Varactor Complex Oscillator (West Coast Thru-Zero Linear FM, Hard Sync, Ring, Feedback Comb & Dual-Fold)
 // plus JP-8000 Feedback Oscillator & Phase-Locked Sub Anchor.
 #pragma once

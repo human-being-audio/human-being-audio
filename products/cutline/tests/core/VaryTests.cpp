@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Vary: deterministic, bounded to the target bar, and inside the Density 50% budgets.
 #include "cl/groove_json.h"
 #include "cl/vary.h"

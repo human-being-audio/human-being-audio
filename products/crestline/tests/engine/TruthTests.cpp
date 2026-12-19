@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Sine-probe truth tests holding every drawn UI curve in Crestline to the engine's actual sound:
 //   - Stage 1 Chirp: ±0.001 dB magnitude flatness across 20 Hz..20 kHz, and phase matching cr::law::chirpResponse
 //   - Stage 2 OTT: LR4 and 257-tap Blackman-Harris FIR crossover magnitude within 0.05 dB, plus steady-state

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the studio kit reads of Lineage beyond its tables: its units and source tags, the scales with ticks of their
 // own, the matrix's groups and the engine's telemetry.
 #include "ln/ui/model.h"

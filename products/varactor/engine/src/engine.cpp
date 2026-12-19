@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Varactor 12-Voice Polyphonic / Paraphonic / Mono / Legato Synthesizer Engine.
 // Complex Oscillator + ADAA2 Wavefolder + Nonlinear CdS Vactrol LPG + ZDF Diode-Acid Filter + 32-Step Polymetric Seq.
 #include "vr/engine.h"

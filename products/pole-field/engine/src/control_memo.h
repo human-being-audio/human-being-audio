@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the control tick made last, kept so that it is made again only for inputs it was not made from, bit for bit.
 // Every function kept here is pure, so a kept result is the one making it again would give.
 #pragma once

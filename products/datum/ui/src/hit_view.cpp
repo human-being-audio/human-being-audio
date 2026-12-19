@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The hit picture: Datum's kick as frequency over time, the way it is built.
 // - The ground is the next hit as set, rendered and measured (dt/hit.h, dt/hit_render.h): its energy cell by cell,
 //   the layer in focus in Datum's light over the rest of the hit in faint ink. The core and the impact are each

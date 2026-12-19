@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the stage and the deck both draw, from the engine's own rules: the loop window, the converter's steps at
 // rest, the converter readout and the filter's anchor pole.
 #pragma once

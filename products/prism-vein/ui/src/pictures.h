@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the pictures draw, from the formulas the engine plays (pv/resonator.h) and the values as played: the stage's
 // and the deck's pictures share these, so a mini picture and a page never disagree.
 #pragma once

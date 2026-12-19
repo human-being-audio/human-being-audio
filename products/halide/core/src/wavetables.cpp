@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Procedural synthesis of Halide's 32 curated, Gibbs-free, octave-mip-mapped 16-frame wavetables.
 #include "hl/wavetables.h"
 

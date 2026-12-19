@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Prism Vein's four Motion modulators, on the studio's shared Motion (hba/core/motion.h, hba/dsp/lane_math.h): a
 // length in note values with a feel, a stepped speed, swing and phase, the nine lane shapes (a drawn curve among
 // them), and the lane modes (Sync to the host; Retrig and Envelope from each hit: a MIDI note, or a transient the

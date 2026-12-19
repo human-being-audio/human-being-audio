@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Clean-room bandlimited mipmapped wavetable bank built once per process via
 // Radix-2 IFFT (hba::dsp::RealFft<512>) with 4-point Cubic Hermite interpolation.
 // 16 banks x 32 morph frames x 8 mipmaps x 512 samples (shared immutable singleton: < 2 ms per instance).

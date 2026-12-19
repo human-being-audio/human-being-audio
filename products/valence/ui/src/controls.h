@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The controls of the Spectral Bench are the studio kit's (hba/kit/controls.h): engraved tapes, token
 // rows, switches, tabs, text buttons and the envelope graph.
 #pragma once

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Single source of truth for Crestline's analytical DSP laws, shared identically by the Engine and UI:
 //   - Stage 1: Ultra-Short Dispersive Allpass Chirp section placement, complex frequency response,
 //              and exact closed-form bilinear group delay (ms).

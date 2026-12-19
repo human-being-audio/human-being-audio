@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Varactor Deck: 6 Knob-Twister & Automation Station Pages:
 //   0 = Complex Osc & Sub
 //   1 = ADAA2 Wavefolder & CdS Vactrol LPG

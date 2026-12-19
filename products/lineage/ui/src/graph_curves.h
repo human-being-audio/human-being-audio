@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Curve evaluation helpers turning exact ln::law DSP responses into plot arrays
 // for Lineage's Stage mini-curves and interactive Deck Graphs.
 #pragma once

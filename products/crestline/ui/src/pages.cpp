@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The kit's shared pieces filled by Crestline: the macro bar (latency + live LUFS + Glide time), the library's
 // audio-measured fingerprints in Crestline's Solar Amber spectrum, and the top bar with Crestline's mark.
 #include "cr/ui/editor.h"

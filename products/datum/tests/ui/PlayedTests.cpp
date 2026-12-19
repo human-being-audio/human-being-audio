@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The editor's pictures draw every value as it plays (ui/src/played.h): at rest, the set values through the same
 // transform the engine applies at a hit. These check that transform against the engine itself: the next hit the
 // pictures show is the hit the engine plays when the active slot is struck at full velocity, with the routes,

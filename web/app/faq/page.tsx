@@ -186,13 +186,14 @@ const FaqPage = () => {
             </>
           )}
 
-          <Question id="source" question="The source is free. Why buy?">
+          <Question id="source" question="The source is public. Why buy?">
             <p>
-              The source is free for everyone on{" "}
-              <a href={STUDIO.repository}>GitHub ↗</a>, and {free} are free to
-              download. Buying gets you what it takes to use a paid plugin
-              without building it yourself: signed installers for all three
-              platforms, every update we release, and support.
+              The source is public on <a href={STUDIO.repository}>GitHub ↗</a>{" "}
+              under the PolyForm Noncommercial License 1.0.0 for personal,
+              educational and non-commercial builds (and {free} are free to
+              download). Buying gets you the signed installers for all three
+              platforms, a perpetual commercial audio production license, every
+              update we release, and support.
             </p>
           </Question>
 
@@ -217,16 +218,21 @@ const FaqPage = () => {
 
           <Question id="sharing" question="Can I share it?">
             <p>
-              Yes, as the license allows. Every paid plugin is free software
-              under the GNU Affero General Public License (AGPL-3.0): you may
-              share copies, changed or not, for free or for a fee, under the
-              same license and with the source. Buying adds no terms to it.{" "}
+              Official paid installers are licensed for your own computers and
+              commercial audio production — please don’t redistribute or resell
+              them. The source code of every paid plugin is under the PolyForm
+              Noncommercial License 1.0.0: you may study, modify and share
+              source copies for non-commercial purposes with the license and
+              notices intact, but commercial redistribution or cloning of the
+              software is not allowed. Livecut Redux remains free software under
+              the GPL-3.0-or-later.{" "}
               <Link href="/terms#license">The license in plain terms</Link>.
             </p>
             <p>
               The names and logo are separate. Our{" "}
-              <a href={TRADEMARKS}>trademark policy ↗</a> asks that a build of a
-              paid plugin you share carries a name of its own.
+              <a href={TRADEMARKS}>trademark policy ↗</a> asks that any
+              permitted build you share of a paid plugin, or any changed build,
+              carries a name of its own.
             </p>
           </Question>
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Vernier's voices and effects. A voice reads its source at the converter's clock (held between ticks, each step
 // band-limited so the hold itself never folds back), rounds to the bit depth, smooths the steps with the output
 // filter, drives the preamp, and runs its own z-plane filter; a clean sine sub sits under it.

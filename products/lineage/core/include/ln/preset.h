@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Lineage 2.0 preset representation (JSON with params, 32-slot matrix + MapCurves,
 // 6 custom curves, 8 macro names, and deterministic Strata autoPrint + printRoot).
 #pragma once

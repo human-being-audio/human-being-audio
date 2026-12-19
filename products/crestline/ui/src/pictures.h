@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Cached analytical DSP curves shared between Stage and Deck, computed directly from cr/crest.h:
 //   - Stage 1 Chirp group delay (ms) across log frequency 20 Hz .. 20 kHz
 //   - Stage 2 3-Band OTT crossover magnitudes (LR4 or 257-tap Blackman-Harris FIR) and upward/downward transfer curves

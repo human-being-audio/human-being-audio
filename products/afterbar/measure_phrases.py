@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # /// script
 # requires-python = ">=3.11"
 # dependencies = ["cbor2==6.3.0", "mido==1.3.3"]

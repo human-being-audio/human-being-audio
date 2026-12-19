@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the colour engines do, as formulas the engine runs and the editor draws (one table, two readers): the
 // Lattice's modes (where each partial sits, how loud, how long it rings, where it pans) and their response; the
 // Comb's loop (its tuned delay, feedback for an exact decay, damping) and its response; the Vocoder's bands; the

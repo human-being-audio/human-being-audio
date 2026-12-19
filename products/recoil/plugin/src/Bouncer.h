@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Offline Beat-1-aligned stereo WAV phrase renderer (on hba::host::OfflineWavWorker) and instant
 // exact-ballistic Standard MIDI File exporter (on hba::core::encodeSmf + writeTempMidiFile).
 #pragma once

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // One-sentence studio hover help & parameter reference descriptions for every Tessera control.
 #pragma once
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The off-screen harness (hba/kit/snapshot_main.h), with the real engine playing: `note on` holds a note.
 #include "co/ui/editor.h"
 #include "fake_model.h"

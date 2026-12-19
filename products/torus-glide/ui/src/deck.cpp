@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The deck (281 px): the eight station pages, each with a plain line on what it is for, its choices on the left, a
 // picture you play in the centre drawn from what the engine plays (tg/manifold.h, from the values as played), and
 // its values compact on the right; then the four Motion modulators, the matrix, the responses and the library.

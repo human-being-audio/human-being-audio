@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Bench modulation matrix: 23 sources (6 unified modulators, 3 per-lane envelope followers
 // [Env A/B/C], Centroid, Flux, 3 MIDI expression [Wheel/Pressure/Note], 8 macros),
 // every continuous parameter as a destination, 32 route slots with per-route MapCurve responses.

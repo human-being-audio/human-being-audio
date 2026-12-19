@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The editor as a whole: the first screen, the arrangement and the controls at every size.
 
 #include "Helpers.h"

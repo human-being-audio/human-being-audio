@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Recoil's DSP engine: closed-loop Gauss-Legendre boundary-value ballistic trigger & pitch-fusion
 // engine, band-selective rolling stereo transient capture ring with Last-4 hit history & Freeze
 // snapshot, lock-free dropped UserSample exchange, 6-timbre internal transient kit, 16-voice

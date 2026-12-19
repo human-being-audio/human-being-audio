@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Single source of truth for Conduit's analytical DSP laws, shared identically by the Engine and the UI.
 #pragma once
 

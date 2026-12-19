@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Lineage 2.0 Hero Stage (411 px):
 //   - Top strip: clickable Note/Hz audition readout + Drone toggle + 5 XY World tabs + SourceStrip
 //   - Center-left: Enhanced-graphics 5 XY Performance Worlds interactive GPU canvas

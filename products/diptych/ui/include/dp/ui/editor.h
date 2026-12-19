@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Diptych's editor on the studio kit: the top bar, the stage (the two filters' responses and the circuit's, drawn
 // from the formulas the engine plays, with a handle on each filter; the circuit's wiring; the stations), the deck's
 // pages and the macro bar, in the kit's frame.

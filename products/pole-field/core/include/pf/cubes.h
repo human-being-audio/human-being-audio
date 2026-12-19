@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // 14-pole Z-plane filter cubes (7 cascaded 2nd-order pole-zero stages),
 // polar-stable trilinear interpolation, analytical passband auto-makeup,
 // and offline 14th-order Burg LPC imprinting. What the sections then do to a signal: pf/response.h.

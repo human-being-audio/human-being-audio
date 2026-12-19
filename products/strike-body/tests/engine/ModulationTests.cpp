@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The matrix in the engine: each destination read when its table says, routes at rest changing nothing,
 // and everything played reported to the editor.
 #include "sb/engine.h"

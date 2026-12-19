@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The notes, wheels and drum keys of a score, as they are edited, auditioned and sent as MIDI.
 
 #include "Helpers.h"

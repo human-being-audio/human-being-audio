@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Varactor real-time lock-free 32-step Polymetric Parameter-Lock Sequencer & 7-Pattern Arpeggiator.
 #pragma once
 

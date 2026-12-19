@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The Spectral Bench: the signal path drawn as a beam of light whose height is frequency.
 // What you see in the beam at each stage is the measured spectrum at that point in the engine.
 #include "mod.h"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The editor's model (the kit's reading of Crossdrive): where a handle's ring sits at rest, what a drag stores through
 // the routes, how far a route reaches on each control, what a route's `via` does to it, and that the pictures draw
 // what the engine plays.

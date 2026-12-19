@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Tessera 2D Voronoi Timbre Terrain data model, deterministic offline analyzer,
 // Sutherland-Hodgman Voronoi polygon tessellation, and 6 built-in studio soundscapes.
 #pragma once

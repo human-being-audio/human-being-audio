@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Precision truth tests: measure the engine's actual DSP classes with hba::dsp::probe against every
 // curve the editor draws (ap/space.h), verify exact reported latency by impulse, and verify
 // rate-independent RT60 decay from 44.1 to 96 kHz.

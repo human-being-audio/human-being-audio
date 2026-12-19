@@ -208,7 +208,7 @@ test("the terms of sale name Polar as the seller, the refund window, support and
     `within ${SUPPORT_REPLY_DAYS} business days`
   );
   await expect(main.locator("#license")).toContainText(
-    "GNU Affero General Public License"
+    "PolyForm Noncommercial License 1.0.0"
   );
   await expect(
     main.locator("#license").getByRole("link", { name: "trademark policy ↗" })

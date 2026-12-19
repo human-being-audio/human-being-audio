@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Engine::Impl, shared by engine.cpp (transport, scheduling, emitting) and pad_programs.cpp (the pads).
 #pragma once
 

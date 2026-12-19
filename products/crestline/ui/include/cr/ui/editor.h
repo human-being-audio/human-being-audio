@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Crestline's editor on the studio kit: the top bar, the stage (rolling Waveform Horizon with direct ceiling
 // and clip handles, live 24-band Bark masking headroom visualizer, ITU-R BS.1770-4 loudness readout, and five
 // live stations), the deck's pages, and the macro bar.

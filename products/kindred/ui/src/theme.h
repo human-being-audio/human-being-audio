@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Kindred on the studio kit: ink on near-black and one light, Kindred's own OKLCH hue 298 (an orchid, in the widest
 // gap left on the studio's wheel). The thirteen families are data, not chrome: only the map's dots, the pads' plates
 // and the legend wear their colours, all at one lightness and chroma so no family shouts.

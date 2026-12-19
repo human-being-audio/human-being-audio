@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // A source as the voices read it: samples at their own rate with octave mip levels, its pitch, its slices and,
 // for a scan table, its frames. The vault's sources and the player's own sample are the same thing. Built off the
 // audio thread, read-only after that.

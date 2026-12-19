@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Acoustic PhISEM Granular Shaker & Micro-Particle Engine:
 // 6 physically modeled studio shaker/rattle bodies, smooth gamma-pulse wrist-throw dynamics
 // with acoustic hand-reversal crossfading and velocity-to-brightness, silky Gaussian micro-bead

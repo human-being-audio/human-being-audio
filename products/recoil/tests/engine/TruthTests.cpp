@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Empirical truth tests: proves every DSP claim and visual curve matches measured audio.
 #include "rc/engine.h"
 

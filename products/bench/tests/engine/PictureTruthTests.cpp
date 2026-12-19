@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Empirical picture-truth tests (precision.md): every curve Bench draws in its Deck Graphs
 // (3-Band LR4 splitter, Master Post SVF + Tilt, LR4 Mono Sub Shield, 14-Pole Z-Plane filterbank,
 // and Drawable LUT-ADAA2 transfer curve) MUST match the real DSP engine within stated tolerances.

@@ -48,7 +48,7 @@ const png = async (
     { params: Promise.resolve({ shot, slug }) }
   );
 
-void test("the press kit's studio paragraph leads with AI assistance and open source, from the catalogue", () => {
+void test("the press kit's studio paragraph leads with AI assistance and public source, from the catalogue", () => {
   const [first = "", ...rest] = studioDescription();
   assert.match(first, /written with AI coding agents/u);
   assert.match(first, /tested by people/u);
@@ -63,7 +63,7 @@ void test("the press kit's studio paragraph leads with AI assistance and open so
   assert.doesNotMatch(licenceSentence(), /-or-later/u);
   for (const { license } of PRODUCTS) {
     assert.ok(
-      ["GPL-3.0-or-later", "AGPL-3.0-or-later"].includes(license),
+      ["GPL-3.0-or-later", "PolyForm-Noncommercial-1.0.0"].includes(license),
       `${license}: give it a name in lib/press.ts's LICENCE_NAMES`
     );
   }

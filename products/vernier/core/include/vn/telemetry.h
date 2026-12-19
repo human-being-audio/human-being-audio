@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the engine shows the editor each block, through a lock-free channel: the voices' playheads in the source,
 // the loop window as played, the converter's steps before and after its output filter, the filter as set, the
 // output's spectrum and stereo field, the meters and the modulators.

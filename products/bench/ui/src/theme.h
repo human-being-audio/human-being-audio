@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Bench studio kit theme: near-black optical chrome, crisp ink, and Bench's Blueprint Cobalt
 // accent light (OKLCH hue 238° — centered cleanly in the 50° open arc between Prism Vein 212° and Cutline 262°).
 #pragma once

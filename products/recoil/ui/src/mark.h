@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Recoil's mark in code — matches brand/build.py constant for constant:
 // three accelerating vertical impact pillars compressing exponentially rightward under a sweeping
 // parabolic fusion arc locked onto the vertical Beat-1 boundary bar.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Datum's three modulators, read from the parameters: Env 1 and Env 2 (drawn one-shot curves restarted by
 // every hit, an hba::dsp lane in 1-Shot mode) and the LFO (an hba::dsp lane in Sync, Retrig, Free or Free R).
 // The engine plays them and the editor draws them from these functions.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Renders or drives the editor without a window, with the real engine playing inside the model. The script language
 // is the kit's (hba/kit/script.h); "note on" starts the transport from bar 1 and "note off" stops it. A shot takes
 // options of its own:

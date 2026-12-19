@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Spatial Acoustic Chamber: Stereo Early-Reflection Micro-Room + 4-Line Hadamard Glide/Pitch-Shift Diffusion Tank.
 // Sample-rate-sized prepare() buffers, O(1) mute scrub so re-enabling never bursts stale tails, strictly passive.
 #pragma once

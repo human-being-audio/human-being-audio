@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The files a project reads and writes: MIDI files, WAVs and the prints it keeps.
 
 #include "Helpers.h"

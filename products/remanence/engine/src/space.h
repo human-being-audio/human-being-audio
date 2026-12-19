@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Remanence's motor, loop pitch, reverse heads, smear and spring: each allocates in prepare() and is
 // zero-allocation and nonblocking afterwards.
 #pragma once

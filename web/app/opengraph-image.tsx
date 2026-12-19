@@ -5,7 +5,7 @@ import { BUNDLE, formatPrice, priceOf } from "../lib/store.ts";
 import { shareImage } from "./share-image.tsx";
 
 export { SHARE_SIZE as size } from "./share-image.tsx";
-export const alt = "Human Being Audio: open-source audio plugins";
+export const alt = "Human Being Audio: source-available audio plugins";
 export const contentType = "image/png";
 
 const Image = (): ImageResponse => {

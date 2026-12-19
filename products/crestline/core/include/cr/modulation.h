@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Crestline's 32-slot modulation matrix on hba::core::ModMatrix with per-route MapCurve and via scaling.
 #pragma once
 

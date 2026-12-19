@@ -39,7 +39,7 @@ const offerNotes = ({
   const notes: string[] = [];
   if (buy !== null || bundle !== null) {
     notes.push(
-      `The source is free on GitHub. Buying gets the signed ${SYSTEMS} installers, every update we release in your store library, and support.`
+      `The source is public on GitHub for personal, non-commercial use. Buying gets the signed ${SYSTEMS} installers, commercial audio production rights, every update we release in your store library, and support.`
     );
   } else if (
     release?.downloads.some(
@@ -47,7 +47,7 @@ const offerNotes = ({
     ) === true
   ) {
     notes.push(
-      `The signed ${SYSTEMS} installers of this version are sold through the store, which isn’t open yet. The source is free on GitHub.`
+      `The signed ${SYSTEMS} installers of this version are sold through the store, which isn’t open yet. The source is public on GitHub for non-commercial use.`
     );
   }
   if (release !== undefined) {
@@ -58,7 +58,7 @@ const offerNotes = ({
     notes.push("Download status is temporarily unavailable.");
   } else if (paid) {
     notes.push(
-      "A packaged studio release has yet to be published. Signed installers go on sale here with its first release; the source is free on GitHub."
+      "A packaged studio release has yet to be published. Signed installers go on sale here with its first release; the source is public on GitHub for non-commercial use."
     );
   } else {
     notes.push("A packaged studio release has yet to be published.");

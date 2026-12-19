@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The whole interface behind one small, Visage-free header. The plugin shell attaches it to a native view; the
 // off-screen harness and the tests drive it with no window at all.
 #pragma once

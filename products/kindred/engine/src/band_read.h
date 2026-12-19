@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // A file read at any speed without folding back, and the windowed read heads Classic's tape is made of.
 #pragma once
 

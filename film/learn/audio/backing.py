@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Print just the four accompaniments. All positions are zero-based quarter notes."""
 
 import numpy as np

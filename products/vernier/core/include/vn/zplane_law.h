@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The z-plane filter: what each of the sixteen models is and what it plays, shared by the engine (which runs the
 // sections) and the editor (which draws their response, poles and zeros). Every model is up to six second-order
 // sections, each given at two morph frames; Frequency slides the whole model up and down; Transform narrows or

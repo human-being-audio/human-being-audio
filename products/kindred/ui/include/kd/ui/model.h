@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Everything Kindred's editor knows about the outside world: the parameter table, the matrix and the Motion
 // modulators through the studio kit (hba/kit/typed_model.h), and Kindred's own document as plain data, no JUCE: the
 // map of sounds and what the browser shows of it, the nine pads' sounds, the pattern, the transport, the files a

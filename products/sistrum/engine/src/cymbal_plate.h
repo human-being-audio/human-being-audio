@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Physical Hand-Hammered Cast-Bronze Cymbal Plate Engine:
 //   - 6 Stereo Chaotic Von Karman Cross-FM Inharmonic Bronze Oscillator Pairs (decaying modulation index
 //     transitions naturally from explosive broadband metallic chaos -> liquid bronze shimmer -> warm golden ring)

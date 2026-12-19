@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The interface's model over the processor: host parameters with gestures and undo, the matrix and the macros'
 // names, the Motion modulators' curves, the Imprint Cube's corners, the engine's telemetry and the measured audio,
 // presets and the user's library.

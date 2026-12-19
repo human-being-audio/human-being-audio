@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Coriolis's hero stage:
 //   - Left/Center Hero (Orbital Morph Arena): 4 interactive audio-reactive FX Node Orbs (A, B, C, D)
 //     whose spatial layout smoothly morphs with the active DP/4 topology (Serial, Dual, Quad, Cross),

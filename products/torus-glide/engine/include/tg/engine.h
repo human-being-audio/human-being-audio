@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Torus Glide's real-time engine: one note at a time spread over five voices (Spiral's partial bank, Copedent's
 // chord scenes, Mobius' wrapped torus), a mono Sub-Anchor under an LR4 crossover, the oversampled ADAA2 shaper,
 // eight filter modes, the Risset gate, the stereo Space, and the shared modulation (four Motion modulators, the

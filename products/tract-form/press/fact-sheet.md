@@ -8,7 +8,7 @@
 | **Version** | 4.1.1 |
 | **Formats** | VST3, Audio Unit, CLAP, Standalone |
 | **Platform** | macOS 12 or later (universal), Windows x64, Ubuntu 26.04 x86_64 |
-| **Licence** | Open source, AGPL-3.0-or-later |
+| **Licence** | Source-available, PolyForm-Noncommercial-1.0.0 |
 | **Source** | <https://github.com/human-being-audio/human-being-audio/tree/main/products/tract-form> |
 
 ## The instrument

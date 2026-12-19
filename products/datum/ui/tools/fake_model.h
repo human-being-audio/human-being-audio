@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // A model with Datum's real engine behind it, for the off-screen harness and the UI tests: the pictures show
 // what it plays, and a bass on its sidechain (a 49 Hz tone, as a demo) gives Sub-Link something to measure. It
 // counts host gestures per parameter (a second begin on an open one, or an end on a closed one, is a fault) and

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Datum's own editors, for data that is not a host parameter: the kit's slots and the step pattern (Compose),
 // and the kick's drawn pitch and amplitude curves.
 #pragma once

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Deterministic synthetic mastering, drum-bus, neuro-bass, and vocal test signals for cr-render,
 // macro_audit.py, and empirical audio spot-checks.
 #pragma once

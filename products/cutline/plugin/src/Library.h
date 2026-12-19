@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The factory pattern and fill library, embedded from patterns/ and fills/ and parsed once.
 #pragma once
 

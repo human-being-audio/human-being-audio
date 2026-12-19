@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The interface's model over the processor (hba/host/studio_plugin_model.h), with what is Torus Glide's own: the chord
 // scenes, the engine's telemetry, the presets' prints, Mutate's measure and the loop's WAV and MIDI.
 #pragma once

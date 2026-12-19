@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Pole Field's DSP engine: the 14-pole filterbank (seven pole-zero sections morphed across a cube's eight corners)
 // oversampled with its drive, the mono sub lock under an LR4 split, audio-rate FM, the envelope follower, the
 // limiter, and the shared modulation (four Motion modulators, the follower, the note, bend, wheel, slide, pressure

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The impact's edges: a hit shorter than its noise or FM decay closes them without a step, and a click sample
 // recorded at a higher rate than the host's plays without folding its top octave back into the audible band.
 #include "dt/engine.h"

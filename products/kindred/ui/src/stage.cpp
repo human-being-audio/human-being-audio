@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The stage: the map of every sound beside the kit of nine pads. The map is the Browse station (its frame's header
 // opens the Browse page), each pad its own station (a press plays it and opens its page), and the transport under the
 // pads the Pattern's. The modulation sources sit at the top right, the pattern's MIDI and WAV in the corner below.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The macros, the Motion modulators and the matrix as the engine plays them; Swing that moves; the audition strikes;
 // and the files the drag-out corner hands over, against what the engine plays.
 #include "cl/engine.h"

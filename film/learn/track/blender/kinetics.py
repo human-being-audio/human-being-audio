@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Time in the eight-bar performance, or across the complete arrangement."""
 
 from math import cos, sin, tau

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the formulas say each layer of a hit does: the engine's own formulas (sb/formulas.h, sb/performance.h,
 // sb/modal_models.h) read from the parameters as played.
 #include "sb/anatomy.h"

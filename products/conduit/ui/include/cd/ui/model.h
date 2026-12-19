@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Conduit UI model interface extending hba::kit::Model with 24-Band Bark Force-Field telemetry,
 // 0-degree Kick-Sub Phase Servo readouts, live Peer Field Bus badges, and offline WAV export.
 #pragma once

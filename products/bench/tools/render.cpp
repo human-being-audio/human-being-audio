@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // CLI offline WAV renderer for Bench presets, macro audits, listening spot-checks, and web showcase demos.
 #include "bn/engine.h"
 #include "bn/preset.h"

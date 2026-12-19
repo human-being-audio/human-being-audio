@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The kit's shared pieces filled by Aperture: the macro bar (last MIDI note + glide summary), the library's
 // audio-measured fingerprints in Aperture's cobalt-teal spectrum, and the top bar with Aperture's mark.
 #include "ap/ui/editor.h"

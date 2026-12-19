@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Turns a resolved bar into timed hits. Swing, ratchets, nudge, lane offset and flams are all
 // applied here and nowhere else, so live playback, MIDI export and tests agree on timing.
 #pragma once

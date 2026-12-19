@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Writes THIRD-PARTY-NOTICES.txt, which every installer puts beside LICENSE: each third-party component an
 official build contains, under the version cmake/StudioDependencies.cmake pins, with its own licence text read
 from the sources that pin fetched. Most of those licences ask for their notice to travel with the binary.
@@ -162,12 +162,15 @@ def components(cache, found):
             "JUCE",
             found["JUCE"],
             "every plug-in and app: the framework they are built on",
-            "AGPL-3.0-only",
+            "JUCE 9 Commercial Licence (Starter/Indie); AGPL-3.0-only (Livecut Redux)",
             prose(
                 "Copyright (c) Raw Material Software Limited",
-                "JUCE is used here under its AGPLv3 option, not its commercial licence. The licence text is the GNU "
-                "Affero General Public License at the end of this file. Its source is at "
-                "https://github.com/juce-framework/JUCE.",
+                "Official builds of Human Being Audio's PolyForm-Noncommercial-1.0.0 plug-ins use JUCE under "
+                "the commercial JUCE 9 End User Licence Agreement (https://juce.com/legal/juce-9-licence/). "
+                "Livecut Redux (GPL-3.0-or-later) uses JUCE under its AGPLv3 option; the full text of the GNU "
+                "Affero General Public License, version 3, is at the end of this file. Anyone building other "
+                "plug-ins from source uses JUCE under either a commercial JUCE licence or AGPLv3 in accordance "
+                "with JUCE's licence terms. Its source is at https://github.com/juce-framework/JUCE.",
             ),
         ),
         in_juce("VST3 SDK", "the VST3 plug-ins", "MIT", read(plugin_formats / "VST3_SDK/LICENSE.txt")),
@@ -185,13 +188,14 @@ def components(cache, found):
         ),
         in_juce(
             "ASIO SDK",
-            "the standalone apps on Windows",
+            "Livecut Redux standalone app on Windows only",
             "GPL-3.0-only",
             read(modules / "juce_audio_devices/native/asio/LICENSE.txt").strip()
             + "\n\n"
             + prose(
-                "The ASIO SDK is used here under the GPL option. The licence text is the GNU General "
-                "Public License at the end of this file."
+                "Only Livecut Redux (GPL-3.0-or-later) links the ASIO SDK on Windows, under its GPLv3 option; "
+                "the licence text is the GNU General Public License at the end of this file. All other studio "
+                "plug-ins omit ASIO support and use WASAPI and DirectSound in their Windows standalone builds."
             ),
         ),
         in_juce("zlib", "compression", "Zlib", read(modules / "juce_core/zip/zlib/LICENSE")),
@@ -342,9 +346,13 @@ def document(cache, root=ROOT):
         f"Copyright (C) 2026 {HOLDER}.",
         "",
         prose(
-            "The Human Being Audio plug-ins are free software under the licence in the LICENSE file beside this "
-            "one. Their complete source, with the scripts that build them, is at the address below, under a tag "
-            "for each release, such as tract-form/v1.2.3.",
+            "Each Human Being Audio plug-in is licensed under the LICENSE file beside this one: PolyForm "
+            "Noncommercial License 1.0.0 for all studio plug-ins except Livecut Redux, which is free software "
+            "under the GNU General Public License, version 3 or later. Buying an official build (or downloading "
+            "one of our free plug-ins from humanbeingaudio.com) also grants a perpetual licence to use it in "
+            "commercial and non-commercial audio production; see https://humanbeingaudio.com/terms#license. "
+            "The complete source of every version, with the scripts that build it, is at the address below, "
+            "under a tag for each release, such as tract-form/v1.2.3.",
             REPOSITORY,
             "The official builds also contain the software below. Each part stays under its own licence, which "
             "follows it. A plug-in holds only the parts it uses, and a format or system it is not built for "
@@ -368,8 +376,9 @@ def document(cache, root=ROOT):
         first_with.setdefault(digest, name)
         out.append("")
     for title, path in (
-        ("GNU Affero General Public License, version 3", "LICENSE"),
+        ("PolyForm Noncommercial License 1.0.0", "LICENSE"),
         ("GNU General Public License, version 3", "modules/LICENSE"),
+        ("GNU Affero General Public License, version 3", "factory/release/licenses/AGPL-3.0.txt"),
     ):
         out += [RULE, title, RULE, "", read(root / path).rstrip(), ""]
     return "\n".join(out)

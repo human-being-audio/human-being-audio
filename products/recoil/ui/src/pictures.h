@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Exact analytical curves and snapshots for Recoil's Stage and Deck pictures, computed directly
 // from hba::dsp::computeBallisticPreview, hba::dsp::FilterResponse, and hba::dsp::response.
 #pragma once

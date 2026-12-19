@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Lineage 2.0 shared studio kit top bar, macro bar, and preset library wiring.
 #include "panels.h"
 

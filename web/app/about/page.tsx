@@ -7,7 +7,7 @@ import { pageMeta } from "../../lib/metadata.ts";
 export const metadata: Metadata = {
   ...pageMeta("/about"),
   description:
-    "Why Human Being Audio exists, why every plugin is open source, and the quality bar it holds itself to.",
+    "Why Human Being Audio exists, why every plugin's source is public, and the quality bar it holds itself to.",
   title: "About",
 };
 

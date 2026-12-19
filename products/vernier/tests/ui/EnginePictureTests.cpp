@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "engine_pictures.h"
 #include "fake_model.h"
 #include "vn/sample_engine.h"

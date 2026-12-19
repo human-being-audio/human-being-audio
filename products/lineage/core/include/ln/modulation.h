@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Lineage 2.0 modulation matrix: 20 sources (6 modulators, 6 expression, 8 macros),
 // every continuous parameter as a destination, 32 route slots with per-route MapCurve responses.
 #pragma once

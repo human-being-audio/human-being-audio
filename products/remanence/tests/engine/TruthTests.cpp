@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Sine-probe truth tests: verify the DSP engine's measured frequency responses match the analytical
 // equations in rm/tape.h drawn by the GPU editor within 0.05 dB across 48 kHz and 96 kHz.
 #include "rm/engine.h"

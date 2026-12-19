@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Bench's 11 zero-allocation, [[clang::nonblocking]] modular FX processors.
 // Every module runs stereo at the lane's oversampled rate (1x/2x/4x HIIR matched across all 3 lanes).
 #pragma once

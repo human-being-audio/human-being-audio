@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Aperture's DSP engine: playable non-exponential Dark Velvet Noise (DVN) early/mid chamber
 // paired with an 8x8 Kronecker-scattered nonlinear shimmer and Doppler-wall FDN, LR4 Mono Sub
 // Shield, unity-sum Transient Shield, envelope-follower Ducking, 1 kHz bilinear Tilt, look-ahead

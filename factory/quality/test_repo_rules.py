@@ -3883,7 +3883,7 @@ class ModuleLicenseTests(unittest.TestCase):
             self.fail(
                 "A public repository without a licence at its root gives nobody the right to use what no "
                 "product's LICENSE covers, and a licence nobody is named as holding is hard to enforce. Keep "
-                "LICENSE (AGPL-3.0), modules/LICENSE (GPL-3.0), README.md's Copyright and licenses section, "
+                "LICENSE (PolyForm-Noncommercial-1.0.0), modules/LICENSE (GPL-3.0), README.md's Copyright and licenses section, "
                 "and the same holder in README.md, web/lib/legal.ts and factory/release/notices.py (then run "
                 "it to rewrite THIRD-PARTY-NOTICES.txt):\n" + "\n".join(gaps)
             )
@@ -3893,7 +3893,7 @@ class ModuleLicenseTests(unittest.TestCase):
             root = Path(folder)
             (root / "modules").mkdir()
             (root / "web/lib").mkdir(parents=True)
-            (root / "LICENSE").write_text("GNU AFFERO GENERAL PUBLIC LICENSE\n", encoding="utf-8")
+            (root / "LICENSE").write_text("# PolyForm Noncommercial License 1.0.0\n", encoding="utf-8")
             (root / "modules/LICENSE").write_text("MIT License\n", encoding="utf-8")
             (root / "README.md").write_text(
                 "Copyright © 2026 A Person, founder. [a](LICENSE) [b](modules/LICENSE) [c](TRADEMARKS.md)\n",
@@ -3919,17 +3919,18 @@ class ModuleLicenseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "studio.json").write_text(
-                json.dumps({"products": {"one": {"license": "AGPL-3.0-or-later"}}, "archive": {}}), encoding="utf-8"
+                json.dumps({"products": {"one": {"license": "PolyForm-Noncommercial-1.0.0"}}, "archive": {}}),
+                encoding="utf-8",
             )
             (root / "products/one").mkdir(parents=True)
             (root / "products/one/a.h").write_text("// SPDX-License-Identifier: GPL-3.0-or-later\n", encoding="utf-8")
             (root / "products/one/b.cpp").write_text(
-                "// SPDX-License-Identifier: AGPL-3.0-or-later\n", encoding="utf-8"
+                "// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0\n", encoding="utf-8"
             )
             (root / "products/one/c.py").write_text("print()\n", encoding="utf-8")
             self.assertEqual(
                 repo_rules.product_spdx_gaps(["products/one/a.h", "products/one/b.cpp", "products/one/c.py"], root),
-                ["products/one/a.h: says GPL-3.0-or-later, studio.json says AGPL-3.0-or-later"],
+                ["products/one/a.h: says GPL-3.0-or-later, studio.json says PolyForm-Noncommercial-1.0.0"],
             )
 
 

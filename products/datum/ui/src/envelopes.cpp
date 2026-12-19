@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The kick's drawn curves over its length: the pitch curve (how the sweep falls, in Datum's light) and the
 // amplitude curve (in ink), each an hba::dsp::EnvelopeCurve the engine plays stretched to the hit. The time axis
 // is read in milliseconds of the hit as it plays.

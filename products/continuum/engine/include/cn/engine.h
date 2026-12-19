@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Continuum's engine. Every partial in the input moves, as one piece with its own phase, toward the target's
 // tones: the notes you choose (or play), a harmonic series, or the partials of the sidechain. What is not a
 // partial (breath, noise, the hits of drums) stays where it was, so the mix keeps its air and its punch. The

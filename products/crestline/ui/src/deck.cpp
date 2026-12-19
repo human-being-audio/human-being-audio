@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Crestline's deck: five station pages in the studio's three-column grammar (choices left, the picture that is the
 // control in the centre, compact values right), drawing exclusively from cr/crest.h:
 //   - Chirp     (exact bilinear group delay curve, Sub Anchor protected zone, Focus/Dispersion/Spread handles)

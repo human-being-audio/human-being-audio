@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Halide's editor built on hba::kit::Shell: TopBar, Optical Prism Hero Stage, 6 live Deck pages,
 // Motion/Matrix/Response overlays, Preset Library, and Macro Bar.
 #pragma once

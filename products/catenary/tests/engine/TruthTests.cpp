@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Empirical DSP truth tests: <= 1 cent waveguide pitch C1..C6, <= 0.05 dB Formant/Filter/Modal analytical vs probe,
 // ADAA2 shaper match, passivity/fuzz across sample rates, MPE, Free EG, Morph, and real-time benchmark.
 #include "ct/engine.h"

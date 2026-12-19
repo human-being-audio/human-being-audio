@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Bench's stage: the hero chamber (live tri-lane analyzer with the performance XY puck, over the 3-lane
 // bus matrix), the top strip, and the bottom dock of station plates.
 #include "panels.h"

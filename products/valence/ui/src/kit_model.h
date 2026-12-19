@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Valence-only modulation facts the kit does not need: menu groups by destination and the deck page
 // that edits each source.
 #pragma once

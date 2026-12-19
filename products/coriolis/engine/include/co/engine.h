@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Coriolis's DSP engine: 4-node reconfigurable cross-feedback modulation, nonlinear resonance,
 // and live audio-morphing space processor with eight hardware-derived node engines, four DP/4
 // routing topologies, saturating cross-feedback loops guarded by a PassiveEnergyTank, LR4 Mono

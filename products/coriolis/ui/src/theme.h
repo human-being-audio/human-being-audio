@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Coriolis on the studio kit: monochrome ink on near-black obsidian chrome, illuminated by
 // Electric Ultraviolet (OKLCH hue 278) for the primary Morph Orb and selected chrome,
 // Luminous Magenta-Rose (hue 322) for cross-feedback plasma filaments, and

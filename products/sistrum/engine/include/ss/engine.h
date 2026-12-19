@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Sistrum real-time synthesis engine: 6-osc analog metallic matrix, 24-mode Chladni bronze cymbal plate,
 // PhISEM granular shaker, stick/air/crunch/overhead room, and 4-lane polymetric micro-groove top-loop engine.
 #pragma once

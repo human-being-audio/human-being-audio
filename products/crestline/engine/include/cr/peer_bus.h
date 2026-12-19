@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Lock-free, zero-allocation in-process Peer Field Bus for Crestline.
 // Publishes master headroom, LUFS, and 24-band Bark spectral masking telemetry across instances
 // inside the same host process without mutexes, syscalls, or allocations ([[clang::nonblocking]]).

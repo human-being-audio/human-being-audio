@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Offline renderer for Torus Glide presets -> 48 kHz float WAV, for listening, the macro audit
 // (.claude/skills/hba-preset-macros) and quantitative checks.
 //

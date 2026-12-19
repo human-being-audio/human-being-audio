@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Every value as the engine plays it. While a hit sounds: what the engine reports (each parameter with its
 // routes applied, and the hit as Voice::trigger built it: the kit slot, Tight, Force, Zero-X). At rest: the set
 // values moved by the routes as a full-velocity hit on the active slot would take them (the macros where they

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The XY Manifold Pad's six worlds: what each one's X and Y do to the sound while the pad is touched or held. The
 // engine applies them after the routes, to the values the routes left (so `played` includes them), and the editor
 // draws them from the same function. The pad's position is also two modulation sources (Pad X, Pad Y) that any

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Strike Body's modulation: its sources, the destinations its parameter table gives (hba/core/modulation.h
 // derives them), its sixteen-slot matrix, the drawn curves of its two envelopes and its LFO, and the
 // macros' names. The engine plays these and the editor draws them, from this one definition.

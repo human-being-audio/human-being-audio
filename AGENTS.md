@@ -21,7 +21,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
   - `StudioProduct.cmake`:
     - `hba_product`
     - `hba_clap_plugins`, which wraps each plug-in in a CLAP beside its VST3 and Audio Unit: JUCE builds no CLAP
-    - `hba_standalone_devices`, which gives every Linux app JACK beside ALSA, opening libjack only where it is installed, and every Windows app ASIO beside WASAPI and DirectSound
+    - `hba_standalone_devices`, which gives every Linux app JACK beside ALSA, opening libjack only where it is installed, and GPL-3.0 Windows apps (Livecut Redux) ASIO beside WASAPI and DirectSound (non-GPL Windows standalone apps use WASAPI and DirectSound without linking the ASIO SDK)
     - `HBA_AAX`, off by default and in CI, which adds an unsigned AAX on macOS and Windows: each plug-in lists `${HBA_aax_format}` last in its FORMATS beside its `AAX_CATEGORY`, every AAX reports `studio.json`'s `aaxManufacturerCode` and offers no multi-mono, no instrument's AAX registers for AudioSuite, and `factory/release/aax.sh` builds them all for Pro Tools Developer
   - `Product.h.in` (the product's identity, `studio/Product.h`, which `hba_product` generates into the product's `hba_studio_ui` target beside the studio mark its About page draws)
   - `StudioQuality.cmake`

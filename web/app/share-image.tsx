@@ -109,7 +109,7 @@ export const shareImage = ({
           {tag}
         </div>
         <div style={{ display: "flex", padding: "6px 0" }}>
-          Open source · {ALL_FORMATS.join(" · ")}
+          Source-available · {ALL_FORMATS.join(" · ")}
         </div>
       </div>
     </div>,

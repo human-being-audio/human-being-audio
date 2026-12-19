@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Lock-free StateMailbox + ValueTree persistence for Varactor's 32-step polymetric sequence.
 #pragma once
 

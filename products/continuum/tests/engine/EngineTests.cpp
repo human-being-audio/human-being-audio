@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What Continuum does to sound, measured. Each test renders through the engine the way the plug-in bounces
 // (renderOffline: a fresh engine, its latency removed) and reads the result with a windowed DFT at the exact
 // frequency it asks about, so a sine's amplitude reads as itself.

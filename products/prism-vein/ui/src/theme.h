@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Prism Vein on the studio kit: ink on near-black, and its own light, the site's OKLCH hue 212 (a deep glass blue).
 // A chord's voices read apart by turns of that hue, the root in the accent itself.
 #pragma once

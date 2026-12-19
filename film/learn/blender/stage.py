@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Compact Cycles set for physical tutorial diagrams. Units are metres."""
 
 from math import cos, sin

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Prism Vein's real-time engine. The input splits at Sub Lock (an LR4 crossover): the sub passes untouched (mono
 // with Sub Mono); above it the transient shield lets hits through, and the body is coloured by one of four engines
 // pulling it toward the chord (a progression stepping with the host's bars, or a MIDI chord):

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Mutate in Strike Body: how loud a variation plays, what a press may move, one undo step, A/B and the session.
 #include "PluginModel.h"
 #include "PluginProcessor.h"

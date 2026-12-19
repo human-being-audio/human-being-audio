@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Render the 12 score sessions. One bar is exactly 42 film frames."""
 
 import hashlib

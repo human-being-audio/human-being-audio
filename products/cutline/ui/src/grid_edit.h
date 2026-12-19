@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The grid's logic without a window: the resolved view it draws, and the edits a click or drag makes.
 // The view comes from resolveBar with the same density maps the engine plays from.
 #pragma once

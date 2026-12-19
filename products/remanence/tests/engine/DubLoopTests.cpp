@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Where the dub loop grows: Feedback is its strongest mode's gain with the dub filter passing at unity, and Dub
 // Resonance's peak lifts it above that, so the loop can grow below 100%, from Feedback times the peak at 100%.
 #include "rm/engine.h"

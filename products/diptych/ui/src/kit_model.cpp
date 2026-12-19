@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the studio kit reads of Diptych beyond its tables (dp/params.h, dp/modulation.h, dp/modulators.h): the
 // scales with ticks of their own, the matrix's groups, what plays at rest and the engine's telemetry.
 #include "dp/ui/model.h"

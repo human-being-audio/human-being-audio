@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The kick's drawn pitch and amp envelopes and its kit pattern, kept in the APVTS tree as "DatumStateJson"
 // and bridged to the audio thread via StateMailbox.
 #pragma once

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The kit's shared pieces filled by Continuum: the macro bar's line (the target as it plays), the library with
 // fingerprints in the product's light, and the top bar with Continuum's mark.
 #include "cn/ui/editor.h"

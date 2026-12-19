@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Fixed-capacity, allocation-free MIDI event container for the real-time callback.
 #pragma once
 

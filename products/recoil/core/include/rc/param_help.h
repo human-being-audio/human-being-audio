@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What each of Recoil's parameters does to the sound, one sentence each (hba/core/param_help.h): the editor's
 // hover text, screen-reader description, and docs/parameters.json. Checked against ballistic.h, engine.cpp,
 // and the shared Motion modulators (hba/core/motion.h).

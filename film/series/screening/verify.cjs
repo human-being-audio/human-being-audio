@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Run once at least two drafts are available. A new browser context keeps review notes private.
 const { strict: assert } = require("node:assert");
 const { readFile } = require("node:fs/promises");

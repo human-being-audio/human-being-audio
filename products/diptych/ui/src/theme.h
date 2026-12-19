@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Diptych on the studio kit: ink on near-black, and two lights, one for each filter: its own OKLCH hue 106 (a
 // lime) for Filter 1 and for whatever is selected, and the hue across the wheel from it (a violet) for Filter 2.
 // What the two make together is drawn in ink.

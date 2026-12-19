@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The deck (281 px): one page per station, in the studio's grammar (choices left, the picture that is the control in
 // the centre, compact values right), each drawing from the formulas the engine plays (pf/response.h): Morph (the
 // cube's eight corners, each a picture you can jump to), Filter (the sections one by one and together, magnitude or

@@ -39,21 +39,21 @@ const Hero = ({ sales }: { sales: Sales }) => {
     <section aria-labelledby="hero-title" className="hero wrap">
       <div className="hero__copy">
         <h1 className="hero__title" id="hero-title">
-          <span>Open-source plugins</span> <span className="thin">by</span>{" "}
+          <span>Source-available plugins</span> <span className="thin">by</span>{" "}
           <span>Human Being Audio.</span>
         </h1>
         {PAID_PRODUCTS_LISTED ? (
           <p className="hero__lede">
             Bass synths, drum and kick synths, a drum machine, a break slicer,
             and chord and spectral effects, made for bass music, breaks and
-            sound design. Every line of source is open, and {spell(free.length)}{" "}
-            are free to download.
+            sound design. Every line of source is public, and{" "}
+            {spell(free.length)} are free to download.
           </p>
         ) : (
           <p className="hero__lede">
             A break slicer, a kick synth, a filter, a tape echo and a MIDI
             composer, made for bass music, breaks and sound design. Every line
-            of source is open, and all {spell(free.length)} are free to
+            of source is public, and all {spell(free.length)} are free to
             download.
           </p>
         )}

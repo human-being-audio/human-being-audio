@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Continuum's parameter table: the one source of truth for the engine, the host's parameters, the editor, the
 // modulation destinations and the preset JSON. Host parameters 0..7 are Macro 1..8; the automatable parameters
 // come first, in six banks of eight (48 <= Live's 64).

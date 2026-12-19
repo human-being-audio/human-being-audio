@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Pre-rendered, RMS-calibrated 6-timbre studio transient library (prepared off the audio thread).
 // Spans neuro/jungle, tech-house/dub, IDM, hip-hop, Memphis phonk, and synthwave/dreamwave.
 #pragma once

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Valence's two filter slots as the studio's filter models (hba/dsp/filter.h): which model each type is, and
 // how a slot's cutoff and resonance become a model's setting. The engine plays this and the editor draws it.
 #pragma once

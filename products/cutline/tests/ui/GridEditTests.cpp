@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The grid's logic without a window: what each cell looks like, and what each edit does.
 #include "grid_edit.h"
 

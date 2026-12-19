@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // JSON form of the Cutline 3 groove model. One form serves factory pattern files, presets
 // and plugin state: step strings per layer, plus an "edits" list for what a character cannot say.
 #pragma once

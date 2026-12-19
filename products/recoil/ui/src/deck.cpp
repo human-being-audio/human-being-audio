@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Recoil's deck: five station pages in the studio's three-column grammar (choices left, drawn control
 // picture in the centre, compact tapes right), followed by Motion Mod 1..4, 32-slot Matrix (with via
 // and Fusion source), Responses, and Library.

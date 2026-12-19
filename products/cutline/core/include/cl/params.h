@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Single source of truth for Cutline's parameter contract. Order is the automation contract: the eight macros come
 // first (the bank Ableton Live and Push show first), then the groove, the scene and the MIDI Slicer, the PLAY pad,
 // and the two Motion modulators.

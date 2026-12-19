@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Blind Corner. Bars, quarter beats and sixteenths all count from zero in the score."""
 
 import json

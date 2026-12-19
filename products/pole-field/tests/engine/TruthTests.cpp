@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Truth tests: every picture Pole Field's editor draws is measured against the engine's own classes, reading their
 // impulse responses or playing sines through them (hba/dsp/probe.h), with the tolerance stated in each test.
 //

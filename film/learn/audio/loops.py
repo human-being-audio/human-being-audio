@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Four G minor listening studies at 1200/7 BPM. Positions are zero-based quarter notes."""
 
 import argparse

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The laws the engine plays and the editor draws (cn/dsp_law.h), and the parameter table and preset format.
 #include "cn/dsp_law.h"
 #include "cn/modulation.h"

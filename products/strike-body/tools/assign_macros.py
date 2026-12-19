@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """The eight macros of every Strike Body factory preset, written for that drum.
 
 TABLE holds them, keyed by preset file name: one line per macro, "Name: destination amount [response], ...", where

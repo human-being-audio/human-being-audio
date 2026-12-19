@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Biased tape: the hysteresis head of hba/dsp/wdf.h alone is unbiased tape, whose gain climbs about 8 dB from
 // quiet to moderate levels (the Rayleigh region), so quiet repeats fade faster than Feedback says and pick up
 // crossover grit. A recorder adds an ultrasonic AC bias, and ideal bias records along the anhysteretic curve:

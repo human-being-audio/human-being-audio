@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Cutline 3 groove model: literal steps in three layers, one drawn fill per pattern.
 // Fixed-size and allocation-free, so it can be copied on the real-time audio thread.
 #pragma once

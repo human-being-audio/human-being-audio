@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The engine's formulas the editor draws: one table, two readers. The engine calls these (and the filter
 // steps below) to make its sound; the editor calls the same functions, and the *Response functions give
 // the exact digital response of the filters at the rate they run, so a picture is what plays. The truth

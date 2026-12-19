@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Offline rendering of what Cutline plays, through the engine itself: the audition kit as audio (the WAV drag-out,
 // the renderer, the website's clips) and the MIDI it sends.
 #pragma once

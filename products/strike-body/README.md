@@ -53,4 +53,4 @@ ctest --preset dev --output-on-failure
 
 ## License
 
-AGPL-3.0-or-later — see [LICENSE](LICENSE).
+PolyForm-Noncommercial-1.0.0 — see [LICENSE](LICENSE).

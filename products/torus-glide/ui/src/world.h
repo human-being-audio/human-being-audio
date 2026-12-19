@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The stage's performance surface: the XY world you drag to play, over the manifold the engine plays (the
 // Spiral's barber pole, the Copedent's five ribbons, the Möbius' wrapped copies), drawn on the manifold's own
 // cycle with the playhead where the engine is.

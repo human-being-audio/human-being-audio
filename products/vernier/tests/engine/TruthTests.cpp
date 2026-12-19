@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the editor draws, measured against what the engine plays (hba::dsp::probe, 0.05 dB), the voices' pitch
 // in every mode, the real-time [engine] suite RTSan runs, and a throughput floor.
 #include "vn/engine.h"

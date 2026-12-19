@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The hit picture rendered and measured (dt/hit.h). Offline: it allocates and starts threads, and must never run
 // on the audio thread. A hit at 48 kHz takes a few tens of milliseconds.
 //

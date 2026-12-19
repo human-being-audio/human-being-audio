@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Valence master stereo FX rack, in processing order (it follows hba::dsp::CharacterStage, which holds
 // Vintage Air and the other Character modes):
 //   1. 6-Stage Stereo Allpass Phaser (quadrature LFO + warm feedback)

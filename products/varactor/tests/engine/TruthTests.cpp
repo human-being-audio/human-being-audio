@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Varactor Empirical DSP Truth Tests:
 //   - All 6 Diode-Acid / Nord / Liquid / BP / Notch filter topologies <= 0.05 dB vs analytical H(z)
 //   - Nonlinear CdS Vactrol 292e LPG frequency response <= 0.05 dB vs analytical H(z) + dual-exponential decay

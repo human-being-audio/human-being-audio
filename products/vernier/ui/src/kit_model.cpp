@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What Vernier's editor model adds to the kit's typed model: its scales, groups, sources at rest and engine reports.
 #include "vn/ui/model.h"
 

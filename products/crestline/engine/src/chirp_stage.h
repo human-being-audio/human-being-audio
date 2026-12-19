@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Stage 1: Ultra-Short Dispersive Allpass Chirp Pre-Conditioner.
 // Cascade of up to 16 2nd-order TPT bilinear SVF allpass sections driven directly by
 // cr::law::makeChirpPlan so Engine audio and UI group-delay/phase graphs share exact math.

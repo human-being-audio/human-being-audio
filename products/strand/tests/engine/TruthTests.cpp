@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Empirical DSP truth tests, PictureTruthTests (<= 0.05 dB against hba::dsp::probe), RTSan [engine] checks,
 // and real-time throughput benchmark for Strand.
 #include "sn/engine.h"

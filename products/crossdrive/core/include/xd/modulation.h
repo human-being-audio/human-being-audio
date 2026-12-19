@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Crossdrive's modulation matrix on the studio's shared one (hba/core/matrix.h): its sources (the four Motion
 // modulators, the envelope follower, the played note and the bend, the mod wheel, slide and pressure, and the eight
 // macros), the destinations derived from the parameter table, and the routes, each of which another source may

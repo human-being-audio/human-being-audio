@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Second-order antiderivative anti-aliased (ADAA2) waveshaper for pre-, inter-,
 // and post-lattice saturation, backed by hba::dsp::MultiShaperAdaa2.
 #pragma once

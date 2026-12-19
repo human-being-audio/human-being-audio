@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #if !__has_feature(objc_arc)
 #error "Compile Afterbar Provider.mm with -fobjc-arc so response data survives the NSURLSession callback."
 #endif

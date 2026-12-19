@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Crestline on the studio kit: ink on near-black, warmed by Solar Amber (OKLCH hue 54, 26 deg clear of kit alert
 // red 28) for the loudness horizon, clip transfer and ceiling; Ice Cyan (hue 195) for Stage 1 Chirp dispersion;
 // and Emerald (hue 142) for psychoacoustically masked Bark headroom and OTT upward expansion.

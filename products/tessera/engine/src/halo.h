@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // 8x8 Kronecker Unitary Diffusion Halo with 2-stage allpass input diffusion, Catmull-Rom delay &
 // octave-up shimmer interpolation, pre-shimmer low-cut / air smoothing, and port-Hamiltonian
 // PassiveEnergyTank regulation (hba/dsp/scattering.h).

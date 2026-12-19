@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Catenary visual grammar on hba_studio_kit: obsidian canvas (#09090b), Incandescent Cerise / Laser Rose-Coral
 // (OKLCH hue 334 deg) for the catenary waveguide & exciter, Ice-Teal (192 deg) for the 16-mode Chladni body &
 // formant skirt, and Liquid Amber (52 deg) for Morph & Free EG gestures.

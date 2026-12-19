@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Offline CLI renderer for Recoil presets, macro_audit.py, and ear-check WAV generation.
 #include "rc/engine.h"
 #include "rc/preset.h"

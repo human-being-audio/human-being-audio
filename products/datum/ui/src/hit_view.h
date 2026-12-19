@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The stage's hit picture (hit_view.cpp): the next hit as set, measured, under the lines dt/kick.h draws.
 #pragma once
 

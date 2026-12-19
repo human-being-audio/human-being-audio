@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The clip as a file for the drag-out corner: the scene's pattern as MIDI, or the audition kit playing it as a loop.
 #pragma once
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The stage: the hit's anatomy. Frequency over time, where every layer is where you hear it:
 // - the ground is the hit as the engine renders it from the parameters as set, measured (sb/anatomy.h): its
 //   energy cell by cell, the layer in focus in the light;

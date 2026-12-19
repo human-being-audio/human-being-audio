@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Kindred kits (JSON, the studio's preset layout, version 1): the parameters under "params", the macros' names, the
 // matrix's routes and the Motion modulators' drawn curves, with the kit's own document: "pads" (each pad's label by
 // its role's name, its sound by SHA-256 with a reference and a name, its lock, and "fill" for a recipe's pad), "chain"

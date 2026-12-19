@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Halide 12-voice polyphonic Wavetable / Thru-Zero FM & Dual Nonlinear-Filter Engine.
 #include "hl/engine.h"
 

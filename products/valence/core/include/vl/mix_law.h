@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The oscillator mix, read by the engine and drawn by the editor: Balance (-1..1) is Osc 2's share of an
 // equal-power crossfade, so at the centre each oscillator plays at cos(pi/4) = 71 % of its full level
 // (and the two together at the level either has alone).

@@ -26,4 +26,4 @@ cmake --preset engine && cmake --build --preset engine && ctest --preset engine
 
 ## Licence
 
-`AGPL-3.0-or-later`. See [LICENSE](LICENSE).
+`PolyForm-Noncommercial-1.0.0`. See [LICENSE](LICENSE).

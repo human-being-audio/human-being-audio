@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // One plain sentence for every Kindred parameter: the manual, the hover tips and screen readers. A numbered family's
 // key ("pad{n}Level") describes all nine pads, or all four Motion modulators.
 #pragma once

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Mutate in Cutline: how loud a variation of the kit plays, what a press may move, one undo step.
 #include "PluginModel.h"
 #include "PluginProcessor.h"

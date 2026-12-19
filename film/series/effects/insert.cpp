@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // JSON session header, main stereo bus and (Conduit only) stereo sidechain, all interleaved f32.
 #include <bn/engine.h>
 #include <bn/preset.h>

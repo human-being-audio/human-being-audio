@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The seam between a pad's cell and the engine that turns its file into samples.
 //
 // The cell (Voice in sampler.cpp) owns what a pad does whichever engine plays it: the region (core's playedRegion),

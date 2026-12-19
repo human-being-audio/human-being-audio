@@ -205,6 +205,11 @@ const trackExample = (
   };
 };
 
+const licenseLine = (name: string, license: string): string =>
+  license.startsWith("GPL-")
+    ? `${name} is free software under ${license}. Its source is at `
+    : `${name} is source-available under ${license}; official builds also cover commercial audio production under the terms of sale. Its source is at `;
+
 // `copy` makes the copy an installer carries.
 export const manualDocument = (
   slug: ProductSlug,
@@ -286,7 +291,7 @@ export const manualDocument = (
   const install = {
     closing: [
       [
-        `${name} is free software under ${product.license}. Its source is at `,
+        licenseLine(name, product.license),
         { href: source, text: source.replace(/^https:\/\//u, "") },
         ".",
       ],

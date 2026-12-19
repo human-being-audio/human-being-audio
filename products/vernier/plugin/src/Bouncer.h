@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Background stereo WAV bounce for drag-out from Vernier straight onto a DAW timeline or sampler track.
 #pragma once
 

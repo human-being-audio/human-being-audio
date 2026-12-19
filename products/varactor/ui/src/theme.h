@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Varactor visual grammar on hba_studio_kit: obsidian canvas (#09090b), Incandescent Vactrol Acid Chartreuse
 // (OKLCH hue 94 deg) as canonical product light, Electric Cyan-Teal (186 deg) for CdS photofield / polymetric locks,
 // and Plasma Amber-Gold (48 deg) for Acid Accent surges and FM energy.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The stage: the morph space you play. On the left the cube, its eight corners named, the slice at the morph's depth
 // and the puck you drag through it (X and Y on the slice, Z along the receding edge); in the middle the response the
 // fourteen poles and zeros make, as the engine plays it (both channels, the input's spectrum behind, the sub split);

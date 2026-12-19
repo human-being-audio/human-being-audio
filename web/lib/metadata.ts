@@ -15,9 +15,9 @@ export interface ShareCardImage {
 
 export const SHARE_SIZE = { height: 630, width: 1200 } as const;
 
-export const SITE_TITLE = "Human Being Audio · Open-source audio plugins";
+export const SITE_TITLE = "Human Being Audio · Source-available audio plugins";
 export const SITE_DESCRIPTION =
-  "Open-source audio plugins for macOS, Windows and Ubuntu: synths, drums, filters and effects in VST3, Audio Unit, CLAP and standalone.";
+  "Source-available audio plugins for macOS, Windows and Ubuntu: synths, drums, filters and effects in VST3, Audio Unit, CLAP and standalone.";
 export const TITLE_SUFFIX = ` · ${STUDIO.publisher}`;
 export const MAX_TITLE_LENGTH = 60;
 export const MAX_DESCRIPTION_LENGTH = 160;
@@ -26,7 +26,7 @@ export const MAX_DESCRIPTION_LENGTH = 160;
 // Must match app/opengraph-image.tsx's alt so every shared page carries an image.
 export const ROOT_SHARE_IMAGE: ShareCardImage = {
   ...SHARE_SIZE,
-  alt: "Human Being Audio: open-source audio plugins",
+  alt: "Human Being Audio: source-available audio plugins",
   type: "image/png",
   url: "/opengraph-image",
 };
@@ -100,10 +100,13 @@ export const productPageTitle = (
 
 export const productPageDescription = (product: Product): string => {
   const price = priceTag(product);
+  const openness = product.license.startsWith("GPL-")
+    ? "open source"
+    : "source-available";
   const candidates = [
-    `${product.tagline} ${price}, open source. VST3, AU, CLAP & standalone for macOS, Windows and Ubuntu.`,
-    `${product.tagline} ${price}, open source — VST3, AU, CLAP & standalone.`,
-    `${product.tagline} ${price}, open source audio plugin.`,
+    `${product.tagline} ${price}, ${openness}. VST3, AU, CLAP & standalone for macOS, Windows and Ubuntu.`,
+    `${product.tagline} ${price}, ${openness} — VST3, AU, CLAP & standalone.`,
+    `${product.tagline} ${price}, ${openness} audio plugin.`,
     product.tagline,
   ];
   for (const candidate of candidates) {

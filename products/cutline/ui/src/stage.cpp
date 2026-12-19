@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The stage: the grid, which is what plays.
 // - Every lit step is drawn where and how hard it plays: resolveBar with the Density, Dynamics and Velocity the drums
 //   play with (the engine's reported values while the transport runs), timed by forEachHit (Swing, nudge, the lane's

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The pictures measured against the engine: what the Glide map, the Echo repeats, the Output tilt and the spectrum
 // draw is what renderOffline plays, read with a windowed DFT at the exact frequency each claim is about.
 #include "cn/engine.h"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Match phase lines up the hit that was heard. The best Start phase against a bass depends on the hit: a softer
 // one sweeps less and lands its sub at another phase, and a Chromatic key plays another pitch. The solver strikes
 // the captured hit (its slot, note and velocity) and must land where a brute-force search of the real output says.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // One set of engines per voice, separate from the note state a steal can clear on the audio thread.
 #pragma once
 

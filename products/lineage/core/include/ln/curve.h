@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Drawn modulation curves and per-route response maps, delegating to hba_dsp.
 #pragma once
 

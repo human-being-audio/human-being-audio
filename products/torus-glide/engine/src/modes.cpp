@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The three modes' oscillator banks, one sample at a time, from the formulas in tg/manifold.h (the same the editor
 // draws and linesAt reports).
 #include "tg/engine.h"

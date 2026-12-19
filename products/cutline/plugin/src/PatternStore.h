@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The plugin's groove bank. Edits arrive on the message thread; set() sanitises the bank, ranks every
 // scene's density map there, and publishes both to the audio thread through a try-lock mailbox.
 #pragma once

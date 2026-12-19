@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The vault, made from nothing but arithmetic: twelve 64-frame scan tables built as harmonic spectra (one inverse
 // FFT per frame and mip), and twelve sampler sources synthesised at 32 kHz. Everything is seeded, so every build of
 // Vernier plays the same vault, bit for bit. Also the analysis that turns a loaded file into a source.

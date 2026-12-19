@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // A preset is one flat JSON object: parameter key to value in real units (choices by label, toggles as
 // booleans; missing keys take the default), plus "name" and "category"; "macroNames" (eight names);
 // "modMatrix" (the routes, each {"source": "Velocity", "dest": "force", "amount": 0.3025} with a "map" of

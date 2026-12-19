@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Catenary Deck: 6 precision station pages (Exciter, Resonator, Body & Formant, Space, Voicing, Morph & Gestures),
 // plus 4 shared Motion curve modulators, 32-slot via-scaled Matrix, Route Responses, and Preset Library.
 #include "panels.h"

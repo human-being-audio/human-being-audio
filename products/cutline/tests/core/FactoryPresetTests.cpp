@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The factory presets, checked against the factory patterns they are built from (tools/build_presets.py).
 #include "cl/groove_json.h"
 #include "cl/preset.h"

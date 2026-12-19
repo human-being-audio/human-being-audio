@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // sb-render: a preset (its macros, routes and curves included) rendered offline to a 32-bit float stereo WAV,
 // at a fixed length, so presets can be audited, fingerprinted and tested without ears.
 //

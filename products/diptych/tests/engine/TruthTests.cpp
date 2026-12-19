@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The pictures held to the sound: what dp/circuit.h says the circuit plays (which is what the editor draws)
 // against what Engine::process plays, measured. Each model alone is held to its closed form by the shared
 // filters' own tests (modules/dsp/tests/FilterTests.cpp, which run in this binary too).

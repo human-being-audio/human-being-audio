@@ -24,4 +24,4 @@ ctest --preset dev --output-on-failure
 
 ## License
 
-GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`). See [LICENSE](LICENSE).
+PolyForm Noncommercial License 1.0.0 (`PolyForm-Noncommercial-1.0.0`). See [LICENSE](LICENSE).

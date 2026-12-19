@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Use the production decoder, index, classes and search for a folder of blinded numeric samples.
 // Export IDs, predictions and geometry only. Refuse a pre-existing result, skips or non-numeric filenames.
 #include "Library.h"

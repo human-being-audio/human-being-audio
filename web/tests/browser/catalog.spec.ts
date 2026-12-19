@@ -50,7 +50,7 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
   await page.goto("/");
   // Read as text (by screen readers and search engines), the stacked headline still has its spaces.
   expect(await page.getByRole("heading", { level: 1 }).textContent()).toBe(
-    "Open-source plugins by Human Being Audio."
+    "Source-available plugins by Human Being Audio."
   );
   const ogUrl = await page
     .locator('meta[property="og:url"]')

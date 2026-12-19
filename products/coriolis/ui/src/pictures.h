@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Analytical curves shared across Coriolis's stage and deck graphs, computed directly from co/field_law.h
 // so every drawn response matches the engine to probe precision.
 #pragma once

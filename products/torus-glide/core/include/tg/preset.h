@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Torus Glide presets (JSON, version 2): the parameters under "params" (macro1..macro8 among them), the macros'
 // names, the modulation matrix's routes (with their response maps), the Motion modulators' drawn curves
 // ("mod1Curve".."mod4Curve", written for a modulator whose shape is Custom) and the chord scenes when they are not

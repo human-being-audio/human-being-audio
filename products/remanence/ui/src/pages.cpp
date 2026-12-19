@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The kit's shared pieces filled by Remanence: macro bar (MIDI note + voicing summary), library with
 // audio-measured fingerprints in Oxide Gold-Ochre, and top bar with Remanence's twin-reel mark.
 #include "mark.h"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Varactor real-time 12-voice West Coast Complex-Oscillator, CdS Vactrol LPG, Diode-Acid & Polymetric Seq Engine.
 // Audio-path methods are zero-allocation, lock-free, and [[clang::nonblocking]].
 #pragma once

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The editor's model over the real processor: one user action is one undo step (and an action that changed
 // nothing is none), the performance (the pad, the drone) stays out of the history, the chords and the matrix undo
 // with the parameters, and every value reads back from its own text.

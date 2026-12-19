@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // rm-render: offline preset renderer and canonical JSON formatter for Remanence.
 #include "rm/engine.h"
 #include "rm/preset.h"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Real-time lock-free telemetry snapshot pushed from Engine to UI for the 3D Wavefolder Pleat Manifold,
 // glowing CdS Vactrol Photocell Halo Ring, Acid Filter + 48-band Spectrum, and Live Polymetric Step Ribbon.
 #pragma once

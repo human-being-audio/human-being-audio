@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Bench's deck pages. Every response picture reads bn::law, the engine's own formulas.
 #include "panels.h"
 

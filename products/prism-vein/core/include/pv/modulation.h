@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Prism Vein's modulation matrix on the studio's shared one (hba/core/modulation.h): its sources (the four Motion
 // modulators; what an effect hears: the input's level, the sidechain's level and the shield's transients; the MIDI
 // it is played with: velocity, the chord's key, the wheel and pressure; Random, drawn anew at every chord; and the

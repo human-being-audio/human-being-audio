@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Datum's body shaper: the drive's gain staging and each shaper choice's curve, from one definition the
 // engine runs and the editor draws. Eleven choices are shared studio models (hba::dsp::ShaperModel, run
 // through ADAA2 in the engine); Asym is Datum's own: tanh(u + a u^2) with a = 0.38 x Drive, its DC removed

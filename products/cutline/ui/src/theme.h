@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Cutline's look and what the editor is looking at. The studio's ink on near-black and one light, Cutline's own hue
 // (OKLCH 262, its website card's). The context adds to the kit's: the page in focus, the grid's brush and view, and
 // the lane in focus.

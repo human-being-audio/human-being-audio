@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Zero-Delay-Feedback (ZDF / TPT) Diode-Acid 18, Ladder 24 Bass-Compensated, Liquid 12, Acid BP & Notch Morph Filter.
 // Exact algebraic small-signal match (<= 0.01 dB) to vr::law::acidResponse with headroom-preserving diode saturation
 // and DC blocking at high drive.

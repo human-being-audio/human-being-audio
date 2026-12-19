@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Aperture on the studio kit: ink on near-black, and two calibrated lights for the hybrid acoustic chambers:
 // cobalt cyan-blue (OKLCH hue 225) for Dark Velvet Noise and selected chrome, luminous aqua-teal (hue 190) for
 // the 8x8 Kronecker FDN, and soft violet (hue 285) for nonlinear Shimmer harmonics.

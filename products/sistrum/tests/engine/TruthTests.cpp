@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Sistrum Empirical DSP Truth Tests:
 //   - Metal Matrix TPT SVF Bandpass matches ss::law::svfBandpassResponse within <= 0.05 dB
 //   - Master High-Pass + 2.2 kHz Pivot Tilt matches ss::law::masterToneResponse within <= 0.05 dB

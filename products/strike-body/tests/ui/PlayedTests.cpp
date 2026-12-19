@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The editor's pictures draw every value as it plays (ui/src/played.h): at rest, the next hit as the routes and
 // Punch, Tight, Metal and Smack will play it. These check that against the engine itself: the harness's model runs
 // the real engine, so striking it (Main, full velocity) reports what the hit took.

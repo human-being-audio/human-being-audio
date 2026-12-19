@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // DSP that does what its controls say (the precision review's classes): Quality runs the factor it names,
 // the latency reported is the latency played, levels and times hold at every host rate, decays are times to
 // -60 dB, velocity acts only through the routes the matrix shows, and the meter falls the same at any block

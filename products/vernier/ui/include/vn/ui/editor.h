@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Vernier's editor on hba::kit::Shell: the top bar, the caliper stage, six deck stations, Motion, the matrix and
 // responses, the preset library and the macro bar.
 #pragma once

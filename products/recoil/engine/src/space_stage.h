@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Zero-allocation stereo allpass + damped Hadamard diffusion bloom strictly on the upper band (> subSplitHz).
 // Guarantees exact RT60 decay stability and predictable tailSeconds() convergence below -90 dBFS.
 #pragma once

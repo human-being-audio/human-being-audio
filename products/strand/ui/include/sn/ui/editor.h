@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Strand's editor built on hba::kit::Shell: TopBar, harmonic display, 6 live Deck pages,
 // Motion/Matrix/Response overlays, Preset Library, and Macro Bar.
 #pragma once

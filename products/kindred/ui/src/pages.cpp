@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The kit's shared pieces as Kindred fills them: the macro bar with the transport summed up at its right end (which
 // opens the Pattern page), the kits' fingerprints in Kindred's light, the top bar with the mark, and the drawing the
 // stage and the deck share (a sound's peaks as played, the sound card).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Valence bass-focused polyphonic synthesizer engine.
 // Built on shared hba::dsp primitives:
 //   - Expanding-spread 1/sqrt(N) stereo HyperSaw & HyperPulse, Sub-Sample PolyBLEP Hard Sync

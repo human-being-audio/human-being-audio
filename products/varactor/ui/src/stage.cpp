@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Varactor Hero Stage (1280x411):
 //   Left (x=24..640, y=12..354): 3D Perspective Wavefolder Pleat Manifold & Plasma Lissajous Chamber
 //     (16-slice 3D GPU folded manifold reacting to live voice waveform, Fold Depth, Fold Bias, FM Index,

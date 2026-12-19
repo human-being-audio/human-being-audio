@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The envelopes' and the glide's curves, as the engine plays them: one formula, two readers. The engine's
 // envelopes and glide follow these sample by sample (tests/engine holds them to it), so a time a control
 // shows is the time the sound takes. The editor's glide graph draws glideProgressAt; its envelope graphs are

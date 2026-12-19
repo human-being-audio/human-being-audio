@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Single source of truth for Remanence's tape head physics, 4-head tap patterns,
 // equal-power mix law, and analytical tone/B-H curves shared by the engine, GPU UI, and truth tests.
 #pragma once

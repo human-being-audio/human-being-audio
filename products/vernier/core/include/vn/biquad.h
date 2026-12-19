@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // One second-order section, shared by the z-plane filter and the converter's output filter, and what it plays at a
 // frequency: the editor draws this and the truth tests measure the engine against it.
 #pragma once

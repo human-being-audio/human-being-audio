@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The engine against resolveBar: truth, determinism, fill schedule, rate and position.
 #include "cl/engine.h"
 #include "cl/groove_state.h"

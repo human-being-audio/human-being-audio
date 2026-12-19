@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Stage 2: Phase-Coherent 3-Band Upward-Downward OTT.
 //   - Direct mode (0 samples): LR4 phase-matched unity-sum crossover (ThreeBandSplit) with clean
 //     bypass when Depth == 0 and static band gains == 0 dB so 0% Depth nulls to < -140 dB.

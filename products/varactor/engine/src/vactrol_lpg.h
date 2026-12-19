@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Nonlinear Cadmium-Sulfide (CdS) Vactrol 292e Low-Pass Gate:
 //   - Fast LED strike rise (~2.2 ms) + dual-exponential photoresistor dark recovery (v_fast + slow trap v_slow)
 //   - Coupled 2-pole ZDF TPT resonant Sallen-Key low-pass + VCA sharing exact vr::law::lpgResponse equations.

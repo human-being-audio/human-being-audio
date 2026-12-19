@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The deck (281 px): the page of the station in focus, each in the kit's grammar: its choices down the left with a
 // line on what it is for, its picture in the centre (drawn from the formulas the engine plays, pv/resonator.h, and
 // the control: drag its handles), its values compact on the right. Then the Motion pages (four modulators, the

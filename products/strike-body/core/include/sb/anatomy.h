@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The hit's anatomy: what Strike Body plays, as frequency over time. Two readers, one truth:
 // - `Anatomy` is the hit as the engine renders it from the parameters as set (Main, full velocity) and
 //   measured: each layer's energy per cell of a square-root time axis and a log frequency axis, the layers'

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Coriolis's editor on the studio kit: top bar, Orbital Morph Arena hero stage with 4 interactive FX nodes,
 // live cross-feedback filaments, and tactile Spring/Latch Morph Orb, followed by the deck pages and macro bar.
 #pragma once

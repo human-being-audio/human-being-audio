@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Vernier's look on hba_studio_kit: obsidian canvas (#09090b), electric sapphire (OKLCH hue 250) for the source,
 // the window and the filter; VFD cyan (190) for the converter's steps; warm amber (64) for drive and the preamp.
 #pragma once

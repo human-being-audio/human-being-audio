@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Torus Glide on the studio kit: ink on near-black, and its own light, the site's OKLCH hue 198 (a cold glass
 // cyan). The five Copedent voices read apart by small turns of that hue, the bass in the accent itself.
 #pragma once

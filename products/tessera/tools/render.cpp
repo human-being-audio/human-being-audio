@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Offline CLI renderer for Tessera presets, macro_audit.py, showcase demos, and ear spot-checks.
 #include "ts/engine.h"
 #include "ts/preset.h"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The plug-in as a host meets it: its buses, its pass-through and the session it saves and recalls.
 
 #include "Helpers.h"

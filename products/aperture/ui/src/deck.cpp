@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Aperture's deck: five station pages in the studio's three-column grammar (choices left, the picture that is the
 // control in the centre, compact values right), drawing exclusively from ap/space.h:
 //   - Envelope (Dark Velvet Noise contour & exact boxcar darkness spectrum, Choke door, Pre-Delay, Balance)

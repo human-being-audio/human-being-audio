@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "kd/sampler.h"
 #include "kd/hit_level.h"
 #include "band_read.h"

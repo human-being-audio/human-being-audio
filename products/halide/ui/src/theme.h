@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Halide visual grammar on hba_studio_kit: obsidian canvas (#09090b), Electric Amethyst (OKLCH hue 278 deg)
 // for Oscillator A & Filter 1, Glacial Silver-Cyan (204 deg) for Oscillator B & Filter 2, and Opal Gold (44 deg)
 // for inter-stage ADAA1 saturation and Strike transients.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The modulation matrix and the macros' names. Not host parameters: like the drawn curves they live in the
 // session state, are edited on the message thread, and the routes reach the audio thread through a mailbox.
 #pragma once
