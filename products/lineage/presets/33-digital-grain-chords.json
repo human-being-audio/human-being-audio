@@ -172,13 +172,18 @@
         },
         {
             "source": "Pressure",
-            "dest": "tone",
-            "amount": 0.21
+            "dest": "drive",
+            "amount": 0.22
+        },
+        {
+            "source": "Pressure",
+            "dest": "filt1Res",
+            "amount": 0.1
         },
         {
             "source": "Slide",
-            "dest": "detune",
-            "amount": 0.17
+            "dest": "filt1Hz",
+            "amount": 0.21
         },
         {
             "source": "Macro 1",

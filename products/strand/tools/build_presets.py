@@ -1423,6 +1423,7 @@ PROGRAMS = [
         route("Mod 3", "filt1Cutoff", 0.17),
         route("Wheel", "filt1Cutoff", 0.46),
         route("Pressure", "phaserMix", 0.58),
+        route("Pressure", "focus", 0.21),
         route("Slide", "filt1Cutoff", 0.18),
     ),
     sequence(
@@ -1793,6 +1794,7 @@ PROGRAMS = [
         route("Mod 3", "oscBShape", -0.16),
         route("Wheel", "echoFeedback", 0.48),
         route("Pressure", "chorusMix", 0.43),
+        route("Pressure", "focus", 0.21),
         route("Slide", "shear", -0.36),
     ),
     sequence(
@@ -1930,6 +1932,7 @@ PROGRAMS = [
         route("Wheel", "filt1Cutoff", 0.34),
         route("Pressure", "filt1Res", 0.29),
         route("Slide", "echoMix", 0.39),
+        route("Slide", "shear", 0.26),
     ),
     sequence(
         "Sine Line",
@@ -2011,6 +2014,7 @@ PROGRAMS = [
         route("Mod 3", "focus", 0.24),
         route("Wheel", "filtBalance", 0.55),
         route("Slide", "echoMix", 0.21),
+        route("Slide", "oscBFine", 0.22),
         route("Pressure", "oscBLevel", 0.22),
     ),
     patch(
@@ -2278,6 +2282,7 @@ PROGRAMS = [
         route("Wheel", "filtBalance", 0.51),
         route("Pressure", "driveAmt", 0.52),
         route("Slide", "arpGate", 0.4),
+        route("Slide", "focus", 0.21),
         contour=(0.86, -0.72, -0.33, 0.71, -0.23, -0.82),
     ),
     patch(

@@ -174,13 +174,18 @@
         },
         {
             "source": "Pressure",
+            "dest": "strataPos",
+            "amount": 0.3
+        },
+        {
+            "source": "Pressure",
             "dest": "tone",
-            "amount": 0.21
+            "amount": 0.12
         },
         {
             "source": "Slide",
-            "dest": "detune",
-            "amount": 0.17
+            "dest": "filt1Hz",
+            "amount": 0.19
         },
         {
             "source": "Macro 1",
