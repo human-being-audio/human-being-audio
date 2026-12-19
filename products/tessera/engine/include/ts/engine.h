@@ -65,11 +65,14 @@ class Engine {
     // MIDI & per-voice MPE events (audio thread, zero-allocation).
     void noteOn(int midiNote, float velocity, int channel = 1) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote, int channel = 1) noexcept HBA_NONBLOCKING;
-    void allNotesOff() noexcept HBA_NONBLOCKING;
+    void setSustain(bool down, int member = 0) noexcept HBA_NONBLOCKING;
+    void allNotesOff(int member = 0) noexcept HBA_NONBLOCKING;
     void setChannelPitchBend(int channel, float normBend) noexcept HBA_NONBLOCKING;
     void setChannelSlide(int channel, float normSlide) noexcept HBA_NONBLOCKING;
     void setChannelPressure(int channel, float pressure) noexcept HBA_NONBLOCKING;
-    void setNotePressure(int midiNote, float pressure) noexcept HBA_NONBLOCKING;
+    void clearNotePressures(int member = 0) noexcept HBA_NONBLOCKING;
+    void clearMemberExpression() noexcept HBA_NONBLOCKING;
+    void setNotePressure(int midiNote, float pressure, int member = 0) noexcept HBA_NONBLOCKING;
     void setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING;
     void setMpeEnabled(bool enabled) noexcept HBA_NONBLOCKING;
 

@@ -9,11 +9,11 @@
 
 namespace hba::host::test {
 
-// The same key on a second member must remain independent even when an event falls between two audio blocks.
+// Compare the exact audio from one finger with and without messages sent to its neighbour.
 template <typename Processor> void probeMemberIsolation() {
     juce::ScopedJuceInitialiser_GUI gui;
     using Midi = juce::MidiMessage;
-    const auto render = [](int pedal, int panic) {
+    const auto render = [](int pedal, int controller, int pressure = 0) {
         auto p = std::make_unique<Processor>();
         p->mpe.set(true);
         p->prepareToPlay(48000, 128);
@@ -27,8 +27,10 @@ template <typename Processor> void probeMemberIsolation() {
                 midi.addEvent(Midi::noteOn(2, 53, 0.81f), 0);
             if (i == 22 && pedal)
                 midi.addEvent(Midi::controllerEvent(pedal, 64, 127), 0);
-            if (i == 32 && panic)
-                midi.addEvent(Midi::controllerEvent(3, panic, 0), 0);
+            if (i == 29 && pressure)
+                midi.addEvent(Midi::aftertouchChange(pressure, 53, 117), 0);
+            if (i == 32 && controller)
+                midi.addEvent(Midi::controllerEvent(3, controller, 0), 0);
             if (i == 49)
                 midi.addEvent(Midi::noteOff(2, 53), 0);
             p->processBlock(block, midi);
@@ -40,6 +42,8 @@ template <typename Processor> void probeMemberIsolation() {
     CHECK((released == render(3, 0)));
     CHECK((released == render(0, 123)));
     CHECK((released == render(0, 120)));
+    CHECK((released == render(0, 0, 3)));
+    CHECK((render(0, 0, 2) == render(0, 121, 2)));
     const auto held = render(2, 0);
     CHECK((held != released));
     CHECK((held == render(1, 0)));

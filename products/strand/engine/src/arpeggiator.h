@@ -114,9 +114,9 @@ class Arpeggiator {
             return k.member != audition && (!member || member == k.member);
         });
     }
-    void pedalUp() noexcept HBA_NONBLOCKING {
+    void pedalUp(const hba::dsp::MemberPedals& pedals) noexcept HBA_NONBLOCKING {
         if (!latch_)
-            remove([](const Key& k) noexcept HBA_NONBLOCKING { return !k.down; });
+            remove([&](const Key& k) noexcept HBA_NONBLOCKING { return !k.down && !pedals.holds(k.member); });
     }
     void press(int note, float velocity, int member, bool pedal) noexcept HBA_NONBLOCKING {
         if (latch_ && member != audition && !pedal) {
@@ -146,7 +146,7 @@ class Arpeggiator {
                 k.pressure = value;
         }
     }
-    void configure(const Params& p, bool pedal) noexcept HBA_NONBLOCKING {
+    void configure(const Params& p, const hba::dsp::MemberPedals& pedals) noexcept HBA_NONBLOCKING {
         const auto next = static_cast<ArpMode>(p.choice(ParamId::arpMode));
         const int span = p.choice(ParamId::arpOctaves) + 1;
         if (next != mode_ || octaves_ != span) {
@@ -155,8 +155,8 @@ class Arpeggiator {
             restart_ = dirty_ = true;
         }
         const bool latch = enabled() && p.on(ParamId::arpLatch);
-        if (latch_ && !latch && !pedal)
-            remove([](const Key& k) noexcept HBA_NONBLOCKING { return !k.down; });
+        if (latch_ && !latch)
+            remove([&](const Key& k) noexcept HBA_NONBLOCKING { return !k.down && !pedals.holds(k.member); });
         latch_ = latch;
     }
     void restart() noexcept HBA_NONBLOCKING { restart_ = true; }

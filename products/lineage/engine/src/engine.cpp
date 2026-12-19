@@ -4,6 +4,7 @@
 #include "ln/dsp_law.h"
 
 #include <hba/core/note_name.h>
+#include <hba/dsp/member_notes.h>
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/adsr.h>
 #include <hba/dsp/allpass.h>
@@ -678,7 +679,7 @@ struct Engine::Impl {
         bool sustain = false;
     };
     std::array<MemberExpression, 17> memberExpr{};
-    std::array<double, 128> notePressure{};
+    hba::dsp::KeyPressures notePressure{};
     double memberBendRangeSt = 48.0;
     double noteRandom = 0.0;
     std::uint32_t noteCounter = 0;
@@ -749,7 +750,7 @@ struct Engine::Impl {
 
     double voicePressureTarget(int note, int channel) const noexcept HBA_NONBLOCKING {
         const double memP = channel > 0 ? memberExpr[static_cast<std::size_t>(channel)].pressure : 0.0;
-        const double polyP = (note >= 0 && note < 128) ? notePressure[static_cast<std::size_t>(note)] : 0.0;
+        const double polyP = notePressure.get(note, channel);
         return std::clamp(std::max(aftertouch, std::max(memP, polyP)), 0.0, 1.0);
     }
 
@@ -1142,6 +1143,8 @@ struct Engine::Impl {
                 polyVoices[0].ampEnv.release();
             }
         }
+        if (ch)
+            notePressure.set(note, 0.f, ch);
         const bool overlapping = (noteCount > 0) || (pedalHolds(activeChannel) && gate);
         noteOffFromStack(note, ch);
         if (noteCount < kMaxHeldNotes) {
@@ -3570,13 +3573,10 @@ void Engine::setChannelSlide(int channel, float norm01) noexcept HBA_NONBLOCKING
 void Engine::setChannelSustain(int channel, bool down) noexcept HBA_NONBLOCKING {
     impl_->setChannelSustain(channel, down);
 }
-void Engine::setNotePressure(int midiNote, float norm01) noexcept HBA_NONBLOCKING {
-    if (midiNote < 0 || midiNote >= 128)
-        return;
-    impl_->notePressure[static_cast<std::size_t>(midiNote)] =
-        std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
+void Engine::setNotePressure(int midiNote, float norm01, int member) noexcept HBA_NONBLOCKING {
+    impl_->notePressure.set(midiNote, std::isfinite(norm01) ? std::clamp(norm01, 0.f, 1.f) : 0.f, member);
 }
-void Engine::clearNotePressures() noexcept HBA_NONBLOCKING { impl_->notePressure = {}; }
+void Engine::clearNotePressures(int member) noexcept HBA_NONBLOCKING { impl_->notePressure.clear(member); }
 void Engine::setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING {
     impl_->memberBendRangeSt = std::isfinite(semitones) ? std::clamp(static_cast<double>(semitones), 1.0, 48.0) : 48.0;
 }

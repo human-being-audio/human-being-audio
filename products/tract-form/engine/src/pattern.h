@@ -97,8 +97,8 @@ class Pattern {
             return k.member != audition && (!member || k.member == member);
         });
     }
-    void pedalUp() noexcept HBA_NONBLOCKING {
-        remove([](const Key& k) noexcept HBA_NONBLOCKING { return !k.down; });
+    void pedalUp(const hba::dsp::MemberPedals& pedals) noexcept HBA_NONBLOCKING {
+        remove([&](const Key& k) noexcept HBA_NONBLOCKING { return !k.down && !pedals.holds(k.member); });
     }
     void press(int note, float velocity, int member) noexcept HBA_NONBLOCKING {
         release(note, member, false);

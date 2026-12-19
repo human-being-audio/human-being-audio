@@ -10,6 +10,60 @@
 
 namespace hba::dsp {
 
+// A master pedal and an individual member's pedal can overlap. Lifting either releases
+// only the notes no longer held by the other. Slot zero is the master, not an audition.
+class MemberPedals {
+  public:
+    bool holds(int channel) const noexcept HBA_NONBLOCKING {
+        return channel > 0 && channel <= 16 && (down_[0] || down_[static_cast<std::size_t>(channel)]);
+    }
+
+    // Update the state and return true only on a down-to-up transition.
+    bool set(bool down, int member = 0) noexcept HBA_NONBLOCKING {
+        if (member < 0 || member > 16)
+            return false;
+        auto& pedal = down_[static_cast<std::size_t>(member)];
+        const bool up = pedal && !down;
+        pedal = down;
+        return up;
+    }
+
+  private:
+    std::array<bool, 17> down_{};
+};
+
+// Key pressure follows the physical key even if a sequencer transposes the sounding voice.
+class KeyPressures {
+  public:
+    void set(int note, float pressure, int member = 0) noexcept HBA_NONBLOCKING {
+        if (note < 0 || note >= 128)
+            return;
+        const auto n = static_cast<std::size_t>(note);
+        if (!member) {
+            for (auto& row : values_)
+                row[n] = pressure;
+        } else if (member > 0 && member <= 16) {
+            values_[static_cast<std::size_t>(member)][n] = pressure;
+        }
+    }
+
+    float get(int note, int member) const noexcept HBA_NONBLOCKING {
+        return note >= 0 && note < 128 && member >= 0 && member <= 16
+                   ? values_[static_cast<std::size_t>(member)][static_cast<std::size_t>(note)]
+                   : 0.f;
+    }
+
+    void clear(int member = 0) noexcept HBA_NONBLOCKING {
+        if (!member)
+            values_ = {};
+        else if (member > 0 && member <= 16)
+            values_[static_cast<std::size_t>(member)] = {};
+    }
+
+  private:
+    std::array<std::array<float, 128>, 17> values_{};
+};
+
 // Mono/legato last-note priority over all 16 MIDI members. A note number alone is not
 // enough to return to the previous finger's bend, velocity, slide and pressure.
 class MemberNotes {
