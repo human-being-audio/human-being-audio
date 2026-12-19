@@ -264,3 +264,8 @@ TEST_CASE("Sistrum Sequence Hold preserves groove pattern, mode, and continuous 
     p2->setStateInformation(stateBytes.getData(), static_cast<int>(stateBytes.getSize()));
     REQUIRE(p2->isGrooveLocked());
 }
+
+TEST_CASE("MPE is a Hatflux session setting", "[plugin][mpe]") {
+    GuiSession s;
+    REQUIRE(s.proc->supportsMPE());
+}
