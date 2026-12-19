@@ -21,6 +21,7 @@ const EFFECT_ONLY = [
 export const BROWSER_FETCH = [
   "app/email-signup-form.tsx",
   "app/learn/player.tsx",
+  "app/research/breakbone/listening-bench.tsx",
 ];
 
 const twins = (rules: readonly string[]) =>
