@@ -137,6 +137,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     void play(bool on) { setPlaying(on); }
 
   private:
+    bool mpeOn_ = false;
     struct Sound {
         std::array<float, 6> features{}; // what "near" compares beside the place on the map
         std::uint32_t seed = 0;

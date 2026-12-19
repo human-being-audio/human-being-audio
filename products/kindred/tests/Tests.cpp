@@ -1742,3 +1742,76 @@ TEST_CASE("Closing while a print renders waits for a block of it, not the whole 
     const std::chrono::duration<double> took = std::chrono::steady_clock::now() - started;
     CHECK(took.count() < .25);
 }
+
+TEST_CASE("Kindred recalls MPE and routes pedal, lift, bend, CC74 and pressure to the playing member", "[mpe]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    kd::Processor p;
+    REQUIRE(p.supportsMPE());
+    REQUIRE_FALSE(p.mpe.on());
+    p.mpe.set(true);
+    juce::MemoryBlock saved;
+    p.getStateInformation(saved);
+    kd::Processor recalled;
+    recalled.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(recalled.mpe.on());
+    p.prepareToPlay(48000, 1024);
+    auto params = p.currentParams();
+    params[kd::ParamId::matchHits] = 0;
+    for (int i : {0, 1}) {
+        params[kd::padParam(i, kd::PadField::mode)] = static_cast<float>(kd::PadMode::loop);
+        params[kd::padParam(i, kd::PadField::pan)] = i ? 1.f : -1.f;
+        params[kd::padParam(i, kd::PadField::release)] = 30;
+        params[kd::padParam(i, kd::PadField::fade)] = 0;
+    }
+    p.setParams(params);
+    std::vector<float> tone(4800);
+    for (std::size_t i = 0; i < tone.size(); ++i)
+        tone[i] = .14f * std::sin(static_cast<float>(i) * .130899694f);
+    std::array<kd::Audition, kd::kPads> clips{};
+    clips[0] = clips[1] = {tone, {}, 48000};
+    REQUIRE(p.sampler.publish(p.sampler.request(), clips, kd::defaultLabels()));
+    p.sampler.controls({});
+    p.setRoutes({});
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> block(2, 1024);
+    const auto play = [&] {
+        p.processBlock(block, midi);
+        CHECK(midi.isEmpty());
+    };
+    using M = juce::MidiMessage;
+    midi.addEvent(M::noteOn(2, 36, .7f), 0);
+    midi.addEvent(M::noteOn(3, 38, .7f), 0);
+    midi.addEvent(M::channelPressureChange(2, 127), 512);
+    midi.addEvent(M::controllerEvent(2, 74, 0), 512);
+    play();
+    REQUIRE(block.getMagnitude(1, 0, 512) > .01f);
+    CHECK(std::equal(block.getReadPointer(0), block.getReadPointer(0) + 512, block.getReadPointer(1)));
+    CHECK_FALSE(
+        std::equal(block.getReadPointer(0) + 768, block.getReadPointer(0) + 1024, block.getReadPointer(1) + 768));
+    midi.addEvent(M::controllerEvent(2, 121, 0), 0);
+    midi.addEvent(M::pitchWheel(2, 10240), 0);
+    play();
+    play();
+    const auto cycles = [&](int ch) {
+        const auto* x = block.getReadPointer(ch);
+        int count = 0;
+        for (int i = 1; i < 1024; ++i)
+            if (x[i - 1] < 0 && x[i] >= 0)
+                ++count;
+        return count;
+    };
+    CHECK(std::abs(cycles(0) - 43) <= 1);
+    CHECK(std::abs(cycles(1) - 21) <= 1);
+    midi.addEvent(M::controllerEvent(1, 64, 127), 0);
+    midi.addEvent(M::noteOff(2, 36, 1.f), 1);
+    midi.addEvent(M::noteOff(2, 38), 1);
+    play();
+    CHECK(block.getMagnitude(0, 800, 224) > .01f);
+    midi.addEvent(M::controllerEvent(1, 64, 0), 0);
+    play();
+    CHECK(block.getMagnitude(0, 600, 424) == 0);
+    CHECK(block.getMagnitude(1, 600, 424) > .01f);
+    midi.addEvent(M::allNotesOff(3), 0);
+    play();
+    CHECK(block.getMagnitude(1, 600, 424) == 0);
+}

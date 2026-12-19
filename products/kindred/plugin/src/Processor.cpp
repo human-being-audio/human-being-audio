@@ -12,6 +12,27 @@ namespace {
 constexpr double kLongestTail = 600;
 const juce::Identifier kBrowse{"KindredBrowse"};
 
+struct PadMidi {
+    Sampler& sampler;
+    int channel;
+
+    static std::size_t pad(int key) noexcept {
+        const auto it = std::find(kPadNotes.begin(), kPadNotes.end(), key);
+        return static_cast<std::size_t>(it - kPadNotes.begin());
+    }
+    void onNoteOn(int key, float velocity) noexcept { sampler.noteOn(pad(key), velocity, channel); }
+    void onNoteOff(int key, float lift) noexcept { sampler.noteOff(pad(key), channel, lift); }
+    void onPitchBend(float semitones) noexcept { sampler.bend(channel, semitones); }
+    void onPitchBendRange(float) noexcept {} // The parser applies RPN 0 to subsequent bends.
+    void onModWheel(float) noexcept {}
+    void onSustain(bool down) noexcept { sampler.sustain(channel, down); }
+    void onTimbre(float amount) noexcept { sampler.slide(channel, 2 * amount - 1); }
+    void onChannelPressure(float amount) noexcept { sampler.pressure(channel, amount); }
+    void onPolyAftertouch(int key, float amount) noexcept { sampler.pressure(channel, pad(key), amount); }
+    void onResetControllers() noexcept { sampler.resetControllers(channel); }
+    void onAllNotesOff() noexcept { sampler.stopMidi(channel); }
+};
+
 bool valid(const Session& s) {
     return (s.mapId.isEmpty() ||
             (s.mapId.length() == 32 && s.mapId.containsOnly("0123456789abcdef") && s.location.isEmpty())) &&
@@ -36,6 +57,7 @@ bool Processor::isBusesLayoutSupported(const BusesLayout& buses) const {
 
 void Processor::prepareToPlay(double rate, int) {
     engine.prepare(rate);
+    expression_.reset();
     sampler.prepare(rate);
     cpuLoad.prepare(rate);
     sampler.setRoutes(audioRoutes_);
@@ -49,11 +71,13 @@ void Processor::releaseResources() {
     // Keep the prepared banks for hosts which restart at the same rate.
     engine.suspend();
     sampler.suspend();
+    expression_.reset();
 }
 void Processor::reset() {
     engine.stop();
     // A host resets between plays without preparing again, so the kit's bank stays and only what sounds stops.
     sampler.suspend();
+    expression_.reset();
 }
 
 void Processor::processBlockBypassed(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
@@ -61,8 +85,10 @@ void Processor::processBlockBypassed(juce::AudioBuffer<float>& audio, juce::Midi
     learn_.process(midi);
     // A bypassed block drops its note-offs, so a pad held into the bypass would sound on after it: every voice goes
     // now, the kit and the armed beat stay.
-    if (!std::exchange(bypassed_, true))
+    if (!std::exchange(bypassed_, true)) {
         sampler.suspend();
+        expression_.reset();
+    }
     juce::AudioProcessor::processBlockBypassed(audio, midi);
 }
 
@@ -106,25 +132,30 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
             offset = to;
         }
     };
+    const bool expressive = mpe.on();
+    if (expressive != expression_.mpe()) {
+        sampler.stopMidi();
+        expression_.reset();
+        expression_.setMpe(expressive);
+    }
     for (const auto event : midi) {
-        if (event.numBytes != 3)
+        // Only short channel messages. A host may send a long SysEx while playing.
+        if (event.numBytes < 2 || event.numBytes > 3)
             continue;
-        const int code = event.data[0] & 0xf0, key = event.data[1];
-        if (code == 0x90 || code == 0x80) {
-            const auto note = std::find(kPadNotes.begin(), kPadNotes.end(), key);
-            if (note == kPadNotes.end())
-                continue;
-            play(std::clamp(event.samplePosition, offset, frames));
-            const auto i = static_cast<std::size_t>(note - kPadNotes.begin());
-            if (code == 0x80 || event.data[2] == 0)
-                sampler.noteOff(i);
-            else
-                sampler.noteOn(i, static_cast<float>(event.data[2]) / 127.f);
-        } else if (code == 0xb0 && (key == 120 || key == 123)) {
-            play(std::clamp(event.samplePosition, offset, frames));
-            engine.stop();
-            sampler.panic();
+        const int code = event.data[0] & 0xf0;
+        if (code == 0xf0 || code == 0xc0 || event.numBytes != (code == 0xd0 ? 2 : 3))
+            continue;
+        if (!expressive && code != 0x90 && code != 0x80) {
+            if (code == 0xb0 && (event.data[1] == 120 || event.data[1] == 123)) {
+                play(std::clamp(event.samplePosition, offset, frames));
+                engine.stop();
+                sampler.panic();
+            }
+            continue;
         }
+        play(std::clamp(event.samplePosition, offset, frames));
+        const auto message = event.getMessage();
+        expression_.process(message, PadMidi{sampler, expressive ? message.getChannel() : 0});
     }
     play(frames);
     midi.clear();

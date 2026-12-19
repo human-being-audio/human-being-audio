@@ -158,6 +158,26 @@ MACROS: dict[str, list[str]] = {
         "Kick: pad1Tune -0.125, pad1Decay 0.2",
         "Wide: pad6Pan -0.5, pad7Pan 0.5",
     ],
+    "14-glass-current": [
+        "Drift: mod1Depth 1.0",
+        "Glass: pad9Partials 0.34, pad9Inharmonic 0.13",
+        "Bloom: pad8Blur 0.38, pad8Fill 0.2",
+        "Hollow: pad9OddEven -0.56, pad8Sift 0.21",
+        "Freeze: pad7Speed -0.12, pad8Speed -0.19, pad9Speed -0.22",
+        "Wide: pad7Spread 0.38, pad8Pan -0.48, pad9Pan 0.48",
+        "Shine: pad8Formant 0.18, pad9Formant 0.18",
+        "Tail: pad7Release 0.31, pad8Release 0.46, pad9Release 0.32",
+    ],
+    "15-pressure-breaks": [
+        "Sub: pad7Tune -0.5",
+        "Rattle: pad8Jitter 0.35, pad8Size -0.36",
+        "Rush: mod1Depth 1.0",
+        "Throw: pad8Release 0.71, pad9Release 0.44",
+        "Hiss: pad9Fill 0.18, pad9Blur 0.23",
+        "Pull: pad2Tune -0.12, pad1Tune -0.08",
+        "Scatter: pad8Spread 0.44, pad4Pan -0.32, pad5Pan 0.32",
+        "Brake: pad7Speed -0.31, pad8Speed -0.39, pad9Speed -0.32",
+    ],
 }
 KEPT = {"00-init"}
 
