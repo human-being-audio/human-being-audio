@@ -141,6 +141,8 @@ Variation grooveBroken() {
 } // namespace
 
 FakeModel::FakeModel() {
+    mpe = [this] { return mpeOn_; };
+    setMpe = [this](bool on) { mpeOn_ = on; };
     buildLibrary();
     maps_ = {{"studio", "Studio", {"Samples/Drums", "Samples/One shots"}, 600, true},
              {"field", "Field Recordings", {"Field"}, 600, false},

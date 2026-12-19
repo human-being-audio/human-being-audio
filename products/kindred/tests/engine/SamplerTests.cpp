@@ -3224,3 +3224,107 @@ TEST_CASE("A pad plays the envelope the Envelope page draws, in each mode", "[en
         CHECK(worst < within);
     }
 }
+
+TEST_CASE("MPE colours only the owning pad, with audible slide and pressure on every sampler", "[mpe]") {
+    for (const auto engine :
+         {kd::PadEngine::classic, kd::PadEngine::granular, kd::PadEngine::spectral, kd::PadEngine::additive}) {
+        CAPTURE(static_cast<int>(engine));
+        const auto render = [&](float pressure, float slide, float bend) {
+            Rig a;
+            auto tone = sine(14400, 480, a.rate, .21f);
+            for (std::size_t n = 0; n < tone.size(); ++n)
+                tone[n] += .13f * std::sin(.18f * static_cast<float>(n));
+            for (std::size_t i = 0; i < 2; ++i) {
+                a.sounds[i] = {tone, {}, a.rate};
+                a.mode(i, kd::PadMode::loop);
+                a.engine(i, engine);
+                a.pad(i, F::pan) = i ? 1 : -1;
+            }
+            a.load();
+            a.sampler.noteOn(0, .8f, 2);
+            a.sampler.noteOn(1, .8f, 3);
+            a.play(2048);
+            a.sampler.pressure(2, pressure);
+            a.sampler.slide(2, slide);
+            a.sampler.bend(2, bend);
+            a.play(4096);
+            a.play(4096);
+            return std::pair{a.l, a.r};
+        };
+        const auto rest = render(0, 0, 0);
+        const auto compare = [&](const auto& moved) {
+            CHECK(moved.second == rest.second);
+            double difference = 0;
+            for (std::size_t i = 0; i < rest.first.size(); ++i)
+                difference += std::abs(rest.first[i] - moved.first[i]);
+            CHECK(difference > 1);
+        };
+        compare(render(1, 0, 0));
+        compare(render(0, -1, 0));
+        compare(render(0, 1, 0));
+        compare(render(0, 0, 12));
+    }
+}
+
+TEST_CASE("MPE lift shortens the gate after both pedals release and old controllers cannot steal the pad", "[mpe]") {
+    Rig a;
+    a.mode(0, kd::PadMode::loop);
+    a.pad(0, F::release) = 60;
+    a.load();
+    a.sampler.noteOn(0, .8f, 2);
+    a.play(512);
+    a.sampler.noteOn(0, .8f, 3);
+    a.sampler.noteOff(0, 2, 1);
+    a.play(4096);
+    REQUIRE(a.l[4000] > .01f);
+    a.sampler.sustain(1, true);
+    a.sampler.sustain(3, true);
+    a.sampler.noteOff(0, 3, 1);
+    a.sampler.sustain(1, false);
+    a.play(4096);
+    REQUIRE(a.l[4000] > .01f);
+    a.sampler.sustain(3, false);
+    a.play(2048);
+    CHECK(a.l[2000] == 0.f);
+    a.sampler.noteOn(0, .8f, 3);
+    a.play(256);
+    a.sampler.noteOff(0, 3, 0);
+    a.play(2048);
+    CHECK(a.l[1000] > 0.f);
+}
+
+TEST_CASE("The pattern and pad preview on the same pad stay dry under a MIDI finger", "[mpe]") {
+    const auto render = [](bool other, bool finger) {
+        Rig a;
+        auto tone = sine(4096, 540, a.rate, .25f);
+        a.sounds[0] = {tone, {}, a.rate};
+        for (std::size_t i = 1; i < kd::kPads; ++i)
+            a.sounds[i] = {};
+        a.mode(0, kd::PadMode::loop);
+        a.load();
+        if (other) {
+            a.sampler.preview(0, true, .45f);
+            a.sampler.beat(true);
+            a.begin();
+        }
+        if (finger) {
+            a.sampler.noteOn(0, .8f, 2);
+            a.sampler.bend(2, 7);
+            a.sampler.slide(2, -1);
+            a.sampler.pressure(2, 1);
+        }
+        a.play(1024);
+        auto result = a.l;
+        a.sampler.stopMidi();
+        a.play(1024);
+        std::copy_n(a.l.begin(), 1024, result.begin() + 1024);
+        return result;
+    };
+    const auto backing = render(true, false), solo = render(false, true), mix = render(true, true);
+    double error = 0;
+    for (std::size_t i = 0; i < 2048; ++i)
+        error = std::max(error, std::abs(static_cast<double>(backing[i]) + solo[i] - mix[i]));
+    CHECK(error < 1e-6);
+    CHECK(*std::max_element(backing.begin(), backing.end()) > .25f);
+    CHECK(*std::max_element(solo.begin(), solo.end()) > .1f);
+}

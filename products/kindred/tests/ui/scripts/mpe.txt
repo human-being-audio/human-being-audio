@@ -1,0 +1,16 @@
+# One session switch across every pad's Sample tab.
+focus 1 0
+tick 40
+expect mpe 0
+wheel 264 708 1
+tick 10
+expect mpe 1
+focus 1 7
+tick 40
+expect mpe 1
+down 264 708
+up 264 708
+offers Off
+choose Off
+tick 10
+expect mpe 0

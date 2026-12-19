@@ -680,6 +680,14 @@ void sampleTab(Page& page, Context& ctx, int pad) {
     auto& load = page.own<hba::kit::TextButton>(ctx, "Load sample", [&ctx, pad] { ctx.model.chooseSample(pad); });
     load.setLook(hba::kit::TextButton::Look::framed);
     page.place(load, kLeftX, 227.0f, 134.0f, 28.0f);
+    if (ctx.model.mpe && ctx.model.setMpe) {
+        auto& mpe = page.own<hba::kit::SessionChooser>(
+            ctx, "MPE", [] { return 2; }, [](int i) { return std::string(i ? "On" : "Off"); },
+            [&ctx] { return ctx.model.mpe() ? 1 : 0; }, [&ctx](int i) { ctx.model.setMpe(i != 0); },
+            "All pads. Play different pads on channels 2–16. Bend each hit, press for detail and slide for colour. "
+            "Lift faster for a shorter Gate or Loop release. Channel 1 controls the whole MIDI kit.");
+        page.place(mpe, kLeftX + 150.0f, 230.0f, 134.0f, 22.0f);
+    }
     page.onTick = [&ctx, &load, pad] {
         load.setEnabled(!ctx.model.padSound(pad).locked);
         return false;

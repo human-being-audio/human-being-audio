@@ -178,8 +178,16 @@ class Sampler {
     // silent. The matrix's Random restarts, and with it every pad's count of hits, when the host's transport or the
     // beat starts and after reset().
     void begin(const Params& set, bool offline = false, const HostClock& host = {}) noexcept HBA_NONBLOCKING;
-    void noteOn(std::size_t pad, float velocity) noexcept HBA_NONBLOCKING;
-    void noteOff(std::size_t pad) noexcept HBA_NONBLOCKING;
+    // Channel zero is an ordinary drum hit. MPE uses 1 for the manager and 2..16 for members.
+    void noteOn(std::size_t pad, float velocity, int channel = 0) noexcept HBA_NONBLOCKING;
+    void noteOff(std::size_t pad, int channel = 0, float lift = 0) noexcept HBA_NONBLOCKING;
+    void bend(int channel, float semitones) noexcept HBA_NONBLOCKING;
+    void pressure(int channel, float amount) noexcept HBA_NONBLOCKING;
+    void pressure(int channel, std::size_t pad, float amount) noexcept HBA_NONBLOCKING;
+    void slide(int channel, float bipolar) noexcept HBA_NONBLOCKING;
+    void sustain(int channel, bool down) noexcept HBA_NONBLOCKING;
+    void resetControllers(int channel) noexcept HBA_NONBLOCKING;
+    void stopMidi(int channel = 0) noexcept HBA_NONBLOCKING;
     void panic() noexcept HBA_NONBLOCKING;
     void addTo(float* l, float* r, int frames, float gain) noexcept HBA_NONBLOCKING;
     // Audio thread, after addTo: what the block played.
