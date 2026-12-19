@@ -19,12 +19,7 @@ struct Format {
     static constexpr int kSchemaVersion = kPresetSchemaVersion;
     static constexpr std::string_view kDisplayName = "Nitride";
 
-    static int schemaVersion(const Preset& preset) {
-        return preset.params.choice(ParamId::oscABank) == 0 ? 1 : kPresetSchemaVersion;
-    }
-    static bool checkSchema(int version, const hba::core::Json& root, std::string* error) {
-        if (version != 2)
-            return true;
+    static bool checkSchema(int, const hba::core::Json& root, std::string* error) {
         const auto params = root.find("params");
         const auto bank = params == root.end() ? std::string{} : hba::core::jsonStringOr(*params, "oscABank");
         if (std::ranges::find(choices::wavetableBank, bank) != choices::wavetableBank.end())
@@ -33,9 +28,6 @@ struct Format {
         return false;
     }
     static bool carries(ParamId id) { return presetCarries(id); }
-    static bool carries(const Params& params, ParamId id) {
-        return presetCarries(id) && !(id == ParamId::oscABank && params.choice(ParamId::oscABank) == 0);
-    }
     static std::optional<ParamId> findParam(std::string_view key) { return hl::findParam(key); }
     static float clamp(const ParamSpec& s, float value) { return clampValue(s, value); }
     static std::optional<float> parseText(const ParamSpec& s, std::string_view text) { return parseValue(s, text); }
@@ -53,7 +45,19 @@ using Codec = hba::core::PresetCodec<Format>;
 std::string serializePreset(const Preset& preset) { return Codec::serialiseSchema(preset); }
 
 std::optional<Preset> parsePreset(std::string_view jsonText, std::string* error) {
-    return Codec::parseSchema<Preset>(jsonText, error);
+    const auto root = Codec::parseJson(jsonText, error);
+    if (!root)
+        return std::nullopt;
+    const auto version = root->find("schemaVersion");
+    if (version == root->end() || !version->is_number_integer() || *version < kPresetSchemaVersion) {
+        hba::core::setPresetError(error, "Nitride requires a version 2 preset with an Osc A bank");
+        return std::nullopt;
+    }
+    if (*version > kPresetSchemaVersion) {
+        hba::core::setPresetError(error, "preset requires a newer version of Nitride");
+        return std::nullopt;
+    }
+    return Codec::readSchema<Preset>(*root, error);
 }
 
 std::string serialiseRoutes(const ModRoutes& routes) { return Codec::serialiseSchemaRoutes(routes); }

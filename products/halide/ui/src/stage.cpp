@@ -44,16 +44,12 @@ std::string upper(std::string_view s) {
     return out;
 }
 
-float freqToUnit(float hz) {
-    const float lo = std::log2(24.0f);
-    const float hi = std::log2(18000.0f);
-    return std::clamp((std::log2(std::clamp(hz, 24.0f, 18000.0f)) - lo) / (hi - lo), 0.0f, 1.0f);
-}
+float freqToUnit(float hz) { return std::clamp(kFreqAxis.unit(std::clamp(hz, kLowHz, kHighHz)), 0.0f, 1.0f); }
 
-float unitToFreq(float u) { return 24.0f * std::pow(18000.0f / 24.0f, std::clamp(u, 0.0f, 1.0f)); }
+float unitToFreq(float u) { return kFreqAxis.value(std::clamp(u, 0.0f, 1.0f)); }
 
 float dbToY(float db, float gy, float gh) {
-    const float u = std::clamp((db - (-24.0f)) / (18.0f - (-24.0f)), 0.0f, 1.0f);
+    const float u = std::clamp((db - kFloorDb) / (kCeilingDb - kFloorDb), 0.0f, 1.0f);
     return gy + (1.0f - u) * gh;
 }
 
@@ -168,7 +164,6 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         const int tableIdx = ctx_.model.restParams().wavetableIndex();
         const auto modMode = static_cast<OscModMode>(choiceOf(ctx_, ParamId::oscAModMode));
         const auto oscBShape = static_cast<OscBShape>(choiceOf(ctx_, ParamId::oscBShape));
-        const bool ratioMode = flagOf(ctx_, ParamId::oscBRatioMode);
 
         const Params played = ctx_.model.playedParams();
         const float pos = std::clamp(played[ParamId::oscAPos], 0.0f, 1.0f);
@@ -177,7 +172,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         const float ringAmt = std::clamp(played[ParamId::oscBRingAmt], 0.0f, 1.0f);
         const float fbAmt = std::clamp(played[ParamId::oscBFeedback], 0.0f, 1.0f);
         const float restPos = std::clamp(ctx_.model.restParams()[ParamId::oscAPos], 0.0f, 1.0f);
-        const double bMult = oscBFreqMultiplier(played[ParamId::oscBPitch], played[ParamId::oscBFine], ratioMode);
+        const double oscBRatio = oscBPerOscA(played);
         const float energy = sounding ? std::clamp(snap.ampEnvPeak * 0.9f + snap.peakL * 0.4f, 0.0f, 1.0f) : 0.0f;
 
         // Subtle perspective crystal floor grid
@@ -280,7 +275,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             const float heroAmp = ampH * 1.18f;
 
             std::array<float, kTelemetryWavePts> liveWave{};
-            sampleOscDisplayWave(liveWave, tableIdx, pos, modMode, warp, oscBShape, fmAmt, ringAmt, bMult, fbAmt);
+            sampleOscDisplayWave(liveWave, tableIdx, pos, modMode, warp, oscBShape, fmAmt, ringAmt, oscBRatio, fbAmt);
 
             // Subtle vertical baseline rail at active slice
             canvas.setColor(hba::ui::colour::withAlpha(prismLight(), 0.22f));
@@ -780,14 +775,15 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
 
         // Live 48-bin output spectrum shimmering under the optical curves
         if (snap.active) {
-            const float bw = gw / static_cast<float>(kTelemetrySpecBins);
             for (int b = 0; b < kTelemetrySpecBins; ++b) {
                 const float lvl = std::clamp(snap.spectrum[static_cast<std::size_t>(b)], 0.0f, 1.0f);
                 const float bh = lvl * gh * 0.90f;
                 const float frac = static_cast<float>(b) / static_cast<float>(kTelemetrySpecBins - 1);
+                const float x0 = gx + freqToUnit(spectrumBinHz(static_cast<float>(b) - 0.5f)) * gw;
+                const float x1 = gx + freqToUnit(spectrumBinHz(static_cast<float>(b) + 0.5f)) * gw;
                 const unsigned col = hba::ui::colour::lerpArgb(prismLight(), cyanLight(), frac);
                 canvas.setColor(hba::ui::colour::withAlpha(col, 0.12f + 0.20f * lvl));
-                canvas.rectangle(gx + static_cast<float>(b) * bw, gy + gh - bh, std::max(1.0f, bw - 1.1f), bh);
+                canvas.rectangle(x0, gy + gh - bh, std::max(1.0f, x1 - x0 - 1.1f), bh);
             }
         }
 
@@ -1078,7 +1074,7 @@ class ShaperTransferCard final : public visage::Frame, public Live {
   public:
     explicit ShaperTransferCard(Context& ctx) : ctx_(ctx) {
         ctx_.live.push_back(this);
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < kShapers; ++i) {
             auto spot = std::make_unique<hba::kit::Hotspot>(
                 ctx_,
                 [this, i]() -> std::string {
@@ -1151,13 +1147,13 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         canvas.setColor(0xff0b0c11u);
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
 
-        const float topH = ctx_.px(26.0f);
+        const float topH = ctx_.px(kTopH);
         hline(canvas, 0.0f, topH, w, ctx_.px(1.0f), t.inkA(0.07f));
         caps(canvas, ctx_, "SHAPER", ctx_.px(10.0f), ctx_.px(8.5f), ctx_.px(11.0f), 0.78f, 8.2f, visage::Font::kLeft,
              0.0f, goldLight());
 
         layoutChips();
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < kShapers; ++i) {
             const auto& c = chips_[static_cast<std::size_t>(i)];
             const bool active = (modeIdx == i);
             const bool hov = (hoverChip_ == i);
@@ -1171,9 +1167,9 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         }
 
         // Exact analytical ADAA1 transfer curve plot (left square) + Drive / Filter FM readouts (right)
-        const float px0 = ctx_.px(14.0f);
-        const float py0 = topH + ctx_.px(8.0f);
-        const float pw = ctx_.px(144.0f);
+        const float px0 = ctx_.px(kPlotX);
+        const float py0 = topH + ctx_.px(kPlotGap);
+        const float pw = ctx_.px(kPlotW);
         const float ph = h - topH - ctx_.px(16.0f);
         const float midX = px0 + pw * 0.5f;
         const float midY = py0 + ph * 0.5f;
@@ -1202,8 +1198,8 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         }
 
         // Right-side clean dual gauges for Drive Amt & Audio-Rate Filter FM
-        const float rx = px0 + pw + ctx_.px(16.0f);
-        const float rw = std::max(40.0f, w - rx - ctx_.px(12.0f));
+        const float rx = gaugeX();
+        const float rw = gaugeW();
         const auto drawMiniGauge = [&](float y, const char* lbl, float val, unsigned col) {
             char vbuf[16];
             std::snprintf(vbuf, sizeof vbuf, "%.0f%%", static_cast<double>(val * 100.0f));
@@ -1216,8 +1212,8 @@ class ShaperTransferCard final : public visage::Frame, public Live {
             canvas.setColor(col);
             canvas.roundedRectangle(rx, barY, rw * std::clamp(val, 0.0f, 1.0f), ctx_.px(4.0f), ctx_.px(2.0f));
         };
-        drawMiniGauge(py0 + ctx_.px(6.0f), "DRIVE", drive, goldLight());
-        drawMiniGauge(py0 + ctx_.px(40.0f), "FILT FM", fFm, cyanLight());
+        drawMiniGauge(gaugeY(0), "DRIVE", drive, goldLight());
+        drawMiniGauge(gaugeY(1), "FILT FM", fFm, cyanLight());
         caps(canvas, ctx_, "DRAG X DRIVE · Y FM", rx, h - ctx_.px(16.0f), ctx_.px(10.0f), 0.34f, 7.2f);
 
         canvas.setColor(t.inkA(0.08f));
@@ -1297,19 +1293,31 @@ class ShaperTransferCard final : public visage::Frame, public Live {
     }
 
   private:
-    bool isOverFiltFm(float x, float y) const { return x >= ctx_.px(164.0f) && y >= ctx_.px(64.0f); }
+    static constexpr int kShapers = static_cast<int>(DriveMode::count);
+    // The two gauges beside the transfer curve, Drive above Filter FM: a label and value line with its bar beneath.
+    static constexpr float kTopH = 26.0f, kPlotX = 14.0f, kPlotGap = 8.0f, kPlotW = 144.0f;
+    static constexpr float kGaugeH = 19.0f, kGaugePitch = 34.0f;
+    float gaugeX() const { return ctx_.px(kPlotX + kPlotW + 16.0f); }
+    float gaugeW() const { return std::max(40.0f, width() - gaugeX() - ctx_.px(12.0f)); }
+    float gaugeY(int gauge) const { return ctx_.px(kTopH + kPlotGap + 6.0f + kGaugePitch * static_cast<float>(gauge)); }
+    // Over the Filter FM gauge: its own lines, out to halfway to the Drive gauge above it and as far below.
+    bool isOverFiltFm(float x, float y) const {
+        const float reach = ctx_.px(0.5f * (kGaugePitch - kGaugeH));
+        return x >= gaugeX() - reach && x <= gaugeX() + gaugeW() + reach && y >= gaugeY(1) - reach &&
+               y <= gaugeY(1) + ctx_.px(kGaugeH) + reach;
+    }
     struct Chip {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         const char* label = "";
     };
     void layoutChips() {
-        static constexpr std::array<const char*, 5> kLbl{"CLN", "QRT", "CUB", "WRP", "SIN"};
+        static constexpr std::array<const char*, kShapers> kLbl{"CLN", "QRT", "CUB", "WRP", "SIN"};
         const float ch = ctx_.px(16.0f);
         const float cy = ctx_.px(5.0f);
         const float cw = ctx_.px(34.0f);
         const float gap = ctx_.px(3.5f);
         float rx = width() - ctx_.px(8.0f);
-        for (int i = 4; i >= 0; --i) {
+        for (int i = kShapers - 1; i >= 0; --i) {
             rx -= cw;
             chips_[static_cast<std::size_t>(i)] = {rx, cy, cw, ch, kLbl[static_cast<std::size_t>(i)]};
             rx -= gap;
@@ -1317,7 +1325,7 @@ class ShaperTransferCard final : public visage::Frame, public Live {
     }
     int chipAt(float x, float y) {
         layoutChips();
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < kShapers; ++i) {
             const auto& c = chips_[static_cast<std::size_t>(i)];
             if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h)
                 return i;
@@ -1334,8 +1342,8 @@ class ShaperTransferCard final : public visage::Frame, public Live {
     }
 
     Context& ctx_;
-    std::array<Chip, 5> chips_{};
-    std::array<std::unique_ptr<hba::kit::Hotspot>, 5> chipSpots_{};
+    std::array<Chip, kShapers> chips_{};
+    std::array<std::unique_ptr<hba::kit::Hotspot>, kShapers> chipSpots_{};
     std::vector<hba::kit::Hotspot*> chipRow_{};
     int hoverChip_ = -1;
     bool dragging_ = false;
@@ -1357,9 +1365,6 @@ class StereoBloomCard final : public visage::Frame, public Live {
         const auto& snap = ctx_.model.visuals();
         Key k;
         k.add(ctx_.model.wiredKey());
-        k.add(ctx_.model.get(ParamId::chorusMix));
-        k.add(ctx_.model.get(ParamId::phaserMix));
-        k.add(ctx_.model.get(ParamId::echoMix));
         k.add(ctx_.model.get(ParamId::voiceMode));
         if (snap.active) {
             k.add(snap.stereoCorr);
@@ -1379,7 +1384,6 @@ class StereoBloomCard final : public visage::Frame, public Live {
         const float r = ctx_.px(8.0f);
         const auto& t = ctx_.theme;
         const auto& snap = ctx_.model.visuals();
-        const Params played = ctx_.model.playedParams();
 
         canvas.setColor(0xff0b0c11u);
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
@@ -1390,7 +1394,7 @@ class StereoBloomCard final : public visage::Frame, public Live {
              visage::Font::kLeft, 0.0f, cyanLight());
 
         char vStr[32];
-        std::snprintf(vStr, sizeof vStr, "%d/12 V  ·  %s", snap.activeVoices,
+        std::snprintf(vStr, sizeof vStr, "%d/%d V  ·  %s", snap.activeVoices, kMaxVoices,
                       upper(choices::voiceMode[static_cast<std::size_t>(choiceOf(ctx_, ParamId::voiceMode))]).c_str());
         caps(canvas, ctx_, vStr, w - ctx_.px(110.0f), ctx_.px(8.5f), ctx_.px(11.0f), 0.46f, 7.6f, visage::Font::kRight,
              ctx_.px(100.0f));
@@ -1425,22 +1429,6 @@ class StereoBloomCard final : public visage::Frame, public Live {
                 pxPrev = px;
                 pyPrev = py;
             }
-        } else {
-            // Subtle resting bloom preview reflecting Space FX width
-            const float spread = std::clamp(0.18f + 0.45f * played[ParamId::chorusMix] +
-                                                0.30f * played[ParamId::phaserMix] + 0.25f * played[ParamId::echoMix],
-                                            0.14f, 0.88f);
-            float ox = 0.0f, oy = 0.0f;
-            canvas.setColor(hba::ui::colour::withAlpha(cyanLight(), 0.32f));
-            for (int i = 0; i <= 48; ++i) {
-                const float a = static_cast<float>(i) / 48.0f * 6.2831853f;
-                const float x = cx + std::cos(a) * rad * spread;
-                const float y = cy - std::sin(a) * rad * 0.72f;
-                if (i > 0)
-                    canvas.segment(ox, oy, x, y, ctx_.px(1.2f), true);
-                ox = x;
-                oy = y;
-            }
         }
 
         // Right: 12-Voice Crystal Matrix (4x3 cells) + Stereo Correlation Bar
@@ -1472,14 +1460,16 @@ class StereoBloomCard final : public visage::Frame, public Live {
 
         // Stereo correlation meter at bottom right
         const float barY = h - ctx_.px(15.0f);
-        const float corr = snap.active ? std::clamp(snap.stereoCorr, -1.0f, 1.0f) : 0.82f;
-        const float corrU = 0.5f * (corr + 1.0f);
         canvas.setColor(t.inkA(0.08f));
         canvas.roundedRectangle(vx0, barY, vw, ctx_.px(4.0f), ctx_.px(2.0f));
         vline(canvas, vx0 + vw * 0.5f, barY - ctx_.px(1.0f), ctx_.px(6.0f), ctx_.px(1.0f), t.inkA(0.24f));
-        const float dotX = vx0 + corrU * vw;
-        canvas.setColor(corr >= 0.0f ? cyanLight() : goldLight());
-        canvas.circle(dotX - ctx_.px(3.0f), barY - ctx_.px(1.0f), ctx_.px(6.0f));
+        // The scope and the correlation are of the sound: with nothing sounding there is nothing to draw.
+        if (snap.active) {
+            const float corr = std::clamp(snap.stereoCorr, -1.0f, 1.0f);
+            const float dotX = vx0 + 0.5f * (corr + 1.0f) * vw;
+            canvas.setColor(corr >= 0.0f ? cyanLight() : goldLight());
+            canvas.circle(dotX - ctx_.px(3.0f), barY - ctx_.px(1.0f), ctx_.px(6.0f));
+        }
 
         canvas.setColor(t.inkA(0.08f));
         canvas.roundedRectangleBorder(0.0f, 0.0f, w, h, r, ctx_.px(1.0f));
