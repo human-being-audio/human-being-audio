@@ -45,6 +45,10 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      - name: Read release manifests for the build and browser tests
+        run: node scripts/ci-manifests.ts >> "$GITHUB_ENV"
+        env:
+          STUDIO_RELEASES_TOKEN: ${{ github.token }}
       - run: npm run build
         env:
           STUDIO_RELEASES_TOKEN: ${{ github.token }}
