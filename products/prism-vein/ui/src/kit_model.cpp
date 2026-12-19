@@ -72,6 +72,7 @@ float Model::wiredKey() const {
         h.add(static_cast<float>(voice.hz))
             .add(voice.side)
             .add(static_cast<float>(voice.level))
+            .add(static_cast<float>(voice.velocityGain))
             .add(static_cast<float>(voice.pressure))
             .add(static_cast<float>(voice.slide));
     }

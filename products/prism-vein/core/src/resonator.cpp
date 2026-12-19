@@ -73,7 +73,7 @@ void buildModes(const Voices& voices, const LatticeShape& shape, double sampleRa
     const double fs = std::max(sampleRate, 8000.0);
     const int count = std::clamp(voices.count, 0, kMaxVoices);
     out.count = count * kMaxPartials;
-    const double weight = count > 0 ? 1.0 / std::sqrt(static_cast<double>(count)) : 0.0;
+    const double weight = voices.weight();
     std::array<double, kMaxPartials> ratios{};
     std::array<double, kMaxPartials> fades{};
     std::array<double, kMaxPartials> pGains{};
@@ -119,7 +119,7 @@ void buildModes(const Voices& voices, const LatticeShape& shape, double sampleRa
             } else if (voice.slide < 0.0) {
                 focus = std::exp2(voice.slide * static_cast<double>(n - 1));
             }
-            const double gain = pGains[pIdx] * modeLoudness(ring) * voice.level * focus * (1.0 + voice.pressure);
+            const double gain = pGains[pIdx] * modeLoudness(ring) * voice.gain() * focus * (1.0 + voice.pressure);
             const double side = partialSide(voice, v, n, shape.width);
             const PanGains pan = panGains(spunPan(side, slot, shape.spin, shape.spinCycles));
             m.gainL = gain * pan.left;
@@ -305,7 +305,7 @@ void buildCombs(const Voices& voices, const LatticeShape& shape, double sampleRa
                 CombTable& out) noexcept HBA_NONBLOCKING {
     const int count = std::clamp(voices.count, 0, kMaxVoices);
     out.count = count;
-    const double weight = count > 0 ? 1.0 / std::sqrt(static_cast<double>(count)) : 0.0;
+    const double weight = voices.weight();
     for (int v = 0; v < count; ++v) {
         const Voice& voice = voices.voice[static_cast<std::size_t>(v)];
         auto& c = out.voice[static_cast<std::size_t>(v)];
@@ -321,8 +321,8 @@ void buildCombs(const Voices& voices, const LatticeShape& shape, double sampleRa
         const double loudness = combLoudness(std::pow(10.0, -3.0 / (f0 * ring)));
         const double side = std::clamp(2.0 * shape.width * static_cast<double>(voice.side), -1.0, 1.0);
         const PanGains pan = panGains(spunPan(side, v * kMaxPartials, shape.spin, shape.spinCycles));
-        c.gainL = kExcite * weight * loudness * pan.left * voice.level;
-        c.gainR = kExcite * weight * loudness * pan.right * voice.level;
+        c.gainL = kExcite * weight * loudness * pan.left * voice.gain();
+        c.gainR = kExcite * weight * loudness * pan.right * voice.gain();
     }
 }
 

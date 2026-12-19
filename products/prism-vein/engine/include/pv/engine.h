@@ -172,6 +172,7 @@ class Engine {
         double matchTarget = 1.0;
         bool frozen = false;
         bool midiWaiting = false;
+        double carrierWeight = 0.0;
         std::array<PanGains, kMaxVoices> carrierPan{};
         hba::dsp::BiquadCoefs air{};
         hba::dsp::BiquadCoefs combTame{};

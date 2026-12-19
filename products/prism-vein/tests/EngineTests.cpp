@@ -723,3 +723,42 @@ TEST_CASE("MPE hold changes chord on a new phrase and the display drops lifted s
     render(*e, 0.1, 61, sig);
     REQUIRE_FALSE(e->telemetry().midiChord);
 }
+
+TEST_CASE("A ringing MPE string keeps the same gain whichever finger lifts first", "[mpe]") {
+    Params p;
+    p.set(ParamId::detune, 0.0f);
+    const auto gains = [&](int lift, double elapsed) {
+        auto e = makeEngine(p);
+        TestSignal sig;
+        auto& f = e->members();
+        f.noteOn(2, 60, 1);
+        f.noteOn(3, 60, 1);
+        render(*e, 0.18, 64, sig);
+        f.noteOff(lift, 60, 1);
+        render(*e, elapsed, 64, sig);
+        Voices strings;
+        const auto& t = e->telemetry();
+        strings.voice = t.playedVoices;
+        // Reproduce the bank's string indices, including a silent slot before the survivor.
+        if (t.voiceCount == 1 && lift == 2) {
+            strings.voice[1] = strings.voice[0];
+            strings.voice[0].level = 0.0;
+        }
+        strings.count = t.voiceCount == 1 && lift == 3 ? 1 : 2;
+        const auto survivor = lift == 2 ? 1u : 0u;
+        LatticeShape shape;
+        shape.width = 0;
+        ModeTable modes;
+        CombTable combs;
+        buildModes(strings, shape, kFs, modes);
+        buildCombs(strings, shape, kFs, combs);
+        return std::array{modes.mode[survivor * kMaxPartials].gainL, combs.voice[survivor].gainL};
+    };
+    const auto start = gains(2, 0.001);
+    const auto end = gains(2, 0.09);
+    const auto alternate = gains(3, 0.09);
+    for (std::size_t i = 0; i < start.size(); ++i) {
+        CHECK(end[i] == Approx(alternate[i]));
+        CHECK(end[i] > 1.2 * start[i]);
+    }
+}

@@ -526,7 +526,8 @@ bool Engine::updateStrings(const Params& played, double bendSt, int octave, bool
             v = {};
             voiceLog2_[u] = 0.0;
         }
-        v.level = s.envelope * (0.25 + 0.75 * f.velocity);
+        v.level = s.envelope;
+        v.velocityGain = 0.25 + 0.75 * f.velocity;
         v.pressure += follow * (f.pressure - v.pressure);
         v.slide += follow * (f.slide - v.slide);
     }
@@ -655,7 +656,7 @@ void Engine::updateChord(const Params& played, double bendSt) noexcept HBA_NONBL
             voiceLog2_[u] += coef * (t - voiceLog2_[u]);
         voices_.voice[u].hz = std::exp2(voiceLog2_[u]);
         voices_.voice[u].side = target.voice[u].side;
-        voices_.voice[u].level = 1.0;
+        voices_.voice[u].level = voices_.voice[u].velocityGain = 1.0;
         voices_.voice[u].pressure = voices_.voice[u].slide = 0.0;
     }
     for (int i = target.count; i < kMaxVoices; ++i)
@@ -792,6 +793,7 @@ void Engine::updateControl(bool hasSidechain) noexcept HBA_NONBLOCKING {
         buildCombs(voices_, shape, sampleRate_, b.combTable);
         b.combs.set(b.combTable, combDriveGain(static_cast<double>(p[ParamId::drive])), kControlStride);
     }
+    c.carrierWeight = voices_.weight(0.35);
     for (int v = 0; v < voices_.count; ++v) {
         const auto u = static_cast<std::size_t>(v);
         c.carrierPan[u] = panGains(0.6 * static_cast<double>(voices_.voice[u].side));
@@ -1173,7 +1175,7 @@ double Engine::carrierSample(double& right) noexcept HBA_NONBLOCKING {
         return noise_.nextBipolar() * 0.25;
     }
     double l = 0.0, r = 0.0;
-    const double weight = voices_.count > 0 ? 0.35 / std::sqrt(static_cast<double>(voices_.count)) : 0.0;
+    const double weight = control_.carrierWeight;
     // Shimmer: each voice's octave too (the frame's spectral tail never feeds back on itself).
     const double octave = 0.6 * static_cast<double>(control_.played[ParamId::shimmer]);
     for (int v = 0; v < voices_.count; ++v) {
@@ -1195,7 +1197,7 @@ double Engine::carrierSample(double& right) noexcept HBA_NONBLOCKING {
             x += (octave + voice.slide) * (carrier == Carrier::pulse ? hba::dsp::polyBlepPulse(ph2, 2.0 * inc, 0.5)
                                                                      : hba::dsp::polyBlepSaw(ph2, 2.0 * inc));
         }
-        x *= voice.level * (1.0 + voice.pressure);
+        x *= voice.gain() * (1.0 + voice.pressure);
         const PanGains& pan = control_.carrierPan[u];
         l += x * weight * pan.left;
         r += x * weight * pan.right;
