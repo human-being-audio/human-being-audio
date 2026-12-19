@@ -513,6 +513,8 @@ class CymbalDiscStage final : public visage::Frame, public Live {
     void mouseDown(const visage::MouseEvent& e) override {
         if (e.isRightButton()) {
             const int c = chipAt(e.position.x, e.position.y);
+            if (c == 0)
+                return;
             if (c == 1) {
                 hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::touchPlay), e.position);
                 return;
@@ -597,6 +599,11 @@ class CymbalDiscStage final : public visage::Frame, public Live {
     bool mouseWheel(const visage::MouseEvent& e) override {
         if (std::abs(e.wheel_delta_y) < 1.0e-4f)
             return false;
+        if (chipAt(e.position.x, e.position.y) == 0 && ctx_.model.setMpe) {
+            ctx_.model.setMpe(e.wheel_delta_y > 0.f);
+            redraw();
+            return true;
+        }
         const int cur = choiceOf(ctx_, ParamId::plateAlloy);
         const int next = (cur + (e.wheel_delta_y > 0.0f ? -1 : 1) + 5) % 5;
         ctx_.model.beginNudge(ParamId::plateAlloy);

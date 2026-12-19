@@ -164,9 +164,9 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     }
 
     void loadBank(const std::string& anyPresetPath) {
-        static constexpr std::array<std::string_view, 10> kCategories{
-            "Init",          "Closed Hats",  "Open & Pedal", "Cymbals & Rides", "Shakers & Cabasa",
-            "UKG Top-Loops", "Techno Loops", "DnB & Jungle", "House Grooves",   "Industrial Metal",
+        static constexpr std::array<std::string_view, 11> kCategories{
+            "Init",         "Closed Hats",  "Open & Pedal",  "Cymbals & Rides",  "Shakers & Cabasa", "UKG Top-Loops",
+            "Techno Loops", "DnB & Jungle", "House Grooves", "Industrial Metal", "MPE Kits",
         };
         using BankOrder = hba::core::CategoryOrder<kCategories, hba::core::PresetOrder::byFile>;
         auto loaded = hba::core::snapshotBank<BankOrder>(anyPresetPath, &parsePreset);

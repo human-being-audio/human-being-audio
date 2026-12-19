@@ -17,9 +17,9 @@ hba::host::FactoryPresets PresetTraits::factory() {
 }
 
 int PresetTraits::categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 10> kOrder{
-        "Init",          "Closed Hats",  "Open & Pedal", "Cymbals & Rides", "Shakers & Cabasa",
-        "UKG Top-Loops", "Techno Loops", "DnB & Jungle", "House Grooves",   "Industrial Metal",
+    static constexpr std::array<std::string_view, 11> kOrder{
+        "Init",         "Closed Hats",  "Open & Pedal",  "Cymbals & Rides",  "Shakers & Cabasa", "UKG Top-Loops",
+        "Techno Loops", "DnB & Jungle", "House Grooves", "Industrial Metal", "MPE Kits",
     };
     return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin());
 }

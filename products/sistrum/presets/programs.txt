@@ -98,3 +98,5 @@
 97-ring-mod-cyber-hat.json
 98-bit-crushed-chain-rivet.json
 99-molten-bronze-finale.json
+100-mpe-palm-catch.json
+101-mpe-skipping-wire.json

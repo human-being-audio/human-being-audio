@@ -306,3 +306,41 @@ TEST_CASE("MPE hit gestures change only their own hat, cymbal, shaker or metal v
         }
     }
 }
+
+TEST_CASE("Hatflux live hands can play across a Top-Loop or Latch without borrowing its clock", "[engine][mpe]") {
+    for (auto mode : {ss::GrooveMode::topLoop, ss::GrooveMode::latchLoop}) {
+        CAPTURE(mode);
+        const auto render = [mode](int member) {
+            ss::Engine eng;
+            eng.prepare(48000, 128);
+            ss::Params params;
+            params[ss::ParamId::grooveMode] = static_cast<float>(mode);
+            eng.syncParams(params);
+            ss::Transport tr{.bpm = 128., .ppq = 0., .playing = true};
+            std::array<float, 128> l{}, r{};
+            std::vector<float> audio;
+            for (int b = 0; b < 100; ++b) {
+                if (b == 4 && member)
+                    eng.noteOn(51, 0.87f, 2);
+                if (b == 14 && member > 0)
+                    eng.setChannelPitchBend(member, 4.f);
+                if (b == 25 && member > 0)
+                    eng.allNotesOff(member);
+                if (b == 36 && member)
+                    eng.noteOff(51, 2);
+                tr.ppq = b * 128. * 128. / (48000. * 60.);
+                eng.process(params, tr, {}, l.data(), r.data(), 128);
+                audio.insert(audio.end(), l.begin(), l.end());
+            }
+            return std::pair{audio, eng.telemetry().stepPos};
+        };
+        const auto loop = render(0);
+        const auto hands = render(-1);
+        CHECK((hands.first != loop.first));
+        CHECK((hands.second == loop.second));
+        CHECK((hands == render(3)));
+        const auto caught = render(2);
+        CHECK((caught.first != hands.first));
+        CHECK((caught.second == loop.second));
+    }
+}

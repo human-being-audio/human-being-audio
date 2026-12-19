@@ -8,3 +8,13 @@ down 326 86
 up 326 86
 tick 3
 expect mpe 0
+wheel 326 86 1
+tick 3
+expect mpe 1
+wheel 326 86 -1
+tick 3
+expect mpe 0
+expect plateAlloy 0
+expect presets.in.MPE_Kits 2
+expect presets.named.MPE_Palm_Catch 1
+expect presets.named.MPE_Skipping_Wire 1
