@@ -459,6 +459,8 @@ TEST_CASE("Resolvent's MPE switch recalls a lower zone with independent finger a
     const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = prepared();
     REQUIRE_FALSE(proc->mpe.on());
+    CHECK_FALSE(proc->midiLearn().table().learnable(64));
+    CHECK_FALSE(proc->midiLearn().table().learnable(74));
     proc->mpe.set(true);
     set(*proc, "follow", 1);
     set(*proc, "target", 0);

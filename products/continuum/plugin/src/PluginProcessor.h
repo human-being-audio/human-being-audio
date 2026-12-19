@@ -97,7 +97,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     ModRoutes audioRoutes_ = defaultRoutes();
 
     // After `state`, whose parameters it moves.
-    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc}};
+    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSustainCc, hba::core::kSlideCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };
