@@ -162,7 +162,7 @@ const publishedRelease = Effect.fnUntraced(function* (
   const files = yield* Effect.fromResult(release.files);
   const manifest = yield* assetFor(files, release.tag, "release.json");
   const record = yield* github
-    .releaseFile(manifest.browser_download_url)
+    .releaseFile(manifest.browser_download_url, manifest.id)
     .pipe(Effect.flatMap(Schema.decodeUnknownEffect(RecordJson)));
   if (
     record.product !== slug ||

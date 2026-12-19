@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
+import { createServer } from "node:http";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -24,6 +25,7 @@ import {
   RELEASE_TAG,
 } from "../lib/releases.ts";
 import { PAID_SLUGS } from "../lib/store.ts";
+import { readCiManifests } from "../server/ci-manifests.ts";
 import type { Github } from "../server/github.ts";
 import { GithubLive } from "../server/github.ts";
 import { ReleaseManifest } from "../server/release-manifest.ts";
@@ -114,6 +116,7 @@ interface ReleaseManifestFixture {
 }
 
 interface MockAsset {
+  id?: number;
   name: string;
   size?: number;
   digest?: string;
@@ -585,6 +588,102 @@ void test("the CI credential only accompanies release API requests", async () =>
   }
   assert.ok(release !== undefined);
   assert.equal(release.downloads.length, 3);
+});
+
+void test("a transient API asset failure recovers and the CI snapshot serves the build without another download", async () => {
+  const { row, record } = fixture();
+  const manifest = row.assets.find(({ name }) => name === "release.json");
+  assert.ok(manifest);
+  manifest.id = 17;
+  let downloads = 0;
+  const github = githubAnswering(
+    (url, request) => {
+      if (url !== `${api}/releases/assets/17`) {
+        return [row];
+      }
+      assert.equal(request.headers.get("accept"), "application/octet-stream");
+      assert.equal(request.headers.get("authorization"), "Bearer test-token");
+      downloads += 1;
+      return downloads === 1 ? new Response(null, { status: 503 }) : record;
+    },
+    { STUDIO_RELEASES_TOKEN: "test-token" }
+  );
+  const catalog = await runWith(
+    github.layer,
+    readCatalog.pipe(after("1 second"))
+  );
+  assert.equal(downloads, 2);
+  assert.equal(catalog.releases.length, 1);
+  const build = githubAnswering(() => [row], {
+    STUDIO_CI_MANIFESTS: JSON.stringify({ 17: JSON.stringify(record) }),
+  });
+  assert.deepEqual(await runWith(build.layer, readCatalog), catalog);
+  assert.equal(build.calls.length, 1);
+});
+
+void test("a refused release.json stops CI with its tag and status while the page keeps its fallback", async () => {
+  const { row } = fixture();
+  const manifest = row.assets.find(({ name }) => name === "release.json");
+  assert.ok(manifest);
+  manifest.id = 42;
+  const github = githubAnswering(
+    (url) => (url.endsWith("/assets/42") ? rateLimited() : [row]),
+    { STUDIO_RELEASES_TOKEN: "test-token" }
+  );
+  await assert.rejects(
+    runWith(github.layer, readCiManifests),
+    (error) =>
+      causes(error).includes(row.tag_name) &&
+      causes(error).includes("release.json") &&
+      causes(error).includes("403")
+  );
+  const page = await runWith(github.layer, readReleasesForPage);
+  assert.equal(page.errors.size, 1);
+  assert.deepEqual(page.releases, []);
+});
+
+void test("Fetch drops the API credential on a cross-origin asset redirect", async (t) => {
+  const { row, record } = fixture();
+  const asset = row.assets.find(({ name }) => name === "release.json");
+  assert.ok(asset);
+  asset.id = 17;
+  const arrivals: (string | undefined)[] = [];
+  const listen = async (server: ReturnType<typeof createServer>) => {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => {
+      server.close();
+    });
+    const address = server.address();
+    assert.ok(address !== null && typeof address !== "string");
+    return `http://127.0.0.1:${address.port}`;
+  };
+  const destination = await listen(
+    createServer((request, response) => {
+      arrivals.push(request.headers.authorization);
+      response.end(JSON.stringify(record));
+    })
+  );
+  const origin = await listen(
+    createServer((request, response) => {
+      arrivals.push(request.headers.authorization);
+      response.writeHead(302, { location: destination });
+      response.end();
+    })
+  );
+  const github = githubAnswering(
+    async (url, request) =>
+      url.endsWith("/assets/17")
+        ? await fetch(origin, {
+            headers: request.headers,
+            redirect: request.redirect,
+          })
+        : [row],
+    { STUDIO_RELEASES_TOKEN: "test-token" }
+  );
+  const catalog = await runWith(github.layer, readCatalog);
+  assert.equal(catalog.releases.length, 1);
+  assert.deepEqual(arrivals, ["Bearer test-token", undefined]);
 });
 
 const makeReleaseRow = (version: string, publishedAt: string) => {

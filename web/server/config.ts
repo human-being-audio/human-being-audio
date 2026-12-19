@@ -88,7 +88,13 @@ export const emailListConfig = Config.all({
 
 // GitHub's API, for the releases and the known issues. Without a token the reads are anonymous,
 // and rate limited by address.
-export const githubConfig = Config.all({
+export const githubConfig = Effect.all({
+  manifests: Config.option(
+    Config.schema(
+      Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
+      "STUDIO_CI_MANIFESTS"
+    )
+  ).pipe(Effect.orDie),
   token: Config.option(Config.Redacted("STUDIO_RELEASES_TOKEN")),
 });
 
