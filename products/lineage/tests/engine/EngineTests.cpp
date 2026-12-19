@@ -1672,3 +1672,35 @@ TEST_CASE("MPE: two Poly 4 notes on separate member channels bend, press, and sl
     CHECK(dftDb(ch3Only, midiHz(kLow)) < lowBefore - 20.0);
     CHECK(dftDb(ch3Only, midiHz(kHigh)) > -45.0);
 }
+
+TEST_CASE("MPE unison fallback restores velocity and Poly 4 keeps only the held member", "[engine][mpe]") {
+    for (auto mode : {ln::PlayMode::mono, ln::PlayMode::legato}) {
+        CAPTURE(mode);
+        ln::Engine eng;
+        eng.prepare(48000, 256, 2);
+        auto params = ln::Params::defaults();
+        params[ln::ParamId::playMode] = static_cast<float>(mode);
+        params[ln::ParamId::attack] = 1.0f;
+        params[ln::ParamId::sustain] = 1.0f;
+        const auto play = [&] {
+            std::array<float, 256> l{}, r{};
+            eng.process(params, {128.0, 0.0, true}, l.data(), r.data(), 256);
+            return eng.telemetry().mod.source[static_cast<std::size_t>(ln::ModSource::velocity)];
+        };
+        play();
+        eng.noteOn(48, 0.35f, 2);
+        CHECK(play() == 0.35f);
+        eng.noteOn(48, 0.91f, 3);
+        CHECK(play() == 0.91f);
+        eng.releaseChannel(3);
+        CHECK(play() == 0.35f);
+        eng.noteOn(48, 0.67f, 4);
+        CHECK(play() == 0.67f);
+        eng.setChannelSustain(4, true);
+        eng.noteOff(48, 4);
+        CHECK(play() == 0.35f);
+        params[ln::ParamId::playMode] = static_cast<float>(ln::PlayMode::poly4);
+        play();
+        CHECK(eng.telemetry().activeVoices == 1);
+    }
+}
