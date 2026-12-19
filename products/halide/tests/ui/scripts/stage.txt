@@ -64,3 +64,14 @@ focus 7
 tick 12
 note off
 tick 20
+
+# The cutoff orb reaches the same endpoints as the value control.
+param filt1Cutoff 200
+param filt2Cutoff 12000
+tick 12
+down 810 220
+drag 605 220
+expect filt1Cutoff 20
+drag 1250 220
+up 1250 220
+expect filt1Cutoff 20000

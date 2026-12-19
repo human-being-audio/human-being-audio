@@ -41,6 +41,8 @@ class Engine {
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
 
+    // Every studio engine prepares with the host's rate and its largest block. Halide sizes nothing by the block:
+    // it works in fixed control chunks whatever length process() is given.
     void prepare(double sampleRate, int maxBlockSize);
     void reset() noexcept HBA_NONBLOCKING;
 
@@ -78,6 +80,14 @@ class Engine {
     // Direct DSP test hooks for PictureTruthTests (measures exact voice filter & shaper instances; offline only).
     static double measureFilterBlock(const FilterSpec& f1, const FilterSpec& f2, FilterRouting routing, double balance,
                                      double sampleRate, const double* in, double* out, int numSamples);
+    // What the Strike and Space pictures draw, played by the engine's own DSP (offline only).
+    // The Strike burst of a key at pitchHz and full velocity, from the note's first sample, before its level and
+    // the filters.
+    static void measureStrikeBlock(StrikeMode mode, double tone, double decayMs, double pitchHz, double sampleRate,
+                                   float* out, int numSamples) noexcept HBA_NONBLOCKING;
+    // The echo's wet answer, at full mix, to a click of 1.0 in both channels at the first sample.
+    static void measureEchoBlock(const Params& params, double bpm, double sampleRate, float* left, float* right,
+                                 int numSamples);
     static double measureShaperBlock(DriveMode mode, double drive, const double* in, double* out,
                                      int numSamples) noexcept HBA_NONBLOCKING;
 

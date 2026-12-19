@@ -374,6 +374,9 @@ inline constexpr std::array<double, 13> kFmRatios{
     0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 7.0, 8.0,
 };
 
+// Osc A's octave switch as a multiple of the note's pitch.
+inline double oscAOctaveMultiplier(double octave) noexcept HBA_NONBLOCKING { return std::exp2(std::round(octave)); }
+
 inline double oscBFreqMultiplier(double pitchSt, double fineCents, bool ratioMode) noexcept HBA_NONBLOCKING {
     if (!ratioMode)
         return std::exp2((pitchSt + fineCents * 0.01) / 12.0);
@@ -768,6 +771,13 @@ struct Params {
                           std::max(0, static_cast<int>(s.choices.size()) - 1));
     }
 };
+
+// Osc B's pitch as a multiple of Osc A's: how many cycles it makes in one of Osc A's.
+inline double oscBPerOscA(const Params& params) noexcept HBA_NONBLOCKING {
+    return oscBFreqMultiplier(params[ParamId::oscBPitch], params[ParamId::oscBFine],
+                              params.on(ParamId::oscBRatioMode)) /
+           oscAOctaveMultiplier(params[ParamId::oscAOctave]);
+}
 
 std::string formatValue(const ParamSpec& spec, float real);
 std::optional<float> parseValue(const ParamSpec& spec, std::string_view text);
