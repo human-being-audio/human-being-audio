@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/test/mpe_probe.h>
 #include <hba/core/wav.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/model_edits.h>
@@ -576,4 +577,8 @@ TEST_CASE("Delaunay microtuning follows A4 pitch, Scala .scl/.kbm, live MTS-ESP,
         set("octave", 0.0f);
         set("outputGain", 0.0f);
     });
+}
+
+TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
+    hba::host::test::probeMemberIsolation<ts::PluginProcessor>();
 }

@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/test/mpe_probe.h>
 #include <hba/host/model_edits.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
@@ -346,4 +347,8 @@ TEST_CASE("Vitrelith plays exact frequencies under A4 reference pitch, Scala .sc
         setHostParam(proc.state, "ampRelease", 15.0f);
         proc.modulation.setRoutes(vt::ModRoutes{});
     });
+}
+
+TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
+    hba::host::test::probeMemberIsolation<vt::PluginProcessor>();
 }

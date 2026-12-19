@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include "vl/renamed.h"
+#include <hba/host/test/mpe_probe.h>
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/test/tuning_probe.h>
 #include <memory>
@@ -1309,4 +1310,8 @@ TEST_CASE("Valence with MPE: a member channel's pedal, All Notes Off and polypho
 TEST_CASE("HBA-2X9 plays exact frequencies under A4 reference pitch, Scala .scl/.kbm, live MTS-ESP, and MTS SysEx",
           "[plugin][tuning]") {
     hba::host::test::probeMicrotuning<vl::PluginProcessor>([](vl::PluginProcessor& proc) { mpeProbePatch(proc); });
+}
+
+TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
+    hba::host::test::probeMemberIsolation<vl::PluginProcessor>();
 }
