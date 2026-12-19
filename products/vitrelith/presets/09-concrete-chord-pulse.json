@@ -174,9 +174,14 @@
             "source": "Velocity"
         },
         {
-            "amount": 0.46,
+            "amount": 0.1,
             "dest": "wgCoupling",
             "source": "Pressure"
+        },
+        {
+            "amount": 0.28,
+            "dest": "formantVowel",
+            "source": "Slide"
         },
         {
             "amount": 0.08,

@@ -86,6 +86,16 @@
             "amount": 0.45
         },
         {
+            "source": "Aftertouch",
+            "dest": "Res 1",
+            "amount": 0.19
+        },
+        {
+            "source": "MPE Slide",
+            "dest": "Cutoff 1",
+            "amount": 0.18
+        },
+        {
             "source": "Macro 1",
             "dest": "Cutoff 1",
             "amount": 0.35

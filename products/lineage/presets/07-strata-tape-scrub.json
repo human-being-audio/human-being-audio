@@ -172,6 +172,16 @@
             "amount": 0.6
         },
         {
+            "source": "Pressure",
+            "dest": "tone",
+            "amount": 0.12
+        },
+        {
+            "source": "Slide",
+            "dest": "strataPos",
+            "amount": 0.14
+        },
+        {
             "source": "Macro 1",
             "dest": "filt1Hz",
             "amount": 0.8

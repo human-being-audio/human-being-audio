@@ -178,6 +178,11 @@
             "source": "Pressure"
         },
         {
+            "amount": 0.12,
+            "dest": "formantVowel",
+            "source": "Slide"
+        },
+        {
             "amount": 0.56,
             "dest": "filtCutoff",
             "source": "Macro 1"

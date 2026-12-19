@@ -172,6 +172,16 @@
             "amount": 0.45
         },
         {
+            "source": "Pressure",
+            "dest": "tone",
+            "amount": 0.21
+        },
+        {
+            "source": "Slide",
+            "dest": "detune",
+            "amount": 0.17
+        },
+        {
             "source": "Macro 1",
             "dest": "filt1Hz",
             "amount": 0.4

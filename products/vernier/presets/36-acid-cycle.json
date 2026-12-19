@@ -180,6 +180,16 @@
     ],
     "modMatrix": [
         {
+            "source": "Pressure",
+            "dest": "zFreq",
+            "amount": 0.13
+        },
+        {
+            "source": "Slide",
+            "dest": "fine",
+            "amount": 0.18
+        },
+        {
             "source": "Macro 1",
             "dest": "zEnvAmt",
             "amount": 0.5

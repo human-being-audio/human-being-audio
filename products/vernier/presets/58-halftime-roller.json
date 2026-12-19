@@ -185,6 +185,16 @@
             "amount": -0.25
         },
         {
+            "source": "Pressure",
+            "dest": "zFreq",
+            "amount": 0.23
+        },
+        {
+            "source": "Slide",
+            "dest": "dacClock",
+            "amount": 0.21
+        },
+        {
             "source": "Macro 1",
             "dest": "timeSpeed",
             "amount": 1.0

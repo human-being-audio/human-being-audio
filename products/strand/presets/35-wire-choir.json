@@ -447,6 +447,11 @@
             "source": "Pressure",
             "dest": "driveAmt",
             "amount": 0.43
+        },
+        {
+            "source": "Slide",
+            "dest": "filt1Cutoff",
+            "amount": 0.18
         }
     ]
 }

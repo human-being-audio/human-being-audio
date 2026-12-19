@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Vitrelith's 32-slot via-scaled modulation matrix, 4 Motion modulators, and 4 Free EG gesture lanes.
+// Vitrelith's 48-slot via-scaled modulation matrix, 4 Motion modulators, and 4 Free EG gesture lanes.
 #pragma once
 
 #include "vt/params.h"
@@ -49,7 +49,7 @@ enum class ModSource : std::uint8_t {
     count
 };
 inline constexpr int kModSourceCount = static_cast<int>(ModSource::count);
-inline constexpr int kModSlotCount = 32;
+inline constexpr int kModSlotCount = 48;
 
 constexpr ModSource modulatorSource(int mod) noexcept {
     return static_cast<ModSource>(static_cast<int>(ModSource::mod1) + std::clamp(mod, 0, kModCount - 1));

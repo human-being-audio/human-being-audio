@@ -435,6 +435,16 @@
             "source": "Mod 3"
         },
         {
+            "amount": 0.14,
+            "dest": "filtCutoff",
+            "source": "Pressure"
+        },
+        {
+            "amount": 0.21,
+            "dest": "bodyMorph",
+            "source": "Slide"
+        },
+        {
             "amount": 0.3,
             "dest": "filtDrive",
             "source": "Macro 1"

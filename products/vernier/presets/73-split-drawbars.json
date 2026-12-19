@@ -205,6 +205,11 @@
             "amount": 0.14
         },
         {
+            "source": "Slide",
+            "dest": "fine",
+            "amount": 0.18
+        },
+        {
             "source": "Macro 1",
             "dest": "engineOddEven",
             "amount": -0.72

@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from assign_macros import PRESETS, rewritten
+from assign_macros import BANK, PRESETS, rewritten
 
 from macros_lib import Route, dumps, rest, route
 
@@ -132,7 +132,9 @@ def sequence(name: str, params: dict, steps: tuple, *routes: Route) -> dict:
 
 
 PROGRAMS = [
-    patch("Init", "Init", dict(outputGain=-6.2)),
+    patch(
+        "Init", "Init", dict(outputGain=-6.2), route("Pressure", "oscBLevel", 0.22), route("Slide", "oscAShape", 0.27)
+    ),
     patch(
         "Night Ferry",
         "Bass",
@@ -313,6 +315,7 @@ PROGRAMS = [
         route("Wheel", "fltDecay", 0.77),
         route("Mod 1", "filt1Cutoff", 0.34, via="Pressure"),
         route("Slide", "oscAShape", 0.29),
+        route("Pressure", "focus", 0.26),
     ),
     patch(
         "Backdraft",
@@ -1336,6 +1339,7 @@ PROGRAMS = [
         route("Mod 3", "filt2Cutoff", 0.28),
         route("Wheel", "shear", 0.64),
         route("Pressure", "driveAmt", 0.53),
+        route("Slide", "filt1Cutoff", 0.18),
     ),
     sequence(
         "Vapour Trail",
@@ -1375,6 +1379,7 @@ PROGRAMS = [
         route("Mod 3", "oscBShape", 0.12),
         route("Wheel", "echoFeedback", 0.42),
         route("Pressure", "filt1Cutoff", 0.28),
+        route("Slide", "oscBFine", 0.35),
     ),
     sequence(
         "Sour Hour",
@@ -1418,6 +1423,7 @@ PROGRAMS = [
         route("Mod 3", "filt1Cutoff", 0.17),
         route("Wheel", "filt1Cutoff", 0.46),
         route("Pressure", "phaserMix", 0.58),
+        route("Slide", "filt1Cutoff", 0.18),
     ),
     sequence(
         "Fog Signal",
@@ -1457,6 +1463,7 @@ PROGRAMS = [
         route("Mod 3", "filt1Cutoff", 0.18),
         route("Wheel", "oscBShape", -0.48),
         route("Pressure", "echoMix", 0.32),
+        route("Slide", "filt1Cutoff", 0.18),
     ),
     patch(
         "Hailstone",
@@ -1739,6 +1746,7 @@ PROGRAMS = [
         route("Mod 3", "filt2Cutoff", -0.31),
         route("Wheel", "filt1Res", 0.34),
         route("Pressure", "driveAmt", 0.49),
+        route("Slide", "shear", 0.3),
     ),
     sequence(
         "Carousel",
@@ -1831,6 +1839,7 @@ PROGRAMS = [
         route("Mod 3", "filtBalance", 0.19),
         route("Wheel", "oscBShape", -0.46),
         route("Pressure", "driveAmt", 0.43),
+        route("Slide", "filt1Cutoff", 0.18),
     ),
     sequence(
         "Gravel",
@@ -1950,7 +1959,8 @@ PROGRAMS = [
         ),
         route("Mod 3", "shear", 0.42),
         route("Wheel", "oscBShape", 0.47),
-        route("Pressure", "driveAmt", 0.62),
+        route("Pressure", "driveAmt", 0.22),
+        route("Slide", "oscBFine", 0.35),
     ),
     sequence(
         "Daybreak",
@@ -2000,6 +2010,7 @@ PROGRAMS = [
         route("Mod 3", "focus", 0.24),
         route("Wheel", "filtBalance", 0.55),
         route("Slide", "echoMix", 0.21),
+        route("Pressure", "oscBLevel", 0.22),
     ),
     patch(
         "Starling",
@@ -3458,7 +3469,8 @@ def main() -> None:
     for filename, contents in files:
         (PRESETS / filename).write_text(contents, encoding="utf-8")
     # Keep Init at its original host index as the bank grows.
-    order = [name for name, _ in files]
+    # Include hand-authored sounds that live directly in presets/.
+    order = [stem + ".json" for stem in sorted(BANK)]
     order.insert(24, order.pop(0))
     (PRESETS / "programs.txt").write_text("\n".join(order) + "\n", encoding="utf-8")
 

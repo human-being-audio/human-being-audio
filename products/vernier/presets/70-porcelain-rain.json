@@ -201,6 +201,16 @@
             "amount": 0.0015
         },
         {
+            "source": "Pressure",
+            "dest": "zDrive",
+            "amount": 0.32
+        },
+        {
+            "source": "Slide",
+            "dest": "engineOddEven",
+            "amount": 0.29
+        },
+        {
             "source": "Macro 1",
             "dest": "engineInharmonic",
             "amount": -0.082

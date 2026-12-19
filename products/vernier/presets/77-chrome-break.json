@@ -198,12 +198,17 @@
         {
             "source": "Pressure",
             "dest": "engineBlur",
-            "amount": 0.58
+            "amount": 0.2
         },
         {
             "source": "Velocity",
             "dest": "engineFill",
             "amount": -0.065
+        },
+        {
+            "source": "Slide",
+            "dest": "engineFormant",
+            "amount": 0.25
         },
         {
             "source": "Macro 1",

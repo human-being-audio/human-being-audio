@@ -369,8 +369,8 @@ const PRODUCT_DETAILS = {
     form: "wavetable",
     tagline:
       "A sixteen-voice Saw Stack and wavetable synth with dual driven filters.",
-    alt: "HBA-2X9 2.0’s dual-oscillator Saw Stack and User WAV engine, dual morphing Post-P1/FreqShift/VariSlope filters, 16-mode saturation and pedal drive stage, visual 16-slot Mod Matrix and studio FX rack",
-    body: "Sixteen-voice virtual-analog, Saw Stack, formant and FFT wavetable synthesizer built for modern bass weight and stereo breadth. Drive dual filters with Post-Pole-1 ladder asymmetry, elliptic Hilbert Bode frequency shifting and continuous 6–36 dB/oct VariSlope through 14 ADAA2 shapers and pedal drives, an interactive 16-slot Mod Matrix, drag-and-drop User WAV resynthesis and a locked LR4 mono sub.",
+    alt: "HBA-2X9 2.0’s dual-oscillator Saw Stack and User WAV engine, dual morphing Post-P1/FreqShift/VariSlope filters, 16-mode saturation and pedal drive stage, visual 32-slot Mod Matrix and studio FX rack",
+    body: "Sixteen-voice virtual-analog, Saw Stack, formant and FFT wavetable synthesizer built for modern bass weight and stereo breadth. Drive dual filters with Post-Pole-1 ladder asymmetry, elliptic Hilbert Bode frequency shifting and continuous 6–36 dB/oct VariSlope through 14 ADAA2 shapers and pedal drives, an interactive 32-slot Mod Matrix, drag-and-drop User WAV resynthesis and a locked LR4 mono sub.",
     features: [
       [
         "Saw Stack, 16 IFFT wavetables & User WAV",
@@ -381,12 +381,12 @@ const PRODUCT_DETAILS = {
         "Route Post-Pole-1 asymmetric ladder, 5-pole Staggered Filter, elliptic Hilbert FreqShift and continuous VariSlope in Serial 4, Serial 6, Parallel or Split with nine ADAA2 shapers, five ADAA2 pedal drives, and the Bit/Rate and key-tracked Key Crush rate reducers.",
       ],
       [
-        "Visual 16-slot Mod Matrix, 12-pole Phaser & Tape Delay",
-        "Patch 17 modulation sources, eight macros among them, to 51 destinations in a 16-slot matrix beside drawable LFO shapes from 32 bars to 1/32 with swing and a stepped Speed that stays in sync, each route with its own response curve, then finish through 8-mode Character, 12-pole Phaser, Chorus, Tape Doppler Delay, Hadamard FDN Reverb and look-ahead safety limiting.",
+        "Visual 32-slot Mod Matrix, 12-pole Phaser & Tape Delay",
+        "Patch 17 modulation sources, eight macros among them, to 51 destinations in a 32-slot matrix beside drawable LFO shapes from 32 bars to 1/32 with swing and a stepped Speed that stays in sync, each route with its own response curve, then finish through 8-mode Character, 12-pole Phaser, Chorus, Tape Doppler Delay, Hadamard FDN Reverb and look-ahead safety limiting.",
       ],
     ],
     credits:
-      "Includes 72 factory presets, eight macros, a visual 16-slot Mod Matrix, drag-and-drop User WAV resynthesis, Undo/Redo and A/B compare.",
+      "Includes 72 factory presets, eight macros, a visual 32-slot Mod Matrix, drag-and-drop User WAV resynthesis, Undo/Redo and A/B compare.",
   },
   continuum: {
     kind: "Phase-locked partial mover & resolving echo FX",
@@ -658,7 +658,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 107 factory presets with eight level-compensated macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+      "Includes 107 factory presets with eight level-compensated macros each, a 48-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
   coriolis: {
     kind: "Cross-feedback modulation & morphing space FX",
@@ -736,7 +736,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 74 factory presets with eight level-compensated macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+      "Includes 74 factory presets with eight level-compensated macros each, a 48-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
   afterbar: {
     kind: "Experimental AI MIDI composer",

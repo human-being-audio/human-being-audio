@@ -185,6 +185,16 @@
             "amount": 0.15
         },
         {
+            "source": "Pressure",
+            "dest": "zDrive",
+            "amount": 0.32
+        },
+        {
+            "source": "Slide",
+            "dest": "dacClock",
+            "amount": 0.21
+        },
+        {
             "source": "Macro 1",
             "dest": "timeSpeed",
             "amount": 0.4

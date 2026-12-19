@@ -476,7 +476,12 @@
         {
             "source": "Pressure",
             "dest": "driveAmt",
-            "amount": 0.62
+            "amount": 0.22
+        },
+        {
+            "source": "Slide",
+            "dest": "oscBFine",
+            "amount": 0.35
         }
     ]
 }

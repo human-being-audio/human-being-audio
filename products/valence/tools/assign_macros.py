@@ -19,13 +19,13 @@ A loose convention so a player finds their way around any preset fast:
 Every macro rests at zero and every route only adds to what the preset already does, so each preset
 sounds exactly as it was designed until a macro is turned up. The preset's own routes (velocity, mod
 wheel, LFOs and the like) stay first in the matrix; the macros' routes follow, and the two together
-take at most 13 of the matrix's 16 slots, so the player always has three free for carrying a source
+leave at least four of the matrix's 32 slots free for carrying a source
 onto a control, Alt-dragging a depth or adding a source. Each macro was measured across its travel (rendered at 0, half and full
 with tools/vl-render): it audibly changes the sound all the way up, without silencing it or pushing
 its level more than about 3 dB past the preset's own.
 
 Usage: tools/assign_macros.py [--check | --rewrite]   (from products/valence)
-  --check     the presets carry exactly the table's macros, eight named and routed, leaving 3 slots free
+  --check     the presets carry exactly the table's macros, eight named and routed, leaving 4 slots free
   --rewrite   write the table's macros into the presets
 """
 
@@ -38,8 +38,8 @@ from macros_lib import keep_drawn, line_routes, main, names_of, own_routes, set_
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PRESETS = ROOT / "presets"
-SLOTS = 16  # the matrix
-FREE = 3  # slots every factory preset leaves for the player
+SLOTS = 32  # the matrix
+FREE = 4  # slots every factory preset leaves for the player
 
 # Preset file name -> its eight macros, "Name: Destination amount, ...".
 TABLE = {

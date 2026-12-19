@@ -205,6 +205,8 @@ PRESETS = [
         [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.14},
             {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.36},
+            {"source": "Pressure", "dest": "oscAWarp", "amount": 0.21},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     # ---- Keys & Tines (01..08) ----
@@ -257,6 +259,8 @@ PRESETS = [
         [
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.22},
             {"source": "Wheel", "dest": "chorusMix", "amount": 0.42},
+            {"source": "Pressure", "dest": "oscAWarp", "amount": 0.18},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -307,6 +311,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "filt2Cutoff", "amount": 0.26},
             {"source": "Velocity", "dest": "driveAmt", "amount": 0.28},
             {"source": "Wheel", "dest": "phaserMix", "amount": 0.42},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "filt2Cutoff", "amount": 0.19},
         ],
     ),
     p(
@@ -358,6 +364,8 @@ PRESETS = [
         [
             {"source": "Velocity", "dest": "filt1Cutoff", "amount": 0.32},
             {"source": "Wheel", "dest": "oscAWarp", "amount": 0.45},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -412,6 +420,8 @@ PRESETS = [
         [
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.28},
             {"source": "Wheel", "dest": "echoDiffusion", "amount": 0.42},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -458,6 +468,8 @@ PRESETS = [
         [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.14},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.45},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -510,6 +522,8 @@ PRESETS = [
         [
             {"source": "Velocity", "dest": "filt1Cutoff", "amount": 0.34},
             {"source": "Wheel", "dest": "echoMix", "amount": 0.38},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -562,6 +576,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "filt2Cutoff", "amount": 0.22},
             {"source": "Wheel", "dest": "chorusRate", "amount": 0.65},
             {"source": "Wheel", "dest": "driveAmt", "amount": 0.38},
+            {"source": "Pressure", "dest": "oscAWarp", "amount": 0.18},
+            {"source": "Slide", "dest": "filt2Cutoff", "amount": 0.19},
         ],
     ),
     p(
@@ -610,6 +626,8 @@ PRESETS = [
         },
         [
             {"source": "Wheel", "dest": "oscAWarp", "amount": 0.48},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     # ---- Lush Pads (09..16) ----
@@ -674,6 +692,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.34},
             {"source": "Mod 2", "dest": "filt2Cutoff", "amount": 0.32},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.52},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.22},
+            {"source": "Slide", "dest": "filt2Cutoff", "amount": 0.19},
         ],
     ),
     p(
@@ -733,6 +753,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.38},
             {"source": "Mod 1", "dest": "filt2Cutoff", "amount": 0.24},
             {"source": "Wheel", "dest": "filt2Res", "amount": 0.38},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -789,6 +811,8 @@ PRESETS = [
         [
             {"source": "Mod 1", "dest": "oscAWarp", "amount": 0.26},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.50},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -844,6 +868,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.30},
             {"source": "Mod 1", "dest": "oscBFmAmt", "amount": 0.18},
             {"source": "Wheel", "dest": "filt2Res", "amount": 0.36},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -900,6 +926,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "filt2Shape", "amount": 0.38},
             {"source": "Mod 1", "dest": "filt1Cutoff", "amount": 0.24},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.56},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -950,6 +978,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.36},
             {"source": "Mod 1", "dest": "filt1Shape", "amount": 0.28},
             {"source": "Wheel", "dest": "oscAWarp", "amount": 0.46},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.22},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -1004,6 +1034,8 @@ PRESETS = [
         [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.32},
             {"source": "Wheel", "dest": "filt1Res", "amount": 0.40},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.22},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -1052,6 +1084,8 @@ PRESETS = [
         [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.30},
             {"source": "Wheel", "dest": "oscBRingAmt", "amount": 0.44},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.22},
+            {"source": "Slide", "dest": "filt2Cutoff", "amount": 0.19},
         ],
     ),
     # ---- Plucks & Bells (17..24) ----
@@ -1106,6 +1140,8 @@ PRESETS = [
         [
             {"source": "Velocity", "dest": "filt1Cutoff", "amount": 0.34},
             {"source": "Wheel", "dest": "filt2Res", "amount": 0.32},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -1160,6 +1196,8 @@ PRESETS = [
         [
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.30},
             {"source": "Wheel", "dest": "echoDiffusion", "amount": 0.42},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -1213,6 +1251,8 @@ PRESETS = [
         [
             {"source": "Mod Env", "dest": "oscAWarp", "amount": 0.38},
             {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.42},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -1260,6 +1300,8 @@ PRESETS = [
         [
             {"source": "Velocity", "dest": "filt1Cutoff", "amount": 0.32},
             {"source": "Wheel", "dest": "echoMix", "amount": 0.40},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -1308,6 +1350,8 @@ PRESETS = [
         },
         [
             {"source": "Wheel", "dest": "filt1Res", "amount": 0.36},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -1356,6 +1400,8 @@ PRESETS = [
         [
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.36},
             {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.42},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -1402,6 +1448,8 @@ PRESETS = [
         [
             {"source": "Velocity", "dest": "filt1Cutoff", "amount": 0.36},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.48},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -1454,6 +1502,8 @@ PRESETS = [
         },
         [
             {"source": "Wheel", "dest": "oscBRingAmt", "amount": 0.45},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     # ---- Leads & Brass (25..32) ----
@@ -1512,6 +1562,7 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscBFine", "amount": 0.14, "via": "Wheel"},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.42},
             {"source": "Pressure", "dest": "filt1Res", "amount": 0.24},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -1557,6 +1608,8 @@ PRESETS = [
         [
             {"source": "Velocity", "dest": "filt1Cutoff", "amount": 0.34},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.48},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -1608,6 +1661,8 @@ PRESETS = [
         [
             {"source": "Mod Env", "dest": "oscAWarp", "amount": 0.42},
             {"source": "Wheel", "dest": "oscAWarp", "amount": 0.48},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -1660,6 +1715,8 @@ PRESETS = [
         [
             {"source": "Mod 1", "dest": "filt1Cutoff", "amount": 0.16, "via": "Wheel"},
             {"source": "Wheel", "dest": "oscAPos", "amount": 0.42},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -1712,6 +1769,8 @@ PRESETS = [
         [
             {"source": "Velocity", "dest": "filt1Cutoff", "amount": 0.34},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.48},
+            {"source": "Pressure", "dest": "oscAWarp", "amount": 0.21},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -1759,6 +1818,8 @@ PRESETS = [
         [
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.48},
             {"source": "Wheel", "dest": "unisonDetune", "amount": 0.36},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -1808,6 +1869,8 @@ PRESETS = [
         [
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.32},
             {"source": "Wheel", "dest": "oscBFeedback", "amount": 0.48},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -1857,6 +1920,8 @@ PRESETS = [
         },
         [
             {"source": "Wheel", "dest": "filt2Cutoff", "amount": 0.52},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "filt2Cutoff", "amount": 0.19},
         ],
     ),
     # ---- Modern Bass (33..40) ----
@@ -1906,6 +1971,8 @@ PRESETS = [
         [
             {"source": "Velocity", "dest": "filt1Cutoff", "amount": 0.32},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.54},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAWarp", "amount": 0.28},
         ],
     ),
     p(
@@ -1953,6 +2020,8 @@ PRESETS = [
         [
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.56},
             {"source": "Wheel", "dest": "driveAmt", "amount": 0.34},
+            {"source": "Pressure", "dest": "filt1Res", "amount": 0.22},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -2002,6 +2071,8 @@ PRESETS = [
         [
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.46},
             {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.48},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -2056,6 +2127,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "filt2Cutoff", "amount": 0.38},
             {"source": "Mod 1", "dest": "filt1Cutoff", "amount": 0.22},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.52},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -2109,6 +2182,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAWarp", "amount": 0.32},
             {"source": "Mod 1", "dest": "filt2Cutoff", "amount": 0.34},
             {"source": "Wheel", "dest": "filt1FmAmt", "amount": 0.44},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -2159,6 +2234,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "filt2Cutoff", "amount": 0.44},
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.26},
             {"source": "Wheel", "dest": "filt2Res", "amount": 0.34},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -2201,6 +2278,8 @@ PRESETS = [
         },
         [
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.56},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -2246,6 +2325,8 @@ PRESETS = [
         [
             {"source": "Velocity", "dest": "filt1Cutoff", "amount": 0.34},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.52},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     # ---- Chords & Stabs (41..48) ----
@@ -2299,6 +2380,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "filt2Cutoff", "amount": 0.28},
             {"source": "Wheel", "dest": "echoFeedback", "amount": 0.42},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.44},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.22},
+            {"source": "Slide", "dest": "filt2Cutoff", "amount": 0.19},
         ],
     ),
     p(
@@ -2345,6 +2428,8 @@ PRESETS = [
         },
         [
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.50},
+            {"source": "Pressure", "dest": "oscAWarp", "amount": 0.18},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -2388,6 +2473,8 @@ PRESETS = [
         },
         [
             {"source": "Wheel", "dest": "oscAPos", "amount": 0.46},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -2429,6 +2516,8 @@ PRESETS = [
         [
             {"source": "Velocity", "dest": "filt1Cutoff", "amount": 0.34},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.48},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -2475,6 +2564,8 @@ PRESETS = [
         [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.24},
             {"source": "Wheel", "dest": "filt1Shape", "amount": 0.46},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -2526,6 +2617,8 @@ PRESETS = [
         [
             {"source": "Mod 1", "dest": "filt2Cutoff", "amount": 0.34},
             {"source": "Wheel", "dest": "phaserFeedback", "amount": 0.42},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "filt2Cutoff", "amount": 0.19},
         ],
     ),
     p(
@@ -2574,6 +2667,8 @@ PRESETS = [
         },
         [
             {"source": "Wheel", "dest": "oscBRingAmt", "amount": 0.44},
+            {"source": "Pressure", "dest": "oscAWarp", "amount": 0.18},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -2619,6 +2714,8 @@ PRESETS = [
         [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.18},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.50},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     # ---- Evolving Textures (49..56) ----
@@ -2681,6 +2778,8 @@ PRESETS = [
             {"source": "Mod 2", "dest": "filt2Cutoff", "amount": 0.42},
             {"source": "Mod 3", "dest": "oscAWarp", "amount": 0.30},
             {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.44},
+            {"source": "Pressure", "dest": "oscAWarp", "amount": 0.21},
+            {"source": "Slide", "dest": "filt2Cutoff", "amount": 0.19},
         ],
     ),
     p(
@@ -2738,6 +2837,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.36},
             {"source": "Mod 1", "dest": "filt2Cutoff", "amount": 0.28},
             {"source": "Wheel", "dest": "filt1Res", "amount": 0.32},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.17},
         ],
     ),
     p(
@@ -2791,6 +2892,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "filt1Cutoff", "amount": 0.36},
             {"source": "Mod 2", "dest": "oscAPos", "amount": 0.42},
             {"source": "Wheel", "dest": "oscAWarp", "amount": 0.48},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -2845,6 +2948,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.42},
             {"source": "Mod 2", "dest": "filt1Cutoff", "amount": 0.34},
             {"source": "Wheel", "dest": "filtBalance", "amount": 0.60},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -2897,6 +3002,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "filt1Cutoff", "amount": 0.38},
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.34},
             {"source": "Wheel", "dest": "filt1Res", "amount": 0.36},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "oscAWarp", "amount": 0.28},
         ],
     ),
     p(
@@ -2951,6 +3058,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "filt2Cutoff", "amount": 0.48},
             {"source": "Mod 2", "dest": "oscAPos", "amount": 0.42},
             {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.42},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "oscAWarp", "amount": 0.15},
         ],
     ),
     p(
@@ -3002,6 +3111,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscBFeedback", "amount": 0.36},
             {"source": "Mod 1", "dest": "filt2Shape", "amount": 0.34},
             {"source": "Wheel", "dest": "filt1FmAmt", "amount": 0.42},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -3065,6 +3176,8 @@ PRESETS = [
             {"source": "Mod 2", "dest": "filt2Cutoff", "amount": 0.34},
             {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.42},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.42},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "oscAWarp", "amount": 0.28},
         ],
     ),
     # Contrast — Keys
@@ -3111,6 +3224,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.08},
             {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.39},
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.12},
+            {"source": "Pressure", "dest": "oscAWarp", "amount": 0.18},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -3158,6 +3273,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.08},
             {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.25},
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.12},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -3207,6 +3324,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.08},
             {"source": "Wheel", "dest": "oscBRingAmt", "amount": 0.32},
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.12},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.22},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -3257,6 +3376,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.08},
             {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.25},
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.12},
+            {"source": "Pressure", "dest": "oscAWarp", "amount": 0.18},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -3308,6 +3429,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.08},
             {"source": "Wheel", "dest": "oscAWarp", "amount": 0.29},
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.12},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.22},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -3355,6 +3478,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.08},
             {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.25},
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.12},
+            {"source": "Pressure", "dest": "oscAWarp", "amount": 0.18},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -3405,6 +3530,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.08},
             {"source": "Wheel", "dest": "oscAPos", "amount": -0.44},
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.12},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -3454,6 +3581,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.08},
             {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.25},
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.12},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     # Contrast — Pads
@@ -3499,6 +3628,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.35},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.32},
             {"source": "Mod 2", "dest": "filt1Cutoff", "amount": 0.16},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -3545,6 +3676,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.35},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.32},
             {"source": "Mod 2", "dest": "filt1Cutoff", "amount": 0.16},
+            {"source": "Pressure", "dest": "oscAWarp", "amount": 0.18},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -3595,6 +3728,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.35},
             {"source": "Wheel", "dest": "oscAPos", "amount": 0.41},
             {"source": "Mod 2", "dest": "filt1Cutoff", "amount": 0.16},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -3643,6 +3778,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.35},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.32},
             {"source": "Mod 2", "dest": "filt1Cutoff", "amount": 0.16},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.22},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -3689,6 +3826,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.35},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.32},
             {"source": "Mod 2", "dest": "filt1Cutoff", "amount": 0.16},
+            {"source": "Pressure", "dest": "oscAWarp", "amount": 0.18},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -3738,6 +3877,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.35},
             {"source": "Wheel", "dest": "oscAPos", "amount": -0.47},
             {"source": "Mod 2", "dest": "filt1Cutoff", "amount": 0.16},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.22},
+            {"source": "Slide", "dest": "oscAWarp", "amount": 0.28},
         ],
     ),
     p(
@@ -3789,6 +3930,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.35},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.32},
             {"source": "Mod 2", "dest": "filt1Cutoff", "amount": 0.16},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     # Contrast — Plucks
@@ -3839,6 +3982,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.12},
             {"source": "Wheel", "dest": "oscAPos", "amount": 0.5},
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.2},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -3886,6 +4031,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.12},
             {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.32},
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.2},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -3933,6 +4080,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.12},
             {"source": "Wheel", "dest": "echoMix", "amount": 0.46},
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.2},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAWarp", "amount": 0.28},
         ],
     ),
     p(
@@ -3984,6 +4133,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.12},
             {"source": "Wheel", "dest": "oscAWarp", "amount": 0.48},
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.2},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -4031,6 +4182,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.12},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.38},
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.2},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -4080,6 +4233,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.12},
             {"source": "Wheel", "dest": "oscBRingAmt", "amount": 0.29},
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.2},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.23},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -4130,6 +4285,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.12},
             {"source": "Wheel", "dest": "oscAPos", "amount": -0.54},
             {"source": "Mod Env", "dest": "oscBFmAmt", "amount": 0.2},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.23},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     # Contrast — Leads
@@ -4179,6 +4336,7 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.14},
             {"source": "Wheel", "dest": "oscAWarp", "amount": 0.32},
             {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.26},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -4224,6 +4382,7 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.14},
             {"source": "Wheel", "dest": "oscAWarp", "amount": 0.32},
             {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.26},
+            {"source": "Slide", "dest": "oscAWarp", "amount": 0.28},
         ],
     ),
     p(
@@ -4270,6 +4429,7 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.14},
             {"source": "Wheel", "dest": "oscAPos", "amount": -0.55},
             {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.26},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -4316,6 +4476,7 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.14},
             {"source": "Wheel", "dest": "oscAWarp", "amount": 0.32},
             {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.26},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -4366,6 +4527,7 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.14},
             {"source": "Wheel", "dest": "oscAWarp", "amount": 0.32},
             {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.26},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -4416,6 +4578,7 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.14},
             {"source": "Wheel", "dest": "oscBFmAmt", "amount": 0.28},
             {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.26},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -4465,6 +4628,7 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.14},
             {"source": "Wheel", "dest": "oscAWarp", "amount": 0.32},
             {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.26},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     # Contrast — Bass
@@ -4511,6 +4675,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.21},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.38},
             {"source": "Mod 1", "dest": "filt1Cutoff", "amount": 0.08},
+            {"source": "Pressure", "dest": "filt1Res", "amount": 0.22},
+            {"source": "Slide", "dest": "oscAWarp", "amount": 0.28},
         ],
     ),
     p(
@@ -4560,6 +4726,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.21},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.38},
             {"source": "Mod 1", "dest": "filt1Cutoff", "amount": 0.24},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -4607,6 +4775,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.21},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.38},
             {"source": "Mod 1", "dest": "filt1Cutoff", "amount": 0.08},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAWarp", "amount": 0.28},
         ],
     ),
     p(
@@ -4652,6 +4822,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.21},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.38},
             {"source": "Mod 1", "dest": "filt1Cutoff", "amount": 0.24},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.23},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -4697,6 +4869,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.21},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.38},
             {"source": "Mod 1", "dest": "filt1Cutoff", "amount": 0.08},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -4744,6 +4918,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.21},
             {"source": "Wheel", "dest": "oscAPos", "amount": -0.43},
             {"source": "Mod 1", "dest": "filt1Cutoff", "amount": 0.24},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAWarp", "amount": 0.28},
         ],
     ),
     p(
@@ -4792,6 +4968,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.21},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.38},
             {"source": "Mod 1", "dest": "filt1Cutoff", "amount": 0.24},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -4842,6 +5020,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.21},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.38},
             {"source": "Mod 1", "dest": "filt1Cutoff", "amount": 0.08},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.23},
+            {"source": "Slide", "dest": "filt2Cutoff", "amount": 0.19},
         ],
     ),
     p(
@@ -4888,6 +5068,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.21},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.38},
             {"source": "Mod 1", "dest": "filt1Cutoff", "amount": 0.08},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.23},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -4936,6 +5118,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.21},
             {"source": "Wheel", "dest": "filt1Cutoff", "amount": 0.38},
             {"source": "Mod 1", "dest": "filt1Cutoff", "amount": 0.24},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     # Contrast — Chords
@@ -4980,6 +5164,8 @@ PRESETS = [
         [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.18},
             {"source": "Wheel", "dest": "phaserMix", "amount": 0.44},
+            {"source": "Pressure", "dest": "oscAWarp", "amount": 0.18},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -5026,6 +5212,8 @@ PRESETS = [
         [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.18},
             {"source": "Wheel", "dest": "oscAWarp", "amount": 0.31},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -5072,6 +5260,8 @@ PRESETS = [
         [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.18},
             {"source": "Wheel", "dest": "phaserMix", "amount": 0.44},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.13},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -5114,6 +5304,8 @@ PRESETS = [
         [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.18},
             {"source": "Wheel", "dest": "phaserMix", "amount": 0.44},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.22},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -5157,6 +5349,8 @@ PRESETS = [
         [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.18},
             {"source": "Wheel", "dest": "phaserMix", "amount": 0.44},
+            {"source": "Pressure", "dest": "oscAWarp", "amount": 0.18},
+            {"source": "Slide", "dest": "oscBFine", "amount": 0.23},
         ],
     ),
     p(
@@ -5200,6 +5394,8 @@ PRESETS = [
         [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.18},
             {"source": "Wheel", "dest": "phaserMix", "amount": 0.44},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.22},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     # Contrast — Textures
@@ -5252,6 +5448,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.43},
             {"source": "Wheel", "dest": "oscBRingAmt", "amount": 0.44},
             {"source": "Mod 2", "dest": "filt1Cutoff", "amount": 0.16},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -5300,6 +5498,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.43},
             {"source": "Wheel", "dest": "oscBRingAmt", "amount": 0.44},
             {"source": "Mod 2", "dest": "filt1Cutoff", "amount": 0.16},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -5349,6 +5549,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.43},
             {"source": "Wheel", "dest": "oscBRingAmt", "amount": 0.44},
             {"source": "Mod 2", "dest": "filt1Cutoff", "amount": 0.16},
+            {"source": "Pressure", "dest": "filt1Cutoff", "amount": 0.21},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
     p(
@@ -5397,6 +5599,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.43},
             {"source": "Wheel", "dest": "oscBRingAmt", "amount": 0.44},
             {"source": "Mod 2", "dest": "filt1Cutoff", "amount": 0.16},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "oscAWarp", "amount": 0.28},
         ],
     ),
     p(
@@ -5446,6 +5650,8 @@ PRESETS = [
             {"source": "Mod 1", "dest": "oscAPos", "amount": 0.43},
             {"source": "Wheel", "dest": "oscBRingAmt", "amount": 0.44},
             {"source": "Mod 2", "dest": "filt1Cutoff", "amount": 0.16},
+            {"source": "Pressure", "dest": "oscBFmAmt", "amount": 0.19},
+            {"source": "Slide", "dest": "oscAPos", "amount": 0.31},
         ],
     ),
 ]

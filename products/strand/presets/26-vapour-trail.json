@@ -482,6 +482,11 @@
             "source": "Pressure",
             "dest": "filt1Cutoff",
             "amount": 0.28
+        },
+        {
+            "source": "Slide",
+            "dest": "oscBFine",
+            "amount": 0.35
         }
     ]
 }

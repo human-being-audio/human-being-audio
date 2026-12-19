@@ -291,6 +291,16 @@
             "source": "Mod Env",
             "dest": "oscBFmAmt",
             "amount": 0.2
+        },
+        {
+            "source": "Pressure",
+            "dest": "oscBFmAmt",
+            "amount": 0.21
+        },
+        {
+            "source": "Slide",
+            "dest": "oscAPos",
+            "amount": 0.31
         }
     ]
 }

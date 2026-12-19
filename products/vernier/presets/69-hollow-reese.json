@@ -197,7 +197,12 @@
         {
             "source": "Slide",
             "dest": "zFreq",
-            "amount": 0.22
+            "amount": 0.11
+        },
+        {
+            "source": "Pressure",
+            "dest": "zMorph",
+            "amount": 0.24
         },
         {
             "source": "Macro 1",

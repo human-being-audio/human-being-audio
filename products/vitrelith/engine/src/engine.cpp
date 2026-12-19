@@ -1268,7 +1268,7 @@ struct Engine::Impl {
                 leadFreePhase = 0.0f;
             }
 
-            // Evaluate 4 shared Motion modulators & 32-slot via-scaled Matrix!
+            // Evaluate 4 shared Motion modulators & 48-slot via-scaled Matrix!
             laneClock.hostPpq =
                 transport.playing ? (transport.ppq + beatsPerSample * static_cast<double>(pos)) : internalPpq;
             laneClock.freeSec = freeClockSec;

@@ -286,6 +286,16 @@
             "source": "Wheel",
             "dest": "phaserMix",
             "amount": 0.44
+        },
+        {
+            "source": "Pressure",
+            "dest": "oscAWarp",
+            "amount": 0.18
+        },
+        {
+            "source": "Slide",
+            "dest": "oscAPos",
+            "amount": 0.31
         }
     ]
 }

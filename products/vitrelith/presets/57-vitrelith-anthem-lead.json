@@ -179,6 +179,11 @@
             "via": "Wheel"
         },
         {
+            "amount": 0.21,
+            "dest": "formantVowel",
+            "source": "Slide"
+        },
+        {
             "amount": -0.68,
             "dest": "filtCutoff",
             "source": "Macro 1"
