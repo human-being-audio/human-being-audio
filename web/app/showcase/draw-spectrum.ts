@@ -136,6 +136,8 @@ const drawPeakBars = ({
   const barW = Math.max(1.8, Math.min(4.5, step * 0.62));
 
   for (let i = 0; i < barCount; i += 1) {
+    // Manifest bars are already floored at 8 by factory/showcase/build_showcase.py (PEAK_FLOOR);
+    // keep 0.08 here as a defensive floor for fallback/unmeasured inputs.
     const normPeak = Math.max(0.08, (peaks[i] ?? 12) / 100);
     const frac = (i + 0.5) / barCount;
     const x = PAD_X + i * step + (step - barW) * 0.5;
