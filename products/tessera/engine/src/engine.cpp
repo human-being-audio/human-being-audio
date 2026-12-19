@@ -80,6 +80,8 @@ struct Voice {
     double spawnCountdown = 0.0;
     int spawnedCount = 0;
     int lastCellIndex = 0;
+    Params memberParams{};
+    double slideOffset = 0.0, pressureOctaves = 0.0;
     double cursorX = 0.42;
     double cursorY = 0.45;
 
@@ -1123,6 +1125,33 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     const auto sums = Matrix::sums(impl_->routes, impl_->modSources, impl_->lastSends);
     const Params played = Matrix::apply(params, sums);
 
+    // A direct assignment replaces the stock gesture so its depth can also be reversed.
+    if (impl_->mpeEnabled) {
+        bool pressureCut = true, slideY = true;
+        for (const auto& r : impl_->routes) {
+            if (!r.active())
+                continue;
+            if (r.source == ModSource::pressure && r.dest == Matrix::destFor(ParamId::filterCutoff))
+                pressureCut = false;
+            if (r.source == ModSource::slide && r.dest == Matrix::destFor(ParamId::cursorY))
+                slideY = false;
+        }
+        for (auto& v : impl_->voices) {
+            if (!v.active || v.isTouch || v.channel < 2)
+                continue;
+            auto sources = impl_->modSources;
+            auto& bend = sources[static_cast<std::size_t>(ModSource::bend)];
+            auto& pressure = sources[static_cast<std::size_t>(ModSource::pressure)];
+            auto& slide = sources[static_cast<std::size_t>(ModSource::slide)];
+            bend = std::clamp(bend + v.mpeBend, -1.0, 1.0);
+            pressure = std::max(pressure, v.mpePressure);
+            slide = std::clamp(slide + v.mpeSlide, -1.0, 1.0);
+            v.memberParams = Matrix::apply(params, Matrix::sums(impl_->routes, sources));
+            v.slideOffset = slideY ? 0.35 * slide : 0.0;
+            v.pressureOctaves = pressureCut ? 1.8 * pressure : 0.0;
+        }
+    }
+
     // Handle Freeze latch on current nearest cell.
     const bool frozenNow = played.on(ParamId::freeze);
     const auto mapMode = static_cast<MapMode>(played.choice(ParamId::mapMode));
@@ -1143,10 +1172,6 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     const double bendRangeSemi =
         static_cast<double>(kBendSemitones[static_cast<std::size_t>(played.choice(ParamId::bendRange))]);
     const auto filterModel = filterModelAt(played.choice(ParamId::filterModel));
-    const double filtRes = std::clamp(static_cast<double>(played[ParamId::filterRes]), 0.0, 1.0);
-    const double filtShape = std::clamp(static_cast<double>(played[ParamId::filterShape]), 0.0, 1.0);
-    const double filtEnvAmt = std::clamp(static_cast<double>(played[ParamId::filterEnvAmt]), -1.0, 1.0);
-    const double keyTrack = std::clamp(static_cast<double>(played[ParamId::filterKeyTrack]), 0.0, 1.0);
     const double velSens = std::clamp(static_cast<double>(played[ParamId::velSens]), 0.0, 1.0);
     const double subSplitHz = std::clamp(static_cast<double>(played[ParamId::subSplitHz]), 50.0, 220.0);
     const bool subLockOn = played.on(ParamId::subLock);
@@ -1155,7 +1180,6 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     const double haloDampHz = std::clamp(static_cast<double>(played[ParamId::haloDamp]), 800.0, 16000.0);
     const double haloShim = std::clamp(static_cast<double>(played[ParamId::haloShimmer]), 0.0, 1.0);
     const double haloWidth = std::clamp(static_cast<double>(played[ParamId::haloWidth]), 0.0, 2.0);
-    const double jitter = std::clamp(static_cast<double>(played[ParamId::jitter]), 0.0, 1.0);
     const bool limitOn = played.on(ParamId::limit);
     const double ceilingLin = std::pow(10.0, static_cast<double>(played[ParamId::ceiling]) * 0.05);
     const double outGainTarget = std::pow(10.0, static_cast<double>(played[ParamId::outputGain]) * 0.05);
@@ -1273,9 +1297,6 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
         double lowestEnv = 0.0;
 
         const bool updateCoefs = (s & 15) == 0;
-        const double density = std::clamp(static_cast<double>(played[ParamId::density]), 1.0, 8.0);
-        const double baseGrainSamples = std::clamp(
-            static_cast<double>(played[ParamId::grainSizeMs]) * 0.001 * impl_->sr, 0.014 * impl_->sr, 0.42 * impl_->sr);
         const auto gMode = static_cast<GrainMode>(played.choice(ParamId::grainMode));
 
         for (int vi = 0; vi < Impl::kMaxVoices; ++vi) {
@@ -1298,20 +1319,19 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             else
                 v.currentMidi = v.targetMidi;
 
-            const double vBend =
-                impl_->mpeEnabled
-                    ? (v.mpeBend * impl_->memberBendRangeSt + static_cast<double>(expr.pitchBend) * bendRangeSemi)
-                    : (static_cast<double>(expr.pitchBend) * bendRangeSemi);
-            const double vSlide = impl_->mpeEnabled ? v.mpeSlide : static_cast<double>(expr.slide);
-            const double vPress =
-                impl_->mpeEnabled ? v.mpePressure : std::max(v.mpePressure, static_cast<double>(expr.pressure));
+            const bool member = impl_->mpeEnabled && !v.isTouch && v.channel >= 2;
+            const Params& vp = member ? v.memberParams : played;
+            const double vBend = (member ? v.mpeBend * impl_->memberBendRangeSt : 0.0) +
+                                 static_cast<double>(expr.pitchBend) * bendRangeSemi;
+            const double xOffset = vp[ParamId::cursorX] - played[ParamId::cursorX];
+            const double yOffset = vp[ParamId::cursorY] - played[ParamId::cursorY] + (member ? v.slideOffset : 0.0);
 
             const double baseX =
                 v.isTouch ? static_cast<double>(touchX_.load(std::memory_order_relaxed)) : impl_->smCursorX;
             const double baseY =
                 v.isTouch ? static_cast<double>(touchY_.load(std::memory_order_relaxed)) : impl_->smCursorY;
-            const double vx = std::clamp(baseX + orb.dx, 0.01, 0.99);
-            const double vy = std::clamp(baseY + orb.dy + (impl_->mpeEnabled ? 0.35 * vSlide : 0.0), 0.01, 0.99);
+            const double vx = std::clamp(baseX + orb.dx + xOffset, 0.01, 0.99);
+            const double vy = std::clamp(baseY + orb.dy + yOffset, 0.01, 0.99);
             v.cursorX = vx;
             v.cursorY = vy;
 
@@ -1326,7 +1346,13 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             // Grain scheduler (phase-safe COLA spacing with optional gentle jitter).
             v.spawnCountdown -= 1.0;
             if (v.spawnCountdown <= 0.0) {
-                impl_->spawnGrain(v, terrain, played, vx, vy, vBend);
+                impl_->spawnGrain(v, terrain, vp, vx, vy, vBend);
+                const double density = std::clamp(static_cast<double>(vp[ParamId::density]), 1.0, 8.0);
+                const double baseGrainSamples =
+                    std::clamp(static_cast<double>(vp[ParamId::grainSizeMs]) * 0.001 * impl_->sr, 0.014 * impl_->sr,
+                               0.42 * impl_->sr);
+                const double jitter = std::clamp(static_cast<double>(vp[ParamId::jitter]), 0.0, 1.0);
+
                 const double baseHop = std::max(64.0, baseGrainSamples / density);
                 const double jitScale = (gMode == GrainMode::silk) ? 0.08 : 0.30;
                 const double hop = baseHop * (1.0 + jitScale * jitter * impl_->rng.bipolar());
@@ -1382,11 +1408,19 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
 
             // Per-voice 23-model Studio Filter (updated every 16 samples -> exact, zero zipper, low CPU).
             if (updateCoefs) {
+                const double filtRes = std::clamp(static_cast<double>(vp[ParamId::filterRes]), 0.0, 1.0);
+                const double filtShape = std::clamp(static_cast<double>(vp[ParamId::filterShape]), 0.0, 1.0);
+                const double filtEnvAmt = std::clamp(static_cast<double>(vp[ParamId::filterEnvAmt]), -1.0, 1.0);
+                const double keyTrack = std::clamp(static_cast<double>(vp[ParamId::filterKeyTrack]), 0.0, 1.0);
                 const double ktOct = keyTrack * ((effectiveMidi - 60.0) / 12.0);
                 const double envOct = filtEnvAmt * 4.8 * mEnv * (0.4 + 0.6 * static_cast<double>(v.velocity));
-                const double pressOct = (impl_->mpeEnabled || v.mpePressure > 0.0) ? (1.8 * vPress) : 0.0;
+                const double pressOct = member ? v.pressureOctaves
+                                        : v.mpePressure > 0.0
+                                            ? 1.8 * std::max(v.mpePressure, static_cast<double>(expr.pressure))
+                                            : 0.0;
+                const double cutRatio = member ? static_cast<double>(vp[ParamId::filterCutoff]) / targetCut : 1.0;
                 const double cutHz =
-                    std::clamp(impl_->smCutoff * std::pow(2.0, ktOct + envOct + pressOct), 20.0, 19500.0);
+                    std::clamp(impl_->smCutoff * cutRatio * std::pow(2.0, ktOct + envOct + pressOct), 20.0, 19500.0);
                 v.filtCoefs.set({filterModel, cutHz, filtRes, filtShape}, activeRate);
             }
 

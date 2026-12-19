@@ -1675,7 +1675,7 @@ TEST_CASE("MPE: two Poly 4 notes on separate member channels bend, press, and sl
 
 TEST_CASE("Poly 4 keeps the older finger's filter, saturation and string spread alive", "[engine][mpe]") {
     using Id = ln::ParamId;
-    for (const auto dest : {Id::filt1Hz, Id::drive, Id::detune, Id::tone, Id::outputGain}) {
+    for (const auto dest : {Id::filt1Hz, Id::filt1Res, Id::drive, Id::detune, Id::tone, Id::outputGain}) {
         CAPTURE(ln::spec(dest).key);
         auto run = [&](int channel) {
             auto p = ln::Params::defaults();

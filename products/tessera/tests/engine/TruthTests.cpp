@@ -696,3 +696,27 @@ TEST_CASE("Factory presets play one chord within 6 dB of each other at their lou
          << "Bring the loudest and quietest toward the median with their Output (outputGain), not their sound.");
     CHECK(levels.back().first - levels.front().first <= maxSpreadDb);
 }
+
+TEST_CASE("Delaunay routes pressure to the older finger's terrain position alone", "[engine][truth][mpe]") {
+    const auto preset = ts::parsePreset(R"({"modMatrix":[{"source":"Pressure","dest":"cursorX","amount":0.5}]})");
+    REQUIRE(preset);
+    ts::Engine engine;
+    engine.prepare(48000.0, 64);
+    engine.setMpeEnabled(true);
+    engine.setRoutes(preset->routes);
+    engine.noteOn(48, 0.8f, 2);
+    engine.noteOn(55, 0.8f, 3);
+    engine.setChannelPressure(2, 0.9f);
+    float left[64]{}, right[64]{};
+    ts::TelemetrySnapshot played;
+    for (int i = 0; i < 48; ++i)
+        engine.process(preset->params, {}, {}, left, right, 64, &played);
+    REQUIRE(played.voices[0].active);
+    REQUIRE(played.voices[1].active);
+    CHECK(played.voices[0].x > played.voices[1].x + 0.15f);
+    engine.setChannelPressure(2, 0.0f);
+    engine.setChannelPressure(3, 0.9f);
+    for (int i = 0; i < 48; ++i)
+        engine.process(preset->params, {}, {}, left, right, 64, &played);
+    CHECK(played.voices[1].x > played.voices[0].x + 0.15f);
+}

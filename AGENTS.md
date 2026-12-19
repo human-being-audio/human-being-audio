@@ -67,7 +67,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
     - `limiter.h`
     - `nonblocking.h`
     - `nonlinear_mod.h` (asymmetric ESP bus saturator, 12-stage ZDF phaser, 3-band tunable cavity, bounded Van der Pol relaxation oscillator-filter, 3D binaural Doppler orbit, and cubic Hermite delay)
-    - `member_notes.h` (MPE member and last-note priority with expression held per key)
+    - `member_notes.h` (MPE member and last-note priority, overlapping zone and member sustain with `MemberPedals`, and `KeyPressures` for unison notes)
     - `modal.h` (the eigenfrequency ratios, weights and nodal orders of six struck bodies, 24 modes each: Strike Body's shell and Cutline's Resonator)
     - `note_stack.h`
     - `oscillator.h`
@@ -193,7 +193,8 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
       - where the Mutate amount is kept (`mutate_amount.h`: the session's `mutateAmount` property)
       - the test every instrument with a Mutate runs (`mutate_probe.h`: `probeMutate`, and `HBA_MUTATE_TESTS`, which makes it one test case a sound)
       - `MidiExpressionParser`
-      - `mpe.h`
+      - `mpe.h` (the session’s MPE switch, which `StudioProcessor` detects when reporting host capability)
+      - `test/mpe_probe.h` (`probeMemberIsolation`, the instrument processor test for channel-local pedals and panic)
       - `tuning.h` (`TuningHost`: ODDSound MTS-ESP client, MIDI Tuning Standard SysEx, session-embedded Scala `.scl`/`.kbm`, and `TuningFiles` async pickers; `test/tuning_probe.h`: shared empirical audio-fundamental microtuning test suite)
       - `parameters.h` (`makeParameterLayout`, which given only a product's table reads it through the table's own `fromNormalised`, `toNormalised`, `formatValue` and `parseValueText`, and whose ranges snap each value to where a host's 0..1 round trip leaves it (`withRoundTripSnap`), `ParameterReadout`, the engine's read of one parameter's own value, `ParameterSnapshotter`, and `defaultMissingParameters`, which fills absent parameter rows before session restore where the product opts in)
       - `render_midi_block.h`

@@ -828,8 +828,8 @@ struct Engine::Impl {
     bool fingerFilter = false;
     bool fingerSpread = false;
     static constexpr bool fingerDestination(ParamId id) noexcept {
-        return id == ParamId::outputGain || id == ParamId::tone || id == ParamId::filt1Hz || id == ParamId::detune ||
-               id == ParamId::drive || id == ParamId::strataPos;
+        return id == ParamId::outputGain || id == ParamId::tone || id == ParamId::filt1Hz || id == ParamId::filt1Res ||
+               id == ParamId::detune || id == ParamId::drive || id == ParamId::strataPos;
     }
     std::array<double, kModCount> prevModSends{};
 
@@ -904,7 +904,7 @@ struct Engine::Impl {
                                           r.via == ModSource::pressure || r.via == ModSource::slide);
                 if (usesPolySrc && fingerDestination(dp)) {
                     voiceSlots[static_cast<std::size_t>(voiceSlotCount++)] = i;
-                    fingerFilter |= dp == ParamId::filt1Hz;
+                    fingerFilter |= dp == ParamId::filt1Hz || dp == ParamId::filt1Res;
                     fingerSpread |= dp == ParamId::detune;
                 }
                 if (usesPolySrc && (dp == ParamId::outputGain || dp == ParamId::tone))
@@ -2601,10 +2601,9 @@ struct Engine::Impl {
             const double subClean = subRotator.processCosSin(subPre, cSub, sSub) * sSubLvl * 0.45;
             masterPhase = hba::dsp::frac(masterPhase + masterInc);
 
-            // Per-voice MPE level & tone modulation in Poly 4 when Pressure/Slide routes target Output or Tone.
             std::array<double, kMaxPolyVoices> polyExprGain{1.0, 1.0, 1.0, 1.0};
             std::array<double, kMaxPolyVoices> polyToneVal{sTone, sTone, sTone, sTone};
-            std::array<double, kMaxPolyVoices> cutoff{}, spread{}, push{}, positions{};
+            std::array<double, kMaxPolyVoices> cutoff{}, resonance{}, spread{}, push{}, positions{};
             positions.fill(sStrataPos);
             if (independent) {
                 auto local = src;
@@ -2632,9 +2631,10 @@ struct Engine::Impl {
                     push[idx] = delta(ParamId::drive);
                     spread[idx] = std::clamp(sDetune + delta(ParamId::detune), 0.0, 80.0);
                     if (splitFilter) {
+                        resonance[idx] = std::clamp(sF1Res + delta(ParamId::filt1Res), 0.0, 0.96);
                         cutoff[idx] = std::clamp(sF1 * moved(ParamId::filt1Hz) / eff(ParamId::filt1Hz), 24.0, 18000.0);
                         if (!v.tuned || (sampleIndex & 3u) == 0u) {
-                            v.filter.tune(filt1Mode, cutoff[idx], sF1Res, osRate);
+                            v.filter.tune(filt1Mode, cutoff[idx], resonance[idx], osRate);
                             v.tuned = true;
                         }
                     }
@@ -3158,8 +3158,8 @@ struct Engine::Impl {
                                         voice_left, voice_right);
                             const auto articulate = [&](int side, double x) noexcept {
                                 if (splitFilter)
-                                    x = pv.filter.process(side, x * voiceScale, filt1Mode, cutoff[idx], sF1Res, osRate,
-                                                          polyToneVal[idx], hilbertCoefs, freqShiftRateFix) /
+                                    x = pv.filter.process(side, x * voiceScale, filt1Mode, cutoff[idx], resonance[idx],
+                                                          osRate, polyToneVal[idx], hilbertCoefs, freqShiftRateFix) /
                                         voiceScale;
                                 // Local drive excites the shared shaper. Pulling away cleans up this note alone.
                                 if (push[idx] > 0.0) {

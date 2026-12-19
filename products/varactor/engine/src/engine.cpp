@@ -1584,7 +1584,7 @@ void Engine::noteOn(int midiNote, float velocity, int memberChannel) noexcept HB
 void Engine::noteOff(int midiNote, int memberChannel, float releaseVelocity) noexcept HBA_NONBLOCKING {
     if (memberChannel >= 2) {
         for (auto& v : impl_->voices)
-            if (v.gate && v.midiNote == midiNote && v.memberChannel == memberChannel)
+            if (v.gate && v.sourceNote == midiNote && v.memberChannel == memberChannel)
                 v.ampEnv.setReleaseVelocity(releaseVelocity);
     }
     impl_->handleNoteOff(midiNote, memberChannel, impl_->hasLastParams ? &impl_->lastParams : nullptr);
