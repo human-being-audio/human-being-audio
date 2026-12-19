@@ -165,4 +165,70 @@ void Engine::renderMobiusSample(const ModeRenderArgs& a, double& sumBodyL, doubl
     }
 }
 
+// A finger joins the path at its own pitch. Capture the lane's position once so even a
+// chord struck halfway through an automatic turn starts at the intervals the player chose.
+void Engine::renderFingers(Mode mode, const ModeRenderArgs& a, double& bodyL, double& bodyR,
+                           double& sub) noexcept HBA_NONBLOCKING {
+    const double anchor = fingers_.anchor;
+    const double floor = manifold::mobiusFloorMidi(anchor);
+    const bool spiral = mode == Mode::spiral;
+    const int copies = spiral ? kOctaveCount : mode == Mode::mobius ? manifold::kMobiusCopies : 1;
+    const double step = spiral ? a.ratioSemi : 12.0;
+    const double span = static_cast<double>(copies);
+    const double maxHz = manifold::kMaxHzOfRate * a.sr;
+    const double slew = hba::dsp::onePoleCoef(0.005, a.invSr);
+    for (std::size_t i = 0; i < fingers_.lanes.size(); ++i) {
+        auto& f = fingers_.lanes[i];
+        const double motion = spiral ? a.curSpiralPos * step : voicePitchRamp_[i].next();
+        if (f.channel == 0 && f.level < kSilentEnvelope)
+            continue;
+        if (f.world != static_cast<int>(mode)) {
+            f.world = static_cast<int>(mode);
+            f.origin = motion;
+        }
+        const double pitch = f.pitch.step(
+            static_cast<double>(f.note) + f.held.bend + pitchBendSt_ + (motion - f.origin), a.voicePitchCoef);
+        f.pressure += slew * (f.held.pressure - f.pressure);
+        f.slide += slew * (f.held.slide - f.slide);
+        f.level += (f.channel != 0 ? attackCoef_ : std::min(1.0, releaseCoef_ * f.releaseRate)) *
+                   ((f.channel != 0 ? f.velocity : 0.0) - f.level);
+        const double pan = (1.0 + kBasePans[i] * a.width) * 0.25 * hba::dsp::kPi;
+        const double gain = f.level * (0.78 + 0.44 * f.pressure);
+        const double l = std::cos(pan), r = std::sin(pan);
+        const double centre = copies == 1 ? 0.0
+                                          : std::clamp((a.bellLog2 + (69.0 - floor) / 12.0 - manifold::kLog2A4Hz +
+                                                        1.6 * f.slide + 0.45 * f.pressure) *
+                                                           12.0 / step,
+                                                       0.7, span - 0.7);
+        for (int c = 0; c < copies; ++c) {
+            const auto ci = static_cast<std::size_t>(c);
+            const double u = hba::dsp::frac(((pitch - floor) / step + c) / span) * span;
+            const double weight = copies == 1 ? 1.0 : manifold::bellWeight(u, span, centre, a.bellWidth);
+            const double hz =
+                std::clamp(midiToHz(copies == 1 ? pitch : floor + u * step), manifold::kVoiceMinHz, maxHz);
+            auto& ps = partials_[i][ci];
+            const auto osc = [&](double& phase, double inc) noexcept HBA_NONBLOCKING {
+                phase = hba::dsp::frac(phase + inc);
+                if (weight < 1e-6)
+                    return 0.0;
+                const double wave = manifold::timbreSample(a.timbre, phase, inc, a.formantRatio, a.foldAmt, a.pw);
+                // Down isolates the fundamental. Up adds a bright octave, tapering before Nyquist.
+                const double octave = std::clamp((0.245 - inc) * 20.0, 0.0, 1.0);
+                const double colour = std::clamp(f.slide + 0.25 * f.pressure, -1.0, 1.0);
+                const double mix = colour < 0 ? -0.82 * colour : 0.55 * colour * octave;
+                return wave * (1.0 - mix) + mix * std::sin((colour < 0 ? 1.0 : 2.0) * hba::dsp::kTwoPi * phase);
+            };
+            const double x = osc(ps.phaseA, hz * a.invSr / a.detuneRatio);
+            const double y = osc(ps.phaseB, hz * a.invSr * a.detuneRatio);
+            const double mid = 0.5 * (x + y), side = 0.32 * (x - y) * a.width;
+            const double w = gain * weight * (copies == 1 ? 0.42 : 0.28);
+            bodyL += w * (mid * l + side);
+            bodyR += w * (mid * r - side);
+        }
+    }
+    // Keep the first key in the bass register throughout the phrase, independent of member bends.
+    const double root = anchor - 12.0 * std::floor((anchor - 30.0) / 12.0) + pitchBendSt_;
+    fingers_.subPhase = hba::dsp::frac(fingers_.subPhase + midiToHz(root) * a.invSr);
+    sub = std::sin(hba::dsp::kTwoPi * fingers_.subPhase) * manifold::kCopedentSubLevel;
+}
 } // namespace tg

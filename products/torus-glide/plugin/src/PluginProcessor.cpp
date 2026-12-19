@@ -108,8 +108,8 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
     // Room for a full OutMidiBuffer (events take up to 9 bytes in a MidiBuffer) from
-    // each kMaxRenderFrames-long engine call a block of this size makes.
-    const int callsPerBlock = (blockSize_ + kMaxRenderFrames - 1) / kMaxRenderFrames;
+    // each shorter MPE engine call a block of this size makes.
+    const int callsPerBlock = (blockSize_ + kMpeRenderFrames - 1) / kMpeRenderFrames;
     generatedMidi_.ensureSize(static_cast<std::size_t>(std::max(4096, callsPerBlock * OutMidiBuffer::kCapacity * 9)));
     standalonePpq_ = 0.0;
     cpuLoad.prepare(sampleRate_);
@@ -120,6 +120,9 @@ void PluginProcessor::prepareEngine() {
     const auto qualityIdx =
         static_cast<std::size_t>(renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime()));
     engine_.prepare(sampleRate_, blockSize_, kQualityFactors[qualityIdx]);
+    midiParser_.reset();
+    midiParser_.setMpe(mpe.on());
+    auditionPlaying_ = false;
     engine_.setModCurves(curves.all());
     engine_.setRoutes(modulation.routes());
     engine_.setSceneMatrix(matrix.get());
@@ -185,30 +188,74 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message, bool allowKey
         Engine& engine;
         std::atomic<int>& lastNote;
         bool allowKS;
+        int member;
         void onNoteOn(int note, float velocity) noexcept {
-            engine.noteOn(note, velocity, allowKS);
+            if (member && !(allowKS && note >= 12 && note <= 15))
+                engine.memberOn(member, note, velocity);
+            else
+                engine.noteOn(note, velocity, allowKS);
             if (!(allowKS && note >= 12 && note <= 15))
                 lastNote.store(note, std::memory_order_relaxed);
         }
-        void onNoteOff(int note) noexcept { engine.noteOff(note); }
-        void onPitchBend(float semitones) noexcept { engine.pitchBend(semitones); }
+        void onNoteOff(int note, float lift) noexcept {
+            if (member)
+                engine.memberOff(member, note, lift);
+            else
+                engine.noteOff(note);
+        }
+        void onPitchBend(float semitones) noexcept {
+            if (member)
+                engine.memberBend(member, semitones);
+            else
+                engine.pitchBend(semitones);
+        }
         // The parser scales onPitchBend by the RPN range itself.
         void onPitchBendRange(float) noexcept {}
         void onModWheel(float norm01) noexcept { engine.setModWheel(norm01); }
-        void onSustain(bool down) noexcept { engine.sustain(down); }
-        void onTimbre(float norm01) noexcept { engine.setTimbre(norm01); }
-        void onChannelPressure(float norm01) noexcept { engine.setAftertouch(norm01); }
-        void onPolyAftertouch(int, float norm01) noexcept { engine.setAftertouch(norm01); }
+        void onSustain(bool down) noexcept {
+            if (member)
+                engine.memberSustain(member, down);
+            else
+                engine.sustain(down);
+        }
+        void onTimbre(float norm01) noexcept {
+            if (member)
+                engine.memberSlide(member, norm01 * 2.0f - 1.0f);
+            else
+                engine.setTimbre(norm01);
+        }
+        void onChannelPressure(float norm01) noexcept {
+            if (member)
+                engine.memberPressure(member, norm01);
+            else
+                engine.setAftertouch(norm01);
+        }
+        void onPolyAftertouch(int note, float norm01) noexcept {
+            if (member)
+                engine.memberPressure(member, norm01, note);
+            else
+                engine.setAftertouch(norm01);
+        }
         void onResetControllers() noexcept {
+            if (member) {
+                engine.memberReset(member);
+                return;
+            }
             engine.sustain(false);
             engine.setModWheel(0.0f);
             engine.setTimbre(0.5f);
             engine.setAftertouch(0.0f);
             engine.pitchBend(0.0f);
         }
-        void onAllNotesOff() noexcept { engine.allNotesOff(); }
+        void onAllNotesOff() noexcept {
+            if (member)
+                engine.memberAllOff(member);
+            else
+                engine.allNotesOff();
+        }
     };
-    midiParser_.process(message, Sink{engine_, lastNote_, allowKeySwitch});
+    const int ch = message.getChannel();
+    midiParser_.process(message, Sink{engine_, lastNote_, allowKeySwitch, midiParser_.isMemberChannel(ch) ? ch : 0});
 }
 
 // A learned controller moves its parameter while bypassed too; emit MPE all-notes-off and clear meters.
@@ -216,6 +263,10 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
     juce::AudioProcessor::processBlockBypassed(buffer, midi);
+    if (midiParser_.mpe()) {
+        engine_.allNotesOff();
+        auditionPlaying_ = false;
+    }
     engine_.flushBypass(&outMidi_);
     for (int i = 0; i < outMidi_.count; ++i) {
         const auto& ev = outMidi_.events[static_cast<std::size_t>(i)];
@@ -250,6 +301,16 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine_.clearKeySwitch();
     const bool allowKeySwitch = params.flag(ParamId::keySwitch) && params.choice(ParamId::mode) != 0;
 
+    if (const bool on = mpe.on(); on != midiParser_.mpe()) {
+        engine_.allNotesOff();
+        engine_.setModWheel(0);
+        engine_.pitchBend(0);
+        engine_.setAftertouch(0);
+        engine_.setTimbre(0.5f);
+        midiParser_.reset();
+        midiParser_.setMpe(on);
+        auditionPlaying_ = false;
+    }
     const bool wantAudition = auditionWanted_.load(std::memory_order_relaxed);
     const int desiredAudNote = 36 + params.choice(ParamId::rootKey); // Octave 2 (e.g., F2 = 41)
     if (wantAudition != auditionPlaying_) {
@@ -280,10 +341,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     float peakL = 0.0f, peakR = 0.0f, gainReductionDb = 0.0f, limiterGain = 1.0f;
     double squares = 0.0;
     int rendered = 0;
-    // At most kMaxRenderFrames per engine call: one call's MPE output (a bend and a
-    // timbre per voice every 64+ samples) then always fits in OutMidiBuffer.
+    // A fast sweep can re-strike every lane on each 64-sample tick, with a fresh pressure and slide.
+    // Six such ticks plus zone configuration fit in the fixed output buffer.
+    const int frames = midiParser_.mpe() ? kMpeRenderFrames : kMaxRenderFrames;
     hba::host::renderMidiBlock(
-        buffer, midi, monoScratchR_, kMaxRenderFrames,
+        buffer, midi, monoScratchR_, frames,
         [&](int offset, int count, float* left, float* right) {
             Transport seg = transportStart;
             if (seg.playing)

@@ -846,3 +846,128 @@ TEST_CASE("Mobius' live MPE out bends on through each turn of the torus", "[engi
     CHECK(turnsSeen >= 4);
     CHECK(restrikes < turnsSeen); // bending on, not jumping back at every turn
 }
+
+TEST_CASE("A glide belongs to its MPE finger across all three worlds", "[engine][mpe-input]") {
+    const int mode = GENERATE(0, 1, 2);
+    auto params = tg::Params::defaults();
+    params.set(tg::ParamId::mode, static_cast<float>(mode));
+    params.set(tg::ParamId::mpeOut, 1);
+    auto play = [&](int channel, int gesture) {
+        auto e = std::make_unique<tg::Engine>();
+        e->prepare(48000, 256);
+        e->memberOn(2, 41, 0.9f);
+        e->memberOn(3, 48, 0.8f);
+        tg::OutMidiBuffer out;
+        std::array<float, 256> l{}, r{};
+        std::vector<float> rendered;
+        int ons = 0;
+        for (int b = 0; b < 48; ++b) {
+            if (b == 20) {
+                if (gesture == 0)
+                    e->memberBend(channel, 3);
+                if (gesture == 1)
+                    e->memberPressure(channel, 1);
+                if (gesture == 2)
+                    e->memberSlide(channel, 1);
+            }
+            e->process(params, {120, static_cast<double>(b) * 256 / 24000, true}, l.data(), r.data(), 256, &out);
+            for (int j = 0; j < out.count; ++j) {
+                const auto& ev = out.events[static_cast<std::size_t>(j)];
+                if ((ev.data[0] & 0xf0) == 0x90)
+                    ++ons;
+            }
+            rendered.insert(rendered.end(), l.begin(), l.end());
+        }
+        CHECK(ons == 2);
+        CHECK(e->telemetry().rootMidi == Approx(41));
+        CHECK(rmsOf(rendered) > 0.0001);
+        return std::pair{rendered, e->telemetry().voicePitches};
+    };
+    const auto rest = play(2, -1);
+    for (int gesture = 0; gesture < 3; ++gesture) {
+        CAPTURE(mode, gesture);
+        const auto a = play(2, gesture), b = play(3, gesture);
+        CHECK(a.first != rest.first);
+        CHECK(b.first != rest.first);
+        CHECK(a.first != b.first);
+        CHECK(play(4, gesture).first == rest.first);
+        CHECK(a.second[1] == rest.second[1]);
+        CHECK(b.second[0] == rest.second[0]);
+        if (gesture == 0) {
+            CHECK(a.second[0] - rest.second[0] == Approx(3).margin(0.01));
+            CHECK(b.second[1] - rest.second[1] == Approx(3).margin(0.01));
+        }
+    }
+}
+
+TEST_CASE("Torus fingers can share a key, pedal and steal without releasing another lane", "[engine][mpe-input]") {
+    auto e = std::make_unique<tg::Engine>();
+    e->prepare(48000, 256);
+    std::array<float, 256> l{}, r{};
+    auto held = [&] {
+        e->process(tg::Params::defaults(), {}, l.data(), r.data(), 256);
+        return e->telemetry().memberChannels;
+    };
+    e->memberOn(2, 48, 1);
+    e->memberOn(3, 48, 1);
+    e->memberSustain(2, true);
+    e->memberOff(2, 48);
+    e->memberOff(3, 48);
+    CHECK(held()[0] == 2);
+    CHECK(held()[1] == 0);
+    e->memberReset(2);
+    CHECK(held()[0] == 0);
+    e->reset();
+    for (int ch = 2; ch <= 6; ++ch)
+        e->memberOn(ch, 40 + ch, 1);
+    e->memberOn(16, 60, 1);
+    e->memberOff(2, 42);
+    CHECK(held()[0] == 16);
+    CHECK(held()[1] == 3);
+    e->memberAllOff(3);
+    CHECK(held()[0] == 16);
+    CHECK(held()[1] == 0);
+    e->sustain(true);
+    e->memberOff(16, 60);
+    CHECK(held()[0] == 16);
+    e->sustain(false);
+    CHECK(held()[0] == 0);
+    e->allNotesOff();
+    for (int ch : held())
+        CHECK(ch == 0);
+}
+
+TEST_CASE("A quick MPE lift damps the released lane and reaches MIDI out", "[engine][mpe-input]") {
+    auto p = tg::Params::defaults();
+    p.set(tg::ParamId::mode, 1);
+    p.set(tg::ParamId::mpeOut, 1);
+    p.set(tg::ParamId::space, 0);
+    p.set(tg::ParamId::subAnchor, 0);
+    p.set(tg::ParamId::releaseMs, 500);
+    auto tail = [&](float lift) {
+        auto e = std::make_unique<tg::Engine>();
+        e->prepare(48000, 256);
+        e->memberOn(2, 60, 0.9f);
+        tg::OutMidiBuffer out;
+        std::array<float, 256> l{}, r{};
+        std::vector<float> samples;
+        bool sent = false;
+        for (int b = 0; b < 100; ++b) {
+            if (b == 40)
+                e->memberOff(2, 60, lift);
+            e->process(p, {}, l.data(), r.data(), 256, &out);
+            for (int j = 0; j < out.count; ++j) {
+                const auto& event = out.events[static_cast<std::size_t>(j)];
+                if (event.data[0] == 0x81 && event.data[2] == static_cast<int>(lift * 127))
+                    sent = true;
+            }
+            if (b >= 75)
+                samples.insert(samples.end(), l.begin(), l.end());
+        }
+        CHECK(sent);
+        return rmsOf(samples);
+    };
+    const auto slow = tail(0);
+    REQUIRE(slow > 1e-5);
+    CHECK(tail(1) < 0.45 * slow);
+}

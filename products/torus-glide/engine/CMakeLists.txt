@@ -4,6 +4,7 @@ add_library(tg_engine STATIC
     src/engine.cpp
     src/export.cpp
     src/modes.cpp
+    src/mpe_input.cpp
     src/mpe_output.cpp)
 
 target_include_directories(tg_engine PUBLIC include)

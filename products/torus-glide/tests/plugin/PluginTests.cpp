@@ -768,3 +768,75 @@ TEST_CASE("Torus Glide bounces at its on-render Quality and plays live as before
     CHECK(session.restored == 2);
     CHECK(session.oldSession == hba::core::kRenderAsLive);
 }
+
+TEST_CASE("MPE In recalls the lower zone and sends only the played lanes", "[plugin][mpe-input]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto owner = makeProcessor();
+    auto& proc = *owner;
+    proc.setRateAndBufferSizeDetails(48000, 2048);
+    proc.prepareToPlay(48000, 2048);
+    juce::MemoryBlock original;
+    proc.getStateInformation(original);
+    REQUIRE_FALSE(proc.mpe.on());
+    proc.mpe.set(true);
+    proc.presets.load(14);
+    REQUIRE(proc.mpe.on());
+    proc.state.getParameter("mpeOut")->setValueNotifyingHost(1);
+    proc.state.getParameter("mode")->setValueNotifyingHost(0);
+    juce::MemoryBlock session;
+    proc.getStateInformation(session);
+    proc.mpe.set(false);
+    proc.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+    REQUIRE(proc.mpe.on());
+    juce::AudioBuffer<float> buffer(2, 2048);
+    juce::MidiBuffer midi;
+    using M = juce::MidiMessage;
+    midi.addEvent(M::pitchWheel(2, 10240), 0);
+    midi.addEvent(M::noteOn(2, 41, 0.8f), 17);
+    midi.addEvent(M::noteOn(3, 41, 0.8f), 17);
+    midi.addEvent(M::channelPressureChange(3, 127), 32);
+    midi.addEvent(M::controllerEvent(2, 74, 127), 100);
+    midi.addEvent(M::pitchWheel(1, 16383), 128);
+    proc.processBlock(buffer, midi);
+    auto s = proc.telemetry.read();
+    REQUIRE(s.memberPerformance);
+    CHECK(s.voicePitches[0] - s.voicePitches[1] == Approx(12).margin(0.01));
+    CHECK(s.voicePitches[1] > 42.8f);
+    CHECK(s.memberPressure[0] == 0);
+    CHECK(s.memberPressure[1] > 0.98f);
+    CHECK(s.memberSlide[0] > 0.98f);
+    CHECK(s.memberSlide[1] == 0);
+    int strikes = 0;
+    bool pressed = false, slid = false;
+    for (auto event : midi) {
+        const auto m = event.getMessage();
+        if (m.isNoteOn()) {
+            ++strikes;
+            CHECK(event.samplePosition == 17);
+        }
+        if (m.isChannelPressure() && m.getChannel() == 3 && m.getChannelPressureValue() > 120)
+            pressed = true;
+        if (m.isControllerOfType(74) && m.getChannel() == 2 && m.getControllerValue() > 120)
+            slid = true;
+    }
+    CHECK(strikes == 2);
+    CHECK(pressed);
+    CHECK(slid);
+    midi.clear();
+    midi.addEvent(M::allNotesOff(2), 0);
+    midi.addEvent(M::controllerEvent(3, 121, 0), 0);
+    proc.processBlock(buffer, midi);
+    s = proc.telemetry.read();
+    CHECK(s.memberChannels[0] == 0);
+    CHECK(s.memberChannels[1] == 3);
+    CHECK(s.memberPressure[1] < 0.001f);
+    bool released = false;
+    for (auto event : midi)
+        if (event.getMessage().isNoteOff()) {
+            CHECK(event.getMessage().getChannel() == 2);
+            released = true;
+        }
+    CHECK(released);
+    proc.setStateInformation(original.getData(), static_cast<int>(original.getSize()));
+    CHECK_FALSE(proc.mpe.on());
+}

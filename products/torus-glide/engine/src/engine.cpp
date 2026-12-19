@@ -86,6 +86,10 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     for (auto& x : keysDown_)
         x = false;
     heldNotes_.clear();
+    fingers_ = {};
+    pitchBendSt_ = 0;
+    modWheel_ = aftertouch_ = 0;
+    timbreCc_ = 0.5f;
     sustainDown_ = false;
     gateOpen_ = false;
     keySwitchScene_ = -1;
@@ -277,6 +281,14 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     const bool padDrone =
         params.flag(ParamId::padHold) || (params.flag(ParamId::padTouch) && params.flag(ParamId::touchPlay));
 
+    const bool memberGate = fingers_.playing();
+    if (fingers_.engaged && !memberGate && (gateOpen_ || padDrone || envLevel_ < kSilentEnvelope)) {
+        fingers_.engaged = false;
+        // Pad or ordinary keys take over the bank. Never revive a discarded tail.
+        fingers_.lanes = {};
+        voiceRampPrimed_ = false;
+    }
+    const bool keyboard = fingers_.engaged;
     const double smoothFast = hba::dsp::onePoleCoef(0.008, invSr);
     const double smoothPad = hba::dsp::onePoleCoef(0.014, invSr);
     const double voicePitchCoef = hba::dsp::onePoleCoef(0.0022, invSr);
@@ -349,19 +361,23 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         const double padY = padYSmooth_.step(targetPadY, smoothFast);
         lastPadAmt = padAmt;
 
-        const bool anyGate = gateOpen_ || padDrone;
-        if (anyGate && !gateWasOpen_ && !gateOpen_)
+        const bool anyGate = gateOpen_ || padDrone || memberGate;
+        if (anyGate && !gateWasOpen_ && !gateOpen_ && !memberGate)
             openNoteClock(); // the pad opened the gate: its drone is a note to the modulators
         gateWasOpen_ = anyGate;
-        const double envTarget = anyGate ? (gateOpen_ ? static_cast<double>(velocity_) : 0.92) : 0.0;
+        const double envTarget = memberGate ? fingers_.strength
+                                 : anyGate  ? (gateOpen_ ? static_cast<double>(velocity_) : 0.92)
+                                            : 0.0;
         const double envCoef = anyGate ? attackCoef_ : releaseCoef_;
         envLevel_ += envCoef * (envTarget - envLevel_);
         envUnit_ += envCoef * ((anyGate ? 1.0 : 0.0) - envUnit_);
 
         // Root MIDI note: MIDI keys always take priority; Drone/Touch anchors to the Root Key's octave 2.
-        const double baseNoteMidi = gateOpen_ ? static_cast<double>(currentNote_) : static_cast<double>(36 + rootPc);
+        const double baseNoteMidi = keyboard    ? fingers_.anchor
+                                    : gateOpen_ ? static_cast<double>(currentNote_)
+                                                : static_cast<double>(36 + rootPc);
         const double targetRootMidi = baseNoteMidi + static_cast<double>(pitchBendSt_);
-        const double rootMidi = rootMidiSmooth_.step(targetRootMidi, glideCoef_);
+        const double rootMidi = keyboard ? targetRootMidi : rootMidiSmooth_.step(targetRootMidi, glideCoef_);
         lastRootMidi = rootMidi;
 
         // Sample-rate loop cycle integrator (bar-locked while the pad is not moving it)
@@ -415,7 +431,8 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
 
             ModSourceValues src{};
             src[static_cast<std::size_t>(ModSource::ampEnv)] = std::clamp(envUnit_, 0.0, 1.0);
-            src[static_cast<std::size_t>(ModSource::velocity)] = static_cast<double>(velocity_);
+            src[static_cast<std::size_t>(ModSource::velocity)] =
+                keyboard ? fingers_.strength : static_cast<double>(velocity_);
             src[static_cast<std::size_t>(ModSource::note)] = noteSourceValue(baseNoteMidi);
             src[static_cast<std::size_t>(ModSource::wheel)] = static_cast<double>(modWheel_);
             src[static_cast<std::size_t>(ModSource::pressure)] = static_cast<double>(aftertouch_);
@@ -522,7 +539,9 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
                 const double cycleShift = mode == Mode::mobius ? static_cast<double>(mobiusCycleOffset_) * 12.0 : 0.0;
                 for (int v = 0; v < kVoiceCount; ++v) {
                     const auto vi = static_cast<std::size_t>(v);
-                    const double targetP = targetVoicePitches[vi] + cycleShift;
+                    // A played key supplies its own absolute pitch. Ramp only the lane's
+                    // movement so that changing the root or master bend never moves it twice.
+                    const double targetP = targetVoicePitches[vi] + cycleShift - (keyboard ? rootMidi : 0.0);
                     if (!voiceRampPrimed_) {
                         voicePitchRamp_[vi].snap(targetP);
                         voicePitchSmooth_[vi].snap(targetP);
@@ -535,7 +554,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
 
             // MPE Lower Zone MIDI output at throttled intervals: the voices as they sound, Möbius' whole turns included
             // (as the dragged MIDI file and the telemetry have them), so a turn bends on instead of jumping back.
-            if (mpeOut != nullptr && mpeEnabled) {
+            if (mpeOut != nullptr && mpeEnabled && !keyboard) {
                 mpeThrottleCounter_ -= kControlInterval;
                 if (mpeThrottleCounter_ <= 0 || !anyGate) {
                     std::array<double, kVoiceCount> mpePitches = targetVoicePitches;
@@ -624,7 +643,16 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             curBellLog2,
             spiralChordRatio,
         };
-        if (mode == Mode::spiral)
+        if (keyboard) {
+            renderFingers(mode, modeArgs, sumBodyL, sumBodyR, sumSub);
+            if (mpeOut && mpeEnabled && --mpeThrottleCounter_ <= 0) {
+                std::array<double, kVoiceCount> pitches{};
+                for (std::size_t j = 0; j < pitches.size(); ++j)
+                    pitches[j] = fingers_.lanes[j].pitch.value();
+                updateMpeVoices(*mpeOut, i, pitches, memberGate, mpeRangeSt, 0.5);
+                mpeThrottleCounter_ = mpeThrottleSamples;
+            }
+        } else if (mode == Mode::spiral)
             renderSpiralSample(modeArgs, sumBodyL, sumBodyR, sumSub, lastEffectiveBellLog2);
         else if (mode == Mode::copedent)
             renderCopedentSample(modeArgs, sumBodyL, sumBodyR, sumSub);
@@ -671,8 +699,9 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         const double gateGain = manifold::rissetGateGain(curRissetGate, curBarPhase);
         lastGateEnv = gateGain;
 
-        const double gatedBodyL = bodyL * gateGain * envLevel_;
-        const double gatedBodyR = bodyR * gateGain * envLevel_;
+        const double bodyEnvelope = keyboard ? 1.0 : envLevel_;
+        const double gatedBodyL = bodyL * gateGain * bodyEnvelope;
+        const double gatedBodyR = bodyR * gateGain * bodyEnvelope;
 
         // Upper-band stereo dimension chorus + 4-tap Hadamard FDN reverb (above Sub X-Over only)
         double wetSpaceL = gatedBodyL;
@@ -795,11 +824,18 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     telemetry_.sampleRate = static_cast<float>(sr);
     telemetry_.gateLevel = static_cast<float>(lastGateEnv);
     telemetry_.sounding = envLevel_ > 1e-3;
+    telemetry_.memberPerformance = keyboard;
     telemetry_.sinceNote = noteCounter_ > 0 ? static_cast<float>(static_cast<double>(noteSamples_) * invSr) : -1.0f;
     for (int v = 0; v < kVoiceCount; ++v) {
         const auto vi = static_cast<std::size_t>(v);
+        const auto& f = fingers_.lanes[vi];
+        telemetry_.memberChannels[vi] = f.channel;
+        telemetry_.memberPressure[vi] = static_cast<float>(f.pressure);
+        telemetry_.memberSlide[vi] = static_cast<float>(f.slide);
         telemetry_.voicePitches[vi] =
-            static_cast<float>(mode == Mode::spiral ? targetVoicePitches[vi] : voicePitchSmooth_[vi].value());
+            keyboard
+                ? static_cast<float>(f.pitch.value())
+                : static_cast<float>(mode == Mode::spiral ? targetVoicePitches[vi] : voicePitchSmooth_[vi].value());
     }
     telemetry_.peakL = blockPeakL;
     telemetry_.peakR = blockPeakR;
@@ -832,7 +868,9 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     // The held notes (up to the 5 lowest), for Live Chord Capture.
     int heldCount = 0;
     for (int k = 0; k < 128 && heldCount < kVoiceCount; ++k) {
-        if (keysDown_[static_cast<std::size_t>(k)])
+        if (keysDown_[static_cast<std::size_t>(k)] ||
+            std::any_of(fingers_.lanes.begin(), fingers_.lanes.end(),
+                        [k](const Finger& f) noexcept { return f.channel != 0 && f.down && f.note == k; }))
             telemetry_.heldNotes[static_cast<std::size_t>(heldCount++)] = k;
     }
     telemetry_.heldNoteCount = heldCount;
