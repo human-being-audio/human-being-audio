@@ -11,6 +11,13 @@ Each product card also has six short audio clips, rendered offline from the prod
 - `python3 factory/showcase/build_showcase.py --product <slug> --keep-wav <dir>` renders, encodes
   and rewrites only that product's clips and manifest entries. A new product also goes into `SHOWCASE_PRODUCTS`
   in `factory/quality/native.py` (`build_showcase.py` imports it from there, and `test_native.py` checks it matches `CMakeLists.txt`). Delete MP3s whose ids changed.
+- Every clip's `duration` and `peaks` (64 bars, floored at `PEAK_FLOOR = 8`) are measured from the encoded MP3
+  (`read_mp3_peaks`), whether or not the product has a recipe here. For a product without a recipe, put its MP3s under
+  `web/public/audio/<slug>/`, add its clip metadata entries to `web/app/audioManifest.json`, and run
+  `python3 factory/showcase/build_showcase.py --measure <slug>` (which rewrites only `duration` and `peaks`).
+- Before committing any clip or manifest change, run `python3 factory/showcase/build_showcase.py --check <slug>` (or
+  `--check` for all products). No CI job has `ffmpeg`, so CI cannot run this check; `web/tests/contracts.test.ts` checks
+  only the JSON shape and the floor of 8.
 - Check the WAVs before committing: no level dropouts (RMS per 250 ms), sensible width, and the source audible.
   You can't listen from the desktop app, so the founder's ears are the final check; say so.
 

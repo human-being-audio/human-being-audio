@@ -130,7 +130,9 @@ a drone under a video, a chord label without its 9th and a false voice count. Fi
 
 Different from the video: six short rendered clips per product. Read `references/showcase-clips.md` before
 changing them; the short version is real sources through the engine, no demo exciter, no drums under tonal
-effects, notes inside the harmony the effect is given, and `build_showcase.py --product <slug>`.
+effects, notes inside the harmony the effect is given, and `build_showcase.py --product <slug>` (or
+`--measure <slug>` for a product without a recipe). No CI job has `ffmpeg`, so run
+`python3 factory/showcase/build_showcase.py --check <slug>` before committing.
 
 ## Reference files
 

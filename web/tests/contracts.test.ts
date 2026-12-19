@@ -248,23 +248,10 @@ const releasedSlugs = (): string[] =>
     .filter(([, { stage }]) => stage === undefined)
     .map(([slug]) => slug);
 
-// web/app/audioManifest.json: written by factory/showcase/build_showcase.py.
+// web/app/audioManifest.json: written by factory/showcase/build_showcase.py (--measure <slug> measures
+// any clip's duration and peaks from its MP3; --product <slug> renders a recipe product).
 const PEAK_BARS = 64;
 const LOWEST_BAR = 8;
-
-// These products' clips list bars under 8, which build_showcase.py never writes (it floors each
-// bar at 8), so the script as it stands did not write them. Their bars are held to 0-100 until
-// build_showcase.py --product <slug> renders them again; then take the product off this list.
-const BARS_UNDER_8 = new Set([
-  "aperture",
-  "bench",
-  "catenary",
-  "coriolis",
-  "crestline",
-  "halide",
-  "tessera",
-  "valence",
-]);
 
 const Clip = Schema.Struct({
   bpm: Schema.Int.check(Schema.isGreaterThan(0)),
@@ -297,18 +284,16 @@ const clipOf = (slug: string) =>
               path: ["src"],
             },
           ]),
-      ...(BARS_UNDER_8.has(slug)
-        ? []
-        : peaks.flatMap((bar, at) =>
-            bar < LOWEST_BAR
-              ? [
-                  {
-                    issue: `Expected a bar of ${LOWEST_BAR} to 100, as build_showcase.py draws them, got ${bar}`,
-                    path: ["peaks", at],
-                  },
-                ]
-              : []
-          )),
+      ...peaks.flatMap((bar, at) =>
+        bar < LOWEST_BAR
+          ? [
+              {
+                issue: `Expected a bar of ${LOWEST_BAR} to 100, as build_showcase.py draws them, got ${bar}`,
+                path: ["peaks", at],
+              },
+            ]
+          : []
+      ),
     ])
   );
 
@@ -334,19 +319,8 @@ void test("web/app/audioManifest.json keeps the contract build_showcase.py write
     "web/app/audioManifest.json",
     audioManifest(manifest, studioSlugs()),
     manifest,
-    "build_showcase.py writes it: fix the script and run python3 factory/showcase/build_showcase.py --product <slug>, rather than editing the file."
+    "build_showcase.py writes it: run python3 factory/showcase/build_showcase.py --measure <slug> (or --product <slug> for a recipe product), rather than editing the file."
   );
-  const clips = Schema.decodeUnknownSync(
-    Schema.Record(Schema.String, Schema.Array(Clip))
-  )(manifest);
-  for (const slug of BARS_UNDER_8) {
-    assert.ok(
-      (clips[slug] ?? []).some(({ peaks }) =>
-        peaks.some((bar) => bar < LOWEST_BAR)
-      ),
-      `${slug}'s clips draw no bar under ${LOWEST_BAR} now: take it off BARS_UNDER_8 in tests/contracts.test.ts`
-    );
-  }
 });
 
 // products/<slug>/docs/parameters.json: written by each product's parameter test from its table
