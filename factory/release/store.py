@@ -4,9 +4,12 @@
     store.py deliver-bundle [--edition YEAR] FILE...
     store.py bundle-versions [--edition YEAR]
     store.py open-edition YEAR
-    store.py note <product|edition-YEAR> FILE
+    store.py note <product|edition-YEAR> FILE [--rename]
     store.py credit EMAIL [--dry-run]
     store.py loyalty OLD NEW --ends YYYY-MM-DD [--percent N] [--dry-run]
+
+With --rename, the new licence note replaces the old brand’s note and its installers are archived
+only once every benefit has the new release.
 
 The All Plugins bundle sells in yearly editions, each with its own downloadables benefit; a paid
 product belongs to every edition from its firstEdition on. `deliver` uploads each FILE, a paid
@@ -587,6 +590,71 @@ def archived_ids(properties: BenefitProperties) -> set[str]:
     return {file_id for file_id in properties.get("files") or [] if archived.get(file_id)}
 
 
+def rename_downloads(key: str, path: Path, polar: Polar, mapping: Mapping[str, str]) -> tuple[str, list[str]]:
+    """Retire the previous brand only after the signed replacement is available in every benefit."""
+    item = release.product(key)
+    name = item["name"]
+    prior = release.INSTALLER_HISTORY.get(name)
+    suffix = " - source code and licence.txt"
+    if not prior or path.name != name + suffix or not release.store_files(item):
+        raise ValueError("Use the renamed paid product's current source and licence note")
+    old = prior["name"]
+    if old == name or release.installer_name(name, item["version"]) != name:
+        raise ValueError("Publish the renamed product first")
+    single, *editions = benefits_for(key, mapping)
+    changes: dict[str, tuple[BenefitProperties, list[str]]] = {}
+    for target in [single, *editions]:
+        before = polar.downloadables(target)
+        active = set(before["files"]) - archived_ids(before)
+        records = polar.files(active)
+        if records.keys() != active:
+            raise ValueError(f"Resolve missing files on {target} before retiring any")
+        available = {
+            record.get("name")
+            for record in records.values()
+            if record.get("is_uploaded") and not record.get("flagged_malicious_at")
+        }
+        if not available.issuperset(release.store_files(item)):
+            raise ValueError(f"Deliver all current {name} installers to {target} before retiring any")
+        if target == single and not available.intersection({path.name, old + suffix}):
+            raise ValueError(f"Check the source and licence note on {target}")
+        stale = []
+        for file_id in before["files"]:
+            if file_id not in active:
+                continue
+            filename = _opt_str(records[file_id], "name") or ""
+            version = release.store_version(key, filename)
+            if version and release.installer_name(name, version) == old:
+                stale.append(file_id)
+            elif target == single and filename in (old + suffix, path.name):
+                stale.append(file_id)
+        changes[target] = before, stale
+
+    (note_id,) = upload_once([path], polar, [single])
+    retired = []
+    for target, (before, stale) in changes.items():
+        files = list(before["files"])
+        if target == single and note_id not in files:
+            files.append(note_id)
+        stale = [file_id for file_id in stale if file_id != note_id]
+        if not stale and files == before["files"]:
+            continue
+        if polar.downloadables(target) != before:
+            raise RuntimeError("The benefit changed during the rename. Check its files before retrying")
+        archived = before["archived"] | dict.fromkeys(stale, True)
+        polar.call(
+            "PATCH",
+            f"/benefits/{target}",
+            {"type": "downloadables", "properties": {"files": files, "archived": archived}},
+        )
+        after = polar.downloadables(target)
+        if set(after["files"]) != set(files) or archived_ids(after) != archived_ids(before) | set(stale):
+            raise RuntimeError(f"Verify {target} before retrying the rename")
+        print(f"{target}: {len(files)} files retained, {len(stale)} archived", file=sys.stderr)
+        retired.extend(stale)
+    return note_id, sorted(set(retired))
+
+
 def note(key: str, path: str | Path, polar: Polar, mapping: Mapping[str, str]) -> tuple[str, list[str]]:
     """Replace the read-me note of the benefit POLAR_BENEFITS names `key`: add `path` and archive
     every other listed, unarchived file of the same name. Polar hides an archived file from every
@@ -918,6 +986,7 @@ def main() -> None:
     readme = commands.add_parser("note")
     readme.add_argument("key", help="a paid product's slug or edition-<year>")
     readme.add_argument("file", type=Path)
+    readme.add_argument("--rename", action="store_true", help="Archive previous-brand downloads in every benefit")
     credited = commands.add_parser("credit")
     credited.add_argument("email", help="the address the single plug-ins were bought with")
     credited.add_argument("--dry-run", action="store_true", help="print the discount and create nothing")
@@ -952,7 +1021,8 @@ def main() -> None:
     if args.command == "note":
         (benefit_id,) = require(mapping, [args.key])
         before = polar.downloadables(benefit_id)
-        file_id, stale = note(args.key, args.file, polar, mapping)
+        replace = rename_downloads if args.rename else note
+        file_id, stale = replace(args.key, args.file, polar, mapping)
         after = polar.downloadables(benefit_id)
         for when, properties in (("Before", before), ("After", after)):
             files = properties.get("files") or []

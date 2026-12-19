@@ -2,7 +2,7 @@ name: Replace a store read-me note
 run-name: Replace the read-me note of ${{ inputs.benefit }}
 
 # Gives a Polar downloadables benefit the read-me note committed in factory/release/notes/<benefit>/
-# and archives the note of the same name it replaces, keeping every installer listed as it was.
+# and archives its predecessor. Only rename mode also archives installers of the previous name.
 # Polar's dashboard form keeps only the files it loaded when it saves, so a benefit with many
 # installers must not be edited there. An edition's note also lists the plug-in versions of its newest
 # bundle in the installer archive, as bundle.yml's delivery writes it. factory/release/README.md describes the flow.
@@ -13,6 +13,10 @@ on:
         description: The benefit's key in POLAR_BENEFITS, a paid product's slug or edition-<year>
         required: true
         type: string
+      rename:
+        description: Replace a renamed product’s licence note and archive its former installers across editions
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -57,4 +61,6 @@ jobs:
               echo "::warning::The installer archive holds no bundle.json for $BENEFIT${delivered:+ $delivered}: the note lists no versions"
             fi
           fi
-          python3 factory/release/store.py note "$BENEFIT" "$note"
+          options=()
+          if [[ ${{ inputs.rename }} == true ]]; then options+=(--rename); fi
+          python3 factory/release/store.py note "$BENEFIT" "$note" "${options[@]}"

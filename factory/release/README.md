@@ -161,6 +161,10 @@ To try the macOS installer locally without signing, lay out `PAYLOADS/<product>/
 
 The Windows installer also compiles on macOS or Linux with NSIS 3.13 (`brew install makensis`), as a check that the script and generated sections build. Export the variables `bundle.py env MANIFEST` prints, plus `PAYLOADS` (each product's Windows `VST3/`, `CLAP/`, `Standalone/`, `LICENSE` and `<Name> manual.html`, which `bundle.py manuals MANIFEST PAYLOADS` writes with Node 22.18 or newer), `BUNDLE_SECTIONS` (written by `bundle.py nsis MANIFEST FILE`) and `GITHUB_WORKSPACE` (a folder holding `design/studio/*.bmp`, `THIRD-PARTY-NOTICES.txt` and an empty `dist/`). Put a `pwsh` that exits 0 on `PATH` in place of the uninstaller signing, then run `makensis -WX factory/release/windows-bundle.nsi` under a UTF-8 locale such as `LC_ALL=en_US.UTF-8`: Homebrew's makensis crashes with `std::bad_alloc` under the `C` locale.
 
+## After a paid product changes name
+
+Once its new release is published, record the signed filenames’ version range in `installer-history.json` and commit the new `<Product> - source code and licence.txt` in `factory/release/notes/<slug>/`. Run `gh workflow run note.yml --ref main -f benefit=<slug> -f rename=true` only to retire the former name. This checks the current installers in the product and all its editions before replacing the product note and archiving the former name’s installers. It reads back the full file lists and archive flags. A retry can finish an interrupted run.
+
 ## Replace a benefit's read-me note
 
 Each downloadables benefit carries a short read-me note, since Polar won't create one without a file. Change a note through the workflow, never in Polar's dashboard: its Update Benefit form loads only the first 10 of a benefit's files, and saving it after an upload leaves the benefit with those 10 and the new file, dropping every other installer.
