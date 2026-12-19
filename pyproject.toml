@@ -118,6 +118,7 @@ extra-paths = [
     "factory/release",
     "factory",
     "factory/quality",
+    "factory/showcase",
     "design/studio",
     ".claude/skills/hba-product-media/scripts",
 ]
