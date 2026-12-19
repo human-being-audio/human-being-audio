@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/test/mpe_probe.h>
 #include <hba/host/model_edits.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
@@ -370,4 +371,8 @@ TEST_CASE("Vitrelith hears lift speed on its own member, while ordinary MIDI ret
     };
     CHECK(tail(false, 0) == tail(false, 127));
     CHECK(tail(true, 127) < 0.9 * tail(true, 0));
+}
+
+TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
+    hba::host::test::probeMemberIsolation<vt::PluginProcessor>();
 }

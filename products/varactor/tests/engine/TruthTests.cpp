@@ -697,3 +697,51 @@ TEST_CASE("Pass 3 regressions: PolyBLEP Hard Sync, oversampling-invariant Acid c
         REQUIRE(tailPeak < 1.0e-5f);
     }
 }
+
+TEST_CASE("Seq and arp notes follow their source MPE channel through transposition", "[engine][seq][mpe]") {
+    enum class Gesture { bend, pressure, slide };
+    for (auto mode : {vr::SeqMode::seq, vr::SeqMode::arp, vr::SeqMode::arpLock}) {
+        CAPTURE(mode);
+        const auto take = [mode](int member, Gesture gesture) {
+            vr::Engine eng;
+            eng.prepare(48000.0, 256);
+            vr::Params p;
+            p[vr::ParamId::seqMode] = static_cast<float>(mode);
+            p[vr::ParamId::seqLatch] = 0.f;
+            auto seq = vr::defaultSeqPattern();
+            seq.steps[0].active = true;
+            seq.steps[0].semi = 7;
+            eng.setSequence(seq);
+            vr::Transport tr{.bpm = 120.0, .ppq = 0.0, .playing = true};
+            std::array<float, 256> l{}, r{};
+            eng.process(p, tr, {}, l.data(), r.data(), 256);
+            eng.noteOn(48, 0.85f, 3);
+            vr::ModRoutes routes{};
+            routes[0] = vr::Matrix::route(vr::ModSource::pressure, vr::ParamId::foldAmount, 0.65f);
+            routes[1] = vr::Matrix::route(vr::ModSource::slide, vr::ParamId::foldAmount, 0.65f);
+            eng.setRoutes(routes);
+            switch (gesture) {
+            case Gesture::bend:
+                eng.setChannelPitchBend(member, 7.f);
+                break;
+            case Gesture::pressure:
+                eng.setNotePressure(48, 0.9f, member);
+                break;
+            case Gesture::slide:
+                eng.setChannelSlide(member, 0.9f);
+                break;
+            }
+            for (int b = 1; b < 12; ++b) {
+                tr.ppq = b * 256.0 / 24000.0;
+                eng.process(p, tr, {}, l.data(), r.data(), 256);
+            }
+            return l;
+        };
+        for (auto gesture : {Gesture::bend, Gesture::pressure, Gesture::slide}) {
+            CAPTURE(gesture);
+            const auto neighbour = take(2, gesture);
+            CHECK((take(3, gesture) != neighbour));
+            CHECK((take(4, gesture) == neighbour));
+        }
+    }
+}

@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/test/mpe_probe.h>
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/host_transport.h>
 #include <hba/host/message_thread.h>
@@ -629,4 +630,8 @@ TEST_CASE("A step edit undoes as a phrase and survives a Live session", "[plugin
     const auto recalled = restored.proc->currentParams();
     CHECK(recalled[tf::stepPitch(0)] == -7.f);
     CHECK(recalled[tf::stepVelocity(2)] == 0.f);
+}
+
+TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
+    hba::host::test::probeMemberIsolation<tf::PluginProcessor>();
 }

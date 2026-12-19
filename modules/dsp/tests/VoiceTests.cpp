@@ -420,3 +420,39 @@ TEST_CASE("Release velocity is retained until pedal up and cleared by the next s
     env.release();
     CHECK(env.tick(rates, 1.0) == Catch::Approx(0.9));
 }
+
+TEST_CASE("Overlapping zone and member pedals release only the unheld fingers", "[dsp][voice][mpe]") {
+    hba::dsp::MemberPedals pedals;
+    CHECK_FALSE(pedals.set(true, 16));
+    CHECK(pedals.holds(16));
+    CHECK_FALSE(pedals.holds(2));
+    CHECK_FALSE(pedals.set(true));
+    CHECK_FALSE(pedals.holds(hba::dsp::MemberNotes::kAudition));
+    CHECK(pedals.holds(2));
+    CHECK(pedals.set(false));
+    CHECK(pedals.holds(16));
+    CHECK_FALSE(pedals.holds(2));
+    CHECK_FALSE(pedals.set(false, 2));
+    CHECK(pedals.set(false, 16));
+    CHECK_FALSE(pedals.holds(16));
+    pedals.set(true);
+    pedals.set(true, 2);
+    CHECK(pedals.set(false, 2));
+    CHECK(pedals.holds(2));
+}
+
+TEST_CASE("Key pressure on unison notes survives the other member resetting", "[dsp][voice][mpe]") {
+    hba::dsp::KeyPressures pressure;
+    pressure.set(60, 0.3f, 2);
+    pressure.set(60, 0.8f, 16);
+    CHECK(pressure.get(60, 2) == 0.3f);
+    CHECK(pressure.get(60, 16) == 0.8f);
+    pressure.clear(2);
+    CHECK(pressure.get(60, 2) == 0.f);
+    CHECK(pressure.get(60, 16) == 0.8f);
+    pressure.set(60, 0.5f);
+    CHECK(pressure.get(60, 16) == 0.5f);
+    CHECK(pressure.get(60, 2) == 0.5f);
+    pressure.clear();
+    CHECK(pressure.get(60, 16) == 0.f);
+}

@@ -12,7 +12,7 @@
 #include <hba/dsp/filter.h>
 #include <hba/dsp/filter_response.h>
 #include <hba/dsp/limiter.h>
-#include <hba/dsp/note_stack.h>
+#include <hba/dsp/member_notes.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/voice_allocator.h>
 
@@ -174,13 +174,13 @@ struct Engine::Impl {
     ModSourceValues modSources{};
 
     std::array<Voice, kMaxVoices> voices{};
-    hba::dsp::NoteStack monoStack{};
+    hba::dsp::MemberNotes monoStack{};
     std::array<double, 17> chanBend{};
     std::array<double, 17> chanSlide{};
     std::array<double, 17> chanPressure{};
     double memberBendRangeSt = 48.0;
     bool mpeEnabled = false;
-    bool lastSustain = false;
+    hba::dsp::MemberPedals pedals{};
     VoiceMode lastVoiceMode = VoiceMode::poly;
     GlideMode lastGlideMode = GlideMode::legato;
     bool hasPlayedNote = false;
@@ -354,7 +354,7 @@ struct Engine::Impl {
         prevTouchActive = false;
         prevTouchNote = 48;
         prevTouchChord = 0;
-        lastSustain = false;
+        pedals = {};
         hasPlayedNote = false;
         voiceCounter = 0u;
         rng = RtRng{};
@@ -362,6 +362,31 @@ struct Engine::Impl {
             x = 0.0;
         for (auto& x : lastSends)
             x = 0.0f;
+    }
+
+    bool returnToHeld(Voice& v) noexcept HBA_NONBLOCKING {
+        if (lastVoiceMode == VoiceMode::poly)
+            return false;
+        const auto key = monoStack.top();
+        if (key.note < 0)
+            return false;
+        v.note = key.note;
+        v.targetMidi = tuning.keyMidi(key.note);
+        v.age = ++voiceCounter;
+        lastMidiNote = key.note;
+        if (mpeEnabled) {
+            v.channel = key.channel;
+            v.velocity = key.velocity;
+            const auto ch = static_cast<std::size_t>(key.channel);
+            v.mpeBend = chanBend[ch];
+            v.mpeSlide = chanSlide[ch];
+            v.mpePressure = std::max(chanPressure[ch], static_cast<double>(key.pressure));
+        }
+        if (lastVoiceMode == VoiceMode::mono) {
+            v.ampEnv.trigger();
+            v.modEnv.trigger();
+        }
+        return true;
     }
 
     int allocateVoice(int midiNote, int channel, VoiceMode mode, bool isTouch,
@@ -781,7 +806,7 @@ void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONB
     impl_->noteRetrigPpq = impl_->modPpq;
     impl_->noteReleasePpq = -1.0;
     ++impl_->noteSeed;
-    impl_->monoStack.push(note);
+    impl_->monoStack.push(note, ch, vel);
 
     // Default allocation (VoiceMode resolved in process via held count; mono/legato reuses voice 0 when active).
     const int idx = impl_->allocateVoice(note, ch, impl_->lastVoiceMode, false);
@@ -830,31 +855,15 @@ void Engine::noteOff(int midiNote, int channel, float releaseVelocity) noexcept 
                 v.ampEnv.setReleaseVelocity(releaseVelocity);
     }
     const int ch = std::clamp(channel, 1, 16);
-    impl_->monoStack.remove(midiNote);
-    if (impl_->lastVoiceMode != VoiceMode::poly && !impl_->monoStack.empty()) {
-        for (auto& v : impl_->voices) {
-            if (!v.active || v.isTouch || !v.held)
-                continue;
-            if (v.note == midiNote) {
-                const int prev = impl_->monoStack.top();
-                v.note = prev;
-                v.targetMidi = impl_->tuning.keyMidi(prev);
-                v.age = ++impl_->voiceCounter;
-                impl_->lastMidiNote = prev;
-                if (impl_->lastVoiceMode == VoiceMode::mono) {
-                    v.ampEnv.trigger();
-                    v.modEnv.trigger();
-                }
-                return;
-            }
-        }
-    }
+    impl_->monoStack.release(midiNote, ch);
     for (auto& v : impl_->voices) {
         if (!v.active || v.isTouch)
             continue;
         if (v.note == midiNote && (!impl_->mpeEnabled || v.channel == ch)) {
+            if (v.held && impl_->returnToHeld(v))
+                return;
             v.held = false;
-            if (impl_->lastSustain) {
+            if (impl_->pedals.holds(v.channel)) {
                 v.sustained = true;
             } else {
                 v.ampEnv.release();
@@ -865,9 +874,14 @@ void Engine::noteOff(int midiNote, int channel, float releaseVelocity) noexcept 
     impl_->latchReleaseIfIdle();
 }
 
-void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
-    impl_->monoStack.clear();
+void Engine::allNotesOff(int member) noexcept HBA_NONBLOCKING {
+    if (member)
+        impl_->monoStack.clearMidi(member);
+    else
+        impl_->monoStack.clear();
     for (auto& v : impl_->voices) {
+        if (member && (v.isTouch || v.channel != member || (v.held && impl_->returnToHeld(v))))
+            continue;
         if (v.active) {
             v.held = false;
             v.sustained = false;
@@ -910,11 +924,40 @@ void Engine::setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING {
         impl_->memberBendRangeSt = std::clamp(static_cast<double>(semitones), 1.0, 96.0);
 }
 
-void Engine::setNotePressure(int midiNote, float pressure) noexcept HBA_NONBLOCKING {
+void Engine::setNotePressure(int midiNote, float pressure, int member) noexcept HBA_NONBLOCKING {
+    impl_->monoStack.setPressure(midiNote, std::clamp(pressure, 0.f, 1.f), member);
     const double val = std::clamp(static_cast<double>(pressure), 0.0, 1.0);
     for (auto& v : impl_->voices)
-        if (v.active && !v.isTouch && v.note == midiNote)
+        if (v.active && !v.isTouch && v.note == midiNote && (!member || v.channel == member))
             v.mpePressure = val;
+}
+
+void Engine::setSustain(bool down, int member) noexcept HBA_NONBLOCKING {
+    if (!impl_->pedals.set(down, member))
+        return;
+    for (auto& v : impl_->voices) {
+        if (v.active && v.sustained && !v.held && !impl_->pedals.holds(v.channel)) {
+            v.sustained = false;
+            v.ampEnv.release();
+            v.modEnv.release();
+        }
+    }
+    impl_->latchReleaseIfIdle();
+}
+
+void Engine::clearNotePressures(int member) noexcept HBA_NONBLOCKING {
+    impl_->monoStack.clearPressures(member);
+    for (auto& v : impl_->voices)
+        if (!member || member == v.channel)
+            v.mpePressure = impl_->mpeEnabled ? impl_->chanPressure[static_cast<std::size_t>(v.channel)] : 0.0;
+}
+
+void Engine::clearMemberExpression() noexcept HBA_NONBLOCKING {
+    impl_->chanBend = {};
+    impl_->chanSlide = {};
+    impl_->chanPressure = {};
+    impl_->pedals = {};
+    clearNotePressures();
 }
 
 void Engine::setMpeEnabled(bool enabled) noexcept HBA_NONBLOCKING { impl_->mpeEnabled = enabled; }
@@ -929,18 +972,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     userTerrainExchange_.pull();
     impl_->tuning.setRefPitch(static_cast<double>(params[ParamId::refPitch]));
 
-    // Release sustained voices when sustain pedal lifts.
-    if (impl_->lastSustain && !expr.sustain) {
-        for (auto& v : impl_->voices) {
-            if (v.active && v.sustained && !v.held) {
-                v.sustained = false;
-                v.ampEnv.release();
-                v.modEnv.release();
-            }
-        }
-        impl_->latchReleaseIfIdle();
-    }
-    impl_->lastSustain = expr.sustain;
+    setSustain(expr.sustain);
 
     // Handle direct mouse Voronoi Touch & Hold Chord audition voices (1..4 voices cleanly managed)!
     const bool tNow = touchActive_.load(std::memory_order_acquire);

@@ -129,6 +129,7 @@ struct Voice {
     bool gate = false;
     bool sustained = false;
     int midiNote = 60;
+    int sourceNote = 60;
     int memberChannel = 1;
     std::uint64_t age = 0;
 
@@ -251,8 +252,8 @@ struct Engine::Impl {
     std::array<float, 17> chanBendSt{};
     std::array<float, 17> chanPressure{};
     std::array<float, 17> chanSlide{};
-    std::array<float, 128> notePressure{};
-    bool prevSustain = false;
+    hba::dsp::KeyPressures notePressure{};
+    hba::dsp::MemberPedals pedals{};
 
     // Touch Play audition state
     bool touchActive = false;
@@ -331,9 +332,8 @@ struct Engine::Impl {
             x = 0.0f;
         for (auto& x : chanSlide)
             x = 0.0f;
-        for (auto& x : notePressure)
-            x = 0.0f;
-        prevSustain = false;
+        notePressure.clear();
+        pedals = {};
         touchActive = false;
         touchNoteCount = 0;
         hasLastNote = false;
@@ -367,8 +367,8 @@ struct Engine::Impl {
             x = 0.0f;
         for (auto& x : chanSlide)
             x = 0.0f;
-        for (auto& x : notePressure)
-            x = 0.0f;
+        notePressure.clear();
+        pedals = {};
     }
 
     void setOsFactor(int desired) noexcept HBA_NONBLOCKING {
@@ -399,8 +399,9 @@ struct Engine::Impl {
             dsp::SeqEventQueue releaseQ{};
             seq.clearAll(releaseQ);
             for (int i = 0; i < releaseQ.count; ++i) {
-                if (releaseQ.items[static_cast<std::size_t>(i)].kind == dsp::SeqEvent::Kind::noteOff)
-                    voiceNoteOff(releaseQ.items[static_cast<std::size_t>(i)].midiNote, -1, false, false);
+                const auto& ev = releaseQ.items[static_cast<std::size_t>(i)];
+                if (ev.kind == dsp::SeqEvent::Kind::noteOff)
+                    voiceNoteOff(ev.midiNote, ev.key.member, false, false);
             }
         } else if (prevSeqMode == SeqMode::off && curSeqMode != SeqMode::off) {
             // Leaving direct keyboard play into Seq/Arp: release direct gated voices so held keys cannot hang!
@@ -518,13 +519,13 @@ struct Engine::Impl {
                 v.osc[static_cast<std::size_t>(u)].reset(phaseOff);
             }
         }
-        notePressure[static_cast<std::size_t>(note)] = 0.0f;
 
         v.active = true;
         v.gate = true;
         v.sustained = false;
         v.releaseFloorCap = 0.0;
         v.midiNote = note;
+        v.sourceNote = note;
         v.memberChannel = ch;
         v.age = ++noteAgeCounter;
         v.velocity = vel;
@@ -576,8 +577,8 @@ struct Engine::Impl {
         return idx;
     }
 
-    void voiceSlideTo(int prevMidiNote, int midiNote, float velocity, bool accent, float foldLock, float cutLock,
-                      float pingLock, double slideMs) noexcept HBA_NONBLOCKING {
+    void voiceSlideTo(dsp::SeqKey key, int prevMember, int prevMidiNote, int midiNote, float velocity, bool accent,
+                      float foldLock, float cutLock, float pingLock, double slideMs) noexcept HBA_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
         const double vel = std::clamp(static_cast<double>(velocity), 0.01, 1.0);
         const bool isMono = (voiceMode == VoiceMode::mono || voiceMode == VoiceMode::legato);
@@ -589,7 +590,8 @@ struct Engine::Impl {
             std::uint64_t newestAge = 0;
             for (int i = 0; i < kMaxVoices; ++i) {
                 const auto& cand = voices[static_cast<std::size_t>(i)];
-                if (cand.active && cand.gate && cand.midiNote == prevMidiNote && cand.age >= newestAge) {
+                if (cand.active && cand.gate && cand.midiNote == prevMidiNote && cand.memberChannel == prevMember &&
+                    cand.age >= newestAge) {
                     newestAge = cand.age;
                     foundIdx = i;
                 }
@@ -597,11 +599,15 @@ struct Engine::Impl {
         }
         if (foundIdx < 0) {
             // No active voice to slide from: trigger cleanly with full envelopes!
-            voiceNoteOn(note, velocity, 1, accent, false, foldLock, cutLock, pingLock, slideMs);
+            const auto idx =
+                voiceNoteOn(note, velocity, key.member, accent, false, foldLock, cutLock, pingLock, slideMs);
+            voices[idx].sourceNote = key.note;
             return;
         }
         Voice& v = voices[static_cast<std::size_t>(foundIdx)];
         v.midiNote = note;
+        v.memberChannel = key.member;
+        v.sourceNote = key.note;
         v.age = ++noteAgeCounter;
         v.velocity = vel;
         v.targetNotePitch = static_cast<double>(note);
@@ -634,53 +640,30 @@ struct Engine::Impl {
         v.modEnv.release();
     }
 
-    void setSustain(bool down) noexcept HBA_NONBLOCKING {
-        if (prevSustain && !down) {
-            const bool isMono = (voiceMode == VoiceMode::mono || voiceMode == VoiceMode::legato);
-            if (isMono && voices[0].active && voices[0].sustained) {
-                voices[0].sustained = false;
-                const auto next = memberNotes.top();
-                if (next.note >= 0) {
-                    Voice& v = voices[0];
-                    v.midiNote = next.note;
-                    v.memberChannel = next.channel;
-                    v.velocity = std::clamp(static_cast<double>(next.velocity), 0.01, 1.0);
-                    v.targetNotePitch = static_cast<double>(next.note);
-                    v.slideRateMs = -1.0;
-                    v.gate = true;
-                    if (voiceMode == VoiceMode::mono) {
-                        v.ampEnv.trigger();
-                        v.modEnv.trigger();
-                        v.lpgL.triggerStrike(0.35 + 0.65 * v.velocity);
-                        v.lpgR.triggerStrike(0.35 + 0.65 * v.velocity);
-                    }
-                } else {
-                    releaseVoice(voices[0]);
-                }
-            }
-            for (auto& v : voices) {
-                if (v.active && v.sustained)
-                    releaseVoice(v);
-            }
+    void setSustain(bool down, int member = 0) noexcept HBA_NONBLOCKING {
+        if (!pedals.set(down, member))
+            return;
+        seq.releaseUnheld(pedals, hasLastParams && lastParams.on(ParamId::seqLatch));
+        for (auto& v : voices) {
+            if (v.active && v.sustained && !pedals.holds(v.memberChannel))
+                voiceNoteOff(v.midiNote, v.memberChannel, false);
         }
-        prevSustain = down;
     }
 
     void voiceNoteOff(int midiNote, int memberChannel, bool sustain,
                       bool allowMonoReturn = true) noexcept HBA_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
-        const bool wildcard = (memberChannel < 0);
-        const int ch = wildcard ? -1 : std::clamp(memberChannel, 0, 16);
+        const int ch = std::clamp(memberChannel, 0, 16);
 
         if (voiceMode == VoiceMode::mono || voiceMode == VoiceMode::legato) {
             // Also release any stray higher voices left over from a prior Poly/Para state.
             for (int i = 1; i < kMaxVoices; ++i) {
                 auto& sv = voices[static_cast<std::size_t>(i)];
-                if (sv.active && sv.gate && sv.midiNote == note && (wildcard || sv.memberChannel == ch))
+                if (sv.active && sv.gate && sv.midiNote == note && sv.memberChannel == ch)
                     releaseVoice(sv);
             }
             Voice& v = voices[0];
-            if (!v.active || v.midiNote != note || (!wildcard && v.memberChannel != ch))
+            if (!v.active || v.midiNote != note || v.memberChannel != ch)
                 return;
             if (sustain) {
                 v.sustained = true;
@@ -690,6 +673,8 @@ struct Engine::Impl {
                 const auto next = memberNotes.top();
                 if (next.note >= 0) {
                     v.midiNote = next.note;
+                    v.sourceNote = next.note;
+                    v.sustained = false;
                     v.memberChannel = next.channel;
                     v.velocity = std::clamp(static_cast<double>(next.velocity), 0.01, 1.0);
                     v.targetNotePitch = static_cast<double>(next.note);
@@ -708,7 +693,7 @@ struct Engine::Impl {
         }
 
         for (auto& v : voices) {
-            if (v.active && v.gate && v.midiNote == note && (wildcard || v.memberChannel == ch)) {
+            if (v.active && v.gate && v.midiNote == note && v.memberChannel == ch) {
                 if (sustain) {
                     v.sustained = true;
                 } else {
@@ -724,7 +709,9 @@ struct Engine::Impl {
         const float vel = std::clamp(velocity, 0.01f, 1.0f);
         const int ch = std::clamp(memberChannel, 0, 16);
         const bool latch = paramsOpt ? paramsOpt->on(ParamId::seqLatch) : false;
-        seq.keyDown(note, vel, latch);
+        if (ch > 0)
+            notePressure.set(note, 0.0f, ch);
+        seq.keyDown(note, vel, latch, ch);
 
         const SeqMode sm = paramsOpt ? static_cast<SeqMode>(paramsOpt->choice(ParamId::seqMode)) : SeqMode::off;
         if (sm == SeqMode::off) {
@@ -738,11 +725,11 @@ struct Engine::Impl {
         const int ch = std::clamp(memberChannel, 0, 16);
         memberNotes.release(note, ch);
         const bool latch = paramsOpt ? paramsOpt->on(ParamId::seqLatch) : false;
-        seq.keyUp(note, latch);
+        seq.keyUp(note, latch, ch, pedals);
 
         const SeqMode sm = paramsOpt ? static_cast<SeqMode>(paramsOpt->choice(ParamId::seqMode)) : SeqMode::off;
         if (sm == SeqMode::off) {
-            voiceNoteOff(note, ch, prevSustain, true);
+            voiceNoteOff(note, ch, pedals.holds(ch), true);
         }
     }
 
@@ -817,13 +804,14 @@ struct Engine::Impl {
             for (int e = 0; e < seqEvents.count; ++e) {
                 const auto& ev = seqEvents.items[static_cast<std::size_t>(e)];
                 if (ev.kind == dsp::SeqEvent::Kind::noteOn) {
-                    voiceNoteOn(ev.midiNote, ev.velocity, 1, ev.accent, false, ev.foldLock, ev.cutoffLock, ev.pingLock,
-                                -1.0);
+                    const auto idx = voiceNoteOn(ev.midiNote, ev.velocity, ev.key.member, ev.accent, false, ev.foldLock,
+                                                 ev.cutoffLock, ev.pingLock, -1.0);
+                    voices[idx].sourceNote = ev.key.note;
                 } else if (ev.kind == dsp::SeqEvent::Kind::slideTo) {
-                    voiceSlideTo(ev.prevMidiNote, ev.midiNote, ev.velocity, ev.accent, ev.foldLock, ev.cutoffLock,
-                                 ev.pingLock, slideMs);
+                    voiceSlideTo(ev.key, ev.prevMember, ev.prevMidiNote, ev.midiNote, ev.velocity, ev.accent,
+                                 ev.foldLock, ev.cutoffLock, ev.pingLock, slideMs);
                 } else if (ev.kind == dsp::SeqEvent::Kind::noteOff) {
-                    voiceNoteOff(ev.midiNote, -1, false, false);
+                    voiceNoteOff(ev.midiNote, ev.key.member, false, false);
                 }
             }
 
@@ -974,11 +962,11 @@ struct Engine::Impl {
                 const double mSlide = std::clamp(static_cast<double>(expression.slide) +
                                                      static_cast<double>(chanSlide[static_cast<std::size_t>(mCh)]),
                                                  -1.0, 1.0);
-                const double mPres = std::clamp(
-                    std::max(static_cast<double>(expression.pressure),
-                             std::max(static_cast<double>(chanPressure[static_cast<std::size_t>(mCh)]),
-                                      static_cast<double>(notePressure[static_cast<std::size_t>(v.midiNote)]))),
-                    0.0, 1.0);
+                const double mPres =
+                    std::clamp(std::max(static_cast<double>(expression.pressure),
+                                        std::max(static_cast<double>(chanPressure[static_cast<std::size_t>(mCh)]),
+                                                 static_cast<double>(notePressure.get(v.sourceNote, mCh)))),
+                               0.0, 1.0);
 
                 vSrc[static_cast<std::size_t>(ModSource::vactrol)] = isPara ? paraLpgL.conductance : v.lpgL.conductance;
                 vSrc[static_cast<std::size_t>(ModSource::seqFold)] = v.stepFoldLock;
@@ -1602,9 +1590,18 @@ void Engine::noteOff(int midiNote, int memberChannel, float releaseVelocity) noe
     impl_->handleNoteOff(midiNote, memberChannel, impl_->hasLastParams ? &impl_->lastParams : nullptr);
 }
 
-void Engine::setSustain(bool down) noexcept HBA_NONBLOCKING { impl_->setSustain(down); }
+void Engine::setSustain(bool down, int member) noexcept HBA_NONBLOCKING { impl_->setSustain(down, member); }
 
-void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
+void Engine::allNotesOff(int member) noexcept HBA_NONBLOCKING {
+    if (member > 0) {
+        impl_->seq.clearMember(member);
+        impl_->memberNotes.clearMidi(member);
+        for (const auto& v : impl_->voices) {
+            if (v.active && v.gate && v.memberChannel == member)
+                impl_->voiceNoteOff(v.midiNote, member, false);
+        }
+        return;
+    }
     dsp::SeqEventQueue q{};
     impl_->seq.clearAll(q);
     impl_->memberNotes.clear();
@@ -1638,14 +1635,10 @@ void Engine::setChannelSlide(int channel, float normMinus1To1) noexcept HBA_NONB
     if (channel >= 0 && channel <= 16)
         impl_->chanSlide[static_cast<std::size_t>(channel)] = std::clamp(normMinus1To1, -1.0f, 1.0f);
 }
-void Engine::setNotePressure(int midiNote, float norm01) noexcept HBA_NONBLOCKING {
-    if (midiNote >= 0 && midiNote < 128)
-        impl_->notePressure[static_cast<std::size_t>(midiNote)] = std::clamp(norm01, 0.0f, 1.0f);
+void Engine::setNotePressure(int midiNote, float norm01, int member) noexcept HBA_NONBLOCKING {
+    impl_->notePressure.set(midiNote, std::clamp(norm01, 0.0f, 1.0f), member);
 }
-void Engine::clearNotePressures() noexcept HBA_NONBLOCKING {
-    for (auto& x : impl_->notePressure)
-        x = 0.0f;
-}
+void Engine::clearNotePressures(int member) noexcept HBA_NONBLOCKING { impl_->notePressure.clear(member); }
 
 void Engine::setTouchPlayState(bool active, int midiNote, int chordMode) noexcept HBA_NONBLOCKING {
     constexpr std::array<std::array<int, 4>, 4> kChords{{

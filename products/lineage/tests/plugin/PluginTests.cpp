@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <hba/host/test/mpe_probe.h>
 #include <hba/core/note_name.h>
 #include <hba/core/wav.h>
 #include <hba/dsp/pitch.h>
@@ -1002,4 +1003,8 @@ TEST_CASE("Subprint MPE switch persists in session state and isolates member cha
     // Ch 2 bent from MIDI 48 -> 50 while Ch 3 stayed at MIDI 64.
     CHECK(dftDb(midiHz(50.0)) > dftDb(midiHz(48.0)) + 10.0);
     CHECK(dftDb(midiHz(64.0)) > dftDb(midiHz(66.0)) + 10.0);
+}
+
+TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
+    hba::host::test::probeMemberIsolation<ln::PluginProcessor>();
 }
