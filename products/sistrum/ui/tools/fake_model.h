@@ -27,6 +27,8 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
         Preset init;
         bank_.push_back(init);
         applyPreset(init);
+        mpe = [this] { return mpeOn_; };
+        setMpe = [this](bool on) { mpeOn_ = on; };
         renderQuality = [this] { return renderQ_; };
         setRenderQuality = [this](int step) { renderQ_ = step; };
     }
@@ -212,6 +214,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     bool playing_ = false;
     double ppq_ = 0.0;
     Telemetry visuals_{};
+    bool mpeOn_ = false;
     int renderQ_ = 0;
 };
 

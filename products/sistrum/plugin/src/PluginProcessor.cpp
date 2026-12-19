@@ -82,8 +82,10 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     touchCmd_.store(kNoCmd, std::memory_order_relaxed);
 
     const Params snap = values_.snapshot();
-    lastBendSt_ = std::clamp(snap[ParamId::bendRange], 1.0f, 24.0f);
+    lastBendSt_ = kBendSemitones[static_cast<std::size_t>(snap.choice(ParamId::bendRange))];
+    lastMpe_ = mpe.on();
     midiParser_.reset(lastBendSt_);
+    midiParser_.setMpe(lastMpe_);
     preparedOffline_.store(isNonRealtime(), std::memory_order_relaxed);
 
     const int qStep = renderQuality.played(snap.choice(ParamId::quality), isNonRealtime());
@@ -105,7 +107,9 @@ void PluginProcessor::reset() {
     hitCmd_.store(kNoCmd, std::memory_order_relaxed);
     chickVel_.store(0.0f, std::memory_order_relaxed);
     touchCmd_.store(kNoCmd, std::memory_order_relaxed);
+    lastMpe_ = mpe.on();
     midiParser_.reset(lastBendSt_);
+    midiParser_.setMpe(lastMpe_);
     engine_.reset();
     telemetry.publish(Telemetry{});
 }
@@ -139,44 +143,61 @@ Transport PluginProcessor::readTransport(int numSamples) {
 }
 
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
-    // CC 4 = standard continuous Electronic Hi-Hat Foot Pedal Controller (0 = tight closed, 127 = wide open)
+    const int ch = message.getChannel();
+    const int member = midiParser_.isMemberChannel(ch) ? ch : 0;
     if (message.isController() && message.getControllerNumber() == 4) {
-        expression_.footPedal = std::clamp(static_cast<float>(message.getControllerValue()) / 127.0f, 0.0f, 1.0f);
+        const float gap = static_cast<float>(message.getControllerValue()) / 127.f;
+        if (member)
+            engine_.setChannelFoot(member, gap);
+        else
+            expression_.footPedal = gap;
         return;
     }
-
-    const float bendDiv = std::max(1.0f, midiParser_.pitchBendRangeSt());
 
     struct Sink {
         Engine& engine;
         Expression& expr;
+        int member;
+        float masterRange;
         int channel;
-        float bendDiv;
-
-        void onNoteOn(int note, float velocity) noexcept { engine.noteOn(note, velocity, channel); }
-        void onNoteOff(int note) noexcept { engine.noteOff(note, channel); }
+        void onNoteOn(int note, float velocity) noexcept { engine.noteOn(note, velocity, member ? member : 1); }
+        void onNoteOff(int note, float lift) noexcept { engine.noteOff(note, member ? member : 1, lift); }
         void onPitchBend(float semitones) noexcept {
-            expr.pitchBend = std::clamp(semitones / bendDiv, -1.0f, 1.0f);
-            engine.setChannelPitchBend(channel, semitones);
+            if (member)
+                engine.setChannelPitchBend(member, semitones);
+            else
+                expr.pitchBend = std::clamp(semitones / masterRange, -1.0f, 1.0f);
         }
         void onPitchBendRange(float) noexcept {}
-        void onModWheel(float norm01) noexcept { expr.modWheel = std::clamp(norm01, 0.0f, 1.0f); }
-        void onSustain(bool) noexcept {}
+        void onModWheel(float norm01) noexcept {
+            if (!member)
+                expr.modWheel = norm01;
+        }
+        void onSustain(bool down) noexcept { engine.setSustain(down, member); }
         void onTimbre(float norm01) noexcept {
-            engine.setChannelSlide(channel, std::clamp(2.0f * norm01 - 1.0f, -1.0f, 1.0f));
+            if (member || channel == 1)
+                engine.setChannelSlide(channel, 2.0f * norm01 - 1.0f);
         }
         void onChannelPressure(float norm01) noexcept {
-            const float p = std::clamp(norm01, 0.0f, 1.0f);
-            expr.aftertouch = p;
-            engine.setChannelPressure(channel, p);
+            if (member)
+                engine.setChannelPressure(member, norm01);
+            else
+                expr.aftertouch = norm01;
         }
-        void onPolyAftertouch(int, float norm01) noexcept { expr.aftertouch = std::clamp(norm01, 0.0f, 1.0f); }
-        void onResetControllers() noexcept { expr = {}; }
-        void onAllNotesOff() noexcept { engine.allNotesOff(); }
+        void onPolyAftertouch(int note, float norm01) noexcept {
+            if (member)
+                engine.setNotePressure(member, note, norm01);
+            else
+                expr.aftertouch = norm01;
+        }
+        void onResetControllers() noexcept {
+            if (!member)
+                expr = {};
+            engine.resetControllers(member);
+        }
+        void onAllNotesOff() noexcept { engine.allNotesOff(member); }
     };
-
-    const int ch = std::clamp(message.getChannel(), 1, 16);
-    midiParser_.process(message, Sink{engine_, expression_, ch, bendDiv});
+    midiParser_.process(message, Sink{engine_, expression_, member, midiParser_.pitchBendRangeSt(), ch});
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
@@ -216,10 +237,20 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     engine_.setOversamplingOverride(kQualityFactors[static_cast<std::size_t>(qStep)]);
     engine_.syncParams(params);
 
-    const float bendSt = std::clamp(params[ParamId::bendRange], 1.0f, 24.0f);
+    const float bendSt = kBendSemitones[static_cast<std::size_t>(params.choice(ParamId::bendRange))];
     if (std::abs(bendSt - lastBendSt_) > 0.01f) {
         lastBendSt_ = bendSt;
         midiParser_.setPitchBendRange(bendSt);
+    }
+
+    if (const bool on = mpe.on(); on != lastMpe_) {
+        lastMpe_ = on;
+        midiParser_.reset(lastBendSt_);
+        midiParser_.setMpe(on);
+        expression_ = {};
+        engine_.allNotesOff();
+        for (int ch = 0; ch <= 16; ++ch)
+            engine_.resetControllers(ch);
     }
 
     if (const std::uint32_t hCmd = hitCmd_.exchange(kNoCmd, std::memory_order_acq_rel); hCmd != kNoCmd) {

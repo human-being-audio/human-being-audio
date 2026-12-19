@@ -271,38 +271,38 @@ TEST_CASE("MPE hit gestures change only their own hat, cymbal, shaker or metal v
             p[ss::ParamId::plateDecay] = 1200.f;
             engine.syncParams(p);
             engine.noteOn(note, 0.85f, 2);
-            std::array<float,128> l{}, r{};
+            std::array<float, 128> l{}, r{};
             std::vector<float> audio;
-            for (int i=0;i<45;++i) {
+            for (int i = 0; i < 45; ++i) {
                 if (i == 5) {
                     if (gesture == Gesture::pressure)
-                        engine.setChannelPressure(channel,1.f);
+                        engine.setChannelPressure(channel, 1.f);
                     if (gesture == Gesture::bend)
-                        engine.setChannelPitchBend(channel,5.f);
+                        engine.setChannelPitchBend(channel, 5.f);
                     if (gesture == Gesture::slide)
-                        engine.setChannelSlide(channel,-0.85f);
+                        engine.setChannelSlide(channel, -0.85f);
                 }
                 engine.process(p, {}, {}, l.data(), r.data(), 128);
-                if(i>=15)
-                    audio.insert(audio.end(),l.begin(),l.end());
+                if (i >= 15)
+                    audio.insert(audio.end(), l.begin(), l.end());
             }
             return audio;
         };
-        const auto dry=take(2,Gesture::none);
+        const auto dry = take(2, Gesture::none);
         for (auto gesture : {Gesture::pressure, Gesture::bend, Gesture::slide}) {
             CAPTURE(gesture);
-            CHECK((take(16,gesture)==dry));
-            const auto played=take(2,gesture);
-            double ref=0., changed=0., sum=0.;
-            for(std::size_t i=0;i<dry.size();++i) {
-                ref+=dry[i]*dry[i];
-                changed+=(played[i]-dry[i])*(played[i]-dry[i]);
-                sum+=played[i]*played[i];
+            CHECK((take(16, gesture) == dry));
+            const auto played = take(2, gesture);
+            double ref = 0., changed = 0., sum = 0.;
+            for (std::size_t i = 0; i < dry.size(); ++i) {
+                ref += dry[i] * dry[i];
+                changed += (played[i] - dry[i]) * (played[i] - dry[i]);
+                sum += played[i] * played[i];
             }
-            REQUIRE(ref>1.e-6);
-            CHECK(changed > 0.01*ref);
-            if(gesture==Gesture::pressure)
-                CHECK(sum < ref*0.25);
+            REQUIRE(ref > 1.e-6);
+            CHECK(changed > 0.01 * ref);
+            if (gesture == Gesture::pressure)
+                CHECK(sum < ref * 0.25);
         }
     }
 }

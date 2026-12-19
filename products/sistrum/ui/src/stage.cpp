@@ -139,21 +139,24 @@ class CymbalDiscStage final : public visage::Frame, public Live {
                                              ctx_.model.get(ParamId::clutchOpen));
                  }) {
         ctx_.live.push_back(this);
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < 7; ++i) {
             auto spot = std::make_unique<hba::kit::Hotspot>(
                 ctx_,
                 [this, i]() -> std::string {
                     if (i == 0)
-                        return std::string("Touch Play, ") + (touch_.enabled() ? "on" : "off");
+                        return std::string("MPE, ") + (mpeOn() ? "on" : "off") +
+                               ". Press to damp each hit, slide to change strike colour and bend its tuning.";
                     if (i == 1)
-                        return touch_.held() ? "Hold audition, on" : "Hold audition, off";
+                        return std::string("Touch Play, ") + (touch_.enabled() ? "on" : "off");
                     if (i == 2)
-                        return "Hit bronze cymbal audition";
+                        return touch_.held() ? "Hold audition, on" : "Hold audition, off";
                     if (i == 3)
+                        return "Hit bronze cymbal audition";
+                    if (i == 4)
                         return std::string("Micro-Groove loop mode, ") +
                                std::string(
                                    choices::grooveMode[static_cast<std::size_t>(choiceOf(ctx_, ParamId::grooveMode))]);
-                    if (i == 4)
+                    if (i == 5)
                         return "Export rendered WAV top-loop or hit";
                     return "Export 4-lane GM MIDI clip";
                 },
@@ -199,6 +202,7 @@ class CymbalDiscStage final : public visage::Frame, public Live {
         k.add(ctx_.model.get(ParamId::plateRivets));
         k.add(ctx_.model.get(ParamId::metalLogic));
         k.add(ctx_.model.get(ParamId::grooveMode));
+        k.add(mpeOn() ? 1.f : 0.f);
         k.add(ctx_.model.get(ParamId::touchPlay));
         k.add(static_cast<float>(ctx_.model.bounceState()));
         k.add(touch_.held() ? 1.0f : 0.0f);
@@ -216,7 +220,7 @@ class CymbalDiscStage final : public visage::Frame, public Live {
 
     void resized() override {
         layoutChips();
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < 7; ++i) {
             const auto& r = chips_[static_cast<std::size_t>(i)];
             chipSpots_[static_cast<std::size_t>(i)]->setBounds(r.x, r.y, r.w, r.h);
         }
@@ -445,10 +449,11 @@ class CymbalDiscStage final : public visage::Frame, public Live {
         caps(canvas, ctx_, "BRONZE PLATE  ·  CHLADNI", ctx_.px(14.0f), ctx_.px(10.0f), ctx_.px(18.0f), 0.72f, 9.2f,
              visage::Font::kLeft, ctx_.px(210.0f));
 
-        // Header interactive chips: PLAY | HOLD | HIT | LOOP | WAV | MIDI
+        // Header interactive chips: MPE | PLAY | HOLD | HIT | LOOP | WAV | MIDI
         const int gMode = choiceOf(ctx_, ParamId::grooveMode);
         const auto bState = ctx_.model.bounceState();
-        const std::array<std::string, 6> chipLabels{
+        const std::array<std::string, 7> chipLabels{
+            "MPE",
             "PLAY",
             "HOLD",
             "HIT",
@@ -456,15 +461,15 @@ class CymbalDiscStage final : public visage::Frame, public Live {
             bState == BounceState::rendering ? "WAV..." : "WAV",
             "MIDI",
         };
-        const std::array<bool, 6> chipLit{
-            touch_.enabled(), touch_.held(), energy > 0.25f, gMode > 0, bState == BounceState::ready, false,
+        const std::array<bool, 7> chipLit{
+            mpeOn(), touch_.enabled(), touch_.held(), energy > 0.25f, gMode > 0, bState == BounceState::ready, false,
         };
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < 7; ++i) {
             const auto ui = static_cast<std::size_t>(i);
             const auto& c = chips_[ui];
             const bool lit = chipLit[ui];
             const bool hov = (hoverChip_ == i);
-            const unsigned accent = (i == 3) ? brassLight() : ((i == 4 || i == 5) ? titaniumLight() : bronzeLight());
+            const unsigned accent = (i == 4) ? brassLight() : ((i == 5 || i == 6) ? titaniumLight() : bronzeLight());
             canvas.setColor(lit ? hba::ui::colour::withAlpha(accent, 0.20f) : t.inkA(hov ? 0.11f : 0.055f));
             canvas.roundedRectangle(c.x, c.y, c.w, c.h, ctx_.px(4.0f));
             canvas.setColor(lit ? hba::ui::colour::withAlpha(accent, 0.72f) : t.inkA(hov ? 0.28f : 0.14f));
@@ -508,11 +513,11 @@ class CymbalDiscStage final : public visage::Frame, public Live {
     void mouseDown(const visage::MouseEvent& e) override {
         if (e.isRightButton()) {
             const int c = chipAt(e.position.x, e.position.y);
-            if (c == 0) {
+            if (c == 1) {
                 hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::touchPlay), e.position);
                 return;
             }
-            if (c == 3) {
+            if (c == 4) {
                 hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::grooveMode), e.position);
                 return;
             }
@@ -606,17 +611,19 @@ class CymbalDiscStage final : public visage::Frame, public Live {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
     };
 
+    bool mpeOn() const { return ctx_.model.mpe && ctx_.model.mpe(); }
+
     void layoutChips() {
         const float y = ctx_.px(9.0f);
         const float h = ctx_.px(20.0f);
         const float gap = ctx_.px(4.5f);
-        const std::array<float, 6> ws{ctx_.px(42.0f), ctx_.px(44.0f), ctx_.px(34.0f),
+        const std::array<float, 7> ws{ctx_.px(40.0f), ctx_.px(42.0f), ctx_.px(44.0f), ctx_.px(34.0f),
                                       ctx_.px(62.0f), ctx_.px(38.0f), ctx_.px(40.0f)};
-        float total = gap * 5.0f;
+        float total = gap * 6.0f;
         for (float cw : ws)
             total += cw;
         float x = width() - ctx_.px(12.0f) - total;
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < 7; ++i) {
             const auto ui = static_cast<std::size_t>(i);
             chips_[ui] = {x, y, ws[ui], h};
             x += ws[ui] + gap;
@@ -625,7 +632,7 @@ class CymbalDiscStage final : public visage::Frame, public Live {
 
     int chipAt(float px, float py) {
         layoutChips();
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < 7; ++i) {
             const auto& r = chips_[static_cast<std::size_t>(i)];
             if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h)
                 return i;
@@ -635,22 +642,25 @@ class CymbalDiscStage final : public visage::Frame, public Live {
 
     void activateChip(int idx) {
         if (idx == 0) {
-            touch_.togglePlay();
+            if (ctx_.model.setMpe)
+                ctx_.model.setMpe(!mpeOn());
         } else if (idx == 1) {
-            touch_.toggleHold();
+            touch_.togglePlay();
         } else if (idx == 2) {
-            ctx_.model.triggerHit(0, 0.92f, ctx_.model.get(ParamId::clutchOpen));
+            touch_.toggleHold();
         } else if (idx == 3) {
+            ctx_.model.triggerHit(0, 0.92f, ctx_.model.get(ParamId::clutchOpen));
+        } else if (idx == 4) {
             const int next = (choiceOf(ctx_, ParamId::grooveMode) + 1) % 3;
             ctx_.model.begin(ParamId::grooveMode);
             ctx_.model.set(ParamId::grooveMode, static_cast<float>(next));
             ctx_.model.end(ParamId::grooveMode);
-        } else if (idx == 4) {
+        } else if (idx == 5) {
             if (ctx_.model.bounceState() == BounceState::ready)
                 ctx_.model.startWavDrag();
             else
                 ctx_.model.prepareWavBounce(true);
-        } else if (idx == 5) {
+        } else if (idx == 6) {
             ctx_.model.startMidiDrag();
         }
         redraw();
@@ -667,8 +677,8 @@ class CymbalDiscStage final : public visage::Frame, public Live {
     }
 
     Context& ctx_;
-    std::array<ChipRect, 6> chips_{};
-    std::array<std::unique_ptr<hba::kit::Hotspot>, 6> chipSpots_{};
+    std::array<ChipRect, 7> chips_{};
+    std::array<std::unique_ptr<hba::kit::Hotspot>, 7> chipSpots_{};
     std::vector<hba::kit::Hotspot*> chipRow_{};
     Smooth glow_{0.0f, 0.0f};
     Smooth chokeGlow_{0.0f, 0.0f};

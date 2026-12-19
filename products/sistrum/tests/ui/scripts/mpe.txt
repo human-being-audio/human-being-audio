@@ -1,0 +1,10 @@
+tick 3
+expect mpe 0
+down 326 86
+up 326 86
+tick 3
+expect mpe 1
+down 326 86
+up 326 86
+tick 3
+expect mpe 0
