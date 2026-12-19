@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <utility>
 #include <vector>
@@ -55,6 +56,7 @@ class PeakPicker {
         prefixKept_.assign(b + 1, 0.0);
         prefixCount_.assign(b + 1, 0);
         standing_.assign(b, 0);
+        candidate_.assign(b, 0);
         windowLo_.assign(b, 0);
         windowHi_.assign(b, 0);
         for (int k = 0; k < bins_; ++k) {
@@ -88,8 +90,9 @@ class PeakPicker {
     }
 
     // Finds the partials from bin `lowest` up (those below it are left where they are).
-    void analyse(const float* reL, const float* imL, const float* reR, const float* imR, double focus,
-                 int lowest = 0) noexcept HBA_NONBLOCKING {
+    // When `needEnvelope` is false, the trimmed second floor is computed only at standing peak candidates.
+    void analyse(const float* reL, const float* imL, const float* reR, const float* imR, double focus, int lowest = 0,
+                 bool needEnvelope = true) noexcept HBA_NONBLOCKING {
         const int bins = bins_;
         double top = 0.0;
         prefix_[0] = 0.0;
@@ -103,19 +106,28 @@ class PeakPicker {
         }
         // The floor under the partials: the log-mean around each bin, then again without the bins standing well
         // above that, so a chord's partials don't raise the floor they are measured against.
-        // Each bin's first floor is made just before it is read, so its division runs beside the kept sum's chain.
+        // Separate the independent divisions from the kept prefix sum so the divisions vectorise and overlap.
         constexpr float kTrim = 0.69f; // 6 dB, in nepers
+        const double* __restrict pre = prefix_.data();
+        const int* __restrict wLo = windowLo_.data();
+        const int* __restrict wHi = windowHi_.data();
+        float* __restrict fl = floor_.data();
+        for (int k = 0; k < bins; ++k) {
+            const int a = wLo[k];
+            const int b = wHi[k];
+            fl[k] = static_cast<float>((pre[b] - pre[a]) / static_cast<double>(b - a));
+        }
         prefixKept_[0] = 0.0;
         prefixCount_[0] = 0;
         for (int k = 0; k < bins; ++k) {
             const auto i = static_cast<std::size_t>(k);
-            meanAt(k, prefix_, nullptr);
             const bool kept = logMag_[i] <= floor_[i] + kTrim;
             prefixKept_[i + 1] = prefixKept_[i] + (kept ? static_cast<double>(logMag_[i]) : 0.0);
             prefixCount_[i + 1] = prefixCount_[i] + (kept ? 1 : 0);
         }
-        for (int k = 0; k < bins; ++k)
-            meanAt(k, prefixKept_, &prefixCount_);
+        if (needEnvelope)
+            for (int k = 0; k < bins; ++k)
+                meanAt(k, prefixKept_, &prefixCount_);
 
         // Prominence in nepers (ln of amplitude), law::focusDb of Focus: white noise yields almost no peaks above
         // 10 dB. A peak that was one a frame ago needs 4 dB less, so a partial near the threshold doesn't flicker.
@@ -128,20 +140,36 @@ class PeakPicker {
         for (auto& x : isPeak_)
             x = 0;
         count_ = 0;
-        // The bins standing above the frame's floor and above two bins either side, listed without a branch (most
-        // bins are not); only those are measured against the spectrum around them.
-        int standing = 0;
-        for (int k = std::max(kLobe + 1, lowest); k < bins - kLobe - 1; ++k) {
-            const auto i = static_cast<std::size_t>(k);
-            const float p = power_[i];
-            const unsigned peak = static_cast<unsigned>(p > floorPower) & static_cast<unsigned>(p > power_[i + 1]) &
-                                  static_cast<unsigned>(p > power_[i + 2]) & static_cast<unsigned>(p >= power_[i - 1]) &
-                                  static_cast<unsigned>(p >= power_[i - 2]);
-            standing_[static_cast<std::size_t>(standing)] = k;
-            standing += static_cast<int>(peak);
+        // Mark bins standing above the frame's floor and above two bins either side in a vectorisable pass,
+        // then pack only the rare candidates 8 bytes at a time.
+        const int first = std::max(kLobe + 1, lowest);
+        const int last = bins - kLobe - 1;
+        const float* __restrict pw = power_.data();
+        unsigned char* __restrict cand = candidate_.data();
+        for (int k = first; k < last; ++k) {
+            const float p = pw[k];
+            cand[k] = static_cast<unsigned char>((p > floorPower) & (p > pw[k + 1]) & (p > pw[k + 2]) &
+                                                 (p >= pw[k - 1]) & (p >= pw[k - 2]));
         }
+        int standing = 0;
+        int ck = first;
+        for (; ck + 8 <= last; ck += 8) {
+            std::uint64_t word = 0;
+            std::memcpy(&word, cand + ck, sizeof(word));
+            if (word == 0)
+                continue;
+            for (int j = 0; j < 8; ++j)
+                if (cand[ck + j] != 0)
+                    standing_[static_cast<std::size_t>(standing++)] = ck + j;
+        }
+        for (; ck < last; ++ck)
+            if (cand[ck] != 0)
+                standing_[static_cast<std::size_t>(standing++)] = ck;
+
         for (int c = 0; c < standing && count_ < kMaxPartials; ++c) {
             const int k = standing_[static_cast<std::size_t>(c)];
+            if (!needEnvelope)
+                meanAt(k, prefixKept_, &prefixCount_);
             const auto i = static_cast<std::size_t>(k);
             const bool was = wasPeak_[i] != 0 || wasPeak_[i - 1] != 0 || wasPeak_[i + 1] != 0;
             if (static_cast<double>(logMag_[i] - floor_[i]) < thr - (was ? held : 0.0))
@@ -174,13 +202,14 @@ class PeakPicker {
             part.mass = static_cast<float>(std::sqrt(e));
         }
 
-        for (int k = 0; k < bins; ++k) {
-            const auto i = static_cast<std::size_t>(k);
-            prevReL_[i] = reL[k];
-            prevImL_[i] = imL[k];
-            prevReR_[i] = reR[k];
-            prevImR_[i] = imR[k];
-        }
+        for (int k = 0; k < bins; ++k)
+            prevReL_[static_cast<std::size_t>(k)] = reL[k];
+        for (int k = 0; k < bins; ++k)
+            prevImL_[static_cast<std::size_t>(k)] = imL[k];
+        for (int k = 0; k < bins; ++k)
+            prevReR_[static_cast<std::size_t>(k)] = reR[k];
+        for (int k = 0; k < bins; ++k)
+            prevImR_[static_cast<std::size_t>(k)] = imR[k];
         std::swap(wasPeak_, isPeak_);
     }
 
@@ -245,6 +274,7 @@ class PeakPicker {
     std::vector<int> prefixCount_;
     std::vector<int> windowLo_, windowHi_; // each bin's window for the floor, [lo, hi)
     std::vector<int> standing_;            // the bins that may be peaks, ascending
+    std::vector<unsigned char> candidate_; // 1 where a bin stands above its floor and two neighbours either side
     std::vector<float> prevReL_, prevImL_, prevReR_, prevImR_;
     std::vector<unsigned char> tonal_, wasPeak_, isPeak_;
     std::vector<Partial> partials_;
@@ -255,12 +285,12 @@ class PeakPicker {
 // (3/8 - cos/2 + cos2/8), so the level left is that window's transform at delta over its value at 0: 0.905 (-0.87 dB)
 // half a bin off. A moved copy is played louder by its inverse, so every pitch it lands on keeps its level.
 inline double grainKeeps(double delta) noexcept HBA_NONBLOCKING {
-    const auto sinc = [](double x) {
-        return std::abs(x) < 1.0e-9 ? 1.0 : std::sin(hba::dsp::kPi * x) / (hba::dsp::kPi * x);
-    };
     const double d = std::clamp(delta, -0.5, 0.5);
-    return (0.375 * sinc(d) + 0.25 * (sinc(d - 1.0) + sinc(d + 1.0)) + 0.0625 * (sinc(d - 2.0) + sinc(d + 2.0))) /
-           0.375;
+    if (std::abs(d) < 1.0e-9)
+        return 1.0;
+    const double d2 = d * d;
+    const double pid = hba::dsp::kPi * d;
+    return 4.0 * std::sin(pid) / (pid * (1.0 - d2) * (4.0 - d2));
 }
 
 struct MoveSettings {
@@ -341,13 +371,13 @@ class PartialMover {
 
     // Moves one frame's partials in place.
     void process(float* reL, float* imL, float* reR, float* imR, const MoveSettings& s) noexcept HBA_NONBLOCKING {
-        picker_.analyse(reL, imL, reR, imR, s.focus, s.guardBin);
+        const bool needEnvelope = std::clamp(s.formant, 0.0, 1.0) > 0.0 || s.hold;
+        picker_.analyse(reL, imL, reR, imR, s.focus, s.guardBin, needEnvelope);
         collectSources(reL, imL, reR, imR, s.hold);
         const int copies = transport(s);
         place(copies, s);
         ++frames_;
-        mergeResidual(reL, imL, reR, imR, s);
-        write(reL, imL, reR, imR, s.binGain);
+        mergeAndWrite(reL, imL, reR, imR, s);
     }
 
     int arcCount() const noexcept HBA_NONBLOCKING { return arcCount_; }
@@ -665,6 +695,7 @@ class PartialMover {
         arcCount_ = 0;
 
         double tonalEnergy = 0.0;
+        int prevLo = 0;
         int c = 0;
         while (c < copies) {
             const int src = copies_[static_cast<std::size_t>(c)].source;
@@ -673,6 +704,9 @@ class PartialMover {
                 ++end;
             const Source& source = sources_[static_cast<std::size_t>(src)];
             const double hz = static_cast<double>(source.part.hz);
+            while (prevLo < prevCount_ &&
+                   prev_[static_cast<std::size_t>(prevLo)].bin < source.part.bin - PeakPicker::kLobe)
+                ++prevLo;
             int lowest = bins_;
             int highest = 0;
             double shares = 0.0;
@@ -681,7 +715,7 @@ class PartialMover {
             double partialAge = 0.0;
             for (int k = c; k < end; ++k) {
                 Copy& cp = copies_[static_cast<std::size_t>(k)];
-                const Copy* before = follow(cp);
+                const Copy* before = followFrom(cp, prevLo);
                 followed_[static_cast<std::size_t>(k)] = before;
                 cp.age = before != nullptr ? before->age + hopSec : 0.0;
                 partialAge = std::max(partialAge, cp.age);
@@ -692,7 +726,8 @@ class PartialMover {
                 const double from = before != nullptr ? before->travelled : 0.0;
                 double driftL = 1.0, driftR = 1.0;
                 if (cp.voice == 0) {
-                    const double toward = law::semitonesBetween(hz, cp.towardHz) * morph;
+                    const double toward =
+                        (cp.towardHz == hz && hz >= 1.0e-3) ? 0.0 : law::semitonesBetween(hz, cp.towardHz) * morph;
                     cp.travelled = from + glide * (toward - from);
                     cp.heard = cp.share;
                 } else {
@@ -711,7 +746,9 @@ class PartialMover {
                     driftL = std::exp2(law::driftCents(cp.voice, 0, now, s.driftCents) / 1200.0);
                     driftR = std::exp2(law::driftCents(cp.voice, 1, now, s.driftCents) / 1200.0);
                 }
-                const double ratio = law::playedRatio(hz, cp.travelled, 1.0, s.shiftSt, s.stretch, s.pivotHz);
+                const double ratio = (cp.travelled == 0.0 && s.shiftSt == 0.0 && s.stretch == 0.0 && hz >= 1.0e-3)
+                                         ? 1.0
+                                         : law::playedRatio(hz, cp.travelled, 1.0, s.shiftSt, s.stretch, s.pivotHz);
                 const double dfL = hz * (ratio * detune * driftL - 1.0);
                 const double dfR = hz * (ratio / detune * driftR - 1.0);
                 cp.thetaL = wrap((before != nullptr ? before->thetaL : 0.0) + turnPerHz * dfL);
@@ -781,7 +818,10 @@ class PartialMover {
             const double each = std::sqrt(static_cast<double>(source.energy) / std::max(shares, 1.0e-30));
             for (int k = c; k < end; ++k) {
                 const Copy& cp = copies_[static_cast<std::size_t>(k)];
-                noteArc(cp, hz, each * std::sqrt(keptAbove(source, cp.shiftL, s.guardBin)));
+                const double kept = source.part.lo + cp.shiftL >= s.guardBin
+                                        ? 1.0
+                                        : std::sqrt(keptAbove(source, cp.shiftL, s.guardBin));
+                noteArc(cp, hz, each * kept);
             }
             c = end;
         }
@@ -836,30 +876,26 @@ class PartialMover {
     }
 
     // The copy a frame ago this one carries on: the same partial (within a lobe) heading for the nearest target.
-    const Copy* follow(const Copy& cp) const noexcept HBA_NONBLOCKING {
-        int lo = 0;
-        int hi = prevCount_;
-        while (lo < hi) {
-            const int mid = (lo + hi) / 2;
-            if (prev_[static_cast<std::size_t>(mid)].bin < cp.bin - PeakPicker::kLobe)
-                lo = mid + 1;
-            else
-                hi = mid;
-        }
+    // `lo` is the first entry in `prev_` whose bin is >= cp.bin - kLobe (maintained monotonically across sources).
+    const Copy* followFrom(const Copy& cp, int lo) const noexcept HBA_NONBLOCKING {
         const Copy* best = nullptr;
         double bestCost = 1.0e30;
         for (int k = lo; k < prevCount_; ++k) {
             const Copy& p = prev_[static_cast<std::size_t>(k)];
             if (p.bin > cp.bin + PeakPicker::kLobe)
                 break;
+            const double baseCost =
+                0.01 * std::abs(static_cast<double>(p.bin - cp.bin)) + (p.voice != cp.voice ? 0.05 : 0.0);
+            if (baseCost >= bestCost)
+                continue;
             // Most copies head for the tone they headed for a frame ago, whose ratio's log is 0.
             const double ratio = cp.towardHz / std::max(p.towardHz, 1.0e-3);
-            const double cost = std::abs(ratio == 1.0 ? 0.0 : std::log(ratio)) +
-                                0.01 * std::abs(static_cast<double>(p.bin - cp.bin)) +
-                                (p.voice != cp.voice ? 0.05 : 0.0);
+            const double cost = std::abs(ratio == 1.0 ? 0.0 : std::log(ratio)) + baseCost;
             if (cost < bestCost) {
                 bestCost = cost;
                 best = &p;
+                if (bestCost == 0.0)
+                    break;
             }
         }
         return best;
@@ -894,6 +930,17 @@ class PartialMover {
         const auto sL = static_cast<float>(sinL) * gainL;
         const auto cR = static_cast<float>(cosR) * gainR;
         const auto sR = static_cast<float>(sinR) * gainR;
+        if (cp.shiftL == cp.shiftR && source.part.lo + cp.shiftL >= 1 && source.part.hi + cp.shiftL <= bins_ - 2) {
+            for (int k = source.part.lo; k <= source.part.hi; ++k) {
+                const auto b = static_cast<std::size_t>(k - source.part.lo);
+                const auto i = static_cast<std::size_t>(k + cp.shiftL);
+                scrReL_[i] += source.reL[b] * cL - source.imL[b] * sL;
+                scrImL_[i] += source.reL[b] * sL + source.imL[b] * cL;
+                scrReR_[i] += source.reR[b] * cR - source.imR[b] * sR;
+                scrImR_[i] += source.reR[b] * sR + source.imR[b] * cR;
+            }
+            return;
+        }
         for (int k = source.part.lo; k <= source.part.hi; ++k) {
             const auto b = static_cast<std::size_t>(k - source.part.lo);
             const int dl = k + cp.shiftL;
@@ -942,74 +989,95 @@ class PartialMover {
         topIm[k] = stronger ? im : topIm[k];
     }
 
-    void mergeResidual(const float* reL, const float* imL, const float* reR, const float* imR,
-                       const MoveSettings& s) noexcept HBA_NONBLOCKING {
+    // Merges the residual and settles every bin in one branchless pass per side: contributions from different
+    // partials add as powers, so two that meet never cancel or double, and no intermediate arrays are written back.
+    void mergeAndWrite(float* reL, float* imL, float* reR, float* imR, const MoveSettings& s) noexcept HBA_NONBLOCKING {
         const auto texture = static_cast<float>(std::clamp(s.texture, 0.0, 1.0));
+        const unsigned char* __restrict tonal = picker_.tonalBins();
         double residual = 0.0;
         for (int k = 0; k < bins_; ++k)
-            if (!picker_.tonal(k))
-                residual += static_cast<double>(picker_.power(k));
-        mergeSide(bins_, picker_.tonalBins(), s.guardBin, s.belowGuard, texture, reL, imL, sumReL_.data(),
-                  sumImL_.data(), powL_.data(), topL_.data(), topReL_.data(), topImL_.data());
-        mergeSide(bins_, picker_.tonalBins(), s.guardBin, s.belowGuard, texture, reR, imR, sumReR_.data(),
-                  sumImR_.data(), powR_.data(), topR_.data(), topReR_.data(), topImR_.data());
+            residual += tonal[k] == 0 ? static_cast<double>(picker_.power(k)) : 0.0;
+
+        const int guard = std::clamp(s.guardBin, 0, bins_);
+        mergeAndSettleRange(0, guard, tonal, s.belowGuard, sumReL_.data(), sumImL_.data(), powL_.data(), topL_.data(),
+                            topReL_.data(), topImL_.data(), reL, imL);
+        mergeAndSettleRange(guard, bins_, tonal, texture, sumReL_.data(), sumImL_.data(), powL_.data(), topL_.data(),
+                            topReL_.data(), topImL_.data(), reL, imL);
+        mergeAndSettleRange(0, guard, tonal, s.belowGuard, sumReR_.data(), sumImR_.data(), powR_.data(), topR_.data(),
+                            topReR_.data(), topImR_.data(), reR, imR);
+        mergeAndSettleRange(guard, bins_, tonal, texture, sumReR_.data(), sumImR_.data(), powR_.data(), topR_.data(),
+                            topReR_.data(), topImR_.data(), reR, imR);
+
+        if (s.binGain != nullptr) {
+            const float* __restrict g = s.binGain;
+            for (int k = 0; k < bins_; ++k) {
+                const float gk = g[k];
+                reL[k] *= gk;
+                imL[k] *= gk;
+                reR[k] *= gk;
+                imR[k] *= gk;
+            }
+        }
         const double total = residual + tonalEnergy_;
         tonalShare_ = total > 1.0e-20 ? static_cast<float>(tonalEnergy_ / total) : 0.0f;
     }
 
-    // One side's residual, accumulate()d into every bin a partial did not take. A bin that takes none adds a
-    // silent contribution, which leaves its sums as they are (they start at +0 and are only ever added to, so they
-    // are never -0): no bin is branched on.
-    static void mergeSide(int bins, const unsigned char* __restrict tonal, int guardBin, float belowGuard,
-                          float texture, const float* __restrict re, const float* __restrict im,
-                          float* __restrict sumRe, float* __restrict sumIm, float* __restrict pow,
-                          float* __restrict top, float* __restrict topRe,
-                          float* __restrict topIm) noexcept HBA_NONBLOCKING {
-        for (int k = 0; k < bins; ++k) {
-            const float t = k < guardBin ? belowGuard : texture;
-            const bool takes = tonal[k] == 0 && !(t <= 0.0f);
-            const float r = re[k] * t;
-            const float m = im[k] * t;
-            accumulate(k, takes ? r : 0.0f, takes ? m : 0.0f, sumRe, sumIm, pow, top, topRe, topIm);
-        }
-    }
-
-    // Each bin leaves with the power of all that landed on it, in the phase of their sum: contributions from
-    // different partials add as powers, so two that meet never cancel or double.
-    void write(float* reL, float* imL, float* reR, float* imR, const float* binGain) const noexcept HBA_NONBLOCKING {
-        settleSide(bins_, sumReL_.data(), sumImL_.data(), powL_.data(), topReL_.data(), topImL_.data(), reL, imL);
-        settleSide(bins_, sumReR_.data(), sumImR_.data(), powR_.data(), topReR_.data(), topImR_.data(), reR, imR);
-        if (binGain != nullptr)
-            for (int k = 0; k < bins_; ++k) {
-                reL[k] *= binGain[k];
-                imL[k] *= binGain[k];
-                reR[k] *= binGain[k];
-                imR[k] *= binGain[k];
+    // One side's contiguous range [from, to) with a constant residual gain `t`, fused merge + settle.
+    // Every load and the sqrt run unconditionally so the loop compiles to pure branchless SIMD.
+    static void mergeAndSettleRange(int from, int to, const unsigned char* __restrict tonal, float t,
+                                    const float* __restrict sumRe, const float* __restrict sumIm,
+                                    const float* __restrict pow, const float* __restrict top,
+                                    const float* __restrict topRe, const float* __restrict topIm, float* __restrict re,
+                                    float* __restrict im) noexcept HBA_NONBLOCKING {
+        if (from >= to)
+            return;
+        constexpr float kMaxF = std::numeric_limits<float>::max();
+        if (t <= 0.0f) {
+            for (int k = from; k < to; ++k) {
+                const float p = pow[k];
+                const float sumR = sumRe[k];
+                const float sumI = sumIm[k];
+                const float topR = topRe[k];
+                const float topI = topIm[k];
+                const float sumS = sumR * sumR + sumI * sumI;
+                const float topS = topR * topR + topI * topI;
+                const bool cancels = sumS < 0.01f * p;
+                const float sr = cancels ? topR : sumR;
+                const float si = cancels ? topI : sumI;
+                const float sVal = cancels ? topS : sumS;
+                const float safeS = sVal > 1.0e-30f ? sVal : 1.0f;
+                const float root = std::sqrt(p / safeS);
+                const float scale = (sVal == p && p <= kMaxF) ? 1.0f : (sVal > 1.0e-30f ? root : 0.0f);
+                const bool silent = p <= 1.0e-30f;
+                re[k] = silent ? 0.0f : sr * scale;
+                im[k] = silent ? 0.0f : si * scale;
             }
-    }
-
-    // One side's bins: the sum's phase at the power that landed, or the strongest contribution's phase where the
-    // sum cancels. Selected, not branched, as in mergeSide().
-    static void settleSide(int bins, const float* __restrict sumRe, const float* __restrict sumIm,
-                           const float* __restrict pow, const float* __restrict topRe, const float* __restrict topIm,
-                           float* __restrict re, float* __restrict im) noexcept HBA_NONBLOCKING {
-        for (int k = 0; k < bins; ++k) {
-            const float p = pow[k];
-            const float sumR = sumRe[k];
-            const float sumI = sumIm[k];
-            const float topR = topRe[k];
-            const float topI = topIm[k];
+            return;
+        }
+        for (int k = from; k < to; ++k) {
+            const float rk = re[k] * t;
+            const float mk = im[k] * t;
+            const bool takes = tonal[k] == 0;
+            const float r = takes ? rk : 0.0f;
+            const float m = takes ? mk : 0.0f;
+            const float rp = r * r + m * m;
+            const float sumR = sumRe[k] + r;
+            const float sumI = sumIm[k] + m;
+            const float p = pow[k] + rp;
+            const float tr0 = topRe[k];
+            const float ti0 = topIm[k];
+            const bool stronger = rp > top[k];
+            const float topR = stronger ? r : tr0;
+            const float topI = stronger ? m : ti0;
             const float sumS = sumR * sumR + sumI * sumI;
             const float topS = topR * topR + topI * topI;
             const bool cancels = sumS < 0.01f * p;
             const float sr = cancels ? topR : sumR;
             const float si = cancels ? topI : sumI;
-            const float s = cancels ? topS : sumS;
-            // A bin only one contribution landed on (most of what is not a partial) already has its power: its
-            // scale is sqrt(p / p), exactly 1.
-            const float scale = s == p && p <= std::numeric_limits<float>::max() ? 1.0f
-                                : s > 1.0e-30f                                   ? std::sqrt(p / s)
-                                                                                 : 0.0f;
+            const float sVal = cancels ? topS : sumS;
+            const float safeS = sVal > 1.0e-30f ? sVal : 1.0f;
+            const float root = std::sqrt(p / safeS);
+            const float scale = (sVal == p && p <= kMaxF) ? 1.0f : (sVal > 1.0e-30f ? root : 0.0f);
             const bool silent = p <= 1.0e-30f;
             re[k] = silent ? 0.0f : sr * scale;
             im[k] = silent ? 0.0f : si * scale;
@@ -1084,7 +1152,7 @@ class ToneListener {
 
     void listen(const float* reL, const float* imL, const float* reR, const float* imR, double focus,
                 law::Tones& out) noexcept HBA_NONBLOCKING {
-        picker_.analyse(reL, imL, reR, imR, focus);
+        picker_.analyse(reL, imL, reR, imR, focus, 0, false);
         out.count = 0;
         float strongest = 0.0f;
         for (int j = 0; j < picker_.count(); ++j)
