@@ -767,8 +767,8 @@ template <int MaxN = 2048> class StereoStft {
             }
             fft_.forwardStereo(timeL_.data(), timeR_.data(), reL_.data(), imL_.data(), reR_.data(), imR_.data(),
                                scratchRe_.data(), scratchIm_.data());
-            FrameBuffers fb{reL_.data(), imL_.data(), reR_.data(), imR_.data(), nullptr, nullptr, nullptr, nullptr,
-                            fft_.numBins(), size_, hop_, false};
+            FrameBuffers fb{reL_.data(), imL_.data(), reR_.data(),    imR_.data(), nullptr, nullptr,
+                            nullptr,     nullptr,     fft_.numBins(), size_,       hop_,    false};
             analyzeFrame(fb);
         }
     }

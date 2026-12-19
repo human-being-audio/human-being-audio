@@ -449,8 +449,8 @@ template <int MaxN = 2048> class StereoStft {
 
         if (analyzeSidechain) {
             windowRing(scInL_.data(), scInR_.data(), timeL_.data(), timeR_.data());
-            fft_.forwardStereo(timeL_.data(), timeR_.data(), scReL_.data(), scImL_.data(), scReR_.data(),
-                               scImR_.data(), scratchRe_.data(), scratchIm_.data());
+            fft_.forwardStereo(timeL_.data(), timeR_.data(), scReL_.data(), scImL_.data(), scReR_.data(), scImR_.data(),
+                               scratchRe_.data(), scratchIm_.data());
         }
 
         FrameBuffers fb;

@@ -746,10 +746,9 @@ class PartialMover {
                     driftL = std::exp2(law::driftCents(cp.voice, 0, now, s.driftCents) / 1200.0);
                     driftR = std::exp2(law::driftCents(cp.voice, 1, now, s.driftCents) / 1200.0);
                 }
-                const double ratio =
-                    (cp.travelled == 0.0 && s.shiftSt == 0.0 && s.stretch == 0.0 && hz >= 1.0e-3)
-                        ? 1.0
-                        : law::playedRatio(hz, cp.travelled, 1.0, s.shiftSt, s.stretch, s.pivotHz);
+                const double ratio = (cp.travelled == 0.0 && s.shiftSt == 0.0 && s.stretch == 0.0 && hz >= 1.0e-3)
+                                         ? 1.0
+                                         : law::playedRatio(hz, cp.travelled, 1.0, s.shiftSt, s.stretch, s.pivotHz);
                 const double dfL = hz * (ratio * detune * driftL - 1.0);
                 const double dfR = hz * (ratio / detune * driftR - 1.0);
                 cp.thetaL = wrap((before != nullptr ? before->thetaL : 0.0) + turnPerHz * dfL);
@@ -1028,8 +1027,8 @@ class PartialMover {
     static void mergeAndSettleRange(int from, int to, const unsigned char* __restrict tonal, float t,
                                     const float* __restrict sumRe, const float* __restrict sumIm,
                                     const float* __restrict pow, const float* __restrict top,
-                                    const float* __restrict topRe, const float* __restrict topIm,
-                                    float* __restrict re, float* __restrict im) noexcept HBA_NONBLOCKING {
+                                    const float* __restrict topRe, const float* __restrict topIm, float* __restrict re,
+                                    float* __restrict im) noexcept HBA_NONBLOCKING {
         if (from >= to)
             return;
         constexpr float kMaxF = std::numeric_limits<float>::max();
