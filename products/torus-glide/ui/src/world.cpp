@@ -482,7 +482,24 @@ class Overlay final : public visage::Frame, public Live, public hba::ui::Paramet
             manifold::Position at = positionAlong(n, pos);
             at.spiralPos = static_cast<double>(v.spiralPos);
             at.mobiusCycle = v.mobiusCycle;
-            const int count = manifold::linesAt(n.played, n.matrix, at, n.sampleRate, lines_);
+            if (v.memberPerformance) {
+                // The held keys may have entered at different points in the same turn.
+                for (std::size_t i = 0; i < v.memberChannels.size(); ++i) {
+                    if (v.memberChannels[i] == 0)
+                        continue;
+                    const unsigned col = voiceColour(static_cast<int>(i));
+                    const float radius = ctx_.px(3.5f + 4.5f * v.memberPressure[i]);
+                    const float y = std::clamp(static_cast<float>(1.0 - (v.voicePitches[i] - axes.lo) / span) * h,
+                                               radius, std::max(radius, h - radius));
+                    const float dy = ctx_.px(21.0f) * v.memberSlide[i];
+                    canvas.setColor(hba::ui::colour::withAlpha(col, 0.32f));
+                    canvas.circle(px - 2 * radius, y - 2 * radius, 4 * radius);
+                    canvas.setColor(col);
+                    canvas.rectangle(px - ctx_.px(1.0f), std::min(y, y - dy), ctx_.px(2.0f), std::abs(dy));
+                    canvas.circle(px - radius, y - radius, 2 * radius);
+                }
+            }
+            const int count = v.memberPerformance ? 0 : manifold::linesAt(n.played, n.matrix, at, n.sampleRate, lines_);
             for (int i = 0; i < count; ++i) {
                 const auto& line = lines_[static_cast<std::size_t>(i)];
                 const double level = lineLevel(n, line, static_cast<double>(v.gateLevel));
@@ -502,7 +519,7 @@ class Overlay final : public visage::Frame, public Live, public hba::ui::Paramet
                 }
             }
         }
-        if (n.mode != Mode::spiral)
+        if (n.mode != Mode::spiral || ctx_.model.visuals().memberPerformance)
             drawChord(canvas, n, pos);
 
         // The pad: crosshair, ripple, the dot.
@@ -758,7 +775,11 @@ class Overlay final : public visage::Frame, public Live, public hba::ui::Paramet
         const auto eval = manifold::chordPitches(n.played, n.matrix, n.rootMidi,
                                                  n.mode == Mode::mobius ? pos - std::floor(pos) : pos);
         std::string chord;
-        for (double midi : eval.pitches) {
+        const auto& v = ctx_.model.visuals();
+        for (std::size_t i = 0; i < eval.pitches.size(); ++i) {
+            if (v.memberPerformance && v.memberChannels[i] == 0)
+                continue;
+            const double midi = v.memberPerformance ? v.voicePitches[i] : eval.pitches[i];
             if (!chord.empty())
                 chord += "  ";
             chord += hba::core::midiNoteName(static_cast<int>(std::lround(midi)), false);

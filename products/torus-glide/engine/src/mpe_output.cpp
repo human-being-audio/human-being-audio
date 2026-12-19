@@ -61,6 +61,7 @@ void Engine::noteOff(int note) noexcept HBA_NONBLOCKING {
 
 void Engine::sustain(bool down) noexcept HBA_NONBLOCKING {
     sustainDown_ = down;
+    releasePedalled();
     if (down)
         return;
     if (const int latest = heldNotes_.top(); latest >= 0)
@@ -73,6 +74,12 @@ void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     for (auto& x : keysDown_)
         x = false;
     heldNotes_.clear();
+    fingers_.channels = {};
+    for (auto& f : fingers_.lanes) {
+        f.channel = 0;
+        f.down = false;
+    }
+    mpeThrottleCounter_ = 0;
     sustainDown_ = false;
     gateOpen_ = false;
 }
@@ -99,7 +106,7 @@ void Engine::emitMpeAllNotesOff(OutMidiBuffer& out, int offset) noexcept HBA_NON
         auto& mv = mpeVoices_[static_cast<std::size_t>(v)];
         if (mv.active) {
             const auto ch = static_cast<std::uint8_t>(v + 1);
-            out.push(offset, static_cast<std::uint8_t>(0x80 | ch), static_cast<std::uint8_t>(mv.baseNote), 0);
+            out.push(offset, static_cast<std::uint8_t>(0x80 | ch), static_cast<std::uint8_t>(mv.baseNote), mv.lift);
             mv.active = false;
         }
     }
@@ -115,12 +122,24 @@ void Engine::updateMpeVoices(OutMidiBuffer& out, int offset, const std::array<do
         return;
     }
 
-    const int vel7 = std::clamp(static_cast<int>(std::lround(velocity_ * 127.0f)), 1, 127);
-    const int timbre7 = std::clamp(static_cast<int>(std::lround(filterNorm * 127.0)), 0, 127);
-
     for (int v = 0; v < kVoiceCount; ++v) {
         auto& mv = mpeVoices_[static_cast<std::size_t>(v)];
         const auto ch = static_cast<std::uint8_t>(v + 1);
+        const auto& f = fingers_.lanes[static_cast<std::size_t>(v)];
+        const bool keyboard = fingers_.engaged;
+        const std::uint64_t strike = keyboard ? f.strike : 0;
+        if (mv.active && (mv.strike != strike || (keyboard && f.channel == 0))) {
+            out.push(offset, static_cast<std::uint8_t>(0x80 | ch), static_cast<std::uint8_t>(mv.baseNote), mv.lift);
+            mv.active = false;
+        }
+        if (keyboard && f.channel == 0)
+            continue;
+        const int vel7 = std::clamp(
+            static_cast<int>(std::lround(keyboard ? f.velocity * 127.0 : static_cast<double>(velocity_ * 127.0f))), 1,
+            127);
+        const int timbre7 =
+            std::clamp(static_cast<int>(std::lround((keyboard ? 0.5 + 0.5 * f.slide : filterNorm) * 127.0)), 0, 127);
+        const int pressure7 = keyboard ? static_cast<int>(std::lround(f.pressure * 127.0)) : 0;
         // An endless climb (Möbius turning) folds by octaves into MIDI's 12..116, and a voice whose bend would run
         // past the range is struck again on the note it has reached.
         double targetPitch = pitches[static_cast<std::size_t>(v)];
@@ -132,12 +151,19 @@ void Engine::updateMpeVoices(OutMidiBuffer& out, int offset, const std::array<do
         targetPitch = std::clamp(targetPitch - 12.0 * static_cast<double>(fold), 12.0, 116.0);
         if (mv.active && (fold != mv.fold || std::abs(targetPitch - static_cast<double>(mv.baseNote)) >
                                                  static_cast<double>(rangeSt) - 0.5)) {
-            out.push(offset, static_cast<std::uint8_t>(0x80 | (v + 1)), static_cast<std::uint8_t>(mv.baseNote), 0);
+            out.push(offset, static_cast<std::uint8_t>(0x80 | (v + 1)), static_cast<std::uint8_t>(mv.baseNote),
+                     mv.lift);
             mv.active = false;
         }
 
         if (!mv.active) {
             mv.fold = fold;
+            mv.strike = strike;
+            mv.lift = 0;
+            if (keyboard || mv.lastPressure7 != 0) {
+                out.push(offset, static_cast<std::uint8_t>(0xd0 | ch), static_cast<std::uint8_t>(pressure7), 0, 2);
+                mv.lastPressure7 = pressure7;
+            }
             mv.baseNote = std::clamp(static_cast<int>(std::lround(targetPitch)), 12, 116);
             mv.lastBend14 = 8192;
             mv.lastTimbre7 = timbre7;
@@ -157,6 +183,10 @@ void Engine::updateMpeVoices(OutMidiBuffer& out, int offset, const std::array<do
             out.push(offset, static_cast<std::uint8_t>(0xE0 | ch), static_cast<std::uint8_t>(bend14 & 0x7F),
                      static_cast<std::uint8_t>((bend14 >> 7) & 0x7F));
             mv.lastBend14 = bend14;
+        }
+        if (pressure7 != mv.lastPressure7) {
+            out.push(offset, static_cast<std::uint8_t>(0xd0 | ch), static_cast<std::uint8_t>(pressure7), 0, 2);
+            mv.lastPressure7 = pressure7;
         }
         if (std::abs(timbre7 - mv.lastTimbre7) >= 2) {
             out.push(offset, static_cast<std::uint8_t>(0xB0 | ch), 74, static_cast<std::uint8_t>(timbre7));

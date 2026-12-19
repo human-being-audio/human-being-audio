@@ -1,0 +1,9 @@
+focus 0
+tick 10
+expect mpe 0
+wheel 1040 594 1
+tick 5
+expect mpe 1
+wheel 1040 594 -1
+tick 5
+expect mpe 0

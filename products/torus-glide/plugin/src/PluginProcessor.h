@@ -13,6 +13,7 @@
 #include <hba/host/cpu_load.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
+#include <hba/host/mpe.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/parameters.h>
 #include <hba/host/realtime_updater.h>
@@ -82,6 +83,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     };
 
     juce::AudioProcessorValueTreeState state;
+    hba::host::MpeSwitch mpe{state.state};
     // After `state`, whose tree keeps it.
     hba::host::RenderQuality renderQuality{state.state, static_cast<int>(kQualityFactors.size())};
     hba::host::CpuLoad cpuLoad;
@@ -127,6 +129,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     TelemetrySnapshot published_{}; // the block's telemetry, its meter gathered across the engine's slices
     juce::MidiBuffer generatedMidi_{};
     static constexpr int kMaxRenderFrames = 1024;
+    static constexpr int kMpeRenderFrames = 384;
     std::array<float, kMaxRenderFrames> monoScratchR_{};
 
     std::atomic<int> lastNote_{41};
