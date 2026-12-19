@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Single source of truth for Sistrum's 100 factory preset macros and expressive matrix routes.
+"""Single source of truth for Hatflux's factory preset macros and expressive matrix routes.
 
 Every preset receives 8 uniquely tailored, single-word Title-Case macro names (<= 9 letters, alpha-only)
 with level-compensated routes engineered so every macro audibly sculpts the sound across
@@ -34,6 +34,16 @@ SLOT_WORD_POOLS: dict[str, list[list[str]]] = {
         ["Crunch"],
         ["Decay"],
         ["Room"],
+    ],
+    "MPE Kits": [
+        ["Clutch", "Slosh"],
+        ["Focus", "Steel"],
+        ["Bloom", "Rivets"],
+        ["Sheen", "Tilt"],
+        ["Sand", "Beads"],
+        ["Crunch", "Heat"],
+        ["Tail", "Decay"],
+        ["Room", "Space"],
     ],
     "Closed Hats": [
         ["Clutch", "Open", "Slosh", "Lift", "Release"],

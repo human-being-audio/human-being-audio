@@ -14,6 +14,7 @@
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
 #include <hba/host/midi_learn.h>
+#include <hba/host/mpe.h>
 #include <hba/host/parameters.h>
 #include <hba/host/realtime_updater.h>
 #include <hba/host/render_quality.h>
@@ -85,6 +86,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     };
 
     juce::AudioProcessorValueTreeState state;
+    hba::host::MpeSwitch mpe{state.state};
     hba::host::RenderQuality renderQuality{state.state, static_cast<int>(kQualityFactors.size())};
     hba::host::CpuLoad cpuLoad;
 
@@ -138,13 +140,15 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
 
     hba::host::MidiExpressionParser midiParser_{2.0f};
     Expression expression_{};
+    bool lastMpe_ = false;
     ModRoutes audioRoutes_ = defaultRoutes();
     ModCurves audioCurves_ = defaultModCurves();
     GroovePattern audioGroove_ = makeUkgGroovePattern();
     float lastBendSt_ = 2.0f;
 
-    // Reserve CC4 (Hi-Hat Foot Controller), Mod Wheel and Slide from MIDI learn collisions.
-    hba::host::MidiLearn learn_{*this, {hba::core::kFootPedalCc, hba::core::kModWheelCc, hba::core::kSlideCc}};
+    // Reserve CC4 (Hi-Hat Foot Controller), Mod Wheel, Sustain and Slide from MIDI learn collisions.
+    hba::host::MidiLearn learn_{
+        *this, {hba::core::kFootPedalCc, hba::core::kModWheelCc, hba::core::kSustainCc, hba::core::kSlideCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

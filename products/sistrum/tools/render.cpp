@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Offline CLI audio renderer for Sistrum (macro_audit.py, ear-checks, showcase clips & benchmarks).
+#include "performance.h"
 #include "ss/engine.h"
 #include "ss/preset.h"
 
@@ -106,6 +107,7 @@ std::string autoPhrase(const ss::Preset& preset) {
 
 int main(int argc, char** argv) {
     std::string presetPath;
+    std::string midiPath;
     std::string outPath = "out.wav";
     std::string phrase = "auto";
     double sr = 48000.0;
@@ -117,6 +119,8 @@ int main(int argc, char** argv) {
         const std::string a = argv[i];
         if (a == "--preset" && i + 1 < argc)
             presetPath = argv[++i];
+        else if (a == "--midi-out" && i + 1 < argc)
+            midiPath = argv[++i];
         else if (a == "--out" && i + 1 < argc)
             outPath = argv[++i];
         else if (a == "--phrase" && i + 1 < argc)
@@ -154,8 +158,29 @@ int main(int argc, char** argv) {
     else if (phrase == "loop" && preset.params.choice(ss::ParamId::grooveMode) == 0)
         preset.params[ss::ParamId::grooveMode] = static_cast<float>(ss::GrooveMode::topLoop);
 
+    const bool hands = phrase == "hands" || phrase == "hands-flat";
+    if (hands && (!std::isfinite(bpm) || bpm < 30. || bpm > 280. || !std::isfinite(sr) || sr < 8000. || sr > 384000. ||
+                  (!midiPath.empty() && outPath == midiPath))) {
+        std::cerr << "ss-render: choose a distinct MIDI path, 30–280 BPM and 8–384 kHz\n";
+        return 2;
+    }
+    if (hands)
+        durationSec = ss::performance::endTick * (60.0 / bpm) / ss::performance::ppq + 0.9;
+    const auto gestures = hands ? ss::performance::hands(phrase == "hands") : std::vector<hba::core::SmfEvent>{};
+    if (!midiPath.empty()) {
+        if (!hands) {
+            std::cerr << "ss-render: --midi-out requires --phrase hands or hands-flat\n";
+            return 2;
+        }
+        const auto data = hba::core::encodeSmfType0(gestures, ss::performance::ppq, bpm, ss::performance::endTick);
+        std::ofstream file(midiPath, std::ios::binary);
+        if (!file.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()))) {
+            std::cerr << "ss-render: failed to write " << midiPath << "\n";
+            return 2;
+        }
+    }
     const int totalSamples = std::max(512, static_cast<int>(std::llround(durationSec * sr)));
-    const auto events = buildPhrase(phrase, sr, bpm, durationSec);
+    const auto events = hands ? std::vector<NoteEvent>{} : buildPhrase(phrase, sr, bpm, durationSec);
 
     ss::Engine engine;
     engine.prepare(sr, 256);
@@ -171,10 +196,22 @@ int main(int argc, char** argv) {
     ss::Expression expr{};
     ss::Transport tr{.bpm = bpm, .ppq = 0.0, .playing = true};
 
+    const auto atSample = [&](std::uint32_t tick) {
+        return static_cast<int>(std::lround(tick * sr * 60.0 / (ss::performance::ppq * bpm)));
+    };
+    const int loopEnd = hands ? atSample(ss::performance::endTick) : totalSamples;
     std::size_t evIdx = 0;
+    std::size_t gestureIdx = 0;
     int pos = 0;
     while (pos < totalSamples) {
         int chunk = std::min(128, totalSamples - pos);
+        while (gestureIdx < gestures.size() && atSample(gestures[gestureIdx].tick) <= pos)
+            ss::performance::play(engine, gestures[gestureIdx++]);
+        if (gestureIdx < gestures.size())
+            chunk = std::min(chunk, atSample(gestures[gestureIdx].tick) - pos);
+        tr.playing = pos < loopEnd;
+        if (tr.playing)
+            chunk = std::min(chunk, loopEnd - pos);
         if (evIdx < events.size() && events[evIdx].sample > pos)
             chunk = std::min(chunk, events[evIdx].sample - pos);
         while (evIdx < events.size() && events[evIdx].sample <= pos) {

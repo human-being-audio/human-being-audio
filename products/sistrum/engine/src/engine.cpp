@@ -9,6 +9,7 @@
 
 #include <hba/core/motion.h>
 #include <hba/dsp/denormals.h>
+#include <hba/dsp/member_notes.h>
 #include <hba/dsp/oversampling.h>
 
 #include <algorithm>
@@ -30,6 +31,71 @@ enum class VoiceRole : std::uint8_t {
     metalPerc = 5
 };
 
+struct Finger {
+    double bend = 0.0;
+    double pressure = 0.0;
+    double slide = 0.0;
+    double foot = -1.0;
+};
+
+// Ringing hits keep their last pitch and colour when a controller recycles a member.
+// Palm contact dissipates energy permanently, so releasing pressure cannot revive a tail.
+struct Contact {
+    bool down = true;
+    bool deferred = false;
+    double keyPressure = 0.0;
+    double lift = 0.0;
+    double damping = 1.0;
+    double tuning = 1.0;
+    double bright = 1.0;
+    double lowL = 0.0;
+    double lowR = 0.0;
+    Finger felt{};
+    int plateCountdown = 0;
+
+    void tune() noexcept HBA_NONBLOCKING {
+        tuning = std::exp2(felt.bend / 12.0);
+        bright = std::exp2(felt.slide * 0.8);
+    }
+
+    bool advance(const Finger& target, double follow, double dt) noexcept HBA_NONBLOCKING {
+        bool retune = false;
+        if (down) {
+            const double delta = target.bend - felt.bend;
+            felt.bend += follow * delta;
+            felt.slide += follow * (target.slide - felt.slide);
+            felt.pressure += follow * (std::max(target.pressure, keyPressure) - felt.pressure);
+            if (std::abs(delta) > 0.0001 && --plateCountdown <= 0) {
+                plateCountdown = 32;
+                retune = true;
+            }
+            tune();
+        } else {
+            felt.pressure *= 1.0 - follow;
+        }
+        const double stop = deferred ? 0.0 : lift;
+        damping *= std::exp(-dt * (100.0 * felt.pressure * felt.pressure + 78.0 * stop * stop));
+        return retune;
+    }
+};
+
+// Keep a member's oversampling history out of other fingers and the backing loop.
+struct MetalDecimation {
+    hba::dsp::Decimator dec2L{}, dec2R{}, dec4L{}, dec4R{};
+    void prepare() {
+        dec2L.prepare(2);
+        dec2R.prepare(2);
+        dec4L.prepare(4);
+        dec4R.prepare(4);
+    }
+    void reset() noexcept HBA_NONBLOCKING {
+        dec2L.reset();
+        dec2R.reset();
+        dec4L.reset();
+        dec4R.reset();
+    }
+};
+
 struct Voice {
     bool active = false;
     bool choking = false;
@@ -37,6 +103,8 @@ struct Voice {
     VoiceRole role = VoiceRole::closedHat;
     int midiNote = 42;
     int channel = 1;
+    Contact contact{};
+    MetalDecimation member{};
     std::uint64_t age = 0;
 
     float velocity = 0.85f;
@@ -72,6 +140,9 @@ struct Voice {
         airPrev = 0.0;
         plateDirty = true;
         rng = seed ? seed : 0x4129b7d3u;
+        member.reset();
+        channel = 1;
+        age = 0;
         metal.reset(seed ^ 0x1111u);
         plate.reset(seed ^ 0x2222u);
         shaker.reset(seed ^ 0x3333u);
@@ -186,11 +257,7 @@ struct Engine::Impl {
     dsp::VintageClockCrunch crunch{};
     dsp::OverheadRoom room{};
 
-    // Pre-prepared oversampling decimators (zero runtime prepare/alloc!)
-    hba::dsp::Decimator dec2L{};
-    hba::dsp::Decimator dec2R{};
-    hba::dsp::Decimator dec4L{};
-    hba::dsp::Decimator dec4R{};
+    MetalDecimation kit{};
 
     // Transient shaper & transparent stereo-linked peak limiter envelopes
     double transFast = 0.0;
@@ -201,10 +268,9 @@ struct Engine::Impl {
     std::array<double, kHaasLen> haasR{};
     int haasIdx = 0;
 
-    // Live per-channel MPE / MIDI expression
-    std::array<float, 16> chanBend{};
-    std::array<float, 16> chanPress{};
-    std::array<float, 16> chanSlide{};
+    std::array<Finger, 17> fingers{};
+    hba::dsp::MemberPedals pedals{};
+    hba::dsp::MemberNotes members{};
     int heldKeys = 0;
 
     // Touch Play surface state
@@ -224,10 +290,9 @@ struct Engine::Impl {
     void prepare(double sr, int maxBlock) {
         sampleRate = std::max(sr, 8000.0);
         maxBlockSize = std::max(maxBlock, 64);
-        dec2L.prepare(2);
-        dec2R.prepare(2);
-        dec4L.prepare(4);
-        dec4R.prepare(4);
+        kit.prepare();
+        for (auto& v : voices)
+            v.member.prepare();
         spec.prepare(sampleRate);
         reset();
     }
@@ -252,21 +317,16 @@ struct Engine::Impl {
         driveR.reset();
         crunch.reset();
         room.reset();
-        dec2L.reset();
-        dec2R.reset();
-        dec4L.reset();
-        dec4R.reset();
+        kit.reset();
         transFast = 0.0;
         transSlow = 0.0;
         limEnv = 0.0;
         for (int i = 0; i < kHaasLen; ++i)
             haasR[static_cast<std::size_t>(i)] = 0.0;
         haasIdx = 0;
-        for (int c = 0; c < 16; ++c) {
-            chanBend[static_cast<std::size_t>(c)] = 0.0f;
-            chanPress[static_cast<std::size_t>(c)] = 0.0f;
-            chanSlide[static_cast<std::size_t>(c)] = 0.0f;
-        }
+        fingers = {};
+        pedals = {};
+        members.clear();
         spec.reset();
         telem = Telemetry{};
     }
@@ -283,7 +343,7 @@ struct Engine::Impl {
         for (int i = 0; i < kMaxVoices; ++i) {
             const auto& v = voices[static_cast<std::size_t>(i)];
             const double sameBonus = (v.role == role) ? 0.45 : 1.0;
-            const double score = v.env * sameBonus + (v.choking ? -0.5 : 0.0);
+            const double score = v.env * v.contact.damping * sameBonus + (v.choking ? -0.5 : 0.0);
             if (score < bestScore) {
                 bestScore = score;
                 bestIdx = i;
@@ -292,10 +352,10 @@ struct Engine::Impl {
         return bestIdx;
     }
 
-    void chokeOpenHats() noexcept HBA_NONBLOCKING {
+    void chokeOpenHats(int channel) noexcept HBA_NONBLOCKING {
         bool chokedAny = false;
         for (auto& v : voices) {
-            if (v.active &&
+            if (v.active && v.channel == channel &&
                 (v.role == VoiceRole::openHat || (v.role == VoiceRole::closedHat && v.openOverride > 0.35f))) {
                 v.choking = true;
                 chokedAny = true;
@@ -307,9 +367,9 @@ struct Engine::Impl {
 
     // Physical single-hand shaker continuity: when a new shaker stroke starts, smoothly reverse-damp any prior
     // shaker voice over ~18 ms so fast 16th-note grooves breathe cleanly instead of stacking overlapping noise beds!
-    void dampPreviousShakers() noexcept HBA_NONBLOCKING {
+    void dampPreviousShakers(int channel) noexcept HBA_NONBLOCKING {
         for (auto& v : voices) {
-            if (v.active && v.role == VoiceRole::shaker)
+            if (v.active && v.channel == channel && v.role == VoiceRole::shaker)
                 v.shaker.beginHandReversal();
         }
     }
@@ -317,21 +377,28 @@ struct Engine::Impl {
     void fireVoice(VoiceRole role, int midiNote, float velocity, int channel, float openOverride, float strikeOverride,
                    bool doChoke, float pitchRatio = 1.0f, bool fromGroove = false) noexcept HBA_NONBLOCKING {
         if (doChoke)
-            chokeOpenHats();
+            chokeOpenHats(channel);
         if (role == VoiceRole::shaker)
-            dampPreviousShakers();
+            dampPreviousShakers(channel);
 
         const int idx = chooseVoice(role);
         auto& v = voices[static_cast<std::size_t>(idx)];
         masterRng = masterRng * 1664525u + 1013904223u;
         const float rnd = (static_cast<float>((masterRng >> 8) & 0xffffu) / 32768.0f) - 1.0f;
 
+        if (v.age && (v.channel > 1 || channel > 1))
+            v.reset(masterRng);
         v.active = true;
         v.choking = false;
         v.fromGroove = fromGroove;
         v.role = role;
         v.midiNote = midiNote;
         v.channel = std::clamp(channel, 1, 16);
+        v.contact = {};
+        if (v.channel > 1) {
+            v.contact.felt = fingers[static_cast<std::size_t>(v.channel)];
+            v.contact.tune();
+        }
         v.age = nextAge++;
         v.velocity = std::clamp(velocity, 0.05f, 1.0f);
         v.pitchMult = std::clamp(pitchRatio, 0.25f, 4.0f);
@@ -376,9 +443,10 @@ struct Engine::Impl {
         const double strikeDelta = liveStrike - static_cast<double>(cachedParams[ParamId::plateStrike]);
         const double effClutch =
             (openOverride >= 0.0f) ? std::clamp(static_cast<double>(openOverride) + clutchDelta, 0.0, 1.0) : liveClutch;
-        const double effStrike = (strikeOverride >= 0.0f)
-                                     ? std::clamp(static_cast<double>(strikeOverride) + strikeDelta, 0.0, 1.0)
-                                     : liveStrike;
+        const double nominalStrike = (strikeOverride >= 0.0f)
+                                         ? std::clamp(static_cast<double>(strikeOverride) + strikeDelta, 0.0, 1.0)
+                                         : liveStrike;
+        const double effStrike = std::clamp(nominalStrike + 0.48 * v.contact.felt.slide, 0.0, 1.0);
         const double effHard = std::clamp(static_cast<double>(liveP(ParamId::stickHardness)) +
                                               static_cast<double>(liveP(ParamId::velToBright)) *
                                                   (static_cast<double>(v.velocity) - 0.5) * 0.5,
@@ -518,43 +586,99 @@ void Engine::setGroove(const GroovePattern& groove) noexcept HBA_NONBLOCKING { i
 void Engine::setOversamplingOverride(int factor) noexcept HBA_NONBLOCKING { impl_->osOverride = factor; }
 
 void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONBLOCKING {
-    if (impl_->heldKeys == 0) {
+    if (impl_->heldKeys == 0 && impl_->members.top().note < 0) {
         impl_->modClock.notePpq = 0.0;
         impl_->modClock.noteSec = 0.0;
         impl_->modClock.releasePpq = -1.0;
         impl_->modClock.seed += 1u;
     }
-    impl_->heldKeys = std::min(16, impl_->heldKeys + 1);
-    const auto gMode = static_cast<GrooveMode>(impl_->cachedParams.choice(ParamId::grooveMode));
-    if (gMode == GrooveMode::off) {
+    if (channel > 1 && channel <= 16) {
+        impl_->members.push(midiNote, channel, velocity);
         impl_->dispatchMidiNote(midiNote, velocity, channel);
+    } else {
+        impl_->heldKeys = std::min(16, impl_->heldKeys + 1);
+        if (impl_->cachedParams.choice(ParamId::grooveMode) == static_cast<int>(GrooveMode::off))
+            impl_->dispatchMidiNote(midiNote, velocity, 1);
     }
-    // In Top-Loop mode, holding a key starts the 4-lane top-loop cleanly (and also fires initial downbeat on next
-    // sample)
 }
 
-void Engine::noteOff(int, int) noexcept HBA_NONBLOCKING {
-    impl_->heldKeys = std::max(0, impl_->heldKeys - 1);
-    if (impl_->heldKeys == 0 && !impl_->touchActive)
+void Engine::noteOff(int midiNote, int channel, float lift) noexcept HBA_NONBLOCKING {
+    if (channel > 1) {
+        if (!impl_->members.release(midiNote, channel))
+            return;
+        for (auto& v : impl_->voices) {
+            if (!v.active || v.channel != channel || v.midiNote != midiNote || !v.contact.down)
+                continue;
+            v.contact.down = false;
+            v.contact.deferred = impl_->pedals.holds(channel);
+            v.contact.lift = std::clamp(static_cast<double>(lift), 0.0, 1.0);
+        }
+    } else {
+        impl_->heldKeys = std::max(0, impl_->heldKeys - 1);
+    }
+    if (impl_->heldKeys == 0 && !impl_->touchActive && impl_->members.top().note < 0)
         impl_->modClock.releasePpq = impl_->modClock.notePpq;
 }
 
-void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
-    impl_->heldKeys = 0;
-    impl_->touchActive = false;
-    impl_->grooveSeq.reset();
+void Engine::allNotesOff(int member) noexcept HBA_NONBLOCKING {
+    if (!member) {
+        impl_->heldKeys = 0;
+        impl_->touchActive = false;
+        impl_->grooveSeq.reset();
+    }
+    impl_->members.clearMidi(member);
+    for (auto& v : impl_->voices) {
+        if (!member || v.channel == member) {
+            v.choking = true;
+            v.contact.down = false;
+            if (v.channel > 1) {
+                v.contact.deferred = false;
+                v.contact.lift = 1.0;
+            }
+        }
+    }
+    if (member && impl_->heldKeys == 0 && !impl_->touchActive && impl_->members.top().note < 0)
+        impl_->modClock.releasePpq = impl_->modClock.notePpq;
+}
+
+void Engine::setSustain(bool down, int member) noexcept HBA_NONBLOCKING {
+    if (!impl_->pedals.set(down, member))
+        return;
     for (auto& v : impl_->voices)
-        v.choking = true;
+        if (v.contact.deferred && !impl_->pedals.holds(v.channel))
+            v.contact.deferred = false;
+}
+
+void Engine::resetControllers(int member) noexcept HBA_NONBLOCKING {
+    if (member < 0 || member > 16)
+        return;
+    impl_->fingers[static_cast<std::size_t>(member ? member : 1)] = {};
+    setSustain(false, member);
+    for (auto& v : impl_->voices)
+        if (v.channel == member)
+            v.contact.keyPressure = 0.0;
 }
 
 void Engine::setChannelPitchBend(int channel, float semitones) noexcept HBA_NONBLOCKING {
-    impl_->chanBend[static_cast<std::size_t>(std::clamp(channel - 1, 0, 15))] = semitones;
+    if (channel > 1 && channel <= 16)
+        impl_->fingers[static_cast<std::size_t>(channel)].bend = std::clamp(semitones, -48.f, 48.f);
 }
 void Engine::setChannelPressure(int channel, float pressure) noexcept HBA_NONBLOCKING {
-    impl_->chanPress[static_cast<std::size_t>(std::clamp(channel - 1, 0, 15))] = std::clamp(pressure, 0.0f, 1.0f);
+    if (channel > 1 && channel <= 16)
+        impl_->fingers[static_cast<std::size_t>(channel)].pressure = std::clamp(pressure, 0.f, 1.f);
+}
+void Engine::setNotePressure(int channel, int midiNote, float pressure) noexcept HBA_NONBLOCKING {
+    for (auto& v : impl_->voices)
+        if (v.active && v.contact.down && v.channel == channel && v.midiNote == midiNote)
+            v.contact.keyPressure = std::clamp(pressure, 0.f, 1.f);
 }
 void Engine::setChannelSlide(int channel, float slide) noexcept HBA_NONBLOCKING {
-    impl_->chanSlide[static_cast<std::size_t>(std::clamp(channel - 1, 0, 15))] = std::clamp(slide, -1.0f, 1.0f);
+    if (channel > 0 && channel <= 16)
+        impl_->fingers[static_cast<std::size_t>(channel)].slide = std::clamp(slide, -1.f, 1.f);
+}
+void Engine::setChannelFoot(int channel, float open) noexcept HBA_NONBLOCKING {
+    if (channel > 1 && channel <= 16)
+        impl_->fingers[static_cast<std::size_t>(channel)].foot = std::clamp(open, 0.f, 1.f);
 }
 
 void Engine::triggerHit(int lane, float velocity, float openOverride) noexcept HBA_NONBLOCKING {
@@ -669,7 +793,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     d.modSources[static_cast<std::size_t>(ModSource::vel)] = maxVel;
     d.modSources[static_cast<std::size_t>(ModSource::bend)] = std::clamp(expr.pitchBend, -1.0f, 1.0f);
     d.modSources[static_cast<std::size_t>(ModSource::wheel)] = std::clamp(expr.modWheel, 0.0f, 1.0f);
-    d.modSources[static_cast<std::size_t>(ModSource::slide)] = d.chanSlide[0];
+    d.modSources[static_cast<std::size_t>(ModSource::slide)] = d.fingers[1].slide;
     d.modSources[static_cast<std::size_t>(ModSource::pressure)] = std::clamp(expr.aftertouch, 0.0f, 1.0f);
     d.modSources[static_cast<std::size_t>(ModSource::voiceRnd)] = lastRnd;
     for (int m = 0; m < kMacroCount; ++m)
@@ -760,6 +884,8 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
         (gMode == GrooveMode::latchLoop) ||
         (gMode == GrooveMode::topLoop && (d.heldKeys > 0 || d.touchActive || transport.playing));
 
+    const double follow = 1.0 - std::exp(-invSr / 0.003);
+    const double colourPole = 1.0 - std::exp(-law::kTwoPi * 3600.0 * invSr);
     const double attackStep = invSr / std::max(0.00015, attackMs * 0.001);
     const double chokeDecayCoeff = std::exp(-invSr / std::max(0.002, chokeMs * 0.001));
     const double transFastA = 1.0 - std::exp(-invSr / 0.0018);
@@ -795,10 +921,21 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                 continue;
 
             const double clutchDelta = baseClutch - static_cast<double>(params[ParamId::clutchOpen]);
-            const double effClutch =
+            auto& hand = v.contact;
+            const auto& target = d.fingers[static_cast<std::size_t>(v.channel)];
+            if (v.channel > 1 && hand.advance(target, follow, invSr))
+                v.plateDirty = true;
+            double effClutch =
                 std::clamp((v.openOverride >= 0.0f ? (static_cast<double>(v.openOverride) + clutchDelta) : baseClutch) +
                                velToOpen * (static_cast<double>(v.velocity) - 0.5) * 0.35,
                            0.0, 1.0);
+            if (v.channel > 1 && (v.role == VoiceRole::closedHat || v.role == VoiceRole::openHat)) {
+                if (hand.felt.foot < 0.0)
+                    hand.felt.foot = effClutch;
+                if (hand.down)
+                    hand.felt.foot += follow * ((target.foot >= 0.0 ? target.foot : effClutch) - hand.felt.foot);
+                effClutch = hand.felt.foot;
+            }
             const double velBright = 1.0 + velToBright * (static_cast<double>(v.velocity) - 0.5) * 0.65;
 
             // Role-dependent decay time & clean acoustic lane separation!
@@ -851,8 +988,8 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             v.chickEnv *= std::exp(-invSr / 0.011);
 
             const double amp = v.attackRamp * v.env * v.chokeGain * static_cast<double>(v.velocity);
-            if (v.env * v.chokeGain < 1.0e-5 && !v.shaker.isActive() && v.plate.shimmerLp < 1.0e-4 &&
-                v.plate.tankEnergy < 1.0e-5) {
+            if (hand.damping < 1.e-6 || (v.env * v.chokeGain < 1.0e-5 && !v.shaker.isActive() &&
+                                         v.plate.shimmerLp < 1.0e-4 && v.plate.tankEnergy < 1.0e-5)) {
                 v.active = false;
                 continue;
             }
@@ -874,9 +1011,9 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             double metL = 0.0;
             double metR = 0.0;
             if (wMetal > 0.002) {
-                const double vMetalHz = metalBaseHz * static_cast<double>(v.pitchMult);
-                const double vBpHz = std::clamp(metalBpFreq * velBright * (0.78 + 0.32 * effClutch), 400.0,
-                                                std::min(18000.0, sr * 0.43));
+                const double vMetalHz = metalBaseHz * static_cast<double>(v.pitchMult) * hand.tuning;
+                const double vBpHz = std::clamp(metalBpFreq * velBright * hand.bright * (0.78 + 0.32 * effClutch),
+                                                400.0, std::min(18000.0, sr * 0.43));
                 if (osFactor == 1) {
                     const auto mOut = v.metal.tick(sr, metalBank, metalLogic, vMetalHz, metalSpread, metalDetune, vBpHz,
                                                    metalBpQ, panSpread);
@@ -889,12 +1026,13 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                         osBufL[static_cast<std::size_t>(k)] = static_cast<float>(mOut.l);
                         osBufR[static_cast<std::size_t>(k)] = static_cast<float>(mOut.r);
                     }
+                    auto& down = v.channel > 1 ? v.member : d.kit;
                     if (osFactor == 2) {
-                        metL = static_cast<double>(d.dec2L.process(osBufL.data()));
-                        metR = static_cast<double>(d.dec2R.process(osBufR.data()));
+                        metL = static_cast<double>(down.dec2L.process(osBufL.data()));
+                        metR = static_cast<double>(down.dec2R.process(osBufR.data()));
                     } else {
-                        metL = static_cast<double>(d.dec4L.process(osBufL.data()));
-                        metR = static_cast<double>(d.dec4R.process(osBufR.data()));
+                        metL = static_cast<double>(down.dec4L.process(osBufL.data()));
+                        metR = static_cast<double>(down.dec4R.process(osBufR.data()));
                     }
                 }
             }
@@ -904,8 +1042,8 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             double pltR = 0.0;
             if (wPlate > 0.002) {
                 if (v.plateDirty) {
-                    v.plate.prepareBlock(sr, plateAlloy, platePitchHz * static_cast<double>(v.pitchMult), plateStretch,
-                                         plateDecayMs, effClutch, plateShimmer, v.chokeGain, panSpread);
+                    v.plate.prepareBlock(sr, plateAlloy, platePitchHz * static_cast<double>(v.pitchMult) * hand.tuning,
+                                         plateStretch, plateDecayMs, effClutch, plateShimmer, v.chokeGain, panSpread);
                     v.plateDirty = false;
                 }
                 const auto pOut = v.plate.tick(plateRivets, v.chokeGain, stickSig * 0.45, panSpread);
@@ -919,21 +1057,30 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             double shkL = 0.0;
             double shkR = 0.0;
             if (wShaker > 0.002) {
-                const auto sOut = v.shaker.tick(sr, shakerModel, shakerDensity, shakerToneHz * velBright, shakerRes,
-                                                shakerDecayMs, panSpread);
+                const auto sOut = v.shaker.tick(
+                    sr, shakerModel, std::clamp(shakerDensity + 0.32 * hand.felt.slide, 0.0, 1.0),
+                    shakerToneHz * velBright * hand.bright * hand.tuning, shakerRes, shakerDecayMs, panSpread);
                 shkL = sOut.l;
                 shkR = sOut.r;
                 blockShaker = std::max(blockShaker, static_cast<float>(sOut.activity));
             }
 
             // Sum voice layers with natural studio headroom & stereo seating
-            const double vL = metL * wMetal * amp + pltL * wPlate * v.attackRamp + shkL * wShaker * v.chokeGain +
-                              stickSig * wStick * 0.52 * static_cast<double>(v.velocity) +
-                              (airShaped * wAir * 0.36 * amp + chickPuff * 0.72);
-            const double vR = metR * wMetal * amp + pltR * wPlate * v.attackRamp + shkR * wShaker * v.chokeGain +
-                              stickSig * wStick * 0.52 * static_cast<double>(v.velocity) +
-                              (airShaped * wAir * 0.36 * amp + chickPuff * 0.72);
+            double vL = metL * wMetal * amp + pltL * wPlate * v.attackRamp + shkL * wShaker * v.chokeGain +
+                        stickSig * wStick * 0.52 * static_cast<double>(v.velocity) +
+                        (airShaped * wAir * 0.36 * amp + chickPuff * 0.72);
+            double vR = metR * wMetal * amp + pltR * wPlate * v.attackRamp + shkR * wShaker * v.chokeGain +
+                        stickSig * wStick * 0.52 * static_cast<double>(v.velocity) +
+                        (airShaped * wAir * 0.36 * amp + chickPuff * 0.72);
 
+            if (v.channel > 1) {
+                // Sliding across an already vibrating plate changes the balance of its upper modes.
+                hand.lowL += colourPole * (vL - hand.lowL);
+                hand.lowR += colourPole * (vR - hand.lowR);
+                const double colour = 0.76 * hand.felt.slide;
+                vL = (vL + colour * (vL - 1.45 * hand.lowL)) * hand.damping;
+                vR = (vR + colour * (vR - 1.45 * hand.lowR)) * hand.damping;
+            }
             const double pan = std::clamp(static_cast<double>(v.voicePan) * panSpread, -0.75, 0.75);
             mixL += vL * (1.0 - pan * 0.5);
             mixR += vR * (1.0 + pan * 0.5);

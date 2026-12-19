@@ -100,7 +100,7 @@ TEST_CASE("Sistrum MIDI Learn refuses CC4 foot controller, CC1, CC74 and learns 
     REQUIRE_FALSE(learn.table().learnable(hba::core::kFootPedalCc.cc));
     REQUIRE_FALSE(learn.table().learnable(hba::core::kModWheelCc.cc));
     REQUIRE_FALSE(learn.table().learnable(hba::core::kSlideCc.cc));
-    REQUIRE(learn.table().learnable(hba::core::kSustainCc.cc));
+    REQUIRE_FALSE(learn.table().learnable(hba::core::kSustainCc.cc));
     REQUIRE(learn.table().learnable(21));
 }
 
@@ -263,4 +263,73 @@ TEST_CASE("Sistrum Sequence Hold preserves groove pattern, mode, and continuous 
     p2->prepareToPlay(48000.0, 256);
     p2->setStateInformation(stateBytes.getData(), static_cast<int>(stateBytes.getSize()));
     REQUIRE(p2->isGrooveLocked());
+}
+
+TEST_CASE("MPE is a Hatflux session setting", "[plugin][mpe]") {
+    GuiSession s;
+    REQUIRE(s.proc->supportsMPE());
+    CHECK_FALSE(s.proc->mpe.on());
+    s.proc->mpe.set(true);
+    s.proc->setCurrentProgram(2);
+    REQUIRE(s.proc->mpe.on());
+    juce::MemoryBlock bytes;
+    s.proc->getStateInformation(bytes);
+    s.proc->mpe.set(false);
+    s.proc->setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
+    CHECK(s.proc->mpe.on());
+}
+
+TEST_CASE("Hatflux routes member gestures, lift, pedal and panic without retuning a neighbour", "[plugin][mpe]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    using Midi = juce::MidiMessage;
+    const auto take = [](bool mpe, const Midi& gesture, float lift = 0.f, int pedal = 0, bool release = false) {
+        auto p = std::make_unique<ss::PluginProcessor>();
+        p->mpe.set(mpe);
+        p->prepareToPlay(48000, 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        std::vector<float> audio;
+        for (int i = 0; i < 57; ++i) {
+            midi.clear();
+            block.clear();
+            if (i == 0)
+                midi.addEvent(Midi::noteOn(2, 46, 0.82f), 0);
+            if (i == 3 && pedal)
+                midi.addEvent(Midi::controllerEvent(pedal, 64, 127), 0);
+            if (i == 6 && release)
+                midi.addEvent(Midi::noteOff(2, 46, lift), 0);
+            if (i == 12)
+                midi.addEvent(gesture, 37);
+            p->processBlock(block, midi);
+            if (i >= 16)
+                audio.insert(audio.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+        }
+        return audio;
+    };
+    const auto idle = Midi::pitchWheel(3, 8192);
+    const auto dry = take(true, idle);
+    const auto bend = Midi::pitchWheel(3, 9240);
+    CHECK((take(false, idle) == dry));
+    CHECK((take(false, bend) != dry));
+    CHECK((take(true, bend) == dry));
+    CHECK((take(true, Midi::pitchWheel(2, 9240)) != dry));
+    CHECK((take(true, Midi::channelPressureChange(2, 110)) != dry));
+    CHECK((take(true, Midi::channelPressureChange(3, 110)) == dry));
+    CHECK((take(true, Midi::aftertouchChange(2, 42, 110)) == dry));
+    CHECK((take(true, Midi::aftertouchChange(2, 46, 110)) != dry));
+    for (int cc : {4, 74, 120, 123}) {
+        CAPTURE(cc);
+        CHECK((take(true, Midi::controllerEvent(3, cc, 0)) == dry));
+        CHECK((take(true, Midi::controllerEvent(2, cc, 0)) != dry));
+    }
+    const auto free = take(true, idle, 0.f, 0, true);
+    CHECK((take(true, Midi::pitchWheel(2, 12400), 0.f, 0, true) == free));
+    CHECK((take(false, idle, 1.f, 0, true) == free));
+    const auto caught = take(true, idle, 1.f, 0, true);
+    CHECK((caught != free));
+    CHECK((take(true, idle, 1.f, 3, true) == caught));
+    CHECK((take(true, idle, 1.f, 2, true) == free));
+    CHECK((take(true, idle, 1.f, 1, true) == free));
+    CHECK((take(true, Midi::controllerEvent(3, 121, 0), 1.f, 2, true) == free));
+    CHECK((take(true, Midi::controllerEvent(2, 121, 0), 1.f, 2, true) != free));
 }
