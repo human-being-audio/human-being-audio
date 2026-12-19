@@ -493,7 +493,7 @@ def vernier():
     ]
 
 
-def catenary():
+def vitrelith():
     voicing = [(0, 7, 10, 15), (-4, 3, 7, 14), (-2, 5, 9, 12), (-5, 2, 7, 10)]
     strings = [
         (b * 8 + i * 2 / 3, 0.48, 54 + c[j] + octave, 0.91 if i % 3 == 0 else 0.69)
@@ -510,7 +510,7 @@ def catenary():
     ]
     return [
         play(
-            "catenary",
+            "vitrelith",
             0,
             strings,
             {
@@ -521,7 +521,7 @@ def catenary():
             },
         ),
         play(
-            "catenary",
+            "vitrelith",
             1,
             clav,
             {
@@ -532,7 +532,7 @@ def catenary():
             },
         ),
         play(
-            "catenary",
+            "vitrelith",
             2,
             chords(54, voicing),
             {

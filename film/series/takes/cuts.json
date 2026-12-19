@@ -39,14 +39,14 @@
       {"file": "bench/takes/lut.mov", "onset": 4.285671, "sha256": "653304a2e3a3fced3969a3b1cb6498604fd43753399d28c15f023f7d5f3a1291", "bar": 5}
     ]
   },
-  "catenary": {
+  "vitrelith": {
     "xy": [2480, 1156],
     "focus": [42, 130, 1150, 714],
     "detail": "07-formant-vowel-and-shift.webp",
     "shots": [
-      {"file": "catenary/v1/takes/strings.mov", "onset": 2.502821, "sha256": "1fe4bf01f0f389a142c2a859f4ff76f604270dd9c48c32f34613426e0b41ae5d", "bar": 5},
-      {"file": "catenary/v1/takes/vpm.mov", "onset": 2.142263, "sha256": "d90659c2f17a4ce1bd64654c30e5891bc8d625a5ac39915b977f7663bef8c099", "bar": 5},
-      {"file": "catenary/v1/takes/formant.mov", "onset": 2.17165, "sha256": "e3a7c441701c078275290268381b744b65b547885b8905557a8ed4e33baa391b", "bar": 5}
+      {"file": "vitrelith/v1/takes/strings.mov", "onset": 2.502821, "sha256": "1fe4bf01f0f389a142c2a859f4ff76f604270dd9c48c32f34613426e0b41ae5d", "bar": 5},
+      {"file": "vitrelith/v1/takes/vpm.mov", "onset": 2.142263, "sha256": "d90659c2f17a4ce1bd64654c30e5891bc8d625a5ac39915b977f7663bef8c099", "bar": 5},
+      {"file": "vitrelith/v1/takes/formant.mov", "onset": 2.17165, "sha256": "e3a7c441701c078275290268381b744b65b547885b8905557a8ed4e33baa391b", "bar": 5}
     ]
   },
   "conduit": {

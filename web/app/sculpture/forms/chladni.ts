@@ -1,4 +1,4 @@
-// Catenary: a suspended incandescent cerise hyperbolic catenary waveguide vibrating above a
+// Vitrelith: a suspended incandescent cerise hyperbolic waveguide vibrating above a
 // 2D Chladni standing-wave glass plate with ice-teal nodal ripples and an amber bridge ring.
 // A hand plays the string: pressing takes hold of it where the hand is, dragging pulls it into a
 // plucked string's triangle, and letting go plucks it. It rings as the sum of its harmonics, two
@@ -157,7 +157,7 @@ const chladni: FormBuilder = ({
   );
   plateWire.material.positionNode = platePos;
 
-  // Suspended incandescent cerise hyperbolic catenary string ribbon above the plate
+  // Suspended incandescent cerise hyperbolic string ribbon above the plate
   const curvePts: InstanceType<typeof THREE.Vector3>[] = [];
   for (let i = 0; i <= 48; i += 1) {
     const x = ((i / 48) * 2 - 1) * SPAN;
@@ -206,7 +206,7 @@ const chladni: FormBuilder = ({
     .add(amber.mul(U.formant.mul(0.32)));
   const stringMesh = new THREE.Mesh(stringGeo, stringMat);
 
-  // Coupled modal resonator columns rising beneath the catenary arc
+  // Coupled modal resonator columns rising beneath the hanging arc
   const idx = instanceIndex.toFloat();
   const norm = idx.div(PLATE_MODES - 1);
   const colDisplace = Fn(() => {

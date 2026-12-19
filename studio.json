@@ -383,12 +383,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "catenary": {
-      "name": "Catenary",
-      "artifacts": "plugin/Catenary_artefacts/Release",
-      "bundle": "com.humanbeingmusic.catenary",
+    "vitrelith": {
+      "name": "Vitrelith",
+      "artifacts": "plugin/Vitrelith_artefacts/Release",
+      "bundle": "com.humanbeingmusic.vitrelith",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Ctnr",
+      "pluginCode": "Vtrl",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,

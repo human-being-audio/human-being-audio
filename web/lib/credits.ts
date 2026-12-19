@@ -147,17 +147,17 @@ export const PRODUCT_CREDITS: Partial<Record<ProductSlug, readonly Credit[]>> =
         work: "Allpass diffusion",
       },
     ],
-    catenary: [
+    vitrelith: [
       {
         by: "Thiran",
         cites: "Thiran fractional delay",
-        source: "web/lib/manuals/catenary.ts",
+        source: "web/lib/manuals/vitrelith.ts",
         work: "Fractional delay in the waveguides",
       },
       {
         by: "Chladni",
         cites: "Chladni Plate",
-        source: "products/catenary/README.md",
+        source: "products/vitrelith/README.md",
         work: "Plate modes",
       },
     ],

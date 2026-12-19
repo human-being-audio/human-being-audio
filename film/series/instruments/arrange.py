@@ -192,12 +192,12 @@ def recoil(shots):
 
 def floor(name):
     root, changes, patch = {
-        "catenary": (30, [0, 8, 10, 7], "07-hollow-sub-knock"),
+        "vitrelith": (30, [0, 8, 10, 7], "07-hollow-sub-knock"),
         "valence": (29, [0, 8, 10, 3, 5, 8, 10, 7], "30-punch-sub-bass"),
     }[name]
     pattern = []
     for n in changes:
-        if name == "catenary":
+        if name == "vitrelith":
             pattern.extend(
                 [
                     [(0, 1.15, n, 0.94), (4 / 3, 0.52, n + 12, 0.8), (2, 1.2, n, 0.93)],
@@ -219,7 +219,7 @@ def parts_for(name, shots):
         "tessera": parts.tessera,
         "halide": parts.halide,
         "vernier": parts.vernier,
-        "catenary": parts.catenary,
+        "vitrelith": parts.vitrelith,
         "valence": parts.valence,
     }[name]()
 
@@ -241,7 +241,7 @@ def sections(name, shots):
         "tessera": ("half", "step", "broken", "shuffle"),
         "halide": ("half", "shuffle", "pulse", "broken"),
         "vernier": ("jungle", "half", "step", "jungle"),
-        "catenary": ("triplet", "triplet", "half", "triplet"),
+        "vitrelith": ("triplet", "triplet", "half", "triplet"),
         "valence": ("half", "shuffle", "step", "step"),
         "recoil": ("half", "broken", "jungle", "jungle"),
     }[name]
@@ -297,7 +297,7 @@ def sections(name, shots):
         layers = 0.72 * filt(b, 190) + c
         rhythm = 0.93 * a + 0.39 * kick + 0.32 * snare
         tail = c
-    elif name == "catenary":
+    elif name == "vitrelith":
         layers = echo(filt(a, 145), 1 / 3, -12, 4) + 0.55 * filt(b, 200) + 0.60 * filt(c, 210) + level(floor(name), -16)
         tail = a + c * 0.63
     elif name == "valence":
@@ -315,7 +315,7 @@ def sections(name, shots):
     intro[3 * BAR :] = fade(intro[3 * BAR :], end=0.38)
     place(mix, 0, fade(level(intro, -12.8), end=0.33))
     place(mix, 112, fade(level(full, -12.4), end=0.14))
-    endcap(mix, level(tail, -15) + rhythm * 0.64, 1 / 3 if name == "catenary" else 0.75)
+    endcap(mix, level(tail, -15) + rhythm * 0.64, 1 / 3 if name == "vitrelith" else 0.75)
     return mix
 
 
