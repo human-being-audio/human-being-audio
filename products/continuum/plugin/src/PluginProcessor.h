@@ -15,6 +15,7 @@
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
 #include <hba/host/midi_learn.h>
+#include <hba/host/mpe.h>
 #include <hba/host/parameters.h>
 #include <hba/host/stereo_analysis_channel.h>
 #include <hba/host/studio_processor.h>
@@ -67,6 +68,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     };
 
     juce::AudioProcessorValueTreeState state;
+    hba::host::MpeSwitch mpe{state.state};
     CurveStore curves;
     RouteStore modulation;
     Presets presets;
@@ -77,11 +79,13 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
 
   private:
     void prepareEngine();
+    void syncMpe() noexcept;
     Transport readTransport() const;
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
     hba::host::ParameterSnapshotter<Params, decltype(kParams)> values_;
     Engine engine_;
+    hba::dsp::ExpressiveChord fingers_;
     hba::host::StereoDryDelay dryDelay_;
     std::atomic<bool> letGoOfHeld_{false};
     hba::host::MidiExpressionParser midiParser_{2.0f};

@@ -17,9 +17,17 @@ Resolvent is a real-time stereo audio effect (VST3, AU, CLAP, Standalone; JUCE 9
 - **Echo**: a loop whose repeats go back through the mover, each moving further (Resolve), climbing (Climb) and darkening or thinning (Echo Tilt, never above 0 dB a pass), with Ping-Pong and Duck; the host is told the tail.
 - **Output**: Low Guard (nothing below it moves or echoes), a 1 kHz tilt, width, a sample-aligned dry mix and a 4× true-peak limiter.
 - **Modulation**: four Motion modulators, Env, Key, Bend, Wheel, Pressure and eight macros, through a 32-slot matrix with per-route response curves and Via scaling.
-- **45 factory presets** (`tools/generate_presets.py`), each with eight macros written for it (`tools/assign_macros.py`) and audited with the `hba-preset-macros` skill.
+- **48 factory presets** (`tools/generate_presets.py`), each with eight macros written for it (`tools/assign_macros.py`) and audited with the `hba-preset-macros` skill.
 
 Every picture in the editor reads the same laws the engine plays (`cn/dsp_law.h`), and the truth tests in `tests/` measure the engine against them.
+
+## Play the Field with MPE
+
+Load **MPE Glass Keys** on a pad or select **Pad** under Audition. On Target, leave **MIDI notes set the target** enabled and turn **MPE In** on. This session switch follows you through preset changes. Use a lower zone, with master controls on channel 1 and a channel per key on 2–16. The default pitch ranges are ±2 and ±48 semitones respectively.
+
+Hold F, A♭ and C. Press into A♭ and bend it up to A. Watch its lanes move in every octave while F and C stay put. Slide up the A to bring out its high partials, then down to put the weight in its low ones. The pedal holds the last bend and colour. Lift speed sets how long a lane takes to let go, from 380 ms to 95 ms. After the last finger lifts the saved target returns. Ordinary MIDI retains the original chord latch.
+
+Try **MPE String Pull** for a staggered upper harmony, or **MPE Reese Choir** over a bass line. Its guard leaves the low end in place as you move the upper partials. In Harmonics the lowest finger owns the single harmonic series. Sidechain still listens to the other track. Pressure and slide change how strongly a tone attracts partials and how loud they arrive. Echoes follow the moving targets without repeating that gain increase on every pass.
 
 ## Building & Testing
 

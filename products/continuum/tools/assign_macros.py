@@ -65,6 +65,9 @@ EVEN = [[0.0, 0.0, 0.0, "smooth"], [0.5, 0.62, 0.0, "smooth"], [1.0, 1.0, 0.0, "
 LATE = [[0.0, 0.0, 0.0, "smooth"], [0.5, 0.2, 0.0, "smooth"], [1.0, 1.0, 0.0, "smooth"]]
 
 DESIGN: dict[str, list[str]] = {
+    "mpe-glass-keys": ["morph", "slide", "spread", "detune", "blend", "bells", "rise", "wide"],
+    "mpe-string-pull": ["stack", "morph", "bloom", "spread", "detune", "slide", "echo", "pan"],
+    "mpe-reese-choir": ["morph", "stack", "slide", "spread", "detune", "guard", "bells", "pan"],
     "init": ["morph", "slide", "spread", "detune", "echo", "climb", "rise", "wide"],
     "tune-key-lock": ["morph", "slide", "spread", "squeeze", "detune", "rise", "echo", "wide"],
     "tune-tuned-break": ["morph", "slide", "spread", "bells", "echo", "rise", "pure", "wide"],

@@ -34,6 +34,8 @@ std::string readText(const std::filesystem::path& path) {
 } // namespace
 
 FakeModel::FakeModel() : engine_(std::make_unique<Engine>()) {
+    mpe = [this] { return mpe_; };
+    setMpe = [this](bool on) { mpe_ = on; };
     engine_->prepare(kSr, kBlock);
     engine_->setRoutes(routes_);
     engine_->setModCurves(curves_);

@@ -185,7 +185,7 @@ std::unique_ptr<Page> glidePage(Context& ctx, std::shared_ptr<Pictured> pictured
                 continue;
             const bool root = ((static_cast<int>(std::lround(m)) % 12) + 12) % 12 == now.rootClass;
             hline(canvas, graph.plotX(), graph.toY(kMapAxis.unit(static_cast<float>(row))), graph.plotW(), thin,
-                  hba::ui::colour::withAlpha(targetColour(), root ? 0.5f : 0.12f + 0.2f * tone.weight));
+                  hba::ui::colour::withAlpha(targetColour(), root ? 0.5f : 0.12f + 0.2f * now.light(tone.weight)));
         }
         // Where nothing moves.
         canvas.setColor(t.inkA(0.14f));
@@ -342,7 +342,7 @@ class TargetPicture final : public Panel {
                 continue;
             const int pc =
                 ((static_cast<int>(std::lround(hba::dsp::hzToMidi(static_cast<double>(tone.hz)))) % 12) + 12) % 12;
-            const float h = sh * (0.3f + 0.7f * tone.weight);
+            const float h = sh * (0.3f + 0.7f * now.light(tone.weight));
             canvas.setColor(hba::ui::colour::withAlpha(targetColour(), pc == now.rootClass ? 0.95f : 0.55f));
             canvas.rectangle(xAt(tone.hz) - px(0.75f), sy + sh - h, std::max(1.0f, px(1.5f)), h);
         }
@@ -376,7 +376,7 @@ class TargetPicture final : public Panel {
     // Sidechain target folded onto their nearest class.
     static std::array<float, 12> classWeights(const Pictures& now) {
         std::array<float, 12> w{};
-        if (now.target == Target::notes) {
+        if (now.target == Target::notes && !now.expressive) {
             for (int pc = 0; pc < 12; ++pc)
                 w[static_cast<std::size_t>(pc)] = ((now.classes >> pc) & 1u) != 0u ? 1.0f : 0.0f;
             return w;
@@ -386,7 +386,7 @@ class TargetPicture final : public Panel {
             const int pc =
                 ((static_cast<int>(std::lround(hba::dsp::hzToMidi(static_cast<double>(tone.hz)))) % 12) + 12) % 12;
             auto& slot = w[static_cast<std::size_t>(pc)];
-            slot = std::max(slot, tone.weight);
+            slot = std::max(slot, now.light(tone.weight));
         }
         return w;
     }
@@ -422,6 +422,14 @@ std::unique_ptr<Page> targetPage(Context& ctx, std::shared_ptr<Pictured> picture
     p.setRole("What the partials move toward: a chord or scale, a harmonic series, or another track's notes.");
     p.tokens(ParamId::target, "TARGET", 11.0f, 12.0f);
     p.toggle(ParamId::follow, "MIDI notes set the target");
+    if (ctx.model.mpe && ctx.model.setMpe) {
+        auto& input = p.own<hba::kit::SessionChooser>(
+            ctx, "MPE IN", [] { return 2; }, [](int value) { return std::string(value ? "On" : "Off"); },
+            [&ctx] { return ctx.model.mpe() ? 1 : 0; }, [&ctx](int value) { ctx.model.setMpe(value != 0); },
+            "Enable MIDI notes above. Bend one key's lanes, press to draw more sound into them and slide to change "
+            "their colour. Lift quickly to let go sooner.");
+        p.leftFrame(input, 22.0f);
+    }
 
     auto& picture = p.own<TargetPicture>(ctx, pictured);
     p.place(picture, kCentreX, 10.0f, kCentreW, 262.0f);

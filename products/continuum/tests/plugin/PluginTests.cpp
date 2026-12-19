@@ -454,3 +454,52 @@ TEST_CASE("Continuum recall keeps surviving controls and discards the retired Bl
     CHECK(finite);
     CHECK(peak > 0.01f);
 }
+
+TEST_CASE("Resolvent's MPE switch recalls a lower zone with independent finger and master bends", "[plugin][mpe]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = prepared();
+    REQUIRE_FALSE(proc->mpe.on());
+    proc->mpe.set(true);
+    set(*proc, "follow", 1);
+    set(*proc, "target", 0);
+    juce::MemoryBlock session;
+    proc->getStateInformation(session);
+    proc->mpe.set(false);
+    proc->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+    REQUIRE(proc->mpe.on());
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    const auto play = [&] {
+        for (int i = 0; i < 48; ++i) {
+            audio.clear();
+            proc->processBlock(audio, midi);
+            midi.clear();
+        }
+        return report(*proc);
+    };
+    using M = juce::MidiMessage;
+    midi.addEvent(M::pitchWheel(2, 8704), 0);
+    midi.addEvent(M::noteOn(2, 60, 0.8f), 2);
+    midi.addEvent(M::noteOn(3, 60, 0.7f), 5);
+    midi.addEvent(M::pitchWheel(1, 16383), 9);
+    midi.addEvent(M::channelPressureChange(2, 127), 35);
+    midi.addEvent(M::controllerEvent(3, 74, 127), 36);
+    const auto live = play();
+    CHECK(live.expressive);
+    const auto weight = [](const auto& t, float hz) {
+        for (int i = 0; i < t.toneCount; ++i) {
+            const auto& tone = t.tone[static_cast<std::size_t>(i)];
+            if (std::abs(tone.hz - hz) < 0.15f)
+                return tone.weight;
+        }
+        return 0.f;
+    };
+    CHECK(weight(live, 349.23f) > 1);
+    CHECK(weight(live, 293.66f) > 0);
+    midi.addEvent(M::allNotesOff(2), 0);
+    const auto other = play();
+    CHECK(weight(other, 349.23f) == 0);
+    CHECK(weight(other, 293.66f) > 0);
+    proc->mpe.set(false);
+    CHECK_FALSE(play().expressive);
+}
