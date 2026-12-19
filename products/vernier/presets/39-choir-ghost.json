@@ -185,6 +185,16 @@
             "amount": 0.25
         },
         {
+            "source": "Pressure",
+            "dest": "zFreq",
+            "amount": 0.23
+        },
+        {
+            "source": "Slide",
+            "dest": "fine",
+            "amount": 0.18
+        },
+        {
             "source": "Macro 1",
             "dest": "loopLength",
             "amount": -0.15

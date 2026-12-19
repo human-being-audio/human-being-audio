@@ -199,7 +199,12 @@
         {
             "source": "Pressure",
             "dest": "engineFill",
-            "amount": 0.51
+            "amount": 0.26
+        },
+        {
+            "source": "Slide",
+            "dest": "engineFormant",
+            "amount": 0.25
         },
         {
             "source": "Macro 1",

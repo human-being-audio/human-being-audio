@@ -202,6 +202,11 @@
             "amount": 0.026
         },
         {
+            "source": "Slide",
+            "dest": "preamp",
+            "amount": 0.08
+        },
+        {
             "source": "Macro 1",
             "dest": "engineInharmonic",
             "amount": 0.068

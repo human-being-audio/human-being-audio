@@ -180,6 +180,16 @@
             "amount": 0.4
         },
         {
+            "source": "Pressure",
+            "dest": "tone",
+            "amount": 0.12
+        },
+        {
+            "source": "Slide",
+            "dest": "strataPos",
+            "amount": 0.25
+        },
+        {
             "source": "Macro 1",
             "dest": "filt1Hz",
             "amount": 0.4

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Halide's 32-slot modulation matrix built on hba::core::ModMatrix & hba::core::runModulators.
+// Halide's 48-slot modulation matrix built on hba::core::ModMatrix & hba::core::runModulators.
 #pragma once
 
 #include "hl/params.h"
@@ -44,7 +44,7 @@ enum class ModSource : std::uint8_t {
     count
 };
 inline constexpr int kModSourceCount = static_cast<int>(ModSource::count);
-inline constexpr int kModSlotCount = 32;
+inline constexpr int kModSlotCount = 48;
 
 constexpr ModSource modulatorSource(int mod) noexcept {
     return static_cast<ModSource>(static_cast<int>(ModSource::mod1) + std::clamp(mod, 0, kModCount - 1));

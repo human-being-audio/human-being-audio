@@ -87,6 +87,11 @@
             "amount": 0.65
         },
         {
+            "source": "Aftertouch",
+            "dest": "Drive",
+            "amount": 0.22
+        },
+        {
             "source": "Macro 1",
             "dest": "Cutoff 2",
             "amount": 0.59

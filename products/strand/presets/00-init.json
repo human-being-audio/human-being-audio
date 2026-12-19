@@ -160,6 +160,16 @@
             "source": "Macro 8",
             "dest": "echoMix",
             "amount": 0.39
+        },
+        {
+            "source": "Pressure",
+            "dest": "oscBLevel",
+            "amount": 0.22
+        },
+        {
+            "source": "Slide",
+            "dest": "oscAShape",
+            "amount": 0.27
         }
     ]
 }

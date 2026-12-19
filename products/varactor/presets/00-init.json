@@ -165,6 +165,16 @@
             "via": "Wheel"
         },
         {
+            "source": "Pressure",
+            "dest": "foldAmount",
+            "amount": 0.14
+        },
+        {
+            "source": "Slide",
+            "dest": "foldSym",
+            "amount": 0.22
+        },
+        {
             "source": "Macro 1",
             "dest": "acidCutoff",
             "amount": 0.54

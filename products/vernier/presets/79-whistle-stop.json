@@ -208,6 +208,11 @@
             "amount": 0.42
         },
         {
+            "source": "Slide",
+            "dest": "engineFormant",
+            "amount": 0.25
+        },
+        {
             "source": "Macro 1",
             "dest": "engineSift",
             "amount": 0.38

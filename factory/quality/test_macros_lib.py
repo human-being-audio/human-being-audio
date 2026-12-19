@@ -40,6 +40,35 @@ def as_designed(_, preset):
 
 
 class RouteTests(unittest.TestCase):
+    def test_factory_finger_routes_keep_the_macro_design_and_room_to_patch(self):
+        expected = {
+            "valence": 32,
+            "lineage": 32,
+            "halide": 48,
+            "vernier": 32,
+            "varactor": 48,
+            "vitrelith": 48,
+            "strand": 32,
+            "soliton": 32,
+            "tract-form": 48,
+        }
+        root = Path(__file__).resolve().parents[2] / "products"
+        problems = []
+        for slug, size in expected.items():
+            files = list((root / slug / "presets").glob("*.json"))
+            self.assertTrue(files, slug)
+            for file in files:
+                preset = json.loads(file.read_text(encoding="utf-8"))
+                matrix = preset["modMatrix"]
+                sources = {r["source"] for r in matrix if abs(r["amount"]) > 0.0001}
+                keys = ("Aftertouch", "MPE Slide") if slug == "valence" else ("Pressure", "Slide")
+                if len(matrix) > size - 4 or not sources.issuperset(keys):
+                    problems.append(f"{slug}/{file.name}")
+        self.assertFalse(
+            problems,
+            f"Give each sound pressure and slide with four slots free: {len(problems)} failures, starting with {problems[:4]}",
+        )
+
     def test_a_route_writes_its_keys_in_the_order_the_products_do(self):
         self.assertEqual(
             list(route("Macro 1", "cutoff", 0.5, EARLY, "Mod 1")), ["source", "dest", "amount", "map", "via"]

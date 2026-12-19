@@ -291,6 +291,16 @@
             "source": "Mod 1",
             "dest": "filt1Cutoff",
             "amount": 0.08
+        },
+        {
+            "source": "Pressure",
+            "dest": "filt1Cutoff",
+            "amount": 0.23
+        },
+        {
+            "source": "Slide",
+            "dest": "filt2Cutoff",
+            "amount": 0.19
         }
     ]
 }

@@ -285,6 +285,16 @@
             "source": "Wheel",
             "dest": "filt1FmAmt",
             "amount": 0.42
+        },
+        {
+            "source": "Pressure",
+            "dest": "oscBFmAmt",
+            "amount": 0.19
+        },
+        {
+            "source": "Slide",
+            "dest": "oscAPos",
+            "amount": 0.31
         }
     ]
 }

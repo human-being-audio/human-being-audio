@@ -178,6 +178,16 @@
             "source": "Wheel"
         },
         {
+            "amount": 0.21,
+            "dest": "vpmIndex",
+            "source": "Pressure"
+        },
+        {
+            "amount": 0.15,
+            "dest": "filtCutoff",
+            "source": "Slide"
+        },
+        {
             "amount": -0.68,
             "dest": "filtCutoff",
             "source": "Macro 1"

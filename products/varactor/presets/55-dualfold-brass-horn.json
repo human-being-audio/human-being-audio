@@ -169,6 +169,11 @@
             "amount": 0.36
         },
         {
+            "source": "Slide",
+            "dest": "foldSym",
+            "amount": 0.22
+        },
+        {
             "source": "Macro 1",
             "dest": "acidCutoff",
             "amount": 0.54

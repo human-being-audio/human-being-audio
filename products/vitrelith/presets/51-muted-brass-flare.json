@@ -183,6 +183,11 @@
             "source": "Mod Env"
         },
         {
+            "amount": 0.15,
+            "dest": "formantShift",
+            "source": "Slide"
+        },
+        {
             "amount": 0.56,
             "dest": "filtCutoff",
             "source": "Macro 1"

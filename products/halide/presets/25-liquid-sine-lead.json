@@ -291,6 +291,11 @@
             "source": "Pressure",
             "dest": "filt1Res",
             "amount": 0.24
+        },
+        {
+            "source": "Slide",
+            "dest": "oscAPos",
+            "amount": 0.31
         }
     ]
 }

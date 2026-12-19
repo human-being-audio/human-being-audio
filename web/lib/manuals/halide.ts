@@ -106,7 +106,7 @@ const manual: ProductManual = {
       title: "Motion and the Matrix",
       body: [
         "Four Motion lanes (Mod 1 to Mod 4) offer stock waveforms, drawable Bezier curves, tempo-synced or free timing, Follow ratio linking, and a shared shape library.",
-        "The 32-slot modulation matrix routes Mod 1–4, Filter Env, Mod Env, Velocity, Key, Pitch Bend, Mod Wheel, Aftertouch, MPE Slide, and all eight macros to any continuous destination, each with its own response curve and optional via scaling source.",
+        "The 48-slot modulation matrix routes Mod 1–4, Filter Env, Mod Env, Velocity, Key, Pitch Bend, Mod Wheel, Aftertouch, MPE Slide, and all eight macros to any continuous destination, each with its own response curve and optional via scaling source.",
       ],
       sections: ["Motion", "Mod 1", "Mod 2", "Mod 3", "Mod 4"],
     },

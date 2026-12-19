@@ -184,6 +184,16 @@
             "via": "Velocity"
         },
         {
+            "amount": 0.21,
+            "dest": "vpmIndex",
+            "source": "Pressure"
+        },
+        {
+            "amount": 0.21,
+            "dest": "bodyMorph",
+            "source": "Slide"
+        },
+        {
             "amount": 0.56,
             "dest": "filtCutoff",
             "source": "Macro 1"

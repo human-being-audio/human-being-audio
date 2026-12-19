@@ -180,6 +180,16 @@
     ],
     "modMatrix": [
         {
+            "source": "Pressure",
+            "dest": "zDrive",
+            "amount": 0.32
+        },
+        {
+            "source": "Slide",
+            "dest": "loopLength",
+            "amount": 0.16
+        },
+        {
             "source": "Macro 1",
             "dest": "tune",
             "amount": -0.25

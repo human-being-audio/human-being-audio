@@ -275,6 +275,16 @@
             "source": "Wheel",
             "dest": "filt2Cutoff",
             "amount": 0.52
+        },
+        {
+            "source": "Pressure",
+            "dest": "oscBFmAmt",
+            "amount": 0.19
+        },
+        {
+            "source": "Slide",
+            "dest": "filt2Cutoff",
+            "amount": 0.19
         }
     ]
 }

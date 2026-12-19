@@ -178,6 +178,11 @@
             "source": "Mod 1"
         },
         {
+            "amount": 0.28,
+            "dest": "formantVowel",
+            "source": "Slide"
+        },
+        {
             "amount": 0.62,
             "dest": "filtCutoff",
             "source": "Macro 1"

@@ -172,9 +172,9 @@ enum class PlayMode : std::uint8_t {
     unison4Spread = 6,
 };
 
-// 16-slot modulation matrix, persisted in state and presets rather than as host parameters.
+// 32-slot modulation matrix, persisted in state and presets rather than as host parameters.
 // Saved matrices with fewer slots load with the rest off.
-inline constexpr int kModSlotCount = 16;
+inline constexpr int kModSlotCount = 32;
 
 enum class ModSource : std::uint8_t {
     off = 0,

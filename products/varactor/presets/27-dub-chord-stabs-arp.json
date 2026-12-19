@@ -169,6 +169,16 @@
             "amount": 0.3
         },
         {
+            "source": "Pressure",
+            "dest": "fmIndex",
+            "amount": 0.16
+        },
+        {
+            "source": "Slide",
+            "dest": "acidCutoff",
+            "amount": 0.16
+        },
+        {
             "source": "Macro 1",
             "dest": "acidCutoff",
             "amount": 0.58

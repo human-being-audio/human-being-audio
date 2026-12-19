@@ -208,6 +208,11 @@
             "amount": 0.6
         },
         {
+            "source": "Slide",
+            "dest": "dacClock",
+            "amount": 0.05
+        },
+        {
             "source": "Macro 1",
             "dest": "engineFormant",
             "amount": 0.33

@@ -202,6 +202,11 @@
             "amount": 0.4
         },
         {
+            "source": "Slide",
+            "dest": "fine",
+            "amount": 0.18
+        },
+        {
             "source": "Macro 1",
             "dest": "engineSpacing",
             "amount": 0.81

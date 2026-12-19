@@ -286,6 +286,11 @@
             "source": "Pressure",
             "dest": "oscBFmAmt",
             "amount": 0.26
+        },
+        {
+            "source": "Slide",
+            "dest": "oscBFine",
+            "amount": 0.23
         }
     ]
 }

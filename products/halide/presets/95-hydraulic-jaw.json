@@ -286,6 +286,16 @@
             "source": "Mod 1",
             "dest": "filt1Cutoff",
             "amount": 0.24
+        },
+        {
+            "source": "Pressure",
+            "dest": "oscBFmAmt",
+            "amount": 0.21
+        },
+        {
+            "source": "Slide",
+            "dest": "oscAPos",
+            "amount": 0.31
         }
     ]
 }

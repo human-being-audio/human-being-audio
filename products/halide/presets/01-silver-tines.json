@@ -280,6 +280,16 @@
             "source": "Wheel",
             "dest": "chorusMix",
             "amount": 0.42
+        },
+        {
+            "source": "Pressure",
+            "dest": "oscAWarp",
+            "amount": 0.18
+        },
+        {
+            "source": "Slide",
+            "dest": "oscBFine",
+            "amount": 0.23
         }
     ]
 }

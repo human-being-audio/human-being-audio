@@ -6,7 +6,7 @@
 //   3 = 32-Step Polymetric Sequencer & Arpeggiator
 //   4 = Envelopes & Standard Studio Voicing
 //   5 = Dimension Chorus, Ping-Pong Delay & Dark Space
-// Plus 4 Motion Curve Modulators, 32-Slot Via-Scaled Matrix, Route Responses, and Preset Library.
+// Plus 4 Motion Curve Modulators, 48-Slot Via-Scaled Matrix, Route Responses, and Preset Library.
 #include "panels.h"
 
 #include "vr/dsp_law.h"

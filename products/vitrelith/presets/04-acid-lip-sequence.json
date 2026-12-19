@@ -185,6 +185,11 @@
             "source": "Pressure"
         },
         {
+            "amount": 0.24,
+            "dest": "vpmShape",
+            "source": "Slide"
+        },
+        {
             "amount": 0.62,
             "dest": "filtCutoff",
             "source": "Macro 1"

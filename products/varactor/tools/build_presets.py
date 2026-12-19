@@ -12,6 +12,8 @@ import json
 import math
 from pathlib import Path
 
+from assign_macros import rewritten
+
 ROOT = Path(__file__).resolve().parent.parent
 PRESETS_DIR = ROOT / "presets"
 
@@ -227,7 +229,7 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
         "Init",
         "Init",
         {},
-        [rt("Mod 1", "foldAmount", 0.12, "Wheel")],
+        [rt("Mod 1", "foldAmount", 0.12, "Wheel"), rt("Pressure", "foldAmount", 0.14), rt("Slide", "foldSym", 0.22)],
         None,
     ),
     # -------------------------------------------------------------------------
@@ -278,6 +280,8 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             rt("Mod 1", "acidCutoff", 0.18),
             rt("Velocity", "acidDrive", 0.22),
             rt("Wheel", "acidRes", 0.24),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
         ],
         make_seq(
             [0, 0, 12, 0, 3, 7, 10, 0, 0, 12, 15, 12, 7, 3, 5, -2],
@@ -326,7 +330,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.52,
             "spaceMix": 0.22,
         },
-        [rt("Seq Fold", "fmIndex", 0.32), rt("Mod 1", "lpgCutoff", 0.22), rt("Vactrol", "acidDrive", 0.24)],
+        [
+            rt("Seq Fold", "fmIndex", 0.32),
+            rt("Mod 1", "lpgCutoff", 0.22),
+            rt("Vactrol", "acidDrive", 0.24),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         make_seq(
             [0, 0, 0, 7, 0, 3, 0, 10, 0, 0, 12, 0, 5, 0, 3, -2],
             [1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1],
@@ -389,6 +399,8 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             rt("Seq Acc", "foldSym", 0.30),
             rt("Mod 1", "lpgDamp", 0.24),
             rt("Wheel", "fmIndex", 0.36),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
         ],
         make_seq(
             [0, 7, 12, 5, 10, 15, 7, 0, 12, 17, 3, 10, 14],
@@ -438,7 +450,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayTime": "1/16",
             "delayFb": 0.38,
         },
-        [rt("Seq Cut", "oscSym", 0.30), rt("Mod 1", "acidCutoff", 0.20)],
+        [
+            rt("Seq Cut", "oscSym", 0.30),
+            rt("Mod 1", "acidCutoff", 0.20),
+            rt("Pressure", "foldAmount", 0.13),
+            rt("Slide", "acidCutoff", 0.16),
+        ],
         make_seq(
             [0, 0, 10, 12, 0, 7, 10, 3, 0, 12, 10, 7, 5, 3, 0, -2],
             [1, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1],
@@ -482,7 +499,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayTime": "1/8D",
             "delayFb": 0.50,
         },
-        [rt("Vactrol", "foldSym", -0.35), rt("Seq Acc", "acidDrive", 0.35), rt("Mod 1", "acidRes", 0.16)],
+        [
+            rt("Vactrol", "foldSym", -0.35),
+            rt("Seq Acc", "acidDrive", 0.35),
+            rt("Mod 1", "acidRes", 0.16),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         make_seq(
             [0, 12, 0, 1, 0, 7, 12, 13, 0, 10, 12, 7, 1, 0, 7, 10],
             [1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1],
@@ -525,7 +548,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayMix": 0.18,
             "spaceMix": 0.14,
         },
-        [rt("Mod 1", "acidCutoff", 0.24), rt("Seq Fold", "foldSym", 0.35)],
+        [
+            rt("Mod 1", "acidCutoff", 0.24),
+            rt("Seq Fold", "foldSym", 0.35),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         make_seq(
             [0, 0, 0, 3, 0, 5, 0, -2, 0, 0, 7, 5, 3, 0, -2, -5],
             [1, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1],
@@ -569,7 +597,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayMix": 0.16,
             "spaceMix": 0.15,
         },
-        [rt("Vactrol", "acidCutoff", 0.30), rt("Seq Acc", "lpgRes", 0.28)],
+        [
+            rt("Vactrol", "acidCutoff", 0.30),
+            rt("Seq Acc", "lpgRes", 0.28),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         make_seq(
             [0, 12, 0, 10, 7, 0, 3, 5, 0, 12, 14, 12, 10, 7, 5, 3],
             [1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1],
@@ -609,7 +642,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.56,
             "spaceMix": 0.22,
         },
-        [rt("Mod 1", "acidCutoff", 0.24), rt("Seq Fold", "fmIndex", 0.26)],
+        [
+            rt("Mod 1", "acidCutoff", 0.24),
+            rt("Seq Fold", "fmIndex", 0.26),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         make_seq(
             [0, 0, 7, 12, 10, 7, 3, 5, 0, 12, 15, 12, 10, 7, 12, 14],
             [1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1],
@@ -653,7 +691,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayTime": "1/8",
             "delayFb": 0.44,
         },
-        [rt("Mod 1", "oscSym", 0.28), rt("Vactrol", "acidCutoff", 0.22)],
+        [
+            rt("Mod 1", "oscSym", 0.28),
+            rt("Vactrol", "acidCutoff", 0.22),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         make_seq(
             [0, 12, 0, 12, 3, 15, 0, 12, 5, 17, 3, 15, 0, 12, -2, 10],
             [1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1],
@@ -696,7 +739,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.48,
             "spaceMix": 0.18,
         },
-        [rt("Seq Fold", "fbAmount", 0.30), rt("Mod 1", "oscSym", 0.28), rt("Seq Acc", "acidCutoff", 0.24)],
+        [
+            rt("Seq Fold", "fbAmount", 0.30),
+            rt("Mod 1", "oscSym", 0.28),
+            rt("Seq Acc", "acidCutoff", 0.24),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         make_seq(
             [0, 0, 7, 10, 12, 0, 3, 7, 0, 12, 10, 7, 5, 3, 2, 0],
             [1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1],
@@ -745,7 +794,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.24,
             "outputGain": 1.5,
         },
-        [rt("Vactrol", "acidCutoff", 0.26), rt("Seq Fold", "fmIndex", 0.28), rt("Wheel", "acidRes", 0.28)],
+        [
+            rt("Vactrol", "acidCutoff", 0.26),
+            rt("Seq Fold", "fmIndex", 0.28),
+            rt("Wheel", "acidRes", 0.28),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         make_seq(
             [0, 0, 1, 0, 6, 0, 1, 12, 0, 6, 7, 1],
             [1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 0, 1],
@@ -793,7 +848,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.24,
             "outputGain": 2.0,
         },
-        [rt("Seq Cut", "acidCutoff", 0.40), rt("Vactrol", "fmIndex", 0.30)],
+        [
+            rt("Seq Cut", "acidCutoff", 0.40),
+            rt("Vactrol", "fmIndex", 0.30),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         make_seq(
             [0, 12, 7, 19, 3, 15, 10, 0, 14, 7, 12],
             [1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1],
@@ -840,7 +900,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.52,
             "spaceMix": 0.24,
         },
-        [rt("Mod 1", "foldSym", 0.32), rt("Vactrol", "acidCutoff", 0.24)],
+        [
+            rt("Mod 1", "foldSym", 0.32),
+            rt("Vactrol", "acidCutoff", 0.24),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         make_seq(
             [0, 0, 3, 7, 10, 7, 3, 0, 0, 12, 10, 7, 5, 3, 5, 7],
             [1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1],
@@ -883,7 +948,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayTime": "1/8D",
             "delayFb": 0.46,
         },
-        [rt("Mod Env", "fmIndex", 0.36), rt("Seq Acc", "fmIndex", 0.24), rt("Wheel", "fmIndex", 0.34)],
+        [
+            rt("Mod Env", "fmIndex", 0.36),
+            rt("Seq Acc", "fmIndex", 0.24),
+            rt("Wheel", "fmIndex", 0.34),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         make_seq(
             [0, 12, 10, 12, 7, 10, 5, 7, 0, 12, 15, 14, 12, 10, 7, 5],
             [1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1],
@@ -931,7 +1002,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.34,
             "spaceDecay": 0.72,
         },
-        [rt("Mod 1", "acidCutoff", 0.26), rt("Vactrol", "chorusMix", 0.24)],
+        [
+            rt("Mod 1", "acidCutoff", 0.26),
+            rt("Vactrol", "chorusMix", 0.24),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         make_seq([0, 0, 3, 0, 5, 0, 7, 3], [1, 0, 1, 0, 0, 1, 0, 1], [1, 0, 0, 0, 0, 1, 0, 0], [0] * 8, seed=15),
     ),
     (
@@ -969,7 +1045,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.50,
             "spaceMix": 0.30,
         },
-        [rt("Vactrol", "fmIndex", 0.28), rt("Seq Fold", "foldTone", 0.35)],
+        [
+            rt("Vactrol", "fmIndex", 0.28),
+            rt("Seq Fold", "foldTone", 0.35),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         make_seq(
             [0, 7, 12, 14, 19, 12, 7, 3, 10, 15, 12, 7, 5, 12, 10],
             [1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1],
@@ -1013,7 +1094,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.40,
             "spaceMix": 0.14,
         },
-        [rt("Seq Acc", "overdrive", 0.26), rt("Mod 1", "acidCutoff", 0.22)],
+        [
+            rt("Seq Acc", "overdrive", 0.26),
+            rt("Mod 1", "acidCutoff", 0.22),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         make_seq(
             [0, 0, 0, 1, 0, 0, 3, 1, 0, 0, 6, 3, 1, 0, 1, 0],
             [1, 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0],
@@ -1058,7 +1144,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.46,
             "spaceMix": 0.20,
         },
-        [rt("Mod 1", "acidCutoff", 0.26), rt("Mod 2", "foldAmount", 0.22)],
+        [
+            rt("Mod 1", "acidCutoff", 0.26),
+            rt("Mod 2", "foldAmount", 0.22),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         make_seq(
             [0, 0, 12, 0, 10, 0, 7, 5, 0, 0, 12, 0, 3, 5, 7, 10],
             [1] * 16,
@@ -1104,7 +1195,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.52,
             "spaceMix": 0.22,
         },
-        [rt("Vactrol", "foldSym", 0.28), rt("Mod 1", "acidCutoff", 0.22)],
+        [
+            rt("Vactrol", "foldSym", 0.28),
+            rt("Mod 1", "acidCutoff", 0.22),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         make_seq(
             [0] * 16, [1] * 16, [1, 0, 0, 1, 0, 0, 1], [0, 0, 1, 0, 0, 1, 0], fold_wave=0.62, cut_wave=0.52, seed=19
         ),
@@ -1145,7 +1241,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.32,
             "spaceDecay": 0.66,
         },
-        [rt("Mod 1", "acidCutoff", 0.30), rt("Seq Fold", "foldAmount", 0.26)],
+        [
+            rt("Mod 1", "acidCutoff", 0.30),
+            rt("Seq Fold", "foldAmount", 0.26),
+            rt("Pressure", "fmIndex", 0.16),
+            rt("Slide", "acidCutoff", 0.16),
+        ],
         make_seq(
             [0] * 16,
             [1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0],
@@ -1189,7 +1290,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.38,
             "spaceDecay": 0.72,
         },
-        [rt("Vactrol", "fmIndex", 0.28), rt("Mod 1", "foldTone", 0.30)],
+        [
+            rt("Vactrol", "fmIndex", 0.28),
+            rt("Mod 1", "foldTone", 0.30),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         None,
     ),
     (
@@ -1224,7 +1330,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.48,
             "spaceMix": 0.24,
         },
-        [rt("Seq Cut", "oscSym", 0.30), rt("Mod 1", "acidCutoff", 0.22)],
+        [
+            rt("Seq Cut", "oscSym", 0.30),
+            rt("Mod 1", "acidCutoff", 0.22),
+            rt("Pressure", "fmIndex", 0.16),
+            rt("Slide", "foldSym", 0.12),
+        ],
         make_seq([0] * 16, [1] * 16, [1, 0, 0, 1, 0, 1, 0], [0] * 16, fold_wave=0.50, cut_wave=0.55, seed=22),
     ),
     (
@@ -1261,7 +1372,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.52,
             "spaceMix": 0.28,
         },
-        [rt("Mod 1", "acidCutoff", 0.28), rt("Vactrol", "foldAmount", 0.24)],
+        [
+            rt("Mod 1", "acidCutoff", 0.28),
+            rt("Vactrol", "foldAmount", 0.24),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         make_seq([0] * 16, [1] * 16, [1, 0, 0, 0, 1, 0, 1, 0, 0], [0, 0, 1, 0, 0, 0, 1, 0, 0], seed=23),
     ),
     (
@@ -1300,7 +1416,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.40,
             "spaceDecay": 0.74,
         },
-        [rt("Vactrol", "foldTone", 0.36), rt("Mod 1", "lpgDecay", 0.24)],
+        [
+            rt("Vactrol", "foldTone", 0.36),
+            rt("Mod 1", "lpgDecay", 0.24),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         make_seq([0] * 16, [1] * 16, [1, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0], [0] * 11, ping_boost=0.88, seed=24),
     ),
     (
@@ -1338,7 +1459,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.44,
             "spaceMix": 0.16,
         },
-        [rt("Seq Fold", "foldAmount", 0.32), rt("Vactrol", "acidCutoff", 0.22)],
+        [
+            rt("Seq Fold", "foldAmount", 0.32),
+            rt("Vactrol", "acidCutoff", 0.22),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         make_seq([0] * 16, [1] * 16, [1, 0, 1, 0, 0], [0, 0, 0, 1, 0], fold_wave=0.60, cut_wave=0.45, seed=25),
     ),
     (
@@ -1374,7 +1500,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.22,
             "outputGain": 1.5,
         },
-        [rt("Seq Acc", "foldAmount", 0.30), rt("Mod 1", "acidCutoff", 0.26)],
+        [
+            rt("Seq Acc", "foldAmount", 0.30),
+            rt("Mod 1", "acidCutoff", 0.26),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         make_seq([0] * 16, [1] * 16, [1, 0, 0, 1, 0, 0, 1, 0], [0] * 8, {6: 2}, seed=26),
     ),
     (
@@ -1415,7 +1546,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.38,
             "spaceDecay": 0.76,
         },
-        [rt("Mod 1", "acidCutoff", 0.30), rt("Seq Cut", "lpgCutoff", 0.30)],
+        [
+            rt("Mod 1", "acidCutoff", 0.30),
+            rt("Seq Cut", "lpgCutoff", 0.30),
+            rt("Pressure", "fmIndex", 0.16),
+            rt("Slide", "acidCutoff", 0.16),
+        ],
         make_seq([0] * 16, [1] * 16, [1, 0, 1, 0, 0, 1, 0], [0] * 7, cut_wave=0.58, seed=27),
     ),
     (
@@ -1453,7 +1589,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.26,
             "outputGain": 1.0,
         },
-        [rt("Mod Env", "fmIndex", 0.36), rt("Mod 1", "acidCutoff", 0.24), rt("Wheel", "fmIndex", 0.34)],
+        [
+            rt("Mod Env", "fmIndex", 0.36),
+            rt("Mod 1", "acidCutoff", 0.24),
+            rt("Wheel", "fmIndex", 0.34),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         None,
     ),
     (
@@ -1490,7 +1632,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.42,
             "spaceDecay": 0.74,
         },
-        [rt("Vactrol", "foldSym", 0.26), rt("Mod 1", "foldAmount", 0.22)],
+        [
+            rt("Vactrol", "foldSym", 0.26),
+            rt("Mod 1", "foldAmount", 0.22),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         None,
     ),
     (
@@ -1524,7 +1671,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayMix": 0.18,
             "spaceMix": 0.12,
         },
-        [rt("Mod 1", "acidCutoff", 0.26), rt("Seq Acc", "acidDrive", 0.28)],
+        [
+            rt("Mod 1", "acidCutoff", 0.26),
+            rt("Seq Acc", "acidDrive", 0.28),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         None,
     ),
     (
@@ -1562,7 +1714,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.48,
             "spaceMix": 0.26,
         },
-        [rt("Vactrol", "fmIndex", 0.32), rt("Seq Fold", "foldAmount", 0.34)],
+        [
+            rt("Vactrol", "fmIndex", 0.32),
+            rt("Seq Fold", "foldAmount", 0.34),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         make_seq([0] * 16, [1] * 16, [1, 0, 0, 1, 0, 0, 1, 0, 0], [0] * 9, ping_boost=0.85, seed=31),
     ),
     (
@@ -1597,7 +1754,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.56,
             "spaceMix": 0.22,
         },
-        [rt("Seq Cut", "acidCutoff", 0.42), rt("Seq Fold", "fmIndex", 0.32)],
+        [
+            rt("Seq Cut", "acidCutoff", 0.42),
+            rt("Seq Fold", "fmIndex", 0.32),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         make_seq(
             [0] * 16,
             [1] * 16,
@@ -1641,7 +1803,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.40,
             "spaceDecay": 0.72,
         },
-        [rt("Mod 1", "acidCutoff", 0.26), rt("Mod 2", "foldAmount", 0.20)],
+        [
+            rt("Mod 1", "acidCutoff", 0.26),
+            rt("Mod 2", "foldAmount", 0.20),
+            rt("Pressure", "fmIndex", 0.16),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         None,
     ),
     (
@@ -1676,7 +1843,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.56,
             "spaceMix": 0.34,
         },
-        [rt("Seq Fold", "fbAmount", 0.28), rt("Vactrol", "oscSym", 0.26)],
+        [
+            rt("Seq Fold", "fbAmount", 0.28),
+            rt("Vactrol", "oscSym", 0.26),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         make_seq([0] * 16, [1] * 16, [1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1], [0] * 11, seed=34),
     ),
     # -------------------------------------------------------------------------
@@ -1717,7 +1889,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceDecay": 0.68,
             "outputGain": 2.5,
         },
-        [rt("Vactrol", "acidCutoff", 0.28), rt("Mod 1", "foldAmount", 0.24), rt("Wheel", "spaceMix", 0.32)],
+        [
+            rt("Vactrol", "acidCutoff", 0.28),
+            rt("Mod 1", "foldAmount", 0.24),
+            rt("Wheel", "spaceMix", 0.32),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         None,
     ),
     (
@@ -1764,7 +1942,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceDecay": 0.70,
             "outputGain": 3.5,
         },
-        [rt("Vactrol", "fmIndex", 0.30), rt("Velocity", "acidCutoff", 0.28), rt("Wheel", "acidRes", 0.28)],
+        [
+            rt("Vactrol", "fmIndex", 0.30),
+            rt("Velocity", "acidCutoff", 0.28),
+            rt("Wheel", "acidRes", 0.28),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         None,
     ),
     (
@@ -1793,7 +1977,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.56,
             "spaceMix": 0.28,
         },
-        [rt("Mod 1", "fmIndex", 0.28), rt("Vactrol", "acidCutoff", 0.26)],
+        [
+            rt("Mod 1", "fmIndex", 0.28),
+            rt("Vactrol", "acidCutoff", 0.26),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         None,
     ),
     (
@@ -1828,7 +2017,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceDecay": 0.66,
             "outputGain": 3.0,
         },
-        [rt("Vactrol", "foldAmount", 0.34), rt("Velocity", "lpgRes", 0.26), rt("Wheel", "lpgDecay", 0.34)],
+        [
+            rt("Vactrol", "foldAmount", 0.34),
+            rt("Velocity", "lpgRes", 0.26),
+            rt("Wheel", "lpgDecay", 0.34),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         None,
     ),
     (
@@ -1861,7 +2056,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.64,
             "spaceMix": 0.36,
         },
-        [rt("Mod 1", "acidCutoff", 0.48), rt("Mod 1", "fmIndex", 0.32)],
+        [
+            rt("Mod 1", "acidCutoff", 0.48),
+            rt("Mod 1", "fmIndex", 0.32),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldSym", 0.21),
+        ],
         None,
     ),
     (
@@ -1894,7 +2094,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.32,
             "spaceDecay": 0.70,
         },
-        [rt("Mod 1", "acidCutoff", 0.24), rt("Vactrol", "overdrive", 0.22)],
+        [
+            rt("Mod 1", "acidCutoff", 0.24),
+            rt("Vactrol", "overdrive", 0.22),
+            rt("Pressure", "acidCutoff", 0.12),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         None,
     ),
     (
@@ -1940,7 +2145,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceDecay": 0.68,
             "outputGain": 2.5,
         },
-        [rt("Vactrol", "acidCutoff", 0.26), rt("Mod 1", "modFine", 0.28), rt("Wheel", "fmIndex", 0.32)],
+        [
+            rt("Vactrol", "acidCutoff", 0.26),
+            rt("Mod 1", "modFine", 0.28),
+            rt("Wheel", "fmIndex", 0.32),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         None,
     ),
     (
@@ -1976,7 +2187,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.42,
             "spaceDecay": 0.78,
         },
-        [rt("Mod 1", "acidCutoff", 0.26), rt("Mod 3", "lpgCutoff", 0.22)],
+        [
+            rt("Mod 1", "acidCutoff", 0.26),
+            rt("Mod 3", "lpgCutoff", 0.22),
+            rt("Pressure", "fmIndex", 0.16),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         None,
     ),
     (
@@ -2008,7 +2224,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.28,
             "outputGain": 2.0,
         },
-        [rt("Vactrol", "foldSym", 0.36), rt("Velocity", "fmIndex", 0.30)],
+        [
+            rt("Vactrol", "foldSym", 0.36),
+            rt("Velocity", "fmIndex", 0.30),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         None,
     ),
     (
@@ -2037,7 +2258,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.26,
             "stereoWidth": 1.45,
         },
-        [rt("Mod 1", "oscSym", 0.38), rt("Mod Env", "unisonDetune", 0.28)],
+        [
+            rt("Mod 1", "oscSym", 0.38),
+            rt("Mod Env", "unisonDetune", 0.28),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         None,
     ),
     (
@@ -2067,7 +2293,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.52,
             "spaceMix": 0.26,
         },
-        [rt("Mod 1", "acidCutoff", 0.34), rt("Vactrol", "foldAmount", 0.24)],
+        [
+            rt("Mod 1", "acidCutoff", 0.34),
+            rt("Vactrol", "foldAmount", 0.24),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         None,
     ),
     (
@@ -2104,7 +2335,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceDecay": 0.82,
             "outputGain": 3.0,
         },
-        [rt("Mod 1", "acidCutoff", 0.32), rt("Mod 1", "foldSym", -0.34), rt("Vactrol", "fbAmount", 0.22)],
+        [
+            rt("Mod 1", "acidCutoff", 0.32),
+            rt("Mod 1", "foldSym", -0.34),
+            rt("Vactrol", "fbAmount", 0.22),
+            rt("Pressure", "acidCutoff", 0.12),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         None,
     ),
     # -------------------------------------------------------------------------
@@ -2146,6 +2383,8 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             rt("Velocity", "lpgStrike", 0.30),
             rt("Vactrol", "fmIndex", 0.22),
             rt("Wheel", "lpgRes", 0.26),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
         ],
         None,
     ),
@@ -2177,7 +2416,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "chorusMix": 0.22,
             "spaceMix": 0.30,
         },
-        [rt("Vactrol", "foldAmount", 0.32), rt("Velocity", "lpgCutoff", 0.28)],
+        [
+            rt("Vactrol", "foldAmount", 0.32),
+            rt("Velocity", "lpgCutoff", 0.28),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "oscSym", 0.25),
+        ],
         None,
     ),
     (
@@ -2210,7 +2454,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayMix": 0.28,
             "spaceMix": 0.36,
         },
-        [rt("Vactrol", "foldSym", -0.34), rt("Vactrol", "foldAmount", 0.36)],
+        [
+            rt("Vactrol", "foldSym", -0.34),
+            rt("Vactrol", "foldAmount", 0.36),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -2244,7 +2493,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.42,
             "spaceDecay": 0.76,
         },
-        [rt("Vactrol", "fmIndex", 0.36), rt("Mod 1", "foldSym", 0.24)],
+        [
+            rt("Vactrol", "fmIndex", 0.36),
+            rt("Mod 1", "foldSym", 0.24),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "fmIndex", 0.12),
+        ],
         None,
     ),
     (
@@ -2272,7 +2526,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayMix": 0.28,
             "spaceMix": 0.32,
         },
-        [rt("Vactrol", "fbAmount", 0.32), rt("Vactrol", "foldAmount", 0.34)],
+        [
+            rt("Vactrol", "fbAmount", 0.32),
+            rt("Vactrol", "foldAmount", 0.34),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -2302,7 +2561,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayMix": 0.24,
             "spaceMix": 0.28,
         },
-        [rt("Vactrol", "foldAmount", 0.38), rt("Velocity", "lpgDecay", 0.22)],
+        [
+            rt("Vactrol", "foldAmount", 0.38),
+            rt("Velocity", "lpgDecay", 0.22),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -2336,7 +2600,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.46,
             "spaceMix": 0.32,
         },
-        [rt("Vactrol", "foldAmount", 0.36), rt("Mod Env", "fmIndex", 0.30)],
+        [
+            rt("Vactrol", "foldAmount", 0.36),
+            rt("Mod Env", "fmIndex", 0.30),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "oscSym", 0.25),
+        ],
         None,
     ),
     (
@@ -2366,7 +2635,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayMix": 0.30,
             "spaceMix": 0.32,
         },
-        [rt("Vactrol", "acidCutoff", 0.38), rt("Vactrol", "foldSym", 0.36)],
+        [
+            rt("Vactrol", "acidCutoff", 0.38),
+            rt("Vactrol", "foldSym", 0.36),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -2400,7 +2674,7 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "chorusMix": 0.26,
             "spaceMix": 0.28,
         },
-        [rt("Vactrol", "foldAmount", 0.32), rt("Pressure", "fmIndex", 0.36)],
+        [rt("Vactrol", "foldAmount", 0.32), rt("Pressure", "fmIndex", 0.36), rt("Slide", "foldSym", 0.22)],
         None,
     ),
     (
@@ -2432,7 +2706,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.46,
             "spaceDecay": 0.82,
         },
-        [rt("Vactrol", "foldAmount", 0.36), rt("Vactrol", "fmIndex", 0.30)],
+        [
+            rt("Vactrol", "foldAmount", 0.36),
+            rt("Vactrol", "fmIndex", 0.30),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -2469,7 +2748,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceDecay": 0.70,
             "outputGain": 3.5,
         },
-        [rt("Vactrol", "acidCutoff", 0.26), rt("Velocity", "lpgRes", 0.24), rt("Wheel", "spaceMix", 0.30)],
+        [
+            rt("Vactrol", "acidCutoff", 0.26),
+            rt("Velocity", "lpgRes", 0.24),
+            rt("Wheel", "spaceMix", 0.30),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "fmIndex", 0.12),
+        ],
         None,
     ),
     (
@@ -2500,7 +2785,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.40,
             "spaceDecay": 0.74,
         },
-        [rt("Vactrol", "foldTone", 0.28), rt("Velocity", "foldAmount", 0.26)],
+        [
+            rt("Vactrol", "foldTone", 0.28),
+            rt("Velocity", "foldAmount", 0.26),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     # -------------------------------------------------------------------------
@@ -2534,7 +2824,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "chorusMix": 0.24,
             "spaceMix": 0.12,
         },
-        [rt("Mod 1", "acidCutoff", 0.28), rt("Mod 1", "foldSym", 0.30)],
+        [
+            rt("Mod 1", "acidCutoff", 0.28),
+            rt("Mod 1", "foldSym", 0.30),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         None,
     ),
     (
@@ -2563,7 +2858,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "ampSustain": 0.66,
             "delayMix": 0.16,
         },
-        [rt("Vactrol", "acidDrive", 0.26), rt("Velocity", "acidAccent", 0.32)],
+        [
+            rt("Vactrol", "acidDrive", 0.26),
+            rt("Velocity", "acidAccent", 0.32),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         None,
     ),
     (
@@ -2598,7 +2898,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.14,
             "outputGain": 3.0,
         },
-        [rt("Mod Env", "fmIndex", 0.36), rt("Vactrol", "foldAmount", 0.30)],
+        [
+            rt("Mod Env", "fmIndex", 0.36),
+            rt("Vactrol", "foldAmount", 0.30),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         None,
     ),
     (
@@ -2630,7 +2935,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "mod1Rate": "1/2",
             "outputGain": -2.5,
         },
-        [rt("Mod 1", "acidCutoff", 0.42), rt("Mod 1", "foldSym", 0.34)],
+        [
+            rt("Mod 1", "acidCutoff", 0.42),
+            rt("Mod 1", "foldSym", 0.34),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         None,
     ),
     (
@@ -2665,7 +2975,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayMix": 0.0,
             "spaceMix": 0.04,
         },
-        [rt("Vactrol", "overdrive", 0.26), rt("Mod Env", "foldAmount", 0.22)],
+        [
+            rt("Vactrol", "overdrive", 0.26),
+            rt("Mod Env", "foldAmount", 0.22),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "acidCutoff", 0.16),
+        ],
         None,
     ),
     (
@@ -2695,7 +3010,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "modDecay": 195.0,
             "chorusMix": 0.14,
         },
-        [rt("Mod Env", "oscSym", 0.26), rt("Velocity", "acidCutoff", 0.28)],
+        [
+            rt("Mod Env", "oscSym", 0.26),
+            rt("Velocity", "acidCutoff", 0.28),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         None,
     ),
     (
@@ -2724,7 +3044,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "glideMs": 52.0,
             "ampSustain": 0.84,
         },
-        [rt("Mod 1", "oscSym", 0.36), rt("Mod 1", "acidCutoff", 0.26)],
+        [
+            rt("Mod 1", "oscSym", 0.36),
+            rt("Mod 1", "acidCutoff", 0.26),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         None,
     ),
     (
@@ -2753,7 +3078,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "ampSustain": 0.88,
             "chorusMix": 0.20,
         },
-        [rt("Mod 1", "foldAmount", 0.28), rt("Mod 1", "acidCutoff", 0.26)],
+        [
+            rt("Mod 1", "foldAmount", 0.28),
+            rt("Mod 1", "acidCutoff", 0.26),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         None,
     ),
     (
@@ -2785,7 +3115,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "modDecay": 145.0,
             "outputGain": 2.5,
         },
-        [rt("Mod Env", "fmIndex", 0.40), rt("Vactrol", "foldAmount", 0.30)],
+        [
+            rt("Mod Env", "fmIndex", 0.40),
+            rt("Vactrol", "foldAmount", 0.30),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         None,
     ),
     (
@@ -2815,7 +3150,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "glideMs": 95.0,
             "ampSustain": 0.84,
         },
-        [rt("Mod 1", "acidCutoff", 0.30), rt("Vactrol", "foldSym", 0.34)],
+        [
+            rt("Mod 1", "acidCutoff", 0.30),
+            rt("Vactrol", "foldSym", 0.34),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         None,
     ),
     (
@@ -2845,7 +3185,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "modDecay": 260.0,
             "chorusMix": 0.14,
         },
-        [rt("Velocity", "acidCutoff", 0.30), rt("Mod 1", "modFine", 0.22)],
+        [
+            rt("Velocity", "acidCutoff", 0.30),
+            rt("Mod 1", "modFine", 0.22),
+            rt("Pressure", "fmIndex", 0.16),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         None,
     ),
     (
@@ -2875,7 +3220,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "ampSustain": 0.62,
             "delayMix": 0.14,
         },
-        [rt("Vactrol", "foldSym", 0.44), rt("Mod 1", "acidCutoff", 0.24)],
+        [
+            rt("Vactrol", "foldSym", 0.44),
+            rt("Mod 1", "acidCutoff", 0.24),
+            rt("Pressure", "acidCutoff", 0.21),
+            rt("Slide", "foldAmount", 0.18),
+        ],
         None,
     ),
     (
@@ -2905,7 +3255,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "chorusMix": 0.20,
             "outputGain": 2.5,
         },
-        [rt("Mod 1", "oscSym", 0.32), rt("Vactrol", "acidCutoff", 0.24)],
+        [
+            rt("Mod 1", "oscSym", 0.32),
+            rt("Vactrol", "acidCutoff", 0.24),
+            rt("Pressure", "foldAmount", 0.18),
+            rt("Slide", "foldSym", 0.21),
+        ],
         None,
     ),
     (
@@ -2935,7 +3290,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "chorusMix": 0.10,
             "spaceMix": 0.08,
         },
-        [rt("Vactrol", "foldAmount", 0.26), rt("Mod 1", "lpgCutoff", 0.20)],
+        [
+            rt("Vactrol", "foldAmount", 0.26),
+            rt("Mod 1", "lpgCutoff", 0.20),
+            rt("Pressure", "foldAmount", 0.24),
+            rt("Slide", "foldSym", 0.21),
+        ],
         None,
     ),
     # -------------------------------------------------------------------------
@@ -2970,7 +3330,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.52,
             "spaceMix": 0.26,
         },
-        [rt("Pressure", "fbAmount", 0.32), rt("Wheel", "acidCutoff", 0.36), rt("Mod 1", "oscSym", 0.22)],
+        [
+            rt("Pressure", "fbAmount", 0.32),
+            rt("Wheel", "acidCutoff", 0.36),
+            rt("Mod 1", "oscSym", 0.22),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -3007,7 +3372,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.24,
             "outputGain": 1.0,
         },
-        [rt("Mod Env", "fmIndex", 0.38), rt("Wheel", "fmIndex", 0.36)],
+        [
+            rt("Mod Env", "fmIndex", 0.38),
+            rt("Wheel", "fmIndex", 0.36),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -3042,7 +3412,7 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.36,
             "spaceDecay": 0.70,
         },
-        [rt("Mod 1", "foldSym", 0.26), rt("Pressure", "foldAmount", 0.34)],
+        [rt("Mod 1", "foldSym", 0.26), rt("Pressure", "foldAmount", 0.34), rt("Slide", "foldSym", 0.22)],
         None,
     ),
     (
@@ -3072,7 +3442,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.54,
             "spaceMix": 0.24,
         },
-        [rt("Velocity", "acidCutoff", 0.34), rt("Wheel", "acidRes", 0.24)],
+        [
+            rt("Velocity", "acidCutoff", 0.34),
+            rt("Wheel", "acidRes", 0.24),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "acidCutoff", 0.17),
+        ],
         None,
     ),
     (
@@ -3102,7 +3477,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.52,
             "spaceMix": 0.32,
         },
-        [rt("Mod 1", "acidCutoff", 0.24), rt("Wheel", "unisonDetune", 0.30)],
+        [
+            rt("Mod 1", "acidCutoff", 0.24),
+            rt("Wheel", "unisonDetune", 0.30),
+            rt("Pressure", "fmIndex", 0.11),
+            rt("Slide", "acidCutoff", 0.17),
+        ],
         None,
     ),
     (
@@ -3135,7 +3515,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayMix": 0.30,
             "spaceMix": 0.28,
         },
-        [rt("Vactrol", "fmIndex", 0.28), rt("Mod 1", "acidCutoff", 0.26), rt("Wheel", "acidRes", 0.28)],
+        [
+            rt("Vactrol", "fmIndex", 0.28),
+            rt("Mod 1", "acidCutoff", 0.26),
+            rt("Wheel", "acidRes", 0.28),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -3164,7 +3550,7 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayMix": 0.26,
             "spaceMix": 0.22,
         },
-        [rt("Mod 1", "oscSym", 0.30), rt("Pressure", "overdrive", 0.28)],
+        [rt("Mod 1", "oscSym", 0.30), rt("Pressure", "overdrive", 0.28), rt("Slide", "foldSym", 0.22)],
         None,
     ),
     (
@@ -3195,7 +3581,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayMix": 0.26,
             "spaceMix": 0.30,
         },
-        [rt("Mod Env", "foldAmount", 0.34), rt("Wheel", "acidCutoff", 0.32)],
+        [
+            rt("Mod Env", "foldAmount", 0.34),
+            rt("Wheel", "acidCutoff", 0.32),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -3229,7 +3620,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.38,
             "outputGain": -2.5,
         },
-        [rt("Mod 1", "fmIndex", 0.20), rt("Vactrol", "acidCutoff", 0.24), rt("Wheel", "acidRes", 0.22)],
+        [
+            rt("Mod 1", "fmIndex", 0.20),
+            rt("Vactrol", "acidCutoff", 0.24),
+            rt("Wheel", "acidRes", 0.22),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -3260,7 +3657,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.50,
             "spaceMix": 0.28,
         },
-        [rt("Mod 1", "acidCutoff", 0.24), rt("Vactrol", "foldAmount", 0.26)],
+        [
+            rt("Mod 1", "acidCutoff", 0.24),
+            rt("Vactrol", "foldAmount", 0.26),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     # -------------------------------------------------------------------------
@@ -3298,7 +3700,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.58,
             "spaceMix": 0.30,
         },
-        [rt("Mod 1", "foldAmount", 0.36), rt("Mod 3", "acidCutoff", 0.42), rt("Vactrol", "fmIndex", 0.34)],
+        [
+            rt("Mod 1", "foldAmount", 0.36),
+            rt("Mod 3", "acidCutoff", 0.42),
+            rt("Vactrol", "fmIndex", 0.34),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -3331,7 +3739,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.34,
             "outputGain": 3.0,
         },
-        [rt("Vactrol", "foldAmount", 0.34), rt("Vactrol", "acidCutoff", 0.32), rt("Wheel", "lpgRes", 0.28)],
+        [
+            rt("Vactrol", "foldAmount", 0.34),
+            rt("Vactrol", "acidCutoff", 0.32),
+            rt("Wheel", "lpgRes", 0.28),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "fmIndex", 0.12),
+        ],
         None,
     ),
     (
@@ -3371,7 +3785,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.28,
             "outputGain": 3.0,
         },
-        [rt("Seq Cut", "acidCutoff", 0.36), rt("Seq Fold", "fmIndex", 0.32), rt("Wheel", "acidRes", 0.28)],
+        [
+            rt("Seq Cut", "acidCutoff", 0.36),
+            rt("Seq Fold", "fmIndex", 0.32),
+            rt("Wheel", "acidRes", 0.28),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         make_seq(
             [0, 14, 7, 19, 3, 22, 10, 15, 5],
             [1, 1, 0, 1, 1, 0, 1, 1, 1],
@@ -3412,7 +3832,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayMix": 0.32,
             "spaceMix": 0.36,
         },
-        [rt("Mod 1", "acidCutoff", 0.44), rt("Vactrol", "fbAmount", 0.30), rt("Mod 1", "foldSym", -0.34)],
+        [
+            rt("Mod 1", "acidCutoff", 0.44),
+            rt("Vactrol", "fbAmount", 0.30),
+            rt("Mod 1", "foldSym", -0.34),
+            rt("Pressure", "fmIndex", 0.11),
+            rt("Slide", "oscSym", 0.25),
+        ],
         None,
     ),
     (
@@ -3445,7 +3871,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.56,
             "spaceMix": 0.32,
         },
-        [rt("Mod 1", "modRatio", 0.32), rt("Vactrol", "foldAmount", 0.34)],
+        [
+            rt("Mod 1", "modRatio", 0.32),
+            rt("Vactrol", "foldAmount", 0.34),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -3478,7 +3909,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "delayFb": 0.58,
             "spaceMix": 0.28,
         },
-        [rt("Seq Fold", "foldAmount", 0.38), rt("Seq Cut", "acidCutoff", 0.40)],
+        [
+            rt("Seq Fold", "foldAmount", 0.38),
+            rt("Seq Cut", "acidCutoff", 0.40),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         make_seq(
             [0] * 16,
             [1] * 16,
@@ -3523,7 +3959,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceDecay": 0.74,
             "outputGain": 3.5,
         },
-        [rt("Vactrol", "oscSym", -0.34), rt("Vactrol", "acidCutoff", 0.28), rt("Wheel", "fbAmount", 0.28)],
+        [
+            rt("Vactrol", "oscSym", -0.34),
+            rt("Vactrol", "acidCutoff", 0.28),
+            rt("Wheel", "fbAmount", 0.28),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -3555,7 +3997,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceMix": 0.44,
             "spaceDecay": 0.78,
         },
-        [rt("Mod 1", "fmIndex", 0.32), rt("Mod 1", "acidCutoff", 0.36)],
+        [
+            rt("Mod 1", "fmIndex", 0.32),
+            rt("Mod 1", "acidCutoff", 0.36),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     # -------------------------------------------------------------------------
@@ -3596,7 +4043,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "stereoWidth": 1.40,
             "outputGain": -3.5,
         },
-        [rt("Mod 1", "acidCutoff", 0.26), rt("Mod 1", "foldAmount", 0.22), rt("Wheel", "spaceMix", 0.28)],
+        [
+            rt("Mod 1", "acidCutoff", 0.26),
+            rt("Mod 1", "foldAmount", 0.22),
+            rt("Wheel", "spaceMix", 0.28),
+            rt("Pressure", "fmIndex", 0.11),
+            rt("Slide", "oscSym", 0.25),
+        ],
         None,
     ),
     (
@@ -3634,7 +4087,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceDecay": 0.82,
             "outputGain": 0.5,
         },
-        [rt("Mod 1", "lpgCutoff", 0.30), rt("Vactrol", "foldSym", -0.26), rt("Wheel", "acidCutoff", 0.28)],
+        [
+            rt("Mod 1", "lpgCutoff", 0.30),
+            rt("Vactrol", "foldSym", -0.26),
+            rt("Wheel", "acidCutoff", 0.28),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -3668,7 +4127,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "stereoWidth": 1.55,
             "outputGain": -4.5,
         },
-        [rt("Mod 1", "foldAmount", 0.28), rt("Mod 1", "acidCutoff", 0.24), rt("Wheel", "foldSym", 0.32)],
+        [
+            rt("Mod 1", "foldAmount", 0.28),
+            rt("Mod 1", "acidCutoff", 0.24),
+            rt("Wheel", "foldSym", 0.32),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -3698,7 +4163,12 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceDecay": 0.78,
             "outputGain": -3.0,
         },
-        [rt("Mod 1", "acidCutoff", 0.26), rt("Pressure", "acidRes", 0.26), rt("Wheel", "acidCutoff", 0.30)],
+        [
+            rt("Mod 1", "acidCutoff", 0.26),
+            rt("Pressure", "acidRes", 0.26),
+            rt("Wheel", "acidCutoff", 0.30),
+            rt("Slide", "fmIndex", 0.12),
+        ],
         None,
     ),
     (
@@ -3733,7 +4203,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceDecay": 0.66,
             "outputGain": -2.5,
         },
-        [rt("Velocity", "fmIndex", 0.34), rt("Vactrol", "foldAmount", 0.24), rt("Wheel", "chorusMix", 0.30)],
+        [
+            rt("Velocity", "fmIndex", 0.34),
+            rt("Vactrol", "foldAmount", 0.24),
+            rt("Wheel", "chorusMix", 0.30),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -3769,7 +4245,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceDecay": 0.76,
             "outputGain": -2.0,
         },
-        [rt("Mod 1", "acidCutoff", 0.24), rt("Vactrol", "chorusMix", 0.22), rt("Wheel", "delayFb", 0.26)],
+        [
+            rt("Mod 1", "acidCutoff", 0.24),
+            rt("Vactrol", "chorusMix", 0.22),
+            rt("Wheel", "delayFb", 0.26),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -3803,7 +4285,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "stereoWidth": 1.50,
             "outputGain": -4.0,
         },
-        [rt("Mod 1", "acidCutoff", 0.38), rt("Mod 1", "foldSym", 0.34), rt("Wheel", "foldAmount", 0.28)],
+        [
+            rt("Mod 1", "acidCutoff", 0.38),
+            rt("Mod 1", "foldSym", 0.34),
+            rt("Wheel", "foldAmount", 0.28),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -3839,7 +4327,13 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             "spaceDecay": 0.72,
             "outputGain": -2.0,
         },
-        [rt("Vactrol", "foldAmount", 0.28), rt("Velocity", "acidCutoff", 0.28), rt("Wheel", "spaceMix", 0.28)],
+        [
+            rt("Vactrol", "foldAmount", 0.28),
+            rt("Velocity", "acidCutoff", 0.28),
+            rt("Wheel", "spaceMix", 0.28),
+            rt("Pressure", "foldAmount", 0.14),
+            rt("Slide", "foldSym", 0.22),
+        ],
         None,
     ),
     (
@@ -3887,6 +4381,7 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
             rt("Vactrol", "foldAmount", 0.28),
             rt("Pressure", "fmIndex", 0.32),
             rt("Wheel", "acidCutoff", 0.32),
+            rt("Slide", "foldSym", 0.22),
         ],
         None,
     ),
@@ -3923,7 +4418,9 @@ def main() -> int:
             "curves": default_curves(),
             "sequence": seq if seq is not None else default_seq,
         }
-        (PRESETS_DIR / fname).write_text(json.dumps(doc, indent=4) + "\n", encoding="utf-8")
+        (PRESETS_DIR / fname).write_text(
+            json.dumps(rewritten(fname, doc), indent=4, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
         prog_lines.append(fname)
 
     (PRESETS_DIR / "programs.txt").write_text("\n".join(prog_lines) + "\n", encoding="utf-8")
