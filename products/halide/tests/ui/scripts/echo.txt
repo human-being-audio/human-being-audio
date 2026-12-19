@@ -1,0 +1,28 @@
+# The free handle sits on the first left repeat, halfway across the plot at its maximum delay.
+focus 5
+param echoSync 0
+param echoTime 600
+param echoFeedback 0.46
+param echoMix 0.5
+note on
+tick 12
+down 517 577
+drag 628 530
+expect echoTime 1200
+expect echoFeedback 0.765 0.01
+drag 406 621
+expect echoTime 40
+drag 517 577
+up 517 577
+expect echoTime 600
+expect echoFeedback 0.46
+# In sync the same gesture moves diffusion and leaves free time alone.
+param echoSync 1
+param echoDiffusion 0.5
+tick 3
+down 628 577
+drag 739 577
+up 739 577
+expect echoDiffusion 0.75 0.005
+expect echoTime 600
+note off

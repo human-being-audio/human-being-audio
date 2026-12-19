@@ -44,6 +44,7 @@ struct TelemetrySnapshot {
     bool active = false;
     float sampleRate = 48000.0f;
     int oversampling = 2;
+    float bpm = 120.0f;
 
     std::array<VoiceTelemetry, kMaxVoices> voices{};
     std::array<float, kTelemetryWavePts> outWaveL{};

@@ -178,7 +178,10 @@ BASE = {
     "mod4Loop": False,
     "mod4Feel": "Straight",
     "mod4Swing": 0.5,
+    "oscABank": "Original",
 }
+
+SCHEMA_VERSION = 2
 
 
 def p(filename: str, name: str, category: str, overrides: dict, extra_routes: list | None = None) -> dict:
@@ -186,7 +189,7 @@ def p(filename: str, name: str, category: str, overrides: dict, extra_routes: li
     params.update(overrides)
     return {
         "filename": filename,
-        "schemaVersion": 2 if params.get("oscABank") == "Contrast" else 1,
+        "schemaVersion": SCHEMA_VERSION,
         "product": "halide",
         "name": name,
         "category": category,

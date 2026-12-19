@@ -8,6 +8,7 @@
 
 #include <hba/core/note_name.h>
 #include <hba/kit/anim.h>
+#include <hba/kit/graph.h>
 #include <hba/kit/studio_context.h>
 #include <hba/kit/text.h>
 #include <hba/ui/theme.h>
@@ -47,6 +48,19 @@ inline unsigned sliceColorArgb(float depth01, float proximity01, float energy01)
     const float L = std::clamp(0.32f + 0.18f * (1.0f - d) + 0.34f * p + 0.14f * e, 0.18f, 0.94f);
     const float C = std::clamp(0.055f + 0.085f * p + 0.03f * e, 0.03f, 0.16f);
     return hba::kit::oklchArgb(hue, L, C);
+}
+
+// The filter pictures' axes, on the stage and in the deck: the cutoffs' whole range across, one level scale up.
+inline constexpr float kLowHz = 20.0f;
+inline constexpr float kHighHz = 20000.0f;
+inline constexpr float kFloorDb = -24.0f;
+inline constexpr float kCeilingDb = 18.0f;
+inline const hba::kit::Axis kFreqAxis{kLowHz, kHighHz, true};
+
+// Where the analyser's bins sit: hba::dsp::LogSpectrum centres bin b at 24 Hz * 750^(b / (bins - 1)), so a bin runs
+// from bin - 0.5 to bin + 0.5.
+inline float spectrumBinHz(float bin) {
+    return 24.0f * std::pow(18000.0f / 24.0f, bin / static_cast<float>(kTelemetrySpecBins - 1));
 }
 
 inline std::string midiNoteName(int midi) { return hba::core::midiNoteName(std::clamp(midi, 0, 127)); }
