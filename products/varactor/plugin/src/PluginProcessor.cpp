@@ -163,8 +163,9 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
         }
         void onModWheel(float norm01) noexcept { expr.modWheel = std::clamp(norm01, 0.0f, 1.0f); }
         void onSustain(bool down) noexcept {
-            expr.sustain = down;
-            engine.setSustain(down);
+            if (!member)
+                expr.sustain = down;
+            engine.setSustain(down, member);
         }
         void onTimbre(float norm01) noexcept {
             const float bipolar = std::clamp(2.0f * norm01 - 1.0f, -1.0f, 1.0f);
@@ -181,7 +182,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
                 expr.pressure = p;
         }
         void onPolyAftertouch(int note, float norm01) noexcept {
-            engine.setNotePressure(note, std::clamp(norm01, 0.0f, 1.0f));
+            engine.setNotePressure(note, std::clamp(norm01, 0.0f, 1.0f), member);
         }
         void onResetControllers() noexcept {
             if (member > 0) {
@@ -190,10 +191,11 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
                 engine.setChannelPressure(member, 0.0f);
             } else {
                 expr = {};
-                engine.clearNotePressures();
             }
+            engine.setSustain(false, member);
+            engine.clearNotePressures(member);
         }
-        void onAllNotesOff() noexcept { engine.allNotesOff(); }
+        void onAllNotesOff() noexcept { engine.allNotesOff(member); }
     };
 
     const int ch = message.getChannel();
