@@ -500,6 +500,18 @@ def manuals(manifest: BundleManifest, payloads: str | Path) -> list[str]:
     newest: list[str] = []
     for item in manifest["products"]:
         folder = Path(payloads, item["slug"])
+        slug = item["slug"]
+        staged = folder / "LICENSE"
+        current = release.ROOT / "products" / slug / "LICENSE"
+        if (
+            item["license"] != release.PRODUCTS[slug]["license"]
+            or not staged.is_file()
+            or staged.read_text(encoding="utf-8") != current.read_text(encoding="utf-8")
+        ):
+            raise ValueError(
+                f"{slug} {item['version']}: the released LICENSE must match the catalogue and bundle. "
+                "Publish the product with its current licence before rebuilding All Plugins."
+            )
         if not (folder / release.manual_name(item["name"])).is_file():
             release.manual(item["slug"], folder, item["version"], newest=True)
             newest.append(item["slug"])
