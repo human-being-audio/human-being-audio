@@ -95,7 +95,24 @@ struct Engine::Impl {
     double echoTiltDb = std::numeric_limits<double>::quiet_NaN();
     double echoTiltWanted = 0.0;
     std::array<std::pair<int, int>, kSpectrumBins> bands{};
-    std::vector<double> magnitudes; // spectrum()'s, a bin each
+    std::vector<float> specPower; // spectrum()'s per-bin stereo power (L^2 + R^2)
+
+    struct TonesKey {
+        int target = -1;
+        int root = -1;
+        int notes = -1;
+        int octave = -1;
+        std::uint16_t custom = 0;
+        std::uint32_t oddBits = 0;
+        std::uint16_t heldClasses = 0;
+        int heldLowest = -1;
+        std::uint64_t bendBits = 0;
+        bool guard = false;
+        std::uint32_t guardHzBits = 0;
+        bool operator==(const TonesKey&) const = default;
+    };
+    TonesKey tonesKey_{};
+    bool tonesCached_ = false;
 
     // The echo loop: what goes round is written here and read back an echo's time, less the STFT's latency, later.
     std::vector<float> loopL, loopR;
@@ -172,7 +189,8 @@ struct Engine::Impl {
         listener.prepare(n, sr);
         audition.prepare(sr);
         echoTiltTable.assign(static_cast<std::size_t>(bins), 1.0f);
-        magnitudes.assign(static_cast<std::size_t>(bins), 0.0);
+        specPower.assign(static_cast<std::size_t>(bins), 0.0f);
+        tonesCached_ = false;
         echoTiltDb = std::numeric_limits<double>::quiet_NaN();
         echoTiltWanted = 0.0;
         tiltDb = std::numeric_limits<double>::quiet_NaN();
@@ -223,6 +241,7 @@ struct Engine::Impl {
         limiter.reset();
         tones.count = 0;
         scTones.count = 0;
+        tonesCached_ = false;
         primed = false;
         env = 0.0;
         envIn = 0.0;
@@ -286,7 +305,9 @@ struct Engine::Impl {
     // The target's tones for this frame.
     void buildTones(const Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
         const double top = std::min(0.46 * sr, 20000.0);
-        if (static_cast<Target>(frame.choice(ParamId::target)) == Target::sidechain) {
+        const auto target = static_cast<Target>(frame.choice(ParamId::target));
+        if (target == Target::sidechain) {
+            tonesCached_ = false;
             if (fb.hasSidechain)
                 listener.listen(fb.scReL, fb.scImL, fb.scReR, fb.scImR, frame[ParamId::focus], scTones);
             else
@@ -296,11 +317,31 @@ struct Engine::Impl {
             for (int i = 0; i < scTones.count; ++i)
                 tones.add(scTones.tone[static_cast<std::size_t>(i)].hz * bendRatio,
                           scTones.tone[static_cast<std::size_t>(i)].weight);
-        } else {
-            law::targetTones(frame, heldTarget(), bend, top, tones);
+            if (frame.flag(ParamId::guard))
+                law::keepAboveGuard(tones, static_cast<double>(frame[ParamId::guardHz]), sr);
+            return;
         }
-        if (frame.flag(ParamId::guard))
+        const law::Held heldNow = heldTarget();
+        const TonesKey key{
+            frame.choice(ParamId::target),
+            frame.choice(ParamId::root),
+            frame.choice(ParamId::notes),
+            frame.choice(ParamId::octave),
+            law::customSet(frame[ParamId::customNotes]),
+            std::bit_cast<std::uint32_t>(frame[ParamId::odd]),
+            heldNow.classes,
+            heldNow.lowest,
+            std::bit_cast<std::uint64_t>(bend),
+            frame.flag(ParamId::guard),
+            std::bit_cast<std::uint32_t>(frame[ParamId::guardHz]),
+        };
+        if (tonesCached_ && key == tonesKey_)
+            return;
+        law::targetTones(frame, heldNow, bend, top, tones);
+        if (key.guard)
             law::keepAboveGuard(tones, static_cast<double>(frame[ParamId::guardHz]), sr);
+        tonesKey_ = key;
+        tonesCached_ = true;
     }
 
     int guardBin(const Params& q) const noexcept HBA_NONBLOCKING {
@@ -314,24 +355,28 @@ struct Engine::Impl {
         // 1.4 dB less there, so a band whose loudest bin is a peak reads the sine that makes it: the offset from the
         // ratio of the two largest bins, and the level the Hann kernel loses at that offset put back.
         const double scale = 20.0 * std::log10(4.0 / n);
-        // Each bin's magnitude once, from the first band's bin below to the last band's bin above: the bands share
-        // their edges, and a band's top looks at the bins either side.
+        // Compute each bin's power once and compare power directly (sqrt(0.5 * double(p)) is strictly monotone on
+        // non-negative float), taking sqrt only on each band's peak and its two neighbours.
         const int lowest = std::max(bands.front().first - 1, 0);
         const int highest = std::min(bands.back().second + 1, bins - 1);
+        const float* __restrict reL = fb.reL;
+        const float* __restrict imL = fb.imL;
+        const float* __restrict reR = fb.reR;
+        const float* __restrict imR = fb.imR;
+        float* __restrict pw = specPower.data();
         for (int k = lowest; k <= highest; ++k)
-            magnitudes[static_cast<std::size_t>(k)] =
-                std::sqrt(0.5 * static_cast<double>(fb.reL[k] * fb.reL[k] + fb.imL[k] * fb.imL[k] +
-                                                    fb.reR[k] * fb.reR[k] + fb.imR[k] * fb.imR[k]));
-        const auto magnitude = [this](int k) { return magnitudes[static_cast<std::size_t>(k)]; };
+            pw[k] = reL[k] * reL[k] + imL[k] * imL[k] + reR[k] * reR[k] + imR[k] * imR[k];
+        const auto magnitude = [pw](int k) { return std::sqrt(0.5 * static_cast<double>(pw[k])); };
         for (std::size_t b = 0; b < out.size(); ++b) {
             int top = bands[b].first;
-            double a = magnitude(top);
+            float topP = pw[top];
             for (int k = bands[b].first + 1; k <= bands[b].second; ++k) {
-                const double m = magnitude(k);
-                const bool louder = m > a;
-                a = louder ? m : a;
+                const float p = pw[k];
+                const bool louder = p > topP;
+                topP = louder ? p : topP;
                 top = louder ? k : top;
             }
+            double a = magnitude(top);
             if (top > 1 && top < bins - 2) {
                 const double lo = magnitude(top - 1);
                 const double hi = magnitude(top + 1);

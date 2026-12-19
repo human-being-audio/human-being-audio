@@ -3,6 +3,7 @@
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/oversampling.h>
+#include <hba/dsp/stft.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -13,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <random>
 #include <vector>
 
@@ -509,6 +511,276 @@ class LocalOversampler {
     hiir::Downsampler2xFpu<2> down16_;
 };
 
+template <int MaxN = 2048> class RealFft {
+  public:
+    static constexpr int kDefaultSize = MaxN < 1024 ? MaxN : 1024;
+
+    RealFft() noexcept { prepare(kDefaultSize); }
+
+    void prepare(int fftSize) noexcept {
+        int n = 64;
+        while (n < fftSize && n < MaxN)
+            n <<= 1;
+        size_ = n;
+        const int half = n / 2;
+        invSize_ = 1.0f / static_cast<float>(n);
+        int bits = 0;
+        for (int tmp = n; tmp > 1; tmp >>= 1)
+            ++bits;
+        swapCount_ = 0;
+        for (int i = 0; i < n; ++i) {
+            int rev = 0;
+            int x = i;
+            for (int b = 0; b < bits; ++b) {
+                rev = (rev << 1) | (x & 1);
+                x >>= 1;
+            }
+            if (i < rev)
+                swaps_[static_cast<std::size_t>(swapCount_++)] = {static_cast<std::uint16_t>(i),
+                                                                  static_cast<std::uint16_t>(rev)};
+        }
+        for (int k = 0; k < half; ++k) {
+            const double angle = -hba::dsp::kTwoPi * static_cast<double>(k) / static_cast<double>(n);
+            twiddleRe_[static_cast<std::size_t>(k)] = static_cast<float>(std::cos(angle));
+            twiddleIm_[static_cast<std::size_t>(k)] = static_cast<float>(std::sin(angle));
+        }
+    }
+
+    int size() const noexcept { return size_; }
+    int numBins() const noexcept { return size_ / 2 + 1; }
+
+    void transformComplex(float* re, float* im, bool inverse) const noexcept {
+        const int n = size_;
+        for (int t = 0; t < swapCount_; ++t) {
+            const auto [i, j] = swaps_[static_cast<std::size_t>(t)];
+            std::swap(re[i], re[j]);
+            std::swap(im[i], im[j]);
+        }
+        const float imSign = inverse ? -1.0f : 1.0f;
+        const auto stage = [&](int len) noexcept {
+            const int halfLen = len >> 1;
+            const int stride = n / len;
+            for (int start = 0; start < n; start += len) {
+                int twIdx = 0;
+                for (int k = 0; k < halfLen; ++k) {
+                    const float wr = twiddleRe_[static_cast<std::size_t>(twIdx)];
+                    const float wi = imSign * twiddleIm_[static_cast<std::size_t>(twIdx)];
+                    twIdx += stride;
+                    const int even = start + k;
+                    const int odd = even + halfLen;
+                    const float orVal = re[odd];
+                    const float oiVal = im[odd];
+                    const float tr = wr * orVal - wi * oiVal;
+                    const float ti = wr * oiVal + wi * orVal;
+                    re[odd] = re[even] - tr;
+                    im[odd] = im[even] - ti;
+                    re[even] += tr;
+                    im[even] += ti;
+                }
+            }
+        };
+        stage(2);
+        stage(4);
+        stage(8);
+        for (int len = 16; len <= n; len <<= 1)
+            stage(len);
+        if (inverse) {
+            const float scale = invSize_;
+            for (int i = 0; i < n; ++i) {
+                re[i] *= scale;
+                im[i] *= scale;
+            }
+        }
+    }
+
+    void forwardStereo(const float* timeL, const float* timeR, float* reL, float* imL, float* reR, float* imR,
+                       float* scratchRe, float* scratchIm) const noexcept {
+        for (int i = 0; i < size_; ++i) {
+            scratchRe[i] = timeL[i];
+            scratchIm[i] = timeR[i];
+        }
+        transformComplex(scratchRe, scratchIm, false);
+        const int half = size_ / 2;
+        reL[0] = scratchRe[0];
+        imL[0] = 0.0f;
+        reR[0] = scratchIm[0];
+        imR[0] = 0.0f;
+        reL[half] = scratchRe[half];
+        imL[half] = 0.0f;
+        reR[half] = scratchIm[half];
+        imR[half] = 0.0f;
+        for (int k = 1; k < half; ++k) {
+            const int nk = size_ - k;
+            const float zr1 = scratchRe[k];
+            const float zi1 = scratchIm[k];
+            const float zr2 = scratchRe[nk];
+            const float zi2 = scratchIm[nk];
+            reL[k] = 0.5f * (zr1 + zr2);
+            imL[k] = 0.5f * (zi1 - zi2);
+            reR[k] = 0.5f * (zi1 + zi2);
+            imR[k] = 0.5f * (zr2 - zr1);
+        }
+    }
+
+    void inverseStereo(const float* reL, const float* imL, const float* reR, const float* imR, float* timeL,
+                       float* timeR) const noexcept {
+        const int half = size_ / 2;
+        timeL[0] = reL[0];
+        timeR[0] = reR[0];
+        timeL[half] = reL[half];
+        timeR[half] = reR[half];
+        for (int k = 1; k < half; ++k) {
+            const int nk = size_ - k;
+            const float rl = reL[k];
+            const float il = imL[k];
+            const float rr = reR[k];
+            const float ir = imR[k];
+            timeL[k] = rl - ir;
+            timeR[k] = il + rr;
+            timeL[nk] = rl + ir;
+            timeR[nk] = rr - il;
+        }
+        transformComplex(timeL, timeR, true);
+    }
+
+  private:
+    int swapCount_ = 0;
+    int size_ = kDefaultSize;
+    float invSize_ = 1.0f / static_cast<float>(kDefaultSize);
+    struct Swap {
+        std::uint16_t first, second;
+    };
+    std::array<Swap, MaxN / 2> swaps_{};
+    std::array<float, MaxN / 2> twiddleRe_{};
+    std::array<float, MaxN / 2> twiddleIm_{};
+};
+
+template <int MaxN = 2048> class StereoStft {
+  public:
+    static constexpr int kMaxBins = MaxN / 2 + 1;
+    static constexpr int kDefaultSize = MaxN < 1024 ? MaxN : 1024;
+    struct FrameBuffers {
+        float* reL = nullptr;
+        float* imL = nullptr;
+        float* reR = nullptr;
+        float* imR = nullptr;
+        const float* scReL = nullptr;
+        const float* scImL = nullptr;
+        const float* scReR = nullptr;
+        const float* scImR = nullptr;
+        int numBins = 0;
+        int fftSize = 0;
+        int hopSize = 0;
+        bool hasSidechain = false;
+    };
+    StereoStft() noexcept { prepare(kDefaultSize); }
+    void prepare(int fftSize) noexcept {
+        fft_.prepare(fftSize);
+        size_ = fft_.size();
+        hop_ = size_ / 4;
+        mask_ = size_ - 1;
+        const double invN = 1.0 / static_cast<double>(size_);
+        for (int i = 0; i < size_; ++i) {
+            const float w =
+                static_cast<float>(0.5 * (1.0 - std::cos(hba::dsp::kTwoPi * static_cast<double>(i) * invN)));
+            anaWin_[static_cast<std::size_t>(i)] = w;
+            synWin_[static_cast<std::size_t>(i)] = w * (2.0f / 3.0f);
+        }
+        reset();
+    }
+    void reset() noexcept {
+        for (auto* a : {&inL_, &inR_, &scInL_, &scInR_, &outL_, &outR_})
+            for (auto& x : *a)
+                x = 0.0f;
+        pos_ = 0;
+        hopCounter_ = 0;
+    }
+    template <typename FrameFn>
+    void processSample(float inL, float inR, float scL, float scR, bool analyzeSidechain, float& outL, float& outR,
+                       FrameFn&& processFrame) noexcept {
+        const auto p = static_cast<std::size_t>(pos_);
+        outL = outL_[p];
+        outR = outR_[p];
+        outL_[p] = 0.0f;
+        outR_[p] = 0.0f;
+        inL_[p] = std::isfinite(inL) ? inL : 0.0f;
+        inR_[p] = std::isfinite(inR) ? inR : 0.0f;
+        scInL_[p] = std::isfinite(scL) ? scL : 0.0f;
+        scInR_[p] = std::isfinite(scR) ? scR : 0.0f;
+        pos_ = (pos_ + 1) & mask_;
+        ++hopCounter_;
+        if (hopCounter_ >= hop_) {
+            hopCounter_ = 0;
+            for (int i = 0; i < size_; ++i) {
+                const auto idx = static_cast<std::size_t>((pos_ + i) & mask_);
+                const float w = anaWin_[static_cast<std::size_t>(i)];
+                timeL_[static_cast<std::size_t>(i)] = inL_[idx] * w;
+                timeR_[static_cast<std::size_t>(i)] = inR_[idx] * w;
+            }
+            fft_.forwardStereo(timeL_.data(), timeR_.data(), reL_.data(), imL_.data(), reR_.data(), imR_.data(),
+                               scratchRe_.data(), scratchIm_.data());
+            if (analyzeSidechain) {
+                for (int i = 0; i < size_; ++i) {
+                    const auto idx = static_cast<std::size_t>((pos_ + i) & mask_);
+                    const float w = anaWin_[static_cast<std::size_t>(i)];
+                    timeL_[static_cast<std::size_t>(i)] = scInL_[idx] * w;
+                    timeR_[static_cast<std::size_t>(i)] = scInR_[idx] * w;
+                }
+                fft_.forwardStereo(timeL_.data(), timeR_.data(), scReL_.data(), scImL_.data(), scReR_.data(),
+                                   scImR_.data(), scratchRe_.data(), scratchIm_.data());
+            }
+            FrameBuffers fb{reL_.data(),
+                            imL_.data(),
+                            reR_.data(),
+                            imR_.data(),
+                            analyzeSidechain ? scReL_.data() : nullptr,
+                            analyzeSidechain ? scImL_.data() : nullptr,
+                            analyzeSidechain ? scReR_.data() : nullptr,
+                            analyzeSidechain ? scImR_.data() : nullptr,
+                            fft_.numBins(),
+                            size_,
+                            hop_,
+                            analyzeSidechain};
+            processFrame(fb);
+            fft_.inverseStereo(reL_.data(), imL_.data(), reR_.data(), imR_.data(), timeL_.data(), timeR_.data());
+            for (int i = 0; i < size_; ++i) {
+                const auto idx = static_cast<std::size_t>((pos_ + i) & mask_);
+                const float w = synWin_[static_cast<std::size_t>(i)];
+                outL_[idx] += timeL_[static_cast<std::size_t>(i)] * w;
+                outR_[idx] += timeR_[static_cast<std::size_t>(i)] * w;
+            }
+        }
+    }
+    template <typename FrameFn> void analyzeSample(float inL, float inR, FrameFn&& analyzeFrame) noexcept {
+        const auto p = static_cast<std::size_t>(pos_);
+        inL_[p] = std::isfinite(inL) ? inL : 0.0f;
+        inR_[p] = std::isfinite(inR) ? inR : 0.0f;
+        pos_ = (pos_ + 1) & mask_;
+        ++hopCounter_;
+        if (hopCounter_ >= hop_) {
+            hopCounter_ = 0;
+            for (int i = 0; i < size_; ++i) {
+                const auto idx = static_cast<std::size_t>((pos_ + i) & mask_);
+                const float w = anaWin_[static_cast<std::size_t>(i)];
+                timeL_[static_cast<std::size_t>(i)] = inL_[idx] * w;
+                timeR_[static_cast<std::size_t>(i)] = inR_[idx] * w;
+            }
+            fft_.forwardStereo(timeL_.data(), timeR_.data(), reL_.data(), imL_.data(), reR_.data(), imR_.data(),
+                               scratchRe_.data(), scratchIm_.data());
+            FrameBuffers fb{reL_.data(), imL_.data(), reR_.data(), imR_.data(), nullptr, nullptr, nullptr, nullptr,
+                            fft_.numBins(), size_, hop_, false};
+            analyzeFrame(fb);
+        }
+    }
+
+  private:
+    RealFft<MaxN> fft_{};
+    int size_ = kDefaultSize, hop_ = kDefaultSize / 4, mask_ = kDefaultSize - 1, pos_ = 0, hopCounter_ = 0;
+    std::array<float, MaxN> anaWin_{}, synWin_{}, inL_{}, inR_{}, scInL_{}, scInR_{}, outL_{}, outR_{};
+    std::array<float, MaxN> timeL_{}, timeR_{}, scratchRe_{}, scratchIm_{};
+    std::array<float, kMaxBins> reL_{}, imL_{}, reR_{}, imR_{}, scReL_{}, scImL_{}, scReR_{}, scImR_{};
+};
+
 } // namespace before
 
 namespace {
@@ -704,5 +976,175 @@ TEST_CASE("The local oversampler lifts and lowers the bits it did before at ever
             CAPTURE(domain, target);
             CHECK(diffs == 0);
         }
+    }
+}
+
+TEST_CASE("RealFft plays the bits it played before across all sizes, directions and stereo packing", "[dsp]") {
+    auto oldFft = std::make_unique<before::RealFft<65536>>();
+    auto newFft = std::make_unique<hba::dsp::RealFft<65536>>();
+    std::mt19937_64 rng(51);
+    std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+
+    for (const int n : {64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536}) {
+        oldFft->prepare(n);
+        newFft->prepare(n);
+        REQUIRE(oldFft->size() == newFft->size());
+        const auto sz = static_cast<std::size_t>(n);
+        const auto bins = static_cast<std::size_t>(n / 2 + 1);
+
+        // 1. In-place complex forward and inverse transform.
+        std::vector<float> oldRe(sz), oldIm(sz), newRe(sz), newIm(sz);
+        for (std::size_t i = 0; i < sz; ++i) {
+            oldRe[i] = newRe[i] = unit(rng) * (i % 19 == 0 ? 1.0e-3f : 1.5f);
+            oldIm[i] = newIm[i] = unit(rng) * (i % 23 == 0 ? 0.0f : 1.5f);
+        }
+        oldFft->transformComplex(oldRe.data(), oldIm.data(), false);
+        newFft->transformComplex(newRe.data(), newIm.data(), false);
+        std::size_t fwdComplexDiffs = 0;
+        for (std::size_t i = 0; i < sz; ++i)
+            fwdComplexDiffs += bits(oldRe[i]) != bits(newRe[i]) || bits(oldIm[i]) != bits(newIm[i]);
+
+        oldFft->transformComplex(oldRe.data(), oldIm.data(), true);
+        newFft->transformComplex(newRe.data(), newIm.data(), true);
+        std::size_t invComplexDiffs = 0;
+        for (std::size_t i = 0; i < sz; ++i)
+            invComplexDiffs += bits(oldRe[i]) != bits(newRe[i]) || bits(oldIm[i]) != bits(newIm[i]);
+
+        // 2. Stereo forward and inverse (including aliased stereo inputs as SpectralEngine passes).
+        std::vector<float> inL(sz), inR(sz), scRe(sz), scIm(sz);
+        for (std::size_t i = 0; i < sz; ++i) {
+            inL[i] = unit(rng);
+            inR[i] = unit(rng);
+        }
+        std::vector<float> oReL(bins), oImL(bins), oReR(bins), oImR(bins);
+        std::vector<float> nReL(bins), nImL(bins), nReR(bins), nImR(bins);
+        oldFft->forwardStereo(inL.data(), inR.data(), oReL.data(), oImL.data(), oReR.data(), oImR.data(), scRe.data(),
+                              scIm.data());
+        newFft->forwardStereo(inL.data(), inR.data(), nReL.data(), nImL.data(), nReR.data(), nImR.data(), scRe.data(),
+                              scIm.data());
+        std::size_t fwdStereoDiffs = 0;
+        for (std::size_t k = 0; k < bins; ++k)
+            fwdStereoDiffs += bits(oReL[k]) != bits(nReL[k]) || bits(oImL[k]) != bits(nImL[k]) ||
+                              bits(oReR[k]) != bits(nReR[k]) || bits(oImR[k]) != bits(nImR[k]);
+
+        std::vector<float> oOutL(sz), oOutR(sz), nOutL(sz), nOutR(sz);
+        oldFft->inverseStereo(oReL.data(), oImL.data(), oReR.data(), oImR.data(), oOutL.data(), oOutR.data());
+        newFft->inverseStereo(nReL.data(), nImL.data(), nReR.data(), nImR.data(), nOutL.data(), nOutR.data());
+        std::size_t invStereoDiffs = 0;
+        for (std::size_t i = 0; i < sz; ++i)
+            invStereoDiffs += bits(oOutL[i]) != bits(nOutL[i]) || bits(oOutR[i]) != bits(nOutR[i]);
+
+        // Aliased L==R inverse stereo.
+        oldFft->inverseStereo(oReL.data(), oImL.data(), oReL.data(), oImL.data(), oOutL.data(), oOutR.data());
+        newFft->inverseStereo(nReL.data(), nImL.data(), nReL.data(), nImL.data(), nOutL.data(), nOutR.data());
+        for (std::size_t i = 0; i < sz; ++i)
+            invStereoDiffs += bits(oOutL[i]) != bits(nOutL[i]) || bits(oOutR[i]) != bits(nOutR[i]);
+
+        // Aliased forwardStereo (scratchRe == timeL).
+        std::vector<float> aL = inL, aR = inR, bL = inL, bR = inR;
+        oldFft->forwardStereo(aL.data(), aR.data(), oReL.data(), oImL.data(), oReR.data(), oImR.data(), aL.data(),
+                              aR.data());
+        newFft->forwardStereo(bL.data(), bR.data(), nReL.data(), nImL.data(), nReR.data(), nImR.data(), bL.data(),
+                              bR.data());
+        for (std::size_t k = 0; k < bins; ++k)
+            fwdStereoDiffs += bits(oReL[k]) != bits(nReL[k]) || bits(oImL[k]) != bits(nImL[k]) ||
+                              bits(oReR[k]) != bits(nReR[k]) || bits(oImR[k]) != bits(nImR[k]);
+
+        CAPTURE(n, fwdComplexDiffs, invComplexDiffs, fwdStereoDiffs, invStereoDiffs);
+        CHECK(fwdComplexDiffs == 0);
+        CHECK(invComplexDiffs == 0);
+        CHECK(fwdStereoDiffs == 0);
+        CHECK(invStereoDiffs == 0);
+    }
+}
+
+TEST_CASE("StereoStft plays the bits it played before through wraps, sidechain, resets and analyzeSample", "[dsp]") {
+    auto oldStft = std::make_unique<before::StereoStft<4096>>();
+    auto newStft = std::make_unique<hba::dsp::StereoStft<4096>>();
+    std::mt19937_64 rng(61);
+    std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+
+    for (const int fftSize : {256, 1024, 4096}) {
+        oldStft->prepare(fftSize);
+        newStft->prepare(fftSize);
+        const int frames = fftSize * 3 + 137;
+        std::size_t outDiffs = 0, specDiffs = 0;
+        const auto maxBins = static_cast<std::size_t>(fftSize / 2 + 1);
+        std::vector<float> oSpec(maxBins * 4, 0.0f), nSpec(maxBins * 4, 0.0f);
+        for (int i = 0; i < frames; ++i) {
+            if (i == fftSize + 511) {
+                oldStft->reset();
+                newStft->reset();
+            }
+            float inL = unit(rng), inR = unit(rng), scL = unit(rng), scR = unit(rng);
+            if (i % 997 == 0)
+                inL = std::numeric_limits<float>::quiet_NaN();
+            if (i % 1009 == 0)
+                scR = std::numeric_limits<float>::infinity();
+            const bool sc = (i / (fftSize / 4)) % 2 == 1;
+            float oL = 0.0f, oR = 0.0f, nL = 0.0f, nR = 0.0f;
+            std::size_t oLen = 0, nLen = 0;
+            oldStft->processSample(inL, inR, scL, scR, sc, oL, oR, [&](auto& fb) noexcept {
+                for (int k = 0; k < fb.numBins; ++k) {
+                    const float g = 0.5f + 0.5f * static_cast<float>(k) / static_cast<float>(fb.numBins);
+                    fb.reL[k] *= g;
+                    fb.imL[k] *= g;
+                    if (fb.hasSidechain) {
+                        fb.reR[k] = 0.75f * fb.reR[k] + 0.25f * fb.scReR[k];
+                        fb.imR[k] = 0.75f * fb.imR[k] + 0.25f * fb.scImR[k];
+                    }
+                    oSpec[oLen++] = fb.reL[k];
+                    oSpec[oLen++] = fb.imR[k];
+                }
+            });
+            newStft->processSample(inL, inR, scL, scR, sc, nL, nR, [&](auto& fb) noexcept {
+                for (int k = 0; k < fb.numBins; ++k) {
+                    const float g = 0.5f + 0.5f * static_cast<float>(k) / static_cast<float>(fb.numBins);
+                    fb.reL[k] *= g;
+                    fb.imL[k] *= g;
+                    if (fb.hasSidechain) {
+                        fb.reR[k] = 0.75f * fb.reR[k] + 0.25f * fb.scReR[k];
+                        fb.imR[k] = 0.75f * fb.imR[k] + 0.25f * fb.scImR[k];
+                    }
+                    nSpec[nLen++] = fb.reL[k];
+                    nSpec[nLen++] = fb.imR[k];
+                }
+            });
+            outDiffs += bits(oL) != bits(nL) || bits(oR) != bits(nR);
+            REQUIRE(oLen == nLen);
+            for (std::size_t k = 0; k < oLen; ++k)
+                specDiffs += bits(oSpec[k]) != bits(nSpec[k]);
+        }
+        // analyzeSample path across multiple wraps.
+        oldStft->reset();
+        newStft->reset();
+        std::size_t anaDiffs = 0;
+        for (int i = 0; i < fftSize * 2 + 19; ++i) {
+            const float inL = unit(rng), inR = unit(rng);
+            std::size_t oLen = 0, nLen = 0;
+            oldStft->analyzeSample(inL, inR, [&](const auto& fb) noexcept {
+                for (int k = 0; k < fb.numBins; ++k) {
+                    oSpec[oLen++] = fb.reL[k];
+                    oSpec[oLen++] = fb.imL[k];
+                    oSpec[oLen++] = fb.reR[k];
+                    oSpec[oLen++] = fb.imR[k];
+                }
+            });
+            newStft->analyzeSample(inL, inR, [&](const auto& fb) noexcept {
+                for (int k = 0; k < fb.numBins; ++k) {
+                    nSpec[nLen++] = fb.reL[k];
+                    nSpec[nLen++] = fb.imL[k];
+                    nSpec[nLen++] = fb.reR[k];
+                    nSpec[nLen++] = fb.imR[k];
+                }
+            });
+            REQUIRE(oLen == nLen);
+            for (std::size_t k = 0; k < oLen; ++k)
+                anaDiffs += bits(oSpec[k]) != bits(nSpec[k]);
+        }
+        CAPTURE(fftSize, outDiffs, specDiffs, anaDiffs);
+        CHECK(outDiffs == 0);
+        CHECK(specDiffs == 0);
+        CHECK(anaDiffs == 0);
     }
 }
