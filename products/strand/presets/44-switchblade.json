@@ -269,6 +269,11 @@
             "source": "Slide",
             "dest": "arpGate",
             "amount": 0.4
+        },
+        {
+            "source": "Slide",
+            "dest": "focus",
+            "amount": 0.21
         }
     ]
 }

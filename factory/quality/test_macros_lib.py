@@ -52,6 +52,8 @@ class RouteTests(unittest.TestCase):
             "soliton": 32,
             "tract-form": 48,
         }
+        # A shared effects return may follow the newest key. Each finger must shape its own voice too.
+        shared = ("tank", "phaser", "echo", "chorus", "arp", "delay", "reverb", "room")
         root = Path(__file__).resolve().parents[2] / "products"
         problems = []
         for slug, size in expected.items():
@@ -60,13 +62,17 @@ class RouteTests(unittest.TestCase):
             for file in files:
                 preset = json.loads(file.read_text(encoding="utf-8"))
                 matrix = preset["modMatrix"]
-                sources = {r["source"] for r in matrix if abs(r["amount"]) > 0.0001}
+                sources = {
+                    r["source"]
+                    for r in matrix
+                    if abs(r["amount"]) > 0.0001 and not r["dest"].lower().startswith(shared)
+                }
                 keys = ("Aftertouch", "MPE Slide") if slug == "valence" else ("Pressure", "Slide")
                 if len(matrix) > size - 4 or not sources.issuperset(keys):
                     problems.append(f"{slug}/{file.name}")
         self.assertFalse(
             problems,
-            f"Give each sound pressure and slide with four slots free: {len(problems)} failures, starting with {problems[:4]}",
+            f"Give each sound per-voice pressure and slide with four slots free: {len(problems)} failures, starting with {problems[:4]}",
         )
 
     def test_a_route_writes_its_keys_in_the_order_the_products_do(self):
