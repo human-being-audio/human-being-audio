@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Sistrum analytical DSP laws: shared 1:1 between real-time engine, GPU UI displays, and <= 0.05 dB truth tests.
 #pragma once
 

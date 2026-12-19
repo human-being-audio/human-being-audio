@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Remanence's deck: six station pages in the studio's three-column grammar (choices left, the picture that is the
 // control in the centre, compact values right), drawing exclusively from rm/tape.h:
 //   - Tape     (Jiles-Atherton B-H loop / Tape EQ switcher, Formulation, IPS, Tape Bus, Drive, Bias, Bump, Gap, Wow,

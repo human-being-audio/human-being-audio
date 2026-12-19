@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Give every Lineage 2.0 factory preset its own eight musical macros.
 
 Each preset's macros are written for its sound: Macro 1 is its main tonal move (Open, Bloom, Vowel,

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Recoil on the studio kit: ink on near-black with Signal Vermilion-Crimson (OKLCH hue 3, 25 deg clear of
 // alert red) for ballistic impulse energy and selected chrome, Fusion Cyan (hue 192) for the 30 Hz temporal-fusion
 // horizon & mono sub anchor, and Kinetic Gold (hue 44) for live playhead & Beat-1 lock highlights.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The pad programs that play notes of their own: Repeat and Roll. All six programs are locked to the grid, and each
 // returns to the pattern in phase on release, because the pattern's position always comes from the transport. The
 // other four need no code here: Density replaces Density and Dynamics in the block, Rate is a multiplier and a lane

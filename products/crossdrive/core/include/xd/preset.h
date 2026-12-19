@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Crossdrive presets store every sound parameter, macro names, routes with responses and via sources
 // and the Motion modulators' drawn curves ("mod1Curve".."mod4Curve", written for a modulator whose shape is
 // Custom). The session keeps the same pieces (the routes in every slot, as the player placed them).

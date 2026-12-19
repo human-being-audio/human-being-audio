@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Writes Kindred's factory kits: recipes, each a set of settings with no sounds of its own.
 
 Every kit starts from presets/00-init.json, which holds every parameter at its default (the plug-in's test holds it to

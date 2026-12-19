@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What Torus Glide plays, as formulas: the pitch manifold (Spiral's partial bank under its bell, Copedent's five
 // voices, Mobius' wrapped copies), the Risset gate, the loop's length, the filter's response, the shaper's
 // transfer, the crossover, the oscillators, the envelope, Space's halo and Sub Warmth. One table, two readers: the

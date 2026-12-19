@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the performance parameters (Punch, Tight, Metal, Smack) do, and how the time parameters become the
 // engine's time constants. The engine plays these functions and reports every parameter as played through
 // them, so nothing they do is hidden.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // How a take is captured from what the host or the app's own device sends in, its audio, MIDI and clock.
 
 #include "Helpers.h"

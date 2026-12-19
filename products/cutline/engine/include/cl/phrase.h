@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The MIDI Slicer compiler: held notes and the literal gate strip in, one phrase of notes out.
 // The phrase is as long as the active scene's pattern. Nothing in it is random.
 #pragma once

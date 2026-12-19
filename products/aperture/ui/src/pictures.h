@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What Aperture's pictures draw, computed strictly from ap/space.h: DVN non-exponential contour & boxcar
 // spectral shaping, tempo-synced windows, four 8-line Kronecker FDN geometries, Jot multiband RT60-vs-Hz
 // curve, nonlinear Drive transfer, and exact bilinear wet Tone response.

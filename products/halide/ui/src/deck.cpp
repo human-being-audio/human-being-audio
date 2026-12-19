@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Halide's Deck: 6 tactile station pages (Osc A, Osc B & Strike, Filter 1 & Drive, Filter 2 & Routing,
 // Envelopes & Voicing, Space & Output), followed by 4 Motion curve modulators, 32-slot Matrix,
 // Route Responses, and Preset Library.

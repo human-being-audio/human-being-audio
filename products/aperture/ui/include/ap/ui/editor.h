@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Aperture's editor on the studio kit: the top bar, the stage (the Space Envelope picture combining Dark Velvet
 // Noise and the 8-line Kronecker FDN, an interactive 3D Virtual Chamber with live Doppler wall ripples and
 // Choke/Freeze doors, and five live stations), the deck's pages and the macro bar.

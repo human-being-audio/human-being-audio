@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Cutline's modulation: its sources (the eight macros and the two Motion modulators), the destinations its
 // parameter table gives (hba/core/modulation.h derives them), the sixteen-slot matrix, the Motion modulators' time
 // and shape, and the macros' names.

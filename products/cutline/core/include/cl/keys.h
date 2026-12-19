@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What a key does in each Keys mode: the engine plays from these and the PLAY page names them, so the two cannot
 // disagree. Middle C (MIDI 60) plays the Keys lane as set in Pitch and RND.
 #pragma once

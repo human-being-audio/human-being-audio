@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Pole Field on the studio kit: ink on near-black, and its own light, the site's OKLCH hue 318 (a magenta orchid).
 // Poles are drawn in that light, zeros in ink; the right channel a turn of the hue away when Spread parts them.
 #pragma once

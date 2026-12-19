@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Truth tests: the formulas the editor draws (dt/kick.h, dt/shaper.h) against what the engine plays. Filters
 // are the engine's classes at its rates and constants, probed with hba::dsp::probe; the shaper is the engine's
 // own BodyShaper; the envelopes, partials, modes, the beater and the split are measured from the engine's

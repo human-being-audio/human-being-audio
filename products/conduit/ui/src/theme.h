@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Conduit studio kit theme: near-black optical chrome, crisp ink, and Conduit's Magnetic Emerald
 // accent light (OKLCH hue 148° — phosphor acoustic force-field green).
 #pragma once

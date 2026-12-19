@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Kindred's modulation on the studio's shared matrix (hba/core/matrix.h): its sources (the four Motion modulators, the
 // pad's velocity, a random value and its amp envelope, and the eight macros), the destinations derived from the
 // parameter table, and the routes a new kit starts with.

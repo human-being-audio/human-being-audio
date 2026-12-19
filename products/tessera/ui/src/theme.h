@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Tessera visual grammar on hba_studio_kit: near-black obsidian canvas (#09090b), glacial teal accent (OKLCH hue
 // 180 deg) for active terrain, grain window and filter curves, with subtle luminous amber (42 deg) transient cues.
 #pragma once

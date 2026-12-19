@@ -26,19 +26,20 @@ import {
 
 export const metadata: Metadata = {
   ...pageMeta("/terms"),
-  description: `What you get when you buy a Human Being Audio plugin: signed installers, updates, support, a full refund within ${REFUND_DAYS} days, and the open-source license.`,
+  description: `What you get when you buy a Human Being Audio plugin: signed installers, commercial use rights, updates, support, a ${REFUND_DAYS}-day refund, and the license.`,
   title: "Terms of sale",
 };
 
-// The plug-ins studio.json licenses under the GPL rather than the AGPL.
+// The plug-ins studio.json licenses under the GPL rather than PolyForm Noncommercial.
 const gpl = new Intl.ListFormat("en").format(
   PRODUCTS.filter(({ slug }) =>
     STUDIO.products[slug].license.startsWith("GPL-")
   ).map(({ name }) => name)
 );
 
-// The license section may only describe the AGPL, never narrow it: AGPL section 10 forbids
-// adding restrictions to the rights it grants, and the names are TRADEMARKS.md's business.
+// Commercial audio production rights on official builds sit alongside each product's public source
+// license (PolyForm-Noncommercial-1.0.0, or GPL-3.0-or-later for Livecut Redux); names and marks
+// remain TRADEMARKS.md's business.
 const TermsPage = () => {
   const email = <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>;
   return (
@@ -75,13 +76,19 @@ const TermsPage = () => {
           <section aria-labelledby="purchase-title" id="purchase">
             <h2 id="purchase-title">What you get</h2>
             <p>
-              The source code is free for everyone on GitHub. Buying gets you
-              what it takes to use it without building it yourself:
+              The source code is public on GitHub for personal, non-commercial
+              use. Buying gets you the official builds and commercial production
+              rights:
             </p>
             <ul>
               <li>
                 the signed installers for macOS, Windows and Linux (Ubuntu), in{" "}
                 <a href={PORTAL}>your downloads ↗</a>;
+              </li>
+              <li>
+                a perpetual license to use those official builds in commercial
+                and non-commercial audio production (music, film, TV, games and
+                client work) on as many computers as you own;
               </li>
               <li>
                 every update we release to what you bought, for good: a single
@@ -146,9 +153,10 @@ const TermsPage = () => {
               account you paid with; your bank decides how soon it shows.
             </p>
             <p>
-              A refunded order no longer gets updates or support. We won’t ask
-              you to uninstall anything: the license on the software can’t be
-              taken back, just as with the source anyone can download.
+              A refunded order ends your commercial-use license to the paid
+              official builds, along with updates and support. You may still
+              study and build the source for personal, non-commercial use under
+              its public license.
             </p>
             <p>
               After {REFUND_DAYS} days, still write if something went wrong with
@@ -160,24 +168,44 @@ const TermsPage = () => {
           <section aria-labelledby="license-title" id="license">
             <h2 id="license-title">The license</h2>
             <p>
-              The plugins are free software. Every paid plugin’s source is under
-              the GNU Affero General Public License, version 3 or later
-              (AGPL-3.0), as are the free ones except {gpl}, which is under the
-              GNU General Public License, version 3 or later. The JUCE framework
-              they’re built on is used under its AGPLv3 option.
+              Every plugin’s full source is public on GitHub. All studio plugins
+              except {gpl} are source-available under the PolyForm Noncommercial
+              License 1.0.0 (<code>PolyForm-Noncommercial-1.0.0</code>). {gpl}{" "}
+              is free software under the GNU General Public License, version 3
+              or later (<code>GPL-3.0-or-later</code>).
             </p>
             <p>
-              That license is the only one the software comes with. Buying adds
-              no terms to it, and nothing here limits it: the AGPL forbids that.
-              In plain terms, you may:
+              In plain terms, here is what you may do with official builds and
+              with the source:
             </p>
             <ul>
-              <li>use the plugins for anything, including commercial music;</li>
-              <li>install them on as many computers as you like;</li>
-              <li>study and change the source;</li>
               <li>
-                share copies, changed or not, for free or for a fee, under the
-                same license and with the source.
+                <b>Make commercial music and audio:</b> buying a paid plugin (or
+                downloading one of our free plugins from this site) grants you a
+                perpetual, worldwide, royalty-free license from {COPYRIGHT} to
+                install and run the official builds on as many computers as you
+                own for commercial and non-commercial audio production — music
+                releases, film, TV, games, live shows and client work. The audio
+                you make is yours.
+              </li>
+              <li>
+                <b>Study, modify and build for non-commercial use:</b> under the
+                PolyForm Noncommercial License 1.0.0, anyone may read, change
+                and compile the source for personal, educational, research and
+                other non-commercial purposes, and share non-commercial copies
+                with the license and required notices intact.
+              </li>
+              <li>
+                <b>No commercial redistribution of the software:</b> for our
+                PolyForm Noncommercial plugins, you may not sell, redistribute
+                or bundle our installers, binaries or derivative builds of the
+                source code for commercial purposes, or turn the code into a
+                competing commercial product or service, without a separate
+                written license from us.
+              </li>
+              <li>
+                <b>{gpl}:</b> stays free software under the GPL-3.0-or-later,
+                with every right that license grants.
               </li>
             </ul>
             <p>
@@ -187,9 +215,11 @@ const TermsPage = () => {
               refunds above are how we stand behind what you buy.
             </p>
             <p>
-              The plugins are copyright {COPYRIGHT}, the studio’s founder, and
-              are built on other people’s open-source software. Each installer
-              puts those projects’ licenses beside the plugin’s own, in{" "}
+              The plugins are copyright {COPYRIGHT}, the studio’s founder.
+              Official builds of our PolyForm Noncommercial plugins use the JUCE
+              framework under its commercial license, while {gpl} uses JUCE
+              under its AGPLv3 option. Every installer puts the full licenses of
+              all third-party components beside the plugin’s own, in{" "}
               <a href={THIRD_PARTY_NOTICES}>
                 <code>THIRD-PARTY-NOTICES.txt</code> ↗
               </a>
@@ -198,9 +228,9 @@ const TermsPage = () => {
             <p>
               The names and logo are a separate matter. Our{" "}
               <a href={TRADEMARKS}>trademark policy ↗</a> lets you say what your
-              work is based on, but asks that a build of a paid plugin you
-              share, or any changed build, carries a name of its own, so nobody
-              mistakes it for ours.
+              work is based on, but asks that any permitted build you share of a
+              paid plugin, or any changed build, carries a name of its own, so
+              nobody mistakes it for ours.
             </p>
           </section>
 

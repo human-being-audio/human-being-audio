@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Truth tests: the engine's own objects, measured with sines (hba/dsp/probe.h) and impulses, against the formulas the
 // editor draws (pv/resonator.h). Each states its tolerance; the worst case seen is noted where it is not the
 // tolerance itself.

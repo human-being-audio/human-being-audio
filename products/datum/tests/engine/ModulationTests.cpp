@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The modulation matrix through the engine: every destination reachable, each read when its table says
 // (at the hit, every sample, or by the bus), maps exact where they must be, and everything reported.
 #include "helpers.h"

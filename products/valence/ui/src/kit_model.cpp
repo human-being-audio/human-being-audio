@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The studio kit's view of Valence: its parameter table, modulation sources and matrix, and the
 // routes its LFO and envelope pages wire in on their own.
 #include "vl/ui/model.h"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Sample-accurate 4-lane polymetric Micro-Groove Top-Loop Sequencer with Swing, Micro-Timing (+-35 ms),
 // deterministic Humanize, Ratchets (1x..4x), and Probability!
 #pragma once

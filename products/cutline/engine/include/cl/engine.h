@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Cutline 3 real-time MIDI engine. Drum notes come only from resolveBar and forEachHit.
 // Pure C++20, no JUCE, [[clang::nonblocking]] verified.
 #pragma once

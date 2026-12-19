@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the studio kit reads of Catenary beyond its tables: the scales with ticks of their own, the matrix's groups,
 // what plays at rest, the engine's telemetry, and the formant, filter & modal responses.
 #include "ct/ui/model.h"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Varactor Master Spatial FX: 4-Voice Quadrature BBD Dimension Ensemble, Sync/Free Ping-Pong Echo,
 // Diffused Modulated 8-Line Unitary Hadamard Dark Chamber, 2-Pole 120 Hz Sub Mono Lock, Stereo Width & Peak Limiter.
 // Zero audio-thread allocations; FDN sleeps at 0% CPU when dry & quiet.

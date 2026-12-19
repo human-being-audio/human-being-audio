@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the pictures draw, read from the formulas the engine plays (dp/circuit.h: CircuitResponse, each model's exact
 // response through the wiring): each filter's own curve in each channel, and what the circuit makes of the two, on
 // a log grid sized for the narrowest resonance. Nothing here has a formula of its own.

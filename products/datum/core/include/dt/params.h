@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The parameter table. The engine's Params, the plugin's host parameters, the interface's labels and the
 // modulation destinations all derive from it, so a parameter is defined exactly once.
 //

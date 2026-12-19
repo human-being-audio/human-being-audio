@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The Kit station's pages (kit_pages.cpp): one for each lane's voice, its hit drawn as it sounds, and one for the bus
 // the whole kit plays through.
 #pragma once

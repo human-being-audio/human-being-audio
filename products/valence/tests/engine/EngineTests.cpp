@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Valence DSP engine: unit tests and measured truth tests.
 #include "vl/engine.h"
 #include "vl/envelope.h"

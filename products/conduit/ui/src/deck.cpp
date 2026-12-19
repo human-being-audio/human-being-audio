@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Conduit Deck: the six Force-Field station pages, the Motion modulators, the Matrix, the per-route Responses
 // and the Preset Library. Every curve picture shares cd::law with the DSP engine.
 #include "panels.h"

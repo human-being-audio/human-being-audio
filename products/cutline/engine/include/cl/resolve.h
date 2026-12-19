@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The single source of truth for what sounds. The engine emits drum notes only from a
 // ResolvedBar, and the UI draws only from a ResolvedBar it computes with the same function.
 // Pure, stateless, allocation-free.

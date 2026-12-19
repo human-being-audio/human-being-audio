@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the engine suites share: a dry run of the voices, a render, and the pitch a render plays.
 #pragma once
 

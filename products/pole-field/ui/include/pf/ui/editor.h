@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Pole Field's editor on the studio kit: the top bar, the stage (the morph cube, the response and the z-plane, and the
 // stations), the deck's pages and the macro bar, in the kit's 1280 x 800 frame.
 #pragma once

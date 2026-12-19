@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // A model for the off-screen harness and the UI tests: a library of six hundred sounds in the thirteen families,
 // placed, named and drawn the same on every run (seeded), the nine pads filled from it, a pattern, and a clock that
 // plays the pattern and each strike so the pictures move. The Motion modulators and the matrix run as the engine runs

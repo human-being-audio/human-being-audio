@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What a kit sets beside the host parameters, as the session keeps it: the matrix's routes with the macros' names, the
 // Motion curves, and the kit's document (each pad's sound, lock and label, and the beat). A kit is the platform's
 // preset: the factory's are recipes (presets/*.json), the player's are saved in ~/Music/Human Being Audio/Kindred/Kits.

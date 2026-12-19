@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Sistrum Deck: 6 Knob-Twister & Automation Station Pages:
 //   0 = 6-Osc Metallic Matrix & Stick Exciter
 //   1 = 24-Mode Bronze Plate & Foot-Clutch

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Quantitative empirical engine verification tests for Crestline:
 //   - Exact reported latency (0 smp Direct, 256 smp Precision) and sample-aligned bypass null
 //   - 3-band OTT < -110 dB unity null at 0% Depth across both crossover modes and sample rates

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Conduit DSP engine: Cross-Track Acoustic Force-Field.
 // Strictly zero-allocation and [[clang::nonblocking]] on every audio-thread path.
 #pragma once

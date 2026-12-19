@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Continuum's deck: five station pages in the studio's grammar (choices left, the picture that is the control in the
 // centre, compact values right), each picture drawn from the laws the engine plays (cn/dsp_law.h):
 //   - Glide  (where each pitch goes: the share-out of a lone partial, with Morph, Reach and Shift as handles)

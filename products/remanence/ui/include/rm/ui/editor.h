@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Remanence's editor on the studio kit: top bar, split hero stage (live Jiles-Atherton ferromagnetic B-H
 // hysteresis loop + interactive 4-head tape transport timeline + five live stations), deck pages, and macro bar.
 #pragma once

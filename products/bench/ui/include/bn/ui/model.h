@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Bench UI model interface extending hba::kit::Model with 3-lane structural telemetry,
 // interactive Drawable Poly-ADAA2 LUT transfer curve state, and offline WAV export.
 #pragma once

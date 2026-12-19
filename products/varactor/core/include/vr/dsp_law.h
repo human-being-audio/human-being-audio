@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Shared analytical DSP truth laws for Varactor:
 //   - Five exact ADAA2 wavefolder laws (F0, F1, F2)
 //   - Nord Modular auto-compensated cubic overdrive

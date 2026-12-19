@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Vary: a deterministic variation of a pattern, written into the grid as an edit the user can see and undo.
 #pragma once
 

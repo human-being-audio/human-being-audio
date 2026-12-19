@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Sistrum visual grammar on hba_studio_kit: obsidian canvas (#09090b), Molten Burnished B20 Bronze
 // (OKLCH hue 61 deg) as canonical product light, Titanium Silver-Cyan (204 deg) for PhISEM shaker particles & air,
 // and Specular Brass Gold (78 deg) for cymbal bell shimmer, sizzle rivets & resonant highlights.

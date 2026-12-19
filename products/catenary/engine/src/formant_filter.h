@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // 3-Band Parallel Formant Skirt Cavity, Nonlinear Sculpt Post-Filter, and ADAA2 Asymmetric Stage Shaper.
 // Exact linear small-signal response matches ct/formant_law.h to <= 0.05 dB across the spectrum.
 #pragma once

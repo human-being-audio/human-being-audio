@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The loop window's rules, which the engine plays and the editor draws: where the window sits in the source, how
 // Zero Lock moves its ends, and where the seam crossfades.
 #pragma once

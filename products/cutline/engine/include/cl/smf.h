@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // 960-PPQ Standard MIDI File (Type 0) export. Drum notes come from resolveBar and forEachHit,
 // the same two functions the engine plays from.
 #pragma once

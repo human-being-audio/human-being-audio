@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """One format-0 MIDI clip per lesson. Tick zero is the first kick."""
 
 import struct

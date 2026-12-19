@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the engine publishes for the editor, once per block: trivially copyable, so the plugin hands it
 // from the audio thread to the editor through hba::host::TelemetryChannel without allocating or locking.
 #pragma once

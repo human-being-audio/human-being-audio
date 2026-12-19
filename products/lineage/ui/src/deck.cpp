@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Lineage 2.0 Deck (281 px): 8 interactive Graph-driven station pages + 6 Modulator pages
 // + 32-slot Matrix + Responses + Preset Library.
 #include "graph_curves.h"

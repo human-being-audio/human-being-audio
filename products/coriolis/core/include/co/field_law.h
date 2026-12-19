@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Shared analytical laws read by BOTH Coriolis's DSP engine and its UI pictures ("one table, two readers").
 // Every response curve, orbital trajectory, tap geometry, and contextual control label lives here so
 // the editor picture matches the sound to probe precision.

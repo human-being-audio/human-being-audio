@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Datum's modulation matrix on the studio's shared one (hba/core/modulation.h): the sources a kick has
 // (two drawn envelopes and Velocity, Note and Random, all per hit; an LFO; the eight macros), the
 // destinations derived from the parameter table, and sixteen routes. The engine that applies a route and

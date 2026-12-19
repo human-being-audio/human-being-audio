@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Stage 3: 24-Band Bark Perceptual Masking Clipper with 8x HIIR Oversampled ADAA2 ceiling.
 //   - Precision mode: EXACT 64-sample latency across ALL 4 clip modes (Perceptual, Hard, Soft, Warm),
 //     ALL oversampling factors (1x, 4x, 8x), and bypassed state!

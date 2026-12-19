@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Recoil's 32-slot modulation matrix on hba::core::ModMatrix with per-route MapCurve, via scaling,
 // and Fusion as a first-class live modulation source.
 #pragma once

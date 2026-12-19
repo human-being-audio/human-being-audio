@@ -136,6 +136,7 @@ export const FTC_INFLUENCERS =
 const LICENCE_NAMES: Record<string, string> = {
   "AGPL-3.0-or-later": "the GNU AGPL (version 3 or later)",
   "GPL-3.0-or-later": "the GNU GPL (version 3 or later)",
+  "PolyForm-Noncommercial-1.0.0": "the PolyForm Noncommercial License 1.0.0",
 };
 
 // Which plug-ins each licence covers, as a sentence: the largest group as "the other N".
@@ -155,7 +156,7 @@ export const licenceSentence = (): string => {
 const count = (n: number, one: string, many: string): string =>
   `${spell(n)} ${n === 1 ? one : many}`;
 
-// The press kit's paragraph on the studio, AI and open source first, every number from the catalogue.
+// The press kit's paragraph on the studio, AI and public source first, every number from the catalogue.
 export const studioDescription = (): string[] => {
   const free = PRODUCTS.filter((product) => product.tier === "free");
   const families = FAMILIES.map(({ id }) =>

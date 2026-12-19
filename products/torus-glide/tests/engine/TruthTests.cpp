@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Empirical truth tests: what tg/manifold.h says Torus Glide plays (the formulas its editor draws) against the
 // engine's renders and the engine's own DSP objects, across modes and settings. Each states its tolerance and prints
 // its worst measured case (run tg_engine_tests "[truth]" -s to see them).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The stage (411 px): the note and the drone, the six worlds and the modulation sources along the top; the world
 // you play on the left, over the manifold the engine plays; the side panel on the right (the bell on the Spiral,
 // the four chords on the Copedent and Möbius) with the loop's WAV and MIDI to drag out; and the eight stations

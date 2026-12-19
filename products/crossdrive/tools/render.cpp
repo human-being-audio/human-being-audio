@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Offline renderer for Crossdrive presets -> 48 kHz float WAV, for listening and quantitative checks.
 //
 //   xd-render --preset P.json --out W.wav [--seconds 4] [--bpm 172] [--source mix|bass|drums|noise] [--note N]

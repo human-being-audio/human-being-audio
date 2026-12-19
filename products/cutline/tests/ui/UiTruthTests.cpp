@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The editor's pictures are what plays. Each test computes what a picture draws, with the editor's own functions and
 // the values the editor resolves with (Model::playedParams: the routes applied as the engine reads them), and plays
 // the same preset through the engine, then compares them.

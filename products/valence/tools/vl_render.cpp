@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Headless CLI renderer for Valence presets & musical demo phrases (WAV export for ear checks).
 #include "vl/engine.h"
 #include "vl/preset.h"

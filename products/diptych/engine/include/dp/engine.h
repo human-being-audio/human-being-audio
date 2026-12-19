@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Diptych's DSP engine: two filters from the studio's catalogue (hba/dsp/filter.h), each with its drive, wired
 // in series, in parallel or one to a channel (dp/circuit.h), oversampled; the envelope follower, the limiter, and
 // the shared modulation (four Motion modulators, the follower, the note, bend, wheel, slide, pressure and eight

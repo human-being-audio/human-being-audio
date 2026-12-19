@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Recoil's playable mouse-first 2027 Stage:
 //   - Top row: Live ballistic telemetry readout on the left, Modulation source strip on the right.
 //   - Left hero (Ballistic Trajectory Instrument):

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Offline CLI audio renderer for Halide (macro_audit.py, ear-checks, showcase clips, and benchmarks).
 #include "hl/engine.h"
 #include "hl/preset.h"

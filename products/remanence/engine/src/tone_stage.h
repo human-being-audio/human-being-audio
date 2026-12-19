@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Engine-internal DSP building blocks for Remanence:
 //   - TapeToneStage: exact Head-Bump peaking biquad + Gap-Loss 12 dB SVF LP + 1 kHz bilinear Tilt
 //     matching rm::tapeToneMagnitude() within 0.05 dB.

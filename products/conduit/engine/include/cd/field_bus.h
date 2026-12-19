@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Lock-free, zero-allocation in-process Cross-Track Acoustic Field Bus.
 // Allows up to 4 named peer buses (Peer 1..4) to stream stereo audio + 24-Band Bark
 // spectral telemetry between Conduit instances inside the same DAW host process

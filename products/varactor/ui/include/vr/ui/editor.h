@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Varactor's 1280x800 editor built on hba::kit::Shell: TopBar, 3D Wavefolder Pleat Manifold & CdS Vactrol Stage,
 // 6 Knob-Twister Deck stations, Motion/Matrix/Response overlays, Preset Library, and Macro Bar.
 #pragma once

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The kit's shared frame for Torus Glide: the macro bar's line, the library's prints and the top bar.
 #include "panels.h"
 

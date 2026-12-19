@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // For tests: the dry audition. An instrument's sound is made in its voices, and what runs after they are summed
 // (space, chorus and phasing, bus drive, multiband dynamics, the limiter) only places it in a mix. So a factory sound
 // is played twice with the same notes, as designed and stopped at the voice sum, and the dry take is measured

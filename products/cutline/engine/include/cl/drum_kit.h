@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Cutline's kit as it sounds: a voice per lane playing cl/kit.h's formulas, and the bus they play through (the
 // filter, Drive, Glue, Pump and the two shelves). The engine strikes a lane with the voice as the hit plays it
 // (cl::voiceAtHit), the hit picture renders one voice alone, and the random kits render it to measure its level.

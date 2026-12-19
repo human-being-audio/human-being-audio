@@ -43,4 +43,4 @@ cmake --build --preset dev
 
 ## Licence
 
-AGPL-3.0-or-later. See [LICENSE](LICENSE).
+PolyForm-Noncommercial-1.0.0. See [LICENSE](LICENSE).

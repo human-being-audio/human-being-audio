@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The laws Continuum plays and its pictures draw, written once: the STFT size for a sample rate, the note sets,
 // the target tones, where one partial goes (the transport law), the echo's times and the low guard. The engine
 // (engine/src/mover.h) and the editor both read these, and the truth tests check the engine against them.

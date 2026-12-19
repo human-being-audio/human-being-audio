@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The circuit the two filters make: how each is driven, where each sits in the left and the right channel, how
 // Filter 2 follows Filter 1 (Link), which of the two the circuit leans on (Balance), and how they are wired
 // (Routing). The engine plays these formulas and the editor draws them: the wiring is written once, for any

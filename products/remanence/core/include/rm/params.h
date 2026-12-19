@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Single source of truth for Remanence's parameters, choices, ranges, and value formatting.
 // Host parameters 0..7 are always Macro 1..8; automatable parameters come first (56 <= 64, seven banks of eight).
 #pragma once

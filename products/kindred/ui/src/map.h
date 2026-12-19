@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The map: every sound a dot in its family's colour where the model placed it, the ones the search and filters hide
 // as faint ghosts. The pinned sound sits in its ring with lines to its kin, the kit's sounds carry their pads'
 // numbers, the one playing pulses. Hover a dot for its card; click it to pin and hear it (with a pad's page open, to

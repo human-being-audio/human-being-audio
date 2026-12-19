@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The hit picture's data: Datum's kick as frequency over time, measured on the studio's hit grid
 // (hba/dsp/hit_grid.h) from what the engine renders (dt/hit_render.h), each layer as heard. The stage paints it
 // under the lines dt/kick.h's formulas draw.

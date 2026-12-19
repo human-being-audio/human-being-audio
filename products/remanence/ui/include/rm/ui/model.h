@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Everything Remanence's editor knows about the outside world. The plugin implements it over JUCE; the off-screen
 // harness implements it with the real engine playing. It is the studio kit's model over
 // Remanence's tables (hba/kit/typed_model.h).

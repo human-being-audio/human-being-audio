@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Offline score host. Input is a JSON performance and optional stereo float32, output is interleaved stereo float32.
 #include <cl/engine.h>
 #include <cl/preset.h>

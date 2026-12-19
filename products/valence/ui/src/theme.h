@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Valence "Spectral Bench" design tokens: monochrome chrome, one accent, and a spectral palette
 // reserved for the signal itself.
 #pragma once

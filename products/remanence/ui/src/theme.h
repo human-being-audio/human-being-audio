@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Remanence on the studio kit: ink on near-black with Oxide Gold-Ochre (OKLCH hue 68) for ferromagnetic
 // tape hysteresis and selected chrome, warm copper-amber (hue 46) for flux saturation, and slate-teal
 // (hue 196) for the 4-head dub loop and Kronecker scattering.

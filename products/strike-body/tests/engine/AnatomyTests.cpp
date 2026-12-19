@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Empirical truth tests for the hit's anatomy: what sb::anatomy's formulas say each layer does, against
 // measurements of the engine's own renders, across the factory presets and edge settings. Each test prints what it
 // measured (run sb_engine_tests "[anatomy]" -s to see it).

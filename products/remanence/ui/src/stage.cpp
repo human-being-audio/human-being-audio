@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Remanence's stage, played live:
 //   - The Echo Field: the echo's time across, Feedback up, both on true axes. Its contours are how long a quiet
 //     repeat rings (rm/tape.h's loop math, for this Pattern, Routing, Varispeed, Smear and the dub filter's peak);

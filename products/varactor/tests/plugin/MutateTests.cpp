@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Mutate in Varactor: stays within level limit, never falls silent, varies only marked parameters, one undo step.
 #include "PluginModel.h"
 #include "PluginProcessor.h"

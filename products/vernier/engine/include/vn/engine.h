@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Vernier's twelve voices: each reads its source through the converter (clock, interpolation, bits, output filter,
 // preamp), loops its window, runs its own z-plane filter and function generators, and the sum passes through the
 // bus drive, ensemble, dub delay, shimmer room and limiter. Audio-path methods allocate nothing and never block.

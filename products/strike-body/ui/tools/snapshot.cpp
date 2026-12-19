@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Renders or drives the editor without a window, with the real engine playing. The script language is the
 // kit's (hba/kit/script.h); its `note on` strikes the instrument.
 #include "fake_model.h"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The note-ons Cutline actually sent, for the PLAY surface. The engine lists each block's note-ons; SentNoteRing
 // carries them from the audio thread to the UI: one producer, one consumer, no lock and no allocation.
 #pragma once

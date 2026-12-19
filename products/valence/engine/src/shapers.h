@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Valence inter-filter ADAA2 saturation bank built on shared hba::dsp primitives:
 //   - Dual-ceiling asymmetric tube/diode curves (2:1 Light, 7.6:1 Soft, 4.0:1 Tube)
 //   - Exact C^1 parabolic soft clipper (0% THD below -6 dBFS)

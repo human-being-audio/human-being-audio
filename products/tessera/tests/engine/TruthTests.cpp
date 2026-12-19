@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Empirical DSP truth tests for Tessera's extrema-OLA granular engine:
 //   1. YIN Pitch Lock locks arbitrary multi-pitch user samples within <= 5 cents across 4 octaves
 //   2. Silk Extrema-WSOLA sustains smoothly with low splice discontinuities & zero NaNs

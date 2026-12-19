@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The deck: one page per station, in the studio's grammar (choices left, the picture that is the control in
 // the centre, compact values right), each drawing from the formulas the engine plays (dp/circuit.h): Filter 1 and
 // Filter 2 (the model, its own response in both channels, and its six values, named for what they do on that

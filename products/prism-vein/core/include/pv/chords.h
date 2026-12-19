@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The chords the colour pulls toward: four slots a progression steps through with the host's bars (or one held),
 // or the notes held on a MIDI keyboard. How a chord is voiced, tuned and spread into voices is defined once here;
 // the engine plays it and the editor draws it.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Strike Body's 24-mode shell plays the studio's modal bodies (hba/dsp/modal.h), one per ShellModel.
 #pragma once
 

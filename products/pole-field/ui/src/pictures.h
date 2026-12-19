@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the pictures draw, worked out from the formulas the engine renders with (pf/response.h): the whole effect's
 // response in each channel on a fixed log grid (the oversampler's own round trip included), the sections one by
 // one, the z-plane's poles and zeros, the morph cube's projection, the drive's transfer and the live spectra.

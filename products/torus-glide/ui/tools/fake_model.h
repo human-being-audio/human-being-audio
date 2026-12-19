@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // A model with Torus Glide's real engine behind it, for the off-screen harness and the UI tests: every frame plays
 // a frame of audio through the engine (172 BPM, the transport running), so the pictures show what it plays. It
 // counts host gestures (and open chord edits), so a script can check none is left open.

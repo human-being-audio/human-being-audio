@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Bench DSP engine: phase-coherent 4-mode structural splitter (3-Way Fuzzy STN, Bilinear LR4 3-Band,
 // M/S + Sub, Parallel), 3 modular lanes x 2 serial slots (11 hot-swappable zero-alloc modules
 // including Drawable Poly-ADAA2 LUT, Loopback FM, Schumann PLL, Rattle SAV, 14-Pole Z-Plane,

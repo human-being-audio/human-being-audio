@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Vernier's stage: the caliper over the source (its window, playheads and slices, dragged to set Start, Loop
 // Length and Clock; a dropped audio file loads), the z-plane's pole map and response, the converter's steps, the
 // stereo field and voices, the station tabs and the source strip.

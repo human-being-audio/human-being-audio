@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Offline renderer: plays a sound through Prism Vein (a preset with its chords, routes and macros) and writes a
 // stereo 32-bit float WAV of a fixed length. The sound is the built-in demo (a neuro reese and a break) unless a WAV
 // is given. For listening checks, the preset/macro audit, showcase clips and regression tests.

@@ -64,4 +64,4 @@ build/engine/tools/pv-render --preset presets/13-growl-pit.json --phrase demo --
 ```
 
 ## License
-AGPL-3.0-or-later.
+PolyForm-Noncommercial-1.0.0.

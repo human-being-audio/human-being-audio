@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Kindred v23.2 Duration-Invariant Full-File One-Shot Isolation Gate (CC0-1.0 + cleared HBA DSP only).
 // Runs off the audio thread on the decoded mono preview (up to 30 s).
 #pragma once

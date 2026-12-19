@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What each of Continuum's parameters does to the sound, one sentence each (hba/core/param_help.h): the editor's
 // hover text and a screen reader's description, and the manual's through docs/parameters.json. Each is checked
 // against cn/dsp_law.h, engine/src/mover.h, engine/src/engine.cpp and the shared Motion modulators

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Truth tests for the hit picture (dt/hit.h, dt/hit_render.h): the lines the stage draws from dt/kick.h against
 // what the engine renders, across the factory presets. Each prints what it measured (run
 // dt_engine_tests "[hit]" -s to see it).

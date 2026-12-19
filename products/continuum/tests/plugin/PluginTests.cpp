@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the shared host suite (hba_program_tests) does not cover: Continuum's own bank, state, expression and tail.
 #include "PluginModel.h"
 #include "PluginProcessor.h"

@@ -27,14 +27,14 @@ import {
 } from "../lib/store.ts";
 
 const TEXTS: Record<string, string> = {
-  "AGPL-3.0-or-later": "GNU AFFERO GENERAL PUBLIC LICENSE",
   "GPL-3.0-or-later": "GNU GENERAL PUBLIC LICENSE",
+  "PolyForm-Noncommercial-1.0.0": "# PolyForm Noncommercial License 1.0.0",
 };
 
 const readPage = (file: string): string =>
   readFileSync(new URL(`../app/${file}`, import.meta.url), "utf-8");
 
-void test("the terms of sale describe every plug-in's license: the AGPL for every paid one, the GPL at most for free ones", () => {
+void test("the terms of sale describe every plug-in's license: PolyForm Noncommercial for every paid one, GPL at most for free ones", () => {
   for (const slug of RELEASED_SLUGS) {
     const { license, tier } = STUDIO.products[slug];
     const expectedHeader = TEXTS[license];
@@ -45,8 +45,8 @@ void test("the terms of sale describe every plug-in's license: the AGPL for ever
     if (tier === "paid") {
       assert.equal(
         license,
-        "AGPL-3.0-or-later",
-        `${slug} is paid, and app/terms/page.tsx says every paid plug-in is AGPL`
+        "PolyForm-Noncommercial-1.0.0",
+        `${slug} is paid, and app/terms/page.tsx says every paid plug-in is PolyForm-Noncommercial-1.0.0`
       );
     }
     const text = readFileSync(

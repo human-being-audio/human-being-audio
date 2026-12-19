@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // A Cutline preset: name, category, parameter values by key, the macros' names, the modulation matrix, the Motion
 // modulators' drawn curves and a groove bank. Presets carry "format": 3. Anything older is rejected with
 // kOldFormatError (cl/groove_json.h).

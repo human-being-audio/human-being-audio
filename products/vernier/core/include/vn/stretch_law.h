@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Time: how Speed, Grain and Smooth carry a voice through its source, which the engine plays and the Time page
 // draws. Stretch and Beats read the source in grains at the key's pitch while a time head moves through it at
 // Speed, each grain asked for by where the head is (the position-addressed grain of Bungee's API). A grain's edges

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Tessera's editor built on hba::kit::Shell: TopBar, 2D Voronoi Timbre-Terrain Stage, 5 live Deck pages,
 // Motion/Matrix/Response overlays, Preset Library, and Macro Bar.
 #pragma once

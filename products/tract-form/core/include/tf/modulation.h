@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Tract Form's 48-slot modulation matrix built on hba::core::ModMatrix & hba::core::runModulators.
 #pragma once
 

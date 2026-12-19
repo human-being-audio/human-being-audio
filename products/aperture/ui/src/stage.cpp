@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Aperture's stage:
 //   - Left hero (Space Envelope Graph): non-exponential Dark Velvet Noise pulse cloud + contour curve (cobalt
 //     cyan-blue) layered with the 8-line Kronecker FDN RT60 envelope (aqua-teal), combined energy outline in ink,

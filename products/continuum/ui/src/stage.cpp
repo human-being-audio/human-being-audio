@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Continuum's stage, played live:
 //   - The Field, a loom: across, frequency; down, the last three seconds, the newest over the keys. The input's
 //     spectrum is the cloth, every partial as it plays a thread of light, and each of the target's tones a lane that

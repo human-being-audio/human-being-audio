@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Continuum's mark in code, constant for constant with brand/build.py: two poles joined by a geodesic, its mirror
 // behind it, and the ring at the midpoint where a partial is half way to its target.
 #pragma once

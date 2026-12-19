@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Cutline's kit offline: one voice's hit rendered alone (what the hit picture measures and the random kits level),
 // and the random kits, drawn per lane from what that lane's drum can be and set to the level the default kit's voice
 // of that lane plays at. Allocates: never on the audio thread.

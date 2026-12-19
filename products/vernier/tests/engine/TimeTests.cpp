@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Time, measured: Stretch and Beats keep the key's pitch at every Speed while Varispeed moves it like tape, a sound
 // played once lasts its source over Speed, the grains sum to a steady level, automating Speed never clicks, Beats
 // keeps each hit on its transient, and a slice plays whole, choked or faded as set.

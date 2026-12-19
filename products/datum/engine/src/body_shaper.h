@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The engine's body shaper, in a header of its own so the truth tests probe the class the engine runs.
 #pragma once
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // One-sentence plain-English help strings for every Catenary parameter (manual, hover tips, screen readers).
 #pragma once
 

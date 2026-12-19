@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Stereo transient sample container and 8-band Goertzel spectral-imprint analyzer shared between
 // Recoil's engine (SampleExchange, CaptureRing, TransientKit) and plugin SampleStore.
 #pragma once

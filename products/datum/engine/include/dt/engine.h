@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Datum DSP engine: pure kick synthesis (Sine, Twin-T, Schroeder Harmonic, Berger Membrane + Helmholtz
 // Cavity), phase-native 3-band sculpting, the PhaseRotator, Sub-Link live sidechain bass alignment, the
 // A/B/C/D composer, and the modulation matrix (dt/modulation.h) with its envelopes and LFO.

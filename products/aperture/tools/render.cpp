@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Offline renderer for Aperture presets -> 48 kHz float WAV, for listening, macro audits, and
 // preset canonicalisation (--canon).
 #include "ap/engine.h"

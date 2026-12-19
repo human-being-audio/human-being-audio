@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Cutline's kit as it sounds: every engine's controls move the sound, the pitch and decay are where kit.h (and so the
 // hit picture) says, the random kits are usable and level, and the bus and the hit's own sources do what they say.
 #include "cl/drum_kit.h"

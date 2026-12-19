@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Stage 4: 4x Inter-Sample Peak Lookahead Safety Limiter.
 //   - Precision mode: EXACT 64-sample latency (TruePeakDetector::kDelay = 28 + lookahead 37 - 1 = 64).
 //     Uses independent L/R 4x Kaiser-sinc peak detectors so Stereo Link (0..100%) works smoothly while

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Continuum on the studio kit: ink on near-black, its citrine light (OKLCH hue 82) for the sound as it moves and the
 // selected thing, and a cool glass blue (hue 238) for the harmony it moves toward.
 #pragma once

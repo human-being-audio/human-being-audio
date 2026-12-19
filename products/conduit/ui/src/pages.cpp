@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Conduit's TopBar (with its brand mark), MacroBar and Preset Library on the studio kit.
 #include "panels.h"
 

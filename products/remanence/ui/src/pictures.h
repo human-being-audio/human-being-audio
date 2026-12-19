@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Analytical curves and physical state snapshots for Remanence's Stage and Deck pictures,
 // computed exclusively from rm/tape.h and hba::dsp::response.
 #pragma once

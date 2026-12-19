@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Continuum's partial mover: one STFT frame in, the same frame with its partials moved. It finds the frame's
 // partials (peaks standing clear of the spectrum around them), pairs their amplitude with the target's tones by
 // 1-D optimal transport (the monotone coupling, Henderson & Solomon, "Audio Transport", DAFx 2019), and moves

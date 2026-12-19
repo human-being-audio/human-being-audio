@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Coriolis's deck: 7 station pages in the studio's three-column grammar (choices left, engine-exact interactive
 // Graph display in the centre, compact values right), plus Motion 1-4, 32-slot Matrix (with via), Responses, Library.
 #include "panels.h"

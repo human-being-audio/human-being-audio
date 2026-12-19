@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The pictures on Cutline's pages that are not plots: the phrase as it will play, one lane in exact time, the PLAY
 // pad, and the kit's notes on a keyboard. Each draws from the functions the engine plays from (resolveBar,
 // forEachHit, fillScheduled, the pad programs' zones, the kit maps) and is a control.

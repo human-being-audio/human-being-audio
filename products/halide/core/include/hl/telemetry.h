@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Real-time lock-free telemetry snapshot pushed from Engine to UI for the Hero Optical Prism,
 // live dual-filter spectrum, polyphonic voice indicators, envelopes, and honest meters.
 #pragma once

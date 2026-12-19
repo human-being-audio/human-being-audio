@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Sistrum 4-lane 32-step Micro-Groove Top-Loop pattern, club groove generators & multi-lane GM SMF MIDI export.
 #pragma once
 

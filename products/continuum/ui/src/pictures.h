@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What Continuum's pictures draw, computed from the laws the engine plays (cn/dsp_law.h) and the responses its
 // filters play (hba/dsp/svf_response.h): where each pitch goes, the target's tones, the echo's repeats and the output
 // tilt. The truth tests hold the engine to the same functions.

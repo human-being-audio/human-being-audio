@@ -3594,7 +3594,10 @@ def module_spdx_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
 _SPDX_LINE = re.compile(r"SPDX-License-Identifier:\s*(\S+)")
 
 
-_LICENCE_TEXTS = {"LICENSE": "GNU AFFERO GENERAL PUBLIC LICENSE", "modules/LICENSE": "GNU GENERAL PUBLIC LICENSE"}
+_LICENCE_TEXTS = {
+    "LICENSE": "# PolyForm Noncommercial License 1.0.0",
+    "modules/LICENSE": "GNU GENERAL PUBLIC LICENSE",
+}
 _COPYRIGHT_LINES = {
     "README.md": re.compile(r"Copyright © (\d{4} [^,\n]+),"),
     "THIRD-PARTY-NOTICES.txt": re.compile(r"(?m)^Copyright \(C\) (\d{4} .+)\.$"),

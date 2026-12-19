@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The off-screen harness's model: the real engine playing inside it, one frame of audio (1/60 s at 48 kHz) per
 // refresh, with a transport that a script starts and stops ("note on" / "note off"). Undo, A/B, presets from a
 // folder, the factory library from patterns/ and fills/, and a count of open gestures.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The filter models' names the studio's catalogue (hba/dsp/filter.h) changed, by what Diptych's presets saved
 // before.
 #pragma once

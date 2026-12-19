@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Valence's amp and filter envelopes: the studio's ADSR (hba/dsp/adsr.h) on Valence's time law. Each stage is the
 // one-pole curve vl/envelope.h describes, so attack peaks at its time and decay and release are 60 dB along at
 // theirs; tests/engine holds this class to them.

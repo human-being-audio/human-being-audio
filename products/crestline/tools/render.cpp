@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Offline CLI renderer for Crestline presets: used by macro_audit.py, web audio demo rendering,
 // and empirical listening checks.
 #include "cr/engine.h"

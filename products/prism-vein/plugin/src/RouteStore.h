@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The modulation matrix's routes and the macros' names as the session keeps them (hba::host::RouteStore), with
 // Prism Vein's types and their text.
 #pragma once

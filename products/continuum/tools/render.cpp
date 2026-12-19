@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Continuum's offline renderer: factory presets, audition stems and sidechain WAVs through the engine.
 #include "cn/engine.h"
 #include "cn/preset.h"

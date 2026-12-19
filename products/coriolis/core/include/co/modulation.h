@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Coriolis's 32-slot modulation matrix on hba::core::ModMatrix with per-route MapCurve and via scaling.
 // Morph and Swirl are first-class modulation sources alongside Motion 1-4, Env, MIDI expression, and Macros 1-8.
 #pragma once

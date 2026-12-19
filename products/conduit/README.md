@@ -38,4 +38,4 @@ python3 tools/assign_macros.py --check
 
 ## License
 
-`AGPL-3.0-or-later`
+`PolyForm-Noncommercial-1.0.0`

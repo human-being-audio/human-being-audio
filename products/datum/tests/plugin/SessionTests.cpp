@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the host sees and keeps: the parameters as the host lists them, typed values, the session (routes with
 // their maps, macro names, curves, macros), 1.x sessions, undo steps and balanced gestures.
 #include "PluginModel.h"

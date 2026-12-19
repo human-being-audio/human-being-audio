@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the engine reports to the editor each block: the target it is moving toward, the partials it moved and where
 // they are now, the spectra in and out, the echo's level and the modulation as it played.
 #pragma once

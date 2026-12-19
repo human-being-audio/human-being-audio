@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Crestline's DSP engine:
 //   Stage 1: Ultra-Short Dispersive Allpass Chirp pre-conditioner (0.000 dB flat magnitude)
 //   Stage 2: Phase-Coherent 3-Band Upward-Downward OTT (Dynamic LR4 or 257-tap Blackman-Harris FIR)

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Deterministic stereo audition material for ap-render, preset macro auditing, and library prints:
 //   - snare: dry acoustic-neuro snare & rimshot groove at host BPM (reveals DVN contour, suction & choke)
 //   - stab : dark minor-9th synth chord stabs with generous space between hits (reveals FDN shimmer & tail)

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // A model with Strike Body's real engine behind it, for the off-screen harness and the UI tests: the stage
 // shows a hit the engine actually rendered, and the pictures what it plays. It counts host gestures (and
 // open matrix edits), so a script can check none is left open.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Cutline's kit: eight synthesised drums, one per lane, and the bus they play through. What each voice's controls
 // mean, and the formulas its sound follows (the pitch over the hit, the envelope, each engine's colour), live here
 // once: the engine plays them (engine/src/drum_kit.h) and the editor's hit picture draws them.

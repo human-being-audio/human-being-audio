@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Varactor 32-slot via-scaled modulation matrix and 4 Motion curve modulators.
 #pragma once
 

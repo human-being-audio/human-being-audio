@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Tessera's Deck: 5 tactile station pages (Terrain, Grain, Filter, Envelopes & Voicing, Halo & Output),
 // followed by the 4 Motion curve modulators, 32-slot Matrix, Route Responses, and Preset Library.
 #include "panels.h"

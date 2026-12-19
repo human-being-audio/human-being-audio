@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Truth tests: the engine's own filter, all-pass and shaper objects, driven as the engine drives them and
 // measured with hba::dsp::probe, against the core formulas the editor draws (sb/formulas.h).
 #include "sb/engine.h"

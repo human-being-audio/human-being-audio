@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The stage (411 px). Along the top, the effect's frame: what comes in (its meter), how much is coloured (Mix), the
 // latency the host compensates and the sidechain; the modulation sources at the right. Then the prism: the output's
 // spectrum over the last four seconds, measured, with the chord's partials drawn through it as veins of light, each

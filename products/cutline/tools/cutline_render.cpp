@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Headless Cutline renderer: exports a preset's 960-PPQ .mid groove/slice (--mid) and/or its audition kit as a
 // stereo 48 kHz 32-bit float WAV (--wav), like every other product renderer. Optional --chord "48,55,58,62" holds
 // a chord for the MIDI Slicer.

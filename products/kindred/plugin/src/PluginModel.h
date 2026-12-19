@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The editor's model over the processor and its Browser: the parameters, Undo, Redo, A/B, the kits and the matrix
 // through the shared StudioPluginModel; the map, the pads, the pattern and the files a drag hands out through the
 // Browser, converted to the editor's plain data once a frame.

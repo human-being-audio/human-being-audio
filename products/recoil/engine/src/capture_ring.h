@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Lock-free rolling stereo capture ring with band-selective dual-RMS onset detector,
 // 4-slot transient hit history (zero audio-thread allocation), 8-band spectral imprint
 // extraction, Freeze snapshot, and cubic Catmull-Rom Hermite sub-sample reader.

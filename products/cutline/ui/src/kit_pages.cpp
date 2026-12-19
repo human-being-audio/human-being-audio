@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The Kit station. Each lane's voice is a page whose picture is its hit:
 // - the ground is the hit as the engine renders it at full velocity, measured cell by cell (cl/kit_render.h,
 //   hba/dsp/hit_grid.h) and painted as a heat map, so every control that changes the sound changes the picture;

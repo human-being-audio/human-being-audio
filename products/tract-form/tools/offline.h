@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // A preset played offline with a phrase of notes: what tf-render writes and what the engine tests audition the
 // factory bank with, so a WAV and a test's measurement are the same take.
 #pragma once

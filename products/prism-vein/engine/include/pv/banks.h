@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The two time-domain colour engines, as objects the engine runs and the truth tests measure: the Lattice (a bank of
 // TPT band-pass modes at the chord's partials, pv/resonator.h buildModes) and the Comb (a waveguide comb per chord
 // note, pv/resonator.h buildCombs). Both take a mono excitation and play stereo; both are zero latency.

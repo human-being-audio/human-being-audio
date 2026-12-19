@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Every value as the engine plays it. While a hit sounds, what the engine reports (its routes and the performance
 // moves Punch, Tight, Metal and Smack applied). At rest, the next hit as the routes and the performance moves will
 // play it (restValues). Every picture draws from these and applies no performance of its own (the

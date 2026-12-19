@@ -4,7 +4,7 @@ This download area holds the official signed installers of every plug-in in All 
 
 The All Plugins installer, one per platform, lets you tick the plug-ins to install. Each plug-in's own installers are listed here too. New versions appear at the top of this list when they are released. The version before the newest stays listed below it; older versions are taken off the list. Need an older one? Write to support@humanbeingaudio.com.
 
-Every plug-in is free software, licensed under the GNU Affero General Public License, version 3 or later (AGPL-3.0-or-later). The complete source code of every version is at
+Your purchase includes a perpetual license to use these official builds in commercial and non-commercial audio production (music, film, TV, games and client work) on as many computers as you own (https://humanbeingaudio.com/terms#license). The complete source code of every version is public under the PolyForm Noncommercial License 1.0.0 (PolyForm-Noncommercial-1.0.0) at
 
   https://github.com/human-being-audio/human-being-audio
 

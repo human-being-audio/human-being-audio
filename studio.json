@@ -134,7 +134,7 @@
       "bundle": "com.humanbeingmusic.tractform",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Trfm",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -145,7 +145,7 @@
       "bundle": "com.humanbeingmusic.polefield",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Plfd",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "free"
     },
     "cutline": {
@@ -154,7 +154,7 @@
       "bundle": "com.humanbeingmusic.cutline",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Ctln",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -165,7 +165,7 @@
       "bundle": "com.humanbeingmusic.torusglide",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Trgl",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -176,7 +176,7 @@
       "bundle": "com.humanbeingmusic.strikebody",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Stbd",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -187,7 +187,7 @@
       "bundle": "com.humanbeingmusic.lineage",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Lng1",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -198,7 +198,7 @@
       "bundle": "com.humanbeingmusic.datum",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Dtm1",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "free"
     },
     "prism-vein": {
@@ -207,7 +207,7 @@
       "bundle": "com.humanbeingmusic.prismvein",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Prvn",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -218,7 +218,7 @@
       "bundle": "com.humanbeingmusic.valence",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Vlnc",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -229,7 +229,7 @@
       "bundle": "com.humanbeingmusic.continuum",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Cntm",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -240,7 +240,7 @@
       "bundle": "com.humanbeingmusic.bench",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Bnch",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -251,7 +251,7 @@
       "bundle": "com.humanbeingmusic.conduit",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Cndt",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -262,7 +262,7 @@
       "bundle": "com.humanbeingmusic.diptych",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Dpty",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -273,7 +273,7 @@
       "bundle": "com.humanbeingmusic.crossdrive",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Xdrv",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "stage": "development"
     },
@@ -283,7 +283,7 @@
       "bundle": "com.humanbeingmusic.aperture",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Aprt",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -294,7 +294,7 @@
       "bundle": "com.humanbeingmusic.remanence",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Rmnn",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "free"
     },
     "crestline": {
@@ -303,7 +303,7 @@
       "bundle": "com.humanbeingmusic.crestline",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Crst",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -314,7 +314,7 @@
       "bundle": "com.humanbeingmusic.recoil",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Rcil",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -325,7 +325,7 @@
       "bundle": "com.humanbeingmusic.tessera",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Tsra",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -336,7 +336,7 @@
       "bundle": "com.humanbeingmusic.halide",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Hlde",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -347,7 +347,7 @@
       "bundle": "com.humanbeingmusic.strand",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Strd",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "stage": "development"
     },
@@ -357,7 +357,7 @@
       "bundle": "com.humanbeingmusic.soliton",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Sltn",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "stage": "development"
     },
@@ -367,7 +367,7 @@
       "bundle": "com.humanbeingmusic.coriolis",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Crls",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -378,7 +378,7 @@
       "bundle": "com.humanbeingmusic.vernier",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Vrnr",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -389,7 +389,7 @@
       "bundle": "com.humanbeingmusic.catenary",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Ctnr",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
       "firstEdition": 2027
@@ -400,7 +400,7 @@
       "bundle": "com.humanbeingmusic.varactor",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Vrct",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "stage": "development"
     },
@@ -410,7 +410,7 @@
       "bundle": "com.humanbeingmusic.sistrum",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Sstm",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "stage": "development"
     },
@@ -420,7 +420,7 @@
       "bundle": "com.humanbeingmusic.kindred",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Kndr",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "stage": "development"
     },
@@ -431,7 +431,7 @@
       "bundle": "com.humanbeingmusic.afterbar",
       "manufacturerCode": "Hbmu",
       "pluginCode": "Afbr",
-      "license": "AGPL-3.0-or-later",
+      "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "free"
     }
   },

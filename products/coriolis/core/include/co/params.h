@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Coriolis's single parameter table: engine Params, JUCE host parameters, editor labels, presets,
 // parameter reference JSON, and modulation destinations all derive from kParams.
 //

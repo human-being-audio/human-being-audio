@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Drag-and-drop & browser user audio sample importer + compact ValueTree session persistence + wait-free
 // SampleExchange publishing to Tessera's Engine. Message thread only.
 #pragma once

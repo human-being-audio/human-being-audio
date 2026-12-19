@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The converter: what Clock, Bits, mu-Law, the output filter and the preamp do, in one place the engine runs and
 // the editor draws. A voice reads its source at the converter's clock, rounds each sample to the bit depth (on a
 // mu-law curve when that is on), holds it until the next tick, smooths the steps with the output filter, and drives

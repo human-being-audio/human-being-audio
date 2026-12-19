@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Exact 2nd-Order Antiderivative Antialiased (ADAA2) West Coast Wavefolder + Pre-Tilt + ADAA1 Overdrive + DC Blocker.
 #pragma once
 

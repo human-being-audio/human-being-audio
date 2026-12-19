@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """The eight macros of every factory preset, written for that sound.
 
 Like a flagship synth's factory bank, each preset's macros are designed for it rather than being

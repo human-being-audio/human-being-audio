@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Tessera's Hero Stage:
 //   Left/Centre (x=24..852, y=14..358): Interactive 2D Voronoi Timbre-Terrain canvas (96 inset translucent facets,
 //     smooth MapMode vertex morphing, live Orbit trajectory, Spatial Radius ring, firing cell tendrils, mouse Touch

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The deck: the page of whatever is in focus. Every page follows the studio's grammar (hba/kit/page.h): its choices
 // down the left, a picture of what that part does in the centre (drawn from the engine's own functions, with what the
 // drums play with: resolveBar and buildDensityMap, swingBeat, applyDynamics), and its values compact on the right.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Continuum's editor on the studio kit: top bar, the Field (every partial on its way to the harmony, over the
 // spectrum in and out), four stations, the deck's pages and the macro bar.
 #pragma once

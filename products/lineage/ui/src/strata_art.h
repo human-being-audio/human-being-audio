@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Enhanced GPU generative canvas for Lineage 2.0's five XY performance worlds.
 #pragma once
 

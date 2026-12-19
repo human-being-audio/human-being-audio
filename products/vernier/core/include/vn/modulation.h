@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Vernier's sources and its 32-slot matrix, on hba::core::ModMatrix and the shared Motion runner.
 #pragma once
 

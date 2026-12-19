@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Everything the Cutline editor knows about the outside world: the parameters, the groove bank the grid draws and
 // edits, the modulation matrix and the Motion modulators' curves, what the engine reports, the factory library,
 // presets and history. The plugin implements it over the processor; the off-screen harness implements it with the

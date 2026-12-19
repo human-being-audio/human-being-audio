@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Catenary's 32-slot via-scaled modulation matrix, 4 Motion modulators, and 4 Free EG gesture lanes.
 #pragma once
 

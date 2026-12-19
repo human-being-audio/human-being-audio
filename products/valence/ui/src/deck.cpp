@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The focus deck: the controls of whatever is selected on the bench. Every page shares three
 // zones - what it is (left), its scales (centre), what it is doing right now (right).
 #include "mod.h"

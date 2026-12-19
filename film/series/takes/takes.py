@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Prepare live captures and frame-synchronous native renders into three silent editor studies per product."""
 
 import argparse

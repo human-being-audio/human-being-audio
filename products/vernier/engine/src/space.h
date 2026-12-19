@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The effects after the voices: a three-phase ensemble, a tempo-synced dub delay whose repeats are filtered and
 // gently saturated, and a shimmer room (an eight-line feedback delay network with an octave-up voice in its loop).
 // Buffers are sized in prepare(); processing allocates nothing.

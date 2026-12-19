@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The engine's shortcuts that must not change a bit: lattices stepped together, and what the control tick keeps
 // from one tick to the next.
 #include "control_memo.h"

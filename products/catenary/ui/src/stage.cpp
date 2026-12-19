@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Catenary Hero Stage (1280x411):
 //   Left (x=24..594, y=12..358): Interactive 3D Catenary Waveguide & Chladni Nodal Plate Resonance Chamber
 //     (drag X Strike Pos, Y Force, Shift+X Dispersion, wheel Waveguide Model; inline PLAY/HOLD/REC/WAV + MORPH rail).

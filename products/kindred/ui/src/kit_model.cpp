@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the studio kit reads of Kindred beyond its tables (kd/params.h, kd/modulation.h): the scales with ticks of
 // their own, the matrix's groups, what plays at rest and the engine's report.
 #include "kd/ui/model.h"

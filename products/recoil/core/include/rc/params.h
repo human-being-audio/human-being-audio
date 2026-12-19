@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Single source of truth for Recoil's parameters, choices, ranges, and value formatting.
 // Host parameters 0..7 are always Macro 1..8; automatable parameters come first in banks of 8 (54 <= 64).
 #pragma once

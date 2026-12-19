@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // One plain sentence for every Vernier parameter: the manual, the hover tips and screen readers.
 #pragma once
 

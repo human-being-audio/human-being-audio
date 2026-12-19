@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The sample engines' laws the Engine tab draws by, each the engine's own: how far apart in the sound Granular's taps
 // read, how loud each is, how much of the sound a grain reads and its window (hba/dsp/grain_law.h), and what
 // Spectral's Sift, Low, High and Comb leave (hba/dsp/spectral_law.h).

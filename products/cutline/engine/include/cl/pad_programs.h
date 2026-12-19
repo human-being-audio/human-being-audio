@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // X/Y mappings of the six PLAY programs: Repeat, Roll, Density, Rate, Drop, Fill. The engine plays from these and
 // the PLAY surface draws its zones from them, so the two cannot disagree.
 #pragma once

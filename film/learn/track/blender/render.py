@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Render an eight-bar learning plate in Blender. Use one image of scratch space."""
 
 import shutil

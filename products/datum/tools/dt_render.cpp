@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Datum's offline renderer: a preset (its macros and routes included) rendered for a fixed length, for the
 // preset audit, library prints and engine tests.
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Pole Field's modulation matrix on the studio's shared one (hba/core/modulation.h): its sources (the four Motion
 // modulators, the envelope follower, the played note and the bend, the mod wheel, slide and pressure, and the eight
 // macros), the destinations derived from the parameter table, and 32 routes. The engine that applies a route and

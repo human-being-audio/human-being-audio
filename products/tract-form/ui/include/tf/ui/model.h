@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Everything the Tract Form UI reads and writes across the plugin boundary (JUCE host or off-screen harness).
 #pragma once
 

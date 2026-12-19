@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The stage. On the left, the hit as frequency over time (hit_view.cpp): measured from the engine's render, under
 // the lines the formulas draw. On the right, Sub-Link: the kick against the
 // bass on Datum's sidechain, how far apart they are in pitch and phase, and the two moves that line them up.

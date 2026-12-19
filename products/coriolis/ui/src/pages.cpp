@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The kit's shared pieces filled by Coriolis: macro bar, preset library fingerprints in Electric Ultraviolet,
 // and the top bar with Coriolis's vortex spiral mark.
 #include "co/ui/editor.h"

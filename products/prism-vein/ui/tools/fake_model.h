@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // A model with Prism Vein's real engine behind it, for the off-screen harness and the UI tests: every frame plays a
 // frame of audio through the engine (the built-in demo loop while `note on`, silence otherwise; 172 BPM, the
 // transport running), so the pictures show what it plays. It counts host gestures (and open matrix edits), so a

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The factory presets Cutline renamed, by what its sessions and favourites saved before. A scene keeps its
 // pattern's hits, not its name, so a renamed pattern needs no entry.
 #pragma once

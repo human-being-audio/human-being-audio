@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Sistrum Master Tone Bus, Hertzian Stick Exciter, ADAA1 Console Drive,
 // Authentic Vintage 12-Bit Filtered DAC Crunch & Studio Overhead Room.
 #pragma once

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the sampler reports for the editor once a block, through the processor's TelemetryChannel: plain data in core
 // so the editor reads it without linking the engine. The editor's Visuals (ui/include/kd/ui/model.h) are this and the
 // processor's meter.

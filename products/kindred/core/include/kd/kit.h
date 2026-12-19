@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // A kit's document beside its parameters: each pad's sound, lock and label, and the beat. A kit preset carries it
 // (kd/preset.h), the session keeps it, and an undo step restores it.
 #pragma once

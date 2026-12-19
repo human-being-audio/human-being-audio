@@ -33,7 +33,10 @@ class ThirdPartyNoticesTests(unittest.TestCase):
     def test_the_notices_carry_what_their_licences_ask_for(self):
         for needed, why in (
             ("Copyright (c) Raw Material Software Limited", "JUCE's copyright line"),
-            ("GNU AFFERO GENERAL PUBLIC LICENSE", "the AGPL text JUCE is used under"),
+            ("# PolyForm Noncommercial License 1.0.0", "the PolyForm Noncommercial text studio plug-ins are under"),
+            ("JUCE 9 End User Licence Agreement", "the commercial JUCE notice for PolyForm-Noncommercial plug-ins"),
+            ("Livecut Redux standalone app on Windows only", "the Livecut-only ASIO SDK scope"),
+            ("GNU AFFERO GENERAL PUBLIC LICENSE", "the AGPL text JUCE is used under for Livecut Redux"),
             ("GNU GENERAL PUBLIC LICENSE", "the GPL text the ASIO SDK and Livecut Redux are under"),
             ("Copyright Vital Audio, LLC", "Visage's MIT notice"),
             ("The FreeType Project", "the credit the FreeType licence requires"),

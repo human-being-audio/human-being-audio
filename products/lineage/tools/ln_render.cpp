@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Headless CLI renderer for Lineage 2.0 presets (supports multi-gen Strata printing
 // and WAV export for macro_audit.py, listening, and quantitative checks).
 #include "ln/engine.h"

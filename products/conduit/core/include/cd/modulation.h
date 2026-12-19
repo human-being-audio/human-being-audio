@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Conduit modulation matrix on the studio's shared one (hba/core/matrix.h): the sources, every continuous parameter
 // as a destination, and the route slots with per-route MapCurve responses.
 #pragma once

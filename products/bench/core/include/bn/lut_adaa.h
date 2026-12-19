@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // DAFx 2025/26 Drawable Piecewise-Linear Exact-Antiderivative Poly-ADAA2 Waveshaper Table.
 // Compiles any user-drawn MapCurve (x in [0, 1] -> u in [-1, 1], y in [-1, 1]) into a
 // 256-bin table with exact closed-form piecewise-linear f(u), quadratic F1(u), and cubic F2(u)

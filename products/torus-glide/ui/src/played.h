@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The manifold as the engine plays it, for the pictures: the parameters as played (Model::playedParams: what the
 // engine reports while it sounds, the next note as the routes will start it at rest), the chords, the root as
 // played and the engine's rate; and the formulas the engine renders with (tg/manifold.h), read from them.

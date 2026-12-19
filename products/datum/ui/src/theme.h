@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Datum's look: the studio's ink on near-black and one light, Datum's own hue (OKLCH 130). The editor's
 // context adds the deck's focus and each station's tab to the kit's.
 #pragma once

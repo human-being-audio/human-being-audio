@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Give every Pole Field factory preset its own eight macros.
 
 Each preset's macros are written for its cube and its sound. Macro 1 is its main tone move: a turn through the

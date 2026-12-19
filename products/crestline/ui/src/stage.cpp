@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Crestline's stage:
 //   - Left hero (Waveform Horizon Graph): rolling 128-column peak horizon plotting incoming raw spikes (faded ink,
 //     with translucent shave cap above ceiling), post-chirp dispersed peaks (Ice Cyan), final clipped & limited

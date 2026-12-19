@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // PLAY as heard: every zone of every pad program changes what the onboard kit plays, each axis has at least three
 // outcomes of its own, and every Keys mode plays the kit the way cl/keys.h says, each hit on its own sample.
 #include "cl/engine.h"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Datum 4-slot Kick Kit variations (A/B/C/D) & 16/32-step Context Sequencer data types.
 #pragma once
 

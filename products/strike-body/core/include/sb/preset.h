@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // A preset is one flat JSON object: "name", "category", every parameter's key with its value in real units
 // (percentages 0..1, times in ms, choices by label, toggles as booleans; the eight macros' values are
 // "macro1".."macro8"), "macroNames" (eight names), "modMatrix" (the active routes, slot 0 by convention the

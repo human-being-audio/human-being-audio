@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The selected clip: its takes, its roll, its sound and how it plays.
 
 #include "Helpers.h"

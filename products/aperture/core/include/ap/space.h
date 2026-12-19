@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // One source of truth shared by Aperture's DSP engine, editor pictures, and sine-probe truth tests:
 // played-parameter application, Dark Velvet Noise contour and boxcar pulse width, tempo-synced window/pre-delay,
 // four 8-line Kronecker FDN geometries, Jot exact 1st-order multiband absorption shelf, equal-power mix law,

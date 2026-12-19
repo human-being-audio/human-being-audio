@@ -283,9 +283,10 @@ const HowWeBuildPage = () => {
         <section aria-labelledby="support-title" id="support">
           <h2 id="support-title">Support and updates</h2>
           <p>
-            The plugins are free software: {licenceSentence()}. Nothing checks a
-            license, so installed plugins keep working, and if updates ever
-            stopped, the source would stay public for anyone to keep building.
+            The full source of every plugin is public: {licenceSentence()}.
+            Nothing checks a license, so installed plugins keep working, and if
+            updates ever stopped, the source would stay public for anyone to
+            keep building.
           </p>
           <p>
             Buying a plugin gets you every update we release for it, for good,

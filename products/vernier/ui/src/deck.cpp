@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Vernier's deck: eight stations, the six modulators,
 // the matrix, the responses and the library. Every picture is drawn from the laws the engine plays.
 #include "drawn.h"

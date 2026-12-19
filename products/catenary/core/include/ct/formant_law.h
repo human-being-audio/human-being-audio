@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Shared analytical laws for Catenary's 3-Band Formant Skirt Cavity, Nonlinear Post-Filter, and ADAA2 Stage Shaper.
 // Both ct_engine and ct_ui call these exact formulas so pictures match hba::dsp::probe to <= 0.05 dB.
 #pragma once

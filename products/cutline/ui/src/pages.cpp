@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Cutline's part of the kit's shared pieces: the top bar's mark and meter, the macro bar's line, and the library.
 #include "panels.h"
 

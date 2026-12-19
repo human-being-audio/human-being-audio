@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Empirical truth tests (precision.md): every curve Lineage's studio kit draws must match
 // the actual DSP measured with hba::dsp::probe::responseAt / gainDbAt / phaseDegAt!
 #include "ln/dsp_law.h"

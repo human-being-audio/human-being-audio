@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the controls say is what the engine does: times are times, and level and tone do not change with the
 // host's rate or the Quality factor.
 #include "sb/engine.h"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the studio kit reads of Sistrum beyond its tables: engraved ticks, matrix destination groups,
 // resting modulation sources, engine telemetry, and analytical Metal BP / Master Tone Bode curves.
 #include "ss/ui/model.h"

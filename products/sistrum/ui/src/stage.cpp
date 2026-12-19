@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Sistrum Hero Stage (1280x411):
 //   Left (x=24..640, y=12..354): 3D Spinning Lathed Bronze Cymbal & Nodal Chladni Disc
 //   Right Top-Left (x=654..840, y=12..214): Foot-Clutch Pedestal & PhISEM Granular Particle Chamber

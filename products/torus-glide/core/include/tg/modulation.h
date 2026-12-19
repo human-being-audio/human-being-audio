@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Torus Glide's modulation matrix on the studio's shared one (hba/core/modulation.h): its sources (the four
 // Motion modulators, the amplitude envelope, the played note's velocity, pitch and random level, the mod wheel,
 // pressure and slide, the XY pad and the eight macros), the destinations derived from the parameter table, and

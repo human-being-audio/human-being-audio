@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Kindred's editor on the studio kit: the top bar, the stage (the map of sounds beside the nine pads, the modulation
 // sources over them), the deck's pages (Browse, a pad's Sample and Envelope, the Pattern, Motion, the kits) and the
 // macro bar, in the kit's frame.

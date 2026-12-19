@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Halide's Optical Prism Hero Stage:
 //   Left (x=24..574, y=12..358): Interactive 16-slice 3D Wavetable Crystal Ribbon & Thru-Zero FM live wave
 //     (drag Y for Wave Pos, X for Warp, Shift+X for FM Depth, wheel for Wavetable bank, inline Touch/Hold/WAV).

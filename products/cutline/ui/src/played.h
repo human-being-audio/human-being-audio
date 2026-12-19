@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The values the drums play with, as every picture resolves them: the engine's while the transport runs (the Density
 // pad included), the set values with the routes applied while it is stopped (the same function the engine reads).
 #pragma once

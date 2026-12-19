@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The bottom line is the studio kit's macro bar; Valence supplies what its voice line says.
 #include "panels.h"
 

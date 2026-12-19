@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Halide real-time 12-voice polyphonic Wavetable / Thru-Zero FM & Dual Nonlinear-Filter Engine.
 // Audio-path methods are zero-allocation, lock-free, and [[clang::nonblocking]].
 #pragma once

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Remanence's DSP engine: physical Jiles-Atherton ferromagnetic hysteresis inside an R-Type WDF
 // tape head, 4-head fractional Hermite multi-tap echo matrix with capstan wow/flutter & Doppler
 // glide, Kronecker 4x4 dub scattering feedback governed by PassiveEnergyTank, LR4 Mono Sub Anchor,
