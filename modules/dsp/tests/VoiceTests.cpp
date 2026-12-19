@@ -456,3 +456,38 @@ TEST_CASE("Key pressure on unison notes survives the other member resetting", "[
     pressure.clear();
     CHECK(pressure.get(60, 16) == 0.f);
 }
+
+TEST_CASE("An expressive chord keeps two unisons and freezes a pedalled finger on release", "[dsp][mpe]") {
+    hba::dsp::ExpressiveChord chord;
+    const auto& a = chord.fingers()[0];
+    const auto& b = chord.fingers()[14];
+    chord.bend(2, 2.25f);
+    chord.noteOn(2, 60, 0.8f);
+    chord.noteOn(16, 60, 0.4f);
+    chord.pressure(2, 0.7f, 60);
+    chord.slide(2, -0.9f);
+    chord.sustain(1, true);
+    chord.sustain(2, true);
+    chord.noteOff(2, 60, 0.6f);
+    chord.bend(2, 0);
+    chord.slide(2, 0);
+    chord.pressure(2, 0);
+    chord.sustain(1, false);
+    CHECK(a.active);
+    CHECK_FALSE(a.down);
+    CHECK(a.bend == 2.25f);
+    CHECK(a.pressure == 0.7f);
+    CHECK(a.slide == -0.9f);
+    CHECK(a.lift == 0.6f);
+    CHECK(b.pressure == 0);
+    CHECK(b.bend == 0);
+    chord.sustain(2, false);
+    CHECK_FALSE(a.active);
+    REQUIRE(chord.active());
+    chord.panic(2);
+    CHECK(b.down);
+    chord.reset(16);
+    CHECK(b.down);
+    chord.panic(1);
+    CHECK_FALSE(chord.active());
+}
