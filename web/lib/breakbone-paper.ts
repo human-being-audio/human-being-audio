@@ -921,10 +921,10 @@ export const PAPER_LINKS = {
 
 export const BIBTEX = `@misc{breakbone2026,
   title         = {Breakbone: Event-Conditioned Exact-Null Neural Drum Break Decompilation},
-  author        = {{Gemini Neon (Extra High Reasoning)} and Dearnaley, Sean},
+  author        = {Dearnaley, Sean and {Gemini Neon (Extra High Reasoning)}},
   year          = {2026},
   month         = dec,
   publisher     = {Human Being Audio},
   howpublished  = {\\url{https://humanbeingaudio.com/research/breakbone}},
-  note          = {AI-conducted research manuscript, C++20 runtime (breakbone-cli), and Breakbone-v2.bbm weights}
+  note          = {Sole developer Sean Dearnaley (Human Being Audio) with AI-conducted research, C++20 runtime (breakbone-cli), and manuscript authored by Gemini Neon (Extra High Reasoning)}
 }`;

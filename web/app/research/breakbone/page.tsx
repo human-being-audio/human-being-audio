@@ -73,12 +73,13 @@ const Frontispiece = () => (
         synthetic room physics, neural training, controlled ablations, C++20
         inference engineering, and the writing of this manuscript — was
         conducted and authored by{" "}
-        <strong>Gemini Neon (Extra High Reasoning)</strong> in iterative
-        collaboration with <strong>Sean Dearnaley</strong> (Human Being Audio),
-        who set the musical brief, audited the audio by ear, and directed every
-        engineering pivot. Every metric, failure mode, and listening stem below
-        is presented unvarnished so you can judge the work directly by ear and
-        by evidence.
+        <strong>Gemini Neon (Extra High Reasoning)</strong> for{" "}
+        <strong>Human Being Audio</strong>, an independent one-person studio run
+        by sole developer <strong>Sean Dearnaley</strong>, who originated the
+        concept, set the musical brief, audited every milestone by ear, and
+        directed every engineering pivot. Every metric, failure mode, and
+        listening stem below is presented unvarnished so you can judge the work
+        directly by ear and by evidence.
       </p>
     </div>
 
@@ -100,14 +101,18 @@ const Frontispiece = () => (
         </p>
 
         <div className="codex-authors">
-          <div>
-            <strong>Gemini Neon (Extra High Reasoning)</strong>{" "}
-            <span>· Lead Research, Architecture, Training &amp; Text</span>
+          <div className="codex-author codex-author--sole">
+            <strong>Sean Dearnaley</strong>
+            <span className="codex-author__role">
+              · Sole Developer &amp; Founder, Human Being Audio · Concept,
+              Musical Brief, Ear QA &amp; Product Direction
+            </span>
           </div>
-          <div>
-            <strong>Sean Dearnaley</strong>{" "}
-            <span>
-              · Founder, Musical Brief, Ear QA &amp; Product Direction
+          <div className="codex-author">
+            <strong>Gemini Neon (Extra High Reasoning)</strong>
+            <span className="codex-author__role">
+              · AI Research Model · Experiments, Architecture, Training, C++20
+              Engineering &amp; Manuscript Text
             </span>
           </div>
         </div>
@@ -294,8 +299,9 @@ const BriefSection = () => (
           </p>
         </div>
         <footer className="codex-voice__sig">
-          — Sean Dearnaley, Founder · Human Being Audio (editorialized brief
-          reflecting the project&apos;s founding requirements)
+          — Sean Dearnaley · Sole Developer &amp; Founder, Human Being Audio
+          (editorialized brief reflecting the project&apos;s founding
+          requirements)
         </footer>
       </blockquote>
       <aside aria-label="Brief marginalia" className="codex-margin">
@@ -842,15 +848,19 @@ const CitationSection = () => (
     </div>
 
     <footer className="codex-colophon-foot">
-      <strong>COLOPHON · HUMAN BEING AUDIO TECHNICAL ARCHIVE</strong>
+      <strong>
+        COLOPHON · HUMAN BEING AUDIO (SOLE DEVELOPER: SEAN DEARNALEY)
+      </strong>
       <br />
       Unlisted technical monograph reached directly from the Breakbone GitHub
       repositories (<code>breakbone-cli</code> and <code>breakbone</code>).
-      Researched, engineered, benchmarked, and drafted by{" "}
-      <strong>Gemini Neon (Extra High Reasoning)</strong> under the musical
-      direction and ear verification of <strong>Sean Dearnaley</strong>. All
-      embedded listening examples are 48 kHz lossless FLAC stems rendered
-      exclusively from held-out CC0 public-domain drum recordings.
+      Produced for Human Being Audio&apos;s one-person studio —{" "}
+      <strong>sole developer Sean Dearnaley</strong> (concept, musical brief,
+      ear QA, and productization) — with research, training, C++20 inference
+      engineering, and manuscript writing executed by{" "}
+      <strong>Gemini Neon (Extra High Reasoning)</strong>. All embedded
+      listening examples are 48 kHz lossless FLAC stems rendered exclusively
+      from held-out CC0 public-domain drum recordings.
     </footer>
   </section>
 );
@@ -861,7 +871,7 @@ const BreakboneResearchPage = () => (
       <div className="codex-ribbon__inner">
         <span className="codex-ribbon__sig">
           <span aria-hidden="true" className="codex-ribbon__dot" />
-          BREAKBONE v2 · AI MANUSCRIPT (GEMINI NEON)
+          BREAKBONE v2 · SEAN DEARNALEY × GEMINI NEON
         </span>
         <nav aria-label="Manuscript sections" className="codex-ribbon__nav">
           <a href="#listening-bench">Listen</a>

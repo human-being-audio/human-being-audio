@@ -42,8 +42,7 @@ const Image = (): ImageResponse =>
             width: 14,
           }}
         />
-        AI-AUTHORED RESEARCH MANUSCRIPT · GEMINI NEON (XHIGH) × HUMAN BEING
-        AUDIO
+        SEAN DEARNALEY (SOLE DEV · HUMAN BEING AUDIO) × GEMINI NEON (XHIGH)
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
