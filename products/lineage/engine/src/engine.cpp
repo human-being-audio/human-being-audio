@@ -779,8 +779,12 @@ struct Engine::Impl {
     int tailTotalSamples = 0;
     double tailGate = 1.0;
 
-    std::array<int, kMaxHeldNotes> noteStack{};
-    std::array<int, kMaxHeldNotes> noteChannel{};
+    struct HeldKey {
+        int note = 0;
+        int channel = 0;
+        float velocity = 0;
+    };
+    std::array<HeldKey, kMaxHeldNotes> noteStack{};
     int noteCount = 0;
     int activeNote = 29;
     int activeChannel = 0;
@@ -1063,7 +1067,7 @@ struct Engine::Impl {
         tailGate = 1.0;
 
         noteCount = 0;
-        noteChannel = {};
+        noteStack = {};
         activeNote = 29;
         activeChannel = 0;
         lastDroneChoice = 5;
@@ -1245,24 +1249,27 @@ struct Engine::Impl {
             notePressure.set(note, 0.f, ch);
         const bool overlapping = (noteCount > 0) || (pedalHolds(activeChannel) && gate);
         noteOffFromStack(note, ch);
-        if (noteCount < kMaxHeldNotes) {
-            noteStack[static_cast<std::size_t>(noteCount)] = note;
-            noteChannel[static_cast<std::size_t>(noteCount++)] = ch;
-        } else {
-            noteStack[kMaxHeldNotes - 1] = note;
-            noteChannel[kMaxHeldNotes - 1] = ch;
-        }
+        noteCount = std::min(noteCount + 1, kMaxHeldNotes);
+        noteStack[static_cast<std::size_t>(noteCount - 1)] = {note, ch, std::clamp(vel, 0.f, 1.f)};
         activeChannel = ch;
         allocPolyVoice(note, vel, ch);
         triggerNote(note, vel, true, overlapping);
     }
 
+    void resumeHeld() noexcept HBA_NONBLOCKING {
+        const auto key = noteStack[static_cast<std::size_t>(noteCount - 1)];
+        activeNote = std::clamp(key.note, 12, 96);
+        if (key.channel || activeChannel)
+            rawVelocity = key.velocity;
+        activeChannel = key.channel;
+    }
+
     void noteOffFromStack(int note, int ch) noexcept HBA_NONBLOCKING {
         for (int i = 0; i < noteCount; ++i) {
-            if (noteStack[static_cast<std::size_t>(i)] == note && noteChannel[static_cast<std::size_t>(i)] == ch) {
+            const auto& key = noteStack[static_cast<std::size_t>(i)];
+            if (key.note == note && key.channel == ch) {
                 for (int j = i; j < noteCount - 1; ++j) {
                     noteStack[static_cast<std::size_t>(j)] = noteStack[static_cast<std::size_t>(j + 1)];
-                    noteChannel[static_cast<std::size_t>(j)] = noteChannel[static_cast<std::size_t>(j + 1)];
                 }
                 --noteCount;
                 break;
@@ -1285,8 +1292,7 @@ struct Engine::Impl {
             }
         }
         if (noteCount > 0) {
-            activeNote = std::clamp(noteStack[static_cast<std::size_t>(noteCount - 1)], 12, 96);
-            activeChannel = noteChannel[static_cast<std::size_t>(noteCount - 1)];
+            resumeHeld();
         } else if (!pedalHolds(activeChannel) && !padNoteActive) {
             if (gate) {
                 gate = false;
@@ -1340,10 +1346,9 @@ struct Engine::Impl {
         int kept = 0;
         for (int i = 0; i < noteCount; ++i) {
             const auto from = static_cast<std::size_t>(i);
-            if (noteChannel[from] == ch)
+            if (noteStack[from].channel == ch)
                 continue;
-            noteStack[static_cast<std::size_t>(kept)] = noteStack[from];
-            noteChannel[static_cast<std::size_t>(kept++)] = noteChannel[from];
+            noteStack[static_cast<std::size_t>(kept++)] = noteStack[from];
         }
         noteCount = kept;
         for (auto& pv : polyVoices) {
@@ -1354,8 +1359,7 @@ struct Engine::Impl {
             }
         }
         if (noteCount > 0) {
-            activeNote = std::clamp(noteStack[static_cast<std::size_t>(noteCount - 1)], 12, 96);
-            activeChannel = noteChannel[static_cast<std::size_t>(noteCount - 1)];
+            resumeHeld();
         } else if (activeChannel == ch && !padNoteActive && gate) {
             gate = false;
             ampEnv.release();
@@ -1367,7 +1371,7 @@ struct Engine::Impl {
         notePressure = {};
         activeChannel = 0;
         for (int i = 0; i < noteCount; ++i)
-            noteChannel[static_cast<std::size_t>(i)] = 0;
+            noteStack[static_cast<std::size_t>(i)].channel = 0;
         for (auto& pv : polyVoices) {
             pv.channel = 0;
             pv.smBend.reset();
@@ -1998,7 +2002,8 @@ struct Engine::Impl {
                 for (auto& pv : polyVoices) {
                     bool held = false;
                     for (int ni = 0; ni < noteCount; ++ni) {
-                        if (std::clamp(noteStack[static_cast<std::size_t>(ni)], 12, 96) == pv.midiNote) {
+                        const auto& key = noteStack[static_cast<std::size_t>(ni)];
+                        if (key.channel == pv.channel && std::clamp(key.note, 12, 96) == pv.midiNote) {
                             held = true;
                             break;
                         }
