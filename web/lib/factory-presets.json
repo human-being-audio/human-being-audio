@@ -1985,7 +1985,7 @@
     ],
     "total": 84
   },
-  "catenary": {
+  "vitrelith": {
     "categories": [
       {
         "category": "Bass",
@@ -1998,7 +1998,7 @@
           "Hollow Bridge Sub",
           "Neuro Wire Stinger",
           "Reed Foghorn Sub",
-          "Sub Catenary Reese",
+          "Sub Vitrelith Reese",
           "Talking Formant Bass"
         ]
       },
@@ -2025,13 +2025,13 @@
         "category": "Leads",
         "presets": [
           "Breath Reed Solo",
-          "Catenary Anthem Lead",
           "Cyber Cello MPE",
           "Flute Glass Lead",
           "Formant Talk Lead",
           "Metallic Bow Siren",
           "Muted Brass Flare",
-          "Sync VPM Screamer"
+          "Sync VPM Screamer",
+          "Vitrelith Anthem Lead"
         ]
       },
       {
@@ -2070,7 +2070,6 @@
           "Berlin 1-Bar Pulse",
           "Berlin 4-Bar Morph Seq",
           "Broken 2-Bar IDM Scatter",
-          "Catenary 2-Bar Shimmer Arp",
           "Cathedral 4-Bar Choir Pulse",
           "Chladni 4-Bar Bell Canon",
           "Chrome 2-Bar Polyrhythm",
@@ -2081,7 +2080,8 @@
           "Hypnotic 4-Bar Tunnel",
           "Koto 1-Bar Arp",
           "Neuro 2-Bar Talk Step",
-          "Neuro 4-Bar Reese Phrase"
+          "Neuro 4-Bar Reese Phrase",
+          "Vitrelith 2-Bar Shimmer Arp"
         ]
       },
       {

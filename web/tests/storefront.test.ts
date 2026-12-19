@@ -99,15 +99,15 @@ void test("New is the latest launches inside the window, newest first, and never
   const releases = [
     launched("valence", NEW_DAYS + 1),
     launched("halide", 20),
-    launched("catenary", 3),
+    launched("vitrelith", 3),
     launched("vernier", 3),
     launched("aperture", NEW_DAYS),
     launched("datum", 400, 1),
     { ...launched("bench", 0), firstDate: "" },
   ];
-  // Catenary and Kymogram launched the same day: the later in the catalogue leads.
+  // Vitrelith and Kymogram launched the same day: the later in the catalogue leads.
   assert.deepEqual(slugs(newLaunches(releases, NOW)), [
-    "catenary",
+    "vitrelith",
     "vernier",
     "halide",
   ]);

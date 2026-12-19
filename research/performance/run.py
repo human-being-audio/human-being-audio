@@ -29,7 +29,7 @@ ROOT = HERE.parents[1]
 
 ROLES = {
     "bass": ("tract-form", "lineage", "torus-glide", "valence", "vernier", "strand", "varactor"),
-    "chord": ("catenary", "halide", "soliton", "tessera"),
+    "chord": ("vitrelith", "halide", "soliton", "tessera"),
     "kick": ("datum",),
     "snare": ("strike-body",),
     "audition": ("kindred",),

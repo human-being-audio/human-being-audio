@@ -19,7 +19,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   afterbar: [],
   aperture: [1, 74],
   bench: [1],
-  catenary: [1, 64, 74],
+  vitrelith: [1, 64, 74],
   conduit: [1],
   continuum: [1],
   coriolis: [1, 74],
@@ -46,7 +46,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
 export const MUTATES: readonly ProductSlug[] = [
   "aperture",
   "bench",
-  "catenary",
+  "vitrelith",
   "conduit",
   "continuum",
   "coriolis",

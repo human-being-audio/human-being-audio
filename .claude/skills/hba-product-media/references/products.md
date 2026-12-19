@@ -823,7 +823,7 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
   0x323133; gallery [[2494, 1018, 136, 38, tb], [2494, 1056, 136, 1, "0x000000"], [2494, 1057, 136, 1, "0x070708"]]
   with tb 0x302e2d (choir) or 0x3d3b3b (roller).
 
-## Catenary — a physical-modeling instrument; no QA set, the device is cloned from Tract Form
+## Vitrelith — a physical-modeling instrument; no QA set, the device is cloned from Tract Form
 - Captured 2026-12-11 (HBA-286, version 1.0.0) with the plug-in window at (1240, 559), Live's browser closed. Takes (172 BPM, 16 bars, one MIDI clip each; `cfg/gen_sets.py` in the work dir, `TAKES.md` beside it):
   `vpm` 29 Glossy VPM Clav on the Exciter page (two-step chord stabs; VPM Index 15 → 85 % from bar 3 to bar 9, VPM
   Fold 30 → 75 % from bar 9 to bar 12); `strings` 08 Steel Tension Arp on the Resonator page (eighth-note arpeggio;
@@ -833,19 +833,19 @@ title bar; positions are where the sets put it (right half of a 2560x1440 displa
 - What measures as audible: VPM Index on the Clav (centroid 0.65 → 1.6 kHz at -1.3 dB); Dispersion only above about 60 %
   (fine-spectrum change 1.2 dB at 62 %, 3.4 dB at 90 %, level flat); Formant Vowel on the Choir (7-10 dB of spectral
   change within 1.4 dB of level). Formant Shift, Skirt and Mix each cost 3-5 dB of level at their extremes, and the
-  sequence presets (58-73) measured dark and barely answered VPM. The work dir's `tools/ct_take` plays a set spec
-  through `ct::Engine`; `tools/measure.py` and `tools/ab.py` give per-bar and A/B numbers.
-- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-43746E72`, root `Catenary`, `nameAttr`
-  `CatenaryPresetName`, lane offset 1. State: root attributes `modMatrix` and `macroNames`, a `CatenaryCurves` child
-  (the Motion lanes) and a `CatenaryFreeCurves` child (the Free EG lanes), both with `lane1Curve..lane4Curve`, plus 147
+  sequence presets (58-73) measured dark and barely answered VPM. The work dir's `tools/vt_take` plays a set spec
+  through `vt::Engine`; `tools/measure.py` and `tools/ab.py` give per-bar and A/B numbers.
+- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-5674726C`, root `Vitrelith`, `nameAttr`
+  `VitrelithPresetName`, lane offset 1. State: root attributes `modMatrix` and `macroNames`, a `VitrelithCurves` child
+  (the Motion lanes) and a `VitrelithFreeCurves` child (the Free EG lanes), both with `lane1Curve..lane4Curve`, plus 147
   PARAMs (choices as indices). preset2state prints the Free EG lanes as `@free1Curve..@free4Curve`, which profiles.json
-  maps back to `lane<n>Curve` under `CatenaryFreeCurves`. Quality and Touch Play print at their defaults.
+  maps back to `lane<n>Curve` under `VitrelithFreeCurves`. Quality and Touch Play print at their defaults.
 - Editor 1280x800 pt (window 1280x819), background 0x09090b, accent OKLCH hue 334 (cerise #ef92dd for exciter and
   waveguide), teal 192 (#41d3ce, body and formant), amber 52 (#ffa56c, Morph and Free EG). It opens on the Exciter
   page every time its window opens. The station strip's tabs are hotspots ("Exciter deck" .. "Morph & Gestures
   deck") at window y 460: Exciter 73, Resonator 174, Body·Form 276, Space 377, Voicing 478, Morph·EG 580. A press on
   the chamber switches to Exciter and drags Strike Pos: change pages only from the strip.
-- `ct-ui-snapshot <png> <preset.json> <focus> <tab> --play --display-scale 2` (dev build's `ui/`) draws any page at
+- `vt-ui-snapshot <png> <preset.json> <focus> <tab> --play --display-scale 2` (dev build's `ui/`) draws any page at
   2560x1600: focus 0 Exciter, 1 Resonator, 2 Body·Form, 3 Space, 4 Voicing, 5 Morph·EG, 6 Motion (tab 0-3 Mod 1-4,
   4 Matrix, 5 Responses), 7 Library.
 - Details at (640, 520) with covers measured on all three pages: `[640, 520, 1920, 30]` (the formant card's

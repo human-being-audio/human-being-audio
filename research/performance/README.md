@@ -26,9 +26,9 @@ python3 -m unittest discover -s factory/quality
 One longer trial series, using a local build of a single product, looks like this.
 
 ```sh
-vst3=products/catenary/build/release/plugin/Catenary_artefacts/Release/VST3
-"$probe" "$PWD/$vst3/Catenary.vst3" chord 48000 64 1 --check
-python3 research/performance/run.py catenary --probe "$probe" --vst3-dir "$vst3" \
+vst3=products/vitrelith/build/release/plugin/Vitrelith_artefacts/Release/VST3
+"$probe" "$PWD/$vst3/Vitrelith.vst3" chord 48000 64 1 --check
+python3 research/performance/run.py vitrelith --probe "$probe" --vst3-dir "$vst3" \
   --output build/chord --blocks 64 --seconds 30 --repeats 5
 ```
 

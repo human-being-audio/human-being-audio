@@ -1,6 +1,6 @@
 # Mac mini playback baseline · 11 December 2026
 
-**Continuum is the first place to look for a periodic CPU spike. Tract Form, Catenary and Pole Field used the most sustained callback CPU. Livecut Redux had the largest footprint.** These findings apply to the listed programs and workloads.
+**Continuum is the first place to look for a periodic CPU spike. Tract Form, Vitrelith and Pole Field used the most sustained callback CPU. Livecut Redux had the largest footprint.** These findings apply to the listed programs and workloads.
 
 [Paired optimization trials](#paired-optimization-trials) · [Protocol and commands](../README.md) · [Per-trial CSV including executable SHA-256](trials.csv)
 
@@ -13,7 +13,7 @@ CPU is median callback thread time per second of audio, expressed as a percentag
 | Plug-in | Program | CPU 64 | CPU 256 | p99 CPU 64 | p99 wall 64 | Wall overruns 64 / 256 | MiB |
 |---|---|---:|---:|---:|---:|---:|---:|
 | Tract Form | Bristol Chest Reese | 52.2% | 43.1% | 70.8% | 75.8% | 14 / 0 | 18.3 |
-| Catenary | Berlin Pipe Stab | 46.6% | 39.9% | 64.6% | 68.1% | 20 / 0 | 12.6 |
+| Vitrelith | Berlin Pipe Stab | 46.6% | 39.9% | 64.6% | 68.1% | 20 / 0 | 12.6 |
 | Pole Field | Asym Tube Subterranean | 38.9% | 39.6% | 52.2% | 69.9% | 27 / 3 | 12.5 |
 | Halide | Silver Tines | 33.5% | 28.8% | 70.6% | 72.2% | 18 / 0 | 16.3 |
 | Lineage | Velvet Horizon | 23.3% | 26.5% | 44.1% | 67.9% | 34 / 1 | 17.8 |
@@ -52,7 +52,7 @@ Continuum's [4,096-point transform](../../../products/continuum/core/include/cn/
 
 ## What to profile next
 
-The 64-sample mean CPU readings ranged from 45.0–54.5% for Tract Form, 45.8–48.5% for Catenary and 38.8–40.8% for Pole Field. The first two ranges overlap. Use the measurements to prioritize experiments and avoid claiming a precise rank from three trials.
+The 64-sample mean CPU readings ranged from 45.0–54.5% for Tract Form, 45.8–48.5% for Vitrelith and 38.8–40.8% for Pole Field. The first two ranges overlap. Use the measurements to prioritize experiments and avoid claiming a precise rank from three trials.
 
 Separate runs used macOS `sample` for four seconds at a requested 1 ms interval during the same 64-sample passage. Sample counts below are top-of-stack observations within each profile. Sampling cadence, inlining and waiting affect them. They cannot predict a speedup. The timings in the table exclude every profiling run.
 
@@ -60,7 +60,7 @@ Separate runs used macOS `sample` for four seconds at a requested 1 ms interval 
 |---|---|---|
 | Tract Form | `laneSpeedIndex` 148, `modTick` 118 and `log2` 102. The stacks include lane resolution under the control tick. | Count repeated speed selections with identical inputs, including routed modulation. Check whether any can be reused exactly. |
 | Pole Field | `log` 164, `exp` 87 and `resolveLattice` 80. | Trace the inputs that invalidate lattice coefficients. Compare a stationary patch with an automated morph before considering reuse. |
-| Catenary | `Engine::Impl::process` 224, `PluginProcessor::processBlock` 131 and `runModulators` 50. | Separate per-voice and shared work with the same gated chord at one, two and four voices. The optimized stack alone does not identify a particular resonator. |
+| Vitrelith | `Engine::Impl::process` 224, `PluginProcessor::processBlock` 131 and `runModulators` 50. | Separate per-voice and shared work with the same gated chord at one, two and four voices. The optimized stack alone does not identify a particular resonator. |
 | Continuum | `TruePeakDetector::process` 317 and `updateControl` 133. | Split profiling by hop position. A common full-run stack need not explain the rare spike. Keep the output protection and latency fixed. |
 
 The host's JUCE parameter cache also appears in all four profiles. The empty host skips the VST3 adapter, so subtracting that control would still leave host work in a DSP estimate. Recheck promising paths at engine level and with the same VST3 in a DAW.
@@ -75,7 +75,7 @@ The [processor's preparation](../../../products/livecut-redux/src/PluginProcesso
 
 All 46 product and buffer combinations except **Lineage at 64** repeated the same output fingerprint within the combination. Velvet Horizon produced three different fingerprints there, with peaks of 0.872, 0.826 and 0.752. At 256 all three matched. The preset requests an asynchronous Strata print. Check when the print becomes available and repeat with a stopped pre-roll before using a bitwise comparison. Three additional runs at 64 using Velvet Analog Reese (program 12, generated mix zero) yielded one fingerprint. That changes several parameters and cannot establish the cause or audibility of the difference.
 
-The VST3 binaries came from two sources. The 18 release packages matched their published SHA-256 digests. Livecut Redux 2.2.3 was built from `aead641e5653df779c7b8cb51b66cc46719f3719`, the other 17 from `ae41c45bc78177fa4c3cd1ececf1bc838e104828`. Cutline 4.0.0, Continuum 2.0.0, Remanence 2.0.0, Vernier 1.0.0 and Catenary 1.0.0 were built locally from `aead641e` using the release preset with LTO, arm64 only and Apple Clang 21.0.0. All bundles passed code signature verification. Executable hashes were checked again after measurement. Build both sides from source for an optimization comparison.
+The VST3 binaries came from two sources. The 18 release packages matched their published SHA-256 digests. Livecut Redux 2.2.3 was built from `aead641e5653df779c7b8cb51b66cc46719f3719`, the other 17 from `ae41c45bc78177fa4c3cd1ececf1bc838e104828`. Cutline 4.0.0, Continuum 2.0.0, Remanence 2.0.0, Vernier 1.0.0 and Vitrelith 1.0.0 were built locally from `aead641e` using the release preset with LTO, arm64 only and Apple Clang 21.0.0. All bundles passed code signature verification. Executable hashes were checked again after measurement. Build both sides from source for an optimization comparison.
 
 The [trial data](trials.csv) combine the catalog screen, the 96 kHz Livecut Redux check and the Lineage program 12 check, each with its own empty-host controls. The `series` column identifies those groups. The initial host recorded parameters labeled Quality. The later setup check also read Oversample (Valence 2× and Crestline 8×). Blank entries indicate no recorded value. All selected program names matched the catalog. A separate verification pass checked the processor's serialized program for all 23 products at both block sizes and program zero at 64. The additional session check happens outside the timed region. A replay of Continuum after that change reproduced the exact fingerprint, latency, peak and RMS.
 

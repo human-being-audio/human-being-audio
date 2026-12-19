@@ -2,8 +2,8 @@
 // Offline score host. Input is a JSON performance and optional stereo float32, output is interleaved stereo float32.
 #include <cl/engine.h>
 #include <cl/preset.h>
-#include <ct/engine.h>
-#include <ct/preset.h>
+#include <vt/engine.h>
+#include <vt/preset.h>
 #include <dt/engine.h>
 #include <dt/preset.h>
 #include <hl/engine.h>
@@ -115,10 +115,10 @@ template <class Engine, class Patch, class Find> Audio play(const Json& request,
             engine.publishPrint(printed);
         }
     }
-    if constexpr (std::is_same_v<Engine, ct::Engine>) {
+    if constexpr (std::is_same_v<Engine, vt::Engine>) {
         engine.setFreeCurves(patch->freeCurves);
-        engine.setVoicing(static_cast<ct::VoiceMode>(params.choice(ct::ParamId::voiceMode)),
-                          static_cast<ct::GlideMode>(params.choice(ct::ParamId::glideMode)));
+        engine.setVoicing(static_cast<vt::VoiceMode>(params.choice(vt::ParamId::voiceMode)),
+                          static_cast<vt::GlideMode>(params.choice(vt::ParamId::glideMode)));
     }
     if constexpr (std::is_same_v<Engine, hl::Engine>)
         engine.setVoicing(static_cast<hl::VoiceMode>(params.choice(hl::ParamId::voiceMode)),
@@ -235,8 +235,8 @@ Audio render(const Json& r) {
         return play<hl::Engine>(r, hl::parsePreset(text), hl::findParam);
     if (slug == "vernier")
         return play<vn::Engine>(r, vn::parsePreset(text), vn::findParam);
-    if (slug == "catenary")
-        return play<ct::Engine>(r, ct::parsePreset(text), ct::findParam);
+    if (slug == "vitrelith")
+        return play<vt::Engine>(r, vt::parsePreset(text), vt::findParam);
     if (slug == "valence")
         return play<vl::Engine>(r, vl::parsePreset(text), vl::findParam);
     throw std::runtime_error("Register the instrument in engine.cpp");

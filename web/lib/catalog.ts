@@ -712,14 +712,14 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 84 factory presets with eight custom macros each, six drawable modulators, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare. Explore Granular, Additive and Spectral with eight sounds per engine.",
   },
-  catenary: {
+  vitrelith: {
     kind: "Physical-modeling, VPM & formant-exciter synthesizer",
     hue: 334,
     bpm: 128,
     form: "chladni",
     tagline:
       "Dispersive waveguides, 16-mode Chladni bodies, VPM carriers and 3-band formant cavities.",
-    alt: "Catenary physical-modeling, VPM and formant-exciter synthesizer showing its 3D catenary waveguide over a Chladni nodal plate, 3-band formant and filter spectrum, 16-mode modal body bars, Chamber Bloom vectorscope and deck controls",
+    alt: "Vitrelith physical-modeling, VPM and formant-exciter synthesizer showing its 3D waveguide over a Chladni nodal plate, 3-band formant and filter spectrum, 16-mode modal body bars, Chamber Bloom vectorscope and deck controls",
     body: "Twelve polyphonic and MPE voices pair six physical exciters and four pitch-stable VPM carriers with six phase-delay-compensated dispersive waveguides and eight 16-mode 2D modal bodies in Series, Parallel, Coupled or Split routing. Shape through an exact-response 3-band formant skirt cavity, eight nonlinear sculpt filters with ADAA2 stage warmth, a clean pitch-locked sub anchor, a 4-lane tempo-synced Free EG Gesture Looper and a 4-line Hadamard Glide Diffusion Chamber.",
     features: [
       [
@@ -732,7 +732,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Playable Chladni stage, 4-lane Free EG & Glide Chamber",
-        "Drag directly across the 3D Catenary Waveguide and Chladni Plate as an XY modulation pad (with optional TOUCH audition, HOLD chord latch and WAV stem drag-out), record and loop four Free EG gesture lanes alongside 1-gesture MORPH, and bloom through a 6-tap Early Room and ±12 st Hadamard Glide Tank.",
+        "Drag directly across the 3D Vitrelith Waveguide and Chladni Plate as an XY modulation pad (with optional TOUCH audition, HOLD chord latch and WAV stem drag-out), record and loop four Free EG gesture lanes alongside 1-gesture MORPH, and bloom through a 6-tap Early Room and ±12 st Hadamard Glide Tank.",
       ],
     ],
     credits:
@@ -870,7 +870,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   tessera: "synths",
   halide: "synths",
   vernier: "synths",
-  catenary: "synths",
+  vitrelith: "synths",
   "tract-form": "bass",
   lineage: "bass",
   "strike-body": "drums",

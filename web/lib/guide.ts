@@ -87,7 +87,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Crystalline wavetable and thru-zero linear FM poly synth with ten nonlinear filters and Hadamard space for keys, pads, bells and modern bass.",
       },
       {
-        slug: "catenary",
+        slug: "vitrelith",
         why: "Physical-modeling, VPM and formant-exciter poly synth coupling dispersive waveguides and 16-mode Chladni plates for elastic percussion, techno stabs, neuro bass, crystalline keys and bowed pads.",
       },
     ],

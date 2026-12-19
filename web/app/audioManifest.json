@@ -10075,7 +10075,7 @@
       ]
     }
   ],
-  "catenary": [
+  "vitrelith": [
     {
       "id": "01-berlin-pipe-stab",
       "title": "Berlin Pipe Stab",
@@ -10084,7 +10084,7 @@
       "key": "C min",
       "note": "Open Bore waveguide into a Hollow Wood 16-mode body, formant cavity, and dark dub diffusion tank",
       "duration": 5.2,
-      "src": "/audio/catenary/01-berlin-pipe-stab.mp3",
+      "src": "/audio/vitrelith/01-berlin-pipe-stab.mp3",
       "peaks": [
         89,
         45,
@@ -10153,14 +10153,14 @@
       ]
     },
     {
-      "id": "02-sub-catenary-reese",
-      "title": "Sub Catenary Reese",
+      "id": "02-sub-vitrelith-reese",
+      "title": "Sub Vitrelith Reese",
       "tag": "Bass",
       "bpm": 128,
       "key": "F min",
       "note": "Coupled Bowed String and 5x VPM Fold over a clean pitch-locked sub anchor with sweeping formant vowels",
       "duration": 5.2,
-      "src": "/audio/catenary/02-sub-catenary-reese.mp3",
+      "src": "/audio/vitrelith/02-sub-vitrelith-reese.mp3",
       "peaks": [
         100,
         100,
@@ -10236,7 +10236,7 @@
       "key": "F min",
       "note": "Coupled Pluck String and 16-mode Glass Plate electric keys with Cross Phase bell partials and octave glide chamber",
       "duration": 5.2,
-      "src": "/audio/catenary/03-rose-crystal-ep.mp3",
+      "src": "/audio/vitrelith/03-rose-crystal-ep.mp3",
       "peaks": [
         73,
         85,
@@ -10312,7 +10312,7 @@
       "key": "F min",
       "note": "Click-excited Open Bore coupled to Stretched Latex modal modes with envelope-bent inharmonicity",
       "duration": 5.2,
-      "src": "/audio/catenary/04-stretched-latex-snap.mp3",
+      "src": "/audio/vitrelith/04-stretched-latex-snap.mp3",
       "peaks": [
         80,
         44,
@@ -10388,7 +10388,7 @@
       "key": "F min",
       "note": "Bowed String and Glass Plate Chladni harmonic choir blooming through an octave-shimmer diffusion tank",
       "duration": 5.2,
-      "src": "/audio/catenary/05-bowed-crystal-cathedral.mp3",
+      "src": "/audio/vitrelith/05-bowed-crystal-cathedral.mp3",
       "peaks": [
         13,
         25,
@@ -10464,7 +10464,7 @@
       "key": "F min",
       "note": "Stick-slip Bowed String coupled into Hollow Wood with pressure-driven loop bite and slide strike-position sweeps",
       "duration": 5.2,
-      "src": "/audio/catenary/06-cyber-cello-mpe.mp3",
+      "src": "/audio/vitrelith/06-cyber-cello-mpe.mp3",
       "peaks": [
         53,
         64,

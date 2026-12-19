@@ -634,7 +634,7 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
 DESCRIBED_PRODUCTS = (
     "aperture",
     "bench",
-    "catenary",
+    "vitrelith",
     "conduit",
     "continuum",
     "coriolis",

@@ -1,7 +1,6 @@
 import afterbar from "../../products/afterbar/docs/parameters.json" with { type: "json" };
 import aperture from "../../products/aperture/docs/parameters.json" with { type: "json" };
 import bench from "../../products/bench/docs/parameters.json" with { type: "json" };
-import catenary from "../../products/catenary/docs/parameters.json" with { type: "json" };
 import conduit from "../../products/conduit/docs/parameters.json" with { type: "json" };
 import continuum from "../../products/continuum/docs/parameters.json" with { type: "json" };
 import coriolis from "../../products/coriolis/docs/parameters.json" with { type: "json" };
@@ -22,12 +21,12 @@ import torusGlide from "../../products/torus-glide/docs/parameters.json" with { 
 import tractForm from "../../products/tract-form/docs/parameters.json" with { type: "json" };
 import valence from "../../products/valence/docs/parameters.json" with { type: "json" };
 import vernier from "../../products/vernier/docs/parameters.json" with { type: "json" };
+import vitrelith from "../../products/vitrelith/docs/parameters.json" with { type: "json" };
 import type { ProductSlug } from "./catalog.ts";
 import type { Paragraph } from "./inline.ts";
 import afterbarManual from "./manuals/afterbar.ts";
 import apertureManual from "./manuals/aperture.ts";
 import benchManual from "./manuals/bench.ts";
-import catenaryManual from "./manuals/catenary.ts";
 import conduitManual from "./manuals/conduit.ts";
 import continuumManual from "./manuals/continuum.ts";
 import coriolisManual from "./manuals/coriolis.ts";
@@ -48,6 +47,7 @@ import torusGlideManual from "./manuals/torus-glide.ts";
 import tractFormManual from "./manuals/tract-form.ts";
 import valenceManual from "./manuals/valence.ts";
 import vernierManual from "./manuals/vernier.ts";
+import vitrelithManual from "./manuals/vitrelith.ts";
 import { pluginPath } from "./structured-data.ts";
 
 export interface ContinuousParameter {
@@ -174,7 +174,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   afterbar: normalizeReference(afterbar),
   aperture: normalizeReference(aperture),
   bench: normalizeReference(bench),
-  catenary: normalizeReference(catenary),
+  vitrelith: normalizeReference(vitrelith),
   conduit: normalizeReference(conduit),
   continuum: normalizeReference(continuum),
   coriolis: normalizeReference(coriolis),
@@ -202,7 +202,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   afterbar: afterbarManual,
   aperture: apertureManual,
   bench: benchManual,
-  catenary: catenaryManual,
+  vitrelith: vitrelithManual,
   conduit: conduitManual,
   continuum: continuumManual,
   coriolis: coriolisManual,
