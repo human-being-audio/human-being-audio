@@ -25,6 +25,7 @@ template <typename Product> class StudioProcessor : public juce::AudioProcessor,
     const juce::String getName() const override { return juce::String::fromUTF8(hba::product::name); }
     bool hasEditor() const override { return true; }
     bool acceptsMidi() const override { return true; }
+    bool supportsMPE() const override { return requires(const Product& p) { p.mpe.on(); }; }
     bool producesMidi() const override { return false; }
     void releaseResources() override {}
 

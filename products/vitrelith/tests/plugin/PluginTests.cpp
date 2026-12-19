@@ -86,6 +86,7 @@ TEST_CASE("Vitrelith state recalls parameters, routes, curves, Free EG lanes, MP
     m1.setFreeCurve(1, customFree);
     m1.endFreeEdit();
 
+    REQUIRE(p1.supportsMPE());
     p1.mpe.set(true);
     p1.renderQuality.set(2);
 
