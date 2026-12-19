@@ -807,6 +807,119 @@ TEST_CASE("A Custom target plays the notes it holds, as a named set with the sam
     CHECK(law::customSet(-5.0f) == 1);
 }
 
+TEST_CASE("Two MPE targets take their own partials with them and leave other tones alone", "[engine][mpe]") {
+    const auto play = [](int gesture, int channel = 2, bool follow = true) {
+        Engine engine;
+        engine.prepare(kSr, 256);
+        engine.setRoutes({});
+        auto p = neutral();
+        p[ParamId::morph] = 1;
+        p[ParamId::follow] = follow ? 1.0f : 0.0f;
+        p[ParamId::reach] = 1.1f;
+        if (gesture < 0) {
+            engine.noteOn(69);
+            engine.noteOn(76);
+        } else {
+            hba::dsp::ExpressiveChord chord;
+            chord.noteOn(2, 69, 0.8f);
+            chord.noteOn(3, 76, 0.8f);
+            if (gesture == 1)
+                chord.bend(channel, 1);
+            if (gesture == 2)
+                chord.pressure(channel, 1);
+            if (gesture == 3)
+                chord.slide(channel, 1);
+            engine.setFingers(chord);
+        }
+        auto s = silence(32768);
+        for (double hz : {440.0, 659.255, 1760.0})
+            addSine(s, hz, 0.065);
+        for (int b = 0; b < 32768; b += 256)
+            engine.process(p, {}, s.l.data() + b, s.r.data() + b, 256);
+        return s.l;
+    };
+    const auto base = play(0);
+    CHECK(play(-1) == base);
+    const auto level = [](const auto& s, double hz) { return amplitudeAt(s, 16384, 16384, hz); };
+    REQUIRE(level(base, 440) > 0.04);
+    for (int gesture = 1; gesture <= 3; ++gesture) {
+        CAPTURE(gesture);
+        const auto s = play(gesture);
+        CHECK(play(gesture, 4) == base);
+        CHECK(play(gesture, 2, false) == play(0, 2, false));
+        CHECK(level(s, 659.255) == Approx(level(base, 659.255)).margin(0.002));
+        if (gesture == 1)
+            CHECK(level(s, 466.164) > 0.04);
+        if (gesture == 2)
+            CHECK(level(s, 440) > 1.25 * level(base, 440));
+        if (gesture == 3)
+            CHECK(level(s, 1760) / level(s, 440) > 1.5 * level(base, 1760) / level(base, 440));
+    }
+}
+
+TEST_CASE("MPE unisons can open apart, sustain independently and lift back to the saved scale", "[engine][mpe]") {
+    Engine e;
+    e.prepare(kSr, 256);
+    auto p = neutral();
+    p[ParamId::follow] = 1;
+    p[ParamId::morph] = 1;
+    hba::dsp::ExpressiveChord chord;
+    chord.noteOn(2, 69, 0.9f);
+    chord.noteOn(3, 69, 0.7f);
+    auto advance = [&](int blocks) {
+        e.setFingers(chord);
+        for (int i = 0; i < blocks; ++i) {
+            std::array<float, 256> l{}, r{};
+            e.process(p, {}, l.data(), r.data(), 256);
+        }
+        return e.telemetry();
+    };
+    const auto unison = advance(40);
+    chord.bend(3, 2.5f);
+    const auto spread = advance(40);
+    CHECK(spread.toneCount > unison.toneCount);
+    for (int i = 1; i < spread.toneCount; ++i)
+        CHECK(spread.tone[static_cast<std::size_t>(i - 1)].hz < spread.tone[static_cast<std::size_t>(i)].hz);
+    chord.sustain(3, true);
+    chord.noteOff(3, 69, 1);
+    chord.noteOff(2, 69, 0);
+    CHECK(advance(20).toneCount == spread.toneCount);
+    chord.sustain(3, false);
+    CHECK(advance(26).expressive);
+    CHECK_FALSE(advance(72).expressive);
+}
+
+TEST_CASE("Harmonics belongs to the lowest finger and Sidechain keeps its own targets", "[engine][mpe]") {
+    Engine e;
+    e.prepare(kSr, 256);
+    auto p = neutral();
+    p[ParamId::target] = static_cast<float>(Target::harmonics);
+    p[ParamId::follow] = 1;
+    p[ParamId::morph] = 1;
+    p[ParamId::guard] = 0;
+    hba::dsp::ExpressiveChord chord;
+    chord.noteOn(2, 69, 0.9f);
+    chord.noteOn(16, 76, 0.7f);
+    auto play = [&] {
+        e.setFingers(chord);
+        for (int j = 0; j < 24; ++j) {
+            std::array<float, 256> l{}, r{};
+            e.process(p, {}, l.data(), r.data(), 256);
+        }
+        return e.telemetry();
+    };
+    chord.bend(16, 2.0f);
+    CHECK(play().tone[0].hz == Approx(440));
+    chord.bend(2, -12);
+    const auto bass = play();
+    CHECK(bass.tone[0].hz == Approx(220));
+    CHECK(bass.tone[1].hz == Approx(440));
+    p[ParamId::target] = static_cast<float>(Target::sidechain);
+    const auto noInput = play();
+    CHECK_FALSE(noInput.expressive);
+    CHECK(noInput.toneCount == 0);
+}
+
 TEST_CASE("Setting the target by hand lets go of the chord MIDI Notes kept; keys still down keep theirs", "[engine]") {
     Params p = toward(neutral(), kMajor, 0);
     p[ParamId::follow] = 1.0f;
@@ -978,117 +1091,4 @@ TEST_CASE("With more copies than arcs to show, telemetry shows the loudest", "[e
         CHECK(std::any_of(t.arc.begin(), t.arc.end(),
                           [hz](const auto& arc) { return std::abs(static_cast<double>(arc.fromHz) - hz) < 2.0; }));
     }
-}
-
-TEST_CASE("Two MPE targets take their own partials with them and leave other tones alone", "[engine][mpe]") {
-    const auto play = [](int gesture, int channel = 2, bool follow = true) {
-        Engine engine;
-        engine.prepare(kSr, 256);
-        engine.setRoutes({});
-        auto p = neutral();
-        p[ParamId::morph] = 1;
-        p[ParamId::follow] = follow ? 1.0f : 0.0f;
-        p[ParamId::reach] = 1.1f;
-        if (gesture < 0) {
-            engine.noteOn(69);
-            engine.noteOn(76);
-        } else {
-            hba::dsp::ExpressiveChord chord;
-            chord.noteOn(2, 69, 0.8f);
-            chord.noteOn(3, 76, 0.8f);
-            if (gesture == 1)
-                chord.bend(channel, 1);
-            if (gesture == 2)
-                chord.pressure(channel, 1);
-            if (gesture == 3)
-                chord.slide(channel, 1);
-            engine.setFingers(chord);
-        }
-        auto s = silence(32768);
-        for (double hz : {440.0, 659.255, 1760.0})
-            addSine(s, hz, 0.065);
-        for (int b = 0; b < 32768; b += 256)
-            engine.process(p, {}, s.l.data() + b, s.r.data() + b, 256);
-        return s.l;
-    };
-    const auto base = play(0);
-    CHECK(play(-1) == base);
-    const auto level = [](const auto& s, double hz) { return amplitudeAt(s, 16384, 16384, hz); };
-    REQUIRE(level(base, 440) > 0.04);
-    for (int gesture = 1; gesture <= 3; ++gesture) {
-        CAPTURE(gesture);
-        const auto s = play(gesture);
-        CHECK(play(gesture, 4) == base);
-        CHECK(play(gesture, 2, false) == play(0, 2, false));
-        CHECK(level(s, 659.255) == Approx(level(base, 659.255)).margin(0.002));
-        if (gesture == 1)
-            CHECK(level(s, 466.164) > 0.04);
-        if (gesture == 2)
-            CHECK(level(s, 440) > 1.25 * level(base, 440));
-        if (gesture == 3)
-            CHECK(level(s, 1760) / level(s, 440) > 1.5 * level(base, 1760) / level(base, 440));
-    }
-}
-
-TEST_CASE("MPE unisons can open apart, sustain independently and lift back to the saved scale", "[engine][mpe]") {
-    Engine e;
-    e.prepare(kSr, 256);
-    auto p = neutral();
-    p[ParamId::follow] = 1;
-    p[ParamId::morph] = 1;
-    hba::dsp::ExpressiveChord chord;
-    chord.noteOn(2, 69, 0.9f);
-    chord.noteOn(3, 69, 0.7f);
-    auto advance = [&](int blocks) {
-        e.setFingers(chord);
-        for (int i = 0; i < blocks; ++i) {
-            std::array<float, 256> l{}, r{};
-            e.process(p, {}, l.data(), r.data(), 256);
-        }
-        return e.telemetry();
-    };
-    const auto unison = advance(40);
-    chord.bend(3, 2.5f);
-    const auto spread = advance(40);
-    CHECK(spread.toneCount > unison.toneCount);
-    for (int i = 1; i < spread.toneCount; ++i)
-        CHECK(spread.tone[static_cast<std::size_t>(i - 1)].hz < spread.tone[static_cast<std::size_t>(i)].hz);
-    chord.sustain(3, true);
-    chord.noteOff(3, 69, 1);
-    chord.noteOff(2, 69, 0);
-    CHECK(advance(20).toneCount == spread.toneCount);
-    chord.sustain(3, false);
-    CHECK(advance(26).expressive);
-    CHECK_FALSE(advance(72).expressive);
-}
-
-TEST_CASE("Harmonics belongs to the lowest finger and Sidechain keeps its own targets", "[engine][mpe]") {
-    Engine e;
-    e.prepare(kSr, 256);
-    auto p = neutral();
-    p[ParamId::target] = static_cast<float>(Target::harmonics);
-    p[ParamId::follow] = 1;
-    p[ParamId::morph] = 1;
-    p[ParamId::guard] = 0;
-    hba::dsp::ExpressiveChord chord;
-    chord.noteOn(2, 69, 0.9f);
-    chord.noteOn(16, 76, 0.7f);
-    auto play = [&] {
-        e.setFingers(chord);
-        for (int j = 0; j < 24; ++j) {
-            std::array<float, 256> l{}, r{};
-            e.process(p, {}, l.data(), r.data(), 256);
-        }
-        return e.telemetry();
-    };
-    chord.bend(16, 2.0f);
-    CHECK(play().tone[0].hz == Approx(440));
-    chord.bend(2, -12);
-    const auto bass = play();
-    CHECK(bass.tone[0].hz == Approx(220));
-    CHECK(bass.tone[1].hz == Approx(440));
-    p[ParamId::target] = static_cast<float>(Target::sidechain);
-    const auto noInput = play();
-    CHECK_FALSE(noInput.expressive);
-    CHECK(noInput.toneCount == 0);
 }

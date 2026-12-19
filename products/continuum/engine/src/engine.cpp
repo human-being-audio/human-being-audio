@@ -92,6 +92,7 @@ struct Engine::Impl {
     detail::AuditionSynth audition;
     law::Tones tones;
     detail::FingerField field;
+    law::Tones fingerTones;
     bool expressive = false;
     law::Tones scTones;
     std::vector<float> echoTiltTable;
@@ -296,12 +297,7 @@ struct Engine::Impl {
     // The target's tones for this frame.
     void buildTones(const Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
         const double top = std::min(0.46 * sr, 20000.0);
-        const double strength = field.advance(hop / sr);
-        expressive = frame.flag(ParamId::follow) && strength > 0 &&
-                     static_cast<Target>(frame.choice(ParamId::target)) != Target::sidechain;
-        if (expressive) {
-            field.build(frame, fallback(), bend, top, strength, tones);
-        } else if (static_cast<Target>(frame.choice(ParamId::target)) == Target::sidechain) {
+        if (static_cast<Target>(frame.choice(ParamId::target)) == Target::sidechain) {
             if (fb.hasSidechain)
                 listener.listen(fb.scReL, fb.scImL, fb.scReR, fb.scImR, frame[ParamId::focus], scTones);
             else
@@ -361,11 +357,23 @@ struct Engine::Impl {
         }
     }
 
+    // Finger motion changes every hop. Leave the ordinary target intact so the last lift can return to it.
+    const law::Tones& playedTones() const noexcept HBA_NONBLOCKING { return expressive ? fingerTones : tones; }
+
     void mainFrame(Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
         spectrum(fb, telemetry.spectrumIn);
-        buildTones(fb);
+        const double strength = field.advance(hop / sr);
+        expressive = frame.flag(ParamId::follow) && strength > 0 &&
+                     static_cast<Target>(frame.choice(ParamId::target)) != Target::sidechain;
+        if (expressive) {
+            field.build(frame, fallback(), bend, std::min(0.46 * sr, 20000.0), strength, fingerTones);
+            if (frame.flag(ParamId::guard))
+                law::keepAboveGuard(fingerTones, static_cast<double>(frame[ParamId::guardHz]), sr);
+        } else {
+            buildTones(fb);
+        }
         detail::MoveSettings s;
-        s.tones = &tones;
+        s.tones = &playedTones();
         s.expressive = expressive;
         s.morph = frame[ParamId::morph];
         s.glideSec = static_cast<double>(frame[ParamId::glide]) * 0.001;
@@ -395,7 +403,7 @@ struct Engine::Impl {
     void echoFrame(Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
         const double resolve = std::clamp(static_cast<double>(played[ParamId::resolve]), 0.0, 1.0);
         detail::MoveSettings s;
-        s.tones = &tones;
+        s.tones = &playedTones();
         s.morph = resolve;
         s.glideSec = 0.0;
         s.reach = played[ParamId::reach];
@@ -773,8 +781,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     t.latency = d.latency();
     t.active = std::max(outPeakL, outPeakR) > 1.0e-4;
     t.toneCount = 0;
-    for (int k = 0; k < d.tones.count && t.toneCount < kShownTones; ++k) {
-        const auto& tone = d.tones.tone[static_cast<std::size_t>(k)];
+    const auto& targets = d.playedTones();
+    for (int k = 0; k < targets.count && t.toneCount < kShownTones; ++k) {
+        const auto& tone = targets.tone[static_cast<std::size_t>(k)];
         t.tone[static_cast<std::size_t>(t.toneCount++)] = {tone.hz, tone.weight};
     }
     t.classes = law::targetClasses(d.played, d.heldTarget());
