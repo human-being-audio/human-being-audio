@@ -178,6 +178,11 @@
             "source": "Pressure"
         },
         {
+            "amount": 0.15,
+            "dest": "formantMix",
+            "source": "Pressure"
+        },
+        {
             "amount": 0.28,
             "dest": "bodyMorph",
             "source": "Slide"

@@ -279,6 +279,11 @@
             "source": "Slide",
             "dest": "ampRelease",
             "amount": 0.45
+        },
+        {
+            "source": "Slide",
+            "dest": "filt1Cutoff",
+            "amount": 0.15
         }
     ]
 }
