@@ -37,6 +37,9 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 
 void PluginProcessor::prepareEngine() {
     engine_.prepare(sampleRate_, blockSize_);
+    fingers_.clear();
+    midiParser_.reset();
+    midiParser_.setMpe(mpe.on());
     engine_.setModCurves(curves.all());
     engine_.setRoutes(modulation.routes());
     dryDelay_.prepare(engine_.latencySamples(), sampleRate_);
@@ -54,32 +57,89 @@ Transport PluginProcessor::readTransport() const {
     return transport;
 }
 
+void PluginProcessor::syncMpe() noexcept {
+    if (midiParser_.mpe() == mpe.on())
+        return;
+    engine_.allNotesOff();
+    engine_.letGoOfHeld();
+    engine_.pitchBend(0);
+    engine_.setAftertouch(0);
+    fingers_.clear();
+    midiParser_.reset();
+    midiParser_.setMpe(mpe.on());
+}
+
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     struct Sink {
         Engine& engine;
-        void onNoteOn(int note, float) noexcept { engine.noteOn(note); }
-        void onNoteOff(int note) noexcept { engine.noteOff(note); }
-        void onPitchBend(float semitones) noexcept { engine.pitchBend(semitones); }
+        hba::dsp::ExpressiveChord& chord;
+        int ch; // zero for ordinary MIDI
+        void onNoteOn(int note, float velocity) noexcept {
+            if (ch > 1)
+                chord.noteOn(ch, note, velocity);
+            else
+                engine.noteOn(note);
+        }
+        void onNoteOff(int note, float lift) noexcept {
+            if (ch > 1)
+                chord.noteOff(ch, note, lift);
+            else
+                engine.noteOff(note);
+        }
+        void onPitchBend(float semitones) noexcept {
+            if (ch > 1)
+                chord.bend(ch, semitones);
+            else
+                engine.pitchBend(semitones);
+        }
         void onPitchBendRange(float) noexcept {}
-        void onModWheel(float norm01) noexcept { engine.setModWheel(norm01); }
-        void onSustain(bool) noexcept {}
-        void onTimbre(float) noexcept {}
-        void onChannelPressure(float norm01) noexcept { engine.setAftertouch(norm01); }
-        void onPolyAftertouch(int, float norm01) noexcept { engine.setAftertouch(norm01); }
+        void onModWheel(float norm01) noexcept {
+            if (ch <= 1)
+                engine.setModWheel(norm01);
+        }
+        void onSustain(bool down) noexcept { chord.sustain(ch, down); }
+        void onTimbre(float amount) noexcept {
+            if (ch > 1)
+                chord.slide(ch, 2 * amount - 1);
+        }
+        void onChannelPressure(float norm01) noexcept { onPolyAftertouch(-1, norm01); }
+        void onPolyAftertouch(int note, float norm01) noexcept {
+            if (ch > 1)
+                chord.pressure(ch, norm01, note);
+            else
+                engine.setAftertouch(norm01);
+        }
         void onResetControllers() noexcept {
+            if (ch)
+                chord.reset(ch);
+            if (ch > 1)
+                return;
             engine.setModWheel(0.0f);
             engine.setAftertouch(0.0f);
             engine.pitchBend(0.0f);
         }
-        void onAllNotesOff() noexcept { engine.allNotesOff(); }
+        void onAllNotesOff() noexcept {
+            if (ch)
+                chord.panic(ch);
+            if (ch <= 1)
+                engine.allNotesOff();
+        }
     };
-    midiParser_.process(message, Sink{engine_});
+    const int channel = midiParser_.mpe() ? message.getChannel() : 0;
+    midiParser_.process(message, Sink{engine_, fingers_, channel});
+    if (channel > 0)
+        engine_.setFingers(fingers_);
 }
 
-void PluginProcessor::reset() { engine_.reset(); }
+void PluginProcessor::reset() {
+    engine_.reset();
+    fingers_.clear();
+    midiParser_.reset();
+}
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
+    syncMpe();
     learn_.process(midi);
     const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
     dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
@@ -93,6 +153,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     // notes set it, nothing moving towards it.
     TelemetrySnapshot rest = engine_.telemetry();
     rest.active = false;
+    rest.expressive = false;
     rest.toneCount = 0;
     rest.arcCount = 0;
     rest.tonalShare = 0.0f;
@@ -107,6 +168,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     juce::ScopedNoDenormals noDenormals;
     if (letGoOfHeld_.exchange(false, std::memory_order_relaxed))
         engine_.letGoOfHeld();
+    syncMpe();
     learn_.process(midi);
 
     const int numSamples = buffer.getNumSamples();

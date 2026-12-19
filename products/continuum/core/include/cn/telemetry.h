@@ -43,6 +43,7 @@ struct TelemetrySnapshot {
     // The target as it plays: its tones, and for a Notes target its pitch classes.
     std::array<ShownTone, kShownTones> tone{};
     int toneCount = 0;
+    bool expressive = false; // the live finger field supplies the tones
     std::uint16_t classes = 0;
     std::uint16_t heldClasses = 0; // the notes MIDI holds (or latched), when they set the target
     int lowestHeld = -1;

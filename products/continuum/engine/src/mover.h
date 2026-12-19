@@ -285,6 +285,7 @@ struct MoveSettings {
     double driftCents = 0.0;
     double shadeDb = 0.0;
     bool hold = false;
+    bool expressive = false;
     int guardBin = 0;               // bins below this are not moved
     float belowGuard = 1.0f;        // and keep this much of themselves
     const float* binGain = nullptr; // a gain for every bin of the result, or none
@@ -735,6 +736,16 @@ class PartialMover {
                                                                        envelopeAt(envelope, hz, binHz))
                                                  : 0.0;
                 cp.gain = cp.heard * (formant == 0.0 ? 1.0 : std::clamp(std::exp(formant * env), 0.1, 4.0));
+                // Never apply a finger's gain in the feedback path: the echoes can
+                // resolve into these tones again without getting louder each pass.
+                if (s.expressive && s.tones) {
+                    const int t = firstToneFrom(*s.tones, s.tones->count, cp.towardHz);
+                    if (t < s.tones->count) {
+                        const auto& dest = s.tones->tone[static_cast<std::size_t>(t)];
+                        if (dest.hz == cp.towardHz)
+                            cp.gain *= 1.0 + morph * (dest.gain - 1.0);
+                    }
+                }
                 if (cp.voice > 0)
                     cp.gain *= law::shadeGain(law::semitonesBetween(cp.baseHz, cp.towardHz), s.shadeDb);
                 const auto [panL, panR] = pans[static_cast<std::size_t>(std::clamp(cp.voice, 0, law::kMaxVoices))];

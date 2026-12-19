@@ -12,6 +12,7 @@
 #include "cn/params.h"
 #include "cn/telemetry.h"
 
+#include <hba/dsp/member_notes.h>
 #include <hba/dsp/nonblocking.h>
 
 #include <memory>
@@ -48,6 +49,7 @@ class Engine {
 
     // Held notes set the target (with MIDI Notes on) and drive Key. A note let go while others stay down leaves it;
     // a chord let go together stays.
+    void setFingers(const hba::dsp::ExpressiveChord& chord) noexcept HBA_NONBLOCKING;
     void noteOn(int midiNote) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
     void pitchBend(float semitones) noexcept HBA_NONBLOCKING;

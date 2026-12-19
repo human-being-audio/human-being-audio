@@ -110,8 +110,9 @@ Pictures Pictured::compute(const Params& p, law::Held held, double bendSt, doubl
     out.rootClass = law::targetRootClass(p, held);
     out.pivotHz = law::pivotHz(p, held);
     out.bendSt = bendSt;
+    out.expressive = heard != nullptr && heard->expressive;
     const double top = std::min(0.46 * sr, 20000.0);
-    if (out.target == Target::sidechain) {
+    if (out.target == Target::sidechain || out.expressive) {
         out.tones.count = 0;
         if (heard != nullptr)
             for (int i = 0; i < heard->toneCount; ++i)
@@ -274,17 +275,18 @@ void Pictured::refresh() {
     const double sr = ctx_.model.sampleRate();
     const double bpm = std::clamp(static_cast<double>(e.bpm), 20.0, 999.0);
     const law::Held held = e.lowestHeld >= 0 ? law::Held{e.heldClasses, e.lowestHeld} : law::Held{};
-    const bool heard = static_cast<Target>(played.choice(ParamId::target)) == Target::sidechain;
+    const bool heard = e.expressive || static_cast<Target>(played.choice(ParamId::target)) == Target::sidechain;
     Key k;
     for (float v : played.values)
         k(v);
     for (float v : rest.values)
         k(v);
     k(sr)(bpm)(static_cast<double>(held.classes))(static_cast<double>(held.lowest))(e.bendSemitones);
+    k(e.expressive ? 1.0 : 0.0);
     if (heard) {
         k(static_cast<double>(e.toneCount));
         for (int i = 0; i < e.toneCount; ++i)
-            k(std::round(e.tone[static_cast<std::size_t>(i)].hz * 4.0f));
+            k(std::round(e.tone[static_cast<std::size_t>(i)].hz * 4.0f))(e.tone[static_cast<std::size_t>(i)].weight);
     }
     const std::uint64_t h = k.value();
     if (valid_ && h == lastHash_)

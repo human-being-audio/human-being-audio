@@ -100,6 +100,9 @@ struct Pictures {
     double bendSt = 0.0; // the pitch wheel, which moves every tone (law::targetTones)
     double sampleRate = 48000.0;
     law::Tones tones{};
+    bool expressive = false;
+    // Member tones can pull up to eight times as hard as an ordinary root.
+    float light(float weight) const { return expressive ? std::sqrt(std::clamp(weight * 0.125f, 0.0f, 1.0f)) : weight; }
 
     double morph = 1.0, reach = 1.5, shift = 0.0, stretch = 0.0;
     std::array<MapColumn, kMapPoints> map{};

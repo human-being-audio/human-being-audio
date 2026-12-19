@@ -568,8 +568,8 @@ class Stage final : public Panel {
             vline(canvas, x, y0, h, hand ? thin * 2.0f : thin,
                   hba::ui::colour::withAlpha(targetColour(), hand    ? 0.9f
                                                              : root  ? 0.46f
-                                                             : along ? 0.2f + 0.2f * tone.weight
-                                                                     : 0.08f + 0.16f * tone.weight));
+                                                             : along ? 0.2f + 0.2f * now.light(tone.weight)
+                                                                     : 0.08f + 0.16f * now.light(tone.weight)));
         }
         // While a lane is in the hand, what the target has become, beside the pointer.
         if (graph.heldPart() >= 0) {
@@ -684,19 +684,20 @@ class Stage final : public Panel {
         canvas.setColor(t.inkA(0.03f));
         canvas.rectangle(plotLeft(), y, plotWidth(), h);
         std::array<float, 12> lit{};
-        if (now.target == Target::notes) {
+        const bool classes = now.target == Target::notes && !now.expressive;
+        if (classes) {
             for (int pc = 0; pc < 12; ++pc)
                 lit[static_cast<std::size_t>(pc)] = ((now.classes >> pc) & 1u) != 0u ? 1.0f : 0.0f;
         }
         // A Harmonics or Sidechain target lights the keys its tones fall on.
         std::array<float, kTopKey + 1> litKey{};
-        if (now.target != Target::notes)
+        if (!classes)
             for (int i = 0; i < now.tones.count; ++i) {
                 const auto& tone = now.tones.tone[static_cast<std::size_t>(i)];
                 const int note = static_cast<int>(std::lround(hba::dsp::hzToMidi(static_cast<double>(tone.hz))));
                 if (note >= 0 && note <= kTopKey)
                     litKey[static_cast<std::size_t>(note)] =
-                        std::max(litKey[static_cast<std::size_t>(note)], tone.weight);
+                        std::max(litKey[static_cast<std::size_t>(note)], now.light(tone.weight));
             }
         for (int note = kLowKey; note <= kTopKey; ++note) {
             auto b = keyBounds(note);
@@ -705,8 +706,7 @@ class Stage final : public Panel {
             if (x1 <= x0)
                 continue;
             const int pc = note % 12;
-            const float on = now.target == Target::notes ? lit[static_cast<std::size_t>(pc)]
-                                                         : litKey[static_cast<std::size_t>(note)];
+            const float on = classes ? lit[static_cast<std::size_t>(pc)] : litKey[static_cast<std::size_t>(note)];
             const bool black = isBlack(note);
             const float gap = std::max(0.5f, px(0.6f));
             canvas.setColor(black ? t.inkA(0.025f) : t.inkA(0.075f));
