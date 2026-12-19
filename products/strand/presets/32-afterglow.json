@@ -234,13 +234,13 @@
         },
         {
             "source": "Pressure",
-            "dest": "ampRelease",
-            "amount": 0.42
+            "dest": "filt1Cutoff",
+            "amount": 0.15
         },
         {
             "source": "Slide",
-            "dest": "echoMix",
-            "amount": 0.4
+            "dest": "oscBFine",
+            "amount": 0.22
         }
     ]
 }

@@ -173,6 +173,11 @@
             "source": "Pressure"
         },
         {
+            "amount": 0.15,
+            "dest": "formantMix",
+            "source": "Pressure"
+        },
+        {
             "amount": 0.22,
             "dest": "excPos",
             "source": "Mod 1",

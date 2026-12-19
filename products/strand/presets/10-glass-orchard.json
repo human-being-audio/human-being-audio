@@ -226,8 +226,8 @@
         },
         {
             "source": "Pressure",
-            "dest": "echoMix",
-            "amount": 0.31
+            "dest": "filt1Cutoff",
+            "amount": 0.15
         },
         {
             "source": "Slide",

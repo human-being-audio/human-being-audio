@@ -274,6 +274,11 @@
             "amount": 0.37
         },
         {
+            "source": "Slide",
+            "dest": "oscBFine",
+            "amount": 0.22
+        },
+        {
             "source": "Pressure",
             "dest": "oscBLevel",
             "amount": 0.32

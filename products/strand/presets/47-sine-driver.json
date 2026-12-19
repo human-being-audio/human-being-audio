@@ -205,6 +205,11 @@
             "source": "Slide",
             "dest": "filt1Cutoff",
             "amount": 0.37
+        },
+        {
+            "source": "Slide",
+            "dest": "subLevel",
+            "amount": 0.18
         }
     ]
 }

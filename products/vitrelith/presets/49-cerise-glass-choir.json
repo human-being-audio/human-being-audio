@@ -178,7 +178,7 @@
             "source": "Pressure"
         },
         {
-            "amount": 0.36,
+            "amount": 0.18,
             "dest": "formantShift",
             "source": "Slide"
         },

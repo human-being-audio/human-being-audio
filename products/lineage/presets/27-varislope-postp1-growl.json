@@ -168,7 +168,7 @@
         {
             "source": "Pressure",
             "dest": "drive",
-            "amount": 0.19
+            "amount": 0.17
         },
         {
             "source": "Slide",
