@@ -478,7 +478,7 @@ def kit(base: dict, design: dict, grooves: dict[str, dict]) -> dict:
     preset["name"] = design["name"]
     preset["category"] = design["category"]
     params = preset["params"]
-    groove = grooves[design["groove"]]
+    groove = copy.deepcopy(grooves[design["groove"]])
     params["tempo"] = groove["tempo"]
     params["swing"] = groove["swing"]
     for key, value in design["params"].items():

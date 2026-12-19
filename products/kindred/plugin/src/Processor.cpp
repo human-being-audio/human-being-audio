@@ -170,9 +170,12 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
 // as a print may be. Every route counts at the end of its travel that lengthens the tail most.
 double Processor::getTailLengthSeconds() const {
     const auto [low, high] = Matrix::ends(currentParams(), modulation.routes());
+    const bool expressive = mpe.on();
     double tail = kPreviewSeconds;
     for (int pad = 0; pad < kPadCount; ++pad) {
-        const double step = readSpeed(padEngine(low, pad), padTune(low, pad), padSpeed(low, pad)).step;
+        // A Classic one shot can finish at the full downward bend after the finger leaves it.
+        const double tune = expressive && padMode(low, pad) == PadMode::oneShot ? -48. : padTune(low, pad);
+        const double step = readSpeed(padEngine(low, pad), tune, padSpeed(low, pad)).step;
         const double reading = step > 0 ? std::min(kPreviewSeconds / step, kLongestTail) : 0.0;
         tail = std::max(tail, reading + high[padParam(pad, PadField::release)] / 1000.0);
     }
