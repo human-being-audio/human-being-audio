@@ -61,7 +61,8 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
         if (pos == releaseFrame) {
             engine.allNotesOff();
             // Asked here, once the engine has played at this tempo: a synced echo's tail is as long as its beats.
-            const double tailSec = engine.tailSeconds(req.params);
+            // A route can lengthen the release or turn on echo even after the keys lift.
+            const double tailSec = engine.tailSeconds(Matrix::ends(req.params, req.routes).second);
             if (tailSec > kBounceMaxTailSeconds)
                 fadeSec = kBounceCutFadeSeconds;
             totalFrames = pos + static_cast<int>(std::llround(std::min(tailSec, kBounceMaxTailSeconds) * sr));

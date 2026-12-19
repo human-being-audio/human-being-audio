@@ -8,6 +8,7 @@
 #include "hl/filter_law.h"
 #include "hl/wavetables.h"
 
+#include <hba/host/latest_render.h>
 #include <hba/kit/deck.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/mapping.h>
@@ -18,6 +19,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -43,33 +45,38 @@ using Page = hba::kit::PageOf<Context>;
 constexpr float kEchoFreeSpanSec = 2.4f;
 constexpr float kEchoFloorDb = -60.0f;
 
-// What the echo returns of a click, column by column: measured by the engine's own echo, again only when a setting
-// that shapes it moves.
+struct EchoAxis {
+    int beats;
+    double seconds;
+};
+
+EchoAxis echoAxis(const Params& played, double bpm) {
+    if (!played.on(ParamId::echoSync))
+        return {0, kEchoFreeSpanSec};
+    const double quarters = kEchoDivQuarters[static_cast<std::size_t>(played.choice(ParamId::echoDiv))];
+    int beats = quarters <= 1.0 ? 4 : (quarters <= 2.0 ? 8 : 16);
+    while (beats > 4 && beats * 60.0 / bpm > 8.0)
+        beats /= 2;
+    return {beats, beats * 60.0 / bpm};
+}
+
+struct EchoRequest {
+    Params played;
+    double bpm;
+    double seconds;
+};
+
 struct EchoPicture {
     static constexpr int kColumns = 148;
-    // The echo plays the same at every rate, so the picture is measured at one.
-    static constexpr double kRate = 48000.0;
-
+    double seconds = 0.0;
     std::array<float, kColumns> leftDb{};
     std::array<float, kColumns> rightDb{};
 
-    void measure(const Params& played, double bpm, double spanSec) {
-        const std::array<double, 8> key{spanSec,
-                                        bpm,
-                                        static_cast<double>(played[ParamId::echoSync]),
-                                        static_cast<double>(played[ParamId::echoDiv]),
-                                        static_cast<double>(played[ParamId::echoTime]),
-                                        static_cast<double>(played[ParamId::echoFeedback]),
-                                        static_cast<double>(played[ParamId::echoDiffusion]),
-                                        static_cast<double>(played[ParamId::echoDamp])};
-        if (measured_ && key == key_)
-            return;
-        key_ = key;
-        measured_ = true;
-        const int count = static_cast<int>(spanSec * kRate);
-        left_.resize(static_cast<std::size_t>(count));
-        right_.resize(static_cast<std::size_t>(count));
-        Engine::measureEchoBlock(played, bpm, kRate, left_.data(), right_.data(), count);
+    static std::shared_ptr<const EchoPicture> measure(const EchoRequest& req) {
+        constexpr double kRate = 48000.0;
+        const int count = static_cast<int>(req.seconds * kRate);
+        std::vector<float> left(static_cast<std::size_t>(count)), right(static_cast<std::size_t>(count));
+        Engine::measureEchoBlock(req.played, req.bpm, kRate, left.data(), right.data(), count);
         const auto columns = [count](const std::vector<float>& wet, std::array<float, kColumns>& db) {
             for (int c = 0; c < kColumns; ++c) {
                 double energy = 0.0;
@@ -80,14 +87,40 @@ struct EchoPicture {
                 db[static_cast<std::size_t>(c)] = static_cast<float>(10.0 * std::log10(std::max(energy, 1.0e-12)));
             }
         };
-        columns(left_, leftDb);
-        columns(right_, rightDb);
+        auto picture = std::make_shared<EchoPicture>();
+        picture->seconds = req.seconds;
+        columns(left, picture->leftDb);
+        columns(right, picture->rightDb);
+        return picture;
     }
+};
 
-  private:
-    std::array<double, 8> key_{};
-    bool measured_ = false;
-    std::vector<float> left_, right_;
+// A drag can outpace the click response. Keep only the newest pending request and repaint on completion.
+struct EchoDisplay {
+    hba::host::LatestRender<EchoRequest, EchoPicture> worker{EchoPicture::measure, std::chrono::milliseconds(16)};
+    std::array<double, 6> requested{};
+    std::shared_ptr<const EchoPicture> picture;
+
+    bool update(const Params& played, double bpm) {
+        if (played[ParamId::echoMix] <= 0.0f)
+            return false;
+        const auto axis = echoAxis(played, bpm);
+        const std::array<double, 6> key{axis.seconds,
+                                        axis.beats ? bpm : 0.0,
+                                        played[axis.beats ? ParamId::echoDiv : ParamId::echoTime],
+                                        played[ParamId::echoFeedback],
+                                        played[ParamId::echoDiffusion],
+                                        played[ParamId::echoDamp]};
+        if (requested != key) {
+            requested = key;
+            worker.request({played, bpm, axis.seconds});
+        }
+        const auto latest = worker.latest();
+        if (latest == picture)
+            return false;
+        picture = latest;
+        return true;
+    }
 };
 
 std::string upper(std::string_view s) {
@@ -788,7 +821,8 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         k.add(static_cast<float>(ctx.model.tempo()));
         return k.asFloat();
     };
-    const auto echo = std::make_shared<EchoPicture>();
+    const auto echo = std::make_shared<EchoDisplay>();
+    g.animate = [&ctx, echo] { return echo->update(ctx.model.playedParams(), ctx.model.tempo()); };
     g.onPaint = [&ctx, echo](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const Params played = ctx.model.playedParams();
@@ -820,14 +854,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         const float midY = py0 + ph * 0.5f;
         const float half = ph * 0.5f;
 
-        // A synced echo is drawn against the beat, a free one against the clock. The short divisions get a bar of
-        // four, the long ones more, and none more than eight seconds.
-        const double divQuarters = kEchoDivQuarters[static_cast<std::size_t>(divIdx)];
-        int beats = divQuarters <= 1.0 ? 4 : (divQuarters <= 2.0 ? 8 : 16);
-        while (beats > 4 && beats * 60.0 / bpm > 8.0)
-            beats /= 2;
-        const double spanSec = synced ? beats * 60.0 / bpm : static_cast<double>(kEchoFreeSpanSec);
-        echo->measure(played, bpm, spanSec);
+        const auto [beats, spanSec] = echoAxis(played, bpm);
 
         // Time along the bottom, level up for the left channel and down for the right.
         const float lines = synced ? static_cast<float>(beats) : kEchoFreeSpanSec / 0.5f;
@@ -866,7 +893,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
              visage::Font::kLeft, graph.px(12.0f), cyanLight());
 
         // What comes back of a click, as loud as the mix plays it: each column the echo's energy in its time.
-        if (eMix > 0.0f) {
+        if (eMix > 0.0f && echo->picture && echo->picture->seconds == spanSec) {
             const float mixDb = 20.0f * std::log10(eMix);
             const float colW = pw / static_cast<float>(EchoPicture::kColumns);
             const auto bars = [&](const std::array<float, EchoPicture::kColumns>& db, unsigned colour, float dir) {
@@ -880,8 +907,8 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
                                      std::max(1.0f, colW - graph.px(0.5f)), h);
                 }
             };
-            bars(echo->leftDb, prismLight(), -1.0f);
-            bars(echo->rightDb, cyanLight(), +1.0f);
+            bars(echo->picture->leftDb, prismLight(), -1.0f);
+            bars(echo->picture->rightDb, cyanLight(), +1.0f);
         }
     };
 

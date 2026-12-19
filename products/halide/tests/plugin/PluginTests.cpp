@@ -186,6 +186,17 @@ TEST_CASE("A dragged-out WAV plays the sound's own tail and ends at zero", "[plu
         CHECK(hl::renderBounce(req, [] { return true; }).empty());
     }
 
+    SECTION("a macro can stretch a 100 ms release to 800 ms") {
+        req.params[hl::ParamId::echoMix] = 0.0f;
+        req.params[hl::ParamId::ampRelease] = 100.0f;
+        req.params[hl::ParamId::macro1] = 1.0f;
+        req.routes[0] = {hl::ModSource::macro1, *hl::Matrix::destFor(hl::ParamId::ampRelease), 1.0f};
+        const auto audio = hl::renderBounce(req, never);
+        REQUIRE(frames(audio) == kHoldFrames + 40800);
+        CHECK(peakOver(audio, kHoldFrames + 7200, kHoldFrames + 9600) > 0.001f);
+        CHECK(audio.back() == 0.0f);
+    }
+
     SECTION("a dry pad with a 2.8 s release is not cut at 2.5 s") {
         req.params[hl::ParamId::echoMix] = 0.0f;
         req.params[hl::ParamId::ampRelease] = 2800.0f;
