@@ -38,7 +38,18 @@ MIDI always plays the nine pads: a drum rack must not change what a key plays by
 | Flex 2 | 40 | Body |
 | Flex 3 | 41 | Body |
 
-CC 120 and 123 stop every pad. Pan balances the stereo channels. Leave headroom for overlapping hits: there is no limiter or saturation on the sum. When the host reports offline rendering, only MIDI plays: the pattern, pad presses and the map's previews stay out of the bounce.
+## Play the pads with MPE
+
+On any pad's **Sample** tab, switch **MPE** on beside **Load sample**. The setting follows the whole session across kit changes. The notes above stay put. Hold two different pads on channels 2 and 3, bend one and press the other. Channel 1 moves all MIDI pads together. A second strike of the same pad takes it over, so use different pads for overlapping tones. Pattern hits and pad previews keep their own voices.
+
+- **Bend** defaults to ±48 semitones per member and ±2 on channel 1. Set the range with RPN 0. Combined kit tuning, pad tuning and bend stop at ±48 semitones.
+- **Pressure** rounds a hit's peaks. On Granular it thickens and widens the grains, on Spectral it blurs the spectrum, and on Additive it steadies the partials. Channel pressure and poly aftertouch both work.
+- **Slide** (CC74, centre 64) shades a Classic hit from soft to bright. On Granular, slide up to read further into the sound in shorter grains and down for longer grains nearer the start. On Spectral and Additive, slide shifts the formants while the note stays in tune. Additive also changes the balance between odd and even partials.
+- **Lift** faster to shorten a Gate or Loop release, down to one quarter of its set time. CC64 holds the released sound in place until both its own pedal and the channel 1 pedal are up. One shots play through.
+
+Try **Glass Current** with a sustained pad on Flex 1 (37), piano on Flex 2 (40) and harp on Flex 3 (41). Hold 37 and scrub it while sliding the piano in the opposite direction. Lift the harp quickly to mute its tail. **Pressure Breaks** leaves those same keys free over a 172 BPM break. Bend the tape bass on 37, play a drum cutoff on 40 as a grain roll and answer on 41 with the pitched stab. Both factory recipes draw from your own map. Drag a sound onto any empty pad.
+
+With MPE on, CC 120 and 123 stop the sending member's MIDI pads, or all MIDI pads from channel 1. With MPE off, they stop every pad. Pan balances the stereo channels. Leave headroom for overlapping hits: there is no limiter or saturation on the sum. When the host reports offline rendering, only MIDI plays: the pattern, pad presses and the map's previews stay out of the bounce.
 
 ## The pattern and the host
 
