@@ -421,7 +421,11 @@ std::size_t checkInitRoutes(ts::PluginProcessor& proc, bool factory) {
     REQUIRE(proc.presets.currentName() == "Init");
     const auto routes = proc.modulation.routes();
     REQUIRE(std::count_if(routes.begin(), routes.end(), [](const auto& r) { return r.active(); }) ==
-            (factory ? 13 : 11));
+            (factory ? 15 : 11));
+    if (factory) {
+        routeSlot(routes, ModSource::pressure, ParamId::filterCutoff, -0.32f);
+        routeSlot(routes, ModSource::slide, ParamId::cursorY, 0.41f);
+    }
     return routeSlot(routes, ModSource::macro5, ParamId::filterCutoff, factory ? -0.62f : 0.48f);
 }
 
