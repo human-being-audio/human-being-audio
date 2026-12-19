@@ -295,6 +295,11 @@
             "source": "Slide",
             "dest": "oscAPos",
             "amount": 0.31
+        },
+        {
+            "source": "Slide",
+            "dest": "filt2Cutoff",
+            "amount": 0.17
         }
     ]
 }

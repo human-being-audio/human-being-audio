@@ -1413,6 +1413,7 @@ preset(
         ("Wheel", "engineJitter", 0.35),
         ("Pressure", "engineSpread", 0.4),
         ("Slide", "fine", 0.18),
+        ("Slide", "engineSize", 0.15),
     ],
 )
 preset(

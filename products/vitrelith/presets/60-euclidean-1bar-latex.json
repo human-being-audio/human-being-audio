@@ -369,7 +369,7 @@
             "source": "Free 1"
         },
         {
-            "amount": 0.14,
+            "amount": 0.08,
             "dest": "filtCutoff",
             "source": "Pressure"
         },

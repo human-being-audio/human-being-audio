@@ -168,6 +168,11 @@
             "source": "Pressure"
         },
         {
+            "amount": -0.18,
+            "dest": "formantMix",
+            "source": "Pressure"
+        },
+        {
             "amount": 0.48,
             "dest": "excPos",
             "source": "Slide"
