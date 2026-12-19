@@ -167,6 +167,8 @@ Once its new release is published, record the signed filenames’ version range 
 
 ## Replace a benefit's read-me note
 
+For a product’s `<Product> - source code and licence.txt`, use its current name. The workflow also recognises the same note under the product’s previous signed name in `installer-history.json` when the slug still matches that previous name. Only the note changes.
+
 Each downloadables benefit carries a short read-me note, since Polar won't create one without a file. Change a note through the workflow, never in Polar's dashboard: its Update Benefit form loads only the first 10 of a benefit's files, and saving it after an upload leaves the benefit with those 10 and the new file, dropping every other installer.
 
 1. Commit the new text as the only file in `factory/release/notes/<key>/`, where `<key>` is the benefit's key in `POLAR_BENEFITS` (a paid product's slug or `edition-<year>`), named exactly as the note it replaces, such as `All Plugins 2027 - read me.txt` or `Cutline - source code and licence.txt`.

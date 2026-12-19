@@ -795,6 +795,18 @@ class NoteTests(unittest.TestCase):
                 store.rename_downloads("vitrelith", path, polar, mapping)
             self.assertFalse([url for method, url, *_ in fake.requests if method != "GET"])
 
+    def test_licence_note_recognises_only_this_products_previous_name(self):
+        key = "lineage"
+        name = release.PRODUCTS[key]["name"]
+        suffix = " - source code and licence.txt"
+        self.records["note"]["name"] = release.INSTALLER_HISTORY[name]["name"] + suffix
+        path = self.dir / (name + suffix)
+        path.write_text("Updated licence")
+        fake = self.fake()
+        polar = store.Polar("t", "sandbox", send=fake)
+        self.assertEqual(store.note(key, path, polar, {key: "benefit-edition"}), ("file-1", ["note"]))
+        self.assertNotIn("other-note", fake.archived["benefit-edition"])
+
     def test_a_new_note_archives_the_one_it_replaces_and_nothing_else(self):
         fake = self.fake()
         polar = store.Polar("t", "sandbox", send=fake)

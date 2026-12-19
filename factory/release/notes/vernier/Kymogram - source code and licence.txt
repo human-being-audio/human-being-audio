@@ -1,0 +1,11 @@
+Kymogram by Human Being Audio
+
+Download the official signed installers for macOS, Windows or Ubuntu 26.04 here. Need an earlier version? Write to support@humanbeingaudio.com.
+
+Your purchase includes a perpetual license to use these official builds in commercial and non-commercial audio production (music, film, TV, games and client work) on as many computers as you own (https://humanbeingaudio.com/terms#license).
+
+The source for Kymogram 1.1.1 is available under the PolyForm Noncommercial License 1.0.0 at
+
+  https://github.com/human-being-audio/human-being-audio/tree/vernier/v1.1.1/products/vernier
+
+https://humanbeingaudio.com

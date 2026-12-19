@@ -259,7 +259,7 @@ class LinuxArchiveTests(test_bundle.Planned):
                 if "Standalone" in plugin["formats"]:
                     (folder / "Standalone").mkdir(exist_ok=True)
                     (folder / "Standalone" / plugin["name"]).write_text("app")
-            (folder / "LICENSE").write_text("licence")
+            shutil.copyfile(release.ROOT / "products" / slug / "LICENSE", folder / "LICENSE")
             written = folder / release.manual_name(item["name"])
             if index % 2 == 0:
                 self.assertTrue(written.is_file(), f"bundle.yml's payload job did not stage {slug}'s manual")
@@ -425,6 +425,20 @@ class MacPackageTests(unittest.TestCase):
 
 
 class BundleManualTests(test_bundle.Planned):
+    def test_packaging_rejects_a_stale_licence_even_with_a_staged_manual(self):
+        payloads = Path(self.tmp.name)
+        for item in self.manifest["products"]:
+            folder = payloads / item["slug"]
+            folder.mkdir()
+            (folder / release.manual_name(item["name"])).write_text("manual")
+            shutil.copyfile(release.ROOT / "products" / item["slug"] / "LICENSE", folder / "LICENSE")
+        first = self.manifest["products"][0]
+        staged = payloads / first["slug"] / "LICENSE"
+        self.assertEqual(bundle.manuals(self.manifest, payloads), [])
+        staged.write_text("GNU AFFERO GENERAL PUBLIC LICENSE")
+        with self.assertRaisesRegex(ValueError, first["slug"]):
+            bundle.manuals(self.manifest, payloads)
+
     @unittest.skipIf(sys.platform == "win32", "the stand-in node is a bash script")
     def test_a_release_without_its_own_manual_gets_the_newest_one_which_says_so(self):
         work = Path(self.tmp.name)
@@ -433,6 +447,7 @@ class BundleManualTests(test_bundle.Planned):
         first, *rest = self.manifest["products"]
         for item in self.manifest["products"]:
             (payloads / item["slug"]).mkdir(parents=True)
+            shutil.copyfile(release.ROOT / "products" / item["slug"] / "LICENSE", payloads / item["slug"] / "LICENSE")
         own = payloads / first["slug"] / release.manual_name(first["name"])
         own.write_text("the release's own manual\n")
         manifest = work / "bundle.json"
