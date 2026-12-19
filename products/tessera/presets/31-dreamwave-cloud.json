@@ -75,9 +75,14 @@
     ],
     "modMatrix": [
         {
-            "source": "Aftertouch",
+            "source": "Pressure",
             "dest": "shimmer",
             "amount": 0.38
+        },
+        {
+            "source": "Slide",
+            "dest": "cursorY",
+            "amount": 0.41
         },
         {
             "source": "Macro 1",

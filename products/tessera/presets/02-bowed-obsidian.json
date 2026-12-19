@@ -80,6 +80,16 @@
             "amount": 0.45
         },
         {
+            "source": "Pressure",
+            "dest": "filterCutoff",
+            "amount": 0.3
+        },
+        {
+            "source": "Slide",
+            "dest": "cursorY",
+            "amount": 0.41
+        },
+        {
             "source": "Macro 1",
             "dest": "cursorX",
             "amount": 0.48

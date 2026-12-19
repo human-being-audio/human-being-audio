@@ -1,7 +1,7 @@
 // Vitrelith's manual: its 3D Vitrelith Waveguide & Chladni Plate stage, Formant Skirt & Filter spectrum,
 // six deck pages, 4-lane Free EG, Motion modulators, and every parameter, matching products/vitrelith.
 import type { ProductManual } from "../manuals.ts";
-import { MICROTUNING, ON_RENDER } from "./kit.ts";
+import { MICROTUNING, MPE_PLAY, ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
@@ -103,6 +103,8 @@ const manual: ProductManual = {
       title: "Voicing & Envelopes",
       body: [
         `The left column holds Vitrelith’s standard voicing controls: VOICE (Poly, Mono, Legato), PORTAMENTO (Always or Legato), BEND range up to ±48 semitones with per-voice MPE, OCTAVE, and 1×/2×/4× HIIR polyphase oversampling QUALITY. ${ON_RENDER} ${MICROTUNING}`,
+        MPE_PLAY,
+        "Try Chrome Modular Pluck. Hold two notes and wait for the pick to fade. Press into one finger to draw a second sound out of the string without a new attack. Slide along the string to move the point of contact. Try the same gesture on Bowed Crystal Cathedral for a sustained swell. A fast lift adds damping. These gestures act on the physical model even with an empty matrix.",
         "The centre arranges interactive Amp and Mod ADSR graphs above the live Glide curve and 1/2/3/5-voice stereo Unison selector, paired with precision envelope tapes and independent velocity-to-exciter and velocity-to-amp scaling.",
       ],
       sections: ["Voicing", "Envelopes"],

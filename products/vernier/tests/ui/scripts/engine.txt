@@ -91,8 +91,8 @@ drag 1000 697
 up 1000 697
 alt 0
 tick 8
-expect route.18.dest 173
-expect route.18.amount 0.2 0.01
+expect route.20.dest 173
+expect route.20.amount 0.2 0.01
 param engine 2
 tick 18
 down 955 508
@@ -121,6 +121,6 @@ right 0
 offers L2
 choose L2
 tick 15
-expect route.19.dest 174
-expect route.19.source 2
-expect route.19.amount 0.35 0.01
+expect route.21.dest 174
+expect route.21.source 2
+expect route.21.amount 0.35 0.01

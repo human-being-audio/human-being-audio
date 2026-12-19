@@ -2,7 +2,7 @@
 // (core/include/ln/params.h, dsp_law.h and modulation.h, core/src/modulation.cpp, engine/src/engine.cpp, ui/src,
 // plugin/src).
 import type { ProductManual } from "../manuals.ts";
-import { ON_RENDER } from "./kit.ts";
+import { MPE_PLAY, ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
@@ -78,7 +78,9 @@ const manual: ProductManual = {
     {
       title: "Play",
       body: [
-        `The voicing column sets how notes play. VOICE is Mono, Legato (overlapping notes tie) or Poly 4, which plays up to four voices of the core and Strata, with the sub following the lowest note. PORTAMENTO is Always or Legato, and the glide graph shows how the pitch arrives over Glide. BEND sets the pitch wheel’s range (and the per-note bend range when MPE is on, up to ±48 semitones), MPE enables MIDI Polyphonic Expression with per-note pitch bend, pressure and CC 74 slide across member channels, OCTAVE shifts the instrument from −2 to +1 octaves, and QUALITY oversamples the core and the sculpting chain 2×, 4× or 8×. ${ON_RENDER}`,
+        `The voicing column sets how notes play. VOICE is Mono, Legato (overlapping notes tie) or Poly 4, which plays up to four voices of the core and Strata, with the sub following the lowest note. PORTAMENTO is Always or Legato, and the glide graph shows how the pitch arrives over Glide. BEND sets the pitch wheel’s range, OCTAVE shifts the instrument from −2 to +1 octaves, and QUALITY oversamples the core and the sculpting chain 2×, 4× or 8×. ${ON_RENDER}`,
+        MPE_PLAY,
+        "In Poly 4, hold a fifth on Poly Strata Choir. Press into the lower note to scrub its print, then slide the upper note to open its filter. Try Grain Choir Poly for a sharper response. Pressure brings out drive and resonance. In the matrix, pressure and slide can move each voice’s Tone, Detune, Strata Position, Filter 1 cutoff and resonance, Drive and Output. Drive pushes the individual core before the shared drive stage. Filter 2 and the mono sub stay shared.",
         "AMP is the amplitude envelope, Attack, Decay, Sustain and Release, and Velocity sets how much quieter a soft note plays. Motion scales the six modulators. DRONE KEY is the note the stage’s readout, Drone hold and, with Touch play on, the pad play when no MIDI note is held, from C1 to B1; Drone hold keeps it sounding. Touch play starts off, so the pad only shapes what a keyboard or a clip plays.",
       ],
       sections: ["Play"],

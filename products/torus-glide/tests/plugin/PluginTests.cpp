@@ -777,6 +777,7 @@ TEST_CASE("MPE In recalls the lower zone and sends only the played lanes", "[plu
     proc.prepareToPlay(48000, 2048);
     juce::MemoryBlock original;
     proc.getStateInformation(original);
+    REQUIRE(proc.supportsMPE());
     REQUIRE_FALSE(proc.mpe.on());
     proc.mpe.set(true);
     proc.presets.load(14);

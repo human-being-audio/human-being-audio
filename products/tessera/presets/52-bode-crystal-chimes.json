@@ -75,9 +75,14 @@
     ],
     "modMatrix": [
         {
-            "source": "Aftertouch",
+            "source": "Pressure",
             "dest": "filterCutoff",
             "amount": 0.36
+        },
+        {
+            "source": "Slide",
+            "dest": "cursorY",
+            "amount": 0.41
         },
         {
             "source": "Macro 1",

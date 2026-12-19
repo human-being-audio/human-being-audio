@@ -309,6 +309,11 @@
             "amount": -0.17
         },
         {
+            "source": "Pressure",
+            "dest": "jaw",
+            "amount": 0.21
+        },
+        {
             "source": "Macro 1",
             "dest": "throat",
             "amount": 0.34

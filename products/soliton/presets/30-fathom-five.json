@@ -230,7 +230,7 @@
         {
             "source": "Slide",
             "dest": "shape",
-            "amount": 0.36
+            "amount": 0.27
         },
         {
             "source": "Mod Env",

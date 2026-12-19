@@ -238,13 +238,13 @@ def expression(source, params, control):
     return route(source, key, round(depth, 4))
 
 
-def sound(name, group, moves, touch, lfo, *, curve=(), drift=None, **settings):
+def sound(name, group, moves, touch, lfo, *, curve=(), drift=None, press_move=None, slide_move=None, **settings):
     params = BASE | FAMILIES[group] | settings
     wheel, pressure, slide, attack = TOUCH[touch]
     routes = [
         expression("Wheel", params, wheel),
-        expression("Pressure", params, pressure),
-        route("Slide", *slide),
+        expression("Pressure", params, press_move or pressure),
+        route("Slide", *(slide_move or slide)),
         route("Mod Env", *attack, via="Velocity"),
         route("Mod 1", *lfo),
     ]
@@ -570,6 +570,7 @@ BANK = [
         "Glint Chime Tremor Air Jaw Quake Stab Halo",
         "snarl",
         ("advection", 0.38),
+        slide_move=("odd", 0.32),
         outputGain=-7.2,
         shape=0.04,
         odd=-0.59,
@@ -858,6 +859,7 @@ BANK = [
         "Glint Steel Vessel Blade Gasp Vanish Strike Shimmer",
         "mist",
         ("formant", 0.22),
+        slide_move=("shape", 0.27),
         outputGain=-7.5,
         shape=0.83,
         tilt=-0.33,
@@ -975,6 +977,7 @@ BANK = [
         "Sunrise Pipe Warp Mouth Clear Still Strike Wash",
         "storm",
         ("grain", 0.41),
+        slide_move=("odd", 0.32),
         outputGain=-9.5,
         shape=0.51,
         breath=0.67,
@@ -1255,6 +1258,7 @@ BANK = [
         "Shade Pipe Melt Boil Hum Sweep Stab Near",
         "glass",
         ("advection", 0.15),
+        slide_move=("shape", 0.19),
         outputGain=-5.6,
         shape=0.51,
         ripple=0.54,
@@ -1483,6 +1487,8 @@ BANK = [
         "Shade Pearl Spring Static Siren Still Pluck Tunnel",
         "swing",
         ("formant", 0.48),
+        press_move=("tilt", 0.26),
+        slide_move=("shape", 0.292),
         outputGain=-6.3,
         shape=0.42,
         formant=0.5,
@@ -1798,6 +1804,7 @@ BANK = [
         "Velvet Splinter Jaw Pipe Static Sweep Pluck Near",
         "mist",
         ("shape", 0.17),
+        slide_move=("shape", 0.27),
         outputGain=-4.4,
         shape=0.77,
         tilt=0.08,
@@ -2109,6 +2116,7 @@ BANK = [
         "Bite Pipe Curl Frost Clear Mouth Strike Blur",
         "mist",
         ("breath", 0.21),
+        slide_move=("shape", 0.101),
         outputGain=-7.2,
         shape=0.51,
         tilt=-0.26,
@@ -2169,6 +2177,7 @@ BANK = [
         "Glint Chime Splinter Throat Mist Still Strike Near",
         "throat",
         ("formant", 0.43),
+        slide_move=("tilt", 0.175),
         outputGain=-5.2,
         shape=0.94,
         tilt=-0.28,

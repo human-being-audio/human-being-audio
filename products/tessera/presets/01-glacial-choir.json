@@ -80,9 +80,14 @@
             "amount": 0.35
         },
         {
-            "source": "Aftertouch",
+            "source": "Pressure",
             "dest": "filterCutoff",
             "amount": 0.32
+        },
+        {
+            "source": "Slide",
+            "dest": "cursorY",
+            "amount": 0.41
         },
         {
             "source": "Macro 1",

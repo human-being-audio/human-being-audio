@@ -240,7 +240,7 @@
         {
             "source": "Slide",
             "dest": "tilt",
-            "amount": 0.35
+            "amount": 0.175
         },
         {
             "source": "Mod Env",

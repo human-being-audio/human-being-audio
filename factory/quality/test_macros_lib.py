@@ -51,6 +51,7 @@ class RouteTests(unittest.TestCase):
             "strand": 32,
             "soliton": 32,
             "tract-form": 48,
+            "tessera": 32,
         }
         # A shared effects return may follow the newest key. Each finger must shape its own voice too.
         shared = ("tank", "phaser", "echo", "chorus", "arp", "delay", "reverb", "room")

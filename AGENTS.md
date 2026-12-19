@@ -231,7 +231,7 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
   - `tract-form` — Polyphonic formant synthesizer with eight voiced and eight noise operators, sidechain capture and a 16-step sequencer (JUCE 9 + Visage 1.0)
   - `pole-field` — 14-pole Z-plane morphing filterbank (JUCE 9 + Visage 1.0)
   - `cutline` — Eight-lane drum machine & sequencer whose grid is what plays: five drum engines per lane through a kit bus, PLAY performance pad & MIDI slicer (JUCE 9 + Visage 1.0)
-  - `torus-glide` — Bar-locked Shepard-Risset & polyphonic chord-bend pitch-manifold synth (JUCE 9 + Visage 1.0)
+  - `torus-glide` — Bar-locked Shepard-Risset & polyphonic chord-bend pitch-manifold synth with five independent MPE paths (JUCE 9 + Visage 1.0)
   - `strike-body` — Phase-locked neuro snare, clap, rim, tom & nonlinear modal percussion synthesizer; kicks are Kick Stencil's (JUCE 9 + Visage 1.0)
   - `livecut-redux` — Breakbeat & spectral live slicer (JUCE 9 + Visage 1.0)
   - `datum` — Kick synthesizer with transient import and sidechain alignment (JUCE 9 + Visage 1.0)

@@ -80,6 +80,16 @@
             "amount": 0.34
         },
         {
+            "source": "Pressure",
+            "dest": "cursorX",
+            "amount": -0.26
+        },
+        {
+            "source": "Slide",
+            "dest": "cursorY",
+            "amount": 0.14
+        },
+        {
             "source": "Macro 1",
             "dest": "orbitDepth",
             "amount": 0.52

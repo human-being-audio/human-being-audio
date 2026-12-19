@@ -80,6 +80,16 @@
             "amount": -0.6
         },
         {
+            "source": "Pressure",
+            "dest": "density",
+            "amount": 0.25
+        },
+        {
+            "source": "Slide",
+            "dest": "cursorY",
+            "amount": 0.41
+        },
+        {
             "source": "Macro 1",
             "dest": "reverseProb",
             "amount": -0.55

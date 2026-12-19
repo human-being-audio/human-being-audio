@@ -2609,7 +2609,8 @@ struct Engine::Impl {
             std::array<double, kMaxPolyVoices> polyExprGain{1.0, 1.0, 1.0, 1.0};
             std::array<double, kMaxPolyVoices> polyToneVal{sTone, sTone, sTone, sTone};
             std::array<double, kMaxPolyVoices> cutoff{}, resonance{}, spread{}, push{}, positions{};
-            positions.fill(sStrataPos);
+            for (auto& position : positions)
+                position = sStrataPos;
             if (independent) {
                 auto local = src;
                 for (std::size_t idx = 0; idx < polyVoices.size(); ++idx) {

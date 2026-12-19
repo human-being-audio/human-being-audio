@@ -85,6 +85,16 @@
             "amount": 0.35
         },
         {
+            "source": "Pressure",
+            "dest": "density",
+            "amount": 0.25
+        },
+        {
+            "source": "Slide",
+            "dest": "cursorY",
+            "amount": 0.41
+        },
+        {
             "source": "Macro 1",
             "dest": "filterCutoff",
             "amount": -0.78,

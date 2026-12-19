@@ -13,8 +13,11 @@ namespace hba::host::test {
 template <typename Processor> void probeMemberIsolation() {
     juce::ScopedJuceInitialiser_GUI gui;
     using Midi = juce::MidiMessage;
-    const auto render = [](int pedal, int controller, int pressure = 0) {
+    enum class Gesture { none, bend, press, slide, lift };
+    const auto render = [](int pedal, int controller, int pressure = 0, Gesture gesture = Gesture::none,
+                           int channel = 2) {
         auto p = std::make_unique<Processor>();
+        REQUIRE(p->supportsMPE());
         p->mpe.set(true);
         p->prepareToPlay(48000, 128);
         juce::MidiBuffer midi;
@@ -31,14 +34,28 @@ template <typename Processor> void probeMemberIsolation() {
                 midi.addEvent(Midi::aftertouchChange(pressure, 53, 117), 0);
             if (i == 32 && controller)
                 midi.addEvent(Midi::controllerEvent(3, controller, 0), 0);
+            if (i == 32) {
+                if (gesture == Gesture::bend)
+                    midi.addEvent(Midi::pitchWheel(channel, 9216), 0);
+                if (gesture == Gesture::press)
+                    midi.addEvent(Midi::channelPressureChange(channel, 121), 0);
+                if (gesture == Gesture::slide)
+                    midi.addEvent(Midi::controllerEvent(channel, 74, 121), 0);
+            }
             if (i == 49)
-                midi.addEvent(Midi::noteOff(2, 53), 0);
+                midi.addEvent(Midi::noteOff(2, 53, gesture == Gesture::lift ? 1.0f : 0.0f), 0);
             p->processBlock(block, midi);
             take.insert(take.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
         return take;
     };
     const auto released = render(0, 0);
+    for (auto gesture : {Gesture::bend, Gesture::press, Gesture::slide}) {
+        CAPTURE(static_cast<int>(gesture));
+        CHECK((released != render(0, 0, 0, gesture, 2)));
+        CHECK((released == render(0, 0, 0, gesture, 3)));
+    }
+    CHECK((released != render(0, 0, 0, Gesture::lift)));
     CHECK((released == render(3, 0)));
     CHECK((released == render(0, 123)));
     CHECK((released == render(0, 120)));
