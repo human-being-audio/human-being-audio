@@ -4,6 +4,7 @@
 // Route Responses, and Preset Library.
 #include "panels.h"
 
+#include "hl/engine.h"
 #include "hl/filter_law.h"
 #include "hl/wavetables.h"
 
@@ -38,11 +39,56 @@ using hba::kit::Trace;
 using Look = hba::kit::Trace::Look;
 using Page = hba::kit::PageOf<Context>;
 
-constexpr float kLowHz = 20.0f;
-constexpr float kHighHz = 20000.0f;
-constexpr float kFloorDb = -24.0f;
-constexpr float kCeilingDb = 18.0f;
-inline const Axis kFreqAxis{kLowHz, kHighHz, true};
+// The Space picture's axes: a free echo against 2.4 s (its longest time is half of that), levels down to -60 dB.
+constexpr float kEchoFreeSpanSec = 2.4f;
+constexpr float kEchoFloorDb = -60.0f;
+
+// What the echo returns of a click, column by column: measured by the engine's own echo, again only when a setting
+// that shapes it moves.
+struct EchoPicture {
+    static constexpr int kColumns = 148;
+    // The echo plays the same at every rate, so the picture is measured at one.
+    static constexpr double kRate = 48000.0;
+
+    std::array<float, kColumns> leftDb{};
+    std::array<float, kColumns> rightDb{};
+
+    void measure(const Params& played, double bpm, double spanSec) {
+        const std::array<double, 8> key{spanSec,
+                                        bpm,
+                                        static_cast<double>(played[ParamId::echoSync]),
+                                        static_cast<double>(played[ParamId::echoDiv]),
+                                        static_cast<double>(played[ParamId::echoTime]),
+                                        static_cast<double>(played[ParamId::echoFeedback]),
+                                        static_cast<double>(played[ParamId::echoDiffusion]),
+                                        static_cast<double>(played[ParamId::echoDamp])};
+        if (measured_ && key == key_)
+            return;
+        key_ = key;
+        measured_ = true;
+        const int count = static_cast<int>(spanSec * kRate);
+        left_.resize(static_cast<std::size_t>(count));
+        right_.resize(static_cast<std::size_t>(count));
+        Engine::measureEchoBlock(played, bpm, kRate, left_.data(), right_.data(), count);
+        const auto columns = [count](const std::vector<float>& wet, std::array<float, kColumns>& db) {
+            for (int c = 0; c < kColumns; ++c) {
+                double energy = 0.0;
+                const int to = static_cast<int>(static_cast<long long>(c + 1) * count / kColumns);
+                for (int i = static_cast<int>(static_cast<long long>(c) * count / kColumns); i < to; ++i)
+                    energy += static_cast<double>(wet[static_cast<std::size_t>(i)]) *
+                              static_cast<double>(wet[static_cast<std::size_t>(i)]);
+                db[static_cast<std::size_t>(c)] = static_cast<float>(10.0 * std::log10(std::max(energy, 1.0e-12)));
+            }
+        };
+        columns(left_, leftDb);
+        columns(right_, rightDb);
+    }
+
+  private:
+    std::array<double, 8> key_{};
+    bool measured_ = false;
+    std::vector<float> left_, right_;
+};
 
 std::string upper(std::string_view s) {
     std::string out(s);
@@ -251,9 +297,12 @@ std::unique_ptr<Page> oscBPage(Context& ctx) {
         k.add(ctx.model.get(ParamId::strikeMode));
         k.add(ctx.model.get(ParamId::strikeLevel));
         k.add(ctx.model.get(ParamId::strikeTone));
+        k.add(ctx.model.get(ParamId::strikeDecay));
+        k.add(static_cast<float>(ctx.model.sampleRate()));
         return k.asFloat();
     };
-    g.onPaint = [&ctx](visage::Canvas& canvas, Graph& graph) {
+    const auto strikeBurst = std::make_shared<std::vector<float>>();
+    g.onPaint = [&ctx, strikeBurst](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const Params played = ctx.model.playedParams();
         const auto shape = static_cast<OscBShape>(played.choice(ParamId::oscBShape));
@@ -277,17 +326,19 @@ std::unique_ptr<Page> oscBPage(Context& ctx) {
 
         hline(canvas, px0, midY, pw, graph.px(1.0f), t.inkA(0.08f));
 
-        // Modulator Osc B waveform in cyan
-        constexpr int kN = 128;
-        const double visRatio = std::clamp(mult, 0.5, 6.0);
+        // The plot is one cycle of Osc A. Osc B makes `ratio` cycles in it, so it is read finely enough for the
+        // highest ratio.
+        const double ratio = oscBPerOscA(played);
         {
+            constexpr int kModN = 512;
+            std::array<float, kModN> wave{};
+            sampleOscBDisplayWave(wave, shape, ratio, static_cast<double>(fb));
             float ox = 0.0f, oy = 0.0f;
             canvas.setColor(hba::ui::colour::withAlpha(cyanLight(), 0.72f));
-            for (int i = 0; i < kN; ++i) {
-                const double u = static_cast<double>(i) / static_cast<double>(kN - 1);
-                const double b = evalOscBShape(shape, u * visRatio, static_cast<double>(fb));
-                const float x = px0 + static_cast<float>(u) * pw;
-                const float y = midY - static_cast<float>(std::clamp(b, -1.1, 1.1)) * ph * 0.34f;
+            for (int i = 0; i < kModN; ++i) {
+                const float u = static_cast<float>(i) / static_cast<float>(kModN);
+                const float x = px0 + u * pw;
+                const float y = midY - std::clamp(wave[static_cast<std::size_t>(i)], -1.1f, 1.1f) * ph * 0.34f;
                 if (i > 0)
                     canvas.segment(ox, oy, x, y, graph.px(1.5f), true);
                 ox = x;
@@ -295,16 +346,17 @@ std::unique_ptr<Page> oscBPage(Context& ctx) {
             }
         }
 
-        // Resulting Thru-Zero FM modulated carrier in amethyst-white
+        // Osc A under Osc B's FM and ring
         {
+            constexpr int kN = 128;
             std::array<float, kN> wave{};
             sampleOscDisplayWave(wave, played.wavetableIndex(), played[ParamId::oscAPos],
                                  static_cast<OscModMode>(played.choice(ParamId::oscAModMode)),
-                                 played[ParamId::oscAWarp], shape, fm, ring, visRatio, fb);
+                                 played[ParamId::oscAWarp], shape, fm, ring, ratio, fb);
             float ox = 0.0f, oy = 0.0f;
             canvas.setColor(hba::ui::colour::lerpArgb(prismLight(), t.ink, 0.35f));
             for (int i = 0; i < kN; ++i) {
-                const float u = static_cast<float>(i) / static_cast<float>(kN - 1);
+                const float u = static_cast<float>(i) / static_cast<float>(kN);
                 const float x = px0 + u * pw;
                 const float y = midY - wave[static_cast<std::size_t>(i)] * ph * 0.40f;
                 if (i > 0)
@@ -314,22 +366,43 @@ std::unique_ptr<Page> oscBPage(Context& ctx) {
             }
         }
 
-        // Subtle Strike transient burst preview at left edge when Strike > 0
+        // The Strike burst middle C plays at full velocity, from the note's first sample to the end of Strike Decay:
+        // its own time axis, across the plot's left third.
         if (stLvl > 0.01f) {
-            const float tone = std::clamp(played[ParamId::strikeTone], 0.0f, 1.0f);
-            float ox = 0.0f, oy = midY;
+            constexpr int kColumns = 96;
+            constexpr float kStrikeWidth = 0.32f;
+            constexpr int kStrikeKey = 60;
+            const auto mode = static_cast<StrikeMode>(played.choice(ParamId::strikeMode));
+            const double sr = ctx.model.sampleRate();
+            const double decayMs = std::clamp(static_cast<double>(played[ParamId::strikeDecay]), 5.0, 500.0);
+            const int count = std::max(kColumns, static_cast<int>(decayMs * 0.001 * sr));
+            strikeBurst->resize(static_cast<std::size_t>(count));
+            Engine::measureStrikeBlock(mode, played[ParamId::strikeTone], decayMs,
+                                       440.0 * std::exp2((kStrikeKey - 69) / 12.0), sr, strikeBurst->data(), count);
+
+            const float stripW = pw * kStrikeWidth;
             canvas.setColor(hba::ui::colour::withAlpha(goldLight(), 0.30f + 0.60f * stLvl));
-            for (int i = 0; i < 40; ++i) {
-                const float u = static_cast<float>(i) / 39.0f;
-                const float env = std::exp(-u * 4.5f) * stLvl;
-                const float osc = std::sin(u * (12.0f + 36.0f * tone));
-                const float x = px0 + u * pw * 0.32f;
-                const float y = midY - env * osc * ph * 0.42f;
-                if (i > 0)
-                    canvas.segment(ox, oy, x, y, graph.px(1.5f), true);
-                ox = x;
-                oy = y;
+            for (int c = 0; c < kColumns; ++c) {
+                // Each column runs to the next one's first sample, so the trace has no gaps.
+                const int from = c * count / kColumns;
+                const int to = std::min(count - 1, (c + 1) * count / kColumns);
+                float lo = (*strikeBurst)[static_cast<std::size_t>(from)];
+                float hi = lo;
+                for (int i = from + 1; i <= to; ++i) {
+                    lo = std::min(lo, (*strikeBurst)[static_cast<std::size_t>(i)]);
+                    hi = std::max(hi, (*strikeBurst)[static_cast<std::size_t>(i)]);
+                }
+                const float x = px0 + (static_cast<float>(c) + 0.5f) / static_cast<float>(kColumns) * stripW;
+                const float yHi = midY - std::clamp(hi * stLvl, -1.1f, 1.1f) * ph * 0.42f;
+                const float yLo = midY - std::clamp(lo * stLvl, -1.1f, 1.1f) * ph * 0.42f;
+                canvas.segment(x, yHi, x, std::max(yLo, yHi + graph.px(1.0f)), graph.px(1.3f), true);
             }
+            vline(canvas, px0 + stripW, py0 + ph - graph.px(6.0f), graph.px(6.0f), graph.px(1.0f),
+                  hba::ui::colour::withAlpha(goldLight(), 0.55f));
+            char label[48];
+            std::snprintf(label, sizeof label, "STRIKE  %s  0-%.0f MS", midiNoteName(kStrikeKey).c_str(), decayMs);
+            caps(canvas, ctx, label, px0, py0 + ph + graph.px(5.0f), graph.px(10.0f), 0.62f, 7.6f, visage::Font::kLeft,
+                 stripW, goldLight());
         }
     };
 
@@ -405,7 +478,6 @@ std::unique_ptr<Page> filter1Page(Context& ctx) {
         k.add(ctx.model.get(ParamId::filt1Shape));
         k.add(ctx.model.get(ParamId::filtGainComp));
         k.add(ctx.model.get(ParamId::driveMode));
-        k.add(ctx.model.get(ParamId::driveAmt));
         return k.asFloat();
     };
     g.onPaint = [&ctx, trace, restTrace](visage::Canvas& canvas, Graph& graph) {
@@ -420,17 +492,13 @@ std::unique_ptr<Page> filter1Page(Context& ctx) {
                                   upper(choiceText(ctx, ParamId::driveMode)) + " SHAPER");
 
         if (snap.active) {
-            constexpr float kSpecLoHz = 24.0f;
-            constexpr float kSpecHiHz = 18000.0f;
-            constexpr float kHalfStep = 0.5f / static_cast<float>(kTelemetrySpecBins - 1);
             for (int b = 0; b < kTelemetrySpecBins; ++b) {
                 const float lvl = std::clamp(snap.spectrum[static_cast<std::size_t>(b)], 0.0f, 1.0f);
                 const float bh = lvl * graph.plotH() * 0.85f;
-                const float tBin = static_cast<float>(b) / static_cast<float>(kTelemetrySpecBins - 1);
-                const float loHz = kSpecLoHz * std::pow(kSpecHiHz / kSpecLoHz, tBin - kHalfStep);
-                const float hiHz = kSpecLoHz * std::pow(kSpecHiHz / kSpecLoHz, tBin + kHalfStep);
-                const float x0 = graph.plotX() + kFreqAxis.unit(loHz) * graph.plotW();
-                const float x1 = graph.plotX() + kFreqAxis.unit(hiHz) * graph.plotW();
+                const float x0 =
+                    graph.plotX() + kFreqAxis.unit(spectrumBinHz(static_cast<float>(b) - 0.5f)) * graph.plotW();
+                const float x1 =
+                    graph.plotX() + kFreqAxis.unit(spectrumBinHz(static_cast<float>(b) + 0.5f)) * graph.plotW();
                 canvas.setColor(hba::ui::colour::withAlpha(t.accent, 0.14f + 0.14f * lvl));
                 canvas.rectangle(x0, graph.plotY() + graph.plotH() - bh, std::max(1.0f, x1 - x0 - 1.2f), bh);
             }
@@ -614,22 +682,36 @@ std::unique_ptr<Page> envelopesPage(Context& ctx) {
     auto& glide = hba::kit::glideGraph(p, voicing(), kCentreX, 166.0f, kCentreW, 98.0f);
     glide.animate = [&ctx] { return ctx.model.sounding(); };
 
-    p.onDraw = [&p, &ctx](visage::Canvas& canvas) {
+    // Every stage has a value to read and type: a column an envelope under its name, a row a stage, and beneath the
+    // first two what velocity does to them. Fourteen values, so three narrow columns where a page has two.
+    constexpr float kColumnW = 88.0f, kColumnPitch = 104.0f, kRowTop = 27.0f, kRowPitch = 50.0f;
+    static constexpr std::array<std::array<ParamId, 4>, 3> kStages{{
+        {ParamId::ampAttack, ParamId::ampDecay, ParamId::ampSustain, ParamId::ampRelease},
+        {ParamId::fltAttack, ParamId::fltDecay, ParamId::fltSustain, ParamId::fltRelease},
+        {ParamId::modAttack, ParamId::modDecay, ParamId::modSustain, ParamId::modRelease},
+    }};
+    static constexpr std::array<const char*, 4> kStageNames{"ATTACK", "DECAY", "SUSTAIN", "RELEASE"};
+    const auto columnX = [](int column) { return hba::kit::kRightX + static_cast<float>(column) * kColumnPitch; };
+    const auto rowY = [](int row) { return kRowTop + static_cast<float>(row) * kRowPitch; };
+    for (int column = 0; column < 3; ++column)
+        for (int row = 0; row < 4; ++row)
+            p.value(kStages[static_cast<std::size_t>(column)][static_cast<std::size_t>(row)],
+                    kStageNames[static_cast<std::size_t>(row)], columnX(column), rowY(row), kColumnW);
+    p.value(ParamId::velToAmp, "VELOCITY", columnX(0), rowY(4), kColumnW);
+    p.value(ParamId::velToFilt, "VELOCITY", columnX(1), rowY(4), kColumnW);
+
+    p.onDraw = [&p, &ctx, columnX](visage::Canvas& canvas) {
         caps(canvas, ctx, "AMP ENVELOPE", p.px(kCentreX), p.px(12.0f), p.px(11.0f), 0.58f, 8.2f);
         caps(canvas, ctx, "FILTER ENVELOPE", p.px(kCentreX + 166.0f), p.px(12.0f), p.px(11.0f), 0.58f, 8.2f,
              visage::Font::kLeft, 0.0f, prismLight());
         caps(canvas, ctx, "MOD ENVELOPE", p.px(kCentreX + 332.0f), p.px(12.0f), p.px(11.0f), 0.58f, 8.2f,
              visage::Font::kLeft, 0.0f, cyanLight());
+        caps(canvas, ctx, "AMP", p.px(columnX(0)), p.px(12.0f), p.px(11.0f), 0.58f, 8.2f);
+        caps(canvas, ctx, "FILTER", p.px(columnX(1)), p.px(12.0f), p.px(11.0f), 0.58f, 8.2f, visage::Font::kLeft, 0.0f,
+             prismLight());
+        caps(canvas, ctx, "MOD", p.px(columnX(2)), p.px(12.0f), p.px(11.0f), 0.58f, 8.2f, visage::Font::kLeft, 0.0f,
+             cyanLight());
     };
-
-    p.valueAt(ParamId::ampAttack, "AMP ATTACK", 0, 0);
-    p.valueAt(ParamId::ampRelease, "AMP RELEASE", 1, 0);
-    p.valueAt(ParamId::fltAttack, "FLT ATTACK", 0, 1);
-    p.valueAt(ParamId::fltDecay, "FLT DECAY", 1, 1);
-    p.valueAt(ParamId::modDecay, "MOD DECAY", 0, 2);
-    p.valueAt(ParamId::modRelease, "MOD RELEASE", 1, 2);
-    p.valueAt(ParamId::velToAmp, "VEL -> AMP", 0, 3);
-    p.valueAt(ParamId::velToFilt, "VEL -> FILT", 1, 3);
     return page;
 }
 
@@ -647,7 +729,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
     p.toggle(ParamId::touchPlay, "Stage Touch Play");
 
     auto& g = p.display(kCentreX, kPlotTop, kCentreW, 186.0f);
-    g.setInsets(16.0f, 24.0f, 16.0f, 18.0f);
+    g.setInsets(34.0f, 24.0f, 10.0f, 20.0f);
     {
         Graph::Handle eh;
         eh.name = "Echo Time · Feedback";
@@ -659,10 +741,13 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
                                     : ctx.model.restParams()[ParamId::echoTime];
             const float fb = played ? ctx.model.played(static_cast<int>(ParamId::echoFeedback))
                                     : ctx.model.restParams()[ParamId::echoFeedback];
-            return visage::Point{toNormalized(spec(ParamId::echoTime), tm), std::clamp(fb / 0.92f, 0.0f, 1.0f)};
+            // On the picture's time axis: the handle stands at the first repeat.
+            return visage::Point{std::clamp(tm * 0.001f / kEchoFreeSpanSec, 0.0f, 1.0f),
+                                 std::clamp(fb / 0.92f, 0.0f, 1.0f)};
         };
         eh.pick = [&ctx](visage::Point u) {
-            ctx.model.set(ParamId::echoTime, fromNormalized(spec(ParamId::echoTime), std::clamp(u.x, 0.0f, 1.0f)));
+            const auto& time = spec(ParamId::echoTime);
+            ctx.model.set(ParamId::echoTime, std::clamp(u.x * kEchoFreeSpanSec * 1000.0f, time.min, time.max));
             ctx.model.set(ParamId::echoFeedback, std::clamp(u.y * 0.92f, 0.0f, 0.92f));
         };
         g.addHandle(std::move(eh));
@@ -700,26 +785,27 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         k.add(ctx.model.get(ParamId::echoDamp));
         k.add(ctx.model.get(ParamId::echoSync));
         k.add(ctx.model.get(ParamId::echoDiv));
+        k.add(static_cast<float>(ctx.model.tempo()));
         return k.asFloat();
     };
-    g.onPaint = [&ctx](visage::Canvas& canvas, Graph& graph) {
+    const auto echo = std::make_shared<EchoPicture>();
+    g.onPaint = [&ctx, echo](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const Params played = ctx.model.playedParams();
         const float cMix = std::clamp(played[ParamId::chorusMix], 0.0f, 1.0f);
         const float pMix = std::clamp(played[ParamId::phaserMix], 0.0f, 1.0f);
         const float eMix = std::clamp(played[ParamId::echoMix], 0.0f, 1.0f);
-        const float eFb = std::clamp(played[ParamId::echoFeedback], 0.0f, 0.92f);
-        const float eDiff = std::clamp(played[ParamId::echoDiffusion], 0.0f, 1.0f);
-        const float eDamp = std::clamp(played[ParamId::echoDamp], 0.0f, 1.0f);
         const bool synced = played.on(ParamId::echoSync);
         const int divIdx = played.choice(ParamId::echoDiv);
+        const double bpm = ctx.model.tempo();
 
-        char cap[112];
+        char cap[128];
         if (synced) {
-            std::snprintf(cap, sizeof cap, "ENS %.0f%%  ·  PHS %.0f%%  ·  ECHO %s %.0f%%  ·  DRAG DIFF / FB",
+            std::snprintf(cap, sizeof cap,
+                          "ENS %.0f%%  ·  PHS %.0f%%  ·  ECHO %s %.0f%%  ·  %.0f BPM  ·  DRAG DIFF / FB",
                           static_cast<double>(cMix * 100.0f), static_cast<double>(pMix * 100.0f),
                           upper(choices::echoDiv[static_cast<std::size_t>(divIdx)]).c_str(),
-                          static_cast<double>(eMix * 100.0f));
+                          static_cast<double>(eMix * 100.0f), bpm);
         } else {
             std::snprintf(cap, sizeof cap, "ENS %.0f%%  ·  PHS %.0f%%  ·  ECHO %.0fms %.0f%%  ·  DRAG TIME / FB",
                           static_cast<double>(cMix * 100.0f), static_cast<double>(pMix * 100.0f),
@@ -731,63 +817,71 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         const float py0 = graph.plotY();
         const float pw = graph.plotW();
         const float ph = graph.plotH();
-        hline(canvas, px0, py0 + ph, pw, graph.px(1.0f), t.inkA(0.10f));
+        const float midY = py0 + ph * 0.5f;
+        const float half = ph * 0.5f;
 
-        // Visualize 3-phase ensemble & phaser shimmer ribbons across the backdrop
-        if (cMix > 0.01f || pMix > 0.01f) {
-            constexpr int kW = 72;
-            for (int phIdx = 0; phIdx < 3; ++phIdx) {
-                float ox = 0.0f, oy = 0.0f;
-                const float off = static_cast<float>(phIdx) * 2.094395f;
-                canvas.setColor(hba::ui::colour::withAlpha(phIdx == 1 ? cyanLight() : prismLight(),
-                                                           0.10f + 0.28f * std::max(cMix, pMix)));
-                for (int i = 0; i < kW; ++i) {
-                    const float u = static_cast<float>(i) / static_cast<float>(kW - 1);
-                    const float wave = 0.5f + 0.35f * std::sin(u * 12.566f + off);
-                    const float x = px0 + u * pw;
-                    const float y = py0 + ph * (0.18f + 0.62f * wave);
-                    if (i > 0)
-                        canvas.segment(ox, oy, x, y, graph.px(1.1f), true);
-                    ox = x;
-                    oy = y;
-                }
+        // A synced echo is drawn against the beat, a free one against the clock. The short divisions get a bar of
+        // four, the long ones more, and none more than eight seconds.
+        const double divQuarters = kEchoDivQuarters[static_cast<std::size_t>(divIdx)];
+        int beats = divQuarters <= 1.0 ? 4 : (divQuarters <= 2.0 ? 8 : 16);
+        while (beats > 4 && beats * 60.0 / bpm > 8.0)
+            beats /= 2;
+        const double spanSec = synced ? beats * 60.0 / bpm : static_cast<double>(kEchoFreeSpanSec);
+        echo->measure(played, bpm, spanSec);
+
+        // Time along the bottom, level up for the left channel and down for the right.
+        const float lines = synced ? static_cast<float>(beats) : kEchoFreeSpanSec / 0.5f;
+        for (int i = 0; static_cast<float>(i) < lines + 0.01f; ++i) {
+            const float x = px0 + pw * static_cast<float>(i) / lines;
+            const bool bar = synced && i % 4 == 0;
+            vline(canvas, x, py0, ph, graph.px(0.85f), t.inkA(i == 0 || bar ? 0.10f : 0.05f));
+            char b[16];
+            if (synced) {
+                // Beats are numbered as a ruler numbers them: the click is on 1.
+                if (i == beats || (beats > 8 && !bar))
+                    continue;
+                std::snprintf(b, sizeof b, "%d", i + 1);
+                caps(canvas, ctx, b, x + graph.px(3.0f), py0 + ph + graph.px(5.0f), graph.px(10.0f), 0.34f, 7.6f,
+                     visage::Font::kLeft, graph.px(24.0f));
+            } else {
+                std::snprintf(b, sizeof b, "%.1f S", 0.5 * i);
+                caps(canvas, ctx, b, x - graph.px(16.0f), py0 + ph + graph.px(5.0f), graph.px(10.0f), 0.34f, 7.6f,
+                     visage::Font::kCenter, graph.px(32.0f));
             }
         }
+        for (const float db : {0.0f, -20.0f, -40.0f}) {
+            const float rise = (db - kEchoFloorDb) / -kEchoFloorDb * half;
+            for (const float y : {midY - rise, midY + rise}) {
+                hline(canvas, px0, y, pw, graph.px(0.8f), t.inkA(0.05f));
+                char b[16];
+                std::snprintf(b, sizeof b, "%.0f", static_cast<double>(db));
+                caps(canvas, ctx, b, px0 - graph.px(30.0f), y - graph.px(4.5f), graph.px(9.0f), 0.34f, 7.4f,
+                     visage::Font::kRight, graph.px(24.0f));
+            }
+        }
+        hline(canvas, px0, midY, pw, graph.px(1.0f), t.inkA(0.12f));
+        caps(canvas, ctx, "L", px0 + graph.px(4.0f), py0 + graph.px(3.0f), graph.px(9.0f), 0.62f, 7.4f,
+             visage::Font::kLeft, graph.px(12.0f), prismLight());
+        caps(canvas, ctx, "R", px0 + graph.px(4.0f), py0 + ph - graph.px(12.0f), graph.px(9.0f), 0.62f, 7.4f,
+             visage::Font::kLeft, graph.px(12.0f), cyanLight());
 
-        // Visualize 8 Hadamard echo taps & sculpted diffusion shimmer envelope
-        const double divQ = kEchoDivQuarters[static_cast<std::size_t>(divIdx)];
-        const float syncNorm =
-            0.24f + 0.52f * std::clamp(static_cast<float>(std::log2(std::max(0.25, divQ) / 0.25) / 4.0), 0.0f, 1.0f);
-        const float baseSpacing =
-            synced ? syncNorm
-                   : std::clamp(toNormalized(spec(ParamId::echoTime), played[ParamId::echoTime]), 0.22f, 0.82f);
-        float amp = std::max(0.28f, 0.25f + 0.75f * eMix);
-        float envPrevX = 0.0f, envPrevY = 0.0f;
-        for (int tap = 0; tap < 12; ++tap) {
-            const float x = px0 + (0.05f + static_cast<float>(tap) * baseSpacing * 0.15f) * pw;
-            if (x > px0 + pw - graph.px(6.0f))
-                break;
-            const float visAmp = std::pow(std::clamp(amp, 0.02f, 1.0f), 0.72f);
-            const float hBar =
-                std::clamp(visAmp * (1.0f - 0.28f * eDamp * (static_cast<float>(tap) / 12.0f)), 0.06f, 0.94f) * ph *
-                0.86f;
-            const float topY = py0 + ph - hBar;
-            const unsigned col = hba::ui::colour::lerpArgb(prismLight(), cyanLight(),
-                                                           std::clamp(static_cast<float>(tap) / 9.0f, 0.0f, 1.0f));
-            if (tap > 0) {
-                canvas.setColor(hba::ui::colour::withAlpha(col, 0.28f + 0.34f * eDiff));
-                canvas.segment(envPrevX, envPrevY, x, topY, graph.px(1.35f), true);
-            }
-            envPrevX = x;
-            envPrevY = topY;
-            if (eDiff > 0.04f) {
-                const float haloW = graph.px(6.0f + 18.0f * eDiff);
-                canvas.setColor(hba::ui::colour::withAlpha(col, 0.14f + 0.12f * eDiff));
-                canvas.roundedRectangle(x - haloW * 0.5f, py0 + ph - hBar * 0.88f, haloW, hBar * 0.88f, graph.px(3.5f));
-            }
-            canvas.setColor(hba::ui::colour::withAlpha(col, 0.42f + 0.54f * visAmp));
-            canvas.roundedRectangle(x - graph.px(1.8f), topY, graph.px(3.6f), hBar, graph.px(1.8f));
-            amp *= std::clamp(0.46f + 0.50f * eFb, 0.46f, 0.92f);
+        // What comes back of a click, as loud as the mix plays it: each column the echo's energy in its time.
+        if (eMix > 0.0f) {
+            const float mixDb = 20.0f * std::log10(eMix);
+            const float colW = pw / static_cast<float>(EchoPicture::kColumns);
+            const auto bars = [&](const std::array<float, EchoPicture::kColumns>& db, unsigned colour, float dir) {
+                for (int c = 0; c < EchoPicture::kColumns; ++c) {
+                    const float level = (db[static_cast<std::size_t>(c)] + mixDb - kEchoFloorDb) / -kEchoFloorDb;
+                    if (level <= 0.0f)
+                        continue;
+                    const float h = std::min(level, 1.0f) * half;
+                    canvas.setColor(hba::ui::colour::withAlpha(colour, 0.35f + 0.60f * std::min(level, 1.0f)));
+                    canvas.rectangle(px0 + static_cast<float>(c) * colW, dir < 0.0f ? midY - h : midY,
+                                     std::max(1.0f, colW - graph.px(0.5f)), h);
+                }
+            };
+            bars(echo->leftDb, prismLight(), -1.0f);
+            bars(echo->rightDb, cyanLight(), +1.0f);
         }
     };
 

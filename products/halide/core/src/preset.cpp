@@ -23,8 +23,7 @@ struct RouteFormat {
 std::string serializePreset(const Preset& preset) {
     using hba::core::Json;
     Json root;
-    const bool original = preset.params.choice(ParamId::oscABank) == 0;
-    root["schemaVersion"] = original ? 1 : kPresetSchemaVersion;
+    root["schemaVersion"] = kPresetSchemaVersion;
     root["product"] = "halide";
     root["name"] = preset.name;
     root["category"] = preset.category;
@@ -32,7 +31,7 @@ std::string serializePreset(const Preset& preset) {
     Json params = Json::object();
     for (std::size_t i = 0; i < kParamCount; ++i) {
         const auto& spec = kParams[i];
-        if (!presetCarries(spec.id) || (original && spec.id == ParamId::oscABank))
+        if (!presetCarries(spec.id))
             continue;
         const float v = clampValue(spec, preset.params[spec.id]);
         if (spec.kind == ParamKind::toggle) {
@@ -97,22 +96,20 @@ std::optional<Preset> parsePreset(std::string_view jsonText, std::string* error)
             *error = "preset belongs to another product: " + product;
         return std::nullopt;
     }
-    if (root.contains("schemaVersion") && root["schemaVersion"].is_number_integer()) {
-        const int sv = root["schemaVersion"].get<int>();
-        if (sv > kPresetSchemaVersion) {
-            if (error)
-                *error = "preset requires a newer version of Halide";
-            return std::nullopt;
-        }
-        if (sv == 2) {
-            const auto params = root.find("params");
-            const auto bank = params == root.end() ? std::string{} : hba::core::jsonStringOr(*params, "oscABank");
-            if (std::ranges::find(choices::wavetableBank, bank) == choices::wavetableBank.end()) {
-                if (error)
-                    *error = "preset requires a known Osc A bank";
-                return std::nullopt;
-            }
-        }
+    const auto version = root.find("schemaVersion");
+    const int sv = version != root.end() && version->is_number_integer() ? version->get<int>() : 0;
+    if (sv != kPresetSchemaVersion) {
+        if (error)
+            *error = sv > kPresetSchemaVersion ? "preset requires a newer version of Halide"
+                                               : "preset is not in the schema Halide reads";
+        return std::nullopt;
+    }
+    const auto params = root.find("params");
+    const auto bank = params == root.end() ? std::string{} : hba::core::jsonStringOr(*params, "oscABank");
+    if (std::ranges::find(choices::wavetableBank, bank) == choices::wavetableBank.end()) {
+        if (error)
+            *error = "preset requires a known Osc A bank";
+        return std::nullopt;
     }
 
     Preset out;

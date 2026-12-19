@@ -12,7 +12,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <complex>
 #include <limits>
+#include <vector>
 
 TEST_CASE("Parameter table invariants and formatting round-trip", "[core]") {
     int automatable = 0;
@@ -40,16 +42,22 @@ TEST_CASE("Parameter table invariants and formatting round-trip", "[core]") {
     CHECK(automatable <= 64);
 }
 
+namespace {
+// What every preset carries before its matrix: the schema and the bank.
+const std::string kPresetHead = R"({"schemaVersion":2,"params":{"oscABank":"Original"},)";
+} // namespace
+
 TEST_CASE("An unreadable via source cannot turn a preset route up to full strength", "[core][preset]") {
     std::string error;
     CHECK_FALSE(hl::parsePreset(
-        R"({"modMatrix":[{"source":"Velocity","dest":"filt1Cutoff","amount":-1,"via":"Unknown"}]})", &error));
+        kPresetHead + R"("modMatrix":[{"source":"Velocity","dest":"filt1Cutoff","amount":-1,"via":"Unknown"}]})",
+        &error));
     CHECK(error.find("route 1") != std::string::npos);
 }
 
 TEST_CASE("Preset imports report the bad slot and reject an oversized matrix", "[core][preset]") {
     const std::string route = R"({"source":"Velocity","dest":"filt1Cutoff","amount":-1})";
-    std::string list = R"({"modMatrix":[)" + route;
+    std::string list = kPresetHead + R"("modMatrix":[)" + route;
     for (const auto* bad : {R"({"source":"Velocity","dest":"typo","amount":-1})",
                             R"({"source":"Velocity","dest":"filt1Cutoff","amount":-1,"map":"invalid"})",
                             R"({"source":"Velocity","dest":"filt1Cutoff"})", "null"}) {
@@ -64,16 +72,36 @@ TEST_CASE("Preset imports report the bad slot and reject an oversized matrix", "
     REQUIRE(full);
     CHECK(full->routes.back().source == hl::ModSource::vel);
     CHECK_FALSE(hl::parsePreset(list + "," + route + "]}"));
-    CHECK_FALSE(hl::parsePreset(R"({"modMatrix":{}})"));
+    CHECK_FALSE(hl::parsePreset(kPresetHead + R"("modMatrix":{}})"));
 }
 
-TEST_CASE("Legacy presets open on Original and new presets must identify their bank", "[core][preset]") {
-    const auto original = hl::parsePreset(R"({"schemaVersion":1,"params":{"oscATable":"Liquid Metal"}})");
-    REQUIRE(original);
-    CHECK(original->params.wavetableIndex() == 15);
-    CHECK_FALSE(hl::parsePreset(R"({"schemaVersion":2,"params":{}})"));
+TEST_CASE("A preset names its schema and its bank, or is refused", "[core][preset]") {
+    const auto contrast =
+        hl::parsePreset(R"({"schemaVersion":2,"params":{"oscABank":"Contrast","oscATable":"Liquid Metal"}})");
+    REQUIRE(contrast);
+    CHECK(contrast->params.wavetableIndex() == 31);
+
+    std::string why;
+    CHECK_FALSE(hl::parsePreset(R"({"schemaVersion":2,"params":{}})", &why));
+    CHECK(why == "preset requires a known Osc A bank");
     CHECK_FALSE(hl::parsePreset(R"({"schemaVersion":2,"params":{"oscABank":"Missing"}})"));
-    CHECK_FALSE(hl::parsePreset(R"({"schemaVersion":3})"));
+    CHECK_FALSE(hl::parsePreset(R"({"schemaVersion":1,"params":{"oscATable":"Liquid Metal"}})", &why));
+    CHECK(why == "preset is not in the schema Halide reads");
+    CHECK_FALSE(hl::parsePreset(R"({"params":{"oscABank":"Original"}})"));
+    CHECK_FALSE(hl::parsePreset(R"({"schemaVersion":3,"params":{"oscABank":"Original"}})", &why));
+    CHECK(why == "preset requires a newer version of Halide");
+
+    // What Halide writes is what it reads: one version, and the bank whichever it is.
+    for (const float bank : {0.0f, 1.0f}) {
+        hl::Preset preset;
+        preset.params[hl::ParamId::oscABank] = bank;
+        const std::string json = hl::serializePreset(preset);
+        CHECK(json.find("\"schemaVersion\": 2") != std::string::npos);
+        CHECK(json.find("\"oscABank\"") != std::string::npos);
+        const auto back = hl::parsePreset(json);
+        REQUIRE(back);
+        CHECK(back->params[hl::ParamId::oscABank] == bank);
+    }
 }
 
 TEST_CASE("Preset JSON serialization round-trips parameters, macros, routes, and curves", "[core]") {
@@ -135,7 +163,6 @@ TEST_CASE("All 32 wavetables are finite, zero-mean, bounded, and octave mip-limi
             const double rms = std::sqrt(sumSq / static_cast<double>(hl::kWtSamples));
             CHECK(rms > 0.20);
             CHECK(rms < 0.72);
-            CHECK(mip0[hl::kWtSamples] == mip0[0]);
         }
     }
 }
@@ -161,13 +188,60 @@ TEST_CASE("Contrast tables have distinct spectra and a moving scan", "[core]") {
     }
 }
 
+TEST_CASE("Reading a table plays each of its harmonics within 0.05 dB", "[core][truth]") {
+    // The four-point read is a lowpass over the table's own samples: with 256 of them the 96th harmonic came out
+    // 2.3 dB down. Each harmonic the first mip holds is read back here at a phase step inside that mip's range and
+    // compared with the table's own.
+    constexpr int kRead = 8192;
+    constexpr int kCycles = 23;
+    const double step = static_cast<double>(kCycles) / kRead;
+    REQUIRE(hl::wavetableMipForInc(step) == 0);
+    const auto bin = [](const std::vector<double>& x, int cycles) {
+        const std::complex<double> turn = std::polar(1.0, -6.283185307179586 * cycles / static_cast<double>(x.size()));
+        std::complex<double> phasor{1.0, 0.0}, sum{};
+        for (const double v : x) {
+            sum += v * phasor;
+            phasor *= turn;
+        }
+        return std::abs(sum) / (0.5 * static_cast<double>(x.size()));
+    };
+    const auto& bank = hl::wavetableBank();
+    double worstDb = 0.0;
+    for (int table = 0; table < hl::kWavetableCount; ++table) {
+        for (const int frame : {0, hl::kWtFrames - 1}) {
+            const auto& data =
+                bank.tables[static_cast<std::size_t>(table)].frames[static_cast<std::size_t>(frame)].mips[0].data;
+            const std::vector<double> own(data.begin(), data.end());
+            std::vector<double> read(kRead);
+            for (int n = 0; n < kRead; ++n) {
+                const double phase = static_cast<double>(n) * step;
+                read[static_cast<std::size_t>(n)] = hl::readWavetableWrapped(
+                    bank, table, static_cast<double>(frame) / (hl::kWtFrames - 1), phase - std::floor(phase), 0);
+            }
+            std::array<double, 129> level{};
+            double top = 0.0;
+            for (int h = 1; h <= 128; ++h) {
+                level[static_cast<std::size_t>(h)] = bin(own, h);
+                top = std::max(top, level[static_cast<std::size_t>(h)]);
+            }
+            for (int h = 1; h <= 128; ++h) {
+                if (level[static_cast<std::size_t>(h)] < 1.0e-3 * top)
+                    continue;
+                const double db = 20.0 * std::log10(bin(read, h * kCycles) / level[static_cast<std::size_t>(h)]);
+                worstDb = std::max(worstDb, std::abs(db));
+            }
+        }
+    }
+    CAPTURE(worstDb);
+    CHECK(worstDb < 0.05);
+}
+
 TEST_CASE("Every mip removes harmonics above its octave limit", "[core]") {
     const hba::dsp::RealFft<hl::kWtSamples> fft;
     for (const auto& table : hl::wavetableBank().tables) {
         for (const auto& frame : table.frames) {
             for (std::size_t m = 1; m < frame.mips.size(); ++m) {
                 auto real = frame.mips[m].data;
-                CHECK(real.front() == real.back());
                 std::array<float, hl::kWtSamples> imag{};
                 fft.transformComplex(real.data(), imag.data(), false);
                 const std::size_t nyquist = hl::kWtSamples / 2;
@@ -180,15 +254,49 @@ TEST_CASE("Every mip removes harmonics above its octave limit", "[core]") {
     }
 }
 
-TEST_CASE("Osc B's Saw and Pulse pictures bend their phase as the engine does", "[core]") {
+TEST_CASE("Osc B's Saw and Pulse read their shape at the phase their feedback bends", "[core]") {
     for (double fb : {0.25, 0.6, 1.0}) {
         for (double phase = 0.01; phase < 1.0; phase += 0.0371) {
             CAPTURE(fb, phase);
             const double bent = hl::oscBEdgeFeedbackPhase(phase, fb);
-            CHECK(hl::evalOscBShape(hl::OscBShape::saw, phase, fb) == Catch::Approx(2.0 * bent - 1.0).margin(1.0e-12));
-            CHECK(hl::evalOscBShape(hl::OscBShape::pulse, phase, fb) == (bent < 0.5 ? 0.88 : -0.88));
+            hl::OscBMemory memory;
+            CHECK(hl::oscBSample(memory, hl::OscBShape::saw, phase, 0.0, fb) ==
+                  Catch::Approx(2.0 * bent - 1.0).margin(1.0e-12));
+            CHECK(hl::oscBSample(memory, hl::OscBShape::pulse, phase, 0.0, fb) == (bent < 0.5 ? 0.88 : -0.88));
         }
     }
+}
+
+TEST_CASE("The oscillator picture moves Osc A's phase by the running sum of Osc B, 3.5 times the amount",
+          "[core][truth]") {
+    constexpr double kTwoPi = 6.28318530717958647692;
+    constexpr int kN = 128;
+    constexpr int kStride = hl::kOscPictureSteps / kN;
+    const auto& bank = hl::wavetableBank();
+    const double incA = 1.0 / hl::kOscPictureSteps;
+    for (const double ratio : {1.0, 2.0, 3.0, 0.5}) {
+        for (const double fm : {0.0, 0.25, 1.0}) {
+            std::array<float, kN> wave{};
+            hl::sampleOscDisplayWave(wave, 1, 0.3, hl::OscModMode::clean, 0.0, hl::OscBShape::sine, fm, 0.0, ratio);
+            const double theta = kTwoPi * ratio * incA;
+            double worst = 0.0;
+            for (int i = 0; i < kN; ++i) {
+                // The sum of sin(k theta) over the n samples played so far, in closed form.
+                const double n = static_cast<double>(i * kStride + 1);
+                const double sum =
+                    (std::cos(0.5 * theta) - std::cos((n + 0.5) * theta)) / (2.0 * std::sin(0.5 * theta));
+                const double phase = n * incA + hl::kLinearFmIndex * fm * incA * sum;
+                const double want = hl::readWavetable(bank, 1, 0.3, phase, hl::oscAMipForFm(incA, fm));
+                worst = std::max(worst, std::abs(static_cast<double>(wave[static_cast<std::size_t>(i)]) - want));
+            }
+            CAPTURE(ratio, fm);
+            CHECK(worst < 1.0e-4);
+        }
+    }
+    // As a continuous law that sum is the integral of Osc B: a swing of 3.5 * amount / (pi * ratio) cycles.
+    const double theta = kTwoPi * 2.0 * incA;
+    const double swing = hl::kLinearFmIndex * incA * (std::cos(0.5 * theta) + 1.0) / (2.0 * std::sin(0.5 * theta));
+    CHECK(swing == Catch::Approx(hl::kLinearFmIndex / (3.14159265358979323846 * 2.0)).epsilon(1.0e-4));
 }
 
 TEST_CASE("Shaper first antiderivatives match raw nonlinearities numerically", "[core]") {

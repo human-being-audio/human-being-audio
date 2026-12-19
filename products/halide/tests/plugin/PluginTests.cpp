@@ -8,6 +8,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <thread>
@@ -166,6 +167,58 @@ TEST_CASE("Halide Bouncer renders stereo drag-out WAV stem cleanly", "[plugin]")
     REQUIRE(file.existsAsFile());
     REQUIRE(file.getSize() > 4096);
     file.deleteFile();
+}
+
+TEST_CASE("A dragged-out WAV plays the sound's own tail and ends at zero", "[plugin][bounce]") {
+    const auto frames = [](const std::vector<float>& audio) { return static_cast<int>(audio.size() / 2u); };
+    const auto peakOver = [](const std::vector<float>& audio, int firstFrame, int lastFrame) {
+        float peak = 0.0f;
+        for (int f = firstFrame; f < lastFrame; ++f)
+            peak = std::max({peak, std::abs(audio[static_cast<std::size_t>(f) * 2u]),
+                             std::abs(audio[static_cast<std::size_t>(f) * 2u + 1u])});
+        return peak;
+    };
+    const auto never = [] { return false; };
+    constexpr double kSr = 48000.0;
+    constexpr int kHoldFrames = 96000; // a bar at 120 bpm
+
+    hl::BounceRequest req;
+    req.sampleRate = kSr;
+    req.bpm = 120.0;
+    req.oversampling = 1;
+    req.params[hl::ParamId::chorusMix] = 0.0f;
+    req.params[hl::ParamId::phaserMix] = 0.0f;
+
+    SECTION("a dry pad with a 2.8 s release is not cut at 2.5 s") {
+        req.params[hl::ParamId::echoMix] = 0.0f;
+        req.params[hl::ParamId::ampRelease] = 2800.0f;
+        const auto audio = hl::renderBounce(req, never);
+        const int n = frames(audio);
+        // The engine's figure: the release and 50 ms.
+        CHECK(n == Catch::Approx(kHoldFrames + 2.85 * kSr).margin(256.0));
+        const float held = peakOver(audio, kHoldFrames - 4800, kHoldFrames);
+        REQUIRE(held > 0.01f);
+        CHECK(peakOver(audio, n - 256, n) < 1.0e-3f * held);
+        CHECK(audio[audio.size() - 2u] == 0.0f);
+        CHECK(audio[audio.size() - 1u] == 0.0f);
+    }
+
+    SECTION("a long echo is kept for eight seconds and faded, not chopped") {
+        req.params[hl::ParamId::ampRelease] = 2800.0f;
+        req.params[hl::ParamId::echoMix] = 0.6f;
+        req.params[hl::ParamId::echoSync] = 1.0f;
+        req.params[hl::ParamId::echoDiv] = static_cast<float>(hl::choices::echoDiv.size() - 1u);
+        req.params[hl::ParamId::echoFeedback] = 0.92f;
+        const auto audio = hl::renderBounce(req, never);
+        const int n = frames(audio);
+        CHECK(n == Catch::Approx(kHoldFrames + hl::kBounceMaxTailSeconds * kSr).margin(256.0));
+        // Still sounding a second before the end, which is why it is faded over the last half second.
+        const float before = peakOver(audio, n - 48000, n - 24000);
+        REQUIRE(before > 1.0e-3f);
+        CHECK(peakOver(audio, n - 256, n) < 0.01f * before);
+        CHECK(audio[audio.size() - 2u] == 0.0f);
+        CHECK(audio[audio.size() - 1u] == 0.0f);
+    }
 }
 
 TEST_CASE("Halide PluginEditor constructs and destroys cleanly", "[plugin]") {

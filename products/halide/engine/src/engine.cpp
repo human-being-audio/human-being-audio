@@ -39,21 +39,6 @@ namespace {
 inline constexpr int kMaxUnison = 5;
 inline constexpr int kControlBlock = 32;
 
-// PolyBLEP residual for clean band-limited Saw and Pulse on Oscillator B.
-inline double polyBlep(double t, double dt) noexcept HBA_NONBLOCKING {
-    if (dt <= 1.0e-9)
-        return 0.0;
-    if (t < dt) {
-        const double x = t / dt;
-        return x + x - x * x - 1.0;
-    }
-    if (t > 1.0 - dt) {
-        const double x = (t - 1.0) / dt;
-        return x * x + x + x + 1.0;
-    }
-    return 0.0;
-}
-
 // Precomputed 32-sample chunk rates for the envelopes (avoids per-sample std::exp() across voices).
 struct AdsrCoefs {
     hba::dsp::AdsrRates rates{};
@@ -113,6 +98,15 @@ StrikeCoefs makeStrikeCoefs(StrikeMode mode, double sr, double tone01, double de
     return c;
 }
 
+// The echo's delay: a division of the beat when it follows the tempo, else its own time.
+double echoDelaySeconds(bool sync, int div, double timeMs, double bpm) noexcept HBA_NONBLOCKING {
+    return sync ? (kEchoDivQuarters[static_cast<std::size_t>(div)] * (60.0 / bpm))
+                : (std::clamp(timeMs, 40.0, 1200.0) * 0.001);
+}
+
+// The first voice's Strike noise: what a single note plays and the Strike picture draws.
+inline constexpr std::uint32_t kStrikeSeed = 0x13579Bu;
+
 // Micro-transient Strike Exciter + Galois LFSR (poly 0x840000) colored air generator.
 struct StrikeExciter {
     std::uint32_t lfsr = 0x5A3C91u;
@@ -122,6 +116,11 @@ struct StrikeExciter {
     double phase2 = 0.0;
     double lpState = 0.0;
     double bpState = 0.0;
+    // Mallet's and Tine's two partials for this base-rate sample: their gain, mix and frequencies. tone() plays them.
+    double toneGain = 0.0;
+    double toneMix = 0.5;
+    double toneHz1 = 0.0;
+    double toneHz2 = 0.0;
 
     void reset(std::uint32_t seed) noexcept HBA_NONBLOCKING {
         lfsr = (seed & 0x7FFFFFu) | 1u;
@@ -131,6 +130,7 @@ struct StrikeExciter {
         phase2 = 0.0;
         lpState = 0.0;
         bpState = 0.0;
+        toneGain = 0.0;
     }
 
     void trigger() noexcept HBA_NONBLOCKING {
@@ -152,10 +152,14 @@ struct StrikeExciter {
         return static_cast<double>(signedVal) * (1.0 / 8388608.0);
     }
 
+    // Once a base-rate sample: the burst's envelope and its noise. The pitched partials are tone()'s, read at the
+    // oversampled rate: held across the oversampled samples they would reach the filters as a staircase, whose
+    // images above the base Nyquist the shaper folds back as tones that belong to no partial.
     double tick(StrikeMode mode, double sr, double pitchHz, const StrikeCoefs& c,
                 double velocity) noexcept HBA_NONBLOCKING {
         const double fs = std::max(8000.0, sr);
         const double velScale = 0.35 + 0.65 * std::clamp(velocity, 0.0, 1.0);
+        toneGain = 0.0;
 
         if (mode == StrikeMode::lfsrAir) {
             const double noise = nextLfsr();
@@ -174,21 +178,18 @@ struct StrikeExciter {
 
         switch (mode) {
         case StrikeMode::mallet: {
-            const double f1 = std::min(pitchHz * (2.2 + 1.2 * c.tone), 0.42 * fs);
-            const double f2 = std::min(pitchHz * (4.8 + 1.8 * c.tone), 0.42 * fs);
-            phase1 = wrapPhase01(phase1 + f1 / fs);
-            phase2 = wrapPhase01(phase2 + f2 / fs);
-            const double bar = 0.65 * std::sin(kTwoPi * phase1) + 0.35 * std::sin(kTwoPi * phase2);
-            const double knock = noise * env * env * 0.45;
-            return (bar * env + knock) * 0.85 * velScale;
+            toneHz1 = std::min(pitchHz * (2.2 + 1.2 * c.tone), 0.42 * fs);
+            toneHz2 = std::min(pitchHz * (4.8 + 1.8 * c.tone), 0.42 * fs);
+            toneMix = 0.65;
+            toneGain = env * 0.85 * velScale;
+            return noise * env * env * 0.45 * 0.85 * velScale;
         }
         case StrikeMode::tine: {
-            const double f1 = std::min(pitchHz * (5.0 + 4.0 * c.tone), 0.42 * fs);
-            const double f2 = std::min(pitchHz * (9.0 + 5.0 * c.tone), 0.42 * fs);
-            phase1 = wrapPhase01(phase1 + f1 / fs);
-            phase2 = wrapPhase01(phase2 + f2 / fs);
-            const double bell = 0.62 * std::sin(kTwoPi * phase1) + 0.38 * std::sin(kTwoPi * phase2);
-            return bell * env * 0.78 * velScale;
+            toneHz1 = std::min(pitchHz * (5.0 + 4.0 * c.tone), 0.42 * fs);
+            toneHz2 = std::min(pitchHz * (9.0 + 5.0 * c.tone), 0.42 * fs);
+            toneMix = 0.62;
+            toneGain = env * 0.78 * velScale;
+            return 0.0;
         }
         case StrikeMode::pluck: {
             lpState = (1.0 - c.pluckLpA) * noise + c.pluckLpA * lpState;
@@ -213,6 +214,15 @@ struct StrikeExciter {
         default:
             return 0.0;
         }
+    }
+
+    // Once an oversampled sample: the two partials tick() set, as sines at that rate.
+    double tone(double oversampledRate) noexcept HBA_NONBLOCKING {
+        if (toneGain <= 0.0)
+            return 0.0;
+        phase1 = wrapPhase01(phase1 + toneHz1 / oversampledRate);
+        phase2 = wrapPhase01(phase2 + toneHz2 / oversampledRate);
+        return (toneMix * std::sin(kTwoPi * phase1) + (1.0 - toneMix) * std::sin(kTwoPi * phase2)) * toneGain;
     }
 };
 
@@ -260,8 +270,7 @@ struct Voice {
     std::array<double, kMaxUnison> phaseA{};
     double phaseB = 0.0;
     double phaseSub = 0.0;
-    double oscBPrev1 = 0.0;
-    double oscBPrev2 = 0.0;
+    OscBMemory oscB;
 
     hba::dsp::Adsr ampEnv{kEnvShape};
     hba::dsp::Adsr fltEnv{kEnvShape};
@@ -290,12 +299,11 @@ struct Voice {
             x = 0.0;
         phaseB = 0.0;
         phaseSub = 0.0;
-        oscBPrev1 = 0.0;
-        oscBPrev2 = 0.0;
+        oscB = {};
         ampEnv.reset();
         fltEnv.reset();
         modEnv.reset();
-        strike.reset(0x13579Bu + static_cast<std::uint32_t>(idx) * 0x2468Au);
+        strike.reset(kStrikeSeed + static_cast<std::uint32_t>(idx) * 0x2468Au);
         sm = {};
         filterL.reset();
         filterR.reset();
@@ -329,6 +337,7 @@ struct Engine::Impl {
     std::vector<float> combPool;
     int combStride = 0;
     hba::dsp::NoteStack monoStack{};
+    std::array<std::uint8_t, 128> monoChannel{}; // the member channel each key in the stack was pressed on
     std::uint64_t noteCounter = 0;
     int lastMidiNote = 60;
     bool hasLastNote = false;
@@ -499,8 +508,7 @@ struct Engine::Impl {
                 }
                 v.phaseB = 0.0;
                 v.phaseSub = 0.0;
-                v.oscBPrev1 = 0.0;
-                v.oscBPrev2 = 0.0;
+                v.oscB = {};
                 v.sm.init = false;
                 v.filterL.reset();
                 v.filterR.reset();
@@ -560,6 +568,7 @@ struct Engine::Impl {
         // Mono / Legato mode uses voice 0 with NoteStack memory.
         const bool hadHeld = !monoStack.empty();
         monoStack.push(note);
+        monoChannel[static_cast<std::size_t>(note)] = static_cast<std::uint8_t>(ch);
         auto& v0 = voices[0];
         const bool legatoNoRetrig = (vMode == VoiceMode::legato) && hadHeld && v0.active;
         const bool shouldGlide = ((gMode == GlideMode::always) && hasLastNote) || (hadHeld && v0.active);
@@ -577,6 +586,8 @@ struct Engine::Impl {
                 if (top == voices[0].midiNote)
                     return;
                 voices[0].midiNote = top;
+                voices[0].memberChannel =
+                    std::clamp(static_cast<int>(monoChannel[static_cast<std::size_t>(top)]), 1, 16);
                 voices[0].targetPitch = static_cast<double>(top);
                 voices[0].held = true;
                 voices[0].notePressure = 0.0f;
@@ -664,60 +675,6 @@ struct Engine::Impl {
             touchWasActive = false;
             lastTouchChordMode = -1;
         }
-    }
-
-    double evalOscB(Voice& v, OscBShape shape, double phase01, double inc, double fbAmt) noexcept HBA_NONBLOCKING {
-        const double fbAvg = 0.5 * (v.oscBPrev1 + v.oscBPrev2);
-        // Per-shape self-PM scaling stays strictly below chaotic bifurcation across all 8 shapes.
-        double p = phase01;
-        if (fbAmt > 1.0e-4) {
-            if (shape == OscBShape::saw || shape == OscBShape::pulse) {
-                p = oscBEdgeFeedbackPhase(phase01, fbAmt);
-            } else {
-                const double gain = (shape == OscBShape::formant) ? 0.075 : 0.20;
-                p = wrapPhase01(phase01 + gain * fbAmt * fbAvg);
-            }
-        }
-        const double th = kTwoPi * p;
-        double out = 0.0;
-        switch (shape) {
-        case OscBShape::sine:
-            out = std::sin(th);
-            break;
-        case OscBShape::tri:
-            out = 1.0 - 4.0 * std::abs(p - 0.5);
-            break;
-        case OscBShape::saw:
-            out = (2.0 * p - 1.0) - polyBlep(p, inc);
-            break;
-        case OscBShape::pulse:
-            out = (p < 0.5 ? 1.0 : -1.0) + polyBlep(p, inc) - polyBlep(wrapPhase01(p + 0.5), inc);
-            out *= 0.88;
-            break;
-        case OscBShape::softBell:
-            out = 0.68 * std::sin(th) + 0.28 * std::sin(2.0 * th) + 0.14 * std::sin(3.0 * th);
-            break;
-        case OscBShape::formant: {
-            const double win = 0.5 - 0.5 * std::cos(th);
-            out = win * std::sin(3.0 * th);
-            break;
-        }
-        case OscBShape::super3:
-            out = 0.52 * std::sin(th) + 0.30 * std::sin(2.0 * th + 0.4) + 0.22 * std::sin(3.0 * th + 1.1);
-            break;
-        case OscBShape::feedback: {
-            const double s1 = std::sin(th + 0.48 * fbAvg);
-            out = std::sin(th + (0.65 + 0.40 * fbAmt) * s1);
-            break;
-        }
-        case OscBShape::count:
-        default:
-            out = std::sin(th);
-            break;
-        }
-        v.oscBPrev2 = v.oscBPrev1;
-        v.oscBPrev1 = out;
-        return out;
     }
 
     void process(const Params& params, const Transport& transport, const Expression& expression, float* outL,
@@ -833,7 +790,6 @@ struct Engine::Impl {
         const double bendRangeSt =
             static_cast<double>(kBendSemitones[static_cast<std::size_t>(params.choice(ParamId::bendRange))]);
         const double octShiftSt = 12.0 * std::round(static_cast<double>(params[ParamId::octave]));
-        const double oscAOctSt = 12.0 * std::round(static_cast<double>(params[ParamId::oscAOctave]));
 
         float blockPeakL = 0.0f;
         float blockPeakR = 0.0f;
@@ -847,7 +803,7 @@ struct Engine::Impl {
         Params modParams = params;
         const double gainAlpha = 1.0 - std::exp(-1.0 / (0.005 * sampleRate));
         const double paramAlpha = 1.0 - std::exp(-1.0 / (0.0015 * sampleRate));
-        const double oscAOctMult = std::exp2(oscAOctSt / 12.0);
+        const double oscAOctMult = oscAOctaveMultiplier(params[ParamId::oscAOctave]);
         const double dcCoeff = 1.0 - (kTwoPi * 12.0 / sampleRate);
 
         std::array<double, kMaxUnison> uniPanL{};
@@ -932,6 +888,27 @@ struct Engine::Impl {
             return vp;
         };
 
+        // What a voice's own sources read: its envelopes, key and velocity, and its member channel's expression.
+        auto fillVoiceSources = [&](const Voice& v, ModSourceValues& dst) noexcept HBA_NONBLOCKING {
+            const auto ch = static_cast<std::size_t>(v.memberChannel);
+            const bool member = v.memberChannel > 1;
+            dst[static_cast<std::size_t>(ModSource::fltEnv)] = v.fltEnv.level();
+            dst[static_cast<std::size_t>(ModSource::modEnv)] = v.modEnv.level();
+            dst[static_cast<std::size_t>(ModSource::key)] = std::clamp((v.currentPitch - 60.0) / 48.0, -1.0, 1.0);
+            dst[static_cast<std::size_t>(ModSource::vel)] = v.velocity;
+            dst[static_cast<std::size_t>(ModSource::voiceRnd)] = v.voiceRnd;
+            dst[static_cast<std::size_t>(ModSource::pressure)] =
+                std::max(expression.pressure, std::max(member ? chPress[ch] : 0.0f, v.notePressure));
+            dst[static_cast<std::size_t>(ModSource::slide)] =
+                member ? std::clamp(expression.slide + chSlide[ch], -1.0f, 1.0f) : expression.slide;
+            dst[static_cast<std::size_t>(ModSource::bend)] =
+                member ? std::clamp(static_cast<double>(expression.pitchBend) +
+                                        static_cast<double>(chBendSt[ch]) /
+                                            std::max(1.0, static_cast<double>(memberBendRangeSt)),
+                                    -1.0, 1.0)
+                       : static_cast<double>(expression.pitchBend);
+        };
+
         int pos = 0;
         while (pos < numSamples) {
             const int chunk = std::min(kControlBlock, numSamples - pos);
@@ -947,28 +924,7 @@ struct Engine::Impl {
                 }
             }
             if (leadVoice >= 0) {
-                const auto& lv = voices[static_cast<std::size_t>(leadVoice)];
-                modSources[static_cast<std::size_t>(ModSource::fltEnv)] = lv.fltEnv.level();
-                modSources[static_cast<std::size_t>(ModSource::modEnv)] = lv.modEnv.level();
-                modSources[static_cast<std::size_t>(ModSource::key)] =
-                    std::clamp((lv.currentPitch - 60.0) / 48.0, -1.0, 1.0);
-                modSources[static_cast<std::size_t>(ModSource::vel)] = lv.velocity;
-                modSources[static_cast<std::size_t>(ModSource::voiceRnd)] = lv.voiceRnd;
-                const float chP = (lv.memberChannel > 1) ? chPress[static_cast<std::size_t>(lv.memberChannel)] : 0.0f;
-                modSources[static_cast<std::size_t>(ModSource::pressure)] =
-                    std::max(expression.pressure, std::max(chP, lv.notePressure));
-                modSources[static_cast<std::size_t>(ModSource::slide)] =
-                    (lv.memberChannel > 1)
-                        ? std::clamp(expression.slide + chSlide[static_cast<std::size_t>(lv.memberChannel)], -1.0f,
-                                     1.0f)
-                        : expression.slide;
-                modSources[static_cast<std::size_t>(ModSource::bend)] =
-                    (lv.memberChannel > 1)
-                        ? std::clamp(static_cast<double>(expression.pitchBend) +
-                                         static_cast<double>(chBendSt[static_cast<std::size_t>(lv.memberChannel)]) /
-                                             std::max(1.0, static_cast<double>(memberBendRangeSt)),
-                                     -1.0, 1.0)
-                        : static_cast<double>(expression.pitchBend);
+                fillVoiceSources(voices[static_cast<std::size_t>(leadVoice)], modSources);
             } else {
                 modSources[static_cast<std::size_t>(ModSource::fltEnv)] = 0.0;
                 modSources[static_cast<std::size_t>(ModSource::modEnv)] = 0.0;
@@ -999,28 +955,7 @@ struct Engine::Impl {
                     voiceChunk[static_cast<std::size_t>(vi)] = leadChunk;
                 } else {
                     ModSourceValues vs = modSources;
-                    vs[static_cast<std::size_t>(ModSource::fltEnv)] = v.fltEnv.level();
-                    vs[static_cast<std::size_t>(ModSource::modEnv)] = v.modEnv.level();
-                    vs[static_cast<std::size_t>(ModSource::key)] =
-                        std::clamp((v.currentPitch - 60.0) / 48.0, -1.0, 1.0);
-                    vs[static_cast<std::size_t>(ModSource::vel)] = v.velocity;
-                    vs[static_cast<std::size_t>(ModSource::voiceRnd)] = v.voiceRnd;
-                    const float vChP =
-                        (v.memberChannel > 1) ? chPress[static_cast<std::size_t>(v.memberChannel)] : 0.0f;
-                    vs[static_cast<std::size_t>(ModSource::pressure)] =
-                        std::max(expression.pressure, std::max(vChP, v.notePressure));
-                    vs[static_cast<std::size_t>(ModSource::slide)] =
-                        (v.memberChannel > 1)
-                            ? std::clamp(expression.slide + chSlide[static_cast<std::size_t>(v.memberChannel)], -1.0f,
-                                         1.0f)
-                            : expression.slide;
-                    vs[static_cast<std::size_t>(ModSource::bend)] =
-                        (v.memberChannel > 1)
-                            ? std::clamp(static_cast<double>(expression.pitchBend) +
-                                             static_cast<double>(chBendSt[static_cast<std::size_t>(v.memberChannel)]) /
-                                                 std::max(1.0, static_cast<double>(memberBendRangeSt)),
-                                         -1.0, 1.0)
-                            : static_cast<double>(expression.pitchBend);
+                    fillVoiceSources(v, vs);
                     ModSends voiceSends{};
                     const ModSums vSums = Matrix::sums(routes, vs, voiceSends);
                     voiceChunk[static_cast<std::size_t>(vi)] = fillVoiceChunk(vSums);
@@ -1062,8 +997,7 @@ struct Engine::Impl {
             const double echoFb = std::clamp(mv(ParamId::echoFeedback), 0.0, 0.92);
             const double echoDiff = std::clamp(mv(ParamId::echoDiffusion), 0.0, 1.0);
             const double echoDamp = std::clamp(mv(ParamId::echoDamp), 0.0, 1.0);
-            const double echoSec = echoSync ? (kEchoDivQuarters[static_cast<std::size_t>(echoDiv)] * (60.0 / bpm))
-                                            : (std::clamp(mv(ParamId::echoTime), 40.0, 1200.0) * 0.001);
+            const double echoSec = echoDelaySeconds(echoSync, echoDiv, mv(ParamId::echoTime), bpm);
             const double targetOutGain = hba::dsp::dbToGain(mv(ParamId::outputGain));
             if (!spaceSmoothInit) {
                 smoothChorusMix = chorusMix;
@@ -1098,6 +1032,7 @@ struct Engine::Impl {
                 std::array<double, kMaxVoices> vF1BaseHz{};
                 std::array<double, kMaxVoices> vF2Hz{};
                 std::array<double, kMaxVoices> vStrike{};
+                std::array<double, kMaxVoices> vStrikeLevel{};
 
                 const double masterBendSt = expression.hasMasterBendSt
                                                 ? static_cast<double>(expression.masterBendSt)
@@ -1188,11 +1123,12 @@ struct Engine::Impl {
                         std::exp2(v.sm.logF2Cut + vp.f2KeyTrack * keyOct + v.sm.f2EnvAmt * 5.2 * fe + 0.6 * velOct),
                         20.0, 0.44 * osSr);
 
+                    // The burst runs from the note whatever the level, so a level that arrives later finds what is
+                    // left of it, not a strike of its own.
+                    const double strikeNoise = v.strike.tick(strikeMode, sampleRate, hz, vp.strikeCoefs, v.velocity);
                     if (v.sm.strikeLevel > 1.0e-4) {
-                        const double st =
-                            v.strike.tick(strikeMode, sampleRate, hz, vp.strikeCoefs, v.velocity) * v.sm.strikeLevel;
-                        vStrike[static_cast<std::size_t>(vi)] = st;
-                        strikePeak = std::max(strikePeak, std::abs(st));
+                        vStrike[static_cast<std::size_t>(vi)] = strikeNoise * v.sm.strikeLevel;
+                        vStrikeLevel[static_cast<std::size_t>(vi)] = v.sm.strikeLevel;
                     }
 
                     peakAmpEnv = std::max(peakAmpEnv, ae);
@@ -1219,12 +1155,10 @@ struct Engine::Impl {
 
                             // Advance Oscillator B
                             v.phaseB = wrapPhase01(v.phaseB + incB);
-                            const double oscBVal = evalOscB(v, oscBShape, v.phaseB, incB, sm.oscBFb);
+                            const double oscBVal = oscBSample(v.oscB, oscBShape, v.phaseB, incB, sm.oscBFb);
 
-                            // Advance Oscillator A (1..5 unison strands) with True Thru-Zero Linear FM from Osc B!
-                            // Linear FM depth up to +/- 3.5x carrier frequency -> reverses phase cleanly through zero.
-                            const double fmFactor = 1.0 + 3.5 * sm.oscBFmAmt * oscBVal;
-                            const double fmMipScale = 1.0 + 2.0 * sm.oscBFmAmt;
+                            // Advance Oscillator A (1..5 unison strands) under Osc B's linear FM.
+                            const double fmFactor = linearFmFactor(sm.oscBFmAmt, oscBVal);
                             const auto& detRow = uniDetuneMult[static_cast<std::size_t>(vi)];
                             double sigAL = 0.0;
                             double sigAR = 0.0;
@@ -1233,9 +1167,9 @@ struct Engine::Impl {
                                 auto& ph = v.phaseA[static_cast<std::size_t>(u)];
                                 ph = wrapPhase01(ph + incA * fmFactor);
 
-                                const double modP = applyOscPhaseMod(oscAMod, ph, sm.oscAWarp);
-                                const int mip = wavetableMipForInc(incA * fmMipScale);
-                                double s = readWavetable(*bank, oscATable, sm.oscAPos, modP, mip);
+                                const double modP = applyOscPhaseModWrapped(oscAMod, ph, sm.oscAWarp);
+                                const int mip = oscAMipForFm(incA, sm.oscBFmAmt);
+                                double s = readWavetableWrapped(*bank, oscATable, sm.oscAPos, modP, mip);
                                 s = applyOscAmpMod(oscAMod, s, modP, sm.oscAWarp);
 
                                 sigAL += s * uniPanL[static_cast<std::size_t>(u)];
@@ -1246,14 +1180,18 @@ struct Engine::Impl {
 
                             // Balanced Ring Mod between Osc A and Osc B
                             if (sm.oscBRingAmt > 1.0e-4) {
-                                sigAL = sigAL * (1.0 - sm.oscBRingAmt) + (sigAL * oscBVal) * (1.15 * sm.oscBRingAmt);
-                                sigAR = sigAR * (1.0 - sm.oscBRingAmt) + (sigAR * oscBVal) * (1.15 * sm.oscBRingAmt);
+                                sigAL = ringModulate(sigAL, oscBVal, sm.oscBRingAmt);
+                                sigAR = ringModulate(sigAR, oscBVal, sm.oscBRingAmt);
                             }
 
                             // Scale Osc A + Osc B + Strike
                             const double inAL = sigAL * sm.oscALevel * sm.oscAPanL;
                             const double inAR = sigAR * sm.oscALevel * sm.oscAPanR;
-                            const double bAndStrike = oscBVal * sm.oscBLevel + vStrike[static_cast<std::size_t>(vi)];
+                            const double strikeLevel = vStrikeLevel[static_cast<std::size_t>(vi)];
+                            const double strike = vStrike[static_cast<std::size_t>(vi)] +
+                                                  (strikeLevel > 0.0 ? v.strike.tone(osSr) * strikeLevel : 0.0);
+                            strikePeak = std::max(strikePeak, std::abs(strike));
+                            const double bAndStrike = oscBVal * sm.oscBLevel + strike;
 
                             // Filter 1 & Filter 2 cutoff (F2 & non-FM F1 hoisted to base sample rate)
                             const double f1Hz =
@@ -1400,6 +1338,7 @@ struct Engine::Impl {
         telemetry.active = (activeCount > 0) || (blockPeakL > 1.0e-4f) || (blockPeakR > 1.0e-4f);
         telemetry.sampleRate = static_cast<float>(sampleRate);
         telemetry.oversampling = activeOs;
+        telemetry.bpm = static_cast<float>(bpm);
         telemetry.spectrum = spectrum.smoothed;
         // Linearize stereo Lissajous waveform oldest -> newest so the scope never draws a wrap-around chord.
         for (int i = 0; i < kTelemetryWavePts; ++i) {
@@ -1512,11 +1451,8 @@ double Engine::tailSeconds(const Params& params) const noexcept HBA_NONBLOCKING 
         const double fb = std::clamp(static_cast<double>(params[ParamId::echoFeedback]), 0.0, 0.92);
         const double rawBpm = impl_->lastBpm.load(std::memory_order_relaxed);
         const double bpm = (rawBpm > 20.0 && rawBpm < 400.0) ? rawBpm : 120.0;
-        const int echoDiv = params.choice(ParamId::echoDiv);
-        const double delaySec =
-            params.on(ParamId::echoSync)
-                ? (kEchoDivQuarters[static_cast<std::size_t>(echoDiv)] * (60.0 / bpm))
-                : (std::clamp(static_cast<double>(params[ParamId::echoTime]), 40.0, 1200.0) * 0.001);
+        const double delaySec = echoDelaySeconds(params.on(ParamId::echoSync), params.choice(ParamId::echoDiv),
+                                                 params[ParamId::echoTime], bpm);
         const double repeats = (fb > 0.02) ? std::min(16.0, -3.0 / std::log10(std::max(0.05, fb))) : 1.0;
         echoTail = delaySec * repeats;
     }
@@ -1554,6 +1490,40 @@ double Engine::measureShaperBlock(DriveMode mode, double drive, const double* in
         peak = std::max(peak, std::abs(y));
     }
     return peak;
+}
+
+void Engine::measureStrikeBlock(StrikeMode mode, double tone, double decayMs, double pitchHz, double sampleRate,
+                                float* out, int numSamples) noexcept HBA_NONBLOCKING {
+    const StrikeCoefs coefs =
+        makeStrikeCoefs(mode, sampleRate, std::clamp(tone, 0.0, 1.0), std::clamp(decayMs, 5.0, 500.0));
+    StrikeExciter strike;
+    strike.reset(kStrikeSeed);
+    strike.trigger();
+    for (int i = 0; i < numSamples; ++i) {
+        const double noise = strike.tick(mode, sampleRate, pitchHz, coefs, 1.0);
+        out[i] = static_cast<float>(noise + strike.tone(sampleRate));
+    }
+}
+
+void Engine::measureEchoBlock(const Params& params, double bpm, double sampleRate, float* left, float* right,
+                              int numSamples) {
+    // A click this small stays on the straight part of the echo's tanh stages: the picture is its linear response.
+    constexpr double kClick = 0.01;
+    HadamardCrystalEcho echo;
+    echo.prepare(sampleRate);
+    const double delaySec =
+        echoDelaySeconds(params.on(ParamId::echoSync), params.choice(ParamId::echoDiv), params[ParamId::echoTime], bpm);
+    const double fb = std::clamp(static_cast<double>(params[ParamId::echoFeedback]), 0.0, 0.92);
+    const double diffusion = std::clamp(static_cast<double>(params[ParamId::echoDiffusion]), 0.0, 1.0);
+    const double damp = std::clamp(static_cast<double>(params[ParamId::echoDamp]), 0.0, 1.0);
+    for (int i = 0; i < numSamples; ++i) {
+        const double dry = i == 0 ? kClick : 0.0;
+        double l = dry;
+        double r = dry;
+        echo.process(sampleRate, 1.0, delaySec, fb, diffusion, damp, l, r);
+        left[i] = static_cast<float>((l - dry) / kClick);
+        right[i] = static_cast<float>((r - dry) / kClick);
+    }
 }
 
 } // namespace hl

@@ -5,6 +5,7 @@
 #include "hl/filter_law.h"
 #include "hl/preset.h"
 #include "hl/shaper_law.h"
+#include "hl/wavetables.h"
 
 #include <hba/dsp/probe.h>
 
@@ -840,4 +841,406 @@ TEST_CASE("Mono: lifting a held key that is not sounding leaves the sounding not
     play(eng, p, 2);
     CHECK(eng.telemetry().voices[0].midiNote == 64);
     CHECK(eng.telemetry().voices[0].ampEnv == Catch::Approx(settled).margin(0.02f));
+}
+
+namespace {
+
+// Strike alone, dry: nothing else sounds, and the filters and the space are out of its way.
+hl::Params strikeOnlyParams(hl::StrikeMode mode) {
+    hl::Params p;
+    p[hl::ParamId::strikeMode] = static_cast<float>(mode);
+    p[hl::ParamId::strikeLevel] = 1.0f;
+    p[hl::ParamId::oscALevel] = 0.0f;
+    p[hl::ParamId::oscBLevel] = 0.0f;
+    p[hl::ParamId::subLevel] = 0.0f;
+    p[hl::ParamId::ampAttack] = 0.5f;
+    p[hl::ParamId::ampSustain] = 1.0f;
+    p[hl::ParamId::filt1Cutoff] = 18000.0f;
+    p[hl::ParamId::filt1Res] = 0.0f;
+    p[hl::ParamId::filt1EnvAmt] = 0.0f;
+    p[hl::ParamId::filt1KeyTrack] = 0.0f;
+    p[hl::ParamId::filt1FmAmt] = 0.0f;
+    p[hl::ParamId::velToFilt] = 0.0f;
+    p[hl::ParamId::filt2Model] = 0.0f;
+    p[hl::ParamId::chorusMix] = 0.0f;
+    p[hl::ParamId::phaserMix] = 0.0f;
+    p[hl::ParamId::echoMix] = 0.0f;
+    p[hl::ParamId::limit] = 0.0f;
+    return p;
+}
+
+std::vector<float> render(hl::Engine& eng, const hl::Params& p, int samples) {
+    std::vector<float> l(static_cast<std::size_t>(samples), 0.0f), r(l.size(), 0.0f);
+    eng.setVoicing(static_cast<hl::VoiceMode>(p.choice(hl::ParamId::voiceMode)),
+                   static_cast<hl::GlideMode>(p.choice(hl::ParamId::glideMode)));
+    for (int pos = 0; pos < samples; pos += 256)
+        eng.process(p, {120.0, 0.0, true}, {}, l.data() + pos, r.data() + pos, std::min(256, samples - pos));
+    return l;
+}
+
+float peakOf(const std::vector<float>& x) {
+    float peak = 0.0f;
+    for (const float v : x)
+        peak = std::max(peak, std::abs(v));
+    return peak;
+}
+
+} // namespace
+
+TEST_CASE("Strike fires at the note: a level that arrives after the burst finds none of it", "[engine][strike]") {
+    for (const auto mode : {hl::StrikeMode::mallet, hl::StrikeMode::tine, hl::StrikeMode::pluck, hl::StrikeMode::breath,
+                            hl::StrikeMode::bow}) {
+        CAPTURE(static_cast<int>(mode));
+        auto p = strikeOnlyParams(mode);
+        p[hl::ParamId::strikeDecay] = 30.0f;
+
+        hl::Engine atNote;
+        atNote.prepare(48000.0, 256);
+        atNote.noteOn(60, 0.9f, 1);
+        const float burst = peakOf(render(atNote, p, 24000));
+        REQUIRE(burst > 0.01f);
+
+        hl::Engine late;
+        late.prepare(48000.0, 256);
+        p[hl::ParamId::strikeLevel] = 0.0f;
+        late.noteOn(60, 0.9f, 1);
+        CHECK(peakOf(render(late, p, 24000)) == 0.0f);
+        p[hl::ParamId::strikeLevel] = 1.0f;
+        CHECK(peakOf(render(late, p, 24000)) < 1.0e-4f * burst);
+    }
+}
+
+TEST_CASE("Tine's partials reach the shaper at the oversampled rate, without the base rate's images",
+          "[engine][strike]") {
+    // Strike Tone at 0 puts Tine's partials on the note's 5th and 9th harmonics, so everything a shaper makes of
+    // them is a harmonic too. Held at the base rate across the oversampled samples they carry images at 48 kHz less
+    // each partial, which a Filter 1 that passes highs hands to the shaper to fold back between the harmonics:
+    // -48 to -63 dB of the tone measured that way, -87 dB and under read at the oversampled rate.
+    constexpr double kNoteHz = 1046.5022612023945; // C6
+    for (const auto model : {3, 5, 9}) {           // Morph 12, Phase Warp, HP 24
+        for (const auto drive : {hl::DriveMode::cubic, hl::DriveMode::waveWrap, hl::DriveMode::sineClip}) {
+            CAPTURE(model, static_cast<int>(drive));
+            hl::Engine eng;
+            eng.prepare(48000.0, 256);
+            eng.setOversamplingOverride(2);
+            auto p = strikeOnlyParams(hl::StrikeMode::tine);
+            p[hl::ParamId::strikeTone] = 0.0f;
+            p[hl::ParamId::strikeDecay] = 500.0f;
+            p[hl::ParamId::filt1Model] = static_cast<float>(model);
+            p[hl::ParamId::filt1Cutoff] = 2000.0f;
+            p[hl::ParamId::driveMode] = static_cast<float>(drive);
+            p[hl::ParamId::driveAmt] = 1.0f;
+            eng.noteOn(84, 1.0f, 1);
+            const auto out = render(eng, p, 16384);
+            CHECK(hba::dsp::probe::inharmonicDb(out.data(), out.size(), kNoteHz, 48000.0, 24) < -80.0);
+        }
+    }
+}
+
+TEST_CASE("The oscillator picture's harmonics are the ones a note plays", "[truth][osc][picture]") {
+    // A2 at this rate is kOscPictureSteps samples a cycle: the note the picture is.
+    constexpr double kHz = 110.0;
+    constexpr double kSr = kHz * hl::kOscPictureSteps;
+    constexpr int kCycles = 32;
+    constexpr int kHarmonics = 8;
+    // Every sample of the picture's cycle, so its harmonics fold exactly as the note's do.
+    constexpr int kPoints = hl::kOscPictureSteps;
+    constexpr double kTwoPi = 6.28318530717958647692;
+
+    struct Case {
+        const char* name;
+        int table;
+        float pos;
+        hl::OscModMode mod;
+        float warp;
+        hl::OscBShape shape;
+        float ratioPitch;
+        float fm, ring, feedback, octave;
+    };
+    // Each is a sound that repeats every cycle of Osc A: a whole ratio, and an Osc B whose mean is zero. Sine, Tri,
+    // Bell, Formant, Super3 and Feedback read their own last two samples for feedback, which leaves a mean that moves
+    // Osc A's pitch, so with feedback up their cycle does not close and has no harmonics to compare.
+    const std::array<Case, 6> cases{{
+        {"sine FM at 2x", 1, 0.3f, hl::OscModMode::clean, 0.0f, hl::OscBShape::sine, -8.0f, 0.5f, 0.0f, 0.0f, 0.0f},
+        {"deep sine FM at 3x", 0, 0.0f, hl::OscModMode::clean, 0.0f, hl::OscBShape::sine, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f},
+        {"bell FM and ring at 1x", 8, 0.5f, hl::OscModMode::phaseBend, 0.4f, hl::OscBShape::softBell, -16.0f, 0.35f,
+         0.5f, 0.0f, 0.0f},
+        {"pulse with feedback at 2x", 2, 0.7f, hl::OscModMode::clean, 0.0f, hl::OscBShape::pulse, -8.0f, 0.4f, 0.0f,
+         0.7f, 0.0f},
+        {"saw with feedback", 5, 0.2f, hl::OscModMode::spectralTilt, -0.3f, hl::OscBShape::saw, -16.0f, 0.3f, 0.25f,
+         0.5f, 0.0f},
+        {"Osc A an octave up", 1, 0.3f, hl::OscModMode::clean, 0.0f, hl::OscBShape::sine, 8.0f, 0.6f, 0.0f, 0.0f, 1.0f},
+    }};
+
+    for (const auto& c : cases) {
+        hl::Params p;
+        p[hl::ParamId::oscATable] = static_cast<float>(c.table % hl::kTablesPerBank);
+        p[hl::ParamId::oscABank] = static_cast<float>(c.table / hl::kTablesPerBank);
+        p[hl::ParamId::oscAPos] = c.pos;
+        p[hl::ParamId::oscAModMode] = static_cast<float>(c.mod);
+        p[hl::ParamId::oscAWarp] = c.warp;
+        p[hl::ParamId::oscAOctave] = c.octave;
+        // Quiet enough that the filter's own curve adds no harmonics.
+        p[hl::ParamId::oscALevel] = 0.05f;
+        p[hl::ParamId::unisonVoices] = 0.0f;
+        p[hl::ParamId::oscBShape] = static_cast<float>(c.shape);
+        p[hl::ParamId::oscBRatioMode] = 1.0f;
+        p[hl::ParamId::oscBPitch] = c.ratioPitch;
+        p[hl::ParamId::oscBFine] = 0.0f;
+        p[hl::ParamId::oscBFmAmt] = c.fm;
+        p[hl::ParamId::oscBRingAmt] = c.ring;
+        p[hl::ParamId::oscBFeedback] = c.feedback;
+        p[hl::ParamId::oscBLevel] = 0.0f;
+        p[hl::ParamId::strikeLevel] = 0.0f;
+        p[hl::ParamId::subLevel] = 0.0f;
+        p[hl::ParamId::ampSustain] = 1.0f;
+        p[hl::ParamId::filt1Model] = 0.0f;
+        p[hl::ParamId::filt1Cutoff] = 20000.0f;
+        p[hl::ParamId::filt1Res] = 0.0f;
+        p[hl::ParamId::filt1EnvAmt] = 0.0f;
+        p[hl::ParamId::filt1KeyTrack] = 0.0f;
+        p[hl::ParamId::filt1FmAmt] = 0.0f;
+        p[hl::ParamId::velToFilt] = 0.0f;
+        p[hl::ParamId::filt2Model] = 0.0f;
+        p[hl::ParamId::driveMode] = 0.0f;
+        p[hl::ParamId::chorusMix] = 0.0f;
+        p[hl::ParamId::phaserMix] = 0.0f;
+        p[hl::ParamId::echoMix] = 0.0f;
+        p[hl::ParamId::limit] = 0.0f;
+
+        hl::Engine eng;
+        eng.prepare(kSr, 256);
+        eng.setOversamplingOverride(1);
+        // Osc A's octave moves its pitch, so the key is the one that leaves Osc A at 110 Hz.
+        eng.noteOn(45 - 12 * static_cast<int>(c.octave), 1.0f, 1);
+        const int settle = hl::kOscPictureSteps * 24;
+        const int count = hl::kOscPictureSteps * kCycles;
+        const auto played = render(eng, p, settle + count);
+
+        std::array<float, kPoints> picture{};
+        hl::sampleOscDisplayWave(picture, p.wavetableIndex(), c.pos, c.mod, c.warp, c.shape, c.fm, c.ring,
+                                 hl::oscBPerOscA(p), c.feedback);
+
+        std::array<double, kHarmonics> heard{}, drawn{};
+        double heardSum = 0.0, drawnSum = 0.0;
+        for (int k = 1; k <= kHarmonics; ++k) {
+            const auto i = static_cast<std::size_t>(k - 1);
+            heard[i] = std::abs(
+                hba::dsp::probe::spectrumAt(played.data() + settle, static_cast<std::size_t>(count), kHz * k, kSr));
+            double re = 0.0, im = 0.0;
+            for (int n = 0; n < kPoints; ++n) {
+                const double w = kTwoPi * k * n / kPoints;
+                re += picture[static_cast<std::size_t>(n)] * std::cos(w);
+                im -= picture[static_cast<std::size_t>(n)] * std::sin(w);
+            }
+            drawn[i] = std::hypot(re, im);
+            heardSum += heard[i] * heard[i];
+            drawnSum += drawn[i] * drawn[i];
+        }
+        REQUIRE(heardSum > 0.0);
+        REQUIRE(drawnSum > 0.0);
+        for (int k = 1; k <= kHarmonics; ++k) {
+            const auto i = static_cast<std::size_t>(k - 1);
+            const double heardDb = 10.0 * std::log10(std::max(heard[i] * heard[i] / heardSum, 1.0e-12));
+            const double drawnDb = 10.0 * std::log10(std::max(drawn[i] * drawn[i] / drawnSum, 1.0e-12));
+            if (drawnDb < -40.0)
+                continue;
+            INFO(c.name << ": harmonic " << k << " heard " << heardDb << " dB, drawn " << drawnDb << " dB");
+            CHECK(std::abs(heardDb - drawnDb) <= 0.05);
+        }
+    }
+}
+
+namespace {
+
+double energyDb(const std::vector<float>& x, double fromSec, double toSec, double sr) {
+    double sum = 0.0;
+    const auto last = std::min(x.size(), static_cast<std::size_t>(toSec * sr));
+    for (auto i = static_cast<std::size_t>(fromSec * sr); i < last; ++i)
+        sum += static_cast<double>(x[i]) * static_cast<double>(x[i]);
+    return 10.0 * std::log10(std::max(sum, 1.0e-20));
+}
+
+} // namespace
+
+TEST_CASE("The Strike picture's burst is the one a note plays", "[truth][strike][picture]") {
+    constexpr double kSr = 48000.0;
+    constexpr double kDecayMs = 60.0;
+    constexpr double kC4 = 261.6255653005986;
+    for (const auto mode : {hl::StrikeMode::mallet, hl::StrikeMode::tine, hl::StrikeMode::pluck, hl::StrikeMode::breath,
+                            hl::StrikeMode::bow}) {
+        hl::Params p = strikeOnlyParams(mode);
+        p[hl::ParamId::strikeTone] = 0.5f;
+        p[hl::ParamId::strikeDecay] = static_cast<float>(kDecayMs);
+        hl::Engine eng;
+        eng.prepare(kSr, 256);
+        eng.setOversamplingOverride(1);
+        eng.noteOn(60, 1.0f, 1);
+        const auto played = render(eng, p, 4800);
+
+        std::vector<float> drawn(4800, 0.0f);
+        hl::Engine::measureStrikeBlock(mode, 0.5, kDecayMs, kC4, kSr, drawn.data(), 4800);
+
+        // The burst's level through its decay, each quarter against the first.
+        const double playedRef = energyDb(played, 0.001, 0.015, kSr);
+        const double drawnRef = energyDb(drawn, 0.001, 0.015, kSr);
+        for (int q = 1; q < 4; ++q) {
+            const double from = 0.015 * q;
+            const double playedDb = energyDb(played, from, from + 0.015, kSr) - playedRef;
+            const double drawnDb = energyDb(drawn, from, from + 0.015, kSr) - drawnRef;
+            INFO("mode " << static_cast<int>(mode) << " quarter " << q << ": played " << playedDb << " dB, drawn "
+                         << drawnDb << " dB");
+            CHECK(std::abs(playedDb - drawnDb) < 0.75);
+        }
+    }
+}
+
+TEST_CASE("The Space picture's repeats land where the echo plays them, at its levels", "[truth][space][picture]") {
+    constexpr double kSr = 48000.0;
+    constexpr int kLen = 48000;
+    constexpr double kDelay = 0.2;
+
+    SECTION("the plain echo is a ping-pong at 1 : 0.75, each repeat down by the feedback and the damping") {
+        hl::Params p;
+        p[hl::ParamId::echoSync] = 0.0f;
+        p[hl::ParamId::echoTime] = 200.0f;
+        p[hl::ParamId::echoFeedback] = 0.6f;
+        p[hl::ParamId::echoDiffusion] = 0.0f;
+        p[hl::ParamId::echoDamp] = 0.0f;
+        std::vector<float> left(kLen, 0.0f), right(kLen, 0.0f);
+        hl::Engine::measureEchoBlock(p, 120.0, kSr, left.data(), right.data(), kLen);
+        const auto peakAt = [&](const std::vector<float>& x, double fromSec, double toSec) {
+            std::size_t best = static_cast<std::size_t>(fromSec * kSr);
+            for (auto i = best; i < static_cast<std::size_t>(toSec * kSr); ++i)
+                if (std::abs(x[i]) > std::abs(x[best]))
+                    best = i;
+            return static_cast<double>(best) / kSr;
+        };
+        CHECK(peakAt(left, 0.0, 0.3) == Catch::Approx(kDelay).margin(0.0001));
+        CHECK(peakAt(right, 0.0, 0.16) == Catch::Approx(0.75 * kDelay).margin(0.0001));
+        CHECK(peakAt(left, 0.3, 0.5) == Catch::Approx(1.75 * kDelay).margin(0.0001));
+        CHECK(peakAt(right, 0.16, 0.45) == Catch::Approx(1.75 * kDelay).margin(0.0001));
+        CHECK(peakAt(left, 0.5, 0.65) == Catch::Approx(2.75 * kDelay).margin(0.0001));
+        CHECK(peakAt(right, 0.45, 0.65) == Catch::Approx(2.5 * kDelay).margin(0.0001));
+        // The first repeat is the click at the echo's return gain. The damping's one pole at its brightest keeps
+        // (1 - 0.12) / (1 + 0.12) of a click's energy each time round.
+        CHECK(energyDb(left, 0.19, 0.21, kSr) == Catch::Approx(20.0 * std::log10(0.68)).margin(0.01));
+        const double perRepeat = 20.0 * std::log10(0.6) + 10.0 * std::log10(0.88 / 1.12);
+        CHECK(energyDb(left, 0.34, 0.36, kSr) - energyDb(right, 0.14, 0.16, kSr) ==
+              Catch::Approx(perRepeat).margin(0.05));
+    }
+
+    SECTION("a click through the whole engine comes back when and as loud as the picture says") {
+        for (const float diffusion : {0.0f, 0.6f}) {
+            hl::Params p = strikeOnlyParams(hl::StrikeMode::pluck);
+            p[hl::ParamId::strikeTone] = 1.0f;
+            p[hl::ParamId::strikeDecay] = 5.0f;
+            p[hl::ParamId::echoMix] = 0.5f;
+            p[hl::ParamId::echoSync] = 0.0f;
+            p[hl::ParamId::echoTime] = 200.0f;
+            p[hl::ParamId::echoFeedback] = 0.6f;
+            p[hl::ParamId::echoDiffusion] = diffusion;
+            p[hl::ParamId::echoDamp] = 0.2f;
+            hl::Engine eng;
+            eng.prepare(kSr, 256);
+            eng.setOversamplingOverride(1);
+            eng.noteOn(60, 1.0f, 1);
+            const auto played = render(eng, p, kLen);
+
+            std::vector<float> left(kLen, 0.0f), right(kLen, 0.0f);
+            hl::Engine::measureEchoBlock(p, 120.0, kSr, left.data(), right.data(), kLen);
+
+            // The burst is no ideal click, so the two are compared a frequency at a time: what came back of each,
+            // against what went in.
+            const auto lineDb = [&](const std::vector<float>& x, double fromSec, double hz) {
+                const auto from = static_cast<std::size_t>(fromSec * kSr);
+                const auto count = static_cast<std::size_t>(0.105 * kSr);
+                return hba::dsp::probe::toDb(std::abs(hba::dsp::probe::spectrumAt(x.data() + from, count, hz, kSr)));
+            };
+            const double mixDb = 20.0 * std::log10(0.5);
+            for (const double at : {kDelay, 1.75 * kDelay, 2.75 * kDelay}) {
+                for (const double hz : {400.0, 1000.0, 2500.0, 6000.0}) {
+                    const double playedDb = lineDb(played, at - 0.005, hz) - lineDb(played, 0.0, hz);
+                    const double drawnDb = lineDb(left, at - 0.005, hz) + mixDb;
+                    INFO("diffusion " << diffusion << " at " << at << " s, " << hz << " Hz: played " << playedDb
+                                      << " dB, drawn " << drawnDb << " dB");
+                    // The cloud rings past the window that isolates a repeat, so with diffusion they agree less
+                    // closely.
+                    CHECK(std::abs(playedDb - drawnDb) < (diffusion > 0.0f ? 0.5 : 0.1));
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("Mono returns to a held key on that key's own MPE channel", "[engine][mpe]") {
+    hl::Engine eng;
+    eng.prepare(48000.0, 256);
+    hl::Params p;
+    p[hl::ParamId::voiceMode] = static_cast<float>(hl::VoiceMode::mono);
+    p[hl::ParamId::oscATable] = 0.0f;
+    p[hl::ParamId::oscAPos] = 0.0f;
+    p[hl::ParamId::oscAModMode] = 0.0f;
+    p[hl::ParamId::unisonVoices] = 0.0f;
+    p[hl::ParamId::oscBFmAmt] = 0.0f;
+    p[hl::ParamId::oscBLevel] = 0.0f;
+    p[hl::ParamId::strikeLevel] = 0.0f;
+    p[hl::ParamId::subLevel] = 0.0f;
+    p[hl::ParamId::filt1Cutoff] = 18000.0f;
+    p[hl::ParamId::filt2Model] = 0.0f;
+    p[hl::ParamId::driveMode] = 0.0f;
+    p[hl::ParamId::chorusMix] = 0.0f;
+    p[hl::ParamId::phaserMix] = 0.0f;
+    p[hl::ParamId::echoMix] = 0.0f;
+    p[hl::ParamId::glideMs] = 0.0f;
+
+    // A3 on channel 2, then A4 on channel 3 with that finger bent up a fifth. Lifting A4 returns to A3, which its
+    // own finger never bent: 220 Hz, not the 329.6 Hz the lifted finger's bend would make of it.
+    render(eng, p, 256);
+    eng.noteOn(57, 0.9f, 2);
+    eng.noteOn(69, 0.9f, 3);
+    eng.setChannelPitchBend(3, 7.0f);
+    render(eng, p, 4096);
+    REQUIRE(eng.telemetry().voices[0].midiNote == 69);
+    eng.noteOff(69, 3);
+    const auto out = render(eng, p, 8192);
+    REQUIRE(eng.telemetry().voices[0].midiNote == 57);
+    const double own = std::abs(hba::dsp::probe::spectrumAt(out.data() + 4096, 4096, 220.0, 48000.0));
+    const double lifted =
+        std::abs(hba::dsp::probe::spectrumAt(out.data() + 4096, 4096, 220.0 * std::exp2(7.0 / 12.0), 48000.0));
+    CHECK(own > lifted * 20.0);
+}
+
+TEST_CASE("Oscillator A plays a table's harmonics and under -74 dB between them", "[truth][osc]") {
+    // One steady voice of Oscillator A alone, dry, through a Filter 1 that passes everything: what lies off the
+    // note's harmonics below 20 kHz is what reading the table adds. Measured over all 32 tables, 73 notes and three
+    // wave positions, the worst is -76 dB (Pluck String's last frame at C1, 1x) with 1024-sample tables; 256-sample
+    // tables left -50 dB at 1x and -61 dB at 2x.
+    static_assert(hl::kWtSamples >= 1024, "shorter tables leave tones between the harmonics: measure before changing");
+    for (const int table : {0, 8, 30})
+        for (const int os : {1, 2})
+            for (const int note : {24, 42}) {
+                CAPTURE(table, os, note);
+                hl::Engine eng;
+                eng.prepare(48000.0, 256);
+                eng.setOversamplingOverride(os);
+                hl::Params p = strikeOnlyParams(hl::StrikeMode::tine);
+                p[hl::ParamId::strikeLevel] = 0.0f;
+                p[hl::ParamId::oscALevel] = 0.85f;
+                p[hl::ParamId::oscABank] = static_cast<float>(table / hl::kTablesPerBank);
+                p[hl::ParamId::oscATable] = static_cast<float>(table % hl::kTablesPerBank);
+                p[hl::ParamId::oscAPos] = 1.0f;
+                p[hl::ParamId::oscAModMode] = 0.0f;
+                p[hl::ParamId::oscAWarp] = 0.0f;
+                p[hl::ParamId::unisonVoices] = 0.0f;
+                p[hl::ParamId::oscBFmAmt] = 0.0f;
+                p[hl::ParamId::filt1Model] = 9.0f; // HP 24
+                p[hl::ParamId::filt1Cutoff] = 20.0f;
+                p[hl::ParamId::driveMode] = 0.0f;
+                p[hl::ParamId::glideMs] = 0.0f;
+                eng.noteOn(note, 0.9f, 1);
+                const auto out = render(eng, p, 24000 + 65536);
+                const double hz = 440.0 * std::exp2((note - 69) / 12.0);
+                CHECK(hba::dsp::probe::inharmonicDb(out.data() + 24000, 65536, hz, 48000.0) < -74.0);
+            }
 }

@@ -15,10 +15,10 @@ namespace hl {
 
 inline constexpr int kWtFrames = 16;
 inline constexpr int kWtMips = 8;      // Octave mip levels: mip 0 = up to 128 harmonics, mip 7 = fundamental only
-inline constexpr int kWtSamples = 256; // Power-of-two wavetable length (+1 wrap guard)
+inline constexpr int kWtSamples = 1024; // Power-of-two wavetable length: reads mask their index
 
 struct WavetableMip {
-    std::array<float, kWtSamples + 1> data{};
+    std::array<float, kWtSamples> data{};
 };
 
 struct WavetableFrame {
@@ -65,9 +65,9 @@ inline double wrapPhase01(double p) noexcept HBA_NONBLOCKING {
     return (p >= 1.0 || p < 0.0) ? 0.0 : p;
 }
 
-// Apply Oscillator A phase-domain modifiers before table lookup (PhaseBend, HardSync).
-inline double applyOscPhaseMod(OscModMode mode, double phase01, double warp) noexcept HBA_NONBLOCKING {
-    const double p = wrapPhase01(phase01);
+// Apply Oscillator A phase-domain modifiers before table lookup (PhaseBend, HardSync), to a phase already in [0, 1):
+// the oscillator loop wraps its phase once a sample.
+inline double applyOscPhaseModWrapped(OscModMode mode, double p, double warp) noexcept HBA_NONBLOCKING {
     const double w = std::clamp(warp, -1.0, 1.0);
     if (mode == OscModMode::phaseBend) {
         const double pivot = std::clamp(0.5 + 0.44 * w, 0.06, 0.94);
@@ -80,9 +80,14 @@ inline double applyOscPhaseMod(OscModMode mode, double phase01, double warp) noe
     return p;
 }
 
-// Read one band-limited sample from a wavetable with 4-point cubic Hermite sample interpolation & smooth frame blend.
-inline double readWavetable(const WavetableBank& bank, int tableIdx, double pos01, double phase01,
-                            int mip) noexcept HBA_NONBLOCKING {
+inline double applyOscPhaseMod(OscModMode mode, double phase01, double warp) noexcept HBA_NONBLOCKING {
+    return applyOscPhaseModWrapped(mode, wrapPhase01(phase01), warp);
+}
+
+// Read one band-limited sample from a wavetable with 4-point cubic Hermite sample interpolation & smooth frame blend,
+// at a phase already in [0, 1]. Anything else, a NaN included, reads the table's start.
+inline double readWavetableWrapped(const WavetableBank& bank, int tableIdx, double pos01, double phase01,
+                                   int mip) noexcept HBA_NONBLOCKING {
     const auto ti = static_cast<std::size_t>(std::clamp(tableIdx, 0, kWavetableCount - 1));
     const auto mi = static_cast<std::size_t>(std::clamp(mip, 0, kWtMips - 1));
     const double fPos = std::clamp(pos01, 0.0, 1.0) * static_cast<double>(kWtFrames - 1);
@@ -91,14 +96,17 @@ inline double readWavetable(const WavetableBank& bank, int tableIdx, double pos0
     const double fFrac = fPos - static_cast<double>(f0);
 
     constexpr std::size_t kMask = static_cast<std::size_t>(kWtSamples - 1);
-    const double idxF = wrapPhase01(phase01) * static_cast<double>(kWtSamples);
-    const auto i0 = static_cast<std::size_t>(idxF) & kMask;
+    double idxF = phase01 * static_cast<double>(kWtSamples);
+    if (!(idxF >= 0.0 && idxF <= static_cast<double>(kWtSamples)))
+        idxF = 0.0;
+    const auto whole = static_cast<std::size_t>(idxF);
+    const auto i0 = whole & kMask;
     const auto im1 = (i0 - 1u) & kMask;
     const auto ip1 = (i0 + 1u) & kMask;
     const auto ip2 = (i0 + 2u) & kMask;
-    const double t = idxF - std::floor(idxF);
+    const double t = idxF - static_cast<double>(whole);
 
-    auto hermite = [im1, i0, ip1, ip2, t](const std::array<float, kWtSamples + 1>& d) noexcept -> double {
+    auto hermite = [im1, i0, ip1, ip2, t](const std::array<float, kWtSamples>& d) noexcept -> double {
         const double ym1 = static_cast<double>(d[im1]);
         const double y0 = static_cast<double>(d[i0]);
         const double y1 = static_cast<double>(d[ip1]);
@@ -114,6 +122,11 @@ inline double readWavetable(const WavetableBank& bank, int tableIdx, double pos0
         return v0;
     const double v1 = hermite(bank.tables[ti].frames[static_cast<std::size_t>(f1)].mips[mi].data);
     return v0 + fFrac * (v1 - v0);
+}
+
+inline double readWavetable(const WavetableBank& bank, int tableIdx, double pos01, double phase01,
+                            int mip) noexcept HBA_NONBLOCKING {
+    return readWavetableWrapped(bank, tableIdx, pos01, wrapPhase01(phase01), mip);
 }
 
 // Apply Oscillator A amplitude-domain hardware modifiers after table lookup (WaveWrap, SpectralTilt, EdgeXOR).
@@ -158,71 +171,150 @@ inline double oscBEdgeFeedbackPhase(double phase01, double feedback) noexcept HB
     return wrapPhase01(phase01 + 0.16 * feedback * std::sin(th + 0.55 * feedback * std::sin(th)));
 }
 
-// Evaluate Oscillator B waveform cleanly at normalized phase01 (used by the UI preview).
-inline double evalOscBShape(OscBShape shape, double phase01, double feedback = 0.0) noexcept HBA_NONBLOCKING {
-    constexpr double kTwoPiLoc = 6.28318530717958647692;
-    const double fb = std::clamp(feedback, 0.0, 1.0);
-    auto rawEval = [fb](OscBShape sh, double ph) noexcept -> double {
-        const double th = kTwoPiLoc * ph;
-        switch (sh) {
-        case OscBShape::sine:
-            return std::sin(th);
-        case OscBShape::tri:
-            return 1.0 - 4.0 * std::abs(ph - 0.5);
-        case OscBShape::saw:
-            return 2.0 * ph - 1.0;
-        case OscBShape::pulse:
-            return ph < 0.5 ? 0.88 : -0.88;
-        case OscBShape::softBell:
-            return 0.68 * std::sin(th) + 0.28 * std::sin(2.0 * th) + 0.14 * std::sin(3.0 * th);
-        case OscBShape::formant: {
-            const double win = 0.5 - 0.5 * std::cos(th);
-            return win * std::sin(3.0 * th);
-        }
-        case OscBShape::super3:
-            return 0.52 * std::sin(th) + 0.30 * std::sin(th * 2.0 + 0.4) + 0.22 * std::sin(th * 3.0 + 1.1);
-        case OscBShape::feedback: {
-            const double s1 = std::sin(th + 0.48 * std::sin(th));
-            return std::sin(th + (0.65 + 0.40 * fb) * s1);
-        }
-        case OscBShape::count:
-        default:
-            return std::sin(th);
-        }
-    };
-
-    double p = wrapPhase01(phase01);
-    if (fb > 1.0e-4) {
-        if (shape == OscBShape::saw || shape == OscBShape::pulse) {
-            p = oscBEdgeFeedbackPhase(phase01, fb);
-        } else {
-            // Formant has 3x steeper phase derivative; scale self-PM to remain strictly below bifurcation.
-            const double gain = (shape == OscBShape::formant) ? 0.075 : 0.20;
-            const double y1 = rawEval(shape, p);
-            const double y2 = rawEval(shape, wrapPhase01(phase01 + gain * fb * y1));
-            p = wrapPhase01(phase01 + gain * fb * 0.5 * (y1 + y2));
-        }
+// PolyBLEP residual for clean band-limited Saw and Pulse on Oscillator B.
+inline double polyBlep(double t, double dt) noexcept HBA_NONBLOCKING {
+    if (dt <= 1.0e-9)
+        return 0.0;
+    if (t < dt) {
+        const double x = t / dt;
+        return x + x - x * x - 1.0;
     }
-    return rawEval(shape, p);
+    if (t > 1.0 - dt) {
+        const double x = (t - 1.0) / dt;
+        return x * x + x + x + 1.0;
+    }
+    return 0.0;
 }
 
-// Sample a single display cycle of Oscillator A + Thru-Zero FM from Oscillator B for the UI prism and OSC page.
+// Osc B's last two samples: its feedback reads their mean.
+struct OscBMemory {
+    double prev1 = 0.0;
+    double prev2 = 0.0;
+};
+
+// One sample of Oscillator B at a phase in [0, 1), `inc` cycles a sample. The voices play this and the pictures draw
+// it.
+inline double oscBSample(OscBMemory& memory, OscBShape shape, double phase01, double inc,
+                         double fbAmt) noexcept HBA_NONBLOCKING {
+    constexpr double kTwoPiLoc = 6.28318530717958647692;
+    const double fbAvg = 0.5 * (memory.prev1 + memory.prev2);
+    // Per-shape self-PM scaling stays strictly below chaotic bifurcation across all 8 shapes.
+    double p = phase01;
+    if (fbAmt > 1.0e-4) {
+        if (shape == OscBShape::saw || shape == OscBShape::pulse) {
+            p = oscBEdgeFeedbackPhase(phase01, fbAmt);
+        } else {
+            const double gain = (shape == OscBShape::formant) ? 0.075 : 0.20;
+            p = wrapPhase01(phase01 + gain * fbAmt * fbAvg);
+        }
+    }
+    const double th = kTwoPiLoc * p;
+    double out = 0.0;
+    switch (shape) {
+    case OscBShape::sine:
+        out = std::sin(th);
+        break;
+    case OscBShape::tri:
+        out = 1.0 - 4.0 * std::abs(p - 0.5);
+        break;
+    case OscBShape::saw:
+        out = (2.0 * p - 1.0) - polyBlep(p, inc);
+        break;
+    case OscBShape::pulse:
+        out = (p < 0.5 ? 1.0 : -1.0) + polyBlep(p, inc) - polyBlep(wrapPhase01(p + 0.5), inc);
+        out *= 0.88;
+        break;
+    case OscBShape::softBell:
+        out = 0.68 * std::sin(th) + 0.28 * std::sin(2.0 * th) + 0.14 * std::sin(3.0 * th);
+        break;
+    case OscBShape::formant: {
+        const double win = 0.5 - 0.5 * std::cos(th);
+        out = win * std::sin(3.0 * th);
+        break;
+    }
+    case OscBShape::super3:
+        out = 0.52 * std::sin(th) + 0.30 * std::sin(2.0 * th + 0.4) + 0.22 * std::sin(3.0 * th + 1.1);
+        break;
+    case OscBShape::feedback: {
+        const double s1 = std::sin(th + 0.48 * fbAvg);
+        out = std::sin(th + (0.65 + 0.40 * fbAmt) * s1);
+        break;
+    }
+    case OscBShape::count:
+    default:
+        out = std::sin(th);
+        break;
+    }
+    memory.prev2 = memory.prev1;
+    memory.prev1 = out;
+    return out;
+}
+
+// Linear FM: Osc B moves Osc A's frequency by up to this many times itself, through zero and back.
+inline constexpr double kLinearFmIndex = 3.5;
+
+// What Osc A's phase increment is multiplied by for one sample of Osc B.
+inline double linearFmFactor(double fmAmt, double oscB) noexcept HBA_NONBLOCKING {
+    return 1.0 + kLinearFmIndex * fmAmt * oscB;
+}
+
+// The mip Osc A reads under FM, whose sidebands reach above its own harmonics.
+inline int oscAMipForFm(double incA, double fmAmt) noexcept HBA_NONBLOCKING {
+    return wavetableMipForInc(incA * (1.0 + 2.0 * fmAmt));
+}
+
+// Balanced ring modulation of Osc A by Osc B.
+inline double ringModulate(double oscA, double oscB, double ringAmt) noexcept HBA_NONBLOCKING {
+    return oscA * (1.0 - ringAmt) + (oscA * oscB) * (1.15 * ringAmt);
+}
+
+// The oscillator pictures are a note of this many samples a cycle of Osc A, from its first sample: the first voice's
+// first strand, where both oscillators start at phase 0.
+inline constexpr int kOscPictureSteps = 1024;
+
+// One cycle of Oscillator A under Osc B's FM and ring, Osc B at `ratio` times Osc A's pitch, by the voices' own
+// recurrence.
 template <std::size_t N>
 inline void sampleOscDisplayWave(std::array<float, N>& out, int tableIdx, double pos01, OscModMode modMode, double warp,
-                                 OscBShape oscBShape, double fmAmt, double ringAmt, double ratioMult,
+                                 OscBShape oscBShape, double fmAmt, double ringAmt, double ratio,
                                  double oscBFeedback = 0.0) {
+    static_assert(kOscPictureSteps % N == 0, "the picture reads every (kOscPictureSteps / N)th sample");
+    constexpr int kStride = kOscPictureSteps / static_cast<int>(N);
     const auto& bank = wavetableBank();
-    const double ratio = std::clamp(ratioMult, 0.25, 8.0);
-    for (std::size_t i = 0; i < N; ++i) {
-        const double baseP = static_cast<double>(i) / static_cast<double>(N);
-        const double bVal = evalOscBShape(oscBShape, baseP * ratio, oscBFeedback);
-        const double fmP = wrapPhase01(baseP + 0.36 * fmAmt * bVal);
-        const double modP = applyOscPhaseMod(modMode, fmP, warp);
-        double aVal = readWavetable(bank, tableIdx, pos01, modP, 1);
-        aVal = applyOscAmpMod(modMode, aVal, modP, warp);
+    const double incA = 1.0 / static_cast<double>(kOscPictureSteps);
+    const double incB = std::min(incA * std::max(ratio, 0.0), 0.45);
+    const int mip = oscAMipForFm(incA, fmAmt);
+    OscBMemory memory;
+    double phaseA = 0.0;
+    double phaseB = 0.0;
+    for (int step = 0; step < kOscPictureSteps; ++step) {
+        phaseB = wrapPhase01(phaseB + incB);
+        const double oscB = oscBSample(memory, oscBShape, phaseB, incB, oscBFeedback);
+        phaseA = wrapPhase01(phaseA + incA * linearFmFactor(fmAmt, oscB));
+        if (step % kStride != 0)
+            continue;
+        const double modP = applyOscPhaseModWrapped(modMode, phaseA, warp);
+        double oscA = readWavetableWrapped(bank, tableIdx, pos01, modP, mip);
+        oscA = applyOscAmpMod(modMode, oscA, modP, warp);
         if (ringAmt > 1.0e-4)
-            aVal = aVal * (1.0 - ringAmt) + (aVal * bVal) * ringAmt;
-        out[i] = static_cast<float>(std::clamp(aVal, -1.15, 1.15));
+            oscA = ringModulate(oscA, oscB, ringAmt);
+        out[static_cast<std::size_t>(step / kStride)] = static_cast<float>(std::clamp(oscA, -1.15, 1.15));
+    }
+}
+
+// Oscillator B over that same cycle of Osc A.
+template <std::size_t N>
+inline void sampleOscBDisplayWave(std::array<float, N>& out, OscBShape shape, double ratio, double feedback) {
+    static_assert(kOscPictureSteps % N == 0, "the picture reads every (kOscPictureSteps / N)th sample");
+    constexpr int kStride = kOscPictureSteps / static_cast<int>(N);
+    const double incB = std::min(std::max(ratio, 0.0) / static_cast<double>(kOscPictureSteps), 0.45);
+    OscBMemory memory;
+    double phaseB = 0.0;
+    for (int step = 0; step < kOscPictureSteps; ++step) {
+        phaseB = wrapPhase01(phaseB + incB);
+        const double oscB = oscBSample(memory, shape, phaseB, incB, feedback);
+        if (step % kStride == 0)
+            out[static_cast<std::size_t>(step / kStride)] = static_cast<float>(oscB);
     }
 }
 

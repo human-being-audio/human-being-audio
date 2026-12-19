@@ -434,7 +434,6 @@ std::unique_ptr<WavetableBank> buildWavetableBank() {
                     for (int n = 0; n < kWtSamples; ++n)
                         dst[static_cast<std::size_t>(n)] *= norm;
                 }
-                dst[kWtSamples] = dst[0];
             }
         }
     }

@@ -116,7 +116,12 @@ BASE = {
     "mod4On": False, "mod4Rate": "1/4", "mod4Phase": 0.0, "mod4Depth": 1.0, "mod4Shape": "Steps",
     "mod4Follow": "Own", "mod4Ratio": "\u00d71", "mod4Mode": "Sync", "mod4Hz": 2.0, "mod4Sustain": 0.5,
     "mod4Loop": False, "mod4Feel": "Straight", "mod4Swing": 0.5,
+    "oscABank": "Original",
 }
+
+
+# kPresetSchemaVersion in core/include/hl/preset.h: the one schema Halide reads, in which every preset names its bank.
+SCHEMA_VERSION = 2
 
 
 def p(filename: str, name: str, category: str, overrides: dict, extra_routes: list | None = None) -> dict:
@@ -124,7 +129,7 @@ def p(filename: str, name: str, category: str, overrides: dict, extra_routes: li
     params.update(overrides)
     return {
         "filename": filename,
-        "schemaVersion": 2 if params.get("oscABank") == "Contrast" else 1,
+        "schemaVersion": SCHEMA_VERSION,
         "product": "halide",
         "name": name,
         "category": category,

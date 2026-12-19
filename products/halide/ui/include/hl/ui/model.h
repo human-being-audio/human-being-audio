@@ -53,6 +53,11 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     // Exact analytical filter frequency responses matching hl/filter_law.h.
     double sampleRate() const { return std::max(8000.0, static_cast<double>(visuals().sampleRate)); }
     int oversampling() const { return std::max(1, visuals().oversampling); }
+    // The tempo the engine last played at: what a synced echo's picture is drawn at.
+    double tempo() const {
+        const double bpm = static_cast<double>(visuals().bpm);
+        return (bpm > 20.0 && bpm < 400.0) ? bpm : 120.0;
+    }
     double filterRate() const { return sampleRate() * static_cast<double>(oversampling()); }
 
     double probeFilter1Db(const Params& p, double hz) const;
