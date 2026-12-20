@@ -4,7 +4,7 @@ Drive Braid is a three-band distortion effect in development at Human Being Audi
 
 ## Play
 
-For a sine, start with **Sine Bloom** after Shearline’s **Sine Driver**. Play a low note. Press **Low** at the foot of the arches to isolate it. Raise **Brass**, move the first split across the note and listen for changes in the upper harmonics. Press **Low** again to hear the full mix. Try **Underwire** to keep a clean bass while folding what sits above it. For a different take on that same sine, compare **Octave Ink**, **Ripsaw** and **Piston** with the transport running.
+For a sine, start with **Sine Bloom** after HBA-3X12’s **Sine Driver**. Play a low note. Press **Low** at the foot of the arches to isolate it. Raise **Brass**, move the first split across the note and listen for changes in the upper harmonics. Press **Low** again to hear the full mix. Try **Underwire** to keep a clean bass while folding what sits above it. For a different take on that same sine, compare **Octave Ink**, **Ripsaw** and **Piston** with the transport running.
 
 Drag either frequency tag or the ring below it on the main display. The frequency tags mark the settings at rest. The curves and smaller moving dots follow modulation. The Low, Mid and High buttons switch solos independently of the arch levels.
 

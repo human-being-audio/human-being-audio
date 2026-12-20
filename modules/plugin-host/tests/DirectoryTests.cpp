@@ -25,7 +25,7 @@ TEST_CASE("A folder that threads make at once is made for every one of them") {
     constexpr int kThreads = 8;
     for (int round = 0; round < 40; ++round) {
         const auto dir =
-            temp.dir.getChildFile(juce::String(round)).getChildFile("HumanBeingAudio").getChildFile("Strand");
+            temp.dir.getChildFile(juce::String(round)).getChildFile("HumanBeingAudio").getChildFile("HBA-3X12");
         std::atomic<int> waiting{kThreads};
         std::array<bool, kThreads> made{};
         std::vector<std::thread> threads;

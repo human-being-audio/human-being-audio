@@ -1,0 +1,11 @@
+HBA-3X12 by Human Being Audio
+
+Download the official signed installers for macOS, Windows or Ubuntu 26.04 here. Need an earlier version? Write to support@humanbeingaudio.com.
+
+Your purchase includes a perpetual license to use these official builds in commercial and non-commercial audio production (music, film, TV, games and client work) on as many computers as you own (https://humanbeingaudio.com/terms#license).
+
+The source for HBA-3X12 1.0.1 is available under the PolyForm Noncommercial License 1.0.0 at
+
+  https://github.com/human-being-audio/human-being-audio/tree/hba-3x12/v1.0.1/products/hba-3x12
+
+https://humanbeingaudio.com

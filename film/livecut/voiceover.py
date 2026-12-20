@@ -3,19 +3,26 @@
 import base64
 import json
 import os
+import sys
 import urllib.request
 import wave
 from pathlib import Path
 
-here = Path(__file__).resolve().parent
-out = here.parent / "public/lc3"
+film = Path(__file__).resolve().parents[1]
+project = sys.argv[1] if len(sys.argv) > 1 else "livecut"
+here = film / project
+out = film / "public" / ("lc3" if project == "livecut" else project)
+out.mkdir(parents=True, exist_ok=True)
 voice = "pFZP5JQG7iQjIQuC4Bku"  # Lily
 lines = json.loads((here / "lines.json").read_text())
 path = out / "read.wav"
 if path.exists() or path.with_suffix(".json").exists():
     raise SystemExit("Archive read.wav and read.json before spending credits on a new take.")
 body = dict(
-    text="[warm, conversational] " + "\n\n".join(line.replace("Livecut", "Live Cut") for _, line in lines),
+    text="[warm, conversational] "
+    + "\n\n".join(
+        line.replace("Livecut", "Live Cut").replace("HBA-3X12", "H B A, three by twelve") for _, line in lines
+    ),
     model_id="eleven_v4",
     voice_settings=dict(stability=0.5, similarity_boost=0.75),
     seed=712,

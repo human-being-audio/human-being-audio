@@ -105,6 +105,7 @@ include = [
     "learn/track/blender/sculpture.py",
     "series/forms.py",
     "livecut/machine.py",
+    "hx/clock.py",
 ]
 [tool.ty.overrides.analysis]
 allowed-unresolved-imports = ["bpy", "bpy.**", "bmesh", "bmesh.**", "mathutils", "mathutils.**"]

@@ -59,7 +59,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `curve.h`
     - `curve_ops.h` (whole-shape curve edits: flip, reverse, mirror, repeat, shift, pencil, line)
     - `denormals.h`
-    - `dual_filter.h`, `dual_response.h`, `dual_shaper.h`, `ensemble_space.h` and `log_spectrum.h` (Nitride and Shearline share the dual filters and their responses, drive, stereo space and analysis)
+    - `dual_filter.h`, `dual_response.h`, `dual_shaper.h`, `ensemble_space.h` and `log_spectrum.h` (Nitride and HBA-3X12 share the dual filters and their responses, drive, stereo space and analysis)
     - `envelope_curve.h`
     - `extrema_ola.h`
     - `filter.h` (the studio's filter as one primitive: `Filter`, `FilterCoefs`, `FilterSpec`, `FilterRate` and the `FilterInfo` table of all 23 models, each naming its own controls; every product's filters are this one)
@@ -253,7 +253,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `recoil` — Closed-loop ballistic rhythm-to-pitch continuum instrument and break-to-tone FX (JUCE 9 + Visage 1.0)
   - `tessera` — 2D Voronoi timbre-terrain granular and extrema-locked polyphonic synthesizer (JUCE 9 + Visage 1.0)
   - `halide` — Polyphonic wavetable, thru-zero linear FM, and dual nonlinear-filter synthesizer (JUCE 9 + Visage 1.0)
-  - `strand` — Twelve-voice additive synthesizer with three bar-synchronised harmonic clocks, in development (JUCE 9 + Visage 1.0)
+  - `hba-3x12` — Twelve-voice additive synthesizer with three bar-synchronised harmonic clocks (JUCE 9 + Visage 1.0)
   - `soliton` — Twelve-voice spectral synthesizer with 512 bandwidth-enhanced partials, viscous advection and WAV or PNG resynthesis, in development (JUCE 9 + Visage 1.0)
   - `coriolis` — 4-node cross-feedback modulation, nonlinear resonance & live audio-morphing space FX with Orbital Morph Arena, Passive Energy Tank & LR4 Sub Shield (JUCE 9 + Visage 1.0)
   - `vernier` — Twelve-voice sampler synthesizer: Classic, Granular, Additive and Spectral, loop-window, Wavescan and slice playback of 24 sources or the player's own sample through a clocked, quantised vintage converter and a morphing z-plane filter (JUCE 9 + Visage 1.0)

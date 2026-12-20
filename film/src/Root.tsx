@@ -1,3 +1,4 @@
+import { Harmonics, HarmonicsPoster } from "./Harmonics";
 import { Livecut, LivecutPoster, length as livecutFrames } from "./Livecut";
 import { Session, slugs } from "./Sessions";
 import { Film } from "./Composition";
@@ -13,6 +14,20 @@ const Detail = ({ index }: { index: number }) => (
 );
 export const RemotionRoot = () => (
   <>
+    <Composition
+      id="HBA-3X12"
+      component={Harmonics}
+      width={1920}
+      height={1080}
+      fps={30}
+      durationInFrames={2640}
+    />
+    <Still
+      id="HarmonicsPoster"
+      component={HarmonicsPoster}
+      width={1920}
+      height={1080}
+    />
     <Composition
       id="Livecut3"
       component={Livecut}
