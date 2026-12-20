@@ -158,7 +158,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 35 factory presets with eight macros each, Undo/Redo and A/B compare. A modern Visage port of Remy Muller’s Livecut, based on Nick Collins’ BBCut.",
+      "Livecut Redux 3 includes 100 factory presets with eight macros each, Undo/Redo and A/B compare. A modern Visage port of Remy Muller’s Livecut, based on Nick Collins’ BBCut.",
   },
   "tract-form": {
     learnHref: "/learn/tract-form",

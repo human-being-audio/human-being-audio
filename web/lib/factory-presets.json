@@ -2,6 +2,16 @@
   "livecut-redux": {
     "categories": [
       {
+        "category": "Breaks",
+        "presets": [
+          "Backwards Reply",
+          "Cut And Answer",
+          "Folding Snare",
+          "Jump Over One",
+          "Kick Snare Trade"
+        ]
+      },
+      {
         "category": "Glitch",
         "presets": [
           "Damped Comb Dub",
@@ -11,6 +21,14 @@
           "Vinyl Brake Cut",
           "WarpCut Drill"
         ]
+      },
+      {
+        "category": "Groove",
+        "presets": ["Borrow The Hats", "Pocket Reader"]
+      },
+      {
+        "category": "Half time",
+        "presets": ["Down An Octave", "Second Half Slow", "Wide Half"]
       },
       {
         "category": "Jungle",
@@ -23,6 +41,68 @@
           "Sub-Safe Break",
           "Syncopated Reverse",
           "Turn the Break"
+        ]
+      },
+      {
+        "category": "Locked",
+        "presets": [
+          "After Each Kick",
+          "Bars End Here",
+          "Box Step",
+          "Disco Lift",
+          "Double Time",
+          "Echo Last Two",
+          "Four Small Fills",
+          "Glass Heel",
+          "Half Open",
+          "Last Sixteenth",
+          "Low Bounce",
+          "Machine Pocket",
+          "Marching Doubles",
+          "No Rush",
+          "Offset Hats",
+          "Push The Four",
+          "Side Door",
+          "Straight Eighths",
+          "Straight Quarters",
+          "Straight Sixteenths"
+        ]
+      },
+      {
+        "category": "Manual",
+        "presets": [
+          "Air Between Kicks",
+          "Backbeat Guard",
+          "Bass Relay",
+          "Beat Four Answer",
+          "Brake Lever",
+          "Broken Telephone",
+          "Choke Chain",
+          "Cold Glass",
+          "Counterweight",
+          "Cross Stick",
+          "Downhill Run",
+          "Drum Exchange",
+          "Dub Pocket",
+          "Finger Drills",
+          "First Response",
+          "Ghost Answers",
+          "Half Speed Pickup",
+          "Harmonic Throw",
+          "Kick Ladder",
+          "Last Word",
+          "Loose Change",
+          "One Beat Pickup",
+          "Open Reel",
+          "Palm Mute",
+          "Percussion Switch",
+          "Pressure Wash",
+          "Punch In",
+          "Reverse Hook",
+          "Snare Button",
+          "Stairwell",
+          "Tape Catch",
+          "Two Handed"
         ]
       },
       {
@@ -60,9 +140,13 @@
           "Dub Comb Ring",
           "Spectral Smear Pad"
         ]
+      },
+      {
+        "category": "Texture",
+        "presets": ["A Fifth Suspended", "Bell Dust", "Ribbon Pull"]
       }
     ],
-    "total": 35
+    "total": 100
   },
   "tract-form": {
     "categories": [
