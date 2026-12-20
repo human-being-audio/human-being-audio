@@ -2124,8 +2124,34 @@
   "coriolis": {
     "categories": [
       {
+        "category": "Bass",
+        "presets": [
+          "Comb the Jungle",
+          "Fuse Box",
+          "Magnetar",
+          "Piston Choir",
+          "Rottweiler",
+          "Rubber Parliament",
+          "Sandpaper Sub",
+          "Trench Mouth"
+        ]
+      },
+      {
         "category": "Dreamwave",
         "presets": ["Slow Orbit Halo", "Velvet Vortex Cloud"]
+      },
+      {
+        "category": "Drums",
+        "presets": [
+          "Backwards Bleachers",
+          "Break Pressure",
+          "Loading Bay",
+          "Palm Springs",
+          "Porcelain Kick",
+          "Snare Guillotine",
+          "Stairwell Stomp",
+          "Tin Roof Shuffle"
+        ]
       },
       {
         "category": "Hip-Hop",
@@ -2162,6 +2188,35 @@
         ]
       },
       {
+        "category": "Motion",
+        "presets": [
+          "Airlock",
+          "Bare Knuckle Funk",
+          "Brass Section",
+          "Bright Side of Zero",
+          "Cassette Twins",
+          "Cathedral Rotor",
+          "Crystal Rain",
+          "Doppler Drop",
+          "Ferris Wheel",
+          "Four Corners",
+          "Glass Elevator",
+          "Gravity Well",
+          "Jet Fuel",
+          "Laser Staircase",
+          "Mirror Canon",
+          "Molten Chrome",
+          "Night Shift",
+          "Octave Undertow",
+          "One Bar to Midnight",
+          "Shatterproof",
+          "String Machine",
+          "Suitcase Tremolo",
+          "Underwater Cut",
+          "Wrong Way Exit"
+        ]
+      },
+      {
         "category": "Neuro",
         "presets": [
           "Cross-FB Acid Cavity",
@@ -2182,6 +2237,27 @@
         ]
       },
       {
+        "category": "Space",
+        "presets": [
+          "After the Lights",
+          "Bronze Planet",
+          "Deep End Valve",
+          "Dotted Smoke",
+          "Glasshouse at Dawn",
+          "Ice Cave Radio",
+          "Kingston Relay",
+          "Last Train Return",
+          "Library of Dust",
+          "Saturn Rings",
+          "Sirens at Soundcheck",
+          "Skank Tank",
+          "Slow Breathing",
+          "Tape Eats the Beat",
+          "The B Side",
+          "The Drowned Bell"
+        ]
+      },
+      {
         "category": "Synthwave",
         "presets": [
           "80s Symphonic Chorus",
@@ -2198,9 +2274,22 @@
           "Minimal Cavity Box",
           "Sub-Locked Club Slap"
         ]
+      },
+      {
+        "category": "Vocals",
+        "presets": [
+          "Air Mail",
+          "Answering Machine",
+          "Choir in the Lift",
+          "Telephone Confession",
+          "The Third Man",
+          "Two Takes Apart",
+          "Velvet Rope",
+          "Whispers in Reverse"
+        ]
       }
     ],
-    "total": 36
+    "total": 100
   },
   "vernier": {
     "categories": [

@@ -30,6 +30,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <string_view>
 #include <vector>
 
 TEST_CASE("hba::dsp control primitives smooth, ramp, delay, and DC-block cleanly", "[dsp][engine]") {
@@ -863,6 +864,39 @@ TEST_CASE("Bw4Coefs::fromPrewarped matches make() for the same cutoff", "[dsp][c
                 const double x = n == 0 ? 1.0 : 0.0;
                 REQUIRE(fa.process(a, x) == fb.process(b, x));
             }
+        }
+    }
+}
+
+TEST_CASE("The limiter covers intersample peaks through a sudden change in level", "[dsp][engine]") {
+    using namespace hba::dsp;
+    constexpr std::string_view burst = "+++-+++-+-+-+---+-+-+-+--+-+";
+    const double ceiling = dbToGain(-6.);
+    for (double rate : {32000., 44100., 48000., 96000., 192000.}) {
+        Limiter limiter;
+        limiter.prepare(rate);
+        for (int start : {0, 51, 257}) {
+            limiter.reset();
+            std::vector<float> output;
+            for (int i = -start; i < limiter.latency() + 128; ++i) {
+                double x = 0;
+                if (i >= 0 && static_cast<std::size_t>(i) < burst.size()) {
+                    const auto j = static_cast<std::size_t>(i);
+                    x = (burst[j] == '+' ? 1. : -1.) * (j + 5 >= burst.size() ? 4. : 0.5);
+                }
+                double left = start == 0 ? x : -0.5 * x, right = start == 0 ? 0. : x;
+                std::array<double, 1> side{x};
+                limiter.process(left, right, side, ceiling, 1.);
+                CHECK(left == (start == 0 ? side[0] : -0.5 * side[0]) * limiter.gain());
+                if (i == limiter.latency())
+                    CHECK(side[0] == 0.5);
+                output.push_back(static_cast<float>(left));
+                output.push_back(static_cast<float>(right));
+            }
+            const double peak = stereoTruePeak(output);
+            CAPTURE(rate, start, peak, ceiling);
+            CHECK(peak > ceiling * 0.99);
+            CHECK(peak <= ceiling + 1.e-6);
         }
     }
 }

@@ -690,7 +690,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 36 factory presets with eight loudness-compensated macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets with eight loudness-compensated macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
   vernier: {
     kind: "Sampler with converter grit & morphing z-plane filter",

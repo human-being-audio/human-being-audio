@@ -9,6 +9,7 @@
 #include <hba/dsp/gain.h>
 
 #include <catch2/catch_approx.hpp>
+#include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -183,9 +184,9 @@ TEST_CASE("Env->Morph responds dynamically to input transients and sidechain duc
     CHECK(engine.telemetry().duckGain < 0.35f);
 }
 
-namespace {
-
-void checkFactoryDecayQuarter(std::size_t quarter) {
+TEMPLATE_TEST_CASE_SIG("Factory sounds decay after four bars of input and eight bars of silence",
+                       "[engine][preset][tail]", ((std::size_t batch), batch), 0, 1, 2, 3, 4, 5, 6, 7, 8, 9) {
+    constexpr std::size_t batches = 10;
     constexpr int sr = 48000, bar = 2 * sr, inputFrames = 4 * bar, frames = inputFrames + 8 * bar;
     const auto signal = co::tools::testSignal(co::tools::Source::mix, inputFrames, sr, 120.0);
     co::Engine engine;
@@ -196,8 +197,8 @@ void checkFactoryDecayQuarter(std::size_t quarter) {
             paths.push_back(file.path());
     std::sort(paths.begin(), paths.end());
     REQUIRE(!paths.empty());
-    const std::size_t begin = quarter * paths.size() / 4;
-    const std::size_t end = (quarter + 1) * paths.size() / 4;
+    const std::size_t begin = batch * paths.size() / batches;
+    const std::size_t end = (batch + 1) * paths.size() / batches;
     int files = 0;
     for (std::size_t idx = begin; idx < end; idx += static_cast<std::size_t>(hba::core::test::sweepStep(4))) {
         const auto& path = paths[idx];
@@ -230,22 +231,6 @@ void checkFactoryDecayQuarter(std::size_t quarter) {
         ++files;
     }
     CHECK(files > 0);
-}
-
-} // namespace
-
-// Split across four quarters so ctest -j 4 runs the 12-bar tail renders in parallel across all cores.
-TEST_CASE("Factory sounds (1/4) decay after four bars of input and eight bars of silence", "[engine][preset][tail]") {
-    checkFactoryDecayQuarter(0);
-}
-TEST_CASE("Factory sounds (2/4) decay after four bars of input and eight bars of silence", "[engine][preset][tail]") {
-    checkFactoryDecayQuarter(1);
-}
-TEST_CASE("Factory sounds (3/4) decay after four bars of input and eight bars of silence", "[engine][preset][tail]") {
-    checkFactoryDecayQuarter(2);
-}
-TEST_CASE("Factory sounds (4/4) decay after four bars of input and eight bars of silence", "[engine][preset][tail]") {
-    checkFactoryDecayQuarter(3);
 }
 
 TEST_CASE("A live sidechain cannot sustain Van der Pol feedback after transport stops", "[engine][tail]") {

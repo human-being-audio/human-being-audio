@@ -41,12 +41,17 @@ TEST_CASE("Coriolis loads and processes every factory preset cleanly", "[plugin]
     const auto factory = static_cast<std::size_t>(
         std::count_if(bank.begin(), bank.end(), [](const co::Preset& p) { return p.category != "User"; }));
     CHECK(factory == files);
+    INFO("Keep all 100 Orbit Tension factory programs in the plug-in when expanding the bank.");
+    CHECK(factory >= 100);
 
     juce::AudioBuffer<float> audio(2, 256);
     juce::MidiBuffer midi;
     for (std::size_t idx = 0; idx < bank.size(); ++idx) {
+        CAPTURE(bank[idx].name);
         proc->presets.load(static_cast<int>(idx));
         CHECK(proc->presets.currentName() == bank[idx].name);
+        CHECK(proc->macroNames() == bank[idx].macroNames);
+        CHECK(proc->routes() == bank[idx].routes);
         for (int b = 0; b < 4; ++b) {
             for (int i = 0; i < 256; ++i) {
                 const float t = static_cast<float>(b * 256 + i) / 48000.0f;

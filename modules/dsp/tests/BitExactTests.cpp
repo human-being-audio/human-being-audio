@@ -869,26 +869,32 @@ TEST_CASE("The true-peak detector plays the bits it played before, stereo and mo
     CHECK(bits(hba::dsp::stereoTruePeak(interleaved)) == bits(oldPeak));
 }
 
-TEST_CASE("The limiter plays the bits it played before", "[dsp]") {
+TEST_CASE("The limiter preserves the dry and side delays and scales linked attenuation exactly", "[dsp]") {
     constexpr std::size_t n = 60000;
     const auto left = hostile(n, 21);
     const auto right = hostile(n, 22);
     before::Limiter oldLimiter;
-    hba::dsp::Limiter newLimiter;
+    hba::dsp::Limiter newLimiter, full;
     oldLimiter.prepare(48000.0);
     newLimiter.prepare(48000.0);
+    full.prepare(48000.0);
+    REQUIRE(newLimiter.latency() == oldLimiter.latency());
     std::size_t diffs = 0;
     for (std::size_t i = 0; i < n; ++i) {
         if (i == 41234) {
             oldLimiter.reset();
             newLimiter.reset();
+            full.reset();
         }
         double oldL = left[i], oldR = right[i], newL = left[i], newR = right[i];
         std::array<double, 1> oldSide{left[n - 1 - i]}, newSide{left[n - 1 - i]};
-        oldLimiter.process(oldL, oldR, oldSide, 0.5, 0.8);
+        oldLimiter.process(oldL, oldR, oldSide, 0.5, 0.0);
+        double fullL = left[i], fullR = right[i];
+        full.process(fullL, fullR, 0.5, 1.0);
         newLimiter.process(newL, newR, newSide, 0.5, 0.8);
-        diffs += bits(oldL) != bits(newL) || bits(oldR) != bits(newR) || bits(oldSide[0]) != bits(newSide[0]) ||
-                 bits(oldLimiter.gain()) != bits(newLimiter.gain());
+        const double gain = 1.0 - 0.8 * (1.0 - full.gain());
+        diffs += bits(oldL * gain) != bits(newL) || bits(oldR * gain) != bits(newR) ||
+                 bits(oldSide[0]) != bits(newSide[0]) || bits(gain) != bits(newLimiter.gain());
     }
     CHECK(diffs == 0);
 }
