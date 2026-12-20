@@ -65,12 +65,13 @@ TEST_CASE("UI Pictures match exact hba::dsp::FilterResponse and BallisticPreview
 
     const auto& pic = pictured.now();
     const auto played = model.playedParams();
+    const auto rate = hba::dsp::FilterRate::make(model.sampleRate());
     hba::dsp::FilterCoefs coefs{};
     coefs.set({rc::filterModelAt(played.choice(rc::ParamId::filterModel)),
                static_cast<double>(played[rc::ParamId::filterCutoff]),
                static_cast<double>(played[rc::ParamId::filterRes]),
                static_cast<double>(played[rc::ParamId::filterShape])},
-              hba::dsp::FilterRate::make(model.sampleRate()));
+              rate);
     const hba::dsp::FilterResponse resp(coefs);
 
     for (int i = 0; i < rc::ui::kCurvePoints; i += 19) {
