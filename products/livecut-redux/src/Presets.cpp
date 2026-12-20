@@ -109,6 +109,16 @@ void Presets::setCurrentName(std::string name) {
     state_.state.setProperty(kPresetName, juce::String::fromUTF8(currentName_.c_str()), nullptr);
 }
 
+void Presets::selectPreset(const lc::PresetData& data) {
+    currentName_ = data.name;
+    const auto row = std::find_if(presets_.begin(), presets_.end(),
+                                  [&](const auto& p) { return p.name == data.name && p.category == data.category; });
+    currentIndex_ = row == presets_.end() ? -1 : static_cast<int>(row - presets_.begin());
+    using Origin = hba::host::PresetSelection::Origin;
+    selection.publish(state_.state, kPresetName, juce::String::fromUTF8(currentName_.c_str()),
+                      data.category == kUserCategory ? Origin::user : Origin::factory);
+}
+
 void Presets::apply(const lc::PresetData& data) {
     for (const auto& spec : lc::kParamSpecs) {
         if (!lc::presetCarries(spec.id))
@@ -119,7 +129,7 @@ void Presets::apply(const lc::PresetData& data) {
     curves_.setAll(data.curves);
     routes_.setRoutes(data.routes);
     routes_.setMacroNames(data.macroNames);
-    setCurrentName(data.name);
+    selectPreset(data);
 }
 
 void Presets::load(int index) {
@@ -157,7 +167,7 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
     if (!result)
         return result;
     scan();
-    setCurrentName(data.name);
+    selectPreset(data);
     return result;
 }
 

@@ -22,6 +22,24 @@
 
 namespace hba::host {
 
+// A bank can change rows without changing the session name. Give the program list one
+// explicit selection in place of its ordinary name notification, even for equal names.
+struct PresetSelection {
+    enum class Origin { factory, user };
+    struct Listener : juce::ValueTree::Listener {
+        virtual void presetSelected(Origin origin) = 0;
+    };
+
+    void publish(juce::ValueTree& session, const juce::Identifier& property, const juce::String& name,
+                 Origin origin) const {
+        session.setPropertyExcludingListener(listener, property, name, nullptr);
+        if (listener != nullptr)
+            listener->presetSelected(origin);
+    }
+
+    Listener* listener = nullptr;
+};
+
 // Every product keeps its user files (presets, bounces, captures) in
 // ~/Music/Human Being Audio/<productFolder>/<leafFolder>.
 inline juce::File studioUserDirectory(const juce::String& productFolder, const juce::String& leafFolder) {

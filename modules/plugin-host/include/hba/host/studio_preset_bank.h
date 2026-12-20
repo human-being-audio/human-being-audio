@@ -101,6 +101,7 @@ template <class Traits> class StudioPresetBank {
     }
 
     hba::core::PresetScan libraryScan;
+    PresetSelection selection;
 
     // Every preset, the factory's first, in the library's order.
     const std::vector<Preset>& all() const noexcept { return presets_; }
@@ -145,8 +146,10 @@ template <class Traits> class StudioPresetBank {
             return;
         const auto& preset = presets_[static_cast<std::size_t>(index)];
         Traits::apply(stores_, preset);
-        setCurrentName(preset.name);
         selected_ = index;
+        selection.publish(session(), nameId(), toJuce(preset.name),
+                          preset.category == kUserPresetCategory ? PresetSelection::Origin::user
+                                                                 : PresetSelection::Origin::factory);
     }
 
     void step(int delta) {
@@ -163,8 +166,8 @@ template <class Traits> class StudioPresetBank {
         if (!result)
             return result;
         scan();
-        setCurrentName(preset.name);
         selected_ = indexOf(preset.name, preset.category);
+        selection.publish(session(), nameId(), toJuce(preset.name), PresetSelection::Origin::user);
         return result;
     }
 

@@ -408,3 +408,43 @@ TEST_CASE("A library edit keeps legacy curves and changes written since the shel
     CHECK(result.shapes.back().name == "Riser");
     CHECK(result.favourites == std::vector<std::string>{"Yours/Saved"});
 }
+
+TEST_CASE("Only the factory row of a shared name selects its host program", "[preset-bank]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Session session;
+    auto& state = session.processor.state;
+    hba::host::StudioPresetBank<Traits> bank(state);
+    constexpr std::array<std::string_view, 5> list{"Beta", "Alpha", "Init", "New Name", "Zeta"};
+    hba::host::HostPrograms programs(session.processor, bank, list);
+    REQUIRE(programs.current() == 0);
+    REQUIRE(bank.save("Unique"));
+    CHECK(programs.current() == 0);
+    REQUIRE(bank.save("Init"));
+    CHECK(programs.current() == 0);
+    session.write("Abe.json", R"({"name": "Abe", "level": 0.3})");
+    bank.scan();
+    const int user = bank.currentIndex();
+    REQUIRE(user >= 0);
+    REQUIRE(names(bank)[static_cast<std::size_t>(user)] == "User/Init");
+    CHECK(programs.current() == 0);
+    SECTION("factory selection with the same display name") {
+        bank.load(1);
+        CHECK(programs.current() == 2);
+        bank.step(1);
+        CHECK(programs.current() == 1);
+        bank.load(user);
+        CHECK(programs.current() == 1);
+    }
+    SECTION("the saved program survives restore and legacy sessions retain name lookup") {
+        auto saved = state.copyState();
+        bank.load(1);
+        state.replaceState(saved);
+        bank.reloadFromState();
+        CHECK(programs.current() == 0);
+        auto legacy = saved.createCopy();
+        legacy.removeProperty(hba::host::kHostProgramProperty, nullptr);
+        state.replaceState(legacy);
+        bank.reloadFromState();
+        CHECK(programs.current() == 2);
+    }
+}
