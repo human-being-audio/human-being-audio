@@ -751,7 +751,7 @@ const PRODUCT_DETAILS = {
     form: "ribbons",
     tagline:
       "Pull three bands of harmonics apart and hear them meet at the bar line.",
-    alt: "HBA-3X12 – Three amber, violet and blue ribbons above the Timing display.",
+    alt: "HBA-3X12 – Night Ferry’s orange, gold and turquoise ribbons above the Timing display.",
     body: "Put motion into a held note. Set a slow sway in the lower harmonics, a faster one in the middle and a flutter at the top.",
     features: [
       [

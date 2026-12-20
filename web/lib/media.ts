@@ -45,7 +45,7 @@ const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
   kindred: "2026-12-20T01:47:09Z",
   sistrum: "2026-12-20T01:47:09Z",
   soliton: "2026-12-20T01:47:09Z",
-  "hba-3x12": "2026-12-20T01:47:09Z",
+  "hba-3x12": "2026-12-20T13:40:00Z",
   varactor: "2026-12-20T01:47:09Z",
   afterbar: "2026-12-13T06:41:53Z",
   aperture: "2026-12-08T09:48:34Z",
@@ -224,26 +224,68 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       [36, "Meteor Shower / Snarling Dog"],
     ]
   ),
-  "hba-3x12": listeningSession(
-    "hba-3x12",
-    "with a spiralling metal form",
-    "Hear three bands of harmonics move at different rates across bass, chords and lead.",
-    [
-      "Timing",
-      "Oscillators",
-      "Low-pass filter",
-      "Quartic curve",
-      "Bypass",
-      "Legato",
-      "Crystal Space",
-      "Arpeggiator",
-    ],
-    [
-      [0, "Night Ferry / Triptych"],
-      [17, "Glass Orchard / Satin Sub"],
-      [34, "Catapult / Kingfisher"],
-    ]
-  ),
+  "hba-3x12": {
+    video: {
+      ...session(
+        "hba-3x12",
+        "Hear the three clocks",
+        "",
+        "Hold a low F and listen for two, five and eight pulses a bar. Hear Split drift into free detune, push a chord forwards with Shear, then put the bass and arpeggio back over drums.",
+        null
+      ),
+      posterAlt:
+        "HBA-3X12 beside three concentric metal ribbons with two, five and eight crossings.",
+      seconds: 88,
+      chapters: [
+        { seconds: 0, title: "Night Ferry on one low F" },
+        { seconds: 18, title: "Split and free detune" },
+        { seconds: 30, title: "Triptych and Shear" },
+        { seconds: 42, title: "Fire Escape in seven steps" },
+        { seconds: 54, title: "Call Sign and the vowel" },
+        { seconds: 68, title: "The full riff" },
+      ],
+    },
+    gallery: [
+      [
+        "Timing",
+        "Night Ferry with two, five and eight pulses per bar and Split at 100%.",
+      ],
+      [
+        "Oscillators",
+        "Triptych with oscillator B pitched seven semitones above A.",
+      ],
+      [
+        "Low-pass filter",
+        "Night Ferry with the Edge LP 24 response over the harmonic spectrum.",
+      ],
+      [
+        "Shaper",
+        "Night Ferry with the Quartic transfer curve and drive controls.",
+      ],
+      [
+        "Envelopes",
+        "Triptych in Poly mode with separate amplitude and filter envelopes.",
+      ],
+      [
+        "Crystal Space",
+        "Triptych with the stereo delay taps and space controls.",
+      ],
+      [
+        "Arpeggiator",
+        "Fire Escape with a held chord above the seven-step velocity pattern.",
+      ],
+      [
+        "Vowel",
+        "Call Sign with the formant peaks beside the vowel and focus pad.",
+      ],
+    ].map(([label, alt], i) => ({
+      label,
+      alt,
+      src: `/media/hba-3x12/gallery/${i + 1}.webp`,
+      width: 2560,
+      height: 1600,
+    })),
+  },
   varactor: listeningSession(
     "varactor",
     "with a folded metal ribbon",

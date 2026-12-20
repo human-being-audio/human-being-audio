@@ -280,6 +280,7 @@ void test("every product media entry points at real, correctly sized, budgeted f
 void test("Product Sessions have matching titles, poster descriptions and English captions", () => {
   const lengths = new Map<string, number>([
     ["livecut-redux", 89],
+    ["hba-3x12", 88],
     ["afterbar", 58],
   ]);
   for (const slug of RELEASED_SLUGS) {
@@ -311,7 +312,8 @@ void test("every product with a demo ships a short video and an eight-shot galle
     }
     assert.ok(
       media.video.seconds >= 30 &&
-        media.video.seconds <= (slug === "livecut-redux" ? 90 : 60),
+        media.video.seconds <=
+          (slug === "livecut-redux" || slug === "hba-3x12" ? 90 : 60),
       slug
     );
     assert.equal(media.gallery?.length, 8, slug);
