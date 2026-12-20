@@ -9,16 +9,21 @@ import { RELEASED_PRODUCTS, PRODUCTS_BY_SLUG } from "../lib/catalog.ts";
 import { guidesDescription, lessons } from "../lib/lessons.ts";
 import { manualDocument } from "../lib/manual-document.ts";
 import {
+  courseCard,
   lessonCard,
   MAX_DESCRIPTION_LENGTH,
   MAX_TITLE_LENGTH,
   pageMeta,
   pluginCard,
+  pluginsPageDescription,
   productPageDescription,
   productPageTitle,
   ROOT_SHARE_IMAGE,
+  rootShareCard,
+  SHARE_SIZE,
   SITE_DESCRIPTION,
   SITE_TITLE,
+  siteDescription,
   TITLE_SUFFIX,
 } from "../lib/metadata.ts";
 
@@ -101,6 +106,20 @@ const assertSnippetBudgets = (
 
 void test("every indexable page stays within 60-character titles and 160-character descriptions", () => {
   assertSnippetBudgets("/", SITE_TITLE, SITE_DESCRIPTION);
+  for (const paidListed of [false, true]) {
+    assertSnippetBudgets(
+      `/ (paidListed=${String(paidListed)})`,
+      SITE_TITLE,
+      siteDescription(paidListed)
+    );
+    assertSnippetBudgets(
+      `/plugins (paidListed=${String(paidListed)})`,
+      "Plugins",
+      pluginsPageDescription(paidListed)
+    );
+  }
+  assert.match(siteDescription(false), /\bfree\b/iu);
+  assert.match(pluginsPageDescription(false), /\bfree\b/iu);
 
   for (const product of RELEASED_PRODUCTS) {
     assertSnippetBudgets(
@@ -205,16 +224,24 @@ void test("every share image's alt says what that card shows, not the studio in 
   assert.ok(images.includes("learn/opengraph-image.tsx"));
   for (const { slug, title } of lessons) {
     const card = lessonCard(PRODUCTS_BY_SLUG[slug], title);
-    assert.equal(card.url, `/learn/${slug}/poster.webp`);
-    assert.match(
-      readFileSync(new URL(`../public${card.url}`, import.meta.url)).toString(
-        "ascii",
-        8,
-        12
-      ),
-      /^WEBP$/u
-    );
+    assert.equal(card.url, `/learn/${slug}/share-card.png`);
+    assert.equal(card.type, "image/png");
+    assert.equal(card.width, SHARE_SIZE.width);
+    assert.equal(card.height, SHARE_SIZE.height);
     assert.ok(card.alt.includes(title));
+    assert.ok(!alts.has(card.alt));
+    alts.add(card.alt);
+  }
+  for (const chapter of course) {
+    const card = courseCard(chapter);
+    assert.equal(
+      card.url,
+      `/learn/blind-corner/${chapter.slug}/share-card.png`
+    );
+    assert.equal(card.type, "image/png");
+    assert.equal(card.width, SHARE_SIZE.width);
+    assert.equal(card.height, SHARE_SIZE.height);
+    assert.ok(card.alt.includes(chapter.title));
     assert.ok(!alts.has(card.alt));
     alts.add(card.alt);
   }
@@ -233,4 +260,24 @@ void test("every share image's alt says what that card shows, not the studio in 
       `app/${file} shares no plug-in card`
     );
   }
+});
+
+void test("root share card copy adapts to free-only vs paid-listed storefronts, and 404 drops og:url", () => {
+  const freeOnly = RELEASED_PRODUCTS.filter((p) => p.tier === "free");
+  const freeCard = rootShareCard(freeOnly, false);
+  assert.equal(freeCard.kicker, `${freeOnly.length} free plugins`);
+  assert.equal(freeCard.tag, "Free");
+  assert.doesNotMatch(freeCard.tag, /\$/u);
+  assert.doesNotMatch(freeCard.line, /drum machine/iu);
+
+  const paidCard = rootShareCard(RELEASED_PRODUCTS, true);
+  assert.equal(
+    paidCard.kicker,
+    `${RELEASED_PRODUCTS.length} plugins · ${freeOnly.length} free`
+  );
+  assert.match(paidCard.tag, /^All for \$\d+$/u);
+
+  const notFoundSource = readFileSync(new URL("not-found.tsx", app), "utf-8");
+  assert.match(notFoundSource, /openGraph:\s*\{/u);
+  assert.doesNotMatch(notFoundSource, /\burl:\s*["']\//u);
 });

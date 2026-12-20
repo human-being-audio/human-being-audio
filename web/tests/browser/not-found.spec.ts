@@ -20,6 +20,7 @@ for (const missingPath of ["/nope", "/plugins/nope"]) {
       /noindex/iu
     );
     await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+    await expect(page.locator('meta[property="og:url"]')).toHaveCount(0);
 
     const main = page.locator("main#main");
     await expect(main).toHaveCount(1);
@@ -28,7 +29,7 @@ for (const missingPath of ["/nope", "/plugins/nope"]) {
       "Page not found"
     );
 
-    await expect(main.locator('a[href="/#plugins"]').first()).toBeVisible();
+    await expect(main.locator('a[href="/plugins"]').first()).toBeVisible();
     await expect(main.locator('a[href="/support"]').first()).toBeVisible();
     await expect(main.locator(`a[href="${PORTAL}"]`).first()).toBeVisible();
 
@@ -50,8 +51,8 @@ test("links on the 404 page navigate to Support and the plug-ins catalogue, and 
   );
 
   await page.goto("/nope");
-  await page.locator('main#main a[href="/#plugins"]').first().click();
-  await expect(page).toHaveURL(/\/#plugins$/u);
+  await page.locator('main#main a[href="/plugins"]').first().click();
+  await expect(page).toHaveURL(/\/plugins$/u);
 
   const context = await browser.newContext({ javaScriptEnabled: false });
   const noJsPage = await context.newPage();

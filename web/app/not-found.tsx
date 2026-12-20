@@ -4,10 +4,25 @@ import Link from "next/link";
 import { PRODUCTS, STUDIO } from "../lib/catalog.ts";
 import { PORTAL, SUPPORT_EMAIL } from "../lib/store.ts";
 
+const NOT_FOUND_DESCRIPTION = "That page is not on Human Being Audio.";
+
+// Override root layout's openGraph without `url` so 404 responses never inherit `og:url="/"`
+// and never encourage crawlers or link unfurlers to associate missing URLs with the homepage.
 export const metadata: Metadata = {
   alternates: { canonical: null },
-  description: "That page is not on Human Being Audio.",
+  description: NOT_FOUND_DESCRIPTION,
+  openGraph: {
+    description: NOT_FOUND_DESCRIPTION,
+    siteName: STUDIO.publisher,
+    title: "Page not found",
+    type: "website",
+  },
   title: "Page not found",
+  twitter: {
+    card: "summary",
+    description: NOT_FOUND_DESCRIPTION,
+    title: "Page not found",
+  },
 };
 
 // Pure Server Component (zero client JS): Next.js ships root not-found alongside every route.
@@ -25,7 +40,7 @@ const NotFound = () => (
         </header>
 
         <nav aria-label="Where to go instead" className="studio-actions">
-          <Link className="btn btn--primary" href="/#plugins">
+          <Link className="btn btn--primary" href="/plugins">
             Browse all {PRODUCTS.length} plugins
           </Link>
           <Link className="btn" href="/support">

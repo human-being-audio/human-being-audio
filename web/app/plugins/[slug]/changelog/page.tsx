@@ -24,12 +24,16 @@ import {
 import { manualPath } from "../../../../lib/manuals.ts";
 import { pageMeta, pluginCard } from "../../../../lib/metadata.ts";
 import { PORTAL } from "../../../../lib/store.ts";
-import { pluginPath } from "../../../../lib/structured-data.ts";
+import {
+  breadcrumbTrailJsonLd,
+  pluginPath,
+} from "../../../../lib/structured-data.ts";
 import {
   readProductReleaseForPage,
   readProductReleaseHistory,
 } from "../../../../server/releases.ts";
 import { run } from "../../../../server/runtime.ts";
+import JsonLd from "../../../json-ld.tsx";
 
 import "./changelog.css";
 import InstalledVersionNote from "./installed-version.tsx";
@@ -146,9 +150,17 @@ const ChangelogPage = async ({ params }: ChangelogPageProps) => {
 
   return (
     <main className="changelog" id="main" style={hueStyle(product.hue)}>
+      <JsonLd
+        data={breadcrumbTrailJsonLd([
+          { name: "Home", path: "/" },
+          { name: "Plugins", path: "/plugins" },
+          { name: product.name, path: pluginPath(slug) },
+          { name: "Version history", path: changelogPath(slug) },
+        ])}
+      />
       <header className="changelog-hero wrap">
         <nav aria-label="Breadcrumb" className="crumbs mono">
-          <Link href="/#plugins">Plugins</Link>
+          <Link href="/plugins">Plugins</Link>
           <span aria-hidden="true">/</span>
           <Link href={pluginPath(slug)}>{product.name}</Link>
           <span aria-hidden="true">/</span>

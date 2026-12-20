@@ -11,6 +11,7 @@ import { PRODUCT_MEDIA } from "../../../lib/media.ts";
 import { lessonCard, pageMeta } from "../../../lib/metadata.ts";
 import { practice } from "../../../lib/practice.ts";
 import {
+  breadcrumbTrailJsonLd,
   FIELD_GUIDE_UPLOAD_DATE,
   videoJsonLd,
 } from "../../../lib/structured-data.ts";
@@ -56,15 +57,22 @@ const Page = async (props: PageProps) => {
   return (
     <main className="wrap guides lesson" id="main" style={style}>
       <JsonLd
-        data={videoJsonLd({
-          contentUrl: `/learn/${slug}/film.mp4`,
-          description: guide.intro,
-          durationSeconds: 39,
-          name: `${title} · ${name}`,
-          pageUrl: `/learn/${slug}`,
-          thumbnailUrl: `/learn/${slug}/poster.webp`,
-          uploadDate: FIELD_GUIDE_UPLOAD_DATE,
-        })}
+        data={[
+          videoJsonLd({
+            contentUrl: `/learn/${slug}/film.mp4`,
+            description: guide.intro,
+            durationSeconds: 39,
+            name: `${title} · ${name}`,
+            pageUrl: `/learn/${slug}`,
+            thumbnailUrl: `/learn/${slug}/poster.webp`,
+            uploadDate: FIELD_GUIDE_UPLOAD_DATE,
+          }),
+          breadcrumbTrailJsonLd([
+            { name: "Home", path: "/" },
+            { name: "Field Guides", path: "/learn" },
+            { name: title, path: `/learn/${slug}` },
+          ]),
+        ]}
       />
       <header className="guide-opening">
         <div>

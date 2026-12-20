@@ -74,7 +74,7 @@ const Layout = ({ children }: { children: ReactNode }) => (
           <nav aria-label="Primary">
             <ul className="nav">
               <li>
-                <Link href="/#plugins">Plugins</Link>
+                <Link href="/plugins">Plugins</Link>
               </li>
               <li>
                 <Link href="/learn">Learn</Link>

@@ -4,7 +4,8 @@ import path from "node:path";
 
 import { Effect } from "effect";
 
-import type { ProductSlug } from "../../../../lib/catalog.ts";
+import { STUDIO } from "../../../../lib/catalog.ts";
+import type { RequestedShot } from "../../../../server/press.ts";
 import { pressPng, requestedShot } from "../../../../server/press.ts";
 import { route } from "../../../../server/runtime.ts";
 
@@ -38,10 +39,12 @@ interface Context {
 
 const NOT_FOUND = (): Response => new Response("Not found", { status: 404 });
 
-const headers = (slug: ProductSlug, file: string): HeadersInit => ({
+const headers = ({ file, shot, slug }: RequestedShot): HeadersInit => ({
   "Cache-Control": "public, max-age=86400, s-maxage=31536000",
   "Content-Disposition": `inline; filename="${slug}-${file}"`,
   "Content-Type": "image/png",
+  Link: `<${new URL(shot.src, STUDIO.website).href}>; rel="canonical"`,
+  "X-Robots-Tag": "noindex, noimageindex",
 });
 
 export const GET = route(
@@ -56,7 +59,7 @@ export const GET = route(
               /* turbopackIgnore: true */
               publicFile(found.shot.src)
             ),
-          headers(found.slug, found.file)
+          headers(found)
         )
       ),
       Effect.catchTag("PressShotNotFound", () => Effect.succeed(NOT_FOUND()))
@@ -69,10 +72,7 @@ export const HEAD = route(
   "HEAD /press/[slug]/[shot]",
   (_request: Request, context: Context) =>
     requestedShot(context.params).pipe(
-      Effect.map(
-        (found) =>
-          new Response(null, { headers: headers(found.slug, found.file) })
-      ),
+      Effect.map((found) => new Response(null, { headers: headers(found) })),
       Effect.catchTag("PressShotNotFound", () => Effect.succeed(NOT_FOUND()))
     )
 );

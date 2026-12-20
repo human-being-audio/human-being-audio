@@ -54,6 +54,7 @@ import {
   productJsonLd,
   videoJsonLd,
 } from "../../../lib/structured-data.ts";
+import { chaptersForProduct } from "../../../lib/youtube-fs.ts";
 import { readKnownIssues } from "../../../server/known-issues.ts";
 import { readProductReleaseForPage } from "../../../server/releases.ts";
 import { run } from "../../../server/runtime.ts";
@@ -134,7 +135,7 @@ const ProductHero = ({
     <header className="product-hero wrap">
       <div className="product-hero__copy">
         <nav aria-label="Breadcrumb" className="crumbs mono">
-          <Link href="/#plugins" transitionTypes={["nav-back"]}>
+          <Link href="/plugins" transitionTypes={["nav-back"]}>
             Plugins
           </Link>
           <span aria-hidden="true">/</span>
@@ -519,13 +520,14 @@ const PluginPage = async ({ params }: PluginPageProps) => {
           ...(demoVideo !== undefined && demoSource !== undefined
             ? [
                 videoJsonLd({
+                  chapters: chaptersForProduct(slug),
                   contentUrl: demoSource.src,
                   description: demoVideo.caption,
                   durationSeconds: demoVideo.seconds,
                   name: demoVideo.title,
                   pageUrl: pluginPath(slug),
                   thumbnailUrl: demoVideo.poster,
-                  uploadDate: release?.date ?? release?.firstDate,
+                  uploadDate: demoVideo.uploadDate,
                 }),
               ]
             : []),
@@ -610,7 +612,7 @@ const PluginPage = async ({ params }: PluginPageProps) => {
             <span className="mono muted">Previous</span>
             <span>← {previous.name}</span>
           </Link>
-          <Link href="/#plugins" transitionTypes={["nav-back"]}>
+          <Link href="/plugins" transitionTypes={["nav-back"]}>
             <span className="mono muted">Catalogue</span>
             <span>All {PRODUCTS.length} plugins</span>
           </Link>

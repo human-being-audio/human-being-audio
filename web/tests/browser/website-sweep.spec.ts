@@ -12,14 +12,17 @@ import {
   MAX_DESCRIPTION_LENGTH,
   MAX_TITLE_LENGTH,
 } from "../../lib/metadata.ts";
+import { pngPath, pressShots } from "../../lib/press.ts";
 import {
   CSP_REPORT_GROUP,
   CSP_REPORT_PATH,
 } from "../../lib/security-headers.ts";
+import { ISO_DATETIME_WITH_TIMEZONE } from "../../lib/structured-data.ts";
 import { fitsTheScreen, runSequentially } from "./helpers.ts";
 
 const INDEXABLE_ROUTES = [
   "/",
+  "/plugins",
   "/about",
   "/faq",
   "/support",
@@ -213,14 +216,36 @@ test("privacy discloses the checkout cookie, support covers troubleshooting and 
   await fitsTheScreen(page);
 });
 
-test("structured data emits Home breadcrumbs, VideoObject on product and lesson films, and downloadUrl on free plugins", async ({
+test("structured data emits clean breadcrumbs across nested routes, timezone VideoObject with Clip key moments, and downloadUrl on free plugins", async ({
   page,
 }) => {
+  await page.goto("/plugins");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Plugins");
+  await expect(page.locator(".card")).toHaveCount(PRODUCTS.length);
+  const pluginsRecords = parseJsonLd(
+    await page.locator('script[type="application/ld+json"]').allTextContents()
+  );
+  expect(
+    pluginsRecords.find((r) => r["@type"] === "BreadcrumbList")?.itemListElement
+  ).toEqual([
+    {
+      "@type": "ListItem",
+      item: new URL("/", STUDIO.website).href,
+      name: "Home",
+      position: 1,
+    },
+    {
+      "@type": "ListItem",
+      item: new URL("/plugins", STUDIO.website).href,
+      name: "Plugins",
+      position: 2,
+    },
+  ]);
+
   await page.goto("/plugins/livecut-redux");
-  const freeScripts = await page
-    .locator('script[type="application/ld+json"]')
-    .allTextContents();
-  const freeRecords = parseJsonLd(freeScripts);
+  const freeRecords = parseJsonLd(
+    await page.locator('script[type="application/ld+json"]').allTextContents()
+  );
   const crumbs = freeRecords.find((r) => r["@type"] === "BreadcrumbList");
   expect(crumbs?.itemListElement).toEqual([
     {
@@ -231,7 +256,7 @@ test("structured data emits Home breadcrumbs, VideoObject on product and lesson 
     },
     {
       "@type": "ListItem",
-      item: new URL("/#plugins", STUDIO.website).href,
+      item: new URL("/plugins", STUDIO.website).href,
       name: "Plugins",
       position: 2,
     },
@@ -246,6 +271,9 @@ test("structured data emits Home breadcrumbs, VideoObject on product and lesson 
   const video = freeRecords.find((r) => r["@type"] === "VideoObject");
   expect(video?.contentUrl).toContain("/media/livecut-redux/");
   expect(video?.duration).toBe("PT56S");
+  expect(video?.inLanguage).toBe("en");
+  expect(video?.uploadDate).toMatch(ISO_DATETIME_WITH_TIMEZONE);
+  expect(video?.hasPart).toHaveLength(4);
 
   const app = freeRecords.find((r) => r["@type"] === "SoftwareApplication");
   if (typeof app?.softwareVersion === "string") {
@@ -253,16 +281,126 @@ test("structured data emits Home breadcrumbs, VideoObject on product and lesson 
   }
 
   await page.goto("/learn/pole-field");
-  const lessonScripts = await page
-    .locator('script[type="application/ld+json"]')
-    .allTextContents();
-  const lessonVideo = parseJsonLd(lessonScripts).find(
-    (r) => r["@type"] === "VideoObject"
+  const lessonRecords = parseJsonLd(
+    await page.locator('script[type="application/ld+json"]').allTextContents()
   );
+  const lessonVideo = lessonRecords.find((r) => r["@type"] === "VideoObject");
   expect(lessonVideo?.contentUrl).toBe(
     new URL("/learn/pole-field/film.mp4", STUDIO.website).href
   );
   expect(lessonVideo?.duration).toBe("PT39S");
+  expect(lessonVideo?.uploadDate).toMatch(ISO_DATETIME_WITH_TIMEZONE);
+  expect(
+    lessonRecords.find((r) => r["@type"] === "BreadcrumbList")?.itemListElement
+  ).toEqual([
+    {
+      "@type": "ListItem",
+      item: new URL("/", STUDIO.website).href,
+      name: "Home",
+      position: 1,
+    },
+    {
+      "@type": "ListItem",
+      item: new URL("/learn", STUDIO.website).href,
+      name: "Field Guides",
+      position: 2,
+    },
+    {
+      "@type": "ListItem",
+      item: new URL("/learn/pole-field", STUDIO.website).href,
+      name: "Make one note talk",
+      position: 3,
+    },
+  ]);
+});
+
+test("manual and changelog pages emit BreadcrumbList, /learn/blind-corner redirects, and press PNG routes emit noindex + canonical Link", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/plugins/livecut-redux/manual");
+  const manualRecords = parseJsonLd(
+    await page.locator('script[type="application/ld+json"]').allTextContents()
+  );
+  expect(
+    manualRecords.find((r) => r["@type"] === "BreadcrumbList")?.itemListElement
+  ).toEqual([
+    {
+      "@type": "ListItem",
+      item: new URL("/", STUDIO.website).href,
+      name: "Home",
+      position: 1,
+    },
+    {
+      "@type": "ListItem",
+      item: new URL("/plugins", STUDIO.website).href,
+      name: "Plugins",
+      position: 2,
+    },
+    {
+      "@type": "ListItem",
+      item: new URL("/plugins/livecut-redux", STUDIO.website).href,
+      name: "Livecut Redux",
+      position: 3,
+    },
+    {
+      "@type": "ListItem",
+      item: new URL("/plugins/livecut-redux/manual", STUDIO.website).href,
+      name: "Manual",
+      position: 4,
+    },
+  ]);
+
+  await page.goto("/plugins/livecut-redux/changelog");
+  const changelogRecords = parseJsonLd(
+    await page.locator('script[type="application/ld+json"]').allTextContents()
+  );
+  expect(
+    changelogRecords.find((r) => r["@type"] === "BreadcrumbList")
+      ?.itemListElement
+  ).toEqual([
+    {
+      "@type": "ListItem",
+      item: new URL("/", STUDIO.website).href,
+      name: "Home",
+      position: 1,
+    },
+    {
+      "@type": "ListItem",
+      item: new URL("/plugins", STUDIO.website).href,
+      name: "Plugins",
+      position: 2,
+    },
+    {
+      "@type": "ListItem",
+      item: new URL("/plugins/livecut-redux", STUDIO.website).href,
+      name: "Livecut Redux",
+      position: 3,
+    },
+    {
+      "@type": "ListItem",
+      item: new URL("/plugins/livecut-redux/changelog", STUDIO.website).href,
+      name: "Version history",
+      position: 4,
+    },
+  ]);
+
+  const bcRedirect = await request.get("/learn/blind-corner", {
+    maxRedirects: 0,
+  });
+  expect(bcRedirect.status()).toBe(307);
+  expect(bcRedirect.headers().location).toMatch(/\/learn#blind-corner$/u);
+
+  const [leadShot] = pressShots("datum");
+  expect(leadShot).toBeDefined();
+  if (leadShot !== undefined) {
+    const pngRes = await request.head(pngPath("datum", leadShot));
+    expect(pngRes.status()).toBe(200);
+    expect(pngRes.headers()["x-robots-tag"]).toBe("noindex, noimageindex");
+    expect(pngRes.headers().link).toBe(
+      `<${new URL(leadShot.src, STUDIO.website).href}>; rel="canonical"`
+    );
+  }
 });
 
 test("structured data emits VideoObject on Blind Corner's films", async ({

@@ -5,8 +5,9 @@ import type { CSSProperties } from "react";
 
 import { course, LISTED_COURSE } from "../../../../lib/blind-corner.ts";
 import { PRODUCTS_BY_SLUG, STUDIO } from "../../../../lib/catalog.ts";
-import { pageMeta } from "../../../../lib/metadata.ts";
+import { courseCard, pageMeta } from "../../../../lib/metadata.ts";
 import {
+  breadcrumbTrailJsonLd,
   FIELD_GUIDE_UPLOAD_DATE,
   videoJsonLd,
 } from "../../../../lib/structured-data.ts";
@@ -28,17 +29,11 @@ const read = async ({ params }: Props) => {
   return LISTED_COURSE.find((item) => item.slug === part) ?? notFound();
 };
 export const generateMetadata = async (props: Props): Promise<Metadata> => {
-  const { slug, title, id, intro } = await read(props);
+  const chapter = await read(props);
   return {
-    ...pageMeta(`/learn/blind-corner/${slug}`, {
-      url: `/learn/blind-corner/${id}/poster.webp`,
-      width: 1920,
-      height: 1080,
-      type: "image/webp",
-      alt: `Blind Corner · ${title}`,
-    }),
-    title: `${title} · Blind Corner`,
-    description: intro,
+    ...pageMeta(`/learn/blind-corner/${chapter.slug}`, courseCard(chapter)),
+    title: `${chapter.title} · Blind Corner`,
+    description: chapter.intro,
   };
 };
 
@@ -72,15 +67,22 @@ const Page = async (props: Props) => {
   return (
     <main id="main" className="wrap guides lesson bc-lesson" style={style}>
       <JsonLd
-        data={videoJsonLd({
-          contentUrl: `/learn/blind-corner/${id}/film.mp4`,
-          description: intro,
-          durationSeconds: 56,
-          name: `${title} · Blind Corner`,
-          pageUrl: `/learn/blind-corner/${chapter.slug}`,
-          thumbnailUrl: `/learn/blind-corner/${id}/poster.webp`,
-          uploadDate: FIELD_GUIDE_UPLOAD_DATE,
-        })}
+        data={[
+          videoJsonLd({
+            contentUrl: `/learn/blind-corner/${id}/film.mp4`,
+            description: intro,
+            durationSeconds: 56,
+            name: `${title} · Blind Corner`,
+            pageUrl: `/learn/blind-corner/${chapter.slug}`,
+            thumbnailUrl: `/learn/blind-corner/${id}/poster.webp`,
+            uploadDate: FIELD_GUIDE_UPLOAD_DATE,
+          }),
+          breadcrumbTrailJsonLd([
+            { name: "Home", path: "/" },
+            { name: "Field Guides", path: "/learn" },
+            { name: title, path: `/learn/blind-corner/${chapter.slug}` },
+          ]),
+        ]}
       />
       <header className="guide-opening">
         <div>

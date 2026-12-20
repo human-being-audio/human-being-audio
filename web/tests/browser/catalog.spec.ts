@@ -605,7 +605,7 @@ test("the sculpture expander, vowel pad and keyboard controls work cleanly acros
     .getByRole("navigation", { name: "Breadcrumb" })
     .getByRole("link", { name: "Plugins" })
     .click();
-  await expect(page).toHaveURL(/\/#plugins$/u);
+  await expect(page).toHaveURL(/\/plugins$/u);
 
   // Home → a plug-in page and back, then /learn and back: the stage stays, the dock remounts.
   const [, secondProduct] = PRODUCTS;
@@ -627,7 +627,7 @@ test("the sculpture expander, vowel pad and keyboard controls work cleanly acros
     .getByRole("navigation", { name: "Breadcrumb" })
     .getByRole("link", { name: "Plugins" })
     .click();
-  await expect(page).toHaveURL(/\/#plugins$/u);
+  await expect(page).toHaveURL(/\/plugins$/u);
   // Back on the catalogue, its window names the plug-in on the stage and marks that card, rather than
   // the server-rendered first product.
   await expect(page.locator(".card[data-active]")).toHaveCount(1);

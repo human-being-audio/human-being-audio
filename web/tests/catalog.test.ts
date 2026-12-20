@@ -123,6 +123,7 @@ void test("the sitemap lists every plug-in page, support, the FAQ, about, the pr
     );
   }
   for (const pagePath of [
+    "/plugins",
     "/support",
     "/faq",
     "/about",

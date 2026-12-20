@@ -121,7 +121,7 @@ const AboutPage = () => (
           </p>
           <p>Sean</p>
           <p>
-            <Link className="btn" href="/#plugins">
+            <Link className="btn" href="/plugins">
               See the plugins
             </Link>
           </p>

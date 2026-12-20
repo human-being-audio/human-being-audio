@@ -13,6 +13,7 @@ export interface ProductVideoMedia {
   title: string;
   badge: string;
   seconds: number;
+  uploadDate: string;
   chapters?: readonly { seconds: number; title: string }[];
   width: number;
   height: number;
@@ -38,6 +39,35 @@ export interface ProductMediaEntry {
   gallery?: readonly GalleryItem[];
 }
 
+// First-commit UTC timestamps of each demo video, kept immutable across unrelated plugin releases
+// and independent of GitHub API availability for schema.org VideoObject.uploadDate.
+const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
+  afterbar: "2026-12-13T06:41:53Z",
+  aperture: "2026-12-08T09:48:34Z",
+  bench: "2026-12-08T05:29:57Z",
+  conduit: "2026-12-08T05:48:59Z",
+  continuum: "2026-12-03T00:42:06Z",
+  coriolis: "2026-12-08T22:54:43Z",
+  crestline: "2026-12-08T10:17:12Z",
+  cutline: "2026-11-28T03:03:33Z",
+  datum: "2026-11-28T04:19:30Z",
+  diptych: "2026-12-08T05:29:07Z",
+  halide: "2026-12-08T22:11:32Z",
+  lineage: "2026-11-28T04:03:07Z",
+  "livecut-redux": "2026-11-28T00:02:29Z",
+  "pole-field": "2026-11-28T02:43:09Z",
+  "prism-vein": "2026-11-28T04:35:28Z",
+  recoil: "2026-12-08T22:54:43Z",
+  remanence: "2026-12-08T22:21:39Z",
+  "strike-body": "2026-11-28T03:39:26Z",
+  tessera: "2026-12-08T22:37:51Z",
+  "torus-glide": "2026-11-28T03:28:26Z",
+  "tract-form": "2026-11-28T00:37:44Z",
+  valence: "2026-12-03T00:38:29Z",
+  vernier: "2026-12-11T20:51:12Z",
+  vitrelith: "2026-12-19T16:09:09Z",
+};
+
 const session = (
   slug: ProductSlug,
   badge: string,
@@ -51,6 +81,7 @@ const session = (
     title: `${name} · Product Sessions`,
     badge,
     seconds: 56,
+    uploadDate: VIDEO_UPLOAD_DATES[slug],
     width: 1920,
     height: 1080,
     poster: `${base}-poster.webp`,
@@ -233,6 +264,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       title: "Afterbar · Product Sessions",
       badge: "Watch Afterbar",
       seconds: 58,
+      uploadDate: VIDEO_UPLOAD_DATES.afterbar,
       chapters: [
         { seconds: 0, title: "From synth audio to MIDI" },
         { seconds: 12, title: "Tap a bass rhythm and write a brief" },
