@@ -1096,6 +1096,37 @@ void test("GitHub answering 403 for its rate limit is asked once, and every page
   );
 });
 
+void test("live Vercel ISR fails revalidation on a GitHub 403 so the cached page stays, while next build degrades cleanly", async () => {
+  const liveVercel = githubAnswering(rateLimited, { VERCEL: "1" });
+  await assert.rejects(
+    runWith(liveVercel.layer, readReleasesForPage),
+    (error) => /403/u.test(causes(error)),
+    "live Vercel ISR must fail on 403 rather than overwriting a cached page with unavailable"
+  );
+  assert.ok(
+    liveVercel.logs.some((entry) =>
+      entry.text.includes("keeping cached snapshot")
+    )
+  );
+  await assert.rejects(
+    runWith(
+      githubAnswering(rateLimited, { VERCEL: "1" }).layer,
+      readProductReleaseForPage("pole-field")
+    ),
+    (error) => /403/u.test(causes(error))
+  );
+
+  const vercelBuild = githubAnswering(rateLimited, {
+    NEXT_PHASE: "phase-production-build",
+    VERCEL: "1",
+  });
+  assert.deepEqual(await runWith(vercelBuild.layer, readReleasesForPage), {
+    errors: new Map(),
+    releases: [],
+    unavailable: true,
+  });
+});
+
 void test("a record that names no installer for a platform withholds only its product, and says which", async () => {
   const broken = fixture();
   const sound = fixture("pole-field", "1.0.0");

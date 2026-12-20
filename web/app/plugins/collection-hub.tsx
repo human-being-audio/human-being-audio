@@ -1,44 +1,22 @@
-import Image from "next/image";
 import Link from "next/link";
-import type { CSSProperties } from "react";
 
-import type { Product } from "../../lib/catalog.ts";
 import { PRODUCTS, STUDIO } from "../../lib/catalog.ts";
 import type {
   CollectionSlug,
   StockedCollection,
 } from "../../lib/collections.ts";
 import { collectionPath, STOCKED_COLLECTIONS } from "../../lib/collections.ts";
-import { manualPath } from "../../lib/manuals.ts";
-import { cardPicture } from "../../lib/product-images.ts";
-import type { ProductRelease } from "../../lib/releases.ts";
 import { ALL_FORMATS } from "../../lib/requirements.ts";
-import { formatPrice } from "../../lib/store.ts";
+import { newLaunches } from "../../lib/storefront.ts";
 import {
   breadcrumbTrailJsonLd,
   collectionPageJsonLd,
-  pluginPath,
 } from "../../lib/structured-data.ts";
 import { readReleasesForPage } from "../../server/releases.ts";
 import { run } from "../../server/runtime.ts";
-import FormGlyph from "../form-glyph.tsx";
 import JsonLd from "../json-ld.tsx";
-
-type HueStyle = CSSProperties & { "--hue": number };
-const hueStyle = (hue: number): HueStyle => ({ "--hue": hue });
-
-const priceLabel = (product: Product): string =>
-  product.tier === "free" ? "Free" : formatPrice(product.price);
-
-const versionLabel = (
-  release: ProductRelease | undefined,
-  unavailable: boolean
-): string => {
-  if (release !== undefined) {
-    return `v${release.version}`;
-  }
-  return unavailable ? "Status unavailable" : "Coming soon";
-};
+import PluginCard from "../plugin-card.tsx";
+import { StageWindow } from "../plugin-catalog.tsx";
 
 export interface CollectionNavProps {
   readonly current?: CollectionSlug | "all";
@@ -89,9 +67,12 @@ const tierSummaryOf = (
 
 const CollectionHub = async ({ collection }: CollectionHubProps) => {
   const { releases, errors, unavailable } = await run(readReleasesForPage);
+  const now = new Date();
+  const isNew = new Set(newLaunches(releases, now).map((r) => r.product));
   const path = collectionPath(collection.slug);
   const freeCount = collection.products.filter((p) => p.tier === "free").length;
   const tierSummary = tierSummaryOf(collection, freeCount);
+  const [firstProduct] = collection.products;
 
   return (
     <main id="main">
@@ -110,7 +91,10 @@ const CollectionHub = async ({ collection }: CollectionHubProps) => {
           ]),
         ]}
       />
-      <section aria-labelledby="collection-title" className="section catalog">
+      <section
+        aria-labelledby="collection-title"
+        className="section catalog catalog--page"
+      >
         <div className="wrap">
           <nav aria-label="Breadcrumb" className="crumbs mono">
             <Link href="/plugins">Plugins</Link>
@@ -133,7 +117,7 @@ const CollectionHub = async ({ collection }: CollectionHubProps) => {
           </div>
           <CollectionNav current={collection.slug} />
           {unavailable && (
-            <p>
+            <p className="catalog__notice">
               <output>
                 GitHub release data is unavailable.{" "}
                 <a href={`${STUDIO.repository}/releases`}>
@@ -142,59 +126,23 @@ const CollectionHub = async ({ collection }: CollectionHubProps) => {
               </output>
             </p>
           )}
-          <div className="collection-grid">
-            {collection.products.map((product) => {
-              const release = releases.find((r) => r.product === product.slug);
-              return (
-                <article
-                  className="collection-card"
-                  data-plugin={product.slug}
+          <div className="catalog__grid">
+            <div className="catalog__list">
+              {collection.products.map((product) => (
+                <PluginCard
+                  headingLevel="h2"
+                  isNew={isNew.has(product.slug)}
                   key={product.slug}
-                  style={hueStyle(product.hue)}
-                >
-                  <div className="card__frame">
-                    <Image
-                      alt={`${product.name} ${product.kind} plugin interface`}
-                      className="card__shot"
-                      sizes="(max-width: 46rem) 92vw, (max-width: 72rem) 46vw, 28rem"
-                      src={cardPicture(product.slug)}
-                    />
-                  </div>
-                  <div className="collection-card__body">
-                    <p className="card__kind mono">
-                      <FormGlyph form={product.form} />
-                      <span>{product.kind}</span>
-                    </p>
-                    <h2 className="collection-card__name">
-                      <Link href={pluginPath(product.slug)}>
-                        {product.name}
-                      </Link>
-                    </h2>
-                    <p className="collection-card__tagline">
-                      {product.tagline}
-                    </p>
-                    <p className="card__meta mono">
-                      <span className="badge" data-tier={product.tier}>
-                        {priceLabel(product)}
-                      </span>
-                      <span className="muted">
-                        {versionLabel(
-                          release,
-                          unavailable || errors.has(product.slug)
-                        )}
-                      </span>
-                    </p>
-                    <div className="collection-card__links mono">
-                      <Link href={pluginPath(product.slug)}>Plugin page →</Link>
-                      <Link href={manualPath(product.slug)}>Manual</Link>
-                      {product.learnHref !== undefined && (
-                        <Link href={product.learnHref}>Field Guide</Link>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+                  product={product}
+                  release={releases.find((r) => r.product === product.slug)}
+                  showLinks
+                  unavailable={unavailable || errors.has(product.slug)}
+                />
+              ))}
+            </div>
+            {firstProduct !== undefined && (
+              <StageWindow firstProduct={firstProduct} />
+            )}
           </div>
           <nav aria-label="Explore more" className="collection-foot">
             <Link className="btn btn--quiet" href="/plugins">

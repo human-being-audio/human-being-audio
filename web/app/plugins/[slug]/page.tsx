@@ -538,10 +538,11 @@ const RelatedPluginsSection = ({ product }: { product: Product }) => {
       {/* oxlint-disable-next-line jsx-a11y/no-redundant-roles -- globals.css resets list-style via [role="list"] for Safari VoiceOver */}
       <ul className="related__grid" role="list">
         {related.map(({ product: item, reason }) => (
-          <li key={item.slug} style={hueStyle(item.hue)}>
+          <li key={item.slug}>
             <Link
-              className="related__card"
+              className="related__card plugin"
               href={pluginPath(item.slug)}
+              style={hueStyle(item.hue)}
               transitionTypes={["nav-forward"]}
             >
               <span className="related__meta mono">
