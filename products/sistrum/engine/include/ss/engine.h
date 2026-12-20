@@ -44,9 +44,14 @@ class Engine {
     void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
     void setGroove(const GroovePattern& groove) noexcept HBA_NONBLOCKING;
 
+    // Channel 1 plays the kit or starts the loop. Members 2..16 play live over the loop.
     void noteOn(int midiNote, float velocity, int channel = 1) noexcept HBA_NONBLOCKING;
-    void noteOff(int midiNote, int channel = 1) noexcept HBA_NONBLOCKING;
-    void allNotesOff() noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int channel = 1, float lift = 0.f) noexcept HBA_NONBLOCKING;
+    void allNotesOff(int member = 0) noexcept HBA_NONBLOCKING;
+    void setSustain(bool down, int member = 0) noexcept HBA_NONBLOCKING;
+    void resetControllers(int member = 0) noexcept HBA_NONBLOCKING;
+    void setNotePressure(int channel, int midiNote, float pressure) noexcept HBA_NONBLOCKING;
+    void setChannelFoot(int channel, float open) noexcept HBA_NONBLOCKING;
 
     void setChannelPitchBend(int channel, float semitones) noexcept HBA_NONBLOCKING;
     void setChannelPressure(int channel, float pressure) noexcept HBA_NONBLOCKING;

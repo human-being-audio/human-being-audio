@@ -154,7 +154,7 @@ struct Engine::Impl {
     std::uint64_t noteCounter = 0;
     int lastMidiNote = 60;
     bool hasLastNote = false;
-    bool sustainDown = false;
+    hba::dsp::MemberPedals pedals{};
     VoiceMode lastVoiceMode = VoiceMode::poly;
     GlideMode lastGlideMode = GlideMode::legato;
 
@@ -252,7 +252,6 @@ struct Engine::Impl {
         hostWasPlaying = false;
         noteCounter = 0;
         hasLastNote = false;
-        sustainDown = false;
         clearMemberControllers();
         touchPacked.store(packTouch(false, 60, 0), std::memory_order_release);
         touchWasActive = false;
@@ -291,6 +290,7 @@ struct Engine::Impl {
     }
 
     void clearMemberControllers() noexcept HBA_NONBLOCKING {
+        pedals = {};
         for (auto& value : chBendSt)
             value = 0.f;
         for (auto& value : chSlide)
@@ -405,7 +405,7 @@ struct Engine::Impl {
                 return;
             if (resumeMono(vMode))
                 return;
-            if (sustainDown && !arp.enabled() && ch != kAudition) {
+            if (pedals.holds(ch) && !arp.enabled()) {
                 voices[0].held = false;
                 voices[0].sustained = true;
             } else {
@@ -423,7 +423,7 @@ struct Engine::Impl {
         for (auto& v : voices) {
             if (v.active && v.midiNote == note && v.memberChannel == ch) {
                 v.held = false;
-                if (sustainDown && !arp.enabled() && ch != kAudition) {
+                if (pedals.holds(ch) && !arp.enabled()) {
                     v.sustained = true;
                 } else {
                     v.ampEnv.release();
@@ -439,13 +439,13 @@ struct Engine::Impl {
     }
 
     void pressKey(int note, float velocity, int member) noexcept HBA_NONBLOCKING {
-        arp.press(note, velocity, member, sustainDown);
+        arp.press(note, velocity, member, pedals.holds(member));
         if (!arp.enabled())
             noteOn(note, velocity, member, lastVoiceMode, lastGlideMode);
     }
 
     void releaseKey(int note, int member) noexcept HBA_NONBLOCKING {
-        arp.release(note, member, sustainDown);
+        arp.release(note, member, pedals.holds(member));
         if (!arp.enabled())
             noteOff(note, member, lastVoiceMode);
     }
@@ -531,15 +531,14 @@ struct Engine::Impl {
             laneClock.releasePpq = laneClock.notePpq;
     }
 
-    void setSustain(bool down) noexcept HBA_NONBLOCKING {
+    void setSustain(bool down, int member = 0) noexcept HBA_NONBLOCKING {
         // Sustain pedal release handling
-        if (sustainDown && !down) {
-            sustainDown = false;
-            arp.pedalUp();
+        if (pedals.set(down, member)) {
+            arp.pedalUp(pedals);
             bool releasedAny = false;
             bool anyHeld = false;
             for (auto& v : voices) {
-                if (v.active && v.sustained) {
+                if (v.active && v.sustained && !pedals.holds(v.memberChannel)) {
                     v.sustained = false;
                     if (!v.held) {
                         v.ampEnv.release();
@@ -553,8 +552,6 @@ struct Engine::Impl {
             }
             if (releasedAny && !anyHeld && laneClock.releasePpq < 0.0)
                 laneClock.releasePpq = laneClock.notePpq;
-        } else {
-            sustainDown = down;
         }
     }
 
@@ -575,7 +572,7 @@ struct Engine::Impl {
 
     void prepareInput(const Params& params, const Transport& transport) noexcept HBA_NONBLOCKING {
         const bool wasOn = arp.enabled();
-        arp.configure(params, sustainDown);
+        arp.configure(params, pedals);
         if (hostWasPlaying && !transport.playing && wasOn) {
             arp.clearMidi(0);
             allNotesOff(true);
@@ -1189,7 +1186,7 @@ ArpReport Engine::arpExample(Params params) {
     if (!params.choice(ParamId::arpMode))
         params[ParamId::arpMode] = 1.f;
     Arpeggiator arp;
-    arp.configure(params, false);
+    arp.configure(params, {});
     for (int pitch : {48, 55, 59, 62})
         arp.press(pitch, .8f, 1, false);
     arp.trigger(params, [](int, int) {}, [](int, int, float, float, int) {});
@@ -1230,7 +1227,12 @@ void Engine::noteOn(int midiNote, float velocity, int memberChannel) noexcept HB
     impl_->pressKey(std::clamp(midiNote, 0, 127), velocity, std::clamp(memberChannel, 1, 16));
 }
 
-void Engine::noteOff(int midiNote, int memberChannel) noexcept HBA_NONBLOCKING {
+void Engine::noteOff(int midiNote, int memberChannel, float releaseVelocity) noexcept HBA_NONBLOCKING {
+    if (memberChannel >= 2) {
+        for (auto& v : impl_->voices)
+            if (v.held && v.sourceNote == midiNote && v.memberChannel == memberChannel)
+                v.ampEnv.setReleaseVelocity(releaseVelocity);
+    }
     impl_->releaseKey(std::clamp(midiNote, 0, 127), std::clamp(memberChannel, 1, 16));
 }
 
@@ -1239,7 +1241,7 @@ void Engine::allNotesOff(int member) noexcept HBA_NONBLOCKING {
     impl_->allNotesOff(true, member);
 }
 
-void Engine::setSustain(bool down) noexcept HBA_NONBLOCKING { impl_->setSustain(down); }
+void Engine::setSustain(bool down, int member) noexcept HBA_NONBLOCKING { impl_->setSustain(down, member); }
 
 void Engine::setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING {
     impl_->memberBendRangeSt = std::clamp(semitones, 1.0f, 96.0f);

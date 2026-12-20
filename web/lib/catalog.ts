@@ -352,7 +352,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Chords that move with the bar",
-        "Four chord slots step every half, one, two or four bars, or follow the MIDI chord you hold. Pick Equal, Just or Neuro tuning, detune and glide the voices, Spin each partial around the stereo field, and make the colour talk through A, E, I, O and U formants.",
+        "Four chord slots step every half, one, two or four bars, or follow a MIDI chord. With MPE, press to catch one ringing string, bend it and slide through its harmonics. Pick Equal, Just or Neuro tuning, detune and glide the voices, Spin each partial around the stereo field, and make the colour talk through A, E, I, O and U formants.",
       ],
       [
         "Mix-safe, and modulation everywhere",
@@ -360,7 +360,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 50 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
+      "Includes 53 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
   },
   valence: {
     kind: "Virtual-analog & wavetable synth",
@@ -369,8 +369,8 @@ const PRODUCT_DETAILS = {
     form: "wavetable",
     tagline:
       "A sixteen-voice Saw Stack and wavetable synth with dual driven filters.",
-    alt: "HBA-2X9 2.0’s dual-oscillator Saw Stack and User WAV engine, dual morphing Post-P1/FreqShift/VariSlope filters, 16-mode saturation and pedal drive stage, visual 16-slot Mod Matrix and studio FX rack",
-    body: "Sixteen-voice virtual-analog, Saw Stack, formant and FFT wavetable synthesizer built for modern bass weight and stereo breadth. Drive dual filters with Post-Pole-1 ladder asymmetry, elliptic Hilbert Bode frequency shifting and continuous 6–36 dB/oct VariSlope through 14 ADAA2 shapers and pedal drives, an interactive 16-slot Mod Matrix, drag-and-drop User WAV resynthesis and a locked LR4 mono sub.",
+    alt: "HBA-2X9 2.0’s dual-oscillator Saw Stack and User WAV engine, dual morphing Post-P1/FreqShift/VariSlope filters, 16-mode saturation and pedal drive stage, visual 32-slot Mod Matrix and studio FX rack",
+    body: "Sixteen-voice virtual-analog, Saw Stack, formant and FFT wavetable synthesizer built for modern bass weight and stereo breadth. Drive dual filters with Post-Pole-1 ladder asymmetry, elliptic Hilbert Bode frequency shifting and continuous 6–36 dB/oct VariSlope through 14 ADAA2 shapers and pedal drives, an interactive 32-slot Mod Matrix, drag-and-drop User WAV resynthesis and a locked LR4 mono sub.",
     features: [
       [
         "Saw Stack, 16 IFFT wavetables & User WAV",
@@ -381,12 +381,12 @@ const PRODUCT_DETAILS = {
         "Route Post-Pole-1 asymmetric ladder, 5-pole Staggered Filter, elliptic Hilbert FreqShift and continuous VariSlope in Serial 4, Serial 6, Parallel or Split with nine ADAA2 shapers, five ADAA2 pedal drives, and the Bit/Rate and key-tracked Key Crush rate reducers.",
       ],
       [
-        "Visual 16-slot Mod Matrix, 12-pole Phaser & Tape Delay",
-        "Patch 17 modulation sources, eight macros among them, to 51 destinations in a 16-slot matrix beside drawable LFO shapes from 32 bars to 1/32 with swing and a stepped Speed that stays in sync, each route with its own response curve, then finish through 8-mode Character, 12-pole Phaser, Chorus, Tape Doppler Delay, Hadamard FDN Reverb and look-ahead safety limiting.",
+        "Visual 32-slot Mod Matrix, 12-pole Phaser & Tape Delay",
+        "Patch 17 modulation sources, eight macros among them, to 51 destinations in a 32-slot matrix beside drawable LFO shapes from 32 bars to 1/32 with swing and a stepped Speed that stays in sync, each route with its own response curve, then finish through 8-mode Character, 12-pole Phaser, Chorus, Tape Doppler Delay, Hadamard FDN Reverb and look-ahead safety limiting.",
       ],
     ],
     credits:
-      "Includes 72 factory presets, eight macros, a visual 16-slot Mod Matrix, drag-and-drop User WAV resynthesis, Undo/Redo and A/B compare.",
+      "Includes 72 factory presets, eight macros, a visual 32-slot Mod Matrix, drag-and-drop User WAV resynthesis, Undo/Redo and A/B compare.",
   },
   continuum: {
     kind: "Phase-locked partial mover & resolving echo FX",
@@ -404,7 +404,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Targets you choose, play or borrow",
-        "Twenty-two note sets, from fifths and triads to modes and scales, on any root, the harmonic series of one note with an Odd control for hollow reeds, the chord your MIDI track holds, or the partials of another track through the sidechain. Texture sets how much of the untuned sound passes; a Low Guard keeps the kick and bass unmoved.",
+        "Twenty-two note sets, from fifths and triads to modes and scales, on any root, the harmonic series of one note with an Odd control for hollow reeds, the chord your MIDI track holds, or the partials of another track through the sidechain. With MPE, bend one note across its octaves, press to draw in nearby partials and slide to change their brightness. Texture sets how much of the untuned sound passes; a Low Guard keeps the kick and bass unmoved.",
       ],
       [
         "Stack: one line becomes a chord",
@@ -416,7 +416,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 45 factory presets, eight bespoke macros per preset, four built-in audition loops, Undo/Redo and A/B compare.",
+      "Includes 48 factory presets, eight bespoke macros per preset, four built-in audition loops, Undo/Redo and A/B compare.",
   },
   bench: {
     kind: "3-way STN & multiband modular FX workstation",
@@ -658,7 +658,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 107 factory presets with eight level-compensated macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+      "Includes 107 factory presets with eight level-compensated macros each, a 48-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
   coriolis: {
     kind: "Cross-feedback modulation & morphing space FX",
@@ -736,7 +736,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 74 factory presets with eight level-compensated macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+      "Includes 74 factory presets with eight level-compensated macros each, a 48-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
   afterbar: {
     kind: "Experimental AI MIDI composer",

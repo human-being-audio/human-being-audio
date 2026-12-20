@@ -156,7 +156,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
             engine.noteOn(note, velocity, member);
             lastNote.store(note, std::memory_order_relaxed);
         }
-        void onNoteOff(int note) noexcept { engine.noteOff(note, member); }
+        void onNoteOff(int note, float velocity) noexcept { engine.noteOff(note, member, velocity); }
         void onPitchBend(float semitones) noexcept {
             if (member > 0)
                 engine.setChannelBend(member, semitones);
@@ -186,13 +186,14 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
             else
                 engine.setAftertouch(norm01);
         }
-        void onPolyAftertouch(int note, float norm01) noexcept { engine.setNotePressure(note, norm01); }
+        void onPolyAftertouch(int note, float norm01) noexcept { engine.setNotePressure(note, norm01, member); }
         void onResetControllers() noexcept {
             if (member > 0) {
                 engine.setChannelSustain(member, false);
                 engine.setChannelBend(member, 0.0f);
                 engine.setChannelSlide(member, 0.5f);
                 engine.setChannelPressure(member, 0.0f);
+                engine.clearNotePressures(member);
                 return;
             }
             engine.sustain(false);

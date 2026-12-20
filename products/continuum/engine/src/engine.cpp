@@ -3,6 +3,7 @@
 
 #include "audition.h"
 #include "cn/dsp_law.h"
+#include "finger_field.h"
 #include "mover.h"
 
 #include <hba/core/test_signals.h>
@@ -90,6 +91,9 @@ struct Engine::Impl {
     detail::ToneListener listener;
     detail::AuditionSynth audition;
     law::Tones tones;
+    detail::FingerField field;
+    law::Tones fingerTones;
+    bool expressive = false;
     law::Tones scTones;
     std::vector<float> echoTiltTable;
     double echoTiltDb = std::numeric_limits<double>::quiet_NaN();
@@ -240,6 +244,7 @@ struct Engine::Impl {
         tiltR.reset();
         limiter.reset();
         tones.count = 0;
+        expressive = false;
         scTones.count = 0;
         tonesCached_ = false;
         primed = false;
@@ -260,6 +265,8 @@ struct Engine::Impl {
         for (auto& x : held)
             x = false;
         heldCount = 0;
+        field = {};
+        bend = wheel = aftertouch = 0.0;
         latchClasses = 0;
         latchLowest = -1;
         releaseWait = -1.0;
@@ -298,8 +305,12 @@ struct Engine::Impl {
     }
 
     bool followsNotes() const noexcept HBA_NONBLOCKING { return played.flag(ParamId::follow) && latchLowest >= 0; }
-    law::Held heldTarget() const noexcept HBA_NONBLOCKING {
+    law::Held fallback() const noexcept HBA_NONBLOCKING {
         return followsNotes() ? law::Held{latchClasses, latchLowest} : law::Held{};
+    }
+
+    law::Held heldTarget() const noexcept HBA_NONBLOCKING {
+        return expressive && field.held.lowest >= 0 ? field.held : fallback();
     }
 
     // The target's tones for this frame.
@@ -391,11 +402,24 @@ struct Engine::Impl {
         }
     }
 
+    // Finger motion changes every hop. Leave the ordinary target intact so the last lift can return to it.
+    const law::Tones& playedTones() const noexcept HBA_NONBLOCKING { return expressive ? fingerTones : tones; }
+
     void mainFrame(Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
         spectrum(fb, telemetry.spectrumIn);
-        buildTones(fb);
+        const double strength = field.advance(hop / sr);
+        expressive = frame.flag(ParamId::follow) && strength > 0 &&
+                     static_cast<Target>(frame.choice(ParamId::target)) != Target::sidechain;
+        if (expressive) {
+            field.build(frame, fallback(), bend, std::min(0.46 * sr, 20000.0), strength, fingerTones);
+            if (frame.flag(ParamId::guard))
+                law::keepAboveGuard(fingerTones, static_cast<double>(frame[ParamId::guardHz]), sr);
+        } else {
+            buildTones(fb);
+        }
         detail::MoveSettings s;
-        s.tones = &tones;
+        s.tones = &playedTones();
+        s.expressive = expressive;
         s.morph = frame[ParamId::morph];
         s.glideSec = static_cast<double>(frame[ParamId::glide]) * 0.001;
         s.reach = frame[ParamId::reach];
@@ -424,7 +448,7 @@ struct Engine::Impl {
     void echoFrame(Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
         const double resolve = std::clamp(static_cast<double>(played[ParamId::resolve]), 0.0, 1.0);
         detail::MoveSettings s;
-        s.tones = &tones;
+        s.tones = &playedTones();
         s.morph = resolve;
         s.glideSec = 0.0;
         s.reach = played[ParamId::reach];
@@ -563,6 +587,19 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 
+void Engine::setFingers(const hba::dsp::ExpressiveChord& chord) noexcept HBA_NONBLOCKING {
+    auto& d = *impl_;
+    if (const int struck = d.field.update(chord); struck >= 0) {
+        d.lastNote = struck;
+        d.noteGate = true;
+        d.noteAgeSeconds = d.noteAgeQuarters = 0;
+        ++d.noteSeed;
+    } else if (!chord.active() && d.heldCount == 0 && d.noteGate) {
+        d.noteGate = false;
+        d.releaseNotePpq = d.noteAgeQuarters;
+    }
+}
+
 void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
     auto& d = *impl_;
     const int note = std::clamp(midiNote, 0, 127);
@@ -596,7 +633,7 @@ void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
         // a chord being let go; a chord let go stays.
         d.releaseWait = d.heldCount > 0 ? 0.0 : -1.0;
     }
-    if (d.heldCount == 0 && d.noteGate) {
+    if (d.heldCount == 0 && d.noteGate && !d.field.chord.active()) {
         d.noteGate = false;
         d.releaseNotePpq = d.noteAgeQuarters;
     }
@@ -618,6 +655,7 @@ void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     for (auto& x : d.held)
         x = false;
     d.heldCount = 0;
+    d.field = {};
     d.releaseWait = -1.0;
     if (d.noteGate) {
         d.noteGate = false;
@@ -788,13 +826,15 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     t.latency = d.latency();
     t.active = std::max(outPeakL, outPeakR) > 1.0e-4;
     t.toneCount = 0;
-    for (int k = 0; k < d.tones.count && t.toneCount < kShownTones; ++k) {
-        const auto& tone = d.tones.tone[static_cast<std::size_t>(k)];
+    const auto& targets = d.playedTones();
+    for (int k = 0; k < targets.count && t.toneCount < kShownTones; ++k) {
+        const auto& tone = targets.tone[static_cast<std::size_t>(k)];
         t.tone[static_cast<std::size_t>(t.toneCount++)] = {tone.hz, tone.weight};
     }
     t.classes = law::targetClasses(d.played, d.heldTarget());
-    t.heldClasses = d.followsNotes() ? d.latchClasses : 0;
-    t.lowestHeld = d.followsNotes() ? d.latchLowest : -1;
+    t.expressive = d.expressive;
+    t.heldClasses = d.heldTarget().classes;
+    t.lowestHeld = d.heldTarget().lowest;
     t.bendSemitones = static_cast<float>(d.bend);
     t.arcCount = std::min(d.mover.arcCount(), kShownArcs);
     // A full-scale sine on both sides leaves a Hann lobe of 3 (n/4)^2 in energy.

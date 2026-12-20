@@ -30,6 +30,13 @@ struct AdsrShape {
     double freeLevel = 1.0e-5;
 };
 
+// A fast lift shortens the tail without changing its starting level. A zero-velocity
+// note-off (including note-on with zero velocity) keeps the programmed release.
+inline double liftRate(float velocity) noexcept HBA_NONBLOCKING {
+    const double v = std::isfinite(velocity) ? std::clamp(static_cast<double>(velocity), 0.0, 1.0) : 0.0;
+    return 1.0 + 3.0 * v * v;
+}
+
 class Adsr {
   public:
     enum class Stage : std::uint8_t { idle, attack, decay, sustain, release };
@@ -41,11 +48,17 @@ class Adsr {
 
     void reset() noexcept HBA_NONBLOCKING {
         stage_ = Stage::idle;
+        lift_ = 1.0;
         level_ = 0.0;
     }
 
     // The attack starts from the current level, so a retrigger never clicks.
-    void trigger() noexcept HBA_NONBLOCKING { stage_ = Stage::attack; }
+    void trigger() noexcept HBA_NONBLOCKING {
+        lift_ = 1.0;
+        stage_ = Stage::attack;
+    }
+
+    void setReleaseVelocity(float velocity) noexcept HBA_NONBLOCKING { lift_ = liftRate(velocity); }
 
     void release() noexcept HBA_NONBLOCKING {
         if (stage_ != Stage::idle)
@@ -83,7 +96,7 @@ class Adsr {
             level_ += rates.follow * (s - level_);
             return level_;
         case Stage::release:
-            level_ += rates.release * (0.0 - level_);
+            level_ += std::min(1.0, rates.release * lift_) * (0.0 - level_);
             if (level_ < shape_.freeLevel) {
                 level_ = 0.0;
                 stage_ = Stage::idle;
@@ -97,6 +110,7 @@ class Adsr {
     AdsrShape shape_;
     Stage stage_ = Stage::idle;
     double level_ = 0.0;
+    double lift_ = 1.0;
 };
 
 } // namespace hba::dsp

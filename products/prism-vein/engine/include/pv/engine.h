@@ -23,6 +23,7 @@
 #include "pv/telemetry.h"
 
 #include <hba/dsp/adaa.h>
+#include <hba/dsp/member_notes.h>
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
@@ -74,6 +75,7 @@ class Engine {
     void setChords(const Chords& chords) noexcept HBA_NONBLOCKING;
     void setTransport(const Transport& transport) noexcept HBA_NONBLOCKING { transport_ = transport; }
 
+    hba::dsp::ExpressiveChord& members() noexcept HBA_NONBLOCKING { return members_; }
     void noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
     void setSustainPedal(bool down) noexcept HBA_NONBLOCKING;
@@ -89,7 +91,7 @@ class Engine {
     // How long the output keeps sounding once the input falls silent, at these settings and as far as the routes
     // can move them, down to -90 dBFS from a full-scale input. Infinite where it sounds on its own: Freeze and the
     // demo loop.
-    double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
+    double tailSeconds(const Params& params, const ModRoutes& routes, bool mpe = false) const noexcept;
     int oversamplingFactor() const noexcept HBA_NONBLOCKING { return preparedOsFactor_; }
     // The grit stage alone: the oversampler's round trip plus the shaper's one-sample ADAA register.
     static int gritLatencySamples(int oversamplingFactor);
@@ -170,6 +172,7 @@ class Engine {
         double matchTarget = 1.0;
         bool frozen = false;
         bool midiWaiting = false;
+        double carrierWeight = 0.0;
         std::array<PanGains, kMaxVoices> carrierPan{};
         hba::dsp::BiquadCoefs air{};
         hba::dsp::BiquadCoefs combTame{};
@@ -195,6 +198,15 @@ class Engine {
     double combEnvCoef_ = 0.0;
 
     // The chord as played: the voices' frequencies gliding (log2), the slot, the notes.
+    hba::dsp::ExpressiveChord members_;
+    struct String {
+        std::uint64_t strike = 0;
+        std::size_t member = 0;
+        double envelope = 0;
+    };
+    std::array<String, kMaxVoices> strings_{};
+    bool playingStrings_ = false;
+    bool updateStrings(const Params& played, double bendSt, int octave, bool hold) noexcept HBA_NONBLOCKING;
     Voices voices_{};
     std::array<double, kMaxVoices> voiceLog2_{};
     std::array<int, kMaxVoices> notes_{};

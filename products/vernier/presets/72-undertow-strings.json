@@ -197,8 +197,13 @@
         },
         {
             "source": "Slide",
-            "dest": "engineFormant",
-            "amount": 0.08
+            "dest": "engineOddEven",
+            "amount": 0.18
+        },
+        {
+            "source": "Pressure",
+            "dest": "zFreq",
+            "amount": 0.14
         },
         {
             "source": "Macro 1",

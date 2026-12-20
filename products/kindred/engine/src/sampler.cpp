@@ -433,6 +433,65 @@ struct Engines {
     }
 };
 
+// Only a MIDI hit owns a finger. Its controls are applied after the pad matrix, before the sample engine.
+// This lets a beat strike the same pad without following the finger or removing its bend.
+struct Touch {
+    double bend{}, pressure{}, slide{};
+    void apply(PadPlay& p) const noexcept HBA_NONBLOCKING {
+        p.tune = std::clamp(p.tune + bend, -48., 48.);
+        p.reading = readSpeed(p.engine, p.tune, p.speed);
+        const auto move = [&](SampleField field, double by, double lo, double hi) noexcept HBA_NONBLOCKING {
+            auto& value = p.rows[static_cast<std::size_t>(field)];
+            value = static_cast<float>(std::clamp(static_cast<double>(value) + by, lo, hi));
+        };
+        switch (p.engine) {
+        case PadEngine::granular: {
+            // Zoom from wide grains to short ones as the finger moves across the pad's region.
+            const double size = row(p, SampleField::size);
+            move(SampleField::size, size * (std::exp2(-1.5 * slide) - 1), 2, 250);
+            move(SampleField::density, pressure * 3, 1, 10);
+            move(SampleField::spread, pressure * .35, 0, 1);
+            p.start = std::clamp(p.start + (.3 * slide) * std::max(0., p.end - p.start), 0., p.end);
+            break;
+        }
+        case PadEngine::spectral:
+            move(SampleField::formant, 6 * slide, -24, 24);
+            move(SampleField::blur, .42 * pressure, 0, 1);
+            break;
+        case PadEngine::additive:
+            move(SampleField::oddEven, .55 * slide, -1, 1);
+            move(SampleField::formant, 4 * slide, -24, 24);
+            move(SampleField::wobble, -.68 * pressure, 0, 1);
+            break;
+        case PadEngine::classic:
+            break;
+        }
+    }
+};
+
+struct Channel {
+    Touch touch{};
+    bool pedal{};
+};
+
+struct Finger {
+    int channel{};
+    bool down{}, sustained{};
+    float poly{}, lift{};
+    Touch current{};
+
+    void move(const std::array<Channel, 17>& channels, double alpha) noexcept HBA_NONBLOCKING {
+        if (!down)
+            return; // The pedal holds the sound where the finger left it, even on channel reuse.
+        const auto& master = channels[1].touch;
+        const auto& member = channels[channel == 1 ? 0u : static_cast<std::size_t>(channel)].touch;
+        current.bend += alpha * (master.bend + member.bend - current.bend);
+        current.slide += alpha * (std::clamp(master.slide + member.slide, -1., 1.) - current.slide);
+        current.pressure += alpha * (std::max(std::max(master.pressure, member.pressure), static_cast<double>(poly)) -
+                                     current.pressure);
+    }
+};
+
 // A hit: its region, envelope, velocity and matched level around the engine that reads it. A new hit or bank crosses
 // over from the millisecond the old one would have played.
 struct Voice {
@@ -443,6 +502,27 @@ struct Voice {
     Seam seam;
     Engines engines;
     float velocity{};
+    Ramp force, tilt;
+    Frame low{};
+    float pole{};
+    void colour(const Touch& touch, int ramp) noexcept HBA_NONBLOCKING {
+        aim(force, touch.pressure, ramp);
+        aim(tilt, touch.slide, ramp);
+    }
+    // Pressure rounds the peaks, bringing detail forward by at most 2 dB. Classic's tape keeps its
+    // playback speed under Slide: shade the attack on one side of centre, lift its edge on the other.
+    Frame coloured(Frame frame) noexcept HBA_NONBLOCKING {
+        const auto push = static_cast<float>(force.next());
+        const auto slide = static_cast<float>(tilt.next());
+        const auto shape = [&](float x, float& memory) noexcept HBA_NONBLOCKING {
+            if (engine == Engine::classic) {
+                memory += pole * (x - memory);
+                x += (slide < 0 ? .84f : .28f) * slide * (x - memory);
+            }
+            return x * (1 + .25f * push) / (1 + push * std::abs(x));
+        };
+        return {shape(frame.left, low.left), shape(frame.right, low.right)};
+    }
     Ramp strength, sustain;
     Ahdsr env;
     // Whether the key that struck it is still down.
@@ -467,6 +547,8 @@ struct Voice {
         tape = {};
         seam = {};
         velocity = 0;
+        force = tilt = {};
+        pole = 0;
         strength = {};
         sustain = {};
         env = {};
@@ -505,9 +587,12 @@ struct Voice {
         else
             seam.update(p);
     }
-    void start(const PreparedClip& sound, const PadPlay& p, float v, double ms, bool matched,
-               std::uint32_t seed) noexcept HBA_NONBLOCKING {
+    void start(const PreparedClip& sound, const PadPlay& p, float v, double ms, bool matched, std::uint32_t seed,
+               const Touch* touch) noexcept HBA_NONBLOCKING {
         fade(ms);
+        low = {};
+        pole = touch ? static_cast<float>(1 - std::exp(-2 * std::numbers::pi * .85 / ms)) : 0;
+        colour(touch ? *touch : Touch{}, 0);
         span = {};
         span.clip = &sound;
         span.frames = static_cast<double>(sound.planes.size());
@@ -544,16 +629,18 @@ struct Voice {
             break;
         }
     }
-    void off() noexcept HBA_NONBLOCKING {
+    void off(float lift = 0) noexcept HBA_NONBLOCKING {
         held = false;
         if (span.clip && span.mode != PadMode::oneShot)
-            env.release();
+            env.release(lift > 0 ? play.times.release * std::exp2(-2.0 * lift) : 0);
     }
     Frame next() noexcept HBA_NONBLOCKING {
         Frame f;
         if (span.clip) {
             bool playing = false;
-            const auto x = sample(playing);
+            auto x = sample(playing);
+            if (pole > 0)
+                x = coloured(x);
             const double s = sustain.next();
             const auto shape = env.next(play.times, s) * strength.next();
             if (span.mode == PadMode::oneShot && !env.released()) {
@@ -846,6 +933,8 @@ struct Sampler::Impl {
     static_assert(std::atomic<double>::is_always_lock_free);
     std::atomic<double> tempo{96};
     std::array<Layer, sources> layers;
+    std::array<Channel, 17> channels{};
+    std::array<Finger, kPads> fingers{};
     std::array<PadPlay, kPads> plays{};
     std::array<Sends, kPads> sends;
     // Mute and solo gate what a pad plays.
@@ -983,7 +1072,16 @@ struct Sampler::Impl {
             sends[i].route(plays[i], ramp);
             aim(gates[i], audible(set, i) ? 1 : 0, ramp);
             for (auto& layer : layers) {
-                layer[i].update(plays[i], ramp, ms);
+                auto& finger = fingers[i];
+                if (&layer == &layers[midi] && finger.channel && layer[i].clip()) {
+                    // Four milliseconds of smoothing at any sample rate, independent of host block size.
+                    finger.move(channels, 1 - std::exp(-kTick / (4 * ms)));
+                    auto voice = plays[i];
+                    finger.current.apply(voice);
+                    layer[i].colour(finger.current, static_cast<int>(ms));
+                    layer[i].update(voice, ramp, ms);
+                } else
+                    layer[i].update(plays[i], ramp, ms);
                 if (match != matchHits)
                     layer[i].match(match, ramp);
             }
@@ -1021,7 +1119,7 @@ struct Sampler::Impl {
                     return false;
         return true;
     }
-    void trigger(Source source, std::size_t i, float velocity) noexcept HBA_NONBLOCKING {
+    void trigger(Source source, std::size_t i, float velocity, int channel = 0) noexcept HBA_NONBLOCKING {
         const auto& b = banks.current();
         if (i >= kPads || b.id <= invalid.load() || !b.clips[i] || !(velocity > 0 && velocity <= 1))
             return;
@@ -1051,11 +1149,21 @@ struct Sampler::Impl {
             for (std::size_t j = 0; j < kPads; ++j)
                 if (j != i && set.choice(padParam(static_cast<int>(j), PadField::choke)) == group)
                     layer[j].fade(ms);
-        layer[i].start(*b.clips[i], plays[i], velocity, ms, matchHits, m.clock.seed);
+        auto voice = plays[i];
+        if (source == midi) {
+            auto& finger = fingers[i];
+            finger = {.channel = channel, .down = channel != 0};
+            if (channel) {
+                finger.move(channels, 1);
+                finger.current.apply(voice);
+            }
+        }
+        layer[i].start(*b.clips[i], voice, velocity, ms, matchHits, m.clock.seed,
+                       channel ? &fingers[i].current : nullptr);
     }
     // A key up: the voice it struck releases, and the pad's Motion modulators with it when that was its newest hit.
     void up(Source source, std::size_t i) noexcept HBA_NONBLOCKING {
-        layers[source][i].off();
+        layers[source][i].off(source == midi ? fingers[i].lift : 0.f);
         auto& m = mods[i];
         if (m.layer == static_cast<int>(source) && m.clock.releasePpq < 0) {
             advance();
@@ -1234,6 +1342,8 @@ void Sampler::reset() noexcept HBA_NONBLOCKING {
 }
 void Sampler::suspend() noexcept HBA_NONBLOCKING {
     auto& a = *impl_;
+    a.channels = {};
+    a.fingers = {};
     for (auto& layer : a.layers)
         for (auto& v : layer)
             v.clear();
@@ -1374,6 +1484,8 @@ float Sampler::position(std::size_t pad) const {
 // one playing on its own clock stops.
 void Sampler::panic() noexcept HBA_NONBLOCKING {
     auto& a = *impl_;
+    a.channels = {};
+    a.fingers = {};
     a.fade();
     if (!a.following)
         a.armed = false;
@@ -1502,10 +1614,79 @@ void Sampler::begin(const Params& set, bool offline, const HostClock& host) noex
         a.follow(host.ppq);
     a.locked = lock;
 }
-void Sampler::noteOn(std::size_t i, float velocity) noexcept HBA_NONBLOCKING { impl_->trigger(midi, i, velocity); }
-void Sampler::noteOff(std::size_t i) noexcept HBA_NONBLOCKING {
-    if (i < kPads)
-        impl_->up(midi, i);
+void Sampler::noteOn(std::size_t i, float velocity, int channel) noexcept HBA_NONBLOCKING {
+    if (channel >= 0 && channel <= 16)
+        impl_->trigger(midi, i, velocity, channel);
+}
+void Sampler::noteOff(std::size_t i, int channel, float lift) noexcept HBA_NONBLOCKING {
+    auto& a = *impl_;
+    if (i >= kPads || channel != a.fingers[i].channel)
+        return;
+    auto& f = a.fingers[i];
+    if (channel) {
+        if (!f.down)
+            return;
+        f.down = false;
+        f.lift = std::clamp(lift, 0.f, 1.f);
+        f.sustained = a.channels[1].pedal || a.channels[static_cast<std::size_t>(channel)].pedal;
+        if (f.sustained)
+            return;
+    }
+    a.up(midi, i);
+}
+void Sampler::bend(int channel, float semitones) noexcept HBA_NONBLOCKING {
+    if (channel >= 1 && channel <= 16)
+        impl_->channels[static_cast<std::size_t>(channel)].touch.bend = std::clamp(semitones, -48.f, 48.f);
+}
+void Sampler::slide(int channel, float bipolar) noexcept HBA_NONBLOCKING {
+    if (channel >= 1 && channel <= 16)
+        impl_->channels[static_cast<std::size_t>(channel)].touch.slide = std::clamp(bipolar, -1.f, 1.f);
+}
+void Sampler::pressure(int channel, float amount) noexcept HBA_NONBLOCKING {
+    if (channel >= 1 && channel <= 16)
+        impl_->channels[static_cast<std::size_t>(channel)].touch.pressure = std::clamp(amount, 0.f, 1.f);
+}
+void Sampler::pressure(int channel, std::size_t pad, float amount) noexcept HBA_NONBLOCKING {
+    if (pad < kPads && impl_->fingers[pad].channel == channel)
+        impl_->fingers[pad].poly = std::clamp(amount, 0.f, 1.f);
+}
+void Sampler::sustain(int channel, bool down) noexcept HBA_NONBLOCKING {
+    if (channel < 1 || channel > 16)
+        return;
+    auto& a = *impl_;
+    a.channels[static_cast<std::size_t>(channel)].pedal = down;
+    if (!down && !a.channels[1].pedal)
+        for (std::size_t i = 0; i < kPads; ++i) {
+            auto& f = a.fingers[i];
+            if (f.sustained && !a.channels[static_cast<std::size_t>(f.channel)].pedal) {
+                f.sustained = false;
+                a.up(midi, i);
+            }
+        }
+}
+void Sampler::resetControllers(int channel) noexcept HBA_NONBLOCKING {
+    if (channel < 1 || channel > 16)
+        return;
+    impl_->channels[static_cast<std::size_t>(channel)].touch = {};
+    for (auto& f : impl_->fingers)
+        if (f.channel == channel)
+            f.poly = 0;
+    sustain(channel, false);
+}
+void Sampler::stopMidi(int channel) noexcept HBA_NONBLOCKING {
+    auto& a = *impl_;
+    if (channel < 0 || channel > 16)
+        return;
+    if (channel <= 1)
+        a.channels = {};
+    else
+        a.channels[static_cast<std::size_t>(channel)] = {};
+    for (std::size_t i = 0; i < kPads; ++i)
+        if (channel <= 1 || a.fingers[i].channel == channel) {
+            a.layers[midi][i].fade(a.ms);
+            a.up(midi, i);
+            a.fingers[i] = {};
+        }
 }
 void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NONBLOCKING {
     auto& a = *impl_;

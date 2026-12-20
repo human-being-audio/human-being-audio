@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from assign_macros import PRESETS, rewritten
+from assign_macros import BANK, PRESETS, rewritten
 
 from macros_lib import Route, dumps, rest, route
 
@@ -132,7 +132,9 @@ def sequence(name: str, params: dict, steps: tuple, *routes: Route) -> dict:
 
 
 PROGRAMS = [
-    patch("Init", "Init", dict(outputGain=-6.2)),
+    patch(
+        "Init", "Init", dict(outputGain=-6.2), route("Pressure", "oscBLevel", 0.22), route("Slide", "oscAShape", 0.27)
+    ),
     patch(
         "Night Ferry",
         "Bass",
@@ -313,6 +315,7 @@ PROGRAMS = [
         route("Wheel", "fltDecay", 0.77),
         route("Mod 1", "filt1Cutoff", 0.34, via="Pressure"),
         route("Slide", "oscAShape", 0.29),
+        route("Pressure", "focus", 0.26),
     ),
     patch(
         "Backdraft",
@@ -604,7 +607,7 @@ PROGRAMS = [
         route("Mod 1", "filtBalance", 0.19),
         route("Mod 2", "oscAShape", -0.1),
         route("Wheel", "midGain", 0.26),
-        route("Pressure", "echoMix", 0.31),
+        route("Pressure", "filt1Cutoff", 0.15),
         route("Slide", "shear", -0.57),
         route("Voice Rnd", "oscBFine", 0.11),
     ),
@@ -659,7 +662,7 @@ PROGRAMS = [
         route("Mod 2", "filt1Cutoff", 0.13),
         route("Wheel", "split", 0.58),
         route("Pressure", "focus", 0.32),
-        route("Slide", "phaserMix", 0.42),
+        route("Slide", "filt1Cutoff", 0.15),
     ),
     patch(
         "Low Clouds",
@@ -1336,6 +1339,7 @@ PROGRAMS = [
         route("Mod 3", "filt2Cutoff", 0.28),
         route("Wheel", "shear", 0.64),
         route("Pressure", "driveAmt", 0.53),
+        route("Slide", "filt1Cutoff", 0.18),
     ),
     sequence(
         "Vapour Trail",
@@ -1375,6 +1379,7 @@ PROGRAMS = [
         route("Mod 3", "oscBShape", 0.12),
         route("Wheel", "echoFeedback", 0.42),
         route("Pressure", "filt1Cutoff", 0.28),
+        route("Slide", "oscBFine", 0.35),
     ),
     sequence(
         "Sour Hour",
@@ -1418,6 +1423,8 @@ PROGRAMS = [
         route("Mod 3", "filt1Cutoff", 0.17),
         route("Wheel", "filt1Cutoff", 0.46),
         route("Pressure", "phaserMix", 0.58),
+        route("Pressure", "focus", 0.21),
+        route("Slide", "filt1Cutoff", 0.18),
     ),
     sequence(
         "Fog Signal",
@@ -1457,6 +1464,8 @@ PROGRAMS = [
         route("Mod 3", "filt1Cutoff", 0.18),
         route("Wheel", "oscBShape", -0.48),
         route("Pressure", "echoMix", 0.32),
+        route("Pressure", "oscBFine", 0.22),
+        route("Slide", "filt1Cutoff", 0.18),
     ),
     patch(
         "Hailstone",
@@ -1692,8 +1701,8 @@ PROGRAMS = [
         route("Mod 2", "filt2Cutoff", 0.33),
         route("Mod Env", "oscAShape", 0.19, via="Velocity"),
         route("Wheel", "filt1Cutoff", 0.49),
-        route("Pressure", "ampRelease", 0.42),
-        route("Slide", "echoMix", 0.4),
+        route("Pressure", "filt1Cutoff", 0.15),
+        route("Slide", "oscBFine", 0.22),
     ),
     sequence(
         "Asphalt",
@@ -1739,6 +1748,7 @@ PROGRAMS = [
         route("Mod 3", "filt2Cutoff", -0.31),
         route("Wheel", "filt1Res", 0.34),
         route("Pressure", "driveAmt", 0.49),
+        route("Slide", "shear", 0.3),
     ),
     sequence(
         "Carousel",
@@ -1784,6 +1794,7 @@ PROGRAMS = [
         route("Mod 3", "oscBShape", -0.16),
         route("Wheel", "echoFeedback", 0.48),
         route("Pressure", "chorusMix", 0.43),
+        route("Pressure", "focus", 0.21),
         route("Slide", "shear", -0.36),
     ),
     sequence(
@@ -1831,6 +1842,7 @@ PROGRAMS = [
         route("Mod 3", "filtBalance", 0.19),
         route("Wheel", "oscBShape", -0.46),
         route("Pressure", "driveAmt", 0.43),
+        route("Slide", "filt1Cutoff", 0.18),
     ),
     sequence(
         "Gravel",
@@ -1920,6 +1932,7 @@ PROGRAMS = [
         route("Wheel", "filt1Cutoff", 0.34),
         route("Pressure", "filt1Res", 0.29),
         route("Slide", "echoMix", 0.39),
+        route("Slide", "shear", 0.26),
     ),
     sequence(
         "Sine Line",
@@ -1950,7 +1963,8 @@ PROGRAMS = [
         ),
         route("Mod 3", "shear", 0.42),
         route("Wheel", "oscBShape", 0.47),
-        route("Pressure", "driveAmt", 0.62),
+        route("Pressure", "driveAmt", 0.22),
+        route("Slide", "oscBFine", 0.35),
     ),
     sequence(
         "Daybreak",
@@ -2000,6 +2014,8 @@ PROGRAMS = [
         route("Mod 3", "focus", 0.24),
         route("Wheel", "filtBalance", 0.55),
         route("Slide", "echoMix", 0.21),
+        route("Slide", "oscBFine", 0.22),
+        route("Pressure", "oscBLevel", 0.22),
     ),
     patch(
         "Starling",
@@ -2266,6 +2282,7 @@ PROGRAMS = [
         route("Wheel", "filtBalance", 0.51),
         route("Pressure", "driveAmt", 0.52),
         route("Slide", "arpGate", 0.4),
+        route("Slide", "focus", 0.21),
         contour=(0.86, -0.72, -0.33, 0.71, -0.23, -0.82),
     ),
     patch(
@@ -2317,6 +2334,7 @@ PROGRAMS = [
         route("Mod 1", "arpGate", 0.27),
         route("Wheel", "oscAShape", 0.24),
         route("Slide", "echoFeedback", 0.37),
+        route("Slide", "oscBFine", 0.22),
         route("Pressure", "oscBLevel", 0.32),
         contour=(0.98, -0.4, -0.66, 0.91, -0.51, -0.71, 0.74, -0.27),
     ),
@@ -2414,6 +2432,7 @@ PROGRAMS = [
         route("Wheel", "oscALevel", 0.46),
         route("Pressure", "oscBLevel", 0.39),
         route("Slide", "filt1Cutoff", 0.37),
+        route("Slide", "subLevel", 0.18),
     ),
     patch(
         "Roadworks",
@@ -2657,6 +2676,7 @@ PROGRAMS = [
         route("Wheel", "filt1Cutoff", 0.48),
         route("Pressure", "oscAShape", 0.34),
         route("Slide", "ampRelease", 0.45),
+        route("Slide", "filt1Cutoff", 0.15),
         contour=(0.86, -0.19, -0.95, -0.84, 0.41, 0.97, 0.02, -0.67),
     ),
     patch(
@@ -2709,6 +2729,7 @@ PROGRAMS = [
         route("Wheel", "mod1Depth", 0.53),
         route("Pressure", "driveAmt", 0.34),
         route("Slide", "echoMix", 0.42),
+        route("Slide", "oscBFine", 0.22),
     ),
     patch(
         "Lantern",
@@ -2963,7 +2984,7 @@ PROGRAMS = [
         route("Mod 2", "shear", 0.29),
         route("Voice Rnd", "oscBFine", 0.11),
         route("Wheel", "filt1Cutoff", -0.44),
-        route("Pressure", "driveAmt", 0.36),
+        route("Pressure", "driveAmt", 0.13),
         route("Slide", "split", 0.51),
     ),
     patch(
@@ -3125,6 +3146,7 @@ PROGRAMS = [
         route("Wheel", "echoFeedback", 0.36),
         route("Pressure", "filt1Cutoff", 0.29),
         route("Slide", "oscAShape", -0.42),
+        route("Slide", "oscBFine", 0.22),
     ),
     patch(
         "Bamboo",
@@ -3458,7 +3480,8 @@ def main() -> None:
     for filename, contents in files:
         (PRESETS / filename).write_text(contents, encoding="utf-8")
     # Keep Init at its original host index as the bank grows.
-    order = [name for name, _ in files]
+    # Include hand-authored sounds that live directly in presets/.
+    order = [stem + ".json" for stem in sorted(BANK)]
     order.insert(24, order.pop(0))
     (PRESETS / "programs.txt").write_text("\n".join(order) + "\n", encoding="utf-8")
 

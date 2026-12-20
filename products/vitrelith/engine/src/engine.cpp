@@ -9,11 +9,12 @@
 #include "waveguide.h"
 
 #include <hba/core/motion.h>
+#include <hba/dsp/adsr.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/limiter.h>
-#include <hba/dsp/note_stack.h>
+#include <hba/dsp/member_notes.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/pitch.h>
 
@@ -91,7 +92,12 @@ struct AdsrEnv {
         value = 0.0;
     }
 
-    void trigger() noexcept HBA_NONBLOCKING { stage = Stage::attack; }
+    double lift = 1.0;
+    void setReleaseVelocity(float velocity) noexcept HBA_NONBLOCKING { lift = hba::dsp::liftRate(velocity); }
+    void trigger() noexcept HBA_NONBLOCKING {
+        lift = 1.0;
+        stage = Stage::attack;
+    }
 
     void release() noexcept HBA_NONBLOCKING {
         if (stage != Stage::idle)
@@ -123,7 +129,7 @@ struct AdsrEnv {
             value += (c.sus - value) * c.susSmooth;
             return value;
         case Stage::release:
-            value += (0.0 - value) * c.rel;
+            value += (0.0 - value) * std::min(1.0, c.rel * lift);
             if (value <= 1.0e-4) {
                 value = 0.0;
                 stage = Stage::idle;
@@ -200,7 +206,7 @@ struct HybridExciterA {
 
     // Returns impulsive/tonal exciter signal and populates continuousDrive (for bow/blow/lip/reed waveguides).
     double tick(ExciterModel model, double sr, double pitchHz, double force01, double hardness01, double noiseAmt01,
-                const Coefs& coefs, double velocity, double ampGate, double& outContinuousDrive,
+                const Coefs& coefs, double velocity, double ampGate, double rubbing, double& outContinuousDrive,
                 double& outTransient) noexcept HBA_NONBLOCKING {
         const double fs = std::max(8000.0, sr);
         const double force = std::clamp(force01, 0.0, 1.0);
@@ -315,6 +321,8 @@ struct HybridExciterA {
         // Always blend explicit unvoiced formant noise boost on burst/sustain when excNoiseAmt > 0.
         if (model == ExciterModel::mallet || model == ExciterModel::pick || model == ExciterModel::click) {
             exc += formedNoise * noiseAmt01 * (0.45 * burstEnv + 0.06 * ampGate) * force * vel;
+            // Friction excites the ringing modes between strikes. Feed the resonators, never the dry attack.
+            exc += formedNoise * rubbing * (0.12 + 0.20 * hard) * force * vel;
         }
 
         outContinuousDrive = cont;
@@ -437,6 +445,8 @@ struct Voice {
     double targetPitch = 60.0;
     double currentPitch = 60.0;
     double subPhase = 0.0;
+    double contact = 0.0;
+    double contactTravel = 0.0;
     double bodyScatterPrev = 0.0;
     double freeEgPhase = 0.0;
 
@@ -466,6 +476,7 @@ struct Voice {
         targetPitch = 60.0;
         currentPitch = 60.0;
         subPhase = 0.0;
+        contact = contactTravel = 0.0;
         bodyScatterPrev = 0.0;
         freeEgPhase = 0.0;
         ampEnv.reset();
@@ -606,11 +617,11 @@ struct Engine::Impl {
     std::vector<float> combPool;
 
     std::array<Voice, kMaxVoices> voices{};
-    hba::dsp::NoteStack monoStack;
+    hba::dsp::MemberNotes monoStack;
     std::uint64_t noteCounter = 0;
     int lastMidiNote = 60;
     bool hasLastNote = false;
-    bool sustainDown = false;
+    hba::dsp::MemberPedals pedals{};
     VoiceMode lastVoiceMode = VoiceMode::poly;
     GlideMode lastGlideMode = GlideMode::legato;
     hba::dsp::TuningTable tuning = hba::dsp::TuningTable::equal12();
@@ -690,7 +701,7 @@ struct Engine::Impl {
         monoStack.clear();
         noteCounter = 0;
         hasLastNote = false;
-        sustainDown = false;
+        pedals = {};
         for (std::size_t i = 0; i < chBendSt.size(); ++i) {
             chBendSt[i] = 0.0f;
             chPress[i] = 0.0f;
@@ -769,6 +780,7 @@ struct Engine::Impl {
             v.currentPitch = v.targetPitch;
         }
         if (!wasActive || !legatoSlide) {
+            v.contact = v.contactTravel = 0.0;
             if (!wasActive || !shouldGlide) {
                 v.waveguide.clearFast();
                 v.body.reset();
@@ -808,8 +820,8 @@ struct Engine::Impl {
             return;
         }
 
-        const bool hadHeld = !monoStack.empty();
-        monoStack.push(note);
+        const bool hadHeld = monoStack.top().note >= 0;
+        monoStack.push(note, ch, std::clamp(velocity, 0.01f, 1.0f));
         auto& v0 = voices[0];
         const bool legatoNoRetrig = (vMode == VoiceMode::legato) && hadHeld && v0.active;
         const bool shouldGlide = ((gMode == GlideMode::always) && hasLastNote) || (hadHeld && v0.active);
@@ -845,41 +857,83 @@ struct Engine::Impl {
         lastVoiceMode = vMode;
     }
 
+    void applySustain(bool down, int member = 0) noexcept HBA_NONBLOCKING {
+        if (pedals.set(down, member)) {
+            bool releasedAny = false;
+            bool anyHeld = false;
+            for (auto& v : voices) {
+                if (v.active && v.sustained && !pedals.holds(v.memberChannel)) {
+                    v.sustained = false;
+                    if (!v.held) {
+                        v.ampEnv.release();
+                        v.modEnv.release();
+                        releasedAny = true;
+                    }
+                }
+                if (v.active && (v.held || v.sustained))
+                    anyHeld = true;
+            }
+            if (releasedAny && !anyHeld && laneClock.releasePpq < 0.0)
+                laneClock.releasePpq = laneClock.notePpq;
+        }
+    }
+
+    void releaseAll(int member = 0) noexcept HBA_NONBLOCKING {
+        if (member)
+            monoStack.clearMidi(member);
+        else
+            monoStack.clear();
+        for (auto& v : voices) {
+            if (member && v.memberChannel != member)
+                continue;
+            if (member && lastVoiceMode != VoiceMode::poly && &v == &voices[0] && returnToHeld(lastVoiceMode))
+                continue;
+            v.held = false;
+            v.sustained = false;
+            v.ampEnv.release();
+            v.modEnv.release();
+        }
+        if (member) {
+            for (const auto& v : voices)
+                if (v.active && (v.held || v.sustained))
+                    return;
+            if (laneClock.releasePpq < 0.0)
+                laneClock.releasePpq = laneClock.notePpq;
+        }
+    }
+
+    bool returnToHeld(VoiceMode mode) noexcept HBA_NONBLOCKING {
+        const auto key = monoStack.top();
+        if (key.note < 0)
+            return false;
+        auto& v = voices[0];
+        v.midiNote = key.note;
+        v.targetPitch = tuning.keyMidi(key.note);
+        v.held = true;
+        v.sustained = false;
+        if (key.channel > 1 || v.memberChannel > 1)
+            v.velocity = key.velocity;
+        v.memberChannel = key.channel;
+        v.notePressure = key.channel > 1 ? key.pressure : 0.0f;
+        if (mode == VoiceMode::mono) {
+            v.ampEnv.trigger();
+            v.modEnv.trigger();
+            v.exciterA.trigger();
+            v.exciterB.trigger();
+        }
+        return true;
+    }
+
     void noteOff(int midiNote, int memberChannel, VoiceMode vMode) noexcept HBA_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
         const int ch = std::clamp(memberChannel, 1, 16);
         if (vMode != VoiceMode::poly) {
-            const int prevTop = monoStack.empty() ? -1 : monoStack.top();
-            if (!monoStack.remove(note)) {
-                if (monoStack.empty() && voices[0].active && voices[0].held && voices[0].midiNote == note) {
-                    if (sustainDown) {
-                        voices[0].held = false;
-                        voices[0].sustained = true;
-                    } else {
-                        voices[0].held = false;
-                        voices[0].ampEnv.release();
-                        voices[0].modEnv.release();
-                    }
-                }
+            monoStack.release(note, ch);
+            auto& v0 = voices[0];
+            if (!v0.held || note != v0.midiNote || ch != v0.memberChannel || returnToHeld(vMode))
                 return;
-            }
-            if (!monoStack.empty()) {
-                const int top = monoStack.top();
-                if (top != prevTop) {
-                    voices[0].midiNote = top;
-                    voices[0].targetPitch = tuning.keyMidi(top);
-                    voices[0].held = true;
-                    voices[0].notePressure = 0.0f;
-                    if (vMode == VoiceMode::mono) {
-                        voices[0].ampEnv.trigger();
-                        voices[0].modEnv.trigger();
-                        voices[0].exciterA.trigger();
-                        voices[0].exciterB.trigger();
-                    }
-                }
-                return;
-            }
-            if (sustainDown) {
+
+            if (pedals.holds(ch)) {
                 voices[0].held = false;
                 voices[0].sustained = true;
             } else {
@@ -896,7 +950,7 @@ struct Engine::Impl {
         for (auto& v : voices) {
             if (v.active && v.midiNote == note && v.memberChannel == ch) {
                 v.held = false;
-                if (sustainDown) {
+                if (pedals.holds(ch)) {
                     v.sustained = true;
                 } else {
                     v.ampEnv.release();
@@ -971,28 +1025,7 @@ struct Engine::Impl {
             return;
         }
 
-        // Sustain pedal release handling
-        if (sustainDown && !expression.sustain) {
-            sustainDown = false;
-            bool releasedAny = false;
-            bool anyHeld = false;
-            for (auto& v : voices) {
-                if (v.active && v.sustained) {
-                    v.sustained = false;
-                    if (!v.held) {
-                        v.ampEnv.release();
-                        v.modEnv.release();
-                        releasedAny = true;
-                    }
-                }
-                if (v.active && (v.held || v.sustained))
-                    anyHeld = true;
-            }
-            if (releasedAny && !anyHeld && laneClock.releasePpq < 0.0)
-                laneClock.releasePpq = laneClock.notePpq;
-        } else {
-            sustainDown = expression.sustain;
-        }
+        applySustain(expression.sustain);
 
         const auto vMode = static_cast<VoiceMode>(params.choice(ParamId::voiceMode));
         const auto gMode = static_cast<GlideMode>(params.choice(ParamId::glideMode));
@@ -1268,7 +1301,7 @@ struct Engine::Impl {
                 leadFreePhase = 0.0f;
             }
 
-            // Evaluate 4 shared Motion modulators & 32-slot via-scaled Matrix!
+            // Evaluate 4 shared Motion modulators & 48-slot via-scaled Matrix!
             laneClock.hostPpq =
                 transport.playing ? (transport.ppq + beatsPerSample * static_cast<double>(pos)) : internalPpq;
             laneClock.freeSec = freeClockSec;
@@ -1320,6 +1353,29 @@ struct Engine::Impl {
                     const ModSums vSums = Matrix::sums(routes, vSrc, vSends);
                     voiceChunk[static_cast<std::size_t>(vi)] = fillVoiceChunk(vSums);
                 }
+            }
+
+            // Member fingers touch the physical model directly, including patches with no matrix routes.
+            // At rest the preset owns the strike. Moving towards an end progressively shortens the contact arm.
+            const double touchAlpha = 1.0 - std::exp(-static_cast<double>(chunk) / (0.009 * sampleRate));
+            for (std::size_t i = 0; i < voices.size(); ++i) {
+                auto& v = voices[i];
+                if (!v.active || v.memberChannel <= 1)
+                    continue;
+                auto& vp = voiceChunk[i];
+                const auto ch = static_cast<std::size_t>(v.memberChannel);
+                const double press = v.held ? std::max(chPress[ch], v.notePressure) : 0.0;
+                if (v.held)
+                    v.contactTravel += (chSlide[ch] - v.contactTravel) * touchAlpha;
+                const double slide = v.contactTravel;
+                vp.excPos += 0.82 * slide * (slide > 0 ? 0.95 - vp.excPos : vp.excPos - 0.05);
+                vp.excForce += (1.0 - vp.excForce) * (0.72 * press);
+                vp.excHardness = std::clamp(vp.excHardness + 0.22 * press + 0.18 * slide, 0.0, 1.0);
+                vp.wgNonlin += (1.0 - vp.wgNonlin) * (0.24 * press);
+                vp.wgDamp =
+                    std::clamp(vp.wgDamp - 0.12 * slide +
+                                   (v.ampEnv.stage == AdsrEnv::Stage::release ? 0.15 * (v.ampEnv.lift - 1.0) : 0.0),
+                               0.0, 1.0);
             }
 
             // Envelopes & shared chamber/output settings for this control chunk
@@ -1489,6 +1545,12 @@ struct Engine::Impl {
                             computeWaveguideTuning(noteHz, osSr, vp.wgDecay, v.sm.wgDamp, v.sm.wgDispersion, wgModel);
                     }
                     const double ampGate = v.held || v.sustained ? 1.0 : 0.0;
+                    const double contactTarget =
+                        v.held && v.memberChannel > 1
+                            ? std::max(chPress[static_cast<std::size_t>(v.memberChannel)], v.notePressure)
+                            : 0.0;
+                    v.contact += (contactTarget - v.contact) * paramAlpha;
+                    const double rubbing = v.contact * v.contact;
 
                     // Compute keytracked + envelope-modulated post-filter spec
                     const double keyOct = (v.currentPitch - 60.0) / 12.0;
@@ -1525,7 +1587,7 @@ struct Engine::Impl {
                         double transExc = 0.0;
                         const double excA =
                             v.exciterA.tick(excModel, osSr, noteHz, v.sm.excForce, v.sm.excHardness, v.sm.excNoiseAmt,
-                                            exciter, velExcScale, ampGate, contDrive, transExc);
+                                            exciter, velExcScale, ampGate, rubbing, contDrive, transExc);
 
                         // 2. Exciter B: VPM + Self-Feedback + Ring/Sync
                         double vpmL = 0.0, vpmR = 0.0, vpmM = 0.0;
@@ -1539,7 +1601,8 @@ struct Engine::Impl {
                         const double vpmBurst = v.exciterA.burstEnv * 0.44;
                         const double vpmSustain = (0.014 + 0.42 * loopAbsorb) * (0.34 + 0.66 * menv);
                         const double totalExc = excA * v.sm.excLevel + vpmM * v.sm.vpmToRes * (vpmBurst + vpmSustain);
-                        const double totalCont = contDrive * v.sm.excLevel + vpmM * v.sm.vpmToRes * 0.08;
+                        const double totalCont =
+                            contDrive * (1.0 + 0.23 * v.contact) * v.sm.excLevel + vpmM * v.sm.vpmToRes * 0.08;
 
                         // 3. Dual-Coupled Nonlinear Resonators (Waveguide + 16-Mode Modal Body)
                         double bodyIn = 0.0;
@@ -1842,19 +1905,17 @@ void Engine::noteOn(int midiNote, float velocity, int memberChannel) noexcept HB
     impl_->noteOn(midiNote, velocity, memberChannel, impl_->lastVoiceMode, impl_->lastGlideMode);
 }
 
-void Engine::noteOff(int midiNote, int memberChannel) noexcept HBA_NONBLOCKING {
+void Engine::noteOff(int midiNote, int memberChannel, float releaseVelocity) noexcept HBA_NONBLOCKING {
+    if (memberChannel >= 2) {
+        for (auto& v : impl_->voices)
+            if (v.held && v.midiNote == midiNote && v.memberChannel == memberChannel)
+                v.ampEnv.setReleaseVelocity(releaseVelocity);
+    }
     impl_->noteOff(midiNote, memberChannel, impl_->lastVoiceMode);
 }
 
-void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
-    impl_->monoStack.clear();
-    for (auto& v : impl_->voices) {
-        v.held = false;
-        v.sustained = false;
-        v.ampEnv.release();
-        v.modEnv.release();
-    }
-}
+void Engine::allNotesOff(int member) noexcept HBA_NONBLOCKING { impl_->releaseAll(member); }
+void Engine::setSustain(bool down, int member) noexcept HBA_NONBLOCKING { impl_->applySustain(down, member); }
 
 void Engine::setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING {
     impl_->memberBendRangeSt = std::clamp(semitones, 1.0f, 96.0f);
@@ -1875,17 +1936,27 @@ void Engine::setChannelSlide(int channel, float normMinus1To1) noexcept HBA_NONB
         impl_->chSlide[static_cast<std::size_t>(channel)] = std::clamp(normMinus1To1, -1.0f, 1.0f);
 }
 
-void Engine::setNotePressure(int midiNote, float norm01) noexcept HBA_NONBLOCKING {
-    const float p = std::clamp(norm01, 0.0f, 1.0f);
-    for (auto& v : impl_->voices) {
-        if (v.active && v.midiNote == midiNote)
-            v.notePressure = p;
-    }
+void Engine::setNotePressure(int midiNote, float norm01, int member) noexcept HBA_NONBLOCKING {
+    const float pressure = std::clamp(norm01, 0.f, 1.f);
+    impl_->monoStack.setPressure(midiNote, pressure, member);
+    for (auto& v : impl_->voices)
+        if (v.active && v.midiNote == midiNote && (!member || member == v.memberChannel))
+            v.notePressure = pressure;
 }
 
-void Engine::clearNotePressures() noexcept HBA_NONBLOCKING {
+void Engine::clearNotePressures(int member) noexcept HBA_NONBLOCKING {
+    impl_->monoStack.clearPressures(member);
     for (auto& v : impl_->voices)
-        v.notePressure = 0.0f;
+        if (!member || member == v.memberChannel)
+            v.notePressure = 0.f;
+}
+
+void Engine::clearMemberExpression() noexcept HBA_NONBLOCKING {
+    impl_->chBendSt = {};
+    impl_->chPress = {};
+    impl_->chSlide = {};
+    impl_->pedals = {};
+    clearNotePressures();
 }
 
 void Engine::setTouchPlayState(bool active, int midiNote, int chordMode) noexcept HBA_NONBLOCKING {

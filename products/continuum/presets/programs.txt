@@ -43,3 +43,6 @@ stack-sus-halo.json
 stack-tuned-drum-chord.json
 stack-ensemble-drift.json
 stack-overtone-choir.json
+mpe-glass-keys.json
+mpe-string-pull.json
+mpe-reese-choir.json

@@ -80,6 +80,16 @@
             "amount": 0.36
         },
         {
+            "source": "Pressure",
+            "dest": "density",
+            "amount": 0.25
+        },
+        {
+            "source": "Slide",
+            "dest": "cursorY",
+            "amount": 0.41
+        },
+        {
             "source": "Macro 1",
             "dest": "grainSizeMs",
             "amount": 0.5

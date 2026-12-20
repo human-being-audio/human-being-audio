@@ -104,6 +104,7 @@ inline double harmonicsRootHz(int root, int octaveChoice) noexcept HBA_NONBLOCKI
 struct Tone {
     float hz = 0.0f;
     float weight = 0.0f;
+    float gain = 1.0f; // finger pressure and colour on the first pass only
 };
 
 // Enough for the harmonic series of the lowest root (C1, 32.7 Hz) all the way to 20 kHz: a series cut short pulls

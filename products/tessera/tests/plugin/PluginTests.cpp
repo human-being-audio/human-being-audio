@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/test/mpe_probe.h>
 #include <hba/core/wav.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/model_edits.h>
@@ -420,7 +421,11 @@ std::size_t checkInitRoutes(ts::PluginProcessor& proc, bool factory) {
     REQUIRE(proc.presets.currentName() == "Init");
     const auto routes = proc.modulation.routes();
     REQUIRE(std::count_if(routes.begin(), routes.end(), [](const auto& r) { return r.active(); }) ==
-            (factory ? 13 : 11));
+            (factory ? 15 : 11));
+    if (factory) {
+        routeSlot(routes, ModSource::pressure, ParamId::filterCutoff, -0.32f);
+        routeSlot(routes, ModSource::slide, ParamId::cursorY, 0.41f);
+    }
     return routeSlot(routes, ModSource::macro5, ParamId::filterCutoff, factory ? -0.62f : 0.48f);
 }
 
@@ -577,3 +582,24 @@ TEST_CASE("Delaunay microtuning follows A4 pitch, Scala .scl/.kbm, live MTS-ESP,
         set("outputGain", 0.0f);
     });
 }
+
+// Each take builds a sample terrain. Keep independent gestures in separate test processes.
+using MemberProbe = hba::host::test::MemberIsolation<ts::PluginProcessor>;
+
+TEST_CASE("MPE bend belongs to the sending member", "[plugin][mpe]") {
+    MemberProbe::gesture(MemberProbe::Gesture::bend);
+}
+
+TEST_CASE("MPE pressure belongs to the sending member", "[plugin][mpe]") {
+    MemberProbe::gesture(MemberProbe::Gesture::press);
+}
+
+TEST_CASE("MPE slide belongs to the sending member", "[plugin][mpe]") {
+    MemberProbe::gesture(MemberProbe::Gesture::slide);
+}
+
+TEST_CASE("MPE release and panic belong to the sending member", "[plugin][mpe]") { MemberProbe::releaseAndPanic(); }
+
+TEST_CASE("MPE aftertouch survives a neighbouring controller reset", "[plugin][mpe]") { MemberProbe::aftertouch(); }
+
+TEST_CASE("MPE sustain follows the member and master pedals", "[plugin][mpe]") { MemberProbe::pedal(); }

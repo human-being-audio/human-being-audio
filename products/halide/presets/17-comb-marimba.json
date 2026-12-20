@@ -286,6 +286,16 @@
             "source": "Wheel",
             "dest": "filt2Res",
             "amount": 0.32
+        },
+        {
+            "source": "Pressure",
+            "dest": "oscBFmAmt",
+            "amount": 0.21
+        },
+        {
+            "source": "Slide",
+            "dest": "oscBFine",
+            "amount": 0.23
         }
     ]
 }

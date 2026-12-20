@@ -80,9 +80,19 @@
             "amount": 0.44
         },
         {
-            "source": "Aftertouch",
+            "source": "Pressure",
             "dest": "warmth",
             "amount": 0.32
+        },
+        {
+            "source": "Pressure",
+            "dest": "density",
+            "amount": 0.25
+        },
+        {
+            "source": "Slide",
+            "dest": "cursorY",
+            "amount": 0.41
         },
         {
             "source": "Macro 1",

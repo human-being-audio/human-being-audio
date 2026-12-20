@@ -179,6 +179,16 @@
             "via": "Wheel"
         },
         {
+            "amount": 0.17,
+            "dest": "wgNonlin",
+            "source": "Pressure"
+        },
+        {
+            "amount": 0.12,
+            "dest": "formantVowel",
+            "source": "Slide"
+        },
+        {
             "amount": 0.62,
             "dest": "filtCutoff",
             "source": "Macro 1"

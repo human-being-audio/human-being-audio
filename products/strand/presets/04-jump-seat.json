@@ -233,6 +233,11 @@
             "source": "Slide",
             "dest": "oscAShape",
             "amount": 0.29
+        },
+        {
+            "source": "Pressure",
+            "dest": "focus",
+            "amount": 0.26
         }
     ]
 }

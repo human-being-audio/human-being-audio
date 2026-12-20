@@ -171,6 +171,21 @@
             "amount": 0.5
         },
         {
+            "source": "Pressure",
+            "dest": "drive",
+            "amount": 0.22
+        },
+        {
+            "source": "Pressure",
+            "dest": "filt1Res",
+            "amount": 0.1
+        },
+        {
+            "source": "Slide",
+            "dest": "filt1Hz",
+            "amount": 0.21
+        },
+        {
             "source": "Macro 1",
             "dest": "filt1Hz",
             "amount": 0.45

@@ -325,7 +325,7 @@ def wobble(rate: str) -> dict:
 VIBRATO = lfo(2, "1/4", "Sine", "Free", hz=5.5, depth=0.0)
 
 
-preset("Init", "Init", {})
+preset("Init", "Init", {}, [("Pressure", "zFreq", 0.23), ("Slide", "fine", 0.18)])
 
 # ---- Bass: Reese, sub, neuro, acid and halftime weight, played F1..C2 and up -----------------------------------
 preset(
@@ -351,7 +351,7 @@ preset(
         "spread": 0.0,
         **wobble("1/8"),
     },
-    [("Wheel", "zFreq", 0.3), ("LFO 2", "zFreq", 0.3)],
+    [("Wheel", "zFreq", 0.3), ("LFO 2", "zFreq", 0.3), ("Pressure", "zFreq", 0.23), ("Slide", "fine", 0.18)],
 )
 preset(
     "Dark Writhe",
@@ -373,7 +373,13 @@ preset(
         **lfo(1, "2 bars"),
         **wobble("1/8"),
     },
-    [("LFO 1", "zFreq", 0.12), ("Wheel", "zMorph", 0.4), ("LFO 2", "zFreq", 0.3)],
+    [
+        ("LFO 1", "zFreq", 0.12),
+        ("Wheel", "zMorph", 0.4),
+        ("LFO 2", "zFreq", 0.3),
+        ("Pressure", "zFreq", 0.23),
+        ("Slide", "fine", 0.18),
+    ],
 )
 preset(
     "Steel Snarl",
@@ -398,7 +404,13 @@ preset(
         **lfo(5, "1/4", "Custom", "Envelope", loop=True, sustain=0.55),
         **wobble("1/8"),
     },
-    [("Func 1", "zMorph", 0.35), ("Wheel", "zFreq", 0.3), ("LFO 2", "zFreq", 0.3)],
+    [
+        ("Func 1", "zMorph", 0.35),
+        ("Wheel", "zFreq", 0.3),
+        ("LFO 2", "zFreq", 0.3),
+        ("Pressure", "zMorph", 0.24),
+        ("Slide", "zFreq", 0.22),
+    ],
 )
 preset(
     "Halftime Vowel",
@@ -419,7 +431,13 @@ preset(
         **lfo(1, "1/4", "Triangle"),
         **wobble("1/8"),
     },
-    [("LFO 1", "zMorph", 0.35), ("Wheel", "start", 0.5), ("LFO 2", "zFreq", 0.3)],
+    [
+        ("LFO 1", "zMorph", 0.35),
+        ("Wheel", "start", 0.5),
+        ("LFO 2", "zFreq", 0.3),
+        ("Pressure", "zFreq", 0.23),
+        ("Slide", "zMorph", 0.11),
+    ],
 )
 preset(
     "Sub Pressure",
@@ -439,7 +457,7 @@ preset(
         "drift": 0.05,
         **wobble("1/8"),
     },
-    [("Wheel", "start", 0.4), ("LFO 2", "start", 0.3)],
+    [("Wheel", "start", 0.4), ("LFO 2", "start", 0.3), ("Pressure", "zFreq", 0.23), ("Slide", "start", 0.09)],
 )
 preset(
     "Notch Squelch",
@@ -465,7 +483,7 @@ preset(
         "delayFeedback": 0.35,
         **wobble("1/8"),
     },
-    [("Wheel", "zMorph", 0.5), ("LFO 2", "zFreq", 0.25)],
+    [("Wheel", "zMorph", 0.5), ("LFO 2", "zFreq", 0.25), ("Pressure", "zFreq", 0.17), ("Slide", "start", 0.09)],
 )
 preset(
     "Speaker Bounce",
@@ -484,7 +502,7 @@ preset(
         "subOctave": "0 oct",
         **wobble("1/8"),
     },
-    [("Wheel", "start", 0.4), ("LFO 2", "zFreq", 0.3)],
+    [("Wheel", "start", 0.4), ("LFO 2", "zFreq", 0.3), ("Pressure", "zFreq", 0.13), ("Slide", "start", 0.09)],
 )
 preset(
     "Rave Swoop",
@@ -503,7 +521,7 @@ preset(
         "chorusMix": 0.2,
         **wobble("1/8"),
     },
-    [("Wheel", "tune", 0.5), ("LFO 2", "zFreq", 0.3)],
+    [("Wheel", "tune", 0.5), ("LFO 2", "zFreq", 0.3), ("Pressure", "zDrive", 0.32), ("Slide", "zFreq", 0.22)],
 )
 
 # ---- Breaks: the vault's loops sliced, C4 the first slice and each key the next -------------------------------
@@ -517,7 +535,7 @@ preset(
         "preamp": 0.3,
         "roomMix": 0.08,
     },
-    [("Velocity", "zFreq", 0.15)],
+    [("Velocity", "zFreq", 0.15), ("Pressure", "preamp", 0.17), ("Slide", "fine", 0.18)],
 )
 preset(
     "Twelve Bit Rollers",
@@ -532,6 +550,7 @@ preset(
         "preamp": 0.35,
         "zFreq": 0.7,
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "dacClock", 0.14)],
 )
 preset(
     "Juke Stutter",
@@ -550,6 +569,7 @@ preset(
         "delayDiv": "1/16",
         "delayFeedback": 0.3,
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "fine", 0.18)],
 )
 preset(
     "Halftime Dust",
@@ -571,6 +591,7 @@ preset(
         "sliceTrigger": "One Shot",
         "sliceChoke": True,
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "dacClock", 0.14)],
 )
 preset(
     "Dub Break",
@@ -587,6 +608,7 @@ preset(
         "delayTone": 0.35,
         "roomMix": 0.15,
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "fine", 0.18)],
 )
 preset(
     "Foundry Loop",
@@ -600,6 +622,7 @@ preset(
         "zTransform": 0.75,
         "preamp": 0.4,
     },
+    [("Pressure", "preamp", 0.17), ("Slide", "zFreq", 0.22)],
 )
 preset(
     "Rust Machine",
@@ -614,6 +637,7 @@ preset(
         "preamp": 0.5,
         "zFreq": 0.6,
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "fine", 0.18)],
 )
 preset(
     "Reverse Roller",
@@ -629,6 +653,7 @@ preset(
         "delayDiv": "1/4",
         "delayFeedback": 0.3,
     },
+    [("Pressure", "zDrive", 0.32), ("Slide", "fine", 0.18)],
 )
 
 # ---- Keys & Stabs: house and garage chords from one key, and keys to play as chords -----------------------------
@@ -647,6 +672,7 @@ preset(
         "chorusMix": 0.2,
         "roomMix": 0.12,
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "fine", 0.18)],
 )
 preset(
     "Warehouse Stab",
@@ -663,6 +689,7 @@ preset(
         "delayMix": 0.18,
         "delayDiv": "1/8D",
     },
+    [("Pressure", "zDrive", 0.32), ("Slide", "fine", 0.18)],
 )
 preset(
     "Basement Dub",
@@ -681,6 +708,7 @@ preset(
         "delayTone": 0.3,
         "roomMix": 0.25,
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "fine", 0.18)],
 )
 preset(
     "Glass Tines",
@@ -695,7 +723,7 @@ preset(
         "chorusMix": 0.3,
         **lfo(1, "1/8", "Sine"),
     },
-    [("LFO 1", "outputGain", 0.06)],
+    [("LFO 1", "outputGain", 0.06), ("Pressure", "zFreq", 0.23), ("Slide", "fine", 0.18)],
 )
 preset(
     "Club Organ",
@@ -711,6 +739,7 @@ preset(
         "ampRelease": 120.0,
         "roomMix": 0.1,
     },
+    [("Pressure", "zDrive", 0.32), ("Slide", "fine", 0.18)],
 )
 preset(
     "Whirl Stab",
@@ -725,6 +754,7 @@ preset(
         "bits": 12.0,
         "roomMix": 0.2,
     },
+    [("Pressure", "zDrive", 0.32), ("Slide", "zFreq", 0.22)],
 )
 preset(
     "Vinyl Stab",
@@ -740,6 +770,7 @@ preset(
         "bits": 12.0,
         "recon": "Warm 12 dB",
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "fine", 0.18)],
 )
 preset(
     "Velvet Brass",
@@ -757,6 +788,7 @@ preset(
         "ampRelease": 250.0,
         "chorusMix": 0.25,
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "fine", 0.18)],
 )
 
 # ---- Pads: scan tables, Start scanning their frames --------------------------------------------------------------
@@ -770,7 +802,7 @@ preset(
         "zFreq": 0.6,
         **lfo(1, "4 bars"),
     },
-    [("LFO 1", "start", 0.3)],
+    [("LFO 1", "start", 0.3), ("Pressure", "zDrive", 0.32), ("Slide", "start", 0.09)],
 )
 preset(
     "Crystal Field",
@@ -786,7 +818,7 @@ preset(
         "roomSize": 0.75,
         **lfo(1, "2 bars"),
     },
-    [("LFO 1", "start", 0.15)],
+    [("LFO 1", "start", 0.15), ("Pressure", "zDrive", 0.32), ("Slide", "fine", 0.18)],
 )
 preset(
     "Bowed Haze",
@@ -801,7 +833,7 @@ preset(
         **lfo(1, "4 bars", "Triangle", depth=0.5),
         **VIBRATO,
     },
-    [("LFO 1", "zFreq", 0.3), ("LFO 2", "fine", 0.25)],
+    [("LFO 1", "zFreq", 0.3), ("LFO 2", "fine", 0.25), ("Pressure", "zFreq", 0.23), ("Slide", "fine", 0.18)],
 )
 preset(
     "Velvet Strings",
@@ -817,7 +849,7 @@ preset(
         "chorusRate": 0.35,
         **VIBRATO,
     },
-    [("LFO 2", "fine", 0.25)],
+    [("LFO 2", "fine", 0.25), ("Pressure", "zDrive", 0.32), ("Slide", "fine", 0.18)],
 )
 preset(
     "Metal Bloom",
@@ -830,7 +862,7 @@ preset(
         "ampAttack": 800.0,
         **lfo(1, "2 bars"),
     },
-    [("LFO 1", "zFreq", 0.25)],
+    [("LFO 1", "zFreq", 0.25), ("Pressure", "zFreq", 0.23), ("Slide", "start", 0.09)],
 )
 preset(
     "Hollow Mist",
@@ -848,7 +880,7 @@ preset(
         "roomDamp": 0.6,
         **lfo(1, "2 bars"),
     },
-    [("LFO 1", "start", 0.2)],
+    [("LFO 1", "start", 0.2), ("Pressure", "zFreq", 0.23), ("Slide", "start", 0.09)],
 )
 preset(
     "Glass Horizon",
@@ -864,7 +896,7 @@ preset(
         "roomShimmer": 0.2,
         **lfo(1, "2 bars"),
     },
-    [("LFO 1", "zFreq", 0.15)],
+    [("LFO 1", "zFreq", 0.15), ("Pressure", "zFreq", 0.23), ("Slide", "fine", 0.18)],
 )
 preset(
     "Ember Dusk",
@@ -881,7 +913,7 @@ preset(
         **lfo(1, "4 bars"),
         **VIBRATO,
     },
-    [("LFO 1", "start", 0.35), ("LFO 2", "fine", 0.25)],
+    [("LFO 1", "start", 0.35), ("LFO 2", "fine", 0.25), ("Pressure", "zDrive", 0.32), ("Slide", "dacClock", 0.14)],
 )
 
 # ---- Leads: Loop Synth, a sliver of the source repeated at the note's pitch -----------------------------------
@@ -900,7 +932,7 @@ preset(
         **lfo(1, "1 bar"),
         **VIBRATO,
     },
-    [("LFO 1", "start", 0.15), ("LFO 2", "fine", 0.25)],
+    [("LFO 1", "start", 0.15), ("LFO 2", "fine", 0.25), ("Pressure", "zFreq", 0.23), ("Slide", "dacClock", 0.14)],
 )
 preset(
     "Buzz Window",
@@ -914,7 +946,7 @@ preset(
         "chorusMix": 0.25,
         **VIBRATO,
     },
-    [("LFO 2", "fine", 0.25)],
+    [("LFO 2", "fine", 0.25), ("Pressure", "zDrive", 0.32), ("Slide", "start", 0.05)],
 )
 preset(
     "Organ Cycle",
@@ -928,7 +960,7 @@ preset(
         "roomMix": 0.15,
         **VIBRATO,
     },
-    [("LFO 2", "fine", 0.25)],
+    [("LFO 2", "fine", 0.25), ("Pressure", "zFreq", 0.23), ("Slide", "start", 0.02)],
 )
 preset(
     "Acid Cycle",
@@ -944,6 +976,7 @@ preset(
         "zEnvAmt": 0.35,
         "fltDecay": 250.0,
     },
+    [("Pressure", "zFreq", 0.13), ("Slide", "fine", 0.18)],
 )
 preset(
     "Steel Scream",
@@ -959,7 +992,7 @@ preset(
         **lfo(5, "1/2", "Custom", "Envelope", loop=True, sustain=0.55),
         **VIBRATO,
     },
-    [("Func 1", "loopLength", 0.1), ("LFO 2", "fine", 0.25)],
+    [("Func 1", "loopLength", 0.1), ("LFO 2", "fine", 0.25), ("Pressure", "zFreq", 0.23), ("Slide", "dacClock", 0.14)],
 )
 preset(
     "Bell Cycle",
@@ -974,7 +1007,7 @@ preset(
         **lfo(1, "2 bars"),
         **VIBRATO,
     },
-    [("LFO 1", "start", 0.15), ("LFO 2", "fine", 0.25)],
+    [("LFO 1", "start", 0.15), ("LFO 2", "fine", 0.25), ("Pressure", "zFreq", 0.23), ("Slide", "dacClock", 0.14)],
 )
 preset(
     "Choir Ghost",
@@ -989,7 +1022,7 @@ preset(
         "roomMix": 0.2,
         **VIBRATO,
     },
-    [("LFO 2", "fine", 0.25)],
+    [("LFO 2", "fine", 0.25), ("Pressure", "zFreq", 0.23), ("Slide", "fine", 0.18)],
 )
 preset(
     "Pixel Reed",
@@ -1007,7 +1040,7 @@ preset(
         "glideMs": 0.0,
         **VIBRATO,
     },
-    [("LFO 2", "fine", 0.25)],
+    [("LFO 2", "fine", 0.25), ("Pressure", "zDrive", 0.32), ("Slide", "start", 0.09)],
 )
 
 # ---- Plucks & Hits -------------------------------------------------------------------------------------------
@@ -1021,6 +1054,7 @@ preset(
         "roomMix": 0.3,
         "roomShimmer": 0.15,
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "fine", 0.18)],
 )
 preset(
     "Anvil Hit",
@@ -1038,6 +1072,7 @@ preset(
         "ampRelease": 300.0,
         "roomMix": 0.15,
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "zMorph", 0.26)],
 )
 preset(
     "Garage Chop",
@@ -1054,6 +1089,7 @@ preset(
         "delayMix": 0.15,
         "delayDiv": "1/8",
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "zMorph", 0.26)],
 )
 preset(
     "Glass Pluck",
@@ -1069,6 +1105,7 @@ preset(
         "fltDecay": 150.0,
         "delayMix": 0.15,
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "fine", 0.18)],
 )
 preset(
     "Notch Pluck",
@@ -1084,6 +1121,7 @@ preset(
         "fltDecay": 120.0,
         "ampDecay": 260.0,
     },
+    [("Pressure", "zDrive", 0.32), ("Slide", "start", 0.09)],
 )
 preset(
     "Wood Mallet",
@@ -1097,6 +1135,7 @@ preset(
         "ampDecay": 220.0,
         "roomMix": 0.12,
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "start", 0.09)],
 )
 preset(
     "Crystal Ping",
@@ -1112,6 +1151,7 @@ preset(
         "ampDecay": 300.0,
         "delayMix": 0.12,
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "zMorph", 0.26)],
 )
 preset(
     "Rubber Pluck",
@@ -1129,6 +1169,7 @@ preset(
         "delayMix": 0.12,
         "delayDiv": "1/16",
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "start", 0.09)],
 )
 
 # ---- Textures: frozen grains, stepped windows, shimmer and wrecked converters -----------------------------------
@@ -1147,7 +1188,7 @@ preset(
         "roomShimmer": 0.15,
         **lfo(1, "8 bars"),
     },
-    [("LFO 1", "start", 0.2)],
+    [("LFO 1", "start", 0.2), ("Pressure", "zFreq", 0.23), ("Slide", "start", 0.09)],
 )
 preset(
     "Ice Cathedral",
@@ -1165,6 +1206,7 @@ preset(
         "delayMix": 0.2,
         "delayDiv": "1/4D",
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "fine", 0.18)],
 )
 preset(
     "Broken Radio",
@@ -1181,7 +1223,7 @@ preset(
         "zModel": "Talkbox",
         **lfo(4, "1/8", "Steps"),
     },
-    [("LFO 4", "start", 0.3)],
+    [("LFO 4", "start", 0.3), ("Pressure", "zFreq", 0.23), ("Slide", "start", 0.09)],
 )
 preset(
     "Dust Grains",
@@ -1198,7 +1240,7 @@ preset(
         "roomMix": 0.3,
         **lfo(1, "4 bars"),
     },
-    [("LFO 1", "start", 0.2)],
+    [("LFO 1", "start", 0.2), ("Pressure", "zDrive", 0.32), ("Slide", "start", 0.09)],
 )
 preset(
     "Rust Rain",
@@ -1213,6 +1255,7 @@ preset(
         "delayFeedback": 0.55,
         "roomMix": 0.25,
     },
+    [("Pressure", "zDrive", 0.32), ("Slide", "loopLength", 0.16)],
 )
 preset(
     "Stepped Prism",
@@ -1229,7 +1272,7 @@ preset(
         "roomMix": 0.2,
         **lfo(4, "1/8", "Steps"),
     },
-    [("LFO 4", "start", 0.4)],
+    [("LFO 4", "start", 0.4), ("Pressure", "zDrive", 0.32), ("Slide", "fine", 0.18)],
 )
 preset(
     "Reverse Ghost",
@@ -1246,6 +1289,7 @@ preset(
         "delayFeedback": 0.65,
         "roomMix": 0.4,
     },
+    [("Pressure", "zDrive", 0.32), ("Slide", "fine", 0.18)],
 )
 preset(
     "Abyss Drone",
@@ -1261,7 +1305,7 @@ preset(
         "roomShimmer": 0.2,
         **lfo(1, "8 bars"),
     },
-    [("LFO 1", "zFreq", 0.3)],
+    [("LFO 1", "zFreq", 0.3), ("Pressure", "zDrive", 0.32), ("Slide", "fine", 0.18)],
 )
 
 preset(
@@ -1285,7 +1329,7 @@ preset(
         "drift": 0.15,
         **lfo(1, "8 bars"),
     },
-    [("LFO 1", "timeSpeed", 0.15)],
+    [("LFO 1", "timeSpeed", 0.15), ("Pressure", "zDrive", 0.32), ("Slide", "dacClock", 0.21)],
 )
 
 
@@ -1312,7 +1356,7 @@ preset(
         "roomMix": 0.08,
         "voiceMode": "Mono",
     },
-    [("Wheel", "timeSpeed", -0.25)],
+    [("Wheel", "timeSpeed", -0.25), ("Pressure", "zFreq", 0.23), ("Slide", "dacClock", 0.21)],
 )
 # The 90s sampler's stretch: short grains spliced with almost no crossfade, so the loop rings at the grain's rate.
 preset(
@@ -1337,6 +1381,7 @@ preset(
         "drift": 0.0,
         "voiceMode": "Mono",
     },
+    [("Pressure", "zFreq", 0.23), ("Slide", "dacClock", 0.21)],
 )
 
 
@@ -1363,7 +1408,13 @@ preset(
         "roomShimmer": 0.18,
         **lfo(1, "2 bars", "Triangle"),
     },
-    [("LFO 1", "engineSize", 0.15), ("Wheel", "engineJitter", 0.35), ("Pressure", "engineSpread", 0.4)],
+    [
+        ("LFO 1", "engineSize", 0.15),
+        ("Wheel", "engineJitter", 0.35),
+        ("Pressure", "engineSpread", 0.4),
+        ("Slide", "fine", 0.18),
+        ("Slide", "engineSize", 0.15),
+    ],
 )
 preset(
     "Roller Bearings",
@@ -1389,7 +1440,12 @@ preset(
         "preamp": 0.24,
         "delayDiv": "1/8T",
     },
-    [("Velocity", "engineSize", 0.18), ("Wheel", "timeSpeed", -0.49), ("Pressure", "engineJitter", 0.48)],
+    [
+        ("Velocity", "engineSize", 0.18),
+        ("Wheel", "timeSpeed", -0.49),
+        ("Pressure", "engineJitter", 0.48),
+        ("Slide", "dacClock", 0.14),
+    ],
 )
 preset(
     "Cable Bass",
@@ -1417,7 +1473,13 @@ preset(
         "spread": 0.0,
         **lfo(1, "1/4", "Triangle"),
     },
-    [("LFO 1", "zMorph", 0.19), ("Wheel", "engineJitter", 0.46), ("Wheel", "zMorph", 0.3), ("Slide", "zFreq", 0.24)],
+    [
+        ("LFO 1", "zMorph", 0.19),
+        ("Wheel", "engineJitter", 0.46),
+        ("Wheel", "zMorph", 0.3),
+        ("Slide", "zFreq", 0.24),
+        ("Pressure", "zMorph", 0.24),
+    ],
 )
 preset(
     "Choir Cutups",
@@ -1448,6 +1510,7 @@ preset(
         ("Wheel", "engineTaps", 0.46),
         ("Wheel", "engineSpacing", 0.44),
         ("Pressure", "engineDensity", 0.25),
+        ("Slide", "start", 0.09),
     ],
     {
         "lane1Curve": [
@@ -1488,6 +1551,7 @@ preset(
         ("Wheel", "outputGain", -0.13),
         ("Pressure", "zFreq", 0.28),
         ("Velocity", "engineSpread", 0.25),
+        ("Slide", "dacClock", 0.14),
     ],
 )
 preset(
@@ -1519,6 +1583,7 @@ preset(
         ("Wheel", "engineDensity", 0.34),
         ("Velocity", "engineDensity", 0.14),
         ("Slide", "engineJitter", 0.15),
+        ("Pressure", "zFreq", 0.23),
     ],
 )
 preset(
@@ -1552,6 +1617,7 @@ preset(
         ("Wheel", "engineSpread", 0.69),
         ("Wheel", "engineJitter", 0.4),
         ("Pressure", "zMorph", 0.38),
+        ("Slide", "dacClock", 0.24),
     ],
 )
 preset(
@@ -1584,6 +1650,7 @@ preset(
         ("Wheel", "engineTaps", 0.57),
         ("Wheel", "engineSpacing", 0.59),
         ("Slide", "engineSpread", 0.35),
+        ("Pressure", "zFreq", 0.23),
     ],
 )
 
@@ -1611,7 +1678,12 @@ preset(
         "chorusMix": 0.13,
         "roomMix": 0.12,
     },
-    [("Wheel", "engineFormant", 0.16), ("Velocity", "enginePartials", 0.29), ("Pressure", "engineInharmonic", 0.026)],
+    [
+        ("Wheel", "engineFormant", 0.16),
+        ("Velocity", "enginePartials", 0.29),
+        ("Pressure", "engineInharmonic", 0.026),
+        ("Slide", "preamp", 0.08),
+    ],
 )
 preset(
     "Hollow Reese",
@@ -1635,7 +1707,12 @@ preset(
         "ampRelease": 110,
         **lfo(1, "1/4", "Ramp Down"),
     },
-    [("LFO 1", "engineFormant", 0.06), ("Wheel", "engineOddEven", 0.84), ("Slide", "zFreq", 0.22)],
+    [
+        ("LFO 1", "engineFormant", 0.06),
+        ("Wheel", "engineOddEven", 0.84),
+        ("Slide", "zFreq", 0.11),
+        ("Pressure", "zMorph", 0.24),
+    ],
 )
 preset(
     "Porcelain Rain",
@@ -1659,7 +1736,13 @@ preset(
         "roomMix": 0.17,
         "roomSize": 0.69,
     },
-    [("Velocity", "enginePartials", 0.44), ("Wheel", "engineShift", 0.024), ("Voice Rnd", "engineShift", 0.0015)],
+    [
+        ("Velocity", "enginePartials", 0.44),
+        ("Wheel", "engineShift", 0.024),
+        ("Voice Rnd", "engineShift", 0.0015),
+        ("Pressure", "zDrive", 0.32),
+        ("Slide", "engineOddEven", 0.29),
+    ],
 )
 preset(
     "Reed Solo",
@@ -1690,6 +1773,7 @@ preset(
         ("Wheel", "engineInharmonic", 0.012),
         ("Pressure", "engineNoise", 0.46),
         ("LFO 2", "fine", 0.35),
+        ("Slide", "start", 0.09),
     ],
 )
 preset(
@@ -1715,7 +1799,12 @@ preset(
         "roomSize": 0.83,
         **lfo(1, "4 bars", "Sine"),
     },
-    [("LFO 1", "engineOddEven", 0.24), ("Wheel", "enginePartials", -0.95), ("Slide", "engineFormant", 0.08)],
+    [
+        ("LFO 1", "engineOddEven", 0.24),
+        ("Wheel", "enginePartials", -0.95),
+        ("Slide", "engineOddEven", 0.18),
+        ("Pressure", "zFreq", 0.14),
+    ],
 )
 preset(
     "Split Drawbars",
@@ -1745,6 +1834,7 @@ preset(
         ("Wheel", "chorusRate", 0.79),
         ("Pressure", "enginePartials", 0.62),
         ("Velocity", "engineNoise", 0.14),
+        ("Slide", "fine", 0.18),
     ],
 )
 preset(
@@ -1768,7 +1858,12 @@ preset(
         "delayMix": 0.12,
         **lfo(4, "1 bar", "Steps"),
     },
-    [("LFO 4", "engineShift", 0.024), ("Wheel", "engineNoise", 0.58), ("Pressure", "engineFormant", -0.24)],
+    [
+        ("LFO 4", "engineShift", 0.024),
+        ("Wheel", "engineNoise", 0.58),
+        ("Pressure", "engineFormant", -0.24),
+        ("Slide", "zFreq", 0.22),
+    ],
 )
 preset(
     "Bronze Marimba",
@@ -1793,7 +1888,12 @@ preset(
         "roomDamp": 0.6,
         "delayDiv": "1/16",
     },
-    [("Velocity", "engineNoise", 0.3), ("Wheel", "engineShift", 0.083), ("Slide", "engineOddEven", 0.31)],
+    [
+        ("Velocity", "engineNoise", 0.3),
+        ("Wheel", "engineShift", 0.083),
+        ("Slide", "engineOddEven", 0.31),
+        ("Pressure", "zFreq", 0.23),
+    ],
 )
 
 # Spectral. The held bands, comb and sift all act on the pitched output.
@@ -1819,7 +1919,12 @@ preset(
         "zFreq": 0.84,
         **lfo(1, "2 bars"),
     },
-    [("LFO 1", "engineFormant", 0.05), ("Wheel", "engineBlur", 0.46), ("Pressure", "engineFill", 0.51)],
+    [
+        ("LFO 1", "engineFormant", 0.05),
+        ("Wheel", "engineBlur", 0.46),
+        ("Pressure", "engineFill", 0.26),
+        ("Slide", "engineFormant", 0.25),
+    ],
 )
 preset(
     "Chrome Break",
@@ -1846,8 +1951,9 @@ preset(
     [
         ("Wheel", "engineLow", 0.73),
         ("Wheel", "engineFill", 0.32),
-        ("Pressure", "engineBlur", 0.58),
+        ("Pressure", "engineBlur", 0.2),
         ("Velocity", "engineFill", -0.065),
+        ("Slide", "engineFormant", 0.25),
     ],
 )
 preset(
@@ -1877,7 +1983,12 @@ preset(
         "preamp": 0.25,
         **lfo(1, "1/2", "Triangle"),
     },
-    [("LFO 1", "engineHigh", 0.4), ("Wheel", "zMorph", 0.63), ("Slide", "engineFormant", 0.12)],
+    [
+        ("LFO 1", "engineHigh", 0.4),
+        ("Wheel", "zMorph", 0.63),
+        ("Slide", "engineFormant", 0.12),
+        ("Pressure", "zFreq", 0.23),
+    ],
 )
 preset(
     "Whistle Stop",
@@ -1909,6 +2020,7 @@ preset(
         ("Wheel", "engineBlur", 0.34),
         ("Pressure", "engineSift", -0.41),
         ("LFO 2", "fine", 0.42),
+        ("Slide", "engineFormant", 0.25),
     ],
 )
 preset(
@@ -1938,6 +2050,8 @@ preset(
         ("Wheel", "engineBlur", 0.3),
         ("LFO 1", "engineFill", 0.09),
         ("Velocity", "engineHigh", 0.39),
+        ("Pressure", "zFreq", 0.23),
+        ("Slide", "engineFormant", 0.25),
     ],
 )
 preset(
@@ -1969,6 +2083,8 @@ preset(
         ("Wheel", "ampRelease", 0.63),
         ("Velocity", "engineFormant", 0.11),
         ("Voice Rnd", "engineFill", 0.13),
+        ("Pressure", "zFreq", 0.23),
+        ("Slide", "dacClock", 0.14),
     ],
 )
 preset(
@@ -1996,7 +2112,12 @@ preset(
         "roomMix": 0.17,
         **lfo(1, "1 bar", "Ramp Up"),
     },
-    [("LFO 1", "engineHigh", 0.46), ("Wheel", "engineLow", 0.97), ("Slide", "engineFormant", 0.31)],
+    [
+        ("LFO 1", "engineHigh", 0.46),
+        ("Wheel", "engineLow", 0.97),
+        ("Slide", "engineFormant", 0.12),
+        ("Pressure", "zMorph", 0.24),
+    ],
 )
 preset(
     "Sunken Ninth",
@@ -2030,6 +2151,7 @@ preset(
         ("Wheel", "engineLow", 0.58),
         ("Wheel", "engineBlur", -0.56),
         ("Pressure", "engineComb", 0.6),
+        ("Slide", "dacClock", 0.05),
     ],
 )
 

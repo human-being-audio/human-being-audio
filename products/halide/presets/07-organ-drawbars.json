@@ -291,6 +291,16 @@
             "source": "Wheel",
             "dest": "driveAmt",
             "amount": 0.38
+        },
+        {
+            "source": "Pressure",
+            "dest": "oscAWarp",
+            "amount": 0.18
+        },
+        {
+            "source": "Slide",
+            "dest": "filt2Cutoff",
+            "amount": 0.19
         }
     ]
 }

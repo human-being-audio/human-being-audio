@@ -769,6 +769,8 @@
           "Gated Bell Kit",
           "Marimba Break",
           "Metal Toms",
+          "MPE Bow the Break",
+          "MPE Copper Tines",
           "Plucked Breaks",
           "Sus Stabs",
           "Tuned Hats",
@@ -814,6 +816,7 @@
           "Cross-Synth Reese",
           "Eight Bands",
           "Glass Choir",
+          "MPE Vowel Relay",
           "Reese Choir",
           "Robot Pulse",
           "Saw Choir",
@@ -822,7 +825,7 @@
         ]
       }
     ],
-    "total": 50
+    "total": 53
   },
   "valence": {
     "categories": [
@@ -996,6 +999,10 @@
         "presets": ["Init"]
       },
       {
+        "category": "MPE",
+        "presets": ["MPE Glass Keys", "MPE Reese Choir", "MPE String Pull"]
+      },
+      {
         "category": "Sidechain",
         "presets": ["Borrowed Chord", "Cross Glide"]
       },
@@ -1025,7 +1032,7 @@
         ]
       }
     ],
-    "total": 45
+    "total": 48
   },
   "bench": {
     "categories": [

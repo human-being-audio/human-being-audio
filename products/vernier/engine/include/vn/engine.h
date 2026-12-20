@@ -63,18 +63,19 @@ class Engine {
     void setUserSample(std::shared_ptr<const SampleData> data, std::uint32_t generation) noexcept;
 
     void noteOn(int midiNote, float velocity, int memberChannel = 1) noexcept HBA_NONBLOCKING;
-    void noteOff(int midiNote, int memberChannel = 1) noexcept HBA_NONBLOCKING;
-    void allNotesOff() noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int memberChannel = 1, float releaseVelocity = 0.0f) noexcept HBA_NONBLOCKING;
+    void allNotesOff(int member = 0) noexcept HBA_NONBLOCKING;
     // The sustain pedal, applied at once so a note-off at the pedal's own timestamp sees it.
-    void setSustain(bool down) noexcept HBA_NONBLOCKING;
+    void setSustain(bool down, int member = 0) noexcept HBA_NONBLOCKING;
 
     // Per MPE member channel: bend in semitones, pressure 0..1, slide -1..1; and polyphonic aftertouch per note.
     void setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING;
     void setChannelPitchBend(int channel, float semitones) noexcept HBA_NONBLOCKING;
     void setChannelPressure(int channel, float norm01) noexcept HBA_NONBLOCKING;
     void setChannelSlide(int channel, float normMinus1To1) noexcept HBA_NONBLOCKING;
-    void setNotePressure(int midiNote, float norm01) noexcept HBA_NONBLOCKING;
-    void clearNotePressures() noexcept HBA_NONBLOCKING;
+    void setNotePressure(int midiNote, float norm01, int member = 0) noexcept HBA_NONBLOCKING;
+    void clearNotePressures(int member = 0) noexcept HBA_NONBLOCKING;
+    void clearMemberExpression() noexcept HBA_NONBLOCKING;
 
     // A note (or chord) played by clicking the stage.
     void setTouchPlayState(bool active, int midiNote, int chordMode = 0) noexcept HBA_NONBLOCKING;

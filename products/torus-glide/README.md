@@ -11,6 +11,17 @@ Torus Glide unifies bar-locked Shepard-Risset bass & chord spirals, programmable
 - **Stations:** Play, Spiral, Chords, Sound, Sub, Shape, Space and Output, each a page whose picture is its control — the bell over log frequency, the chords' notes you drag, the oscillator, the sub floor and its LR4 crossover, the filter's response, the drive's transfer and the Risset gate, the halo's tail and the output's transfer — drawn from the engine's formulas through the routes, with compact values beside it.
 - **Motion:** four modulators in note values, a 32-slot matrix with a response curve per route, eight macros and a preset library with measured fingerprints.
 
+## Play the five paths with MPE
+
+Turn on **Play → MPE In** for a lower-zone controller. Channel 1 carries the master controls (±2 semitones by default) and channels 2–16 carry individual fingers (±48). Bend sensitivity follows RPN 0. The switch stays with the session as you change presets. Leave it off for the original one-key chords.
+
+- **MPE Slide Manual** — Play F, C and A♭ in that order. Bend the A♭ up to A and back. Press into the top note, then slide down the C to soften it. Each finger has its own dot on the world. Pressure swells the dot and sound. Slide draws a stem and moves the colour from a round fundamental towards a bright octave. A quick lift shortens that voice’s release up to fourfold when your controller sends release velocity.
+- **Mobius Hirajoshi Silk** — Hold a low note through a turn and add a fifth halfway round. The new key enters on its own pitch and follows its lane from there. Copedent follows each chord path the same way. In Spiral, the notes you play ride the climb together. Slide shifts the spectral bell of just one finger in both wrapping modes.
+
+The first key anchors the mono sub until the phrase ends, even when that key lifts. Member bends leave the anchor steady. A master bend moves everything. The pedal holds each released voice at its last expression. A sixth finger takes a released lane first, then a pedalled lane, then the oldest held key.
+
+**MPE Out** is independent. It sends the live pitches, pressure, slide and lifts on the five lane channels (2–6). Record that stream for the performance. Dragging MIDI or WAV still exports the programmed loop.
+
 ## Synthesis Engine
 - **Click-Free Sample-Rate Cycle Math:** Smooth $C^1$ zero-at-boundary Sub-Anchor wrap envelopes and sample-accurate continuous cycle/pitch ramping eliminate wrap thumps and control-rate stair-stepping across Spiral, Copedent, and Möbius.
 - **7 Anti-Aliased Timbres:** Nyquist-aware `Reese Saw`, `Pure Sine`, warm fundamental-anchored `Formant Choir`, bandwidth-limited `Wavefold FM`, `Pulse Sub`, `Glass Bell` and `Super Organ` (Shepard-Risset drawbar tonewheel).

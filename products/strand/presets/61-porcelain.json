@@ -211,6 +211,11 @@
             "source": "Slide",
             "dest": "oscAShape",
             "amount": -0.42
+        },
+        {
+            "source": "Slide",
+            "dest": "oscBFine",
+            "amount": 0.22
         }
     ]
 }

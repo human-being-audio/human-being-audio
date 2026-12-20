@@ -179,6 +179,16 @@
             "source": "Pressure"
         },
         {
+            "amount": 0.14,
+            "dest": "vpmIndex",
+            "source": "Pressure"
+        },
+        {
+            "amount": 0.24,
+            "dest": "bodyMorph",
+            "source": "Slide"
+        },
+        {
             "amount": -0.68,
             "dest": "filtCutoff",
             "source": "Macro 1"

@@ -209,6 +209,11 @@
             "amount": 0.38
         },
         {
+            "source": "Slide",
+            "dest": "dacClock",
+            "amount": 0.24
+        },
+        {
             "source": "Macro 1",
             "dest": "engineSpacing",
             "amount": 0.51

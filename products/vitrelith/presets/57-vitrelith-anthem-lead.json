@@ -173,10 +173,20 @@
             "source": "Pressure"
         },
         {
+            "amount": 0.15,
+            "dest": "formantMix",
+            "source": "Pressure"
+        },
+        {
             "amount": 0.22,
             "dest": "excPos",
             "source": "Mod 1",
             "via": "Wheel"
+        },
+        {
+            "amount": 0.21,
+            "dest": "formantVowel",
+            "source": "Slide"
         },
         {
             "amount": -0.68,

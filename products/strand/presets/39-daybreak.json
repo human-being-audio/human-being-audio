@@ -472,6 +472,16 @@
             "source": "Slide",
             "dest": "echoMix",
             "amount": 0.21
+        },
+        {
+            "source": "Slide",
+            "dest": "oscBFine",
+            "amount": 0.22
+        },
+        {
+            "source": "Pressure",
+            "dest": "oscBLevel",
+            "amount": 0.22
         }
     ]
 }

@@ -48,3 +48,6 @@
 48-crystal-stabs.json
 49-cluster-fog.json
 50-light-ring.json
+51-mpe-bow-the-break.json
+52-mpe-copper-tines.json
+53-mpe-vowel-relay.json

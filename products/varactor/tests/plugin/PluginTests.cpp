@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/test/mpe_probe.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
 
@@ -445,4 +446,8 @@ TEST_CASE("Varactor Seq Undo/Redo/A/B, bypass silencing, TouchPlay, and PING wor
         REQUIRE(tailPeak < 0.02f);
         file.deleteFile();
     }
+}
+
+TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
+    hba::host::test::probeMemberIsolation<vr::PluginProcessor>();
 }

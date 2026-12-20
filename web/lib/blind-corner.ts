@@ -138,7 +138,7 @@ export const course: Chapter[] = [
       "In this passage the 125 Hz cut reduces the Reese’s level below 90 Hz by about 24 dB. Summing the bass pair to mono changes that low band by less than 0.01 dB even with the cut bypassed. The competing pitches survive mono.",
     source: [
       "products/lineage/engine/src/engine.cpp",
-      2341,
+      2461,
       "std::clamp(eff(ParamId::subLevel), 0.0, 1.0)",
     ],
     meaning:

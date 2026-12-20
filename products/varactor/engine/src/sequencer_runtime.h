@@ -5,6 +5,7 @@
 #include "vr/params.h"
 #include "vr/sequencer.h"
 
+#include <hba/dsp/member_notes.h>
 #include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
@@ -14,7 +15,23 @@
 
 namespace vr::dsp {
 
+// Keep the player's key across octave expansion and transposition. Two fingers
+// can have the same pitch but independent expression and release times.
+struct SeqKey {
+    int note = 48;
+    int member = 1;
+    float velocity = 0.82f;
+    bool down = true;
+};
+
+struct SeqPitch {
+    SeqKey key{};
+    int pitch = 48;
+};
+
 struct SeqEvent {
+    SeqKey key{};
+    int prevMember = 1;
     enum class Kind : std::uint8_t { none, noteOn, noteOff, slideTo };
     Kind kind = Kind::none;
     int midiNote = 60;
@@ -42,19 +59,12 @@ struct SeqEventQueue {
 struct SequencerRuntime {
     static constexpr int kMaxHeld = 16;
 
-    // Physically held MIDI keys (in insertion order)
-    std::array<int, kMaxHeld> heldNotes{};
-    std::array<float, kMaxHeld> heldVels{};
+    using Keys = std::array<SeqKey, kMaxHeld>;
+    Keys held{}; // Physically held and sustained keys, in insertion order
     int heldCount = 0;
-
-    // Effective active pool (equals heldNotes, or latched chord when seqLatch is on)
-    std::array<int, kMaxHeld> poolNotes{};
-    std::array<float, kMaxHeld> poolVels{};
+    Keys pool{}; // Held or latched chord
     int poolCount = 0;
-    bool latchReplacing = false;
-
-    // Currently sounding sequencer/arp notes (up to 8 for Chord arp)
-    std::array<int, 8> activeNotes{};
+    std::array<SeqPitch, 8> activeNotes{};
     int activeNoteCount = 0;
     bool prevStepSlid = false;
 
@@ -80,12 +90,10 @@ struct SequencerRuntime {
 
     // Arp step state
     std::uint32_t arpRng = 0x9E3779B9u;
-    int lastRootNote = 48;
 
     void reset() noexcept HBA_NONBLOCKING {
         heldCount = 0;
         poolCount = 0;
-        latchReplacing = false;
         activeNoteCount = 0;
         prevStepSlid = false;
         phaseSteps = 0.0;
@@ -105,49 +113,29 @@ struct SequencerRuntime {
         liveAccent = 0.0f;
         livePingLock = 0.0f;
         arpRng = 0x9E3779B9u;
-        lastRootNote = 48;
     }
 
-    void keyDown(int midiNote, float vel, bool latch) noexcept HBA_NONBLOCKING {
-        const bool wasEmpty = (heldCount == 0);
-        // Add to held list (deduplicated)
-        bool found = false;
-        for (int i = 0; i < heldCount; ++i) {
-            if (heldNotes[static_cast<std::size_t>(i)] == midiNote) {
-                heldVels[static_cast<std::size_t>(i)] = vel;
-                found = true;
-                break;
+    static void insert(Keys& keys, int& count, SeqKey key) noexcept HBA_NONBLOCKING {
+        for (int i = 0; i < count; ++i) {
+            auto& old = keys[static_cast<std::size_t>(i)];
+            if (old.note == key.note && old.member == key.member) {
+                old = key;
+                return;
             }
         }
-        if (!found && heldCount < kMaxHeld) {
-            heldNotes[static_cast<std::size_t>(heldCount)] = midiNote;
-            heldVels[static_cast<std::size_t>(heldCount)] = vel;
-            ++heldCount;
-        }
-        lastRootNote = midiNote;
+        if (count < kMaxHeld)
+            keys[static_cast<std::size_t>(count++)] = key;
+    }
 
-        if (latch) {
-            if (wasEmpty) {
-                // Starting a brand-new latched chord replaces the old latched pool.
-                poolCount = 0;
-                latchReplacing = true;
-            }
-            bool inPool = false;
-            for (int i = 0; i < poolCount; ++i) {
-                if (poolNotes[static_cast<std::size_t>(i)] == midiNote) {
-                    poolVels[static_cast<std::size_t>(i)] = vel;
-                    inPool = true;
-                    break;
-                }
-            }
-            if (!inPool && poolCount < kMaxHeld) {
-                poolNotes[static_cast<std::size_t>(poolCount)] = midiNote;
-                poolVels[static_cast<std::size_t>(poolCount)] = vel;
-                ++poolCount;
-            }
-        } else {
+    void keyDown(int midiNote, float vel, bool latch, int member) noexcept HBA_NONBLOCKING {
+        if (latch && heldCount == 0)
+            poolCount = 0;
+        const SeqKey key{midiNote, member, vel};
+        insert(held, heldCount, key);
+        if (latch)
+            insert(pool, poolCount, key);
+        else
             syncPoolFromHeld();
-        }
 
         if (!running) {
             phaseSteps = 0.0;
@@ -158,22 +146,46 @@ struct SequencerRuntime {
         }
     }
 
-    void keyUp(int midiNote, bool latch) noexcept HBA_NONBLOCKING {
+    void releaseUnheld(const hba::dsp::MemberPedals& pedals, bool latch) noexcept HBA_NONBLOCKING {
+        int keep = 0;
         for (int i = 0; i < heldCount; ++i) {
-            if (heldNotes[static_cast<std::size_t>(i)] == midiNote) {
-                for (int j = i; j + 1 < heldCount; ++j) {
-                    heldNotes[static_cast<std::size_t>(j)] = heldNotes[static_cast<std::size_t>(j + 1)];
-                    heldVels[static_cast<std::size_t>(j)] = heldVels[static_cast<std::size_t>(j + 1)];
-                }
-                --heldCount;
-                break;
-            }
+            const auto key = held[static_cast<std::size_t>(i)];
+            if (key.down || (key.member > 1 && pedals.holds(key.member)))
+                held[static_cast<std::size_t>(keep++)] = key;
         }
-        if (!latch) {
+        heldCount = keep;
+        if (!latch)
             syncPoolFromHeld();
-        } else if (heldCount == 0) {
-            latchReplacing = false;
+    }
+
+    void keyUp(int midiNote, bool latch, int member, const hba::dsp::MemberPedals& pedals) noexcept HBA_NONBLOCKING {
+        for (int i = 0; i < heldCount; ++i) {
+            auto& key = held[static_cast<std::size_t>(i)];
+            if (key.note == midiNote && key.member == member)
+                key.down = false;
         }
+        releaseUnheld(pedals, latch);
+    }
+
+    void clearMember(int member) noexcept HBA_NONBLOCKING {
+        const auto removeMember = [member](Keys& keys, int& count) noexcept HBA_NONBLOCKING {
+            int keep = 0;
+            for (int i = 0; i < count; ++i) {
+                const auto key = keys[static_cast<std::size_t>(i)];
+                if (key.member != member)
+                    keys[static_cast<std::size_t>(keep++)] = key;
+            }
+            count = keep;
+        };
+        removeMember(held, heldCount);
+        removeMember(pool, poolCount);
+        int keep = 0;
+        for (int i = 0; i < activeNoteCount; ++i) {
+            const auto voice = activeNotes[static_cast<std::size_t>(i)];
+            if (voice.key.member != member)
+                activeNotes[static_cast<std::size_t>(keep++)] = voice;
+        }
+        activeNoteCount = keep;
     }
 
     void clearAll(SeqEventQueue& out) noexcept HBA_NONBLOCKING {
@@ -189,17 +201,16 @@ struct SequencerRuntime {
 
     void syncPoolFromHeld() noexcept HBA_NONBLOCKING {
         poolCount = heldCount;
-        for (int i = 0; i < heldCount; ++i) {
-            poolNotes[static_cast<std::size_t>(i)] = heldNotes[static_cast<std::size_t>(i)];
-            poolVels[static_cast<std::size_t>(i)] = heldVels[static_cast<std::size_t>(i)];
-        }
+        pool = held;
     }
 
     void releaseActiveNotes(SeqEventQueue& out) noexcept HBA_NONBLOCKING {
         for (int i = 0; i < activeNoteCount; ++i) {
             SeqEvent ev{};
             ev.kind = SeqEvent::Kind::noteOff;
-            ev.midiNote = activeNotes[static_cast<std::size_t>(i)];
+            const auto voice = activeNotes[static_cast<std::size_t>(i)];
+            ev.midiNote = voice.pitch;
+            ev.key = voice.key;
             out.push(ev);
         }
         activeNoteCount = 0;
@@ -207,19 +218,16 @@ struct SequencerRuntime {
     }
 
     // Build sorted note list across 1..4 octaves for Arp modes.
-    int buildArpList(std::array<int, 64>& list, int octaves, ArpPattern pattern) const noexcept HBA_NONBLOCKING {
+    int buildArpList(std::array<SeqPitch, 64>& list, int octaves, ArpPattern pattern) const noexcept HBA_NONBLOCKING {
         if (poolCount <= 0)
             return 0;
-        std::array<int, kMaxHeld> base{};
-        for (int i = 0; i < poolCount; ++i)
-            base[static_cast<std::size_t>(i)] = poolNotes[static_cast<std::size_t>(i)];
-
+        auto base = pool;
         if (pattern != ArpPattern::order) {
             // Simple insertion sort (N <= 16, zero allocations, nonblocking)
             for (int i = 1; i < poolCount; ++i) {
-                const int key = base[static_cast<std::size_t>(i)];
+                const auto key = base[static_cast<std::size_t>(i)];
                 int j = i - 1;
-                while (j >= 0 && base[static_cast<std::size_t>(j)] > key) {
+                while (j >= 0 && base[static_cast<std::size_t>(j)].note > key.note) {
                     base[static_cast<std::size_t>(j + 1)] = base[static_cast<std::size_t>(j)];
                     --j;
                 }
@@ -231,7 +239,8 @@ struct SequencerRuntime {
         int n = 0;
         for (int o = 0; o < octCount; ++o) {
             for (int i = 0; i < poolCount && n < 64; ++i) {
-                list[static_cast<std::size_t>(n++)] = std::clamp(base[static_cast<std::size_t>(i)] + 12 * o, 0, 127);
+                const auto key = base[static_cast<std::size_t>(i)];
+                list[static_cast<std::size_t>(n++)] = {key, std::clamp(key.note + 12 * o, 0, 127)};
             }
         }
         return n;
@@ -247,7 +256,6 @@ struct SequencerRuntime {
         // Stopping DAW transport halts latched-only playback when no physical keys are held!
         if (prevHostPlaying && !hostPlaying && heldCount == 0 && poolCount > 0) {
             poolCount = 0;
-            latchReplacing = false;
             releaseActiveNotes(out);
             running = false;
         }
@@ -410,11 +418,15 @@ struct SequencerRuntime {
             liveAccent = stepAccent ? 1.0f : 0.0f;
             livePingLock = pLock;
 
-            const float baseVel = (poolCount > 0) ? poolVels[0] : 0.82f;
-            const float vel = std::clamp(stepAccent ? std::max(baseVel, 0.96f) : baseVel * 0.85f, 0.15f, 1.0f);
+            const auto stepVelocity = [&](SeqKey key) noexcept HBA_NONBLOCKING {
+                const float baseVel = key.member > 1 || poolCount == 0 ? key.velocity : pool[0].velocity;
+                return std::clamp(stepAccent ? std::max(baseVel, 0.96f) : baseVel * 0.85f, 0.15f, 1.0f);
+            };
 
             if (mode == SeqMode::seq) {
-                const int root = (poolCount > 0) ? poolNotes[static_cast<std::size_t>(poolCount - 1)] : 48;
+                const auto key = poolCount > 0 ? pool[static_cast<std::size_t>(poolCount - 1)] : SeqKey{};
+                const float vel = stepVelocity(key);
+                const int root = key.note;
                 const int note = std::clamp(root + static_cast<int>(pData.semi) + transpose, 12, 115);
 
                 if (prevStepSlid && !isRatchet && activeNoteCount > 0) {
@@ -422,7 +434,9 @@ struct SequencerRuntime {
                     SeqEvent ev{};
                     ev.kind = SeqEvent::Kind::slideTo;
                     ev.midiNote = note;
-                    ev.prevMidiNote = activeNotes[0];
+                    ev.key = key;
+                    ev.prevMidiNote = activeNotes[0].pitch;
+                    ev.prevMember = activeNotes[0].key.member;
                     ev.velocity = vel;
                     ev.accent = stepAccent;
                     ev.slide = true;
@@ -430,13 +444,14 @@ struct SequencerRuntime {
                     ev.cutoffLock = cLock;
                     ev.pingLock = pLock;
                     out.push(ev);
-                    activeNotes[0] = note;
+                    activeNotes[0] = {key, note};
                     activeNoteCount = 1;
                 } else {
                     releaseActiveNotes(out);
                     SeqEvent ev{};
                     ev.kind = SeqEvent::Kind::noteOn;
                     ev.midiNote = note;
+                    ev.key = key;
                     ev.velocity = vel;
                     ev.accent = stepAccent;
                     ev.slide = false;
@@ -444,7 +459,7 @@ struct SequencerRuntime {
                     ev.cutoffLock = cLock;
                     ev.pingLock = pLock;
                     out.push(ev);
-                    activeNotes[0] = note;
+                    activeNotes[0] = {key, note};
                     activeNoteCount = 1;
                 }
                 gateOpen = true;
@@ -453,7 +468,7 @@ struct SequencerRuntime {
                 // Arp or Arp+Lock
                 const auto pat = static_cast<ArpPattern>(params.choice(ParamId::arpPattern));
                 const int octaves = params.choice(ParamId::arpOctaves) + 1;
-                std::array<int, 64> list{};
+                std::array<SeqPitch, 64> list{};
                 const int count = buildArpList(list, octaves, pat);
                 if (count <= 0)
                     return;
@@ -465,17 +480,20 @@ struct SequencerRuntime {
                     releaseActiveNotes(out);
                     const int chordN = std::min(poolCount, 6);
                     for (int i = 0; i < chordN; ++i) {
-                        const int note = std::clamp(poolNotes[static_cast<std::size_t>(i)] + transpose, 12, 115);
+                        const auto key = pool[static_cast<std::size_t>(i)];
+                        const float vel = stepVelocity(key);
+                        const int note = std::clamp(key.note + transpose, 12, 115);
                         SeqEvent ev{};
                         ev.kind = SeqEvent::Kind::noteOn;
                         ev.midiNote = note;
+                        ev.key = key;
                         ev.velocity = vel;
                         ev.accent = stepAccent;
                         ev.foldLock = fLock;
                         ev.cutoffLock = cLock;
                         ev.pingLock = pLock;
                         out.push(ev);
-                        activeNotes[static_cast<std::size_t>(i)] = note;
+                        activeNotes[static_cast<std::size_t>(i)] = {key, note};
                     }
                     activeNoteCount = chordN;
                     gateOpen = true;
@@ -530,7 +548,10 @@ struct SequencerRuntime {
                     break;
                 }
 
-                const int note = std::clamp(list[static_cast<std::size_t>(pickIdx)] + transpose, 12, 115);
+                const auto picked = list[static_cast<std::size_t>(pickIdx)];
+                const auto key = picked.key;
+                const float vel = stepVelocity(key);
+                const int note = std::clamp(picked.pitch + transpose, 12, 115);
                 if (acidAccent)
                     liveAccent = 1.0f;
 
@@ -538,7 +559,9 @@ struct SequencerRuntime {
                     SeqEvent ev{};
                     ev.kind = SeqEvent::Kind::slideTo;
                     ev.midiNote = note;
-                    ev.prevMidiNote = activeNotes[0];
+                    ev.key = key;
+                    ev.prevMidiNote = activeNotes[0].pitch;
+                    ev.prevMember = activeNotes[0].key.member;
                     ev.velocity = std::clamp(acidAccent ? 0.98f : vel, 0.2f, 1.0f);
                     ev.accent = acidAccent;
                     ev.slide = true;
@@ -546,13 +569,14 @@ struct SequencerRuntime {
                     ev.cutoffLock = cLock;
                     ev.pingLock = pLock;
                     out.push(ev);
-                    activeNotes[0] = note;
+                    activeNotes[0] = {key, note};
                     activeNoteCount = 1;
                 } else {
                     releaseActiveNotes(out);
                     SeqEvent ev{};
                     ev.kind = SeqEvent::Kind::noteOn;
                     ev.midiNote = note;
+                    ev.key = key;
                     ev.velocity = std::clamp(acidAccent ? 0.98f : vel, 0.2f, 1.0f);
                     ev.accent = acidAccent;
                     ev.slide = false;
@@ -560,7 +584,7 @@ struct SequencerRuntime {
                     ev.cutoffLock = cLock;
                     ev.pingLock = pLock;
                     out.push(ev);
-                    activeNotes[0] = note;
+                    activeNotes[0] = {key, note};
                     activeNoteCount = 1;
                 }
                 gateOpen = true;

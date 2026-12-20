@@ -183,6 +183,16 @@
             "source": "Wheel"
         },
         {
+            "amount": 0.18,
+            "dest": "formantMix",
+            "source": "Pressure"
+        },
+        {
+            "amount": 0.24,
+            "dest": "bodyMorph",
+            "source": "Slide"
+        },
+        {
             "amount": -0.78,
             "dest": "filtCutoff",
             "source": "Macro 1"

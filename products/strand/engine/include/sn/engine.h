@@ -64,9 +64,9 @@ class Engine {
     // calls this for offline renders and MIDI-free hosts.
     void prepareInput(const Params& params, const Transport& transport) noexcept HBA_NONBLOCKING;
     void noteOn(int midiNote, float velocity, int memberChannel = 1) noexcept HBA_NONBLOCKING;
-    void noteOff(int midiNote, int memberChannel = 1) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int memberChannel = 1, float releaseVelocity = 0.0f) noexcept HBA_NONBLOCKING;
     void allNotesOff(int member = 0) noexcept HBA_NONBLOCKING;
-    void setSustain(bool down) noexcept HBA_NONBLOCKING;
+    void setSustain(bool down, int member = 0) noexcept HBA_NONBLOCKING;
 
     // Per-MPE-member-channel pitch bend in semitones, pressure in [0, 1], slide in [-1, 1], and poly aftertouch.
     void clearMemberExpression() noexcept HBA_NONBLOCKING;

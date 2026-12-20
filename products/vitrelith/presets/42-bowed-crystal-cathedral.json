@@ -178,6 +178,21 @@
             "source": "Pressure"
         },
         {
+            "amount": -0.15,
+            "dest": "formantMix",
+            "source": "Pressure"
+        },
+        {
+            "amount": 0.22,
+            "dest": "vpmIndex",
+            "source": "Pressure"
+        },
+        {
+            "amount": 0.28,
+            "dest": "bodyMorph",
+            "source": "Slide"
+        },
+        {
             "amount": -0.78,
             "dest": "filtCutoff",
             "source": "Macro 1"

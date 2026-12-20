@@ -1,5 +1,5 @@
 import type { ProductManual } from "../manuals.ts";
-import { ON_RENDER } from "./kit.ts";
+import { MPE_PLAY, ON_RENDER } from "./kit.ts";
 
 const manual: ProductManual = {
   intro: [
@@ -81,6 +81,8 @@ const manual: ProductManual = {
       title: "Play",
       body: [
         "Choose Poly for chords. Mono restarts the envelope on each note. Legato ties overlapping notes. The amp envelope sets how quickly a note arrives and how long it rings after release.",
+        MPE_PLAY,
+        "Load Mouthprint and switch to Poly. Hold the root steady, bring vibrato into a higher note with pressure, then slide to change its vowel.",
         ON_RENDER,
       ],
       sections: ["Voicing", "Envelopes", "Setup"],

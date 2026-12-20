@@ -27,6 +27,23 @@ the sound; **Zero** latency mode drops the spectral engines' latency (Vocoder an
 - **Tuning** Equal, Just or Neuro; Shift (semitones), Octave, Detune and Glide; **Spin** turns each partial around the
   stereo field at Spin Rate; **Vowel** and Talk speak the colour through A, E, I, O and U formants.
 
+## Catch one string with MPE
+
+Put **MPE Bow the Break** on a snare loop and turn on **Chords → MPE In**. Send lower-zone MIDI to the effect.
+Channel 1 bends the whole chord (±2 semitones). Channels 2–16 each play a string (±48 semitones, up to twelve
+strings). The controller can set the ranges with RPN 0. This session switch stays put when changing presets.
+
+Hold F, C and A♭. Press into C just after a hit, then pull it up to E♭. In Lattice, full pressure stretches that
+string's decay towards a minute and closes its input to new hits. Slide up to sweep the emphasis through the first
+eight partials or down to leave the fundamental. A quick lift damps the string. Sustain keeps its last gesture.
+Member notes take over even during a progression, with fast bend smoothing independent of Glide. MIDI hold keeps
+a phrase until the next one begins.
+
+**MPE Copper Tines** uses Comb. Pressure lengthens the loop and slide opens or darkens its damping.
+**MPE Vowel Relay** uses the internal vocoder carrier. Pressure brings a voice forward and slide changes its octave
+component. A sidechain carrier keeps the external audio's pitch. The tuned noise and Freeze masks follow the
+played partials. Sub Lock and Shield stay on the input.
+
 ## Mix safety
 
 - **Sub Lock:** an LR4 split; everything below passes untouched and in phase (mono with Sub Mono).

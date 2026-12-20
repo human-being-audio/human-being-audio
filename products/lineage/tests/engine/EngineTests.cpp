@@ -1672,3 +1672,77 @@ TEST_CASE("MPE: two Poly 4 notes on separate member channels bend, press, and sl
     CHECK(dftDb(ch3Only, midiHz(kLow)) < lowBefore - 20.0);
     CHECK(dftDb(ch3Only, midiHz(kHigh)) > -45.0);
 }
+
+TEST_CASE("Poly 4 keeps the older finger's filter, saturation and string spread alive", "[engine][mpe]") {
+    using Id = ln::ParamId;
+    for (const auto dest : {Id::filt1Hz, Id::filt1Res, Id::drive, Id::detune, Id::tone, Id::outputGain}) {
+        CAPTURE(ln::spec(dest).key);
+        auto run = [&](int channel) {
+            auto p = ln::Params::defaults();
+            p[Id::playMode] = static_cast<float>(ln::PlayMode::poly4);
+            p[Id::filt1Hz] = 1200.0f;
+            p[Id::filt1Mode] = static_cast<float>(ln::Filt1Mode::lp24);
+            p[Id::tone] = 0.52f;
+            p[Id::drive] = 0.36f;
+            p[Id::detune] = 18.0f;
+            p[Id::unison] = 0.9f;
+            p[Id::genMix] = 0.0f;
+            ln::ModRoutes routes{};
+            routes[0] = {ln::ModSource::pressure, *ln::modDestFor(dest), 0.72f};
+            ln::Engine eng;
+            eng.prepare(48000.0, 128, 2);
+            eng.setRoutes(routes);
+            eng.noteOn(51, 0.8f, 2);
+            eng.noteOn(62, 0.8f, 3);
+            std::array<float, 128> l{}, r{};
+            for (int i = 0; i < 60; ++i) {
+                if (i == 20)
+                    eng.setChannelPressure(channel, 0.88f);
+                eng.process(p, {128.0, 0.0, true}, l.data(), r.data(), 128);
+            }
+            return l;
+        };
+        const auto rest = run(4), first = run(2), last = run(3);
+        auto distance = [](const auto& a, const auto& b) {
+            double sum = 0;
+            for (std::size_t j = 0; j < a.size(); ++j)
+                sum += std::abs(a[j] - b[j]);
+            return sum;
+        };
+        CHECK(distance(first, rest) > 0.001);
+        CHECK(distance(last, rest) > 0.001);
+        CHECK(distance(first, last) > 0.001);
+    }
+}
+
+TEST_CASE("MPE unison fallback restores velocity and Poly 4 keeps only the held member", "[engine][mpe]") {
+    for (auto mode : {ln::PlayMode::mono, ln::PlayMode::legato}) {
+        CAPTURE(mode);
+        ln::Engine eng;
+        eng.prepare(48000, 256, 2);
+        auto params = ln::Params::defaults();
+        params[ln::ParamId::playMode] = static_cast<float>(mode);
+        params[ln::ParamId::attack] = 1.0f;
+        params[ln::ParamId::sustain] = 1.0f;
+        const auto play = [&] {
+            std::array<float, 256> l{}, r{};
+            eng.process(params, {128.0, 0.0, true}, l.data(), r.data(), 256);
+            return eng.telemetry().mod.source[static_cast<std::size_t>(ln::ModSource::velocity)];
+        };
+        play();
+        eng.noteOn(48, 0.35f, 2);
+        CHECK(play() == 0.35f);
+        eng.noteOn(48, 0.91f, 3);
+        CHECK(play() == 0.91f);
+        eng.releaseChannel(3);
+        CHECK(play() == 0.35f);
+        eng.noteOn(48, 0.67f, 4);
+        CHECK(play() == 0.67f);
+        eng.setChannelSustain(4, true);
+        eng.noteOff(48, 4);
+        CHECK(play() == 0.35f);
+        params[ln::ParamId::playMode] = static_cast<float>(ln::PlayMode::poly4);
+        play();
+        CHECK(eng.telemetry().activeVoices == 1);
+    }
+}

@@ -71,7 +71,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `limiter.h`
     - `nonblocking.h`
     - `nonlinear_mod.h` (asymmetric ESP bus saturator, 12-stage ZDF phaser, 3-band tunable cavity, bounded Van der Pol relaxation oscillator-filter, 3D binaural Doppler orbit, and cubic Hermite delay)
-    - `member_notes.h` (MPE member and last-note priority with expression held per key)
+    - `member_notes.h` (MPE member and last-note priority, overlapping zone and member sustain with `MemberPedals`, `ExpressiveChord` for per-finger resonance and spectral targets, and `KeyPressures` for unison notes)
     - `modal.h` (the eigenfrequency ratios, weights and nodal orders of six struck bodies, 24 modes each: Strike Body's shell and Cutline's Resonator)
     - `note_stack.h`
     - `oscillator.h`
@@ -197,7 +197,8 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - where the Mutate amount is kept (`mutate_amount.h`: the session's `mutateAmount` property)
       - the test every instrument with a Mutate runs (`mutate_probe.h`: `probeMutate`, and `HBA_MUTATE_TESTS`, which makes it one test case a sound)
       - `MidiExpressionParser`
-      - `mpe.h`
+      - `mpe.h` (the session’s MPE switch, which `StudioProcessor` detects when reporting host capability)
+      - `test/mpe_probe.h` (`probeMemberIsolation`, the instrument processor test for channel-local pedals and panic)
       - `tuning.h` (`TuningHost`: ODDSound MTS-ESP client, MIDI Tuning Standard SysEx, session-embedded Scala `.scl`/`.kbm`, and `TuningFiles` async pickers; `test/tuning_probe.h`: shared empirical audio-fundamental microtuning test suite)
       - `parameters.h` (`makeParameterLayout`, which given only a product's table reads it through the table's own `fromNormalised`, `toNormalised`, `formatValue` and `parseValueText`, and whose ranges snap each value to where a host's 0..1 round trip leaves it (`withRoundTripSnap`), `ParameterReadout`, the engine's read of one parameter's own value, `ParameterSnapshotter`, and `defaultMissingParameters`, which fills absent parameter rows before session restore where the product opts in)
       - `render_midi_block.h`
@@ -234,14 +235,14 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `tract-form` — Polyphonic formant synthesizer with eight voiced and eight noise operators, sidechain capture and a 16-step sequencer (JUCE 9 + Visage 1.0)
   - `pole-field` — 14-pole Z-plane morphing filterbank (JUCE 9 + Visage 1.0)
   - `cutline` — Eight-lane drum machine & sequencer whose grid is what plays: five drum engines per lane through a kit bus, PLAY performance pad & MIDI slicer (JUCE 9 + Visage 1.0)
-  - `torus-glide` — Bar-locked Shepard-Risset & polyphonic chord-bend pitch-manifold synth (JUCE 9 + Visage 1.0)
+  - `torus-glide` — Bar-locked Shepard-Risset & polyphonic chord-bend pitch-manifold synth with five independent MPE paths (JUCE 9 + Visage 1.0)
   - `strike-body` — Phase-locked neuro snare, clap, rim, tom & nonlinear modal percussion synthesizer; kicks are Kick Stencil's (JUCE 9 + Visage 1.0)
   - `livecut-redux` — Breakbeat & spectral live slicer (JUCE 9 + Visage 1.0)
   - `datum` — Kick synthesizer with transient import and sidechain alignment (JUCE 9 + Visage 1.0)
   - `lineage` — Reese synthesizer with stereo print generation and stacking (JUCE 9 + Visage 1.0)
-  - `prism-vein` — Chord resonator & spectral colour FX: Lattice, Comb, Vocoder & Freeze engines over a mono sub, with Bark auto-tame (JUCE 9 + Visage 1.0)
+  - `prism-vein` — Chord resonator & spectral colour FX: Lattice, Comb, Vocoder & Freeze engines over a mono sub, with Bark auto-tame and per-string MPE (JUCE 9 + Visage 1.0)
   - `valence` — Dual-filter saw-stack & wavetable polyphonic synthesizer with inter-filter ADAA2 saturation (JUCE 9 + Visage 1.0)
-  - `continuum` — Phase-locked partial mover: every partial glides into the harmony you choose, with echoes that resolve into it (JUCE 9 + Visage 1.0)
+  - `continuum` — Phase-locked partial mover: every partial glides into the harmony you choose, with per-finger MPE targets and echoes that resolve into it (JUCE 9 + Visage 1.0)
   - `bench` — Phase-coherent 3-way STN & multiband modular FX workstation with drawable Poly-ADAA2 LUTs (JUCE 9 + Visage 1.0)
   - `conduit` — Cross-track acoustic force-field stereo FX with 24-band Bark carving, stereo-azimuth spectral parting, 0° kick-sub phase lock & lock-free Peer Field Bus
   - `diptych` — Dual filter: any two of the shared filter models in series, parallel, left/right or mid/side, with the modulation matrix (JUCE 9 + Visage 1.0)
@@ -258,8 +259,8 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `vernier` — Twelve-voice sampler synthesizer: Classic, Granular, Additive and Spectral, loop-window, Wavescan and slice playback of 24 sources or the player's own sample through a clocked, quantised vintage converter and a morphing z-plane filter (JUCE 9 + Visage 1.0)
   - `vitrelith` — 12-voice polyphonic physical-modeling, VPM & formant-exciter synthesizer with Dispersive Waveguides, 16-mode Coupled Chladni Modal Body, 3-band Formant Skirt & 4-lane Free EG (JUCE 9 + Visage 1.0)
   - `varactor` — 12-voice West Coast complex-oscillator, ADAA2 wavefolder, nonlinear CdS vactrol low-pass gate, diode-acid filter & 32-step polymetric parameter-lock sequencer / arpeggiator synthesizer, in development (JUCE 9 + Visage 1.0)
-  - `sistrum` — 8-voice physical & analog hi-hat, cymbal, granular shaker & 4-lane polymetric micro-groove top-loop synthesizer, in development (JUCE 9 + Visage 1.0)
-  - `kindred` — Nine-pad sample instrument on a 48 kHz timbre map of the player's own sounds, with four pad engines, a step pattern and factory kits as recipes drawn from the map, in development (JUCE 9 + Visage 1.0)
+  - `sistrum` — 8-voice MPE physical & analog hi-hat, cymbal, granular shaker & 4-lane polymetric micro-groove top-loop synthesizer, in development (JUCE 9 + Visage 1.0)
+  - `kindred` — Nine-pad MPE sample instrument on a 48 kHz timbre map of the player's own sounds, with four pad engines, a step pattern and factory kits as recipes drawn from the map, in development (JUCE 9 + Visage 1.0)
   - `afterbar` — Experimental audio-to-MIDI transcription and composition tool (JUCE 9)
 - `factory/`:
   - Python release packaging (`factory/release/`: VST3, AU, CLAP and the app; the pinned `pluginval.sh` and `clap-validator.sh` that CI and releases run; `linux-install.sh`, the `install.sh` of the Ubuntu archives, which installs for the user and uninstalls only what it installed)

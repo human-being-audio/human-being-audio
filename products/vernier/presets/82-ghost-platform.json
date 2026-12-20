@@ -199,7 +199,12 @@
         {
             "source": "Slide",
             "dest": "engineFormant",
-            "amount": 0.31
+            "amount": 0.12
+        },
+        {
+            "source": "Pressure",
+            "dest": "zMorph",
+            "amount": 0.24
         },
         {
             "source": "Macro 1",

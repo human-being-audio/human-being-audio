@@ -95,6 +95,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     bool gate_ = false, auditioning_ = false;
     ResampleState resample_ = ResampleState::idle;
     bool sceneOpen_ = false;
+    bool mpe_ = false;
     int renderStep_ = -1;
 };
 

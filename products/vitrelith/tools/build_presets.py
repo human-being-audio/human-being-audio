@@ -14,6 +14,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from assign_macros import rewritten
+
 ROOT = Path(__file__).resolve().parent.parent
 PRESETS_DIR = ROOT / "presets"
 
@@ -315,6 +317,7 @@ PRESETS = [
             r("Wheel", "morph", 0.65),
             r("Pressure", "formantVowel", 0.35),
             r("Mod 1", "excPos", 0.14, via="Wheel"),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     # ---- 01..10: Hypnotic & Minimal Techno ----
@@ -374,6 +377,8 @@ PRESETS = [
             r("Mod 1", "formantVowel", 0.32),
             r("Wheel", "morph", 0.78),
             r("Mod 1", "excPos", 0.24, via="Velocity"),
+            r("Pressure", "vpmIndex", 0.21),
+            r("Slide", "bodyMorph", 0.21),
         ],
     ),
     p(
@@ -431,6 +436,8 @@ PRESETS = [
             r("Velocity", "bodyInharm", 0.22),
             r("Wheel", "wgCoupling", 0.55),
             r("Mod Env", "formantShift", 0.28, via="Velocity"),
+            r("Pressure", "vpmIndex", 0.21),
+            r("Slide", "bodyMorph", 0.21),
         ],
         RHYTHMIC_FREE,
     ),
@@ -492,6 +499,7 @@ PRESETS = [
             r("Key", "wgDamp", -0.22),
             r("Mod 1", "formantShift", 0.22, via="Wheel"),
             r("Pressure", "wgDispersion", 0.45),
+            r("Slide", "bodyMorph", 0.21),
         ],
     ),
     p(
@@ -549,6 +557,7 @@ PRESETS = [
             r("Wheel", "filtRes", 0.32),
             r("Mod 1", "filtCutoff", 0.24, via="Wheel"),
             r("Pressure", "vpmFeedback", 0.45),
+            r("Slide", "vpmShape", 0.24),
         ],
     ),
     p(
@@ -608,7 +617,8 @@ PRESETS = [
             r("Mod 2", "filtCutoff", 0.26, via="Wheel"),
             r("Velocity", "excForce", 0.30),
             r("Pressure", "tankMix", 0.32),
-            r("Slide", "formantShift", 0.35),
+            r("Pressure", "formantMix", 0.15),
+            r("Slide", "formantShift", 0.17),
         ],
     ),
     p(
@@ -667,6 +677,8 @@ PRESETS = [
             r("Free 3", "morph", 0.56),
             r("Free 4", "formantVowel", 0.45),
             r("Velocity", "filtCutoff", 0.34),
+            r("Pressure", "vpmIndex", 0.21),
+            r("Slide", "bodyMorph", 0.21),
         ],
         RHYTHMIC_FREE,
     ),
@@ -724,6 +736,8 @@ PRESETS = [
             r("Velocity", "excHardness", 0.36),
             r("Mod Env", "excPos", -0.24),
             r("Wheel", "wgNonlin", 0.48),
+            r("Pressure", "vpmIndex", 0.21),
+            r("Slide", "bodyMorph", 0.21),
         ],
     ),
     p(
@@ -778,6 +792,8 @@ PRESETS = [
             r("Key", "filtCutoff", 0.24),
             r("Mod 1", "excPos", 0.26),
             r("Wheel", "morph", 0.72),
+            r("Pressure", "vpmIndex", 0.21),
+            r("Slide", "filtCutoff", 0.15),
         ],
     ),
     p(
@@ -833,7 +849,8 @@ PRESETS = [
             r("Mod 1", "filtCutoff", 0.36),
             r("Mod 1", "formantVowel", 0.30, via="Wheel"),
             r("Velocity", "excNoiseAmt", 0.32),
-            r("Pressure", "wgCoupling", 0.46),
+            r("Pressure", "wgCoupling", 0.1),
+            r("Slide", "formantVowel", 0.28),
         ],
     ),
     p(
@@ -888,6 +905,8 @@ PRESETS = [
             r("Mod Env", "vpmIndex", 0.34),
             r("Wheel", "formantVowel", 0.54),
             r("Mod 1", "wgNonlin", 0.28, via="Wheel"),
+            r("Pressure", "wgNonlin", 0.17),
+            r("Slide", "formantVowel", 0.12),
         ],
     ),
     # ---- 11..20: Neuro, DnB & Halftime Bass ----
@@ -1015,6 +1034,7 @@ PRESETS = [
             r("Velocity", "excForce", 0.26),
             r("Wheel", "vpmIndex", 0.46),
             r("Pressure", "filtCutoff", 0.38),
+            r("Slide", "vpmShape", 0.24),
         ],
     ),
     p(
@@ -1076,6 +1096,8 @@ PRESETS = [
             r("Velocity", "vpmShape", 0.34),
             r("Wheel", "morph", 0.74),
             r("Mod Env", "formantSkirt", 0.26, via="Velocity"),
+            r("Pressure", "vpmIndex", 0.21),
+            r("Slide", "vpmShape", 0.24),
         ],
         RHYTHMIC_FREE,
     ),
@@ -1136,6 +1158,7 @@ PRESETS = [
             r("Mod 1", "wgDispersion", 0.28),
             r("Wheel", "wgCoupling", 0.55),
             r("Pressure", "vpmFeedback", 0.42),
+            r("Slide", "bodyMorph", 0.21),
         ],
     ),
     p(
@@ -1193,6 +1216,7 @@ PRESETS = [
             r("Mod Env", "bodyInharm", 0.34),
             r("Wheel", "morph", 0.68),
             r("Pressure", "filtDrive", 0.42),
+            r("Slide", "bodyMorph", 0.21),
         ],
     ),
     p(
@@ -1249,6 +1273,8 @@ PRESETS = [
             r("Mod Env", "formantVowel", -0.44),
             r("Wheel", "wgDispersion", 0.44),
             r("Mod 1", "filtCutoff", 0.28, via="Wheel"),
+            r("Pressure", "filtCutoff", 0.14),
+            r("Slide", "bodyMorph", 0.21),
         ],
     ),
     p(
@@ -1310,6 +1336,7 @@ PRESETS = [
             r("Wheel", "formantShift", 0.48),
             r("Pressure", "wgNonlin", 0.38),
             r("Mod 1", "filtCutoff", 0.26),
+            r("Slide", "formantVowel", 0.28),
         ],
     ),
     p(
@@ -1366,6 +1393,8 @@ PRESETS = [
             r("Mod 1", "formantVowel", -0.36),
             r("Velocity", "filtCutoff", 0.34),
             r("Wheel", "morph", 0.76),
+            r("Pressure", "vpmIndex", 0.21),
+            r("Slide", "bodyMorph", 0.21),
         ],
     ),
     p(
@@ -1421,6 +1450,7 @@ PRESETS = [
             r("Velocity", "excHardness", 0.34),
             r("Wheel", "subWarmth", 0.62),
             r("Pressure", "wgNonlin", 0.48),
+            r("Slide", "bodyMorph", 0.21),
         ],
     ),
     p(
@@ -1480,6 +1510,8 @@ PRESETS = [
             r("Free 4", "formantVowel", 0.50),
             r("Velocity", "filtCutoff", 0.32),
             r("Wheel", "formantShift", 0.44),
+            r("Pressure", "vpmIndex", 0.21),
+            r("Slide", "formantVowel", 0.28),
         ],
         RHYTHMIC_FREE,
     ),
@@ -1537,6 +1569,8 @@ PRESETS = [
             r("Key", "wgDamp", -0.22),
             r("Wheel", "morph", 0.64),
             r("Pressure", "tankMix", 0.30),
+            r("Pressure", "formantMix", 0.15),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     p(
@@ -1591,6 +1625,8 @@ PRESETS = [
             r("Velocity", "filtCutoff", 0.32),
             r("Mod 1", "excPos", 0.16, via="Wheel"),
             r("Pressure", "wgDispersion", 0.34),
+            r("Pressure", "vpmIndex", 0.14),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     p(
@@ -1645,6 +1681,8 @@ PRESETS = [
             r("Velocity", "excForce", 0.28),
             r("Wheel", "morph", 0.72),
             r("Mod 1", "formantVowel", 0.26, via="Wheel"),
+            r("Pressure", "vpmIndex", 0.17),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     p(
@@ -1698,6 +1736,8 @@ PRESETS = [
             r("Velocity", "vpmIndex", 0.30),
             r("Key", "bodyTilt", 0.24),
             r("Wheel", "tankGlide", 0.45),
+            r("Pressure", "vpmIndex", 0.17),
+            r("Slide", "bodyMorph", 0.13),
         ],
     ),
     p(
@@ -1751,6 +1791,7 @@ PRESETS = [
             r("Mod Env", "vpmIndex", 0.28),
             r("Wheel", "morph", 0.66),
             r("Pressure", "wgNonlin", 0.38),
+            r("Slide", "vpmIndex", 0.16),
         ],
     ),
     p(
@@ -1803,6 +1844,8 @@ PRESETS = [
             r("Velocity", "excPos", -0.22),
             r("Key", "bodyTilt", 0.26),
             r("Wheel", "bodyMorph", 0.52),
+            r("Pressure", "vpmIndex", 0.17),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     p(
@@ -1859,6 +1902,8 @@ PRESETS = [
             r("Mod 1", "formantVowel", 0.26),
             r("Wheel", "morph", 0.68),
             r("Pressure", "tankMix", 0.34),
+            r("Pressure", "filtRes", 0.18),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     p(
@@ -1912,6 +1957,8 @@ PRESETS = [
             r("Velocity", "excPos", -0.26),
             r("Key", "wgDamp", -0.24),
             r("Slide", "wgNonlin", 0.42),
+            r("Slide", "filtRes", 0.28),
+            r("Pressure", "vpmIndex", 0.17),
         ],
     ),
     p(
@@ -1964,6 +2011,8 @@ PRESETS = [
             r("Velocity", "filtCutoff", 0.38),
             r("Wheel", "formantVowel", 0.52),
             r("Mod Env", "vpmShape", 0.30),
+            r("Pressure", "vpmIndex", 0.17),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     p(
@@ -2026,6 +2075,7 @@ PRESETS = [
             r("Mod 1", "formantVowel", 0.22),
             r("Wheel", "morph", 0.72),
             r("Pressure", "wgCoupling", 0.42),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     # ---- 31..40: IDM, Experimental & Deconstructed Club Percussion ----
@@ -2084,6 +2134,8 @@ PRESETS = [
             r("Velocity", "vpmShape", 0.36),
             r("Wheel", "morph", 0.80),
             r("Voice Rnd", "formantShift", 0.26),
+            r("Pressure", "vpmIndex", 0.17),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     p(
@@ -2142,6 +2194,8 @@ PRESETS = [
             r("Mod Env", "bodyMorph", 0.44),
             r("Voice Rnd", "excPos", 0.28),
             r("Wheel", "wgCoupling", 0.52),
+            r("Pressure", "formantMix", 0.18),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     p(
@@ -2254,6 +2308,8 @@ PRESETS = [
             r("Free 2", "bodyInharm", 0.42),
             r("Free 4", "formantVowel", 0.52),
             r("Velocity", "filtCutoff", 0.28),
+            r("Pressure", "vpmIndex", 0.17),
+            r("Slide", "bodyMorph", 0.24),
         ],
         RHYTHMIC_FREE,
     ),
@@ -2312,6 +2368,8 @@ PRESETS = [
             r("Mod Env", "bodyInharm", -0.44),
             r("Velocity", "filtCutoff", 0.14),
             r("Voice Rnd", "formantVowel", 0.28),
+            r("Pressure", "filtCutoff", 0.15),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     p(
@@ -2368,6 +2426,8 @@ PRESETS = [
             r("Velocity", "excHardness", 0.32),
             r("Mod Env", "wgDispersion", 0.36),
             r("Wheel", "morph", 0.78),
+            r("Pressure", "formantMix", 0.18),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     p(
@@ -2423,6 +2483,8 @@ PRESETS = [
             r("Voice Rnd", "excPos", 0.30),
             r("Velocity", "tankGlide", 0.32),
             r("Mod 1", "formantVowel", 0.30),
+            r("Pressure", "vpmIndex", 0.17),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     p(
@@ -2481,6 +2543,8 @@ PRESETS = [
             r("Mod 2", "formantVowel", 0.44),
             r("Velocity", "wgNonlin", 0.32),
             r("Wheel", "morph", 0.76),
+            r("Pressure", "filtCutoff", 0.15),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     p(
@@ -2537,6 +2601,8 @@ PRESETS = [
             r("Free 4", "formantShift", 0.36),
             r("Velocity", "excHardness", 0.34),
             r("Voice Rnd", "bodyTune", 0.18),
+            r("Pressure", "vpmIndex", 0.17),
+            r("Slide", "bodyMorph", 0.24),
         ],
         RHYTHMIC_FREE,
     ),
@@ -2592,6 +2658,8 @@ PRESETS = [
             r("Velocity", "filtCutoff", 0.42),
             r("Mod Env", "bodyInharm", 0.36),
             r("Wheel", "morph", 0.68),
+            r("Pressure", "formantMix", 0.18),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     # ---- 41..49: Lush Pads, Bowed Glass & Cinematic Drones ----
@@ -2653,6 +2721,7 @@ PRESETS = [
             r("Mod Env", "formantSkirt", 0.24),
             r("Wheel", "formantShift", 0.38),
             r("Pressure", "excNoiseAmt", 0.36),
+            r("Slide", "formantVowel", 0.21),
         ],
     ),
     p(
@@ -2713,6 +2782,9 @@ PRESETS = [
             r("Mod 1", "excPos", 0.26),
             r("Wheel", "morph", 0.74),
             r("Pressure", "wgDispersion", 0.42),
+            r("Pressure", "formantMix", -0.15),
+            r("Pressure", "vpmIndex", 0.22),
+            r("Slide", "bodyMorph", 0.28),
         ],
     ),
     p(
@@ -2771,6 +2843,8 @@ PRESETS = [
             r("Free 3", "morph", 0.52),
             r("Free 4", "formantVowel", 0.44),
             r("Wheel", "bodyInharm", 0.42),
+            r("Pressure", "vpmIndex", 0.15),
+            r("Slide", "bodyMorph", 0.28),
         ],
         SWELL_FREE,
     ),
@@ -2827,6 +2901,7 @@ PRESETS = [
             r("Velocity", "filtCutoff", 0.28),
             r("Wheel", "tankMix", 0.34),
             r("Pressure", "wgNonlin", 0.36),
+            r("Slide", "bodyMorph", 0.28),
         ],
     ),
     p(
@@ -2886,6 +2961,8 @@ PRESETS = [
             r("Mod 1", "filtCutoff", 0.28),
             r("Wheel", "morph", 0.72),
             r("Pressure", "excNoiseAmt", 0.32),
+            r("Pressure", "vpmIndex", 0.14),
+            r("Slide", "formantVowel", 0.12),
         ],
     ),
     p(
@@ -2945,6 +3022,7 @@ PRESETS = [
             r("Mod 1", "formantShift", 0.24),
             r("Wheel", "morph", 0.76),
             r("Pressure", "vpmIndex", 0.36),
+            r("Slide", "bodyMorph", 0.17),
         ],
     ),
     p(
@@ -3000,6 +3078,8 @@ PRESETS = [
             r("Velocity", "excHardness", 0.32),
             r("Wheel", "wgCoupling", 0.48),
             r("Pressure", "tankMix", 0.32),
+            r("Pressure", "formantMix", 0.15),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     p(
@@ -3063,6 +3143,7 @@ PRESETS = [
             r("Mod 1", "wgDispersion", 0.30),
             r("Wheel", "morph", 0.76),
             r("Pressure", "vpmFeedback", 0.42),
+            r("Slide", "formantVowel", 0.21),
         ],
     ),
     p(
@@ -3124,7 +3205,7 @@ PRESETS = [
             r("Mod 2", "bodyMorph", 0.38),
             r("Wheel", "morph", 0.78),
             r("Pressure", "filtCutoff", 0.34),
-            r("Slide", "formantShift", 0.36),
+            r("Slide", "formantShift", 0.18),
         ],
     ),
     # ---- 50..57: Expressive Leads, Reeds, Brass & MPE Solos ----
@@ -3240,6 +3321,7 @@ PRESETS = [
             r("Pressure", "wgNonlin", 0.46),
             r("Wheel", "formantVowel", 0.48),
             r("Mod Env", "vpmIndex", 0.30),
+            r("Slide", "formantShift", 0.15),
         ],
     ),
     p(
@@ -3294,6 +3376,7 @@ PRESETS = [
         [
             r("Pressure", "wgNonlin", 0.52),
             r("Pressure", "vpmShape", 0.44),
+            r("Pressure", "formantMix", -0.18),
             r("Slide", "excPos", 0.48),
             r("Slide", "wgDispersion", 0.44),
             r("Wheel", "morph", 0.78),
@@ -3355,6 +3438,7 @@ PRESETS = [
             r("Velocity", "filtCutoff", 0.34),
             r("Pressure", "vpmIndex", 0.40),
             r("Mod Env", "vpmShape", 0.28),
+            r("Slide", "bodyMorph", 0.24),
         ],
     ),
     p(
@@ -3524,6 +3608,7 @@ PRESETS = [
             r("Velocity", "formantSkirt", 0.26),
             r("Wheel", "formantShift", 0.48),
             r("Pressure", "vpmFeedback", 0.42),
+            r("Slide", "formantVowel", 0.21),
         ],
     ),
     p(
@@ -3584,7 +3669,9 @@ PRESETS = [
             r("Velocity", "filtCutoff", 0.32),
             r("Wheel", "morph", 0.76),
             r("Pressure", "wgDispersion", 0.38),
+            r("Pressure", "formantMix", 0.15),
             r("Mod 1", "excPos", 0.22, via="Wheel"),
+            r("Slide", "formantVowel", 0.21),
         ],
     ),
     # ---- 58..73: 1-Bar, 2-Bar & 4-Bar Tempo-Synced Physical Sequencer Grooves ----
@@ -3658,6 +3745,8 @@ PRESETS = [
             r("Mod 2", "bodyTune", 0.50),
             r("Mod 3", "formantVowel", 0.34),
             r("Mod 4", "tankMix", 0.48),
+            r("Pressure", "filtCutoff", 0.08),
+            r("Slide", "formantVowel", 0.28),
         ],
         make_free(),
         make_curves(
@@ -3730,6 +3819,8 @@ PRESETS = [
             r("Mod 2", "bodyTune", 0.50),
             r("Mod 2", "vpmRatio", 0.25),
             r("Free 1", "filtRes", 0.24),
+            r("Pressure", "filtCutoff", 0.14),
+            r("Slide", "bodyMorph", 0.21),
         ],
         make_free(
             f1=smooth_arc([-0.5, 0.4, -0.3, 0.85, -0.4, 0.5, 0.9, -0.2], "line"),
@@ -3804,6 +3895,8 @@ PRESETS = [
             r("Mod 2", "bodyInharm", 0.52),
             r("Mod 2", "bodyTune", 0.50),
             r("Free 1", "excPos", 0.48),
+            r("Pressure", "filtCutoff", 0.08),
+            r("Slide", "bodyMorph", 0.21),
         ],
         RHYTHMIC_FREE,
         make_curves(
@@ -3875,6 +3968,8 @@ PRESETS = [
             r("Mod 1", "outputGain", 0.32),
             r("Mod 2", "bodyTune", 0.50),
             r("Velocity", "wgDispersion", 0.28),
+            r("Pressure", "vpmIndex", 0.21),
+            r("Slide", "filtCutoff", 0.15),
         ],
         make_free(),
         make_curves(
@@ -3948,6 +4043,8 @@ PRESETS = [
             r("Mod 1", "outputGain", 0.36),
             r("Mod 2", "tankMix", 0.56),
             r("Mod 3", "formantVowel", 0.42),
+            r("Pressure", "filtCutoff", 0.14),
+            r("Slide", "formantMix", 0.27),
         ],
         make_free(),
         make_curves(
@@ -4028,6 +4125,8 @@ PRESETS = [
             r("Mod 1", "vpmIndex", 0.40),
             r("Mod 2", "formantVowel", 0.68),
             r("Mod 3", "formantShift", 0.42),
+            r("Pressure", "filtCutoff", 0.14),
+            r("Slide", "formantVowel", 0.28),
         ],
         make_free(),
         make_curves(
@@ -4103,6 +4202,8 @@ PRESETS = [
             r("Mod 2", "vpmRatio", 0.42),
             r("Free 1", "excPos", 0.46),
             r("Free 3", "morph", 0.54),
+            r("Pressure", "filtCutoff", 0.14),
+            r("Slide", "bodyMorph", 0.21),
         ],
         RHYTHMIC_FREE,
         make_curves(
@@ -4170,6 +4271,8 @@ PRESETS = [
             r("Mod 1", "outputGain", 0.30),
             r("Mod 2", "bodyTune", 0.5833),
             r("Wheel", "morph", 0.68),
+            r("Pressure", "vpmIndex", 0.21),
+            r("Slide", "bodyMorph", 0.21),
         ],
         make_free(),
         make_curves(
@@ -4243,6 +4346,8 @@ PRESETS = [
             r("Mod 1", "outputGain", 0.32),
             r("Mod 2", "bodyTune", 0.50),
             r("Mod 3", "formantShift", 0.34),
+            r("Pressure", "filtCutoff", 0.14),
+            r("Slide", "bodyMorph", 0.21),
         ],
         make_free(),
         make_curves(
@@ -4316,6 +4421,8 @@ PRESETS = [
             r("Mod 2", "bodyTune", 0.50),
             r("Free 1", "wgDispersion", 0.44),
             r("Free 4", "formantVowel", 0.52),
+            r("Pressure", "filtCutoff", 0.14),
+            r("Slide", "bodyMorph", 0.21),
         ],
         RHYTHMIC_FREE,
         make_curves(
@@ -4419,6 +4526,8 @@ PRESETS = [
             r("Mod 1", "outputGain", 0.28),
             r("Mod 2", "bodyTune", 0.50),
             r("Mod 3", "tankGlide", 0.45),
+            r("Pressure", "vpmIndex", 0.21),
+            r("Slide", "filtCutoff", 0.15),
         ],
         make_free(),
         make_curves(
@@ -4496,6 +4605,8 @@ PRESETS = [
             r("Mod 2", "morph", 0.72),
             r("Mod 3", "tankMix", 0.52),
             r("Free 1", "bodyTune", 0.50),
+            r("Pressure", "filtCutoff", 0.14),
+            r("Slide", "filtRes", 0.12),
         ],
         make_free(
             f1=pitch_seq([0, 0, 7, 7, 3, 3, 5, 5, 0, 0, 10, 10, 7, 5, 3, 12], 12.0),
@@ -4573,6 +4684,8 @@ PRESETS = [
             r("Mod 2", "morph", 0.74),
             r("Mod 3", "bodyTune", 0.50),
             r("Mod 3", "formantVowel", 0.44),
+            r("Pressure", "filtCutoff", 0.14),
+            r("Slide", "bodyMorph", 0.21),
         ],
         make_free(),
         make_curves(
@@ -4653,6 +4766,8 @@ PRESETS = [
             r("Mod 2", "formantVowel", 0.72),
             r("Mod 2", "formantShift", 0.40),
             r("Mod 3", "wgNonlin", 0.38),
+            r("Pressure", "vpmIndex", 0.21),
+            r("Slide", "vpmShape", 0.24),
         ],
         make_free(),
         make_curves(
@@ -4733,6 +4848,8 @@ PRESETS = [
             r("Mod 2", "bodyTune", 0.5833),
             r("Free 1", "bodyMorph", 0.48),
             r("Free 4", "formantVowel", 0.44),
+            r("Pressure", "vpmIndex", 0.21),
+            r("Slide", "filtCutoff", 0.15),
         ],
         SWELL_FREE,
         make_curves(
@@ -4809,6 +4926,8 @@ PRESETS = [
             r("Mod 1", "outputGain", 0.28),
             r("Mod 2", "formantVowel", 0.78),
             r("Free 1", "tankMix", 0.36),
+            r("Pressure", "vpmIndex", 0.21),
+            r("Slide", "bodyMorph", 0.21),
         ],
         SWELL_FREE,
         make_curves(
@@ -4920,14 +5039,16 @@ def main() -> int:
             "product": "vitrelith",
             "schemaVersion": 1,
         }
-        (PRESETS_DIR / fname).write_text(json.dumps(doc, indent=4, sort_keys=True) + "\n", encoding="utf-8")
+        (PRESETS_DIR / fname).write_text(
+            json.dumps(rewritten(fname, doc), indent=4, sort_keys=True) + "\n", encoding="utf-8"
+        )
 
     (PRESETS_DIR / "programs.txt").write_text("\n".join(programs) + "\n", encoding="utf-8")
     print(f"Wrote {len(PRESETS)} Vitrelith factory presets and programs.txt")
 
     assign = ROOT / "tools" / "assign_macros.py"
     if assign.is_file():
-        subprocess.run([sys.executable, str(assign), "--rewrite"], check=True)
+        subprocess.run([sys.executable, str(assign), "--check"], check=True)
     return 0
 
 

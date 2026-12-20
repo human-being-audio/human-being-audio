@@ -33,6 +33,10 @@ struct TelemetrySnapshot {
     // The five voices' pitches as played: Copedent and Mobius after their pitch ramp and smoothing (Mobius' whole
     // turns included); Spiral the chord voices' root partials.
     std::array<float, kVoiceCount> voicePitches{};
+    std::array<int, kVoiceCount> memberChannels{};
+    std::array<float, kVoiceCount> memberPressure{};
+    std::array<float, kVoiceCount> memberSlide{};
+    bool memberPerformance = false;
     // Spiral's bank on its root voice: each partial's position 0..7 (Mobius: each copy's octave x 7/4) and its bell
     // weight 0..1.
     std::array<float, kOctaveCount> spiralPartialU{};

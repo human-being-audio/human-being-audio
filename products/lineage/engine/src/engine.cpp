@@ -4,6 +4,7 @@
 #include "ln/dsp_law.h"
 
 #include <hba/core/note_name.h>
+#include <hba/dsp/member_notes.h>
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/adsr.h>
 #include <hba/dsp/allpass.h>
@@ -471,6 +472,131 @@ inline constexpr hba::dsp::AdsrShape kAmpEnvShape{
 
 } // namespace
 
+// The shared rack and each independently swept string use the same filter models.
+struct FirstFilter {
+    std::array<hba::dsp::SvfState, 2> f1A{}, f1B{};
+    std::array<hba::dsp::TptPostPole1Ladder, 2> f1PostP1{};
+    std::array<hba::dsp::StaggeredFilter5, 2> f1Stagger5{};
+
+    std::array<hba::dsp::FreqShifterVoice, 2> f1FreqShift{};
+    std::array<hba::dsp::VariSlopeFilter, 2> f1VariSlope{};
+    std::array<std::array<hba::dsp::SvfState, 3>, 2> f1Formant{};
+    std::array<CombUnit, 2> f1Comb{};
+    hba::dsp::SvfCoefs cF1{}, cF1B{};
+    hba::dsp::StaggeredFilter5::Coefs cStagger5{};
+    hba::dsp::VariSlopeFilter::Coefs cVariSlope{};
+    std::array<hba::dsp::SvfCoefs, 3> cFormant{};
+    std::array<double, 3> formGain{1.0, 0.7, 0.3};
+
+    void resetMode(Filt1Mode mode) noexcept HBA_NONBLOCKING {
+        for (int c = 0; c < 2; ++c) {
+            const auto ci = static_cast<std::size_t>(c);
+            switch (mode) {
+            case Filt1Mode::lp24:
+            case Filt1Mode::bp12:
+            case Filt1Mode::notch:
+                f1A[ci].reset();
+                f1B[ci].reset();
+                break;
+            case Filt1Mode::postPole1:
+                f1PostP1[ci].reset(0x5A170001u + static_cast<std::uint32_t>(c) * 919u);
+                break;
+            case Filt1Mode::variSlope:
+                f1VariSlope[ci].reset();
+                break;
+            case Filt1Mode::stagger5:
+                f1Stagger5[ci].reset();
+                break;
+            case Filt1Mode::formant:
+                for (auto& fm : f1Formant[ci])
+                    fm.reset();
+                break;
+            case Filt1Mode::comb:
+                f1Comb[ci].reset();
+                break;
+            case Filt1Mode::freqShift:
+                f1FreqShift[ci].reset();
+                break;
+            }
+        }
+    }
+
+    void reset() noexcept HBA_NONBLOCKING {
+        for (int c = 0; c < 2; ++c) {
+            const auto ci = static_cast<std::size_t>(c);
+            f1A[ci].reset();
+            f1B[ci].reset();
+            f1PostP1[ci].reset(0x5A170001u + static_cast<std::uint32_t>(c) * 919u);
+            f1Stagger5[ci].reset();
+            f1FreqShift[ci].reset();
+            f1VariSlope[ci].reset();
+            for (auto& fm : f1Formant[ci])
+                fm.reset();
+            f1Comb[ci].reset();
+        }
+    }
+    void tune(Filt1Mode filt1Mode, double sF1, double sF1Res, double osRate) noexcept HBA_NONBLOCKING {
+        if (filt1Mode == Filt1Mode::lp24) {
+            cF1 = hba::dsp::SvfCoefs::make(sF1, law::filt1Lp24Q1(sF1Res), osRate);
+            cF1B = hba::dsp::SvfCoefs::make(sF1, law::filt1Lp24Q2(sF1Res), osRate);
+        } else if (filt1Mode == Filt1Mode::bp12 || filt1Mode == Filt1Mode::notch || filt1Mode == Filt1Mode::postPole1) {
+            const double q1 = law::filt1Q(sF1Res);
+            cF1 = hba::dsp::SvfCoefs::make(sF1, q1, osRate);
+        } else if (filt1Mode == Filt1Mode::variSlope) {
+            cVariSlope = hba::dsp::VariSlopeFilter::Coefs::make(sF1, sF1Res, osRate, 0);
+        } else if (filt1Mode == Filt1Mode::stagger5) {
+            cStagger5 = hba::dsp::StaggeredFilter5::Coefs::make(sF1, sF1Res, osRate);
+        } else if (filt1Mode == Filt1Mode::formant) {
+            const double vPos = std::clamp(std::log2(sF1 / 80.0) / 7.0, 0.0, 1.0) * 4.0;
+            const int v0 = std::clamp(static_cast<int>(vPos), 0, 3);
+            const double vf = vPos - static_cast<double>(v0);
+            const auto& a = law::kFormantVowels[static_cast<std::size_t>(v0)];
+            const auto& b = law::kFormantVowels[static_cast<std::size_t>(v0 + 1)];
+            const double qBoost = 0.75 + 1.35 * sF1Res;
+            for (std::size_t k = 0; k < 3u; ++k) {
+                const double hz = a.hz[k] * std::pow(b.hz[k] / a.hz[k], vf);
+                const double q = (a.q[k] + (b.q[k] - a.q[k]) * vf) * qBoost;
+                cFormant[k] = hba::dsp::SvfCoefs::make(hz, q, osRate);
+                formGain[k] = a.gain[k] + (b.gain[k] - a.gain[k]) * vf;
+            }
+        }
+    }
+    double process(int ch, double x, Filt1Mode filt1Mode, double sF1, double sF1Res, double osRate, double variSlopeVal,
+                   const hba::dsp::HilbertCoefs& hilbertCoefs, double freqShiftRateFix) noexcept HBA_NONBLOCKING {
+        const auto ci = static_cast<std::size_t>(ch);
+        switch (filt1Mode) {
+        case Filt1Mode::lp24: {
+            const double s1 = hba::dsp::softS1Limit(f1A[ci].lowpass(cF1, std::tanh(x * 1.15) * 0.92), 1.38);
+            return f1B[ci].lowpass(cF1B, s1);
+        }
+        case Filt1Mode::postPole1:
+            return f1PostP1[ci].process(x, cF1.g, sF1Res, 4, true, 1.0);
+        case Filt1Mode::variSlope:
+            return f1VariSlope[ci].process(x, cVariSlope, variSlopeVal, 0);
+        case Filt1Mode::stagger5:
+            return f1Stagger5[ci].process(x, cStagger5);
+        case Filt1Mode::bp12:
+            return f1A[ci].bandpass(cF1, x) * 1.35;
+        case Filt1Mode::notch:
+            return f1A[ci].notch(cF1, x);
+        case Filt1Mode::formant: {
+            double out = 0.0;
+            for (std::size_t fi = 0; fi < 3u; ++fi)
+                out += f1Formant[ci][fi].bandpass(cFormant[fi], x) * formGain[fi];
+            return out * 1.85 + x * 0.16;
+        }
+        case Filt1Mode::comb:
+            return f1Comb[ci].process(x, sF1, sF1Res, osRate);
+        case Filt1Mode::freqShift: {
+            const double sign = (ch == 0) ? 1.0 : -1.0;
+            return f1FreqShift[ci].process(x, law::freqShiftHz(sF1) * freqShiftRateFix * sign, sF1Res * 0.68,
+                                           hilbertCoefs, 1.0);
+        }
+        }
+        return x;
+    }
+};
+
 struct Engine::Impl {
     double sampleRate = 48000.0;
     int osFactor = 4;
@@ -505,14 +631,8 @@ struct Engine::Impl {
     hba::dsp::Lr4Highpass postSideHp{};
 
     // Gen-1 Filters, Shaper, Dispersion & 3-band Density (stereo)
-    std::array<hba::dsp::SvfState, 2> f1A{}, f1B{};
-    std::array<hba::dsp::TptPostPole1Ladder, 2> f1PostP1{};
-    std::array<hba::dsp::StaggeredFilter5, 2> f1Stagger5{};
+    FirstFilter first{};
     hba::dsp::HilbertCoefs hilbertCoefs{};
-    std::array<hba::dsp::FreqShifterVoice, 2> f1FreqShift{};
-    std::array<hba::dsp::VariSlopeFilter, 2> f1VariSlope{};
-    std::array<std::array<hba::dsp::SvfState, 3>, 2> f1Formant{};
-    std::array<CombUnit, 2> f1Comb{};
     std::array<hba::dsp::MultiShaperAdaa2, 2> shaper{};
     std::array<hba::dsp::DcBlocker, 2> shaperDc{};
     std::array<hba::dsp::SpiceOverdrive, 2> spiceDrive{};
@@ -615,6 +735,8 @@ struct Engine::Impl {
         hba::dsp::Smoother smBend{};
         hba::dsp::Smoother smPressure{};
         hba::dsp::Smoother smSlide{};
+        FirstFilter filter{};
+        bool tuned = false;
         std::array<double, kNumVoices> voicePhase = kInitPhases;
         std::array<double, kNumVoices> slavePhase = kInitPhases;
         std::array<double, kNumVoices> fmModPhase = kInitPhases;
@@ -635,6 +757,7 @@ struct Engine::Impl {
             smBend.reset();
             smPressure.reset();
             smSlide.reset();
+            tuned = false;
             voicePhase = kInitPhases;
             slavePhase = kInitPhases;
             fmModPhase = kInitPhases;
@@ -656,8 +779,12 @@ struct Engine::Impl {
     int tailTotalSamples = 0;
     double tailGate = 1.0;
 
-    std::array<int, kMaxHeldNotes> noteStack{};
-    std::array<int, kMaxHeldNotes> noteChannel{};
+    struct HeldKey {
+        int note = 0;
+        int channel = 0;
+        float velocity = 0;
+    };
+    std::array<HeldKey, kMaxHeldNotes> noteStack{};
     int noteCount = 0;
     int activeNote = 29;
     int activeChannel = 0;
@@ -678,7 +805,7 @@ struct Engine::Impl {
         bool sustain = false;
     };
     std::array<MemberExpression, 17> memberExpr{};
-    std::array<double, 128> notePressure{};
+    hba::dsp::KeyPressures notePressure{};
     double memberBendRangeSt = 48.0;
     double noteRandom = 0.0;
     std::uint32_t noteCounter = 0;
@@ -700,6 +827,14 @@ struct Engine::Impl {
     int activeSlotCount = 0;
     bool hasModFeedback = false;
     bool hasPolyExprRoutes = false;
+    std::array<int, kModSlotCount> voiceSlots{};
+    int voiceSlotCount = 0;
+    bool fingerFilter = false;
+    bool fingerSpread = false;
+    static constexpr bool fingerDestination(ParamId id) noexcept {
+        return id == ParamId::outputGain || id == ParamId::tone || id == ParamId::filt1Hz || id == ParamId::filt1Res ||
+               id == ParamId::detune || id == ParamId::drive || id == ParamId::strataPos;
+    }
     std::array<double, kModCount> prevModSends{};
 
     // Cached ADSR/glide one-pole & steady-state trig/pow values (zero transcendentals in steady state)
@@ -728,15 +863,10 @@ struct Engine::Impl {
     int scopeWrite = 0;
 
     // Persistent filter coefficients for bit-exact block-size invariance
-    hba::dsp::SvfCoefs cF1{}, cF1B{}, cF2L{}, cF2R{}, cF2HiL{}, cF2HiR{}, cSubSplit{}, cBandLo{}, cBandHi{},
-        cPostTilt{}, cStrataSplit{};
+    hba::dsp::SvfCoefs cF2L{}, cF2R{}, cF2HiL{}, cF2HiR{}, cSubSplit{}, cBandLo{}, cBandHi{}, cPostTilt{},
+        cStrataSplit{};
     std::array<std::array<hba::dsp::SvfCoefs, kDisperseStages>, 2> cDisperse{};
-    hba::dsp::StaggeredFilter5::Coefs cStagger5{};
-    hba::dsp::VariSlopeFilter::Coefs cVariSlope{};
     double subWarmthCoef = 0.05;
-    std::array<hba::dsp::SvfCoefs, 3> cFormant{};
-    std::array<double, 3> formGain{1.0, 0.7, 0.3};
-
     TelemetrySnapshot tel{};
 
     static int memberChannel(int channel) noexcept HBA_NONBLOCKING {
@@ -749,7 +879,7 @@ struct Engine::Impl {
 
     double voicePressureTarget(int note, int channel) const noexcept HBA_NONBLOCKING {
         const double memP = channel > 0 ? memberExpr[static_cast<std::size_t>(channel)].pressure : 0.0;
-        const double polyP = (note >= 0 && note < 128) ? notePressure[static_cast<std::size_t>(note)] : 0.0;
+        const double polyP = notePressure.get(note, channel);
         return std::clamp(std::max(aftertouch, std::max(memP, polyP)), 0.0, 1.0);
     }
 
@@ -763,6 +893,8 @@ struct Engine::Impl {
         activeSlotCount = 0;
         hasModFeedback = false;
         hasPolyExprRoutes = false;
+        voiceSlotCount = 0;
+        fingerFilter = fingerSpread = false;
         for (int i = 0; i < kModSlotCount; ++i) {
             const auto& r = modRoutes[static_cast<std::size_t>(i)];
             if (r.active()) {
@@ -774,6 +906,11 @@ struct Engine::Impl {
                     hasModFeedback = true;
                 const bool usesPolySrc = (r.source == ModSource::pressure || r.source == ModSource::slide ||
                                           r.via == ModSource::pressure || r.via == ModSource::slide);
+                if (usesPolySrc && fingerDestination(dp)) {
+                    voiceSlots[static_cast<std::size_t>(voiceSlotCount++)] = i;
+                    fingerFilter |= dp == ParamId::filt1Hz || dp == ParamId::filt1Res;
+                    fingerSpread |= dp == ParamId::detune;
+                }
                 if (usesPolySrc && (dp == ParamId::outputGain || dp == ParamId::tone))
                     hasPolyExprRoutes = true;
             }
@@ -804,39 +941,6 @@ struct Engine::Impl {
         }
     }
 
-    void resetFilt1State(Filt1Mode mode) noexcept HBA_NONBLOCKING {
-        for (int c = 0; c < 2; ++c) {
-            const auto ci = static_cast<std::size_t>(c);
-            switch (mode) {
-            case Filt1Mode::lp24:
-            case Filt1Mode::bp12:
-            case Filt1Mode::notch:
-                f1A[ci].reset();
-                f1B[ci].reset();
-                break;
-            case Filt1Mode::postPole1:
-                f1PostP1[ci].reset(0x5A170001u + static_cast<std::uint32_t>(c) * 919u);
-                break;
-            case Filt1Mode::variSlope:
-                f1VariSlope[ci].reset();
-                break;
-            case Filt1Mode::stagger5:
-                f1Stagger5[ci].reset();
-                break;
-            case Filt1Mode::formant:
-                for (auto& fm : f1Formant[ci])
-                    fm.reset();
-                break;
-            case Filt1Mode::comb:
-                f1Comb[ci].reset();
-                break;
-            case Filt1Mode::freqShift:
-                f1FreqShift[ci].reset();
-                break;
-            }
-        }
-    }
-
     void resetFilt2State(Filt2Mode mode) noexcept HBA_NONBLOCKING {
         for (int c = 0; c < 2; ++c) {
             const auto ci = static_cast<std::size_t>(c);
@@ -850,6 +954,9 @@ struct Engine::Impl {
     }
 
     void resetRackState() noexcept HBA_NONBLOCKING {
+        first.reset();
+        for (auto& pv : polyVoices)
+            pv.filter.reset();
         for (auto& dec : decimators)
             dec.reset();
         for (auto& up : strataUp)
@@ -859,15 +966,6 @@ struct Engine::Impl {
         postSideHp.reset();
         for (int c = 0; c < 2; ++c) {
             const auto ci = static_cast<std::size_t>(c);
-            f1A[ci].reset();
-            f1B[ci].reset();
-            f1PostP1[ci].reset(0x5A170001u + static_cast<std::uint32_t>(c) * 919u);
-            f1Stagger5[ci].reset();
-            f1FreqShift[ci].reset();
-            f1VariSlope[ci].reset();
-            for (auto& fm : f1Formant[ci])
-                fm.reset();
-            f1Comb[ci].reset();
             shaper[ci].reset();
             shaperDc[ci].reset();
             spiceDrive[ci].reset();
@@ -914,8 +1012,11 @@ struct Engine::Impl {
         for (auto& up : strataUp)
             up.prepare(osFactor);
         decimatorLatency = decimators[0].latencySamples();
-        for (auto& comb : f1Comb)
+        for (auto& comb : first.f1Comb)
             comb.prepare(osRate);
+        for (auto& pv : polyVoices)
+            for (auto& comb : pv.filter.f1Comb)
+                comb.prepare(osRate);
         hilbertCoefs = hba::dsp::HilbertCoefs::make(osRate);
         freqShiftRateFix = hilbertCoefs.sampleRate / osRate;
         for (int c = 0; c < 2; ++c) {
@@ -966,7 +1067,7 @@ struct Engine::Impl {
         tailGate = 1.0;
 
         noteCount = 0;
-        noteChannel = {};
+        noteStack = {};
         activeNote = 29;
         activeChannel = 0;
         lastDroneChoice = 5;
@@ -1126,6 +1227,8 @@ struct Engine::Impl {
             pv.smBend.reset();
             pv.smPressure.reset();
             pv.smSlide.reset();
+            pv.tuned = false;
+            pv.filter.resetMode(prevFilt1Mode);
         }
         if (wasQuiet || currentGlideMode == GlideMode::legato)
             pv.smNote.reset();
@@ -1142,26 +1245,31 @@ struct Engine::Impl {
                 polyVoices[0].ampEnv.release();
             }
         }
+        if (ch)
+            notePressure.set(note, 0.f, ch);
         const bool overlapping = (noteCount > 0) || (pedalHolds(activeChannel) && gate);
         noteOffFromStack(note, ch);
-        if (noteCount < kMaxHeldNotes) {
-            noteStack[static_cast<std::size_t>(noteCount)] = note;
-            noteChannel[static_cast<std::size_t>(noteCount++)] = ch;
-        } else {
-            noteStack[kMaxHeldNotes - 1] = note;
-            noteChannel[kMaxHeldNotes - 1] = ch;
-        }
+        noteCount = std::min(noteCount + 1, kMaxHeldNotes);
+        noteStack[static_cast<std::size_t>(noteCount - 1)] = {note, ch, std::clamp(vel, 0.f, 1.f)};
         activeChannel = ch;
         allocPolyVoice(note, vel, ch);
         triggerNote(note, vel, true, overlapping);
     }
 
+    void resumeHeld() noexcept HBA_NONBLOCKING {
+        const auto key = noteStack[static_cast<std::size_t>(noteCount - 1)];
+        activeNote = std::clamp(key.note, 12, 96);
+        if (key.channel || activeChannel)
+            rawVelocity = key.velocity;
+        activeChannel = key.channel;
+    }
+
     void noteOffFromStack(int note, int ch) noexcept HBA_NONBLOCKING {
         for (int i = 0; i < noteCount; ++i) {
-            if (noteStack[static_cast<std::size_t>(i)] == note && noteChannel[static_cast<std::size_t>(i)] == ch) {
+            const auto& key = noteStack[static_cast<std::size_t>(i)];
+            if (key.note == note && key.channel == ch) {
                 for (int j = i; j < noteCount - 1; ++j) {
                     noteStack[static_cast<std::size_t>(j)] = noteStack[static_cast<std::size_t>(j + 1)];
-                    noteChannel[static_cast<std::size_t>(j)] = noteChannel[static_cast<std::size_t>(j + 1)];
                 }
                 --noteCount;
                 break;
@@ -1184,8 +1292,7 @@ struct Engine::Impl {
             }
         }
         if (noteCount > 0) {
-            activeNote = std::clamp(noteStack[static_cast<std::size_t>(noteCount - 1)], 12, 96);
-            activeChannel = noteChannel[static_cast<std::size_t>(noteCount - 1)];
+            resumeHeld();
         } else if (!pedalHolds(activeChannel) && !padNoteActive) {
             if (gate) {
                 gate = false;
@@ -1239,10 +1346,9 @@ struct Engine::Impl {
         int kept = 0;
         for (int i = 0; i < noteCount; ++i) {
             const auto from = static_cast<std::size_t>(i);
-            if (noteChannel[from] == ch)
+            if (noteStack[from].channel == ch)
                 continue;
-            noteStack[static_cast<std::size_t>(kept)] = noteStack[from];
-            noteChannel[static_cast<std::size_t>(kept++)] = noteChannel[from];
+            noteStack[static_cast<std::size_t>(kept++)] = noteStack[from];
         }
         noteCount = kept;
         for (auto& pv : polyVoices) {
@@ -1253,8 +1359,7 @@ struct Engine::Impl {
             }
         }
         if (noteCount > 0) {
-            activeNote = std::clamp(noteStack[static_cast<std::size_t>(noteCount - 1)], 12, 96);
-            activeChannel = noteChannel[static_cast<std::size_t>(noteCount - 1)];
+            resumeHeld();
         } else if (activeChannel == ch && !padNoteActive && gate) {
             gate = false;
             ampEnv.release();
@@ -1266,7 +1371,7 @@ struct Engine::Impl {
         notePressure = {};
         activeChannel = 0;
         for (int i = 0; i < noteCount; ++i)
-            noteChannel[static_cast<std::size_t>(i)] = 0;
+            noteStack[static_cast<std::size_t>(i)].channel = 0;
         for (auto& pv : polyVoices) {
             pv.channel = 0;
             pv.smBend.reset();
@@ -1881,7 +1986,9 @@ struct Engine::Impl {
             }
         }
         if (filt1Mode != prevFilt1Mode) {
-            resetFilt1State(filt1Mode);
+            first.resetMode(filt1Mode);
+            for (auto& pv : polyVoices)
+                pv.filter.resetMode(filt1Mode);
             prevFilt1Mode = filt1Mode;
             filtCoefsValid = false;
         }
@@ -1895,7 +2002,8 @@ struct Engine::Impl {
                 for (auto& pv : polyVoices) {
                     bool held = false;
                     for (int ni = 0; ni < noteCount; ++ni) {
-                        if (std::clamp(noteStack[static_cast<std::size_t>(ni)], 12, 96) == pv.midiNote) {
+                        const auto& key = noteStack[static_cast<std::size_t>(ni)];
+                        if (key.channel == pv.channel && std::clamp(key.note, 12, 96) == pv.midiNote) {
                             held = true;
                             break;
                         }
@@ -2019,6 +2127,7 @@ struct Engine::Impl {
             // --- Two-pass unified modulation matrix evaluation (supports Mod->Mod & Mod->Motion!) ---
             double leadPressure = voicePressureTarget(activeNote, activeChannel);
             double leadSlide = voiceSlideTarget(activeChannel);
+            bool memberPlaying = false;
             if (isPoly4) {
                 std::uint64_t bestHeldAge = 0;
                 std::uint64_t bestAnyAge = 0;
@@ -2027,6 +2136,7 @@ struct Engine::Impl {
                 for (const auto& pv : polyVoices) {
                     if (pv.ampEnv.level() <= 1.0e-6 && !pv.gate)
                         continue;
+                    memberPlaying |= pv.channel > 0;
                     if (pv.gate && pv.age >= bestHeldAge) {
                         bestHeldAge = pv.age;
                         bestHeld = &pv;
@@ -2103,6 +2213,16 @@ struct Engine::Impl {
             std::array<double, kModDestCount> sums{};
             if (activeSlotCount > 0)
                 evalActiveRoutes(src, sums, lastSample ? &routeSends : nullptr);
+            // Pull member sends out of the common rack before clamping. Re-evaluate each
+            // response curve (including via) for the actual finger, even when the lead is silent.
+            const bool independent = memberPlaying && voiceSlotCount > 0;
+            const bool splitFilter = independent && fingerFilter;
+            if (independent) {
+                for (int j = 0; j < voiceSlotCount; ++j) {
+                    const auto& route = modRoutes[static_cast<std::size_t>(voiceSlots[static_cast<std::size_t>(j)])];
+                    sums[static_cast<std::size_t>(route.dest)] -= routeSend(route, src);
+                }
+            }
             const auto eff = [&](ParamId id) noexcept -> double {
                 const auto d = modDestFor(id);
                 if (!d)
@@ -2418,31 +2538,7 @@ struct Engine::Impl {
 
             if (!filtCoefsValid || (sampleIndex & 3u) == 0u) {
                 filtCoefsValid = true;
-                if (filt1Mode == Filt1Mode::lp24) {
-                    cF1 = hba::dsp::SvfCoefs::make(sF1, law::filt1Lp24Q1(sF1Res), osRate);
-                    cF1B = hba::dsp::SvfCoefs::make(sF1, law::filt1Lp24Q2(sF1Res), osRate);
-                } else if (filt1Mode == Filt1Mode::bp12 || filt1Mode == Filt1Mode::notch ||
-                           filt1Mode == Filt1Mode::postPole1) {
-                    const double q1 = law::filt1Q(sF1Res);
-                    cF1 = hba::dsp::SvfCoefs::make(sF1, q1, osRate);
-                } else if (filt1Mode == Filt1Mode::variSlope) {
-                    cVariSlope = hba::dsp::VariSlopeFilter::Coefs::make(sF1, sF1Res, osRate, 0);
-                } else if (filt1Mode == Filt1Mode::stagger5) {
-                    cStagger5 = hba::dsp::StaggeredFilter5::Coefs::make(sF1, sF1Res, osRate);
-                } else if (filt1Mode == Filt1Mode::formant) {
-                    const double vPos = std::clamp(std::log2(sF1 / 80.0) / 7.0, 0.0, 1.0) * 4.0;
-                    const int v0 = std::clamp(static_cast<int>(vPos), 0, 3);
-                    const double vf = vPos - static_cast<double>(v0);
-                    const auto& a = law::kFormantVowels[static_cast<std::size_t>(v0)];
-                    const auto& b = law::kFormantVowels[static_cast<std::size_t>(v0 + 1)];
-                    const double qBoost = 0.75 + 1.35 * sF1Res;
-                    for (std::size_t k = 0; k < 3u; ++k) {
-                        const double hz = a.hz[k] * std::pow(b.hz[k] / a.hz[k], vf);
-                        const double q = (a.q[k] + (b.q[k] - a.q[k]) * vf) * qBoost;
-                        cFormant[k] = hba::dsp::SvfCoefs::make(hz, q, osRate);
-                        formGain[k] = a.gain[k] + (b.gain[k] - a.gain[k]) * vf;
-                    }
-                }
+                first.tune(filt1Mode, sF1, sF1Res, osRate);
                 const double stereoOff = law::filt2StereoFactor(sWidth);
                 const double f2L = std::clamp(sF2 / stereoOff, 40.0, 0.44 * osRate);
                 const double f2R = std::clamp(sF2 * stereoOff, 40.0, 0.44 * osRate);
@@ -2510,10 +2606,46 @@ struct Engine::Impl {
             const double subClean = subRotator.processCosSin(subPre, cSub, sSub) * sSubLvl * 0.45;
             masterPhase = hba::dsp::frac(masterPhase + masterInc);
 
-            // Per-voice MPE level & tone modulation in Poly 4 when Pressure/Slide routes target Output or Tone.
             std::array<double, kMaxPolyVoices> polyExprGain{1.0, 1.0, 1.0, 1.0};
             std::array<double, kMaxPolyVoices> polyToneVal{sTone, sTone, sTone, sTone};
-            if (isPoly4 && hasPolyExprRoutes) {
+            std::array<double, kMaxPolyVoices> cutoff{}, resonance{}, spread{}, push{}, positions{};
+            for (auto& position : positions)
+                position = sStrataPos;
+            if (independent) {
+                auto local = src;
+                for (std::size_t idx = 0; idx < polyVoices.size(); ++idx) {
+                    auto& v = polyVoices[idx];
+                    if (v.ampEnv.level() <= 1.e-6)
+                        continue;
+                    local[static_cast<std::size_t>(ModSource::pressure)] = v.smPressure.value();
+                    local[static_cast<std::size_t>(ModSource::slide)] = v.smSlide.value();
+                    auto localSums = sums;
+                    for (int j = 0; j < voiceSlotCount; ++j) {
+                        const auto& route =
+                            modRoutes[static_cast<std::size_t>(voiceSlots[static_cast<std::size_t>(j)])];
+                        localSums[static_cast<std::size_t>(route.dest)] += routeSend(route, local);
+                    }
+                    const auto moved = [&](ParamId id) noexcept {
+                        const auto d = *modDestFor(id);
+                        return applyModulation(modDestInfo(d), static_cast<double>(params[id]),
+                                               localSums[static_cast<std::size_t>(d)]);
+                    };
+                    const auto delta = [&](ParamId id) noexcept { return moved(id) - eff(id); };
+                    polyExprGain[idx] = hba::dsp::dbToGain(delta(ParamId::outputGain));
+                    polyToneVal[idx] = std::clamp(sTone + delta(ParamId::tone), 0.0, 1.0);
+                    positions[idx] = std::clamp(sStrataPos + delta(ParamId::strataPos), 0.0, 1.0);
+                    push[idx] = delta(ParamId::drive);
+                    spread[idx] = std::clamp(sDetune + delta(ParamId::detune), 0.0, 80.0);
+                    if (splitFilter) {
+                        resonance[idx] = std::clamp(sF1Res + delta(ParamId::filt1Res), 0.0, 0.96);
+                        cutoff[idx] = std::clamp(sF1 * moved(ParamId::filt1Hz) / eff(ParamId::filt1Hz), 24.0, 18000.0);
+                        if (!v.tuned || (sampleIndex & 3u) == 0u) {
+                            v.filter.tune(filt1Mode, cutoff[idx], resonance[idx], osRate);
+                            v.tuned = true;
+                        }
+                    }
+                }
+            } else if (isPoly4 && hasPolyExprRoutes) {
                 constexpr auto kOutDest = *modDestFor(ParamId::outputGain);
                 constexpr auto kToneDest = *modDestFor(ParamId::tone);
                 const auto& outInfo = modDestInfo(kOutDest);
@@ -2585,11 +2717,11 @@ struct Engine::Impl {
                 double strataCurL = 0.0, strataCurR = 0.0;
                 double strataPrevL = 0.0, strataPrevR = 0.0;
                 const auto readVoiceStrata = [&](StrataHead& curH, StrataHead& oldH, StrataHead& dirH, double vMidi,
-                                                 double vGain) {
+                                                 double vGain, double position) {
                     const double trackOffset = strataKeytrack ? (vMidi - static_cast<double>(slot.rootMidiNote)) : 0.0;
                     const double pitchRatio = std::exp2((trackOffset + pitchStTotal) / 12.0);
                     float curL = 0.0f, curR = 0.0f;
-                    readStrataSlot(slot, curH, pitchRatio, sStrataPos, sStrataSpan, activeStrataDir, sStrataFade,
+                    readStrataSlot(slot, curH, pitchRatio, position, sStrataSpan, activeStrataDir, sStrataFade,
                                    scrubCoef, grainParams, curL, curR);
                     double l = static_cast<double>(curL);
                     double r = static_cast<double>(curR);
@@ -2599,7 +2731,7 @@ struct Engine::Impl {
                             strataKeytrack ? (vMidi - static_cast<double>(oldSlot.rootMidiNote)) : 0.0;
                         const double oldRatio = std::exp2((oldOff + pitchStTotal) / 12.0);
                         float oldL = 0.0f, oldR = 0.0f;
-                        readStrataSlot(oldSlot, oldH, oldRatio, sStrataPos, sStrataSpan, activeStrataDir, sStrataFade,
+                        readStrataSlot(oldSlot, oldH, oldRatio, position, sStrataSpan, activeStrataDir, sStrataFade,
                                        scrubCoef, grainParams, oldL, oldR);
                         const double ang = printXfade * (kPi * 0.5);
                         l = std::sin(ang) * l + std::cos(ang) * static_cast<double>(oldL);
@@ -2609,7 +2741,7 @@ struct Engine::Impl {
                     strataCurR += r * vGain;
                     if (fadingDir) {
                         float prevL = 0.0f, prevR = 0.0f;
-                        readStrataSlot(slot, dirH, pitchRatio, sStrataPos, sStrataSpan, prevStrataDir, sStrataFade,
+                        readStrataSlot(slot, dirH, pitchRatio, position, sStrataSpan, prevStrataDir, sStrataFade,
                                        scrubCoef, grainParams, prevL, prevR);
                         strataPrevL += static_cast<double>(prevL) * vGain;
                         strataPrevR += static_cast<double>(prevR) * vGain;
@@ -2617,7 +2749,7 @@ struct Engine::Impl {
                 };
 
                 if (!isPoly4) {
-                    readVoiceStrata(strataHead, prevStrataHead, dirFadeHead, totalMidi, 1.0);
+                    readVoiceStrata(strataHead, prevStrataHead, dirFadeHead, totalMidi, 1.0, sStrataPos);
                 } else {
                     for (int pi = 0; pi < kMaxPolyVoices; ++pi) {
                         auto& pv = polyVoices[static_cast<std::size_t>(pi)];
@@ -2626,7 +2758,8 @@ struct Engine::Impl {
                         const double vGain = pv.ampEnv.level() * ((1.0 - velAmt) + velAmt * pv.vel) * polyNorm *
                                              polyExprGain[static_cast<std::size_t>(pi)];
                         readVoiceStrata(pv.strataHead, pv.prevStrataHead, pv.dirFadeHead,
-                                        pv.smNote.value() + sBend + pv.smBend.value(), vGain);
+                                        pv.smNote.value() + sBend + pv.smBend.value(), vGain,
+                                        positions[static_cast<std::size_t>(pi)]);
                     }
                 }
                 if (activeStrataDir == StrataDir::freeze) {
@@ -2702,9 +2835,6 @@ struct Engine::Impl {
             const double rfDcOffset = needRate ? (std::tanh(rfBias * rfScale) * 1.08) : 0.0;
             const double rateInc =
                 needRate ? std::clamp((baseHz * std::exp2(6.5 - 5.2 * sDrive)) / osRate, 1.0e-5, 1.0) : 0.0;
-            const double f1ShiftScaled =
-                (filt1Mode == Filt1Mode::freqShift) ? (law::freqShiftHz(sF1) * freqShiftRateFix) : 0.0;
-            const double f1ResFreqShift = sF1Res * 0.68;
             const double f2PeakBoost = 0.6 + 3.8 * sF2Res;
             const double variSlopeVal = std::clamp(sTone, 0.0, 1.0);
 
@@ -2762,9 +2892,13 @@ struct Engine::Impl {
                             std::clamp(hba::dsp::midiToHz(pv.smNote.value() + sBend + pv.smBend.value()), 18.0,
                                        4200.0) *
                             invOsRate;
-                        for (int v = 0; v < kNumVoices; ++v)
-                            polyInc[static_cast<std::size_t>(pi)][static_cast<std::size_t>(v)] =
-                                std::clamp(vScale * cachedDetRatio[static_cast<std::size_t>(v)], 1.0e-6, 0.45);
+                        const auto idx = static_cast<std::size_t>(pi);
+                        const double scale = spread[idx] * (0.28 + 0.72 * sUnison) / 1200.0;
+                        for (std::size_t v = 0; v < kNumVoices; ++v) {
+                            const double ratio =
+                                independent && fingerSpread ? std::exp2(kDetuneOffsets[v] * scale) : cachedDetRatio[v];
+                            polyInc[idx][v] = std::clamp(vScale * ratio, 1.e-6, 0.45);
+                        }
                     }
                 }
             }
@@ -3018,9 +3152,31 @@ struct Engine::Impl {
                                 continue;
                             const double pvVel = (1.0 - velAmt) + velAmt * pv.vel;
                             const auto idx = static_cast<std::size_t>(pi);
+                            if (!splitFilter && push[idx] == 0.0) {
+                                evalOscBank(pv.voicePhase, pv.slavePhase, pv.fmModPhase, pv.fmPrev, polyInc[idx],
+                                            polyToneParams[idx],
+                                            pv.ampEnv.level() * pvVel * polyNorm * polyExprGain[idx], sumL, sumR);
+                                continue;
+                            }
+                            double voice_left = 0.0, voice_right = 0.0;
                             evalOscBank(pv.voicePhase, pv.slavePhase, pv.fmModPhase, pv.fmPrev, polyInc[idx],
                                         polyToneParams[idx], pv.ampEnv.level() * pvVel * polyNorm * polyExprGain[idx],
-                                        sumL, sumR);
+                                        voice_left, voice_right);
+                            const auto articulate = [&](int side, double x) noexcept {
+                                if (splitFilter)
+                                    x = pv.filter.process(side, x * voiceScale, filt1Mode, cutoff[idx], resonance[idx],
+                                                          osRate, polyToneVal[idx], hilbertCoefs, freqShiftRateFix) /
+                                        voiceScale;
+                                // Local drive excites the shared shaper. Pulling away cleans up this note alone.
+                                if (push[idx] > 0.0) {
+                                    const double g = 1.0 + 5.0 * push[idx];
+                                    x += push[idx] * (std::tanh(g * x) / std::sqrt(g) - x);
+                                } else if (push[idx] < 0.0)
+                                    x *= 1.0 + 0.75 * push[idx];
+                                return x;
+                            };
+                            sumL += articulate(0, voice_left);
+                            sumR += articulate(1, voice_right);
                         }
                     }
                 }
@@ -3034,39 +3190,18 @@ struct Engine::Impl {
 
                 // Filter 1 (oversampled, precomputed coefs — zero std::tan inside osFactor loop!)
                 const auto applyF1 = [&](int ch, double x) noexcept -> double {
-                    const auto ci = static_cast<std::size_t>(ch);
-                    switch (filt1Mode) {
-                    case Filt1Mode::lp24: {
-                        const double s1 = hba::dsp::softS1Limit(f1A[ci].lowpass(cF1, std::tanh(x * 1.15) * 0.92), 1.38);
-                        return f1B[ci].lowpass(cF1B, s1);
-                    }
-                    case Filt1Mode::postPole1:
-                        return f1PostP1[ci].process(x, cF1.g, sF1Res, 4, true, 1.0);
-                    case Filt1Mode::variSlope:
-                        return f1VariSlope[ci].process(x, cVariSlope, variSlopeVal, 0);
-                    case Filt1Mode::stagger5:
-                        return f1Stagger5[ci].process(x, cStagger5);
-                    case Filt1Mode::bp12:
-                        return f1A[ci].bandpass(cF1, x) * 1.35;
-                    case Filt1Mode::notch:
-                        return f1A[ci].notch(cF1, x);
-                    case Filt1Mode::formant: {
-                        double out = 0.0;
-                        for (std::size_t fi = 0; fi < 3u; ++fi)
-                            out += f1Formant[ci][fi].bandpass(cFormant[fi], x) * formGain[fi];
-                        return out * 1.85 + x * 0.16;
-                    }
-                    case Filt1Mode::comb:
-                        return f1Comb[ci].process(x, sF1, sF1Res, osRate);
-                    case Filt1Mode::freqShift: {
-                        const double sign = (ch == 0) ? 1.0 : -1.0;
-                        return f1FreqShift[ci].process(x, f1ShiftScaled * sign, f1ResFreqShift, hilbertCoefs, 1.0);
-                    }
-                    }
-                    return x;
+                    return first.process(ch, x, filt1Mode, sF1, sF1Res, osRate, variSlopeVal, hilbertCoefs,
+                                         freqShiftRateFix);
                 };
-                xL = applyF1(0, xL);
-                xR = applyF1(1, xR);
+                if (!splitFilter) {
+                    xL = applyF1(0, xL);
+                    xR = applyF1(1, xR);
+                } else if (isResculpt) {
+                    xL = cMix * sumL * voiceScale +
+                         applyF1(0, sMix * static_cast<double>(strataUpL[static_cast<std::size_t>(k)]));
+                    xR = cMix * sumR * voiceScale +
+                         applyF1(1, sMix * static_cast<double>(strataUpR[static_cast<std::size_t>(k)]));
+                }
 
                 // ADAA2 Inter-stage Nonlinear Shaper / Spice Stompbox / Key-Tracked Rate+Follow
                 double dryL = 0.0, dryR = 0.0;
@@ -3532,7 +3667,16 @@ void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOff(mid
 void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONBLOCKING {
     impl_->noteOn(midiNote, velocity, channel);
 }
-void Engine::noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING { impl_->noteOff(midiNote, channel); }
+void Engine::noteOff(int midiNote, int channel, float releaseVelocity) noexcept HBA_NONBLOCKING {
+    if (channel >= 2) {
+        for (auto& v : impl_->polyVoices)
+            if (v.gate && v.midiNote == std::clamp(midiNote, 12, 96) && v.channel == channel)
+                v.ampEnv.setReleaseVelocity(releaseVelocity);
+        if (impl_->activeChannel == channel && impl_->activeNote == std::clamp(midiNote, 12, 96))
+            impl_->ampEnv.setReleaseVelocity(releaseVelocity);
+    }
+    impl_->noteOff(midiNote, channel);
+}
 void Engine::pitchBend(float semitones) noexcept HBA_NONBLOCKING {
     impl_->pitchBendSt = std::isfinite(semitones) ? std::clamp(static_cast<double>(semitones), -48.0, 48.0) : 0.0;
 }
@@ -3570,13 +3714,10 @@ void Engine::setChannelSlide(int channel, float norm01) noexcept HBA_NONBLOCKING
 void Engine::setChannelSustain(int channel, bool down) noexcept HBA_NONBLOCKING {
     impl_->setChannelSustain(channel, down);
 }
-void Engine::setNotePressure(int midiNote, float norm01) noexcept HBA_NONBLOCKING {
-    if (midiNote < 0 || midiNote >= 128)
-        return;
-    impl_->notePressure[static_cast<std::size_t>(midiNote)] =
-        std::isfinite(norm01) ? std::clamp(static_cast<double>(norm01), 0.0, 1.0) : 0.0;
+void Engine::setNotePressure(int midiNote, float norm01, int member) noexcept HBA_NONBLOCKING {
+    impl_->notePressure.set(midiNote, std::isfinite(norm01) ? std::clamp(norm01, 0.f, 1.f) : 0.f, member);
 }
-void Engine::clearNotePressures() noexcept HBA_NONBLOCKING { impl_->notePressure = {}; }
+void Engine::clearNotePressures(int member) noexcept HBA_NONBLOCKING { impl_->notePressure.clear(member); }
 void Engine::setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING {
     impl_->memberBendRangeSt = std::isfinite(semitones) ? std::clamp(static_cast<double>(semitones), 1.0, 48.0) : 48.0;
 }

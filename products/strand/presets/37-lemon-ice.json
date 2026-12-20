@@ -652,6 +652,11 @@
             "source": "Slide",
             "dest": "echoMix",
             "amount": 0.39
+        },
+        {
+            "source": "Slide",
+            "dest": "shear",
+            "amount": 0.26
         }
     ]
 }

@@ -281,6 +281,16 @@
             "source": "Wheel",
             "dest": "driveAmt",
             "amount": 0.34
+        },
+        {
+            "source": "Pressure",
+            "dest": "filt1Res",
+            "amount": 0.22
+        },
+        {
+            "source": "Slide",
+            "dest": "oscAPos",
+            "amount": 0.31
         }
     ]
 }

@@ -185,6 +185,16 @@
             "amount": 0.4
         },
         {
+            "source": "Pressure",
+            "dest": "zDrive",
+            "amount": 0.32
+        },
+        {
+            "source": "Slide",
+            "dest": "fine",
+            "amount": 0.18
+        },
+        {
             "source": "Macro 1",
             "dest": "mod4Speed",
             "amount": 0.5

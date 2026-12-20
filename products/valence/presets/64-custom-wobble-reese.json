@@ -109,6 +109,16 @@
     ],
     "modMatrix": [
         {
+            "source": "Aftertouch",
+            "dest": "Res 1",
+            "amount": 0.28
+        },
+        {
+            "source": "MPE Slide",
+            "dest": "WT Morph",
+            "amount": 0.44
+        },
+        {
             "source": "Macro 1",
             "dest": "Cutoff 1",
             "amount": 0.4

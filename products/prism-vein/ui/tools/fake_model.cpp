@@ -24,6 +24,8 @@ std::string readFile(const std::string& path) {
 } // namespace
 
 FakeModel::FakeModel() : engine_(std::make_unique<Engine>()), silence_(kFrame, 0.0f), left_(kFrame), right_(kFrame) {
+    mpe = [this] { return mpe_; };
+    setMpe = [this](bool on) { mpe_ = on; };
     engine_->prepare(kRate, kFrame, 2);
     refreshVisuals();
 }

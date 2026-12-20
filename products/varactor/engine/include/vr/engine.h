@@ -55,9 +55,9 @@ class Engine {
     void resetExpression() noexcept HBA_NONBLOCKING;
 
     void noteOn(int midiNote, float velocity, int memberChannel = 1) noexcept HBA_NONBLOCKING;
-    void noteOff(int midiNote, int memberChannel = 1) noexcept HBA_NONBLOCKING;
-    void setSustain(bool down) noexcept HBA_NONBLOCKING;
-    void allNotesOff() noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int memberChannel = 1, float releaseVelocity = 0.0f) noexcept HBA_NONBLOCKING;
+    void setSustain(bool down, int member = 0) noexcept HBA_NONBLOCKING;
+    void allNotesOff(int member = 0) noexcept HBA_NONBLOCKING;
 
     // Manual West Coast vactrol LED ping (triggered by clicking the glowing Photocell Halo Ring).
     void triggerPing(float strength = 1.0f) noexcept HBA_NONBLOCKING;
@@ -67,8 +67,8 @@ class Engine {
     void setChannelPitchBend(int channel, float semitones) noexcept HBA_NONBLOCKING;
     void setChannelPressure(int channel, float norm01) noexcept HBA_NONBLOCKING;
     void setChannelSlide(int channel, float normMinus1To1) noexcept HBA_NONBLOCKING;
-    void setNotePressure(int midiNote, float norm01) noexcept HBA_NONBLOCKING;
-    void clearNotePressures() noexcept HBA_NONBLOCKING;
+    void setNotePressure(int midiNote, float norm01, int member = 0) noexcept HBA_NONBLOCKING;
+    void clearNotePressures(int member = 0) noexcept HBA_NONBLOCKING;
 
     // Low-friction mouse audition directly from the 3D Wavefolder Pleat Stage.
     void setTouchPlayState(bool active, int midiNote, int chordMode = 0) noexcept HBA_NONBLOCKING;

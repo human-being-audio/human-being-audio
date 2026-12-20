@@ -4,6 +4,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/test/mpe_probe.h>
 #include <hba/core/wav.h>
 #include <hba/host/model_edits.h>
 #include <hba/host/message_thread.h>
@@ -806,4 +807,8 @@ TEST_CASE("A DAW macro plays all 21 engine controls through a recalled matrix", 
             CHECK(t.modulated[id] > before[id]);
         }
     }
+}
+
+TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
+    hba::host::test::probeMemberIsolation<vn::PluginProcessor>();
 }

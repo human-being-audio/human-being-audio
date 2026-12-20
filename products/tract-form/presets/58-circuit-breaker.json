@@ -505,6 +505,11 @@
             "amount": -0.17
         },
         {
+            "source": "Pressure",
+            "dest": "throat",
+            "amount": 0.19
+        },
+        {
             "source": "Macro 1",
             "dest": "throat",
             "amount": -0.38

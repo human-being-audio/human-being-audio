@@ -82,6 +82,16 @@
     ],
     "modMatrix": [
         {
+            "source": "Aftertouch",
+            "dest": "Cutoff 1",
+            "amount": 0.22
+        },
+        {
+            "source": "MPE Slide",
+            "dest": "Osc2 Fine",
+            "amount": 0.19
+        },
+        {
             "source": "Macro 1",
             "dest": "Cutoff 1",
             "amount": 0.4

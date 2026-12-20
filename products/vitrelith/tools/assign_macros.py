@@ -3,7 +3,7 @@
 
 Every preset receives 8 uniquely tailored, single-word macro names (<= 9 letters, alpha-only)
 with level-compensated routes engineered so every macro moves the sound audibly across
-0% -> 50% -> 100% travel without exceeding +3 dB peak/RMS or leaving fewer than 4 free slots of 32.
+0% -> 50% -> 100% travel without exceeding +3 dB peak/RMS or leaving fewer than 4 free slots of 48.
 
 Usage:
   python3 products/vitrelith/tools/assign_macros.py --rewrite
@@ -329,7 +329,7 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[Route]]:
     exc_pos = float(params.get("excPos", 0.28))
     morph_val = float(params.get("morph", 0.0))
 
-    # Strictly <= 3 routes per macro (24 macro + <= 4 expressive <= 28 of 32 slots -> >= 4 free!).
+    # Strictly <= 3 routes per macro.
     slot_routes: dict[int, list[tuple[str, float]]] = {}
 
     # Macro 1: Primary tonal / filter sculpt (level-balanced across all 8 filter topologies!)
@@ -512,32 +512,46 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[Route]]:
     return names, routes
 
 
+# Keep the original macro voicings independent of how many expression routes a sound has.
+OMIT = {
+    "01-berlin-pipe-stab.json": {("Macro 8", "tankDecay")},
+    "02-rubber-tube-hook.json": {("Macro 8", "tankDecay")},
+    "03-chrome-modular-pluck.json": {("Macro 8", "tankDecay")},
+    "04-acid-lip-sequence.json": {("Macro 8", "tankDecay")},
+    "05-warehouse-dub-cavity.json": {("Macro 8", "roomMix")},
+    "06-polyrhythm-free-eg.json": {("Macro 8", "tankDecay")},
+    "11-sub-vitrelith-reese.json": {("Macro 8", "tankDecay")},
+    "12-bow-snarl-growl.json": {("Macro 8", "tankDecay")},
+    "13-talking-formant-bass.json": {("Macro 8", "tankDecay")},
+    "21-quartz-marimba-keys.json": {("Macro 8", "tankDecay")},
+    "30-rose-crystal-ep.json": {("Macro 8", "tankDecay")},
+    "31-stretched-latex-snap.json": {("Macro 8", "tankDecay")},
+    "32-chrome-shatter-hit.json": {("Macro 8", "tankDecay")},
+    "49-cerise-glass-choir.json": {("Macro 8", "roomMix")},
+    "50-breath-reed-solo.json": {("Macro 8", "tankDecay")},
+    "51-muted-brass-flare.json": {("Macro 8", "tankDecay")},
+    "52-cyber-cello-mpe.json": {("Macro 8", "tankDecay")},
+    "53-sync-vpm-screamer.json": {("Macro 8", "tankDecay")},
+    "58-berlin-1bar-pulse.json": {("Macro 8", "tankDecay")},
+    "59-acid-1bar-squelch.json": {("Macro 8", "tankDecay")},
+    "60-euclidean-1bar-latex.json": {("Macro 8", "tankDecay")},
+    "64-chrome-2bar-polyrhythm.json": {("Macro 8", "tankDecay")},
+    "67-broken-2bar-idm-scatter.json": {("Macro 8", "tankDecay")},
+    "69-hypnotic-4bar-tunnel.json": {("Macro 8", "tankDecay")},
+    "70-berlin-4bar-morph-seq.json": {("Macro 8", "tankDecay")},
+    "71-neuro-4bar-reese-phrase.json": {("Macro 8", "tankDecay")},
+    "72-chladni-4bar-bell-canon.json": {("Macro 8", "roomMix")},
+}
+
+
 def rewritten(filename: str, preset: dict) -> dict:
     data_with_fn = dict(preset)
     data_with_fn["filename"] = filename
 
     non_macro = own_routes(preset)
     names, macro_routes = build_macro_routes(data_with_fn)
-    # Preserve all expressive non-macro routes; if non_macro + macro > 28, trim an optional 3rd macro route from M8/M4.
-    combined = non_macro + macro_routes
-    if len(combined) > 28:
-        drop_needed = len(combined) - 28
-        counts: dict[str, int] = {}
-        for rt in macro_routes:
-            counts[rt["source"]] = counts.get(rt["source"], 0) + 1
-        trimmed: list[Route] = []
-        for rt in reversed(macro_routes):
-            if (
-                drop_needed > 0
-                and counts[rt["source"]] > 2
-                and rt["dest"] not in ("outputGain", "morph", "tankMix", "filtCutoff")
-            ):
-                counts[rt["source"]] -= 1
-                drop_needed -= 1
-                continue
-            trimmed.append(rt)
-        trimmed.reverse()
-        combined = non_macro + trimmed
+    omit = OMIT.get(filename, set())
+    combined = non_macro + [r for r in macro_routes if (r["source"], r["dest"]) not in omit]
 
     if isinstance(preset.get("params"), dict):
         rest(preset["params"])
@@ -545,4 +559,4 @@ def rewritten(filename: str, preset: dict) -> dict:
 
 
 if __name__ == "__main__":
-    raise SystemExit(run_macros_main(PRESETS_DIR, rewritten, slots=32, free=4, key="name", default=None))
+    raise SystemExit(run_macros_main(PRESETS_DIR, rewritten, slots=48, free=4, key="name", default=None))

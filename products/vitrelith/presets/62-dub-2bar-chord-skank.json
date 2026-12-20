@@ -352,6 +352,16 @@
             "source": "Mod 3"
         },
         {
+            "amount": 0.14,
+            "dest": "filtCutoff",
+            "source": "Pressure"
+        },
+        {
+            "amount": 0.27,
+            "dest": "formantMix",
+            "source": "Slide"
+        },
+        {
             "amount": 0.58,
             "dest": "filtCutoff",
             "source": "Macro 1"

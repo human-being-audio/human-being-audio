@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "PluginModel.h"
 #include "so/ui/rays.h"
+#include <hba/host/test/mpe_probe.h>
 #include <hba/host/render_quality_probe.h>
 #include <catch2/catch_test_macros.hpp>
 #include <set>
@@ -253,4 +254,8 @@ TEST_CASE("The field reads the visible partial under the pointer after bending a
     CHECK(field.nearest(300.f, 0.f, 8.f) == 7);
     frame.harmonics[7] = 0.f;
     CHECK(field.nearest(333.f, 200.f, 8.f) == -1);
+}
+
+TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
+    hba::host::test::probeMemberIsolation<so::PluginProcessor>();
 }

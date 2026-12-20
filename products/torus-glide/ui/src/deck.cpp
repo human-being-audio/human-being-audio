@@ -15,6 +15,7 @@
 #include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
+#include <hba/kit/pads.h>
 #include <hba/kit/voicing.h>
 
 #include <visage/graphics.h>
@@ -172,17 +173,23 @@ std::unique_ptr<Page> playPage(Context& ctx) {
         p.place(*render, kRightX + 160.0f, 24.0f, 136.0f, 22.0f);
     p.place(keySwitch, kRightX, 62.0f, 140.0f, 20.0f);
     p.place(retrig, kRightX + 160.0f, 62.0f, 136.0f, 20.0f);
+    if (ctx.model.mpe && ctx.model.setMpe) {
+        auto& input = p.own<hba::kit::SessionChooser>(
+            ctx, "MPE IN", [] { return 2; }, [](int value) { return std::string(value ? "On" : "Off"); },
+            [&ctx] { return ctx.model.mpe() ? 1 : 0; }, [&ctx](int value) { ctx.model.setMpe(value != 0); },
+            "Channels 2 to 16 play five paths. Bend one finger, press for strength or slide for colour. The first note "
+            "anchors the sub.");
+        p.place(input, kRightX, 116.0f, 136.0f, 22.0f);
+    }
     p.place(mpe, kRightX, 88.0f, 136.0f, 20.0f);
     p.place(touchPlay, kRightX + 160.0f, 88.0f, 136.0f, 20.0f);
     p.onDraw = [&p, &ctx](visage::Canvas& canvas) {
-        text(canvas, ctx, "Key switch: C0 to D#0 slide to chords A to D.", p.px(kRightX), p.px(118.0f), p.px(kRightW),
-             p.px(16.0f), 10.0f, 0.4f);
-        text(canvas, ctx, "Retrigger: each note starts the cycle again.", p.px(kRightX), p.px(136.0f), p.px(kRightW),
-             p.px(16.0f), 10.0f, 0.4f);
-        text(canvas, ctx, "MPE out: the five voices as MIDI on their own channels.", p.px(kRightX), p.px(154.0f),
+        text(canvas, ctx, "C0 to D#0 select chords A to D with Key switch on.", p.px(kRightX), p.px(148.0f),
              p.px(kRightW), p.px(16.0f), 10.0f, 0.4f);
-        text(canvas, ctx, "Touch play: a press on the world plays the drone too.", p.px(kRightX), p.px(172.0f),
-             p.px(kRightW), p.px(16.0f), 10.0f, 0.4f);
+        text(canvas, ctx, "MPE In gives each finger a moving voice.", p.px(kRightX), p.px(166.0f), p.px(kRightW),
+             p.px(16.0f), 10.0f, 0.4f);
+        text(canvas, ctx, "Press to swell, slide to change colour.", p.px(kRightX), p.px(184.0f), p.px(kRightW),
+             p.px(16.0f), 10.0f, 0.4f);
     };
     return page;
 }

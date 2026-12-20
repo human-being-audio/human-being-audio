@@ -8,7 +8,9 @@
 
 #include <hba/dsp/nonblocking.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
@@ -62,11 +64,24 @@ ProgressionPlace progressionAt(const Chords& chords, int progression, int chordP
 struct Voice {
     double hz = 0.0;
     float side = 0.0f; // where it sits in the stereo field before Width and Spin, -1..1
+    double level = 1.0, pressure = 0.0, slide = 0.0;
+    double velocityGain = 1.0;
+    double gain() const noexcept HBA_NONBLOCKING { return level * velocityGain; }
 };
 struct Voices {
     std::array<Voice, kMaxVoices> voice{};
     int count = 0;
     int rootNote = 53;
+
+    // A lifted string leaves a hole in the bank. Count its fading energy, never its slot or strike velocity.
+    double weight(double scale = 1.0) const noexcept HBA_NONBLOCKING {
+        double power = 0.0;
+        for (int i = 0; i < std::clamp(count, 0, kMaxVoices); ++i) {
+            const double level = voice[static_cast<std::size_t>(i)].level;
+            power += level * level;
+        }
+        return scale / std::sqrt(std::max(1.0, power));
+    }
 };
 
 // Every note's frequency as played: `notes` (root first) moved by `shiftSt` (Shift, its routes and the pitch

@@ -393,6 +393,16 @@
             "source": "Free 4"
         },
         {
+            "amount": 0.21,
+            "dest": "vpmIndex",
+            "source": "Pressure"
+        },
+        {
+            "amount": 0.15,
+            "dest": "filtCutoff",
+            "source": "Slide"
+        },
+        {
             "amount": 0.56,
             "dest": "filtCutoff",
             "source": "Macro 1"

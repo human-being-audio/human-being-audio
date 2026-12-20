@@ -15,6 +15,7 @@
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_expression.h>
+#include <hba/host/mpe.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/parameters.h>
 #include <hba/host/realtime_updater.h>
@@ -74,6 +75,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     static inline const juce::Identifier kStateVersionId{"PrismVeinState"};
 
     juce::AudioProcessorValueTreeState state;
+    hba::host::MpeSwitch mpe{state.state};
     // After `state`, whose tree keeps it.
     hba::host::RenderQuality renderQuality{state.state, static_cast<int>(kQualityFactors.size())};
     hba::host::CpuLoad cpuLoad;
@@ -91,6 +93,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void schedulePrepare();
     void prepareEngine();
     Transport readTransport(int numSamples);
+    void syncMpe() noexcept;
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
     hba::host::ParameterSnapshotter<Params, decltype(kParamSpecs)> values_;
@@ -110,7 +113,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     std::atomic<bool> pendingPrepare_{false};
 
     // After `state`, whose parameters it moves.
-    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSustainCc}};
+    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSustainCc, hba::core::kSlideCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

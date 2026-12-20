@@ -168,7 +168,12 @@
         {
             "source": "Pressure",
             "dest": "drive",
-            "amount": 0.35
+            "amount": 0.17
+        },
+        {
+            "source": "Slide",
+            "dest": "tone",
+            "amount": 0.26
         },
         {
             "source": "Macro 1",

@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/test/mpe_probe.h>
 #include <hba/host/model_edits.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
@@ -494,4 +495,8 @@ TEST_CASE("Nitride invalidates cached drag-out WAV when MTS-ESP connects, retune
     }
     REQUIRE(hba::host::runMessageThreadUntil([&] { return p.bouncer.state() == hl::ui::BounceState::idle; }));
     wav4.deleteFile();
+}
+
+TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
+    hba::host::test::probeMemberIsolation<hl::PluginProcessor>();
 }

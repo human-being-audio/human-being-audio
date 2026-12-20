@@ -179,6 +179,16 @@
             "via": "Wheel"
         },
         {
+            "amount": 0.14,
+            "dest": "filtCutoff",
+            "source": "Pressure"
+        },
+        {
+            "amount": 0.21,
+            "dest": "bodyMorph",
+            "source": "Slide"
+        },
+        {
             "amount": 0.56,
             "dest": "filtCutoff",
             "source": "Macro 1"

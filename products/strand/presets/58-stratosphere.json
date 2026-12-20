@@ -228,7 +228,7 @@
         {
             "source": "Pressure",
             "dest": "driveAmt",
-            "amount": 0.36
+            "amount": 0.13
         },
         {
             "source": "Slide",

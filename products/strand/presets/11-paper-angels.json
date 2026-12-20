@@ -239,8 +239,8 @@
         },
         {
             "source": "Slide",
-            "dest": "phaserMix",
-            "amount": 0.42
+            "dest": "filt1Cutoff",
+            "amount": 0.15
         }
     ]
 }

@@ -21,7 +21,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   bench: [1],
   vitrelith: [1, 64, 74],
   conduit: [1],
-  continuum: [1],
+  continuum: [1, 64, 74],
   coriolis: [1, 74],
   crestline: [1, 74],
   cutline: [1, 64],
@@ -31,7 +31,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   lineage: [1, 64, 74],
   "livecut-redux": [1, 74],
   "pole-field": [1, 74],
-  "prism-vein": [1, 64],
+  "prism-vein": [1, 64, 74],
   recoil: [1, 74],
   remanence: [1, 74],
   "strike-body": [],
@@ -108,6 +108,9 @@ const MOD = "⌘ (Ctrl on Windows and Linux)";
 
 // The on-render step a product with a Quality offers (hba/host/render_quality.h), as every such product's manual
 // says it where it describes its Quality.
+export const MPE_PLAY =
+  "Enable MPE in the host and switch it on in the instrument. Use the lower zone. Channel 1 controls the whole instrument and channels 2–16 carry individual notes, with a default bend range of ±48 semitones per note. Hold a fifth and bend just the upper note to check the connection. Pressure and slide (CC 74) shape each finger. If the controller sends release velocity, lift quickly to shorten that note’s tail. The MPE switch stays with the session when you change sounds.";
+
 export const ON_RENDER =
   "ON RENDER sets the step a bounce or export plays at when your host renders offline: As live, or a step above the one you play at. Your session keeps it, presets and A/B leave it as it is, and a host that renders in real time plays the live step.";
 

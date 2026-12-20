@@ -674,3 +674,38 @@ TEST_CASE("ADAA2 drive sweep, 1x/2x/4x modal loudness invariance, One-Shot Free 
         CHECK(eng.telemetry().activeVoices == 0);
     }
 }
+
+TEST_CASE("MPE rubbing and contact position play a picked string after its attack, without a matrix route",
+          "[mpe][engine]") {
+    auto play = [](int channel, bool slide) {
+        vt::Engine e;
+        e.prepare(48000.0, 128);
+        vt::Params p;
+        p[vt::ParamId::excModel] = static_cast<float>(vt::ExciterModel::pick);
+        p[vt::ParamId::ampSustain] = 1.0f;
+        p[vt::ParamId::roomMix] = 0.0f;
+        p[vt::ParamId::tankMix] = 0.0f;
+        e.noteOn(52, 0.82f, 2);
+        std::array<float, 128> l{}, r{};
+        for (int i = 0; i < 94; ++i) {
+            if (i == 50) {
+                if (slide)
+                    e.setChannelSlide(channel, 0.8f);
+                else
+                    e.setChannelPressure(channel, 0.9f);
+            }
+            e.process(p, {128.0, 0.0, true}, {}, l.data(), r.data(), 128);
+        }
+        return l;
+    };
+    const auto rest = play(3, false);
+    CHECK(rest == play(3, true));
+    for (bool slide : {true, false}) {
+        CAPTURE(slide);
+        const auto touched = play(2, slide);
+        double change = 0;
+        for (std::size_t j = 0; j < rest.size(); ++j)
+            change += std::abs(touched[j] - rest[j]);
+        CHECK(change > 0.001);
+    }
+}

@@ -3,7 +3,7 @@
 
 Each category and preset gets tailored single-word macro names (<= 9 letters) with level-compensated
 routes engineered so every macro moves the sound clearly across 0% -> 50% -> 100% travel without
-exceeding +3 dB peak/RMS or leaving fewer than 4 free matrix slots out of 32.
+exceeding +3 dB peak/RMS or leaving fewer than 4 free matrix slots out of 48.
 
 Usage:
   python3 products/halide/tools/assign_macros.py --rewrite
@@ -360,4 +360,4 @@ def rewritten(_, preset: dict) -> dict:
 
 
 if __name__ == "__main__":
-    sys.exit(main(PRESETS, rewritten, slots=32, free=4, ascii=True, exact=True, default=None))
+    sys.exit(main(PRESETS, rewritten, slots=48, free=4, ascii=True, exact=True, default=None))

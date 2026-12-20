@@ -169,6 +169,16 @@
             "amount": 0.24
         },
         {
+            "source": "Pressure",
+            "dest": "foldAmount",
+            "amount": 0.14
+        },
+        {
+            "source": "Slide",
+            "dest": "acidCutoff",
+            "amount": 0.17
+        },
+        {
             "source": "Macro 1",
             "dest": "acidCutoff",
             "amount": 0.58

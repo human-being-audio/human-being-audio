@@ -17,6 +17,21 @@ const manual: ProductManual = {
   ],
   examples: [
     {
+      title: "Turn minor into major with one finger",
+      preset: "MPE Glass Keys",
+      setup:
+        "Put Resolvent on a sustained pad or select Pad under Audition. Route a lower-zone MPE controller to the effect, keeping the channels separate. On Target choose Notes, leave MIDI notes set the target on and switch MPE In on.",
+      steps: [
+        "Hold F, A♭ and C for two bars. In the first bar, press into A♭. Watch the lanes for that note brighten in several octaves.",
+        "In the second bar bend A♭ up one semitone to A. Keep the other two fingers still. A little movement goes a long way at the default ±48 semitone bend range.",
+        "Slide up on the A to bring out its upper partials, then down to soften them. Let go quickly to drop that lane while F and C ring on.",
+        "Repeat on a bass stem with MPE Reese Choir. Its 132 Hz Low Guard keeps the sub steady. If it feels too separate from the upper notes, lower the guard a little.",
+      ],
+      listen:
+        "Listen for the third changing the mood while the fifth stays put. If the bend is hard to hear, raise Morph to 100% and widen Reach until the third catches more of the pad.",
+      controls: ["target", "follow", "morph", "reach", "guardHz"],
+    },
+    {
       title: "Let an off-key stab resolve in the repeats",
       preset: "Resolving Dub",
       setup:
@@ -65,6 +80,8 @@ const manual: ProductManual = {
       title: "Target",
       body: [
         "TARGET picks what the partials move toward. Notes is a chord or scale (NOTES) on ROOT, in every octave, or Custom: the notes you put in with the keys or the Field's lanes, kept in CUSTOM NOTES as their intervals from the root (1 b3 5 is a minor triad). The keyboard draws the target with the input's spectrum under it, and clicking a key puts its note in or takes it out. Harmonics is the harmonic series of ROOT in OCTAVE, and Odd fades its even harmonics for a hollow, reedy colour. Sidechain takes its tones from the partials of the track sent to Resolvent's sidechain, so one sound moves into another's notes.",
+        "MPE In stays with the session when you change presets. Channel 1 moves the whole chord with a default bend range of ±2 semitones. Channels 2–16 each carry one finger. In Notes, bend moves one family of lanes, pressure draws more sound into them and slide tilts them towards the highs or lows. In Harmonics the lowest finger controls the one series. Sidechain still follows the other track.",
+        "The pedal holds each finger’s last bend and colour. A slow lift releases its pull over 380 ms, a fast one in as little as 95 ms. Once all the fingers lift, the target you set on the panel comes back. With MPE In off, the last chord stays until you replace it.",
         "Texture sets how much of what is not a partial is kept: at 100% the breath, the noise and the drums pass as they came, and lower leaves only the tuned part of the sound.",
       ],
       sections: ["Target"],

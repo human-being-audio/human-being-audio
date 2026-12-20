@@ -7,6 +7,8 @@
 #include <hba/host/cpu_load.h>
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_learn.h>
+#include <hba/host/midi_expression.h>
+#include <hba/host/mpe.h>
 #include <hba/host/parameters.h>
 #include <hba/host/realtime_updater.h>
 #include <hba/host/studio_processor.h>
@@ -77,6 +79,7 @@ class Processor final : public hba::host::StudioProcessor<Processor>, private hb
     bool prepared() const { return ready.load(); }
 
     juce::AudioProcessorValueTreeState state;
+    hba::host::MpeSwitch mpe{state.state};
     hba::host::CpuLoad cpuLoad;
     CurveStore curves;
     RouteStore modulation;
@@ -104,6 +107,7 @@ class Processor final : public hba::host::StudioProcessor<Processor>, private hb
     ModCurves audioCurves_ = defaultModCurves();
     std::unique_ptr<Browser> instance;
     // After `state`, whose parameters it moves.
-    hba::host::MidiLearn learn_{*this, {}};
+    hba::host::MidiLearn learn_{*this, {hba::core::kSustainCc, hba::core::kSlideCc}};
+    hba::host::MidiExpressionParser expression_;
 };
 } // namespace kd

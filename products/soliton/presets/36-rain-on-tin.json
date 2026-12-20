@@ -241,8 +241,8 @@
         },
         {
             "source": "Slide",
-            "dest": "stretch",
-            "amount": 0.17
+            "dest": "odd",
+            "amount": 0.32
         },
         {
             "source": "Mod Env",

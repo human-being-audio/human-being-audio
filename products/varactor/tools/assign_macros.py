@@ -3,7 +3,7 @@
 
 Every preset receives 8 uniquely tailored, single-word macro names (<= 9 letters, alpha-only)
 with level-compensated routes engineered so every macro moves the sound audibly across
-0% -> 50% -> 100% travel without exceeding +3 dB peak/RMS or leaving fewer than 4 free slots of 32.
+0% -> 50% -> 100% travel without exceeding +3 dB peak/RMS or leaving fewer than 4 free slots of 48.
 
 Usage:
   python3 products/varactor/tools/assign_macros.py --rewrite
@@ -506,38 +506,31 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[Route]]:
     return names, routes
 
 
+# Keep the original macro voicings independent of how many expression routes a sound has.
+OMIT = {
+    "10-jp-feedback-shredder.json": {("Macro 8", "delayMix")},
+    "27-dub-chord-stabs-arp.json": {("Macro 8", "chorusMix")},
+    "36-berghain-iron-pluck.json": {("Macro 8", "delayMix")},
+    "39-acid-siren-riser.json": {("Macro 8", "chorusMix")},
+    "46-voltage-drone-cell.json": {("Macro 8", "chorusMix")},
+    "86-ferrofluid-ring-warp.json": {("Macro 8", "delayMix")},
+    "92-cds-amber-horizon.json": {("Macro 8", "chorusMix")},
+    "93-dimension-fold-pad.json": {("Macro 8", "chorusMix")},
+    "94-velvet-acid-strings.json": {("Macro 8", "delayMix")},
+    "96-submerged-dub-organ.json": {("Macro 8", "delayMix"), ("Macro 8", "chorusMix")},
+    "97-aurora-chebyshev-pad.json": {("Macro 8", "chorusMix")},
+    "99-incandescent-finale.json": {("Macro 7", "ampSustain"), ("Macro 8", "chorusMix")},
+}
+
+
 def rewritten(filename: str, preset: dict) -> dict:
     data_with_fn = dict(preset)
     data_with_fn["filename"] = filename
 
     non_macro = own_routes(preset)
     names, macro_routes = build_macro_routes(data_with_fn)
-    combined = non_macro + macro_routes
-    if len(combined) > 28:
-        drop_needed = len(combined) - 28
-        counts: dict[str, int] = {}
-        for rt_item in macro_routes:
-            counts[rt_item["source"]] = counts.get(rt_item["source"], 0) + 1
-        trimmed: list[Route] = []
-        for rt_item in reversed(macro_routes):
-            if (
-                drop_needed > 0
-                and counts[rt_item["source"]] > 2
-                and rt_item["dest"]
-                not in (
-                    "outputGain",
-                    "acidCutoff",
-                    "foldAmount",
-                    "spaceMix",
-                    "stereoWidth",
-                )
-            ):
-                counts[rt_item["source"]] -= 1
-                drop_needed -= 1
-                continue
-            trimmed.append(rt_item)
-        trimmed.reverse()
-        combined = non_macro + trimmed
+    omit = OMIT.get(filename, set())
+    combined = non_macro + [r for r in macro_routes if (r["source"], r["dest"]) not in omit]
 
     if isinstance(preset.get("params"), dict):
         rest(preset["params"])
@@ -545,4 +538,4 @@ def rewritten(filename: str, preset: dict) -> dict:
 
 
 if __name__ == "__main__":
-    raise SystemExit(run_macros_main(PRESETS_DIR, rewritten, slots=32, free=4, key="name", default=None))
+    raise SystemExit(run_macros_main(PRESETS_DIR, rewritten, slots=48, free=4, key="name", default=None))

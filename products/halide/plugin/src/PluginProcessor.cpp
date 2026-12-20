@@ -110,7 +110,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
         float bendDiv;
 
         void onNoteOn(int note, float velocity) noexcept { engine.noteOn(note, velocity, member > 0 ? member : 1); }
-        void onNoteOff(int note) noexcept { engine.noteOff(note, member > 0 ? member : 1); }
+        void onNoteOff(int note, float velocity) noexcept { engine.noteOff(note, member > 0 ? member : 1, velocity); }
         void onPitchBend(float semitones) noexcept {
             if (member > 0) {
                 engine.setChannelPitchBend(member, semitones);
@@ -125,7 +125,11 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
                 engine.setMemberBendRange(semitones);
         }
         void onModWheel(float norm01) noexcept { expr.modWheel = std::clamp(norm01, 0.0f, 1.0f); }
-        void onSustain(bool down) noexcept { expr.sustain = down; }
+        void onSustain(bool down) noexcept {
+            if (!member)
+                expr.sustain = down;
+            engine.setSustain(down, member);
+        }
         void onTimbre(float norm01) noexcept {
             const float bipolar = std::clamp(2.0f * norm01 - 1.0f, -1.0f, 1.0f);
             if (member > 0)
@@ -141,7 +145,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
                 expr.pressure = p;
         }
         void onPolyAftertouch(int note, float norm01) noexcept {
-            engine.setNotePressure(note, std::clamp(norm01, 0.0f, 1.0f));
+            engine.setNotePressure(note, std::clamp(norm01, 0.0f, 1.0f), member);
         }
         void onResetControllers() noexcept {
             if (member > 0) {
@@ -150,10 +154,11 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
                 engine.setChannelPressure(member, 0.0f);
             } else {
                 expr = {};
-                engine.clearNotePressures();
             }
+            engine.setSustain(false, member);
+            engine.clearNotePressures(member);
         }
-        void onAllNotesOff() noexcept { engine.allNotesOff(); }
+        void onAllNotesOff() noexcept { engine.allNotesOff(member); }
     };
 
     const int ch = message.getChannel();
@@ -203,6 +208,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         midiParser_.setMpe(mpeOn);
         engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
         engine_.allNotesOff();
+        engine_.clearMemberExpression();
     }
     engine_.setTuning(tuning.syncForBlock(static_cast<double>(params[ParamId::refPitch]), lastMpe_, midi));
 

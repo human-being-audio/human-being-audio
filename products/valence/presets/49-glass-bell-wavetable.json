@@ -57,6 +57,16 @@
     ],
     "modMatrix": [
         {
+            "source": "Aftertouch",
+            "dest": "FM Amt",
+            "amount": 0.12
+        },
+        {
+            "source": "MPE Slide",
+            "dest": "WT Morph",
+            "amount": 0.44
+        },
+        {
             "source": "Macro 1",
             "dest": "Env Amt",
             "amount": 0.4

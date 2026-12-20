@@ -171,6 +171,11 @@
             "amount": 0.4
         },
         {
+            "source": "Slide",
+            "dest": "detune",
+            "amount": 0.17
+        },
+        {
             "source": "Macro 1",
             "dest": "filt1Hz",
             "amount": -0.5

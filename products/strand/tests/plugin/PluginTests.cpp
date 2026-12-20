@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/test/mpe_probe.h>
 #include <hba/host/model_edits.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
@@ -607,4 +608,8 @@ TEST_CASE("Painting the arp velocity lane edits many parameters in one undo and 
     m.toggleAB();
     for (int i = 0; i < sn::kArpSteps; ++i)
         CHECK(m.get(sn::arpStep(i)) == painted[sn::arpStep(i)]);
+}
+
+TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
+    hba::host::test::probeMemberIsolation<sn::PluginProcessor>();
 }

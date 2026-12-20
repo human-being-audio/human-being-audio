@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Torus Glide's real-time engine: one note at a time spread over five voices (Spiral's partial bank, Copedent's
+// Torus Glide's real-time engine: one root or five independent MPE fingers (Spiral's partial bank, Copedent's
 // chord scenes, Mobius' wrapped torus), a mono Sub-Anchor under an LR4 crossover, the oversampled ADAA2 shaper,
 // eight filter modes, the Risset gate, the stereo Space, and the shared modulation (four Motion modulators, the
 // envelope, expression, the pad and eight macros through a 32-slot matrix, read every 32-sample control tick).
@@ -100,6 +100,16 @@ class Engine {
     void sustain(bool down) noexcept HBA_NONBLOCKING;
     void allNotesOff() noexcept HBA_NONBLOCKING;
 
+    // MPE lower zone. Channel 1 keeps the ordinary keyboard, pedal and expression controls above.
+    void memberOn(int channel, int note, float velocity) noexcept HBA_NONBLOCKING;
+    void memberOff(int channel, int note, float releaseVelocity = 0.0f) noexcept HBA_NONBLOCKING;
+    void memberBend(int channel, float semitones) noexcept HBA_NONBLOCKING;
+    void memberPressure(int channel, float amount, int note = -1) noexcept HBA_NONBLOCKING;
+    void memberSlide(int channel, float amount) noexcept HBA_NONBLOCKING;
+    void memberSustain(int channel, bool down) noexcept HBA_NONBLOCKING;
+    void memberReset(int channel) noexcept HBA_NONBLOCKING;
+    void memberAllOff(int channel) noexcept HBA_NONBLOCKING;
+
     int activeNote() const noexcept HBA_NONBLOCKING { return currentNote_; }
     static constexpr double kSilentEnvelope = 1e-6;
     static constexpr double spaceDrainSeconds(double amount) noexcept { return 0.04 + amount * 1.45; }
@@ -129,6 +139,9 @@ class Engine {
         int baseNote = 41;
         int lastBend14 = 8192;
         int lastTimbre7 = 64;
+        int lastPressure7 = 0;
+        std::uint8_t lift = 0;
+        std::uint64_t strike = 0;
         int fold = 0; // octaves the pitch was folded by to stay inside MIDI's 12..116
     };
 
@@ -152,6 +165,37 @@ class Engine {
         double bellLog2 = 8.32; // log2(curBellCenter), refreshed with it at control rate
         std::array<double, kVoiceCount> chordRatio{1.0, 1.0, 1.0, 1.0, 1.0}; // 2^(interval / 12) per Spiral voice
     };
+    struct Expression {
+        float bend = 0, pressure = 0, slide = 0;
+        bool pedal = false;
+    };
+    struct Finger {
+        std::uint64_t strike = 0;
+        int channel = 0, note = 0;
+        bool down = false;
+        double velocity = 0, level = 0, pressure = 0, slide = 0, origin = 0;
+        double releaseRate = 1;
+        int world = -1;
+        Expression held{};
+        hba::dsp::Smoother pitch;
+    };
+    struct Keyboard {
+        std::array<Expression, 17> channels{};
+        std::array<Finger, kVoiceCount> lanes{};
+        int anchor = 41;
+        double subPhase = 0, strength = 0;
+        std::uint64_t serial = 0;
+        bool engaged = false;
+        bool playing() const noexcept HBA_NONBLOCKING {
+            for (const auto& f : lanes)
+                if (f.channel != 0)
+                    return true;
+            return false;
+        }
+    } fingers_;
+    void releasePedalled() noexcept HBA_NONBLOCKING;
+    void renderFingers(Mode mode, const ModeRenderArgs& a, double& bodyL, double& bodyR,
+                       double& sub) noexcept HBA_NONBLOCKING;
     void renderSpiralSample(const ModeRenderArgs& a, double& sumBodyL, double& sumBodyR, double& sumSub,
                             double& lastEffectiveBellLog2) noexcept HBA_NONBLOCKING;
     void renderCopedentSample(const ModeRenderArgs& a, double& sumBodyL, double& sumBodyR,

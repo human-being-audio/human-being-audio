@@ -1559,7 +1559,12 @@ void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONB
     impl_->triggerNote(midiNote, velocity, impl_->cachedPlayMode, channel);
 }
 
-void Engine::noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING {
+void Engine::noteOff(int midiNote, int channel, float releaseVelocity) noexcept HBA_NONBLOCKING {
+    if (channel >= 2) {
+        for (auto& v : impl_->voices)
+            if (v.gate && v.note == midiNote && v.channel == channel)
+                v.ampEnv.setReleaseVelocity(releaseVelocity);
+    }
     impl_->releaseNote(midiNote, impl_->cachedPlayMode, channel);
 }
 

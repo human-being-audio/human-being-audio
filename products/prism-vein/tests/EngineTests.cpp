@@ -641,3 +641,124 @@ TEST_CASE("Sidechain decay and Comb tame envelope are sample-rate invariant acro
     REQUIRE(tame48 > 0.2f);
     CHECK(tame96 == Approx(tame48).margin(0.5f));
 }
+
+TEST_CASE("MPE keeps two unison strings separate through a bend, lift and pedal", "[mpe]") {
+    Params p;
+    p.set(ParamId::glideMs, 0.0f);
+    p.set(ParamId::detune, 0.0f);
+    auto e = makeEngine(p);
+    TestSignal sig;
+    auto& fingers = e->members();
+    fingers.noteOn(2, 60, 0.8f);
+    fingers.noteOn(16, 60, 0.8f);
+    render(*e, 0.1, 127, sig);
+    const auto start = e->telemetry();
+    REQUIRE(start.midiChord);
+    REQUIRE(start.voiceCount == 2);
+    REQUIRE(start.voiceHz[0] == start.voiceHz[1]);
+    fingers.bend(16, 12);
+    fingers.pressure(16, 1.0f);
+    fingers.slide(16, 0.6f);
+    fingers.sustain(1, true);
+    fingers.noteOff(16, 60);
+    fingers.bend(16, 0);
+    render(*e, 0.15, 127, sig);
+    REQUIRE(e->telemetry().voiceHz[0] == start.voiceHz[0]);
+    REQUIRE(e->telemetry().voiceHz[1] == Approx(2.0f * start.voiceHz[1]).epsilon(0.001));
+    fingers.noteOff(2, 60, 1);
+    fingers.sustain(1, false);
+    render(*e, 0.5, 127, sig);
+    REQUIRE_FALSE(e->telemetry().midiChord);
+}
+
+TEST_CASE("Pressure catches only its own string and slide can pick out an overtone", "[mpe]") {
+    Voices v;
+    v.count = 2;
+    v.voice[0].hz = 220;
+    v.voice[1].hz = 330;
+    LatticeShape s;
+    s.partials = 12;
+    s.decayMs = 400;
+    ModeTable a, b;
+    buildModes(v, s, kFs, a);
+    v.voice[1].pressure = 1.0;
+    v.voice[1].slide = 1.0;
+    buildModes(v, s, kFs, b);
+    for (std::size_t i = 0; i < kMaxPartials; ++i) {
+        REQUIRE(b.mode[i].k == a.mode[i].k);
+        REQUIRE(b.mode[i].gainL == a.mode[i].gainL);
+    }
+    REQUIRE(b.mode[kMaxPartials].k < 0.01 * a.mode[kMaxPartials].k);
+    REQUIRE(b.mode[kMaxPartials].kOut == a.mode[kMaxPartials].kOut);
+    REQUIRE(b.mode[kMaxPartials + 7].gainL > 2.0 * a.mode[kMaxPartials + 7].gainL);
+    REQUIRE(b.mode[kMaxPartials].gainL < a.mode[kMaxPartials].gainL);
+}
+
+TEST_CASE("MPE hold changes chord on a new phrase and the display drops lifted strings", "[mpe]") {
+    Params p;
+    p.set(ParamId::hold, 1.0f);
+    auto e = makeEngine(p);
+    TestSignal sig;
+    auto& f = e->members();
+    f.noteOn(2, 60, 1);
+    f.noteOn(3, 67, 1);
+    render(*e, 0.1, 61, sig);
+    f.noteOff(2, 60);
+    f.noteOff(3, 67);
+    render(*e, 0.45, 61, sig);
+    REQUIRE(e->telemetry().voiceCount == 2);
+    f.noteOn(15, 57, 1);
+    render(*e, 0.1, 61, sig);
+    REQUIRE(e->telemetry().voiceCount == 1);
+    f.noteOn(16, 62, 1);
+    render(*e, 0.1, 61, sig);
+    const float hz = e->telemetry().voiceHz[1];
+    p.set(ParamId::hold, 0.0f);
+    e->setParams(p);
+    f.noteOff(15, 57, 1);
+    render(*e, 0.1, 61, sig);
+    REQUIRE(e->telemetry().voiceCount == 1);
+    REQUIRE(e->telemetry().voiceHz[0] == hz);
+    f.panic(16);
+    render(*e, 0.1, 61, sig);
+    REQUIRE_FALSE(e->telemetry().midiChord);
+}
+
+TEST_CASE("A ringing MPE string keeps the same gain whichever finger lifts first", "[mpe]") {
+    Params p;
+    p.set(ParamId::detune, 0.0f);
+    const auto gains = [&](int lift, double elapsed) {
+        auto e = makeEngine(p);
+        TestSignal sig;
+        auto& f = e->members();
+        f.noteOn(2, 60, 1);
+        f.noteOn(3, 60, 1);
+        render(*e, 0.18, 64, sig);
+        f.noteOff(lift, 60, 1);
+        render(*e, elapsed, 64, sig);
+        Voices strings;
+        const auto& t = e->telemetry();
+        strings.voice = t.playedVoices;
+        // Reproduce the bank's string indices, including a silent slot before the survivor.
+        if (t.voiceCount == 1 && lift == 2) {
+            strings.voice[1] = strings.voice[0];
+            strings.voice[0].level = 0.0;
+        }
+        strings.count = t.voiceCount == 1 && lift == 3 ? 1 : 2;
+        const auto survivor = lift == 2 ? 1u : 0u;
+        LatticeShape shape;
+        shape.width = 0;
+        ModeTable modes;
+        CombTable combs;
+        buildModes(strings, shape, kFs, modes);
+        buildCombs(strings, shape, kFs, combs);
+        return std::array{modes.mode[survivor * kMaxPartials].gainL, combs.voice[survivor].gainL};
+    };
+    const auto start = gains(2, 0.001);
+    const auto end = gains(2, 0.09);
+    const auto alternate = gains(3, 0.09);
+    for (std::size_t i = 0; i < start.size(); ++i) {
+        CHECK(end[i] == Approx(alternate[i]));
+        CHECK(end[i] > 1.2 * start[i]);
+    }
+}

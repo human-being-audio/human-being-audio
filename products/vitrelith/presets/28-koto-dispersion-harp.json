@@ -178,6 +178,16 @@
             "source": "Slide"
         },
         {
+            "amount": 0.28,
+            "dest": "filtRes",
+            "source": "Slide"
+        },
+        {
+            "amount": 0.17,
+            "dest": "vpmIndex",
+            "source": "Pressure"
+        },
+        {
             "amount": -0.78,
             "dest": "filtCutoff",
             "source": "Macro 1"
