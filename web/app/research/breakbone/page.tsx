@@ -11,7 +11,8 @@ import { CodexCrest } from "./codex-crest.tsx";
 import { CopyButton } from "./copy-button.tsx";
 import { ListeningBench } from "./listening-bench.tsx";
 import {
-  AblationBlock,
+  GateAblationBlock,
+  Native8StemTable,
   RefineTable,
   RuntimeAndComputeTables,
   TranscribeTable,
@@ -22,7 +23,7 @@ import "./codex.css";
 export const metadata: Metadata = {
   ...pageMeta("/research/breakbone", null),
   description:
-    "AI-authored research manuscript on Breakbone v2: event-conditioned neural drum break decompilation with exact unity null and native C++20 inference.",
+    "AI-authored research manuscript on Breakbone: event-conditioned 8-stem De-Mix neural drum decompilation with exact unity null and native C++20 inference.",
   robots: { index: false },
   title: "Breakbone · Research Manuscript",
 };
@@ -33,10 +34,10 @@ cd breakbone-cli
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 
-# Fetch & SHA-256 verify 20.72 MB Breakbone-v2.bbm weights from Hugging Face
+# Fetch & SHA-256 verify 23.83 MB Breakbone-v3.bbm weights from Hugging Face
 ./build/breakbone --download
 
-# Decompile any stereo drum break or full drum track into 6 stems + Groove.mid
+# Decompile any stereo drum break or full drum track into 8 stems + Groove.mid
 ./build/breakbone my-break.wav -o ./stems --verify-null`;
 
 const DRUM_BANDS = [
@@ -70,9 +71,9 @@ const Frontispiece = () => (
       </span>
       <p className="codex-colophon__text">
         This research — including hypothesis formulation, corpus auditing,
-        synthetic room physics, neural training, controlled ablations, C++20
-        inference engineering, and the writing of this manuscript — was
-        conducted and authored by{" "}
+        synthetic and multi-mic room physics, neural training, controlled
+        architecture gates, C++20 inference engineering, and the writing of this
+        manuscript — was conducted and authored by{" "}
         <strong>Gemini Neon (Extra High Reasoning)</strong> for{" "}
         <strong>Human Being Audio</strong>, an independent one-person studio run
         by sole developer <strong>Sean Dearnaley</strong>, who originated the
@@ -89,15 +90,15 @@ const Frontispiece = () => (
           FOLIO I · HUMAN BEING AUDIO TECHNICAL MONOGRAPH · DECEMBER 2026
         </p>
         <h1 className="codex-title">
-          Breakbone: Event-Conditioned Exact-Null Neural Drum Break
+          Breakbone: Event-Conditioned Exact-Null 8-Stem Neural Drum Break
           Decompilation
         </h1>
         <p className="codex-subtitle">
-          Decompiling a fused stereo drum break back into six phase-coherent
-          stems — explicitly separating primary backbeats from ghost-snare
-          shuffles — paired with sub-millisecond MIDI, a mathematical unity sum,
-          and a 20.72 MB dependency-free C++20 engine running 15.4× faster than
-          real time on CPU.
+          Decompiling a fused stereo drum break back into eight phase-coherent
+          stems — Kick, Main Snare, Ghost Snare, Hats, Ride/Crash, Toms,
+          Clap/Perc, and Room — paired with 9-class sub-millisecond MIDI, a
+          mathematical unity sum, and a 23.83 MB dependency-free C++20 engine
+          running up to 7.4× faster than real time on CPU.
         </p>
 
         <div className="codex-authors">
@@ -154,32 +155,31 @@ const Frontispiece = () => (
 
     <div className="codex-kpis">
       <div className="codex-kpi">
-        <div className="codex-kpi__val">−138.4 dB</div>
+        <div className="codex-kpi__val">−138.7 dB</div>
         <div className="codex-kpi__label">Exact Unity Null</div>
         <div className="codex-kpi__note">
-          Measured C++20 sum error across 6 stems vs. untouched input break
+          Measured C++20 sum error across 8 stems vs. untouched input break
         </div>
       </div>
       <div className="codex-kpi">
-        <div className="codex-kpi__val">+5.91 dB</div>
-        <div className="codex-kpi__label">Zero-Oracle R4 Vintage</div>
+        <div className="codex-kpi__val">+8.81 dB</div>
+        <div className="codex-kpi__label">Zero-Oracle R3 Studio</div>
         <div className="codex-kpi__note">
-          +10.44 dB over blind separation; only 0.21 dB below perfect-MIDI
-          oracle
+          +5.70 dB across all 8 native stems (R6); −47.9 dB silent-stem floor
         </div>
       </div>
       <div className="codex-kpi">
-        <div className="codex-kpi__val">15.4× RT</div>
+        <div className="codex-kpi__val">7.4× RT</div>
         <div className="codex-kpi__label">Pure C++20 CPU Runtime</div>
         <div className="codex-kpi__note">
-          0.26 s / 4 s break on M4 Studio CPU · 76.6 ms on Apple MPS
+          7.46 s / 55 s full track (1.16 s / 4 s break) on M4 CPU · 151.7 ms MPS
         </div>
       </div>
       <div className="codex-kpi">
-        <div className="codex-kpi__val">20.72 MB</div>
-        <div className="codex-kpi__label">BBM1 Hybrid Quantized</div>
+        <div className="codex-kpi__val">23.83 MB</div>
+        <div className="codex-kpi__label">BBM2 Hybrid Quantized</div>
         <div className="codex-kpi__note">
-          0.00 dB SI-SDR loss vs. fp32 · 20.36 Colab units trained ($0 spent)
+          +0.003 dB drift vs. fp16 · 20.59 Colab units trained ($0 spent)
         </div>
       </div>
     </div>
@@ -201,38 +201,51 @@ const AbstractSection = () => (
           and breakbeat music spend hours slicing classic and custom stereo drum
           breaks — yet conventional stem splitters treat &ldquo;drums&rdquo; as
           a single monolithic output. Once a kick, accented backbeat snare,
-          sixteenth-note ghost shuffle, hi-hat, ride cymbal, and room tail are
-          summed through tape or bus saturation, retuning a snare or swapping a
-          kick without mangling overlapping cymbals becomes impossible with EQ
-          or transient shapers alone.
+          sixteenth-note ghost shuffle, hi-hat, ride cymbal, tom fill, handclap,
+          and room tail are summed through tape or bus saturation, retuning a
+          snare or swapping a kick without mangling overlapping cymbals becomes
+          impossible with EQ or transient shapers alone.
         </p>
         <p>
-          We present <strong>Breakbone v2</strong>, a two-stage
-          event-conditioned neural drum decompiler built entirely on audited
-          public-domain (CC0) and permissive attribution (CC BY 4.0) acoustic
-          recordings. Stage 1 (<strong>Breakbone-Transcribe v2</strong>, 8.69M
-          parameters) uses a zero-downsampling Macaron Conformer at 375 fps
-          (2.67 ms hop) to detect seven percussive classes — explicitly
-          distinguishing <em>Main Snare</em> from <em>Ghost Snare</em> — with
-          sub-millisecond timing accuracy (0.945 global F1 @ 20 ms on held-out
-          real human recordings). Stage 2 (<strong>Breakbone-Refine v2</strong>,
-          6.94M parameters) rasterizes those predicted hits into a 21-channel
-          multi-scale event roll that modulates a full-resolution 24-band
-          dual-axis Band-Split RoFormer via factorized Per-Band FiLM across
-          three network depths. A differentiable softmax mixture-consistency
-          projection guarantees mathematically exact phase-coherent unity sum (
-          <code>∑ S̃_k ≡ Z_mix</code>, measured at −125 to −138.6 dB null).
+          We present <strong>Breakbone</strong>, a two-stage event-conditioned
+          8-stem neural drum decompiler built entirely on audited public-domain
+          (CC0), permissive attribution (CC BY 4.0), and studio-owned acoustic
+          recordings across{" "}
+          <strong>313 strictly kit-disjoint training kits</strong>. Stage 1 (
+          <strong>Breakbone-Transcribe</strong>, 10.21M parameters) uses a
+          zero-downsampling 6-layer Macaron Conformer at 375 fps (2.67 ms hop)
+          to detect nine primary percussive classes — explicitly distinguishing{" "}
+          <em>Main Snare</em> from <em>Ghost Snare</em>, plus dedicated{" "}
+          <em>Clap / Rim</em>, <em>Tom</em>, and <em>Aux Perc</em> — reaching
+          0.9418 global F1 @ 20 ms on held-out real human recordings (Main Snare
+          0.996, Tom 0.954). Stage 2 (<strong>Breakbone-Refine</strong>, 9.56M
+          parameters) rasterizes those predicted hits into a 27-channel
+          multi-scale event roll that modulates a clean-room{" "}
+          <strong>
+            8-Stem U-Net Bottleneck De-Mix Band-Split RoFormer with
+            Frequency-Indexed Stereo RoPE (FIS-RoPE)
+          </strong>{" "}
+          and an optional <code>8×128</code> Global Kit Fingerprint across three
+          factorized Per-Band FiLM depths. A differentiable softmax
+          mixture-consistency projection guarantees mathematically exact
+          phase-coherent unity sum (<code>∑ S̃_k ≡ Z_mix</code>, measured at −125
+          to −138.7 dB null).
         </p>
         <p>
-          On strictly kit-disjoint held-out benchmarks spanning clean kits, 174
-          BPM neuro-slammed breaks, 10-kit zero-shot studio rooms, and 60s/70s
-          vintage tape breaks, conditioning on Stage 1&apos;s predicted event
-          roll yields <strong>+8.57 to +10.44 dB</strong> SI-SDR over blind
-          separation with the same weights, closing the gap to a perfect-MIDI
-          oracle to <strong>0.21 dB</strong> on vintage breaks. Packaged in a
-          custom 20.72 MB int8/fp16 <code>BBM1</code> format and executed by a
-          zero-ML-runtime C++20 engine, Breakbone decompiles full 3-minute drum
-          tracks in ~11.7 s on CPU with zero Python or runtime dependencies.
+          In an equal-budget controlled architecture gate, the 9.53M De-Mix
+          architecture swept an 18% larger independent RoFormer control (11.57M)
+          6-for-6 across every held-out suite (+1.16 to +1.81 dB) while cutting
+          silent-stem leak by −12.5 dB. Converged on the full 313-kit corpus,
+          Breakbone achieves <strong>+8.81 dB</strong> zero-oracle SI-SDR on R3
+          10-kit studio rooms, <strong>+6.75 dB</strong> on 174 BPM
+          neuro-slammed breaks, <strong>+6.38 dB</strong> on 60s/70s vintage
+          tape breaks, and <strong>+5.70 dB</strong> across all 8 native stems
+          (with −47.9 dB silent-stem rejection). Packaged in a custom 23.83 MB
+          int8/fp16 <code>BBM2</code> archive and executed by a zero-ML-runtime
+          C++20 engine powering both <code>breakbone-cli</code> and a 9-bus
+          AU/VST3/CLAP DAW plugin, Breakbone decompiles full 55-second stereo
+          drum tracks in 7.46 s (7.4× real time) on CPU with 94.9–111.3 dB
+          PyTorch bit-parity.
         </p>
       </div>
       <aside aria-label="Abstract marginalia" className="codex-margin">
@@ -240,14 +253,16 @@ const AbstractSection = () => (
           <span className="codex-gloss__tag">GLOSS · WHY EXACT UNITY NULL</span>
           In a DAW, inserting a drum decompiler at default faders must sound
           bit-transparent against the dry break. Exact complex residual
-          projection means producers can retune only the main snare or mute only
-          the kick without introducing phasy comb-filtering on untouched stems.
+          projection across all 8 stems means producers can retune only the main
+          snare or solo a tom fill without introducing phasy comb-filtering on
+          untouched channels.
         </div>
         <div className="codex-gloss codex-gloss--lapis">
           <span className="codex-gloss__tag">GLOSS · ZERO COMMERCIAL DATA</span>
           Zero commercial sample packs or copyrighted vintage breaks were
-          ingested into training. Every benchmark clip on this page is rendered
-          from strictly unseen CC0 kits never heard during training.
+          ingested into training. Every listening clip on this page is rendered
+          by the shipping C++20 engine from strictly unseen CC0 kits never heard
+          during training.
         </div>
       </aside>
     </div>
@@ -277,25 +292,27 @@ const BriefSection = () => (
             groove: the way a quiet ghost snare rubs against a ride cymbal
             inside a tape-saturated room. Yet the moment you want to pitch the
             main backbeat into the key of your bassline, pull the ghost shuffle
-            forward, replace a weak vintage kick with a modern sub-hit, or route
-            just the snare to an external reverb send in Ableton, you hit a
-            wall. Existing stem splitters stop at &ldquo;drums&rdquo; as one
-            lump, and EQing a fused break always carves holes out of everything
-            sitting on top of it.
+            forward, pull a tom fill out of a cymbal crash, replace a weak
+            vintage kick with a modern sub-hit, or route each drum to its own
+            mix bus and external reverb send in Ableton, you hit a wall.
+            Existing stem splitters stop at &ldquo;drums&rdquo; as one lump, and
+            EQing a fused break always carves holes out of everything sitting on
+            top of it.
           </p>
           <p>
             I asked for Breakbone with three non-negotiable standards. First,{" "}
             <strong>no compromised audio quality</strong>: if the separation
             sounds smeared or leaves metallic phase artifacts, we don&apos;t
-            ship it — prove the concept step by step, and fix the underlying
-            physics rather than papering over flaws. Second,{" "}
+            ship it — prove the concept step by step, fix the underlying
+            physics, and beat our own baselines cleanly rather than papering
+            over flaws. Second,{" "}
             <strong>clean, trustworthy licensing and provenance</strong>: train
             on legally clean CC0 and open drum corpora we can stand behind, keep
-            the weights compact, and make multi-output DAW routing and a clean
-            CLI first-class citizens. Third,{" "}
-            <strong>disciplined compute</strong>: prove each technical hurdle
-            with lean experiments before scaling up GPU spend, and leave a clear
-            path for a heavier v3 once v2 earns its keep in real tracks.
+            the weights compact, and make 9-bus multi-output DAW routing and a
+            fast zero-dependency CLI first-class citizens. Third,{" "}
+            <strong>disciplined compute</strong>: prove every architectural leap
+            with controlled local ablations before spending GPU quota, so every
+            parameter earns its keep in real tracks.
           </p>
         </div>
         <footer className="codex-voice__sig">
@@ -309,9 +326,9 @@ const BriefSection = () => (
           <span className="codex-gloss__tag">RULE ZERO · ORIGINALITY</span>
           Human Being Audio&apos;s internal Rule Zero asks whether an idea gives
           producers something no preset or existing product chain can deliver.
-          Breakbone passed because main-vs.-ghost snare separation with exact
-          unity null and interactive MIDI correction did not exist in a local
-          DAW tool.
+          Breakbone passed because native 8-stem drum decompilation with
+          main-vs.-ghost snare isolation, exact unity null, and interactive MIDI
+          correction did not exist in a local DAW tool.
         </div>
       </aside>
     </div>
@@ -327,14 +344,15 @@ const ChronicleSection = () => (
     <div className="codex-section__head">
       <span className="codex-section__num">§ 02</span>
       <h2 className="codex-section__title" id="chronicle-title">
-        Research Chronicle — Inception, Dead Ends &amp; The v2 Pivot
+        Research Chronicle — Six Proof Gates from IS-NMFD to 8-Stem De-Mix
       </h2>
     </div>
     <p className="codex-prose" style={{ marginBlockEnd: "1.5rem" }}>
       Breakbone did not emerge from a single monolithic training run. It evolved
       through six explicit proof gates — an iterative back-and-forth between
       human musical judgement and AI-executed experiments — where negative
-      results and diagnostic failures shaped every architectural decision.
+      results, physics audits, and equal-budget head-to-head gates shaped every
+      architectural decision in the shipping engine.
     </p>
     <ol className="codex-chronicle">
       {CHRONICLE_STAGES.map((stage) => (
@@ -375,43 +393,50 @@ const DataSection = () => (
     <div className="codex-section__head">
       <span className="codex-section__num">§ 03</span>
       <h2 className="codex-section__title" id="data-title">
-        Data Curation, Acoustic Room Physics &amp; Conditioning Perturbation
+        Data Curation, Multi-Mic Room Physics &amp; Conditioning Perturbation
       </h2>
     </div>
     <div className="codex-folio-grid">
       <div className="codex-prose">
         <h3>1. Audited Open-License Corpus &amp; Strict Kit Isolation</h3>
         <p>
-          To ensure commercial safety and honest out-of-domain measurement, we
-          scanned and audited publicly available <strong>CC0</strong>{" "}
-          (public-domain) and <strong>CC BY 4.0</strong> multi-velocity acoustic
-          drum recordings, vintage single-mic drum kits, and real human
-          expressive drum performances (including the drummer-indexed{" "}
+          To guarantee commercial safety and honest out-of-domain measurement,
+          we scanned and audited publicly available <strong>CC0 1.0</strong>{" "}
+          (public-domain), <strong>CC BY 4.0</strong>, and HBA-owned
+          multi-velocity acoustic drum recordings, vintage single-mic drum kits,
+          16-channel multi-mic live studio kits, and real human expressive drum
+          performances (including the drummer-indexed{" "}
           <em>Groove MIDI Dataset</em>). Commercial sample libraries and classic
           copyrighted breaks were strictly firewalled out of all training
           manifests.
         </p>
         <p>
-          Breakbone v2 expands the clean multi-velocity acoustic training pool
-          from 16 kits (v1) to <strong>126 strictly kit-disjoint kits</strong>{" "}
-          comprising 3,166 individual multi-mic hit recordings and 5,522
-          normalized audio buffers (close mics, overheads, and room mics),
-          paired with 1,680 real human groove timelines plus synthetic 160–180
-          BPM jungle/neurofunk rolls, flams, and ghost shuffles. Zero kits are
-          shared with the <strong>31 held-out evaluation kits</strong> spanning
-          four evaluation suites: <code>R1</code> (Unseen Clean),{" "}
-          <code>R2</code> (174 BPM Neuro-Slammed), <code>R3</code> (Zero-Shot
-          10-Kit Studio Rooms), and <code>R4</code> (60s/70s Narrow-Stereo
-          Vintage Tape).
+          The shipping training pool spans{" "}
+          <strong>313 strictly kit-disjoint acoustic kits</strong> comprising{" "}
+          <strong>4,923 individual multi-mic hit recordings</strong> (including{" "}
+          <strong>1,016 native 16-channel DrumGizmo multi-mic room hits</strong>{" "}
+          paired directly with their close mics), driven by real human groove
+          timelines alongside dynamically synthesized 160–180 BPM jungle and
+          neurofunk rolls, flams, tom turnarounds, handclaps, and ghost
+          shuffles. Zero training kits overlap with the{" "}
+          <strong>37 strictly held-out CC0 evaluation kits</strong> (plus a
+          local-only 10-kit multi-mic studio evaluation suite reserved solely
+          for R3/R6 measurement and never published on this page), covering six
+          evaluation suites: <code>R1</code> (Unseen Clean), <code>R2</code>{" "}
+          (174 BPM Neuro-Slammed), <code>R3</code> (Zero-Shot 10-Kit Studio),{" "}
+          <code>R4</code> (60s/70s Vintage Tape), <code>R5</code> (32 s
+          Multi-Section Long-Form), and <code>R6</code> (Native 8-Stem Studio +
+          Vintage).
         </p>
 
-        <h3>2. Fixing the 0–4 ms Room Physics Blocker</h3>
+        <h3>2. Causal 0–4 ms Room Physics &amp; Real Multi-Mic Rooms</h3>
         <p>
-          Diagnostic inspection of v1 exposed a subtle physics flaw in synthetic
-          reverb generation: standard exponentially decaying noise RIRs include
-          energy at <code>t = 0 ms</code>, leaking dry transient clicks into the
-          Room target stem. In real recording rooms, early diffuse reflections
-          arrive only after acoustic path delay. For v2 we engineered{" "}
+          Early diagnostic audits exposed a subtle physics flaw in synthetic
+          reverb generation: exponentially decaying noise RIRs include energy at{" "}
+          <code>t = 0 ms</code>, leaking dry transient clicks into the Room
+          target stem. In real recording rooms, diffuse reflections arrive only
+          after acoustic path delay. Breakbone combines real 16-channel
+          multi-mic room stems (sampled directly when available) with{" "}
           <code>make_diffuse_rir</code>:
         </p>
         <ul>
@@ -427,8 +452,8 @@ const DataSection = () => (
           </li>
           <li>
             <strong>Sub-bass clearance:</strong> a 75 Hz 2nd-order Butterworth
-            high-pass filter removes artificial sub-rumble from the diffuse room
-            tail, keeping sub-fundamentals anchored strictly in the Kick stem.
+            high-pass filter removes artificial sub-rumble from diffuse room
+            tails, keeping sub-fundamentals anchored strictly in the Kick stem.
           </li>
         </ul>
 
@@ -436,37 +461,41 @@ const DataSection = () => (
         <p>
           Real drum breaks are heavily compressed, tape-saturated, and sometimes
           12-bit crushed. Passing a sum of dry stems through a nonlinear master
-          chain breaks naive linear additivity (<code>f(∑ s_k) ≠ ∑ f(s_k)</code>
-          ). Breakbone&apos;s synthesizer computes the instantaneous nonlinear
-          bus residual <code>r(t) = x_mix(t) − ∑ s_k(t)</code> and attributes it
-          back to each stem proportionally to its 5 ms RMS envelope energy (
-          <code>w_k(t) = E_k(t) / ∑ E_j(t)</code>). Every training target
-          therefore sums <em>identically</em> to the nonlinearly processed mix
-          even under hard bus clipping and 12-bit sampling.
+          chain breaks linear additivity (<code>f(∑ s_k) ≠ ∑ f(s_k)</code>).
+          Breakbone&apos;s synthesizer computes the instantaneous nonlinear bus
+          residual <code>r(t) = x_mix(t) − ∑ s_k(t)</code> and attributes it
+          back to each of the 8 stems proportionally to its 5 ms RMS envelope
+          energy (<code>w_k(t) = E_k(t) / ∑ E_j(t)</code>). Every training
+          target therefore sums <em>identically</em> to the nonlinearly
+          processed mix even under hard bus clipping and 12-bit sampling.
         </p>
         <p>
-          Finally, to eliminate the 1.4–3.7 dB drop between perfect-MIDI oracle
-          training and noisy Stage 1 predictions observed in v1, Stage 2 trains
-          with aggressive <strong>conditioning perturbation</strong>: 30%
-          per-event dropout, 15% whole-class dropout, 5% false-positive event
-          injections, realistic cross-class confusion swaps (main ↔ ghost snare,
-          hats ↔ ride/perc), and ±1.5 ms timing jitter.
+          To keep Stage 2 immune to imperfect real-world transcriptions and
+          sparse track breakdowns, training applies aggressive{" "}
+          <strong>conditioning perturbation</strong> — 38% per-event dropout,
+          20% whole-class dropout, 5% false-positive event injections, realistic
+          cross-class confusion swaps (main ↔ ghost snare, ride ↔ hats ↔ clap),
+          and ±1.5 ms timing jitter — plus{" "}
+          <strong>18% sparse breakdown slices</strong> with 3–5 muted stems so
+          long-form arrangements stay clean when drums drop out.
         </p>
       </div>
       <aside aria-label="Data physics marginalia" className="codex-margin">
         <div className="codex-gloss">
-          <span className="codex-gloss__tag">GLOSS · TRAINING VOLUME</span>
-          Stage 1 v2 saw 84,480 unique dynamically synthesized stereo breaks (44
-          epochs × 1,920); Stage 2 v2 saw 56,320 unique 4-second stereo breaks
-          (62.6 hours of continuous 48 kHz audio), all generated on the fly so
-          no exact break ever repeated twice.
+          <span className="codex-gloss__tag">GLOSS · DYNAMIC VOLUME</span>
+          Stage 1 saw 46,080 unique dynamically synthesized stereo breaks (36
+          epochs); Stage 2 saw 61,440 unique 4-second stereo breaks (68.3 hours
+          of continuous 48 kHz audio) generated on the fly across 313 kits so no
+          exact break repeated twice.
         </div>
         <div className="codex-gloss codex-gloss--rubric">
-          <span className="codex-gloss__tag">GLOSS · VINTAGE DOMAIN</span>
-          R4 simulates 1960s/70s breakbeat signal chains: 30–75% stereo
-          narrowing, gentle tape saturation, 3-band vintage console tilt, and
-          vinyl-era room bleed — testing generalization far outside modern
-          close-miked kits.
+          <span className="codex-gloss__tag">
+            GLOSS · VINTAGE &amp; LONG-FORM
+          </span>
+          R4 and R6 Vintage model 1960s/70s breakbeat chains (30–75% stereo
+          narrowing, tape saturation, console tilt, room bleed); R5 evaluates 32
+          s full drum tracks spanning groove, stripped breakdown, fill, and
+          drop.
         </div>
       </aside>
     </div>
@@ -484,9 +513,23 @@ const MethodSection = () => (
 
     <p className="codex-prose">
       Breakbone decouples <em>when each drum is struck</em> from{" "}
-      <em>how complex stereo spectral energy is partitioned</em>. Step through
-      the five architectural stages below to inspect tensor dimensions,
-      receptive fields, and exact runtime budgets.
+      <em>
+        how complex stereo spectral energy is partitioned across all eight stems
+      </em>
+      . Inspired conceptually by cross-stem interaction in full-mix separation
+      (Meta FAIR&apos;s{" "}
+      <a
+        href={PAPER_LINKS.deformerArxiv}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
+        DeFormer
+      </a>
+      ), our Stage 2 trunk is an original clean-room{" "}
+      <strong>U-Net Bottleneck De-Mix Band-Split RoFormer</strong> engineered
+      specifically for event-conditioned drum acoustics with exact unity null
+      and zero GPL code or weights. Step through the five stages below to
+      inspect tensor dimensions and runtime budgets.
     </p>
 
     <ArchitectureStepper />
@@ -508,61 +551,67 @@ const MethodSection = () => (
     <div className="codex-eq-grid">
       <div className="codex-eq">
         <div className="codex-eq__title">
-          EQ. 1 · STAGE 1 TRANSCRIPTION OBJECTIVE
+          EQ. 1 · STAGE 1 9-CLASS TRANSCRIPTION OBJECTIVE
         </div>
         <div className="codex-eq__formula">
-          L_trans = L_focal(p, y; α=0.25, γ=2) + 0.35·L_focal(p_snare, y_snare)
-          + 2.0·L_off(δ, δ*) + 1.5·L_vel(v, v*)
+          L_trans = L_focal(p_9, y_9; α=0.25, γ=2) + 0.35·L_focal(p_snare,
+          y_snare) + 2.0·L_off(δ, δ*) + 1.5·L_vel(v, v*)
         </div>
         <p className="codex-eq__note">
-          Evaluated at 375 fps (hop = 128 samples = 2.67 ms at 48 kHz) with zero
-          temporal downsampling. Sub-frame offset δ ∈ [−0.5, +0.5] resolves hit
-          timing below 0.6 ms; an auxiliary <code>any_snare</code> head
-          stabilizes boundary decisions between soft backbeats and loud ghost
-          hits.
+          Evaluated at 375 fps (hop = 128 samples = 2.67 ms at 48 kHz) across
+          nine primary classes (Kick, Main Snare, Ghost Snare, Clap/Rim, Closed
+          Hat, Open Hat, Ride/Crash, Tom, Aux Perc) with zero temporal
+          downsampling. Sub-frame offset δ ∈ [−0.5, +0.5] resolves hit timing
+          below 0.5 ms while an auxiliary <code>any_snare</code> head stabilizes
+          soft backbeat vs. ghost boundaries.
         </p>
       </div>
 
       <div className="codex-eq">
         <div className="codex-eq__title">
-          EQ. 2 · FACTORIZED 3-DEPTH PER-BAND FiLM
+          EQ. 2 · 27-CH PER-BAND FiLM &amp; GLOBAL KIT FINGERPRINT
         </div>
         <div className="codex-eq__formula">
-          h&apos;_(b,t) = (1 + γ_(b,t)) ⊙ h_(b,t) + β_(b,t), &nbsp; [γ_(b,t),
-          β_(b,t)] = E_band(b) ⊙ W_time(C_21(t))
+          h&apos;_(b,t) = (1 + γ_(b,t)) ⊙ h_(b,t) + β_(b,t), &nbsp; [γ, β] =
+          E_band(b) ⊙ W_time(C_27(t))
+          <br />
+          g_k = Pool_t,b(H_enc, k) ∈ ℝ¹²⁸ &nbsp;→&nbsp; CrossAttn(H_bot,
+          G_8×128)
         </div>
         <p className="codex-eq__note">
-          The 21-channel multi-scale event roll (7 classes × impulse / 35 ms
-          attack / 160 ms tail) is projected into shared temporal modulation
-          vectors and gated by learned per-band spectral embeddings at layer 0
-          (entry), layer 3 (mid-trunk), and layer 6 (pre-decoder) — keeping
-          parameter count compact while giving every drum subband distinct event
-          control.
+          Stage 1&apos;s nine event classes rasterize across three decay scales
+          (impulse, 35 ms attack, 160 ms tail → 27 channels) to modulate all 24
+          subbands at entry, encoder exit, and decoder skip fusion. On long-form
+          tracks, Pass 1 pools an 8×128 Global Kit Fingerprint across windows so
+          the kit&apos;s timbre stays locked across breakdowns and fills.
         </p>
       </div>
 
       <div className="codex-eq">
         <div className="codex-eq__title">
-          EQ. 3 · COMPLEX MASKING &amp; EXACT UNITY-NULL PROJECTION
+          EQ. 3 · U-NET DE-MIX, FIS-RoPE &amp; EXACT 8-STEM PROJECTION
         </div>
         <div className="codex-eq__formula">
-          Ŝ_k = 2·tanh(M_k) ⊙ Z_mix + 0.25·R_k
+          Attn_DeMix = Time(θ_T=10⁴) → Freq(θ_F=10²) → Stem(8×8, θ_S=32)
+          <br />
+          Ŝ_k = 2·tanh(0.5·M_k) ⊙ Z_mix + 0.15·R_k
           <br />
           S̃_k = Ŝ_k + softmax_k(W) ⊙ (Z_mix − ∑_j Ŝ_j) &nbsp;⇒&nbsp; ∑_k S̃_k ≡
           Z_mix
         </div>
         <p className="codex-eq__note">
-          Every complex STFT bin (513 bins, hop = 256 = 5.33 ms, Hann COLA)
-          satisfies exact conservation of mixture energy by construction before
-          inverse STFT. With zero fader edits, summing all six output stems
-          nulls against the untouched input mix to floating-point floor (−125 to
-          −138.6 dB).
+          After a 2-layer full-resolution encoder (D=160), a 2× time-strided
+          bottleneck expands into 8 explicit stem streams (D=128) where 4 layers
+          of Time, Frequency, and 8×8 Cross-Stem Self-Attention with
+          Frequency-Indexed Stereo RoPE resolve overlapping transients directly.
+          Before COLA iSTFT, softmax residual projection enforces exact mixture
+          conservation (−125 to −138.7 dB unity null).
         </p>
       </div>
 
       <div className="codex-eq">
         <div className="codex-eq__title">
-          EQ. 4 · STAGE 2 MULTI-RESOLUTION SEPARATION LOSS
+          EQ. 4 · STAGE 2 MULTI-RESOLUTION &amp; SILENCE OBJECTIVE
         </div>
         <div className="codex-eq__formula">
           L_ref = L_MR-STFT(Ŝ, S; N∈&#123;256,512,1024,2048&#125;) +
@@ -570,10 +619,10 @@ const MethodSection = () => (
         </div>
         <p className="codex-eq__note">
           Combines L1 complex + log-magnitude errors across four STFT scales
-          (5.3 ms transient crack through 42.7 ms sub-kick pitch), an
-          inverse-RMS-weighted waveform SNR term so quiet ghost snares and rooms
+          (5.3 ms transient crack through 42.7 ms sub-kick fundamental),
+          inverse-RMS-weighted waveform SNR so quiet ghost snares and rooms
           receive gradient parity with loud kicks, and a silent-stem leak
-          penalty (−39.7 dB silence floor on R4).
+          penalty (−47.9 dB median silence floor on R6).
         </p>
       </div>
     </div>
@@ -589,7 +638,7 @@ const ResultsSection = () => (
     <div className="codex-section__head">
       <span className="codex-section__num">§ 05</span>
       <h2 className="codex-section__title" id="results-title">
-        Benchmarks, Negative Ablation &amp; Compute Audit
+        Benchmarks, Controlled Architecture Gates &amp; Compute Audit
       </h2>
     </div>
 
@@ -598,52 +647,68 @@ const ResultsSection = () => (
         <p>
           Every number below is measured on strictly kit-disjoint held-out audio
           using the exact same fixed-threshold decoding pipeline that ships in{" "}
-          <code>breakbone-cli</code>. No per-clip optimization or oracle MIDI
-          assistance is used in any primary benchmark row.
+          <code>breakbone-cli</code> and the Breakbone DAW plugin. Zero per-clip
+          tuning or oracle MIDI assistance is used in any primary benchmark row.
         </p>
-        <h3>Why B1 Gate Was Essential (A Negative Result Worth Keeping)</h3>
+        <h3>
+          Gate A — Negative Result: Why Global RoPE Attention Is Mandatory
+        </h3>
         <p>
-          Before committing to v2&apos;s full Stage 2 training run, we ran a
-          deliberate controlled gate (<strong>Phase B1 Gate</strong>, 3.62 Colab
-          units) testing whether a fast 2× time-strided Dilated-Conv U-Net (7.1M
-          parameters) could replace dual-axis RoFormer attention to speed up CPU
-          inference. The answer was an unambiguous <strong>no</strong>: despite
-          hitting 1.85 s on CPU, removing global RoPE Time Attention collapsed
-          Hats SI-SDR by −4.66 dB on R4 vintage and cut R4 average SI-SDR from
-          +5.91 dB down to +2.94 dB. High-hat decay tails and cross-bar kit
-          consistency genuinely require global temporal attention at full 5.33
-          ms resolution.
+          An early controlled gate (<strong>B1 Gate</strong>) tested whether a
+          2× time-strided Dilated-Conv U-Net (7.1M parameters) could replace
+          dual-axis RoPE attention for faster CPU execution. The verdict was an
+          unambiguous <strong>no</strong>: dropping global temporal attention
+          collapsed Hats SI-SDR by −4.66 dB on R4 vintage and dropped R4 average
+          SI-SDR down to +2.94 dB. Cymbal decay tails and cross-bar kit
+          consistency require global attention over the clip.
         </p>
+        <h3>
+          Gate B — Controlled 6-for-6 Sweep: 9.53M De-Mix vs. 11.57M Control
+        </h3>
         <p>
-          Guided directly by B1 Gate, we instead shrank the full-resolution
-          Band-Split RoFormer cleanly from 11.1M (D=192, 7 layers) to{" "}
-          <strong>6.94M (D=160, 6 layers, SwiGLU 1.5×)</strong> — gaining both
-          higher accuracy (+1.53 dB on R4 vintage, +1.31 dB on R3 10-kit studio)
-          and a 1.34× faster trunk, before eliminating Python overhead entirely
-          with a native C++20 inference engine.
+          Before spending a single cloud GPU unit on full convergence, we ran a
+          strictly controlled equal-budget head-to-head gate on local Apple M4
+          Studio MPS (0.00 cloud units): an{" "}
+          <strong>11.57M Scaled Independent RoFormer Control</strong> (D=192, 7
+          layers, independent 8-stem output heads) versus our{" "}
+          <strong>9.53M Clean-Room U-Net Bottleneck De-Mix + FIS-RoPE</strong>{" "}
+          architecture — identical 313-kit corpus, identical Stage 1 roll,
+          identical seed, identical 16-epoch budget. Despite having{" "}
+          <strong>18% fewer parameters</strong>, De-Mix swept all six suites
+          (R1–R6) by <strong>+1.16 to +1.81 dB</strong> and crushed silent-stem
+          leak by <strong>−12.5 dB</strong> (−31.7 → −44.2 dB on R6). Scaling
+          De-Mix + Global Kit Fingerprint to 40 epochs on Colab L4 (20.47 units)
+          then drove zero-oracle R3 10-Kit Studio to <strong>+8.81 dB</strong>{" "}
+          (+3.12 dB over the independent RoFormer baseline) and all 8 native
+          stems positive on R6 (<strong>+5.70 dB</strong> Avg8, −47.9 dB silent
+          floor).
         </p>
       </div>
       <aside aria-label="Benchmark marginalia" className="codex-margin">
         <div className="codex-gloss">
           <span className="codex-gloss__tag">GLOSS · C++20 VS PYTORCH CPU</span>
-          Moving from 4-thread PyTorch CPU (3.43 s / 4 s break) to our native
-          C++20 engine with Apple Accelerate BLAS and int8/fp16 BBM1 weights
-          dropped inference to <strong>0.26 s / 4 s break</strong> (15.4× real
-          time) — a 13× CPU speedup with zero accuracy loss.
+          Moving from PyTorch FP32 CPU (28.4 s / 4 s break) to our native C++20
+          engine with Apple Accelerate BLAS, SIMD, and int8/fp16{" "}
+          <code>BBM2</code> weights cut 4 s inference to{" "}
+          <strong>1.16 s (3.5× RT)</strong> and full 55 s tracks to{" "}
+          <strong>7.46 s (7.4× RT)</strong> — a 24.5× CPU speedup with
+          94.9–111.3 dB bit-parity.
         </div>
         <div className="codex-gloss codex-gloss--lapis">
           <span className="codex-gloss__tag">GLOSS · COMPUTE DISCIPLINE</span>
-          The entire Option B v2 program (B1 Gate + Stage 1 v2 + Stage 2 v2)
-          consumed <strong>20.36 Colab Ultra units</strong> — leaving 1,048.66
-          included units untouched and costing $0 beyond the existing
-          subscription.
+          Both Stage 1 (9-class Conformer) and the entire head-to-head
+          architecture gate ran locally on Apple M4 Studio MPS at{" "}
+          <strong>0.00 cloud units</strong>. Final Stage 2 8-stem convergence
+          consumed <strong>20.59 Colab Ultra units</strong> total — costing $0
+          beyond the existing subscription.
         </div>
       </aside>
     </div>
 
     <TranscribeTable />
     <RefineTable />
-    <AblationBlock />
+    <Native8StemTable />
+    <GateAblationBlock />
     <RuntimeAndComputeTables />
   </section>
 );
@@ -657,86 +722,68 @@ const LimitationsSection = () => (
     <div className="codex-section__head">
       <span className="codex-section__num">§ 06</span>
       <h2 className="codex-section__title" id="limitations-title">
-        Honest Limitations &amp; The Breakbone v3 Frontier
+        Honest Limitations &amp; Open Research Frontiers
       </h2>
     </div>
 
     <div className="codex-folio-grid">
       <div className="codex-prose">
         <p>
-          A useful scientific manuscript is clearest where its current model
-          reaches its ceiling. Breakbone v2 has four real limitations you can
-          hear directly in the listening bench above:
+          A useful scientific manuscript is clearest where its shipping model
+          still reaches a ceiling. Breakbone has four real limitations you can
+          verify directly in the tables and listening bench above:
         </p>
         <ol>
           <li>
-            <strong>Continuous mono vintage cymbals vs. crisp hats:</strong> On
-            narrow-stereo 1960s/70s drum breaks where an acoustic ride wash
-            overlaps closed hi-hats in the same 5–14 kHz band, Stage 1
-            occasionally assigns continuous cymbal shimmer to{" "}
-            <code>ride_perc</code> rather than <code>hats</code>. In the DAW
-            plugin, flipping a single misclassified event pill re-runs Stage 2
-            in ~76 ms to move that energy cleanly — whereas zero-oracle CLI mode
-            relies solely on Stage 1&apos;s initial call.
+            <strong>Sparse studio Clap / Rim recall:</strong> On dense studio
+            kits (R6 Studio), dry rimshots and tight claps overlap spectrally
+            with bright snare crack, yielding 0.498 Stage 1 F1 and +0.88 dB
+            studio Clap/Perc SI-SDR (versus +3.65 dB on vintage breaks and
+            +14.11 dB on distinct claps in R5 Clip #2). In the Breakbone DAW
+            plugin, clicking a misclassified event pill re-runs Stage 2 to
+            reassign that transient cleanly, whereas zero-oracle CLI mode relies
+            solely on Stage 1&apos;s initial call.
           </li>
           <li>
-            <strong>Quiet diffuse room SI-SDR sensitivity:</strong> On sparse
-            dry studio clips (R1), diffuse room tails sit 18–25 dB below the
-            close mics; small phase errors in very low-energy room decay yield
-            negative SI-SDR numbers (−5.59 dB on R1) even when the isolated kick
-            and snares audition cleanly and the 6-stem sum nulls to −137 dB.
+            <strong>Quiet diffuse Room SI-SDR sensitivity:</strong> Even with
+            causal 0–4 ms pre-delay and 1,016 native 16-channel DrumGizmo
+            multi-mic room hits, diffuse room tails sit 18–25 dB below close
+            mics. Phase-sensitive SI-SDR remains near 0 dB (+0.06 dB R6, +0.91
+            dB R3, −1.49 dB on 32 s R5) even when close stems isolate cleanly
+            and the 8-stem sum nulls to −138.7 dB.
           </li>
           <li>
-            <strong>Single-scale corpus plateau:</strong> An attempted bulk
-            ingestion of a 96.4 GB expanded electronic drum archive timed out
-            during automated cloud download, and Stage 2 v2&apos;s validation
-            loss plateaued around epoch 24 on 126 synthetic kits. Reaching +9 to
-            +12 dB zero-oracle across every stem requires real studio multi-mic
-            drum stem recordings alongside synthetic breaks.
+            <strong>Offline vs. zero-latency live insert:</strong> Cross-stem
+            8×8 attention across 24 drum bands runs 3.5× to 7.4× faster than
+            real time on Apple M4 CPU (1.16 s per 4 s break; 7.46 s per 55 s
+            track with <code>-j 8</code>) — fast for offline drag-and-drop DAW
+            decompilation and stem routing, though not a zero-latency live bus
+            insert.
           </li>
           <li>
             <strong>Scope boundary (drum tracks, not full mixes):</strong>{" "}
-            Breakbone v2 is specialized for drum breaks and isolated drum
-            tracks; feeding a full song containing basslines and vocals degrades
-            transcription. Chaining a full-mix drum stem splitter upstream
-            solves this cleanly without diluting v2&apos;s drum specialization.
+            Breakbone specializes strictly in drum breaks and isolated drum
+            tracks; feeding a full electronic mix containing Reese basses,
+            vocals, and morphing synth leads degrades transcription. Chaining a
+            full-mix drum stem splitter upstream solves this cleanly without
+            diluting Breakbone&apos;s drum specialization.
           </li>
         </ol>
 
-        <h3>Breakbone v3 Research Roadmap (Clean-Room De-Mix Architecture)</h3>
+        <h3>Open Research Frontiers</h3>
         <p>
-          Looking ahead, recent full-mix music source separation work — notably
-          Meta FAIR&apos;s{" "}
-          <a
-            href={PAPER_LINKS.deformerArxiv}
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            DeFormer
-          </a>{" "}
-          (December 2026,{" "}
-          <a
-            href={PAPER_LINKS.deformerRepo}
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            code ↗
-          </a>
-          ) — demonstrates that explicitly modeling stem-to-stem interaction
-          with rotary frequency-interleaved attention yields dramatic gains over
-          independent band-split trunks. Our clean-room <strong>v3 plan</strong>{" "}
-          adapts four algorithmic principles specifically for drum decompilation
-          while preserving Breakbone&apos;s event conditioning, exact unity
-          null, and commercial license independence:
+          With 8-stem exact-null drum decompilation shipped in both{" "}
+          <code>breakbone-cli</code> and the 9-bus DAW plugin, four open
+          research threads motivate future Human Being Audio work:
         </p>
       </div>
       <aside aria-label="Limitations marginalia" className="codex-margin">
         <div className="codex-gloss codex-gloss--rubric">
           <span className="codex-gloss__tag">GLOSS · CLEAN-ROOM RULE</span>
-          Breakbone v3 will never copy GPL-licensed reference weights or code.
-          Architectural ideas (cross-stem attention, frequency-interleaved RoPE,
-          global kit tokens) are implemented clean-room in PyTorch and native
-          C++20 on HBA&apos;s audited CC0/CC-BY datasets.
+          Every weight, tensor kernel, and training split in Breakbone is
+          implemented clean-room in PyTorch and native C++20 on HBA&apos;s
+          audited CC0/CC-BY datasets with zero GPL dependencies or borrowed
+          checkpoints.
         </div>
       </aside>
     </div>
@@ -744,51 +791,51 @@ const LimitationsSection = () => (
     <div className="codex-v3-grid">
       <article className="codex-v3-card">
         <div className="codex-v3-card__tag">
-          V3 PILLAR I · EXPANDED TAXONOMY
+          FRONTIER I · ELECTRONIC FULL MIXES
         </div>
-        <h3>8 Dedicated Stems</h3>
+        <h3>Open-Vocabulary Synth &amp; Bass Separation</h3>
         <p>
-          Splits v2&apos;s combined <code>ride_perc</code> stem into{" "}
-          <strong>Toms</strong> (pitched shell resonance),{" "}
-          <strong>Ride / Crash</strong> (long metallic wash), and{" "}
-          <strong>Clap / Aux Perc</strong> (shakers, tambourines, cowbells) —
-          eight phase-coherent stems summing identically to unity.
+          Full-mix splitters still struggle on neurofunk and techno where
+          unlabeled patches morph wildly in timbre. Query-conditioned,
+          exemplar-guided separation with dynamic patch tracking is the next
+          unsolved problem beyond fixed stem taxonomies.
         </p>
       </article>
 
       <article className="codex-v3-card">
         <div className="codex-v3-card__tag">
-          V3 PILLAR II · DE-MIX ATTENTION
+          FRONTIER II · GPU PLUGIN BACKEND
         </div>
-        <h3>Cross-Stem Attention &amp; FIS-RoPE</h3>
+        <h3>Native Metal / CoreML Acceleration</h3>
         <p>
-          Replaces independent output heads with explicit 8-stem cross-attention
-          blocks (so an energy claim by Kick directly suppresses Snare/Room
-          bleed at that exact millisecond) paired with frequency-interleaved
-          rotary positional encodings.
-        </p>
-      </article>
-
-      <article className="codex-v3-card">
-        <div className="codex-v3-card__tag">V3 PILLAR III · TIMBRE LOCK</div>
-        <h3>Global Kit Fingerprint</h3>
-        <p>
-          A lightweight clip-level timbre encoder attends over the full break to
-          lock onto that specific drummer&apos;s snare fundamental and cymbal
-          voicing, preventing class-flip drift across long 3-minute drum tracks.
+          Breakbone already runs at 151.7 ms per 4 s break (26.4× real time) on
+          Apple Silicon MPS in PyTorch. Porting the BBM2 inference kernel to
+          native Metal compute shaders will make interactive event-pill edits
+          feel virtually instantaneous inside the DAW.
         </p>
       </article>
 
       <article className="codex-v3-card">
         <div className="codex-v3-card__tag">
-          V3 PILLAR IV · REAL MULTI-MIC DATA
+          FRONTIER III · REAL STUDIO ROOMS
         </div>
-        <h3>Multi-Mic Real Stem Corpora</h3>
+        <h3>Expanded Multi-Mic Room Corpora</h3>
         <p>
-          Supplements synthetic CC0 kit combinations with real open-license
-          multi-microphone drum recordings (close mics + stereo overheads + room
-          mics) to push zero-oracle Room and Cymbal separation into +8–12 dB
-          territory.
+          Scaling beyond 1,016 native multi-mic room hits with additional
+          CC0/CC-BY close + overhead + stereo room recordings is the clearest
+          path to lifting diffuse Room separation from +1 dB into +6–10 dB
+          territory without losing close-mic clarity.
+        </p>
+      </article>
+
+      <article className="codex-v3-card">
+        <div className="codex-v3-card__tag">FRONTIER IV · GROOVE TRANSFER</div>
+        <h3>Sub-Millisecond Micro-Timing Bridges</h3>
+        <p>
+          Stage 1&apos;s 375 fps sub-frame event roll captures human swing,
+          drags, and ghost velocities to within 0.46 ms — enabling direct
+          groove-extraction pipelines into Human Being Audio&apos;s synth and
+          percussion engines.
         </p>
       </article>
     </div>
@@ -812,7 +859,7 @@ const CitationSection = () => (
       <p>
         You can reproduce every C++20 benchmark and decompile your own drum
         breaks locally in under a minute using <code>breakbone-cli</code>{" "}
-        (Apache-2.0 licensed) and the published <code>Breakbone-v2.bbm</code>{" "}
+        (Apache-2.0 licensed) and the published <code>Breakbone-v3.bbm</code>{" "}
         model archive (verified SHA-256 checksum enforced automatically on
         download):
       </p>
@@ -830,9 +877,11 @@ const CitationSection = () => (
 
     <div className="codex-code-box">
       <div className="codex-code-box__head">
-        <span>VERIFIED WEIGHT CHECKSUM · BREAKBONE-V2.BBM (20.72 MB)</span>
+        <span>
+          VERIFIED WEIGHT CHECKSUM · BREAKBONE-V3.BBM (23.83 MB · BBM2)
+        </span>
         <CopyButton
-          label="Breakbone-v2.bbm SHA-256"
+          label="Breakbone-v3.bbm SHA-256"
           text={PAPER_LINKS.modelSha256}
         />
       </div>
@@ -853,14 +902,14 @@ const CitationSection = () => (
       </strong>
       <br />
       Unlisted technical monograph reached directly from the Breakbone GitHub
-      repositories (<code>breakbone-cli</code> and <code>breakbone</code>).
+      repositories (<code>breakbone-cli</code> and the companion DAW plugin).
       Produced for Human Being Audio&apos;s one-person studio —{" "}
       <strong>sole developer Sean Dearnaley</strong> (concept, musical brief,
       ear QA, and productization) — with research, training, C++20 inference
       engineering, and manuscript writing executed by{" "}
       <strong>Gemini Neon (Extra High Reasoning)</strong>. All embedded
-      listening examples are 48 kHz lossless FLAC stems rendered exclusively
-      from held-out CC0 public-domain drum recordings.
+      listening examples are 48 kHz lossless FLAC stems rendered by the shipping
+      C++20 engine exclusively from held-out CC0 public-domain drum recordings.
     </footer>
   </section>
 );
@@ -871,7 +920,7 @@ const BreakboneResearchPage = () => (
       <div className="codex-ribbon__inner">
         <span className="codex-ribbon__sig">
           <span aria-hidden="true" className="codex-ribbon__dot" />
-          BREAKBONE v2 · SEAN DEARNALEY × GEMINI NEON
+          BREAKBONE · SEAN DEARNALEY × GEMINI NEON
         </span>
         <nav aria-label="Manuscript sections" className="codex-ribbon__nav">
           <a href="#listening-bench">Listen</a>
@@ -880,7 +929,7 @@ const BreakboneResearchPage = () => (
           <a href="#data">Data &amp; Physics</a>
           <a href="#method">Method</a>
           <a href="#results">Benchmarks</a>
-          <a href="#limitations">Limits &amp; v3</a>
+          <a href="#limitations">Limits</a>
           <a href="#citation">Cite</a>
         </nav>
       </div>
@@ -899,23 +948,23 @@ const BreakboneResearchPage = () => (
         <div className="codex-section__head">
           <span className="codex-section__num">PLATE I</span>
           <h2 className="codex-section__title" id="bench-title">
-            Interactive Listening Bench — Unseen CC0 Breaks &amp; Musical Edits
+            Interactive Listening Bench — Unseen CC0 8-Stem Breaks &amp; Edits
           </h2>
         </div>
         <p className="codex-prose" style={{ marginBlockEnd: "1.35rem" }}>
-          Audition the real separation directly in your browser. All four
-          examples below use strictly held-out CC0 kits never heard during
-          training, decoded losslessly at 48 kHz and locked to a single Web
-          Audio sample clock so switching between Original Mix, Ground-Truth
-          Reference, Breakbone v2 C++20 output, and musical transformations
-          never shifts the playhead.
+          Audition the shipping 8-stem separation directly in your browser. All
+          four examples below use strictly held-out CC0 kits never heard during
+          training, rendered by the native C++20 engine, decoded losslessly at
+          48 kHz, and locked to a single Web Audio sample clock so switching
+          between Original Mix, Ground-Truth Reference, Breakbone C++20 output,
+          and musical transformations never shifts the playhead.
         </p>
         <ListeningBench />
         <div className="codex-video-placeholder">
           <span>
-            <strong>PLATE I-B · DAW WALKTHROUGH VIDEO</strong> — Multi-output
-            routing, live snare retuning, and interactive event-pill editing in
-            Ableton Live.
+            <strong>PLATE I-B · DAW WALKTHROUGH VIDEO</strong> — 9-bus
+            multi-output routing, live snare retuning, and interactive
+            event-pill editing in Ableton Live.
           </span>
           <span>Scheduled for a future capture plate</span>
         </div>

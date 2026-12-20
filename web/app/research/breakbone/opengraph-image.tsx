@@ -4,7 +4,7 @@ import { SHARE_SIZE } from "../../../lib/metadata.ts";
 
 export { SHARE_SIZE as size } from "../../../lib/metadata.ts";
 export const alt =
-  "Breakbone: Event-Conditioned Exact-Null Neural Drum Break Decompilation research manuscript";
+  "Breakbone: Event-Conditioned Exact-Null 8-Stem Neural Drum Break Decompilation research manuscript";
 export const contentType = "image/png";
 
 const Image = (): ImageResponse =>
@@ -53,28 +53,29 @@ const Image = (): ImageResponse =>
             letterSpacing: 2,
           }}
         >
-          FOLIO I · BREAKBONE v2 TECHNICAL MONOGRAPH
+          FOLIO I · BREAKBONE TECHNICAL MONOGRAPH
         </div>
         <div
           style={{
-            fontSize: 74,
+            fontSize: 70,
             fontWeight: 700,
             letterSpacing: -2,
             lineHeight: 1.04,
           }}
         >
-          Event-Conditioned Exact-Null Neural Drum Break Decompilation
+          Event-Conditioned Exact-Null 8-Stem Neural Drum Decompilation
         </div>
         <div
           style={{
             color: "#a5aec6",
-            fontSize: 28,
+            fontSize: 27,
             lineHeight: 1.35,
-            maxWidth: 960,
+            maxWidth: 980,
           }}
         >
-          6 phase-coherent stems (Main vs. Ghost Snare) · sub-ms MIDI · −138.4
-          dB unity null · 20.72 MB pure C++20 engine at 15.4× realtime CPU.
+          8 phase-coherent stems (Main vs. Ghost Snare, Toms, Clap/Perc) ·
+          9-class MIDI · −138.7 dB unity null · 23.83 MB pure C++20 De-Mix
+          engine.
         </div>
       </div>
 
@@ -97,7 +98,7 @@ const Image = (): ImageResponse =>
             padding: "6px 16px",
           }}
         >
-          +5.91 dB R4 Vintage · 0.21 dB from Oracle
+          +8.81 dB R3 Studio · +5.70 dB 8-Stem R6
         </div>
         <div style={{ display: "flex" }}>48 kHz CC0 Demos · Open Weights</div>
       </div>

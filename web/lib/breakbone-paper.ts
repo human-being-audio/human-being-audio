@@ -3,7 +3,9 @@ export type StemKey =
   | "main-snare"
   | "ghost-snare"
   | "hats"
-  | "ride-perc"
+  | "ride-crash"
+  | "toms"
+  | "clap-perc"
   | "room";
 
 export interface StemMeta {
@@ -26,7 +28,7 @@ export const STEMS: readonly StemMeta[] = [
     colorToken: "var(--stem-snare)",
     key: "main-snare",
     label: "Main Snare",
-    role: "Primary accented backbeats, rimshots, and full shell/wire crack",
+    role: "Primary accented backbeats and full shell/wire crack",
     short: "MS",
   },
   {
@@ -45,10 +47,24 @@ export const STEMS: readonly StemMeta[] = [
   },
   {
     colorToken: "var(--stem-ride)",
-    key: "ride-perc",
-    label: "Ride / Perc",
-    role: "Rides, crashes, pitched toms, tambourines, and auxiliary percussion",
-    short: "RT",
+    key: "ride-crash",
+    label: "Ride / Crash",
+    role: "Long metallic ride pings, crashes, and cymbal wash above 2.5 kHz",
+    short: "RC",
+  },
+  {
+    colorToken: "var(--stem-toms)",
+    key: "toms",
+    label: "Toms",
+    role: "Pitched rack and floor tom shells, resonant fills, and turnarounds",
+    short: "TM",
+  },
+  {
+    colorToken: "var(--stem-clap)",
+    key: "clap-perc",
+    label: "Clap / Perc",
+    role: "Handclaps, rimshots, tambourines, shakers, and auxiliary percussion",
+    short: "CP",
   },
   {
     colorToken: "var(--stem-room)",
@@ -66,6 +82,10 @@ export interface TransformClip {
   readonly src: string;
 }
 
+export type StemMetric =
+  | { readonly active: true; readonly sisdrDb: number }
+  | { readonly active: false; readonly leakDb: number };
+
 export interface StudioMixerDemo {
   readonly id: "unseen-174-break";
   readonly kind: "mixer";
@@ -81,7 +101,7 @@ export interface StudioMixerDemo {
 }
 
 export interface EvalCompareDemo {
-  readonly id: "r1-clean" | "r2-neuro" | "r4-vintage";
+  readonly id: "r6-studio" | "r6-vintage" | "r5-longform";
   readonly kind: "compare";
   readonly title: string;
   readonly subtitle: string;
@@ -95,7 +115,7 @@ export interface EvalCompareDemo {
   readonly mixSrc: string;
   readonly refStems: Readonly<Record<StemKey, string>>;
   readonly estStems: Readonly<Record<StemKey, string>>;
-  readonly stemSisdrDb: Readonly<Record<StemKey, number>>;
+  readonly stemMetrics: Readonly<Record<StemKey, StemMetric>>;
 }
 
 export type AudioDemo = StudioMixerDemo | EvalCompareDemo;
@@ -106,135 +126,144 @@ const stemFiles = (
   dir: string,
   prefix = ""
 ): Readonly<Record<StemKey, string>> => ({
+  "clap-perc": `${AUDIO_BASE}/${dir}/${prefix}clap-perc.flac`,
   "ghost-snare": `${AUDIO_BASE}/${dir}/${prefix}ghost-snare.flac`,
   hats: `${AUDIO_BASE}/${dir}/${prefix}hats.flac`,
   kick: `${AUDIO_BASE}/${dir}/${prefix}kick.flac`,
   "main-snare": `${AUDIO_BASE}/${dir}/${prefix}main-snare.flac`,
-  "ride-perc": `${AUDIO_BASE}/${dir}/${prefix}ride-perc.flac`,
+  "ride-crash": `${AUDIO_BASE}/${dir}/${prefix}ride-crash.flac`,
   room: `${AUDIO_BASE}/${dir}/${prefix}room.flac`,
+  toms: `${AUDIO_BASE}/${dir}/${prefix}toms.flac`,
 });
 
 export const AUDIO_DEMOS: readonly AudioDemo[] = [
   {
-    detectedEvents: 95,
+    detectedEvents: 94,
     durationSec: 5.52,
     id: "unseen-174-break",
     kind: "mixer",
     mixSrc: `${AUDIO_BASE}/unseen-174-break/mix.flac`,
-    provenance: "Held-out CC0 acoustic kit · Zero-Oracle v2 · 48 kHz stereo",
+    provenance:
+      "Held-out CC0 acoustic kit · Shipping C++20 breakbone-cli + Breakbone-v3.bbm · 48 kHz stereo",
     stems: stemFiles("unseen-174-break"),
     subtitle:
-      "Solo, mute, or sum all 6 isolated stems live, then audition zero-bleed musical transformations built directly on the decompiled break.",
-    title: "174 BPM Breakbeat — 6-Stem Mixer & Musical Edits",
+      "Solo, mute, or sum all 8 isolated stems live, then audition zero-bleed musical transformations built directly on the decompiled break.",
+    title: "174 BPM Breakbeat — 8-Stem Mixer & Musical Edits",
     transforms: [
       {
         id: "snare-up",
-        label: "Snare +4 st (STN)",
+        label: "Snare +4 st (Body)",
         summary:
-          "Main snare body shifted up 4 semitones while cymbals, kick, ghost shuffle, and room remain pitch-locked.",
+          "Main snare shell shifted up 4 semitones while cymbals, kick, toms, ghost shuffle, and room remain pitch-locked.",
         src: `${AUDIO_BASE}/unseen-174-break/snare-up.flac`,
       },
       {
         id: "snare-down",
-        label: "Snare −4 st (STN)",
+        label: "Snare −4 st (Body)",
         summary:
-          "Main snare pitched down into a deeper neuro weight with zero pitch artifacts on overlapping rides.",
+          "Main snare pitched down into deeper neuro weight with zero pitch artifacts on overlapping rides or hats.",
         src: `${AUDIO_BASE}/unseen-174-break/snare-down.flac`,
       },
       {
         id: "ghost-rescue",
         label: "Ghost Rescue (ADAA2)",
         summary:
-          "Quiet ghost-snare taps boosted and asymmetrically clipped forward without altering the main backbeat.",
+          "Quiet ghost-snare taps boosted and soft-clipped forward without altering the main backbeat or cymbals.",
         src: `${AUDIO_BASE}/unseen-174-break/ghost-rescue.flac`,
       },
       {
         id: "kick-swap",
         label: "Sub-Kick Swap",
         summary:
-          "Acoustic kick replaced by a phase-locked modern sub-kick while preserving the original kit room glue.",
+          "Acoustic kick replaced by a phase-locked modern sub-kick while preserving the original kit room glue and beater click.",
         src: `${AUDIO_BASE}/unseen-174-break/kick-swap.flac`,
       },
     ],
-    unityNullDb: -106.9,
+    unityNullDb: -138.2,
   },
   {
-    avgSisdrDb: 4.75,
-    benchmarkCode: "Bench R1",
-    detectedEvents: 49,
+    avgSisdrDb: 5.48,
+    benchmarkCode: "8-Stem Studio",
+    detectedEvents: 94,
     durationSec: 4,
-    estStems: stemFiles("r1-clean", "bb-"),
-    evalIndex: 21,
-    id: "r1-clean",
+    estStems: stemFiles("r6-studio", "bb-"),
+    evalIndex: 2,
+    id: "r6-studio",
     kind: "compare",
-    mixSrc: `${AUDIO_BASE}/r1-clean/mix.flac`,
+    mixSrc: `${AUDIO_BASE}/r6-studio/mix.flac`,
     provenance:
-      "Held-out CC0 kit · Shipping C++20 breakbone-cli + Breakbone-v2.bbm",
-    refStems: stemFiles("r1-clean", "ref-"),
-    stemSisdrDb: {
-      "ghost-snare": 6.37,
-      hats: -1.5,
-      kick: 5.36,
-      "main-snare": 13.45,
-      "ride-perc": 7.76,
-      room: -2.95,
+      "Held-out CC0 multi-mic studio kit · Shipping C++20 breakbone-cli + Breakbone-v3.bbm",
+    refStems: stemFiles("r6-studio", "ref-"),
+    stemMetrics: {
+      "clap-perc": { active: true, sisdrDb: 1.79 },
+      "ghost-snare": { active: true, sisdrDb: 4.9 },
+      hats: { active: true, sisdrDb: 5.05 },
+      kick: { active: true, sisdrDb: 9.5 },
+      "main-snare": { active: true, sisdrDb: 11.81 },
+      "ride-crash": { active: false, leakDb: -60.8 },
+      room: { active: true, sisdrDb: -0.59 },
+      toms: { active: true, sisdrDb: 5.95 },
     },
     subtitle:
-      "Playhead-preserving A/B between clean ground-truth stems and unedited zero-oracle C++20 output (including rough edges on sparse hats and quiet room).",
-    title: "Unseen Clean Studio Kit (Bench R1, Clip #21)",
-    unityNullDb: -137.4,
+      "Playhead-locked A/B between held-out CC0 8-stem ground truth and unedited zero-oracle C++20 output — highlighting Toms (+5.95 dB), Main Snare (+11.81 dB), and −60.8 dB silent-stem rejection on unused Ride / Crash.",
+    title: "Unseen CC0 Studio Kit (8-Stem Val, Clip #2)",
+    unityNullDb: -138.7,
   },
   {
-    avgSisdrDb: 5.14,
-    benchmarkCode: "Bench R2",
-    detectedEvents: 67,
+    avgSisdrDb: 5.39,
+    benchmarkCode: "8-Stem Vintage",
+    detectedEvents: 87,
     durationSec: 4,
-    estStems: stemFiles("r2-neuro", "bb-"),
-    evalIndex: 26,
-    id: "r2-neuro",
+    estStems: stemFiles("r6-vintage", "bb-"),
+    evalIndex: 20,
+    id: "r6-vintage",
     kind: "compare",
-    mixSrc: `${AUDIO_BASE}/r2-neuro/mix.flac`,
+    mixSrc: `${AUDIO_BASE}/r6-vintage/mix.flac`,
     provenance:
-      "Held-out CC0 kit · 174 BPM varispeed + slammed bus · C++20 breakbone-cli",
-    refStems: stemFiles("r2-neuro", "ref-"),
-    stemSisdrDb: {
-      "ghost-snare": 5.47,
-      hats: 3.55,
-      kick: 9.44,
-      "main-snare": 9.98,
-      "ride-perc": -4.23,
-      room: 6.6,
+      "Held-out CC0 kit · 60s/70s narrow-stereo tape chain · Shipping C++20 breakbone-cli",
+    refStems: stemFiles("r6-vintage", "ref-"),
+    stemMetrics: {
+      "clap-perc": { active: true, sisdrDb: 5.03 },
+      "ghost-snare": { active: true, sisdrDb: 5.7 },
+      hats: { active: true, sisdrDb: 4.01 },
+      kick: { active: true, sisdrDb: 9.49 },
+      "main-snare": { active: true, sisdrDb: 10.17 },
+      "ride-crash": { active: true, sisdrDb: 3.29 },
+      room: { active: true, sisdrDb: 0.05 },
+      toms: { active: false, leakDb: -27.6 },
     },
     subtitle:
-      "Dense 174 BPM break pushed through nonlinear bus saturation and compression, separated zero-oracle with −137.7 dB exact unity null.",
-    title: "174 BPM Neuro-Slammed Break (Bench R2, Clip #26)",
-    unityNullDb: -137.7,
+      "Narrow-image tape-saturated vintage break separating overlapping Hats (+4.01 dB), Ride / Crash (+3.29 dB), Clap / Perc (+5.03 dB), and Ghost Snare (+5.70 dB) simultaneously.",
+    title: "60s/70s Vintage Tape Break (Bench R6, Clip #20)",
+    unityNullDb: -138.7,
   },
   {
-    avgSisdrDb: 4.38,
-    benchmarkCode: "Bench R4",
-    detectedEvents: 69,
-    durationSec: 4,
-    estStems: stemFiles("r4-vintage", "bb-"),
-    evalIndex: 12,
-    id: "r4-vintage",
+    avgSisdrDb: 8.75,
+    benchmarkCode: "8 s Long-Form",
+    detectedEvents: 151,
+    durationSec: 8,
+    estStems: stemFiles("r5-longform", "bb-"),
+    evalIndex: 2,
+    id: "r5-longform",
     kind: "compare",
-    mixSrc: `${AUDIO_BASE}/r4-vintage/mix.flac`,
+    mixSrc: `${AUDIO_BASE}/r5-longform/mix.flac`,
     provenance:
-      "Held-out CC0 kit · 60s/70s narrow-stereo tape chain · C++20 breakbone-cli",
-    refStems: stemFiles("r4-vintage", "ref-"),
-    stemSisdrDb: {
-      "ghost-snare": 7.21,
-      hats: 3.03,
-      kick: 8.7,
-      "main-snare": 7,
-      "ride-perc": 5.49,
-      room: -5.15,
+      "Held-out CC0 kit · 8 s multi-section OLA + Pass-1 Global Kit Fingerprint · C++20 breakbone-cli",
+    refStems: stemFiles("r5-longform", "ref-"),
+    stemMetrics: {
+      "clap-perc": { active: true, sisdrDb: 14.11 },
+      "ghost-snare": { active: true, sisdrDb: 8.91 },
+      hats: { active: true, sisdrDb: 5.43 },
+      kick: { active: true, sisdrDb: 13.68 },
+      "main-snare": { active: true, sisdrDb: 11.29 },
+      "ride-crash": { active: false, leakDb: -59.6 },
+      room: { active: true, sisdrDb: -0.93 },
+      toms: { active: false, leakDb: -58.1 },
     },
     subtitle:
-      "Narrow-image tape-saturated vintage breakbeat domain test showing clean separation of ghost shuffles (+7.21 dB), kick (+8.70 dB), and rides (+5.49 dB).",
-    title: "60s/70s Vintage Tape Break (Bench R4, Clip #12)",
-    unityNullDb: -138.4,
+      "Multi-window overlap-add with Pass-1 Global Kit Fingerprint across a full groove-to-breakdown transition — hitting +13.68 dB Kick, +14.11 dB Clap / Perc, +8.91 dB Ghost, and −58 to −60 dB silence on inactive stems.",
+    title: "Multi-Section Track Excerpt (Bench R5, Clip #2 · 14–22 s)",
+    unityNullDb: -138.7,
   },
 ] as const;
 
@@ -254,7 +283,7 @@ export const CHRONICLE_STAGES: readonly ChronicleStage[] = [
     experiment:
       "Proposed Breakbone: decompiling a single fused stereo drum break back into editable stems (including main vs. ghost snare separation) and sub-millisecond MIDI with exact phase-coherent unity sum.",
     finding:
-      "Founder zeroed in exclusively on Breakbone, insisting on zero compromises in separation quality, strict commercial data provenance, and realistic compute economics before writing a single plugin line.",
+      "Founder zeroed in exclusively on Breakbone, insisting on zero compromises in separation quality, strict commercial data provenance, and disciplined compute before writing a single plugin line.",
     folio: "I",
     metricBadge: "Origin · Dec 18, 01:38 UTC",
     title: "Inception & Rule Zero Selection",
@@ -263,9 +292,9 @@ export const CHRONICLE_STAGES: readonly ChronicleStage[] = [
     catalyst:
       "Can pure unsupervised DSP prove the musical workflow before spending GPU time?",
     experiment:
-      "Built three zero-ML stereo Itakura–Saito NMFD solvers on Apple Silicon MPS and auditioned snare retuning, ghost rescue, and kick swapping on both CC0 multi-mic truth and 174 BPM vintage breaks.",
+      "Built three zero-ML stereo Itakura–Saito NMFD solvers on Apple Silicon MPS and auditioned snare retuning, ghost rescue, and kick swapping on both CC0 multi-mic truth and 174 BPM breaks.",
     finding:
-      "Proved the producer workflow works audibly with −170 dB unity null — and exposed the hard ceiling of unsupervised math: 8.9 s runtime, anonymous untyped layers, metallic phase swirl, and transient bleed on overlapping hits.",
+      "Proved the producer workflow works audibly with −170 dB unity null — and exposed the hard ceiling of unsupervised math: 8.9 s runtime, untyped layers, metallic phase swirl, and transient bleed on overlapping hits.",
     folio: "II",
     metricBadge: "Proof 1 · 0 ML weights · 8.9 s",
     title: "Proof 1 — Unsupervised Stereo IS-NMFD",
@@ -274,45 +303,45 @@ export const CHRONICLE_STAGES: readonly ChronicleStage[] = [
     catalyst:
       "Replace anonymous NMFD atoms with sub-millisecond neural drum event localization that explicitly separates main backbeats from quiet ghost shuffles.",
     experiment:
-      "Scanned and curated a 100% commercially clean CC0 / CC BY 4.0 corpus (zero commercial libraries) and trained Breakbone-Transcribe v1 (Macaron Conformer, 2.67 ms hop, zero temporal downsampling) on included Google Colab Ultra GPUs.",
+      "Curated a 100% commercially clean CC0 / CC BY 4.0 acoustic corpus and trained a zero-downsampling Macaron Conformer at 375 fps (2.67 ms hop), scaling it to 6 layers and 9 primary drum classes (+ any_snare) across 313 strictly kit-disjoint training kits.",
     finding:
-      "Achieved 0.945 global F1 @ 20 ms on strictly drummer-disjoint real human GMD audio (0.80 ms median timing error at 174 BPM) in 12.4 ms on MPS / 96.4 ms on CPU.",
+      "Achieved 0.9418 global F1 @ 20 ms on strictly drummer-disjoint real human GMD audio (Main Snare 0.996, Tom 0.954, 0.46 ms median error on R3 studio) in 16.9 ms on M4 MPS / 114 ms on CPU.",
     folio: "III",
-    metricBadge: "Proof 2 · 0.945 F1 · 12.4 ms MPS",
-    title: "Proof 2 — Sub-Millisecond Ghost-Aware Conformer",
+    metricBadge: "Stage 1 · 0.942 F1 · 9 classes",
+    title: "Sub-Millisecond 9-Class Ghost-Aware Conformer",
   },
   {
     catalyst:
-      "Couple Stage 1's event roll into a neural stem refiner that eliminates NMFD's metallic swirl while guaranteeing exact unity null.",
+      "Couple Stage 1's event roll into a neural stem separator that eliminates metallic swirl while guaranteeing exact unity null.",
     experiment:
-      "Trained Breakbone-Refine v1 (11.1M-param Band-Split RoFormer, 45,056 unique 4 s stereo breaks, 12.41 Colab units) with complex mixture-consistent projection.",
+      "Trained an initial 6-stem Band-Split RoFormer and ran a strict diagnostic audit plus a controlled B1 Gate ablation (Dilated-Conv U-Net vs. full-resolution RoPE Time Attention) alongside a causal room-physics rewrite (make_diffuse_rir stripping 0–4 ms direct arrival).",
     finding:
-      "Delivered an 87× speedup (102.3 ms MPS) and +5.9 to +9.6 dB SI-SDR over blind separation — but diagnostic inspection exposed 4 blockers: a 0–4 ms direct-arrival synthetic room RIR leak, a 1.4–3.7 dB zero-oracle gap, a 26.95 s default CPU wall, and narrow kit diversity.",
+      "Diagnosed 4 hidden ceilings (0–4 ms direct RIR leak, conditioning fragility, narrow kit diversity, and independent output heads) and proved via B1 Gate that global RoPE Time Attention is indispensable (−4.66 dB Hats without it).",
     folio: "IV",
-    metricBadge: "Proof 3 v1 · 102 ms MPS · 4 blockers found",
-    title: "Proof 3 (v1) — First Neural Refiner & Diagnostic Audit",
+    metricBadge: "Physics Fix + B1 Gate Ablation",
+    title: "Diagnostic Audit, Causal Room Physics & B1 Gate",
   },
   {
     catalyst:
-      "Founder pushed for Option B (the thorough physics + data + architecture fix) rather than patching around v1's ceilings — while keeping compute inside included Colab units.",
+      "Push beyond independent 6-stem mask decoding to native 8-stem isolation (splitting Toms and Clap / Perc out of Ride / Crash) with genuine inter-stem competition.",
     experiment:
-      "Fixed room physics (make_diffuse_rir stripping 0–4 ms direct arrival), expanded to 126 kit-disjoint train kits, added 30% conditioning dropout + cross-class swap augmentation, and ran controlled B1 Gate ablation (Dilated-Conv U-Net vs. full-res Compact RoFormer).",
+      "Engineered a clean-room U-Net Bottleneck De-Mix Band-Split RoFormer with Frequency-Indexed Stereo RoPE (FIS-RoPE) and ran a head-to-head equal-budget architecture gate (v3-B 9.53M De-Mix vs. v3-A 11.57M Scaled RoFormer control) on local M4 Studio MPS (0.00 cloud units).",
     finding:
-      "B1 Gate proved global RoPE Time Attention is indispensable (−4.66 dB Hats, −2.97 dB R4 vintage without it). Breakbone v2 (6.94M Compact RoFormer) beat v1 decisively on unseen studio (+5.69 dB) and vintage (+5.91 dB, 0.21 dB from perfect-MIDI oracle) at 76.6 ms MPS / 3.43 s CPU — total Option B spend: 20.36 units ($0 out of pocket).",
+      "De-Mix swept the controlled gate 6-for-6 across R1–R6 (+1.16 to +1.81 dB over the larger control, −12.5 dB cleaner silent-stem leak) with 18% fewer parameters.",
     folio: "V",
-    metricBadge: "Option B / v2 · +5.91 dB R4 · 20.36 units",
-    title: "The v2 Pivot — Physics Fix, B1 Ablation & Compact RoFormer",
+    metricBadge: "De-Mix Gate · 6-for-6 Sweep · 0.00 units",
+    title: "Clean-Room 8-Stem U-Net De-Mix & FIS-RoPE Gate",
   },
   {
     catalyst:
-      "Ship real DAW plugin and standalone CLI tools without Python, PyTorch, or heavy external ML runtimes, and chart the path beyond 6 stems.",
+      "Scale De-Mix to full convergence across 313 clean kits (including live 16-channel multi-mic DrumGizmo rooms), add track-level timbre locking, and ship zero-ML-runtime C++20 binaries.",
     experiment:
-      "Engineered the BBM1 hybrid quantization format (20.72 MB, 0.00 dB loss vs. fp32), a zero-ML-runtime C++20 inference engine (Apple Accelerate / AVX2+FMA, 15.4× realtime on M4 Studio CPU), multi-out DAW plugin, breakbone-cli, and a clean-room v3 8-stem De-Mix plan informed by Meta FAIR's DeFormer.",
+      "Warm-started De-Mix + Global Kit Fingerprint (9.56M) on Colab NVIDIA L4 for 40 epochs (61,440 unique breaks, 20.47 units / $0 out of pocket), then built the BBM2 hybrid int8/fp16 format (23.83 MB) and native C++20 runtime powering both breakbone-cli and the 9-bus Breakbone DAW plugin.",
     finding:
-      "Full 3-minute stereo drum tracks decompile in ~11.7 s on CPU with −136 dB native unity null; open-access v2 CLI and Hugging Face weights are live while v3 research begins.",
+      "Reached +8.81 dB on R3 10-Kit Studio (+3.12 dB over independent RoFormer), +6.75 dB on 174 BPM Neuro, +6.38 dB on Vintage, and +5.70 dB across all 8 native stems (−47.9 dB silent leak, 94.9–111.3 dB PyTorch↔C++20 bit-parity, −138.3 dB unity null, 7.4× RT on M4 CPU).",
     folio: "VI",
-    metricBadge: "Productization · 20.72 MB · 15.4× RT C++20",
-    title: "C++20 Runtime, Quantization & The v3 Frontier",
+    metricBadge: "Shipping · +8.81 dB R3 · 23.83 MB BBM2",
+    title: "Full 8-Stem Convergence, BBM2 & Native C++20 Ship",
   },
 ] as const;
 
@@ -338,220 +367,151 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
     title: "Multi-Resolution Front-End",
   },
   {
-    costNote: "8.69M params · 114 ms CPU",
+    costNote: "10.21M params · 16.9 ms MPS",
     detail:
-      "A 4-stage Residual SE-Conv2d stem compresses frequency (128 → 8) with zero temporal striding, feeding a 5-layer Pre-Norm Macaron Conformer (d=256, 8 heads, RoPE, k=15 depthwise conv). Parallel heads predict 7 drum onset probabilities (+ auxiliary any_snare), ±1.33 ms sub-frame offsets, and continuous velocities.",
+      "A 4-stage Residual SE-Conv2d stem compresses frequency (128 → 8) with zero temporal striding, feeding a 6-layer Pre-Norm Macaron Conformer (d=256, 8 heads, RoPE, k=15 depthwise conv). Parallel heads predict 9 primary drum onset classes (+ auxiliary any_snare), ±1.33 ms sub-frame offsets, and continuous velocities.",
     id: "transcribe",
     roman: "II",
-    summary: "Stage 1: Breakbone-Transcribe v2 (Macaron Conformer)",
+    summary: "Stage 1: 9-Class Ghost-Aware Macaron Conformer",
     tensorShape: "(4, 128, 1500) → Events (t, c, v)",
-    title: "Ghost-Aware Transcriber",
+    title: "9-Class Transcriber",
   },
   {
-    costNote: "21 ch · 3-depth FiLM",
+    costNote: "27 ch · 3-depth FiLM",
     detail:
-      "Decoded sub-millisecond hits are rasterized onto Stage 2's 5.33 ms STFT grid across 3 decay scales per class: onset impulse, 35 ms fast attack envelope, and 160 ms resonance tail (7 × 3 = 21 channels). Factorized Per-Band FiLM modulates hidden states at entry, mid-stack, and pre-decoder.",
+      "Decoded sub-millisecond hits are rasterized onto Stage 2's 5.33 ms STFT grid across 3 decay scales per class: onset impulse, 35 ms fast attack envelope, and 160 ms resonance tail (9 × 3 = 27 channels). Factorized Per-Band FiLM modulates hidden states at entry, encoder exit, and decoder skip fusion.",
     id: "conditioning",
     roman: "III",
-    summary: "Multi-Scale Event Roll & Factorized Per-Band FiLM",
-    tensorShape: "Events → (21, 751) → (γ, β)",
+    summary: "27-Channel Multi-Scale Event Roll & Factorized Per-Band FiLM",
+    tensorShape: "Events → (27, 751) → (γ, β)",
     title: "Event Conditioning Bridge",
   },
   {
-    costNote: "6.94M params · 24 drum bands",
+    costNote: "9.56M params · 8-stem De-Mix",
     detail:
-      "Partitions the 513 complex STFT bins (n_fft=1024, hop=256, |Z|^0.3 power compression) into 24 acoustically tuned drum subbands (94 Hz sub-kick resolution up to 24 kHz cymbal air). Six dual-axis RoFormer layers (D=160, 5 heads, SwiGLU 1.5×) alternate global RoPE Time Attention + k=7 attack conv with 24×24 Frequency Band Attention at full 5.33 ms resolution.",
+      "Partitions the 513 complex STFT bins (n_fft=1024, hop=256, |Z|^0.3 power compression) into 24 drum subbands. A 2-layer shared encoder (D=160, FIS-RoPE: θ_T=10,000, θ_F=100) feeds a 2× time-strided 8-stem U-Net bottleneck (D=128) where 4 layers of alternating Time, Frequency, and 8×8 Cross-Stem Self-Attention (θ_S=32) resolve broadband transient overlaps directly, optionally conditioned by a pooled 8×128 Global Kit Fingerprint before upsampling and 2-layer full-resolution skip refinement.",
     id: "roformer",
     roman: "IV",
-    summary: "Stage 2: Compact Band-Split RoFormer (Full Resolution)",
-    tensorShape: "(2, 513, 751) → (751, 24, 160)",
-    title: "Dual-Axis Band-Split Trunk",
+    summary: "Stage 2: U-Net Bottleneck De-Mix + FIS-RoPE + Global KitFP",
+    tensorShape: "(751, 24, 160) → (376, 24, 8, 128) → (751, 24, 8, 64)",
+    title: "De-Mix Bottleneck Trunk",
   },
   {
-    costNote: "−125 to −138.6 dB unity null",
+    costNote: "−125 to −138.7 dB unity null",
     detail:
-      "Per-band decoders emit stereo complex ratio masks (2·tanh), additive complex residuals (0.25·r), and softmax mixture-consistency logits W_k across all 6 stems. Projecting the complex residual back across stems guarantees ∑_k S̃_k ≡ Z_mix identically before COLA iSTFT, exported into a 20.72 MB int8/fp16 BBM1 archive for native C++20.",
+      "Per-band decoders emit stereo complex ratio masks (2·tanh(0.5·m)), additive complex residuals (0.15·r), and softmax mixture-consistency logits W_k across all 8 stems. Projecting the complex residual back guarantees ∑_k S̃_k ≡ Z_mix identically before COLA iSTFT, packed into a 23.83 MB mixed int8/fp16 BBM2 archive (+0.003 dB drift vs. fp16, 94.9–111.3 dB PyTorch↔C++20 bit-parity).",
     id: "projection",
     roman: "V",
-    summary: "Complex Masking, Exact Mixture-Consistent Projection & BBM1",
-    tensorShape: "(6, 2, 513, 751) → (6, 2, 192000)",
-    title: "Exact-Null Projection & C++20",
+    summary: "Complex Masking, Exact 8-Stem Projection & BBM2 C++20",
+    tensorShape: "(8, 2, 513, 751) → (8, 2, 192000)",
+    title: "Exact-Null Projection & BBM2",
   },
 ] as const;
 
 export interface TranscribeBenchRow {
   readonly benchmark: string;
-  readonly model: string;
-  readonly isV2: boolean;
-  readonly f1At5ms: string;
+  readonly scope: string;
+  readonly highlight: boolean;
   readonly f1At20ms: string;
   readonly medErrMs: string;
   readonly kick: string;
   readonly mainSnare: string;
   readonly ghostSnare: string;
+  readonly clapRim: string;
   readonly closedHat: string;
   readonly openHat: string;
   readonly rideCrash: string;
-  readonly tomPerc: string;
+  readonly tom: string;
+  readonly auxPerc: string;
 }
 
 export const TRANSCRIBE_BENCHMARKS: readonly TranscribeBenchRow[] = [
   {
-    benchmark: "Bench A · Unseen Clean",
-    closedHat: "0.792",
-    f1At5ms: "0.740",
-    f1At20ms: "0.770",
-    ghostSnare: "0.792",
-    isV2: false,
-    kick: "0.913",
-    mainSnare: "0.935",
-    medErrMs: "0.55",
-    model: "v1 (7.17M)",
-    openHat: "0.326",
-    rideCrash: "0.692",
-    tomPerc: "0.511",
+    auxPerc: "—",
+    benchmark: "Real Human GMD · Held-Out Drummer 8",
+    clapRim: "—",
+    closedHat: "0.951",
+    f1At20ms: "0.9418",
+    ghostSnare: "0.837",
+    highlight: true,
+    kick: "0.970",
+    mainSnare: "0.996",
+    medErrMs: "1.41",
+    openHat: "0.866",
+    rideCrash: "0.892",
+    scope: "7-cls folded",
+    tom: "0.944*",
   },
   {
-    benchmark: "Bench A · Unseen Clean",
-    closedHat: "0.818",
-    f1At5ms: "0.783 (+4.3%)",
-    f1At20ms: "0.808 (+3.8%)",
-    ghostSnare: "0.842",
-    isV2: true,
-    kick: "0.928",
-    mainSnare: "0.916",
-    medErrMs: "0.50",
-    model: "v2 (8.69M)",
-    openHat: "0.403",
-    rideCrash: "0.824",
-    tomPerc: "0.611",
+    auxPerc: "—",
+    benchmark: "Real Human GMD · Held-Out Drummer 8",
+    clapRim: "0.788",
+    closedHat: "0.951",
+    f1At20ms: "0.9401",
+    ghostSnare: "0.837",
+    highlight: true,
+    kick: "0.970",
+    mainSnare: "0.996",
+    medErrMs: "1.41",
+    openHat: "0.866",
+    rideCrash: "0.892",
+    scope: "Native 9-cls",
+    tom: "0.954",
   },
   {
-    benchmark: "Bench B · Unseen 174 Neuro",
-    closedHat: "0.743",
-    f1At5ms: "0.734",
-    f1At20ms: "0.758",
-    ghostSnare: "0.784",
-    isV2: false,
-    kick: "0.889",
-    mainSnare: "0.914",
-    medErrMs: "0.60",
-    model: "v1 (7.17M)",
-    openHat: "0.408",
-    rideCrash: "0.737",
-    tomPerc: "0.527",
-  },
-  {
-    benchmark: "Bench B · Unseen 174 Neuro",
-    closedHat: "0.795",
-    f1At5ms: "0.772 (+3.8%)",
-    f1At20ms: "0.795 (+3.7%)",
-    ghostSnare: "0.781",
-    isV2: true,
-    kick: "0.888",
-    mainSnare: "0.922",
-    medErrMs: "0.53",
-    model: "v2 (8.69M)",
-    openHat: "0.500",
-    rideCrash: "0.898",
-    tomPerc: "0.529",
-  },
-  {
+    auxPerc: "—",
     benchmark: "Bench R3 · Zero-Shot 10-Kit Studio",
-    closedHat: "0.867",
-    f1At5ms: "0.837",
-    f1At20ms: "0.854",
-    ghostSnare: "0.785",
-    isV2: false,
-    kick: "0.962",
-    mainSnare: "0.923",
-    medErrMs: "0.53",
-    model: "v1 (7.17M)",
-    openHat: "0.714",
-    rideCrash: "0.734",
-    tomPerc: "0.606",
+    clapRim: "—",
+    closedHat: "0.895",
+    f1At20ms: "0.8888",
+    ghostSnare: "0.903",
+    highlight: false,
+    kick: "0.921",
+    mainSnare: "0.968",
+    medErrMs: "0.46",
+    openHat: "0.844",
+    rideCrash: "0.760",
+    scope: "7-cls folded",
+    tom: "0.769*",
   },
   {
-    benchmark: "Bench R3 · Zero-Shot 10-Kit Studio",
-    closedHat: "0.887",
-    f1At5ms: "0.876 (+3.9%)",
-    f1At20ms: "0.891 (+3.7%)",
-    ghostSnare: "0.832",
-    isV2: true,
-    kick: "0.963",
-    mainSnare: "0.911",
+    auxPerc: "0.787",
+    benchmark: "Bench R6 · Unseen 8-Stem Studio + Vintage",
+    clapRim: "0.498",
+    closedHat: "0.811",
+    f1At20ms: "0.7884",
+    ghostSnare: "0.767",
+    highlight: true,
+    kick: "0.944",
+    mainSnare: "0.952",
     medErrMs: "0.51",
-    model: "v2 (8.69M)",
-    openHat: "0.873",
-    rideCrash: "0.874",
-    tomPerc: "0.615",
+    openHat: "0.700",
+    rideCrash: "0.782",
+    scope: "Native 9-cls",
+    tom: "0.648",
   },
   {
-    benchmark: "Bench R4 · Unseen 60s/70s Vintage",
-    closedHat: "0.749",
-    f1At5ms: "0.713",
-    f1At20ms: "0.749",
-    ghostSnare: "0.746",
-    isV2: false,
-    kick: "0.880",
-    mainSnare: "0.921",
-    medErrMs: "0.71",
-    model: "v1 (7.17M)",
-    openHat: "0.242",
-    rideCrash: "0.743",
-    tomPerc: "0.415",
-  },
-  {
-    benchmark: "Bench R4 · Unseen 60s/70s Vintage",
-    closedHat: "0.833",
-    f1At5ms: "0.798 (+8.5%)",
-    f1At20ms: "0.835 (+8.6%)",
-    ghostSnare: "0.790",
-    isV2: true,
-    kick: "0.911",
-    mainSnare: "0.962",
-    medErrMs: "0.61",
-    model: "v2 (8.69M)",
-    openHat: "0.400",
-    rideCrash: "0.899",
-    tomPerc: "0.509",
-  },
-  {
-    benchmark: "Real Human GMD · Held-Out Native (60 clips)",
-    closedHat: "0.962",
-    f1At5ms: "0.791",
-    f1At20ms: "0.945",
-    ghostSnare: "0.857",
-    isV2: true,
-    kick: "0.975",
-    mainSnare: "0.982",
-    medErrMs: "1.12",
-    model: "v2 (8.69M)",
-    openHat: "0.900",
-    rideCrash: "0.919",
-    tomPerc: "0.877",
-  },
-  {
-    benchmark: "Real Human GMD · Held-Out 174 Neuro (57 clips)",
-    closedHat: "0.917",
-    f1At5ms: "0.867",
-    f1At20ms: "0.919",
-    ghostSnare: "0.765",
-    isV2: true,
-    kick: "0.956",
-    mainSnare: "0.982",
-    medErrMs: "0.86",
-    model: "v2 (8.69M)",
-    openHat: "0.803",
-    rideCrash: "0.927",
-    tomPerc: "0.910",
+    auxPerc: "—",
+    benchmark: "Bench R4 · Unseen 60s/70s Vintage Tape",
+    clapRim: "—",
+    closedHat: "0.812",
+    f1At20ms: "0.7677",
+    ghostSnare: "—",
+    highlight: false,
+    kick: "0.870",
+    mainSnare: "0.955",
+    medErrMs: "0.53",
+    openHat: "0.441",
+    rideCrash: "0.775",
+    scope: "7-cls folded",
+    tom: "0.389*",
   },
 ] as const;
 
 export interface RefineBenchRow {
   readonly benchmark: string;
   readonly model: string;
-  readonly isV2: boolean;
+  readonly isShipping: boolean;
   readonly avg6: string;
   readonly avg6Num: number;
   readonly kick: string;
@@ -566,27 +526,12 @@ export interface RefineBenchRow {
 
 export const REFINE_BENCHMARKS: readonly RefineBenchRow[] = [
   {
-    avg6: "+2.67",
-    avg6Num: 2.67,
-    benchmark: "R1 · Unseen Clean (36 clips)",
-    ghostSnare: "+2.68",
-    hats: "+4.29",
-    isV2: false,
-    kick: "+2.49",
-    mainSnare: "+11.43",
-    model: "v1 · 11.1M RoFormer",
-    rideTom: "+1.26",
-    room: "−6.12",
-    silentLeak: "—",
-    unityNull: "−125.2 dB",
-  },
-  {
     avg6: "+1.37",
     avg6Num: 1.37,
     benchmark: "R1 · Unseen Clean (36 clips)",
     ghostSnare: "+1.87",
     hats: "−0.16",
-    isV2: false,
+    isShipping: false,
     kick: "+1.22",
     mainSnare: "+9.58",
     model: "B1 Gate · 7.1M Conv-UNet",
@@ -601,29 +546,29 @@ export const REFINE_BENCHMARKS: readonly RefineBenchRow[] = [
     benchmark: "R1 · Unseen Clean (36 clips)",
     ghostSnare: "+1.62",
     hats: "+2.26",
-    isV2: true,
+    isShipping: false,
     kick: "+6.72",
     mainSnare: "+9.77",
-    model: "v2 · 6.94M Compact RoFormer",
+    model: "Prior Baseline · 6.94M Indep. RoFormer",
     rideTom: "+2.92",
     room: "−5.59",
     silentLeak: "−31.5 dB",
     unityNull: "−125.1 dB",
   },
   {
-    avg6: "+2.78",
-    avg6Num: 2.78,
-    benchmark: "R2 · Unseen 174 Neuro (36 clips)",
-    ghostSnare: "+4.75",
-    hats: "+3.43",
-    isV2: false,
-    kick: "+5.90",
-    mainSnare: "+8.11",
-    model: "v1 · 11.1M RoFormer",
-    rideTom: "−7.27",
-    room: "+1.74",
-    silentLeak: "—",
-    unityNull: "−124.5 dB",
+    avg6: "+5.67",
+    avg6Num: 5.67,
+    benchmark: "R1 · Unseen Clean (36 clips)",
+    ghostSnare: "+5.96",
+    hats: "+7.22",
+    isShipping: true,
+    kick: "+8.52",
+    mainSnare: "+11.75",
+    model: "Breakbone · 9.56M De-Mix + FIS-RoPE",
+    rideTom: "+5.89",
+    room: "−5.33",
+    silentLeak: "−33.5 dB",
+    unityNull: "−125.2 dB",
   },
   {
     avg6: "+2.18",
@@ -631,7 +576,7 @@ export const REFINE_BENCHMARKS: readonly RefineBenchRow[] = [
     benchmark: "R2 · Unseen 174 Neuro (36 clips)",
     ghostSnare: "+3.99",
     hats: "−0.72",
-    isV2: false,
+    isShipping: false,
     kick: "+4.92",
     mainSnare: "+8.43",
     model: "B1 Gate · 7.1M Conv-UNet",
@@ -646,29 +591,29 @@ export const REFINE_BENCHMARKS: readonly RefineBenchRow[] = [
     benchmark: "R2 · Unseen 174 Neuro (36 clips)",
     ghostSnare: "+4.96",
     hats: "+1.92",
-    isV2: true,
+    isShipping: false,
     kick: "+8.08",
     mainSnare: "+8.58",
-    model: "v2 · 6.94M Compact RoFormer",
+    model: "Prior Baseline · 6.94M Indep. RoFormer",
     rideTom: "−2.51",
     room: "+0.84",
     silentLeak: "−27.9 dB",
     unityNull: "−124.4 dB",
   },
   {
-    avg6: "+4.38",
-    avg6Num: 4.38,
-    benchmark: "R3 · Unseen 10-Kit Studio (30 clips)",
-    ghostSnare: "+1.73",
-    hats: "+2.60",
-    isV2: false,
-    kick: "+10.81",
-    mainSnare: "+10.62",
-    model: "v1 · 11.1M RoFormer",
-    rideTom: "+1.49",
-    room: "−0.94",
-    silentLeak: "—",
-    unityNull: "−124.6 dB",
+    avg6: "+6.75",
+    avg6Num: 6.75,
+    benchmark: "R2 · Unseen 174 Neuro (36 clips)",
+    ghostSnare: "+7.05",
+    hats: "+4.31",
+    isShipping: true,
+    kick: "+10.92",
+    mainSnare: "+10.81",
+    model: "Breakbone · 9.56M De-Mix + FIS-RoPE",
+    rideTom: "+4.36",
+    room: "+3.03",
+    silentLeak: "−38.9 dB",
+    unityNull: "−124.5 dB",
   },
   {
     avg6: "+4.65",
@@ -676,7 +621,7 @@ export const REFINE_BENCHMARKS: readonly RefineBenchRow[] = [
     benchmark: "R3 · Unseen 10-Kit Studio (30 clips)",
     ghostSnare: "+3.06",
     hats: "+0.48",
-    isV2: false,
+    isShipping: false,
     kick: "+9.76",
     mainSnare: "+11.35",
     model: "B1 Gate · 7.1M Conv-UNet",
@@ -691,29 +636,29 @@ export const REFINE_BENCHMARKS: readonly RefineBenchRow[] = [
     benchmark: "R3 · Unseen 10-Kit Studio (30 clips)",
     ghostSnare: "+5.20",
     hats: "+4.50",
-    isV2: true,
+    isShipping: false,
     kick: "+10.36",
     mainSnare: "+10.53",
-    model: "v2 · 6.94M Compact RoFormer",
+    model: "Prior Baseline · 6.94M Indep. RoFormer",
     rideTom: "+3.57",
     room: "+0.01",
     silentLeak: "−39.8 dB",
     unityNull: "−124.6 dB",
   },
   {
-    avg6: "+4.38",
-    avg6Num: 4.38,
-    benchmark: "R4 · Unseen 60s/70s Vintage (24 clips)",
-    ghostSnare: "+5.02",
-    hats: "+2.78",
-    isV2: false,
-    kick: "+4.34",
-    mainSnare: "+11.00",
-    model: "v1 · 11.1M RoFormer",
-    rideTom: "+2.67",
-    room: "+0.48",
-    silentLeak: "—",
-    unityNull: "−125.0 dB",
+    avg6: "+8.81",
+    avg6Num: 8.81,
+    benchmark: "R3 · Unseen 10-Kit Studio (30 clips)",
+    ghostSnare: "+7.94",
+    hats: "+6.68",
+    isShipping: true,
+    kick: "+12.71",
+    mainSnare: "+13.07",
+    model: "Breakbone · 9.56M De-Mix + FIS-RoPE",
+    rideTom: "+11.54",
+    room: "+0.91",
+    silentLeak: "−41.2 dB",
+    unityNull: "−124.6 dB",
   },
   {
     avg6: "+2.94",
@@ -721,7 +666,7 @@ export const REFINE_BENCHMARKS: readonly RefineBenchRow[] = [
     benchmark: "R4 · Unseen 60s/70s Vintage (24 clips)",
     ghostSnare: "+4.17",
     hats: "−1.18",
-    isV2: false,
+    isShipping: false,
     kick: "+2.09",
     mainSnare: "+10.42",
     model: "B1 Gate · 7.1M Conv-UNet",
@@ -736,72 +681,183 @@ export const REFINE_BENCHMARKS: readonly RefineBenchRow[] = [
     benchmark: "R4 · Unseen 60s/70s Vintage (24 clips)",
     ghostSnare: "+5.67",
     hats: "+4.99",
-    isV2: true,
+    isShipping: false,
     kick: "+7.71",
     mainSnare: "+10.74",
-    model: "v2 · 6.94M Compact RoFormer",
+    model: "Prior Baseline · 6.94M Indep. RoFormer",
     rideTom: "+5.44",
     room: "+0.91",
     silentLeak: "−39.7 dB",
     unityNull: "−125.0 dB",
   },
+  {
+    avg6: "+6.38",
+    avg6Num: 6.38,
+    benchmark: "R4 · Unseen 60s/70s Vintage (24 clips)",
+    ghostSnare: "+6.95",
+    hats: "+5.98",
+    isShipping: true,
+    kick: "+7.93",
+    mainSnare: "+10.91",
+    model: "Breakbone · 9.56M De-Mix + FIS-RoPE",
+    rideTom: "+5.10",
+    room: "+1.44",
+    silentLeak: "−25.0 dB",
+    unityNull: "−124.9 dB",
+  },
 ] as const;
 
-export interface AblationRow {
+export interface Native8StemRow {
   readonly benchmark: string;
-  readonly blind: string;
-  readonly zeroOracle: string;
-  readonly oracle: string;
-  readonly condGain: string;
-  readonly remainingGap: string;
-  readonly gainNumeric: number;
+  readonly highlight: boolean;
+  readonly avg8: string;
+  readonly kick: string;
+  readonly mainSnare: string;
+  readonly ghostSnare: string;
+  readonly hats: string;
+  readonly rideCrash: string;
+  readonly toms: string;
+  readonly clapPerc: string;
+  readonly room: string;
+  readonly unityNull: string;
+  readonly silentLeak: string;
 }
 
-export const CONDITIONING_ABLATION: readonly AblationRow[] = [
+export const NATIVE_8STEM_BENCHMARKS: readonly Native8StemRow[] = [
   {
-    benchmark: "Validation (24 clips)",
-    blind: "−5.77 dB",
-    condGain: "+9.52 dB",
-    gainNumeric: 9.52,
-    oracle: "+4.49 dB",
-    remainingGap: "0.74 dB",
-    zeroOracle: "+3.75 dB",
+    avg8: "+5.70",
+    benchmark: "R6 · Unseen 8-Stem Combined (36 clips)",
+    clapPerc: "+3.32",
+    ghostSnare: "+5.45",
+    hats: "+2.14",
+    highlight: true,
+    kick: "+10.50",
+    mainSnare: "+9.41",
+    rideCrash: "+9.26",
+    room: "+0.06",
+    silentLeak: "−47.9 dB",
+    toms: "+5.43",
+    unityNull: "−125.6 dB",
   },
   {
-    benchmark: "R1 · Unseen Clean",
-    blind: "−5.72 dB",
-    condGain: "+8.67 dB",
-    gainNumeric: 8.67,
-    oracle: "+3.45 dB",
-    remainingGap: "0.50 dB",
-    zeroOracle: "+2.95 dB",
+    avg8: "+4.87",
+    benchmark: "↳ R6 Studio 8-Stem (18 clips)",
+    clapPerc: "+0.88",
+    ghostSnare: "+4.99",
+    hats: "−0.14",
+    highlight: false,
+    kick: "+9.53",
+    mainSnare: "+8.78",
+    rideCrash: "+7.68",
+    room: "−0.09",
+    silentLeak: "—",
+    toms: "+7.34",
+    unityNull: "−125.6 dB",
   },
   {
-    benchmark: "R2 · Unseen 174 Neuro",
-    blind: "−4.92 dB",
-    condGain: "+8.57 dB",
-    gainNumeric: 8.57,
-    oracle: "+5.40 dB",
-    remainingGap: "1.75 dB",
-    zeroOracle: "+3.65 dB",
+    avg8: "+5.94",
+    benchmark: "↳ R6 Vintage Tape 8-Stem (18 clips)",
+    clapPerc: "+3.65",
+    ghostSnare: "+5.57",
+    hats: "+4.65",
+    highlight: false,
+    kick: "+10.81",
+    mainSnare: "+9.69",
+    rideCrash: "+10.36",
+    room: "+1.01",
+    silentLeak: "—",
+    toms: "+1.77",
+    unityNull: "−125.6 dB",
   },
   {
-    benchmark: "R3 · Unseen 10-Kit Studio",
-    blind: "−3.31 dB",
-    condGain: "+9.00 dB",
-    gainNumeric: 9,
-    oracle: "+7.09 dB",
-    remainingGap: "1.40 dB",
-    zeroOracle: "+5.69 dB",
+    avg8: "+3.70",
+    benchmark: "R5 · 32 s Long-Form OLA + KitFP (12 tracks)",
+    clapPerc: "+3.20",
+    ghostSnare: "+1.32",
+    hats: "+2.48",
+    highlight: true,
+    kick: "+10.29",
+    mainSnare: "+5.03",
+    rideCrash: "+2.40",
+    room: "−1.49",
+    silentLeak: "—",
+    toms: "+6.38",
+    unityNull: "−125.9 dB",
   },
   {
-    benchmark: "R4 · Unseen 60s/70s Vintage",
-    blind: "−4.53 dB",
-    condGain: "+10.44 dB",
-    gainNumeric: 10.44,
-    oracle: "+6.12 dB",
-    remainingGap: "0.21 dB",
-    zeroOracle: "+5.91 dB",
+    avg8: "+1.79",
+    benchmark: "↳ R5 Breakdown Section (16–22 s)",
+    clapPerc: "+3.04",
+    ghostSnare: "+3.16",
+    hats: "+3.42",
+    highlight: false,
+    kick: "+9.66",
+    mainSnare: "+5.43",
+    rideCrash: "+5.23",
+    room: "−0.43",
+    silentLeak: "—",
+    toms: "−0.23",
+    unityNull: "−125.9 dB",
+  },
+] as const;
+
+export interface GateAblationRow {
+  readonly benchmark: string;
+  readonly controlScore: string;
+  readonly demixScore: string;
+  readonly deltaLabel: string;
+  readonly deltaNumeric: number;
+  readonly note: string;
+}
+
+export const GATE_ABLATION: readonly GateAblationRow[] = [
+  {
+    benchmark: "R1 · Unseen Clean (6-stem)",
+    controlScore: "+1.79 dB",
+    deltaLabel: "+1.81 dB",
+    deltaNumeric: 1.81,
+    demixScore: "+3.60 dB",
+    note: "Largest clean-kit margin at identical 16-epoch budget",
+  },
+  {
+    benchmark: "R4 · Unseen Vintage (6-stem)",
+    controlScore: "+2.24 dB",
+    deltaLabel: "+1.62 dB",
+    deltaNumeric: 1.62,
+    demixScore: "+3.86 dB",
+    note: "Hats jumped −0.51 → +3.76 dB under narrow-stereo tape",
+  },
+  {
+    benchmark: "R2 · Unseen 174 Neuro (6-stem)",
+    controlScore: "+2.26 dB",
+    deltaLabel: "+1.46 dB",
+    deltaNumeric: 1.46,
+    demixScore: "+3.72 dB",
+    note: "Cleaner transient separation under bus saturation",
+  },
+  {
+    benchmark: "R3 · 10-Kit Zero-Shot Studio",
+    controlScore: "+5.25 dB",
+    deltaLabel: "+1.42 dB",
+    deltaNumeric: 1.42,
+    demixScore: "+6.67 dB",
+    note: "Consistent win across unseen multi-mic studio rooms",
+  },
+  {
+    benchmark: "R5 · 32 s Long-Form OLA",
+    controlScore: "−1.29 dB",
+    deltaLabel: "+1.24 dB",
+    deltaNumeric: 1.24,
+    demixScore: "−0.05 dB",
+    note: "Before adding sparse breakdown slices (+3.70 dB final)",
+  },
+  {
+    benchmark: "R6 · Native 8-Stem Combined",
+    controlScore: "+2.20 dB",
+    deltaLabel: "+1.16 dB",
+    deltaNumeric: 1.16,
+    demixScore: "+3.36 dB",
+    note: "Silent-stem leak dropped −31.7 → −44.2 dB (−12.5 dB)",
   },
 ] as const;
 
@@ -812,7 +868,7 @@ export interface RuntimeRow {
   readonly footprint: string;
   readonly mpsTime: string;
   readonly cpuTime: string;
-  readonly speedup: string;
+  readonly notes: string;
 }
 
 export const RUNTIME_BENCHMARKS: readonly RuntimeRow[] = [
@@ -821,45 +877,36 @@ export const RUNTIME_BENCHMARKS: readonly RuntimeRow[] = [
     footprint: "0 MB (0 ML)",
     isShipping: false,
     mpsTime: "8,900 ms",
+    notes: "1.0× baseline · untyped atoms, metallic swirl",
     params: "0",
-    speedup: "1.0× baseline",
     system: "Proof 1 · Stereo IS-NMFD",
   },
   {
-    cpuTime: "4.88 s (26.95 s 12t)",
-    footprint: "39.6 MB fp16",
-    isShipping: false,
-    mpsTime: "102.3 ms",
-    params: "19.79M",
-    speedup: "87× MPS",
-    system: "Proof 3 · Breakbone v1",
-  },
-  {
-    cpuTime: "1.85 s (4t)",
+    cpuTime: "1.85 s (4t PyTorch)",
     footprint: "32.2 MB fp16",
     isShipping: false,
     mpsTime: "61.4 ms",
+    notes: "Discarded · −4.66 dB Hats without global RoPE",
     params: "15.78M",
-    speedup: "145× MPS (discarded)",
     system: "B1 Gate · Conv-UNet Ablation",
   },
   {
-    cpuTime: "3.43 s (4t PyTorch)",
-    footprint: "31.9 MB fp16",
+    cpuTime: "28.4 s (PyTorch FP32)",
+    footprint: "40.2 MB fp16",
     isShipping: false,
-    mpsTime: "76.6 ms",
-    params: "15.63M",
-    speedup: "116× MPS · 2.6× CPU",
-    system: "Breakbone v2 · PyTorch",
+    mpsTime: "151.7 ms (26.4× RT)",
+    notes: "32 s full track in 2.06 s (15.5× RT) on Apple MPS",
+    params: "19.77M",
+    system: "Breakbone 8-Stem · PyTorch Reference",
   },
   {
-    cpuTime: "0.26 s / 4 s clip (15.4× RT)",
-    footprint: "20.72 MB BBM1 (int8/fp16)",
+    cpuTime: "1.16 s / 4 s (3.5× RT) · 7.46 s / 55 s (7.4× RT)",
+    footprint: "23.83 MB BBM2 (int8/fp16)",
     isShipping: true,
     mpsTime: "CPU-only native C++20",
-    params: "15.63M",
-    speedup: "34× faster on pure CPU · 0.00 dB quant loss",
-    system: "Breakbone v2 · Shipping C++20 CLI",
+    notes: "+0.003 dB quant drift · 94.9–111.3 dB PyTorch parity",
+    params: "19.77M",
+    system: "Breakbone · Shipping C++20 CLI & Plugin",
   },
 ] as const;
 
@@ -874,38 +921,38 @@ export interface ComputeRow {
 export const COMPUTE_LEDGER: readonly ComputeRow[] = [
   {
     cost: "$0",
-    hardware: "Colab NVIDIA L4",
-    job: "Phase B1 Gate (Conv-UNet Ablation)",
-    units: "3.62",
-    volume: "20 epochs × 960 breaks",
+    hardware: "Local Apple M4 Studio MPS",
+    job: "Stage 1 · 9-Class Conformer (36 ep)",
+    units: "0.00",
+    volume: "46,080 unique breaks · 56m 52s",
   },
   {
     cost: "$0",
-    hardware: "Colab NVIDIA L4",
-    job: "Stage 1 · Breakbone-Transcribe v2",
-    units: "5.17",
-    volume: "44 epochs × 1,920 breaks",
+    hardware: "Local Apple M4 Studio MPS",
+    job: "Controlled Gate · Control (11.57M) vs. De-Mix (9.53M)",
+    units: "0.00",
+    volume: "2 × 16 ep × 640 breaks (equal seed)",
   },
   {
     cost: "$0",
-    hardware: "Colab NVIDIA L4",
-    job: "Stage 2 · Breakbone-Refine v2 (RoFormer)",
-    units: "11.34",
-    volume: "44 epochs × 1,280 breaks (62.6 h)",
+    hardware: "Colab NVIDIA L4 (included quota)",
+    job: "Stage 2 · Final 8-Stem De-Mix + KitFP (40 ep)",
+    units: "20.47",
+    volume: "51,200 new breaks (61,440 total)",
   },
   {
     cost: "$0",
     hardware: "VM provisioning / teardown",
-    job: "Overhead",
-    units: "0.23",
-    volume: "3 automated runs",
+    job: "Cloud Overhead",
+    units: "0.12",
+    volume: "Single warm-started convergence run",
   },
   {
     cost: "$0",
-    hardware: "Included Colab Ultra quota",
-    job: "Total Breakbone v2 Option B Spend",
-    units: "20.36",
-    volume: "1,048.66 units left untouched",
+    hardware: "Local M4 Studio + Included Colab Quota",
+    job: "Total Shipping Model Training Spend",
+    units: "20.59",
+    volume: "1,025.27 included units untouched",
   },
 ] as const;
 
@@ -915,16 +962,16 @@ export const PAPER_LINKS = {
   deformerRepo: "https://github.com/facebookresearch/DeFormer",
   hfWeights: "https://huggingface.co/seandearnaley/breakbone",
   modelSha256:
-    "4249ac40fa1fafdf1308fa2935777c8152a81cb3e06aaa6c64cf8461d16ca5ae",
+    "941ac7115d2669192bbe5d01b0c274b339b74dbb897ed3c612a4cb8924b6e099",
   studioHome: "https://humanbeingaudio.com",
 } as const;
 
 export const BIBTEX = `@misc{breakbone2026,
-  title         = {Breakbone: Event-Conditioned Exact-Null Neural Drum Break Decompilation},
+  title         = {Breakbone: Event-Conditioned Exact-Null 8-Stem Neural Drum Break Decompilation},
   author        = {Dearnaley, Sean and {Gemini Neon (Extra High Reasoning)}},
   year          = {2026},
   month         = dec,
   publisher     = {Human Being Audio},
   howpublished  = {\\url{https://humanbeingaudio.com/research/breakbone}},
-  note          = {Sole developer Sean Dearnaley (Human Being Audio) with AI-conducted research, C++20 runtime (breakbone-cli), and manuscript authored by Gemini Neon (Extra High Reasoning)}
+  note          = {Sole developer Sean Dearnaley (Human Being Audio) with AI-conducted research, Clean-Room U-Net Bottleneck De-Mix + FIS-RoPE architecture, C++20 runtime (breakbone-cli), and manuscript authored by Gemini Neon (Extra High Reasoning)}
 }`;

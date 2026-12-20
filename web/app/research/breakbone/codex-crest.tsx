@@ -1,14 +1,16 @@
-// Illuminated spectral astrolabe crest: 24 drum-band radial ticks, 6 phase-locked stem rings,
+// Illuminated spectral astrolabe crest: 24 drum-band radial ticks, 8 phase-locked stem rings,
 // and a mathematically bounded damped drum transient wave + mirror unity-null curve.
 
 const BAND_ANGLES = Array.from({ length: 24 }, (_, index) => index * 15);
 const STEM_RADII = [
-  { color: "var(--stem-kick)", label: "K", r: 34 },
-  { color: "var(--stem-snare)", label: "MS", r: 46 },
-  { color: "var(--stem-ghost)", label: "GH", r: 58 },
-  { color: "var(--stem-hats)", label: "H", r: 70 },
-  { color: "var(--stem-ride)", label: "RT", r: 82 },
-  { color: "var(--stem-room)", label: "RM", r: 94 },
+  { color: "var(--stem-kick)", label: "K", r: 30 },
+  { color: "var(--stem-snare)", label: "MS", r: 39 },
+  { color: "var(--stem-ghost)", label: "GH", r: 48 },
+  { color: "var(--stem-hats)", label: "H", r: 57 },
+  { color: "var(--stem-ride)", label: "RC", r: 66 },
+  { color: "var(--stem-toms)", label: "TM", r: 75 },
+  { color: "var(--stem-clap)", label: "CP", r: 84 },
+  { color: "var(--stem-room)", label: "RM", r: 93 },
 ] as const;
 
 const buildWavePath = (sign: 1 | -1): string => {
@@ -36,14 +38,14 @@ const WAVE_MIRROR = buildWavePath(-1);
 export const CodexCrest = () => (
   <figure className="codex-crest-frame">
     <svg
-      aria-label="Illuminated Breakbone spectral astrolabe diagram showing 24 drum frequency subbands and 6 phase-locked stem rings converging at an exact unity-null center"
+      aria-label="Illuminated Breakbone spectral astrolabe diagram showing 24 drum frequency subbands and 8 phase-locked stem rings converging at an exact unity-null center"
       height="244"
       role="img"
       viewBox="0 0 260 260"
       width="244"
     >
       <title>
-        Breakbone spectral astrolabe: 24 drum subbands and 6 phase-locked stems
+        Breakbone spectral astrolabe: 24 drum subbands and 8 phase-locked stems
       </title>
       {/* Outer manuscript framing reticle */}
       <rect
@@ -91,18 +93,18 @@ export const CodexCrest = () => (
         );
       })}
 
-      {/* 6 phase-locked stem orbits */}
+      {/* 8 phase-locked stem orbits */}
       {STEM_RADII.map(({ color, r }, index) => (
         <circle
           cx="130"
           cy="130"
           fill="none"
           key={r}
-          opacity={index === 1 ? "0.9" : "0.55"}
+          opacity={index === 1 ? "0.92" : "0.58"}
           r={r}
           stroke={color}
-          strokeDasharray={index === 5 ? "4 5" : undefined}
-          strokeWidth={index === 1 ? "1.6" : "1.15"}
+          strokeDasharray={index === 7 ? "4 5" : undefined}
+          strokeWidth={index === 1 ? "1.6" : "1.1"}
         />
       ))}
 
@@ -152,7 +154,7 @@ export const CodexCrest = () => (
         cx="130"
         cy="130"
         fill="var(--codex-folio)"
-        r="22"
+        r="21"
         stroke="var(--codex-gold)"
         strokeWidth="1.5"
       />
@@ -166,7 +168,7 @@ export const CodexCrest = () => (
         x="130"
         y="131"
       >
-        BB2
+        BB
       </text>
 
       {/* Corner registration numerals */}
@@ -196,7 +198,7 @@ export const CodexCrest = () => (
         x="16"
         y="246"
       >
-        6 STEMS
+        8 STEMS
       </text>
       <text
         fill="var(--codex-gold)"
@@ -210,7 +212,7 @@ export const CodexCrest = () => (
       </text>
     </svg>
     <figcaption className="codex-crest-caption">
-      FIG. 0 · 24-Band Spectral Astrolabe &amp; 6-Stem Unity Null
+      FIG. 0 · 24-Band Spectral Astrolabe &amp; 8-Stem Unity Null
     </figcaption>
   </figure>
 );
