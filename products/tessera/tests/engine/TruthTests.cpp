@@ -570,6 +570,27 @@ TEST_CASE("Chord Touch audition voices 1, 2, and 4 simultaneous voices and relea
     REQUIRE(snap.activeVoices == 0);
 }
 
+TEST_CASE("Changing sample rate prepares every factory terrain before playback", "[engine][truth]") {
+    ts::Engine engine;
+    for (const double rate : {8000.0, 12000.0}) {
+        engine.prepare(rate, 256);
+        for (int i = 0; i < ts::kBuiltInSourceCount; ++i) {
+            CAPTURE(rate, i);
+            const auto kind = static_cast<ts::SourceKind>(i);
+            const auto& actual = engine.builtInTerrain(kind);
+            ts::Terrain expected;
+            ts::buildSoundscapeTerrain(kind, rate, expected, static_cast<std::uint64_t>(i + 1));
+            REQUIRE(actual.valid());
+            REQUIRE(actual.sampleRate == rate);
+            REQUIRE(actual.sourceKind == kind);
+            REQUIRE(actual.generation == expected.generation);
+            REQUIRE(actual.cellCount == expected.cellCount);
+            REQUIRE(actual.left == expected.left);
+            REQUIRE(actual.right == expected.right);
+        }
+    }
+}
+
 TEST_CASE("Built-in terrain banks are shared across activations and instances at the same sample rate",
           "[engine][truth]") {
     ts::Engine a, b;
