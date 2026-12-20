@@ -168,3 +168,21 @@ TEST_CASE("Extrema keyframes detect peaks and valleys accurately with sub-sample
         REQUIRE(std::abs((keys[i].position - keys[i - 1u].position) - halfPeriod) < 0.05);
     }
 }
+
+TEST_CASE("YIN rejects a descending boundary but keeps a complete period at the last lag", "[dsp]") {
+    constexpr double sr = 96000.;
+    std::array<float, 2048> samples{};
+    for (double hz : {82.40689, 93.75, 196.}) {
+        for (std::size_t i = 0; i < samples.size(); ++i)
+            samples[i] = static_cast<float>(std::sin(hba::dsp::kTwoPi * hz * static_cast<double>(i) / sr));
+        const auto pitch = hba::dsp::estimateYinPitch(samples.data(), samples.size(), sr, 50., 1200.);
+        CAPTURE(hz, pitch.hz, pitch.confidence);
+        if (hz < 93.75) {
+            CHECK(pitch.confidence == 0.);
+            CHECK(pitch.hz == 0.);
+        } else {
+            CHECK(pitch.confidence > 0.95);
+            CHECK(pitch.hz == Approx(hz).margin(0.01));
+        }
+    }
+}

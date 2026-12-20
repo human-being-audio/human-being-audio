@@ -3,6 +3,7 @@
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/extrema_ola.h>
+#include <hba/dsp/sample_reader.h>
 
 #include <algorithm>
 #include <array>
@@ -358,6 +359,21 @@ void analyzeTerrain(Terrain& terrain, std::uint64_t generation) {
     double maxCellRms = 1.0e-5;
     std::array<hba::dsp::ExtremaKeyframe, 128> extBuf{};
 
+    constexpr double minPitchHz = 50.0;
+    constexpr std::size_t pitchFrames = 2048;
+    // Two periods of the lowest note must fit, with room for interpolation.
+    const double pitchRate = std::min(sr, minPitchHz * (pitchFrames / 2 - 64));
+    const double stride = sr / pitchRate;
+    hba::dsp::SampleReader reader;
+    hba::dsp::SampleView view;
+    view.channel[0] = terrain.mono.data();
+    view.channels = 1;
+    view.frames = n;
+    view.rate = sr;
+    std::array<float, pitchFrames> pitch{};
+    if (stride > 1.0)
+        reader.prepare();
+
     terrain.cellCount = targetCells;
     for (int i = 0; i < targetCells; ++i) {
         const double frac = (static_cast<double>(i) + 0.5) / static_cast<double>(targetCells);
@@ -389,9 +405,20 @@ void analyzeTerrain(Terrain& terrain, std::uint64_t generation) {
         const double rms = std::sqrt(sq / static_cast<double>(analysisWin));
         maxCellRms = std::max(maxCellRms, rms);
 
-        // YIN fundamental pitch + confidence.
-        const auto yin = hba::dsp::estimateYinPitch(slice, analysisWin, sr, 50.0, 1200.0);
-        if (yin.confidence > 0.55 && yin.hz >= 50.0 && yin.hz <= 1200.0)
+        const float* pitchData = slice;
+        std::size_t count = analysisWin;
+        if (stride > 1.0) {
+            count = std::min(pitchFrames, static_cast<std::size_t>(static_cast<double>(activeLen) / stride));
+            const double span = static_cast<double>(count) * stride;
+            const double from = std::clamp(anchored - span * 0.5, 0.0, std::max(0.0, static_cast<double>(n) - span));
+            for (std::size_t j = 0; j < count; ++j) {
+                float right = 0.0f;
+                reader.read(view, from + static_cast<double>(j) * stride, stride, pitch[j], right);
+            }
+            pitchData = pitch.data();
+        }
+        const auto yin = hba::dsp::estimateYinPitch(pitchData, count, pitchRate, minPitchHz, 1200.0);
+        if (yin.confidence > 0.55 && yin.hz >= minPitchHz && yin.hz <= 1200.0)
             confidentPitches.push_back(yin.hz);
 
         // Spectral centroid, flatness (roughness), and flux via 16-band log Goertzel bank.
@@ -433,7 +460,7 @@ void analyzeTerrain(Terrain& terrain, std::uint64_t generation) {
         cell.startSample = static_cast<double>(start);
         cell.endSample = static_cast<double>(start + analysisWin);
         cell.f0Hz = static_cast<float>(yin.hz > 1.0 ? yin.hz : 220.0);
-        cell.periodSamples = static_cast<float>(yin.periodSamples > 1.0 ? yin.periodSamples : sr / 220.0);
+        cell.periodSamples = static_cast<float>(yin.periodSamples > 1.0 ? yin.periodSamples * stride : sr / 220.0);
         cell.pitchConf = static_cast<float>(yin.confidence);
         cell.rms = static_cast<float>(rms);
         cell.transientness = static_cast<float>(transientness);

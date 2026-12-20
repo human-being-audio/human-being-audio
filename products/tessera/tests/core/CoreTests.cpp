@@ -123,3 +123,26 @@ TEST_CASE("All 6 built-in soundscapes analyze into valid Lloyd-relaxed Voronoi t
         }
     }
 }
+
+TEST_CASE("Pitch Lock finds low strings at the source rate across the terrain", "[core][pitch]") {
+    for (double rate : {48000., 96000., 192000.}) {
+        for (double hz : {50., 82.40689, 164.81378, 196., 220.}) {
+            ts::Terrain terrain;
+            terrain.sampleRate = rate;
+            for (int i = 0; i < rate / 4.; ++i)
+                terrain.left.push_back(static_cast<float>(0.8 * std::sin(hba::dsp::kTwoPi * hz * i / rate)));
+            terrain.right = terrain.left;
+            ts::analyzeTerrain(terrain, 1);
+            CAPTURE(rate, hz, terrain.medianF0Hz);
+            REQUIRE(terrain.valid());
+            CHECK(std::abs(1200. * std::log2(terrain.medianF0Hz / hz)) < 2.);
+            for (int i = 0; i < terrain.cellCount; ++i) {
+                const auto& cell = terrain.cells[static_cast<std::size_t>(i)];
+                CAPTURE(i, cell.pitchConf, cell.f0Hz);
+                CHECK(cell.pitchConf > 0.95f);
+                CHECK(std::abs(1200. * std::log2(cell.f0Hz / hz)) < 2.);
+                CHECK(cell.periodSamples == Approx(rate / hz).epsilon(.001));
+            }
+        }
+    }
+}
