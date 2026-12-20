@@ -5,14 +5,22 @@ import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 
 import { LISTED_COURSE } from "../../../lib/blind-corner.ts";
-import { PRODUCTS_BY_SLUG, STUDIO } from "../../../lib/catalog.ts";
+import {
+  PRODUCTS_BY_SLUG,
+  productUrlSlug,
+  STUDIO,
+} from "../../../lib/catalog.ts";
 import { LISTED_LESSONS } from "../../../lib/lessons.ts";
+import { manualPath } from "../../../lib/manuals.ts";
 import { PRODUCT_MEDIA } from "../../../lib/media.ts";
 import { lessonCard, pageMeta } from "../../../lib/metadata.ts";
 import { practice } from "../../../lib/practice.ts";
 import {
   breadcrumbTrailJsonLd,
   FIELD_GUIDE_UPLOAD_DATE,
+  lessonJsonLd,
+  lessonPath,
+  pluginPath,
   videoJsonLd,
 } from "../../../lib/structured-data.ts";
 import JsonLd from "../../json-ld.tsx";
@@ -22,7 +30,7 @@ import PoleFieldGuide from "../pole-field/pole-field-guide.tsx";
 import "../learn.css";
 
 export const generateStaticParams = () =>
-  LISTED_LESSONS.map(({ slug }) => ({ slug }));
+  LISTED_LESSONS.map(({ slug }) => ({ slug: productUrlSlug(slug) }));
 export const dynamicParams = false;
 
 interface PageProps {
@@ -30,15 +38,17 @@ interface PageProps {
 }
 const read = async ({ params }: PageProps) => {
   const { slug } = await params;
-  return LISTED_LESSONS.find((ch) => ch.slug === slug) ?? notFound();
+  return (
+    LISTED_LESSONS.find((ch) => productUrlSlug(ch.slug) === slug) ?? notFound()
+  );
 };
 export const generateMetadata = async (props: PageProps): Promise<Metadata> => {
-  const { slug, title, intro } = await read(props);
+  const { seoDescription, slug, title } = await read(props);
   const product = PRODUCTS_BY_SLUG[slug];
   return {
-    ...pageMeta(`/learn/${slug}`, lessonCard(product, title)),
+    ...pageMeta(lessonPath(slug), lessonCard(product, title)),
     title: `${title} · ${product.name}`,
-    description: intro,
+    description: seoDescription,
   };
 };
 const Page = async (props: PageProps) => {
@@ -63,15 +73,23 @@ const Page = async (props: PageProps) => {
             description: guide.intro,
             durationSeconds: 39,
             name: `${title} · ${name}`,
-            pageUrl: `/learn/${slug}`,
+            pageUrl: lessonPath(slug),
             thumbnailUrl: `/learn/${slug}/poster.webp`,
             uploadDate: FIELD_GUIDE_UPLOAD_DATE,
           }),
           breadcrumbTrailJsonLd([
             { name: "Home", path: "/" },
             { name: "Field Guides", path: "/learn" },
-            { name: title, path: `/learn/${slug}` },
+            { name: title, path: lessonPath(slug) },
           ]),
+          lessonJsonLd({
+            aboutSlugs: [slug],
+            description: guide.intro,
+            educationalLevel: "Beginner to Intermediate",
+            name: `${title} · ${name}`,
+            path: lessonPath(slug),
+            teaches: topic,
+          }),
         ]}
       />
       <header className="guide-opening">
@@ -205,7 +223,7 @@ const Page = async (props: PageProps) => {
           </div>
           <Link
             className="practice-manual"
-            href={`/plugins/${slug}/manual#${study.manual}`}
+            href={`${manualPath(slug)}#${study.manual}`}
           >
             {name} manual · {study.controls} →
           </Link>
@@ -258,13 +276,13 @@ const Page = async (props: PageProps) => {
       )}
       <footer className="guide-end">
         <div>
-          <Link href={`/plugins/${slug}#offer`} className="btn">
+          <Link href={`${pluginPath(slug)}#offer`} className="btn">
             Get {name}
           </Link>
-          <Link href={`/plugins/${slug}/manual`}>{name} manual</Link>
+          <Link href={manualPath(slug)}>{name} manual</Link>
         </div>
         {next !== undefined && (
-          <Link href={`/learn/${next.slug}`}>Next · {next.title} →</Link>
+          <Link href={lessonPath(next.slug)}>Next · {next.title} →</Link>
         )}
         {next === undefined && LISTED_COURSE.length > 0 && (
           <Link href="/learn/blind-corner/drums">

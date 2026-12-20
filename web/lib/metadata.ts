@@ -5,7 +5,7 @@ import type { Product, ProductSlug } from "./catalog.ts";
 import { STUDIO } from "./catalog.ts";
 import { PAID_PRODUCTS_LISTED } from "./listing.ts";
 import { BUNDLE, formatPrice, priceOf } from "./store.ts";
-import { pluginPath } from "./structured-data.ts";
+import { lessonPath, pluginPath } from "./structured-data.ts";
 
 export interface ShareCardImage {
   url: string;
@@ -107,8 +107,9 @@ export const priceTag = (product: Product): string =>
   product.tier === "free" ? "Free" : formatPrice(product.price);
 
 // Concise search-snippet kinds for products whose full `name · kind · Human Being Audio`
-// title would exceed 60 characters and be cut off in search results.
+// (or free-prefixed) title would exceed 60 characters and be cut off in search results.
 const SHORT_KIND: Partial<Record<ProductSlug, string>> = {
+  afterbar: "AI MIDI composer",
   aperture: "Velvet & shimmer reverb",
   bench: "Multiband modular FX",
   vitrelith: "Physical-modeling synth",
@@ -121,7 +122,7 @@ const SHORT_KIND: Partial<Record<ProductSlug, string>> = {
   halide: "Wavetable & FM synth",
   "prism-vein": "Chord resonator",
   recoil: "Ballistic pitch synth",
-  remanence: "Physical tape & dub echo",
+  remanence: "Tape & dub echo",
   tessera: "Granular synthesizer",
   valence: "VA & wavetable synth",
   vernier: "Grit sampler & filter",
@@ -129,18 +130,28 @@ const SHORT_KIND: Partial<Record<ProductSlug, string>> = {
 
 const MAX_ROUTE_TITLE_LENGTH = MAX_TITLE_LENGTH - TITLE_SUFFIX.length;
 
+const lowercaseLeadingWord = (text: string): string =>
+  /^[A-Z][a-z]/u.test(text) ? `${text[0].toLowerCase()}${text.slice(1)}` : text;
+
 export const productPageTitle = (
-  product: Pick<Product, "kind" | "name" | "slug">
+  product: Pick<Product, "kind" | "name" | "slug" | "tier">
 ): string => {
-  const full = `${product.name} · ${product.kind}`;
-  if (full.length <= MAX_ROUTE_TITLE_LENGTH) {
-    return full;
-  }
   const shortKind = SHORT_KIND[product.slug];
-  if (shortKind !== undefined) {
-    const shortened = `${product.name} · ${shortKind}`;
-    if (shortened.length <= MAX_ROUTE_TITLE_LENGTH) {
-      return shortened;
+  const descriptors =
+    product.tier === "free"
+      ? [
+          `Free ${lowercaseLeadingWord(product.kind)}`,
+          ...(shortKind === undefined
+            ? []
+            : [`Free ${lowercaseLeadingWord(shortKind)}`]),
+          product.kind,
+          ...(shortKind === undefined ? [] : [shortKind]),
+        ]
+      : [product.kind, ...(shortKind === undefined ? [] : [shortKind])];
+  for (const descriptor of descriptors) {
+    const candidate = `${product.name} · ${descriptor}`;
+    if (candidate.length <= MAX_ROUTE_TITLE_LENGTH) {
+      return candidate;
     }
   }
   return product.name.slice(0, MAX_ROUTE_TITLE_LENGTH);
@@ -152,9 +163,10 @@ export const productPageDescription = (product: Product): string => {
     ? "open source"
     : "source-available";
   const candidates = [
-    `${product.tagline} ${price}, ${openness}. VST3, AU, CLAP & standalone for macOS, Windows and Ubuntu.`,
+    `${product.tagline} ${price}, ${openness}. VST3, AU, CLAP & standalone for macOS, Windows & Linux.`,
+    `${product.tagline} ${price}, ${openness} VST3/AU/CLAP for macOS, Windows & Linux.`,
+    `${product.tagline} ${price} VST3/AU/CLAP plugin for macOS, Windows & Linux.`,
     `${product.tagline} ${price}, ${openness} — VST3, AU, CLAP & standalone.`,
-    `${product.tagline} ${price}, ${openness} audio plugin.`,
     product.tagline,
   ];
   for (const candidate of candidates) {
@@ -181,7 +193,7 @@ export const lessonCard = (
   ...SHARE_SIZE,
   alt: `${product.name} · ${title}`,
   type: "image/png",
-  url: `/learn/${product.slug}/share-card.png`,
+  url: `${lessonPath(product.slug)}/share-card.png`,
 });
 
 export const courseCard = (

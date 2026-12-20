@@ -26,6 +26,7 @@ import {
   siteDescription,
   TITLE_SUFFIX,
 } from "../lib/metadata.ts";
+import { lessonPath } from "../lib/structured-data.ts";
 
 const app = new URL("../app/", import.meta.url);
 const ROUTE_FILE_PATTERN = /(?:^|\/)(?:page\.tsx|layout\.tsx)$/u;
@@ -121,38 +122,78 @@ void test("every indexable page stays within 60-character titles and 160-charact
   assert.match(siteDescription(false), /\bfree\b/iu);
   assert.match(pluginsPageDescription(false), /\bfree\b/iu);
 
+  const manualDescriptions = new Set<string>();
   for (const product of RELEASED_PRODUCTS) {
-    assertSnippetBudgets(
-      `/plugins/${product.slug}`,
-      productPageTitle(product),
-      productPageDescription(product)
+    const title = productPageTitle(product);
+    const description = productPageDescription(product);
+    assertSnippetBudgets(`/plugins/${product.slug}`, title, description);
+    assert.match(
+      title,
+      / · \S/u,
+      `${product.slug}: productPageTitle dropped its category descriptor ("${title}") — add a SHORT_KIND entry`
     );
+    if (product.tier === "free") {
+      assert.match(
+        title,
+        /\bFree\b/u,
+        `${product.slug}: free plugin title should surface "Free" ("${title}")`
+      );
+    }
+    for (const os of ["macOS", "Windows", "Linux"]) {
+      assert.ok(
+        description.includes(os),
+        `${product.slug}: productPageDescription omitted ${os} ("${description}")`
+      );
+    }
     const manual = manualDocument(product.slug);
     assertSnippetBudgets(
       `/plugins/${product.slug}/manual`,
       manual.title,
       manual.description
     );
+    assert.ok(
+      manual.description.includes(product.name),
+      `${product.slug}: manual description should name ${product.name}`
+    );
+    if (product.slug === "afterbar") {
+      assert.doesNotMatch(manual.description, /parameter ranges/iu);
+    }
+    manualDescriptions.add(manual.description);
     assertSnippetBudgets(
       `/plugins/${product.slug}/changelog`,
       `${product.name} version history`,
       `Full version history and release notes for ${product.name} through 9.9.9, rendered directly from the repository release notes.`
     );
   }
+  assert.equal(
+    manualDescriptions.size,
+    RELEASED_PRODUCTS.length,
+    "every product manual should have a tailored, unique description"
+  );
+});
 
+void test("Field Guides, Blind Corner chapters and static pages stay within snippet budgets", () => {
   for (const lesson of lessons) {
     const product = PRODUCTS_BY_SLUG[lesson.slug];
     assertSnippetBudgets(
-      `/learn/${lesson.slug}`,
+      lessonPath(lesson.slug),
       `${lesson.title} · ${product.name}`,
-      lesson.intro
+      lesson.seoDescription
+    );
+    assert.ok(
+      lesson.seoDescription.length >= 120,
+      `${lesson.slug}: lesson seoDescription is too short (${lesson.seoDescription.length} chars)`
     );
   }
   for (const chapter of course) {
     assertSnippetBudgets(
       `/learn/blind-corner/${chapter.slug}`,
       `${chapter.title} · Blind Corner`,
-      chapter.intro
+      chapter.seoDescription
+    );
+    assert.ok(
+      chapter.seoDescription.length >= 120,
+      `${chapter.slug}: chapter seoDescription is too short (${chapter.seoDescription.length} chars)`
     );
   }
 
@@ -224,7 +265,7 @@ void test("every share image's alt says what that card shows, not the studio in 
   assert.ok(images.includes("learn/opengraph-image.tsx"));
   for (const { slug, title } of lessons) {
     const card = lessonCard(PRODUCTS_BY_SLUG[slug], title);
-    assert.equal(card.url, `/learn/${slug}/share-card.png`);
+    assert.equal(card.url, `${lessonPath(slug)}/share-card.png`);
     assert.equal(card.type, "image/png");
     assert.equal(card.width, SHARE_SIZE.width);
     assert.equal(card.height, SHARE_SIZE.height);

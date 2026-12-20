@@ -210,6 +210,70 @@ const licenseLine = (name: string, license: string): string =>
     ? `${name} is free software under ${license}. Its source is at `
     : `${name} is source-available under ${license}; official builds also cover commercial audio production under the terms of sale. Its source is at `;
 
+const manualDescription = (
+  slug: ProductSlug,
+  name: string,
+  kind: string,
+  exampleCount: number
+): string => {
+  const kindLower = /^[A-Z][a-z]/u.test(kind)
+    ? `${kind[0].toLowerCase()}${kind.slice(1)}`
+    : kind;
+  const paramCount = PARAMETER_REFERENCES[slug].parameters.length;
+  const candidates = isComposer(slug)
+    ? [
+        `${name} manual (${kindLower}): quick start, audio-to-MIDI workflow, arrangement pages, install notes and system requirements.`,
+        `${name} manual: quick start, audio-to-MIDI workflow, arrangement pages, install notes and system requirements.`,
+      ]
+    : [
+        `${name} (${kindLower}) manual: ${exampleCount > 0 ? `${exampleCount} track examples, ` : ""}editor page guides, ${paramCount} parameter ranges and defaults, and install notes.`,
+        `${name} manual (${kindLower}): track examples, editor pages, ${paramCount} parameter ranges and defaults, and install notes.`,
+        `${name} manual: track examples, editor pages, ${paramCount} parameter ranges and defaults, and install notes.`,
+      ];
+  return (
+    candidates.find((candidate) => candidate.length <= 160) ??
+    candidates.at(-1) ??
+    `${name} manual.`
+  );
+};
+
+const buildReferenceSection = (
+  slug: ProductSlug,
+  name: string,
+  manual: (typeof MANUALS)[ProductSlug]
+): ManualDocument["reference"] => ({
+  columns: [
+    "Parameter",
+    "Range",
+    "Default",
+    ...(manual === undefined ? [] : ["What it does"]),
+  ],
+  described: manual !== undefined,
+  id: "reference",
+  intro: isComposer(slug)
+    ? "Your host can automate the preview level. Notes, parts and take selections live in the project."
+    : `Every parameter ${name} offers your host, in the order the host lists them, grouped by the page that shows it. Ranges and defaults read as the plug-in writes them. This list is generated from the plug-in’s parameter table, and a test fails if they differ.`,
+  noAutomation: {
+    text: "no automation",
+    title: "Not offered to host automation",
+  },
+  sections: referenceSections(PARAMETER_REFERENCES[slug]).map((section) => ({
+    caption: `${name} parameters on ${section.name}`,
+    count: `${section.parameters.length} ${section.parameters.length === 1 ? "parameter" : "parameters"}`,
+    id: `ref-${anchor(section.name)}`,
+    name: section.name,
+    parameters: section.parameters.map((parameter) => ({
+      automatable: parameter.automatable,
+      default: parameter.default,
+      description: describe(manual, parameter),
+      id: `param-${parameter.id}`,
+      name: parameter.name,
+      range: rangeText(parameter),
+    })),
+  })),
+  title: "Parameter reference",
+});
+
 // `copy` makes the copy an installer carries.
 export const manualDocument = (
   slug: ProductSlug,
@@ -256,38 +320,7 @@ export const manualDocument = (
           title: "Track examples",
           tracks: manual.examples.map((example) => trackExample(slug, example)),
         };
-  const reference: ManualDocument["reference"] = {
-    columns: [
-      "Parameter",
-      "Range",
-      "Default",
-      ...(manual === undefined ? [] : ["What it does"]),
-    ],
-    described: manual !== undefined,
-    id: "reference",
-    intro: isComposer(slug)
-      ? "Your host can automate the preview level. Notes, parts and take selections live in the project."
-      : `Every parameter ${name} offers your host, in the order the host lists them, grouped by the page that shows it. Ranges and defaults read as the plug-in writes them. This list is generated from the plug-in’s parameter table, and a test fails if they differ.`,
-    noAutomation: {
-      text: "no automation",
-      title: "Not offered to host automation",
-    },
-    sections: referenceSections(PARAMETER_REFERENCES[slug]).map((section) => ({
-      caption: `${name} parameters on ${section.name}`,
-      count: `${section.parameters.length} ${section.parameters.length === 1 ? "parameter" : "parameters"}`,
-      id: `ref-${anchor(section.name)}`,
-      name: section.name,
-      parameters: section.parameters.map((parameter) => ({
-        automatable: parameter.automatable,
-        default: parameter.default,
-        description: describe(manual, parameter),
-        id: `param-${parameter.id}`,
-        name: parameter.name,
-        range: rangeText(parameter),
-      })),
-    })),
-    title: "Parameter reference",
-  };
+  const reference = buildReferenceSection(slug, name, manual);
   const install = {
     closing: [
       [
@@ -317,6 +350,12 @@ export const manualDocument = (
     manual?.credits === undefined
       ? undefined
       : { body: manual.credits, id: "credits", title: "Credits" };
+  const description = manualDescription(
+    slug,
+    name,
+    product.kind,
+    examples?.tracks.length ?? 0
+  );
   return {
     contents: [
       quickStart,
@@ -332,7 +371,7 @@ export const manualDocument = (
       { href: "/plugins", text: "Plugins" },
       { href: pluginPath(slug), text: name },
     ],
-    description: `Learn to use ${name} in a track with step-by-step examples and listening checks. Explore each editor page and every parameter’s range and default.`,
+    description,
     examples,
     here: "Manual",
     hue: product.hue,

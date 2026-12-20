@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 
 import { PRODUCTS_BY_SLUG } from "../../lib/catalog.ts";
 import { LISTED_LESSONS } from "../../lib/lessons.ts";
+import { manualPath } from "../../lib/manuals.ts";
+import { lessonPath, pluginPath } from "../../lib/structured-data.ts";
 import { noSideScroll, runSequentially } from "./helpers.ts";
 
 test("the field guides connect listening, studio practice and source", async ({
@@ -15,10 +17,9 @@ test("the field guides connect listening, studio practice and source", async ({
   await expect(page.locator(".guide-card")).toHaveCount(LISTED_LESSONS.length);
   await noSideScroll(page);
   await runSequentially(LISTED_LESSONS, async ({ slug, title }) => {
-    await expect(
-      page.locator(`a[href="/learn/${slug}"]`).first()
-    ).toBeVisible();
-    await page.goto(`/learn/${slug}`);
+    const path = lessonPath(slug);
+    await expect(page.locator(`a[href="${path}"]`).first()).toBeVisible();
+    await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
     await runSequentially(["listen", "studio", "code"], async (id) => {
       await expect(page.locator(`a[href="#${id}"]`)).toBeVisible();
@@ -26,14 +27,14 @@ test("the field guides connect listening, studio practice and source", async ({
     });
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
       "content",
-      new RegExp(`/learn/${slug}$`, "u")
+      new RegExp(`${path}$`, "u")
     );
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
       "content",
-      new RegExp(`/learn/${slug}/share-card[.]png$`, "u")
+      new RegExp(`${path}/share-card[.]png$`, "u")
     );
-    const shareCard = await request.get(`/learn/${slug}/share-card.png`);
-    expect(shareCard.status(), `/learn/${slug}/share-card.png`).toBe(200);
+    const shareCard = await request.get(`${path}/share-card.png`);
+    expect(shareCard.status(), `${path}/share-card.png`).toBe(200);
     expect(shareCard.headers()["content-type"]).toContain("image/png");
     await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute(
       "content",
@@ -41,7 +42,7 @@ test("the field guides connect listening, studio practice and source", async ({
     );
     await expect(
       page.getByRole("link", { name: `Get ${PRODUCTS_BY_SLUG[slug].name}` })
-    ).toHaveAttribute("href", `/plugins/${slug}#offer`);
+    ).toHaveAttribute("href", `${pluginPath(slug)}#offer`);
     await expect(page.locator("#code pre").first()).not.toBeVisible();
     await page.locator("#code summary").first().click();
     await expect(page.locator("#code pre").first()).toContainText(";");
@@ -61,7 +62,7 @@ for (const { slug, takes, clues } of LISTED_LESSONS) {
         media.push(r.url());
       }
     });
-    await page.goto(`/learn/${slug}`);
+    await page.goto(lessonPath(slug));
     const loop = page.getByRole("button", { name: "Play loop" });
     await loop.scrollIntoViewIfNeeded();
     expect(media).toEqual([]);
@@ -185,7 +186,7 @@ test("each studio challenge is playable by ear, explains the takes and links to 
   });
   await runSequentially(LISTED_LESSONS, async ({ slug }, index) => {
     await page.goto("/learn");
-    await page.locator(`a[href="/learn/${slug}#practice"]`).click();
+    await page.locator(`a[href="${lessonPath(slug)}#practice"]`).click();
     const studio = page.locator("#practice");
     await expect(studio).toBeInViewport();
     const practice = studio.getByRole("button", { name: "Play challenge" });
@@ -236,7 +237,7 @@ test("each studio challenge is playable by ear, explains the takes and links to 
     await page.locator("#code summary").last().click();
     await expect(page.locator("#code .guide-trace a")).toHaveCount(2);
     await noSideScroll(page);
-    const manual = studio.locator(`a[href*="/plugins/${slug}/manual#"]`);
+    const manual = studio.locator(`a[href*="${manualPath(slug)}#"]`);
     const href = await manual.getAttribute("href");
     await manual.click();
     await expect(page).toHaveURL(href ?? "");

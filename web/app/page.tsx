@@ -30,9 +30,11 @@ import {
 import type { SpotlightList } from "../lib/storefront.ts";
 import { featuredOn, newLaunches, spotlightList } from "../lib/storefront.ts";
 import {
+  bundleJsonLd,
   catalogueJsonLd,
   organizationJsonLd,
   pluginPath,
+  websiteJsonLd,
 } from "../lib/structured-data.ts";
 import { readReleasesForPage } from "../server/releases.ts";
 import { run } from "../server/runtime.ts";
@@ -163,7 +165,23 @@ const Page = async () => {
   const edition = bundleSummary();
   return (
     <main id="main">
-      <JsonLd data={[organizationJsonLd(), catalogueJsonLd(PRODUCTS)]} />
+      <JsonLd
+        data={[
+          organizationJsonLd(),
+          websiteJsonLd(),
+          catalogueJsonLd(PRODUCTS),
+          ...(sellsHere(BUNDLE, sales)
+            ? [
+                bundleJsonLd({
+                  description: `${bundleValue()}, plus every ${EDITION} release. Paid once, yours forever with updates included.`,
+                  includedSlugs: edition.slugs,
+                  name: nameOf(BUNDLE),
+                  price: priceOf(BUNDLE),
+                }),
+              ]
+            : []),
+        ]}
+      />
       <Hero sales={sales} />
       <section
         aria-labelledby="plugins-title"

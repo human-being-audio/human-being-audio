@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { PRODUCTS, STUDIO } from "../lib/catalog.ts";
 import { BUNDLE, checkoutHref, isOffered, nameOf } from "../lib/store.ts";
 import type { StoreItem } from "../lib/store.ts";
+import { pluginPath } from "../lib/structured-data.ts";
 import { CREATOR_PREFIX, mediumOf, SOURCES, trackedLink } from "../lib/utm.ts";
 
 // node scripts/tracked-links.ts [--source youtube | --creator <name>] [--campaign <name>]
@@ -38,7 +39,7 @@ const items: { key: StoreItem; name: string; path: string }[] = [
   ).map((product) => ({
     key: product.slug,
     name: product.name,
-    path: `/plugins/${product.slug}`,
+    path: pluginPath(product.slug),
   })),
 ];
 const width = Math.max(...items.map(({ name }) => name.length));

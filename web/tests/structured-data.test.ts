@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { Layer } from "effect";
+import { FetchHttpClient } from "effect/http";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -12,20 +14,40 @@ import {
   STUDIO,
   STUDIO_CHANNELS,
 } from "../lib/catalog.ts";
-import { UPDATED } from "../lib/legal.ts";
+import { FOUNDER, UPDATED } from "../lib/legal.ts";
 import type { ProductRelease } from "../lib/releases.ts";
 import { buildSitemap } from "../lib/sitemap.ts";
 import {
+  aboutJsonLd,
   breadcrumbJsonLd,
   breadcrumbTrailJsonLd,
+  bundleJsonLd,
+  contactPageJsonLd,
+  courseJsonLd,
+  faqJsonLd,
   FIELD_GUIDE_UPLOAD_DATE,
+  founderPerson,
   ISO_DATETIME_WITH_TIMEZONE,
+  learnHubJsonLd,
+  lessonJsonLd,
+  manualJsonLd,
   organizationJsonLd,
   organizationSameAs,
   pluginPath,
   productJsonLd,
+  softwareId,
   videoJsonLd,
+  websiteJsonLd,
 } from "../lib/structured-data.ts";
+import { GithubLive } from "../server/github.ts";
+import { readReleasesForSitemap } from "../server/releases.ts";
+import {
+  after,
+  capturedLogs,
+  environment,
+  fakeFetch,
+  runWith,
+} from "./effect.ts";
 
 void test("a channel listed in STUDIO_CHANNELS is linked in the footer and named in the Organization's sameAs", () => {
   const discord = { href: "https://discord.gg/example", name: "Discord" };
@@ -74,7 +96,7 @@ void test("organizationJsonLd exposes logo ImageObject and studio sameAs, and /l
   assert.deepEqual(bytes.slice(0, 4), new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
 });
 
-void test("productJsonLd emits Offer availability, first-release datePublished, latest dateModified, and no fake ratings", () => {
+void test("productJsonLd gates paid offers on store sales, enriches SoftwareApplication, and never emits fake ratings", () => {
   const product = PRODUCTS_BY_SLUG["tract-form"];
   assert.equal(product.tier, "paid");
   const release: ProductRelease = {
@@ -88,11 +110,36 @@ void test("productJsonLd emits Offer availability, first-release datePublished, 
   const released = productJsonLd(
     product,
     release,
-    "/plugins/tract-form/share-card.png"
+    "/plugins/tract-form/share-card.png",
+    {
+      screenshots: ["/media/tract-form/gallery/01-mouthprint.webp"],
+      sold: true,
+    }
   );
+  assert.equal(released["@id"], softwareId("tract-form"));
   assert.equal(released.datePublished, "2026-09-14");
   assert.equal(released.dateModified, "2026-12-06");
   assert.equal(released.aggregateRating, undefined);
+  assert.deepEqual(
+    released.featureList,
+    product.features.map(([t]) => t)
+  );
+  assert.deepEqual(released.screenshot, [
+    new URL("/media/tract-form/gallery/01-mouthprint.webp", STUDIO.website)
+      .href,
+  ]);
+  assert.deepEqual(released.softwareHelp, {
+    "@type": "CreativeWork",
+    url: new URL("/plugins/tract-form/manual", STUDIO.website).href,
+  });
+  assert.equal(
+    released.releaseNotes,
+    new URL("/plugins/tract-form/changelog", STUDIO.website).href
+  );
+  assert.equal(
+    released.softwareRequirements,
+    "VST3, Audio Unit (macOS), CLAP, or standalone host"
+  );
   assert.deepEqual(released.offers, {
     "@type": "Offer",
     availability: "https://schema.org/InStock",
@@ -103,6 +150,7 @@ void test("productJsonLd emits Offer availability, first-release datePublished, 
   assert.deepEqual(released.publisher, {
     "@id": new URL("/#organization", STUDIO.website).href,
     "@type": "Organization",
+    founder: founderPerson,
     logo: {
       "@type": "ImageObject",
       height: 192,
@@ -114,10 +162,23 @@ void test("productJsonLd emits Offer availability, first-release datePublished, 
     url: STUDIO.website,
   });
 
+  // Paid plug-ins never claim InStock when this deployment cannot sell them.
+  assert.equal(
+    productJsonLd(product, release, undefined, { sold: false }).offers,
+    undefined
+  );
+  assert.equal(
+    productJsonLd(product, undefined, undefined, {
+      sold: false,
+      unavailable: true,
+    }).offers,
+    undefined
+  );
+
   // Paid plug-ins never expose a direct free downloadUrl.
   assert.equal(released.downloadUrl, undefined);
 
-  // Free plug-ins expose downloadUrl once released.
+  // Free plug-ins expose downloadUrl and $0 offer once released, regardless of store config.
   const freeProduct = PRODUCTS_BY_SLUG["livecut-redux"];
   assert.equal(freeProduct.tier, "free");
   const freeRelease: ProductRelease = {
@@ -134,24 +195,119 @@ void test("productJsonLd emits Offer availability, first-release datePublished, 
     "/plugins/livecut-redux/share-card.png"
   );
   assert.equal(freeLd.downloadUrl, freeRelease.url);
+  assert.deepEqual(freeLd.offers, {
+    "@type": "Offer",
+    availability: "https://schema.org/InStock",
+    price: "0",
+    priceCurrency: STUDIO.store.currency,
+    url: new URL(pluginPath(freeProduct.slug), STUDIO.website).href,
+  });
   assert.equal(
     productJsonLd(freeProduct, undefined, undefined).downloadUrl,
     undefined
   );
 
   // With no release there is nothing to buy, and nothing is sold as a pre-order.
-  const unreleased = productJsonLd(product, undefined, undefined);
+  const unreleased = productJsonLd(product, undefined, undefined, {
+    sold: true,
+  });
   assert.equal(unreleased.datePublished, undefined);
   assert.equal(unreleased.dateModified, undefined);
   assert.equal(unreleased.offers, undefined);
   assert.doesNotMatch(JSON.stringify(unreleased), /PreOrder/u);
 
-  // While the release feed can't be read, Buy stays, and so does the offer.
-  const outage = productJsonLd(product, undefined, undefined, true);
+  // While the release feed can't be read, Buy stays for sold products, and so does the offer.
+  const outage = productJsonLd(product, undefined, undefined, {
+    sold: true,
+    unavailable: true,
+  });
   assert.deepEqual(outage.offers, released.offers);
 });
 
-void test("buildSitemap populates lastModified from each product's newest release and policy dates", () => {
+void test("expanded Schema.org builders emit WebSite, Product bundle, FAQPage, TechArticle, Course, LearningResource, AboutPage and ContactPage", () => {
+  const site = websiteJsonLd();
+  assert.equal(site["@type"], "WebSite");
+  assert.equal(site.alternateName, "HBA");
+
+  const bundle = bundleJsonLd({
+    description: "Every paid plugin in 2027.",
+    includedSlugs: ["tract-form", "aperture"],
+    name: "All Plugins 2027",
+    price: 79,
+  });
+  assert.equal(bundle["@type"], "Product");
+  assert.deepEqual(bundle.isRelatedTo, [
+    { "@id": softwareId("tract-form") },
+    { "@id": softwareId("aperture") },
+  ]);
+
+  const faq = faqJsonLd([{ answer: "Yes.", question: "Offline?" }]);
+  assert.equal(faq["@type"], "FAQPage");
+  assert.deepEqual(faq.mainEntity, [
+    {
+      "@type": "Question",
+      acceptedAnswer: { "@type": "Answer", text: "Yes." },
+      name: "Offline?",
+    },
+  ]);
+
+  const manual = manualJsonLd({
+    description: "Sendust manual.",
+    name: "Sendust",
+    slug: "remanence",
+    title: "Sendust manual",
+  });
+  assert.equal(manual["@type"], "TechArticle");
+  assert.equal(
+    manual.url,
+    new URL("/plugins/sendust/manual", STUDIO.website).href
+  );
+
+  const hub = learnHubJsonLd(
+    [
+      {
+        description: "Talk.",
+        name: "Make one note talk",
+        path: "/learn/pole-field",
+      },
+    ],
+    "Guides."
+  );
+  assert.equal(hub["@type"], "CollectionPage");
+
+  const course = courseJsonLd([
+    {
+      description: "Drums.",
+      name: "Can you hear 15 ms?",
+      path: "/learn/blind-corner/drums",
+    },
+  ]);
+  assert.equal(course["@type"], "Course");
+
+  const lesson = lessonJsonLd({
+    aboutSlugs: ["pole-field"],
+    description: "Filter talk.",
+    educationalLevel: "Beginner to Intermediate",
+    name: "Make one note talk · Pole Field",
+    path: "/learn/pole-field",
+    teaches: "Filter movement",
+  });
+  assert.equal(lesson["@type"], "LearningResource");
+
+  const about = aboutJsonLd("/about", "About Human Being Audio", "Note.");
+  assert.equal(about["@type"], "AboutPage");
+  assert.deepEqual(about.author, {
+    "@id": new URL("/about#founder", STUDIO.website).href,
+    "@type": "Person",
+    name: FOUNDER,
+    url: new URL("/about", STUDIO.website).href,
+  });
+
+  const contact = contactPageJsonLd("support@example.test", "Help.");
+  assert.equal(contact["@type"], "ContactPage");
+});
+
+void test("buildSitemap populates lastModified, images, videos and canonical brand URLs", () => {
   const releases: ProductRelease[] = [
     {
       date: "2026-12-04",
@@ -174,21 +330,74 @@ void test("buildSitemap populates lastModified from each product's newest releas
   const byPath = new Map(
     entries.map((entry) => [new URL(entry.url).pathname, entry])
   );
-  assert.equal(byPath.get("/")?.lastModified, "2026-12-06");
-  assert.equal(byPath.get("/plugins")?.lastModified, "2026-12-06");
-  assert.equal(
-    byPath.get("/plugins/livecut-redux")?.lastModified,
-    "2026-12-04"
-  );
-  assert.equal(
-    byPath.get("/plugins/livecut-redux/manual")?.lastModified,
-    "2026-12-04"
-  );
-  assert.equal(byPath.get("/plugins/remanence")?.lastModified, "2026-12-06");
-  assert.equal(byPath.get("/plugins/pole-field")?.lastModified, undefined);
-  assert.equal(byPath.get("/terms")?.lastModified, UPDATED.terms);
-  assert.equal(byPath.get("/privacy")?.lastModified, UPDATED.privacy);
+  const entryAt = (route: string) => {
+    const found = byPath.get(route);
+    assert.ok(found !== undefined, `missing sitemap entry for ${route}`);
+    return found;
+  };
+  for (const [route, expectedDate] of [
+    ["/", "2026-12-06"],
+    ["/plugins", "2026-12-06"],
+    ["/press", "2026-12-06"],
+    ["/learn", FIELD_GUIDE_UPLOAD_DATE],
+    ["/learn/pole-field", FIELD_GUIDE_UPLOAD_DATE],
+    ["/plugins/livecut-redux", "2026-12-04"],
+    ["/plugins/livecut-redux/manual", "2026-12-04"],
+    ["/plugins/sendust", "2026-12-06"],
+    ["/terms", UPDATED.terms],
+    ["/privacy", UPDATED.privacy],
+  ] as const) {
+    assert.equal(entryAt(route).lastModified, expectedDate, route);
+  }
+  assert.equal(entryAt("/learn/pole-field").videos?.length, 1);
+  assert.equal(entryAt("/learn/pole-field").images?.length, 1);
+  assert.equal(entryAt("/plugins/livecut-redux").videos?.length, 1);
+  assert.ok((entryAt("/plugins/livecut-redux").images?.length ?? 0) >= 8);
+  assert.equal(byPath.get("/plugins/remanence"), undefined);
+  assert.equal(entryAt("/plugins/pole-field").lastModified, undefined);
+  for (const route of ["/support", "/about", "/faq", "/how-we-build"]) {
+    assert.ok(entryAt(route).lastModified !== undefined, route);
+  }
   assert.ok(entries.length >= PRODUCTS.length * 2 + 7);
+});
+
+void test("readReleasesForSitemap dies on GitHub outage during ISR so cached lastmod stays, but degrades cleanly during next build", async () => {
+  const failingGithub = fakeFetch(() => new Response("down", { status: 503 }));
+  const makeLayer = (variables: Record<string, string>) => {
+    const logs = capturedLogs();
+    const layer = GithubLive.pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(
+          FetchHttpClient.layer,
+          failingGithub.layer,
+          environment(variables),
+          logs.layer
+        )
+      )
+    );
+    return { layer, logs };
+  };
+
+  const live = makeLayer({});
+  await assert.rejects(
+    async () =>
+      await runWith(
+        live.layer,
+        readReleasesForSitemap.pipe(after("30 seconds"))
+      )
+  );
+  assert.ok(
+    live.logs.logs.some((entry) =>
+      entry.text.includes("keeping cached snapshot")
+    )
+  );
+
+  const build = makeLayer({ NEXT_PHASE: "phase-production-build" });
+  const buildReleases = await runWith(
+    build.layer,
+    readReleasesForSitemap.pipe(after("30 seconds"))
+  );
+  assert.deepEqual(buildReleases, []);
 });
 
 void test("breadcrumbJsonLd starts with Home and videoJsonLd formats ISO duration, timezone uploadDate and Clip key moments", () => {

@@ -32,6 +32,7 @@ export interface SculptureController {
 
 interface PluginMeta {
   readonly id: string;
+  readonly href: string;
   readonly name: string;
   readonly form: string;
   readonly hue: number;
@@ -335,12 +336,13 @@ export const createSculpture = (): SculptureController => {
 
   const readPlugins = (): void => {
     for (const el of queryEls("[data-plugin][data-form]")) {
-      const { plugin: id, form, hue, bpm, kind } = el.dataset;
+      const { plugin: id, form, href, hue, bpm, kind } = el.dataset;
       if (id !== undefined && form !== undefined) {
         const name = queryEl("h1, .card__name", el)?.textContent ?? id;
         plugins.set(id, {
           bpm: Number(bpm),
           form,
+          href: href ?? `/plugins/${id}`,
           hue: Number(hue),
           id,
           kind: kind ?? "",
@@ -378,7 +380,7 @@ export const createSculpture = (): SculptureController => {
     }
     globalThis.dispatchEvent(
       new CustomEvent(HERO_PLUGIN_EVENT, {
-        detail: { href: `/plugins/${p.id}`, kind: p.kind, name: p.name },
+        detail: { href: p.href, kind: p.kind, name: p.name },
       })
     );
     for (const fn of listeners) {

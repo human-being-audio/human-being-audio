@@ -31,6 +31,7 @@ export interface Chapter {
   title: string;
   topic: string;
   intro: string;
+  seoDescription: string;
   visual: string;
   question: string;
   clue: string;
@@ -54,6 +55,8 @@ export const course: Chapter[] = [
     topic: "Drums",
     intro:
       "Start a drum and bass track with five lanes and no samples. Make the hats drag while the snare stays nailed to the grid.",
+    seoDescription:
+      "Ableton Live DnB drum timing guide: hear a 15 ms hi-hat and ghost-note shift in a level-matched blind test, build a 5-lane synthesized kit, and read the DSP.",
     visual: "Kick, backbeat and tops turn on separate dials.",
     question: "Which hit moved?",
     clue: "Tap on beats two and four. Follow the quiet click just before beat three. Does the gap close? Now play the same comparison with the bass in. That’s the reference you lose when you solo the kit.",
@@ -103,6 +106,8 @@ export const course: Chapter[] = [
     topic: "Bass",
     intro:
       "Write two bass lines that disagree for a moment. Keep the rub in the middle of the sound and get it out of the sub.",
+    seoDescription:
+      "Ableton Live DnB bass layering guide: separate a Reese bass from a sub with high-pass cuts, test mono fold-down blind, and inspect the Subprint C++ code.",
     visual: "The straight spine carries the sub. The ribbons follow Subprint.",
     question: "Can mono fool you?",
     clue: "Listen to the second kick in the first bar. The two bass notes above it are a semitone apart. Fold both versions down to mono. Does the weight still wobble? A signal can sit dead centre and still fight another note.",
@@ -152,6 +157,8 @@ export const course: Chapter[] = [
     topic: "Hook",
     intro:
       "Give three notes a second voice. Catch the last one on a return, print it, then turn a piece of the echo backwards.",
+    seoDescription:
+      "Ableton Live dub delay throws and reversed tape echoes with Sendust: automate return feeds, print stereo replies, take a blind test, and read the tape DSP.",
     visual: "Pink marks the dry phrase. Four heads carry the repeats.",
     question: "Where does the reply begin?",
     clue: "Sing the three dry notes. Switch from sending every note to sending the ending. Follow the empty beat before the next stab. Can you hear where the tape stops following the player and starts answering?",
@@ -201,6 +208,8 @@ export const course: Chapter[] = [
     topic: "Arrangement",
     intro:
       "Turn the loop into 128 bars, give the second drop a reason to exist and put the master on trial at equal loudness.",
+    seoDescription:
+      "Ableton Live DnB arrangement and mastering guide: turn an 8-bar loop into 128 bars, judge multiband clipping at −16 LUFS blind, and inspect Peak Mantle DSP.",
     visual: "Each column is a bar. The playhead crosses the second drop.",
     question: "Which snare survives?",
     clue: "Start at bar 85. Listen through the last four bars of the build, then hold your attention on the first snare after the drop. Does it jump out of the bass, or does the whole mix step back? Decide before you look at the settings.",

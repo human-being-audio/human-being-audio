@@ -19,7 +19,7 @@ import type { Browser, Page } from "@playwright/test";
 //
 //   npm run build && npm run start -- --port 4371
 //   npm run bench:sculpture -- --url new=http://127.0.0.1:4371 [--url old=http://127.0.0.1:4372]
-//     [--path /plugins/datum] [--viewport 1512x982@2] [--frames 240] [--rounds 2]
+//     [--path /plugins/kick-stencil] [--viewport 1512x982@2] [--frames 240] [--rounds 2]
 //     [--forms helix,tube] [--vsync] [--out bench.json] [--shots dir]
 
 interface Sample {
@@ -45,7 +45,7 @@ const { values } = parseArgs({
     forms: { type: "string" },
     frames: { default: "240", type: "string" },
     out: { type: "string" },
-    path: { default: "/plugins/datum", type: "string" },
+    path: { default: "/plugins/kick-stencil", type: "string" },
     rounds: { default: "2", type: "string" },
     settle: { default: "2600", type: "string" },
     shots: { type: "string" },

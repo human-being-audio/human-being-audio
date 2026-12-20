@@ -9,9 +9,10 @@ import remarkGfm from "remark-gfm";
 
 import type { ProductSlug } from "../../../../lib/catalog.ts";
 import {
-  isProductSlug,
   PRODUCT_SLUGS,
   PRODUCTS_BY_SLUG,
+  productUrlSlug,
+  resolveProductSlug,
   STUDIO,
 } from "../../../../lib/catalog.ts";
 import { readProductChangelog } from "../../../../lib/changelog-fs.ts";
@@ -44,7 +45,7 @@ import InstalledVersionNote from "./installed-version.tsx";
 export const revalidate = 60;
 export const dynamicParams = false;
 export const generateStaticParams = () =>
-  PRODUCT_SLUGS.map((slug) => ({ slug }));
+  PRODUCT_SLUGS.map((slug) => ({ slug: productUrlSlug(slug) }));
 
 type HueStyle = CSSProperties & { "--hue": number };
 const hueStyle = (hue: number): HueStyle => ({ "--hue": hue });
@@ -56,8 +57,9 @@ interface ChangelogPageProps {
 export const generateMetadata = async ({
   params,
 }: ChangelogPageProps): Promise<Metadata> => {
-  const { slug } = await params;
-  if (!isProductSlug(slug)) {
+  const { slug: rawSlug } = await params;
+  const slug = resolveProductSlug(rawSlug);
+  if (slug === undefined) {
     return {};
   }
   const product = PRODUCTS_BY_SLUG[slug];
@@ -133,8 +135,9 @@ const buildMarkdownComponents = (
 });
 
 const ChangelogPage = async ({ params }: ChangelogPageProps) => {
-  const { slug } = await params;
-  if (!isProductSlug(slug)) {
+  const { slug: rawSlug } = await params;
+  const slug = resolveProductSlug(rawSlug);
+  if (slug === undefined) {
     notFound();
   }
   const product = PRODUCTS_BY_SLUG[slug];

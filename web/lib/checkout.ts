@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import { isProductSlug, STUDIO } from "./catalog.ts";
 import type { StoreItem } from "./store.ts";
 import { BUNDLE, nameOf, SUPPORT_EMAIL } from "./store.ts";
+import { pluginPath } from "./structured-data.ts";
 import type { Utm } from "./utm.ts";
 
 export interface CheckoutInput {
@@ -38,7 +39,7 @@ export interface BoughtCheckout {
 // Where Polar's Back link takes a buyer who leaves the checkout: the page that sold the item,
 // a paid slug's own page or the home page's bundle offer for "bundle" or its "edition-<year>".
 export const returnPath = (item: string): string =>
-  item === BUNDLE || item.startsWith("edition-") ? "/#buy" : `/plugins/${item}`;
+  item === BUNDLE || item.startsWith("edition-") ? "/#buy" : pluginPath(item);
 
 // The buyer's address, which Polar uses for the billing country it fills in, whether tax is
 // added or included, and the currency. Vercel's edge sets x-forwarded-for to the client's

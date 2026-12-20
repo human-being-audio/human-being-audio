@@ -32,6 +32,7 @@ import {
 } from "../lib/store.ts";
 import type { Sales } from "../lib/store.ts";
 import { FEATURED, featuredOn, STOCKED_SHELVES } from "../lib/storefront.ts";
+import { lessonPath, pluginPath } from "../lib/structured-data.ts";
 import { analyticsWith } from "../server/analytics.ts";
 import { startCheckout } from "../server/checkout.ts";
 import { PolarLive } from "../server/polar.ts";
@@ -133,7 +134,10 @@ void test("nothing the site shows leads to a plug-in it doesn't list", () => {
     assert.ok(
       !paths.some(
         (path) =>
-          path.startsWith(`/plugins/${slug}`) || path === `/learn/${slug}`
+          path.startsWith(`/plugins/${slug}`) ||
+          path.startsWith(pluginPath(slug)) ||
+          path === `/learn/${slug}` ||
+          path === lessonPath(slug)
       ),
       `the sitemap lists ${slug}, which the site doesn't`
     );

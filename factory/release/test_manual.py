@@ -577,7 +577,8 @@ class NodeTests(unittest.TestCase):
                     self.assertEqual(path.name, release.manual_name(settings["name"]))
                     html = path.read_text(encoding="utf-8")
                     self.assertIn(f"<title>{settings['name']} 9.8.7 manual", html)
-                    self.assertIn(f"{release.STUDIO['website']}/plugins/{slug}/manual", html)
+                    url_slug = re.sub(r"[^a-z0-9]+", "-", settings["name"].lower()).strip("-")
+                    self.assertIn(f"{release.STUDIO['website']}/plugins/{url_slug}/manual", html)
                     self.assertNotRegex(html, r"\ssrc=|<link\b|@import|url\(")
                     reference = json.loads((ROOT / "products" / slug / "docs/parameters.json").read_text())
                     for parameter in reference["parameters"]:

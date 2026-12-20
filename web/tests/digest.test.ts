@@ -4,8 +4,8 @@ import { test } from "node:test";
 import type { ProductSlug } from "../lib/catalog.ts";
 import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
 import { readProductChangelog } from "../lib/changelog-fs.ts";
+import { changelogPath, parseReleaseNote } from "../lib/changelog.ts";
 import type { ReleaseNoteEntry } from "../lib/changelog.ts";
-import { parseReleaseNote } from "../lib/changelog.ts";
 import {
   composeDigest,
   composeLaunch,
@@ -14,6 +14,7 @@ import {
   UNSUBSCRIBE,
 } from "../lib/digest.ts";
 import { PAID_SLUGS, PORTAL } from "../lib/store.ts";
+import { pluginPath } from "../lib/structured-data.ts";
 import { PAID_ONLY } from "./listing.ts";
 
 const ADDRESS = "1 Test Street, Testville";
@@ -107,7 +108,7 @@ void test("one product's digest names its versions, its headlines, its notes and
   assert.ok(mail.text.includes("- Older fix"));
   assert.ok(!mail.text.includes("Not news"));
   for (const part of [mail.html, mail.text]) {
-    assert.ok(part.includes(`${STUDIO.website}/plugins/${FIRST}/changelog`));
+    assert.ok(part.includes(`${STUDIO.website}${changelogPath(FIRST)}`));
     assert.equal(part.includes(PORTAL), PAID_SLUGS.includes(FIRST));
     assert.ok(
       part.includes(UNSUBSCRIBE),
@@ -135,7 +136,7 @@ void test("a free plug-in's release links its download, and sends no one to the 
   assert.ok(alone !== null);
   assert.ok(
     alone.text.includes(
-      `Download ${name}, free: ${STUDIO.website}/plugins/${free}`
+      `Download ${name}, free: ${STUDIO.website}${pluginPath(free)}`
     ),
     alone.text
   );
@@ -207,9 +208,7 @@ void test("several products appear in the catalogue's order, each with its own n
   const first = mail.text.indexOf(`${PRODUCTS_BY_SLUG[FIRST].name} 1.2.0`);
   const second = mail.text.indexOf(`${PRODUCTS_BY_SLUG[SECOND].name} 0.2.0`);
   assert.ok(first !== -1 && second !== -1 && first < second, mail.text);
-  assert.ok(
-    mail.html.includes(`${STUDIO.website}/plugins/${SECOND}/changelog`)
-  );
+  assert.ok(mail.html.includes(`${STUDIO.website}${changelogPath(SECOND)}`));
   assert.ok(mail.html.includes("Line &lt;two&gt;"));
 });
 
@@ -227,7 +226,7 @@ void test("a launch mail comes from the plug-in's newest release note in the rep
   assert.ok(mail !== null);
   const product = PRODUCTS_BY_SLUG[slug];
   assert.ok(mail.subject.includes(product.name));
-  assert.ok(mail.text.includes(`${STUDIO.website}/plugins/${slug}`));
+  assert.ok(mail.text.includes(`${STUDIO.website}${pluginPath(slug)}`));
   assert.ok(mail.html.includes(UNSUBSCRIBE));
   assert.equal(
     composeLaunch(slug, () => [], ADDRESS),

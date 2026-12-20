@@ -41,6 +41,7 @@ export const GITHUB_PRIVACY =
 export const TRADEMARKS = `${STUDIO.repository}/blob/main/TRADEMARKS.md`;
 // A person holds the copyright: the studio is not a company. The repository's README and
 // THIRD-PARTY-NOTICES.txt name the same holder (factory/quality/test_repo_rules.py).
+export const FOUNDER = "Sean Dearnaley";
 export const COPYRIGHT = "© 2026 Sean Dearnaley";
 export const THIRD_PARTY_NOTICES = `${STUDIO.repository}/blob/main/THIRD-PARTY-NOTICES.txt`;
 // Steinberg's usage guidelines ask for a format's line wherever the format is named: the footer

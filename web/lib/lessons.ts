@@ -7,6 +7,7 @@ interface Lesson {
   slug: ProductSlug;
   title: string;
   intro: string;
+  seoDescription: string;
   topic: string;
   backing: string;
   mixCue: string;
@@ -42,6 +43,8 @@ export const lessons = [
     topic: "Filter movement",
     intro:
       "Give a held bass note a question and an answer without playing a second pitch.",
+    seoDescription:
+      "Learn Z-plane and vowel filter modulation on a held bass note using Pole Field. Interactive audio A/B takes, studio steps, and C++ DSP smoothing walkthrough.",
     listen:
       "Sing a steady note and change “oo” to “ah”. Your mouth changes which parts of the sound stand out. A filter can do something similar. The higher tones in this bass note are called harmonics. Listen for the filter picking out different ones.",
     takes: ["Hold left", "Hold right", "Sweep"],
@@ -84,6 +87,8 @@ export const lessons = [
     topic: "Bass layers",
     intro:
       "Write a bass line you can follow on small speakers and still feel through a subwoofer.",
+    seoDescription:
+      "Build formant bass lines that translate from phone speakers to subwoofers with Tract Form. Interactive audio takes, MIDI study, and C++ synth engine code.",
     listen:
       "A bass part can do two jobs. The sub gives it weight. The higher tones tell you which notes are playing, even when a speaker struggles to reproduce the lowest one. Listen to the same rhythm three ways.",
     takes: ["Sub alone", "Add body", "Move the vowel"],
@@ -127,6 +132,8 @@ export const lessons = [
     topic: "Drum phrasing",
     intro:
       "Make four bars feel like a phrase. Keep a beat the listener can follow while the last two beats change.",
+    seoDescription:
+      "Program drum and bass grooves, ghost notes, and fourth-bar fills in Cutline. Interactive beat takes, step-sequencer workflow, and C++ fill logic explained.",
     listen:
       "Count “one, two, three, four” with the loop. The strong snare on two and four is the backbeat. A ghost note is a quieter hit between accents. A fill changes the pattern briefly to lead you back to one.",
     takes: ["Core beat", "Ghost notes", "Fourth-bar fill"],
@@ -170,6 +177,8 @@ export const lessons = [
     topic: "Reverb decay",
     intro:
       "Choose how long a room should ring by listening to the start of the next chord.",
+    seoDescription:
+      "Dial in velvet noise reverb decay and mix around chord changes with Lumenverb. Level-matched A/B listening takes, studio steps, and C++ FDN code explained.",
     listen:
       "Play a short chord and lift your hand. The reverb that hangs in the air is the tail. Mix sets how much reverb you hear. Decay controls how long it takes to fade. Compare the dry sound, with no reverb, to two different tails.",
     takes: ["Dry", "0.5 seconds", "4.6 seconds"],

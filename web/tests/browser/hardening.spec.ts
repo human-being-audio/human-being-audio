@@ -3,11 +3,12 @@ import type { Page } from "@playwright/test";
 
 import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../../lib/catalog.ts";
 import { readProductChangelog } from "../../lib/changelog-fs.ts";
+import { changelogPath } from "../../lib/changelog.ts";
 import { LISTED_GUIDE } from "../../lib/guide.ts";
 import { UPDATED } from "../../lib/legal.ts";
 import { MEDIA_CACHE_CONTROL } from "../../lib/media-cache.ts";
 import { PORTAL } from "../../lib/store.ts";
-import { organizationSameAs } from "../../lib/structured-data.ts";
+import { organizationSameAs, pluginPath } from "../../lib/structured-data.ts";
 import { readReleasesForPage } from "../../server/releases.ts";
 import { run } from "../../server/runtime.ts";
 import { fitsTheScreen, paidOnly, runSequentially } from "./helpers.ts";
@@ -40,7 +41,7 @@ test("security headers are served on every route and interactive flows produce z
   request,
 }) => {
   await Promise.all(
-    ["/", "/plugins/remanence", "/learn/pole-field"].map(async (path) => {
+    ["/", "/plugins/sendust", "/learn/pole-field"].map(async (path) => {
       const response = await request.get(path);
       expect(response.ok(), path).toBe(true);
       const headers = response.headers();
@@ -73,7 +74,7 @@ test("security headers are served on every route and interactive flows produce z
   await expect(page.locator("[data-backend]")).not.toHaveText("3D: loading…");
   expect(await readCspViolations(page)).toEqual([]);
 
-  await page.goto("/plugins/remanence");
+  await page.goto("/plugins/sendust");
   const audio = page.locator('figure[data-showcase="remanence"] audio');
   await expect(audio).toHaveCount(1);
   expect(await readCspViolations(page)).toEqual([]);
@@ -123,7 +124,8 @@ test("structured data includes Organization logo, Offer availability and dates, 
   const sitemapXml = await sitemapRes.text();
   expect(sitemapXml).toContain(`<lastmod>${UPDATED.terms}</lastmod>`);
   expect(sitemapXml).toContain(`<lastmod>${UPDATED.privacy}</lastmod>`);
-  expect(sitemapXml).toContain("/plugins/remanence/changelog");
+  expect(sitemapXml).toContain("/plugins/sendust/changelog");
+  expect(sitemapXml).not.toContain("/plugins/remanence");
   expect(sitemapXml).toContain("/plugins/livecut-redux/changelog");
 
   await page.goto("/");
@@ -149,7 +151,7 @@ test("structured data includes Organization logo, Offer availability and dates, 
     sameAs: organizationSameAs(),
   });
 
-  await page.goto("/plugins/remanence");
+  await page.goto("/plugins/sendust");
   const productLdText = await page
     .locator('script[type="application/ld+json"]')
     .textContent();
@@ -288,7 +290,7 @@ test("every plug-in links a full version history page with rewritten links, resp
       .evaluateAll((items) => items.map((item) => item.getAttribute("href")))
   ).toEqual(
     LISTED_GUIDE.flatMap(({ picks }) =>
-      picks.map(({ slug }) => `/plugins/${slug}`)
+      picks.map(({ slug }) => pluginPath(slug))
     )
   );
   await fitsTheScreen(page);
@@ -299,11 +301,11 @@ test("paid plug-in pages before their release show no Buy, and their presets and
 }) => {
   paidOnly();
   // Unreleased paid product page shows no plain Buy button and links its changelog.
-  await page.goto("/plugins/aperture");
+  await page.goto("/plugins/lumenverb");
   await expect(page.locator('[data-track="buy"]')).toHaveCount(0);
   await expect(
     page.getByRole("link", { name: "Version history and release notes →" })
-  ).toHaveAttribute("href", "/plugins/aperture/changelog");
+  ).toHaveAttribute("href", "/plugins/lumenverb/changelog");
 
   // Factory preset list renders grouped by category and matches the hero Sounds link.
   const presetsSection = page.locator("#presets");
@@ -325,7 +327,7 @@ test("paid plug-in pages before their release show no Buy, and their presets and
   await expect(page.locator("#get")).toContainText("Customize");
 
   // Lumenverb's full written manual renders every page without the work-in-progress notice.
-  await page.goto("/plugins/aperture/manual");
+  await page.goto("/plugins/lumenverb/manual");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Lumenverb manual"
   );
@@ -334,7 +336,7 @@ test("paid plug-in pages before their release show no Buy, and their presets and
   await fitsTheScreen(page);
 
   // Peak Mantle's product page, 34-preset bank and full written manual render cleanly.
-  await page.goto("/plugins/crestline");
+  await page.goto("/plugins/peak-mantle");
   await expect(page.locator('[data-track="buy"]')).toHaveCount(0);
   const crestPresets = page.locator("#presets");
   await expect(crestPresets).toBeVisible();
@@ -342,7 +344,7 @@ test("paid plug-in pages before their release show no Buy, and their presets and
   await expect(crestPresets.locator(".preset-group__list li")).toHaveCount(34);
   await fitsTheScreen(page);
 
-  await page.goto("/plugins/crestline/manual");
+  await page.goto("/plugins/peak-mantle/manual");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Peak Mantle manual"
   );
@@ -351,7 +353,7 @@ test("paid plug-in pages before their release show no Buy, and their presets and
   await fitsTheScreen(page);
 
   // Hitglide's product page, 36-preset bank and full written manual render cleanly.
-  await page.goto("/plugins/recoil");
+  await page.goto("/plugins/hitglide");
   await expect(page.locator('[data-track="buy"]')).toHaveCount(0);
   const recoilPresets = page.locator("#presets");
   await expect(recoilPresets).toBeVisible();
@@ -359,7 +361,7 @@ test("paid plug-in pages before their release show no Buy, and their presets and
   await expect(recoilPresets.locator(".preset-group__list li")).toHaveCount(36);
   await fitsTheScreen(page);
 
-  await page.goto("/plugins/recoil/manual");
+  await page.goto("/plugins/hitglide/manual");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Hitglide manual"
   );
@@ -386,7 +388,7 @@ test("a plug-in's What's new link says on the changelog whether the installed ve
   page.on("request", (request) => {
     requested.push(request.url());
   });
-  const path = `/plugins/${slug}/changelog`;
+  const path = changelogPath(slug);
   const note = page.locator(".changelog-installed");
   // A new document each time: going from one fragment to another on the same page doesn't reload it.
   const open = async (hash: string): Promise<void> => {
@@ -404,7 +406,7 @@ test("a plug-in's What's new link says on the changelog whether the installed ve
   );
   await expect(note.locator("a").last()).toHaveAttribute(
     "href",
-    tier === "paid" ? PORTAL : `/plugins/${slug}#offer`
+    tier === "paid" ? PORTAL : `${pluginPath(slug)}#offer`
   );
   await expect(page.locator(`article[id="v-${oldest}"]`)).toHaveAttribute(
     "data-installed",
@@ -434,7 +436,7 @@ test("a plug-in's What's new link says on the changelog whether the installed ve
     const [newestNote] = readProductChangelog(unpublished);
     await page.goto("about:blank");
     await page.goto(
-      `/plugins/${unpublished}/changelog#${newestNote?.version ?? ""}`
+      `${changelogPath(unpublished)}#${newestNote?.version ?? ""}`
     );
     await expect(page.locator(".changelog-entry").first()).toBeVisible();
     await expect(note).toHaveCount(0);

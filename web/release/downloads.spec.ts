@@ -13,6 +13,7 @@ import studio from "../../studio.json" with { type: "json" };
 import { isProductSlug, PLATFORMS, PRODUCT_SLUGS } from "../lib/catalog.ts";
 import type { Platform, ProductSlug } from "../lib/catalog.ts";
 import { OPT_IN_FIELD } from "../lib/email-list.ts";
+import { pluginPath } from "../lib/structured-data.ts";
 import { ReleaseManifest } from "../server/release-manifest.ts";
 
 // release.json as the site reads it, from a release of a product the site lists.
@@ -226,7 +227,7 @@ for (const [os, label] of platforms) {
       throw new Error("Release manifest was not loaded in beforeAll");
     }
     const { product, version, downloads } = state.record;
-    const site = new URL(`/plugins/${product}`, studio.website).href;
+    const site = new URL(pluginPath(product), studio.website).href;
     // The plug-in page's offer: its heading, Buy and download links.
     const card = page.locator("#offer");
     const settings = studio.products[product];

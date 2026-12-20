@@ -5,6 +5,7 @@ import {
   isProductSlug,
   PRODUCTS,
   PRODUCTS_BY_SLUG,
+  resolveProductSlug,
   STUDIO,
 } from "../../lib/catalog.ts";
 import { PRODUCT_MEDIA } from "../../lib/media.ts";
@@ -16,6 +17,7 @@ import {
   newLaunches,
   STOCKED_SHELVES,
 } from "../../lib/storefront.ts";
+import { pluginPath } from "../../lib/structured-data.ts";
 import { readReleasesForPage } from "../../server/releases.ts";
 import { run } from "../../server/runtime.ts";
 import {
@@ -96,7 +98,7 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
     const card = page.locator(`#${slug}`);
     await expect(card.getByRole("link", { exact: true, name })).toHaveAttribute(
       "href",
-      `/plugins/${slug}`
+      pluginPath(slug)
     );
     await expect(card).toContainText(tagline);
     const picture = card.locator("img.card__shot");
@@ -198,7 +200,7 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
       .locator(".spotlight__row")
       .evaluateAll((rows) => rows.map((row) => row.getAttribute("href")));
     if (fresh.length > 0) {
-      expect(listed).toEqual(fresh.map((slug) => `/plugins/${slug}`));
+      expect(listed).toEqual(fresh.map((slug) => pluginPath(slug)));
     }
     expect(
       await page
@@ -206,8 +208,8 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
         .evaluateAll((flagged) => flagged.map((card) => card.id).toSorted())
     ).toEqual(fresh.toSorted());
     const shown = listed.flatMap((href) => {
-      const slug = href?.replace(/^\/plugins\//u, "") ?? "";
-      return isProductSlug(slug) ? [slug] : [];
+      const slug = resolveProductSlug(href?.replace(/^\/plugins\//u, "") ?? "");
+      return slug === undefined ? [] : [slug];
     });
     const spotlit = page.locator(".spotlight__link");
     if (featuredOn(new Date(), shown) === undefined) {
@@ -215,7 +217,7 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
       return;
     }
     const featured = await spotlit.getAttribute("href");
-    expect(FEATURED.map((slug) => `/plugins/${slug}`)).toContain(featured);
+    expect(FEATURED.map((slug) => pluginPath(slug))).toContain(featured);
     expect(listed).not.toContain(featured);
   });
   expect(errors).toEqual([]);
@@ -319,86 +321,89 @@ test("every plug-in page states its facts, offer, files, structured data and ins
     false
   );
 
-  await runSequentially(PRODUCTS, async ({ slug, name, kind, tagline }) => {
-    await page.goto(`/plugins/${slug}`);
-    await expect(page).toHaveTitle(
-      `${productPageTitle({ kind, name, slug })} · Human Being Audio`
-    );
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-      "href",
-      new URL(`/plugins/${slug}`, STUDIO.website).href
-    );
-    await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
-      "content",
-      new URL(`/plugins/${slug}`, STUDIO.website).href
-    );
-    await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute(
-      "content",
-      new RegExp(`^${name}, `, "u")
-    );
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
-    await expect(page.locator(".product-hero")).toContainText(tagline);
-    const jsonLdText = await page
-      .locator('script[type="application/ld+json"]')
-      .textContent();
-    expect(jsonLdText).not.toBeNull();
-    const parsedJsonLd: unknown = JSON.parse(jsonLdText ?? "[]");
-    const app: unknown = Array.isArray(parsedJsonLd)
-      ? parsedJsonLd[0]
-      : undefined;
-    expect(app).toMatchObject({
-      "@type": "SoftwareApplication",
-      name,
-      url: new URL(`/plugins/${slug}`, STUDIO.website).href,
-    });
-    await expect(
-      page.getByRole("link", { name: "Source and build instructions" })
-    ).toHaveAttribute(
-      "href",
-      `${STUDIO.repository}/tree/main/products/${slug}`
-    );
-    const picture = page.locator("main img.studio-interface").first();
-    const video = PRODUCT_MEDIA[slug]?.video;
-    if (video) {
-      expect(
-        decodeURIComponent((await picture.getAttribute("src")) ?? "")
-      ).toContain(video.poster);
-    }
-    // The demo's poster or screenshot is the page's largest picture: it must not wait to be scrolled to.
-    await expect(picture).toHaveAttribute("loading", "eager");
-    await picture.scrollIntoViewIfNeeded();
-    await expect
-      .poll(async () => await picture.evaluate(readNaturalWidth))
-      .toBeGreaterThan(0);
-    await expect(page.locator("#get details")).not.toHaveCount(0);
-    await expect(page.locator("#get")).toContainText(
-      `${name} requires macOS 12 or later and contains universal`
-    );
-
-    const offer = page.locator("#offer");
-    await onceThePageHasTheRelease(page, async (again) => {
-      if (again) {
-        catalogue = await readCatalogue();
-      }
-      if (catalogue.unavailable.includes(slug)) {
-        await expect(offer).toContainText(
-          "Download status is temporarily unavailable."
-        );
-      }
-      const release = catalogue.releases.find(
-        (entry) => entry.product === slug
+  await runSequentially(
+    PRODUCTS,
+    async ({ slug, name, kind, tagline, tier }) => {
+      const path = pluginPath(slug);
+      await page.goto(path);
+      await expect(page).toHaveTitle(
+        `${productPageTitle({ kind, name, slug, tier })} · Human Being Audio`
       );
-      await runSequentially(release?.downloads ?? [], async (asset) => {
-        const link = offer.locator(
-          `a[data-track="download"][data-os="${asset.os}"]`
-        );
-        // A paid release's installers can live only in the store: no url, so no link.
-        await (asset.url !== undefined && asset.url.length > 0
-          ? expect(link).toHaveAttribute("href", asset.url)
-          : expect(link).toHaveCount(0));
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+        "href",
+        new URL(path, STUDIO.website).href
+      );
+      await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+        "content",
+        new URL(path, STUDIO.website).href
+      );
+      await expect(
+        page.locator('meta[property="og:image:alt"]')
+      ).toHaveAttribute("content", new RegExp(`^${name}, `, "u"));
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+      await expect(page.locator(".product-hero")).toContainText(tagline);
+      const jsonLdText = await page
+        .locator('script[type="application/ld+json"]')
+        .textContent();
+      expect(jsonLdText).not.toBeNull();
+      const parsedJsonLd: unknown = JSON.parse(jsonLdText ?? "[]");
+      const app: unknown = Array.isArray(parsedJsonLd)
+        ? parsedJsonLd[0]
+        : undefined;
+      expect(app).toMatchObject({
+        "@type": "SoftwareApplication",
+        name,
+        url: new URL(path, STUDIO.website).href,
       });
-    });
-  });
+      await expect(
+        page.getByRole("link", { name: "Source and build instructions" })
+      ).toHaveAttribute(
+        "href",
+        `${STUDIO.repository}/tree/main/products/${slug}`
+      );
+      const picture = page.locator("main img.studio-interface").first();
+      const video = PRODUCT_MEDIA[slug]?.video;
+      if (video) {
+        expect(
+          decodeURIComponent((await picture.getAttribute("src")) ?? "")
+        ).toContain(video.poster);
+      }
+      // The demo's poster or screenshot is the page's largest picture: it must not wait to be scrolled to.
+      await expect(picture).toHaveAttribute("loading", "eager");
+      await picture.scrollIntoViewIfNeeded();
+      await expect
+        .poll(async () => await picture.evaluate(readNaturalWidth))
+        .toBeGreaterThan(0);
+      await expect(page.locator("#get details")).not.toHaveCount(0);
+      await expect(page.locator("#get")).toContainText(
+        `${name} requires macOS 12 or later and contains universal`
+      );
+
+      const offer = page.locator("#offer");
+      await onceThePageHasTheRelease(page, async (again) => {
+        if (again) {
+          catalogue = await readCatalogue();
+        }
+        if (catalogue.unavailable.includes(slug)) {
+          await expect(offer).toContainText(
+            "Download status is temporarily unavailable."
+          );
+        }
+        const release = catalogue.releases.find(
+          (entry) => entry.product === slug
+        );
+        await runSequentially(release?.downloads ?? [], async (asset) => {
+          const link = offer.locator(
+            `a[data-track="download"][data-os="${asset.os}"]`
+          );
+          // A paid release's installers can live only in the store: no url, so no link.
+          await (asset.url !== undefined && asset.url.length > 0
+            ? expect(link).toHaveAttribute("href", asset.url)
+            : expect(link).toHaveCount(0));
+        });
+      });
+    }
+  );
 
   await noSideScroll(page);
   expect(errors).toEqual([]);
@@ -411,7 +416,7 @@ test("a plug-in page's showcase deck decodes, switches tracks and plays only on 
   page,
 }) => {
   const [, second] = manifest[SHOWCASE];
-  await page.goto(`/plugins/${SHOWCASE}`);
+  await page.goto(pluginPath(SHOWCASE));
   const deck = page.locator(`figure[data-showcase="${SHOWCASE}"]`);
   await expect(deck.locator(".showcase__track")).toHaveCount(
     manifest[SHOWCASE].length
@@ -450,7 +455,7 @@ test("changing clips and Auto keeps the player controls and Inside in place", as
   page,
   isMobile,
 }) => {
-  await page.goto(`/plugins/${SHOWCASE}`);
+  await page.goto(pluginPath(SHOWCASE));
   const deck = page.locator('.showcase[data-ready="true"]');
   const next = deck.getByRole("button", {
     name: `Next ${PRODUCTS_BY_SLUG[SHOWCASE].name} clip`,
@@ -516,7 +521,7 @@ test("the sculpture expander, vowel pad and keyboard controls work cleanly acros
   await expect(page.locator("[data-hero-name]")).toHaveText(reeled.name);
   await expect(page.locator("[data-hero-link]")).toHaveAttribute(
     "href",
-    `/plugins/${reeled.slug}`
+    pluginPath(reeled.slug)
   );
 
   // Opening the expander reveals the console cleanly.
@@ -599,7 +604,7 @@ test("the sculpture expander, vowel pad and keyboard controls work cleanly acros
   // Clicking the hero caption link after advancing the reel navigates to that displayed plugin
   // (verifying React Link state updated, not just the DOM href attribute).
   await page.locator("[data-hero-link]").click();
-  await expect(page).toHaveURL(new RegExp(`/plugins/${reeled.slug}$`, "u"));
+  await expect(page).toHaveURL(new RegExp(`${pluginPath(reeled.slug)}$`, "u"));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(reeled.name);
   await page
     .getByRole("navigation", { name: "Breadcrumb" })
@@ -618,7 +623,7 @@ test("the sculpture expander, vowel pad and keyboard controls work cleanly acros
     .filter({ hasText: name })
     .getByRole("link", { exact: true, name })
     .click();
-  await expect(page).toHaveURL(new RegExp(`/plugins/${slug}$`, "u"));
+  await expect(page).toHaveURL(new RegExp(`${pluginPath(slug)}$`, "u"));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
   await expect(
     page.locator(`article[data-stage-plugin][data-plugin="${slug}"]`)
@@ -697,7 +702,7 @@ test("the catalogue and plug-in pages work without JavaScript", async ({
 
   await page.locator(`#${firstProduct.slug} a.card__link`).click();
   await expect(page).toHaveURL(
-    new RegExp(`/plugins/${firstProduct.slug}$`, "u")
+    new RegExp(`${pluginPath(firstProduct.slug)}$`, "u")
   );
   await expect(page.locator("audio[controls]")).toHaveCount(1);
   await expect(page.locator("audio[controls]")).toBeVisible();

@@ -8,6 +8,7 @@ import {
   STUDIO,
 } from "../../lib/catalog.ts";
 import { BUYER_COOKIE } from "../../lib/checkout.ts";
+import { FOUNDER } from "../../lib/legal.ts";
 import {
   MAX_DESCRIPTION_LENGTH,
   MAX_TITLE_LENGTH,
@@ -17,7 +18,11 @@ import {
   CSP_REPORT_GROUP,
   CSP_REPORT_PATH,
 } from "../../lib/security-headers.ts";
-import { ISO_DATETIME_WITH_TIMEZONE } from "../../lib/structured-data.ts";
+import {
+  ISO_DATETIME_WITH_TIMEZONE,
+  pluginPath,
+  softwareId,
+} from "../../lib/structured-data.ts";
 import { fitsTheScreen, runSequentially } from "./helpers.ts";
 
 const INDEXABLE_ROUTES = [
@@ -436,7 +441,7 @@ test("selected accent chips meet WCAG AA 4.5:1 contrast in light mode", async ({
   const context = await browser.newContext({ colorScheme: "light" });
   try {
     const page = await context.newPage();
-    await page.goto(`/plugins/${CYAN.slug}`);
+    await page.goto(pluginPath(CYAN.slug));
     const pair = await page
       .locator(".requirements__tabs .chip")
       .first()
@@ -470,4 +475,140 @@ test("selected accent chips meet WCAG AA 4.5:1 contrast in light mode", async ({
   } finally {
     await context.close();
   }
+});
+
+test("codename plugin URLs permanently redirect to canonical brand slugs and sitemap exposes video and image extensions", async ({
+  page,
+  request,
+}) => {
+  const moved: readonly (readonly [string, string])[] = [
+    ["/plugins/datum", "/plugins/kick-stencil"],
+    ["/plugins/datum/manual", "/plugins/kick-stencil/manual"],
+    ["/plugins/datum/changelog", "/plugins/kick-stencil/changelog"],
+    ["/plugins/datum/share-card.png", "/plugins/kick-stencil/share-card.png"],
+    ["/plugins/remanence", "/plugins/sendust"],
+    ["/plugins/remanence/manual", "/plugins/sendust/manual"],
+  ];
+  await Promise.all(
+    moved.map(async ([from, to]) => {
+      const response = await request.get(from, { maxRedirects: 0 });
+      expect(response.status(), from).toBe(308);
+      expect(response.headers().location, from).toBe(to);
+    })
+  );
+
+  await page.goto("/plugins/kick-stencil");
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    new URL("/plugins/kick-stencil", STUDIO.website).href
+  );
+
+  const sitemapRes = await request.get("/sitemap.xml");
+  const sitemap = await sitemapRes.text();
+  expect(sitemap).toContain("/plugins/kick-stencil");
+  expect(sitemap).toContain("/plugins/sendust");
+  expect(sitemap).not.toContain("/plugins/datum");
+  expect(sitemap).not.toContain("/plugins/remanence");
+  expect(sitemap).toContain("<video:video>");
+  expect(sitemap).toContain("<image:image>");
+});
+
+test("expanded Schema.org types render on home, product, manual, FAQ, support, about and Field Guide routes", async ({
+  page,
+}) => {
+  const readTypes = async (
+    route: string
+  ): Promise<Record<string, unknown>[]> => {
+    await page.goto(route, { waitUntil: "domcontentloaded" });
+    return parseJsonLd(
+      await page.locator('script[type="application/ld+json"]').allTextContents()
+    );
+  };
+
+  const home = await readTypes("/");
+  expect(home.find((r) => r["@type"] === "WebSite")).toMatchObject({
+    alternateName: "HBA",
+  });
+  expect(home.find((r) => r["@type"] === "Organization")).toMatchObject({
+    founder: { "@type": "Person", name: FOUNDER },
+  });
+
+  const livecut = await readTypes("/plugins/livecut-redux");
+  const app = livecut.find((r) => r["@type"] === "SoftwareApplication");
+  expect(app).toMatchObject({
+    "@id": softwareId("livecut-redux"),
+    releaseNotes: new URL("/plugins/livecut-redux/changelog", STUDIO.website)
+      .href,
+    softwareHelp: {
+      "@type": "CreativeWork",
+      url: new URL("/plugins/livecut-redux/manual", STUDIO.website).href,
+    },
+  });
+  expect(Array.isArray(app?.featureList)).toBe(true);
+  expect(Array.isArray(app?.screenshot)).toBe(true);
+
+  const manual = await readTypes("/plugins/livecut-redux/manual");
+  expect(manual.find((r) => r["@type"] === "TechArticle")).toMatchObject({
+    about: { "@id": softwareId("livecut-redux") },
+  });
+
+  const faq = await readTypes("/faq");
+  const faqPage = faq.find((r) => r["@type"] === "FAQPage");
+  expect(Array.isArray(faqPage?.mainEntity)).toBe(true);
+
+  const support = await readTypes("/support");
+  expect(support.find((r) => r["@type"] === "ContactPage")).toBeDefined();
+  expect(support.find((r) => r["@type"] === "FAQPage")).toBeDefined();
+
+  const about = await readTypes("/about");
+  expect(about.find((r) => r["@type"] === "AboutPage")).toMatchObject({
+    author: { "@type": "Person", name: FOUNDER },
+  });
+
+  const build = await readTypes("/how-we-build");
+  expect(build.find((r) => r["@type"] === "AboutPage")).toBeDefined();
+
+  const learn = await readTypes("/learn");
+  expect(learn.find((r) => r["@type"] === "CollectionPage")).toBeDefined();
+
+  const guide = await readTypes("/learn/pole-field");
+  expect(guide.find((r) => r["@type"] === "LearningResource")).toBeDefined();
+});
+
+test("free plugins surface Free in titles, product descriptions name Linux, and manual and Field Guide snippets are tailored", async ({
+  page,
+}) => {
+  await runSequentially(
+    ["/plugins/livecut-redux", "/plugins/kick-stencil", "/plugins/sendust"],
+    async (route) => {
+      await page.goto(route, { waitUntil: "domcontentloaded" });
+      expect(await page.title(), route).toContain("Free");
+      const description = await page
+        .locator('meta[name="description"]')
+        .getAttribute("content");
+      expect(description, route).toContain("macOS, Windows & Linux");
+    }
+  );
+
+  await page.goto("/plugins/sendust/manual", { waitUntil: "domcontentloaded" });
+  const sendustManual = await page
+    .locator('meta[name="description"]')
+    .getAttribute("content");
+  await page.goto("/plugins/kick-stencil/manual", {
+    waitUntil: "domcontentloaded",
+  });
+  const kickManual = await page
+    .locator('meta[name="description"]')
+    .getAttribute("content");
+  expect(sendustManual).toContain("Sendust");
+  expect(kickManual).toContain("Kick Stencil");
+  expect(sendustManual).not.toBe(kickManual);
+
+  await page.goto("/learn/pole-field", { waitUntil: "domcontentloaded" });
+  const guideDesc = await page
+    .locator('meta[name="description"]')
+    .getAttribute("content");
+  expect(guideDesc).toContain("Z-plane");
+  expect(guideDesc?.length ?? 0).toBeGreaterThanOrEqual(120);
+  expect(guideDesc?.length ?? 0).toBeLessThanOrEqual(MAX_DESCRIPTION_LENGTH);
 });
