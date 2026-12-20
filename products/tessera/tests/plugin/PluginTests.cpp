@@ -583,6 +583,29 @@ TEST_CASE("Delaunay microtuning follows A4 pitch, Scala .scl/.kbm, live MTS-ESP,
     });
 }
 
-TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
-    hba::host::test::probeMemberIsolation<ts::PluginProcessor>();
+// Each take builds a sample terrain. Keep independent gestures in separate test processes.
+using MemberProbe = hba::host::test::MemberIsolation<ts::PluginProcessor>;
+
+TEST_CASE("MPE bend belongs to the sending member", "[plugin][mpe]") {
+    MemberProbe::gesture(MemberProbe::Gesture::bend);
+}
+
+TEST_CASE("MPE pressure belongs to the sending member", "[plugin][mpe]") {
+    MemberProbe::gesture(MemberProbe::Gesture::press);
+}
+
+TEST_CASE("MPE slide belongs to the sending member", "[plugin][mpe]") {
+    MemberProbe::gesture(MemberProbe::Gesture::slide);
+}
+
+TEST_CASE("MPE release and panic belong to the sending member", "[plugin][mpe]") {
+    MemberProbe::releaseAndPanic();
+}
+
+TEST_CASE("MPE aftertouch survives a neighbouring controller reset", "[plugin][mpe]") {
+    MemberProbe::aftertouch();
+}
+
+TEST_CASE("MPE sustain follows the member and master pedals", "[plugin][mpe]") {
+    MemberProbe::pedal();
 }

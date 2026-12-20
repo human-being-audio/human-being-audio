@@ -10,12 +10,11 @@
 namespace hba::host::test {
 
 // Compare the exact audio from one finger with and without messages sent to its neighbour.
-template <typename Processor> void probeMemberIsolation() {
-    juce::ScopedJuceInitialiser_GUI gui;
+template <typename Processor> struct MemberIsolation {
     using Midi = juce::MidiMessage;
     enum class Gesture { none, bend, press, slide, lift };
-    const auto render = [](int pedal, int controller, int pressure = 0, Gesture gesture = Gesture::none,
-                           int channel = 2) {
+    static std::vector<float> render(int pedal, int controller, int pressure = 0, Gesture gesture = Gesture::none,
+                                     int channel = 2) {
         auto p = std::make_unique<Processor>();
         REQUIRE(p->supportsMPE());
         p->mpe.set(true);
@@ -48,23 +47,49 @@ template <typename Processor> void probeMemberIsolation() {
             take.insert(take.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
         }
         return take;
-    };
-    const auto released = render(0, 0);
-    for (auto gesture : {Gesture::bend, Gesture::press, Gesture::slide}) {
-        CAPTURE(static_cast<int>(gesture));
-        CHECK((released != render(0, 0, 0, gesture, 2)));
-        CHECK((released == render(0, 0, 0, gesture, 3)));
     }
-    CHECK((released != render(0, 0, 0, Gesture::lift)));
-    CHECK((released == render(3, 0)));
-    CHECK((released == render(0, 123)));
-    CHECK((released == render(0, 120)));
-    CHECK((released == render(0, 0, 3)));
-    CHECK((render(0, 0, 2) == render(0, 121, 2)));
-    const auto held = render(2, 0);
-    CHECK((held != released));
-    CHECK((held == render(1, 0)));
-    CHECK((held == render(2, 121)));
+
+    static void gesture(Gesture kind) {
+        juce::ScopedJuceInitialiser_GUI gui;
+        const auto released = render(0, 0);
+        CHECK((released != render(0, 0, 0, kind, 2)));
+        CHECK((released == render(0, 0, 0, kind, 3)));
+    }
+
+    static void releaseAndPanic() {
+        juce::ScopedJuceInitialiser_GUI gui;
+        const auto released = render(0, 0);
+        CHECK((released != render(0, 0, 0, Gesture::lift)));
+        CHECK((released == render(0, 123)));
+        CHECK((released == render(0, 120)));
+    }
+
+    static void aftertouch() {
+        juce::ScopedJuceInitialiser_GUI gui;
+        CHECK((render(0, 0) == render(0, 0, 3)));
+        CHECK((render(0, 0, 2) == render(0, 121, 2)));
+    }
+
+    static void pedal() {
+        juce::ScopedJuceInitialiser_GUI gui;
+        const auto released = render(0, 0);
+        CHECK((released == render(3, 0)));
+        const auto held = render(2, 0);
+        CHECK((held != released));
+        CHECK((held == render(1, 0)));
+        CHECK((held == render(2, 121)));
+    }
+};
+
+template <typename Processor> void probeMemberIsolation() {
+    using Probe = MemberIsolation<Processor>;
+    for (auto gesture : {Probe::Gesture::bend, Probe::Gesture::press, Probe::Gesture::slide}) {
+        CAPTURE(static_cast<int>(gesture));
+        Probe::gesture(gesture);
+    }
+    Probe::releaseAndPanic();
+    Probe::aftertouch();
+    Probe::pedal();
 }
 
 } // namespace hba::host::test
