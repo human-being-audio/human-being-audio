@@ -1,5 +1,11 @@
-import type { ProductSlug } from "./catalog.ts";
+import type { Product, ProductSlug } from "./catalog.ts";
 import { isComposer, PRODUCTS_BY_SLUG, STUDIO } from "./catalog.ts";
+import {
+  collectionPath,
+  isCollectionStocked,
+  shelfCollectionSlug,
+  shelfLabelOf,
+} from "./collections.ts";
 import type { InlineLink, Paragraph } from "./inline.ts";
 import type { InstallNote } from "./install-notes.ts";
 import { installNotes } from "./install-notes.ts";
@@ -274,6 +280,34 @@ const buildReferenceSection = (
   title: "Parameter reference",
 });
 
+const manualClosingParagraph = (product: Product): Paragraph => {
+  const shelfSlug = shelfCollectionSlug(product.shelf);
+  return [
+    "The installers for every system, with their checksums, are on ",
+    { href: `${pluginPath(product.slug)}#get`, text: `${product.name}’s page` },
+    ". Need install or DAW troubleshooting? See ",
+    {
+      href: "/support#troubleshooting",
+      text: "Support & troubleshooting",
+    },
+    ...(isCollectionStocked(shelfSlug)
+      ? [
+          ", or browse ",
+          {
+            href: collectionPath(shelfSlug),
+            text: shelfLabelOf(product.shelf),
+          },
+        ]
+      : []),
+    ...(product.tier === "free"
+      ? [", ", { href: "/plugins/free", text: "free plugins" }]
+      : []),
+    " and ",
+    { href: "/plugins", text: "all plugins" },
+    ".",
+  ];
+};
+
 // `copy` makes the copy an installer carries.
 export const manualDocument = (
   slug: ProductSlug,
@@ -331,11 +365,7 @@ export const manualDocument = (
       [
         `Copyright ${COPYRIGHT}${manual?.credits === undefined ? "" : " and the authors its credits name"}. ${STEINBERG_TRADEMARKS.VST}`,
       ],
-      [
-        "The installers for every system, with their checksums, are on ",
-        { href: `${pluginPath(slug)}#get`, text: `${name}’s page` },
-        ".",
-      ],
+      manualClosingParagraph(product),
     ],
     id: "install",
     notes: installNotes(product).filter(({ id }) => INSTALLED_NOTES.has(id)),

@@ -4,6 +4,7 @@ import { LISTED_COURSE } from "./blind-corner.ts";
 import { PRODUCTS, PRODUCTS_BY_SLUG, STUDIO } from "./catalog.ts";
 import type { ProductSlug } from "./catalog.ts";
 import { changelogPath } from "./changelog.ts";
+import { collectionPath, STOCKED_COLLECTIONS } from "./collections.ts";
 import { FAQ_PATH } from "./faq.ts";
 import { UPDATED } from "./legal.ts";
 import { LISTED_LESSONS } from "./lessons.ts";
@@ -89,6 +90,26 @@ export const buildSitemap = (
       priority: 0.9,
       url: url("/plugins"),
     },
+    ...STOCKED_COLLECTIONS.map(({ products, slug }) => {
+      let collectionUpdated: string | undefined;
+      for (const product of products) {
+        const date = releaseDates.get(product.slug);
+        if (
+          date !== undefined &&
+          (collectionUpdated === undefined || date > collectionUpdated)
+        ) {
+          collectionUpdated = date;
+        }
+      }
+      return {
+        changeFrequency: "weekly" as const,
+        ...(collectionUpdated === undefined
+          ? {}
+          : { lastModified: collectionUpdated }),
+        priority: slug === "free" ? 0.9 : 0.8,
+        url: url(collectionPath(slug)),
+      };
+    }),
     ...PRODUCTS.map(({ slug }) => {
       const lastModified = releaseDates.get(slug);
       return {

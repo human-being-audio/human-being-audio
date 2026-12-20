@@ -297,7 +297,7 @@ void test("every share image's alt says what that card shows, not the studio in 
   ]) {
     assert.match(
       readFileSync(new URL(file, app), "utf-8"),
-      /pageMeta\([\s\S]*?pluginCard\(product\)\)/u,
+      /pageMeta\([\s\S]*?pluginCard\(product\)[,)]/u,
       `app/${file} shares no plug-in card`
     );
   }

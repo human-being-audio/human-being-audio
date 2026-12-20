@@ -47,7 +47,7 @@ export const generateMetadata = async ({
   const product = PRODUCTS_BY_SLUG[slug];
   const { description, title } = manualDocument(slug);
   return {
-    ...pageMeta(manualPath(slug), pluginCard(product)),
+    ...pageMeta(manualPath(slug), pluginCard(product), { type: "article" }),
     description,
     title,
   };

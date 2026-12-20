@@ -105,6 +105,7 @@ const Layout = ({ children }: { children: ReactNode }) => (
           <Link href="/how-we-build">How we build</Link>
           <Link href="/#notes">Release notes</Link>
           <Link href="/#install">Install notes</Link>
+          <Link href="/plugins/free">Free plugins</Link>
           <Link href="/learn">Field Guides</Link>
           <a href={STUDIO.repository}>Studio source ↗</a>
           <a href={`${STUDIO.repository}/issues`}>Report a problem ↗</a>
