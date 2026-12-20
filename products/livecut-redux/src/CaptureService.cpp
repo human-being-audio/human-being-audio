@@ -92,7 +92,7 @@ juce::Result CaptureService::prepareRecentBarsDragWav(int barCount, const juce::
     lc::BarSummary meta;
     int actualBars = 0;
     if (!barRecorder.copyLatestBars(barCount, audio, meta, actualBars, true))
-        return juce::Result::fail("Play at least one bar before dragging a WAV.");
+        return juce::Result::fail("Play the requested number of complete consecutive bars first.");
     return exportBarClip(audio, meta, actualBars, dir, output);
 }
 

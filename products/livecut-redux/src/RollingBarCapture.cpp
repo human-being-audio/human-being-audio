@@ -16,6 +16,7 @@ struct RollingBarCapture::Storage {
         std::uint64_t startFrame = 0;
         std::uint32_t frameCount = 0;
         std::int64_t hostBar = 0;
+    std::uint64_t take=0;
         double bpm = 120.0;
         float beatsPerBar = 4.0f;
         std::uint8_t procedure = 0;
@@ -37,6 +38,7 @@ struct RollingBarCapture::Storage {
     // Audio-thread-only active bar state.
     bool recording = false;
     bool startedOnBarLine = false;
+    std::uint64_t take=0;
     bool barPublished = false;
     bool currentWarmup = false;
     int currentSlot = 0;
@@ -54,6 +56,7 @@ struct RollingBarCapture::Storage {
     double fallbackBeatsPerBar = 4.0;
     std::uint8_t fallbackProcedure = 0;
     std::uint16_t fallbackSeed = 1;
+    double duration = 0, lastStep = 0;
     std::array<float, lc::kBarPeakBins> currentPeaks{};
     std::uint32_t framesSincePublish = 0;
     std::atomic<bool> anyCaptured{false};
@@ -96,6 +99,7 @@ struct ReadSlot {
     std::uint64_t startFrame = 0;
     std::uint32_t frameCount = 0;
     std::int64_t hostBar = 0;
+    std::uint64_t take=0;
     double bpm = 120.0;
     float beatsPerBar = 4.0f;
     std::uint8_t procedure = 0;
@@ -114,7 +118,7 @@ template <typename SlotT> bool readSlotConsistent(const SlotT& slot, ReadSlot& o
         out.serial = slot.serial;
         out.startFrame = slot.startFrame;
         out.frameCount = slot.frameCount;
-        out.hostBar = slot.hostBar;
+        out.hostBar = slot.hostBar;out.take=slot.take;
         out.bpm = slot.bpm;
         out.beatsPerBar = slot.beatsPerBar;
         out.procedure = slot.procedure;
@@ -185,7 +189,7 @@ void RollingBarCapture::publishLiveRecording() noexcept HBA_NONBLOCKING {
     slot.serial = serialCounter.load(std::memory_order_relaxed);
     slot.startFrame = s.barStartFrame;
     slot.frameCount = s.barWritten;
-    slot.hostBar = s.barHostIndex;
+    slot.hostBar = s.barHostIndex;slot.take=s.take;
     slot.bpm = s.barBpm;
     slot.beatsPerBar = static_cast<float>(s.barBeatsPerBar);
     slot.procedure = s.barProcedure;
@@ -206,6 +210,7 @@ void RollingBarCapture::commitCurrentBar(bool completeBar) noexcept HBA_NONBLOCK
     auto& s = *active;
     s.recording = false;
     const double oneBeatFrames = s.expectedBarFrames / std::max(1.0, s.barBeatsPerBar);
+    completeBar |= s.lastStep > 0 && std::abs(s.duration - s.barBeatsPerBar) <= s.lastStep * 1.00001;
     const bool keep = completeBar ? (s.barWritten > 0) : (static_cast<double>(s.barWritten) >= oneBeatFrames);
     auto& slot = s.slots[static_cast<std::size_t>(s.currentSlot)];
     if (keep) {
@@ -215,7 +220,7 @@ void RollingBarCapture::commitCurrentBar(bool completeBar) noexcept HBA_NONBLOCK
         slot.serial = serialCounter.fetch_add(1u, std::memory_order_relaxed);
         slot.startFrame = s.barStartFrame;
         slot.frameCount = s.barWritten;
-        slot.hostBar = s.barHostIndex;
+        slot.hostBar = s.barHostIndex;slot.take=s.take;
         slot.bpm = s.barBpm;
         slot.beatsPerBar = static_cast<float>(s.barBeatsPerBar);
         slot.procedure = s.barProcedure;
@@ -240,6 +245,7 @@ void RollingBarCapture::commitCurrentBar(bool completeBar) noexcept HBA_NONBLOCK
         slot.seq.store(before + 2u, std::memory_order_release);
     }
     s.barPublished = false;
+    s.duration = s.lastStep = 0;
     s.barWritten = 0;
     revisionCounter.fetch_add(1, std::memory_order_release);
 }
@@ -258,6 +264,7 @@ void RollingBarCapture::beginBar(std::int64_t hostBar, double bpm, double beatsP
     s.barPublished = false;
     s.currentWarmup = false;
     s.barStartFrame = s.writePos.load(std::memory_order_relaxed);
+    s.duration = s.lastStep = 0;
     s.barWritten = 0;
     s.barHostIndex = hostBar;
     s.barBpm = safeBpm;
@@ -298,7 +305,7 @@ void RollingBarCapture::updateLiveMeta(std::uint8_t procedure, std::uint16_t see
     active->barSeed = seed;
 }
 
-void RollingBarCapture::push(float left, float right, bool spectralWarmup) noexcept HBA_NONBLOCKING {
+void RollingBarCapture::push(float left, float right, bool spectralWarmup, double step) noexcept HBA_NONBLOCKING {
     if (active == nullptr)
         return;
     auto& s = *active;
@@ -308,7 +315,8 @@ void RollingBarCapture::push(float left, float right, bool spectralWarmup) noexc
         s.barPublished = false;
         s.currentWarmup = false;
         s.barStartFrame = s.writePos.load(std::memory_order_relaxed);
-        s.barWritten = 0;
+        s.duration = s.lastStep = 0;
+    s.barWritten = 0;
         s.barHostIndex = s.fallbackHostBar;
         s.barBpm = s.fallbackBpm;
         s.barBeatsPerBar = s.fallbackBeatsPerBar;
@@ -336,6 +344,8 @@ void RollingBarCapture::push(float left, float right, bool spectralWarmup) noexc
     if (peak > s.currentPeaks[static_cast<std::size_t>(bin)])
         s.currentPeaks[static_cast<std::size_t>(bin)] = peak;
     ++s.barWritten;
+    s.duration += step;
+    s.lastStep = step;
     if (++s.framesSincePublish >= 1024u)
         publishLiveRecording();
 }
@@ -345,12 +355,14 @@ void RollingBarCapture::transportStopped() noexcept HBA_NONBLOCKING {
         return;
     // Retain partial bar if >= 1 beat; NEVER erase previously completed bars!
     commitCurrentBar(false);
+    ++active->take;
 }
 
 void RollingBarCapture::discontinuity() noexcept HBA_NONBLOCKING {
     if (active == nullptr || !active->recording)
         return;
     commitCurrentBar(false);
+    ++active->take;
 }
 
 std::uint64_t RollingBarCapture::revision() const noexcept { return revisionCounter.load(std::memory_order_acquire); }
@@ -393,7 +405,7 @@ std::vector<lc::BarSummary> RollingBarCapture::snapshotBars() const {
     for (const auto& r : valid) {
         lc::BarSummary s;
         s.serial = r.serial;
-        s.hostBar = r.hostBar;
+        s.hostBar = r.hostBar;s.take=r.take;
         s.bpm = r.bpm;
         s.beatsPerBar = r.beatsPerBar;
         s.frameCount = r.frameCount;
@@ -512,21 +524,9 @@ bool RollingBarCapture::copyRange(std::uint64_t fromSerial, std::uint64_t toSeri
 
 bool RollingBarCapture::copyLatestBars(int barCount, CapturedPhrase& out, lc::BarSummary& outMeta, int& outBarCount,
                                        bool declickEdges) const {
-    if (barCount <= 0)
-        return false;
-    const auto bars = snapshotBars();
-    if (bars.empty())
-        return false;
-    // Prefer non-recording bars (completed or stopped partial bars); fall back to recording bar only if none exist.
-    std::vector<lc::BarSummary> closed;
-    for (const auto& b : bars)
-        if (!b.recording)
-            closed.push_back(b);
-    const auto& pool = closed.empty() ? bars : closed;
-    const std::size_t take = std::min<std::size_t>(static_cast<std::size_t>(barCount), pool.size());
-    const std::uint64_t fromSerial = pool[pool.size() - take].serial;
-    const std::uint64_t toSerial = pool.back().serial;
-    return copyRange(fromSerial, toSerial, out, outMeta, outBarCount, declickEdges);
+    const auto span=lc::latestBars(snapshotBars(),barCount);
+    return span && copyRange(span->first, span->second, out, outMeta, outBarCount, declickEdges) &&
+           outBarCount == barCount && outMeta.complete;
 }
 
 } // namespace livecut

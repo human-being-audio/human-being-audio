@@ -2,6 +2,8 @@
 #include "PluginModel.h"
 
 #include "OfflineRender.h"
+#include <hba/core/smf.h>
+#include <hba/host/offline_export.h>
 
 #include <hba/host/external_file_drag.h>
 #include <hba/host/mutate_amount.h>
@@ -42,6 +44,7 @@ PluginModel::PluginModel(LivecutAudioProcessor& processor)
 
 PluginModel::~PluginModel() {
     // An editor closed with Cut pressed lets go of it.
+    processor_.setPad(-1);
     processor_.setCutHeld(false);
 }
 
@@ -195,13 +198,13 @@ void PluginModel::stepSeed(int delta) {
 
 void PluginModel::exportAndDrag(const juce::Result& result, const juce::File& file) {
     if (result.failed()) {
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "WAV export failed",
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Export failed",
                                                result.getErrorMessage() + "\nTry dragging again.");
         return;
     }
     if (dragSource_ == nullptr || !hba::host::dragExternalFile(file, dragSource_))
         juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Could not start the drag",
-                                               "Drag the saved WAV from " + file.getFullPathName());
+                                               "Drag the saved file from " + file.getFullPathName());
 }
 
 void PluginModel::dragKeptPhrase() {
@@ -257,6 +260,23 @@ void PluginModel::dragPinnedBar(std::uint64_t pinId) {
     const auto dir = hba::host::studioUserDirectory("Livecut Redux", "Captures");
     const auto result = processor_.getCaptureService().preparePinnedDragWav(pinId, dir, file);
     exportAndDrag(result, file);
+}
+
+void PluginModel::dragPadTake() {
+    const auto& v=visuals();
+    if(!v.hasTake)return;
+    std::vector<hba::core::SmfEvent> events;
+    int held=0;
+    for(unsigned i=0;i<=16;++i){
+        const auto next=i==16?0:v.lastTake[i];
+        if(held==next)continue;
+        if(held)events.push_back(hba::core::SmfEvent::msg(i*240,0,0x80,static_cast<std::uint8_t>(35+held),0));
+        if(next)events.push_back(hba::core::SmfEvent::msg(i*240,1,0x90,static_cast<std::uint8_t>(35+next),127));
+        held=next;
+    }
+    const auto bytes=hba::core::encodeSmfType0(std::move(events),960,v.bpm,3840);
+    const auto file=hba::host::writeTempMidiFile("Livecut Redux","Pad take.mid",bytes);
+    exportAndDrag(file==juce::File{}?juce::Result::fail("Could not write pad notes."):juce::Result::ok(),file);
 }
 
 void PluginModel::dragRecentBars(int barCount) {

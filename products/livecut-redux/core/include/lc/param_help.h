@@ -11,8 +11,26 @@
 
 namespace lc {
 
-inline constexpr std::array<hba::core::ParamHelp, 154> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 172> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
+    {"padMode", "Enables the eight performance keys on MIDI notes 36 to 43."},
+    {"padClock", "Locks steps to the grid, follows the incoming groove or uses Swing and Scatter."},
+    {"padTrigger", "Hold a pad, toggle it on each press or run its pattern once."},
+    {"padLaunch", "Starts a pad on the next selected boundary, including an exact press on the line."},
+    {"padRelease", "Returns to the live input on this boundary after the last held key lifts."},
+    {"padProtect", "Leaves the downbeat, backbeats or every quarter untouched in a four-beat pattern."},
+    {"padDefault", "Chooses the pad that plays between manual gestures in Always mode."},
+    {"padLength", "Sets how many steps repeat or play once, starting at the first step."},
+    {"padDepth", "Blends the pad performance into the live input before effects."},
+    {"padGate", "Shortens every repeated slice from full length to a tight stab."},
+    {"padPitch", "Transposes the replayed audio while keeping its triggers on the grid."},
+    {"padScatter", "In Free timing, adds seeded variation to the timing and strength of inner steps."},
+    {"padGroove", "In Groove timing, follows the measured offsets of previous hits at each step."},
+    {"padStretch", "Slows the time head of the granular pad while its grains keep their pitch."},
+    {"padDecay", "Fades the steps of a phrase toward the last step."},
+    {"syncSamples", "Delays the cutting grid and capture by this many samples for late input, without delaying dry audio."},
+    {"padMove{n}", "Chooses which move this pad plays from the rolling input."},
+    {"padMask{n}", "Marks the steps that play the pad, leaving the other steps clean."},
     {"gesture", "Selects the four-bar performance or switches it off to play the original cutting procedure."},
     {"pin{n}", "Keeps one beat clean or fixes its gesture and both pad coordinates across seed changes."},
     {"procedure",

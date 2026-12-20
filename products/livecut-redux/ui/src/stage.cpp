@@ -110,6 +110,7 @@ std::string stationValue(Context& ctx, Focus f) {
     auto& m = ctx.model;
     switch (f) {
     case Focus::cut: {
+        if(flagOf(ctx,ParamId::padMode))return "Pads · "+name(ctx,ParamId::padClock);
         if (performanceOn(ctx))
             return name(ctx, ParamId::gesture) + " · 4 bars";
         if (fourBarGrid(ctx))
@@ -221,8 +222,24 @@ class Stage final : public Panel {
             beats_.push_back(spot);
             spot->setRow(&beats_);
         }
-        classic_ = &add<hba::kit::TextButton>(ctx, "Classic", [&ctx] { switchPlayer(ctx, false); });
-        player_ = &add<hba::kit::TextButton>(ctx, "Phrase Player", [&ctx] { switchPlayer(ctx, true); });
+        classic_ = &add<hba::kit::TextButton>(ctx, "Classic", [&ctx] { setOnce(ctx,ParamId::padMode,0.f);switchPlayer(ctx, false); });
+        player_ = &add<hba::kit::TextButton>(ctx, "Phrase Player", [&ctx] { setOnce(ctx,ParamId::padMode,0.f);switchPlayer(ctx, true); });
+
+        pads_=&add<hba::kit::TextButton>(ctx,"Pads",[&ctx]{
+            setOnce(ctx,ParamId::padMode,1.f);ctx.setFocus(Focus::cut);
+        });
+        clock_=&add<hba::kit::TokenRow>(ctx,ParamId::padClock);
+        trigger_=&add<hba::kit::TokenRow>(ctx,ParamId::padTrigger);
+        for(int i=0;i<8;++i){
+            auto& pad=add<Hotspot>(ctx,[this,i]{return "Pad "+std::to_string(i+1)+", MIDI "+std::to_string(36+i)+", "+lc::ui::name(context_,padMove(i));},
+                [this,i]{press(i);padTap_=.22f;});
+            padSpots_.push_back(&pad);pad.setRow(&padSpots_);
+        }
+        for(int i=0;i<16;++i){
+            auto& step=add<Hotspot>(ctx,[this,i]{return "Pad "+std::to_string(context_.selectedPad+1)+", step "+std::to_string(i+1)+((mask(context_.selectedPad)&(1<<i))?", cut":", dry");},
+                [this,i]{flipStep(i);});
+            steps_.push_back(&step);step.setRow(&steps_);
+        }
 
         // Keyboard/screen-reader reach for Stage-only controls (Seed history, Reseed, Grid, Hold, Play).
         pillSpots_.push_back(&add<Hotspot>(
@@ -341,6 +358,7 @@ class Stage final : public Panel {
     }
 
     ~Stage() override {
+        releasePad();
         endPillDrag();
         endHoldGesture(true);
         if (held_)
@@ -350,7 +368,7 @@ class Stage final : public Panel {
     }
 
     void resized() override {
-        sources_->setBounds(px(796.0f), px(kModeY), px(424.0f), px(kModeH));
+        sources_->setBounds(px(868.0f), px(kModeY), px(352.0f), px(kModeH));
         layoutModes();
         constexpr std::array<Pill, 6> kPillSpotIds{Pill::seedBack, Pill::seed, Pill::seedFwd,
                                                    Pill::grid,     Pill::hold, Pill::play};
@@ -371,9 +389,14 @@ class Stage final : public Panel {
     }
 
     void tick() override {
-        if (showingPlayer_ != performanceOn(context_) || showingGrid_ != fourBarGrid(context_))
+        if(padTap_>0 && (padTap_-=context_.dt)<=0)releasePad();
+        if (showingPlayer_ != performanceOn(context_) || showingGrid_ != fourBarGrid(context_) ||
+            showingPads_!=flagOf(context_,ParamId::padMode) || stepCount_!=(4<<choiceOf(context_,ParamId::padLength)))
             layoutModes();
-        tickWrite(context_);
+        if(showingPads_){
+            for(auto* p:padSpots_)p->sync();
+            for(auto* p:steps_)p->sync();
+        }else tickWrite(context_);
         if (showingPlayer_) {
             for (auto* b : beats_)
                 b->sync();
@@ -422,6 +445,13 @@ class Stage final : public Panel {
         const auto barView = activeBarView();
         drawModeStrip(canvas);
         drawPillStrip(canvas, picture, barView);
+        if(showingPads_){
+            drawPads(canvas);
+            drawBarStrip(canvas,barView);
+            drawQuickExport(canvas);
+            drawStations(canvas);
+            return;
+        }
 
         PhraseLayout L;
         L.x = px(kMarginX);
@@ -515,7 +545,8 @@ class Stage final : public Panel {
         } else {
             if (context_.hoverParam >= 0 && hoverPill_ >= 0)
                 context_.hoverParam = -1;
-            if (mode >= 0 && performanceOn(context_))
+            if(showingPads_ && overPhrase)context_.hoverTip(*this,-1,y<px(kInY)?"Play or slide across pads. Right-click to select without playing.":"Toggle cuts for the selected pad. Dark steps pass the input through.");
+            else if (mode >= 0 && performanceOn(context_))
                 context_.hoverTip(*this, static_cast<int>(ParamId::gesture),
                                   "Choose the move for unpinned beats. Chance and End bias keep their positions.");
             else if (mode >= 0)
@@ -529,9 +560,9 @@ class Stage final : public Panel {
                                          : "Click when stopped to audition; drag across to select a range; drag up "
                                            "or out to export WAV.");
             else if (overExportPad)
-                context_.hoverTip(*this, -1, "Drag out into your DAW to drop a tempo-tagged 32-bit float WAV.");
+                context_.hoverTip(*this, -1, showingPads_ && quickSpan_==4 && !selFrom_?"Drag the last played pad bar to a MIDI track. Replay with Hold.":"Drag the captured 32-bit float WAV to a track.");
             else if (exportSpan >= 0)
-                context_.hoverTip(*this, -1, "Choose how many recent bars (or the kept phrase) Quick Export drags.");
+                context_.hoverTip(*this, -1, showingPads_?"Choose complete bars of audio, or MID for the pad notes of the last played 4/4 bar.":"Choose complete bars or the kept phrase.");
             else
                 context_.leaveTip(*this);
         }
@@ -579,6 +610,16 @@ class Stage final : public Panel {
             return;
         const float x = e.position.x, y = e.position.y;
 
+        if(showingPads_ && onPhrase(x,y)){
+            const auto frac=(x-px(kMarginX))/px(kLaneW);
+            if(y>=px(kInY))flipStep(std::clamp(static_cast<int>(frac*static_cast<float>(stepCount_)),0,stepCount_-1));
+            else {
+                const int i=std::clamp(static_cast<int>(frac*8),0,7);
+                if(e.shouldTriggerPopup()){context_.selectedPad=i;context_.setFocus(Focus::cut);}
+                else {button_=e.button_id;padTap_=0;press(i);}
+            }
+            return;
+        }
         if (e.shouldTriggerPopup()) {
             if (const int pill = pillAt(x, y); pill >= 0) {
                 if (const auto p = pillParam(static_cast<Pill>(pill)))
@@ -701,6 +742,11 @@ class Stage final : public Panel {
     void mouseDrag(const visage::MouseEvent& e) override {
         const float x = e.position.x, y = e.position.y;
 
+        if(pressedPad_>=0){
+            const int i=std::clamp(static_cast<int>((x-px(kMarginX))/px(kLaneW)*8),0,7);
+            if(i!=pressedPad_)press(i);
+            return;
+        }
         // Pill drag (Seed, Bars, De-click, Mix).
         if (pillDragActive_) {
             const float dy = downY_ - y;
@@ -803,6 +849,7 @@ class Stage final : public Panel {
             return;
         button_ = visage::kMouseButtonNone;
 
+        releasePad();
         if (holdTracking_) {
             const bool momentary = !e.isCancelled() && (holdWasOn_ || (context_.now - holdPressedAt_) >= 0.22);
             if (holdWasOn_) {
@@ -1095,7 +1142,27 @@ class Stage final : public Panel {
     void layoutModes() {
         showingPlayer_ = performanceOn(context_);
         showingGrid_ = fourBarGrid(context_);
-        const int count = showingPlayer_ ? kGestures : kProcedureCount;
+        showingPads_=flagOf(context_,ParamId::padMode);
+        if(!showingPads_)releasePad();
+        stepCount_=4<<choiceOf(context_,ParamId::padLength);
+        cut_->setVisible(!showingPads_);
+        pads_->setBounds(px(790),px(kModeY),px(72),px(kModeH));
+        pads_->setActive(showingPads_);
+        clock_->setVisible(showingPads_); trigger_->setVisible(showingPads_);
+        clock_->setBounds(px(60),px(kModeY),px(250),px(kModeH));
+        trigger_->setBounds(px(335),px(kModeY),px(246),px(kModeH));
+        for(int i=0;i<8;++i){
+            auto* p=padSpots_[static_cast<std::size_t>(i)];
+            p->setVisible(showingPads_);
+            p->setBounds(px(kMarginX+145.f*static_cast<float>(i)),px(kLaneY),px(141),px(kLaneH));
+        }
+        const float stepWidth=kLaneW/static_cast<float>(stepCount_);
+        for(int i=0;i<16;++i){
+            auto* p=steps_[static_cast<std::size_t>(i)];
+            p->setVisible(showingPads_ && i<stepCount_);
+            p->setBounds(px(kMarginX+stepWidth*static_cast<float>(i)),px(kInY),px(stepWidth-4),px(kInH));
+        }
+        const int count = showingPads_?0:showingPlayer_ ? kGestures : kProcedureCount;
         modeSpots_.assign(allModes_.begin(), allModes_.begin() + count);
         float x = px(kMarginX);
         for (int i = 0; i < kGestures; ++i) {
@@ -1112,18 +1179,19 @@ class Stage final : public Panel {
         }
         classic_->setBounds(px(627), px(kModeY), px(60), px(kModeH));
         player_->setBounds(px(689), px(kModeY), px(99), px(kModeH));
-        classic_->setActive(!showingPlayer_);
-        player_->setActive(showingPlayer_);
+        classic_->setActive(!showingPads_ && !showingPlayer_);
+        player_->setActive(!showingPads_ && showingPlayer_);
         std::size_t j = 0;
         for (int i = 1; i < 16; ++i) {
             if (i % 4 == 0)
                 continue;
             auto* spot = beats_[j++];
-            spot->setVisible(showingPlayer_);
+            spot->setVisible(!showingPads_ && showingPlayer_);
             spot->setBounds(px(kMarginX + kLaneW * static_cast<float>(i) / 16), px(kLaneY), px(kLaneW / 16),
                             px(kLaneH));
         }
-        pillSpots_[3]->setVisible(!showingGrid_);
+        pillSpots_[3]->setVisible(!showingGrid_ && !showingPads_);
+        pillSpots_[4]->setVisible(!showingPads_);
     }
 
     int modeAt(float x, float y) const {
@@ -1135,6 +1203,7 @@ class Stage final : public Panel {
 
     int pillAt(float x, float y) const {
         for (int i = 0; i < kPillCount; ++i) {
+            if(showingPads_ && i>=3 && i<=6)continue;
             if (showingGrid_ && (i == static_cast<int>(Pill::grid) || i == static_cast<int>(Pill::bars)))
                 continue;
             const auto& r = kPillRects[static_cast<std::size_t>(i)];
@@ -1154,12 +1223,12 @@ class Stage final : public Panel {
 
     RectD exportSpanRect(int idx) const {
         const float gap = px(2.0f);
-        const float w = (px(kExportW) - 3.0f * gap) * 0.25f;
+        const float w = (px(kExportW) - 4.0f * gap) * .2f;
         return {px(kExportX) + static_cast<float>(idx) * (w + gap), px(kBarY), w, px(24.0f)};
     }
 
     int exportSpanAt(float x, float y) const {
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < 5; ++i)
             if (exportSpanRect(i).contains(x, y))
                 return i;
         return -1;
@@ -1171,9 +1240,9 @@ class Stage final : public Panel {
     bool canQuickExport() const {
         if (selFrom_ != 0 && selTo_ != 0)
             return true;
-        if (quickSpan_ == 3)
-            return context_.model.phraseKept();
-        return context_.model.hasAnyBar();
+        if (quickSpan_ == 4)
+            return showingPads_?context_.model.visuals().hasTake:context_.model.phraseKept();
+        return latestBars(context_.model.barHistory().rolling,1<<quickSpan_).has_value();
     }
 
     void launchQuickExportDrag() {
@@ -1181,12 +1250,11 @@ class Stage final : public Panel {
             context_.model.dragBarRange(selFrom_, selTo_);
             return;
         }
-        if (quickSpan_ == 3) {
-            context_.model.dragKeptPhrase();
+        if (quickSpan_ == 4) {
+            if(showingPads_)context_.model.dragPadTake();else context_.model.dragKeptPhrase();
             return;
         }
-        constexpr std::array<int, 3> kCounts{1, 2, 4};
-        context_.model.dragRecentBars(kCounts[static_cast<std::size_t>(std::clamp(quickSpan_, 0, 2))]);
+        context_.model.dragRecentBars(1<<quickSpan_);
     }
 
     int stationAt(float x, float y) const {
@@ -1269,6 +1337,8 @@ class Stage final : public Panel {
     std::uint64_t drawKey() {
         const auto& v = context_.model.visuals();
         Key k;
+        k(showingPads_?1:0)(pressedPad_)(context_.selectedPad)(stepCount_)(v.activePad)(v.pendingPad)(v.padStep)(v.hasTake?1:0);
+        if(showingPads_)for(int i=0;i<8;++i)k(mask(i))(choiceOf(context_,padMove(i)));
         k(context_.writing ? 1. : 0.);
         k(static_cast<double>(forecaster(context_).key(context_)));
         k(v.cutting ? v.position : -1.0)(static_cast<double>(v.status))(v.engaged ? 1.0 : 0.0)(
@@ -1287,13 +1357,59 @@ class Stage final : public Panel {
         return k.value();
     }
 
+    int mask(int i)const{return static_cast<int>(std::lround(context_.model.get(padMask(i))));}
+    void flipStep(int i){
+        const int p=context_.selectedPad;
+        setOnce(context_,padMask(p),static_cast<float>(mask(p)^(1<<i)));
+    }
+    void press(int i){
+        context_.selectedPad=pressedPad_=i;
+        context_.model.setPad(i);
+        redraw();
+    }
+    void releasePad(){
+        if(pressedPad_>=0)context_.model.setPad(-1);
+        pressedPad_=-1;padTap_=0;
+    }
+    void drawPads(visage::Canvas& canvas){
+        const auto& t=context_.theme;
+        const auto& v=context_.model.visuals();
+        for(int i=0;i<8;++i){
+            const float x=px(kMarginX+145.f*static_cast<float>(i)),y=px(kLaneY),w=px(140);
+            const bool on=v.activePad==i,selected=context_.selectedPad==i,pressed=pressedPad_==i,pending=v.pendingPad==i;
+            canvas.setColor(on||pressed?t.accentA(.36f):selected?t.accentA(.12f):t.inkA(.055f));
+            canvas.roundedRectangle(x,y,w,px(kLaneH),px(6));
+            canvas.setColor(selected||pending?t.accent:t.inkA(.14f));
+            canvas.roundedRectangleBorder(x,y,w,px(kLaneH),px(6),px(1));
+            caps(canvas,context_,"0"+std::to_string(i+1),x+px(12),y+px(11),px(13),.95f,10,visage::Font::kLeft,px(34),t.accent);
+            caps(canvas,context_,pending?"QUEUED":on?"PLAYING":"MIDI  "+std::to_string(36+i),x+px(40),y+px(11),px(13),.65f,8.5f,visage::Font::kRight,w-px(52));
+            text(canvas,context_,lc::ui::name(context_,padMove(i)),x,y+px(34),w,px(24),15.f,1.f,Weight::semibold,visage::Font::kCenter);
+            const float cell=px(116)/static_cast<float>(stepCount_);
+            for(int j=0;j<stepCount_;++j){
+                canvas.setColor(on&&v.padStep==j?hba::kit::kInk:(mask(i)&(1<<j))?t.accentA(selected||on?.95f:.62f):t.inkA(.12f));
+                canvas.rectangle(x+px(12)+cell*static_cast<float>(j),y+px(j%4?80:76),cell-px(2),px(j%4?8:12));
+            }
+        }
+        caps(canvas,context_,"P"+std::to_string(context_.selectedPad+1),px(19),px(kInY+10),px(12),.85f,10);
+        const auto width=px(kLaneW)/static_cast<float>(stepCount_);
+        for(int j=0;j<stepCount_;++j){
+            const float x=px(kMarginX)+width*static_cast<float>(j);
+            const bool cut=(mask(context_.selectedPad)&(1<<j))!=0;
+            canvas.setColor(cut?t.accentA(j%4?.16f:.31f):t.inkA(.06f));
+            canvas.roundedRectangle(x,px(kInY),width-px(4),px(kInH),px(3));
+            if(v.activePad==context_.selectedPad&&v.padStep==j){
+                canvas.setColor(t.accent);canvas.rectangle(x,px(kInY+kInH-3),width-px(4),px(3));
+            }
+            text(canvas,context_,std::to_string(j+1),x,px(kInY),width-px(4),px(kInH),12.f,cut?.96f:.44f,Weight::semibold,visage::Font::kCenter);
+        }
+    }
     void drawModeStrip(visage::Canvas& canvas) {
         const auto& t = context_.theme;
         const int active = activeMode();
         canvas.setColor(t.inkA(.065f));
-        canvas.roundedRectangle(px(625), px(kModeY - 2), px(165), px(kModeH + 4), px(5));
+        canvas.roundedRectangle(px(625), px(kModeY - 2), px(239), px(kModeH + 4), px(5));
         canvas.setColor(t.accentA(.24f));
-        canvas.roundedRectangle(px(showingPlayer_ ? 689 : 627), px(kModeY), px(showingPlayer_ ? 99 : 60), px(kModeH),
+        canvas.roundedRectangle(px(showingPads_?790:showingPlayer_ ? 689 : 627), px(kModeY), px(showingPads_?72:showingPlayer_ ? 99 : 60), px(kModeH),
                                 px(4));
         const float r = px(3.0f);
         for (int i = 0; i < static_cast<int>(modeSpots_.size()); ++i) {
@@ -1360,6 +1476,9 @@ class Stage final : public Panel {
         drawPillBox(Pill::seed, false, false, "\xe2\x86\xbb SEED", seedBuf);
         drawPillBox(Pill::seedFwd, false, !m.canStepSeed(1), "\xe2\x80\xba");
 
+        if(showingPads_){
+            caps(canvas,context_,"MIDI  36 – 43      /      EDITING  PAD  "+std::to_string(context_.selectedPad+1)+"      /      "+std::to_string(stepCount_)+"  STEPS",px(229),px(kPillY+6),px(13),.75f,9);
+        }else{
         const int gridUnits = kGridUnits[static_cast<std::size_t>(choiceOf(context_, ParamId::grid))];
         if (showingGrid_)
             caps(canvas, context_, context_.writing ? "WRITING  /  FOUR BARS" : "4 BARS   /   16 BEATS", px(235),
@@ -1377,6 +1496,7 @@ class Stage final : public Panel {
 
         drawPillBox(Pill::declick, false, false, "DE-CLICK", m.format(ParamId::declick, m.get(ParamId::declick)), true);
         drawPillBox(Pill::hold, flagOf(context_, ParamId::hold), false, "HOLD");
+        }
         drawPillBox(Pill::mix, false, false, "MIX", m.format(ParamId::mix, m.get(ParamId::mix)), true);
         drawPillBox(Pill::play, heldMode(), false, heldMode() ? "HELD" : "ALWAYS");
 
@@ -1394,7 +1514,10 @@ class Stage final : public Panel {
             status = "BARS PAUSED  \xc2\xb7  CLICK TO AUDITION  \xc2\xb7  DRAG OUT";
             accentStatus = true;
         } else {
-            switch (v.status) {
+            if(showingPads_ && v.status==CutStatus::cutting){
+                status=v.pendingPad>=0?"QUEUED   /   PAD "+std::to_string(v.pendingPad+1):v.activePad>=0?"PLAYING   /   PAD "+std::to_string(v.activePad+1):"PLAY A PAD OR SEND MIDI";
+                accentStatus=v.pendingPad>=0||v.activePad>=0;
+            }else switch (v.status) {
             case CutStatus::waiting:
                 status = !bv.rolling.empty() ? "STOPPED  \xc2\xb7  CLICK ANY BAR BELOW TO AUDITION"
                                              : "STOPPED  \xc2\xb7  PLAY HOST TO CUT & CAPTURE";
@@ -1556,8 +1679,8 @@ class Stage final : public Panel {
         const float rr = px(3.0f);
         caps(canvas, context_, "QUICK EXPORT", px(kExportX), px(kBarHeaderY), px(12.0f), 0.48f, 8.2f);
 
-        constexpr std::array<const char*, 4> kSpans{"1B", "2B", "4B", "PHR"};
-        for (int i = 0; i < 4; ++i) {
+        const std::array<const char*, 5> kSpans{"1B", "2B", "4B","8B", showingPads_?"MID":"PHR"};
+        for (int i = 0; i < 5; ++i) {
             const auto r = exportSpanRect(i);
             const bool active = selFrom_ == 0 && quickSpan_ == i;
             const bool hover = hoverExportSpan_ == i;
@@ -1582,12 +1705,14 @@ class Stage final : public Panel {
         if (selFrom_ != 0 && selTo_ != 0) {
             const int count = static_cast<int>(selTo_ - selFrom_ + 1);
             label = "DRAG " + std::to_string(count) + (count == 1 ? " BAR \xe2\x86\x97" : " BARS \xe2\x86\x97");
-        } else if (quickSpan_ == 3) {
+        } else if (quickSpan_ == 4 && showingPads_) {
+            label=ready?"DRAG MIDI ↗":"PLAY A BAR";
+        } else if (quickSpan_ == 4) {
             label = ready ? "DRAG PHRASE \xe2\x86\x97" : "NO PHRASE YET";
         } else {
-            constexpr std::array<const char*, 3> kDragLbl{"DRAG 1 BAR \xe2\x86\x97", "DRAG 2 BARS \xe2\x86\x97",
-                                                          "DRAG 4 BARS \xe2\x86\x97"};
-            label = ready ? kDragLbl[static_cast<std::size_t>(quickSpan_)] : "NO BARS YET";
+            constexpr std::array<const char*, 4> kDragLbl{"DRAG 1 BAR \xe2\x86\x97", "DRAG 2 BARS \xe2\x86\x97",
+                                                          "DRAG 4 BARS ↗","DRAG 8 BARS ↗"};
+            label = ready ? kDragLbl[static_cast<std::size_t>(quickSpan_)] : "NEED "+std::to_string(1<<quickSpan_)+((quickSpan_==0)?" FULL BAR":" FULL BARS");
         }
         caps(canvas, context_, label, pad.x, pad.y + px(13.0f), px(12.0f), ready ? 0.95f : 0.34f, 8.6f,
              visage::Font::kCenter, pad.w, ready ? t.accent : hba::kit::kInk);
@@ -1666,6 +1791,12 @@ class Stage final : public Panel {
 
     hba::kit::SourceStrip* sources_ = nullptr;
     bool showingPlayer_ = false, showingGrid_ = false;
+    int pressedPad_=-1,stepCount_=16;
+    float padTap_=0;
+    bool showingPads_=false;
+    hba::kit::TokenRow *clock_=nullptr,*trigger_=nullptr;
+    hba::kit::TextButton* pads_=nullptr;
+    std::vector<Hotspot*> padSpots_,steps_;
     hba::kit::TextButton *classic_ = nullptr, *player_ = nullptr;
     std::vector<Hotspot*> allModes_, modeSpots_, beats_;
     std::vector<Hotspot*> pillSpots_;
@@ -1699,7 +1830,7 @@ class Stage final : public Panel {
     DisplayTile barPressedTile_{};
     std::uint64_t selFrom_ = 0, selTo_ = 0;
     std::uint64_t lastBarRev_ = std::numeric_limits<std::uint64_t>::max();
-    int quickSpan_ = 0; // 0: 1B, 1: 2B, 2: 4B, 3: PHR
+    int quickSpan_ = 0; // 0: 1B, 1: 2B, 2: 4B, 3: 8B, 4: MID or PHR
 
     // Station quick-bypass remembered effect masks (default bit 0: Filter / Crusher / Resonator).
     std::uint8_t impactMask_ = 1, resonanceMask_ = 1;

@@ -302,6 +302,38 @@ enum class ParamId : std::uint8_t {
     playerEnd,
     playerX,
     playerY,
+    padMode,
+    padClock,
+    padTrigger,
+    padLaunch,
+    padRelease,
+    padProtect,
+    padDefault,
+    padLength,
+    padDepth,
+    padGate,
+    padPitch,
+    padScatter,
+    padGroove,
+    padStretch,
+    padDecay,
+    syncSamples,
+    padMove1,
+    padMask1,
+    padMove2,
+    padMask2,
+    padMove3,
+    padMask3,
+    padMove4,
+    padMask4,
+    padMove5,
+    padMask5,
+    padMove6,
+    padMask6,
+    padMove7,
+    padMask7,
+    padMove8,
+    padMask8,
 
     count
 };
@@ -356,6 +388,14 @@ struct ParamSpec {
 };
 
 namespace choices {
+inline constexpr std::array<std::string_view, 3> padClock{"Locked", "Groove", "Free"};
+inline constexpr std::array<std::string_view, 3> padTrigger{"Hold", "Latch", "Once"};
+inline constexpr std::array<std::string_view, 4> padTimes{"1/16", "1/8", "Beat", "Bar"};
+inline constexpr std::array<std::string_view, 4> padProtect{"Off", "One", "Two + four", "Every beat"};
+inline constexpr std::array<std::string_view, 8> padNumbers{"1", "2", "3", "4", "5", "6", "7", "8"};
+inline constexpr std::array<std::string_view, 3> padLengths{"4", "8", "16"};
+inline constexpr std::array<std::string_view, 16> padMoves{"Eighth", "Sixteenth", "Ratchet", "Reverse", "Shuffle", "Half time", "Stretch", "Answer", "Quarter", "Thirty-second", "Backspin", "Snare roll", "Kick roll", "Scatter grains", "Freeze", "Overtones"};
+
 inline constexpr std::array<std::string_view, 12> gestures{
     "Off", "Phrase", "Stretch", "Reply", "CutProc11", "WarpCut", "SQPusher", "Bounce", "Rush", "Loops", "Flip", "Tape"};
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
@@ -393,6 +433,9 @@ inline constexpr std::array<std::string_view, 9> modShape{
 };
 inline constexpr std::array<std::string_view, 5> modMode{"Sync", "Retrig", "Envelope", "Free", "Free R"};
 } // namespace choices
+
+constexpr ParamId padMove(int i) noexcept {return static_cast<ParamId>(static_cast<int>(ParamId::padMove1)+2*i);}
+constexpr ParamId padMask(int i) noexcept {return static_cast<ParamId>(static_cast<int>(ParamId::padMask1)+2*i);}
 
 // Units a bar for each Grid choice.
 inline constexpr std::array<int, 7> kGridUnits{6, 8, 12, 16, 18, 24, 32};
@@ -866,6 +909,39 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::setup(detail::amount(P::playerEnd, "playerEnd", "Player End Bias", .72f, S::phrase)),
         detail::setup(detail::amount(P::playerX, "playerX", "Player Shape X", .59f, S::phrase)),
         detail::setup(detail::amount(P::playerY, "playerY", "Player Shape Y", .79f, S::phrase)),
+        detail::setup(detail::toggle(P::padMode,"padMode","Pads",false,S::phrase)),
+        detail::setup(detail::choice(P::padClock,"padClock","Pad Timing",choices::padClock,0,S::phrase)),
+        detail::setup(detail::choice(P::padTrigger,"padTrigger","Pad Trigger",choices::padTrigger,0,S::phrase)),
+        detail::setup(detail::choice(P::padLaunch,"padLaunch","Pad Launch",choices::padTimes,0,S::phrase)),
+        detail::setup(detail::choice(P::padRelease,"padRelease","Pad Release",choices::padTimes,0,S::phrase)),
+        detail::setup(detail::choice(P::padProtect,"padProtect","Keep Beats",choices::padProtect,0,S::phrase)),
+        detail::setup(detail::choice(P::padDefault,"padDefault","Auto Pad",choices::padNumbers,0,S::phrase)),
+        detail::setup(detail::choice(P::padLength,"padLength","Pad Length",choices::padLengths,2,S::phrase)),
+        detail::setup(detail::perBlock(detail::amount(P::padDepth,"padDepth","Pad Depth",1.0f,S::phrase,1.f))),
+        detail::setup(detail::perBlock(detail::amount(P::padGate,"padGate","Pad Gate",1.0f,S::phrase,1.f))),
+        detail::setup(detail::perBlock(detail::ranged(P::padPitch,"padPitch","Pad Tune",-12,12,0,U::semitones,1,S::phrase,12))),
+        detail::setup(detail::perBlock(detail::amount(P::padScatter,"padScatter","Scatter",0.0f,S::phrase,1.f))),
+        detail::setup(detail::perBlock(detail::amount(P::padGroove,"padGroove","Groove",1.0f,S::phrase,1.f))),
+        detail::setup(detail::perBlock(detail::amount(P::padStretch,"padStretch","Pad Stretch",.5f,S::phrase,1.f))),
+        detail::setup(detail::perBlock(detail::amount(P::padDecay,"padDecay","Pad Decay",0.0f,S::phrase,1.f))),
+        detail::setup(detail::unrouted(detail::whole(P::syncSamples,"syncSamples","Input Offset",-24000,24000,0,U::none,S::phrase))),
+        detail::setup(detail::choice(P::padMove1,"padMove1","Pad 1 Move",choices::padMoves,0,S::phrase)),
+        detail::setup(detail::unrouted(detail::whole(P::padMask1,"padMask1","Pad 1 Steps",0,65535,65535,U::none,S::phrase))),
+        detail::setup(detail::choice(P::padMove2,"padMove2","Pad 2 Move",choices::padMoves,1,S::phrase)),
+        detail::setup(detail::unrouted(detail::whole(P::padMask2,"padMask2","Pad 2 Steps",0,65535,65535,U::none,S::phrase))),
+        detail::setup(detail::choice(P::padMove3,"padMove3","Pad 3 Move",choices::padMoves,2,S::phrase)),
+        detail::setup(detail::unrouted(detail::whole(P::padMask3,"padMask3","Pad 3 Steps",0,65535,65535,U::none,S::phrase))),
+        detail::setup(detail::choice(P::padMove4,"padMove4","Pad 4 Move",choices::padMoves,3,S::phrase)),
+        detail::setup(detail::unrouted(detail::whole(P::padMask4,"padMask4","Pad 4 Steps",0,65535,65535,U::none,S::phrase))),
+        detail::setup(detail::choice(P::padMove5,"padMove5","Pad 5 Move",choices::padMoves,4,S::phrase)),
+        detail::setup(detail::unrouted(detail::whole(P::padMask5,"padMask5","Pad 5 Steps",0,65535,65535,U::none,S::phrase))),
+        detail::setup(detail::choice(P::padMove6,"padMove6","Pad 6 Move",choices::padMoves,5,S::phrase)),
+        detail::setup(detail::unrouted(detail::whole(P::padMask6,"padMask6","Pad 6 Steps",0,65535,65535,U::none,S::phrase))),
+        detail::setup(detail::choice(P::padMove7,"padMove7","Pad 7 Move",choices::padMoves,6,S::phrase)),
+        detail::setup(detail::unrouted(detail::whole(P::padMask7,"padMask7","Pad 7 Steps",0,65535,65535,U::none,S::phrase))),
+        detail::setup(detail::choice(P::padMove8,"padMove8","Pad 8 Move",choices::padMoves,7,S::phrase)),
+        detail::setup(detail::unrouted(detail::whole(P::padMask8,"padMask8","Pad 8 Steps",0,65535,65535,U::none,S::phrase))),
+
     };
     return hba::core::joinRows(
         std::to_array(fixed),

@@ -589,3 +589,28 @@ TEST_CASE(
     CHECK(audition.isPlaying());
     CHECK_THAT(l[200], WithinAbs(0.4, 1e-4));
 }
+
+TEST_CASE("Quick Export skips a stopped fragment but retains it for manual drag", "[capture][livecut3]") {
+    livecut::RollingBarCapture bars;
+    bars.prepare(48000.0);
+    for (int i = 0; i < 3; ++i) {
+        bars.beginBar(i, 120, 4, 0, 1);
+        for (int n = 0; n < (i == 2 ? 48000 : 96000); ++n)
+            bars.push(.25f, .25f);
+    }
+    bars.transportStopped();
+    auto view = bars.snapshotBars();
+    REQUIRE(view.size() == 3);
+    livecut::CapturedPhrase clip;
+    lc::BarSummary meta;
+    int count = 0;
+    for (int span : {1, 2}) {
+        REQUIRE(bars.copyLatestBars(span, clip, meta, count));
+        CHECK(clip.size() == 96000u * static_cast<unsigned>(span));
+        CHECK(meta.complete);
+        CHECK(count == span);
+    }
+    CHECK_FALSE(bars.copyLatestBars(4, clip, meta, count));
+    CHECK(bars.copyRange(view.back().serial, view.back().serial, clip, meta, count));
+    CHECK(clip.size() == 48000);
+}

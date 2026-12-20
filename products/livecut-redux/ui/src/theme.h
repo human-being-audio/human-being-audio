@@ -61,6 +61,7 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
     bool writing = false, recording = false;
     std::uint32_t armedPass = 0;
     std::string writePreset;
+    int selectedPad = 0;
     int cutTab = 0;       // 0: active mode, 1: Phrase
     int sliceTab = 0;     // 0: Envelope, 1: Scatter
     int impactTab = 0;    // 0: Filter, 1: Drive, 2: Transient

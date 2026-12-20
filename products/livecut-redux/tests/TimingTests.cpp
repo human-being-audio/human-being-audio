@@ -604,3 +604,33 @@ TEST_CASE("Timing report", "[.report]") {
                   << worst.worstHost << " | " << worst.unheard << " of " << worst.cuts << " |\n";
     }
 }
+
+TEST_CASE("A MIDI press just after a bar cannot launch on the previous sixteenth", "[timing][livecut3]") {
+    const int block = GENERATE(64, 256, 1024);
+    const bool studio = GENERATE(false, true);
+    Head head;
+    auto proc = std::make_unique<LivecutAudioProcessor>();
+    useClassicSurface(*proc);
+    setParam(*proc, P::play, 1);
+    setParam(*proc, P::mode, studio ? 1.0f : 0.0f);
+    proc->setPlayHead(&head);
+    proc->setPlayConfigDetails(2, 2, 48000, block);
+    proc->prepareToPlay(48000, block);
+    head.info.setIsPlaying(true);
+    head.info.setBpm(120);
+    head.info.setTimeSignature(juce::AudioPlayHead::TimeSignature{4, 4});
+    juce::AudioBuffer<float> buffer(2, block);
+    constexpr int press = 96100;
+    for (int t = 0; t < 130000; t += block) {
+        head.info.setPpqPosition(t / 24000.0);
+        head.info.setPpqPositionOfLastBarStart(4.0 * (t / 96000));
+        juce::MidiBuffer midi;
+        if (press >= t && press < t + block)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 36, .85f), press - t);
+        buffer.clear();
+        proc->processBlock(buffer, midi);
+    }
+    auto cut = proc->getCutter().playedCut(0);
+    REQUIRE(cut);
+    CHECK(cut->outputFrame == 102000);
+}
