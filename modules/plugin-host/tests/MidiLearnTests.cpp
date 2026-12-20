@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -100,7 +101,12 @@ struct Heard final : juce::AudioProcessorListener {
     void audioProcessorParameterChanged(juce::AudioProcessor*, int index, float value) override {
         hear('c', index, value);
     }
-    void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int index) override { hear('b', index, 0); }
+    std::function<void(int)> onBegin;
+    void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int index) override {
+        hear('b', index, 0);
+        if (onBegin)
+            onBegin(index);
+    }
     void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int index) override { hear('e', index, 0); }
     void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
 
@@ -396,4 +402,73 @@ TEST_CASE("A session saved or loaded before the host hears of a move keeps the v
     // Loaded before the timer runs: the session's own value, though it equals APVTS's copy from before the move.
     processor->setStateInformation(earlier.getData(), static_cast<int>(earlier.getSize()));
     CHECK(parameter.getValue() == Catch::Approx(before).margin(1.0e-4));
+}
+
+TEST_CASE("A host saving from gesture begin recalls the playing controller value", "[midi-learn]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    auto& bridge = learnOf(*processor);
+    auto& table = bridge.table();
+    const int cc = freeController(table);
+    const int param = movable(*processor, table, 127);
+    REQUIRE(param != MidiLearn::kNone);
+    learn(*processor, table, param, cc);
+    auto& parameter = *processor->getParameters()[param];
+    const float original = parameter.getValue();
+    juce::MemoryBlock earlier;
+    processor->getStateInformation(earlier);
+    play(*processor, {{cc, 127}});
+    const float played = parameter.getValue();
+    REQUIRE(played != original);
+    Heard heard;
+    SECTION("restore discards a pending move without reporting a new edit") {
+        processor->addListener(&heard);
+        processor->setStateInformation(earlier.getData(), static_cast<int>(earlier.getSize()));
+        bridge.tellHost();
+        processor->removeListener(&heard);
+        CHECK(parameter.getValue() == Catch::Approx(original).margin(1.0e-4));
+        CHECK(heard.sequence(param).empty());
+    }
+    SECTION("restore from gesture begin supersedes the claimed move") {
+        heard.onBegin = [&](int index) {
+            if (index == param)
+                processor->setStateInformation(earlier.getData(), static_cast<int>(earlier.getSize()));
+        };
+        processor->addListener(&heard);
+        bridge.tellHost();
+        processor->removeListener(&heard);
+        CHECK(parameter.getValue() == Catch::Approx(original).margin(1.0e-4));
+        CHECK(heard.sequence(param) == "be");
+    }
+    SECTION("save before, during and after notification") {
+        juce::MemoryBlock before, during, after;
+        processor->getStateInformation(before);
+        heard.onBegin = [&](int index) {
+            if (index == param)
+                processor->getStateInformation(during);
+        };
+        processor->addListener(&heard);
+        bridge.tellHost();
+        processor->removeListener(&heard);
+        processor->getStateInformation(after);
+        for (const auto* saved : {&before, &during, &after}) {
+            REQUIRE(saved->getSize() > 0);
+            const auto other = plugin();
+            other->setStateInformation(saved->getData(), static_cast<int>(saved->getSize()));
+            CHECK(other->getParameters()[param]->getValue() == Catch::Approx(played).margin(1.0e-4));
+        }
+    }
+    SECTION("a second move during delivery survives for the next gesture") {
+        heard.onBegin = [&](int index) {
+            if (index == param)
+                play(*processor, {{cc, 0}});
+        };
+        processor->addListener(&heard);
+        bridge.tellHost();
+        heard.onBegin = {};
+        bridge.tellHost();
+        processor->removeListener(&heard);
+        CHECK(parameter.getValue() == Catch::Approx(landed(parameter, 0)).margin(1.0e-4));
+        CHECK(heard.sequence(param) == "bcebce");
+    }
 }
