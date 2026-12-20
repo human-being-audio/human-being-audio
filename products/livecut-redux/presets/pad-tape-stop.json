@@ -22,7 +22,7 @@
         "tapeStop": "2 beats",
         "tapeDensity": 2.2,
         "quantize": "Bar",
-        "straight": false,
+        "straight": true,
         "subAnchor": 0.0,
         "limiter": true,
         "driveOn": true,

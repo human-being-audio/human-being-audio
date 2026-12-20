@@ -25,7 +25,7 @@
         "pitchMin": 0.0,
         "pitchMax": 384.00006,
         "quantize": "Beat",
-        "straight": false,
+        "straight": true,
         "subAnchor": 110.0,
         "limiter": true
     },

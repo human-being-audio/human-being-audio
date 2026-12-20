@@ -33,7 +33,7 @@
         "impactAttack": 1.0,
         "impactDecay": 180.0,
         "quantize": "Bar",
-        "straight": false,
+        "straight": true,
         "subAnchor": 85.0,
         "limiter": true
     },

@@ -37,7 +37,9 @@ void PhrasePads::reset(std::int64_t frame) noexcept HBA_NONBLOCKING {
     lastOnset=-1; envelope=bass=energy=lowEnergy=0; feel={}; played={};
 }
 void PhrasePads::finishBar() noexcept HBA_NONBLOCKING {
-    if(recording && std::any_of(played.begin(),played.end(),[](int i){return i>0;})){
+    bool useful=false;
+    for(int i:played)useful|=i>0;
+    if(recording && useful){
         previous=played;hasTake=true;
     }
     played={};
@@ -81,9 +83,10 @@ void PhrasePads::analyse(StereoFrame input, std::int64_t frame, double beat, dou
             observations=(observations+1)%8;
             confidence=std::min(4,confidence+1);
             if(confidence==4){
-                const auto pair=std::minmax_element(offsets.begin(),offsets.end());
-                if(*pair.second-*pair.first<=seam*2)
-                    offset=(*pair.second+*pair.first)/2;
+                int lo=offsets[0],hi=lo;
+                for(const int value:offsets){lo=std::min(value,lo);hi=std::max(value,hi);}
+                if(hi-lo<=seam*2)
+                    offset=(hi+lo)/2;
                 else confidence=3;
             }
         }

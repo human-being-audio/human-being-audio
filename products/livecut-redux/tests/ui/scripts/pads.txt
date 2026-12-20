@@ -1,0 +1,29 @@
+# Open the pads, play two strokes in a single drag, then edit the second mask.
+tick 5
+down 825 77
+up 825 77
+param play 1
+tick 80
+tick 10
+expect padMode 1
+expect pad.active 0
+down 110 195
+tick 15
+expect pad.active 1
+drag 290 195
+tick 15
+expect pad.active 2
+shot pad-two.png
+up 290 195
+tick 20
+expect pad.active 0
+down 90 264
+up 90 264
+tick 10
+expect padMask2 65534
+tick 150
+expect pad.take 1
+down 651 77
+up 651 77
+tick 10
+expect padMode 0

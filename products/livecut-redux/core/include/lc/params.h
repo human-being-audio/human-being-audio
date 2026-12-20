@@ -402,7 +402,9 @@ inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
 inline constexpr std::array<std::string_view, kProcedureCount> procedure{"CutProc11", "WarpCut", "SQPusher", "Bounce",
                                                                          "Rush",      "Loops",   "Flip",     "Tape"};
 // The first eight capture IDs stay in procedure order, followed by the three performance-only modes.
+inline constexpr std::uint8_t padCapture = 11;
 constexpr std::string_view captureName(std::size_t code) noexcept {
+    if(code==padCapture)return "Pads";
     if (code < procedure.size())
         return procedure[code];
     return code < procedure.size() + 3 ? gestures[1 + code - procedure.size()] : "Unknown";

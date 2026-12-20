@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <lc/params.h>
 #include "AuditionPlayer.h"
 #include "CaptureService.h"
 #include "OutputMixer.h"
@@ -613,4 +614,27 @@ TEST_CASE("Quick Export skips a stopped fragment but retains it for manual drag"
     CHECK_FALSE(bars.copyLatestBars(4, clip, meta, count));
     CHECK(bars.copyRange(view.back().serial, view.back().serial, clip, meta, count));
     CHECK(clip.size() == 48000);
+}
+
+TEST_CASE("Eight-bar quick print preserves sample zero, every downbeat and the final frame", "[livecut3][capture][wav]") {
+    livecut::CaptureService service;
+    service.bars().prepare(48000.);
+    for (int b=0;b<8;++b){
+        service.bars().beginBar(b%2,120.,4.,lc::choices::padCapture,402);
+        for(int n=0;n<96000;++n)
+            service.bars().push(n%6000==0?.5f:0.f,n==95999?-.25f:0.f);
+    }
+    service.bars().transportStopped();
+    juce::TemporaryFile folder;
+    juce::File file;
+    REQUIRE(service.prepareRecentBarsDragWav(8,folder.getFile(),file).wasOk());
+    CHECK(file.getFileName().contains("Pads"));
+    juce::WavAudioFormat format;
+    std::unique_ptr<juce::AudioFormatReader> reader(format.createReaderFor(file.createInputStream().release(),true));
+    REQUIRE(reader!=nullptr);
+    REQUIRE(reader->lengthInSamples==8*96000);
+    juce::AudioBuffer<float> audio(2,8*96000);
+    REQUIRE(reader->read(&audio,0,8*96000,0,true,true));
+    for(int n=0;n<8*96000;n+=6000)CHECK(audio.getSample(0,n)==.5f);
+    CHECK(audio.getSample(1,8*96000-1)==-.25f);
 }

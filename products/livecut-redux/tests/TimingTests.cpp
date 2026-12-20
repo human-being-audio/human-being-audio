@@ -634,3 +634,56 @@ TEST_CASE("A MIDI press just after a bar cannot launch on the previous sixteenth
     REQUIRE(cut);
     CHECK(cut->outputFrame == 102000);
 }
+
+TEST_CASE("Locked pad audio and the recorded take agree on every attack", "[livecut3][pads]") {
+    const int block = GENERATE(64,256,1024);
+    const int offset = GENERATE(0,321);
+    const bool studio=GENERATE(false,true);
+    Head head;
+    auto proc=std::make_unique<LivecutAudioProcessor>();
+    setParam(*proc,P::mode,studio?1.f:0.f);
+    setParam(*proc,P::syncSamples,static_cast<float>(offset));
+    setParam(*proc,P::swing,.65f);
+    setParam(*proc,P::padScatter,1.f);
+    proc->setPlayHead(&head);
+    proc->setPlayConfigDetails(2,2,48000,block);
+    proc->prepareToPlay(48000,block);
+    head.info.setIsPlaying(true);
+    head.info.setBpm(120);
+    head.info.setTimeSignature(juce::AudioPlayHead::TimeSignature{4,4});
+    juce::AudioBuffer<float> buffer(2,block);
+    std::vector<int> hits;
+    for(int t=0;t<250000;t+=block){
+        head.info.setPpqPosition(t/24000.);
+        head.info.setPpqPositionOfLastBarStart(4.0*(t/96000));
+        juce::MidiBuffer midi;
+        const int down=96000+offset,up=192000+offset;
+        if(down>=t&&down<t+block)midi.addEvent(juce::MidiMessage::noteOn(1,37,1.f),down-t);
+        if(up>=t&&up<t+block)midi.addEvent(juce::MidiMessage::noteOff(1,37),up-t);
+        buffer.clear();
+        for(int i=0;i<block;++i)if((t+i-offset)%24000==0)
+            for(int ch=0;ch<2;++ch)buffer.setSample(ch,i,.4f);
+        proc->processBlock(buffer,midi);
+        for(int i=0;i<block;++i)if(buffer.getSample(0,i)>.2f){
+            const int n=t+i-proc->getLatencySamples()-offset;
+            if(n>=0&&n<216000)hits.push_back(n);
+        }
+    }
+    std::vector<int> expected;
+    for(int n=0;n<216000;n+=6000)
+        if(n%24000==0||(n>=96000&&n<192000))expected.push_back(n);
+    CHECK(hits==expected);
+    const auto v=proc->telemetry.read();
+    CHECK(v.activePad==-1);
+    CHECK(v.hasTake);
+    CHECK(v.calibrated);
+    CHECK(v.syncError==0);
+    for(auto p:v.lastTake)CHECK(p==2);
+    livecut::CapturedPhrase clip;
+    lc::BarSummary meta;
+    int count=0;
+    auto& bars=proc->getCaptureService().bars();
+    REQUIRE(bars.copyLatestBars(1,clip,meta,count,false));
+    CHECK(clip.size()==96000);
+    for(unsigned i=0;i<16;++i)CHECK(clip.channels[0][6000*i]>.2f);
+}

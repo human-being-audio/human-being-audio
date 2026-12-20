@@ -1,0 +1,117 @@
+{
+    "format": "livecut-redux-preset",
+    "version": 3,
+    "name": "Four Small Fills",
+    "category": "Locked",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "mode": "Live",
+        "procedure": "CutProc11",
+        "grid": "16",
+        "straight": true,
+        "phraseMin": 1,
+        "phraseMax": 1,
+        "seed": 443,
+        "subAnchor": 0,
+        "limiter": true,
+        "padMode": true,
+        "padClock": "Locked",
+        "padTrigger": "Hold",
+        "padLength": "16",
+        "padLaunch": "1/16",
+        "padRelease": "1/16",
+        "padProtect": "Off",
+        "padGate": 0.86,
+        "padDecay": 0.27,
+        "padPitch": 0,
+        "padDepth": 0.93,
+        "padStretch": 0.5,
+        "padMove1": "Snare roll",
+        "padMask1": 34952,
+        "padMove2": "Kick roll",
+        "padMask2": 65535,
+        "padMove3": "Answer",
+        "padMask3": 65535,
+        "padMove4": "Shuffle",
+        "padMask4": 65535,
+        "padMove5": "Eighth",
+        "padMask5": 52940,
+        "padMove6": "Thirty-second",
+        "padMask6": 65535,
+        "padMove7": "Ratchet",
+        "padMask7": 65535,
+        "padMove8": "Reverse",
+        "padMask8": 61680,
+        "driveOn": true,
+        "driveMode": "Digital Wrap",
+        "driveDb": 9,
+        "driveMix": 0,
+        "shiftOn": true,
+        "shiftMode": "Shift",
+        "shiftHz": 135,
+        "shiftMix": 0,
+        "transientOn": true,
+        "transientAttack": 7,
+        "transientMix": 0
+    },
+    "macroNames": [
+        "Choke",
+        "Drop",
+        "Lift",
+        "Fade",
+        "Drive",
+        "Shift",
+        "Punch",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "padGate",
+            "amount": -0.64
+        },
+        {
+            "source": "Macro 2",
+            "dest": "padPitch",
+            "amount": -0.58
+        },
+        {
+            "source": "Macro 3",
+            "dest": "padPitch",
+            "amount": 0.58
+        },
+        {
+            "source": "Macro 4",
+            "dest": "padDecay",
+            "amount": 0.75
+        },
+        {
+            "source": "Macro 5",
+            "dest": "driveMix",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 6",
+            "dest": "shiftMix",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 7",
+            "dest": "transientMix",
+            "amount": 0.8
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -1.0
+        }
+    ]
+}

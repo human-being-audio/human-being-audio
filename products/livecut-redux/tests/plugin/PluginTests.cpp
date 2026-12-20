@@ -204,8 +204,8 @@ TEST_CASE("Every factory preset parses, loads and plays", "[plugin][presets]") {
     const juce::ScopedJuceInitialiser_GUI gui; // a program change applies Studio and Spectral on the message thread
     auto processor = makeProcessor();
     const auto& bank = processor->presets.all();
-    REQUIRE(bank.size() == 35);
-    CHECK(processor->getNumPrograms() == 35);
+    REQUIRE(bank.size() == 100);
+    CHECK(processor->getNumPrograms() == 100);
     processor->setNonRealtime(true);
     processor->prepareToPlay(48000.0, 256);
     Head head;
@@ -254,10 +254,8 @@ TEST_CASE("Every factory preset parses, loads and plays", "[plugin][presets]") {
     CHECK(programmed.size() == bank.size());
     CHECK(studio == 1);
     CHECK(spectral == 1);
-    // The categories, in the browser's order, and the Perform presets play as soon as the host does.
-    CHECK(bank.front().category == "Perform");
-    for (const auto& preset : bank)
-        CHECK(preset.params.choice(P::play) == static_cast<int>(lc::Play::always));
+    CHECK(bank.front().category == "Manual");
+    CHECK(std::ranges::count_if(bank, [](const auto& patch){return patch.params.flag(P::padMode) && patch.params.choice(P::play)==1;})==32);
 }
 
 TEST_CASE("An import asks the reader the player's folder is listed with, so another product's preset is never taken",
@@ -286,10 +284,10 @@ TEST_CASE("An import asks the reader the player's folder is listed with, so anot
     folder.deleteRecursively();
 }
 
-TEST_CASE("A new instance plays the Phrase Player preset it shows", "[plugin][presets]") {
+TEST_CASE("A new instance plays the First Response preset it shows", "[plugin][presets]") {
     auto processor = makeProcessor();
-    CHECK(processor->presets.currentName() == "Phrase Player");
-    const auto index = processor->presets.indexOf("Phrase Player");
+    CHECK(processor->presets.currentName() == "First Response");
+    const auto index = processor->presets.indexOf("First Response");
     REQUIRE(index >= 0);
     const auto& preset = processor->presets.all()[static_cast<std::size_t>(index)];
     for (const auto& s : lc::kParamSpecs)
@@ -522,7 +520,7 @@ TEST_CASE("A route edit and a preset load are one undo step each; undo, redo and
     REQUIRE(loader.canUndo());
     loader.undo();
     CHECK_FALSE(loader.canUndo());
-    CHECK(fresh->presets.currentName() == "Phrase Player");
+    CHECK(fresh->presets.currentName() == "First Response");
     CHECK(fresh->routes()[b] == mappedRoute());
     CHECK(fresh->currentParams() == before);
 }

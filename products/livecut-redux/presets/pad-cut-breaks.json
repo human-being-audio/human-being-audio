@@ -23,7 +23,7 @@
         "repeatsMin": 0.0,
         "repeatsMax": 2.0,
         "quantize": "Beat",
-        "straight": false,
+        "straight": true,
         "mix": 1.0,
         "subAnchor": 95.0,
         "limiter": true

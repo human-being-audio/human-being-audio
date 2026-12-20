@@ -21,7 +21,7 @@ const juce::Identifier kPresetName{"presetName"};
 constexpr const char* kUserCategory = "User";
 
 std::ptrdiff_t categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 5> kOrder{"Perform", "Jungle", "Neuro", "Glitch", "Resonance"};
+    static constexpr std::array<std::string_view, 11> kOrder{"Manual", "Locked", "Breaks", "Half time", "Texture", "Groove", "Perform", "Jungle", "Neuro", "Glitch", "Resonance"};
     return std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin();
 }
 } // namespace

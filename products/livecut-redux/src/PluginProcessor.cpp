@@ -607,7 +607,7 @@ void LivecutAudioProcessor::beginRenderBlock(const livecut::RenderContext& conte
     runtime.beginBlock({context.ppq, context.position, context.timing, renderFrame}, cutter);
     resources.pads.configure(runtime.played());
     applyRenderSettings(runtime.settings());
-    const auto fallbackMode = renderSettings.captureMode();
+    const auto fallbackMode = stream->pads.enabled()?lc::choices::padCapture:renderSettings.captureMode();
     capture.bars().setFallbackMeta(context.position.bar, context.timing.bpm, context.timing.beatsPerBar, fallbackMode,
                                    static_cast<std::uint16_t>(renderSettings.seed));
 }
@@ -1039,7 +1039,7 @@ void LivecutAudioProcessor::discontinuity(int) noexcept HBA_NONBLOCKING {
     collectOrDispatch({livecut::spectral::EventKind::discontinuity});
 }
 void LivecutAudioProcessor::barStarted(int, std::int64_t bar) noexcept HBA_NONBLOCKING {
-    const auto mode = renderSettings.captureMode();
+    const auto mode = stream->pads.enabled()?lc::choices::padCapture:renderSettings.captureMode();
     livecut::spectral::Event ev;
     ev.kind = livecut::spectral::EventKind::barStarted;
     ev.bar = bar;
@@ -1071,7 +1071,7 @@ void LivecutAudioProcessor::phraseStarted(int, bool fullStart) noexcept HBA_NONB
     ev.kind = livecut::spectral::EventKind::phraseStarted;
     ev.fullStart = fullStart;
     ev.phraseQuarterNotes = cutter.phraseBarCount() * processingBeatsPerBar;
-    ev.procedure = cutter.phraseProcedure();
+    ev.procedure = stream->pads.enabled()?lc::choices::padCapture:cutter.phraseProcedure();
     ev.seed = static_cast<std::uint16_t>(cutter.activeSeed());
     collectOrDispatch(ev);
 }

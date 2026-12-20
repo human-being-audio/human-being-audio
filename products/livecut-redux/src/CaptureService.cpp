@@ -64,7 +64,8 @@ juce::Result CaptureService::prepareBarRangeDragWav(std::uint64_t fromSerial, st
     CapturedPhrase audio;
     lc::BarSummary meta;
     int barCount = 0;
-    if (!barRecorder.copyRange(fromSerial, toSerial, audio, meta, barCount, true))
+    // Export the exact print, including an attack at sample zero. Audition has its own fades.
+    if (!barRecorder.copyRange(fromSerial, toSerial, audio, meta, barCount, false))
         return juce::Result::fail("That bar has already rolled out of the capture buffer.");
     return exportBarClip(audio, meta, barCount, dir, output);
 }
@@ -91,7 +92,7 @@ juce::Result CaptureService::prepareRecentBarsDragWav(int barCount, const juce::
     CapturedPhrase audio;
     lc::BarSummary meta;
     int actualBars = 0;
-    if (!barRecorder.copyLatestBars(barCount, audio, meta, actualBars, true))
+    if (!barRecorder.copyLatestBars(barCount, audio, meta, actualBars, false))
         return juce::Result::fail("Play the requested number of complete consecutive bars first.");
     return exportBarClip(audio, meta, actualBars, dir, output);
 }
@@ -112,7 +113,7 @@ bool CaptureService::togglePinBar(std::uint64_t serial) {
     auto copied = std::make_shared<CapturedPhrase>();
     lc::BarSummary meta;
     int count = 0;
-    if (!barRecorder.copyRange(serial, serial, *copied, meta, count, true))
+    if (!barRecorder.copyRange(serial, serial, *copied, meta, count, false))
         return false;
     {
         const std::lock_guard lock(snapshotMutex);

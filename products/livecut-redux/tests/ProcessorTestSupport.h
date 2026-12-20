@@ -5,7 +5,7 @@
 #include "PluginProcessor.h"
 #include <catch2/catch_test_macros.hpp>
 
-// A fresh instance plays the Phrase Player preset (limiter, a sixteenth grid).
+// A fresh instance opens on the First Response preset (limiter, a sixteenth grid).
 // Tests that hold the engine to exact input start from the parameter layout's defaults.
 inline void useLayoutDefaults(LivecutAudioProcessor& processor) {
     for (auto* parameter : processor.getParameters())
