@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 
 import { PRODUCTS } from "../../lib/catalog.ts";
 import { BUNDLE, checkoutHref, PAID_SLUGS, storeKey } from "../../lib/store.ts";
+import { pluginPath } from "../../lib/structured-data.ts";
 import { UTM_STORAGE_KEY } from "../../lib/utm.ts";
 
 const [paid] = PAID_SLUGS;
@@ -91,7 +92,7 @@ test("a Buy press takes the utm_* the visitor landed with to the checkout, pages
     )
     .not.toBeNull();
   await page.goto("/faq");
-  await page.goto(`/plugins/${paid ?? ""}`);
+  await page.goto(paid === undefined ? "/" : pluginPath(paid));
   await hydrated(page);
   const link = await buyLink(page, paid ?? "");
   const before = await link.getAttribute("href");
@@ -123,7 +124,7 @@ test("a visit that came without utm_* sends none to the checkout", async ({
 }) => {
   test.skip(paid === undefined, "no paid plugin");
   const seen = await checkoutRequests(page);
-  await page.goto(`/plugins/${paid ?? ""}`);
+  await page.goto(paid === undefined ? "/" : pluginPath(paid));
   await hydrated(page);
   const link = await buyLink(page, paid ?? "");
   await link.click();
@@ -137,8 +138,8 @@ test("every Buy and download link on the page carries what the analytics count i
 }) => {
   for (const path of [
     "/",
-    `/plugins/${paid ?? ""}`,
-    `/plugins/${free?.slug ?? ""}`,
+    ...(paid === undefined ? [] : [pluginPath(paid)]),
+    ...(free === undefined ? [] : [pluginPath(free.slug)]),
   ]) {
     // oxlint-disable-next-line no-await-in-loop
     await page.goto(path);

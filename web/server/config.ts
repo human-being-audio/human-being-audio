@@ -99,6 +99,11 @@ export const githubConfig = Effect.all({
 });
 
 export const siteConfig = Config.all({
+  // Next.js sets NEXT_PHASE=phase-production-build during `next build`.
+  building: Config.String("NEXT_PHASE").pipe(
+    Config.map((value) => value === "phase-production-build"),
+    Config.withDefault(false)
+  ),
   // Vercel sets VERCEL=1 on its builds and functions: the analytics script loads only there.
   onVercel: Config.String("VERCEL").pipe(
     Config.map((value) => value === "1"),

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { PLATFORM_NAMES, REQUIREMENTS } from "../../lib/requirements.ts";
+import { pluginPath } from "../../lib/structured-data.ts";
 import { fitsTheScreen, runSequentially } from "./helpers.ts";
 
 test("product heroes stay compact so media shows above the desktop fold while requirements sit under Install and verify", async ({
@@ -10,8 +11,8 @@ test("product heroes stay compact so media shows above the desktop fold while re
   if (isDesktop) {
     await page.setViewportSize({ height: 900, width: 1280 });
   }
-  await runSequentially(["pole-field", "datum"], async (slug) => {
-    await page.goto(`/plugins/${slug}`);
+  await runSequentially(["pole-field", "datum"] as const, async (slug) => {
+    await page.goto(pluginPath(slug));
     await expect(page.locator(".product-hero #requirements")).toHaveCount(0);
     await expect(page.locator("#get #requirements")).toHaveCount(1);
     await expect(
@@ -35,7 +36,7 @@ test("system requirements switch platforms with zero desktop layout shift and ex
   if (isDesktop) {
     await page.setViewportSize({ height: 900, width: 1280 });
   }
-  await page.goto("/plugins/datum");
+  await page.goto(pluginPath("datum"));
 
   const card = page.locator("#requirements");
   await card.scrollIntoViewIfNeeded();
@@ -111,7 +112,7 @@ test("system requirements work without JavaScript and fit a narrow mobile screen
   });
   try {
     const page = await context.newPage();
-    await page.goto("/plugins/datum");
+    await page.goto(pluginPath("datum"));
 
     const card = page.locator("#requirements");
     await expect(

@@ -22,8 +22,14 @@ import {
   PORTAL,
   SUPPORT_EMAIL,
 } from "../../lib/store.ts";
-import { pluginPath } from "../../lib/structured-data.ts";
+import type { FaqItem } from "../../lib/structured-data.ts";
+import {
+  contactPageJsonLd,
+  faqJsonLd,
+  pluginPath,
+} from "../../lib/structured-data.ts";
 import EmailSignup from "../email-signup.tsx";
+import JsonLd from "../json-ld.tsx";
 
 export const metadata: Metadata = {
   ...pageMeta("/support"),
@@ -32,11 +38,47 @@ export const metadata: Metadata = {
   title: "Support",
 };
 
+const SUPPORT_DESCRIPTION =
+  typeof metadata.description === "string" ? metadata.description : "";
+
+const SUPPORT_TROUBLESHOOTING_FAQ: readonly FaqItem[] = [
+  {
+    answer:
+      "Quit your host completely before running an installer, then reopen it and run a plugin rescan (in Ableton Live hold Option on macOS or Alt on Windows while clicking Rescan; in Logic Pro click Reset & Rescan Selection; in REAPER use Preferences → Plug-ins → Re-scan; in Bitwig Studio, FL Studio and Cubase scan the default system VST3/CLAP folders).",
+    question: "Rescan plugins after installing",
+  },
+  {
+    answer:
+      "Quit Logic Pro completely, restart your Mac or run `killall -9 AudioComponentRegistrar` in Terminal, then reopen Logic Pro and use Settings → Plug-In Manager → Reset & Rescan Selection if needed.",
+    question: "Reset Logic Pro’s Audio Unit cache (macOS)",
+  },
+  {
+    answer:
+      "Every Windows installer is digitally signed. Compare the installer's SHA-256 checksum against Files and checksums on the plugin's page, then click More info, confirm the signed publisher, and click Run anyway.",
+    question: "Windows SmartScreen warning",
+  },
+  {
+    answer:
+      "Every plugin editor draws with Vulkan on Ubuntu. Run `vulkaninfo --summary` to confirm a working Vulkan ICD driver is installed (for example `mesa-vulkan-drivers` on AMD/Intel or the matching NVIDIA Vulkan driver), then restart your host.",
+    question: "Missing Vulkan driver or blank editor on Ubuntu",
+  },
+  {
+    answer: `Installers place CLAP bundles in ${CLAP_FOLDERS.map(({ paths, platform }) => `${platform}: ${paths.join(" or ")}`).join("; ")}. Bitwig Studio, REAPER, FL Studio and Studio One load CLAP natively; Ableton Live and Logic Pro use VST3 or Audio Unit (macOS).`,
+    question: "Where hosts look for CLAP plugins",
+  },
+];
+
 const free = PRODUCTS.filter((p) => p.tier === "free");
 const bundleStem = `${STUDIO.publisher} ${nameOf(BUNDLE)}`.replaceAll(" ", "-");
 
 const SupportPage = () => (
   <main className="page" id="main">
+    <JsonLd
+      data={[
+        contactPageJsonLd(SUPPORT_EMAIL, SUPPORT_DESCRIPTION),
+        faqJsonLd(SUPPORT_TROUBLESHOOTING_FAQ),
+      ]}
+    />
     <div className="wrap">
       <div className="prose">
         <header className="page__head">

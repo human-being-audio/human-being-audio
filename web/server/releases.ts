@@ -24,6 +24,7 @@ import type {
   ReleaseDownload,
 } from "../lib/releases.ts";
 import { isStoreDownload } from "../lib/store.ts";
+import { siteConfig } from "./config.ts";
 import { Github } from "./github.ts";
 import type { GithubError, GithubRelease, ReleaseFiles } from "./github.ts";
 import { ReleaseManifest } from "./release-manifest.ts";
@@ -332,6 +333,36 @@ const forPage = <Slug extends string>(
   );
 
 export const readReleasesForPage = forPage(readCatalog);
+
+// Releases for /sitemap.xml: on live ISR revalidation, fail on a GitHub outage (Effect.orDie) so
+// Next.js keeps serving the last good cached sitemap with <lastmod> dates intact; during a cold
+// `next build`, degrade to [] so offline/CI builds stay green.
+export const readReleasesForSitemap = Effect.gen(function* () {
+  const { building } = yield* siteConfig.pipe(
+    Effect.orElseSucceed(() => ({
+      building: false,
+      onVercel: false,
+      production: false,
+    }))
+  );
+  if (building) {
+    const { releases } = yield* readReleasesForPage;
+    return releases;
+  }
+  const { errors, releases } = yield* readCatalog.pipe(
+    Effect.tapError((error) =>
+      Effect.logError(
+        "GitHub's release list could not be read for sitemap; keeping cached snapshot",
+        error
+      )
+    ),
+    Effect.orDie
+  );
+  yield* Effect.forEach(errors.values(), ({ cause, message }) =>
+    Effect.logError(message, cause)
+  );
+  return releases;
+});
 
 export const readExperimentsForPage = forPage(readExperiments);
 

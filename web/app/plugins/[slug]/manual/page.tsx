@@ -5,9 +5,10 @@ import type { CSSProperties } from "react";
 import { Fragment } from "react";
 
 import {
-  isProductSlug,
   PRODUCT_SLUGS,
   PRODUCTS_BY_SLUG,
+  productUrlSlug,
+  resolveProductSlug,
 } from "../../../../lib/catalog.ts";
 import { plainText } from "../../../../lib/inline.ts";
 import type { ManualReferenceSection } from "../../../../lib/manual-document.ts";
@@ -16,6 +17,7 @@ import { manualPath } from "../../../../lib/manuals.ts";
 import { pageMeta, pluginCard } from "../../../../lib/metadata.ts";
 import {
   breadcrumbTrailJsonLd,
+  manualJsonLd,
   pluginPath,
 } from "../../../../lib/structured-data.ts";
 import JsonLd from "../../../json-ld.tsx";
@@ -25,7 +27,7 @@ import "./manual.css";
 
 export const dynamicParams = false;
 export const generateStaticParams = () =>
-  PRODUCT_SLUGS.map((slug) => ({ slug }));
+  PRODUCT_SLUGS.map((slug) => ({ slug: productUrlSlug(slug) }));
 
 type HueStyle = CSSProperties & { "--hue": number };
 const hueStyle = (hue: number): HueStyle => ({ "--hue": hue });
@@ -37,8 +39,9 @@ interface ManualPageProps {
 export const generateMetadata = async ({
   params,
 }: ManualPageProps): Promise<Metadata> => {
-  const { slug } = await params;
-  if (!isProductSlug(slug)) {
+  const { slug: rawSlug } = await params;
+  const slug = resolveProductSlug(rawSlug);
+  if (slug === undefined) {
     return {};
   }
   const product = PRODUCTS_BY_SLUG[slug];
@@ -128,8 +131,9 @@ const Reference = ({
 // Every word comes from lib/manual-document.ts, which also writes the copy each installer carries. The parts
 // only that copy has (`packaged`) are not drawn here.
 const ManualPage = async ({ params }: ManualPageProps) => {
-  const { slug } = await params;
-  if (!isProductSlug(slug)) {
+  const { slug: rawSlug } = await params;
+  const slug = resolveProductSlug(rawSlug);
+  if (slug === undefined) {
     notFound();
   }
   const manual = manualDocument(slug);
@@ -139,12 +143,15 @@ const ManualPage = async ({ params }: ManualPageProps) => {
   return (
     <>
       <JsonLd
-        data={breadcrumbTrailJsonLd([
-          { name: "Home", path: "/" },
-          { name: "Plugins", path: "/plugins" },
-          { name: manual.name, path: pluginPath(slug) },
-          { name: manual.here, path: manualPath(slug) },
-        ])}
+        data={[
+          breadcrumbTrailJsonLd([
+            { name: "Home", path: "/" },
+            { name: "Plugins", path: "/plugins" },
+            { name: manual.name, path: pluginPath(slug) },
+            { name: manual.here, path: manualPath(slug) },
+          ]),
+          manualJsonLd(manual),
+        ]}
       />
       <main className="manual" id="main" style={hueStyle(manual.hue)}>
         <header className="manual-hero wrap">

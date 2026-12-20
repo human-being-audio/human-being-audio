@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { isProductSlug, PRODUCTS_BY_SLUG } from "../../lib/catalog.ts";
 import { PRODUCT_MEDIA } from "../../lib/media.ts";
+import { pluginPath } from "../../lib/structured-data.ts";
 import { allowPerPage, runSequentially } from "./helpers.ts";
 
 const readNaturalWidth = (element: SVGElement | HTMLElement): number =>
@@ -177,7 +178,7 @@ test("every product with media shows its demo link and screenshot thumbnails", a
     if (!isProductSlug(slug) || media === undefined) {
       return;
     }
-    await page.goto(`/plugins/${slug}`);
+    await page.goto(pluginPath(slug));
     const card = page.locator(`article[data-plugin="${slug}"]`);
     const { name } = PRODUCTS_BY_SLUG[slug];
     if (media.video !== undefined) {

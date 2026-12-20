@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { PRODUCTS } from "../lib/catalog.ts";
 import { lessons } from "../lib/lessons.ts";
 import { buildSitemap } from "../lib/sitemap.ts";
+import { lessonPath } from "../lib/structured-data.ts";
 
 void test("four playable lessons link from the correct products and sitemap", () => {
   const listed = new Set(
@@ -16,8 +17,9 @@ void test("four playable lessons link from the correct products and sitemap", ()
   );
   for (const { slug, learnHref } of PRODUCTS) {
     const guide = lessons.some((l) => l.slug === slug);
-    assert.equal(learnHref, guide ? `/learn/${slug}` : undefined, slug);
-    assert.equal(listed.has(`/learn/${slug}`), guide, slug);
+    const path = lessonPath(slug);
+    assert.equal(learnHref, guide ? path : undefined, slug);
+    assert.equal(listed.has(path), guide, slug);
   }
 });
 for (const lesson of lessons) {

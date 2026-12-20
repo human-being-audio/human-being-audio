@@ -12,7 +12,12 @@ import {
 } from "../../lib/lessons.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import { practice } from "../../lib/practice.ts";
-import { breadcrumbTrailJsonLd } from "../../lib/structured-data.ts";
+import {
+  breadcrumbTrailJsonLd,
+  courseJsonLd,
+  learnHubJsonLd,
+  lessonPath,
+} from "../../lib/structured-data.ts";
 import JsonLd from "../json-ld.tsx";
 import { Transport } from "./blind-corner/studio.tsx";
 
@@ -22,20 +27,46 @@ import "./blind-corner/track.css";
 const guidesLabel = `${spell(LISTED_LESSONS.length).replace(/^./u, (first) => first.toUpperCase())} field ${LISTED_LESSONS.length === 1 ? "guide" : "guides"}`;
 const studies = studiesOf(LISTED_LESSONS.length);
 
+const learnDescription = guidesDescription(
+  LISTED_LESSONS.length,
+  LISTED_COURSE.length
+);
+
 export const metadata: Metadata = {
   // Uses app/learn/opengraph-image.tsx directly.
   ...pageMeta("/learn", null),
   title: "Field Guides",
-  description: guidesDescription(LISTED_LESSONS.length, LISTED_COURSE.length),
+  description: learnDescription,
 };
 
 const Hub = () => (
   <main id="main" className="wrap guides">
     <JsonLd
-      data={breadcrumbTrailJsonLd([
-        { name: "Home", path: "/" },
-        { name: "Field Guides", path: "/learn" },
-      ])}
+      data={[
+        breadcrumbTrailJsonLd([
+          { name: "Home", path: "/" },
+          { name: "Field Guides", path: "/learn" },
+        ]),
+        learnHubJsonLd(
+          LISTED_LESSONS.map(({ intro, slug, title }) => ({
+            description: intro,
+            name: `${title} · ${PRODUCTS_BY_SLUG[slug].name}`,
+            path: lessonPath(slug),
+          })),
+          learnDescription
+        ),
+        ...(LISTED_COURSE.length > 0
+          ? [
+              courseJsonLd(
+                LISTED_COURSE.map(({ intro, slug, title }) => ({
+                  description: intro,
+                  name: `${title} · Blind Corner`,
+                  path: `/learn/blind-corner/${slug}`,
+                }))
+              ),
+            ]
+          : []),
+      ]}
     />
     <header className="guides-intro">
       <div>
@@ -107,7 +138,7 @@ const Hub = () => (
     <section aria-label={guidesLabel} className="guides-grid">
       {LISTED_LESSONS.map(({ slug, title, intro, topic }, index) => (
         <article key={slug}>
-          <Link className="guide-card" href={`/learn/${slug}`}>
+          <Link className="guide-card" href={lessonPath(slug)}>
             <div className="guide-still">
               <Image
                 src={`/learn/${slug}/poster.webp`}
@@ -129,7 +160,7 @@ const Hub = () => (
               <p>{intro}</p>
             </div>
           </Link>
-          <Link className="guide-jump" href={`/learn/${slug}#practice`}>
+          <Link className="guide-jump" href={`${lessonPath(slug)}#practice`}>
             <span className="label">Studio challenge</span>
             <span>{practice[slug].title} ↗</span>
           </Link>

@@ -63,6 +63,7 @@ const Card = ({
       data-bpm={product.bpm}
       data-family={product.family}
       data-form={product.form}
+      data-href={pluginPath(slug)}
       data-hue={product.hue}
       data-kind={product.kind}
       data-plugin={slug}

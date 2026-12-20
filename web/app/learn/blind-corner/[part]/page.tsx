@@ -5,10 +5,12 @@ import type { CSSProperties } from "react";
 
 import { course, LISTED_COURSE } from "../../../../lib/blind-corner.ts";
 import { PRODUCTS_BY_SLUG, STUDIO } from "../../../../lib/catalog.ts";
+import { manualPath } from "../../../../lib/manuals.ts";
 import { courseCard, pageMeta } from "../../../../lib/metadata.ts";
 import {
   breadcrumbTrailJsonLd,
   FIELD_GUIDE_UPLOAD_DATE,
+  lessonJsonLd,
   videoJsonLd,
 } from "../../../../lib/structured-data.ts";
 import JsonLd from "../../../json-ld.tsx";
@@ -33,7 +35,7 @@ export const generateMetadata = async (props: Props): Promise<Metadata> => {
   return {
     ...pageMeta(`/learn/blind-corner/${chapter.slug}`, courseCard(chapter)),
     title: `${chapter.title} · Blind Corner`,
-    description: chapter.intro,
+    description: chapter.seoDescription,
   };
 };
 
@@ -82,6 +84,15 @@ const Page = async (props: Props) => {
             { name: "Field Guides", path: "/learn" },
             { name: title, path: `/learn/blind-corner/${chapter.slug}` },
           ]),
+          lessonJsonLd({
+            aboutSlugs: products,
+            description: intro,
+            educationalLevel: "Advanced",
+            isPartOfCourse: true,
+            name: `${title} · Blind Corner`,
+            path: `/learn/blind-corner/${chapter.slug}`,
+            teaches: topic,
+          }),
         ]}
       />
       <header className="guide-opening">
@@ -154,7 +165,7 @@ const Page = async (props: Props) => {
           <div className="bc-manuals">
             <p className="label">At the desk</p>
             {products.map((product) => (
-              <Link key={product} href={`/plugins/${product}/manual`}>
+              <Link key={product} href={manualPath(product)}>
                 {PRODUCTS_BY_SLUG[product].name} manual ↗
               </Link>
             ))}

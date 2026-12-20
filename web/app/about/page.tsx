@@ -3,6 +3,8 @@ import Link from "next/link";
 
 import { STUDIO } from "../../lib/catalog.ts";
 import { pageMeta } from "../../lib/metadata.ts";
+import { aboutJsonLd } from "../../lib/structured-data.ts";
+import JsonLd from "../json-ld.tsx";
 
 export const metadata: Metadata = {
   ...pageMeta("/about"),
@@ -11,9 +13,15 @@ export const metadata: Metadata = {
   title: "About",
 };
 
+const ABOUT_DESCRIPTION =
+  typeof metadata.description === "string" ? metadata.description : "";
+
 // The founder's note, in their words: edit for typos only, never for meaning.
 const AboutPage = () => (
   <main className="page" id="main">
+    <JsonLd
+      data={aboutJsonLd("/about", "About Human Being Audio", ABOUT_DESCRIPTION)}
+    />
     <div className="wrap">
       <article aria-labelledby="about-title" className="prose">
         <header className="page__head">

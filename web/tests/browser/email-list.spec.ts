@@ -10,11 +10,12 @@ import type { Page } from "@playwright/test";
 import { Effect } from "effect";
 
 import { PRODUCTS } from "../../lib/catalog.ts";
+import { pluginPath } from "../../lib/structured-data.ts";
 import { emailListOn } from "../../server/email-list.ts";
 import { fitsTheScreen } from "./helpers.ts";
 
 // A free plug-in's page: its downloads are where the list's form sits once there is a list.
-const free = PRODUCTS.find((product) => product.tier === "free")?.slug ?? "";
+const free = PRODUCTS.find((product) => product.tier === "free")?.slug;
 const webDir = path.resolve(import.meta.dirname, "../..");
 
 const TEST_LIST_ENV: Record<string, string> = {
@@ -122,7 +123,12 @@ test("without the email list configured, no page offers a signup or mentions the
     "this server has the email list configured"
   );
   const pages = await Promise.all(
-    ["/", "/support", "/privacy", `/plugins/${free}`].map(async (pagePath) => {
+    [
+      "/",
+      "/support",
+      "/privacy",
+      ...(free === undefined ? [] : [pluginPath(free)]),
+    ].map(async (pagePath) => {
       const response = await request.get(pagePath);
       return { html: await response.text(), path: pagePath };
     })

@@ -10,7 +10,8 @@ import { pageMeta } from "../../lib/metadata.ts";
 import { FOUNDER, licenceSentence } from "../../lib/press.ts";
 import { RUNNER_NAMES } from "../../lib/requirements.ts";
 import { PORTAL, SUPPORT_EMAIL } from "../../lib/store.ts";
-import { pluginPath } from "../../lib/structured-data.ts";
+import { aboutJsonLd, pluginPath } from "../../lib/structured-data.ts";
+import JsonLd from "../json-ld.tsx";
 
 import "./how-we-build.css";
 
@@ -20,6 +21,9 @@ export const metadata: Metadata = {
     "How Human Being Audio builds plugins with AI agents and human review: automated tests, per-plugin verification results, credits and support.",
   title: "How we build",
 };
+
+const HOW_WE_BUILD_DESCRIPTION =
+  typeof metadata.description === "string" ? metadata.description : "";
 
 const repo = (relative: string): string =>
   `${STUDIO.repository}/blob/main/${relative}`;
@@ -49,6 +53,13 @@ const HowWeBuildPage = () => {
   );
   return (
     <main className="page" id="main">
+      <JsonLd
+        data={aboutJsonLd(
+          "/how-we-build",
+          "How we build",
+          HOW_WE_BUILD_DESCRIPTION
+        )}
+      />
       <div className="wrap prose">
         <header className="page__head">
           <p className="page__eyebrow mono">Studio</p>

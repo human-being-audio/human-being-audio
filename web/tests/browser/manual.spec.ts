@@ -4,6 +4,7 @@ import { PRODUCT_SLUGS } from "../../lib/catalog.ts";
 import { plainText } from "../../lib/inline.ts";
 import { manualDocument } from "../../lib/manual-document.ts";
 import { manualHtml } from "../../lib/manual-html.ts";
+import { manualPath } from "../../lib/manuals.ts";
 import { runSequentially } from "./helpers.ts";
 
 const words = (text: string | null): string =>
@@ -15,12 +16,12 @@ test("a track example takes the player straight to a control in the closed refer
   page,
 }) => {
   // Sendust: a free plug-in, listed whichever way lib/listing.ts is set.
-  await page.goto("/plugins/remanence");
+  await page.goto("/plugins/sendust");
   await page
     .locator("#presets")
     .getByRole("link", { name: /track examples/iu })
     .click();
-  await expect(page).toHaveURL(/\/plugins\/remanence\/manual#examples$/u);
+  await expect(page).toHaveURL(/\/plugins\/sendust\/manual#examples$/u);
   await expect(
     page
       .getByRole("navigation", { name: "Contents" })
@@ -48,7 +49,7 @@ test("each installer's manual reads as the website's", async ({
     "the words are the same at any size"
   );
   await runSequentially(PRODUCT_SLUGS, async (slug) => {
-    await page.goto(`/plugins/${slug}/manual`);
+    await page.goto(manualPath(slug));
     const site = words(await page.locator("main").textContent());
     await page.setContent(manualHtml(slug));
     const unpackaged = words(await page.locator("main").textContent());

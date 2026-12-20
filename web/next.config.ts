@@ -3,8 +3,10 @@ import path from "node:path";
 import type { NextConfig } from "next";
 
 import studio from "../studio.json" with { type: "json" };
+import { PRODUCTS } from "./lib/catalog.ts";
+import { LISTED_LESSONS } from "./lib/lessons.ts";
 import { mediaCacheRule } from "./lib/media-cache.ts";
-import { unlistedRedirects } from "./lib/redirects.ts";
+import { codenameRedirects, unlistedRedirects } from "./lib/redirects.ts";
 import { buildSecurityHeaders } from "./lib/security-headers.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -49,6 +51,7 @@ const nextConfig: NextConfig = {
         permanent: false,
         source,
       })),
+      ...codenameRedirects(PRODUCTS, LISTED_LESSONS),
       ...unlistedRedirects(studio.products, studio.archive),
     ];
   },

@@ -8,10 +8,11 @@ import { ViewTransition } from "react";
 
 import type { Product } from "../../../lib/catalog.ts";
 import {
-  isProductSlug,
   PRODUCT_SLUGS,
   PRODUCTS,
   PRODUCTS_BY_SLUG,
+  productUrlSlug,
+  resolveProductSlug,
   STUDIO,
 } from "../../../lib/catalog.ts";
 import { changelogPath, compareVersionsDesc } from "../../../lib/changelog.ts";
@@ -78,7 +79,7 @@ import SystemRequirements from "../system-requirements.tsx";
 export const revalidate = 60;
 export const dynamicParams = false;
 export const generateStaticParams = () =>
-  PRODUCT_SLUGS.map((slug) => ({ slug }));
+  PRODUCT_SLUGS.map((slug) => ({ slug: productUrlSlug(slug) }));
 
 type HueStyle = CSSProperties & { "--hue": number };
 const hueStyle = (hue: number): HueStyle => ({ "--hue": hue });
@@ -97,8 +98,9 @@ interface PluginPageProps {
 export const generateMetadata = async ({
   params,
 }: PluginPageProps): Promise<Metadata> => {
-  const { slug } = await params;
-  if (!isProductSlug(slug)) {
+  const { slug: rawSlug } = await params;
+  const slug = resolveProductSlug(rawSlug);
+  if (slug === undefined) {
     return {};
   }
   const product = PRODUCTS_BY_SLUG[slug];
@@ -484,8 +486,9 @@ const BuyBar = ({ bundle, buy, product }: BuyBarProps) => (
 );
 
 const PluginPage = async ({ params }: PluginPageProps) => {
-  const { slug } = await params;
-  if (!isProductSlug(slug)) {
+  const { slug: rawSlug } = await params;
+  const slug = resolveProductSlug(rawSlug);
+  if (slug === undefined) {
     notFound();
   }
   const product = PRODUCTS_BY_SLUG[slug];
@@ -515,7 +518,11 @@ const PluginPage = async ({ params }: PluginPageProps) => {
     <main id="main">
       <JsonLd
         data={[
-          productJsonLd(product, release, picture, productUnavailable),
+          productJsonLd(product, release, picture, {
+            screenshots: media?.gallery?.map(({ src }) => src),
+            sold: sellsHere(slug, sales),
+            unavailable: productUnavailable,
+          }),
           breadcrumbJsonLd(product),
           ...(demoVideo !== undefined && demoSource !== undefined
             ? [
@@ -537,6 +544,7 @@ const PluginPage = async ({ params }: PluginPageProps) => {
         className="product"
         data-bpm={product.bpm}
         data-form={product.form}
+        data-href={pluginPath(slug)}
         data-hue={product.hue}
         data-kind={product.kind}
         data-plugin={slug}

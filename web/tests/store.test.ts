@@ -48,6 +48,7 @@ import {
   SUPPORT_EMAIL,
 } from "../lib/store.ts";
 import type { Sales } from "../lib/store.ts";
+import { pluginPath } from "../lib/structured-data.ts";
 import { analyticsWith } from "../server/analytics.ts";
 import { completedOrder, startCheckout } from "../server/checkout.ts";
 import { Polar, PolarLive } from "../server/polar.ts";
@@ -720,7 +721,7 @@ void test("a checkout passes Polar the buyer's address and the page to go back t
   assert.equal(body.customer_ip_address, "203.0.113.7");
   assert.equal(
     body.return_url,
-    `https://example.test/plugins/${firstPaidSlug}`
+    `https://example.test${pluginPath(firstPaidSlug)}`
   );
   assert.deepEqual(body.metadata, { item: firstPaidSlug });
   assert.equal(returnPath(BUNDLE), "/#buy");
@@ -730,7 +731,7 @@ void test("a checkout passes Polar the buyer's address and the page to go back t
     "plug-in pages live at /plugins/<slug>"
   );
   for (const paidSlug of PAID_SLUGS) {
-    assert.equal(returnPath(paidSlug), `/plugins/${paidSlug}`);
+    assert.equal(returnPath(paidSlug), pluginPath(paidSlug));
   }
 });
 
@@ -982,7 +983,7 @@ void test(
       body.success_url,
       `${preview}/thanks?checkout_id={CHECKOUT_ID}`
     );
-    assert.equal(body.return_url, `${preview}/plugins/${firstPaidSlug}`);
+    assert.equal(body.return_url, `${preview}${pluginPath(firstPaidSlug)}`);
     assert.equal(body.customer_ip_address, "203.0.113.7");
     const cookie = response.headers.get("Set-Cookie");
     assert.ok(cookie !== null);

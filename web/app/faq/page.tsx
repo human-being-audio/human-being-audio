@@ -35,6 +35,9 @@ import {
   priceOf,
   SUPPORT_EMAIL,
 } from "../../lib/store.ts";
+import type { FaqItem } from "../../lib/structured-data.ts";
+import { faqJsonLd } from "../../lib/structured-data.ts";
+import JsonLd from "../json-ld.tsx";
 
 export const metadata: Metadata = {
   ...pageMeta(FAQ_PATH),
@@ -64,6 +67,74 @@ const Question = ({ id, question, children }: QuestionProps) => (
   </section>
 );
 
+const faqSchemaItems = (bundle: string): FaqItem[] => [
+  {
+    answer: `The signed installers for ${PLATFORMS.macos} (${formatList("macos")}), ${PLATFORMS.windows} (${formatList("windows")}) and ${PLATFORMS.linux} (${formatList("linux")}), every update we release to what you bought, and support by email. One purchase covers all three platforms.`,
+    question: "What do I get?",
+  },
+  {
+    answer: `No. There is no AAX version, the format Pro Tools loads. The plugins target ${pluginFormats}, and each plugin also comes as a standalone app. If you need AAX, tell us at ${SUPPORT_EMAIL}.`,
+    question: "Does it work in Pro Tools?",
+  },
+  {
+    answer: `We record every product's editor footage directly in Ableton Live 12 on macOS, and every release runs automated format checks (${HOST_VERIFICATION.map(({ scope }) => scope).join(", ")}) on macOS, Windows and Ubuntu before it ships. Other VST3, Audio Unit and CLAP hosts rely on spec compliance and these validators.`,
+    question: "Which hosts are tested?",
+  },
+  {
+    answer: PAID_PRODUCTS_LISTED
+      ? `For good. Buy a plugin and you get every update we release for it. Prices are paid once: there is no subscription. ${bundle} is every paid plugin so far and every one released in ${EDITION}, at an introductory ${formatPrice(priceOf(BUNDLE))}. Each of the ${PAID_SLUGS.length} paid plugins is also ${formatPrice(PLUGIN_PRICE)} on its own. ${NEXT_EDITION_PROMISE}`
+      : "For good. Buy a plugin and you get every update we release for it. Prices are paid once: there is no subscription.",
+    question: "How long do updates last?",
+  },
+  ...(PAID_PRODUCTS_LISTED
+    ? [
+        {
+          answer: `Yes. Email ${SUPPORT_EMAIL} from the address you bought with, and we send you a code worth what you paid for your single plugins, up to ${bundle}'s price. It works once, on ${bundle} only, for ${CREDIT_DAYS} days.`,
+          question: `I bought single plugins. Do they count towards ${bundle}?`,
+        },
+        {
+          answer: PRICE_PROMISE,
+          question: "Do you have sales?",
+        },
+        {
+          answer: `Yes. ${INTRO_PRICE} ${INTRO_PRICE_KEEPS}`,
+          question: "Will the bundle price go up?",
+        },
+      ]
+    : []),
+  {
+    answer: `The source is public on GitHub under the PolyForm Noncommercial License 1.0.0 for personal, educational and non-commercial builds (and ${free} are free to download). Buying gets you the signed installers for all three platforms, a perpetual commercial audio production license, every update we release, and support.`,
+    question: "The source is public. Why buy?",
+  },
+  {
+    answer:
+      "As many computers as you like. There is no license key, no activation, no iLok and no account to set up. Our instruments and effects work offline. Afterbar can be tried offline, while AI analysis and generation require an internet connection and your own OpenAI API key.",
+    question: "How many computers can I install it on? Is there a license key?",
+  },
+  {
+    answer:
+      "Official paid installers are licensed for your own computers and commercial audio production — please don't redistribute or resell them. The source code of every paid plugin is under the PolyForm Noncommercial License 1.0.0. Livecut Redux remains free software under the GPL-3.0-or-later.",
+    question: "Can I share it?",
+  },
+  {
+    answer: `There is no demo version: the refund is how you try one. Buy it, and if it isn't for you, ask within ${REFUND_DAYS} days for a full refund, no questions asked.`,
+    question: "Can I try a plugin before buying?",
+  },
+  {
+    answer: REFUND_PROMISE,
+    question: "Can I get a refund?",
+  },
+  {
+    answer:
+      "Polar is the merchant of record for our store. It takes the payment, charges any sales tax or VAT, and sends your receipt. Prices are in US dollars. You can pay by credit or debit card, Apple Pay in Safari or Google Pay in Chrome; PayPal isn't available.",
+    question: "How do I pay, and what about tax?",
+  },
+  {
+    answer: `Email ${SUPPORT_EMAIL}. We reply within ${SUPPORT_REPLY_DAYS} business days. Support covers your downloads and order, installing and running the plugins, and bugs.`,
+    question: "How do I get help?",
+  },
+];
+
 // Every answer restates the terms of sale, privacy, support or the store, never more: a question
 // those don't settle stays off this page until they do.
 const FaqPage = () => {
@@ -71,6 +142,7 @@ const FaqPage = () => {
   const bundle = nameOf(BUNDLE);
   return (
     <main className="page" id="main">
+      <JsonLd data={faqJsonLd(faqSchemaItems(bundle))} />
       <div className="wrap">
         <article aria-labelledby="faq-title" className="prose">
           <header className="page__head">

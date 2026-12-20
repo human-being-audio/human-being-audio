@@ -4,7 +4,7 @@ import audioManifest from "../app/audioManifest.json" with { type: "json" };
 import type { ProductSlug } from "./catalog.ts";
 import { FAMILIES, PRODUCTS, PRODUCTS_BY_SLUG, STUDIO } from "./catalog.ts";
 import { spell } from "./install-notes.ts";
-import { INTRO_PRICE } from "./legal.ts";
+import { FOUNDER, INTRO_PRICE } from "./legal.ts";
 import { PRODUCT_MEDIA } from "./media.ts";
 import { PRODUCT_IMAGES } from "./product-images.ts";
 import type { Release } from "./releases.ts";
@@ -125,7 +125,7 @@ export const licences = (): { licence: string; names: string[] }[] => {
 };
 
 // The person the press writes to and who answers for every release.
-export const FOUNDER = "Sean Dearnaley";
+export { FOUNDER } from "./legal.ts";
 
 // The FTC's own pages on disclosing a free product in a review (16 CFR Part 255).
 export const FTC_ENDORSEMENT_GUIDES =

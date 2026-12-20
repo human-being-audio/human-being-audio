@@ -11,6 +11,7 @@ import { withoutFragment } from "../lib/analytics.ts";
 import { PRODUCTS, STUDIO } from "../lib/catalog.ts";
 import { checkoutCreate } from "../lib/checkout.ts";
 import { BUNDLE, checkoutHref, isOffered, PAID_SLUGS } from "../lib/store.ts";
+import { pluginPath } from "../lib/structured-data.ts";
 import {
   CREATOR_PREFIX,
   MEDIUMS,
@@ -308,6 +309,6 @@ void test("the links script prints one tracked link to the bundle and each plugi
   }
   assert.deepEqual(
     urls.slice(bundle).map((url) => url.pathname),
-    PRODUCTS.map(({ slug }) => `/plugins/${slug}`)
+    PRODUCTS.map(({ slug }) => pluginPath(slug))
   );
 });

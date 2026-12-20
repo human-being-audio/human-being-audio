@@ -13,6 +13,7 @@ import {
   TRADEMARKS,
 } from "../../lib/legal.ts";
 import { PORTAL, SUPPORT_EMAIL } from "../../lib/store.ts";
+import { pluginPath } from "../../lib/structured-data.ts";
 import {
   allowPerPage,
   paidOnly,
@@ -90,7 +91,7 @@ const PAID_PAGE = PRODUCTS.find((product) => product.tier === "paid");
 
 const PAGES = [
   "/",
-  ...(PAID_PAGE === undefined ? [] : [`/plugins/${PAID_PAGE.slug}`]),
+  ...(PAID_PAGE === undefined ? [] : [pluginPath(PAID_PAGE.slug)]),
   "/plugins/pole-field",
   "/learn",
   "/learn/pole-field",
@@ -244,7 +245,7 @@ test("a paid plug-in's offer leads to the terms and privacy", async ({
   page,
 }) => {
   paidOnly();
-  await page.goto(`/plugins/${PAID_PAGE?.slug ?? ""}`);
+  await page.goto(PAID_PAGE === undefined ? "/" : pluginPath(PAID_PAGE.slug));
   const offer = page.locator(".offer");
   await expect(offer).toContainText(REFUND_PROMISE);
   await expect(
@@ -280,7 +281,7 @@ test("a paid plug-in's offer and buy bar lead to the buyers' questions", async (
   page,
 }) => {
   paidOnly();
-  await page.goto(`/plugins/${PAID_PAGE?.slug ?? ""}`);
+  await page.goto(PAID_PAGE === undefined ? "/" : pluginPath(PAID_PAGE.slug));
   await expect(
     page
       .locator(".offer")
@@ -391,7 +392,7 @@ test("the press kit offers the mark, a paragraph, the contact and every plug-in'
     const item = main.locator(`[data-press="${slug}"]`);
     await expect(item.getByRole("link", { exact: true, name })).toHaveAttribute(
       "href",
-      `/plugins/${slug}`
+      pluginPath(slug)
     );
     const lead = item.locator(".press-shots__lead img");
     await lead.scrollIntoViewIfNeeded();

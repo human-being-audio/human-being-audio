@@ -151,16 +151,27 @@ void test("GitHub: an unset or empty STUDIO_RELEASES_TOKEN reads anonymously, an
   }
 });
 
-void test("the site is on Vercel only where VERCEL is 1, and in production only where NODE_ENV says so", async () => {
-  for (const [variables, onVercel, production] of [
-    [{}, false, false],
-    [{ NODE_ENV: "", VERCEL: "" }, false, false],
-    [{ NODE_ENV: "development", VERCEL: "0" }, false, false],
-    [{ NODE_ENV: "test", VERCEL: "true" }, false, false],
-    [{ NODE_ENV: "production", VERCEL: "1" }, true, true],
+void test("the site is on Vercel only where VERCEL is 1, in production where NODE_ENV says so, and building during Next production build", async () => {
+  for (const [variables, building, onVercel, production] of [
+    [{}, false, false, false],
+    [{ NODE_ENV: "", VERCEL: "" }, false, false, false],
+    [{ NODE_ENV: "development", VERCEL: "0" }, false, false, false],
+    [{ NODE_ENV: "test", VERCEL: "true" }, false, false, false],
+    [{ NODE_ENV: "production", VERCEL: "1" }, false, true, true],
+    [
+      {
+        NEXT_PHASE: "phase-production-build",
+        NODE_ENV: "production",
+        VERCEL: "1",
+      },
+      true,
+      true,
+      true,
+    ],
     // Vercel sets VERCEL_ENV and VERCEL_URL beside VERCEL, which the environment reader nests.
     [
       { VERCEL: "1", VERCEL_ENV: "production", VERCEL_URL: "x.vercel.app" },
+      false,
       true,
       false,
     ],
@@ -169,7 +180,7 @@ void test("the site is on Vercel only where VERCEL is 1, and in production only 
     const { value } = await read(siteConfig, variables);
     assert.deepEqual(
       value,
-      { onVercel, production },
+      { building, onVercel, production },
       JSON.stringify(variables)
     );
   }

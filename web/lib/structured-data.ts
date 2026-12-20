@@ -1,11 +1,23 @@
 // schema.org JSON-LD for the catalogue, plug-in pages, and films: what search engines show as the
 // product's name, price, platforms, video and version. Built from the same data the pages render.
-import { PLATFORMS, STUDIO, STUDIO_CHANNELS } from "./catalog.ts";
-import type { Product, StudioChannel } from "./catalog.ts";
+import {
+  isReleasedSlug,
+  PLATFORMS,
+  productUrlSlug,
+  STUDIO,
+  STUDIO_CHANNELS,
+} from "./catalog.ts";
+import type { Product, ProductSlug, StudioChannel } from "./catalog.ts";
+import { FOUNDER } from "./legal.ts";
 import type { ProductRelease } from "./releases.ts";
 
 const absolute = (path: string): string => new URL(path, STUDIO.website).href;
-export const pluginPath = (slug: string): string => `/plugins/${slug}`;
+export const pluginPath = (slug: string): string =>
+  `/plugins/${isReleasedSlug(slug) ? productUrlSlug(slug) : slug}`;
+export const lessonPath = (slug: ProductSlug): string =>
+  `/learn/${productUrlSlug(slug)}`;
+export const softwareId = (slug: ProductSlug): string =>
+  absolute(`${pluginPath(slug)}#software`);
 
 // Commit date of #470, when all eight playable Field Guide films were published.
 export const FIELD_GUIDE_UPLOAD_DATE = "2026-12-12T00:00:00Z";
@@ -20,6 +32,13 @@ const logo = {
   width: 192,
 } as const;
 
+export const founderPerson = {
+  "@id": absolute("/about#founder"),
+  "@type": "Person",
+  name: FOUNDER,
+  url: absolute("/about"),
+} as const;
+
 export const organizationSameAs = (
   channels: readonly StudioChannel[] = STUDIO_CHANNELS
 ): string[] => [STUDIO.repository, ...channels.map(({ href }) => href)];
@@ -27,15 +46,29 @@ export const organizationSameAs = (
 const publisher = {
   "@id": absolute("/#organization"),
   "@type": "Organization",
+  founder: founderPerson,
   logo,
   name: STUDIO.publisher,
   sameAs: organizationSameAs(),
   url: STUDIO.website,
 } as const;
 
+const websiteId = absolute("/#website");
+
 export const organizationJsonLd = (): Record<string, unknown> => ({
   "@context": "https://schema.org",
   ...publisher,
+});
+
+export const websiteJsonLd = (): Record<string, unknown> => ({
+  "@context": "https://schema.org",
+  "@id": websiteId,
+  "@type": "WebSite",
+  alternateName: "HBA",
+  inLanguage: "en",
+  name: STUDIO.publisher,
+  publisher: { "@id": publisher["@id"] },
+  url: STUDIO.website,
 });
 
 const nonEmpty = (value: string | undefined): string | undefined =>
@@ -48,53 +81,294 @@ const isoDuration = (totalSeconds: number): string => {
   return minutes > 0 ? `PT${minutes}M${seconds}S` : `PT${seconds}S`;
 };
 
-// `price` is the catalogue price (studio.json), whether or not this deployment's store is open:
-// free plug-ins offer at 0 (and expose downloadUrl), paid ones at their price. It is offered as
-// its card offers it: with a public release, or while the release feed can't be read (an outage
-// never takes Buy away). With no release there is no offer, as nothing is sold as a pre-order.
+export interface ProductJsonLdOptions {
+  readonly screenshots?: readonly string[] | undefined;
+  readonly sold?: boolean | undefined;
+  readonly unavailable?: boolean | undefined;
+}
+
+const productOffer = (
+  product: Product,
+  release: ProductRelease | undefined,
+  url: string,
+  sold: boolean,
+  unavailable: boolean
+): Record<string, unknown> | undefined => {
+  const offered =
+    (product.tier === "free" || sold) && (release !== undefined || unavailable);
+  if (!offered) {
+    return undefined;
+  }
+  return {
+    "@type": "Offer",
+    availability: "https://schema.org/InStock",
+    price: product.tier === "free" ? "0" : String(product.price),
+    priceCurrency: STUDIO.store.currency,
+    url,
+  };
+};
+
+// `price` is the catalogue price (studio.json). Free plug-ins offer at 0 (and expose downloadUrl)
+// once released (or during a release-feed outage). Paid plug-ins emit an InStock Offer only when
+// this deployment can actually sell them (`sold: true`), matching the visible page's Buy button.
 // Ratings are intentionally omitted until real user reviews exist.
 export const productJsonLd = (
   product: Product,
   release: ProductRelease | undefined,
   image: string | undefined,
-  unavailable = false
+  options: ProductJsonLdOptions = {}
 ): Record<string, unknown> => {
-  const url = absolute(pluginPath(product.slug));
+  const { screenshots, sold = false, unavailable = false } = options;
+  const path = pluginPath(product.slug);
+  const url = absolute(path);
   const modified = nonEmpty(release?.date);
-  const firstPublished = nonEmpty(release?.firstDate) ?? modified;
   const downloadUrl =
     product.tier === "free" ? nonEmpty(release?.url) : undefined;
+  const gallery =
+    screenshots !== undefined && screenshots.length > 0
+      ? screenshots.map(absolute)
+      : undefined;
   return {
     "@context": "https://schema.org",
+    "@id": softwareId(product.slug),
     "@type": "SoftwareApplication",
     applicationCategory: "MultimediaApplication",
     applicationSubCategory: product.kind,
     dateModified: modified,
-    datePublished: firstPublished,
+    datePublished: nonEmpty(release?.firstDate) ?? modified,
     description: product.tagline,
     ...(downloadUrl === undefined ? {} : { downloadUrl }),
+    featureList: product.features.map(([title]) => title),
     image:
       image !== undefined && image.length > 0 ? absolute(image) : undefined,
     isAccessibleForFree: product.tier === "free",
     license: `https://spdx.org/licenses/${product.license}.html`,
     name: product.name,
-    offers:
-      release !== undefined || unavailable
-        ? {
-            "@type": "Offer",
-            availability: "https://schema.org/InStock",
-            price: product.tier === "free" ? "0" : String(product.price),
-            priceCurrency: STUDIO.store.currency,
-            url,
-          }
-        : undefined,
+    offers: productOffer(product, release, url, sold, unavailable),
     operatingSystem: Object.values(PLATFORMS).join(", "),
     publisher,
+    releaseNotes: absolute(`${path}/changelog`),
     sameAs: `${STUDIO.repository}/tree/main/products/${product.slug}`,
+    ...(gallery === undefined ? {} : { screenshot: gallery }),
+    softwareHelp: {
+      "@type": "CreativeWork",
+      url: absolute(`${path}/manual`),
+    },
+    softwareRequirements: "VST3, Audio Unit (macOS), CLAP, or standalone host",
     softwareVersion: release?.version,
     url,
   };
 };
+
+export interface BundleJsonLdInput {
+  readonly description: string;
+  readonly includedSlugs: readonly ProductSlug[];
+  readonly name: string;
+  readonly price: number;
+}
+
+export const bundleJsonLd = ({
+  description,
+  includedSlugs,
+  name,
+  price,
+}: BundleJsonLdInput): Record<string, unknown> => ({
+  "@context": "https://schema.org",
+  "@id": absolute("/#bundle"),
+  "@type": "Product",
+  brand: { "@id": publisher["@id"] },
+  description,
+  isRelatedTo: includedSlugs.map((slug) => ({ "@id": softwareId(slug) })),
+  name,
+  offers: {
+    "@type": "Offer",
+    availability: "https://schema.org/InStock",
+    price: String(price),
+    priceCurrency: STUDIO.store.currency,
+    url: absolute("/#buy"),
+  },
+  url: absolute("/#buy"),
+});
+
+export interface FaqItem {
+  readonly answer: string;
+  readonly question: string;
+}
+
+export const faqJsonLd = (
+  items: readonly FaqItem[]
+): Record<string, unknown> => ({
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: items.map(({ answer, question }) => ({
+    "@type": "Question",
+    acceptedAnswer: {
+      "@type": "Answer",
+      text: answer,
+    },
+    name: question,
+  })),
+});
+
+export interface ManualJsonLdInput {
+  readonly description: string;
+  readonly name: string;
+  readonly slug: ProductSlug;
+  readonly title: string;
+}
+
+export const manualJsonLd = ({
+  description,
+  name,
+  slug,
+  title,
+}: ManualJsonLdInput): Record<string, unknown> => ({
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  about: {
+    "@id": softwareId(slug),
+    "@type": "SoftwareApplication",
+    name,
+  },
+  author: { "@id": publisher["@id"] },
+  description,
+  headline: title,
+  inLanguage: "en",
+  isPartOf: { "@id": websiteId },
+  publisher,
+  url: absolute(`${pluginPath(slug)}/manual`),
+});
+
+export interface LearnItemSummary {
+  readonly description: string;
+  readonly name: string;
+  readonly path: string;
+}
+
+export const learnHubJsonLd = (
+  items: readonly LearnItemSummary[],
+  description: string
+): Record<string, unknown> => ({
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  description,
+  hasPart: items.map(({ description: itemDesc, name, path }) => ({
+    "@type": "LearningResource",
+    description: itemDesc,
+    name,
+    url: absolute(path),
+  })),
+  inLanguage: "en",
+  isPartOf: { "@id": websiteId },
+  name: "Field Guides",
+  publisher,
+  url: absolute("/learn"),
+});
+
+export const courseJsonLd = (
+  chapters: readonly LearnItemSummary[]
+): Record<string, unknown> => ({
+  "@context": "https://schema.org",
+  "@id": absolute("/learn#blind-corner"),
+  "@type": "Course",
+  description:
+    "Build a 128-bar drum and bass track in Ableton Live across four chapters, each ending with a level-matched blind listening test and a walkthrough of the plugin C++ source.",
+  educationalLevel: "Advanced",
+  hasPart: chapters.map(({ description, name, path }) => ({
+    "@type": "LearningResource",
+    description,
+    name,
+    url: absolute(path),
+  })),
+  inLanguage: "en",
+  isAccessibleForFree: true,
+  name: "Blind Corner",
+  provider: publisher,
+  url: absolute("/learn#blind-corner"),
+});
+
+export interface LessonJsonLdInput {
+  readonly aboutSlugs: readonly ProductSlug[];
+  readonly description: string;
+  readonly educationalLevel: string;
+  readonly isPartOfCourse?: boolean | undefined;
+  readonly name: string;
+  readonly path: string;
+  readonly teaches: string;
+}
+
+export const lessonJsonLd = ({
+  aboutSlugs,
+  description,
+  educationalLevel,
+  isPartOfCourse = false,
+  name,
+  path,
+  teaches,
+}: LessonJsonLdInput): Record<string, unknown> => ({
+  "@context": "https://schema.org",
+  "@type": "LearningResource",
+  about: aboutSlugs.map((slug) => ({ "@id": softwareId(slug) })),
+  author: { "@id": publisher["@id"] },
+  description,
+  educationalLevel,
+  inLanguage: "en",
+  isAccessibleForFree: true,
+  ...(isPartOfCourse
+    ? {
+        isPartOf: {
+          "@id": absolute("/learn#blind-corner"),
+          "@type": "Course",
+          name: "Blind Corner",
+        },
+      }
+    : {}),
+  learningResourceType: "Interactive guide",
+  name,
+  publisher,
+  teaches,
+  url: absolute(path),
+});
+
+export const aboutJsonLd = (
+  path: string,
+  name: string,
+  description: string
+): Record<string, unknown> => ({
+  "@context": "https://schema.org",
+  "@type": "AboutPage",
+  author: founderPerson,
+  description,
+  inLanguage: "en",
+  isPartOf: { "@id": websiteId },
+  mainEntity: publisher,
+  name,
+  url: absolute(path),
+});
+
+export const contactPageJsonLd = (
+  email: string,
+  description: string
+): Record<string, unknown> => ({
+  "@context": "https://schema.org",
+  "@type": "ContactPage",
+  description,
+  inLanguage: "en",
+  isPartOf: { "@id": websiteId },
+  mainEntity: {
+    "@id": publisher["@id"],
+    "@type": "Organization",
+    contactPoint: {
+      "@type": "ContactPoint",
+      contactType: "customer support",
+      email,
+    },
+    name: STUDIO.publisher,
+    url: STUDIO.website,
+  },
+  name: "Support",
+  url: absolute("/support"),
+});
 
 export interface VideoChapter {
   readonly seconds: number;
