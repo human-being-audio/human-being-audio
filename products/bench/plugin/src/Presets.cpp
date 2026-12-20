@@ -3,21 +3,11 @@
 
 #include "BenchPresetsData.h"
 
-#include <algorithm>
-#include <array>
-#include <string_view>
-
 namespace bn {
 
 hba::host::FactoryPresets PresetTraits::factory() {
     return {BenchPresetsData::namedResourceList, BenchPresetsData::originalFilenames,
             BenchPresetsData::namedResourceListSize, BenchPresetsData::getNamedResource};
-}
-
-int PresetTraits::categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 6> kOrder{"STN Surgical", "Neuro Bass",     "Breakbeat & Drums",
-                                                            "Chaos FM/PLL", "LUT Shaper Lab", "Multiband Master"};
-    return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin());
 }
 
 void PresetTraits::apply(Stores& stores, const Preset& preset) {

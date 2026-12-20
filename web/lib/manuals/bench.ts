@@ -34,7 +34,7 @@ const manual: ProductManual = {
     "Choose the split on the top strip: STN, 3-Band, M/S + Sub or Parallel. The three rows under the analyser are the lanes, named for what each holds. Click a row’s S to hear that lane alone.",
     "Click a row, or its station along the bottom, to open the lane’s page. Pick a module for each slot, then drag the handle on the picture: sideways sets slot 1’s Tone, up and down its Amt.",
     "Drag the puck on the analyser. Morph X pushes every slot’s Tone, and Morph Y every slot’s Amt and Char, so one gesture moves all six effects at once.",
-    "Open the library from the preset name and move the eight macros along the bottom to hear each preset’s main moves.",
+    "Open the library from the preset name. The 100 factory sounds include eight in Signature. Try Pirate Radio on Drum Break. Turn Dial to change the attack, then raise Wobble to bring in the quarter-note sweep on Motion 2.",
     "Click DRAG WAV at the analyser’s top right to render two bars of the audition loop through your settings. When it reads Drag WAV · 2 bars, drag it onto a track.",
   ],
   examples: [

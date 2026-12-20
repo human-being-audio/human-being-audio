@@ -448,7 +448,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 36 factory presets, eight bespoke macros per preset, drawable Poly-ADAA2 LUT persistence, built-in audition loops, WAV drag-out export, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets, eight named macros per preset, drawable Poly-ADAA2 LUT persistence, built-in audition loops, WAV drag-out export, Undo/Redo and A/B compare.",
   },
   conduit: {
     kind: "Cross-track acoustic force-field & 0° sub phase lock",

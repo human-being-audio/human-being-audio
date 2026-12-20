@@ -1,0 +1,10 @@
+focus 7 0
+tick 12
+down 981 496
+up 981 496
+tick 8
+down 150 536
+up 150 536
+tick 5
+expect mix 0.84 0.001
+expect filterHz 1850 0.1

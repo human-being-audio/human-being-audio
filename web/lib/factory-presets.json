@@ -1123,44 +1123,80 @@
       {
         "category": "Breakbeat & Drums",
         "presets": [
+          "After Hours Press",
+          "Back Alley Gallop",
+          "Basement Stairwell",
+          "Block Party Intercom",
           "Break Transient Scalpel",
+          "Copper Snare Club",
           "Dispersion Kick Whip",
           "Drum Bus Snap Bench",
+          "Drums Through Glass",
+          "Dust on the Rim",
+          "Ghost Note Union",
           "Jungle Break Crusher",
+          "Jungle Telegraph",
+          "Palm Muted Break",
           "Parallel Smash Console",
-          "Snare Wire Rattle"
+          "Rimshot Ricochet",
+          "Snare Wire Rattle",
+          "Spring Heel Jack"
         ]
       },
       {
         "category": "Chaos FM/PLL",
         "presets": [
+          "Bassline Event Horizon",
+          "Bells Under Pressure",
+          "Broken Satellite",
+          "Clockwork Locust",
           "Cross-Bus Feedback Lab",
           "Loopback FM Reactor",
+          "Lost Carrier",
+          "Magnetar Choir",
           "Metallic Bell Forge",
           "PLL Harmonic Glitch",
+          "Ring Road Siren",
           "SAV Metal Collision",
-          "Schumann PLL Sub Chaos"
+          "Schumann PLL Sub Chaos",
+          "Shortwave Oracle"
         ]
       },
       {
         "category": "LUT Shaper Lab",
         "presets": [
+          "Barbed Wire Harp",
+          "Blacklight Print",
+          "Cinder Block",
           "Custom Tube Console",
           "Diode Asymmetric Bark",
+          "Diode Disco",
+          "Neon Origami",
+          "Photocopier Jam",
           "Rectifier Octave Doubler",
           "SineFold Harmonic Prism",
+          "Split Lip",
           "Stairstep Quantizer Lab",
+          "Velour Razor",
           "West-Coast Fold Bench"
         ]
       },
       {
         "category": "Multiband Master",
         "presets": [
+          "Brighton Pier",
+          "Cassette Horizon",
+          "Exit Through the Sub",
           "Master Glue LR4",
           "Mid-Side Air Polish",
           "Parallel Tape Console",
+          "Shutter Room",
+          "Slow Glass Ceiling",
+          "Small Hours Lift",
           "STN Clean Sculptor",
           "Sub Shield Punch Bus",
+          "The Low End Treaty",
+          "Vinyl Floodlight",
           "Wide Club Finisher"
         ]
       },
@@ -1168,26 +1204,59 @@
         "category": "Neuro Bass",
         "presets": [
           "Acid Ladder Monolith",
+          "Arc Welder",
+          "Brake Fluid",
+          "Chrome Mantis",
+          "Fence Voltage",
+          "Knuckle Sandwich",
+          "Mouth of the Quarry",
           "Neuro Mid Slicer",
+          "Reese in the Rain",
           "Reese Z-Plane Furnace",
+          "Rubber Cable",
+          "Speaker Funeral",
           "Sub-Locked Growl Rack",
+          "Subway Sermon",
           "Talking Stagger Monster",
+          "Tunnel Borer",
+          "Two Lane Growl",
           "West Fold Reese Splitter"
+        ]
+      },
+      {
+        "category": "Signature",
+        "presets": [
+          "Cathedral of Tin",
+          "Concrete Lion",
+          "Dead Air Hotline",
+          "Glass Elevator",
+          "Last Train to Saturn",
+          "Pirate Radio",
+          "Underpass Choir",
+          "Velvet Guillotine"
         ]
       },
       {
         "category": "STN Surgical",
         "presets": [
+          "Choir Behind the Wall",
           "Cross-Lane Echo Web",
+          "Dry Ice Breath",
+          "Formant Thief",
           "Harmonic Exciter Split",
           "Noise Halo Shimmer",
+          "Paper Halo",
+          "Silk Teeth",
           "Sine Body Glaze",
           "STN Surgical Sculpt",
-          "Transient Laser Whip"
+          "Telephone Confessional",
+          "Tin Foil Whisper",
+          "Transient Laser Whip",
+          "Vowels in Morse"
         ]
       }
     ],
-    "total": 36
+    "total": 100
   },
   "conduit": {
     "categories": [
