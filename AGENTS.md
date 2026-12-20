@@ -301,6 +301,13 @@ Until 2027 `web/lib/listing.ts`'s `PAID_PRODUCTS_LISTED` is `false`: the website
 - Comments say why, only where the code can't. No narration, no history.
 - Plans, specs and audits go on the HBA ticket and in the PR description; a working copy can sit in the session's scratch folder.
 
+For a prevention pass, use the skill matching the task under `.claude/skills/`:
+
+- [hba-prevent-regressions](.claude/skills/hba-prevent-regressions/SKILL.md) traces fixes and review threads to a constraint and proves it on the old code.
+- [hba-no-comments](.claude/skills/hba-no-comments/SKILL.md) turns comment promises into checks and keeps essential rationale.
+- [hba-formal-verification](.claude/skills/hba-formal-verification/SKILL.md) replays ordering failures against a bounded model and the implementation.
+- [hba-test-contracts](.claude/skills/hba-test-contracts/SKILL.md) checks what a replacement test protects before an old assertion goes.
+
 ## Merge queue
 - A pull request is its author's until it is on `main`. `python3 factory/release/queue_status.py` shows the queue and ends with the verdict and what to do next.
 - An open `Merge queue: main is red`, `stalled` or `failing` issue means main or the queue needs someone now; Queue watch closes it when main is green and the queue moves again.

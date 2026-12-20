@@ -1,0 +1,3 @@
+interface:
+  display_name: "HBA Regression Prevention"
+  short_description: "Turn past HBA failures into enforceable constraints"
