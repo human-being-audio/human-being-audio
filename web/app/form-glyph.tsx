@@ -5,6 +5,46 @@ import type { SculptureFormId } from "../lib/catalog.ts";
 // A 16×16 line drawing of each plug-in's sculpture, for the hero's picker and the catalogue.
 // Shapes take the text colour; strokes are set per shape so a glyph reads at 14 px.
 const GLYPHS: Record<SculptureFormId, ReactNode> = {
+  ribbons: (
+    <path
+      d="M1 4Q4 0 8 4T15 4M1 8Q4 4 8 8T15 8M1 12Q4 8 8 12T15 12"
+      fill="none"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    />
+  ),
+  tide: (
+    <path
+      d="M1 10Q4 1 8 8T15 6M1 14Q4 5 8 12T15 10M2 4L4 2"
+      fill="none"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    />
+  ),
+  fold: (
+    <path
+      d="M1 10L4 3L8 13L12 3L15 10M1 14L3 10M13 10L15 14"
+      fill="none"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    />
+  ),
+  clutch: (
+    <path
+      d="M1 6L6 4L8 2L10 4L15 6ZM1 10L6 12L8 14L10 12L15 10ZM8 1V15"
+      fill="none"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    />
+  ),
+  clusters: (
+    <path
+      d="M2 3h2M7 3h2M12 3h2M2 8h2M7 8h2M12 8h2M2 13h2M7 13h2M12 13h2"
+      fill="none"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    />
+  ),
   roll: (
     <path
       d="M1 4h4m2 0h2M4 8h6m2 0h3M1 12h2m5 0h5M6 1v14"

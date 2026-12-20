@@ -349,7 +349,8 @@
       "pluginCode": "Strd",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
-      "stage": "development"
+      "price": 19,
+      "firstEdition": 2027
     },
     "soliton": {
       "name": "Isotidal",
@@ -359,7 +360,8 @@
       "pluginCode": "Sltn",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
-      "stage": "development"
+      "price": 19,
+      "firstEdition": 2027
     },
     "coriolis": {
       "name": "Orbit Tension",
@@ -402,7 +404,8 @@
       "pluginCode": "Vrct",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
-      "stage": "development"
+      "price": 19,
+      "firstEdition": 2027
     },
     "sistrum": {
       "name": "Hatflux",
@@ -412,7 +415,8 @@
       "pluginCode": "Sstm",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
-      "stage": "development"
+      "price": 19,
+      "firstEdition": 2027
     },
     "kindred": {
       "name": "Kindred",
@@ -422,7 +426,8 @@
       "pluginCode": "Kndr",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
-      "stage": "development"
+      "price": 19,
+      "firstEdition": 2027
     },
     "afterbar": {
       "name": "Afterbar",

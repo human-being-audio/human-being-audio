@@ -27,6 +27,11 @@ export type SculptureFormId =
   | "vortex"
   | "caliper"
   | "roll"
+  | "ribbons"
+  | "tide"
+  | "fold"
+  | "clutch"
+  | "clusters"
   | "chladni";
 
 type CatalogSlug = keyof typeof studio.products;
@@ -738,6 +743,136 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 74 factory presets with eight level-compensated macros each, a 48-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
+  strand: {
+    kind: "Additive synthesizer",
+    hue: 48,
+    bpm: 112,
+    form: "ribbons",
+    tagline:
+      "Pull three bands of harmonics apart and hear them meet at the bar line.",
+    alt: "Shearline – Three amber, violet and blue ribbons above the Timing display.",
+    body: "Put motion into a held note. Set a slow sway in the lower harmonics, a faster one in the middle and a flutter at the top.",
+    features: [
+      [
+        "Keep the bass centred",
+        "Two oscillators each generate up to 128 harmonics. The first two stay in the middle while three bands above them travel at different rates.",
+      ],
+      [
+        "Play the timing",
+        "Drag across the partials to shear the movement and upwards to separate the bands. Use the Timing display to find where pairs of harmonics lose power.",
+      ],
+      [
+        "Give one note a voice",
+        "Play Triptych on an MPE keyboard. Bend the top note while the others stay put. Blend in the vowel return for a second line above the sub.",
+      ],
+    ],
+    credits:
+      "72 factory presets with eight macros each. Includes per-note MPE control and four Motion lanes.",
+  },
+  soliton: {
+    kind: "Spectral synthesizer",
+    hue: 292,
+    bpm: 104,
+    form: "tide",
+    tagline:
+      "Move the overtones of a chord while its fundamental stays centred.",
+    alt: "Isotidal – Violet partials fanning across the spectral field with the Source page open.",
+    body: "A slow sweep can make one note sound like a changing chord. Move the upper partials with two fingers on a keyboard or drag across the field with a mouse.",
+    features: [
+      [
+        "Shape a single note",
+        "Each voice pairs a centred fundamental with up to 511 upper partials. Sweep the field from a narrow line to a spray of frequencies.",
+      ],
+      [
+        "Play a recording",
+        "Import a sound and scan through its changing spectrum. Blend the result with the oscillator, then move through the recording as you play.",
+      ],
+      [
+        "Hold onto the root",
+        "Spread the upper notes with ensemble and echo. The fundamental bypasses both, so a wide chord still has a clear centre when the beat returns.",
+      ],
+    ],
+    credits:
+      "100 factory presets with eight macros each. Includes per-note MPE control and four Motion lanes.",
+  },
+  varactor: {
+    kind: "Wavefolding synthesizer",
+    hue: 94,
+    bpm: 126,
+    form: "fold",
+    tagline:
+      "Run a repeating melody against a second loop of changing knob positions.",
+    alt: "Varactor – Folded waveform, glowing low-pass gate and sequencer steps.",
+    body: "Start with a pluck. Let the next note through before the gate closes and use the wavefolder to push one accent out of the loop.",
+    features: [
+      [
+        "Fold a simple tone",
+        "Push the oscillator through one of five wavefolders. Use the symmetry control to shift where the peaks turn back on themselves.",
+      ],
+      [
+        "Play the tail",
+        "The low-pass gate closes as a modelled photoresistor recovers. Play a tight pair of notes after a rest and hear how the second strike starts from the first.",
+      ],
+      [
+        "Shift the accents",
+        "Set a shorter loop for parameter locks than for pitch. The same note can arrive with a different amount of fold on each pass through the pattern.",
+      ],
+    ],
+    credits:
+      "100 factory presets with eight macros each. Includes per-note MPE control and four Motion lanes.",
+  },
+  sistrum: {
+    kind: "Hi-hat and cymbal synthesizer",
+    hue: 61,
+    bpm: 128,
+    form: "clutch",
+    tagline:
+      "Strike a virtual bronze plate and catch its ring with finger pressure.",
+    alt: "Hatflux – Bronze cymbal, clutch controls and four lanes of percussion steps.",
+    body: "Program the pulse, then play the metal over it. The plate, the hi-hat pedal and the shaker each give you a different way to control how a hit ends.",
+    features: [
+      [
+        "Build the metal",
+        "Mix six detuned oscillators with a vibrating plate. Change the point of impact to move from a tight tick to the wash of a ride.",
+      ],
+      [
+        "Give the shaker its own pulse",
+        "Run a short shaker pattern across longer hat, cymbal and metal lanes. Keep the downbeat clear for the kick.",
+      ],
+      [
+        "Damp one hit",
+        "Hold a ride and press into it halfway through its decay. Let go of the pressure. The sound stays quiet because your hand has taken energy out of the plate.",
+      ],
+    ],
+    credits:
+      "102 factory presets with eight macros each. Includes per-note MPE control and four Motion lanes.",
+  },
+  kindred: {
+    kind: "Sample browser and drum sampler",
+    hue: 298,
+    bpm: 132,
+    form: "clusters",
+    tagline:
+      "Find related sounds in your folders and turn them into a nine-pad kit.",
+    alt: "Kindred – A sample map with coloured groups beside nine drum pads.",
+    body: "Start with a folder of drum hits. Pick a kick that works with your bass, then look around it on the map for a softer version to use in the verse.",
+    features: [
+      [
+        "Bring your own sounds",
+        "Choose a local folder of one-shots. Kindred analyses the audio on your computer and groups sounds by similarity. No sample pack is included.",
+      ],
+      [
+        "Keep the pockets that work",
+        "Pin a snare, listen to its nearest neighbours and lock the kick before trying a new kit. Factory kits are recipes that draw on your map.",
+      ],
+      [
+        "Play the pads",
+        "Mix Classic, Granular, Spectral and Additive playback. Use MPE to bend one pad or change the grain length on another while your beat keeps playing.",
+      ],
+    ],
+    credits:
+      "16 factory presets with eight macros each. Supply your own audio for the kit recipes.",
+  },
   afterbar: {
     kind: "Experimental AI MIDI composer",
     hue: 168,
@@ -870,6 +1005,11 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   tessera: "synths",
   halide: "synths",
   vernier: "synths",
+  strand: "synths",
+  soliton: "synths",
+  varactor: "synths",
+  sistrum: "drums",
+  kindred: "drums",
   vitrelith: "synths",
   "tract-form": "bass",
   lineage: "bass",
@@ -1006,6 +1146,11 @@ const FORM_LABELS: Record<SculptureFormId, string> = {
   octahedron: "Octahedron",
   vortex: "Vortex",
   caliper: "Caliper",
+  ribbons: "Ribbons",
+  tide: "Tide",
+  fold: "Fold",
+  clutch: "Clutch",
+  clusters: "Clusters",
   chladni: "Chladni",
   roll: "Piano roll",
 };

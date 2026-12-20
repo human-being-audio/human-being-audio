@@ -63,6 +63,11 @@ export const priceTag = (product: Product): string =>
 const SHORT_KIND: Partial<Record<ProductSlug, string>> = {
   aperture: "Velvet & shimmer reverb",
   bench: "Multiband modular FX",
+  strand: "Additive synthesizer",
+  soliton: "Spectral synthesizer",
+  varactor: "Wavefolding synthesizer",
+  sistrum: "Hi-hat and cymbal synthesizer",
+  kindred: "Sample browser and drum sampler",
   vitrelith: "Physical-modeling synth",
   conduit: "Sub phase-lock FX",
   continuum: "Spectral echo FX",

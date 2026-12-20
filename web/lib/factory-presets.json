@@ -1767,6 +1767,276 @@
     ],
     "total": 107
   },
+  "strand": {
+    "categories": [
+      {
+        "category": "ARP",
+        "presets": ["Afterglow", "Hailstone", "Nightjar", "Sub Rosa"]
+      },
+      {
+        "category": "Arpeggios",
+        "presets": [
+          "Acid Test",
+          "Fire Escape",
+          "Glass Lung",
+          "Kinetic",
+          "Lamplight",
+          "Rock Pool",
+          "Running Light",
+          "Snowmelt",
+          "Starling",
+          "Switchblade",
+          "Wind Tunnel"
+        ]
+      },
+      {
+        "category": "Bass",
+        "presets": [
+          "Backdraft",
+          "Headlock",
+          "High Tide",
+          "Jackal",
+          "Jump Seat",
+          "Mahogany",
+          "Night Ferry",
+          "Roadworks",
+          "Satin Sub",
+          "Sine Driver",
+          "Teeth Marks",
+          "Undertow"
+        ]
+      },
+      {
+        "category": "Chords",
+        "presets": ["Echo Park", "Rooftop", "Sunblind", "Triptych", "Underpass"]
+      },
+      {
+        "category": "Init",
+        "presets": ["Init"]
+      },
+      {
+        "category": "Keys",
+        "presets": [
+          "First Rain",
+          "Hinges",
+          "Lantern",
+          "Organ Lane",
+          "Walnut",
+          "Wax and Wane"
+        ]
+      },
+      {
+        "category": "Leads",
+        "presets": [
+          "Call Sign",
+          "Hot Wire",
+          "Kingfisher",
+          "Nightbus",
+          "Sidewinder",
+          "Skylark"
+        ]
+      },
+      {
+        "category": "Pads",
+        "presets": [
+          "Alpenglow",
+          "Glass Orchard",
+          "Low Clouds",
+          "Mayfly",
+          "Murmuration",
+          "Paper Angels",
+          "Refrain",
+          "Stratosphere"
+        ]
+      },
+      {
+        "category": "Plucks",
+        "presets": [
+          "Bamboo",
+          "Bellflower",
+          "Catapult",
+          "Coin Return",
+          "Porcelain"
+        ]
+      },
+      {
+        "category": "SEQ",
+        "presets": [
+          "Asphalt",
+          "Carousel",
+          "Daybreak",
+          "Fog Signal",
+          "Gravel",
+          "Lemon Ice",
+          "Sine Line",
+          "Slipstream",
+          "Sour Hour",
+          "Vapour Trail",
+          "Wire Choir"
+        ]
+      },
+      {
+        "category": "Textures",
+        "presets": ["Blue Hour", "Fault Lines", "Semaphore"]
+      }
+    ],
+    "total": 72
+  },
+  "soliton": {
+    "categories": [
+      {
+        "category": "Bass",
+        "presets": [
+          "Black Ice",
+          "Coal Dust",
+          "Gravel Pit",
+          "Motorik",
+          "Overpressure",
+          "Pressure Hull",
+          "Rivet Gun",
+          "Rust Belt",
+          "Snarling Dog",
+          "Zero Crossing"
+        ]
+      },
+      {
+        "category": "Bells",
+        "presets": [
+          "Bamboo Temple",
+          "Bell Buoy",
+          "Copper Bowl",
+          "Glockenspiel",
+          "Ice Shelf",
+          "Lift Chimes",
+          "Pink Quartz",
+          "Rim of the Sun",
+          "Shipyard",
+          "Temple Steps"
+        ]
+      },
+      {
+        "category": "Keys",
+        "presets": [
+          "After Hours",
+          "Blue Enamel",
+          "Boardwalk",
+          "Felt and Wire",
+          "Meteor Shower",
+          "Night School",
+          "Pocket Organ",
+          "Saltwater Piano",
+          "Spring Return",
+          "Tidal Glass"
+        ]
+      },
+      {
+        "category": "Leads",
+        "presets": [
+          "Distant Traffic",
+          "Flashbulb",
+          "Glass Cannon",
+          "Gum Drop",
+          "Hold Music",
+          "Ribbon Cable",
+          "Sun Dog",
+          "Velodrome",
+          "Velour Rope",
+          "Wireframe"
+        ]
+      },
+      {
+        "category": "Pads",
+        "presets": [
+          "Blue Supergiant",
+          "Dust Jacket",
+          "Fathom Five",
+          "Fluorescence",
+          "Linen Sky",
+          "Paper Lanterns",
+          "Quiet Car",
+          "Rain on Tin",
+          "Soft Focus",
+          "Solar Wind"
+        ]
+      },
+      {
+        "category": "Plucks",
+        "presets": [
+          "Arcade Token",
+          "Chop Shop",
+          "Cork Pop",
+          "Elastic Band",
+          "Falling Stars",
+          "Lockpick",
+          "Pear Drops",
+          "Pearl Diver",
+          "Pin Cushion",
+          "Toy Koto"
+        ]
+      },
+      {
+        "category": "Pulses",
+        "presets": [
+          "Breakwater",
+          "Call Waiting",
+          "Clockwork Bird",
+          "Dotted Line",
+          "Five Against Four",
+          "Hex Parade",
+          "Liquid Morse",
+          "Pulse Check",
+          "Stone Dance",
+          "Tripwire"
+        ]
+      },
+      {
+        "category": "Textures",
+        "presets": [
+          "Bathysphere",
+          "Dead Channel",
+          "Hypnagogia",
+          "Last Transmission",
+          "Neon Fog",
+          "Old Aquarium",
+          "Rusted Halo",
+          "Snow Radio",
+          "Traffic Island",
+          "Weather Station"
+        ]
+      },
+      {
+        "category": "Voices",
+        "presets": [
+          "Antiphon",
+          "Boy Soprano",
+          "Cathedral Door",
+          "Choir of One",
+          "Choral Reef",
+          "Half Asleep",
+          "Humming Wires",
+          "Mouthpiece",
+          "Vowel Shift",
+          "Whisper Room"
+        ]
+      },
+      {
+        "category": "Winds",
+        "presets": [
+          "Amber Horn",
+          "Borealis",
+          "Breath Control",
+          "Clove",
+          "Firebird",
+          "Hot Air",
+          "Lava Lamp",
+          "Muted Gold",
+          "Redwood",
+          "Tin Whistle"
+        ]
+      }
+    ],
+    "total": 100
+  },
   "coriolis": {
     "categories": [
       {
@@ -2108,6 +2378,348 @@
       }
     ],
     "total": 74
+  },
+  "varactor": {
+    "categories": [
+      {
+        "category": "Acid Seq",
+        "presets": [
+          "Acid 303 Squelch",
+          "Berlin Warehouse 16",
+          "Chebyshev Tunnel",
+          "Compensated Ladder Pulse",
+          "Corrosive Fold Acid",
+          "Detroit Electro Line",
+          "Gabber Diode Hammer",
+          "Hyper Sync Runner",
+          "Industrial Chevron",
+          "JP Feedback Shredder",
+          "Midnight Motorik",
+          "Minimal Micro Blip",
+          "Polyrhythm Kalimba",
+          "Ratchet Rave Stutter",
+          "Rubber Vactrol Funk",
+          "Sub Terrain Crawler",
+          "Vactrol Bongo Poly",
+          "Velvet Dub Chord Seq"
+        ]
+      },
+      {
+        "category": "Arp & Rave",
+        "presets": [
+          "Acid Arp Cascade",
+          "Broken UK Arp",
+          "Chebyshev Harp Run",
+          "Cyber Sync Arpeggio",
+          "Dub Chord Stabs Arp",
+          "Feedback Comet Arp",
+          "Five-Cell Glass Arp",
+          "FM Marimba ArpLock",
+          "Glitch Ratchet Arp",
+          "Liquid 12 Dream Arp",
+          "Neon UpDown Spark",
+          "Paraphonic Rave Arp",
+          "Sub Octave Pumper",
+          "Trance Gate Pleat",
+          "Vactrol Rain Random",
+          "WaveWrap Laser Arp"
+        ]
+      },
+      {
+        "category": "Bass",
+        "presets": [
+          "Asymmetric Pinch Bass",
+          "Diode Acid Rubber",
+          "Electro Square Thump",
+          "Feedback Comb Growl",
+          "Halftime Mud Mover",
+          "Ladder 24 Punch Bass",
+          "Liquid 12 Sub Anchor",
+          "Neuro Notch Roller",
+          "Sub Anchor 808",
+          "TZFM Slap Bass",
+          "UKG Donk Vactrol",
+          "Varactor Reese Heavy",
+          "Velvet Sine Sub",
+          "WaveWrap Reese Tear"
+        ]
+      },
+      {
+        "category": "IDM",
+        "presets": [
+          "Aliased Pleat Ghost",
+          "Broken Clock Ping",
+          "Comb Glass Fracture",
+          "Elastic Vactrol Drop",
+          "Ferrofluid Ring Warp",
+          "Fracture Fold Swarm",
+          "Micro Ratchet Matrix",
+          "Quantum FM Spark"
+        ]
+      },
+      {
+        "category": "Init",
+        "presets": ["Init"]
+      },
+      {
+        "category": "Leads",
+        "presets": [
+          "Acid 303 Solo Glide",
+          "Chebyshev Brass Solo",
+          "Diode Overdrive Mono",
+          "Five-Cell Violin Lead",
+          "Hard Sync Blade",
+          "JP Feedback Screamer",
+          "Liquid Glide Whistle",
+          "Paraphonic Twin Lead",
+          "Ring Mod Cyber Lead",
+          "Unison Rave Anthem"
+        ]
+      },
+      {
+        "category": "Pads & Chords",
+        "presets": [
+          "Aurora Chebyshev Pad",
+          "CdS Amber Horizon",
+          "Crystal Ladder EPiano",
+          "Dimension Fold Pad",
+          "Incandescent Finale",
+          "Obsidian Chamber Keys",
+          "Paraphonic Warm Choir",
+          "Submerged Dub Organ",
+          "Velvet Acid Strings"
+        ]
+      },
+      {
+        "category": "Techno",
+        "presets": [
+          "Acid Siren Riser",
+          "Berghain Iron Pluck",
+          "Concrete LPG Knock",
+          "Dub Techno Smoke",
+          "Hypnotic FM Tine",
+          "Industrial Ring Clang",
+          "Modular Metal Perc",
+          "Peak Time Hoover",
+          "Strobe Notch Stab",
+          "Sub Rumble Monolith",
+          "Tresor Chord Stab",
+          "Voltage Drone Cell"
+        ]
+      },
+      {
+        "category": "West Coast",
+        "presets": [
+          "CdS Wood Marimba",
+          "Copper Gong Ping",
+          "DualFold Brass Horn",
+          "Folded Glass Celesta",
+          "Golden Ratio Bell",
+          "Living Photocell Pluck",
+          "Optical 292e Bongo",
+          "Organic Bamboo Chime",
+          "Rubber Sine Mallet",
+          "Serge Pleat Harp",
+          "Vactrol Feedback Kalimba",
+          "West Coast Koto"
+        ]
+      }
+    ],
+    "total": 100
+  },
+  "sistrum": {
+    "categories": [
+      {
+        "category": "Closed Hats",
+        "presets": [
+          "Acid Bandpass Needle",
+          "Brushed Vinyl Velvet",
+          "Classic Analog-6 Hat",
+          "Dark Hammered Pocket",
+          "Dry Studio B20",
+          "Dusty 12-Bit Garage",
+          "Electro CMOS Crisp",
+          "Minimal Micro Click",
+          "Nylon Tip Precision",
+          "Rubber Clutch Dead Hat",
+          "Silver Shimmer Closed",
+          "Tight Club Ticker"
+        ]
+      },
+      {
+        "category": "Cymbals & Rides",
+        "presets": [
+          "Berlin Warehouse Ride",
+          "Bright B8 Studio Crash",
+          "Bronze Bell Dome Cut",
+          "Cavernous Post-Rock Wash",
+          "Dark China Trash Smash",
+          "Dark Jazz Flat Ride",
+          "Fast Splash Accent",
+          "Hammered B20 Sizzle Ride",
+          "Icy Stacked Trash Hat",
+          "Orchestral Brushed Swell",
+          "Sampled 12-Bit Jungle Ride",
+          "Titanium Dry Ping Ride"
+        ]
+      },
+      {
+        "category": "DnB & Jungle",
+        "presets": [
+          "12-Bit Chopped Jungle Top",
+          "Atmospheric Break Shimmer",
+          "Drumfunk Ride Poly-Web",
+          "Halftime Trash Skitter",
+          "Jump-Up Crisp Top-End",
+          "Jungle Break Ride Spark",
+          "Liquid 174 Shaker Roller",
+          "Neurofunk Titanium Scalpel",
+          "Rolling Ghost Stepper",
+          "Techstep Razor Chain"
+        ]
+      },
+      {
+        "category": "House Grooves",
+        "presets": [
+          "Afro-House Poly Maracas",
+          "Balearic Organic Ride",
+          "Chicago Off-Beat Classic",
+          "Deep Console Warm Top",
+          "French Touch Disco Top",
+          "Jackin' 12-Bit House",
+          "Lo-Fi Dusty Tambourine",
+          "Minimal Deep Micro-Top",
+          "Sunset Cabasa Latch",
+          "Tech-House Punch Ticker"
+        ]
+      },
+      {
+        "category": "Industrial Metal",
+        "presets": [
+          "Bit-Crushed Chain Rivet",
+          "Crushed 12-Bit Scrapyard",
+          "IDM Glass Fracture Loop",
+          "Molten Bronze Finale",
+          "Ring-Mod Cyber Hat",
+          "Steel Grid Cross-FM Anvil",
+          "Tuned Chromatic Bell Kit",
+          "Warehouse Hydraulic Clank",
+          "Warped Pitch-Mod Gong",
+          "XOR-6 Alien Radio Perc"
+        ]
+      },
+      {
+        "category": "Init",
+        "presets": ["Init"]
+      },
+      {
+        "category": "MPE Kits",
+        "presets": ["MPE Palm Catch", "MPE Skipping Wire"]
+      },
+      {
+        "category": "Open & Pedal",
+        "presets": [
+          "12-Bit Rave Open Sizzle",
+          "Choke Snap Swing Hat",
+          "Classic Club Open Hat",
+          "Cross-FM Neon Sizzle",
+          "Dub Cavern Open Hat",
+          "Half-Open Bronze Slosh",
+          "Sizzle Rivet Open Pair",
+          "Snappy Pedal Chick",
+          "Trash Plate Loose Clutch",
+          "Warehouse Off-Beat Hiss",
+          "Wide Stereo Silver Wash"
+        ]
+      },
+      {
+        "category": "Shakers & Cabasa",
+        "presets": [
+          "Brass Jingle Tambourine",
+          "Crushed Industrial Grit",
+          "Crystal Glass Grit",
+          "Disco Steel Cabasa",
+          "Dub Chord Tambourine",
+          "Hollow Gourd Maraca",
+          "Hypnotic Bamboo Rainstick",
+          "Microhouse Stereo Sand",
+          "Silk Brush Cabasa",
+          "Studio Egg Shaker",
+          "Tight Latin Wrist Pair",
+          "Vinyl Boom-Bap Shaker"
+        ]
+      },
+      {
+        "category": "Techno Loops",
+        "presets": [
+          "Acid Swept Metal Top",
+          "Berlin 16th Roller",
+          "Detroit Electro Machine",
+          "Dub Techno Steam Train",
+          "Hardgroove Percussion Top",
+          "Hypnotic 9-Step Ride",
+          "Minimal Click Polyrhythm",
+          "Peak-Time Ride Drive",
+          "Polymetric 16x11x7 Hypno",
+          "Raw CMOS Warehouse",
+          "Warehouse Off-Beat Pump"
+        ]
+      },
+      {
+        "category": "UKG Top-Loops",
+        "presets": [
+          "Broken Beat Poly Top",
+          "Bronze Shimmer Skipper",
+          "Ghost Ratchet Pocket",
+          "Latch UKG Workshop",
+          "London 2-Step Skip",
+          "Midnight Dubstep Top",
+          "Pirate Radio 12-Bit Top",
+          "South London Dust Loop",
+          "Speed Garage Crisp Top",
+          "Swung Cabasa & Rim",
+          "Velvet Shuffle Loop"
+        ]
+      }
+    ],
+    "total": 102
+  },
+  "kindred": {
+    "categories": [
+      {
+        "category": "Drums",
+        "presets": [
+          "Dusty Bap",
+          "Electro Gate",
+          "Garage Shuffle",
+          "Init",
+          "Trap Room"
+        ]
+      },
+      {
+        "category": "Motion",
+        "presets": [
+          "Chopped Break",
+          "Loop Scrub",
+          "Pressure Breaks",
+          "Tape Stop"
+        ]
+      },
+      {
+        "category": "Textures",
+        "presets": [
+          "Frozen Air",
+          "Glass Current",
+          "Grain Cloud",
+          "Spectral Metal"
+        ]
+      },
+      {
+        "category": "Tuned",
+        "presets": ["Additive Bells", "Formant Toms", "Partial Bass"]
+      }
+    ],
+    "total": 16
   },
   "afterbar": {
     "categories": [],

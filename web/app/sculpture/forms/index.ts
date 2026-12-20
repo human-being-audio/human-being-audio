@@ -34,7 +34,10 @@ import type {
 
 import caliper from "./caliper.ts";
 import chladni from "./chladni.ts";
+import clusters from "./clusters.ts";
+import clutch from "./clutch.ts";
 import dipole from "./dipole.ts";
+import fold from "./fold.ts";
 import geodesic from "./geodesic.ts";
 import helix from "./helix.ts";
 import horizon from "./horizon.ts";
@@ -47,10 +50,12 @@ import panels from "./panels.ts";
 import pendulum from "./pendulum.ts";
 import piston from "./piston.ts";
 import prisms from "./prisms.ts";
+import ribbons from "./ribbons.ts";
 import rings from "./rings.ts";
 import roll from "./roll.ts";
 import spools from "./spools.ts";
 import strata from "./strata.ts";
+import tide from "./tide.ts";
 import triad from "./triad.ts";
 import tube from "./tube.ts";
 import voronoi from "./voronoi.ts";
@@ -178,6 +183,11 @@ export const FORM_BUILDERS: Record<string, FormBuilder> = {
   geodesic,
   helix,
   horizon,
+  ribbons,
+  tide,
+  fold,
+  clutch,
+  clusters,
   iris,
   lattice,
   pendulum,
