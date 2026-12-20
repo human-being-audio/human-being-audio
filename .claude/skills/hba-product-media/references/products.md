@@ -3,10 +3,17 @@
 What was captured, what worked, and what to watch for. Window sizes are the plug-in window including its 19-pt
 title bar; positions are where the sets put it (right half of a 2560x1440 display).
 
-## Livecut Redux (PR #100, re-cut #103; re-shot 2026-12-08 on main cebd13f9, HBA-208, version 2.2.0)
+## Livecut Redux 3.0
+
+Use [the performance edit](../../../../film/livecut/README.md) for the current film. Six offscreen editor takes
+and the corresponding audio demonstrate one break at 172 BPM. The first pad slide, Reverse and Half time
+play without narration. Check Hold with beats one and three left dry, then Classic and Phrase Player.
+The export view selects 4B and shows where to drag. It does not show a transfer into Live.
+
+### Archived Livecut Redux 2.2.0 capture (PR #100, re-cut #103, HBA-208, main cebd13f9)
 - Effect on an audio track "Break" playing the license-clean break (`stem-break.wav`, a jungle break from the showcase
-  StudioDrumKit). It cuts only while the transport plays, so no gate. No sidechain bus: lane offset 1. The Pad and
-  Classic surfaces are gone (PR #146); the editor is the kit's stage over deck pages.
+  StudioDrumKit). It cuts only while the transport plays, so no gate. No sidechain bus: lane offset 1. This older editor predates
+  the 3.0 Pads and Classic views.
 - preset2state exists (`scripts/preset2state/livecut-redux.cpp`): `@name`, `@modMatrix`, `@macroNames`,
   `@lane1Curve`/`@lane2Curve` (the two Motion modulators), then every parameter. State needs the root attribute
   `livecutState="3"` (profiles.json sets it; without it the plug-in loads defaults) plus `presetName`, `modMatrix`,

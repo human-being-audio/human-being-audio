@@ -1,6 +1,7 @@
 # Worked examples
 
-The configs behind three shipped treatments. Copy the closer one and change it.
+For a new narrated film, start with [Livecut Redux 3.0](../../../../film/livecut/README.md).
+The three older examples below cover Ableton capture, automation and gallery framing.
 
 - `datum/` — an instrument triggered by MIDI clips in Kit mode (studio kit workflow; `seqRun` is non-automatable, so
   `set-*.json` drive kicks from MIDI notes 36/37 with `seqRun` and `refBassMode` off in `state`). Three sets
