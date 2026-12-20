@@ -3,6 +3,7 @@ import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "./catalog.ts";
 import type { ReleaseNoteEntry } from "./changelog.ts";
 import { changelogPath, compareVersionsDesc } from "./changelog.ts";
 import type { Mail } from "./email-list.ts";
+import { POSTAL_ADDRESS } from "./legal.ts";
 import { BUNDLE, EDITION_SLUGS, nameOf, PAID_SLUGS, PORTAL } from "./store.ts";
 import { pluginPath } from "./structured-data.ts";
 
@@ -104,18 +105,18 @@ const inlineText = (parts: readonly Inline[]): string =>
     )
     .join("");
 
-const footer = (postalAddress: string): Inline[][] => [
+const footer: readonly Inline[][] = [
   [
     `You get this email because you joined the ${STUDIO.publisher} email list on our site or at checkout. `,
     { href: UNSUBSCRIBE, text: "Unsubscribe" },
     ".",
   ],
-  [`${STUDIO.publisher}, ${postalAddress}`],
+  [`${STUDIO.publisher}, ${POSTAL_ADDRESS}`],
 ];
 
 const P = 'style="margin:0 0 16px"';
 
-const render = (letter: Letter, postalAddress: string): Mail => {
+const render = (letter: Letter): Mail => {
   const html = [
     '<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:16px;line-height:1.5;color:#1d1b26;max-width:560px">',
     `<h1 style="font-size:22px;margin:0 0 16px">${escapeHtml(letter.heading)}</h1>`,
@@ -131,7 +132,7 @@ const render = (letter: Letter, postalAddress: string): Mail => {
     ]),
     ...letter.outro.map((parts) => `<p ${P}>${inlineHtml(parts)}</p>`),
     '<hr style="border:0;border-top:1px solid #d9d6e3;margin:24px 0">',
-    ...footer(postalAddress).map(
+    ...footer.map(
       (parts) =>
         `<p style="margin:0 0 8px;font-size:13px;color:#5d5a6b">${inlineHtml(parts)}</p>`
     ),
@@ -149,7 +150,7 @@ const render = (letter: Letter, postalAddress: string): Mail => {
     ),
     ...letter.outro.map(inlineText),
     "--",
-    ...footer(postalAddress).map(inlineText),
+    ...footer.map(inlineText),
   ].join("\n\n");
   return { html, subject: letter.subject, text };
 };
@@ -181,8 +182,7 @@ const changelogLink = (slug: ProductSlug) => ({
 export const composeDigest = (
   month: string,
   releases: readonly PublishedRelease[],
-  notesOf: NotesOf,
-  postalAddress: string
+  notesOf: NotesOf
 ): Mail | null => {
   const sections: Section[] = [];
   let paid = 0;
@@ -228,32 +228,28 @@ export const composeDigest = (
     paid === sections.length
       ? "Own one of these?"
       : "Own one of the paid plugins here?";
-  return render(
-    {
-      heading: `What's new: ${label}`,
-      intro: [[`What changed in our plugins in ${label}.`]],
-      outro:
-        paid === 0
-          ? []
-          : [
-              [
-                `${owners} The new version is in your `,
-                { href: PORTAL, text: "customer portal" },
-                ": sign in with the email you bought with, download it and install it over the old one.",
-              ],
+  return render({
+    heading: `What's new: ${label}`,
+    intro: [[`What changed in our plugins in ${label}.`]],
+    outro:
+      paid === 0
+        ? []
+        : [
+            [
+              `${owners} The new version is in your `,
+              { href: PORTAL, text: "customer portal" },
+              ": sign in with the email you bought with, download it and install it over the old one.",
             ],
-      sections,
-      subject: `What's new in ${STUDIO.publisher} plugins, ${label}`,
-    },
-    postalAddress
-  );
+          ],
+    sections,
+    subject: `What's new in ${STUDIO.publisher} plugins, ${label}`,
+  });
 };
 
 // The launch mail for one plug-in, from its newest release note, or null without one.
 export const composeLaunch = (
   slug: ProductSlug,
-  notesOf: NotesOf,
-  postalAddress: string
+  notesOf: NotesOf
 ): Mail | null => {
   const [entry] = notesOf(slug);
   if (entry === undefined) {
@@ -262,34 +258,31 @@ export const composeLaunch = (
   const product = PRODUCTS_BY_SLUG[slug];
   const described = leads(entry, WHAT_IT_DOES);
   const points = described.length > 0 ? described : headlines(entry);
-  return render(
-    {
-      heading: `${product.name} ${entry.version}`,
-      intro: [[product.tagline]],
-      outro: EDITION_SLUGS.includes(slug)
-        ? [
-            [
-              `If you have ${nameOf(BUNDLE)}, ${product.name} is already in your `,
-              { href: PORTAL, text: "customer portal" },
-              ".",
-            ],
-          ]
-        : [],
-      sections: [
-        {
-          links: [
-            {
-              href: absolute(pluginPath(slug)),
-              text: `${product.name} on our site`,
-            },
-            changelogLink(slug),
+  return render({
+    heading: `${product.name} ${entry.version}`,
+    intro: [[product.tagline]],
+    outro: EDITION_SLUGS.includes(slug)
+      ? [
+          [
+            `If you have ${nameOf(BUNDLE)}, ${product.name} is already in your `,
+            { href: PORTAL, text: "customer portal" },
+            ".",
           ],
-          points: points.slice(0, MAX_POINTS),
-          title: `What ${product.name} does`,
-        },
-      ],
-      subject: `New from ${STUDIO.publisher}: ${product.name}`,
-    },
-    postalAddress
-  );
+        ]
+      : [],
+    sections: [
+      {
+        links: [
+          {
+            href: absolute(pluginPath(slug)),
+            text: `${product.name} on our site`,
+          },
+          changelogLink(slug),
+        ],
+        points: points.slice(0, MAX_POINTS),
+        title: `What ${product.name} does`,
+      },
+    ],
+    subject: `New from ${STUDIO.publisher}: ${product.name}`,
+  });
 };

@@ -49,7 +49,6 @@ const SECRET = "s".repeat(32);
 const ENV: Record<string, string> = {
   CRON_SECRET: "cron-secret",
   EMAIL_FROM: "Human Being Audio <news@example.test>",
-  EMAIL_POSTAL_ADDRESS: "1 Test Street, Testville",
   EMAIL_SIGNING_SECRET: SECRET,
   POLAR_ACCESS_TOKEN: "polar-test",
   RESEND_API_KEY: "re_test",

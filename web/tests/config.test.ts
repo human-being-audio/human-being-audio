@@ -74,7 +74,6 @@ void test("Polar: no token sells nothing, any POLAR_SERVER but production is the
 const LIST: Record<string, string> = {
   CRON_SECRET: "cron",
   EMAIL_FROM: "Human Being Audio <news@example.test>",
-  EMAIL_POSTAL_ADDRESS: "1 Street, Boston",
   EMAIL_SIGNING_SECRET: "s".repeat(SIGNING_SECRET_MIN),
   POLAR_ACCESS_TOKEN: "polar",
   RESEND_API_KEY: "re_key",
@@ -85,7 +84,6 @@ const listed = (variables: Record<string, string>) => ({
   apiKey: variables.RESEND_API_KEY,
   cronSecret: variables.CRON_SECRET,
   from: variables.EMAIL_FROM,
-  postalAddress: variables.EMAIL_POSTAL_ADDRESS,
   segmentId: variables.RESEND_SEGMENT_ID,
   signingSecret: variables.EMAIL_SIGNING_SECRET,
 });
@@ -110,7 +108,6 @@ void test("the email list is on only with every variable it needs, trimmed, and 
         apiKey: Redacted.value(list.apiKey),
         cronSecret: Redacted.value(list.cronSecret),
         from: list.from,
-        postalAddress: list.postalAddress,
         segmentId: list.segmentId,
         signingSecret: Redacted.value(list.signingSecret),
       },
