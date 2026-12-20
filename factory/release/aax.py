@@ -41,15 +41,12 @@ def check(bundle: Path, slug: str, windows: bool) -> None:
         raise ValueError(f"{slug}: rebuild hba_aax to refresh the page tables")
     if windows:
         binary = contents / "x64" / bundle.name
-        if sys.platform == "win32":
-            listing = subprocess.check_output(["dumpbin", "/headers", "/exports", binary], text=True)
-            x64 = "machine (x64)" in listing
-        else:
-            listing = subprocess.check_output(["llvm-readobj", "--file-headers", "--coff-exports", binary], text=True)
-            x64 = "IMAGE_FILE_MACHINE_AMD64" in listing
-        if not x64:
+        listing = subprocess.check_output(["llvm-readobj", "--file-headers", "--coff-exports", binary], text=True)
+        if "IMAGE_FILE_MACHINE_AMD64" not in listing:
             raise ValueError(f"{slug}: expected Windows x64")
         check_exports(listing, slug)
+        resources = subprocess.check_output(["llvm-readobj", "--coff-resources", binary], text=True)
+        check_windows_version(resources, slug)
     else:
         info = plistlib.loads((contents / "Info.plist").read_bytes())
         identity = info["CFBundleIdentifier"], info["CFBundleExecutable"], info["CFBundleShortVersionString"]
@@ -58,6 +55,26 @@ def check(bundle: Path, slug: str, windows: bool) -> None:
         binary = contents / "MacOS" / item["name"]
         for arch in ("arm64", "x86_64"):
             check_exports(subprocess.check_output(["nm", "-arch", arch, "-gU", binary], text=True), slug)
+
+
+def check_windows_version(resources: str, slug: str) -> None:
+    """Read JUCE's single VERSIONINFO resource without loading the plug-in, including on the signing Mac."""
+    blocks = re.findall(r"Type: VERSIONINFO \(ID 16\).*?\n\s*Data \((.*?)\n\s*\)", resources, re.S)
+    if len(blocks) != 1:
+        raise ValueError(f"{slug}: expected one Windows version resource")
+    rows = re.findall(r"(?m)^\s*[0-9A-Fa-f]+: ([0-9A-Fa-f ]+)\|", blocks[0])
+    data = bytes.fromhex("".join(rows))
+    item = product(slug)
+    for key, expected in (
+        ("ProductName", item["name"]),
+        ("ProductVersion", item["version"]),
+        ("FileVersion", item["version"]),
+    ):
+        marker = (key + "\0").encode("utf-16le")
+        start = data.find(marker)
+        offset = (start + len(marker) + 3) & ~3
+        if data.count(marker) != 1 or not data.startswith((expected + "\0").encode("utf-16le"), offset):
+            raise ValueError(f"{slug}: expected Windows {key} {expected}")
 
 
 def check_exports(listing: str, slug: str) -> None:
@@ -108,6 +125,9 @@ def package(bundle: Path, slug: str, windows: bool, output: Path, verifier: Path
             components = Path(work) / "components.plist"
             subprocess.run(["pkgbuild", "--analyze", "--root", root, components], check=True)
             subprocess.run(["plutil", "-replace", "0.BundleIsRelocatable", "-bool", "NO", components], check=True)
+            subprocess.run(
+                ["plutil", "-replace", "0.BundleOverwriteAction", "-string", "upgrade", components], check=True
+            )
             subprocess.run(
                 [
                     "pkgbuild",

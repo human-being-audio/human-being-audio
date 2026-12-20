@@ -33,15 +33,7 @@ fi
 python3 factory/release/aax.py "${args[@]}"
 if [[ -n "$install" ]]; then
   # Never remove an existing (possibly signed) bundle for an unsigned development build.
-  PYTHONPATH=factory/release python3 - "${products[@]}" <<'PY'
-import shutil
-import sys
-from pathlib import Path
-
-from aax import MAC_LOCATION, build_bundle
-
-for slug in sys.argv[1:]:
-    bundle = build_bundle(slug)
-    print(shutil.copytree(bundle, Path(MAC_LOCATION) / bundle.name))
-PY
+  for slug in "${products[@]}"; do
+    python3 factory/release/aax_local.py install "$slug"
+  done
 fi
