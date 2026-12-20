@@ -350,6 +350,37 @@ TEST_CASE("Stack sings a partial at its chord's third and fifth, and keeps its l
     }
 }
 
+TEST_CASE("Init's Spread opens the stereo image over both halves on a bass and a break", "[engine][macro]") {
+    for (const auto loop : {AuditionLoop::bass, AuditionLoop::breakbeat}) {
+        Stereo in;
+        constexpr double bpm = 172.0;
+        Engine::renderAuditionStem(loop, kSr, bpm, frames(8.0 * 60.0 / bpm), in.l, in.r);
+        const auto sideToMidDb = [&](float spread) {
+            auto p = Params::defaults();
+            p[ParamId::macro3] = spread;
+            Stereo out;
+            renderOffline(p, defaultRoutes(), defaultModCurves(), kSr, bpm, in.l, in.r, nullptr, nullptr, {}, 0, out.l,
+                          out.r);
+            double mid = 0.0;
+            double side = 0.0;
+            for (std::size_t i = 0; i < out.l.size(); ++i) {
+                const double sum = out.l[i] + out.r[i];
+                const double difference = out.l[i] - out.r[i];
+                mid += sum * sum;
+                side += difference * difference;
+            }
+            REQUIRE(mid > 0.0);
+            return db(std::sqrt(side / mid));
+        };
+        const double start = sideToMidDb(0.0f);
+        const double half = sideToMidDb(0.5f);
+        const double end = sideToMidDb(1.0f);
+        CAPTURE(loop, start, half, end);
+        CHECK(half > start + 1.0);
+        CHECK(end > half + 1.0);
+    }
+}
+
 TEST_CASE("At full Stack only the voices sound, and Spread puts the first left and the second right", "[engine]") {
     Params p = stacked(1.0f);
     p[ParamId::spread] = 1.0f;

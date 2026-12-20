@@ -147,6 +147,16 @@
             "amount": -0.8
         },
         {
+            "source": "Macro 1",
+            "dest": "stretch",
+            "amount": -0.16
+        },
+        {
+            "source": "Macro 1",
+            "dest": "texture",
+            "amount": -0.78
+        },
+        {
             "source": "Macro 2",
             "dest": "glide",
             "amount": 0.9,
@@ -170,6 +180,17 @@
                     "smooth"
                 ]
             ]
+        },
+        {
+            "source": "Macro 2",
+            "dest": "texture",
+            "amount": -0.65
+        },
+        {
+            "source": "Mod 1",
+            "dest": "shift",
+            "amount": 0.13,
+            "via": "Macro 2"
         },
         {
             "source": "Macro 3",
@@ -197,9 +218,24 @@
             ]
         },
         {
+            "source": "Macro 3",
+            "dest": "width",
+            "amount": 0.77
+        },
+        {
             "source": "Macro 4",
             "dest": "stretch",
             "amount": 0.4
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shift",
+            "amount": 0.292
+        },
+        {
+            "source": "Macro 4",
+            "dest": "formant",
+            "amount": 0.32
         },
         {
             "source": "Macro 5",
@@ -210,6 +246,17 @@
             "source": "Macro 5",
             "dest": "width",
             "amount": 0.2
+        },
+        {
+            "source": "Macro 5",
+            "dest": "tilt",
+            "amount": 0.34
+        },
+        {
+            "source": "Mod 2",
+            "dest": "width",
+            "amount": 1.0,
+            "via": "Macro 5"
         },
         {
             "source": "Macro 6",
@@ -245,6 +292,11 @@
             "source": "Macro 6",
             "dest": "resolve",
             "amount": 0.6
+        },
+        {
+            "source": "Macro 6",
+            "dest": "tilt",
+            "amount": 0.47
         },
         {
             "source": "Macro 7",

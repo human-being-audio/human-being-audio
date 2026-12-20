@@ -142,6 +142,11 @@
             "amount": -0.8
         },
         {
+            "source": "Macro 1",
+            "dest": "stretch",
+            "amount": -0.16
+        },
+        {
             "source": "Macro 2",
             "dest": "glide",
             "amount": 0.9,
@@ -165,6 +170,17 @@
                     "smooth"
                 ]
             ]
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tilt",
+            "amount": 0.37
+        },
+        {
+            "source": "Mod 1",
+            "dest": "shift",
+            "amount": 0.3,
+            "via": "Macro 2"
         },
         {
             "source": "Macro 3",

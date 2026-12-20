@@ -142,6 +142,16 @@
             "amount": -0.8
         },
         {
+            "source": "Macro 1",
+            "dest": "stretch",
+            "amount": -0.16
+        },
+        {
+            "source": "Macro 1",
+            "dest": "texture",
+            "amount": -0.78
+        },
+        {
             "source": "Macro 2",
             "dest": "echoFeedback",
             "amount": 0.667
@@ -162,9 +172,25 @@
             "amount": -0.6
         },
         {
+            "source": "Macro 3",
+            "dest": "texture",
+            "amount": -0.65
+        },
+        {
+            "source": "Mod 1",
+            "dest": "shift",
+            "amount": 0.13,
+            "via": "Macro 3"
+        },
+        {
             "source": "Macro 4",
             "dest": "climb",
             "amount": -0.583
+        },
+        {
+            "source": "Macro 4",
+            "dest": "tilt",
+            "amount": -0.45
         },
         {
             "source": "Macro 5",
@@ -197,9 +223,24 @@
             "amount": 0.556
         },
         {
+            "source": "Macro 5",
+            "dest": "tilt",
+            "amount": -0.53
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.062
+        },
+        {
             "source": "Macro 6",
             "dest": "pingPong",
             "amount": -1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "width",
+            "amount": -0.61
         },
         {
             "source": "Macro 7",
@@ -235,6 +276,11 @@
             "source": "Macro 7",
             "dest": "echoFeedback",
             "amount": 0.556
+        },
+        {
+            "source": "Macro 7",
+            "dest": "tilt",
+            "amount": 0.53
         },
         {
             "source": "Macro 8",

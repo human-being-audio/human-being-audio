@@ -147,6 +147,11 @@
             "amount": -0.8
         },
         {
+            "source": "Macro 1",
+            "dest": "tilt",
+            "amount": -0.45
+        },
+        {
             "source": "Macro 2",
             "dest": "glide",
             "amount": 0.9,
@@ -172,9 +177,25 @@
             ]
         },
         {
+            "source": "Macro 2",
+            "dest": "texture",
+            "amount": -0.5
+        },
+        {
+            "source": "Mod 1",
+            "dest": "shift",
+            "amount": 0.13,
+            "via": "Macro 2"
+        },
+        {
             "source": "Macro 3",
             "dest": "reach",
             "amount": -0.6
+        },
+        {
+            "source": "Macro 3",
+            "dest": "width",
+            "amount": -0.61
         },
         {
             "source": "Macro 4",
@@ -185,6 +206,11 @@
             "source": "Macro 4",
             "dest": "reach",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 4",
+            "dest": "tilt",
+            "amount": 0.53
         },
         {
             "source": "Macro 5",
@@ -240,6 +266,16 @@
             "source": "Macro 8",
             "dest": "echoFeedback",
             "amount": 0.556
+        },
+        {
+            "source": "Macro 8",
+            "dest": "width",
+            "amount": 0.59
+        },
+        {
+            "source": "Macro 8",
+            "dest": "tilt",
+            "amount": 0.28
         }
     ],
     "mod4Curve": [

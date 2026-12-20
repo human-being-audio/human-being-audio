@@ -172,6 +172,16 @@
             "amount": -0.8
         },
         {
+            "source": "Macro 2",
+            "dest": "stretch",
+            "amount": -0.16
+        },
+        {
+            "source": "Macro 2",
+            "dest": "texture",
+            "amount": -0.78
+        },
+        {
             "source": "Macro 3",
             "dest": "odd",
             "amount": 1.0
@@ -180,6 +190,11 @@
             "source": "Macro 3",
             "dest": "reach",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "tilt",
+            "amount": 0.53
         },
         {
             "source": "Macro 4",
@@ -232,9 +247,25 @@
             ]
         },
         {
+            "source": "Macro 5",
+            "dest": "width",
+            "amount": 0.63
+        },
+        {
+            "source": "Mod 1",
+            "dest": "shift",
+            "amount": 0.14,
+            "via": "Macro 5"
+        },
+        {
             "source": "Macro 6",
             "dest": "shade",
             "amount": -0.889
+        },
+        {
+            "source": "Macro 6",
+            "dest": "tilt",
+            "amount": -0.45
         },
         {
             "source": "Macro 7",

@@ -113,7 +113,7 @@
     "macroNames": [
         "Bells",
         "Spread",
-        "Blend",
+        "Open",
         "Detune",
         "Echo",
         "Strongest",
@@ -135,6 +135,16 @@
             "source": "Macro 1",
             "dest": "stretch",
             "amount": 0.4
+        },
+        {
+            "source": "Macro 1",
+            "dest": "shift",
+            "amount": 0.292
+        },
+        {
+            "source": "Macro 1",
+            "dest": "formant",
+            "amount": 0.32
         },
         {
             "source": "Macro 2",
@@ -162,9 +172,19 @@
             ]
         },
         {
+            "source": "Macro 2",
+            "dest": "width",
+            "amount": 0.77
+        },
+        {
             "source": "Macro 3",
             "dest": "mix",
-            "amount": -1.0
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 3",
+            "dest": "tilt",
+            "amount": 0.48
         },
         {
             "source": "Macro 4",
@@ -212,9 +232,30 @@
             "amount": 0.6
         },
         {
+            "source": "Macro 5",
+            "dest": "texture",
+            "amount": -0.64
+        },
+        {
+            "source": "Mod 1",
+            "dest": "tilt",
+            "amount": 0.76,
+            "via": "Macro 5"
+        },
+        {
             "source": "Macro 6",
             "dest": "focus",
             "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "width",
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 6",
+            "dest": "tilt",
+            "amount": -0.33
         },
         {
             "source": "Macro 7",

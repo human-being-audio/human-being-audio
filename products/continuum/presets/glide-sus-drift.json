@@ -147,6 +147,11 @@
             "amount": -0.8
         },
         {
+            "source": "Macro 1",
+            "dest": "tilt",
+            "amount": -0.45
+        },
+        {
             "source": "Macro 2",
             "dest": "glide",
             "amount": 0.9,
@@ -170,6 +175,11 @@
                     "smooth"
                 ]
             ]
+        },
+        {
+            "source": "Macro 2",
+            "dest": "shift",
+            "amount": 0.208
         },
         {
             "source": "Macro 3",
@@ -197,6 +207,16 @@
             ]
         },
         {
+            "source": "Macro 3",
+            "dest": "width",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 3",
+            "dest": "texture",
+            "amount": -0.81
+        },
+        {
             "source": "Macro 4",
             "dest": "detune",
             "amount": -0.56
@@ -204,12 +224,27 @@
         {
             "source": "Macro 4",
             "dest": "width",
-            "amount": -0.15
+            "amount": -0.46
+        },
+        {
+            "source": "Macro 4",
+            "dest": "texture",
+            "amount": -0.75
         },
         {
             "source": "Macro 5",
             "dest": "stretch",
             "amount": 0.4
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shift",
+            "amount": 0.292
+        },
+        {
+            "source": "Macro 5",
+            "dest": "formant",
+            "amount": 0.32
         },
         {
             "source": "Macro 6",
@@ -252,6 +287,16 @@
             "amount": 1.0
         },
         {
+            "source": "Macro 7",
+            "dest": "width",
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 7",
+            "dest": "tilt",
+            "amount": -0.33
+        },
+        {
             "source": "Macro 8",
             "dest": "echo",
             "amount": 1.0,
@@ -285,6 +330,16 @@
             "source": "Macro 8",
             "dest": "echoFeedback",
             "amount": 0.556
+        },
+        {
+            "source": "Macro 8",
+            "dest": "width",
+            "amount": 0.59
+        },
+        {
+            "source": "Macro 8",
+            "dest": "tilt",
+            "amount": 0.28
         }
     ],
     "mod4Curve": [

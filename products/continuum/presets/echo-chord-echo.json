@@ -112,7 +112,7 @@
     },
     "macroNames": [
         "Gravity",
-        "Repeats",
+        "Shimmer",
         "Spread",
         "Climb",
         "Dub",
@@ -142,6 +142,16 @@
             "amount": 0.3
         },
         {
+            "source": "Macro 1",
+            "dest": "tilt",
+            "amount": -0.43
+        },
+        {
+            "source": "Macro 1",
+            "dest": "width",
+            "amount": -0.32
+        },
+        {
             "source": "Macro 2",
             "dest": "echoFeedback",
             "amount": 0.667
@@ -150,6 +160,16 @@
             "source": "Macro 2",
             "dest": "echo",
             "amount": 0.6
+        },
+        {
+            "source": "Macro 2",
+            "dest": "shift",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 2",
+            "dest": "echoTilt",
+            "amount": 0.55
         },
         {
             "source": "Macro 3",
@@ -177,9 +197,19 @@
             ]
         },
         {
+            "source": "Macro 3",
+            "dest": "tilt",
+            "amount": 0.47
+        },
+        {
             "source": "Macro 4",
             "dest": "climb",
             "amount": 0.583
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shift",
+            "amount": 0.292
         },
         {
             "source": "Macro 5",
@@ -212,9 +242,24 @@
             "amount": 0.556
         },
         {
+            "source": "Macro 5",
+            "dest": "tilt",
+            "amount": -0.53
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.062
+        },
+        {
             "source": "Macro 6",
             "dest": "pingPong",
             "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "width",
+            "amount": 0.77
         },
         {
             "source": "Macro 7",
@@ -250,6 +295,16 @@
             "source": "Macro 7",
             "dest": "echoFeedback",
             "amount": 0.556
+        },
+        {
+            "source": "Macro 7",
+            "dest": "width",
+            "amount": -0.46
+        },
+        {
+            "source": "Macro 7",
+            "dest": "texture",
+            "amount": -0.75
         },
         {
             "source": "Macro 8",

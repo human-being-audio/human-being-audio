@@ -244,7 +244,7 @@
         {
             "source": "Macro 7",
             "dest": "texture",
-            "amount": -1.0,
+            "amount": -0.75,
             "map": [
                 [
                     0.0,
@@ -270,6 +270,11 @@
             "source": "Macro 7",
             "dest": "focus",
             "amount": -0.8
+        },
+        {
+            "source": "Macro 7",
+            "dest": "width",
+            "amount": -0.46
         },
         {
             "source": "Macro 8",

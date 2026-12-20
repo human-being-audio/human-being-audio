@@ -18,8 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import Route, main, own_routes, set_macros
-from macros_lib import rounded_route as route
+from macros_lib import SOURCES, Route, main, own_routes, route, set_macros
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
@@ -64,55 +63,107 @@ EVEN = [[0.0, 0.0, 0.0, "smooth"], [0.5, 0.62, 0.0, "smooth"], [1.0, 1.0, 0.0, "
 # A move whose first half already changes the most (a glide's time): it saves its larger steps for the second half.
 LATE = [[0.0, 0.0, 0.0, "smooth"], [0.5, 0.2, 0.0, "smooth"], [1.0, 1.0, 0.0, "smooth"]]
 
-DESIGN: dict[str, list[str]] = {
-    "mpe-glass-keys": ["morph", "slide", "spread", "detune", "blend", "bells", "rise", "wide"],
-    "mpe-string-pull": ["stack", "morph", "bloom", "spread", "detune", "slide", "echo", "pan"],
-    "mpe-reese-choir": ["morph", "stack", "slide", "spread", "detune", "guard", "bells", "pan"],
-    "init": ["morph", "slide", "spread", "detune", "echo", "climb", "rise", "wide"],
-    "tune-key-lock": ["morph", "slide", "spread", "squeeze", "detune", "rise", "echo", "wide"],
-    "tune-tuned-break": ["morph", "slide", "spread", "bells", "echo", "rise", "pure", "wide"],
-    "tune-chord-snap": ["morph", "slide", "spread", "bells", "detune", "echo", "pure", "wide"],
-    "tune-soft-correct": ["firm", "snap", "rise", "bells", "detune", "echo", "climb", "wide"],
-    "tune-dorian-low-end": ["morph", "slide", "spread", "squeeze", "detune", "echo", "rise", "wide"],
-    "tune-phrygian-edge": ["morph", "slide", "spread", "squeeze", "detune", "echo", "tone", "wide"],
-    "tune-whole-tone-tilt": ["morph", "slide", "spread", "bells", "detune", "echo", "pure", "wide"],
-    "glide-slow-gravity": ["morph", "slide", "spread", "detune", "echo", "climb", "bells", "wide"],
-    "glide-liquid-fifths": ["morph", "slide", "spread", "detune", "echo", "climb", "bells", "wide"],
-    "glide-sus-drift": ["morph", "slide", "spread", "detune", "bells", "climb", "focus", "space"],
-    "glide-bend-into-key": ["morph", "slide", "spread", "detune", "echo", "climb", "bells", "wide"],
-    "glide-octave-fold": ["morph", "slide", "spread", "detune", "echo", "climb", "bells", "wide"],
-    "glide-lydian-float": ["morph", "slide", "spread", "detune", "echo", "rise", "blend", "wide"],
-    "glide-mixolydian-sway": ["morph", "slide", "spread", "bells", "detune", "echo", "climb", "wide"],
-    "echo-chord-echo": ["morph", "repeats", "spread", "climb", "dub", "bounce", "duck", "wide"],
-    "echo-resolving-dub": ["morph", "repeats", "resolve", "climb", "rise", "bounce", "duck", "wide"],
-    "echo-fourth-stairs": ["morph", "repeats", "resolve", "climb", "dub", "bounce", "duck", "wide"],
-    "echo-falling-fifths": ["morph", "repeats", "resolve", "climb", "dub", "bounce", "duck", "wide"],
-    "echo-octave-ladder": ["morph", "repeats", "resolve", "climb", "dub", "bounce", "duck", "wide"],
-    "echo-ping-resolve": ["morph", "repeats", "resolve", "climb", "dub", "bounce", "duck", "wide"],
-    "echo-dark-steps": ["morph", "repeats", "resolve", "climb", "dub", "bounce", "duck", "wide"],
-    "echo-triplet-bloom": ["morph", "repeats", "resolve", "climb", "dub", "bounce", "duck", "wide"],
-    "harmonics-harmonic-lens": ["morph", "slide", "spread", "hollow", "bells", "detune", "echo", "wide"],
-    "harmonics-hollow-reed": ["morph", "slide", "spread", "hollow", "bells", "detune", "climb", "wide"],
-    "harmonics-overtone-drone": ["morph", "slide", "spread", "hollow", "bells", "detune", "rise", "space"],
-    "harmonics-bright-series": ["morph", "slide", "spread", "hollow", "bells", "echo", "climb", "wide"],
-    "sidechain-borrowed-chord": ["morph", "slide", "spread", "focus", "detune", "echo", "rise", "wide"],
-    "sidechain-cross-glide": ["spread", "space", "bells", "squeeze", "detune", "echo", "rise", "wide"],
-    "colour-upper-partials": ["rise", "blend", "vowel", "bells", "detune", "squeeze", "guard", "wide"],
-    "colour-stretched-bell": ["bells", "spread", "blend", "detune", "echo", "focus", "rise", "wide"],
-    "colour-spectral-squeeze": ["squeeze", "blend", "rise", "detune", "echo", "climb", "pure", "wide"],
-    "colour-vowel-keeper": ["morph", "slide", "spread", "rise", "detune", "echo", "pure", "wide"],
-    "colour-partial-chorus": ["morph", "detune", "bells", "rise", "blend", "echo", "wide", "space"],
-    "colour-tonal-skeleton": ["morph", "slide", "spread", "wide", "detune", "echo", "bells", "rise"],
-    "harmonics-odd-pulse": ["morph", "slide", "spread", "bells", "detune", "echo", "rise", "wide"],
-    "colour-tidal-rise": ["vowel", "blend", "bells", "squeeze", "detune", "echo", "guard", "wide"],
-    "stack-choir-of-one": ["stack", "morph", "bloom", "drift", "shade", "strum", "echo", "pan"],
-    "stack-strummed-glass": ["stack", "strum", "bloom", "shade", "morph", "echo", "climb", "pan"],
-    "stack-slow-bloom": ["stack", "bloom", "morph", "drift", "shade", "echo", "climb", "pan"],
-    "stack-power-stack": ["stack", "morph", "shade", "bloom", "strum", "detune", "echo", "pan"],
-    "stack-sus-halo": ["stack", "bloom", "morph", "shade", "repeats", "climb", "duck", "pan"],
-    "stack-tuned-drum-chord": ["stack", "morph", "strum", "tone", "bloom", "detune", "echo", "pan"],
-    "stack-ensemble-drift": ["stack", "drift", "bloom", "detune", "strum", "morph", "echo", "pan"],
-    "stack-overtone-choir": ["stack", "morph", "hollow", "bloom", "drift", "shade", "echo", "pan"],
+# The partials alone can leave a percussive input almost untouched. Pair the pitch move with a change
+# to its texture, stereo field or tone. A third item names a Motion lane, with the macro scaling its depth.
+ACCENT_NAMES = {"shimmer": "Shimmer", "open": "Open", "gather": "Gather", "bloom": "Lift"}
+ACCENTS: dict[str, list[tuple[str, float] | tuple[str, float, str]]] = {
+    "": [],
+    "bend": [("shift", 0.13, "Mod 1"), ("texture", -0.65)],
+    "bloom": [("shift", 0.208), ("echo", 0.66)],
+    "blur": [("stretch", 0.26), ("width", 0.58)],
+    "body": [("tilt", -0.42), ("guardHz", -0.65)],
+    "centre": [("width", -0.61)],
+    "close": [("width", -0.77)],
+    "dark": [("tilt", -0.53), ("outputGain", -0.062)],
+    "down": [("shift", -0.208)],
+    "drift": [("shift", 0.07, "Mod 2"), ("width", 0.64)],
+    "dusk": [("tilt", -0.45)],
+    "edge": [("tilt", 0.43), ("texture", -0.7)],
+    "fan": [("width", 0.77)],
+    "fifth": [("shift", 0.292)],
+    "flare": [("tilt", 0.76, "Mod 1"), ("texture", -0.64)],
+    "flutter": [("tilt", 1.0, "Mod 1")],
+    "focus": [("width", -0.48), ("tilt", -0.33)],
+    "fray": [("stretch", -0.16), ("texture", -0.78)],
+    "gather": [("width", -0.68), ("stretch", -0.16)],
+    "halo": [("width", 0.59), ("tilt", 0.28)],
+    "haze": [("stretch", 0.16), ("width", 0.64)],
+    "isolate": [("width", -0.65), ("texture", -0.98)],
+    "lift": [("shift", 0.208)],
+    "loft": [("width", 0.76), ("texture", -0.81)],
+    "nasal": [("shift", 0.125), ("texture", -0.8)],
+    "octave": [("guardHz", -0.64), ("shift", 0.5)],
+    "open": [("mix", 0.56), ("tilt", 0.48)],
+    "pluck": [("texture", -0.88), ("tilt", 0.34)],
+    "pulse": [("width", 0.95, "Mod 1")],
+    "rhythm": [("width", 0.96, "Mod 2"), ("shift", 0.45, "Mod 1")],
+    "ring": [("shift", 0.292), ("formant", 0.32)],
+    "scoop": [("guardHz", -0.64), ("stretch", -0.2)],
+    "shake": [("shift", 0.3, "Mod 1"), ("tilt", 0.37)],
+    "shimmer": [("shift", 0.5), ("echoTilt", 0.55)],
+    "shine": [("tilt", 0.47)],
+    "soften": [("tilt", -0.58)],
+    "spring": [("stretch", 0.16), ("tilt", 0.4)],
+    "swing": [("tilt", 0.95, "Mod 1"), ("texture", -0.8)],
+    "swoop": [("guardHz", -0.8), ("stretch", 0.32)],
+    "thin": [("tilt", 0.53)],
+    "tight": [("width", -0.46), ("texture", -0.75)],
+    "tremolo": [("width", 0.6), ("tilt", 0.79, "Mod 1")],
+    "vibrato": [("shift", 0.14, "Mod 1"), ("width", 0.63)],
+    "wave": [("width", 1.0, "Mod 2"), ("tilt", 0.34)],
+    "weight": [("tilt", -0.43), ("width", -0.32)],
+}
+
+# Each position is a move, optionally paired with an accent from the table above.
+DESIGN = {
+    "mpe-glass-keys": "morph+dusk slide+scoop spread+fan detune+drift blend+close bells+ring rise wide",
+    "mpe-string-pull": "stack+octave morph+fray bloom+flare spread+fan detune+drift slide+lift echo+shine pan",
+    "mpe-reese-choir": "morph+fray stack+octave slide+bend spread+fan detune guard+edge bells pan",
+    "init": "morph+fray slide+bend spread+fan detune+drift echo+shine climb rise wide",
+    "tune-key-lock": "morph+fray slide+lift spread squeeze detune rise echo wide",
+    "tune-tuned-break": "morph slide spread bells echo rise pure+centre wide",
+    "tune-chord-snap": "morph slide spread bells detune echo pure+tight wide",
+    "tune-soft-correct": "firm+tight snap+spring rise bells detune echo climb wide",
+    "tune-dorian-low-end": "morph slide spread squeeze detune echo rise wide",
+    "tune-phrygian-edge": "morph slide spread squeeze detune echo tone wide",
+    "tune-whole-tone-tilt": "morph slide spread bells detune echo pure+gather wide",
+    "glide-slow-gravity": "morph+fray slide+spring spread+fan detune+drift echo+flare climb bells+shine wide",
+    "glide-liquid-fifths": "morph+fray slide+pluck spread+centre detune+drift echo+flare climb bells+ring wide",
+    "glide-sus-drift": "morph+dusk slide+lift spread+loft detune+tight bells+ring climb focus+focus space+halo",
+    "glide-bend-into-key": "morph+fray slide+bend spread+fan detune+drift echo+shine climb bells+ring wide",
+    "glide-octave-fold": "morph+haze slide+bend spread+centre detune+wave echo+shine climb bells+ring wide",
+    "glide-lydian-float": "morph+isolate slide+bloom spread+swoop detune+blur echo+shake rise blend wide",
+    "glide-mixolydian-sway": "morph+dusk slide+swing spread+fan bells+octave detune+drift echo+halo climb wide",
+    "echo-chord-echo": "morph+weight repeats+shimmer spread+shine climb+fifth dub+dark bounce+fan duck+tight wide",
+    "echo-resolving-dub": "morph+weight repeats+shimmer resolve+bend climb+lift rise bounce+rhythm duck+focus wide",
+    "echo-fourth-stairs": "morph+fray repeats+flutter resolve+wave climb+fifth dub+dark bounce+centre duck+thin wide",
+    "echo-falling-fifths": "morph+weight repeats+flutter resolve+drift climb+down dub+dark bounce+centre duck+thin wide",
+    "echo-octave-ladder": "morph+fray repeats resolve+bend climb+dusk dub+dark bounce+centre duck+thin wide",
+    "echo-ping-resolve": "morph+fray repeats+shimmer resolve climb dub+dark bounce+centre duck+thin wide",
+    "echo-dark-steps": "morph+body repeats+shimmer resolve+centre climb+lift dub+shine bounce+rhythm duck wide",
+    "echo-triplet-bloom": "morph+body repeats+flutter resolve+wave climb+fifth dub+down bounce+centre duck+tight wide",
+    "harmonics-harmonic-lens": "morph+dusk slide+bend spread+fan hollow+tight bells+ring detune+drift echo+shine wide",
+    "harmonics-hollow-reed": "morph+fray slide+bend spread hollow+weight bells+ring detune+wave climb wide",
+    "harmonics-overtone-drone": "morph+dusk slide+bend spread+centre hollow+thin bells detune rise space+halo",
+    "harmonics-bright-series": "morph+fray slide+swing spread+fan hollow+tight bells+shine echo+tremolo climb wide",
+    "sidechain-borrowed-chord": "morph+fray slide+bend spread+fan focus+focus detune echo+shine rise wide",
+    "sidechain-cross-glide": "spread+fan space bells+ring squeeze detune echo+flare rise wide",
+    "colour-upper-partials": "rise blend vowel+nasal bells detune+drift squeeze guard+isolate wide",
+    "colour-stretched-bell": "bells+ring spread+fan blend+open detune echo+flare focus+focus rise wide",
+    "colour-spectral-squeeze": "squeeze blend+soften rise detune echo+halo climb pure+centre wide",
+    "colour-vowel-keeper": "morph+fray slide+bend spread+fan rise detune echo+flare pure+tight wide",
+    "colour-partial-chorus": "morph+weight detune+tight bells+octave rise blend+close echo+flare wide space",
+    "colour-tonal-skeleton": "morph+fray slide+shake spread wide detune echo bells rise",
+    "harmonics-odd-pulse": "morph+fray slide+bend spread+fan bells+ring detune+wave echo+shine rise wide",
+    "colour-tidal-rise": "vowel+ring blend+open bells+octave squeeze+down detune+wave echo+flare guard+edge wide",
+    "stack-choir-of-one": "stack+centre morph bloom+halo drift+flutter shade+dark strum+pluck echo pan",
+    "stack-strummed-glass": "stack strum+shake bloom shade morph echo+flare climb+fifth pan",
+    "stack-slow-bloom": "stack+centre bloom morph+fray drift+flutter shade echo+halo climb+fifth pan",
+    "stack-power-stack": "stack morph shade bloom strum+pulse detune echo pan",
+    "stack-sus-halo": "stack bloom+flare morph+fray shade+dark repeats climb duck pan",
+    "stack-tuned-drum-chord": "stack morph strum+flutter tone+edge bloom detune echo pan",
+    "stack-ensemble-drift": "stack drift+tight bloom detune strum+flutter morph echo+halo pan",
+    "stack-overtone-choir": "stack morph+fray hollow+thin bloom drift+vibrato shade+dusk echo pan",
 }
 
 
@@ -281,17 +332,31 @@ def build_macros(stem: str, preset: dict) -> tuple[list[str], list[Route]]:
     p = preset["params"]
     names: list[str] = []
     routes: list[Route] = []
-    for slot, key in enumerate(DESIGN[stem], start=1):
+    for slot, design in enumerate(DESIGN[stem].split()):
+        source = SOURCES[slot]
+        key, _, accent = design.partition("+")
         name, sends = move(key, p)
-        names.append(name)
-        routes += [route(f"Macro {slot}", send[0], send[1], *send[2:]) for send in sends if send[1] != 0.0]
+        direct = {dest: route(source, dest, amount, *curve) for dest, amount, *curve in sends if amount}
+        motion: list[Route] = []
+        for send in ACCENTS[accent]:
+            dest, amount = send[:2]
+            if len(send) == 3:
+                motion.append(route(send[2], dest, amount, via=source))
+                continue
+            if dest in REACH:
+                amount = room(p, dest, amount * REACH[dest][0])
+            if amount:
+                direct[dest] = route(source, dest, amount, direct[dest].get("map") if dest in direct else None)
+        names.append(ACCENT_NAMES.get(accent, name))
+        routes.extend(direct.values())
+        routes.extend(motion)
     return names, routes
 
 
 def rewritten(stem: str, preset: dict) -> dict:
-    kept = own_routes(preset)
+    kept = [r for r in own_routes(preset) if r.get("via") not in SOURCES]
     names, macro_routes = build_macros(stem, preset)
-    return set_macros(preset, names, kept + macro_routes[: max(0, SLOTS - FREE - len(kept))])
+    return set_macros(preset, names, kept + macro_routes)
 
 
 if __name__ == "__main__":
