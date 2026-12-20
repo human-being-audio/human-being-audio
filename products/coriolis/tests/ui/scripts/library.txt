@@ -1,0 +1,10 @@
+focus 8
+tick 10
+down 1001 496
+up 1001 496
+tick 8
+down 133 537
+up 133 537
+tick 5
+expect mix 0.56 0.001
+expect nodeARate 0.09 0.001
