@@ -78,13 +78,7 @@ FakeModel::FakeModel() : engine_(std::make_unique<Engine>()) {
 
 FakeModel::~FakeModel() = default;
 
-void FakeModel::begin(ParamId id) {
-    if (curveOpen_) {
-        curveOpen_ = false;
-        commit();
-    }
-    SnapshotGestures::begin(id);
-}
+void FakeModel::begin(ParamId id) { SnapshotGestures::begin(id); }
 
 void FakeModel::set(ParamId id, float real) {
     params_[id] = clampValue(spec(id), real);
@@ -94,7 +88,7 @@ void FakeModel::set(ParamId id, float real) {
 
 void FakeModel::end(ParamId id) {
     SnapshotGestures::end(id);
-    if (!isPerformanceParam(id))
+    if (!editingCurve() && !isPerformanceParam(id))
         commit();
 }
 
@@ -111,13 +105,7 @@ void FakeModel::setModRoute(int slot, const ModRoute& route) {
         commit();
 }
 
-void FakeModel::beginMatrixEdit() {
-    if (curveOpen_) {
-        curveOpen_ = false;
-        commit();
-    }
-    SnapshotGestures::beginMatrixEdit();
-}
+void FakeModel::beginMatrixEdit() { SnapshotGestures::beginMatrixEdit(); }
 
 void FakeModel::endMatrixEdit() {
     SnapshotGestures::endMatrixEdit();
@@ -131,14 +119,13 @@ Curve FakeModel::motionCurve(int motion) const {
 void FakeModel::setMotionCurve(int motion, const Curve& curve) {
     curves_[static_cast<std::size_t>(std::clamp(motion, 0, kMotionCount - 1))] = curve;
     publish();
-    if (!curveOpen_)
+    if (!editingCurve())
         commit();
 }
 
-void FakeModel::beginCurveEdit() {
-    if (curveOpen_)
-        commit();
-    curveOpen_ = true;
+void FakeModel::endCurveEdit() {
+    SnapshotGestures::endCurveEdit();
+    commit();
 }
 
 void FakeModel::setMacroNames(const MacroNames& names) {
@@ -155,13 +142,7 @@ void FakeModel::setGrooveBank(const GrooveBank& bank) {
         commit();
 }
 
-void FakeModel::beginGrooveEdit() {
-    if (curveOpen_) {
-        curveOpen_ = false;
-        commit();
-    }
-    inGrooveEdit_ = true;
-}
+void FakeModel::beginGrooveEdit() { inGrooveEdit_ = true; }
 
 void FakeModel::endGrooveEdit() {
     if (!inGrooveEdit_)
@@ -363,10 +344,6 @@ void FakeModel::commit() {
 }
 
 void FakeModel::undo() {
-    if (curveOpen_) {
-        curveOpen_ = false;
-        commit();
-    }
     if (undoAt_ <= 0)
         return;
     --undoAt_;

@@ -67,7 +67,6 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     // Invalidates a finished WAV export whenever a modulator curve changes.
     void setModCurve(int modulator, const hba::dsp::Curve& curve) override;
     // Closes a curve edit begun outside the kit, dropping its step when nothing changed.
-    void endCurveEdit() { dropIfUnchanged(); }
 
     // The library's prints (each preset's hit rendered and measured from its start).
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;

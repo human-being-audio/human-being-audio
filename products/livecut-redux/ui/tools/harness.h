@@ -52,6 +52,7 @@ class Harness final : public hba::kit::SnapshotGestures<Model> {
     hba::dsp::Curve modCurve(int mod) const override { return inner_->modCurve(mod); }
     void setModCurve(int mod, const hba::dsp::Curve& curve) override { inner_->setModCurve(mod, curve); }
     void beginCurveEdit() override { inner_->beginCurveEdit(); }
+    void endCurveEdit() override { inner_->endCurveEdit(); }
     std::string macroName(int k) const override { return inner_->macroName(k); }
     void setMacroName(int k, const std::string& name) override { inner_->setMacroName(k, name); }
     const Telemetry& visuals() const override { return inner_->visuals(); }

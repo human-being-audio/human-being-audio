@@ -172,6 +172,8 @@ struct Stroke {
     void finish() {
         if (row >= 0 && enabled)
             ctx.model.end(Id::sequence);
+        else if (row >= 0)
+            ctx.model.endCurveEdit();
         row = -1;
     }
 };

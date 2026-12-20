@@ -23,10 +23,13 @@ template <class Base, class Id = typename Base::ParamId> class SnapshotGestures 
 
     void beginMatrixEdit() override { gesture(matrixOpen_, true); }
     void endMatrixEdit() override { gesture(matrixOpen_, false); }
-    int openGestures() const noexcept { return openParameters() + matrixOpen_ + faults_; }
+    void beginCurveEdit() override { gesture(curveOpen_, true); }
+    void endCurveEdit() override { gesture(curveOpen_, false); }
+    int openGestures() const noexcept { return openParameters() + matrixOpen_ + curveOpen_ + faults_; }
 
   protected:
     int openParameters() const noexcept { return static_cast<int>(std::count(open_.begin(), open_.end(), true)); }
+    bool editingCurve() const noexcept { return curveOpen_; }
     bool editingMatrix() const noexcept { return matrixOpen_; }
 
     void gesture(bool& open, bool down) noexcept {
@@ -45,6 +48,7 @@ template <class Base, class Id = typename Base::ParamId> class SnapshotGestures 
     }
 
     std::array<bool, static_cast<std::size_t>(Id::count)> open_{};
+    bool curveOpen_ = false;
     bool matrixOpen_ = false;
     int faults_ = 0;
 };

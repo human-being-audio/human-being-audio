@@ -33,7 +33,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     void endMatrixEdit() override;
     Curve motionCurve(int motion) const override;
     void setMotionCurve(int motion, const Curve& curve) override;
-    void beginCurveEdit() override;
+    void endCurveEdit() override;
     MacroNames macroNames() const override { return names_; }
     void setMacroNames(const MacroNames& names) override;
 
@@ -133,7 +133,6 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     int undoAt_ = 0;
     bool slotB_ = false;
     Snapshot other_;
-    bool curveOpen_ = false;
     bool inGrooveEdit_ = false;
     // As the plug-in's processor builds it (hba/host/midi_learn.h): every parameter by key, the ones the host does not
     // automate refused.

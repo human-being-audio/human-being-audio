@@ -131,6 +131,7 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
         e.button_id = button;
         e.button_state = phase == Pointer::down || phase == Pointer::drag || phase == Pointer::doubleClick ? button : 0;
         e.is_down = e.button_state != 0;
+        e.is_cancelled = phase == Pointer::cancel;
         e.modifiers = (shift ? visage::kModifierShift : 0) | (alt_ ? visage::kModifierAlt : 0);
         e.repeat_click_count = phase == Pointer::doubleClick ? 2 : 1;
         e.wheel_delta_y = wheel;
@@ -166,6 +167,7 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
         if (pressed_)
             pressed_->onMouseDrag().callback(eventFor(pressed_));
         break;
+    case Pointer::cancel:
     case Pointer::up:
         if (pressed_)
             pressed_->onMouseUp().callback(eventFor(pressed_));

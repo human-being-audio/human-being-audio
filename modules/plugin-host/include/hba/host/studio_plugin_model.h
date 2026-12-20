@@ -117,6 +117,7 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
     void beginMatrixEdit() override { recordUndoBoundary(); }
     void endMatrixEdit() override { this->dropIfUnchanged(); }
     void beginCurveEdit() override { recordUndoBoundary(); }
+    void endCurveEdit() override { this->dropIfUnchanged(); }
 
     hba::core::MidiLearn* midiLearn() const override {
         if constexpr (requires { processor_.midiLearn().table(); })
