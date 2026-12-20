@@ -13,11 +13,11 @@ import {
   previousMonth,
   UNSUBSCRIBE,
 } from "../lib/digest.ts";
+import { POSTAL_ADDRESS } from "../lib/legal.ts";
 import { PAID_SLUGS, PORTAL } from "../lib/store.ts";
 import { pluginPath } from "../lib/structured-data.ts";
 import { PAID_ONLY } from "./listing.ts";
 
-const ADDRESS = "1 Test Street, Testville";
 // Two listed plug-ins, paid ones first while any is listed.
 const [FIRST, SECOND] = [
   ...PAID_SLUGS,
@@ -79,7 +79,7 @@ void test("a release's headlines are the bold lead-ins under What's new, as plai
 });
 
 void test("a month without releases makes no digest", () => {
-  assert.equal(composeDigest("2026-11", [], notesOf, ADDRESS), null);
+  assert.equal(composeDigest("2026-11", [], notesOf), null);
 });
 
 void test("one product's digest names its versions, its headlines, its notes and, for a paid one, the portal", () => {
@@ -89,8 +89,7 @@ void test("one product's digest names its versions, its headlines, its notes and
       { slug: FIRST, version: "1.2.0" },
       { slug: FIRST, version: "1.1.9" },
     ],
-    notesOf,
-    ADDRESS
+    notesOf
   );
   assert.ok(mail !== null);
   const { name } = PRODUCTS_BY_SLUG[FIRST];
@@ -114,7 +113,10 @@ void test("one product's digest names its versions, its headlines, its notes and
       part.includes(UNSUBSCRIBE),
       "every mail carries Resend's unsubscribe link"
     );
-    assert.ok(part.includes(ADDRESS), "every mail carries the postal address");
+    assert.ok(
+      part.includes(POSTAL_ADDRESS),
+      "every mail carries the postal address"
+    );
   }
 });
 
@@ -130,8 +132,7 @@ void test("a free plug-in's release links its download, and sends no one to the 
   const alone = composeDigest(
     "2026-11",
     [{ slug: free, version: "1.0.1" }],
-    notes,
-    ADDRESS
+    notes
   );
   assert.ok(alone !== null);
   assert.ok(
@@ -154,8 +155,7 @@ void test(
         { slug: FREE, version: "1.0.1" },
         { slug: FIRST, version: "1.2.0" },
       ],
-      freeNotes,
-      ADDRESS
+      freeNotes
     );
     assert.ok(mixed !== null);
     assert.ok(mixed.text.includes("Own one of the paid plugins here?"));
@@ -167,8 +167,7 @@ void test("note text is escaped in the HTML and can't become a Resend variable",
   const mail = composeDigest(
     "2026-11",
     [{ slug: FIRST, version: "1.2.0" }],
-    notesOf,
-    ADDRESS
+    notesOf
   );
   assert.ok(mail !== null);
   assert.ok(!mail.html.includes("<script>"));
@@ -184,12 +183,7 @@ void test("note text is escaped in the HTML and can't become a Resend variable",
 void test("a released version without its note makes no digest rather than an empty one", () => {
   assert.throws(
     () =>
-      composeDigest(
-        "2026-11",
-        [{ slug: FIRST, version: "9.9.9" }],
-        notesOf,
-        ADDRESS
-      ),
+      composeDigest("2026-11", [{ slug: FIRST, version: "9.9.9" }], notesOf),
     /No release note/u
   );
 });
@@ -201,15 +195,13 @@ void test("several products appear in the catalogue's order, each with its own n
       { slug: SECOND, version: "0.2.0" },
       { slug: FIRST, version: "1.2.0" },
     ],
-    notesOf,
-    "Line one\nLine <two>"
+    notesOf
   );
   assert.ok(mail !== null);
   const first = mail.text.indexOf(`${PRODUCTS_BY_SLUG[FIRST].name} 1.2.0`);
   const second = mail.text.indexOf(`${PRODUCTS_BY_SLUG[SECOND].name} 0.2.0`);
   assert.ok(first !== -1 && second !== -1 && first < second, mail.text);
   assert.ok(mail.html.includes(`${STUDIO.website}${changelogPath(SECOND)}`));
-  assert.ok(mail.html.includes("Line &lt;two&gt;"));
 });
 
 void test("the digest covers the calendar month before the run, across a year's turn", () => {
@@ -222,14 +214,14 @@ void test("a launch mail comes from the plug-in's newest release note in the rep
     (candidate) => readProductChangelog(candidate).length > 0
   );
   assert.ok(slug !== undefined);
-  const mail = composeLaunch(slug, readProductChangelog, ADDRESS);
+  const mail = composeLaunch(slug, readProductChangelog);
   assert.ok(mail !== null);
   const product = PRODUCTS_BY_SLUG[slug];
   assert.ok(mail.subject.includes(product.name));
   assert.ok(mail.text.includes(`${STUDIO.website}${pluginPath(slug)}`));
   assert.ok(mail.html.includes(UNSUBSCRIBE));
   assert.equal(
-    composeLaunch(slug, () => [], ADDRESS),
+    composeLaunch(slug, () => []),
     null
   );
 });

@@ -21,7 +21,6 @@ const webDir = path.resolve(import.meta.dirname, "../..");
 const TEST_LIST_ENV: Record<string, string> = {
   CRON_SECRET: "playwright-cron-secret",
   EMAIL_FROM: "Human Being Audio <news@example.test>",
-  EMAIL_POSTAL_ADDRESS: "1 Test Street, Testville",
   EMAIL_SIGNING_SECRET: "s".repeat(32),
   POLAR_ACCESS_TOKEN: "polar-playwright-test",
   RESEND_API_KEY: "re_playwright_test",

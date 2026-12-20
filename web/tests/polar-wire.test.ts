@@ -135,7 +135,6 @@ void test("every request the site makes to Polar arrives pinned to studio.json's
   const env = {
     CRON_SECRET: "cron-secret",
     EMAIL_FROM: "Human Being Audio <news@example.test>",
-    EMAIL_POSTAL_ADDRESS: "1 Test Street, Testville",
     EMAIL_SIGNING_SECRET: "s".repeat(32),
     POLAR_ACCESS_TOKEN: "polar_oat_test",
     POLAR_PRODUCT_IDS: JSON.stringify({ [storeKey(BUNDLE)]: "prod-1" }),

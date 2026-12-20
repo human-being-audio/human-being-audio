@@ -43,6 +43,10 @@ export const TRADEMARKS = `${STUDIO.repository}/blob/main/TRADEMARKS.md`;
 // THIRD-PARTY-NOTICES.txt name the same holder (factory/quality/test_repo_rules.py).
 export const FOUNDER = "Sean Dearnaley";
 export const COPYRIGHT = "© 2026 Sean Dearnaley";
+// A rented mailbox, not where anyone lives. Every page's footer and every list mail carry it, and
+// the law asks a marketing email for a postal address.
+export const POSTAL_ADDRESS =
+  "145 Tremont Street, Suite 201-1651, Boston, MA 02111, United States";
 export const THIRD_PARTY_NOTICES = `${STUDIO.repository}/blob/main/THIRD-PARTY-NOTICES.txt`;
 // Steinberg's usage guidelines ask for a format's line wherever the format is named: the footer
 // carries the line of each one the site names, and the manual an installer carries the VST line.
