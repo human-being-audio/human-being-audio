@@ -427,6 +427,16 @@ TEST_CASE("Only the factory row of a shared name selects its host program", "[pr
     REQUIRE(user >= 0);
     REQUIRE(names(bank)[static_cast<std::size_t>(user)] == "User/Init");
     CHECK(programs.current() == 0);
+    SECTION("a subfolder is a user bank even if it shares a factory category") {
+        REQUIRE(scratchFolder().getChildFile("Bass").createDirectory());
+        session.write("Bass/Init.json", R"({"name": "Init", "level": 0.4})");
+        bank.scan();
+        REQUIRE(names(bank).back() == "Bass/Init");
+        bank.load(static_cast<int>(bank.all().size()) - 1);
+        CHECK(programs.current() == 0);
+        bank.load(1);
+        CHECK(programs.current() == 2);
+    }
     SECTION("factory selection with the same display name") {
         bank.load(1);
         CHECK(programs.current() == 2);

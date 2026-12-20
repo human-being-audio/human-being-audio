@@ -90,13 +90,15 @@ template <class Traits> class StudioPresetBank {
             const auto& preset = presets_[static_cast<std::size_t>(selected_)];
             selected.emplace(preset.name, preset.category);
         }
+        const bool wasUser = selected_ >= factoryCount_;
         const auto factory = Traits::factory();
         presets_ = scanFactoryPresets<Preset>(factory.names, factory.originalFilenames, factory.count, factory.resource,
                                               parseFactory, Traits::categoryRank, Traits::order == PresetOrder::byFile,
                                               hba::core::firstPreset<Traits>());
+        factoryCount_ = static_cast<int>(presets_.size());
         appendUserPresets(presets_, userDirectory(), parseUser, kUserPresetCategory.data(),
                           userOrder() == PresetOrder::byName);
-        selected_ = selected ? indexOf(selected->first, selected->second) : -1;
+        selected_ = selected ? indexOf(selected->first, selected->second, wasUser) : -1;
         libraryScan.changed();
     }
 
@@ -148,8 +150,7 @@ template <class Traits> class StudioPresetBank {
         Traits::apply(stores_, preset);
         selected_ = index;
         selection.publish(session(), nameId(), toJuce(preset.name),
-                          preset.category == kUserPresetCategory ? PresetSelection::Origin::user
-                                                                 : PresetSelection::Origin::factory);
+                          index >= factoryCount_ ? PresetSelection::Origin::user : PresetSelection::Origin::factory);
     }
 
     void step(int delta) {
@@ -166,7 +167,7 @@ template <class Traits> class StudioPresetBank {
         if (!result)
             return result;
         scan();
-        selected_ = indexOf(preset.name, preset.category);
+        selected_ = indexOf(preset.name, preset.category, true);
         selection.publish(session(), nameId(), toJuce(preset.name), PresetSelection::Origin::user);
         return result;
     }
@@ -228,14 +229,17 @@ template <class Traits> class StudioPresetBank {
 
     juce::ValueTree& session() const { return stores_.state.state; }
 
-    int indexOf(const std::string& name, const std::string& category) const {
-        const auto found = std::find_if(presets_.begin(), presets_.end(),
+    int indexOf(const std::string& name, const std::string& category, bool user) const {
+        const auto boundary = presets_.begin() + factoryCount_;
+        const auto end = user ? presets_.end() : boundary;
+        const auto found = std::find_if(user ? boundary : presets_.begin(), end,
                                         [&](const Preset& p) { return p.name == name && p.category == category; });
-        return found == presets_.end() ? -1 : static_cast<int>(found - presets_.begin());
+        return found == end ? -1 : static_cast<int>(found - presets_.begin());
     }
 
     Stores stores_;
     std::vector<Preset> presets_;
+    int factoryCount_ = 0;
     int selected_ = -1;
 };
 

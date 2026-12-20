@@ -65,13 +65,15 @@ class Presets {
     static std::optional<lc::PresetData> parseUser(std::string_view json);
 
   private:
-    void selectPreset(const lc::PresetData& data);
+    void applyValues(const lc::PresetData& data);
+    void selectPreset(const lc::PresetData& data, int index);
     void syncIndexFromName();
 
     juce::AudioProcessorValueTreeState& state_;
     CurveStore& curves_;
     RouteStore& routes_;
     std::vector<lc::PresetData> presets_;
+    int factoryCount_ = 0;
     int currentIndex_ = -1;
     std::string currentName_;
 };
