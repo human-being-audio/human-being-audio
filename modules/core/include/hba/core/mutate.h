@@ -48,13 +48,18 @@ inline float powerDb(double meanSquare) {
     return meanSquare > 1.0e-20 ? static_cast<float>(10.0 * std::log10(meanSquare)) : -200.0f;
 }
 
-// Both channels, each sample counted once per channel; the loudest 100 ms is found on a 25 ms hop.
 inline Level measureLevel(std::span<const float> left, std::span<const float> right, double sampleRate) {
     const std::size_t frames = std::min(left.size(), right.size());
     Level level;
     if (frames == 0 || !(sampleRate > 0.0))
         return level;
-    std::vector<double> power(frames);
+    const auto window = std::clamp<std::size_t>(static_cast<std::size_t>(std::lround(0.1 * sampleRate)), 1, frames);
+    const auto power = [&](std::size_t i) {
+        const double l = left[i], r = right[i];
+        return 0.5 * (l * l + r * r);
+    };
+    double rolling = 0.0;
+    double loudest = 0.0;
     double total = 0.0;
     float peak = 0.0f;
     for (std::size_t i = 0; i < frames; ++i) {
@@ -62,23 +67,18 @@ inline Level measureLevel(std::span<const float> left, std::span<const float> ri
             const float nan = std::numeric_limits<float>::quiet_NaN();
             return {nan, nan, nan};
         }
-        const double l = left[i], r = right[i];
-        power[i] = 0.5 * (l * l + r * r);
-        total += power[i];
+        const double current = power(i);
+        total += current;
+        if (i >= window)
+            rolling -= power(i - window);
+        rolling += current;
+        if (i + 1 >= window)
+            loudest = std::max(loudest, rolling);
         peak = std::max({peak, std::abs(left[i]), std::abs(right[i])});
     }
     level.rmsDb = powerDb(total / static_cast<double>(frames));
     level.peakDb = peak > 0.0f ? 20.0f * std::log10(peak) : -200.0f;
-    const auto window = std::clamp<std::size_t>(static_cast<std::size_t>(std::lround(0.1 * sampleRate)), 1, frames);
-    const auto hop = std::max<std::size_t>(1, window / 4);
-    double loudest = 0.0;
-    for (std::size_t start = 0; start + window <= frames; start += hop) {
-        double sum = 0.0;
-        for (std::size_t i = start; i < start + window; ++i)
-            sum += power[i];
-        loudest = std::max(loudest, sum / static_cast<double>(window));
-    }
-    level.loudestDb = powerDb(loudest);
+    level.loudestDb = powerDb(loudest / static_cast<double>(window));
     return level;
 }
 
