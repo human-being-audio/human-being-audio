@@ -605,7 +605,7 @@ template <typename Traits> struct PresetCodec {
         out.category = jsonStringOr(root, "category", "User");
 
         // Legacy presets can lack both tags. Defaults alone must never qualify a file for Replace.
-        bool hasParameter = false;
+        bool hasContent = false;
         if (const auto it = root.find("params"); it != root.end() && it->is_object()) {
             for (const auto& [key, val] : it->items()) {
                 const auto id = Traits::findParam(key);
@@ -628,7 +628,7 @@ template <typename Traits> struct PresetCodec {
                 }
                 if (value && std::isfinite(*value)) {
                     out.params[*id] = *value;
-                    hasParameter = true;
+                    hasContent = true;
                 }
             }
         }
@@ -636,21 +636,27 @@ template <typename Traits> struct PresetCodec {
         if (const auto it = root.find("macroNames"); it != root.end() && it->is_array())
             readNonEmptyNames(*it, out.macroNames);
 
-        if (const auto it = root.find("modMatrix"); it != root.end() && !readRoutes(*it, out.routes, error))
-            return std::nullopt;
+        if (const auto it = root.find("modMatrix"); it != root.end()) {
+            if (!readRoutes(*it, out.routes, error))
+                return std::nullopt;
+            hasContent = hasContent || !it->empty();
+        }
 
         if (const auto it = root.find("curves"); it != root.end() && it->is_object()) {
             for (const auto& [key, val] : it->items()) {
                 const int lane = curveOf(key, out.curves.size());
-                if (lane >= 0)
-                    if (const auto curve = readCurveJson(val))
+                if (lane >= 0) {
+                    if (const auto curve = readCurveJson(val)) {
                         out.curves[static_cast<std::size_t>(lane)] = *curve;
+                        hasContent = true;
+                    }
+                }
             }
         }
 
-        if (!hasParameter) {
-            setPresetError(error,
-                           "preset needs at least one readable " + std::string(Traits::kDisplayName) + " parameter");
+        if (!hasContent) {
+            setPresetError(error, "preset needs at least one readable " + std::string(Traits::kDisplayName) +
+                                      " parameter, route or curve");
             return std::nullopt;
         }
 
