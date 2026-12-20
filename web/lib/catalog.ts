@@ -614,14 +614,14 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 36 factory presets with eight bespoke macros each, a live Fusion modulation source, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
-  tessera: {
+  "hba-g96": {
     kind: "2D Voronoi timbre-terrain granular synthesizer",
     hue: 180,
     bpm: 120,
     form: "voronoi",
     tagline:
       "Play any sound as a 2D Voronoi mosaic with Silk WSOLA, 23 filters and Kronecker Halo.",
-    alt: "Delaunay 2D Voronoi timbre-terrain granular synthesizer showing 96 Lloyd-relaxed glacial facets, orbiting cursor, zoomed grain window prism, 2D filter sculpt pad and deck controls",
+    alt: "HBA-G96 2D Voronoi timbre-terrain granular synthesizer showing 96 Lloyd-relaxed glacial facets, orbiting cursor, zoomed grain window prism, 2D filter sculpt pad and deck controls",
     body: "Drop any audio file or play six built-in soundscapes tessellated into 96 Lloyd-relaxed Voronoi cells across Timbre, Pitch and Time projections. Twelve polyphonic and MPE voices run Silk, Cloud and Prism extrema-locked grain engines with YIN pitch-locking and rate-aware mid-overlap WSOLA, feeding 23 studio filters, ADAA2 warmth, lowest-note mono sub lock and an 8×8 Kronecker Halo.",
     features: [
       [
@@ -1003,7 +1003,7 @@ export type ShelfId = Shelf["id"];
 const SHELF: Record<ProductSlug, ShelfId> = {
   "torus-glide": "synths",
   valence: "synths",
-  tessera: "synths",
+  "hba-g96": "synths",
   halide: "synths",
   vernier: "synths",
   "hba-3x12": "synths",

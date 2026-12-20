@@ -19,6 +19,16 @@ SOLD = [slug for slug, settings in release.PRODUCTS.items() if release.catalog.i
 
 
 class ReleaseRecordTests(unittest.TestCase):
+    def test_granular_installers_keep_both_previous_names(self):
+        for version, expected in (
+            ("1.0.2", "Tessera"),
+            ("1.0.3", "Delaunay"),
+            ("1.1.1", "Delaunay"),
+            ("1.1.2", "HBA-G96"),
+        ):
+            with self.subTest(version=version):
+                self.assertEqual(release.installer_name("HBA-G96", version), expected)
+
     def test_diptych_installers_keep_the_name_on_each_signed_release(self):
         name = release.product("diptych")["name"]
         self.assertEqual(name, "Diptych")
@@ -208,7 +218,7 @@ class ProductIdentityTests(unittest.TestCase):
             "remanence": ("ABCDEF019182FAEB48626D75526D6E6E", "ABCDEF011234ABCD48626D75526D6E6E"),
             "crestline": ("ABCDEF019182FAEB48626D7543727374", "ABCDEF011234ABCD48626D7543727374"),
             "recoil": ("ABCDEF019182FAEB48626D755263696C", "ABCDEF011234ABCD48626D755263696C"),
-            "tessera": ("ABCDEF019182FAEB48626D7554737261", "ABCDEF011234ABCD48626D7554737261"),
+            "hba-g96": ("ABCDEF019182FAEB48626D7548673936", "ABCDEF011234ABCD48626D7548673936"),
             "hba-3x12": ("ABCDEF019182FAEB48626D7548333132", "ABCDEF011234ABCD48626D7548333132"),
             "soliton": ("ABCDEF019182FAEB48626D75536C746E", "ABCDEF011234ABCD48626D75536C746E"),
             "halide": ("ABCDEF019182FAEB48626D75486C6465", "ABCDEF011234ABCD48626D75486C6465"),

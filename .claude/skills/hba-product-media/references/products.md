@@ -783,12 +783,12 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   the repeats ring out). On a continuous break the presets' Duck keeps the echo 13-15 dB under the source above
   250 Hz, so a drum clip needs room: drop the break out after a throw (`withDropouts`), or use stabs.
 
-## Tessera — a granular instrument; no QA set, the device is cloned from Tract Form
+## HBA-G96 — a granular instrument; no QA set, the device is cloned from Tract Form
 - No sample to load: every factory preset plays one of six built-in soundscapes, chosen by the `source` choice
   (0 Glass Choir .. 5 Rain & Foley), which the engine synthesises and tessellates in `prepare()`. A dropped file rides
-  in the session as `TesseraSamplePcm` (base64 16-bit PCM), `TesseraSampleName` and `TesseraSampleRate`; no factory
+  in the session as `HBAG96SamplePcm` (base64 16-bit PCM), `HBAG96SampleName` and `HBAG96SampleRate`; no factory
   preset uses one, so the sets carry none.
-- Takes (172 BPM, 16 bars, one Tessera on a MIDI track, two macros automated; `cfg/gen_sets.py` in the work dir):
+- Takes (172 BPM, 16 bars, one HBA-G96 on a MIDI track, two macros automated; `cfg/gen_sets.py` in the work dir):
   `choir` 01 Glacial Choir on the Terrain page playing Fm9, Dbmaj7, Ebadd9, Cm7 two bars each (Formant `macro1` to 0.6,
   the canvas footer's X reads 62 % at bar 3 and 87 % at bar 7; Air `macro2`, cursor Y and cutoff); `loom` 14 Micro
   Crystal Loom on the Grain page, an eighth-note arpeggio of the same chords (Micro `macro1`: the C2 window's overlap
@@ -803,12 +803,12 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   cells under the cursor carry little top. Macros that move the cursor or the resonance and warmth are the audible
   ones; measure before choosing (the work dir's `tools/ts_take` plays a set's clip and lanes through `ts::Engine` and
   prints per-bar telemetry; `tools/ab.py` renders static A/Bs; `tools/perbar.py` the per-bar spectrum).
-- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-54737261`, root `Tessera`, `nameAttr`
-  `TesseraPresetName`, lane offset 1 (no sidechain bus). State: root attributes `modMatrix` and `macroNames` (JSON
-  array) and a `TesseraCurves` child with `lane1Curve..lane4Curve`; preset2state prints `@name`, `@modMatrix`,
+- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-48673936`, root `HBAG96`, `nameAttr`
+  `HBAG96PresetName`, lane offset 1 (no sidechain bus). State: root attributes `modMatrix` and `macroNames` (JSON
+  array) and a `HBAG96Curves` child with `lane1Curve..lane4Curve`; preset2state prints `@name`, `@modMatrix`,
   `@macroNames`, `@lane1Curve..@lane4Curve`. Choices are indices, toggles 0/1. Quality and Touch Play are session
   settings presets never carry (Touch Play on: a click on the terrain plays a note).
-- Editor 1280x800 pt (window 1280x819), title `Tessera/<track>`; background 0x09090b, accent OKLCH hue 180. It opens on
+- Editor 1280x800 pt (window 1280x819), title `HBA-G96/<track>`; background 0x09090b, accent OKLCH hue 180. It opens on
   the Terrain page. The stations under the stage are raw clicks (no AX node) at window y 460: Terrain 86, Grain 215,
   Filter 344, Envelopes 473, Halo 602; the source strip at window y 461: M1 832, M2 868, M3 905, M4 942, Matrix 1234.
   The stage and deck show hover tips: keep the pointer off the editor during a take.

@@ -229,7 +229,7 @@ Audio render(const Json& r) {
         return play<ln::Engine>(r, ln::parsePreset(text), ln::findParam);
     if (slug == "torus-glide")
         return play<tg::Engine>(r, tg::parsePresetJson(text), tg::findParam);
-    if (slug == "tessera")
+    if (slug == "hba-g96")
         return play<ts::Engine>(r, ts::parsePreset(text), ts::findParam);
     if (slug == "halide")
         return play<hl::Engine>(r, hl::parsePreset(text), hl::findParam);

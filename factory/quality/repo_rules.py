@@ -655,7 +655,7 @@ DESCRIBED_PRODUCTS = (
     "soliton",
     "hba-3x12",
     "strike-body",
-    "tessera",
+    "hba-g96",
     "torus-glide",
     "tract-form",
     "valence",

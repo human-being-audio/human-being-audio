@@ -1228,7 +1228,7 @@ struct Engine::Impl {
         const auto& ref = v.grains[static_cast<std::size_t>(v.youngest)];
         if (!ref.active || ref.dir < 0)
             return target;
-        // The 48-tick template sits in the middle of the overlap, as Tessera's grains align.
+        // The 48-tick template sits in the middle of the overlap, as HBAG96's grains align.
         const double tMid = std::max(0.0, 0.5 * overlap - 24.0);
         const auto& d = s.mips[0];
         const double best = hba::dsp::bestWsolaAlignedStart(d.data(), d.size(), ref.pos + tMid * pitchStep, pitchStep,

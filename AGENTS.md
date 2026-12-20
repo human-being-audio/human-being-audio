@@ -167,7 +167,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - hover tooltips (`tip.h`, which keep their own copy of the text a control gives them; its tests are `modules/visage-ui/tests/TipTests.cpp`, which Diptych's UI tests build)
       - the one text field (`field.h`)
       - a one-shot's audition pads and WAV drag-out corner (`play.h`)
-      - a stage's Touch Play: a press that plays only while the product's `touchPlay` is on, HOLD (local or backed by a host `holdParam`), the chord, the PLAY and HOLD chips' grammar, and the press ended by any release, a cancelled one too (`touch.h`: `TouchAudition`, told only how the product plays; Vitrelith, Nitride, Delaunay, Kymogram, Hitglide, Tract Form, Torus Glide, Subprint and HBA-2X9)
+      - a stage's Touch Play: a press that plays only while the product's `touchPlay` is on, HOLD (local or backed by a host `holdParam`), the chord, the PLAY and HOLD chips' grammar, and the press ended by any release, a cancelled one too (`touch.h`: `TouchAudition`, told only how the product plays; Vitrelith, Nitride, HBA-G96, Kymogram, Hitglide, Tract Form, Torus Glide, Subprint and HBA-2X9)
       - the hit picture — heat map, cached layer, engine-clock playhead (`hit.h`)
       - the sample engines' pictures, Granular, Additive and Spectral, each the control of its engine (`sample_engine.h`: plain data plus parameter ids, the engine's laws passed in; Kindred’s `kd-ui-tests` build `modules/visage-ui/tests/SampleEngineTests.cpp` and Kymogram’s `vn_ui_tests` check the voice pictures against the same laws)
       - a place on a drawn surface that the keyboard and a screen reader can reach (`Hotspot`, `hotspot.h`)
@@ -180,7 +180,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - a product's deck is its context, the stations, Motion, library and where a modulation source opens (`studio_context.h`: `StudioContext<Model, Focus>`, `DeckPlan`, `choiceOf`, `flagOf`, `Key`, the top bar's and the library's shared wiring)
     - its editor the top bar, stage, deck and macro bar placed in the shell (`deck_editor.h`: `DeckEditor`, `DeckLayout`)
     - Colours come from `kit::Theme` (ink, near-black, the product's own accent: `oklchArgb(hue)`); text from the kit's type voices, drawn and measured at the display's scale (`text.h`; its tests are `modules/visage-ui/tests/DisplayScaleTests.cpp`, which Diptych's UI tests build); motion from frame-rate-independent easing (`anim.h`).
-    - Every product is built on it (HBA-2X9, Tract Form, Subprint, Strike Body, Kick Stencil, Cutline, Torus Glide, Pole Field, Prism Vein, Livecut Redux, Resolvent, Backplane, Phase Weld, Diptych, Drive Braid, Lumenverb, Sendust, Peak Mantle, Hitglide, Delaunay, Nitride, Orbit Tension, Kymogram, Vitrelith, Varactor, Hatflux and Kindred); their scripted sessions run as tests (`products/<product>/tests/ui/scripts`).
+    - Every product is built on it (HBA-2X9, Tract Form, Subprint, Strike Body, Kick Stencil, Cutline, Torus Glide, Pole Field, Prism Vein, Livecut Redux, Resolvent, Backplane, Phase Weld, Diptych, Drive Braid, Lumenverb, Sendust, Peak Mantle, Hitglide, HBA-G96, Nitride, Orbit Tension, Kymogram, Vitrelith, Varactor, Hatflux and Kindred); their scripted sessions run as tests (`products/<product>/tests/ui/scripts`).
   - `modules/plugin-host` (`hba_plugin_host`):
     - what in it needs no JUCE is `hba_host_core`, under `modules/plugin-host/core/include`, which the modules suite tests on its own
     - the probes the products' plug-in tests share are `hba_plugin_host_testing`, under `modules/plugin-host/testing/include`, which only tests link:
@@ -251,7 +251,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `remanence` — Tape echo: a Jiles–Atherton hysteresis WDF tape head over a four-head delay with wow, flutter and Kronecker dub feedback, or as a tape bus (JUCE 9 + Visage 1.0)
   - `crestline` — Loudness chain: dispersive allpass chirp, 3-band OTT, 24-band Bark masking clipper and 4x oversampled limiter, in Precision or zero-latency Direct mode (JUCE 9 + Visage 1.0)
   - `recoil` — Closed-loop ballistic rhythm-to-pitch continuum instrument and break-to-tone FX (JUCE 9 + Visage 1.0)
-  - `tessera` — 2D Voronoi timbre-terrain granular and extrema-locked polyphonic synthesizer (JUCE 9 + Visage 1.0)
+  - `hba-g96` — 2D Voronoi timbre-terrain granular and extrema-locked polyphonic synthesizer (JUCE 9 + Visage 1.0)
   - `halide` — Polyphonic wavetable, thru-zero linear FM, and dual nonlinear-filter synthesizer (JUCE 9 + Visage 1.0)
   - `hba-3x12` — Twelve-voice additive synthesizer with three bar-synchronised harmonic clocks (JUCE 9 + Visage 1.0)
   - `soliton` — Twelve-voice spectral synthesizer with 512 bandwidth-enhanced partials, viscous advection and WAV or PNG resynthesis, in development (JUCE 9 + Visage 1.0)

@@ -1,0 +1,173 @@
+{
+    "schemaVersion": 1,
+    "product": "hba-g96",
+    "name": "Fractured Bow Swarm",
+    "category": "IDM",
+    "params": {
+        "source": "Bowed Metal",
+        "mapMode": "Time",
+        "cursorX": 0.58,
+        "cursorY": 0.44,
+        "radius": 0.26,
+        "orbitShape": "Spiral",
+        "orbitRate": 0.36,
+        "orbitDepth": 0.34,
+        "orbitSync": "Free",
+        "orbitBars": "2 Bars",
+        "grainMode": "Cloud",
+        "grainSizeMs": 96.0,
+        "density": 5.2,
+        "smoothness": 0.58,
+        "pitchLock": 1.0,
+        "grainPitch": 0.0,
+        "shimmer": 0.26,
+        "shimmerMode": "Oct + 5th",
+        "stereoSpread": 1.36,
+        "attackSnap": 0.38,
+        "jitter": 0.3,
+        "reverseProb": 0.32,
+        "freeze": false,
+        "cellNorm": 0.72,
+        "filterModel": "Morph",
+        "filterCutoff": 2400.0,
+        "filterRes": 0.36,
+        "filterShape": 0.32,
+        "filterEnvAmt": 0.26,
+        "filterKeyTrack": 0.35,
+        "warmth": 0.28,
+        "subLevel": 0.22,
+        "subSplitHz": 110.0,
+        "subOctave": "-1 Oct",
+        "subLock": true,
+        "ampAttack": 36.0,
+        "ampDecay": 620.0,
+        "ampSustain": 0.76,
+        "ampRelease": 920.0,
+        "envAttack": 10.0,
+        "envDecay": 360.0,
+        "envSustain": 0.28,
+        "envRelease": 450.0,
+        "velSens": 0.45,
+        "haloMix": 0.34,
+        "haloDecay": 2800.0,
+        "haloDamp": 6800.0,
+        "haloShimmer": 0.28,
+        "haloWidth": 1.25,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 18.0,
+        "bendRange": "\u00b12 st",
+        "octave": 0,
+        "limit": true,
+        "ceiling": -0.5,
+        "outputGain": 2.6,
+        "motion": 1.0
+    },
+    "macroNames": [
+        "Morph",
+        "Swarm",
+        "Bow",
+        "Reverse",
+        "Shimmer",
+        "Warmth",
+        "Sub",
+        "Hall"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod Wheel",
+            "dest": "filterShape",
+            "amount": 0.55
+        },
+        {
+            "source": "Pressure",
+            "dest": "density",
+            "amount": 0.25
+        },
+        {
+            "source": "Slide",
+            "dest": "cursorY",
+            "amount": 0.41
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterShape",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterCutoff",
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.22
+        },
+        {
+            "source": "Macro 2",
+            "dest": "radius",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 2",
+            "dest": "density",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 3",
+            "dest": "cursorX",
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 3",
+            "dest": "cursorY",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 4",
+            "dest": "reverseProb",
+            "amount": 0.54
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shimmer",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 5",
+            "dest": "haloShimmer",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 6",
+            "dest": "warmth",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.08
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloDecay",
+            "amount": 0.48
+        }
+    ]
+}

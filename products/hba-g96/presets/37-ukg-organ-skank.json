@@ -1,0 +1,203 @@
+{
+    "schemaVersion": 1,
+    "product": "hba-g96",
+    "name": "UKG Organ Skank",
+    "category": "Club",
+    "params": {
+        "source": "Glass Choir",
+        "mapMode": "Timbre",
+        "cursorX": 0.26,
+        "cursorY": 0.6,
+        "radius": 0.12,
+        "orbitShape": "Circle",
+        "orbitRate": 0.3,
+        "orbitDepth": 0.1,
+        "orbitSync": "Free",
+        "orbitBars": "2 Bars",
+        "grainMode": "Prism",
+        "grainSizeMs": 54.0,
+        "density": 3.2,
+        "smoothness": 0.42,
+        "pitchLock": 1.0,
+        "grainPitch": 0.0,
+        "shimmer": 0.0,
+        "shimmerMode": "Oct +12",
+        "stereoSpread": 0.78,
+        "attackSnap": 0.76,
+        "jitter": 0.14,
+        "reverseProb": 0.0,
+        "freeze": false,
+        "cellNorm": 0.72,
+        "filterModel": "Ladder 12",
+        "filterCutoff": 1850.0,
+        "filterRes": 0.26,
+        "filterShape": 0.0,
+        "filterEnvAmt": 0.52,
+        "filterKeyTrack": 0.35,
+        "warmth": 0.32,
+        "subLevel": 0.28,
+        "subSplitHz": 110.0,
+        "subOctave": "Unison",
+        "subLock": true,
+        "ampAttack": 2.0,
+        "ampDecay": 240.0,
+        "ampSustain": 0.44,
+        "ampRelease": 190.0,
+        "envAttack": 1.5,
+        "envDecay": 180.0,
+        "envSustain": 0.1,
+        "envRelease": 450.0,
+        "velSens": 0.45,
+        "haloMix": 0.14,
+        "haloDecay": 820.0,
+        "haloDamp": 4600.0,
+        "haloShimmer": 0.16,
+        "haloWidth": 1.25,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 18.0,
+        "bendRange": "\u00b12 st",
+        "octave": 0,
+        "limit": true,
+        "ceiling": -0.5,
+        "outputGain": 5.9,
+        "motion": 1.0
+    },
+    "macroNames": [
+        "Shade",
+        "Organ",
+        "Bark",
+        "Snap",
+        "Fifth",
+        "Width",
+        "Sub",
+        "Club"
+    ],
+    "modMatrix": [
+        {
+            "source": "Velocity",
+            "dest": "filterCutoff",
+            "amount": 0.4
+        },
+        {
+            "source": "Pressure",
+            "dest": "cursorX",
+            "amount": 0.26
+        },
+        {
+            "source": "Slide",
+            "dest": "cursorY",
+            "amount": 0.41
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterCutoff",
+            "amount": -0.78,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.75,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterEnvAmt",
+            "amount": -0.32
+        },
+        {
+            "source": "Macro 2",
+            "dest": "cursorX",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 2",
+            "dest": "cursorY",
+            "amount": -0.4
+        },
+        {
+            "source": "Macro 3",
+            "dest": "warmth",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 3",
+            "dest": "filterRes",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.16
+        },
+        {
+            "source": "Macro 4",
+            "dest": "attackSnap",
+            "amount": -0.45
+        },
+        {
+            "source": "Macro 4",
+            "dest": "grainSizeMs",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shimmer",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 5",
+            "dest": "haloShimmer",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 6",
+            "dest": "stereoSpread",
+            "amount": 0.54
+        },
+        {
+            "source": "Macro 6",
+            "dest": "radius",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.1
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloDecay",
+            "amount": 0.42
+        }
+    ]
+}

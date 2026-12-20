@@ -298,7 +298,7 @@ def torus():
     ]
 
 
-def tessera():
+def hba_g96():
     # C minor, suspended fourths on the way down to G.
     harmony = [(0, 7, 10, 15), (1, 8, 12, 15), (-2, 5, 10, 14), (-5, 2, 7, 12)]
     choir = chords(60, harmony)
@@ -330,7 +330,7 @@ def tessera():
     ]
     return [
         play(
-            "tessera",
+            "hba-g96",
             0,
             choir,
             {
@@ -341,7 +341,7 @@ def tessera():
             },
         ),
         play(
-            "tessera",
+            "hba-g96",
             1,
             fracture,
             {
@@ -352,7 +352,7 @@ def tessera():
             },
         ),
         play(
-            "tessera",
+            "hba-g96",
             2,
             crystal,
             {

@@ -87,7 +87,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Go-to polyphonic synth for stacked supersaws, lush pads, keys and stabs.",
       },
       {
-        slug: "tessera",
+        slug: "hba-g96",
         why: "Playable 2D Voronoi granular synth that turns any recording or soundscape into liquid pads, keys and clouds.",
       },
       {

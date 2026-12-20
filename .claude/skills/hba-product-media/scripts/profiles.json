@@ -140,12 +140,12 @@
                          ["RemanenceModCurves", "lane3Curve", "lane3Curve"], ["RemanenceModCurves", "lane4Curve", "lane4Curve"]],
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-526D6E6E"
     },
-    "tessera": {
-      "vst3": "Tessera", "root": "Tessera", "nameAttr": "TesseraPresetName", "laneOffset": 1,
+    "hba-g96": {
+      "vst3": "HBA-G96", "root": "HBAG96", "nameAttr": "HBAG96PresetName", "laneOffset": 1,
       "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
-      "metaChildAttrs": [["TesseraCurves", "lane1Curve", "lane1Curve"], ["TesseraCurves", "lane2Curve", "lane2Curve"],
-                         ["TesseraCurves", "lane3Curve", "lane3Curve"], ["TesseraCurves", "lane4Curve", "lane4Curve"]],
-      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-54737261"
+      "metaChildAttrs": [["HBAG96Curves", "lane1Curve", "lane1Curve"], ["HBAG96Curves", "lane2Curve", "lane2Curve"],
+                         ["HBAG96Curves", "lane3Curve", "lane3Curve"], ["HBAG96Curves", "lane4Curve", "lane4Curve"]],
+      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-48673936"
     },
     "vitrelith": {
       "vst3": "Vitrelith", "root": "Vitrelith", "nameAttr": "VitrelithPresetName", "laneOffset": 1,

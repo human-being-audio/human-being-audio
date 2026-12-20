@@ -1,4 +1,4 @@
-// Delaunay: twenty-four crystalline Voronoi facet prisms tessellating a floating glacial mosaic plane,
+// HBA-G96: twenty-four crystalline Voronoi facet prisms tessellating a floating glacial mosaic plane,
 // encircled by a luminous orbital ring whose elevation ripples smoothly as acoustic grains bloom.
 // A hand plays the terrain: a press plays a grain on the facet under it, which blooms up and
 // lights while a ripple runs out through its neighbours and the ring lifts where it is nearest.

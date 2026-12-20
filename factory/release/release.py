@@ -389,9 +389,14 @@ def installer_name(name: str, version: str) -> str:
     def parts(value: str) -> tuple[int, ...]:
         return tuple(map(int, value.split(".")))
 
-    prior = INSTALLER_HISTORY.get(name)
-    if prior and parts(prior["since"]) <= parts(version) <= parts(prior["through"]):
-        return prior["name"]
+    seen: set[str] = set()
+    while prior := INSTALLER_HISTORY.get(name):
+        if not parts(prior["since"]) <= parts(version) <= parts(prior["through"]):
+            break
+        if name in seen:
+            raise ValueError(f"Cyclic installer history for {name}")
+        seen.add(name)
+        name = prior["name"]
     return name
 
 
