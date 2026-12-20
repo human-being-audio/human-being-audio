@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace hba::dsp;
@@ -84,6 +85,14 @@ struct FilterResponseProbe {
 } // namespace hba::dsp
 
 namespace {
+
+template <class Rate>
+concept CanSetFilterRate =
+    requires(FilterCoefs coefs, FilterSpec spec, Rate&& rate) { coefs.set(spec, std::forward<Rate>(rate)); };
+
+static_assert(CanSetFilterRate<FilterRate&> && CanSetFilterRate<const FilterRate&>);
+static_assert(!CanSetFilterRate<FilterRate> && !CanSetFilterRate<const FilterRate>,
+              "FilterCoefs borrows the rate. Keep a named FilterRate alive through processing.");
 
 constexpr std::array<double, 3> kCutoffs{110.0, 1000.0, 6000.0};
 constexpr std::array<double, 3> kResonances{0.0, 0.5, 0.8};

@@ -444,8 +444,9 @@ inline double busGainDb(const BusSettings& bus, double hz, double sampleRate, bo
         spec.model = busFilterModel(bus.filter);
         spec.res = std::clamp(bus.resonance, 0.0, 1.0);
         spec.cutoffHz = std::clamp(bus.cutoffHz, 20.0, 20000.0);
+        const auto rate = hba::dsp::FilterRate::make(sampleRate);
         hba::dsp::FilterCoefs coefs;
-        coefs.set(spec, hba::dsp::FilterRate::make(sampleRate));
+        coefs.set(spec, rate);
         h *= hba::dsp::filterResponse(coefs, hz);
     }
     const std::complex<double> z1 = std::polar(1.0, -2.0 * 3.141592653589793 * hz / sampleRate), z2 = z1 * z1;

@@ -213,6 +213,7 @@ TEST_CASE("FilterResponse probe matches live hba::dsp::Filter within 0.08 dB", "
                                             hba::dsp::FilterModel::hp24, hba::dsp::FilterModel::vowel};
     const double testHz[] = {120.0, 500.0, 1400.0, 4200.0};
 
+    const auto rate = hba::dsp::FilterRate::make(kSr);
     for (auto model : models) {
         ts::Params p;
         p[ts::ParamId::filterModel] = static_cast<float>(model);
@@ -223,7 +224,7 @@ TEST_CASE("FilterResponse probe matches live hba::dsp::Filter within 0.08 dB", "
         hba::dsp::Filter filt;
         filt.prepare(kSr);
         hba::dsp::FilterCoefs coefs;
-        coefs.set({model, 1400.0, 0.25, 0.35}, hba::dsp::FilterRate::make(kSr));
+        coefs.set({model, 1400.0, 0.25, 0.35}, rate);
 
         for (double hz : testHz) {
             const double expected = engine.probeFilterMagnitude(p, hz);

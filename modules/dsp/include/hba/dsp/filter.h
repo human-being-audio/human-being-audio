@@ -254,6 +254,8 @@ struct FilterCoefs {
 
     const FilterSpec& spec() const noexcept HBA_NONBLOCKING { return spec_; }
 
+    void set(const FilterSpec&, const FilterRate&&) = delete;
+
     // Computes the coefficients for `spec` at `rate`, or nothing when both are what was set last.
     void set(const FilterSpec& spec, const FilterRate& rate) noexcept HBA_NONBLOCKING {
         if (hilbert == &rate.hilbert && sampleRate == rate.sampleRate && spec == spec_)

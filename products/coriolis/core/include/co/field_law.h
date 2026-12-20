@@ -358,8 +358,9 @@ inline double postToneMagnitudeDb(double hz, hba::dsp::FilterModel model, double
     const double sr = std::max(sampleRate, 8000.0);
     std::complex<double> h{1.0, 0.0};
     if (model != hba::dsp::FilterModel::thru && hba::dsp::filterInfo(model).response) {
+        const auto rate = hba::dsp::FilterRate::make(sr);
         hba::dsp::FilterCoefs coefs{};
-        coefs.set({model, cutoffHz, res01, shape01}, hba::dsp::FilterRate::make(sr));
+        coefs.set({model, cutoffHz, res01, shape01}, rate);
         h *= hba::dsp::filterResponse(coefs, hz);
     }
     h *= hba::dsp::response::tiltResponse(hz, tiltDb, sr);

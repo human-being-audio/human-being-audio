@@ -49,10 +49,11 @@ hba::kit::LaneReport Model::reportedLane(int m) const {
 
 double Model::probeFilterMagnitude(const Params& p, double hz) const {
     const auto model = filterModelAt(p.choice(ParamId::filterModel));
+    const auto rate = hba::dsp::FilterRate::make(filterRate());
     hba::dsp::FilterCoefs coefs;
     coefs.set({model, static_cast<double>(p[ParamId::filterCutoff]), static_cast<double>(p[ParamId::filterRes]),
                static_cast<double>(p[ParamId::filterShape])},
-              hba::dsp::FilterRate::make(filterRate()));
+              rate);
     return std::abs(hba::dsp::filterResponse(coefs, hz));
 }
 
