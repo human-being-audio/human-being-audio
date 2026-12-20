@@ -42,7 +42,7 @@ using Codec = hba::core::PresetCodec<Format>;
 
 std::string modCurveKey(int mod) { return "mod" + std::to_string(std::clamp(mod, 0, kModCount - 1) + 1) + "Curve"; }
 
-bool presetCarries(ParamId id) noexcept { return !isPerformanceParameter(id); }
+bool presetCarries(ParamId id) noexcept { return !isPerformanceParameter(id) && id != ParamId::syncSamples; }
 
 std::optional<PresetData> parsePresetJson(std::string_view json, std::string* error) {
     const auto root = Codec::parseObject(json, error);

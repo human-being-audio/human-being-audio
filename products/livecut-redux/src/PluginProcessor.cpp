@@ -136,7 +136,7 @@ void LivecutAudioProcessor::resetPlayState(lc::Play play, double sampleRate) {
     alwaysEntryStep = 1.0f / static_cast<float>(std::max(1L, std::lround(.005 * sampleRate)));
     renderPlay = play;
     gateGain = play == lc::Play::held ? 0.0f : 1.0f;
-    midiNotes = {};
+    keys.clear();
 }
 
 void LivecutAudioProcessor::prepareToPlay(double sampleRate, int) {
@@ -473,46 +473,37 @@ bool LivecutAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) c
     return hba::host::isEffectLayoutSupported(layouts);
 }
 
-void LivecutAudioProcessor::handleMidiInput(const juce::MidiBuffer& midi) {
-    // Any note held holds Cut (Play: Held); CC1 is the Wheel, CC74 Slide (0 at 64) and channel pressure Pressure.
-    for (const auto meta : midi) {
-        if (meta.numBytes <= 0 || meta.numBytes > 3)
-            continue;
-        const auto msg = meta.getMessage();
-        if (msg.isNoteOn()) {
-            const auto note = static_cast<unsigned>(msg.getNoteNumber()) & 127u;
-            midiNotes[note / 64u] |= std::uint64_t{1} << (note % 64u);
-            midiPressed = true; // a note on and off inside one buffer still holds Cut for that buffer
-        } else if (msg.isNoteOff()) {
-            const auto note = static_cast<unsigned>(msg.getNoteNumber()) & 127u;
-            midiNotes[note / 64u] &= ~(std::uint64_t{1} << (note % 64u));
-        } else if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
-            midiNotes = {};
-        } else if (msg.isResetAllControllers()) {
-            midiWheel = midiPressure = midiSlide = 0.0f;
-        } else if (msg.isController()) {
-            const auto value = static_cast<float>(msg.getControllerValue());
-            if (msg.getControllerNumber() == 1)
-                midiWheel = value / 127.0f;
-            else if (msg.getControllerNumber() == 74)
-                midiSlide = std::clamp((value - 64.0f) / 63.0f, -1.0f, 1.0f);
-        } else if (msg.isChannelPressure()) {
-            midiPressure = static_cast<float>(msg.getChannelPressureValue()) / 127.0f;
-        }
+void LivecutAudioProcessor::handleMidiInput(juce::MidiMessageMetadata meta) {
+    if (meta.numBytes <= 0 || meta.numBytes > 3)
+        return;
+    const auto msg = meta.getMessage();
+    if (msg.isNoteOnOrOff()) {
+        keys.note(static_cast<unsigned>(msg.getNoteNumber()), static_cast<unsigned>(msg.getChannel() - 1),
+                  msg.isNoteOn() ? msg.getFloatVelocity() : 0.f);
+    } else if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
+        keys.clear();
+    } else if (msg.isResetAllControllers()) {
+        midiWheel = midiPressure = midiSlide = 0.0f;
+    } else if (msg.isController()) {
+        const auto value = static_cast<float>(msg.getControllerValue());
+        if (msg.getControllerNumber() == 1)
+            midiWheel = value / 127.0f;
+        else if (msg.getControllerNumber() == 74)
+            midiSlide = std::clamp((value - 64.0f) / 63.0f, -1.0f, 1.0f);
+    } else if (msg.isChannelPressure()) {
+        midiPressure = static_cast<float>(msg.getChannelPressureValue()) / 127.0f;
     }
 }
 
 void LivecutAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
-    handleMidiInput(midi);
-    process(buffer, false);
+    process(buffer, midi, false);
 }
 
 void LivecutAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
-    handleMidiInput(midi);
     // Keep Live's original host bypass contract. Studio always advances its
     // physical/analysis/render clocks, selecting unity delayed raw at the end.
     if (isSuspended() || stream == nullptr) {
@@ -520,8 +511,10 @@ void LivecutAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffe
         return;
     }
     if (stream->mode == livecut::ProcessingMode::studio || stream->spectralEnabled) {
-        process(buffer, true);
+        process(buffer, midi, true);
     } else if (buffer.getNumSamples() > 0) {
+        for (auto event : midi)
+            handleMidiInput(event);
         if (getTotalNumInputChannels() == 1 && buffer.getNumChannels() >= 2)
             buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
         observeTransport();
@@ -573,7 +566,9 @@ void LivecutAudioProcessor::beginRenderBlock(const livecut::RenderContext& conte
     auto& resources = *stream;
     auto& cutter = resources.cutter;
     const auto& in = context.inputs;
-    const auto play = static_cast<lc::Play>(in.params.choice(P::play));
+    if (newEpoch || !context.running)
+        resources.pads.reset(renderFrame);
+    const auto play = in.params.flag(P::padMode) ? lc::Play::always : static_cast<lc::Play>(in.params.choice(P::play));
     if (play == lc::Play::held) {
         const auto fromAlways = renderPlay == lc::Play::always;
         if (newEpoch || !context.running || (fromAlways && !cutter.isCutting())) {
@@ -611,13 +606,14 @@ void LivecutAudioProcessor::beginRenderBlock(const livecut::RenderContext& conte
     runtime.setRoutes(resources.rendering->patch.routes);
     runtime.setCurves(resources.rendering->patch.curves);
     runtime.beginBlock({context.ppq, context.position, context.timing, renderFrame}, cutter);
+    resources.pads.configure(runtime.played());
     applyRenderSettings(runtime.settings());
-    const auto fallbackMode = renderSettings.captureMode();
+    const auto fallbackMode = stream->pads.enabled() ? lc::choices::padCapture : renderSettings.captureMode();
     capture.bars().setFallbackMeta(context.position.bar, context.timing.bpm, context.timing.beatsPerBar, fallbackMode,
                                    static_cast<std::uint16_t>(renderSettings.seed));
 }
 
-void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypass) {
+void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, bool bypass) {
     juce::ScopedNoDenormals noDenormals;
     if (isSuspended() || stream == nullptr) {
         buffer.clear();
@@ -652,13 +648,26 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypas
         return;
     }
     livecut::RenderContext input;
+    auto event = midi.begin();
+    while (event != midi.end() && (*event).samplePosition <= 0)
+        handleMidiInput(*event++);
     input.inputs.params = reader.read();
+    // Motion has always read controller values once per block. Pad expression
+    // follows the original event offsets independently of that snapshot.
+    const auto wheelAtStart = midiWheel, slideAtStart = midiSlide, pressureAtStart = midiPressure;
+    for (auto it = event; it != midi.end(); ++it) {
+        const auto msg = *it;
+        if (msg.numBytes > 0 && msg.numBytes <= 3 && (msg.data[0] & 0xf0) != 0x90 && (msg.data[0] & 0xf0) != 0x80 &&
+            !msg.getMessage().isAllNotesOff() && !msg.getMessage().isAllSoundOff())
+            handleMidiInput(msg);
+    }
     input.inputs.wheel = midiWheel;
     input.inputs.pressure = midiPressure;
     input.inputs.slide = midiSlide;
-    input.inputs.cutHeld =
-        midiNotes[0] != 0 || midiNotes[1] != 0 || midiPressed || editorCutHeld.load(std::memory_order_relaxed);
-    midiPressed = false;
+    midiWheel = wheelAtStart;
+    midiSlide = slideAtStart;
+    midiPressure = pressureAtStart;
+    input.inputs.cutHeld = editorCutHeld.load(std::memory_order_relaxed);
     input.bypass = bypass;
     input.resetHold = resetHoldRequested.exchange(false, std::memory_order_acq_rel);
     const auto* head = getPlayHead();
@@ -688,6 +697,16 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypas
         if (std::isfinite(bpm) && bpm > 0.0)
             input.timing.bpm = bpm;
     }
+    if (input.running && input.inputs.params.whole(P::syncSamples) != 0) {
+        const double offset =
+            input.inputs.params.whole(P::syncSamples) * input.timing.bpm / (60. * processingSampleRate);
+        input.ppq -= offset;
+        const auto local = input.position.beatsIntoBar - offset;
+        const auto delta = std::floor(local / input.timing.beatsPerBar);
+        input.position.bar += static_cast<std::int64_t>(delta);
+        input.position.beatsIntoBar = local - delta * input.timing.beatsPerBar;
+        input.beatsToLoopEnd += offset;
+    }
     if (!resources.appendContext(input, frames, transportEpochCounter)) {
         failStream();
         buffer.clear();
@@ -706,6 +725,7 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypas
                 stage->endCallback();
         }
     } callback(resources.spectral.get(), isNonRealtime()); // snapshot explicit host mode once
+    const auto button = editorPad.load();
     bool produced = false;
     lc::SliceCursor heardSlice{};
     int sliceFrames = 0;
@@ -721,6 +741,20 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypas
         if (!std::isfinite(right))
             right = 0.0f;
         const auto physical = resources.inputFrame;
+        while (event != midi.end() && (*event).samplePosition <= i)
+            handleMidiInput(*event++);
+        auto& delay = resources.keyDelay;
+        auto liveKey = keys.take(midiPressure, midiSlide);
+        if (button >= 0) {
+            liveKey.pad = button & 7;
+            liveKey.strike = 0x80000000u | static_cast<unsigned>(button);
+            liveKey.velocity = 1.f;
+        }
+        if (liveKey.pad < 0 && (input.inputs.cutHeld || input.inputs.params.flag(P::held))) {
+            liveKey.pad = input.inputs.params.choice(P::padDefault);
+            liveKey.velocity = 1.f;
+        }
+        delay[static_cast<std::size_t>(physical) % delay.size()] = liveKey;
         if (!resources.cutter.ingestInputFrame(physical, {left, right}) ||
             !resources.detector.process(physical, left, right)) {
             failStream();
@@ -738,6 +772,7 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypas
             buffer.clear(i, frames - i);
             break;
         }
+        const auto& key = delay[static_cast<std::size_t>(*rendered) % delay.size()];
         livecut::spectral::Packet packet;
         packet.sourceFrame = *rendered;
         const juce::ScopedValueSetter<livecut::spectral::Packet*> collecting(collectingPacket,
@@ -797,12 +832,17 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypas
                     cutter.setIdle(true);
                 } else {
                     const auto position = cutter.renderPosition();
-                    const auto touch = renderSettings.held || context.inputs.cutHeld;
+                    const auto touch = renderSettings.held || context.inputs.cutHeld || key.held;
                     const auto step = gate.process({false, touch, renderSettings.latch, renderSettings.quantize},
                                                    position.beatsIntoBar, processingBeatsPerSample);
                     cutter.setIdle(step.idle);
                     gateGain = step.gain;
                 }
+            }
+            if (cutter.isTimingSupported()) {
+                auto pos = cutter.renderPosition();
+                resources.pads.render(cutter, *raw, *rendered, pos.beatsIntoBar, processingBeatsPerSample,
+                                      processingBeatsPerBar, key);
             }
             cutter.renderOne(*rendered, left, right, i, this);
             if (cutter.isCutting()) {
@@ -824,7 +864,7 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, bool bypas
             }
             if (context.running) {
                 capture.rolling().push(left, right);
-                capture.bars().push(left, right);
+                capture.bars().push(left, right, false, processingBeatsPerSample);
                 barCaptureWasRunning = true;
             } else if (barCaptureWasRunning) {
                 capture.bars().transportStopped();
@@ -947,6 +987,14 @@ void LivecutAudioProcessor::publishTelemetry(const juce::AudioBuffer<float>& out
     }
     facts.limiterGr = mixer.gainReductionDb();
     livecut::engine::fillTelemetry(t, cutter, runtime, facts);
+    const auto& pads = resources.pads;
+    t.activePad = pads.active;
+    t.pendingPad = pads.queued;
+    t.padStep = pads.cursor;
+    t.syncError = pads.offset;
+    t.calibrated = pads.confidence >= 4;
+    t.hasTake = pads.hasTake;
+    t.lastTake = pads.previous;
     waves.copyTo(t);
     if (facts.streamError || !facts.playing)
         slicePeaks.clear();
@@ -999,7 +1047,7 @@ void LivecutAudioProcessor::discontinuity(int) noexcept HBA_NONBLOCKING {
     collectOrDispatch({livecut::spectral::EventKind::discontinuity});
 }
 void LivecutAudioProcessor::barStarted(int, std::int64_t bar) noexcept HBA_NONBLOCKING {
-    const auto mode = renderSettings.captureMode();
+    const auto mode = stream->pads.enabled() ? lc::choices::padCapture : renderSettings.captureMode();
     livecut::spectral::Event ev;
     ev.kind = livecut::spectral::EventKind::barStarted;
     ev.bar = bar;
@@ -1031,13 +1079,24 @@ void LivecutAudioProcessor::phraseStarted(int, bool fullStart) noexcept HBA_NONB
     ev.kind = livecut::spectral::EventKind::phraseStarted;
     ev.fullStart = fullStart;
     ev.phraseQuarterNotes = cutter.phraseBarCount() * processingBeatsPerBar;
-    ev.procedure = cutter.phraseProcedure();
+    ev.procedure = stream->pads.enabled() ? lc::choices::padCapture : cutter.phraseProcedure();
     ev.seed = static_cast<std::uint16_t>(cutter.activeSeed());
     collectOrDispatch(ev);
 }
+void LivecutAudioProcessor::beforeEffects(float& left, float& right) noexcept HBA_NONBLOCKING {
+    const auto& pads = stream->pads;
+    if (pads.enabled()) {
+        left = pads.wet.left;
+        right = pads.wet.right;
+    }
+}
 void LivecutAudioProcessor::processOutput(int, float dryLeft, float dryRight, float& left,
                                           float& right) noexcept HBA_NONBLOCKING {
-    if (renderPlay == lc::Play::held) {
+    if (stream->pads.enabled()) {
+        const float mix = stream->pads.mix;
+        left = dryLeft + mix * (left - dryLeft);
+        right = dryRight + mix * (right - dryRight);
+    } else if (renderPlay == lc::Play::held) {
         left = dryLeft + gateGain * (left - dryLeft);
         right = dryRight + gateGain * (right - dryRight);
     } else if (alwaysEntryGain < 1.0f) {
@@ -1046,6 +1105,7 @@ void LivecutAudioProcessor::processOutput(int, float dryLeft, float dryRight, fl
         if (stream->cutter.isCutting())
             alwaysEntryGain = std::min(1.0f, alwaysEntryGain + alwaysEntryStep);
     }
+    stream->pads.joinOutput(left, right);
     if (!collectingPacket) { // collect inner wet; consumers run at its delayed boundary
         wetHold.process(left, right, processingBeatsPerSample);
         mixer.process(dryLeft, dryRight, left, right);
@@ -1076,7 +1136,7 @@ void LivecutAudioProcessor::renderSpectralOutput(const livecut::spectral::Result
     }
     if (context.running) {
         capture.rolling().push(left, right, result.captureHasWarmup());
-        capture.bars().push(left, right, result.captureHasWarmup());
+        capture.bars().push(left, right, result.captureHasWarmup(), context.quarterNotesPerSample);
         barCaptureWasRunning = true;
     } else if (barCaptureWasRunning) {
         capture.bars().transportStopped();

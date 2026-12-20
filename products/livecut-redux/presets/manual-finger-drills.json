@@ -1,0 +1,108 @@
+{
+    "format": "livecut-redux-preset",
+    "version": 3,
+    "name": "Finger Drills",
+    "category": "Manual",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Held",
+        "procedure": "WarpCut",
+        "grid": "16",
+        "phraseMin": 1.0,
+        "phraseMax": 2.0,
+        "seed": 416,
+        "declick": 2.0,
+        "warpSlices": 0.15,
+        "warpEven": 0.85,
+        "warpRitard": 0.1,
+        "warpAccel": 0.97,
+        "panMin": -0.2,
+        "panMax": 0.2,
+        "pitchMin": -700.0,
+        "pitchMax": 1200.0,
+        "subAnchor": 100.0,
+        "limiter": true,
+        "quantize": "Beat",
+        "straight": true,
+        "gate": 0.61
+    },
+    "macroNames": [
+        "Drill",
+        "Slices",
+        "Soft",
+        "Warp",
+        "Fall",
+        "Swing",
+        "Dive",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "warpEven",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 1",
+            "dest": "warpSlices",
+            "amount": -0.3
+        },
+        {
+            "source": "Macro 2",
+            "dest": "warpSlices",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "sliceAttack",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 4",
+            "dest": "warpEven",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "warpRitard",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "warpAccel",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "warpEven",
+            "amount": -0.75
+        },
+        {
+            "source": "Macro 6",
+            "dest": "swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "pitchMin",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "pitchMax",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -1.0
+        }
+    ]
+}

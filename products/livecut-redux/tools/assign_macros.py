@@ -457,6 +457,71 @@ TABLE = {
 }
 
 
+# Variations on the same procedure keep its performance controls in familiar positions.
+for variant, parent in {
+    "manual-bass-relay": "pad-loop-fold",
+    "manual-brake-lever": "pad-tape-stop",
+    "manual-choke-chain": "pad-cut-breaks",
+    "manual-finger-drills": "glitch-warpcut-drill",
+    "manual-snare-button": "jungle-fill",
+    "locked-box-step": "pad-cut-breaks",
+    "locked-half-open": "pad-suction-pump",
+    "locked-push-the-four": "pad-rush-drop",
+    "breaks-jump-over-one": "jungle-fill",
+    "breaks-folding-snare": "pad-loop-fold",
+}.items():
+    TABLE[variant] = TABLE[parent].copy()
+
+# One-bar fills have no phrase length to shorten. Shape the fill itself.
+for stem in ("manual-snare-button", "breaks-jump-over-one"):
+    TABLE[stem][:3] = ["Space: phraseMax 1, phraseMin 0.55", "Reverse: reverse 1", "Choke: fillGate -1"]
+TABLE["manual-choke-chain"][1] = "Open: stutter -1, stutterArea -1, repeatsMax -1"
+TABLE["manual-finger-drills"][4] = "Fall: warpRitard 1, warpAccel -1, warpEven -0.75"
+TABLE["locked-push-the-four"][1] = "Long: rollBeats 1"
+TABLE["locked-push-the-four"][5] = "Fall: rollPitch -1, rollCurve -0.4"
+TABLE["breaks-folding-snare"][5] = "Anchor: subAnchor 1 anchor"
+
+for stem in PAD_AXES:
+    TABLE[stem] = TABLE["perform-phrase-player"]
+
+
+def pad_macros(params):
+    """Keep the same hand positions across the live bank, with the right reach for each starting pitch."""
+    lines = [
+        f"Choke: padGate {-round(params['padGate'] * 0.82, 3)}",
+        "Drop: padPitch -0.58",
+        "Lift: padPitch 0.58",
+        f"Fade: padDecay {1 - params['padDecay']:.2f}, sliceRelease 0.36",
+        "Drive: driveMix 0.46",
+        "Shift: shiftMix 0.92",
+        "Punch: transientMix 1, transientAttack 0.4, driveMix 0.14",
+        DRY,
+    ]
+    if params["padPitch"] <= -7:
+        lines[1] = "Focus: padDepth 0.22, transientMix 0.65"
+    if params["padPitch"] >= 7:
+        lines[2] = "Octave: padPitch 0.42"
+    if params["padMove1"] == "Quarter" and params["padMask1"] == 21845:
+        lines[0] = "Soften: sliceAttack 1, padGate -0.85"
+    if params["padMove1"] in ("Reverse", "Backspin"):
+        lines[6] = "Brake: padPitch -0.38, shiftMix 0.6, shiftHz -0.6"
+    if params["padMove1"] in ("Snare roll", "Kick roll"):
+        lines[6] = "Smack: transientMix 1, driveMix 0.24, transientAttack 0.5"
+    if params["padMove1"] in ("Stretch", "Scatter grains"):
+        lines[6] = "Travel: padStretch -0.74"
+    if params["padClock"] == "Groove":
+        lines[5] = "Tight: padGroove -1, padGate -0.42, padDecay 0.55"
+    if params["padDepth"] <= 0.65:
+        lines[6] = "Bloom: padDepth 0.5"
+    return lines
+
+
+for path in PRESETS.glob("*.json"):
+    params = json.loads(path.read_text())["params"]
+    if params.get("padMode"):
+        TABLE[path.stem] = pad_macros(params)
+
+
 def destinations():
     """Every key a route may name: the continuous parameters of params.h's table that are not kept out of reach."""
     text = re.sub(r"//[^\n]*", "", PARAMS_H.read_text())

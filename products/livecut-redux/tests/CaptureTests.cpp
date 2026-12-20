@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <lc/params.h>
 #include "AuditionPlayer.h"
 #include "CaptureService.h"
 #include "OutputMixer.h"
@@ -588,4 +589,83 @@ TEST_CASE(
     audition.render(l.data(), r.data(), 256, false);
     CHECK(audition.isPlaying());
     CHECK_THAT(l[200], WithinAbs(0.4, 1e-4));
+}
+
+TEST_CASE("Quick Export skips a stopped fragment but retains it for manual drag", "[capture][livecut3]") {
+    livecut::RollingBarCapture bars;
+    bars.prepare(48000.0);
+    for (int i = 0; i < 3; ++i) {
+        bars.beginBar(i, 120, 4, 0, 1);
+        for (int n = 0; n < (i == 2 ? 48000 : 96000); ++n)
+            bars.push(.25f, .25f);
+    }
+    bars.transportStopped();
+    auto view = bars.snapshotBars();
+    REQUIRE(view.size() == 3);
+    livecut::CapturedPhrase clip;
+    lc::BarSummary meta;
+    int count = 0;
+    for (int span : {1, 2}) {
+        REQUIRE(bars.copyLatestBars(span, clip, meta, count));
+        CHECK(clip.size() == 96000u * static_cast<unsigned>(span));
+        CHECK(meta.complete);
+        CHECK(count == span);
+    }
+    CHECK_FALSE(bars.copyLatestBars(4, clip, meta, count));
+    CHECK(bars.copyRange(view.back().serial, view.back().serial, clip, meta, count));
+    CHECK(clip.size() == 48000);
+}
+
+TEST_CASE("Eight-bar quick print preserves sample zero, every downbeat and the final frame",
+          "[livecut3][capture][wav]") {
+    livecut::CaptureService service;
+    service.bars().prepare(48000.);
+    for (int b = 0; b < 8; ++b) {
+        service.bars().beginBar(b % 2, 120., 4., lc::choices::padCapture, 402);
+        for (int n = 0; n < 96000; ++n)
+            service.bars().push(n % 6000 == 0 ? .5f : 0.f, n == 95999 ? -.25f : 0.f);
+    }
+    service.bars().transportStopped();
+    juce::TemporaryFile folder;
+    juce::File file;
+    REQUIRE(service.prepareRecentBarsDragWav(8, folder.getFile(), file).wasOk());
+    CHECK(file.getFileName().contains("Pads"));
+    juce::WavAudioFormat format;
+    std::unique_ptr<juce::AudioFormatReader> reader(format.createReaderFor(file.createInputStream().release(), true));
+    REQUIRE(reader != nullptr);
+    REQUIRE(reader->lengthInSamples == 8 * 96000);
+    juce::AudioBuffer<float> audio(2, 8 * 96000);
+    REQUIRE(reader->read(&audio, 0, 8 * 96000, 0, true, true));
+    for (int n = 0; n < 8 * 96000; n += 6000)
+        CHECK(audio.getSample(0, n) == .5f);
+    CHECK(audio.getSample(1, 8 * 96000 - 1) == -.25f);
+}
+
+TEST_CASE("A single hit leaves the bar from its attack to the next onset, even when pinned", "[livecut3][capture]") {
+    livecut::CaptureService service;
+    service.bars().prepare(48000.);
+    service.bars().beginBar(0, 120, 4, 0, 20);
+    for (int n = 0; n < 96000; ++n) {
+        const float x = n % 24000 < 400 ? static_cast<float>(n / 24000 + 1) * .1f : 0;
+        service.bars().push(x, -x);
+    }
+    service.bars().transportStopped();
+    const auto id = service.barHistoryView().rolling.back().serial;
+    REQUIRE(service.togglePinBar(id));
+    const auto pin = service.barHistoryView().pinned.front().pinId;
+    for (bool pinned : {false, true}) {
+        juce::TemporaryFile dir;
+        juce::File file;
+        REQUIRE(service.prepareHitDragWav(pinned ? pin : id, pinned, .51, dir.getFile(), file).wasOk());
+        juce::WavAudioFormat format;
+        std::unique_ptr<juce::AudioFormatReader> reader(
+            format.createReaderFor(file.createInputStream().release(), true));
+        REQUIRE(reader);
+        CHECK(reader->lengthInSamples == 24000);
+        juce::AudioBuffer<float> audio(2, 24000);
+        REQUIRE(reader->read(&audio, 0, 24000, 0, true, true));
+        CHECK_THAT(audio.getSample(0, 0), WithinAbs(.3, 1e-6));
+        CHECK_THAT(audio.getSample(1, 0), WithinAbs(-.3, 1e-6));
+        CHECK(audio.getSample(0, 23999) == 0);
+    }
 }

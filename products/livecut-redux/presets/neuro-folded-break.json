@@ -13,6 +13,7 @@
         "macro7": 0.0,
         "macro8": 0.0,
         "play": "Always",
+        "straight": true,
         "procedure": "SQPusher",
         "grid": "16",
         "seed": 12.0,

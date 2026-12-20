@@ -13,6 +13,7 @@
         "macro7": 0.0,
         "macro8": 0.0,
         "play": "Always",
+        "straight": true,
         "procedure": "CutProc11",
         "grid": "8",
         "seed": 6.0,

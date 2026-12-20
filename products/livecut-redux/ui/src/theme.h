@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Livecut Redux on the studio kit: ink on near-black, and its own light, the site's OKLCH hue 43 (the orange of the
-// original Livecut's controls). A cut's repeats are told apart by how much light they carry, not by more colours.
+// Livecut's orange marks selection and time. The colours of the cuts describe the music.
 #pragma once
 
 #include "lc/ui/model.h"
@@ -61,6 +60,7 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
     bool writing = false, recording = false;
     std::uint32_t armedPass = 0;
     std::string writePreset;
+    int selectedPad = 0;
     int cutTab = 0;       // 0: active mode, 1: Phrase
     int sliceTab = 0;     // 0: Envelope, 1: Scatter
     int impactTab = 0;    // 0: Filter, 1: Drive, 2: Transient

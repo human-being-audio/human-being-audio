@@ -49,6 +49,7 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual const Telemetry& visuals() const = 0;
 
     // The stage's Cut button (Play: Held): pressed, and let go. A performance, not an undo step.
+    virtual void setPad(int) {}
     virtual void setCutHeld(bool held) = 0;
     // A new seed, so every phrase cuts a new way: one undo step. Plus back/forward history across seeds tried.
     virtual void reseed() = 0;
@@ -70,6 +71,8 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual void stopAudition() {}
     virtual void dragBarRange(std::uint64_t /*fromSerial*/, std::uint64_t /*toSerial*/) {}
     virtual void dragPinnedBar(std::uint64_t /*pinId*/) {}
+    virtual void dragHit(std::uint64_t, bool, double) {}
+    virtual void dragPadTake() {}
     virtual void dragRecentBars(int /*barCount*/) {}
 
     // A library fingerprint for preset `index`: a key for its content, and a job (run on a worker thread) that

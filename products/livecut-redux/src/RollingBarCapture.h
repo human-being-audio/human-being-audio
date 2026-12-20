@@ -52,7 +52,7 @@ class RollingBarCapture {
     void setFallbackMeta(std::int64_t hostBar, double bpm, double beatsPerBar, std::uint8_t procedure,
                          std::uint16_t seed) noexcept HBA_NONBLOCKING;
     void updateLiveMeta(std::uint8_t procedure, std::uint16_t seed) noexcept HBA_NONBLOCKING;
-    void push(float left, float right, bool spectralWarmup = false) noexcept HBA_NONBLOCKING;
+    void push(float left, float right, bool spectralWarmup = false, double step = 0) noexcept HBA_NONBLOCKING;
     void transportStopped() noexcept HBA_NONBLOCKING;
     void discontinuity() noexcept HBA_NONBLOCKING;
 

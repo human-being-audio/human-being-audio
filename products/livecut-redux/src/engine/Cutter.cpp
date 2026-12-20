@@ -858,6 +858,8 @@ void Cutter::renderOne(std::int64_t frame, float& left, float& right, int sample
         mixTail (rushEntry, rushEntryAge, tapeTailFrames, left, right);
         mixSpliceTail(left, right);
 
+        if (observer)
+            observer->beforeEffects(left, right);
         // 2 ms smooth bypass gate ramps + idle early-out on BitCrusher & Comb:
         // prime on first cut after reset, then ramp smoothly on any live toggle.
         if (!legacyGatesPrimed) {

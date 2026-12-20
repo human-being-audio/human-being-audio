@@ -4,6 +4,8 @@
 #include "engine/EngineSettings.h"
 #include "engine/ExactEquality.h"
 #include "engine/OnsetDetector.h"
+#include "engine/PadKeys.h"
+#include "engine/PhrasePads.h"
 #include "engine/ValueTimeline.h"
 #include "spectral/SpectralStage.h"
 #include <lc/modulation.h>
@@ -71,6 +73,8 @@ struct StreamResources : private engine::Cutter::SourceContext
         }
         latency = baseLatency + (spectral ? spectral->latency () : 0);
         cutter.prepare (rate, baseLatency);
+        pads.prepare(rate);
+        keyDelay.resize(static_cast<std::size_t>(baseLatency) + 1u);
         if (!detector.prepare(rate, 8192, 3.0) || !timeline.prepare(baseLatency) ||
             !settingsTimeline.prepare(baseLatency, exactSettingsFrames) ||
             !patchTimeline.prepare(baseLatency, exactPatchFrames))
@@ -143,6 +147,9 @@ struct StreamResources : private engine::Cutter::SourceContext
         return std::nullopt;
     }
 
+    // A held key must never be coalesced with a neighbouring settings change, even in Studio.
+    std::vector<engine::PadInput> keyDelay;
+    engine::PhrasePads pads;
     engine::Cutter cutter;
     engine::OnsetDetector detector;
     struct Rendering {

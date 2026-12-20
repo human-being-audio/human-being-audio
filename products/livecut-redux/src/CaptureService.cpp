@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "CaptureService.h"
+#include <hba/dsp/sample_onsets.h>
 
 #include <hba/host/offline_export.h>
 #include <lc/params.h>
@@ -64,7 +65,8 @@ juce::Result CaptureService::prepareBarRangeDragWav(std::uint64_t fromSerial, st
     CapturedPhrase audio;
     lc::BarSummary meta;
     int barCount = 0;
-    if (!barRecorder.copyRange(fromSerial, toSerial, audio, meta, barCount, true))
+    // Export the exact print, including an attack at sample zero. Audition has its own fades.
+    if (!barRecorder.copyRange(fromSerial, toSerial, audio, meta, barCount, false))
         return juce::Result::fail("That bar has already rolled out of the capture buffer.");
     return exportBarClip(audio, meta, barCount, dir, output);
 }
@@ -87,12 +89,58 @@ juce::Result CaptureService::preparePinnedDragWav(std::uint64_t pinId, const juc
     return exportBarClip(*audio, meta, 1, dir, output);
 }
 
+// Shift-drag a tile at a hit. Run the same attack finder as the sample instruments on
+// a stable copy, off the audio thread. Keep the front intact and taper only the tail.
+juce::Result CaptureService::prepareHitDragWav(std::uint64_t id, bool pinned, double fraction, const juce::File& dir,
+                                               juce::File& output) {
+    output = juce::File{};
+    CapturedPhrase audio;
+    if (!std::isfinite(fraction) || !extractBarAudio(id, pinned, audio) || audio.size() == 0)
+        return juce::Result::fail("That bar is no longer available.");
+    const auto frames = static_cast<double>(audio.size());
+    hba::dsp::SampleView view;
+    view.rate = audio.sampleRate;
+    view.frames = audio.size();
+    view.channels = 2;
+    view.channel = {audio.channels[0].data(), audio.channels[1].data()};
+    hba::dsp::OnsetFinder finder;
+    finder.prepare();
+    const double at = std::clamp(fraction * frames, 0., frames - 1.);
+    auto start = std::max(0., finder.next(view, at + 1., 0.));
+    // Allow a pointer slightly to the left of the peak.
+    const auto nextAttack = finder.next(view, at, std::min(frames - 1., at + .025 * view.rate));
+    if (nextAttack > 0 && nextAttack - at < at - start)
+        start = nextAttack;
+    const auto next = finder.next(view, start, frames - 1.);
+    const auto begin = static_cast<std::size_t>(start);
+    const auto end = next > start ? static_cast<std::size_t>(next) : audio.size();
+    const auto count = end - begin;
+    if (count == 0)
+        return juce::Result::fail("No hit was found at this position.");
+    const auto fade = std::min(count / 4, static_cast<std::size_t>(.003 * view.rate));
+    for (auto& channel : audio.channels) {
+        if (begin > 0)
+            channel.erase(channel.begin(), channel.begin() + static_cast<std::ptrdiff_t>(begin));
+        channel.resize(count);
+        for (std::size_t i = 0; i < fade; ++i)
+            channel[count - 1 - i] *= static_cast<float>(i) / static_cast<float>(fade);
+    }
+    if (const auto created = hba::host::ensureDirectory(dir); created.failed())
+        return created;
+    const auto target = hba::host::uniqueExportFile(
+        dir.getChildFile("Livecut-Hit-" + juce::String(static_cast<juce::int64>(begin)) + ".wav"));
+    const auto result = writeWav(audio, target);
+    if (result.wasOk())
+        output = target;
+    return result;
+}
+
 juce::Result CaptureService::prepareRecentBarsDragWav(int barCount, const juce::File& dir, juce::File& output) {
     CapturedPhrase audio;
     lc::BarSummary meta;
     int actualBars = 0;
-    if (!barRecorder.copyLatestBars(barCount, audio, meta, actualBars, true))
-        return juce::Result::fail("Play at least one bar before dragging a WAV.");
+    if (!barRecorder.copyLatestBars(barCount, audio, meta, actualBars, false))
+        return juce::Result::fail("Play the requested number of complete consecutive bars first.");
     return exportBarClip(audio, meta, actualBars, dir, output);
 }
 
@@ -112,7 +160,7 @@ bool CaptureService::togglePinBar(std::uint64_t serial) {
     auto copied = std::make_shared<CapturedPhrase>();
     lc::BarSummary meta;
     int count = 0;
-    if (!barRecorder.copyRange(serial, serial, *copied, meta, count, true))
+    if (!barRecorder.copyRange(serial, serial, *copied, meta, count, false))
         return false;
     {
         const std::lock_guard lock(snapshotMutex);
@@ -185,7 +233,7 @@ bool CaptureService::extractBarAudio(std::uint64_t id, bool isPin, CapturedPhras
     }
     lc::BarSummary meta;
     int count = 0;
-    return barRecorder.copyRange(id, id, out, meta, count, true);
+    return barRecorder.copyRange(id, id, out, meta, count, false);
 }
 
 bool CaptureService::hasAnyBar() const noexcept {

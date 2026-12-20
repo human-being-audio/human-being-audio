@@ -57,6 +57,7 @@ class PluginModel final
     void refreshVisuals() override;
     hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
 
+    void setPad(int pad) override { processor_.setPad(pad); }
     void setCutHeld(bool held) override { processor_.setCutHeld(held); }
     void reseed() override;
     bool canStepSeed(int delta) const override;
@@ -74,6 +75,8 @@ class PluginModel final
     void stopAudition() override;
     void dragBarRange(std::uint64_t fromSerial, std::uint64_t toSerial) override;
     void dragPinnedBar(std::uint64_t pinId) override;
+    void dragHit(std::uint64_t id, bool pinned, double fraction) override;
+    void dragPadTake() override;
     void dragRecentBars(int barCount) override;
 
     float mutateAmount() const override;

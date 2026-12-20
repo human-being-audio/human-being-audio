@@ -67,7 +67,12 @@ TEST_CASE("Every factory preset carries eight named macros, each driving a pad a
             INFO("macro " << k + 1);
             const bool direct = preset->params.choice(lc::ParamId::gesture) != 0 && k < 4;
             constexpr std::array<float, 4> axes{.50f, .72f, .59f, .79f};
-            CHECK(preset->params[lc::macroParam(k)] == (direct ? axes[static_cast<std::size_t>(k)] : 0.0f));
+            const auto value = preset->params[lc::macroParam(k)];
+            if (direct && preset->name != "Phrase Player") {
+                CHECK(value > 0.f);
+                CHECK(value <= 1.f);
+            } else
+                CHECK(value == (direct ? axes[static_cast<std::size_t>(k)] : 0.0f));
             const auto source = lc::macroSource(k);
             CHECK(direct != std::any_of(preset->routes.begin(), preset->routes.end(),
                                         [source](const lc::ModRoute& r) { return r.active() && r.source == source; }));

@@ -20,9 +20,54 @@ kit.
 
 ![Livecut Redux's editor: the phrase as it is cut across the stage, each cut a card holding the stretch of input it replays, threaded to the input below, and the CutProc11 page under it](press/screenshots/livecut-redux-interface.png)
 
+## Play Livecut Redux 3
+
+Start Live's transport with a drum loop on the track. **First Response** passes
+the input through until you press one of the eight pads. Slide across two pads
+to trade an eighth-note loop for a roll. Release to hear the original groove.
+Step forward once for **Cut Breaks** in Classic, then again for **Phrase Player**.
+
+- **Classic** takes you straight back to the cutter. Leaving Pads releases the
+  pad, clears Hold and selects Always so you hear the procedure immediately.
+  Choose Held again for manual cuts.
+- In **Pads**, try Hold for punches, Latch to toggle a pattern, and Once for a
+  single pass. Launch and Release each have their own grid. In Always, the
+  Auto pad plays between gestures. For a MIDI controller, send notes 36–43
+  from a MIDI track to the track with Livecut and choose the plug-in as the
+  destination. Try velocity, pressure and slide (CC74).
+- Right-click a pad to select it silently. Assign its move on **Cut**, then
+  click steps in the row below the pads to let the original audio through.
+  Choose a length of 4, 8 or 16 steps. **Keep** protects the first beat,
+  the backbeats or every beat.
+- Repeats are teal, rolls gold, reverse and tape moves rose, exchanges blue
+  and stretched or granular sounds violet. Follow the orange selection and
+  playhead. The names and step patterns work without colour.
+- **Slice** shapes the pads too. Start with De-click at 3–5 ms. Lengthen
+  Release for a sustained bass note, or shorten Gate for a stab. Attack and
+  Curve shape the edges. A clean transient after silence can still land on
+  its first sample. A pitched or granular read that needs more history lets
+  the input play until its source is available.
+
+### Checking the grid
+
+Use **Straight Sixteenths** on quarter-note pulses in 4/4. Locked keeps the
+steps straight. Groove follows measured subdivisions in the input. Free uses
+Swing and seeded Scatter. In Live, record Post FX onto a second audio track
+with monitoring Off. Zoom into the recording and compare it to the source.
+Check clip fades and Warp markers before adjusting compensation. A fade on
+the first pulse can soften every repeat drawn from it.
+
+If the input itself arrives consistently early or late against the host
+clock, send at least four isolated quarter-note clicks through the same
+chain. Check the suggested offset on **Pads → Cut** before applying it.
+A positive value places cuts and captured bar boundaries later by that many
+samples. The dry signal stays in place. The offset belongs to the session
+and survives preset changes. Recheck after changing the chain or sample
+rate. Use Reset offset to return to zero.
+
 ## Phrase Player
 
-A new instance opens on **Phrase Player**. Let the transport run through four
+Choose **Phrase Player** from the factory bank. Let the transport run through four
 bars. Every downbeat plays through. At seed 360, Stretch lengthens the body on
 bar 1 beat 4 and bar 3 beat 2. Reply samples a recent accent for the ends of
 bars 2 and 4, adding a note to the last answer.
@@ -38,7 +83,7 @@ bars 2 and 4, adding a note to the last answer.
 - Use Recent Bars for the actual sound. Pins keep the decisions and play them
   on whatever comes in next. In Held mode, hold the input lane to cut.
 - Click **Classic** or **Phrase Player** above the beat grid to switch in place.
-  Your seed, effects, pins and open station stay put. Switching back recalls
+  Your seed, effects and pins stay put. Switching back recalls
   your last mode. Leaving Phrase Player cancels an armed recording.
 - When you start from a Classic preset, its macros keep their original jobs.
   The pads have separate controls. To automate them, assign a macro in
@@ -77,8 +122,14 @@ audio passes through and the stage shows the first phrase as it will cut.
   16-bar rolling strip with 4 protected pin slots. Hover to pause incoming
   tiles, click any bar to audition it through the plugin output when stopped,
   click a tile's pin dot to keep it, drag horizontally across tiles to select a
-  multi-bar span, and drag any tile, range or Quick Export pad (`1B`, `2B`,
-  `4B`, `PHR`) straight into a DAW as a tempo-tagged 32-bit float WAV.
+  multi-bar span, and drag a tile or range to an audio track as a tempo-tagged
+  32-bit float WAV. Shift-drag a hit from its waveform into Kindred or Kymogram.
+- **Quick Export** offers 1, 2 or 4 bars and the phrase in Classic and Phrase
+  Player. Pads offers 1, 2, 4 or 8 complete bars and **MID**. MID exports the
+  last completed 4/4 bar containing pad activity as sixteenth-note steps.
+  Consecutive steps on one pad become a single note. Replay through the same
+  bank with Held and Hold. Use WAV for the exact sound, including expression,
+  retriggers, fades and effects.
 - **Play: Always** cuts whenever the host plays. **Held** cuts while Cut is
   held — press the phrase on the stage, hold any MIDI note, or automate the Cut
   parameter — and lets go on the next beat or bar. Latch keeps it cutting.
@@ -134,8 +185,9 @@ grain settings remain available for the effect.
 ## Macros, Motion and the matrix
 
 The first eight host parameters are macros, the bank Live and Push show first,
-and every factory preset ships its own eight (`tools/assign_macros.py`, audited
-with the studio's macro audit). Two Motion modulators run in note values on the
+and every factory preset ships its own eight (`tools/assign_macros.py`).
+In the Phrase Player bank the first four are the two pads' coordinates.
+How much each move changes the audio depends on the pattern and the input. Two Motion modulators run in note values on the
 host's bars (Retrig and Envelope restart at each phrase), with ninety factory
 shapes and your own. A sixteen-route matrix takes the macros, the modulators,
 Phrase (how far through its phrase a block starts), Random (a level drawn per
@@ -146,9 +198,10 @@ automatable (Live's limit); a macro or a route moves the rest.
 
 ## Factory content
 
-35 presets, each with its own eight macros. Alongside Phrase Player are the
-2.x pad's programs (Cut, Bounce, Glitch, Suction, Filter, Tape, Loops, Rush):
-what the pad's X and Y did is on their first macros.
+100 factory presets include 44 Classic, 39 Pads and 17 Phrase Player sounds.
+32 open in Held. Search for `manual` or `automatic`, a surface such as `Classic`,
+or a move such as `Reverse`. Stepping through the editor alternates surfaces.
+The original 35 host program numbers keep their order for session recall.
 
 ## For developers
 

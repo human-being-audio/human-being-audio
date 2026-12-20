@@ -1,0 +1,113 @@
+{
+    "format": "livecut-redux-preset",
+    "version": 3,
+    "name": "Box Step",
+    "category": "Locked",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "play": "Always",
+        "phraseMin": 1.0,
+        "phraseMax": 1,
+        "procedure": "CutProc11",
+        "seed": 439,
+        "grid": "16",
+        "stutter": 0.38,
+        "stutterArea": 0.25,
+        "repeatsMin": 1,
+        "repeatsMax": 1,
+        "quantize": "Beat",
+        "straight": true,
+        "mix": 1.0,
+        "subAnchor": 0,
+        "limiter": true
+    },
+    "macroNames": [
+        "Chop",
+        "Edit",
+        "Choke",
+        "Swing",
+        "Soft",
+        "Reverse",
+        "Ghost",
+        "Dry"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "repeatsMin",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "stutter",
+            "amount": 0.714
+        },
+        {
+            "source": "Macro 2",
+            "dest": "stutterArea",
+            "amount": 0.504
+        },
+        {
+            "source": "Macro 2",
+            "dest": "repeatsMax",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "gate",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "swing",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "sliceAttack",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 6",
+            "dest": "reverse",
+            "amount": 1.0,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampMax",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -1.0
+        }
+    ]
+}

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "cut_colours.h"
 #include "phrase.h"
 #include "performance.h"
 
@@ -358,7 +359,8 @@ void drawPhrase(visage::Canvas& canvas, const Context& ctx, const PhraseLayout& 
                                                                           kBlockKindNames.size() - 1)]);
             if (hba::kit::capsWidth(ctx, label, 8.0f) <= room)
                 caps(canvas, ctx, label, bx0 + ctx.px(4.0f), L.y + ctx.px(3.0f), ctx.px(12.0f),
-                     (forecast ? 0.30f : 0.55f) * a, 8.0f, visage::Font::kLeft, room);
+                     (forecast ? 0.58f : 0.84f) * a, 8.0f, visage::Font::kLeft, room,
+                     block.cutCount > 1 ? tint(blockFamily(block.kind)) : theme.ink);
         }
         for (int ci = 0; ci < block.cutCount; ++ci) {
             const int index = block.firstCut + ci;
@@ -374,7 +376,8 @@ void drawPhrase(visage::Canvas& canvas, const Context& ctx, const PhraseLayout& 
             const float gain = std::clamp(cut.amp, 0.0f, 1.25f) / 1.25f;
             const float h = std::max(ctx.px(3.0f), cardH * gain);
             const float mid = cardTop + cardH * 0.5f;
-            const unsigned colour = live ? theme.inkA(1.0f) : theme.accent;
+            const auto family = (cut.flags & kCutReversed) != 0 ? Family::reverse : blockFamily(block.kind);
+            const unsigned colour = live ? theme.ink : tint(family);
             // A cut still to come (a forecast, or planned and not yet heard) is drawn as an outline.
             const bool ahead = forecast || (picture.live && static_cast<double>(cut.start) > recorded + 1.0e-6);
             const float strength = (forecast ? 0.42f : (isCurrent ? 1.0f : 0.8f)) * a;
@@ -460,7 +463,7 @@ void drawPhrase(visage::Canvas& canvas, const Context& ctx, const PhraseLayout& 
             }
             if (style.threads && L.inH > 0.0f && !live && !forecast) {
                 const float sx = L.unitX(static_cast<double>(cut.source));
-                canvas.setColor(theme.accentA((isCurrent ? 0.75f : 0.22f) * a));
+                canvas.setColor(tint(family, (isCurrent ? 0.75f : 0.32f) * a));
                 visage::Path path;
                 path.moveTo(x0 + gap * 0.5f, laneBottom);
                 path.lineTo(sx, L.inY);
@@ -481,9 +484,11 @@ void drawPhrase(visage::Canvas& canvas, const Context& ctx, const PhraseLayout& 
             const double span = static_cast<double>(cut.units * cut.gate * cut.rate);
             const float sx0 = L.unitX(static_cast<double>(cut.source));
             const float sx1 = L.unitX(static_cast<double>(cut.source) + span);
-            canvas.setColor(theme.accentA(0.07f * a));
+            const auto family =
+                (cut.flags & kCutReversed) != 0 ? Family::reverse : blockFamily(phrase.blocks[cut.block].kind);
+            canvas.setColor(tint(family, 0.07f * a));
             canvas.rectangle(sx0, L.inY, std::max(one, sx1 - sx0), L.inH);
-            canvas.setColor(theme.accentA(0.45f * a));
+            canvas.setColor(tint(family, 0.45f * a));
             canvas.rectangle(sx0, L.inY, one, L.inH);
         }
     }

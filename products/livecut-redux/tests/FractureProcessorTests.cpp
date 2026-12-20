@@ -380,11 +380,16 @@ TEST_CASE ("Zero speed Tape reaches the processor output as silence rather than 
     CHECK (processor.getDisplayState().fractureTapeSpeed.load() == 0.0);
 }
 
-TEST_CASE("Phrase Player at launch changes only the four answering beats and preserves every attack",
+TEST_CASE("The Phrase Player preset changes only the four answering beats and preserves every attack",
           "[plugin][performance]") {
     FractureHead head;
     auto player = std::make_unique<LivecutAudioProcessor>();
     auto clean = std::make_unique<LivecutAudioProcessor>();
+    for (auto* p : {player.get(), clean.get()}) {
+        const int preset = p->presets.indexOf("Phrase Player");
+        REQUIRE(preset >= 0);
+        p->presets.load(preset);
+    }
     set(*clean, "macro1", 0);
     constexpr int frames = 128;
     for (auto* p : {player.get(), clean.get()}) {

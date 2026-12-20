@@ -114,6 +114,12 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     void setMacroNames(const lc::MacroNames& names) { modulation.setMacroNames(names); }
 
     // The editor's Cut button (Play: Held): held while pressed, like a MIDI note.
+    void setPad(int pad) noexcept {
+        if (pad < 0)
+            editorPad.store(-1);
+        else
+            editorPad.store((static_cast<int>((++strikeNumber) & 65535u) << 4) | (pad & 7));
+    }
     void setCutHeld(bool held) noexcept { editorCutHeld.store(held, std::memory_order_relaxed); }
 
     livecut::TelemetryChannel telemetry;
@@ -132,8 +138,8 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     void reconcileLatency();
     void observeTransport();
     void observeTransport(const juce::Optional<juce::AudioPlayHead::PositionInfo>&);
-    void handleMidiInput(const juce::MidiBuffer& midi);
-    void process(juce::AudioBuffer<float>&, bool bypass);
+    void handleMidiInput(juce::MidiMessageMetadata meta);
+    void process(juce::AudioBuffer<float>&, const juce::MidiBuffer&, bool bypass);
     void beginRenderBlock(const livecut::RenderContext& context, std::int64_t renderFrame, bool newEpoch);
     void applyRenderSettings(const livecut::engine::Settings& settings);
     void publishDisplay();
@@ -156,6 +162,7 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     void enterReplacementLock();
     bool enterCurrentOperation(std::uint64_t);
     void publishStopHandle();
+    void beforeEffects(float&, float&) noexcept HBA_NONBLOCKING override;
     void processOutput(int, float dryLeft, float dryRight, float& left, float& right) noexcept HBA_NONBLOCKING override;
     void resetPlayState(lc::Play play, double sampleRate);
 
@@ -199,9 +206,10 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     mutable std::mutex stopHandleMutex;
     std::shared_ptr<const livecut::spectral::StopHandle> activeStopPublication;
     // The performer's MIDI: the notes held (any holds Cut), the mod wheel, pressure and slide.
-    std::array<std::uint64_t, 2> midiNotes{};
-    bool midiPressed = false; // a note began in this buffer
+    livecut::engine::PadKeys keys;
     float midiWheel = 0.0f, midiPressure = 0.0f, midiSlide = 0.0f;
+    std::atomic<int> editorPad{-1};
+    unsigned strikeNumber = 0;
     std::atomic<bool> editorCutHeld{false};
     // The meters over the last block.
     float inputPeakL = 0.0f, inputPeakR = 0.0f;

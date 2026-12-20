@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
-project(Livecut VERSION 2.3.4 LANGUAGES C CXX)
+project(Livecut VERSION 3.0.0 LANGUAGES C CXX)
 
 include("${PROJECT_SOURCE_DIR}/../../cmake/StudioProject.cmake")
 hba_product_setup(LC)
@@ -33,6 +33,7 @@ add_library(LivecutEngine STATIC
     src/engine/ModulationRuntime.cpp
     src/engine/Loops.cpp
     src/engine/PadGate.cpp
+    src/engine/PhrasePads.cpp
     src/engine/PhraseSeed.cpp
     src/engine/PhrasePlanner.cpp
     src/engine/Random.cpp

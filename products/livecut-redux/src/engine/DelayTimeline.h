@@ -42,6 +42,8 @@ public:
         std::int64_t epochStart;
         Context context;
     };
+    // segmentSize bounds all access. Only non-default-constructible contexts need a disengaged slot.
+    using Slot = std::conditional_t<std::is_default_constructible_v<Context>, Segment, std::optional<Segment>>;
     struct Lookup { Segment segment; std::int64_t offset; };
     struct Epoch { std::uint64_t id; std::int64_t start; std::optional<std::int64_t> end; };
 
@@ -62,7 +64,7 @@ public:
         if (size > segments.max_size() || size > boundaries.max_size())
             return false;
 
-        std::vector<std::optional<Segment>> newSegments (size);
+        std::vector<Slot> newSegments(size);
         std::vector<Boundary> newBoundaries (size);
         segments.swap (newSegments);
         boundaries.swap (newBoundaries);
@@ -202,19 +204,23 @@ public:
     std::size_t boundaryCount() const noexcept HBA_NONBLOCKING { return boundarySize; }
     std::size_t capacity() const noexcept HBA_NONBLOCKING { return segments.size(); }
     std::size_t allocatedBytes() const noexcept HBA_NONBLOCKING {
-        return segments.capacity() * sizeof(std::optional<Segment>) + boundaries.capacity() * sizeof(Boundary);
+        return segments.capacity() * sizeof(Slot) + boundaries.capacity() * sizeof(Boundary);
     }
 
   private:
     struct Boundary { std::uint64_t id; std::int64_t start; };
     static constexpr auto maximumFrame = std::numeric_limits<std::int64_t>::max();
     const Segment& segmentAt(std::size_t index) const noexcept HBA_NONBLOCKING {
-        return *segments[(segmentHead + index) % capacity()];
+        const auto& slot = segments[(segmentHead + index) % capacity()];
+        if constexpr (std::is_same_v<Slot, Segment>)
+            return slot;
+        else
+            return *slot;
     }
     const Boundary& boundaryAt(std::size_t index) const noexcept HBA_NONBLOCKING {
         return boundaries[(boundaryHead + index) % capacity()];
     }
-    std::vector<std::optional<Segment>> segments;
+    std::vector<Slot> segments;
     std::vector<Boundary> boundaries;
     std::optional<Boundary> latestEpoch, renderEpoch;
     std::uint64_t highestEpoch = 0;

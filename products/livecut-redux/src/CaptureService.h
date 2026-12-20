@@ -29,6 +29,8 @@ class CaptureService
     juce::Result prepareBarRangeDragWav(std::uint64_t fromSerial, std::uint64_t toSerial, const juce::File& directory,
                                         juce::File& output);
     juce::Result preparePinnedDragWav(std::uint64_t pinId, const juce::File& directory, juce::File& output);
+    juce::Result prepareHitDragWav(std::uint64_t id, bool pinned, double fraction, const juce::File& dir,
+                                   juce::File& output);
     juce::Result prepareRecentBarsDragWav(int barCount, const juce::File& directory, juce::File& output);
 
     // Pinning: copies an immutable bar snapshot into one of up to kMaxPinnedBars protected slots.

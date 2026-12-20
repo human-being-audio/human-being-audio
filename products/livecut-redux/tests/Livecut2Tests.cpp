@@ -251,13 +251,15 @@ TEST_CASE("Mono-to-Stereo bus layout processes cleanly into both stereo output c
 TEST_CASE("One-drag WAV capture exports a valid stereo 32-bit float WAV file", "[v2][capture]") {
     auto procStorage = std::make_unique<LivecutAudioProcessor>();
     auto& proc = *procStorage;
-    const bool openingPreset = GENERATE(false, true);
-    if (!openingPreset) {
+    const int preset = GENERATE(0, 1, 2);
+    if (preset == 2)
+        proc.presets.load(proc.presets.indexOf("Phrase Player"));
+    if (preset == 0) {
         useClassicSurface(proc);
         setParam(proc, "phraseMin", 1.0f);
         setParam(proc, "phraseMax", 1.0f);
     }
-    const int phraseFrames = (openingPreset ? 4 : 1) * 16000;
+    const int phraseFrames = (preset == 2 ? 4 : 1) * 16000;
     proc.prepareToPlay(8000.0, 400);
 
     TestPlayHead head;
