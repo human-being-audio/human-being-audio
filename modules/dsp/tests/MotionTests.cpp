@@ -528,3 +528,28 @@ TEST_CASE("motion.h supports flag() params, lanes without follow/ratio, and unsc
     CHECK(sources[static_cast<std::size_t>(Source::mod1)] == Approx(0.75));
     CHECK(sources[static_cast<std::size_t>(Source::mod2)] == 0.0);
 }
+
+TEST_CASE("One-shot Motion wraps the start offset but holds the end after elapsed time", "[dsp][motion]") {
+    std::array<LaneConfig, 2> lanes{};
+    lanes[0].mode = LaneMode::oneShot;
+    lanes[0].rateIndex = 3;
+    lanes[0].phaseDeg = 390.;
+    lanes[1].follow = 1;
+    lanes[1].phaseDeg = -90.;
+    LaneClock clock;
+    CHECK(resolveLanePhase(lanes, 0, clock) == Approx(1. / 12.));
+    CHECK(resolveLanePhase(lanes, 1, clock) == Approx(0.75));
+    CHECK(laneTimePhase(resolveLaneTime(lanes, 1), clock) == Approx(0.75));
+    lanes[0].phaseDeg = 360.;
+    CHECK(resolveLanePhase(lanes, 0, clock) == 0.);
+    clock.notePpq = 5.;
+    CHECK(resolveLanePhase(lanes, 0, clock) == Approx(0.999999));
+    lanes[1].sustain = 0.5;
+    clock.notePpq = 0.;
+    CHECK(resolveLanePhase(lanes, 1, clock) == 0.5);
+    lanes[1].loop = true;
+    CHECK(resolveLanePhase(lanes, 1, clock) == 0.25);
+    clock.releasePpq = 0.5;
+    clock.notePpq = 1.5;
+    CHECK(resolveLanePhase(lanes, 1, clock) == 0.75);
+}

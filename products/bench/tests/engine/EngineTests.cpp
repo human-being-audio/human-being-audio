@@ -68,6 +68,39 @@ double rmsSlice(const std::vector<float>& buf, int start, int count) {
 
 } // namespace
 
+TEST_CASE("A wheel route wraps the envelope start on the first sample of the note", "[engine][motion]") {
+    auto p = bn::Params::defaults();
+    p[bn::ParamId::mod1Mode] = static_cast<float>(hba::dsp::LaneMode::oneShot);
+    p[bn::ParamId::mod1Shape] = static_cast<float>(hba::dsp::LaneWaveform::rampUp);
+    p[bn::ParamId::mod1Sustain] = 1;
+    p[bn::ParamId::mod1Follow] = 0;
+    p[bn::ParamId::mod1On] = 1;
+    p[bn::ParamId::mod1Depth] = 1;
+    p[bn::ParamId::motion] = 1;
+    const auto dest = bn::modDestFor(bn::ParamId::mod1Phase);
+    REQUIRE(dest);
+    const auto play = [&](float base, float amount, double phase) {
+        p[bn::ParamId::mod1Phase] = base;
+        bn::ModRoutes routes{};
+        routes[0] = bn::ModRoute{bn::ModSource::wheel, *dest, amount, {}};
+        bn::Engine engine;
+        engine.prepare(48000.);
+        engine.setParams(p);
+        engine.setRoutes(routes);
+        bn::MidiState midi{};
+        midi.gate = midi.noteOn = true;
+        midi.wheel = 1;
+        float in = 0, left = 0, right = 0;
+        engine.process(&in, &in, &left, &right, 1, {}, midi);
+        CAPTURE(base, amount);
+        CHECK(engine.telemetry().modPhases[0] == Approx(phase).margin(1.e-6));
+        CHECK(engine.telemetry().modOutputs[0] == Approx(2. * phase - 1.).margin(1.e-6));
+    };
+    play(90, 0.5f, 0.5);
+    play(300, 0.5f, 1. / 12.);
+    play(0, -0.5f, 0.75);
+}
+
 TEST_CASE("3-Way Fuzzy STN reconstructs broadband sines + impulses + noise to < -105 dB", "[engine]") {
     constexpr double sr = 48000.0;
     constexpr int total = 24576;
