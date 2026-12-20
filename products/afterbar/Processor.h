@@ -27,6 +27,7 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     void begin(std::shared_ptr<Work>, bool review);
 
     const juce::String getName() const override { return "Afterbar"; }
+    juce::String getPageFileName() const override { return "HBA.xml"; }
     void prepareToPlay(double rate, int) override {
         if (standaloneApp())
             click.prepare(rate);

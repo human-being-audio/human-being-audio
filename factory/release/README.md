@@ -291,8 +291,67 @@ A product's installers hold its one plug-in. A second plug-in is a product of it
 
 ## Build AAX for Pro Tools Developer
 
-`bash factory/release/aax.sh [--install] [PRODUCT...]` builds each named product's plug-in, or every product's, as an unsigned AAX on a Mac: the `ci` preset with `HBA_AAX` on (`cmake/StudioProduct.cmake`), in `products/<slug>/build/aax`, which CI never builds. `--install` copies the bundles into `/Library/Application Support/Avid/Audio/Plug-Ins`, where Pro Tools Developer loads them unsigned; on Windows, configure a product with `-DHBA_AAX=ON` and build its `hba_aax` target.
-Every AAX reports `studio.json`'s `aaxManufacturerCode`, the code Avid registered (`Hbmu`), Livecut Redux's included, whose VST3 and Audio Unit keep `Sdrn` for its saved sessions. Pro Tools itself loads only an AAX signed with PACE's tools, which run on the Mac that holds the iLok and never on a GitHub runner, and `formatsNotOffered` keeps AAX off the site until a release ships one.
+AAX stays off in normal builds, CI, public installers and the website. Every AAX uses the studio's registered code
+`Hbmu`, including Livecut Redux, whose VST3 and Audio Unit keep `Sdrn` for session recall. The checked-in
+`docs/parameters.json` for each product supplies the control surface order. The first eight controls are macros
+on products with that bank. The default automation list also covers JUCE's master bypass when automatable.
+The generated `Contents/Resources/HBA.xml` lists the native layouts and, for effects alone, AudioSuite.
+
+On a Mac, build universal bundles and check both architectures, entry points, product identity and page tables.
+Omit the product names to run the whole catalogue. Set `HBA_AAX_DSH` to the absolute path of the local Avid
+DigiShell executable to run the validator after building. Only one validator session can use its local port at a time.
+
+```sh
+bash factory/release/aax.sh diptych afterbar
+python3 factory/release/aax.py check diptych afterbar --dsh "$HBA_AAX_DSH"
+```
+
+The second command rechecks an existing build. It covers product IDs, description, AudioSuite eligibility,
+parameters, page loading, automation coverage and repeated loading and unloading. Check duplicate control names
+on the surface even when the IDs are distinct. Keep Avid's tools and raw logs private. The release unit tests
+exercise the generator, validator failure cases and signing boundaries on CI without licensed tools.
+
+The optional `aax.sh --install PRODUCT` copies an unsigned development build to
+`/Library/Application Support/Avid/Audio/Plug-Ins` for **Pro Tools Developer**. It refuses to replace an existing
+bundle. Close the host before changing its plug-ins. A validator pass does not establish session recall, surface
+navigation or host compatibility. Test insert, playback, automation write/read, bypass, save/reopen and bounce
+in Pro Tools on each platform. Include a MIDI instrument, sidechain, mono-to-stereo effect and AudioSuite render.
+
+On Windows x64, use a Visual Studio developer shell with Python 3.9+ and the usual build environment.
+
+```powershell
+Push-Location products/diptych
+cmake --preset ci -B build/aax -DHBA_AAX=ON
+cmake --build build/aax --target hba_aax
+Pop-Location
+python factory/release/aax.py check diptych
+```
+
+The Windows check reads x64 exports with `dumpbin` and checks the same page tables. To work on those bundles on
+the signing Mac, copy the entire AAX folder, put LLVM's `llvm-readobj` on PATH and add `--windows --source PATH`
+to the check or stage command. Keep the two platforms' staging directories separate.
+
+### Private signing and installer rehearsal
+
+Retail Pro Tools requires PACE signing. The local workflow needs provisioned PACE tools and two private
+executables on the iLok machine. Each receives exactly one absolute bundle path. The signer must finish all
+platform and PACE signing on that copy, in the order required by the tools. The verifier must independently
+check the PACE signature, expected identity and platform signature and exit nonzero on any failure. Keep the
+credentials, configuration and executables outside Git and CI. The Mac check also runs `codesign --verify --strict`.
+No signing tool or credential is supplied by this repository.
+
+```sh
+python3 factory/release/aax.py stage diptych --output "$STAGE" --signer "$SIGNER" --verifier "$VERIFIER"
+python3 factory/release/aax.py package diptych --source "$STAGE" --output "$PACKAGES" --verifier "$VERIFIER"
+python3 factory/release/aax.py check diptych --source "$INSTALLED_PLUGINS" --verifier "$VERIFIER"
+```
+
+Stage works on a fresh copy and keeps it only after verification. Package rechecks a private copy before
+`pkgbuild` or, with `--windows`, `makensis` builds a component for the Avid system plug-in folder.
+Use the last command after installation on a test machine with verification tools. The Windows destination
+is `%CommonProgramFiles%\Avid\Audio\Plug-Ins`. These components are for local qualification only. Installer
+signing, notarization where applicable, notices, clean-machine installation, upgrade and removal checks,
+and retail Pro Tools validation still precede public distribution. Leave `formatsNotOffered` unchanged until release.
 
 ## Investigating a slow or failed qualification
 

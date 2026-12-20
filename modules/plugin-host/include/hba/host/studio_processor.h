@@ -23,6 +23,7 @@ namespace hba::host {
 template <typename Product> class StudioProcessor : public juce::AudioProcessor, public MidiLearnHost {
   public:
     const juce::String getName() const override { return juce::String::fromUTF8(hba::product::name); }
+    juce::String getPageFileName() const override { return "HBA.xml"; }
     bool hasEditor() const override { return true; }
     bool acceptsMidi() const override { return true; }
     bool supportsMPE() const override {

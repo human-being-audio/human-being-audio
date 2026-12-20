@@ -77,6 +77,7 @@ function(hba_product slug)
     option(HBA_AAX "Build each plug-in as an unsigned AAX too (macOS, and Windows on x64)" OFF)
     if(HBA_AAX)
         set(HBA_aax_format AAX PARENT_SCOPE)
+        set(HBA_aax_slug "${slug}" PARENT_SCOPE)
         cmake_language(DEFER CALL hba_aax_plugins)
     else()
         set(HBA_aax_format "" PARENT_SCOPE)
@@ -215,6 +216,15 @@ function(hba_aax_plugins)
         endif()
         file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${target}_AAXChecks.cpp" CONTENT "${check}" @ONLY)
         target_sources(${target}_AAX PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${target}_AAXChecks.cpp")
+        find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+        set(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/..")
+        set(pages "${root}/factory/release/aax_pages.py")
+        set_property(TARGET ${target}_AAX APPEND PROPERTY LINK_DEPENDS
+            "${pages}" "${root}/studio.json" "${root}/products/${HBA_aax_slug}/docs/parameters.json")
+        add_custom_command(TARGET ${target}_AAX POST_BUILD
+            COMMAND "${Python3_EXECUTABLE}" "${pages}" "${HBA_aax_slug}"
+                "$<TARGET_FILE_DIR:${target}_AAX>/../Resources/HBA.xml" "$<$<BOOL:${synth}>:--synth>"
+            COMMAND_EXPAND_LISTS VERBATIM)
         if(NOT TARGET hba_aax)
             add_custom_target(hba_aax)
         endif()
