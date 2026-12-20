@@ -19,7 +19,7 @@
 int main(int argc, char** argv) {
     if (argc >= 3 && std::string_view(argv[1]) == "--canon")
         return hba::core::canonicalisePresets(std::span(argv, static_cast<std::size_t>(argc)).subspan(2),
-                                              co::parsePreset, co::serialisePreset);
+                                              co::parsePreset, co::serialisePreset, co::kParams);
 
     std::string presetPath, outPath, inPath, sourceName = "mix";
     double seconds = 4.0, bpm = 172.0;
