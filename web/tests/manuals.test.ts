@@ -267,6 +267,7 @@ void test("the kit's sections say what the shared code does", () => {
   // MIDI learn refuses the controllers each product plays, as its processor tells the table.
   const PLAYED = new Map([
     ["kModWheelCc", 1],
+    ["kFootPedalCc", 4],
     ["kSlideCc", 74],
     ["kSustainCc", 64],
   ]);
@@ -305,12 +306,13 @@ void test("the kit's sections say what the shared code does", () => {
     if (isComposer(slug)) {
       continue;
     }
+    const processor = slug === "kindred" ? "Processor" : "PluginProcessor";
     const source = [`products/${slug}/plugin/src`, `products/${slug}/src`].find(
       (dir) =>
-        existsSync(new URL(`../../${dir}/PluginProcessor.h`, import.meta.url))
+        existsSync(new URL(`../../${dir}/${processor}.h`, import.meta.url))
     );
     assert.ok(source !== undefined, `${slug} has no PluginProcessor.h`);
-    const header = read(`${source}/PluginProcessor.h`);
+    const header = read(`${source}/${processor}.h`);
     assert.match(
       header,
       /hba::core::History<[^<>,]+>/u,
@@ -323,7 +325,7 @@ void test("the kit's sections say what the shared code does", () => {
       )?.groups?.own;
     assert.ok(
       own !== undefined,
-      `${source}/PluginProcessor.h does not give its processor MIDI learn (hba/host/midi_learn.h)`
+      `${source}/${processor}.h does not give its processor MIDI learn (hba/host/midi_learn.h)`
     );
     // An hba::core constant the map does not know reads as -1, and fails.
     const ccs = [...own.matchAll(/hba::core::(?<constant>k\w+Cc)/gu)].map(
@@ -343,7 +345,7 @@ void test("the kit's sections say what the shared code does", () => {
       `${slug}'s processor has no CPU figure for the top bar: give it an hba::host::CpuLoad cpuLoad (hba/host/cpu_load.h)`
     );
     assert.match(
-      read(`${source}/PluginProcessor.cpp`),
+      read(`${source}/${processor}.cpp`),
       /cpuLoad\.prepare\(.*cpuLoad\.measure\(/su,
       `${slug}'s processor keeps a CPU figure it never measures: prepare it in prepareToPlay and hold cpuLoad.measure(...) from the top of processBlock`
     );
@@ -369,7 +371,7 @@ void test("the kit's sections say what the shared code does", () => {
     const onBank =
       presets.includes("StudioPresetBank<") &&
       !presets.includes("File userDirectory(");
-    const needle = `studioUserDirectory("${name}", "Presets")`;
+    const needle = `studioUserDirectory("${name}", "${slug === "kindred" ? "Kits" : "Presets"}")`;
     assert.ok(
       onBank ||
         presets.includes(needle) ||

@@ -1,6 +1,6 @@
 # Isotidal
 
-A twelve-voice additive instrument in development. Each note has a centred fundamental and up to 511 upper partials. The fundamental starts at zero phase and bypasses spectral processing, stereo movement, ensemble and echo. The output gain and ceiling act on the combined sound.
+A twelve-voice additive instrument. Each note has a centred fundamental and up to 511 upper partials. The fundamental starts at zero phase and bypasses spectral processing, stereo movement, ensemble and echo. The output gain and ceiling act on the combined sound.
 
 ## First minute
 

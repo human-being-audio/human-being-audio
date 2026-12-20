@@ -10,12 +10,23 @@
 
 namespace cr {
 
+namespace {
+// The AAX automation list has no section headings to distinguish these two releases.
+constexpr auto kAaxParams = [] {
+    auto specs = kParams;
+    specs[static_cast<std::size_t>(ParamId::limRelease)].name = "Limiter Release";
+    specs[static_cast<std::size_t>(ParamId::ottRelease)].name = "Multiband Release";
+    return specs;
+}();
+} // namespace
+
 PluginProcessor::PluginProcessor()
     : StudioProcessor(BusesProperties()
                           .withInput("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "Crestline", hba::host::makeParameterLayout(kParams)),
+      state(*this, nullptr, "Crestline",
+            hba::host::makeParameterLayout(wrapperType == wrapperType_AAX ? kAaxParams : kParams)),
       curves(state, defaultModCurves(), juce::Identifier("CrestlineModCurves"), true), modulation(state),
       presets(state, curves, modulation), values_(state, kParams) {
     syncReportedLatency();

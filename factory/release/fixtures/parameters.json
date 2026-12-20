@@ -226,5 +226,25 @@
   },
   "afterbar": {
     "audition_level": 0.5
+  },
+  "kindred": {
+    "macro_1": 0.31,
+    "macro_3": 0.73
+  },
+  "sistrum": {
+    "macro_1": 0.31,
+    "macro_3": 0.73
+  },
+  "soliton": {
+    "macro_1": 0.31,
+    "macro_3": 0.73
+  },
+  "strand": {
+    "macro_1": 0.31,
+    "macro_3": 0.73
+  },
+  "varactor": {
+    "macro_1": 0.31,
+    "macro_3": 0.73
   }
 }

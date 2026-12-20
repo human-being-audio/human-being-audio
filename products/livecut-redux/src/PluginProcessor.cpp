@@ -73,7 +73,7 @@ LivecutAudioProcessor::LivecutAudioProcessor(livecut::spectral::TestHooks* hooks
     : StudioProcessor(BusesProperties()
                           .withInput("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      parameters(*this, nullptr, "Livecut", livecut::createParameterLayout()),
+      parameters(*this, nullptr, "Livecut", livecut::createParameterLayout(wrapperType)),
       curves(parameters, lc::defaultModCurves(), juce::Identifier("LivecutModCurves"), true), modulation(parameters),
       presets(parameters, curves, modulation), reader(parameters), spectralTestHooks(hooks) {
     parameters.state.setProperty(kStateVersion, kStateVersionValue, nullptr);

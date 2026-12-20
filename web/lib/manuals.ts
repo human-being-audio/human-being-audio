@@ -9,17 +9,22 @@ import cutline from "../../products/cutline/docs/parameters.json" with { type: "
 import datum from "../../products/datum/docs/parameters.json" with { type: "json" };
 import diptych from "../../products/diptych/docs/parameters.json" with { type: "json" };
 import halide from "../../products/halide/docs/parameters.json" with { type: "json" };
+import kindred from "../../products/kindred/docs/parameters.json" with { type: "json" };
 import lineage from "../../products/lineage/docs/parameters.json" with { type: "json" };
 import livecutRedux from "../../products/livecut-redux/docs/parameters.json" with { type: "json" };
 import poleField from "../../products/pole-field/docs/parameters.json" with { type: "json" };
 import prismVein from "../../products/prism-vein/docs/parameters.json" with { type: "json" };
 import recoil from "../../products/recoil/docs/parameters.json" with { type: "json" };
 import remanence from "../../products/remanence/docs/parameters.json" with { type: "json" };
+import sistrum from "../../products/sistrum/docs/parameters.json" with { type: "json" };
+import soliton from "../../products/soliton/docs/parameters.json" with { type: "json" };
+import strand from "../../products/strand/docs/parameters.json" with { type: "json" };
 import strikeBody from "../../products/strike-body/docs/parameters.json" with { type: "json" };
 import tessera from "../../products/tessera/docs/parameters.json" with { type: "json" };
 import torusGlide from "../../products/torus-glide/docs/parameters.json" with { type: "json" };
 import tractForm from "../../products/tract-form/docs/parameters.json" with { type: "json" };
 import valence from "../../products/valence/docs/parameters.json" with { type: "json" };
+import varactor from "../../products/varactor/docs/parameters.json" with { type: "json" };
 import vernier from "../../products/vernier/docs/parameters.json" with { type: "json" };
 import vitrelith from "../../products/vitrelith/docs/parameters.json" with { type: "json" };
 import type { ProductSlug } from "./catalog.ts";
@@ -35,17 +40,22 @@ import cutlineManual from "./manuals/cutline.ts";
 import datumManual from "./manuals/datum.ts";
 import diptychManual from "./manuals/diptych.ts";
 import halideManual from "./manuals/halide.ts";
+import kindredManual from "./manuals/kindred.ts";
 import lineageManual from "./manuals/lineage.ts";
 import livecutReduxManual from "./manuals/livecut-redux.ts";
 import poleFieldManual from "./manuals/pole-field.ts";
 import prismVeinManual from "./manuals/prism-vein.ts";
 import recoilManual from "./manuals/recoil.ts";
 import remanenceManual from "./manuals/remanence.ts";
+import sistrumManual from "./manuals/sistrum.ts";
+import solitonManual from "./manuals/soliton.ts";
+import strandManual from "./manuals/strand.ts";
 import strikeBodyManual from "./manuals/strike-body.ts";
 import tesseraManual from "./manuals/tessera.ts";
 import torusGlideManual from "./manuals/torus-glide.ts";
 import tractFormManual from "./manuals/tract-form.ts";
 import valenceManual from "./manuals/valence.ts";
+import varactorManual from "./manuals/varactor.ts";
 import vernierManual from "./manuals/vernier.ts";
 import vitrelithManual from "./manuals/vitrelith.ts";
 import { pluginPath } from "./structured-data.ts";
@@ -174,6 +184,11 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   afterbar: normalizeReference(afterbar),
   aperture: normalizeReference(aperture),
   bench: normalizeReference(bench),
+  strand: normalizeReference(strand),
+  soliton: normalizeReference(soliton),
+  varactor: normalizeReference(varactor),
+  sistrum: normalizeReference(sistrum),
+  kindred: normalizeReference(kindred),
   vitrelith: normalizeReference(vitrelith),
   conduit: normalizeReference(conduit),
   continuum: normalizeReference(continuum),
@@ -202,6 +217,11 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   afterbar: afterbarManual,
   aperture: apertureManual,
   bench: benchManual,
+  strand: strandManual,
+  soliton: solitonManual,
+  varactor: varactorManual,
+  sistrum: sistrumManual,
+  kindred: kindredManual,
   vitrelith: vitrelithManual,
   conduit: conduitManual,
   continuum: continuumManual,

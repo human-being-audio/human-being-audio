@@ -16,6 +16,11 @@ export const HISTORY_DEPTH = 64;
 // The controllers each product plays itself, which MIDI learn refuses: the hba::core constants in the
 // `learn_` member of the product's PluginProcessor.h.
 export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
+  strand: [1, 64, 74],
+  soliton: [1, 64, 74],
+  varactor: [1, 64, 74],
+  sistrum: [1, 4, 64, 74],
+  kindred: [64, 74],
   afterbar: [],
   aperture: [1, 74],
   bench: [1],
@@ -46,6 +51,10 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
 export const MUTATES: readonly ProductSlug[] = [
   "aperture",
   "bench",
+  "strand",
+  "soliton",
+  "varactor",
+  "sistrum",
   "vitrelith",
   "conduit",
   "continuum",
@@ -80,6 +89,7 @@ export const MUTATE = {
 
 const CC_ROLE: Record<number, string> = {
   1: "CC 1, the mod wheel",
+  4: "CC 4, the hi-hat pedal",
   64: "CC 64, the sustain pedal",
   74: "CC 74, MPE slide",
 };
@@ -132,7 +142,7 @@ export const kitSections = (
         `The top bar holds ${name}’s wordmark (click it for About), the preset’s name between ‹ and › arrows, CPU, ${mutates ? "Mutate and its amount, " : ""}A and B, Undo, Redo and the meter. CPU is the time ${name} takes to process each block of audio as a share of the block’s length, smoothed over about a third of a second of audio and read twice a second. The arrows step through the presets and wrap around at either end. Click the preset’s name to open the library and again to close it. Right-click the name for the preset menu, which has one submenu per category, ${name}’s own preset actions if it has any, ${mutates ? "Mutate, " : ""}Save User Preset…, and a copy between A and B.`,
         ...(mutates ? [mutateText(name, slug)] : []),
         "The library lays the presets out in four columns. Its tabs are All, Favourites and each category, each with its count. Type in Search presets to narrow the list: every word you type must appear in a preset’s name or category, in any case, and Escape clears the field. Click a preset to load it, and click its star to keep it in Favourites. The arrow keys load as they move: Left and Right go one preset, and Up and Down one row. Where a preset carries a fingerprint, it is a strip of 24 band levels from 40 Hz to 20 kHz, measured from the plug-in’s own engine, so you can see a preset’s balance before you hear it.",
-        `Factory presets are sorted by category, then by name. Presets you save are .json files in Music/Human Being Audio/${name}/Presets: ~/Music on macOS and Linux, and your Music folder on Windows. They are listed after the factory presets: those at the top of the folder under User, and those in a folder inside it as a category named for that folder (folders inside it count toward it). The library reads the folder again each time it opens, so a preset you delete there is gone the next time you open it. Favourites are kept beside it in Library/Favourites.json, so every copy of ${name} shares them.`,
+        `Factory presets are sorted by category, then by name. Presets you save are .json files in Music/Human Being Audio/${name}/${slug === "kindred" ? "Kits" : "Presets"}: ~/Music on macOS and Linux, and your Music folder on Windows. They are listed after the factory presets: those at the top of the folder under User, and those in a folder inside it as a category named for that folder (folders inside it count toward it). The library reads the folder again each time it opens, so a preset you delete there is gone the next time you open it. Favourites are kept beside it in Library/Favourites.json, so every copy of ${name} shares them.`,
         `Along the library’s foot are Import…, Export…, Rename…, Move to Trash… (Move to Recycle Bin… on Windows) and Show Folder, and right-clicking a preset offers the same. They act on your own presets: a factory preset loads, but it is not renamed, exported or moved to the trash. With one of yours picked, F2 renames it and Delete moves it to the trash after asking. Renaming or importing never overwrites a preset without asking: when the name is taken you choose to replace that preset, which goes to the trash, or to pick another name. A renamed preset keeps its star. Import takes one or more preset files and saves each in the folder under its own name; a file from a newer version of ${name}, or one that is not a ${name} preset, is refused with the reason. Show Folder opens the folder in Finder, Explorer or your file manager.`,
         `Your host’s program list (a VST3 host’s Program menu, or an Audio Unit’s factory presets) is ${name}’s factory presets, in a fixed order that new presets join at the end. Picking one loads it as the library does; with the editor open it is one step of Undo. The host shows the factory preset last loaded from either place: loading one of your own presets, or changing a control, leaves it as it was. A session reopens on the program it was saved on, and picking that program again changes nothing, so your edits are never undone that way. To go back to a preset as it shipped, load it in the library.`,
       ],

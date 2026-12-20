@@ -307,8 +307,9 @@ python3 factory/release/aax.py check diptych afterbar --dsh "$HBA_AAX_DSH"
 ```
 
 The second command rechecks an existing build. It covers product IDs, description, AudioSuite eligibility,
-parameters, page loading, automation coverage and repeated loading and unloading. Check duplicate control names
-on the surface even when the IDs are distinct. Keep Avid's tools and raw logs private. The release unit tests
+parameters, page loading, automation coverage and repeated loading and unloading. Duplicate AAX
+names fail the check even when their parameter IDs differ. Give separate sections distinct names in the first
+31 characters that JUCE passes to AAX. Keep Avid's tools and raw logs private. The release unit tests
 exercise the generator, validator failure cases and signing boundaries on CI without licensed tools.
 
 The optional `aax.sh --install PRODUCT` copies an unsigned development build to
