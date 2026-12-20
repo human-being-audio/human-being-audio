@@ -278,10 +278,10 @@ test("structured data emits clean breadcrumbs across nested routes, timezone Vid
 
   const video = freeRecords.find((r) => r["@type"] === "VideoObject");
   expect(video?.contentUrl).toContain("/media/livecut-redux/");
-  expect(video?.duration).toBe("PT56S");
+  expect(video?.duration).toBe("PT1M29S");
   expect(video?.inLanguage).toBe("en");
   expect(video?.uploadDate).toMatch(ISO_DATETIME_WITH_TIMEZONE);
-  expect(video?.hasPart).toHaveLength(4);
+  expect(video?.hasPart).toHaveLength(7);
 
   const app = freeRecords.find((r) => r["@type"] === "SoftwareApplication");
   if (typeof app?.softwareVersion === "string") {

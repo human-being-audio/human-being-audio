@@ -59,7 +59,7 @@ const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
   diptych: "2026-12-08T05:29:07Z",
   halide: "2026-12-08T22:11:32Z",
   lineage: "2026-11-28T04:03:07Z",
-  "livecut-redux": "2026-11-28T00:02:29Z",
+  "livecut-redux": "2026-12-20T08:14:16Z",
   "pole-field": "2026-11-28T02:43:09Z",
   "prism-vein": "2026-11-28T04:35:28Z",
   recoil: "2026-12-08T22:54:43Z",
@@ -372,12 +372,27 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ],
   },
   "livecut-redux": {
-    video: session(
-      "livecut-redux",
-      "Watch it cut",
-      "beat slicer with a red wave of metal fins",
-      "Hear the clean break before Break Chopper cuts a new phrase from the same drums. WarpCut Drill adds short, fading rolls and Rush Drop pitches the rush into the next bar."
-    ),
+    video: {
+      ...session(
+        "livecut-redux",
+        "Watch it cut",
+        "3.0",
+        "Hear a clean break at 172 BPM. Slide from Eighth to Ratchet, leave gaps in the pattern, then compare Classic with Phrase Player. Watch the same performance that made the drum track.",
+        null
+      ),
+      posterAlt:
+        "Livecut Redux 3.0 beside a mechanical slicer with eight pads and a waveform split into sixteen blocks.",
+      seconds: 89,
+      chapters: [
+        { seconds: 0, title: "The original break" },
+        { seconds: 11, title: "Eighth, Ratchet and Reverse" },
+        { seconds: 28, title: "Leave beats 1 and 3 dry" },
+        { seconds: 39, title: "Classic cuts" },
+        { seconds: 50, title: "Four bars with Phrase Player" },
+        { seconds: 61, title: "Play and export a fill" },
+        { seconds: 73, title: "The full track" },
+      ],
+    },
     gallery: [
       {
         src: "/media/livecut-redux/gallery/01-live-session-modes.webp",

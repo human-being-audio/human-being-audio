@@ -1,3 +1,4 @@
+import { Livecut, LivecutPoster, length as livecutFrames } from "./Livecut";
 import { Session, slugs } from "./Sessions";
 import { Film } from "./Composition";
 import { Composition, Still } from "remotion";
@@ -12,6 +13,20 @@ const Detail = ({ index }: { index: number }) => (
 );
 export const RemotionRoot = () => (
   <>
+    <Composition
+      id="Livecut3"
+      component={Livecut}
+      width={1920}
+      height={1080}
+      fps={30}
+      durationInFrames={livecutFrames}
+    />
+    <Still
+      id="LivecutPoster"
+      component={LivecutPoster}
+      width={1920}
+      height={1080}
+    />
     <Composition
       id="SignalMatter"
       component={Film}
