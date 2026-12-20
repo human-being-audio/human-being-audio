@@ -257,3 +257,53 @@ TEST_CASE("A failed write is shown, never silent", "[preset-save]") {
     flow.dismissError(); // nothing a new name would fix: the conversation ends
     CHECK(flow.step() == PresetSaveFlow::Step::idle);
 }
+
+TEST_CASE("Replace requires approval of the current preset bytes", "[preset-save]") {
+    Scratch scratch;
+    const auto file = scratch.root / "Glass.json";
+    REQUIRE(writeUserPreset(scratch.root, "Glass", "one", false));
+    Screen first, second;
+    PresetSaveFlow a(first.prompts(), [&](const std::string& name, auto replace) {
+        return writeUserPreset(scratch.root, name, "two", replace);
+    });
+    PresetSaveFlow b(second.prompts(), [&](const std::string& name, auto replace) {
+        return writeUserPreset(scratch.root, name, "new", replace);
+    });
+    a.startWith("Glass");
+    b.startWith("Glass");
+    REQUIRE(a.step() == PresetSaveFlow::Step::replacing);
+    REQUIRE(b.step() == PresetSaveFlow::Step::replacing);
+    b.replace();
+    REQUIRE(readText(file) == "new");
+    a.replace();
+    CHECK(readText(file) == "new");
+    CHECK(a.step() == PresetSaveFlow::Step::replacing);
+    CHECK(first.asked.size() == 2);
+    SECTION("approve the new version") {
+        a.replace();
+        CHECK(readText(file) == "two");
+    }
+    SECTION("decline") {
+        a.cancel();
+        CHECK(readText(file) == "new");
+    }
+}
+
+TEST_CASE("Two approved replacements cannot both publish against one version", "[preset-save]") {
+    Scratch scratch;
+    REQUIRE(writeUserPreset(scratch.root, "Glass", "one", false));
+    PresetSaveFlow second({}, [&](const std::string& name, bool replace) {
+        return writeUserPreset(scratch.root, name, "three", replace);
+    });
+    PresetSaveFlow first({}, [&](const std::string& name, bool replace) {
+        if (replace)
+            second.replace();
+        return writeUserPreset(scratch.root, name, "two", replace);
+    });
+    first.startWith("Glass");
+    second.startWith("Glass");
+    first.replace();
+    CHECK(first.step() == PresetSaveFlow::Step::idle);
+    CHECK(second.step() == PresetSaveFlow::Step::failed);
+    CHECK(readText(scratch.root / "Glass.json") == "two");
+}

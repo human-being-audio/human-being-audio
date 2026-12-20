@@ -514,3 +514,33 @@ TEST_CASE("A renamed preset keeps its star, and only its own", "[preset-files]")
     REQUIRE(merged);
     CHECK(*merged == std::vector<std::string>{"User/Pad"});
 }
+
+TEST_CASE("An outdated Replace answer cannot trash a newer preset", "[preset-files]") {
+    Scratch scratch;
+    Bin bin(scratch.root / "Trash");
+    const auto folder = scratch.root / "Presets";
+    const auto source = folder / "Mine.json";
+    const auto target = folder / "Theirs.json";
+    writeText(source, preset("Mine"));
+    writeText(target, preset("Theirs"));
+    PresetSaveFlow::Write write;
+    SECTION("rename") {
+        write = [&](const std::string& name, bool replace) {
+            return renameUserPreset(source, name, replace, bin.trash());
+        };
+    }
+    SECTION("import") {
+        write = [&](const std::string& name, bool replace) {
+            return importUserPreset(folder, preset("Mine"), name, replace, bin.trash(), ours);
+        };
+    }
+    PresetSaveFlow flow({}, write);
+    flow.startWith("Theirs");
+    REQUIRE(flow.step() == PresetSaveFlow::Step::replacing);
+    writeText(target, preset("Theirs", 1));
+    flow.replace();
+    CHECK(readText(target) == preset("Theirs", 1));
+    CHECK(fs::exists(source));
+    CHECK_FALSE(fs::exists(bin.folder / "Theirs.json"));
+    CHECK(flow.step() == PresetSaveFlow::Step::replacing);
+}

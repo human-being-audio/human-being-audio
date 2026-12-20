@@ -331,7 +331,7 @@ inline PresetSaveResult renameUserPreset(const std::filesystem::path& file, std:
         if (!replace) {
             result.status = PresetSaveStatus::exists;
             result.file = target;
-            result.existing = detail::presetNameAt(target);
+            detail::observeClash(result);
             return result;
         }
         if (!detail::trashForReplace(target, trash, result))

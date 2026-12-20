@@ -28,8 +28,14 @@
 #include <system_error>
 #include <utility>
 
-#if defined(__linux__)
 #include <fcntl.h>
+#if defined(_WIN32)
+#include <io.h>
+#include <share.h>
+#include <sys/stat.h>
+#else
+#include <sys/file.h>
+#include <unistd.h>
 #endif
 
 namespace hba::host {
@@ -48,6 +54,8 @@ struct PresetSaveResult {
     // On `exists`: the name the preset already in `file` carries. Two names can share a file name (characters a file
     // name cannot hold are dropped), and replacing moves that preset to the trash, so the question names it.
     std::string existing;
+    std::optional<std::string> observed;
+    bool changed = false;
 
     [[nodiscard]] bool ok() const noexcept { return status == PresetSaveStatus::saved; }
     explicit operator bool() const noexcept { return ok(); }
@@ -191,19 +199,58 @@ inline Placed placeFile(const std::filesystem::path& file, std::string_view text
     return {PresetSaveStatus::saved, {}};
 }
 
-// The name the preset in `file` carries; the file's own name when it carries none or cannot be read.
-inline std::string presetNameAt(const std::filesystem::path& file) {
+// The name in the prompt and the bytes it authorizes must come from the same read.
+inline void observeClash(PresetSaveResult& result) {
+    namespace fs = std::filesystem;
+    result.existing = pathText(result.file.stem());
     std::error_code ec;
-    if (const auto size = std::filesystem::file_size(file, ec); !ec && size <= kMaxPresetBytes) {
-        std::ifstream in(file, std::ios::binary);
-        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-        const auto root = hba::core::Json::parse(text, nullptr, false);
-        if (root.is_object())
-            if (auto name = hba::core::jsonStringOr(root, "name"); !name.empty())
-                return name;
-    }
-    return pathText(file.stem());
+    if (!fs::is_regular_file(fs::symlink_status(result.file, ec)))
+        return;
+    const auto size = fs::file_size(result.file, ec);
+    if (ec || size > kMaxPresetBytes)
+        return;
+    std::ifstream in(result.file, std::ios::binary);
+    std::string text(static_cast<std::size_t>(size), char{});
+    if (!in.read(text.data(), static_cast<std::streamsize>(size)) || in.peek() != std::char_traits<char>::eof() ||
+        in.bad())
+        return;
+    result.observed = std::move(text);
+    const auto root = hba::core::Json::parse(*result.observed, nullptr, false);
+    if (root.is_object())
+        if (auto name = hba::core::jsonStringOr(root, "name"); !name.empty())
+            result.existing = std::move(name);
 }
+
+// Serializes HBA replacement decisions across hosts. Never wait on another editor or hold a lock across a prompt.
+class ReplacementLock {
+  public:
+    explicit ReplacementLock(const std::filesystem::path& folder) {
+#if defined(_WIN32)
+        const auto file = folder / L".hba-replace.lock";
+        held_ = ::_wsopen_s(&fd_, file.c_str(), _O_CREAT | _O_EXCL | _O_TEMPORARY | _O_RDWR | _O_NOINHERIT, _SH_DENYRW,
+                            _S_IREAD | _S_IWRITE) == 0;
+#else
+        fd_ = ::open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        held_ = fd_ >= 0 && ::flock(fd_, LOCK_EX | LOCK_NB) == 0;
+#endif
+    }
+    ReplacementLock(const ReplacementLock&) = delete;
+    ReplacementLock& operator=(const ReplacementLock&) = delete;
+    ~ReplacementLock() {
+#if defined(_WIN32)
+        if (held_)
+            ::_close(fd_);
+#else
+        if (fd_ >= 0)
+            ::close(fd_);
+#endif
+    }
+    explicit operator bool() const noexcept { return held_; }
+
+  private:
+    int fd_ = -1;
+    bool held_ = false;
+};
 } // namespace detail
 
 // Writes `text` as the preset `name` in `directory`. An existing file is replaced only when `replace` is set;
@@ -239,7 +286,7 @@ inline PresetSaveResult writeUserPreset(const std::filesystem::path& directory, 
     result.status = placed.status;
     result.reason = std::move(placed.reason);
     if (result.status == PresetSaveStatus::exists)
-        result.existing = detail::presetNameAt(result.file);
+        detail::observeClash(result);
     return result;
 }
 
@@ -327,8 +374,29 @@ class PresetSaveFlow {
         if (prompts_.askName)
             prompts_.askName(name_);
     }
+    PresetSaveResult replaceObserved() {
+        PresetSaveResult current;
+        current.file = last_->file;
+        current.name = last_->name;
+        detail::ReplacementLock lock(current.file.parent_path());
+        if (!lock) {
+            current.reason = "Couldn't lock the preset folder. Try again.";
+            return current;
+        }
+        detail::observeClash(current);
+        if (!last_->observed || !current.observed) {
+            current.reason = "Couldn't verify the existing preset. Save under another name.";
+            return current;
+        }
+        if (current.observed != last_->observed) {
+            current.status = PresetSaveStatus::exists;
+            current.changed = true;
+            return current;
+        }
+        return write_(name_, true);
+    }
     void save(bool overwrite) {
-        last_ = write_ ? write_(name_, overwrite) : PresetSaveResult{};
+        last_ = overwrite ? replaceObserved() : (write_ ? write_(name_, false) : PresetSaveResult{});
         if (last_->status == PresetSaveStatus::saved) {
             step_ = Step::idle;
         } else if (last_->status == PresetSaveStatus::exists) {
