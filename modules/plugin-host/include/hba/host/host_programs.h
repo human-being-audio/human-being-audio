@@ -22,6 +22,7 @@
 #pragma once
 
 #include <hba/host/editor_scale.h>
+#include <hba/host/preset_bank.h>
 #include <hba/host/preset_files.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <studio/Product.h>
@@ -44,7 +45,7 @@ namespace hba::host {
 
 inline const juce::Identifier kHostProgramProperty{"hostProgram"};
 
-class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdater {
+class HostPrograms : private PresetSelection::Listener, private juce::AsyncUpdater {
   public:
     // What the program list and the library's file actions need of a product's presets. Message thread only.
     struct Bank {
@@ -57,6 +58,7 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
         // Whether the product can play a preset file's text, as its scan of the player's folder decides; any thread
         // (an import asks it on the library's worker before writing anything).
         PresetReader reads;
+        PresetSelection* selection = nullptr;
     };
 
     // `bank` is the product's presets object: declare this after it, as it reads the bank's list once built.
@@ -83,11 +85,15 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
         if (factoryCount() > 0)
             remember(current_.load());
         session_.addListener(this);
+        if (bank_.selection != nullptr)
+            bank_.selection->listener = this;
     }
 
     ~HostPrograms() override {
         *alive_ = false;
         cancelPendingUpdate();
+        if (bank_.selection != nullptr)
+            bank_.selection->listener = nullptr;
         session_.removeListener(this);
     }
 
@@ -166,6 +172,7 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
             "Make the product's Presets::scanPresets() (or scan()) public: the library reads the player's "
             "folder again after a rename, an import or a move to the trash.");
         Bank bank;
+        bank.selection = &presets.selection;
         bank.names = [&presets] {
             std::vector<std::string> out;
             if constexpr (requires { presets.entries(); }) {
@@ -275,7 +282,19 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
             return;
         auto now = bank_.currentName();
         const int program = programOf(now);
-        if (!setLastName(std::move(now)) || program < 0 || hostPicked_.load())
+        if (setLastName(std::move(now)))
+            followFactory(program);
+    }
+
+    void presetSelected(PresetSelection::Origin origin) override {
+        auto now = bank_.currentName();
+        const int program = origin == PresetSelection::Origin::factory ? programOf(now) : -1;
+        setLastName(std::move(now));
+        followFactory(program);
+    }
+
+    void followFactory(int program) {
+        if (program < 0 || hostPicked_.load())
             return;
         const bool changed = program != current_.exchange(program);
         settled_.store(true);

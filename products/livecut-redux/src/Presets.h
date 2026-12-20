@@ -10,6 +10,7 @@
 #include <lc/preset.h>
 
 #include <hba/host/curve_store.h>
+#include <hba/host/preset_bank.h>
 #include <hba/host/preset_save.h>
 #include <hba/core/user_library.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -39,6 +40,7 @@ class Presets {
 
     std::vector<PresetEntry> entries() const;
     hba::core::PresetScan libraryScan;
+    hba::host::PresetSelection selection;
 
     // Every preset, factory and user, in the order entries() lists them.
     const std::vector<lc::PresetData>& all() const { return presets_; }
@@ -63,12 +65,15 @@ class Presets {
     static std::optional<lc::PresetData> parseUser(std::string_view json);
 
   private:
+    void applyValues(const lc::PresetData& data);
+    void selectPreset(const lc::PresetData& data, int index);
     void syncIndexFromName();
 
     juce::AudioProcessorValueTreeState& state_;
     CurveStore& curves_;
     RouteStore& routes_;
     std::vector<lc::PresetData> presets_;
+    int factoryCount_ = 0;
     int currentIndex_ = -1;
     std::string currentName_;
 };

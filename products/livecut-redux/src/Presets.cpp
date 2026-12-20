@@ -78,6 +78,7 @@ void Presets::scan() {
         for (auto& group : groups)
             if (i < group.size())
                 presets_.push_back(std::move(group[i]));
+    factoryCount_ = static_cast<int>(presets_.size());
     hba::host::appendUserPresets(presets_, userDirectory(), hba::host::earlierUserPresetDirectory("Livecut Redux"),
                                  parseUser, kUserCategory);
     // As the host will hold them, so a preset's values are the values it plays.
@@ -109,7 +110,20 @@ void Presets::setCurrentName(std::string name) {
     state_.state.setProperty(kPresetName, juce::String::fromUTF8(currentName_.c_str()), nullptr);
 }
 
+void Presets::selectPreset(const lc::PresetData& data, int index) {
+    currentName_ = data.name;
+    currentIndex_ = index;
+    using Origin = hba::host::PresetSelection::Origin;
+    selection.publish(state_.state, kPresetName, juce::String::fromUTF8(currentName_.c_str()),
+                      index >= 0 && index < factoryCount_ ? Origin::factory : Origin::user);
+}
+
 void Presets::apply(const lc::PresetData& data) {
+    applyValues(data);
+    setCurrentName(data.name);
+}
+
+void Presets::applyValues(const lc::PresetData& data) {
     for (const auto& spec : lc::kParamSpecs) {
         if (!lc::presetCarries(spec.id))
             continue;
@@ -119,7 +133,6 @@ void Presets::apply(const lc::PresetData& data) {
     curves_.setAll(data.curves);
     routes_.setRoutes(data.routes);
     routes_.setMacroNames(data.macroNames);
-    setCurrentName(data.name);
 }
 
 void Presets::load(int index) {
@@ -128,8 +141,8 @@ void Presets::load(int index) {
     const int clamped = std::clamp(index, 0, static_cast<int>(presets_.size()) - 1);
     // A copy: a rescan while it applies must not pull it from under us.
     const auto preset = presets_[static_cast<std::size_t>(clamped)];
-    apply(preset);
-    currentIndex_ = clamped;
+    applyValues(preset);
+    selectPreset(preset, clamped);
 }
 
 void Presets::step(int delta) {
@@ -157,7 +170,9 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
     if (!result)
         return result;
     scan();
-    setCurrentName(data.name);
+    const auto row = std::find_if(presets_.begin() + factoryCount_, presets_.end(),
+                                  [&](const auto& p) { return p.name == data.name && p.category == data.category; });
+    selectPreset(data, row == presets_.end() ? -1 : static_cast<int>(row - presets_.begin()));
     return result;
 }
 
