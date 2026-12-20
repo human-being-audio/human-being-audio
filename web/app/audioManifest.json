@@ -8243,7 +8243,7 @@
       ]
     }
   ],
-  "tessera": [
+  "hba-g96": [
     {
       "id": "01-glacial-choir",
       "title": "Glacial Choir",
@@ -8252,7 +8252,7 @@
       "key": "D min",
       "note": "Glass Choir in Silk mode with Circle orbit, Oct +12 shimmer, and a 4.2 s Kronecker Halo swell",
       "duration": 5.56,
-      "src": "/audio/tessera/01-glacial-choir.mp3",
+      "src": "/audio/hba-g96/01-glacial-choir.mp3",
       "peaks": [
         27,
         81,
@@ -8328,7 +8328,7 @@
       "key": "F min",
       "note": "Reese Morph in Legato Silk mode through Stagger 5 notch motion, ADAA2 warmth, and 24 dB/oct Mono Sub Lock",
       "duration": 4.19,
-      "src": "/audio/tessera/02-neuro-voronoi-reese.mp3",
+      "src": "/audio/hba-g96/02-neuro-voronoi-reese.mp3",
       "peaks": [
         75,
         74,
@@ -8404,7 +8404,7 @@
       "key": "C maj",
       "note": "Pluck Harp in 28 ms Cloud micro-grain mode with Spiral orbit and Oct + 5th harmonic shimmer",
       "duration": 4.55,
-      "src": "/audio/tessera/03-micro-crystal-loom.mp3",
+      "src": "/audio/hba-g96/03-micro-crystal-loom.mp3",
       "peaks": [
         58,
         52,
@@ -8480,7 +8480,7 @@
       "key": "F min",
       "note": "Tape Keys in Prism attack-snap mode with LP 12 envelope pluck and tight sub weight",
       "duration": 4.48,
-      "src": "/audio/tessera/04-ukg-velvet-chords.mp3",
+      "src": "/audio/hba-g96/04-ukg-velvet-chords.mp3",
       "peaks": [
         100,
         80,
@@ -8556,7 +8556,7 @@
       "key": "F min",
       "note": "Tape Keys in Prism mode with free-running Mod 1 filter breath, gentle warmth, and lush Halo tail",
       "duration": 5.74,
-      "src": "/audio/tessera/05-neo-soul-tines.mp3",
+      "src": "/audio/hba-g96/05-neo-soul-tines.mp3",
       "peaks": [
         100,
         91,
@@ -8632,7 +8632,7 @@
       "key": "D min",
       "note": "Glass Choir in Hann² Cloud mode with wide stereo spread, Oct +12 shimmer, and 3.6 s Kronecker Halo",
       "duration": 5.17,
-      "src": "/audio/tessera/06-dreamwave-cloud.mp3",
+      "src": "/audio/hba-g96/06-dreamwave-cloud.mp3",
       "peaks": [
         36,
         70,

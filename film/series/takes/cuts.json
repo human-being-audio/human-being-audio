@@ -189,14 +189,14 @@
       {"file": "strike-body/v2/takes/metal.mov", "onset": 1.298578, "sha256": "b83f9fe63811f5ddcd6ef87e4357bc53ec909ad9e9afb39ef6aaa8de323f07ab", "bar": 5}
     ]
   },
-  "tessera": {
+  "hba-g96": {
     "xy": [2480, 1118],
     "focus": [44, 126, 1660, 708],
-    "detail": "03-terrain-orbit-detail.webp",
+    "detail": "2.webp",
     "shots": [
-      {"file": "tessera/takes/choir.mov", "onset": 1.52881, "sha256": "e448aec4ef3b97a45bf382f6b32e083caf3b067898d039cc64f365515cbd4268", "bar": 3},
-      {"file": "tessera/takes/roller.mov", "onset": 1.590428, "sha256": "f09ee50a5b28c115b8080b049476596ccf74ad21ee667ac24166fd647bbfdcc5", "bar": 3},
-      {"file": "tessera/takes/loom.mov", "onset": 1.537937, "sha256": "c6605bba0ee0bcb28500819160d369fadc5892cbc206fb51728a1f691bfaedcf", "bar": 5}
+      {"file": "hba-g96/takes/choir.mov", "onset": 1.52881, "sha256": "e448aec4ef3b97a45bf382f6b32e083caf3b067898d039cc64f365515cbd4268", "bar": 3},
+      {"file": "hba-g96/takes/roller.mov", "onset": 1.590428, "sha256": "f09ee50a5b28c115b8080b049476596ccf74ad21ee667ac24166fd647bbfdcc5", "bar": 3},
+      {"file": "hba-g96/takes/loom.mov", "onset": 1.537937, "sha256": "c6605bba0ee0bcb28500819160d369fadc5892cbc206fb51728a1f691bfaedcf", "bar": 5}
     ]
   },
   "torus-glide": {

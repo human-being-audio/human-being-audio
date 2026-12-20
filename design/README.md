@@ -15,6 +15,6 @@ Start with the interaction, its parameter range, default, units, and response to
 
 Record the Blender version, scene, camera, output scale and control positions with an export. Blender can render in a headless build, for example `blender -b knob.blend -o //export/knob-#### -F PNG -f 1`. Keep editable sources with the product and commit the runtime export the plugin actually consumes. A C++ contributor then builds the editor without installing Blender.
 
-Review the neutral, minimum, maximum, focus and disabled states in the real editor. Check the smallest supported editor size and a high-density display. Use the product's existing parameter ID for automation and session recall. Promote a control to the shared UI module when more than one product can consume the same behavior. Tract Form's 2D Vocal Field and Tessera's Voronoi timbre terrain are examples of product-specific stage visuals.
+Review the neutral, minimum, maximum, focus and disabled states in the real editor. Check the smallest supported editor size and a high-density display. Use the product's existing parameter ID for automation and session recall. Promote a control to the shared UI module when more than one product can consume the same behavior. Tract Form's 2D Vocal Field and HBA-G96's Voronoi timbre terrain are examples of product-specific stage visuals.
 
 [Blender command-line rendering](https://docs.blender.org/manual/en/latest/advanced/command_line/render.html)

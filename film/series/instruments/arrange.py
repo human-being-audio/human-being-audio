@@ -216,7 +216,7 @@ def parts_for(name, shots):
         "tract-form": parts.tract,
         "lineage": parts.lineage,
         "torus-glide": parts.torus,
-        "tessera": parts.tessera,
+        "hba-g96": parts.hba_g96,
         "halide": parts.halide,
         "vernier": parts.vernier,
         "vitrelith": parts.vitrelith,
@@ -238,7 +238,7 @@ def sections(name, shots):
         "tract-form": ("half", "shuffle", "step", "jungle"),
         "lineage": ("step", "half", "jungle", "step"),
         "torus-glide": ("half", "broken", "triplet", "pulse"),
-        "tessera": ("half", "step", "broken", "shuffle"),
+        "hba-g96": ("half", "step", "broken", "shuffle"),
         "halide": ("half", "shuffle", "pulse", "broken"),
         "vernier": ("jungle", "half", "step", "jungle"),
         "vitrelith": ("triplet", "triplet", "half", "triplet"),
@@ -287,7 +287,7 @@ def sections(name, shots):
         layers = switch(solo, [0, 1, 2, 0])
         layers += filt(b, 860) * 0.27
         tail = c
-    elif name == "tessera":
+    elif name == "hba-g96":
         layers = 0.56 * filt(a, 200) + 0.93 * b + 0.66 * echo(filt(c, 315), 0.75, -10, 3)
         tail = c + a * 0.5
     elif name == "halide":

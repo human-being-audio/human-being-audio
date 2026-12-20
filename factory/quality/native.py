@@ -196,7 +196,7 @@ RESEARCH_GAIN_SOURCES = (
 # Used for macOS ranking checks and as the fallback ordering when a lane has no measured weight for a product.
 MACOS_LONGEST_FIRST = (
     "kindred",
-    "tessera",
+    "hba-g96",
     "tract-form",
     "sistrum",
     "vitrelith",
@@ -235,7 +235,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "diptych": 470,
         "tract-form": 368,
         "remanence": 368,
-        "tessera": 366,
+        "hba-g96": 366,
         "strike-body": 366,
         "cutline": 358,
         "lineage": 286,
@@ -263,7 +263,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
     },
     "macos": {
         "kindred": 437,
-        "tessera": 376,
+        "hba-g96": 376,
         "remanence": 272,
         "vernier": 256,
         "tract-form": 252,
@@ -294,7 +294,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
     },
     "windows": {
         "kindred": 323,
-        "tessera": 258,
+        "hba-g96": 258,
         "tract-form": 250,
         "strike-body": 226,
         "remanence": 189,
@@ -332,7 +332,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "datum": 35,
         "diptych": 34,
         "vernier": 33,
-        "tessera": 31,
+        "hba-g96": 31,
         "pole-field": 31,
         "strike-body": 30,
         "tract-form": 29,

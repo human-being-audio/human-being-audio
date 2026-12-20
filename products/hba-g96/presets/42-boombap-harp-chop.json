@@ -1,0 +1,193 @@
+{
+    "schemaVersion": 1,
+    "product": "hba-g96",
+    "name": "Boombap Harp Chop",
+    "category": "Hip-Hop",
+    "params": {
+        "source": "Pluck Harp",
+        "mapMode": "Time",
+        "cursorX": 0.36,
+        "cursorY": 0.54,
+        "radius": 0.18,
+        "orbitShape": "Pendulum",
+        "orbitRate": 0.24,
+        "orbitDepth": 0.22,
+        "orbitSync": "Free",
+        "orbitBars": "2 Bars",
+        "grainMode": "Prism",
+        "grainSizeMs": 84.0,
+        "density": 3.0,
+        "smoothness": 0.46,
+        "pitchLock": 1.0,
+        "grainPitch": 0.0,
+        "shimmer": 0.1,
+        "shimmerMode": "Sub -12",
+        "stereoSpread": 0.86,
+        "attackSnap": 0.64,
+        "jitter": 0.28,
+        "reverseProb": 0.24,
+        "freeze": false,
+        "cellNorm": 0.72,
+        "filterModel": "LP 12",
+        "filterCutoff": 2650.0,
+        "filterRes": 0.22,
+        "filterShape": 0.0,
+        "filterEnvAmt": 0.34,
+        "filterKeyTrack": 0.35,
+        "warmth": 0.44,
+        "subLevel": 0.24,
+        "subSplitHz": 110.0,
+        "subOctave": "-1 Oct",
+        "subLock": true,
+        "ampAttack": 3.0,
+        "ampDecay": 480.0,
+        "ampSustain": 0.48,
+        "ampRelease": 420.0,
+        "envAttack": 10.0,
+        "envDecay": 360.0,
+        "envSustain": 0.28,
+        "envRelease": 450.0,
+        "velSens": 0.45,
+        "haloMix": 0.22,
+        "haloDecay": 1350.0,
+        "haloDamp": 3600.0,
+        "haloShimmer": 0.16,
+        "haloWidth": 1.25,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 18.0,
+        "bendRange": "\u00b12 st",
+        "octave": 0,
+        "limit": true,
+        "ceiling": -0.5,
+        "outputGain": 1.0,
+        "motion": 1.0
+    },
+    "macroNames": [
+        "Dust",
+        "Chop",
+        "Harp",
+        "Grit",
+        "Cloud",
+        "Octave",
+        "Sub",
+        "Crate"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod Wheel",
+            "dest": "reverseProb",
+            "amount": 0.45
+        },
+        {
+            "source": "Pressure",
+            "dest": "cursorX",
+            "amount": 0.26
+        },
+        {
+            "source": "Slide",
+            "dest": "cursorY",
+            "amount": 0.22
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterCutoff",
+            "amount": -0.68,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.75,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 2",
+            "dest": "reverseProb",
+            "amount": 0.58
+        },
+        {
+            "source": "Macro 2",
+            "dest": "jitter",
+            "amount": 0.36
+        },
+        {
+            "source": "Macro 3",
+            "dest": "cursorX",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 3",
+            "dest": "cursorY",
+            "amount": -0.42
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
+            "source": "Macro 4",
+            "dest": "warmth",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 4",
+            "dest": "filterRes",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.15
+        },
+        {
+            "source": "Macro 5",
+            "dest": "radius",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 5",
+            "dest": "density",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 6",
+            "dest": "shimmer",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.1
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloDamp",
+            "amount": -0.42
+        }
+    ]
+}

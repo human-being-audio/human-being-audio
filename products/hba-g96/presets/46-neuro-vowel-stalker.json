@@ -1,0 +1,177 @@
+{
+    "schemaVersion": 1,
+    "product": "hba-g96",
+    "name": "Neuro Vowel Stalker",
+    "category": "DnB",
+    "params": {
+        "source": "Reese Morph",
+        "mapMode": "Timbre",
+        "cursorX": 0.56,
+        "cursorY": 0.46,
+        "radius": 0.18,
+        "orbitShape": "Figure-8",
+        "orbitRate": 0.22,
+        "orbitDepth": 0.3,
+        "orbitSync": "Sync",
+        "orbitBars": "1 Bar",
+        "grainMode": "Prism",
+        "grainSizeMs": 72.0,
+        "density": 4.0,
+        "smoothness": 0.48,
+        "pitchLock": 1.0,
+        "grainPitch": 0.0,
+        "shimmer": 0.0,
+        "shimmerMode": "Oct +12",
+        "stereoSpread": 1.15,
+        "attackSnap": 0.56,
+        "jitter": 0.14,
+        "reverseProb": 0.0,
+        "freeze": false,
+        "cellNorm": 0.72,
+        "filterModel": "Vowel",
+        "filterCutoff": 1450.0,
+        "filterRes": 0.56,
+        "filterShape": 0.0,
+        "filterEnvAmt": 0.3,
+        "filterKeyTrack": 0.35,
+        "warmth": 0.54,
+        "subLevel": 0.56,
+        "subSplitHz": 120.0,
+        "subOctave": "Unison",
+        "subLock": true,
+        "ampAttack": 4.0,
+        "ampDecay": 340.0,
+        "ampSustain": 0.86,
+        "ampRelease": 180.0,
+        "envAttack": 10.0,
+        "envDecay": 360.0,
+        "envSustain": 0.28,
+        "envRelease": 450.0,
+        "velSens": 0.45,
+        "haloMix": 0.12,
+        "haloDecay": 760.0,
+        "haloDamp": 4800.0,
+        "haloShimmer": 0.16,
+        "haloWidth": 1.25,
+        "voiceMode": "Legato",
+        "glideMode": "Legato",
+        "glideMs": 45.0,
+        "bendRange": "\u00b112 st",
+        "octave": 0,
+        "limit": true,
+        "ceiling": -0.5,
+        "outputGain": 0.8,
+        "motion": 1.0,
+        "mod1On": true,
+        "mod1Rate": "1/2",
+        "mod1Shape": "Sine",
+        "mod1Depth": 0.58
+    },
+    "macroNames": [
+        "Vowel",
+        "Wobble",
+        "Snarl",
+        "Orbit",
+        "Grain",
+        "Wide",
+        "Sub",
+        "Room"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod 1",
+            "dest": "filterCutoff",
+            "amount": 0.44
+        },
+        {
+            "source": "Mod 1",
+            "dest": "cursorX",
+            "amount": 0.24
+        },
+        {
+            "source": "Pressure",
+            "dest": "cursorX",
+            "amount": -0.26
+        },
+        {
+            "source": "Slide",
+            "dest": "cursorY",
+            "amount": 0.41
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterCutoff",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 1",
+            "dest": "cursorX",
+            "amount": -0.42
+        },
+        {
+            "source": "Macro 2",
+            "dest": "mod1Depth",
+            "amount": 0.54
+        },
+        {
+            "source": "Macro 2",
+            "dest": "filterRes",
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 3",
+            "dest": "warmth",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
+            "source": "Macro 4",
+            "dest": "orbitDepth",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 4",
+            "dest": "orbitRate",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 5",
+            "dest": "grainSizeMs",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 5",
+            "dest": "density",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 6",
+            "dest": "stereoSpread",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 6",
+            "dest": "radius",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloDecay",
+            "amount": 0.4
+        }
+    ]
+}

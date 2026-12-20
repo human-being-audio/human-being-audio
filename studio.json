@@ -319,12 +319,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "tessera": {
-      "name": "Delaunay",
-      "artifacts": "plugin/Tessera_artefacts/Release",
-      "bundle": "com.humanbeingmusic.tessera",
+    "hba-g96": {
+      "name": "HBA-G96",
+      "artifacts": "plugin/HBAG96_artefacts/Release",
+      "bundle": "com.humanbeingmusic.hbag96",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Tsra",
+      "pluginCode": "Hg96",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
