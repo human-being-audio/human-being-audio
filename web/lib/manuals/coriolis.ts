@@ -14,7 +14,7 @@ const manual: ProductManual = {
     "Shift-click any Node Orb (A, B, C or D) in the arena to mute or unmute it instantly, right-click a Node Orb to swap its engine without leaving the Stage, or click FREEZE to hold active delay and halo loops indefinitely.",
     "Click any of the seven live stations beneath the arena (Node A, Node B, Node C, Node D, Routing, Tone, Output) to inspect and sculpt its interactive graph, or use the eight loudness-compensated macros along the foot of the window.",
     "Keep low end club-tight with Sub Shield on the Tone page: frequencies below Mono Below stay strictly mono and bypass modulation, cross-feedback and post-filter smear.",
-    "Open the preset library from the top bar to browse 100 factory presets. Alongside the genre banks, look for Dub, Drum Rooms, Bass, Vocals, Modulation, Pitch, Transitions and Atmospheres. Try Snare Guillotine on a break or Two Takes Apart on a voice. Start with the first macro.",
+    "Open the preset library from the top bar to browse 100 factory presets. Try Snare Guillotine in Drums or Two Takes Apart in Vocals. Look in Space for dub echoes and atmospheres, Motion for modulation, pitch and transitions, and Bass for growls and tuned resonance. Start with the first macro.",
   ],
   examples: [
     {
@@ -100,7 +100,7 @@ const manual: ProductManual = {
       body: [
         "Four Motion modulators, Mod 1 to Mod 4, each provide Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom, Drift and ADSR shapes with Sync, Retrig, Envelope, Free and Free R modes, plus Follow and Ratio linking and Straight/Dotted/Triplet feel with Swing. Host automation reaches Mod 1–4 Speed and global Motion depth directly.",
         "The modulation matrix holds thirty-two routes with a custom response curve and optional via scaling source on every slot. Sources are Mod 1 to Mod 4, Morph, Swirl, Env, Key (glided by Glide), Bend, Wheel (CC1), Slide (CC74), Pressure and the eight macros. Continuous controls across Morph Field, Nodes A–D, Tone & Space, Output and Motion are destinations.",
-        "Each of the 100 presets maps eight named macros to the first eight host parameters and leaves at least four matrix slots free. In the eight groups from Dub through Atmospheres, macro 4 also controls how much a Motion lane moves the stereo width. Look for Macro 4 in the Via column.",
+        "Each of the 100 presets maps eight named macros to the first eight host parameters and leaves at least four matrix slots free. In Bass, Drums, Motion, Space and Vocals, macro 4 also controls how much a Motion lane moves the stereo width. Look for Macro 4 in the Via column.",
       ],
       sections: ["Matrix", "Mod 1", "Mod 2", "Mod 3", "Mod 4"],
     },

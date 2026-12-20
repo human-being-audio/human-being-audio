@@ -105,7 +105,7 @@ def node(engine: str, rate: float, depth: float, spread: float, feedback: float,
 def rack(
     filename: str,
     name: str,
-    category: str,
+    family: str,
     topology: str,
     nodes: dict[str, dict],
     *,
@@ -118,6 +118,14 @@ def rack(
     morph, swirl, spiral, b_to_a, d_to_c = field
     model, cutoff, resonance, tilt = tone
     width, drive, duck, mix, gain = space
+    category = {
+        "Dub": "Space",
+        "Atmospheres": "Space",
+        "Drum Rooms": "Drums",
+        "Modulation": "Motion",
+        "Pitch": "Motion",
+        "Transitions": "Motion",
+    }.get(family, family)
     shield = {
         "Dub": 103,
         "Bass": 135,
@@ -144,11 +152,11 @@ def rack(
         duck=duck,
         mix=mix,
         outputGain=gain,
-        subShieldHz=shield[category],
+        subShieldHz=shield[family],
         tempoSync=sync,
-        springMode=category in ("Transitions", "Dub"),
-        envAttack=2.0 if category == "Drum Rooms" else 6.0,
-        envRelease=72.0 if category == "Drum Rooms" else 260.0 if category in ("Vocals", "Atmospheres") else 125.0,
+        springMode=family in ("Transitions", "Dub"),
+        envAttack=2.0 if family == "Drum Rooms" else 6.0,
+        envRelease=72.0 if family == "Drum Rooms" else 260.0 if family in ("Vocals", "Atmospheres") else 125.0,
     )
     for key in "ABCD":
         for control, value in nodes.get(key, {"Level": 0.0}).items():

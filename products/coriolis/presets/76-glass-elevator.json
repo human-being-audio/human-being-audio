@@ -1,7 +1,7 @@
 {
     "version": 1,
     "name": "Glass Elevator",
-    "category": "Pitch",
+    "category": "Motion",
     "params": {
         "macro1": 0.0,
         "macro2": 0.0,

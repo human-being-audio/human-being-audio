@@ -1,7 +1,7 @@
 {
     "version": 1,
     "name": "Cathedral Rotor",
-    "category": "Modulation",
+    "category": "Motion",
     "params": {
         "macro1": 0.0,
         "macro2": 0.0,

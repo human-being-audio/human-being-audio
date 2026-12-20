@@ -2124,19 +2124,6 @@
   "coriolis": {
     "categories": [
       {
-        "category": "Atmospheres",
-        "presets": [
-          "After the Lights",
-          "Bronze Planet",
-          "Glasshouse at Dawn",
-          "Ice Cave Radio",
-          "Library of Dust",
-          "Saturn Rings",
-          "Slow Breathing",
-          "The Drowned Bell"
-        ]
-      },
-      {
         "category": "Bass",
         "presets": [
           "Comb the Jungle",
@@ -2154,7 +2141,7 @@
         "presets": ["Slow Orbit Halo", "Velvet Vortex Cloud"]
       },
       {
-        "category": "Drum Rooms",
+        "category": "Drums",
         "presets": [
           "Backwards Bleachers",
           "Break Pressure",
@@ -2164,19 +2151,6 @@
           "Snare Guillotine",
           "Stairwell Stomp",
           "Tin Roof Shuffle"
-        ]
-      },
-      {
-        "category": "Dub",
-        "presets": [
-          "Deep End Valve",
-          "Dotted Smoke",
-          "Kingston Relay",
-          "Last Train Return",
-          "Sirens at Soundcheck",
-          "Skank Tank",
-          "Tape Eats the Beat",
-          "The B Side"
         ]
       },
       {
@@ -2214,16 +2188,32 @@
         ]
       },
       {
-        "category": "Modulation",
+        "category": "Motion",
         "presets": [
+          "Airlock",
           "Bare Knuckle Funk",
+          "Brass Section",
+          "Bright Side of Zero",
+          "Cassette Twins",
           "Cathedral Rotor",
+          "Crystal Rain",
+          "Doppler Drop",
           "Ferris Wheel",
           "Four Corners",
+          "Glass Elevator",
+          "Gravity Well",
           "Jet Fuel",
+          "Laser Staircase",
+          "Mirror Canon",
           "Molten Chrome",
+          "Night Shift",
+          "Octave Undertow",
+          "One Bar to Midnight",
+          "Shatterproof",
           "String Machine",
-          "Suitcase Tremolo"
+          "Suitcase Tremolo",
+          "Underwater Cut",
+          "Wrong Way Exit"
         ]
       },
       {
@@ -2247,16 +2237,24 @@
         ]
       },
       {
-        "category": "Pitch",
+        "category": "Space",
         "presets": [
-          "Brass Section",
-          "Bright Side of Zero",
-          "Cassette Twins",
-          "Crystal Rain",
-          "Glass Elevator",
-          "Mirror Canon",
-          "Night Shift",
-          "Octave Undertow"
+          "After the Lights",
+          "Bronze Planet",
+          "Deep End Valve",
+          "Dotted Smoke",
+          "Glasshouse at Dawn",
+          "Ice Cave Radio",
+          "Kingston Relay",
+          "Last Train Return",
+          "Library of Dust",
+          "Saturn Rings",
+          "Sirens at Soundcheck",
+          "Skank Tank",
+          "Slow Breathing",
+          "Tape Eats the Beat",
+          "The B Side",
+          "The Drowned Bell"
         ]
       },
       {
@@ -2275,19 +2273,6 @@
           "Hypnotic 4-Stage Roll",
           "Minimal Cavity Box",
           "Sub-Locked Club Slap"
-        ]
-      },
-      {
-        "category": "Transitions",
-        "presets": [
-          "Airlock",
-          "Doppler Drop",
-          "Gravity Well",
-          "Laser Staircase",
-          "One Bar to Midnight",
-          "Shatterproof",
-          "Underwater Cut",
-          "Wrong Way Exit"
         ]
       },
       {

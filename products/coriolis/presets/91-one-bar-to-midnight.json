@@ -1,7 +1,7 @@
 {
     "version": 1,
     "name": "One Bar to Midnight",
-    "category": "Transitions",
+    "category": "Motion",
     "params": {
         "macro1": 0.0,
         "macro2": 0.0,
