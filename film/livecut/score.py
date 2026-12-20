@@ -86,7 +86,6 @@ def mix():
     dry = np.zeros((n, 2))
     music = np.zeros_like(dry)
     voice = np.zeros_like(dry)
-    env = np.ones(n)
 
     def add(y, x, start, db, end, fade=90):
         z = x[: min(len(y) - pos(start), pos(end) - pos(start))].copy()
@@ -104,43 +103,54 @@ def mix():
         x = np.fromfile(out / (label + ".f32"), dtype="f4").reshape(-1, 2).astype(float)
         assert abs(len(x) - pos(b - a)) < 2500 or a == 0
         add(dry, eq(x, 30, "highpass"), a, -17.8, b)
-    for name, db, freq, schedule in [
-        ("bass", -21, 30, [(0, 3.85), (16, 19.75), (24, 27.75), (32, 35.96), (40, 43.75), (52, 56), (56, 60.05)]),
-        (
-            "keys",
-            -25,
-            280,
-            [(0, 3.9), (14, 17.48), (24, 27.75), (32, 35.8), (40, 43.6), (48, 51.65), (52, 56), (56, 60), (60, 63.98)],
-        ),
-        ("pluck", -23, 440, [(0, 3.9), (17, 19.93), (26, 27.85), (41, 43.75), (52, 56), (56, 59.7)]),
-    ]:
+    # Two bars to introduce the tune. Leave the break on its own until the final performance.
+    for name, db, freq in [("bass", -21, 30), ("keys", -28, 280), ("pluck", -26, 440)]:
         x = eq(sf.read(out / (name + ".wav"))[0], freq, "highpass")
         if name == "pluck":
             for delay in (0.75, 1.5, 2.25):
                 k = pos(delay / 4)
                 x[k:] += x[:-k, ::-1] * 0.18
-        for a, b in schedule:
-            add(music, x, a, db if a < 60 else -29, b, 7000 if a < 60 else 43000)
+        add(music, x, 0, db, 2, pos(0.8))
+        for bar in (52, 56):
+            add(music, x, bar, db, bar + 4, 7000)
+        if name == "keys":
+            add(music, x, 60, -30, 61.6, pos(0.85))
+
     cues = []
-    for i, (bar, line) in enumerate(json.loads((here / "lines.json").read_text())):
-        x, rate = sf.read(out / f"line{i}.wav")
-        x = eq(signal.resample_poly(x, SR, rate), 82, "highpass")
-        x = level(np.column_stack([x, x]), -16)
+    read, rate = sf.read(out / "read.wav")
+    alignment = json.loads((out / "read.json").read_text())
+    script = json.loads((here / "lines.json").read_text())
+    text = "".join(alignment["characters"])
+    # Paragraph timestamps sit at the next consonant. Cut in the breath just before it.
+    cuts = [0]
+    for i, c in enumerate(text):
+        if c == "\n" and text[i - 1] != "\n":
+            cuts.append(round((alignment["character_start_times_seconds"][i] - 0.09) * rate))
+    cuts.append(len(read))
+    for (bar, line), left, right in zip(script, cuts[:-1], cuts[1:], strict=True):
+        x = eq(signal.resample_poly(read[left:right], SR, rate), 82, "highpass")
+        active = np.flatnonzero(abs(x) > 0.002)
+        x = x[max(0, active[0] - 1440) : active[-1] + 3600]
+        x = level(edge(np.column_stack([x, x]), 240, 480), -14.5)
         start = pos(bar)
         end = start + len(x)
         assert end < n
-        env[start:end] = gain(-6.5)
         voice[start:end] += x
         cues.append((start / SR, end / SR, line))
     for a, b, txt in [
-        (0, 0.6, "Drum break and bass"),
-        (8.38, 9.25, "Eighth notes tighten into a roll"),
-        (14.36, 15.02, "Reversed drum hits"),
-        (16.67, 18.1, "Half-time drums"),
-        (25.5, 27.2, "Break and bass"),
-        (30, 32, "Classic chops the break"),
-        (39.3, 41, "A stretched hit and a short reply"),
-        (54, 59.7, "The full track returns"),
+        (0, 1.9, "Bass and keys fade, leaving the break"),
+        (4, 4.9, "Original drum loop"),
+        (7.95, 9.25, "Eighth notes tighten into a roll"),
+        (12.45, 14.95, "The last two beats play backwards"),
+        (16, 18, "Half-time drums"),
+        (22, 23.8, "Only beats two and four repeat"),
+        (26.4, 27.4, "Reversed hits"),
+        (30.45, 32.8, "Classic chops the break"),
+        (36, 36.97, "Four-bar drum phrase"),
+        (40.6, 42.1, "A stretched hit and a short reply"),
+        (44.4, 47.6, "A drum fill played on the pads"),
+        (52, 55.5, "Bass and keys return"),
+        (56, 59.8, "Half time, then a reversed fill"),
     ]:
         cues.append((pos(a) / SR, pos(b) / SR, "[" + txt + "]"))
     cues.sort()
@@ -155,21 +165,16 @@ def mix():
         vtt.append(timing + " line:6%\n" + line + "\n")
     for ext, items in [("srt", srt), ("vtt", vtt)]:
         (out / ("captions." + ext)).write_text("\n".join(items).rstrip() + "\n")
-    duck = ndimage.uniform_filter1d(ndimage.minimum_filter1d(env, 7600), 11520)[:, None]
+    # Leave the drums at a fixed gain. Trim only the voice where the sum would overload.
     bed = dry + music
-    raw = bed * duck + voice
-    raw = level(raw, -15.45)
-    future = ndimage.maximum_filter1d(abs(raw).max(axis=1), 1441)
-    contour = ndimage.uniform_filter1d(np.minimum(1, gain(-1.7) / np.maximum(0.001, future)), 1201)
-    result = raw * contour[:, None]
-    print(
-        "mix",
-        METER.integrated_loudness(result),
-        "peak",
-        abs(result).max(),
-        "max gain reduction",
-        -20 * np.log10(min(contour)),
-    )
+    scale = gain(-15.45 - METER.integrated_loudness(bed + voice))
+    room = gain(-2.7) / scale - np.sign(voice) * bed
+    assert room.min() > 0, "Lower the backing before mixing in the voice"
+    ceiling = (room / np.maximum(1e-8, abs(voice))).min(axis=1)
+    limit = ndimage.minimum_filter1d(np.minimum(1, ceiling), 481)
+    voice *= ndimage.uniform_filter1d(limit, 479)[:, None]
+    result = (bed + voice) * scale
+    print("mix", METER.integrated_loudness(result), "peak", 20 * np.log10(abs(result).max()))
     for label, track in [
         ("break", dry),
         ("harmony", music),

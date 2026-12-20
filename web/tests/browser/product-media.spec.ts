@@ -84,9 +84,11 @@ test("the Livecut Redux demo loads only on request, takes turns with the audio d
       .filter((cue) => cue instanceof VTTCue)
       .map((cue) => cue.text)
   );
-  expect(cues).toContain("One drum loop. Eight ways to play it.");
   expect(cues).toContain(
-    "Livecut Redux, version three. Free from Human Being Audio."
+    "Listen to the snare as I slide across these two pads."
+  );
+  expect(cues).toContain(
+    "That's Livecut Redux. It's free from Human Being Audio."
   );
   await expect(deck).toHaveAttribute("data-playing", "false");
   // Media keys and the lock screen now drive the video, not the deck that played before it.

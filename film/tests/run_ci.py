@@ -38,6 +38,7 @@ LOCAL_MEDIA_TESTS: tuple[str, ...] = (
     "learn/audio/test_loops.py",
     "learn/track/live/test_live.py",
     "learn/track/score/test_score.py",
+    "livecut/test_mix.py",
     "music/test_score.py",
     "series/effects/test_dub.py",
     "series/effects/test_score_fx.py",

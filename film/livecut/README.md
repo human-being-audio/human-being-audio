@@ -38,6 +38,10 @@ bash livecut/finish.sh
 
 The capture script uses the existing Ninja compile and link commands to build a temporary copy of the harness with an audio tap. It never edits the installed plug-in. Each script uses 60 editor ticks per second, including the 30 startup ticks. The first four bars warm the buffer. Keep the cadence check when changing the harness. The bar selection in the export shot shows where to drag. No DAW gestures are simulated.
 
-Each line is an independent Matilda take from ElevenLabs Multilingual v2. For a new reading, move only that numbered WAV and JSON aside, set ELEVENLABS_API_KEY in the shell, then run `uv run --locked python livecut/voiceover.py 2` for line 2 (zero-based). This spends speech credits. Use the archived recordings for exact reproduction. Check the spoken words, caption timing and pauses after any changes.
+## The drum mix
+
+The backing fades by 2.79 seconds and comes back at 72.56. The drums stay at a fixed gain under the narrator. Each paragraph in [lines.json](lines.json) gets its own start bar. The stereo stems are `break.wav`, `harmony.wav` and `voice.wav`. Run `uv run --locked python -m unittest livecut.test_mix` after scoring to check the silent backing, exposed fills and steady drum level.
+
+Lily reads the script in one ElevenLabs v4 take. The score splits it at the timed paragraph breaks in `read.json`. For new words, archive `public/lc3/read.wav` and `read.json` together, set ELEVENLABS_API_KEY in the shell and run `uv run --locked python livecut/voiceover.py`. This spends speech credits. Run the score again and listen at each edit for cut consonants or breaths. Keep the original take for timing-only edits.
 
 Production references include [Blender animation rendering](https://docs.blender.org/manual/en/latest/render/output/animation.html), [Remotion Video](https://www.remotion.dev/docs/media/video), [Remotion render](https://www.remotion.dev/docs/cli/render) and [ElevenLabs speech with timing](https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps).
