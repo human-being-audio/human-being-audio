@@ -119,6 +119,20 @@ inline YinEstimate estimateYinPitch(const float* mono, std::size_t count, double
         }
     }
 
+    // A truncated search can end partway down a dip. Compare both lags on the
+    // same prefix, leaving room for the extra sample even on an exact fit.
+    if (bestTau == maxLag && static_cast<double>(maxLag) < sampleRate / loHz) {
+        double here = 0.0, next = 0.0;
+        for (std::size_t j = 0; j + 1 < window; ++j) {
+            const double a = static_cast<double>(mono[j]) - mono[j + bestTau];
+            const double b = static_cast<double>(mono[j]) - mono[j + bestTau + 1];
+            here += a * a;
+            next += b * b;
+        }
+        if (next < here)
+            return out;
+    }
+
     // Parabolic sub-sample refinement around bestTau.
     double refinedTau = static_cast<double>(bestTau);
     double minDip = cmndf[bestTau];
