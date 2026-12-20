@@ -16,6 +16,11 @@
     "name": "Valence",
     "through": "2.1.3"
   },
+  "HBA-3X12": {
+    "name": "Shearline",
+    "since": "1.0.0",
+    "through": "1.0.0"
+  },
   "Hitglide": {
     "name": "Recoil",
     "through": "1.0.2"
