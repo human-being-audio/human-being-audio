@@ -42,6 +42,11 @@ export interface ProductMediaEntry {
 // First-commit UTC timestamps of each demo video, kept immutable across unrelated plugin releases
 // and independent of GitHub API availability for schema.org VideoObject.uploadDate.
 const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
+  kindred: "2026-12-20T01:47:09Z",
+  sistrum: "2026-12-20T01:47:09Z",
+  soliton: "2026-12-20T01:47:09Z",
+  strand: "2026-12-20T01:47:09Z",
+  varactor: "2026-12-20T01:47:09Z",
   afterbar: "2026-12-13T06:41:53Z",
   aperture: "2026-12-08T09:48:34Z",
   bench: "2026-12-08T05:29:57Z",
@@ -135,7 +140,130 @@ const afterbarShots = [
   ],
 ] as const;
 
+const listeningSession = (
+  slug: ProductSlug,
+  art: string,
+  caption: string,
+  labels: readonly string[],
+  chapters: readonly [number, string][]
+): ProductMediaEntry => {
+  const { name } = PRODUCTS_BY_SLUG[slug];
+  return {
+    video: {
+      ...session(slug, `Hear ${name}`, art, caption, null),
+      chapters: chapters.map(([seconds, title]) => ({ seconds, title })),
+    },
+    gallery: labels.map((label, index) => ({
+      label,
+      alt: `${name} with ${label} in the lower panel beneath the ${PRODUCTS_BY_SLUG[slug].kind.toLowerCase()} controls.`,
+      src: `/media/${slug}/gallery/${index + 1}.webp`,
+      width: 2560,
+      height: 1600,
+    })),
+  };
+};
+
 export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
+  kindred: listeningSession(
+    "kindred",
+    "with a blue metal loop",
+    "Nine pads play original one-shots through six kit recipes. Load your own sample folders to play along.",
+    [
+      "Pattern A",
+      "Kick waveform",
+      "Kick envelope",
+      "Find neighbours",
+      "Sine motion",
+      "Routing matrix",
+      "Macro response",
+      "Pad setup",
+    ],
+    [
+      [0, "Pressure Breaks / Glass Current"],
+      [17, "Dusty Bap / Grain Cloud"],
+      [39, "Spectral Metal / Additive Bells"],
+    ]
+  ),
+  sistrum: listeningSession(
+    "sistrum",
+    "with a flaring metal coil",
+    "Hear a ride stop under pressure, then follow the hat, shaker and metal parts.",
+    [
+      "Metallic bank",
+      "Titanium plate",
+      "Egg shaker",
+      "Top loop",
+      "Drive",
+      "GM kit",
+      "Motion",
+      "XOR bank",
+    ],
+    [
+      [0, "MPE Palm Catch / Tight Club Ticker"],
+      [16, "Dry Studio B20 / MPE Skipping Wire"],
+      [33, "Acid Bandpass Needle / Brushed Vinyl Velvet"],
+    ]
+  ),
+  soliton: listeningSession(
+    "soliton",
+    "with a ribbed metal wave",
+    "Listen to the upper partials shift over a steady root in chords, bass and plucked notes.",
+    [
+      "Wavefront",
+      "Imprint",
+      "Spectral filter",
+      "Vowels",
+      "Contours",
+      "Voice modes",
+      "Crystal Space",
+      "Custom motion",
+    ],
+    [
+      [0, "Tidal Glass / Pressure Hull"],
+      [17, "Felt and Wire / Humming Wires"],
+      [36, "Meteor Shower / Snarling Dog"],
+    ]
+  ),
+  strand: listeningSession(
+    "strand",
+    "with a spiralling metal form",
+    "Hear three bands of harmonics move at different rates across bass, chords and lead.",
+    [
+      "Timing",
+      "Oscillators",
+      "Low-pass filter",
+      "Quartic curve",
+      "Bypass",
+      "Legato",
+      "Crystal Space",
+      "Arpeggiator",
+    ],
+    [
+      [0, "Night Ferry / Triptych"],
+      [17, "Glass Orchard / Satin Sub"],
+      [34, "Catapult / Kingfisher"],
+    ]
+  ),
+  varactor: listeningSession(
+    "varactor",
+    "with a folded metal ribbon",
+    "Listen for the wavefolder changing the accents, then hear how the low-pass gate shapes short notes.",
+    [
+      "Triangle oscillator",
+      "Five-cell folder",
+      "Acid filter",
+      "Step sequence",
+      "Mono voice",
+      "Echo time",
+      "Sine motion",
+      "Custom motion",
+    ],
+    [
+      [0, "Berlin Warehouse 16 / Vactrol Bongo Poly"],
+      [16, "Acid 303 Squelch / Rubber Vactrol Funk"],
+      [32, "JP Feedback Shredder / Velvet Dub Chord Seq"],
+    ]
+  ),
   afterbar: {
     video: {
       title: "Afterbar · Product Sessions",

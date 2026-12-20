@@ -43,6 +43,14 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
     id: "drums",
     picks: [
       {
+        slug: "sistrum",
+        why: "Strike a virtual bronze plate and catch its ring with finger pressure.",
+      },
+      {
+        slug: "kindred",
+        why: "Find related sounds in your folders and turn them into a nine-pad kit.",
+      },
+      {
         slug: "datum",
         why: "Free kick synth from tight 808s to club thump, phase-aligned to sit cleanly with your bass.",
       },
@@ -85,6 +93,18 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
       {
         slug: "halide",
         why: "Crystalline wavetable and thru-zero linear FM poly synth with ten nonlinear filters and Hadamard space for keys, pads, bells and modern bass.",
+      },
+      {
+        slug: "strand",
+        why: "Pull three bands of harmonics apart and hear them meet at the bar line.",
+      },
+      {
+        slug: "soliton",
+        why: "Move the overtones of a chord while its fundamental stays centred.",
+      },
+      {
+        slug: "varactor",
+        why: "Run a repeating melody against a second loop of changing knob positions.",
       },
       {
         slug: "vitrelith",

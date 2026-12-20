@@ -1,6 +1,6 @@
 # Shearline
 
-Shearline is a twelve-voice additive synthesizer in development at Human Being Audio. Two oscillators each have up to 128 harmonics. The first two harmonics stay centred while three groups of higher harmonics can beat at independent rates.
+Shearline is a twelve-voice additive synthesizer from Human Being Audio. Two oscillators each have up to 128 harmonics. The first two harmonics stay centred while three groups of higher harmonics can beat at independent rates.
 
 ## Play
 

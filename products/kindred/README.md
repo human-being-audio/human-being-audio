@@ -2,7 +2,7 @@
 
 Kindred listens to every sound in your folders at 48 kHz and lays them out on a map by how they sound, so a kick sits among kicks and a dusty snare beside its cousins. Pin one and hear its eight nearest neighbours. Put any sound on one of nine pads, play them from MIDI or the step pattern, and move every pad's region, speed, envelope and engine from the studio's modulation matrix, its Motion lanes and its eight macros. A kit is a preset: a factory kit is a recipe that draws its sounds from your own map.
 
-Kindred is in development: it is built and tested, and not released.
+The release uses your own audio. Choose a sample folder before playing the factory kits.
 
 ## Drag audio from Ableton Live 12
 

@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
+import listening from "../../film/series/listening.json" with { type: "json" };
 import { ARCHIVE, PRODUCTS, STUDIO } from "../lib/catalog.ts";
 import { readRepoFile, repoRoot } from "../lib/evidence-fs.ts";
 import { manualPath } from "../lib/manuals.ts";
@@ -54,6 +55,32 @@ void test("the chapters start where film/src/Sessions.tsx cuts the sections", ()
   );
   assert.deepEqual(SECTION_FRAMES, [0, 504, 840, 1176]);
   for (const { chapters, description, product } of videos) {
+    if (listening.includes(product.slug)) {
+      const captions = readRepoFile(
+        `web/public/media/${product.slug}/${product.slug}-demo.vtt`
+      );
+      const cues = [
+        ...captions.matchAll(
+          /^00:00:(?<time>[\d.]+) --> .*\n\[(?<sound>[^:]+):/gmu
+        ),
+      ];
+      assert.equal(cues.length, 6, product.name);
+      assert.equal(chapters.length, 3, product.name);
+      for (const [index, chapter] of chapters.entries()) {
+        const first = cues[index * 2]?.groups;
+        const second = cues[index * 2 + 1]?.groups;
+        assert.ok(first && second);
+        const start = index === 0 ? 0 : Math.round(Number(first.time));
+        assert.equal(chapter.seconds, start);
+        assert.equal(chapter.title, `${first.sound} / ${second.sound}`);
+        assert.ok(
+          description.includes(
+            `00:${String(start).padStart(2, "0")} ${chapter.title}`
+          )
+        );
+      }
+      continue;
+    }
     if (product.slug === "afterbar") {
       assert.deepEqual(
         chapters.map(({ seconds }) => seconds),
