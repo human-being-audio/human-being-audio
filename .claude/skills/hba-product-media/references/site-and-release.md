@@ -2,28 +2,22 @@
 
 ## media.ts entry
 
-Copy the `datum` entry in `web/lib/media.ts` and change it. Shape:
+Start with the existing entry in [web/lib/media.ts](../../../../web/lib/media.ts). Use the
+`livecut-redux` entry as the example for a longer narrated performance.
 
-```js
-"<slug>": {
-  video: {
-    title: "<Product> in Ableton Live 12",
-    badge: "Watch it <verb>",              // "Watch it print", "Watch it hit", "Watch it colour"
-    seconds: 36,                            // integer, within 1 s of the MP4's real length (the test reads mvhd)
-    width: 1920, height: 1080,
-    poster: "/media/<slug>/<slug>-demo-poster.webp",
-    sources: [                              // WebM first, MP4 as the universal fallback (the test checks the order)
-      { src: "/media/<slug>/<slug>-demo.webm", type: 'video/webm; codecs="vp9, opus"' },
-      { src: "/media/<slug>/<slug>-demo.mp4", type: 'video/mp4; codecs="avc1.640029, mp4a.40.2"' },
-    ],
-    caption: "Recorded live in Ableton Live 12 at 172 BPM: ...",   // what plays, in order, all true
-  },
-  gallery: [ /* make_gallery.py prints these: src, width, height, detail, label, alt */ ],
-},
-```
-
-Then run `cd web && node --test tests/`. The media tests walk every `PRODUCT_MEDIA` entry, so a new entry is
-covered without touching the test file.
+- Keep the `session` helper and its WebM-first sources. It defaults to a separate Ableton Live 12
+  session. Pass `null` as the last argument for harness captures. Write a standalone `posterAlt`
+  when the art differs from the series template. The helper appends “above a waveform”.
+- Set `seconds` from the finished file, align chapters to actual cuts and supply the English
+  `-demo.vtt`. Check the video upload date for a new film. Preserve it for unrelated releases.
+- Check [the duration and size tests](../../../../web/tests/media.test.ts) before locking the edit.
+  The usual session is 56 seconds. Livecut has an explicit allowance up to 90. For a longer edit on
+  another product, update its expectations and chapter checks without relaxing limits for the rest.
+  Each web encode must fit 12 MiB and each image 400 KiB.
+- From `web/`, run `npm test` and exercise the affected playback, caption and structured data checks
+  on desktop and mobile. For Livecut, run
+  `npm run test:e2e -- product-media.spec.ts website-sweep.spec.ts -g "Livecut Redux demo|timezone VideoObject"`.
+  Watch with captions enabled to check timing, wraps and clearance above the shot labels.
 
 The homepage uses the 1920×1080 editor still at `/media/<slug>/<slug>-card.webp`. Keep the titled demo poster on the product page.
 
@@ -49,8 +43,7 @@ caption was wrong), rerun the tests, then open the PR.
 
 ## Merging (only when the user says so)
 
-`main` uses GitHub's squash merge queue (see `AGENTS.md`). Queue a ready PR with `gh pr merge N --auto --squash`
-(never `--merge`). For stacked PRs, wait for the bottom PR to land (or retarget and rebase/update the next PR once
+Use the [landing skill](../../hba-landing-prs/SKILL.md) for the squash merge queue. For stacked PRs, wait for the bottom PR to land (or retarget and rebase/update the next PR once
 it does), and monitor the queue with `python3 factory/release/queue_status.py`.
 
 ## Deploy check
@@ -58,5 +51,5 @@ it does), and monitor the queue with `python3 factory/release/queue_status.py`.
 After the merge, confirm Vercel built production for the merge commit: `list_deployments` (project
 `prj_uzE0v9mlYNm0Yy3D0ihvLxN8PgqV`, team `team_4sAJbqfLyGTaNMkhcVtUr8F0`, target production) and look for the
 merge SHA in READY state. If it's missing (it happened once), ask, then `create_deployment` from `main`. Then curl
-the live files (`https://humanbeingaudio.com/media/<slug>/<slug>-demo.mp4` → 200 with the right size) and check
-the homepage HTML references them.
+the live MP4, WebM, VTT and poster and compare them with the merged files. Check that the product page serves
+the new film and the homepage still uses the editor card.

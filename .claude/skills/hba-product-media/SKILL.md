@@ -1,6 +1,6 @@
 ---
 name: hba-product-media
-description: Make a Human Being Audio "product treatment" — a 30–60 s demo video and an eight-shot Retina screenshot gallery of one studio plug-in, captured live in Ableton Live 12 under background control (generated .als sets, ScreenCaptureKit recording; Live needs focus only during each take), cut with captions, mastered, encoded, and wired into the product page via web/lib/media.ts with passing web tests, then PR'd. Also covers re-making a product's website audio demo clips (factory/showcase). Use this whenever the user asks for a product treatment, demo video, product video, screenshots, gallery, poster, media or showcase clips for any HBA plug-in (Tract Form, Pole Field, Cutline, Torus Glide, Strike Body, Livecut Redux, Lineage, Datum, Prism Vein, Valence, Continuum, Bench, Conduit, Diptych, Aperture, Remanence, Crestline, Recoil, Tessera, Halide, Coriolis or a new one), or to re-capture, re-cut or fix one, even if they don't say "treatment".
+description: Make or revise Human Being Audio plug-in demos and Product Sessions, including Blender shots, real editor performances, ElevenLabs narration, mixes, captions and product-page media. Also covers gallery captures and factory showcase clips.
 ---
 
 # HBA product treatment
@@ -8,16 +8,61 @@ description: Make a Human Being Audio "product treatment" — a 30–60 s demo v
 The product page shows the demo video, its titled poster and an eight-shot gallery.
 The homepage card shows the editor on its own. The heading below it supplies the title.
 
-## What "done" looks like
+## Direction for new films
+
+Use [Livecut Redux 3.0](../../../film/livecut/README.md) as the approved reference for pace, sound and voice.
+Choose the length, tempo and examples to suit the plug-in. The timings below describe the approved cut.
+
+- **Start by ear.** Pick one musical problem and a source that exposes it. Play a short hook, fade the
+  accompaniment quickly, then give the listener the source alone and the same phrase processed at a comparable
+  level. Keep the featured sound steady through narration. Leave complete fills, transitions and decay tails
+  free of speech. Bring the arrangement back once for the payoff if it helps. Avoid a backing track that
+  ducks on every line or keeps dropping in and out.
+- **Talk like a musician.** Use ElevenLabs **Lily** with **Eleven v4** for new narrated product films.
+  Aim for a natural, neutral female delivery with warmth and a little curiosity. Cue an audible change in
+  everyday language, then let it happen. “Listen to the snare as I slide across these two pads.” Let the
+  picture carry most control names and values. Cut a line if the listener learns more by hearing the next bar.
+- **Record one continuous read.** Use the [voice recipe](../../../film/livecut/voiceover.py) with one paragraph
+  per cue, the warm conversational direction and character timestamps. Adapt the script and output paths in
+  the new production. Split in the pauses, check breaths and consonants by ear and place each cue against the
+  performance. Save the chosen recording and alignment. Reuse them for timing edits without spending credits.
+- **Give the product its own visual idea.** Build original Blender geometry whose motion explains the sound.
+  Livecut splits a measured waveform into moving blocks above eight pads. Find a different physical action for
+  the next plug-in. Retire the recurring blooming form. Cut on musical events into large, readable views of the
+  actual editor. Capture the gesture and its audio together where possible. Identify illustrative shots honestly.
+- **Give the examples time.** Livecut runs 89 seconds, with seven short cues. Its backing fades by 2.8 seconds
+  and returns at 72.6. Use the time a listener needs to compare the sounds. Keep the first few seconds engaging
+  and the brand and URL ending short.
+
+## Choose the production path
+
+- For a new narrated performance, follow the [Livecut production guide](../../../film/livecut/README.md) and
+  [shot timeline](../../../film/src/Livecut.tsx). Reuse the timing, mix and delivery approach in the new
+  product's own files. The offscreen harness gives genuine editor and processor takes. Show Ableton Live
+  when the host interaction itself matters and a safe session is available.
+- For an existing cut, restore its own sources. The [Product Sessions guide](../../../film/series/README.md)
+  covers earlier catalogue edits. For an audio-only revision, preserve approved visuals and remux the new
+  audio into each existing encode with FFmpeg `-c:v copy`. Check the video stream hashes and timestamps.
+- For fresh Live footage or gallery stills, use the capture pipeline below. Skip capture, installation and
+  gallery replacement when the approved assets already cover the brief. For standalone showcase clips,
+  use the separate section at the end.
+
+## Delivery and listening checks
 
 - `web/public/media/<slug>/<slug>-demo.mp4` + `.webm` (1920x1080, 30 fps, -15.5 LUFS) and
-  `<slug>-demo-poster.webp` for the player, `<slug>-card.webp` for the catalogue, plus `gallery/01..08-*.webp` (1:1 details 1920x1080 marked `detail: true`).
-- A `<slug>` entry in `web/lib/media.ts` (copy the shape of the `datum` entry) and `cd web && npm test`
-  passing (the media tests check every entry in `PRODUCT_MEDIA`, so there is no list to update).
+  `<slug>-demo.vtt` for English captions, `<slug>-demo-poster.webp` for the player, `<slug>-card.webp` for the catalogue, plus `gallery/01..08-*.webp` (1:1 details 1920x1080 marked `detail: true`).
+- Keep a voiced master, clean instrumental, separate stems, matching SRT and editable source media in the
+  delivery folder for a narrated film. Keep heavy renders out of Git. A website merge and a YouTube upload
+  each need their own authorization.
+- Listen to the encoded film, including the transitions. Compare the instrument under speech with the same
+  stem alone and check for pumping, masked details and surprise backing entrances. For the Livecut archive,
+  run `uv run --locked python -m unittest livecut.test_mix` from `film/` with the printed stems restored.
+  Adapt the [mix checks](../../../film/livecut/test_mix.py) to the listening windows of each new film.
+- For site changes follow [site wiring and release](references/site-and-release.md) and run `cd web && npm test`.
 - Captions, labels and alt text that are true of what is on screen and of the product (a reviewer checks them).
-- One whole-change review, then a PR the user merges when they say so.
+- Review the whole change before the PR. Wait for the user to authorize merging.
 
-## What the founder wants to see (learned the hard way)
+## Choose a source
 
 - Show what the product is best at. Effects and filters: long held notes with the modulation moving
   (the Pole Field video dropped its harsh "Neuro Chew" preset for this). Synths that generate their own motion:
@@ -27,7 +72,7 @@ The homepage card shows the editor on its own. The heading below it supplies the
 - Every caption claim must be checkable in the source or on screen ("12-voice", not "16-voice").
 - Keep replies short and progress visible; the founder judges by what they can see and play.
 
-## Pipeline
+## Ableton capture pipeline
 
 Run the commands below from the skill directory (`cd .claude/skills/hba-product-media`); the scripts find the
 repo themselves. The worked configs in `examples/datum` (instrument) and `examples/prism-vein`
@@ -53,10 +98,9 @@ exists, ask the user to `sudo mv` it aside (never run sudo yourself).
 
 ### 1. Plan the takes
 
-Three takes of 16 bars at 172 BPM, each a different preset showing a different view, engine or core, plus any
-extra view you want (Datum added a Compose take). Pick presets that sound good — listen to the factory clips or
-ask. Plan the 26-bar cut now (≈ 36 s): title + context on the session (wide), then a close and a 1:1 detail per
-take, and the end card. The Datum and Prism Vein `video.json` EDLs are good templates.
+Audition the presets and plan the comparison before recording. The older Datum and Prism Vein
+`video.json` edits use three 16-bar takes at 172 BPM for a 26-bar cut. Use their wide session views,
+close-ups and 1:1 details as framing examples. Choose the tempo and number of takes for the music.
 
 ### 2. Sets
 
@@ -99,7 +143,7 @@ It reports bar 1, usable bars, the window rect and the quietest 50 ms — a high
 It also flags plug-in stills that fell back to the composite, which means the window hid mid-take; redo that take.
 Never `app_screenshot` the plug-in window mid-take: it hides plug-in windows until Live is relaunched.
 
-### 4. Cut, master, encode
+### 4. Cut, master, encode an existing Live template
 
 ```bash
 node scripts/captions.mjs <captions.json> <work>/edit/caps
