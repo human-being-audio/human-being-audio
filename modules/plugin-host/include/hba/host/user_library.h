@@ -63,16 +63,10 @@ class UserLibrary {
         return update(
             shapesFile(),
             [&](const hba::core::Json& root, std::string& text) {
-                auto lib = hba::core::readShapeLibrary(root);
-                if (!root.contains("shapes") || !root["shapes"].is_array() ||
-                    root["shapes"].size() != lib.shapes.size())
+                auto library = hba::core::editableShapeLibrary(root);
+                if (!library || !edit(*library))
                     return false;
-                if (root.contains("favourites") &&
-                    (!root["favourites"].is_array() || root["favourites"].size() != lib.favourites.size()))
-                    return false;
-                if (!edit(lib))
-                    return false;
-                text = hba::core::serialiseShapeLibrary(lib);
+                text = hba::core::serialiseShapeLibrary(*library);
                 return true;
             },
             hba::core::Json{{"shapes", hba::core::Json::array()}});
