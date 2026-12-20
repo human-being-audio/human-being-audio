@@ -10,6 +10,7 @@ import {
 import { BUYER_COOKIE } from "../../lib/checkout.ts";
 import { isCollectionStocked } from "../../lib/collections.ts";
 import { FOUNDER } from "../../lib/legal.ts";
+import { manualPath } from "../../lib/manuals.ts";
 import {
   MAX_DESCRIPTION_LENGTH,
   MAX_TITLE_LENGTH,
@@ -628,8 +629,15 @@ test("collection hubs render statically with CollectionPage JSON-LD and unstocke
     "href",
     new URL("/plugins/free", STUDIO.website).href
   );
-  await expect(page.locator(".collection-card")).toHaveCount(
-    PRODUCTS.filter((p) => p.tier === "free").length
+  const freeProducts = PRODUCTS.filter((p) => p.tier === "free");
+  await expect(page.locator(".card[data-plugin]")).toHaveCount(
+    freeProducts.length
+  );
+  await expect(page.locator(".card.card--with-links.plugin")).toHaveCount(
+    freeProducts.length
+  );
+  await expect(page.getByRole("link", { name: "Plugin page →" })).toHaveCount(
+    0
   );
   const freeRecords = parseJsonLd(
     await page.locator('script[type="application/ld+json"]').allTextContents()
@@ -640,6 +648,34 @@ test("collection hubs render statically with CollectionPage JSON-LD and unstocke
   expect(
     freeRecords.find((r) => r["@type"] === "BreadcrumbList")?.itemListElement
   ).toHaveLength(3);
+  await fitsTheScreen(page);
+
+  // Clicking the card image opens the PDP via the stretched .card__link overlay, while the footer
+  // Manual link still routes directly to the manual.
+  const [firstFree] = freeProducts;
+  if (firstFree !== undefined) {
+    const firstCard = page.locator(`.card[data-plugin="${firstFree.slug}"]`);
+    await firstCard.click({ position: { x: 40, y: 40 } });
+    await expect(page).toHaveURL(
+      new RegExp(`${pluginPath(firstFree.slug)}$`, "u")
+    );
+    await page.goto("/plugins/free");
+    await firstCard
+      .locator(".card__foot")
+      .getByRole("link", { name: "Manual →" })
+      .click();
+    await expect(page).toHaveURL(
+      new RegExp(`${manualPath(firstFree.slug)}$`, "u")
+    );
+  }
+
+  // /plugins uses one collection chip bar (no duplicate .filter) and the same shared card component.
+  await page.goto("/plugins");
+  await expect(page.locator(".collection-nav")).toHaveCount(1);
+  await expect(page.locator(".filter")).toHaveCount(0);
+  await expect(page.locator(".card.card--with-links.plugin")).toHaveCount(
+    PRODUCTS.length
+  );
   await fitsTheScreen(page);
 
   await page.goto("/plugins/effects");

@@ -41,7 +41,10 @@ const PluginsPage = async () => {
           ]),
         ]}
       />
-      <section aria-labelledby="plugins-title" className="section catalog">
+      <section
+        aria-labelledby="plugins-title"
+        className="section catalog catalog--page"
+      >
         <div className="wrap">
           <div className="section__head">
             <header className="page__head">
@@ -57,8 +60,9 @@ const PluginsPage = async () => {
               Which one should I get? →
             </Link>
           </div>
+          <CollectionNav current="all" />
           {unavailable && (
-            <p>
+            <p className="catalog__notice">
               <output>
                 GitHub release data is unavailable.{" "}
                 <a href={`${STUDIO.repository}/releases`}>
@@ -67,12 +71,13 @@ const PluginsPage = async () => {
               </output>
             </p>
           )}
-          <CollectionNav current="all" />
           <PluginCatalog
             errors={errors}
             headingLevel="h2"
             isNew={isNew}
             releases={releases}
+            showFilter={false}
+            showLinks
             unavailable={unavailable}
           />
         </div>

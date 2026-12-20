@@ -2989,6 +2989,32 @@
     gap: var(--space-3);
     padding-block-start: 0.2rem;
   }
+  .card--with-links {
+    grid-row: span 6;
+  }
+  .card__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    padding: 0.4rem var(--space-4);
+    border-block-start: 1px solid var(--line);
+    font-size: var(--step--2);
+    & a {
+      position: relative;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      min-block-size: var(--hit);
+      color: var(--ink-2);
+      text-decoration: none;
+      &:is(:hover, :focus-visible) {
+        color: var(--ink);
+        text-decoration: underline;
+        text-underline-offset: 0.14em;
+      }
+    }
+  }
   .badge {
     display: inline-flex;
     align-items: center;
@@ -3455,14 +3481,42 @@
     }
   }
 
+  .catalog--page {
+    padding-block: clamp(var(--space-5), 4vh, var(--space-6)) var(--space-7);
+    & .crumbs {
+      margin-block-end: var(--space-3);
+    }
+    & .section__head {
+      margin-block-end: var(--space-5);
+    }
+    & .page__head {
+      flex: 1 1 28rem;
+    }
+    & .page__lede {
+      max-inline-size: 46rem;
+    }
+  }
+  .catalog__notice {
+    margin-block-end: var(--space-4);
+    font-size: var(--step--1);
+    color: var(--ink-2);
+  }
   .collection-nav {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.45rem;
+    gap: 0.3rem;
     margin-block-end: var(--space-5);
+    &:has(+ .catalog__grid .shelf__head) {
+      margin-block-end: var(--space-2);
+    }
     & .chip {
+      font-size: var(--step--1);
+      padding-inline: 0.85rem;
       text-decoration: none;
       color: var(--ink);
+      &:not([aria-current="page"]):hover {
+        border-color: var(--line-strong);
+      }
     }
     & .chip[aria-current="page"] {
       border-color: var(--ink);
@@ -3470,75 +3524,12 @@
       color: var(--paper);
       & .chip__count {
         color: color-mix(in oklab, var(--paper) 72%, transparent);
+        opacity: 1;
       }
     }
   }
   .collection-meta {
-    margin-block-start: var(--space-2);
     font-size: var(--step--2);
-  }
-  .collection-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
-    gap: var(--space-4);
-  }
-  .collection-card {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-3);
-    background: var(--surface);
-    --accent: light-dark(
-      oklch(0.42 0.14 var(--hue)),
-      oklch(0.76 0.14 var(--hue))
-    );
-    --accent-line: color-mix(in oklab, var(--accent) 42%, transparent);
-    &:hover {
-      border-color: var(--accent-line);
-    }
-  }
-  .collection-card__body {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-4);
-  }
-  .collection-card__name {
-    margin: 0;
-    font-size: var(--step-1);
-    line-height: 1.15;
-    & a {
-      color: inherit;
-      text-decoration: none;
-      &:is(:hover, :focus-visible) {
-        text-decoration: underline;
-        text-underline-offset: 0.14em;
-      }
-    }
-  }
-  .collection-card__tagline {
-    margin: 0;
-    color: var(--ink-2);
-    font-size: var(--step--1);
-  }
-  .collection-card__links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
-    margin-block-start: auto;
-    padding-block-start: var(--space-3);
-    border-block-start: 1px solid var(--line);
-    font-size: var(--step--2);
-    & a {
-      color: var(--ink-2);
-      text-decoration: none;
-      &:is(:hover, :focus-visible) {
-        color: var(--ink);
-        text-decoration: underline;
-      }
-    }
   }
   .collection-foot {
     display: flex;
@@ -3569,20 +3560,9 @@
     flex-direction: column;
     gap: 0.35rem;
     block-size: 100%;
-    padding: var(--space-4);
+    padding: calc(var(--space-4) + 3px) var(--space-4) var(--space-4);
     text-decoration: none;
     color: inherit;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-3);
-    background: var(--surface);
-    --accent: light-dark(
-      oklch(0.42 0.14 var(--hue)),
-      oklch(0.76 0.14 var(--hue))
-    );
-    --accent-line: color-mix(in oklab, var(--accent) 42%, transparent);
-    &:is(:hover, :focus-visible) {
-      border-color: var(--accent-line);
-    }
   }
   .related__meta {
     display: flex;
@@ -3590,6 +3570,9 @@
     gap: 0.45rem;
     font-size: var(--step--2);
     color: var(--ink-2);
+    & .glyph {
+      color: var(--accent-ink);
+    }
   }
   .related__price {
     margin-inline-start: auto;
@@ -3722,8 +3705,6 @@
   .offer,
   .requirements,
   .features li,
-  .collection-card,
-  .related__card,
   .spotlight__row,
   .badge {
     border-color: CanvasText;

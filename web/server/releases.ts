@@ -304,33 +304,50 @@ export const readFinalRelease = Effect.fn("readFinalRelease")(function* ({
   return { ...published, product: slug };
 });
 
+const isLiveVercelRevalidation = siteConfig.pipe(
+  Effect.map(({ building, onVercel }) => onVercel && !building),
+  Effect.orElseSucceed(() => false)
+);
+
 // The catalogue as a page renders it: the releases, which products failed to resolve, and whether
-// GitHub could be read at all. Failures are logged and shown on the page, never thrown, so a
-// GitHub outage degrades the download buttons and nothing else.
+// GitHub could be read at all. During live Vercel ISR revalidation, a GitHub outage or rate limit
+// dies (Effect.orDie) so Vercel keeps serving the last good cached page rather than overwriting it
+// with an "unavailable" banner. During cold builds, local dev and tests, failures degrade cleanly.
 const forPage = <Slug extends string>(
   catalog: Effect.Effect<ReleaseCatalog<Slug>, GithubError, Github>
 ): Effect.Effect<PageReleases<Slug>, never, Github> =>
-  catalog.pipe(
-    Effect.tap(({ errors }) =>
-      Effect.forEach(errors.values(), ({ cause, message }) =>
-        Effect.logError(message, cause)
+  Effect.gen(function* () {
+    const keepCached = yield* isLiveVercelRevalidation;
+    return yield* catalog.pipe(
+      Effect.tap(({ errors }) =>
+        Effect.forEach(errors.values(), ({ cause, message }) =>
+          Effect.logError(message, cause)
+        )
+      ),
+      Effect.map(({ errors, releases }) => ({
+        errors,
+        releases,
+        unavailable: false,
+      })),
+      Effect.catchTag("GithubError", (error) =>
+        keepCached
+          ? Effect.logError(
+              "GitHub's release list could not be read; keeping cached snapshot",
+              error
+            ).pipe(Effect.andThen(Effect.die(error)))
+          : Effect.logError(
+              "GitHub's release list could not be read",
+              error
+            ).pipe(
+              Effect.as({
+                errors: new Map<Slug, Error>(),
+                releases: [],
+                unavailable: true,
+              })
+            )
       )
-    ),
-    Effect.map(({ errors, releases }) => ({
-      errors,
-      releases,
-      unavailable: false,
-    })),
-    Effect.catchTag("GithubError", (error) =>
-      Effect.logError("GitHub's release list could not be read", error).pipe(
-        Effect.as({
-          errors: new Map<Slug, Error>(),
-          releases: [],
-          unavailable: true,
-        })
-      )
-    )
-  );
+    );
+  });
 
 export const readReleasesForPage = forPage(readCatalog);
 
@@ -387,6 +404,7 @@ export interface ReleaseHistoryEntry {
 // Returns an empty map if GitHub cannot be read so changelog pages always render cleanly.
 export const readProductReleaseHistory = Effect.fn("readProductReleaseHistory")(
   function* (slug: ProductSlug) {
+    const keepCached = yield* isLiveVercelRevalidation;
     const github = yield* Github;
     const prefix = `${slug}/v`;
     return yield* Stream.runCollect(github.publishedReleases).pipe(
@@ -410,10 +428,15 @@ export const readProductReleaseHistory = Effect.fn("readProductReleaseHistory")(
         return byVersion;
       }),
       Effect.catchTag("GithubError", (error) =>
-        Effect.logError(
-          `GitHub's release history for ${slug} could not be read`,
-          error
-        ).pipe(Effect.as(new Map<string, ReleaseHistoryEntry>()))
+        keepCached
+          ? Effect.logError(
+              `GitHub's release history for ${slug} could not be read; keeping cached snapshot`,
+              error
+            ).pipe(Effect.andThen(Effect.die(error)))
+          : Effect.logError(
+              `GitHub's release history for ${slug} could not be read`,
+              error
+            ).pipe(Effect.as(new Map<string, ReleaseHistoryEntry>()))
       )
     );
   }

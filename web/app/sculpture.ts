@@ -568,17 +568,27 @@ export const createSculpture = (): SculptureController => {
     page = new AbortController();
     const { signal } = page;
     readPlugins();
+    const hero = queryEl(".hero");
     const pinned = queryEl("[data-stage-plugin]")?.dataset.plugin;
-    const keep =
-      stage.pluginId !== null && plugins.has(stage.pluginId)
-        ? stage.pluginId
+    const cardIds = queryEls(".card[data-plugin]")
+      .map((card) => card.dataset.plugin)
+      .filter((id): id is string => id !== undefined && plugins.has(id));
+    const current = stage.pluginId;
+    const fallback =
+      hero === null
+        ? (cardIds[0] ?? buildReel(plugins)[0])
         : buildReel(plugins)[0];
+    const keep =
+      current !== null &&
+      plugins.has(current) &&
+      (cardIds.length === 0 || cardIds.includes(current))
+        ? current
+        : fallback;
     if (!show(pinned ?? keep)) {
       paint();
     }
 
     const shots = queryEls("[data-shot]");
-    const hero = queryEl(".hero");
     const dock = queryEl(".hero__dock");
     const shell = queryEl("[data-dock-shell]");
     const toggleEl = queryEl("[data-dock-toggle]");
