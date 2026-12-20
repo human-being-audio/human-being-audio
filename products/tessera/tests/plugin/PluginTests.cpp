@@ -598,14 +598,8 @@ TEST_CASE("MPE slide belongs to the sending member", "[plugin][mpe]") {
     MemberProbe::gesture(MemberProbe::Gesture::slide);
 }
 
-TEST_CASE("MPE release and panic belong to the sending member", "[plugin][mpe]") {
-    MemberProbe::releaseAndPanic();
-}
+TEST_CASE("MPE release and panic belong to the sending member", "[plugin][mpe]") { MemberProbe::releaseAndPanic(); }
 
-TEST_CASE("MPE aftertouch survives a neighbouring controller reset", "[plugin][mpe]") {
-    MemberProbe::aftertouch();
-}
+TEST_CASE("MPE aftertouch survives a neighbouring controller reset", "[plugin][mpe]") { MemberProbe::aftertouch(); }
 
-TEST_CASE("MPE sustain follows the member and master pedals", "[plugin][mpe]") {
-    MemberProbe::pedal();
-}
+TEST_CASE("MPE sustain follows the member and master pedals", "[plugin][mpe]") { MemberProbe::pedal(); }
