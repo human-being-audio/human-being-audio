@@ -24,7 +24,7 @@ const DIAGRAM_NODES: readonly NodeSpec[] = [
   },
   {
     index: 1,
-    line1: "5-L Macaron",
+    line1: "6-L 9-Class",
     line2: "Conformer",
     roman: "II",
     width: 126,
@@ -32,7 +32,7 @@ const DIAGRAM_NODES: readonly NodeSpec[] = [
   },
   {
     index: 2,
-    line1: "21-Ch Roll +",
+    line1: "27-Ch Roll +",
     line2: "3× FiLM",
     roman: "III",
     width: 126,
@@ -40,8 +40,8 @@ const DIAGRAM_NODES: readonly NodeSpec[] = [
   },
   {
     index: 3,
-    line1: "6-L 24-Band",
-    line2: "RoFormer",
+    line1: "U-Net De-Mix",
+    line2: "+ FIS-RoPE",
     roman: "IV",
     width: 126,
     x: 476,
@@ -49,7 +49,7 @@ const DIAGRAM_NODES: readonly NodeSpec[] = [
   {
     index: 4,
     line1: "Exact-Null",
-    line2: "Proj + BBM1",
+    line2: "Proj + BBM2",
     roman: "V",
     width: 132,
     x: 632,
@@ -69,7 +69,7 @@ export const ArchitectureStepper = () => {
   return (
     <div className="codex-stepper">
       <div
-        aria-label="Breakbone v2 pipeline stages"
+        aria-label="Breakbone pipeline stages"
         className="codex-stepper__tabs"
         role="tablist"
       >
@@ -94,16 +94,17 @@ export const ArchitectureStepper = () => {
 
       <div className="codex-stepper__canvas">
         <svg
-          aria-label={`Breakbone v2 pipeline diagram highlighting stage ${current.roman}: ${current.title}`}
+          aria-label={`Breakbone pipeline diagram highlighting stage ${current.roman}: ${current.title}`}
           className="codex-stepper__svg"
           role="img"
           viewBox="0 0 780 186"
         >
           <title>
-            Breakbone v2 five-stage event-conditioned separation pipeline
+            Breakbone five-stage event-conditioned 8-stem De-Mix separation
+            pipeline
           </title>
 
-          {/* Top skip bus: raw 48 kHz complex STFT feeding Band-Split RoFormer and Mixture Projection */}
+          {/* Top skip bus: raw 48 kHz complex STFT feeding De-Mix Trunk and Mixture Projection */}
           <path
             d="M 75 44 L 75 20 L 539 20 L 539 44"
             fill="none"
@@ -129,7 +130,7 @@ export const ArchitectureStepper = () => {
             y="14"
           >
             48 kHz Stereo Complex STFT Z_mix (513 bins · hop 256 = 5.33 ms) →
-            Exact Mixture Consistency
+            Exact 8-Stem Mixture Consistency
           </text>
 
           {/* Connecting arrows between the 5 sequential modules */}
@@ -213,7 +214,7 @@ export const ArchitectureStepper = () => {
             );
           })}
 
-          {/* Bottom annotation bar showing MIDI branch and 6-stem output */}
+          {/* Bottom annotation bar showing MIDI branch and 8-stem output */}
           <path
             d="M 227 144 L 227 168 L 246 168"
             fill="none"
@@ -229,7 +230,7 @@ export const ArchitectureStepper = () => {
             x="252"
             y="171"
           >
-            Sub-ms GM MIDI + Event Pills (7 classes)
+            Sub-ms GM MIDI + Event Pills (9 classes)
           </text>
           <text
             className="codex-svg-stem-label"
@@ -240,7 +241,7 @@ export const ArchitectureStepper = () => {
             x="764"
             y="171"
           >
-            6 Stems · ∑ S̃_k ≡ Z_mix
+            8 Stems · ∑ S̃_k ≡ Z_mix
           </text>
         </svg>
       </div>

@@ -34,12 +34,14 @@ interface AudioSession {
 }
 
 const DEFAULT_MUTED: Readonly<Record<StemKey, boolean>> = {
+  "clap-perc": false,
   "ghost-snare": false,
   hats: false,
   kick: false,
   "main-snare": false,
-  "ride-perc": false,
+  "ride-crash": false,
   room: false,
+  toms: false,
 };
 
 const SOURCE_KEY = "research:breakbone-bench";
@@ -127,21 +129,23 @@ const activeLabelFor = (
     }
     const mutedCount = Object.values(mixer.muted).filter(Boolean).length;
     return mutedCount === 0
-      ? "All 6 Stems Summed (Unity)"
-      : `6-Stem Mixer (${6 - mutedCount}/6 active)`;
+      ? "All 8 Stems Summed (Unity)"
+      : `8-Stem Mixer (${STEMS.length - mutedCount}/${STEMS.length} active)`;
   }
   if (compare.activeId === "mix") {
     return "Original Mix";
   }
   const [prefix, stemKey] = compare.activeId.split(":");
   const meta = STEMS.find((s) => s.key === stemKey);
-  const tag =
-    prefix === "ref" ? "Ground-Truth Reference" : "Breakbone v2 C++20";
+  const tag = prefix === "ref" ? "Ground-Truth Reference" : "Breakbone C++20";
   return `${meta?.label ?? stemKey} · ${tag}`;
 };
 
 const formatSdr = (value: number): string =>
   `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(2)} dB`;
+
+const formatLeak = (value: number): string =>
+  `−${Math.abs(value).toFixed(1)} dB`;
 
 const sdrPercent = (value: number): number =>
   Math.max(4, Math.min(100, ((value + 6) / 20) * 100));
@@ -197,7 +201,7 @@ const MixerPanel = ({ demo, onChange, state }: MixerPanelProps) => {
           }}
           type="button"
         >
-          All 6 Stems (Unity Sum)
+          All 8 Stems (Unity Sum)
         </button>
         <button
           aria-pressed={state.mode === "mix"}
@@ -318,12 +322,13 @@ const ComparePanel = ({ demo, onSelect, state }: ComparePanelProps) => (
 
     <div className="codex-compare-grid">
       {STEMS.map((stem) => {
-        const sdr = demo.stemSisdrDb[stem.key];
+        const metric = demo.stemMetrics[stem.key];
         const refId = `ref:${stem.key}`;
         const bbId = `bb:${stem.key}`;
         return (
           <div
             className="codex-compare-row"
+            data-silent={metric.active ? "false" : "true"}
             data-stem={stem.key}
             key={stem.key}
           >
@@ -343,7 +348,7 @@ const ComparePanel = ({ demo, onSelect, state }: ComparePanelProps) => (
               Reference
             </button>
             <button
-              aria-label={`Listen to ${stem.label} Breakbone v2 output`}
+              aria-label={`Listen to ${stem.label} Breakbone C++20 output`}
               aria-pressed={state.activeId === bbId}
               className="codex-mini-btn"
               onClick={() => {
@@ -351,16 +356,31 @@ const ComparePanel = ({ demo, onSelect, state }: ComparePanelProps) => (
               }}
               type="button"
             >
-              Breakbone v2
+              Breakbone C++20
             </button>
             <div className="codex-sdr-cell">
-              <span>{formatSdr(sdr)}</span>
-              <div aria-hidden="true" className="codex-sdr-bar">
-                <div
-                  className="codex-sdr-bar__fill"
-                  style={{ inlineSize: `${sdrPercent(sdr).toFixed(0)}%` }}
-                />
-              </div>
+              {metric.active ? (
+                <>
+                  <span>{formatSdr(metric.sisdrDb)}</span>
+                  <div aria-hidden="true" className="codex-sdr-bar">
+                    <div
+                      className="codex-sdr-bar__fill"
+                      style={{
+                        inlineSize: `${sdrPercent(metric.sisdrDb).toFixed(0)}%`,
+                      }}
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <span className="codex-sdr-silent">
+                    Silent · {formatLeak(metric.leakDb)}
+                  </span>
+                  <span className="codex-sdr-silent__sub">
+                    unused stem leak
+                  </span>
+                </>
+              )}
             </div>
           </div>
         );
@@ -590,13 +610,13 @@ export const ListeningBench = () => {
           >
             <span>
               {item.kind === "mixer"
-                ? "Interactive 6-Stem Mixer"
+                ? "Interactive 8-Stem Mixer"
                 : item.benchmarkCode}
             </span>
             <small>
               {item.kind === "mixer"
                 ? "174 BPM + 4 Edits"
-                : `Avg6 +${item.avgSisdrDb.toFixed(2)} dB · ${item.unityNullDb.toFixed(1)} dB null`}
+                : `Active +${item.avgSisdrDb.toFixed(2)} dB · ${item.unityNullDb.toFixed(1)} dB null`}
             </small>
           </button>
         ))}
