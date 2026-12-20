@@ -1,0 +1,3 @@
+interface:
+  display_name: "HBA Formal Verification"
+  short_description: "Replay ordering failures and check bounded models in CI"

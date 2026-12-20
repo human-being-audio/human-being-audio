@@ -1,0 +1,3 @@
+interface:
+  display_name: "HBA Comment Audit"
+  short_description: "Replace fragile promises with checks in HBA code"
