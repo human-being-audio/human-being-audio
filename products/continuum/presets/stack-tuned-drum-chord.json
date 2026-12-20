@@ -192,14 +192,25 @@
             ]
         },
         {
+            "source": "Mod 1",
+            "dest": "tilt",
+            "amount": 1.0,
+            "via": "Macro 3"
+        },
+        {
             "source": "Macro 4",
             "dest": "tilt",
-            "amount": 0.417
+            "amount": 0.43
         },
         {
             "source": "Macro 4",
             "dest": "outputGain",
             "amount": -0.04
+        },
+        {
+            "source": "Macro 4",
+            "dest": "texture",
+            "amount": -0.7
         },
         {
             "source": "Macro 5",

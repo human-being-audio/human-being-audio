@@ -117,7 +117,7 @@
         "Bells",
         "Detune",
         "Echo",
-        "Pure",
+        "Gather",
         "Wide"
     ],
     "modMatrix": [
@@ -270,6 +270,16 @@
             "source": "Macro 7",
             "dest": "focus",
             "amount": -0.9
+        },
+        {
+            "source": "Macro 7",
+            "dest": "width",
+            "amount": -0.68
+        },
+        {
+            "source": "Macro 7",
+            "dest": "stretch",
+            "amount": -0.16
         },
         {
             "source": "Macro 8",

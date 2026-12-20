@@ -142,14 +142,39 @@
             "amount": -0.8
         },
         {
+            "source": "Macro 1",
+            "dest": "stretch",
+            "amount": -0.16
+        },
+        {
+            "source": "Macro 1",
+            "dest": "texture",
+            "amount": -0.78
+        },
+        {
             "source": "Macro 2",
             "dest": "glide",
             "amount": -0.54
         },
         {
+            "source": "Macro 2",
+            "dest": "texture",
+            "amount": -0.88
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tilt",
+            "amount": 0.34
+        },
+        {
             "source": "Macro 3",
             "dest": "reach",
             "amount": -0.6
+        },
+        {
+            "source": "Macro 3",
+            "dest": "width",
+            "amount": -0.61
         },
         {
             "source": "Macro 4",
@@ -159,7 +184,13 @@
         {
             "source": "Macro 4",
             "dest": "width",
-            "amount": 0.2
+            "amount": 0.64
+        },
+        {
+            "source": "Mod 2",
+            "dest": "shift",
+            "amount": 0.07,
+            "via": "Macro 4"
         },
         {
             "source": "Macro 5",
@@ -195,6 +226,17 @@
             "source": "Macro 5",
             "dest": "resolve",
             "amount": 0.6
+        },
+        {
+            "source": "Macro 5",
+            "dest": "texture",
+            "amount": -0.64
+        },
+        {
+            "source": "Mod 1",
+            "dest": "tilt",
+            "amount": 0.76,
+            "via": "Macro 5"
         },
         {
             "source": "Macro 6",
@@ -235,6 +277,16 @@
             "source": "Macro 7",
             "dest": "stretch",
             "amount": 0.4
+        },
+        {
+            "source": "Macro 7",
+            "dest": "shift",
+            "amount": 0.292
+        },
+        {
+            "source": "Macro 7",
+            "dest": "formant",
+            "amount": 0.32
         },
         {
             "source": "Macro 8",

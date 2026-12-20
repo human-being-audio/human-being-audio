@@ -58,20 +58,28 @@ ModRoutes defaultRoutes() noexcept {
     const auto late = response(0.2f);
     ModRoutes routes{};
     int n = 0;
-    const auto add = [&](ModSource source, ParamId param, float amount, hba::dsp::MapCurve map = {}) {
-        routes[static_cast<std::size_t>(n++)] = makeRoute(source, param, amount, map);
+    const auto add = [&](ModSource source, ParamId param, float amount, hba::dsp::MapCurve map = {},
+                         ModSource via = ModSource::off) {
+        routes[static_cast<std::size_t>(n++)] = makeRoute(source, param, amount, map, via);
     };
     add(ModSource::wheel, ParamId::morph, -0.6f);
     add(ModSource::pressure, ParamId::reach, 0.5f);
     add(ModSource::macro1, ParamId::morph, -1.0f); // Loosen
     add(ModSource::macro1, ParamId::reach, -0.8f);
+    add(ModSource::macro1, ParamId::stretch, -0.16f);
+    add(ModSource::macro1, ParamId::texture, -0.78f);
     add(ModSource::macro2, ParamId::glide, 0.9f, late); // Slide
+    add(ModSource::macro2, ParamId::texture, -0.65f);
+    add(ModSource::mod1, ParamId::shift, 0.13f, {}, ModSource::macro2);
     add(ModSource::macro3, ParamId::reach, 1.0f, even); // Spread
-    add(ModSource::macro4, ParamId::detune, 0.8f);      // Detune
-    add(ModSource::macro4, ParamId::width, 0.2f);
+    add(ModSource::macro3, ParamId::width, 0.77f);
+    add(ModSource::macro4, ParamId::detune, 0.8f); // Detune
+    add(ModSource::macro4, ParamId::width, 0.64f);
+    add(ModSource::mod2, ParamId::shift, 0.07f, {}, ModSource::macro4);
     add(ModSource::macro5, ParamId::echo, 1.0f, early); // Echo
     add(ModSource::macro5, ParamId::feedback, 0.444f);
     add(ModSource::macro5, ParamId::resolve, 0.6f);
+    add(ModSource::macro5, ParamId::tilt, 0.47f);
     add(ModSource::macro6, ParamId::climb, 0.583f); // Climb
     add(ModSource::macro6, ParamId::echo, 1.0f, early);
     add(ModSource::macro6, ParamId::feedback, 0.333f);

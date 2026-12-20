@@ -142,6 +142,16 @@
             "amount": 1.0
         },
         {
+            "source": "Macro 1",
+            "dest": "width",
+            "amount": -0.46
+        },
+        {
+            "source": "Macro 1",
+            "dest": "texture",
+            "amount": -0.75
+        },
+        {
             "source": "Macro 2",
             "dest": "glide",
             "amount": -0.32,
@@ -190,6 +200,16 @@
                     "smooth"
                 ]
             ]
+        },
+        {
+            "source": "Macro 2",
+            "dest": "stretch",
+            "amount": 0.16
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tilt",
+            "amount": 0.4
         },
         {
             "source": "Macro 3",

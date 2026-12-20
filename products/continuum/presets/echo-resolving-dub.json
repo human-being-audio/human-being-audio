@@ -112,7 +112,7 @@
     },
     "macroNames": [
         "Gravity",
-        "Repeats",
+        "Shimmer",
         "Wander",
         "Climb",
         "Rise",
@@ -142,6 +142,16 @@
             "amount": 0.3
         },
         {
+            "source": "Macro 1",
+            "dest": "tilt",
+            "amount": -0.43
+        },
+        {
+            "source": "Macro 1",
+            "dest": "width",
+            "amount": -0.32
+        },
+        {
             "source": "Macro 2",
             "dest": "echoFeedback",
             "amount": 0.622
@@ -150,6 +160,16 @@
             "source": "Macro 2",
             "dest": "echo",
             "amount": 0.6
+        },
+        {
+            "source": "Macro 2",
+            "dest": "shift",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 2",
+            "dest": "echoTilt",
+            "amount": 0.55
         },
         {
             "source": "Macro 3",
@@ -162,9 +182,25 @@
             "amount": -0.6
         },
         {
+            "source": "Macro 3",
+            "dest": "texture",
+            "amount": -0.65
+        },
+        {
+            "source": "Mod 1",
+            "dest": "shift",
+            "amount": 0.13,
+            "via": "Macro 3"
+        },
+        {
             "source": "Macro 4",
             "dest": "climb",
             "amount": 0.583
+        },
+        {
+            "source": "Macro 4",
+            "dest": "shift",
+            "amount": 0.208
         },
         {
             "source": "Macro 5",
@@ -175,6 +211,18 @@
             "source": "Macro 6",
             "dest": "pingPong",
             "amount": 1.0
+        },
+        {
+            "source": "Mod 2",
+            "dest": "width",
+            "amount": 0.96,
+            "via": "Macro 6"
+        },
+        {
+            "source": "Mod 1",
+            "dest": "shift",
+            "amount": 0.45,
+            "via": "Macro 6"
         },
         {
             "source": "Macro 7",
@@ -210,6 +258,16 @@
             "source": "Macro 7",
             "dest": "echoFeedback",
             "amount": 0.556
+        },
+        {
+            "source": "Macro 7",
+            "dest": "width",
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 7",
+            "dest": "tilt",
+            "amount": -0.33
         },
         {
             "source": "Macro 8",

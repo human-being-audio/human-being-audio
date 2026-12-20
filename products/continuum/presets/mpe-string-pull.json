@@ -157,6 +157,16 @@
             ]
         },
         {
+            "source": "Macro 1",
+            "dest": "guardHz",
+            "amount": -0.64
+        },
+        {
+            "source": "Macro 1",
+            "dest": "shift",
+            "amount": 0.5
+        },
+        {
             "source": "Macro 2",
             "dest": "morph",
             "amount": -1.0
@@ -165,6 +175,16 @@
             "source": "Macro 2",
             "dest": "reach",
             "amount": -0.8
+        },
+        {
+            "source": "Macro 2",
+            "dest": "stretch",
+            "amount": -0.16
+        },
+        {
+            "source": "Macro 2",
+            "dest": "texture",
+            "amount": -0.78
         },
         {
             "source": "Macro 3",
@@ -192,6 +212,17 @@
             ]
         },
         {
+            "source": "Macro 3",
+            "dest": "texture",
+            "amount": -0.64
+        },
+        {
+            "source": "Mod 1",
+            "dest": "tilt",
+            "amount": 0.76,
+            "via": "Macro 3"
+        },
+        {
             "source": "Macro 4",
             "dest": "reach",
             "amount": 1.0,
@@ -217,6 +248,11 @@
             ]
         },
         {
+            "source": "Macro 4",
+            "dest": "width",
+            "amount": 0.77
+        },
+        {
             "source": "Macro 5",
             "dest": "detune",
             "amount": 0.8
@@ -224,7 +260,13 @@
         {
             "source": "Macro 5",
             "dest": "width",
-            "amount": 0.2
+            "amount": 0.64
+        },
+        {
+            "source": "Mod 2",
+            "dest": "shift",
+            "amount": 0.07,
+            "via": "Macro 5"
         },
         {
             "source": "Macro 6",
@@ -250,6 +292,11 @@
                     "smooth"
                 ]
             ]
+        },
+        {
+            "source": "Macro 6",
+            "dest": "shift",
+            "amount": 0.208
         },
         {
             "source": "Macro 7",
@@ -285,6 +332,11 @@
             "source": "Macro 7",
             "dest": "resolve",
             "amount": 0.6
+        },
+        {
+            "source": "Macro 7",
+            "dest": "tilt",
+            "amount": 0.47
         },
         {
             "source": "Macro 8",

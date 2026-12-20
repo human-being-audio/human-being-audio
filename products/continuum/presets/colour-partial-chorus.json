@@ -147,6 +147,16 @@
             "amount": 0.3
         },
         {
+            "source": "Macro 1",
+            "dest": "tilt",
+            "amount": -0.43
+        },
+        {
+            "source": "Macro 1",
+            "dest": "width",
+            "amount": -0.32
+        },
+        {
             "source": "Macro 2",
             "dest": "detune",
             "amount": -0.88
@@ -154,12 +164,27 @@
         {
             "source": "Macro 2",
             "dest": "width",
-            "amount": -0.15
+            "amount": -0.46
+        },
+        {
+            "source": "Macro 2",
+            "dest": "texture",
+            "amount": -0.75
         },
         {
             "source": "Macro 3",
             "dest": "stretch",
             "amount": 0.4
+        },
+        {
+            "source": "Macro 3",
+            "dest": "guardHz",
+            "amount": -0.64
+        },
+        {
+            "source": "Macro 3",
+            "dest": "shift",
+            "amount": 0.5
         },
         {
             "source": "Macro 4",
@@ -170,6 +195,11 @@
             "source": "Macro 5",
             "dest": "mix",
             "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "width",
+            "amount": -0.77
         },
         {
             "source": "Macro 6",
@@ -205,6 +235,17 @@
             "source": "Macro 6",
             "dest": "resolve",
             "amount": 0.6
+        },
+        {
+            "source": "Macro 6",
+            "dest": "texture",
+            "amount": -0.64
+        },
+        {
+            "source": "Mod 1",
+            "dest": "tilt",
+            "amount": 0.76,
+            "via": "Macro 6"
         },
         {
             "source": "Macro 7",

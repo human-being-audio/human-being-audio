@@ -182,6 +182,17 @@
             ]
         },
         {
+            "source": "Macro 2",
+            "dest": "texture",
+            "amount": -0.64
+        },
+        {
+            "source": "Mod 1",
+            "dest": "tilt",
+            "amount": 0.76,
+            "via": "Macro 2"
+        },
+        {
             "source": "Macro 3",
             "dest": "morph",
             "amount": -1.0
@@ -192,9 +203,29 @@
             "amount": -0.8
         },
         {
+            "source": "Macro 3",
+            "dest": "stretch",
+            "amount": -0.16
+        },
+        {
+            "source": "Macro 3",
+            "dest": "texture",
+            "amount": -0.78
+        },
+        {
             "source": "Macro 4",
             "dest": "shade",
             "amount": -0.889
+        },
+        {
+            "source": "Macro 4",
+            "dest": "tilt",
+            "amount": -0.53
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.062
         },
         {
             "source": "Macro 5",

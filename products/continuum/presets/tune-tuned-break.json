@@ -267,6 +267,11 @@
             "amount": -1.0
         },
         {
+            "source": "Macro 7",
+            "dest": "width",
+            "amount": -0.61
+        },
+        {
             "source": "Macro 8",
             "dest": "width",
             "amount": 0.6

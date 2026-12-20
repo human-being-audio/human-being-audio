@@ -222,6 +222,12 @@
             ]
         },
         {
+            "source": "Mod 1",
+            "dest": "width",
+            "amount": 0.95,
+            "via": "Macro 5"
+        },
+        {
             "source": "Macro 6",
             "dest": "detune",
             "amount": 0.8
