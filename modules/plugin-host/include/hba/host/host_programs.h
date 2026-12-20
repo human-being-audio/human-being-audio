@@ -80,8 +80,8 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
         const int program = programOf(lastName_);
         current_.store(std::max(0, program));
         settled_.store(program >= 0);
-        if (program >= 0)
-            remember(program);
+        if (factoryCount() > 0)
+            remember(current_.load());
         session_.addListener(this);
     }
 
