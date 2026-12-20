@@ -39,6 +39,7 @@ def deploy(target: Path, source: Path | None, previous: Path | None) -> None:
     backup = target.with_suffix(".aaxplugin.previous")
     if backup.exists() or backup.is_symlink():
         raise FileExistsError(backup)
+    target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as work:
         staged = shutil.copytree(source, Path(work) / target.name, symlinks=True)
         if files(staged) != files(source):

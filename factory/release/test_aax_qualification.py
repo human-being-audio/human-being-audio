@@ -54,7 +54,7 @@ class LocalCopies(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             old, new, target = (base / folder / "Tract Form.aaxplugin" for folder in ("old", "new", "host"))
-            for folder in (old, new, target.parent):
+            for folder in (old, new):
                 folder.mkdir(parents=True)
             (old / "retired").write_bytes(b"previous")
             (new / "fresh").write_bytes(b"updated")
