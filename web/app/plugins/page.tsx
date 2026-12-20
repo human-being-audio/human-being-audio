@@ -14,6 +14,7 @@ import { readReleasesForPage } from "../../server/releases.ts";
 import { run } from "../../server/runtime.ts";
 import JsonLd from "../json-ld.tsx";
 import PluginCatalog from "../plugin-catalog.tsx";
+import { CollectionNav } from "./collection-hub.tsx";
 
 export const revalidate = 60;
 
@@ -66,6 +67,7 @@ const PluginsPage = async () => {
               </output>
             </p>
           )}
+          <CollectionNav current="all" />
           <PluginCatalog
             errors={errors}
             headingLevel="h2"

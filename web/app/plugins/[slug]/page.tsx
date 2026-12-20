@@ -16,6 +16,15 @@ import {
   STUDIO,
 } from "../../../lib/catalog.ts";
 import { changelogPath, compareVersionsDesc } from "../../../lib/changelog.ts";
+import {
+  collectionPath,
+  familyCollectionSlug,
+  relatedProducts,
+  resolveCollection,
+  shelfCollectionSlug,
+  shelfLabelOf,
+  STOCKED_COLLECTIONS,
+} from "../../../lib/collections.ts";
 import type { KnownIssue } from "../../../lib/known-issues.ts";
 import { INTRO_PRICE_NOTE } from "../../../lib/legal.ts";
 import { manualPath } from "../../../lib/manuals.ts";
@@ -72,14 +81,17 @@ import {
 } from "../../product-media.tsx";
 import { gestureHint } from "../../sculpture/gestures.ts";
 import ShowcasePlayer from "../../showcase-player.tsx";
+import CollectionHub from "../collection-hub.tsx";
 import { ProductFiles, ProductOffer } from "../product-offer.tsx";
 import SystemRequirements from "../system-requirements.tsx";
 
 // Every page is built ahead from the catalogue and refreshed with the release feed.
 export const revalidate = 60;
 export const dynamicParams = false;
-export const generateStaticParams = () =>
-  PRODUCT_SLUGS.map((slug) => ({ slug: productUrlSlug(slug) }));
+export const generateStaticParams = () => [
+  ...PRODUCT_SLUGS.map((slug) => ({ slug: productUrlSlug(slug) })),
+  ...STOCKED_COLLECTIONS.map(({ slug }) => ({ slug })),
+];
 
 type HueStyle = CSSProperties & { "--hue": number };
 const hueStyle = (hue: number): HueStyle => ({ "--hue": hue });
@@ -100,15 +112,23 @@ export const generateMetadata = async ({
 }: PluginPageProps): Promise<Metadata> => {
   const { slug: rawSlug } = await params;
   const slug = resolveProductSlug(rawSlug);
-  if (slug === undefined) {
-    return {};
+  if (slug !== undefined) {
+    const product = PRODUCTS_BY_SLUG[slug];
+    return {
+      ...pageMeta(pluginPath(product.slug), pluginCard(product)),
+      description: productPageDescription(product),
+      title: productPageTitle(product),
+    };
   }
-  const product = PRODUCTS_BY_SLUG[slug];
-  return {
-    ...pageMeta(pluginPath(product.slug), pluginCard(product)),
-    description: productPageDescription(product),
-    title: productPageTitle(product),
-  };
+  const collection = resolveCollection(rawSlug);
+  if (collection !== undefined) {
+    return {
+      ...pageMeta(collectionPath(collection.slug)),
+      description: collection.description,
+      title: collection.title,
+    };
+  }
+  return {};
 };
 
 interface ProductHeroProps {
@@ -485,10 +505,71 @@ const BuyBar = ({ bundle, buy, product }: BuyBarProps) => (
   </aside>
 );
 
+const RelatedPluginsSection = ({ product }: { product: Product }) => {
+  const related = relatedProducts(product.slug, 4);
+  const shelfSlug = shelfCollectionSlug(product.shelf);
+  const familySlug = familyCollectionSlug(product.family);
+  return (
+    <section
+      aria-labelledby="related-title"
+      className="product-section related wrap"
+    >
+      <div className="section__head">
+        <h2 id="related-title">Related plugins</h2>
+        <nav aria-label="Browse plugin categories" className="related__hubs">
+          <Link className="btn btn--quiet" href={collectionPath(shelfSlug)}>
+            {shelfLabelOf(product.shelf)}
+          </Link>
+          {familySlug !== shelfSlug && (
+            <Link className="btn btn--quiet" href={collectionPath(familySlug)}>
+              All {familySlug}
+            </Link>
+          )}
+          {product.tier === "free" && (
+            <Link className="btn btn--quiet" href="/plugins/free">
+              Free plugins
+            </Link>
+          )}
+          <Link className="btn btn--quiet" href="/plugins">
+            All {PRODUCTS.length} plugins
+          </Link>
+        </nav>
+      </div>
+      {/* oxlint-disable-next-line jsx-a11y/no-redundant-roles -- globals.css resets list-style via [role="list"] for Safari VoiceOver */}
+      <ul className="related__grid" role="list">
+        {related.map(({ product: item, reason }) => (
+          <li key={item.slug} style={hueStyle(item.hue)}>
+            <Link
+              className="related__card"
+              href={pluginPath(item.slug)}
+              transitionTypes={["nav-forward"]}
+            >
+              <span className="related__meta mono">
+                <FormGlyph form={item.form} />
+                <span>{reason}</span>
+                <span className="related__price">
+                  {item.tier === "free" ? "Free" : formatPrice(item.price)}
+                </span>
+              </span>
+              <strong className="related__name">{item.name}</strong>
+              <span className="related__kind muted">{item.kind}</span>
+              <span className="related__tagline muted">{item.tagline}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+};
+
 const PluginPage = async ({ params }: PluginPageProps) => {
   const { slug: rawSlug } = await params;
   const slug = resolveProductSlug(rawSlug);
   if (slug === undefined) {
+    const collection = resolveCollection(rawSlug);
+    if (collection !== undefined) {
+      return <CollectionHub collection={collection} />;
+    }
     notFound();
   }
   const product = PRODUCTS_BY_SLUG[slug];
@@ -501,9 +582,6 @@ const PluginPage = async ({ params }: PluginPageProps) => {
   const media = PRODUCT_MEDIA[slug];
   const fallbackImage = PRODUCT_IMAGES[slug];
   const picture = media?.video?.poster ?? fallbackImage?.src;
-  const at = PRODUCT_SLUGS.indexOf(slug);
-  const previous = PRODUCTS.at(at - 1) ?? PRODUCTS[0];
-  const next = PRODUCTS[(at + 1) % PRODUCTS.length];
   const { buy, bundle } = productOffer(product, sales, {
     hasRelease: release !== undefined,
     unavailable: productUnavailable,
@@ -611,28 +689,7 @@ const PluginPage = async ({ params }: PluginPageProps) => {
           sales={sales}
         />
 
-        <nav aria-label="More plugins" className="pager wrap">
-          <Link
-            href={pluginPath(previous.slug)}
-            rel="prev"
-            transitionTypes={["nav-back"]}
-          >
-            <span className="mono muted">Previous</span>
-            <span>← {previous.name}</span>
-          </Link>
-          <Link href="/plugins" transitionTypes={["nav-back"]}>
-            <span className="mono muted">Catalogue</span>
-            <span>All {PRODUCTS.length} plugins</span>
-          </Link>
-          <Link
-            href={pluginPath(next.slug)}
-            rel="next"
-            transitionTypes={["nav-forward"]}
-          >
-            <span className="mono muted">Next</span>
-            <span>{next.name} →</span>
-          </Link>
-        </nav>
+        <RelatedPluginsSection product={product} />
 
         <BuyBar bundle={bundle} buy={buy} product={product} />
       </article>

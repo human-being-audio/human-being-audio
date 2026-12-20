@@ -38,7 +38,14 @@ const nextConfig: NextConfig = {
   // The addresses people guess for the policies lead to the section that answers them. Temporary,
   // so any of them can become a page of its own later without browsers remembering the redirect.
   redirects() {
+    const apex = new URL(studio.website).host;
     return [
+      {
+        destination: `${studio.website}/:path*`,
+        has: [{ type: "host" as const, value: `www.${apex}` }],
+        permanent: true,
+        source: "/:path*",
+      },
       {
         destination: "/learn#blind-corner",
         permanent: false,

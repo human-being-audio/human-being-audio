@@ -7,7 +7,7 @@ import { aboutJsonLd } from "../../lib/structured-data.ts";
 import JsonLd from "../json-ld.tsx";
 
 export const metadata: Metadata = {
-  ...pageMeta("/about"),
+  ...pageMeta("/about", undefined, { type: "article" }),
   description:
     "Why Human Being Audio exists, why every plugin's source is public, and the quality bar it holds itself to.",
   title: "About",

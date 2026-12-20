@@ -46,7 +46,10 @@ export const generateMetadata = async (props: PageProps): Promise<Metadata> => {
   const { seoDescription, slug, title } = await read(props);
   const product = PRODUCTS_BY_SLUG[slug];
   return {
-    ...pageMeta(lessonPath(slug), lessonCard(product, title)),
+    ...pageMeta(lessonPath(slug), lessonCard(product, title), {
+      publishedTime: FIELD_GUIDE_UPLOAD_DATE,
+      type: "article",
+    }),
     title: `${title} · ${product.name}`,
     description: seoDescription,
   };

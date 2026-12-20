@@ -472,6 +472,46 @@ export const catalogueJsonLd = (
   name: `${STUDIO.publisher} plugins`,
 });
 
+export interface CollectionPageJsonLdInput {
+  readonly description: string;
+  readonly name: string;
+  readonly path: string;
+  readonly products: readonly Product[];
+}
+
+export const collectionPageJsonLd = ({
+  description,
+  name,
+  path,
+  products,
+}: CollectionPageJsonLdInput): Record<string, unknown> => ({
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  description,
+  inLanguage: "en",
+  isPartOf: { "@id": websiteId },
+  mainEntity: {
+    "@type": "ItemList",
+    itemListElement: products.map((product, index) => ({
+      "@type": "ListItem",
+      item: {
+        "@id": softwareId(product.slug),
+        "@type": "SoftwareApplication",
+        applicationCategory: "MultimediaApplication",
+        applicationSubCategory: product.kind,
+        isAccessibleForFree: product.tier === "free",
+        name: product.name,
+        url: absolute(pluginPath(product.slug)),
+      },
+      position: index + 1,
+    })),
+    numberOfItems: products.length,
+  },
+  name,
+  publisher,
+  url: absolute(path),
+});
+
 // Inline JSON-LD must not close its <script>: escape "<" (Next.js's own guidance).
 export const serializeJsonLd = (data: unknown): string =>
   JSON.stringify(data).replaceAll("<", String.raw`\u003c`);

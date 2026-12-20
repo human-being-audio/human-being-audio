@@ -8,6 +8,7 @@ import {
   STUDIO,
 } from "../../lib/catalog.ts";
 import { BUYER_COOKIE } from "../../lib/checkout.ts";
+import { isCollectionStocked } from "../../lib/collections.ts";
 import { FOUNDER } from "../../lib/legal.ts";
 import {
   MAX_DESCRIPTION_LENGTH,
@@ -28,6 +29,8 @@ import { fitsTheScreen, runSequentially } from "./helpers.ts";
 const INDEXABLE_ROUTES = [
   "/",
   "/plugins",
+  "/plugins/free",
+  "/plugins/effects",
   "/about",
   "/faq",
   "/support",
@@ -611,4 +614,101 @@ test("free plugins surface Free in titles, product descriptions name Linux, and 
   expect(guideDesc).toContain("Z-plane");
   expect(guideDesc?.length ?? 0).toBeGreaterThanOrEqual(120);
   expect(guideDesc?.length ?? 0).toBeLessThanOrEqual(MAX_DESCRIPTION_LENGTH);
+});
+
+test("collection hubs render statically with CollectionPage JSON-LD and unstocked shelves return 404", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/plugins/free");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Free audio plugins"
+  );
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    new URL("/plugins/free", STUDIO.website).href
+  );
+  await expect(page.locator(".collection-card")).toHaveCount(
+    PRODUCTS.filter((p) => p.tier === "free").length
+  );
+  const freeRecords = parseJsonLd(
+    await page.locator('script[type="application/ld+json"]').allTextContents()
+  );
+  expect(
+    freeRecords.find((r) => r["@type"] === "CollectionPage")
+  ).toBeDefined();
+  expect(
+    freeRecords.find((r) => r["@type"] === "BreadcrumbList")?.itemListElement
+  ).toHaveLength(3);
+  await fitsTheScreen(page);
+
+  await page.goto("/plugins/effects");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Effect plugins"
+  );
+  await fitsTheScreen(page);
+
+  const synthsRes = await request.get("/plugins/synths");
+  expect(synthsRes.status()).toBe(isCollectionStocked("synths") ? 200 : 404);
+
+  const sitemapRes = await request.get("/sitemap.xml");
+  const sitemap = await sitemapRes.text();
+  expect(sitemap).toContain("/plugins/free");
+  expect(sitemap).toContain("/plugins/effects");
+  if (!isCollectionStocked("synths")) {
+    expect(sitemap).not.toContain("/plugins/synths");
+  }
+});
+
+test("related plugins, heading outlines, card alt text, og:locale, editorial og:type and Atom feed autodiscovery hold", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const firstH2 = await page.locator("h2").first().textContent();
+  expect(firstH2?.trim()).not.toBe("Sculpture controls");
+  const cardAlts = await page
+    .locator("img.card__shot")
+    .evaluateAll((imgs) => imgs.map((img) => img.getAttribute("alt") ?? ""));
+  expect(cardAlts.length).toBe(PRODUCTS.length);
+  expect(cardAlts.every((alt) => alt.includes("plugin interface"))).toBe(true);
+  await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute(
+    "content",
+    "en_US"
+  );
+  await expect(
+    page.locator('link[rel="alternate"][type="application/atom+xml"]')
+  ).toHaveAttribute("href", `${STUDIO.repository}/releases.atom`);
+
+  await page.goto("/learn");
+  await expect(page.locator(".guide-card h2")).toHaveCount(0);
+  expect(await page.locator(".guide-card h3").count()).toBeGreaterThan(0);
+
+  await page.goto("/plugins/livecut-redux");
+  await expect(page.locator("#related-title")).toHaveText("Related plugins");
+  expect(await page.locator(".related__card").count()).toBeGreaterThanOrEqual(
+    3
+  );
+  await expect(page.locator('a[rel="prev"], a[rel="next"]')).toHaveCount(0);
+
+  await page.goto("/plugins/livecut-redux/changelog");
+  await expect(
+    page.locator('a[href="/support#troubleshooting"]').first()
+  ).toBeVisible();
+  await expect(page.locator('a[href="/plugins/free"]').first()).toBeVisible();
+
+  await runSequentially(
+    [
+      "/learn/pole-field",
+      "/about",
+      "/how-we-build",
+      "/plugins/livecut-redux/manual",
+    ],
+    async (route) => {
+      await page.goto(route, { waitUntil: "domcontentloaded" });
+      await expect(page.locator('meta[property="og:type"]')).toHaveAttribute(
+        "content",
+        "article"
+      );
+    }
+  );
 });

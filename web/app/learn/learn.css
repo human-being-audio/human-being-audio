@@ -96,19 +96,19 @@
     & .label {
       margin-block-end: 0.55rem;
     }
-    & h2 {
+    & h3 {
       font-size: clamp(1.65rem, 2.7vw, 2.55rem);
     }
-    & h2 span {
+    & h3 span {
       color: var(--ink-2);
       font-size: 0.75em;
     }
-    & h2 + p {
+    & h3 + p {
       color: var(--ink-2);
       margin-top: 0.65rem;
       max-inline-size: calc(48 * var(--anybody-ch-100-400));
     }
-    &:is(:hover, :focus-visible) h2 {
+    &:is(:hover, :focus-visible) h3 {
       text-decoration: underline;
       text-decoration-thickness: 0.055em;
       text-underline-offset: 0.13em;

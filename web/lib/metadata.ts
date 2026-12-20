@@ -79,29 +79,62 @@ export const ROOT_SHARE_IMAGE: ShareCardImage = {
   url: "/opengraph-image",
 };
 
+export interface PageMetaOptions {
+  readonly modifiedTime?: string | undefined;
+  readonly publishedTime?: string | undefined;
+  readonly type?: "website" | "article" | undefined;
+}
+
+const RELEASE_ATOM_FEED = [
+  {
+    title: `${STUDIO.publisher} releases`,
+    url: `${STUDIO.repository}/releases.atom`,
+  },
+];
+
 // A route that sets openGraph replaces the layout's whole object, so every page names its
-// canonical path here once: og:url then always matches it, beside the site's og:type and name.
+// canonical path here once: og:url then always matches it, beside the site's og:type, locale
+// and name, plus Atom feed autodiscovery.
 // Pass `null` only for segments that ship their own opengraph-image.tsx file (root `/` and `/learn`).
 export const pageMeta = (
   pagePath: string,
-  image: ShareCardImage | null = ROOT_SHARE_IMAGE
-): Pick<Metadata, "alternates" | "openGraph" | "twitter"> => ({
-  alternates: { canonical: pagePath },
-  openGraph: {
+  image: ShareCardImage | null = ROOT_SHARE_IMAGE,
+  options: PageMetaOptions = {}
+): Pick<Metadata, "alternates" | "openGraph" | "twitter"> => {
+  const { modifiedTime, publishedTime, type = "website" } = options;
+  const openGraphBase = {
+    locale: "en_US",
     siteName: STUDIO.publisher,
-    type: "website",
     url: pagePath,
     ...(image === null ? {} : { images: [image] }),
-  },
-  ...(image === null
-    ? {}
-    : {
-        twitter: {
-          card: "summary_large_image",
-          images: [{ alt: image.alt, url: image.url }],
-        },
-      }),
-});
+  };
+  return {
+    alternates: {
+      canonical: pagePath,
+      types: { "application/atom+xml": RELEASE_ATOM_FEED },
+    },
+    openGraph:
+      type === "article"
+        ? {
+            ...openGraphBase,
+            ...(modifiedTime === undefined ? {} : { modifiedTime }),
+            ...(publishedTime === undefined ? {} : { publishedTime }),
+            type: "article",
+          }
+        : {
+            ...openGraphBase,
+            type: "website",
+          },
+    ...(image === null
+      ? {}
+      : {
+          twitter: {
+            card: "summary_large_image",
+            images: [{ alt: image.alt, url: image.url }],
+          },
+        }),
+  };
+};
 
 export const priceTag = (product: Product): string =>
   product.tier === "free" ? "Free" : formatPrice(product.price);

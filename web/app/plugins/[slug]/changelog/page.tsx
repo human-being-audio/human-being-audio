@@ -22,6 +22,11 @@ import {
   scopedHeadingId,
   versionAnchor,
 } from "../../../../lib/changelog.ts";
+import {
+  collectionPath,
+  shelfCollectionSlug,
+  shelfLabelOf,
+} from "../../../../lib/collections.ts";
 import { manualPath } from "../../../../lib/manuals.ts";
 import { pageMeta, pluginCard } from "../../../../lib/metadata.ts";
 import { PORTAL } from "../../../../lib/store.ts";
@@ -207,6 +212,13 @@ const ChangelogPage = async ({ params }: ChangelogPageProps) => {
         <div className="changelog-hero__links">
           <Link href={pluginPath(slug)}>← Back to {product.name}</Link>
           <Link href={manualPath(slug)}>User manual →</Link>
+          <Link href={collectionPath(shelfCollectionSlug(product.shelf))}>
+            {shelfLabelOf(product.shelf)}
+          </Link>
+          {product.tier === "free" && (
+            <Link href="/plugins/free">Free plugins</Link>
+          )}
+          <Link href="/support#troubleshooting">Install troubleshooting</Link>
           <a href={`${STUDIO.repository}/releases`}>All GitHub releases ↗</a>
         </div>
         {entries.length > 1 && (
