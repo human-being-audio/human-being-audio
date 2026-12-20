@@ -17,7 +17,9 @@ import type { ProductRelease } from "../lib/releases.ts";
 import { buildSitemap } from "../lib/sitemap.ts";
 import {
   breadcrumbJsonLd,
+  breadcrumbTrailJsonLd,
   FIELD_GUIDE_UPLOAD_DATE,
+  ISO_DATETIME_WITH_TIMEZONE,
   organizationJsonLd,
   organizationSameAs,
   pluginPath,
@@ -173,6 +175,7 @@ void test("buildSitemap populates lastModified from each product's newest releas
     entries.map((entry) => [new URL(entry.url).pathname, entry])
   );
   assert.equal(byPath.get("/")?.lastModified, "2026-12-06");
+  assert.equal(byPath.get("/plugins")?.lastModified, "2026-12-06");
   assert.equal(
     byPath.get("/plugins/livecut-redux")?.lastModified,
     "2026-12-04"
@@ -188,7 +191,7 @@ void test("buildSitemap populates lastModified from each product's newest releas
   assert.ok(entries.length >= PRODUCTS.length * 2 + 7);
 });
 
-void test("breadcrumbJsonLd starts with Home and videoJsonLd formats ISO duration and absolute URLs", () => {
+void test("breadcrumbJsonLd starts with Home and videoJsonLd formats ISO duration, timezone uploadDate and Clip key moments", () => {
   const crumbs = breadcrumbJsonLd(PRODUCTS_BY_SLUG["tract-form"]);
   assert.deepEqual(crumbs.itemListElement, [
     {
@@ -199,7 +202,7 @@ void test("breadcrumbJsonLd starts with Home and videoJsonLd formats ISO duratio
     },
     {
       "@type": "ListItem",
-      item: new URL("/#plugins", STUDIO.website).href,
+      item: new URL("/plugins", STUDIO.website).href,
       name: "Plugins",
       position: 2,
     },
@@ -211,7 +214,47 @@ void test("breadcrumbJsonLd starts with Home and videoJsonLd formats ISO duratio
     },
   ]);
 
+  const manualCrumbs = breadcrumbTrailJsonLd([
+    { name: "Home", path: "/" },
+    { name: "Plugins", path: "/plugins" },
+    { name: "Pole Field", path: "/plugins/pole-field" },
+    { name: "Manual", path: "/plugins/pole-field/manual" },
+  ]);
+  assert.deepEqual(manualCrumbs.itemListElement, [
+    {
+      "@type": "ListItem",
+      item: new URL("/", STUDIO.website).href,
+      name: "Home",
+      position: 1,
+    },
+    {
+      "@type": "ListItem",
+      item: new URL("/plugins", STUDIO.website).href,
+      name: "Plugins",
+      position: 2,
+    },
+    {
+      "@type": "ListItem",
+      item: new URL("/plugins/pole-field", STUDIO.website).href,
+      name: "Pole Field",
+      position: 3,
+    },
+    {
+      "@type": "ListItem",
+      item: new URL("/plugins/pole-field/manual", STUDIO.website).href,
+      name: "Manual",
+      position: 4,
+    },
+  ]);
+
+  assert.match(FIELD_GUIDE_UPLOAD_DATE, ISO_DATETIME_WITH_TIMEZONE);
+
   const video = videoJsonLd({
+    chapters: [
+      { seconds: 0, title: "Intro" },
+      { seconds: 12, title: "Bass rhythm" },
+      { seconds: 38, title: "Drag into Live" },
+    ],
     contentUrl: "/learn/pole-field/film.mp4",
     description: "Make one note talk.",
     durationSeconds: 95,
@@ -222,6 +265,7 @@ void test("breadcrumbJsonLd starts with Home and videoJsonLd formats ISO duratio
   });
   assert.equal(video["@type"], "VideoObject");
   assert.equal(video.duration, "PT1M35S");
+  assert.equal(video.inLanguage, "en");
   assert.equal(
     video.contentUrl,
     new URL("/learn/pole-field/film.mp4", STUDIO.website).href
@@ -231,4 +275,27 @@ void test("breadcrumbJsonLd starts with Home and videoJsonLd formats ISO duratio
     new URL("/learn/pole-field/poster.webp", STUDIO.website).href
   );
   assert.equal(video.uploadDate, FIELD_GUIDE_UPLOAD_DATE);
+  assert.deepEqual(video.hasPart, [
+    {
+      "@type": "Clip",
+      endOffset: 12,
+      name: "Intro",
+      startOffset: 0,
+      url: new URL("/learn/pole-field#t=0", STUDIO.website).href,
+    },
+    {
+      "@type": "Clip",
+      endOffset: 38,
+      name: "Bass rhythm",
+      startOffset: 12,
+      url: new URL("/learn/pole-field#t=12", STUDIO.website).href,
+    },
+    {
+      "@type": "Clip",
+      endOffset: 95,
+      name: "Drag into Live",
+      startOffset: 38,
+      url: new URL("/learn/pole-field#t=38", STUDIO.website).href,
+    },
+  ]);
 });

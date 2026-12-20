@@ -70,10 +70,10 @@ export const shareImage = ({
         </div>
         <div
           style={{
-            fontSize: 112,
+            fontSize: title.length > 18 ? 84 : 112,
             fontWeight: 700,
-            letterSpacing: -3,
-            lineHeight: 1,
+            letterSpacing: title.length > 18 ? -2 : -3,
+            lineHeight: title.length > 18 ? 1.06 : 1,
           }}
         >
           {title}

@@ -1,15 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { ViewTransition } from "react";
 
-import type { Product, ProductFamily } from "../lib/catalog.ts";
-import {
-  FAMILIES,
-  PRODUCTS,
-  PRODUCTS_BY_SLUG,
-  STUDIO,
-} from "../lib/catalog.ts";
+import type { Product } from "../lib/catalog.ts";
+import { PRODUCTS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
 import { changelogPath } from "../lib/changelog.ts";
 import { FAQ_CREDIT_PATH } from "../lib/faq.ts";
 import { LISTED_GUIDE } from "../lib/guide.ts";
@@ -19,7 +13,6 @@ import {
   NEXT_EDITION_PROMISE,
 } from "../lib/legal.ts";
 import { cardPicture } from "../lib/product-images.ts";
-import type { ProductRelease } from "../lib/releases.ts";
 import {
   BUNDLE,
   bundleSummary,
@@ -35,12 +28,7 @@ import {
   storeKey,
 } from "../lib/store.ts";
 import type { SpotlightList } from "../lib/storefront.ts";
-import {
-  featuredOn,
-  newLaunches,
-  spotlightList,
-  STOCKED_SHELVES,
-} from "../lib/storefront.ts";
+import { featuredOn, newLaunches, spotlightList } from "../lib/storefront.ts";
 import {
   catalogueJsonLd,
   organizationJsonLd,
@@ -55,6 +43,7 @@ import FormGlyph from "./form-glyph.tsx";
 import Hero from "./hero.tsx";
 import InstallNotes from "./install-notes.tsx";
 import JsonLd from "./json-ld.tsx";
+import PluginCatalog, { priceLabel } from "./plugin-catalog.tsx";
 import SaleTerms from "./sale-terms.tsx";
 
 export const revalidate = 60;
@@ -62,89 +51,11 @@ export const revalidate = 60;
 type HueStyle = CSSProperties & { "--hue": number };
 const hueStyle = (hue: number): HueStyle => ({ "--hue": hue });
 
-const releaseLabel = (
-  release: ProductRelease | undefined,
-  unavailable: boolean
-): string => {
-  if (release !== undefined) {
-    return `v${release.version}`;
-  }
-  return unavailable ? "Status unavailable" : "Coming soon";
-};
-
-const priceLabel = (product: Product): string =>
-  product.tier === "free" ? "Free" : formatPrice(product.price);
-
 const shortDate = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
   timeZone: "UTC",
 });
-
-interface CardProps {
-  product: Product;
-  release: ProductRelease | undefined;
-  unavailable: boolean;
-  isNew: boolean;
-}
-
-// One plug-in in the catalogue: a link to its page. Hovering, focusing or scrolling to it shows its
-// sculpture on the stage (app/sculpture.ts reads the data attributes).
-const Card = ({ product, release, unavailable, isNew }: CardProps) => {
-  const { slug } = product;
-  return (
-    <article
-      className="card plugin"
-      data-bpm={product.bpm}
-      data-family={product.family}
-      data-form={product.form}
-      data-hue={product.hue}
-      data-kind={product.kind}
-      data-plugin={slug}
-      data-tier={product.tier}
-      id={slug}
-      style={hueStyle(product.hue)}
-    >
-      <div className="card__frame">
-        <Image
-          alt=""
-          className="card__shot"
-          sizes="(max-width: 46rem) 92vw, (max-width: 72rem) 46vw, 26rem"
-          src={cardPicture(slug)}
-        />
-        {isNew && <span className="flag mono">New</span>}
-      </div>
-      <div className="card__body">
-        <p className="card__kind mono">
-          <FormGlyph form={product.form} />
-          <span>{product.kind}</span>
-        </p>
-        <h4 className="card__name">
-          <Link
-            className="card__link"
-            href={pluginPath(slug)}
-            transitionTypes={["nav-forward"]}
-          >
-            <ViewTransition
-              default="none"
-              name={`plugin-${slug}`}
-              share="morph"
-            >
-              <span>{product.name}</span>
-            </ViewTransition>
-          </Link>
-        </h4>
-        <p className="card__tagline">{product.tagline}</p>
-        <p className="card__meta mono">
-          <span className="badge" data-tier={product.tier}>
-            {priceLabel(product)}
-          </span>
-          <span className="muted">{releaseLabel(release, unavailable)}</span>
-        </p>
-      </div>
-    </article>
-  );
-};
 
 interface SpotlightProps {
   featured: Product | undefined;
@@ -236,16 +147,6 @@ const Spotlight = ({ featured, list }: SpotlightProps) => (
   </div>
 );
 
-// What the Show chips offer besides everything: each family, then the free plug-ins.
-const FILTERS: readonly { id: ProductFamily | "free"; label: string }[] = [
-  ...FAMILIES,
-  { id: "free", label: "Free" },
-];
-
-const countIn = (filter: ProductFamily | "free"): number =>
-  PRODUCTS.filter(({ family, tier }) => family === filter || tier === filter)
-    .length;
-
 const Page = async () => {
   const [{ releases, errors, unavailable }, sales] = await Promise.all([
     run(readReleasesForPage),
@@ -319,60 +220,12 @@ const Page = async () => {
               </div>
             </div>
           )}
-          <fieldset aria-label="Show" className="filter">
-            <label className="chip">
-              <input defaultChecked name="show" type="radio" value="all" />
-              All <span className="chip__count">{PRODUCTS.length}</span>
-            </label>
-            {FILTERS.map(({ id, label }) => (
-              <label className="chip" key={id}>
-                <input name="show" type="radio" value={id} />
-                {label} <span className="chip__count">{countIn(id)}</span>
-              </label>
-            ))}
-          </fieldset>
-          <div className="catalog__grid">
-            <div className="catalog__list">
-              {STOCKED_SHELVES.map(({ shelf, products }) => (
-                <div
-                  className="shelf"
-                  data-family={shelf.family}
-                  key={shelf.id}
-                >
-                  <div className="shelf__head">
-                    <h3 className="shelf__title">{shelf.label}</h3>
-                    <p className="shelf__meta mono">
-                      {FAMILIES.find(({ id }) => id === shelf.family)?.label}
-                      <span className="shelf__count"> · {products.length}</span>
-                    </p>
-                  </div>
-                  {products.map((product) => (
-                    <Card
-                      isNew={isNew.has(product.slug)}
-                      key={product.slug}
-                      product={product}
-                      release={releases.find((r) => r.product === product.slug)}
-                      unavailable={unavailable || errors.has(product.slug)}
-                    />
-                  ))}
-                </div>
-              ))}
-            </div>
-            <div
-              aria-hidden="true"
-              className="stage-window grab"
-              data-az="0.65"
-              data-elv="0.3"
-              data-grab=""
-              data-shot=""
-              data-zoom="1.08"
-            >
-              <p className="window-label">
-                <b data-window-name="">{PRODUCTS[0].name}</b>
-                <span className="mono muted" data-window-kind="" />
-              </p>
-            </div>
-          </div>
+          <PluginCatalog
+            errors={errors}
+            isNew={isNew}
+            releases={releases}
+            unavailable={unavailable}
+          />
         </div>
       </section>
       <section aria-labelledby="guide-title" className="section" id="guide">

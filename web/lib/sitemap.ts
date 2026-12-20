@@ -34,6 +34,12 @@ export const buildSitemap = (
       priority: 1,
       url: url("/"),
     },
+    {
+      changeFrequency: "weekly",
+      ...(latestDate === undefined ? {} : { lastModified: latestDate }),
+      priority: 0.9,
+      url: url("/plugins"),
+    },
     ...PRODUCTS.map(({ slug }) => {
       const lastModified = releaseDates.get(slug);
       return {

@@ -6,6 +6,7 @@ import { noSideScroll, runSequentially } from "./helpers.ts";
 
 test("the field guides connect listening, studio practice and source", async ({
   page,
+  request,
 }) => {
   await page.goto("/learn");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -29,8 +30,11 @@ test("the field guides connect listening, studio practice and source", async ({
     );
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
       "content",
-      new RegExp(`/learn/${slug}/poster[.]webp$`, "u")
+      new RegExp(`/learn/${slug}/share-card[.]png$`, "u")
     );
+    const shareCard = await request.get(`/learn/${slug}/share-card.png`);
+    expect(shareCard.status(), `/learn/${slug}/share-card.png`).toBe(200);
+    expect(shareCard.headers()["content-type"]).toContain("image/png");
     await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute(
       "content",
       new RegExp(PRODUCTS_BY_SLUG[slug].name, "u")

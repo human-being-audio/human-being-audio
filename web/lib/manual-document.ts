@@ -329,7 +329,7 @@ export const manualDocument = (
     ].map(({ id, title }) => ({ href: `#${id}`, text: title })),
     credits,
     crumbs: [
-      { href: "/#plugins", text: "Plugins" },
+      { href: "/plugins", text: "Plugins" },
       { href: pluginPath(slug), text: name },
     ],
     description: `Learn to use ${name} in a track with step-by-step examples and listening checks. Explore each editor page and every parameter’s range and default.`,

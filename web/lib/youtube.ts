@@ -110,7 +110,7 @@ const mp4Of = (video: ProductVideoMedia): string => {
   return mp4.src;
 };
 
-const chaptersOf = (titles: readonly string[] | undefined): Chapter[] =>
+export const chaptersOf = (titles: readonly string[] | undefined): Chapter[] =>
   titles?.length === SECTION_FRAMES.length
     ? SECTION_FRAMES.map((frame, index) => ({
         seconds: Math.round(frame / SESSION_FPS),

@@ -106,6 +106,25 @@ void test("the site lists every released free plug-in, and a paid one only while
       `app/${route} must take its params from PRODUCT_SLUGS, the plug-ins the site lists`
     );
   }
+  for (const [route, list] of [
+    ["learn/[slug]/share-card.png/route.ts", "LISTED_LESSONS"],
+    ["learn/blind-corner/[part]/share-card.png/route.ts", "LISTED_COURSE"],
+  ] as const) {
+    const source = readFileSync(
+      new URL(`../app/${route}`, import.meta.url),
+      "utf-8"
+    );
+    assert.match(
+      source,
+      /export const dynamicParams = false;/u,
+      `app/${route} must build only listed guides (dynamicParams = false)`
+    );
+    assert.match(
+      source,
+      new RegExp(`${list}\\.map\\(`, "u"),
+      `app/${route} must take its params from ${list}`
+    );
+  }
 });
 
 void test("nothing the site shows leads to a plug-in it doesn't list", () => {
