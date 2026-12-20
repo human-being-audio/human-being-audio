@@ -1,6 +1,6 @@
 ---
 name: hba-side-machines
-description: Build and test Human Being Audio work on the founder's Windows and Ubuntu machines before CI does — finding out whether each is on (often it just needs turning on), reaching it over Tailscale and SSH or through its own Claude session, running a product's Windows build and tests exactly as CI does, an Ubuntu ci build with its UI tests or RealtimeSanitizer from the machine's user-space toolchain, getting a branch onto them and reading the results back. Use it whenever a change should be checked on Windows or Linux before the merge queue, a Windows, Ubuntu or RealtimeSanitizer failure in CI needs reproducing, rtsan has to run (it can't on the Mac), a side machine doesn't answer, or someone mentions the Windows box, the Ubuntu box, desktop-530k0jr or sean-ubuntu — even for one product.
+description: Test Human Being Audio on sean-ubuntu and desktop-530k0jr (desktop530) over SSH from the Mac Studio. Use for Windows or Linux builds, UI tests, RealtimeSanitizer, reproducing CI failures, checking connectivity or coordinating remote Codex or Claude sessions.
 ---
 
 # The side machines
@@ -11,6 +11,17 @@ change touches a platform's code or shared code, build it on Windows and Ubuntu 
 
 They are only for testing ahead of CI, driven over SSH. Don't propose them, or the Mac, as self-hosted GitHub runners:
 the founder has ruled that out.
+
+## Coordinating from the Mac Studio
+
+Run ordinary builds and tests directly over SSH. Start independent checks together on the Mac, Windows and Ubuntu,
+keeping a separate log for each. Check for competing builds first with
+`Get-Process cmake,ninja,ctest -ErrorAction SilentlyContinue` on Windows and `pgrep -x 'cmake|ninja|ctest'` on Ubuntu.
+Leave other sessions' worktrees and jobs alone.
+
+For a requested Codex investigation, follow [remote Codex sessions](references/codex.md). To check both CLIs and
+their sign-in status without starting a thread, run `bash .claude/skills/hba-side-machines/scripts/side.sh codex-status`.
+If a CLI is unavailable, continue testing over SSH.
 
 ## Is it on?
 
@@ -42,18 +53,25 @@ before it reaches the right one. The SSH account is an administrator, so softwar
 install any prerequisite on either machine.
 
 The keys live on the studio Mac. From another machine, check that `~/.ssh/sean_devices` and `~/.ssh/sean_ubuntu`
-exist before relying on SSH, and use the machines' own Claude sessions if they don't.
+exist before relying on SSH. If needed, use an authorized session already connected to the target machine.
 
 ## Getting a branch there
 
-A pushed branch, tested against current main as the queue will test it:
+Choose one revision on the Mac with `git rev-parse HEAD`. Uncommitted edits stay on that machine. Use a fresh
+detached worktree per run and verify `git rev-parse HEAD` there before building. The three default checkouts can
+be on different commits. For a pushed branch, fetch it and use the full SHA in place of `<sha>` below.
 
 ```bash
 # Ubuntu (on Windows the same git commands run in PowerShell, under C:\w)
 cd ~/src/github.com/human-being-audio/human-being-audio && git fetch -q origin main <branch>
-git worktree add --detach ~/src/worktrees/github.com/human-being-audio/human-being-audio/<name> origin/<branch>
-git -C <worktree> -c user.name=q -c user.email=q@l merge -q --no-edit origin/main
+git worktree add --detach ~/src/worktrees/github.com/human-being-audio/human-being-audio/<name> <sha>
+git -C <worktree> rev-parse HEAD
 ```
+
+For a queue rehearsal, merge the same pinned main commit into the test worktrees with
+`git -C <worktree> -c user.name=q -c user.email=q@l merge -q --no-edit <main-sha>`. Record both input SHAs
+and compare `git -C <worktree> rev-parse 'HEAD^{tree}'` across machines. Independent merge commits can have
+different IDs even when the files match.
 
 For commits you haven't pushed, `git bundle create <file> origin/main..<branch>`, copy it over with `scp` (for
 Windows, the same `-F /dev/null -i ~/.ssh/sean_devices -o IdentitiesOnly=yes` options, to `Sean@desktop-530k0jr:C:/w/`),
@@ -70,9 +88,9 @@ A product's build and tests exactly as CI runs them, about 4 to 7 minutes each:
 
 ```powershell
 $env:CI = 'true'
-Set-Location C:\w\<name>
+Set-Location -LiteralPath 'C:\w\<name>' -ErrorAction Stop
 pwsh -NoProfile -File cmake\windows-release.ps1 -Product <product> -Preset ci *> C:\w\<name>-<product>.log
-"exit $LASTEXITCODE"
+exit $LASTEXITCODE
 ```
 
 `cmake/windows-release.ps1` installs the pinned LLVM and ccache itself and runs configure, build and `ctest`.
@@ -127,14 +145,15 @@ A package the sysroot lacks (CI's list is `cmake/ubuntu-26.04-packages.txt`) goe
 cd ~/.cache/hba-sysroot/debs && apt-get download <package> && dpkg -x <package>_*.deb ../root
 ```
 
-The machine's own Claude session builds here too. Check `pgrep -af 'cmake|ninja|ctest'` before you start, so two
-builds don't share its 16 cores.
+## Reporting
+
+Report each host's revision, product, preset, test counts, failures or skipped checks, and log location.
+Keep side-machine results separate from CI. A scripted editor test doesn't establish DAW or hardware playability.
 
 ## Their own Claude sessions
 
-Each machine runs a Claude Remote Control session. Its name changes with each session, so find it with `ListAgents`.
-Send it a long, multi-product run with `SendMessage` and it reports back by message, which keeps your own turn free.
-Do short checks yourself over SSH.
+In Claude, when delegation is authorized and Claude Remote Control is running, find the current session with
+`ListAgents` and use `SendMessage` for the requested work. These tools belong to Claude.
 
 A session takes messages only when its `~/.claude/settings.json` has `"crossSessionInbound": "accept"` and the
 founder has approved it once on claude.ai/code. If one doesn't answer, check the machine is on first. Their questions

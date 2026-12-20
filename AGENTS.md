@@ -10,6 +10,10 @@ Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.m
 - Apply the [HBA Product Rules](docs/HBA-Product-Rules.md) to instruments and effects. For interaction changes, run the relevant playability checks and state which devices and hosts remain untested.
 - For new products and major features, read the [HBA Product Standard](docs/HBA-Product-Standard.md) and use the [product brief](docs/HBA-Product-Brief.md) in the ticket or design discussion. Keep existing-product changes focused on the requested work.
 
+## Cross-platform testing
+
+For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine workflow](.claude/skills/hba-side-machines/SKILL.md). From the Mac Studio, run the relevant tests over SSH on `desktop-530k0jr` and `sean-ubuntu` alongside the Mac checks. Verify the tested revision on each host. For requested Codex delegation, see [remote Codex sessions](.claude/skills/hba-side-machines/references/codex.md).
+
 ## Repository Structure
 - `studio.json`: canonical catalog of studio products, bundle IDs, plugin codes, and release metadata, with the retired products in its `archive`; Python reads it through `factory/catalog.py`.
 - `cmake/`: shared build infrastructure:
