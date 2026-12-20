@@ -112,12 +112,6 @@ const SHORT_KIND: Partial<Record<ProductSlug, string>> = {
   afterbar: "AI MIDI composer",
   aperture: "Velvet & shimmer reverb",
   bench: "Multiband modular FX",
-  strand: "Additive synthesizer",
-  soliton: "Spectral synthesizer",
-  varactor: "Wavefolding synthesizer",
-  sistrum: "Hi-hat and cymbal synthesizer",
-  kindred: "Sample browser and drum sampler",
-  vitrelith: "Physical-modeling synth",
   conduit: "Sub phase-lock FX",
   continuum: "Spectral echo FX",
   coriolis: "Morphing space FX",
@@ -125,12 +119,15 @@ const SHORT_KIND: Partial<Record<ProductSlug, string>> = {
   cutline: "Drum machine & sequencer",
   diptych: "Dual filter & mod matrix",
   halide: "Wavetable & FM synth",
+  kindred: "Drum sampler & sample map",
   "prism-vein": "Chord resonator",
   recoil: "Ballistic pitch synth",
   remanence: "Tape & dub echo",
+  sistrum: "Hi-hat & cymbal synth",
   tessera: "Granular synthesizer",
   valence: "VA & wavetable synth",
   vernier: "Grit sampler & filter",
+  vitrelith: "Physical-modeling synth",
 };
 
 const MAX_ROUTE_TITLE_LENGTH = MAX_TITLE_LENGTH - TITLE_SUFFIX.length;
