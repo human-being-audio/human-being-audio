@@ -93,9 +93,10 @@ void test("every Breakbone research audio demo resolves to a valid lossless FLAC
     }
   }
 
+  assert.equal(STEMS.length, 8, `Expected 8 native stems, got ${STEMS.length}`);
   assert.ok(
-    urls.size >= 40,
-    `Expected at least 40 audio files, got ${urls.size}`
+    urls.size >= 60,
+    `Expected at least 60 audio files, got ${urls.size}`
   );
   for (const url of urls) {
     assert.ok(
