@@ -5,7 +5,8 @@ import {
   useCurrentFrame,
   Img,
 } from "remotion";
-import { Audio, Video } from "@remotion/media";
+import { Editor, Movie, type Shot } from "./Performance";
+import { Audio } from "@remotion/media";
 import { Brand, face, mono, move, paper } from "./Design";
 
 const asset = (f: string) => staticFile("lc3/" + f);
@@ -19,8 +20,6 @@ const pink = "#ff88ad";
 const violet = "#cd9aff";
 const blue = "#68ccff";
 
-// A camera rectangle is defined in the editor's own 1280 × 800 coordinates.
-type Shot = [number, string, string, string, number, number, number];
 const shots: Shot[] = [
   [4, "First Response", "The original break", hot, 0, 0, 1280],
   [6.65, "Pads   /   Hold", "Eighth → Ratchet", aqua, 55, 122, 585],
@@ -28,7 +27,15 @@ const shots: Shot[] = [
   [9, "Pads   /   Release", "Back to the loop", hot, 0, 0, 1280],
   [10.48, "03   /   Ratchet", "Roll into the downbeat", gold, 200, 122, 585],
   [11.42, "04   /   Reverse", "Flip the last two beats", pink, 200, 122, 585],
-  [15.08, "06   /   Half time", "Stretch out the groove", violet, 635, 122, 585],
+  [
+    15.08,
+    "06   /   Half time",
+    "Stretch out the groove",
+    violet,
+    635,
+    122,
+    585,
+  ],
   [18.32, "Pads   /   Hold", "Play the gaps", aqua, 0, 0, 1280],
   [20, "16 steps   /   Eighth", "Leave beats 1 and 3 dry", aqua, 0, 56, 1280],
   [22, "Eighth   /   Pad held", "Only 2 and 4 repeat", aqua, 0, 56, 1280],
@@ -93,110 +100,6 @@ const screens: [number, number, string][] = [
   [44, 52, "take"],
   [52, 60, "drop"],
 ];
-const Movie = ({ name, start = 0 }: { name: string; start?: number }) => (
-  <Video
-    muted
-    disallowFallbackToOffthreadVideo
-    src={asset(name + ".mp4")}
-    trimBefore={start}
-    style={{ width: "100%", height: "100%" }}
-  />
-);
-const Ruler = ({ bar, color }: { bar: number; color: string }) => (
-  <div style={{ display: "flex", gap: 9, marginTop: 21 }}>
-    {Array.from({ length: 16 }, (_, i) => (
-      <div
-        key={i}
-        style={{
-          height: 14,
-          width: 32,
-          background:
-            i === Math.floor((bar % 1) * 16)
-              ? color
-              : i % 4 === 0
-                ? "#83848a"
-                : "#3a3c44",
-        }}
-      />
-    ))}
-  </div>
-);
-
-const Editor = ({ name, from }: { name: string; from: number }) => {
-  const f = useCurrentFrame() + frame(from);
-  const bar = (f * 172) / 7200;
-  const j = shots.filter(([at]) => frame(at) <= f).length - 1;
-  const [at, tag, text, color, ...rect] = shots[j];
-  const last = shots[j - 1];
-  const [x, y, w] = rect.map((v, k) =>
-    last && at !== from
-      ? move(f, frame(at), frame(at) + 10, Number(last[k + 4]), v)
-      : v,
-  );
-  const wide = w === 1280 && y === 0;
-  const zoom = move(w, 1238, 1280, 0, 1) * move(y, 0, 48, 1, 0);
-  const width = 1752 - 480 * zoom;
-  const height = (width * 800) / w;
-  const inside = (width * 1280) / w;
-  const top = 42;
-  const edge = 796;
-  return (
-    <AbsoluteFill style={{ background: bg }}>
-      <div
-        style={{
-          position: "absolute",
-          top,
-          left: (1920 - width) / 2,
-          width,
-          height: edge,
-          overflow: "hidden",
-          boxShadow: "0 0 0 1px #30323a,0 15px 50px #0007",
-          borderRadius: wide ? 12 : 6,
-        }}
-      >
-        <div
-          style={{
-            position: "absolute",
-            width: inside,
-            height,
-            left: (-x * width) / w,
-            top: (-y * width) / w,
-          }}
-        >
-          <Movie name={name} />
-        </div>
-        {!wide && (
-          <AbsoluteFill
-            style={{
-              background: "linear-gradient(transparent 88%,#090a0d 100%)",
-            }}
-          />
-        )}
-      </div>
-      <div style={{ position: "absolute", top: 886, left: 84, color }}>
-        <div style={mono(25)}>{tag}</div>
-        <div style={{ ...face(69, 670, 96), color: paper, paddingTop: 20 }}>
-          {text}
-        </div>
-      </div>
-      <div style={{ position: "absolute", top: 911, right: 84, color: paper }}>
-        <div
-          style={{
-            ...mono(22),
-            display: "flex",
-            justifyContent: "space-between",
-          }}
-        >
-          <span>
-            Livecut Redux <span style={{ color: hot }}>3.0</span>
-          </span>
-          <span>172 BPM</span>
-        </div>
-        <Ruler bar={bar} color={color} />
-      </div>
-    </AbsoluteFill>
-  );
-};
 export const LivecutPoster = () => (
   <AbsoluteFill style={{ background: bg, color: paper }}>
     <Img src={asset("machine.jpg")} style={{ width: 1920 }} />
@@ -228,7 +131,7 @@ export const Livecut = () => {
     <AbsoluteFill style={{ color: paper, background: bg }}>
       <Audio src={asset("mix.wav")} />
       <Sequence durationInFrames={frame(4)}>
-        <Movie name="machine" />
+        <Movie src={asset("machine.mp4")} />
         <AbsoluteFill
           style={{
             background: "linear-gradient(0deg,#040509fd 0%,transparent 66%)",
@@ -256,14 +159,24 @@ export const Livecut = () => {
           from={frame(a)}
           durationInFrames={frame(b) - frame(a)}
         >
-          <Editor name={name} from={a} />
+          <Editor
+            src={asset(name + ".mp4")}
+            from={a}
+            shots={shots}
+            bpm={172}
+            title={
+              <>
+                Livecut Redux <span style={{ color: hot }}>3.0</span>
+              </>
+            }
+          />
         </Sequence>
       ))}
       <Sequence from={frame(52)} durationInFrames={frame(54) - frame(52)}>
-        <Movie name="machine" start={168} />
+        <Movie src={asset("machine.mp4")} start={168} />
       </Sequence>
       <Sequence from={frame(60)}>
-        <Movie name="machine" start={168} />
+        <Movie src={asset("machine.mp4")} start={168} />
         <AbsoluteFill
           style={{
             background: "#04050ad6",

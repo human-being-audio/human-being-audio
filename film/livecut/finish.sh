@@ -5,24 +5,44 @@ set -eu
 mkdir -p "$V" "$T/encode"
 ff=(ffmpeg -nostdin -v error -xerror -y)
 rmotion=(./node_modules/.bin/remotion)
-src=public/lc3
-master="$V/Livecut Redux 3.0.mp4"
-site=../web/public/media/livecut-redux/livecut-redux-demo
+case "${1:-livecut}" in
+  livecut)
+    src=public/lc3
+    title="Livecut Redux 3.0"
+    slug=livecut-redux
+    film=Livecut3
+    poster=LivecutPoster
+    frames=336
+    still=0125
+    ;;
+  hx)
+    src=public/hx
+    title=HBA-3X12
+    slug=hba-3x12
+    film=HBA-3X12
+    poster=HarmonicsPoster
+    frames=420
+    still=0134
+    ;;
+  *) echo "Expected livecut or hx" >&2; exit 1 ;;
+esac
+master="$V/$title.mp4"
+site=../web/public/media/$slug/$slug-demo
 color=(-pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv)
-if [ -s "$T/machine/0336.png" ]; then
-"${ff[@]}" -framerate 30 -i "$T/machine/%04d.png" -frames:v 336 -vf scale=out_color_matrix=bt709 -c:v libx264 -crf 12 -preset fast "${color[@]}" "$src/machine.mp4"
-"${ff[@]}" -i "$T/machine/0125.png" -q:v 1 "$src/machine.jpg"
+if [ -s "$T/machine/0$frames.png" ]; then
+"${ff[@]}" -framerate 30 -i "$T/machine/%04d.png" -frames:v "$frames" -vf scale=out_color_matrix=bt709 -c:v libx264 -crf 12 -preset fast "${color[@]}" "$src/machine.mp4"
+"${ff[@]}" -i "$T/machine/$still.png" -q:v 1 "$src/machine.jpg"
 fi
-"${rmotion[@]}" still LivecutPoster "$T/poster.png" --log=error
+"${rmotion[@]}" still "$poster" "$T/poster.png" --log=error
 "${ff[@]}" -i "$T/poster.png" -q:v 2 "$V/Thumbnail.jpg"
 cwebp -quiet -m 5 -q 90 -sharp_yuv "$T/poster.png" -o "$site-poster.webp"
-"${rmotion[@]}" render Livecut3 "$T/picture.mp4" --image-format=jpeg --jpeg-quality=98 --color-space=bt709 --crf=14 --x264-preset=fast --muted --concurrency=6 --gl=angle --is-production=false
+"${rmotion[@]}" render "$film" "$T/picture.mp4" --image-format=jpeg --jpeg-quality=98 --color-space=bt709 --crf=14 --x264-preset=fast --muted --concurrency=6 --gl=angle --is-production=false
 for track in mix instrumental; do
   file="$master"
   if [ "$track" = instrumental ]; then file="$V/Instrumental.mp4"; fi
   "${ff[@]}" -i "$T/picture.mp4" -i "$src/$track.wav" -map 0:v -map 1:a -c:v copy -c:a aac -ar 48000 -b:a 320k -movflags +faststart "$file"
 done
-cp "$src/captions.srt" "$V/Livecut Redux 3.0.srt"
+cp "$src/captions.srt" "$V/$title.srt"
 cp "$src/captions.vtt" "$site.vtt"
 encode() {
   local ext="$1"
