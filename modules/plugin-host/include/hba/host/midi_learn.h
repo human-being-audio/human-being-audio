@@ -6,7 +6,7 @@
 // value (hba/host/parameters.h ParameterReadout), not the copy APVTS keeps from its listeners.
 //
 // The host is told on the message thread: a timer sends, for each parameter a controller moved since its last call,
-// a gesture's begin, the value through setValueNotifyingHost, and its end, once per burst. Telling it from the audio
+// a gesture's begin, the current value without writing it back, and its end, once per burst. Telling it from the audio
 // thread would run the wrappers' own listeners there (JUCE's AU wrapper writes the one AudioUnitEvent its
 // message-thread gestures also write), which host automation avoids only through a flag private to each wrapper.
 //
@@ -45,7 +45,7 @@ class MidiLearn : private juce::Timer {
         : parameters_(processor.getParameters()),
           table_(keysOf(parameters_), std::move(own), refusalsOf(parameters_, std::move(refused))),
           ranged_(rangedOf(parameters_)), pending_(static_cast<std::size_t>(parameters_.size()), 0.0f),
-          untold_(std::make_unique<std::atomic<bool>[]>(static_cast<std::size_t>(parameters_.size()))) {
+          moves_(std::make_unique<std::atomic<Move>[]>(static_cast<std::size_t>(parameters_.size()))) {
         startTimerHz(30);
     }
     ~MidiLearn() override { stopTimer(); }
@@ -81,7 +81,7 @@ class MidiLearn : private juce::Timer {
                                     : pending_[at];
             if (value != parameter->getValue()) {
                 parameter->setValue(value);
-                untold_[at].store(true, std::memory_order_release);
+                moves_[at].store(Move::pending, std::memory_order_release);
                 anyUntold_.store(true, std::memory_order_release);
             }
         }
@@ -93,13 +93,16 @@ class MidiLearn : private juce::Timer {
         if (!anyUntold_.exchange(false, std::memory_order_acq_rel))
             return;
         for (int i = 0; i < parameters_.size(); ++i) {
-            if (!untold_[static_cast<std::size_t>(i)].exchange(false, std::memory_order_acq_rel))
+            auto& move = moves_[static_cast<std::size_t>(i)];
+            auto expected = Move::pending;
+            if (!move.compare_exchange_strong(expected, Move::claimed, std::memory_order_acq_rel))
                 continue;
             auto* parameter = parameters_[i];
             parameter->beginChangeGesture();
             // Notify listeners without writing back through setValue(), which would clobber a newer CC value
             // written concurrently on the audio thread.
-            parameter->sendValueChangedMessageToListeners(parameter->getValue());
+            if (move.load(std::memory_order_acquire) != Move::untouched)
+                parameter->sendValueChangedMessageToListeners(parameter->getValue());
             parameter->endChangeGesture();
         }
     }
@@ -113,7 +116,7 @@ class MidiLearn : private juce::Timer {
             tree.setProperty(kMidiLearnProperty, juce::String(text), nullptr);
         for (int i = 0; i < parameters_.size(); ++i) {
             const auto at = static_cast<std::size_t>(i);
-            if (ranged_[at] == nullptr || !untold_[at].load(std::memory_order_acquire))
+            if (ranged_[at] == nullptr || moves_[at].load(std::memory_order_acquire) == Move::untouched)
                 continue;
             auto saved = tree.getChildWithProperty(kStateParamId, ranged_[at]->getParameterID());
             if (saved.isValid())
@@ -127,15 +130,14 @@ class MidiLearn : private juce::Timer {
         table_.load(tree.getProperty(kMidiLearnProperty).toString().toStdString());
         for (int i = 0; i < parameters_.size(); ++i) {
             const auto at = static_cast<std::size_t>(i);
-            if (!untold_[at].exchange(false, std::memory_order_acq_rel))
+            if (moves_[at].exchange(Move::untouched, std::memory_order_acq_rel) == Move::untouched)
                 continue;
             auto* parameter = parameters_[i];
             const auto saved = ranged_[at] != nullptr
                                    ? tree.getChildWithProperty(kStateParamId, ranged_[at]->getParameterID())
                                    : juce::ValueTree();
-            parameter->setValueNotifyingHost(saved.hasProperty(kStateParamValue)
-                                                 ? ranged_[at]->convertTo0to1(saved[kStateParamValue])
-                                                 : parameter->getValue());
+            if (saved.hasProperty(kStateParamValue))
+                parameter->setValue(ranged_[at]->convertTo0to1(saved[kStateParamValue]));
         }
     }
 
@@ -174,7 +176,11 @@ class MidiLearn : private juce::Timer {
     std::vector<juce::RangedAudioParameter*> ranged_;
     std::vector<float> pending_;
     std::array<int, hba::core::MidiLearn::kControllers> touched_{};
-    std::unique_ptr<std::atomic<bool>[]> untold_; // moved on the audio thread, not yet told to the host
+    // A host can copy APVTS before delivery, then ask for the session during or after it.
+    // Both pending and claimed moves need the live value until the next restore.
+    enum class Move : std::uint8_t { untouched, pending, claimed };
+    static_assert(std::atomic<Move>::is_always_lock_free);
+    std::unique_ptr<std::atomic<Move>[]> moves_;
     std::atomic<bool> anyUntold_{false};
 };
 
