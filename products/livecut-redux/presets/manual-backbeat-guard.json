@@ -76,7 +76,7 @@
         {
             "source": "Macro 1",
             "dest": "padGate",
-            "amount": -0.64
+            "amount": -0.754
         },
         {
             "source": "Macro 2",
@@ -91,7 +91,12 @@
         {
             "source": "Macro 4",
             "dest": "padDecay",
-            "amount": 0.75
+            "amount": 0.86
+        },
+        {
+            "source": "Macro 4",
+            "dest": "sliceRelease",
+            "amount": 0.36
         },
         {
             "source": "Macro 5",
@@ -101,12 +106,22 @@
         {
             "source": "Macro 6",
             "dest": "shiftMix",
-            "amount": 0.56
+            "amount": 0.92
         },
         {
             "source": "Macro 7",
             "dest": "transientMix",
-            "amount": 0.8
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "transientAttack",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 7",
+            "dest": "driveMix",
+            "amount": 0.14
         },
         {
             "source": "Macro 8",

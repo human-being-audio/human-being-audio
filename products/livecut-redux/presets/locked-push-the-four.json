@@ -37,11 +37,11 @@
     },
     "macroNames": [
         "Push",
-        "Short",
+        "Long",
         "Drag",
         "Grit",
         "Laser",
-        "Swing",
+        "Fall",
         "Crunch",
         "Dry"
     ],
@@ -59,7 +59,7 @@
         {
             "source": "Macro 2",
             "dest": "rollBeats",
-            "amount": -1.0
+            "amount": 1.0
         },
         {
             "source": "Macro 3",
@@ -83,8 +83,13 @@
         },
         {
             "source": "Macro 6",
-            "dest": "swing",
-            "amount": 1.0
+            "dest": "rollPitch",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "rollCurve",
+            "amount": -0.4
         },
         {
             "source": "Macro 7",

@@ -153,7 +153,7 @@ void PhrasePads::launch(int pad, float velocity, int index, std::int64_t frame) 
     phase = 0;
     strength = velocity;
     cursor = pad >= 0 ? 0 : -1;
-    anchor = frame;
+    anchor = padStart = frame;
     lastMove = lastSub = -1;
     if (pad >= 0) {
         // A trigger just before a downbeat must not steal the tail of a
@@ -222,7 +222,7 @@ void PhrasePads::choose(int index, std::int64_t frame) noexcept HBA_NONBLOCKING 
     if (continuous)
         window = std::max<std::int64_t>(1, static_cast<std::int64_t>(std::round(framesPerBeat * 2)));
     speed = pitch;
-    accent = strength * (1.f - decay * static_cast<float>(cursor) / static_cast<float>(length));
+    accent = strength;
     if (settings.choice(P::padClock) == 2)
         accent *= 1.f - settings[P::padScatter] * .3f * std::abs(noise(seed + 42));
     if (action == 3 || action == 10)
@@ -248,8 +248,10 @@ void PhrasePads::choose(int index, std::int64_t frame) noexcept HBA_NONBLOCKING 
     }
     // A faster read cannot run ahead of incoming audio. Fall back to the matching
     // attack in the previous beat until a whole interval is available.
-    if ((speed > 1. || action >= 13) && frame - origin < window && frame - first >= window)
-        origin = std::max(first, origin - static_cast<std::int64_t>(std::round(framesPerBeat)));
+    const bool needsHistory = speed > 1. || continuous;
+    if (needsHistory && frame - origin < window)
+        origin =
+            std::min(frame - window, std::max(first, origin - static_cast<std::int64_t>(std::round(framesPerBeat))));
     if (origin < first) {
         editing = false;
         lastMove = -1;
@@ -266,9 +268,25 @@ StereoFrame PhrasePads::read(const Cutter& c, double pos) const noexcept HBA_NON
     if (!a)
         return {};
     const auto f = static_cast<float>(wrapped - static_cast<double>(n));
-    if (f < .00001f)
-        return *a;
-    return blend(*a, c.rawInputFrame(origin + (n + 1) % window).value_or(*a), f);
+    // The final fractional position belongs to the outgoing side. Interpolating
+    // across the wrap here would start the next attack before joinOutput.
+    auto sample = *a;
+    if (f >= .00001f && n + 1 < window)
+        sample = blend(*a, c.rawInputFrame(origin + n + 1).value_or(*a), f);
+    // Grain taps cross the seam independently. Crossfade each to the audio
+    // leading into its next lap, before combining their overlapping windows.
+    if (action == 5 || action == 6 || action == 13 || action == 14) {
+        const double lead = std::min(.5 * size, declickFrames * speed);
+        const double remaining = size - wrapped;
+        if (remaining < lead) {
+            const auto before = origin + n - window;
+            const auto edge = c.rawInputFrame(origin).value_or(*a);
+            const auto next =
+                blend(c.rawInputFrame(before).value_or(edge), c.rawInputFrame(before + 1).value_or(edge), f);
+            sample = blend(sample, next, lc::sliceAttackRamp(1. - remaining / lead, curve));
+        }
+    }
+    return sample;
 }
 
 StereoFrame PhrasePads::sound(const Cutter& source, std::int64_t frame) noexcept HBA_NONBLOCKING {
@@ -329,8 +347,12 @@ StereoFrame PhrasePads::sound(const Cutter& source, std::int64_t frame) noexcept
         sample = read(source, pos);
     }
     const int sounding = static_cast<int>(std::round(duration * gate));
-    const float g = accent * lc::sliceEnvelope(static_cast<int>(t), attackFrames,
-                                               std::max(declickFrames, releaseFrames), sounding, curve);
+    // Decay follows the pad cycle even when a single long grain spans several
+    // steps. Keep it continuous through the step boundaries.
+    const double progress = std::clamp(static_cast<double>(frame - padStart) * 4. / (framesPerBeat * length), 0., 1.);
+    const float g =
+        accent * (1.f - decay * static_cast<float>(progress)) *
+        lc::sliceEnvelope(static_cast<int>(t), attackFrames, std::max(declickFrames, releaseFrames), sounding, curve);
     return {sample.left * g, sample.right * g};
 }
 

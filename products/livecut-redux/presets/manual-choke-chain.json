@@ -31,7 +31,7 @@
     },
     "macroNames": [
         "Chop",
-        "Edit",
+        "Open",
         "Choke",
         "Swing",
         "Soft",
@@ -48,17 +48,17 @@
         {
             "source": "Macro 2",
             "dest": "stutter",
-            "amount": 0.714
+            "amount": -1.0
         },
         {
             "source": "Macro 2",
             "dest": "stutterArea",
-            "amount": 0.504
+            "amount": -1.0
         },
         {
             "source": "Macro 2",
             "dest": "repeatsMax",
-            "amount": 0.5
+            "amount": -1.0
         },
         {
             "source": "Macro 3",

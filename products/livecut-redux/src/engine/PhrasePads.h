@@ -51,7 +51,7 @@ class PhrasePads {
     int observations = 0, hitCount = 0, hitWrite = 0;
     double sr = 48000, framesPerBeat = 24000, envelope = 0, bass = 0, energy = 0, lowEnergy = 0;
     int analyseLeft = 0, refractory = 0;
-    std::int64_t first = 0, lastOnset = -1, start = 0, anchor = 0, origin = 0, window = 1;
+    std::int64_t first = 0, lastOnset = -1, start = 0, padStart = 0, anchor = 0, origin = 0, window = 1;
     int recordedFrames = 0, action = 0, phase = 0, length = 16, lastIndex = -1, lastKey = -1, manual = -1, autoPad = -1;
     int lastSub = -1, lastMove = -1, seam = 48;
     int attackFrames = 0, releaseFrames = 0, declickFrames = 0, crossLeft = 0, crossLength = 0;

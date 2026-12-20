@@ -756,3 +756,44 @@ TEST_CASE("Pad splices, gates, releases and changes of surface obey Slice fades"
     CHECK(shaped[12250] < smooth[12250] - .05f);
     CHECK(shaped[14800] < smooth[14800] - .02f);
 }
+
+TEST_CASE("Pitched pad reads join cleanly on a sustained bass note", "[livecut3][pads][fade]") {
+    const auto tune = GENERATE(-7.f, 0.f, 7.f, 12.f);
+    for (int move = 0; move < static_cast<int>(lc::choices::padMoves.size()); ++move) {
+        Head head;
+        auto p = std::make_unique<LivecutAudioProcessor>();
+        setParam(*p, P::declick, 4.f);
+        setParam(*p, P::padMove1, static_cast<float>(move));
+        setParam(*p, P::padPitch, tune);
+        setParam(*p, P::play, 0);
+        constexpr int block = 256;
+        p->setPlayHead(&head);
+        p->setPlayConfigDetails(2, 2, 48000, block);
+        p->prepareToPlay(48000, block);
+        head.info.setIsPlaying(true);
+        head.info.setBpm(120);
+        head.info.setTimeSignature(juce::AudioPlayHead::TimeSignature{4, 4});
+        juce::AudioBuffer<float> audio(2, block);
+        float peak = 0, previous = 0;
+        int at = 0;
+        for (int t = 0; t < 192000; t += block) {
+            head.info.setPpqPosition(t / 24000.);
+            head.info.setPpqPositionOfLastBarStart(4.0 * (t / 96000));
+            juce::MidiBuffer midi;
+            for (int i = 0; i < block; ++i)
+                for (int c = 0; c < 2; ++c)
+                    audio.setSample(c, i, static_cast<float>(.28 * std::cos(.008037 * (i + t))));
+            p->processBlock(audio, midi);
+            for (int i = 0; i < block; ++i) {
+                const float sample = audio.getSample(0, i);
+                if (t + i > 0 && std::abs(sample - previous) > peak) {
+                    peak = std::abs(sample - previous);
+                    at = t + i;
+                }
+                previous = sample;
+            }
+        }
+        CAPTURE(tune, move, at);
+        CHECK(peak < .025f);
+    }
+}

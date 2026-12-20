@@ -470,7 +470,16 @@ for variant, parent in {
     "breaks-jump-over-one": "jungle-fill",
     "breaks-folding-snare": "pad-loop-fold"
 }.items():
-    TABLE[variant] = TABLE[parent]
+    TABLE[variant] = TABLE[parent].copy()
+
+# One-bar fills have no phrase length to shorten. Shape the fill itself.
+for stem in ("manual-snare-button", "breaks-jump-over-one"):
+    TABLE[stem][:3] = ["Space: phraseMax 1, phraseMin 0.55", "Reverse: reverse 1", "Choke: fillGate -1"]
+TABLE["manual-choke-chain"][1] = "Open: stutter -1, stutterArea -1, repeatsMax -1"
+TABLE["manual-finger-drills"][4] = "Fall: warpRitard 1, warpAccel -1, warpEven -0.75"
+TABLE["locked-push-the-four"][1] = "Long: rollBeats 1"
+TABLE["locked-push-the-four"][5] = "Fall: rollPitch -1, rollCurve -0.4"
+TABLE["breaks-folding-snare"][5] = "Anchor: subAnchor 1 anchor"
 
 for stem in PAD_AXES:
     TABLE[stem] = TABLE["perform-phrase-player"]
@@ -479,17 +488,29 @@ for stem in PAD_AXES:
 def pad_macros(params):
     """Keep the same hand positions across the live bank, with the right reach for each starting pitch."""
     lines = [
-        "Choke: padGate -0.64", "Drop: padPitch -0.58", "Lift: padPitch 0.58", "Fade: padDecay 0.75",
-        "Drive: driveMix 0.46", "Shift: shiftMix 0.56", "Punch: transientMix 0.8", DRY,
+        f"Choke: padGate {-round(params['padGate'] * 0.82, 3)}",
+        "Drop: padPitch -0.58",
+        "Lift: padPitch 0.58",
+        f"Fade: padDecay {1 - params['padDecay']:.2f}, sliceRelease 0.36",
+        "Drive: driveMix 0.46",
+        "Shift: shiftMix 0.92",
+        "Punch: transientMix 1, transientAttack 0.4, driveMix 0.14",
+        DRY,
     ]
     if params["padPitch"] <= -7:
-        lines[1] = "Focus: padDepth 0.45"
+        lines[1] = "Focus: padDepth 0.22, transientMix 0.65"
     if params["padPitch"] >= 7:
         lines[2] = "Octave: padPitch 0.42"
+    if params["padMove1"] == "Quarter" and params["padMask1"] == 21845:
+        lines[0] = "Soften: sliceAttack 1, padGate -0.85"
+    if params["padMove1"] in ("Reverse", "Backspin"):
+        lines[6] = "Brake: padPitch -0.38, shiftMix 0.6, shiftHz -0.6"
+    if params["padMove1"] in ("Snare roll", "Kick roll"):
+        lines[6] = "Smack: transientMix 1, driveMix 0.24, transientAttack 0.5"
     if params["padMove1"] in ("Stretch", "Scatter grains"):
         lines[6] = "Travel: padStretch -0.74"
     if params["padClock"] == "Groove":
-        lines[5] = "Tight: padGroove -1"
+        lines[5] = "Tight: padGroove -1, padGate -0.42, padDecay 0.55"
     if params["padDepth"] <= 0.65:
         lines[6] = "Bloom: padDepth 0.5"
     return lines

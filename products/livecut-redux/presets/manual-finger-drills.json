@@ -38,7 +38,7 @@
         "Slices",
         "Soft",
         "Warp",
-        "Rush",
+        "Fall",
         "Swing",
         "Dive",
         "Dry"
@@ -71,8 +71,18 @@
         },
         {
             "source": "Macro 5",
+            "dest": "warpRitard",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
             "dest": "warpAccel",
             "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "warpEven",
+            "amount": -0.75
         },
         {
             "source": "Macro 6",
