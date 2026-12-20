@@ -76,7 +76,10 @@ class Validator(unittest.TestCase):
             "plugin_id": aax_validator.fourcc("jcac"),
         }
         row = {"effect_id": item["bundle"], "triad_id": triad, "logs": "ok"}
-        aax_validator.check_report(report(test, [row]), test, "kindred", True)
+        for result in (row, [row]):
+            aax_validator.check_report(report(test, result), test, "kindred", True)
+        with self.assertRaises(ValueError):
+            aax_validator.check_report(report(test, [row, row]), test, "kindred", True)
         for broken in (
             {"logs": ["WARNING: control missing"]},
             {"logs": "No page tables are registered"},

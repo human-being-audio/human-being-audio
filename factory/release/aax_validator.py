@@ -62,8 +62,10 @@ def check_report(output: bytes, test: str, slug: str, synth: bool) -> None:
         expected = {
             fourcc(code) for code in layouts(slug, synth) if test != "info.support.audiosuite" or code.startswith("jy")
         }
+        # One layout (Kindred) comes back as a single object, several as an array.
+        rows = [result] if isinstance(result, dict) else result
         found = set()
-        for row in result:
+        for row in rows:
             triad = row["triad_id"]
             if (row["effect_id"], triad["manufacture_id"], triad["product_id"]) != (
                 item["bundle"],
@@ -74,7 +76,7 @@ def check_report(output: bytes, test: str, slug: str, synth: bool) -> None:
             found.add(triad["plugin_id"])
             if test == "test.page_table.automation_list":
                 check_mapping(row, slug)
-        if found != expected or len(result) != len(expected) or total != len(result):
+        if found != expected or len(rows) != len(expected) or total != len(rows):
             raise ValueError(f"{slug} {test}: registered layouts differ from page tables")
 
 
