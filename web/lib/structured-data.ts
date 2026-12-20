@@ -8,7 +8,10 @@ const absolute = (path: string): string => new URL(path, STUDIO.website).href;
 export const pluginPath = (slug: string): string => `/plugins/${slug}`;
 
 // Commit date of #470, when all eight playable Field Guide films were published.
-export const FIELD_GUIDE_UPLOAD_DATE = "2026-12-12";
+export const FIELD_GUIDE_UPLOAD_DATE = "2026-12-12T00:00:00Z";
+
+export const ISO_DATETIME_WITH_TIMEZONE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
 
 const logo = {
   "@type": "ImageObject",
@@ -93,17 +96,24 @@ export const productJsonLd = (
   };
 };
 
+export interface VideoChapter {
+  readonly seconds: number;
+  readonly title: string;
+}
+
 export interface VideoJsonLdInput {
+  readonly chapters?: readonly VideoChapter[] | undefined;
   readonly contentUrl: string;
   readonly description: string;
   readonly durationSeconds: number;
   readonly name: string;
   readonly pageUrl?: string | undefined;
   readonly thumbnailUrl: string;
-  readonly uploadDate?: string | undefined;
+  readonly uploadDate: string;
 }
 
 export const videoJsonLd = ({
+  chapters,
   contentUrl,
   description,
   durationSeconds,
@@ -112,48 +122,67 @@ export const videoJsonLd = ({
   thumbnailUrl,
   uploadDate,
 }: VideoJsonLdInput): Record<string, unknown> => {
-  const published = nonEmpty(uploadDate);
   const page = nonEmpty(pageUrl);
+  const wholeDuration = Math.max(0, Math.round(durationSeconds));
+  const clips =
+    chapters !== undefined && chapters.length > 0 && page !== undefined
+      ? chapters.map((chapter, index) => {
+          const next = chapters[index + 1];
+          const endOffset =
+            next === undefined
+              ? Math.max(chapter.seconds, wholeDuration)
+              : next.seconds;
+          return {
+            "@type": "Clip",
+            endOffset,
+            name: chapter.title,
+            startOffset: chapter.seconds,
+            url: absolute(`${page}#t=${chapter.seconds}`),
+          };
+        })
+      : undefined;
   return {
     "@context": "https://schema.org",
     "@type": "VideoObject",
     contentUrl: absolute(contentUrl),
     description,
     duration: isoDuration(durationSeconds),
+    ...(clips === undefined ? {} : { hasPart: clips }),
+    inLanguage: "en",
     name,
     publisher,
     thumbnailUrl: absolute(thumbnailUrl),
-    ...(published === undefined ? {} : { uploadDate: published }),
+    uploadDate,
     ...(page === undefined ? {} : { url: absolute(page) }),
   };
 };
 
-export const breadcrumbJsonLd = (
-  product: Pick<Product, "name" | "slug">
+export interface BreadcrumbItem {
+  readonly name: string;
+  readonly path: string;
+}
+
+export const breadcrumbTrailJsonLd = (
+  items: readonly BreadcrumbItem[]
 ): Record<string, unknown> => ({
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
-  itemListElement: [
-    {
-      "@type": "ListItem",
-      item: absolute("/"),
-      name: "Home",
-      position: 1,
-    },
-    {
-      "@type": "ListItem",
-      item: absolute("/#plugins"),
-      name: "Plugins",
-      position: 2,
-    },
-    {
-      "@type": "ListItem",
-      item: absolute(pluginPath(product.slug)),
-      name: product.name,
-      position: 3,
-    },
-  ],
+  itemListElement: items.map(({ name, path }, index) => ({
+    "@type": "ListItem",
+    item: absolute(path),
+    name,
+    position: index + 1,
+  })),
 });
+
+export const breadcrumbJsonLd = (
+  product: Pick<Product, "name" | "slug">
+): Record<string, unknown> =>
+  breadcrumbTrailJsonLd([
+    { name: "Home", path: "/" },
+    { name: "Plugins", path: "/plugins" },
+    { name: product.name, path: pluginPath(product.slug) },
+  ]);
 
 export const catalogueJsonLd = (
   products: readonly Product[]

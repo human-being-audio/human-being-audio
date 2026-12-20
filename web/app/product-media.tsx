@@ -66,12 +66,24 @@ export interface ProductVideoProps {
   video: ProductVideoMedia;
 }
 
+const TIME_FRAGMENT = /^#t=(?<seconds>\d+)$/u;
+
+const hashSeekSeconds = (duration: number): number | null => {
+  const raw = TIME_FRAGMENT.exec(window.location.hash)?.groups?.seconds;
+  if (raw === undefined) {
+    return null;
+  }
+  const seconds = Number(raw);
+  return seconds > 0 && seconds < duration ? seconds : null;
+};
+
 // The poster is a link to the MP4, so the demo still plays without JavaScript. With it, the
 // click swaps in a <video>; nothing of the video downloads until then, and it starts with sound
 // only because the visitor asked for it.
 export const ProductVideo = ({ slug, name, video }: ProductVideoProps) => {
   const [started, setStarted] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const pendingSeek = useRef<number | null>(null);
   const source = `${slug}:video`;
   const mp4 =
     video.sources.find((s) => s.src.endsWith(".mp4")) ?? video.sources[0];
@@ -109,6 +121,12 @@ export const ProductVideo = ({ slug, name, video }: ProductVideoProps) => {
             className="product-video__media"
             controls
             height={video.height}
+            onLoadedMetadata={(event) => {
+              if (pendingSeek.current !== null) {
+                event.currentTarget.currentTime = pendingSeek.current;
+                pendingSeek.current = null;
+              }
+            }}
             onPlay={(event) => {
               dispatchPlay(source);
               claimMediaSession(event.currentTarget, video.title);
@@ -139,6 +157,7 @@ export const ProductVideo = ({ slug, name, video }: ProductVideoProps) => {
                 return;
               }
               event.preventDefault();
+              pendingSeek.current = hashSeekSeconds(video.seconds);
               // Mount and start the video inside the click, so Safari counts it as user-initiated.
               flushSync(() => {
                 setStarted(true);

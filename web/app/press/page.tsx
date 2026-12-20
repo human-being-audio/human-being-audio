@@ -57,7 +57,11 @@ const PluginEntry = ({ product, release }: PluginEntryProps) => {
   return (
     <li data-press={slug}>
       {lead !== undefined && (
-        <a className="press-shots__lead" href={pngPath(slug, lead)}>
+        <a
+          className="press-shots__lead"
+          href={pngPath(slug, lead)}
+          rel="nofollow"
+        >
           <Image
             alt={lead.alt}
             height={lead.height}
@@ -133,7 +137,9 @@ const PluginEntry = ({ product, release }: PluginEntryProps) => {
             <ul className="press-shots__files mono">
               {shots.map((shot) => (
                 <li key={shot.src}>
-                  <a href={pngPath(slug, shot)}>{shot.label}</a>
+                  <a href={pngPath(slug, shot)} rel="nofollow">
+                    {shot.label}
+                  </a>
                 </li>
               ))}
             </ul>

@@ -117,6 +117,11 @@ void test("every listed plug-in has screenshots, each downloadable as a PNG, and
   );
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Content-Type"), "image/png");
+  assert.equal(response.headers.get("X-Robots-Tag"), "noindex, noimageindex");
+  assert.equal(
+    response.headers.get("Link"),
+    `<${new URL(lead.src, STUDIO.website).href}>; rel="canonical"`
+  );
   const bytes = new Uint8Array(await response.arrayBuffer());
   assert.deepEqual(
     [...bytes.subarray(0, 8)],
@@ -217,6 +222,13 @@ void test("the review copy offer carries the FTC's disclosure rule and links its
   assert.match(press, /in the video itself, not only in its description/u);
   assert.match(press, /FTC_ENDORSEMENT_GUIDES/u);
   assert.match(press, /FTC_INFLUENCERS/u);
+  for (const match of press.matchAll(/<a\b[^>]*pngPath\([^>]*>/gu)) {
+    assert.match(
+      match[0],
+      /rel="nofollow"/u,
+      "press PNG links should carry rel=nofollow so crawlers don't spider dynamic conversions"
+    );
+  }
 });
 
 void test("pluginval's strictness and version are read from the script every release runs", () => {

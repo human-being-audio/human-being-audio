@@ -37,6 +37,11 @@ const nextConfig: NextConfig = {
   // so any of them can become a page of its own later without browsers remembering the redirect.
   redirects() {
     return [
+      {
+        destination: "/learn#blind-corner",
+        permanent: false,
+        source: "/learn/blind-corner",
+      },
       { destination: "/terms", permanent: false, source: "/legal" },
       { destination: "/terms#refunds", permanent: false, source: "/refunds" },
       ...["/license", "/licence", "/eula"].map((source) => ({

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 
+import type { Chapter } from "./blind-corner.ts";
 import type { Product, ProductSlug } from "./catalog.ts";
 import { STUDIO } from "./catalog.ts";
-import { formatPrice } from "./store.ts";
+import { PAID_PRODUCTS_LISTED } from "./listing.ts";
+import { BUNDLE, formatPrice, priceOf } from "./store.ts";
 import { pluginPath } from "./structured-data.ts";
 
 export interface ShareCardImage {
@@ -13,14 +15,60 @@ export interface ShareCardImage {
   alt: string;
 }
 
+export interface ShareCardCopy {
+  hue: number;
+  kicker: string;
+  line: string;
+  tag: string;
+  title: string;
+}
+
 export const SHARE_SIZE = { height: 630, width: 1200 } as const;
 
 export const SITE_TITLE = "Human Being Audio · Source-available audio plugins";
-export const SITE_DESCRIPTION =
-  "Source-available audio plugins for macOS, Windows and Ubuntu: synths, drums, filters and effects in VST3, Audio Unit, CLAP and standalone.";
+
+export const siteDescription = (
+  paidListed: boolean = PAID_PRODUCTS_LISTED
+): string =>
+  paidListed
+    ? "Source-available audio plugins for macOS, Windows and Ubuntu: synths, drums, filters and effects in VST3, Audio Unit, CLAP and standalone."
+    : "Free, source-available audio plugins: break slicer, kick synth, filter, tape echo & MIDI composer. VST3, AU, CLAP & standalone (macOS, Windows, Ubuntu).";
+
+export const pluginsPageDescription = (
+  paidListed: boolean = PAID_PRODUCTS_LISTED
+): string =>
+  paidListed
+    ? "Browse all source-available audio plugins: synths, drums, filters and effects in VST3, Audio Unit, CLAP and standalone for macOS, Windows and Ubuntu."
+    : "Browse all free, source-available audio plugins: break slicer, kick synth, morphing filter, tape echo and MIDI composer in VST3, AU, CLAP and standalone.";
+
+export const SITE_DESCRIPTION = siteDescription();
 export const TITLE_SUFFIX = ` · ${STUDIO.publisher}`;
 export const MAX_TITLE_LENGTH = 60;
 export const MAX_DESCRIPTION_LENGTH = 160;
+
+export const rootShareCard = (
+  products: readonly Product[],
+  paidListed: boolean = PAID_PRODUCTS_LISTED
+): ShareCardCopy => {
+  const free = products.filter((p) => p.tier === "free").length;
+  const hue = products[0]?.hue ?? 200;
+  if (paidListed) {
+    return {
+      hue,
+      kicker: `${products.length} plugins · ${free} free`,
+      line: "Bass synths, drum and kick synths, a drum machine, a break slicer, and chord and spectral effects.",
+      tag: `All for ${formatPrice(priceOf(BUNDLE))}`,
+      title: STUDIO.publisher,
+    };
+  }
+  return {
+    hue,
+    kicker: `${free} free plugins`,
+    line: "A break slicer, a kick synth, a morphing filter, a tape echo and an experimental MIDI composer.",
+    tag: "Free",
+    title: STUDIO.publisher,
+  };
+};
 
 // Fallback share card for routes without a bespoke opengraph-image or product card.
 // Must match app/opengraph-image.tsx's alt so every shared page carries an image.
@@ -130,9 +178,17 @@ export const lessonCard = (
   product: Product,
   title: string
 ): ShareCardImage => ({
-  url: `/learn/${product.slug}/poster.webp`,
+  ...SHARE_SIZE,
   alt: `${product.name} · ${title}`,
-  width: 1920,
-  height: 1080,
-  type: "image/webp",
+  type: "image/png",
+  url: `/learn/${product.slug}/share-card.png`,
+});
+
+export const courseCard = (
+  chapter: Pick<Chapter, "slug" | "title">
+): ShareCardImage => ({
+  ...SHARE_SIZE,
+  alt: `Blind Corner · ${chapter.title}`,
+  type: "image/png",
+  url: `/learn/blind-corner/${chapter.slug}/share-card.png`,
 });

@@ -12,6 +12,8 @@ import {
 } from "../../lib/lessons.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import { practice } from "../../lib/practice.ts";
+import { breadcrumbTrailJsonLd } from "../../lib/structured-data.ts";
+import JsonLd from "../json-ld.tsx";
 import { Transport } from "./blind-corner/studio.tsx";
 
 import "./learn.css";
@@ -29,6 +31,12 @@ export const metadata: Metadata = {
 
 const Hub = () => (
   <main id="main" className="wrap guides">
+    <JsonLd
+      data={breadcrumbTrailJsonLd([
+        { name: "Home", path: "/" },
+        { name: "Field Guides", path: "/learn" },
+      ])}
+    />
     <header className="guides-intro">
       <div>
         <p className="label">Learn with Human Being Audio</p>
