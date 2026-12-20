@@ -2484,7 +2484,7 @@
           thread: "process()/step() strictly nonblocking; prepare()/probe/hit_grid off audio thread",
           files: "modules/dsp/include/hba/dsp/*.h + vendored third_party/hiir/",
           connects: ["prod-engine", "dep-hiir"],
-          note: "7 single-product headers (analytic_bank, ballistic, bark_masking, envelope_curve, harmonic_phase, triangular_shaper, wdf) make up 21.3% (2,693 L) of hba_dsp. Halide, Lineage, Soliton, Strand, Tessera, Valence and Vernier play adsr.h; Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes."
+          note: "7 single-product headers (analytic_bank, ballistic, bark_masking, envelope_curve, harmonic_phase, triangular_shaper, wdf) make up 21.3% (2,693 L) of hba_dsp. Halide, Lineage, Soliton, HBA-3X12, Tessera, Valence and Vernier play adsr.h; Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes."
         },
         "mod-core": {
           title: "modules/core (hba_core) — Shared Models, Modulation & Codecs",
@@ -2859,7 +2859,7 @@
           pill: "Intra-DSP Overlap",
           pillClass: "pill-dsp",
           title: "Unified Filter (7/26) vs raw filters (19/26) + aperture's own CubicDelayLine",
-          body: "filter.h unifies 23 models and 7/26 products play it; 17 others build on the raw headers, Halide and Strand on dual_filter.h among them, Vitrelith keeps its own formant filters and Soliton plays none. filter_response.h draws the SVF through svf_response.h, and the tilt's audio-thread state is tilt.h's TiltState; aperture still duplicates nonlinear_mod.h's CubicDelayLine.",
+          body: "filter.h unifies 23 models and 7/26 products play it; 17 others build on the raw headers, Halide and HBA-3X12 on dual_filter.h among them, Vitrelith keeps its own formant filters and Soliton plays none. filter_response.h draws the SVF through svf_response.h, and the tilt's audio-thread state is tilt.h's TiltState; aperture still duplicates nonlinear_mod.h's CubicDelayLine.",
           files: "dsp/{filter.h, filter_response.h, svf_response.h, tilt.h, nonlinear_mod.h}, products/aperture/engine/src/tone_stage.h",
           count: 7, total: 26, color: "var(--dsp)"
         },
@@ -2868,7 +2868,7 @@
           pill: "Intra-DSP Overlap",
           pillClass: "pill-dsp",
           title: "Shared ADSR in 7 synths + 7 single-product headers (21.3% of hba_dsp)",
-          body: "halide, lineage, soliton, strand, tessera, valence and vernier play adsr.h, while Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes; chooseVoice picks voices in 9 products; 8 products decode dropped files with loadAudioFile; 7 specialised single-product headers occupy 2,693 lines of hba_dsp.",
+          body: "halide, lineage, soliton, hba-3x12, tessera, valence and vernier play adsr.h, while Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes; chooseVoice picks voices in 9 products; 8 products decode dropped files with loadAudioFile; 7 specialised single-product headers occupy 2,693 lines of hba_dsp.",
           files: "dsp/{adsr.h, voice_allocator.h, analytic_bank.h, ballistic.h, bark_masking.h, wdf.h, harmonic_phase.h, envelope_curve.h, triangular_shaper.h}, host/audio_file_loader.h",
           count: null, total: null, color: "var(--dsp)"
         },
@@ -2998,7 +2998,7 @@
           pill: "pill-dsp",
           title: "hba::dsp::Adsr + chooseVoice landed; PeerBus stays per product",
           saving: "ADSR 7/9 · voices 9",
-          summary: "halide, lineage, soliton, strand, tessera, valence and vernier play adsr.h, and datum, halide, lineage, soliton, strand, strike-body, tessera, valence and vernier pick voices with chooseVoice beside NoteStack and Unison. Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes, and conduit's field_bus.h and crestline's peer_bus.h remain separate inter-instance buses.",
+          summary: "halide, lineage, soliton, hba-3x12, tessera, valence and vernier play adsr.h, and datum, halide, lineage, soliton, hba-3x12, strike-body, tessera, valence and vernier pick voices with chooseVoice beside NoteStack and Unison. Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes, and conduit's field_bus.h and crestline's peer_bus.h remain separate inter-instance buses.",
           seam: "modules/dsp/include/hba/dsp/{adsr.h, voice_allocator.h}",
           fixes: "The synths on adsr.h share one RTSan-checked envelope and one voice-stealing contract."
         },
@@ -3086,7 +3086,7 @@
         { slug:"recoil", name:"Recoil", family:"Effect", tier:"paid", hue:3, kind:"Ballistic rhythm-to-pitch FX", loc:10270, params:121, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },
         { slug:"tessera", name:"Tessera", family:"Instrument", tier:"paid", hue:180, kind:"Voronoi granular synthesizer", loc:10215, params:124, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
         { slug:"halide", name:"Halide", family:"Instrument", tier:"paid", hue:278, kind:"Wavetable & thru-zero FM synth", loc:9793, params:143, presets:107, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
-        { slug:"strand", name:"Strand", family:"Instrument", tier:"paid", hue:48, kind:"Additive harmonic-clock synth (in development)", loc:10113, params:163, presets:72, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
+        { slug:"hba-3x12", name:"HBA-3X12", family:"Instrument", tier:"paid", hue:48, kind:"Additive harmonic-clock synth", loc:10113, params:163, presets:72, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
         { slug:"soliton", name:"Soliton", family:"Instrument", tier:"paid", hue:292, kind:"Spectral partial synth (in development)", loc:7590, params:128, presets:100, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
         { slug:"coriolis", name:"Coriolis", family:"Effect", tier:"paid", hue:278, kind:"Cross-feedback morphing space FX", loc:8174, params:121, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:true, renderQ:false, mutate:true, mpe:false, analyzer:true },
         { slug:"vernier", name:"Vernier", family:"Instrument", tier:"paid", hue:250, kind:"Vintage-converter sampler synth", loc:13679, params:165, presets:60, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },

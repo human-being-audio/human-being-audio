@@ -45,7 +45,7 @@ const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
   kindred: "2026-12-20T01:47:09Z",
   sistrum: "2026-12-20T01:47:09Z",
   soliton: "2026-12-20T01:47:09Z",
-  strand: "2026-12-20T01:47:09Z",
+  "hba-3x12": "2026-12-20T01:47:09Z",
   varactor: "2026-12-20T01:47:09Z",
   afterbar: "2026-12-13T06:41:53Z",
   aperture: "2026-12-08T09:48:34Z",
@@ -224,8 +224,8 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       [36, "Meteor Shower / Snarling Dog"],
     ]
   ),
-  strand: listeningSession(
-    "strand",
+  "hba-3x12": listeningSession(
+    "hba-3x12",
     "with a spiralling metal form",
     "Hear three bands of harmonics move at different rates across bass, chords and lead.",
     [

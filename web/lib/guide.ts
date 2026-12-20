@@ -95,7 +95,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Crystalline wavetable and thru-zero linear FM poly synth with ten nonlinear filters and Hadamard space for keys, pads, bells and modern bass.",
       },
       {
-        slug: "strand",
+        slug: "hba-3x12",
         why: "Pull three bands of harmonics apart and hear them meet at the bar line.",
       },
       {

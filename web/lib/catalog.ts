@@ -744,14 +744,14 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 74 factory presets with eight level-compensated macros each, a 48-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
-  strand: {
+  "hba-3x12": {
     kind: "Additive synthesizer",
     hue: 48,
     bpm: 112,
     form: "ribbons",
     tagline:
       "Pull three bands of harmonics apart and hear them meet at the bar line.",
-    alt: "Shearline – Three amber, violet and blue ribbons above the Timing display.",
+    alt: "HBA-3X12 – Three amber, violet and blue ribbons above the Timing display.",
     body: "Put motion into a held note. Set a slow sway in the lower harmonics, a faster one in the middle and a flutter at the top.",
     features: [
       [
@@ -1006,7 +1006,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   tessera: "synths",
   halide: "synths",
   vernier: "synths",
-  strand: "synths",
+  "hba-3x12": "synths",
   soliton: "synths",
   varactor: "synths",
   sistrum: "drums",

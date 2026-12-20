@@ -653,7 +653,7 @@ DESCRIBED_PRODUCTS = (
     "remanence",
     "sistrum",
     "soliton",
-    "strand",
+    "hba-3x12",
     "strike-body",
     "tessera",
     "torus-glide",

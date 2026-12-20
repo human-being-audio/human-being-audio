@@ -12365,7 +12365,7 @@
       ]
     }
   ],
-  "strand": [
+  "hba-3x12": [
     {
       "id": "01-night-ferry",
       "title": "Night Ferry",
@@ -12374,7 +12374,7 @@
       "key": "F min",
       "note": "Night Ferry: Listen to the bands moving at different speeds above the low F",
       "duration": 5.13,
-      "src": "/audio/strand/01-night-ferry.mp3",
+      "src": "/audio/hba-3x12/01-night-ferry.mp3",
       "peaks": [
         99,
         92,
@@ -12450,7 +12450,7 @@
       "key": "F min",
       "note": "Triptych: A wide voicing separates into three moving bands",
       "duration": 5.32,
-      "src": "/audio/strand/02-triptych.mp3",
+      "src": "/audio/hba-3x12/02-triptych.mp3",
       "peaks": [
         100,
         75,
@@ -12526,7 +12526,7 @@
       "key": "F min",
       "note": "Glass Orchard: The spaces between chords reveal the glassy release",
       "duration": 5.41,
-      "src": "/audio/strand/03-glass-orchard.mp3",
+      "src": "/audio/hba-3x12/03-glass-orchard.mp3",
       "peaks": [
         28,
         46,
@@ -12602,7 +12602,7 @@
       "key": "F min",
       "note": "Satin Sub: The bass holds its weight as the upper ribbons shift",
       "duration": 4.69,
-      "src": "/audio/strand/04-satin-sub.mp3",
+      "src": "/audio/hba-3x12/04-satin-sub.mp3",
       "peaks": [
         100,
         98,
@@ -12678,7 +12678,7 @@
       "key": "F min",
       "note": "Catapult: Short notes pick out the leading edge of the oscillator pair",
       "duration": 4.98,
-      "src": "/audio/strand/05-catapult.mp3",
+      "src": "/audio/hba-3x12/05-catapult.mp3",
       "peaks": [
         100,
         51,
@@ -12754,7 +12754,7 @@
       "key": "F min",
       "note": "Kingfisher: A high line brings the bright edge into focus",
       "duration": 5.2,
-      "src": "/audio/strand/06-kingfisher.mp3",
+      "src": "/audio/hba-3x12/06-kingfisher.mp3",
       "peaks": [
         89,
         76,

@@ -16,7 +16,7 @@ export const HISTORY_DEPTH = 64;
 // The controllers each product plays itself, which MIDI learn refuses: the hba::core constants in the
 // `learn_` member of the product's PluginProcessor.h.
 export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
-  strand: [1, 64, 74],
+  "hba-3x12": [1, 64, 74],
   soliton: [1, 64, 74],
   varactor: [1, 64, 74],
   sistrum: [1, 4, 64, 74],
@@ -51,7 +51,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
 export const MUTATES: readonly ProductSlug[] = [
   "aperture",
   "bench",
-  "strand",
+  "hba-3x12",
   "soliton",
   "varactor",
   "sistrum",

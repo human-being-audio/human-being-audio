@@ -341,12 +341,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "strand": {
-      "name": "Shearline",
-      "artifacts": "plugin/Strand_artefacts/Release",
-      "bundle": "com.humanbeingmusic.strand",
+    "hba-3x12": {
+      "name": "HBA-3X12",
+      "artifacts": "plugin/HBA3X12_artefacts/Release",
+      "bundle": "com.humanbeingmusic.hba3x12",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Strd",
+      "pluginCode": "H312",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,

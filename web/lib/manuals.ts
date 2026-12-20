@@ -9,6 +9,7 @@ import cutline from "../../products/cutline/docs/parameters.json" with { type: "
 import datum from "../../products/datum/docs/parameters.json" with { type: "json" };
 import diptych from "../../products/diptych/docs/parameters.json" with { type: "json" };
 import halide from "../../products/halide/docs/parameters.json" with { type: "json" };
+import hba3x12 from "../../products/hba-3x12/docs/parameters.json" with { type: "json" };
 import kindred from "../../products/kindred/docs/parameters.json" with { type: "json" };
 import lineage from "../../products/lineage/docs/parameters.json" with { type: "json" };
 import livecutRedux from "../../products/livecut-redux/docs/parameters.json" with { type: "json" };
@@ -18,7 +19,6 @@ import recoil from "../../products/recoil/docs/parameters.json" with { type: "js
 import remanence from "../../products/remanence/docs/parameters.json" with { type: "json" };
 import sistrum from "../../products/sistrum/docs/parameters.json" with { type: "json" };
 import soliton from "../../products/soliton/docs/parameters.json" with { type: "json" };
-import strand from "../../products/strand/docs/parameters.json" with { type: "json" };
 import strikeBody from "../../products/strike-body/docs/parameters.json" with { type: "json" };
 import tessera from "../../products/tessera/docs/parameters.json" with { type: "json" };
 import torusGlide from "../../products/torus-glide/docs/parameters.json" with { type: "json" };
@@ -40,6 +40,7 @@ import cutlineManual from "./manuals/cutline.ts";
 import datumManual from "./manuals/datum.ts";
 import diptychManual from "./manuals/diptych.ts";
 import halideManual from "./manuals/halide.ts";
+import hba3x12Manual from "./manuals/hba-3x12.ts";
 import kindredManual from "./manuals/kindred.ts";
 import lineageManual from "./manuals/lineage.ts";
 import livecutReduxManual from "./manuals/livecut-redux.ts";
@@ -49,7 +50,6 @@ import recoilManual from "./manuals/recoil.ts";
 import remanenceManual from "./manuals/remanence.ts";
 import sistrumManual from "./manuals/sistrum.ts";
 import solitonManual from "./manuals/soliton.ts";
-import strandManual from "./manuals/strand.ts";
 import strikeBodyManual from "./manuals/strike-body.ts";
 import tesseraManual from "./manuals/tessera.ts";
 import torusGlideManual from "./manuals/torus-glide.ts";
@@ -184,7 +184,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   afterbar: normalizeReference(afterbar),
   aperture: normalizeReference(aperture),
   bench: normalizeReference(bench),
-  strand: normalizeReference(strand),
+  "hba-3x12": normalizeReference(hba3x12),
   soliton: normalizeReference(soliton),
   varactor: normalizeReference(varactor),
   sistrum: normalizeReference(sistrum),
@@ -217,7 +217,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   afterbar: afterbarManual,
   aperture: apertureManual,
   bench: benchManual,
-  strand: strandManual,
+  "hba-3x12": hba3x12Manual,
   soliton: solitonManual,
   varactor: varactorManual,
   sistrum: sistrumManual,
