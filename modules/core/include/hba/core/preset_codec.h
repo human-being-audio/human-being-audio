@@ -580,7 +580,11 @@ template <typename Traits> struct PresetCodec {
             setPresetError(error, "preset JSON must be an object");
             return std::nullopt;
         }
-        const auto product = jsonStringOr(root, "product", std::string(Traits::kProduct));
+        if (root.contains("product") && !root["product"].is_string()) {
+            setPresetError(error, "preset product must be a string");
+            return std::nullopt;
+        }
+        const auto product = jsonStringOr(root, "product");
         if (!product.empty() && product != Traits::kProduct) {
             setPresetError(error, "preset belongs to another product: " + product);
             return std::nullopt;
@@ -600,6 +604,8 @@ template <typename Traits> struct PresetCodec {
         out.name = jsonStringOr(root, "name", "Init");
         out.category = jsonStringOr(root, "category", "User");
 
+        // Legacy presets can lack both tags. Defaults alone must never qualify a file for Replace.
+        bool hasContent = false;
         if (const auto it = root.find("params"); it != root.end() && it->is_object()) {
             for (const auto& [key, val] : it->items()) {
                 const auto id = Traits::findParam(key);
@@ -607,19 +613,22 @@ template <typename Traits> struct PresetCodec {
                     continue;
                 const auto& spec = Traits::kParams[static_cast<std::size_t>(*id)];
                 using Kind = decltype(spec.kind);
+                std::optional<float> value;
                 if (spec.kind == Kind::toggle && val.is_boolean()) {
-                    out.params[*id] = val.template get<bool>() ? 1.0f : 0.0f;
+                    value = val.template get<bool>() ? 1.0f : 0.0f;
                 } else if (val.is_string()) {
-                    if constexpr (requires { Traits::parseText(spec, val.template get<std::string>()); }) {
-                        if (const auto parsed = Traits::parseText(spec, val.template get<std::string>()))
-                            out.params[*id] = *parsed;
-                    } else if (const auto parsed = readValue(spec, val)) {
-                        out.params[*id] = *parsed;
-                    }
+                    if constexpr (requires { Traits::parseText(spec, val.template get<std::string>()); })
+                        value = Traits::parseText(spec, val.template get<std::string>());
+                    else
+                        value = readValue(spec, val);
                 } else if (val.is_number()) {
                     const float num = val.template get<float>();
                     if (std::isfinite(num))
-                        out.params[*id] = Traits::clamp(spec, num);
+                        value = Traits::clamp(spec, num);
+                }
+                if (value && std::isfinite(*value)) {
+                    out.params[*id] = *value;
+                    hasContent = true;
                 }
             }
         }
@@ -627,16 +636,28 @@ template <typename Traits> struct PresetCodec {
         if (const auto it = root.find("macroNames"); it != root.end() && it->is_array())
             readNonEmptyNames(*it, out.macroNames);
 
-        if (const auto it = root.find("modMatrix"); it != root.end() && !readRoutes(*it, out.routes, error))
-            return std::nullopt;
+        if (const auto it = root.find("modMatrix"); it != root.end()) {
+            if (!readRoutes(*it, out.routes, error))
+                return std::nullopt;
+            hasContent = hasContent || !it->empty();
+        }
 
         if (const auto it = root.find("curves"); it != root.end() && it->is_object()) {
             for (const auto& [key, val] : it->items()) {
                 const int lane = curveOf(key, out.curves.size());
-                if (lane >= 0)
-                    if (const auto curve = readCurveJson(val))
+                if (lane >= 0) {
+                    if (const auto curve = readCurveJson(val)) {
                         out.curves[static_cast<std::size_t>(lane)] = *curve;
+                        hasContent = true;
+                    }
+                }
             }
+        }
+
+        if (!hasContent) {
+            setPresetError(error, "preset needs at least one readable " + std::string(Traits::kDisplayName) +
+                                      " parameter, route or curve");
+            return std::nullopt;
         }
 
         return out;

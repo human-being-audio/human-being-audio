@@ -307,3 +307,22 @@ TEST_CASE("Schema session routes preserve empty slots as null and keep readable 
     CHECK((*names)[2] == "Depth");
     CHECK_FALSE(Fixed4::parseNonEmptyNames("{}", defaults).has_value());
 }
+
+TEST_CASE("Schema presets need playable content even when the legacy file has no product tag", "[core][preset]") {
+    std::string error;
+    for (const auto* text :
+         {R"({"title":"Shopping","items":["eggs","milk"]})", R"({"name":"Glass","format":2,"poles":[0.5,0.25]})",
+          R"({"product":"sample","params":{}})", R"({"params":{"foreign":1}})", R"({"params":{"drive":null}})",
+          R"({"product":false,"params":{"drive":0.3}})"}) {
+        CAPTURE(text);
+        error.clear();
+        CHECK_FALSE(Fixed4::parseSchema<Preset>(text, &error));
+        CHECK_FALSE(error.empty());
+    }
+    const auto legacy = Fixed4::parseSchema<Preset>(R"({"params":{"drive":0.25,"future":1}})", &error);
+    REQUIRE(legacy);
+    CHECK(legacy->params[Id::drive] == 0.25f);
+    CHECK_FALSE(Fixed4::parseSchema<Preset>(R"({"modMatrix":[],"curves":{}})", &error));
+    CHECK(Fixed4::parseSchema<Preset>(R"({"modMatrix":[{"source":"LFO","dest":"drive","amount":0.5}]})", &error));
+    CHECK(Fixed4::parseSchema<Preset>(R"({"curves":{"lane1Curve":[[0,1,0,"hold"]]}})", &error));
+}
