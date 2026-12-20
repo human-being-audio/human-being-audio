@@ -328,9 +328,32 @@ Pop-Location
 python factory/release/aax.py check diptych
 ```
 
-The Windows check reads x64 exports with `dumpbin` and checks the same page tables. To work on those bundles on
-the signing Mac, copy the entire AAX folder, put LLVM's `llvm-readobj` on PATH and add `--windows --source PATH`
-to the check or stage command. Keep the two platforms' staging directories separate.
+Put LLVM's `llvm-readobj` on PATH on both machines. The Windows check reads the x64 exports, product name,
+product and file versions, and compares the page file with the generated control map. To check or stage these
+on the signing Mac, copy the entire AAX folder and add `--windows --source PATH`. Keep separate staging folders.
+
+### Recheck the entire catalogue and prepare the listening session
+
+Run on the Mac with a new output path. Both directories must contain exactly the catalogue's .aaxplugin bundles.
+The Mac validator runs first, so the Windows transfer can finish during its run. The TSV appears only after all
+products pass. It records versions, IDs, binary hashes, matching page hashes, control and layout counts and the
+checks on each platform. A Windows pass covers the binary and resources. Only the Mac runs the Avid validator.
+Keep the source commits, logs and builds alongside the report in private storage.
+
+```bash
+python3 factory/release/aax_qualify.py --mac "$MAC_BUNDLES" --windows "$WIN_BUNDLES" \
+  --dsh "$HBA_AAX_DSH" --output "$OUT/AAX-checks.tsv"
+python3 factory/release/aax_kit.py "$OUT/Pro Tools Kit"
+```
+
+The [session kit](aax_kit/README.md) contains synchronized WAV and MIDI inputs, an automation guide and a blank
+result sheet for each product on both platforms. Its generator refuses to overwrite an existing session folder.
+
+For unsigned Mac development copies, archive the previous bundle outside the system folder before rebuilding.
+After closing the host, use `python3 factory/release/aax_local.py upgrade diptych --previous "$OLD_BUNDLE"`
+to replace it with the checked build, or use `remove` with the matching archived copy to remove it. Both
+refuse differences anywhere in the installed tree. A failed swap restores the old copy. If recovery itself
+fails, keep the adjacent `.previous` backup and inspect it before retrying.
 
 ### Private signing and installer rehearsal
 
@@ -350,7 +373,11 @@ python3 factory/release/aax.py check diptych --source "$INSTALLED_PLUGINS" --ver
 Stage works on a fresh copy and keeps it only after verification. Package rechecks a private copy before
 `pkgbuild` or, with `--windows`, `makensis` builds a component for the Avid system plug-in folder.
 Use the last command after installation on a test machine with verification tools. The Windows destination
-is `%CommonProgramFiles%\Avid\Audio\Plug-Ins`. These components are for local qualification only. Installer
+is `%CommonProgramFiles%\Avid\Audio\Plug-Ins`. The Windows component stages a replacement alongside the old
+bundle and checks the previous installation against its adjacent hash receipt before upgrading or removing it.
+Run that component with `/S /REMOVE` for a silent removal. A foreign or edited bundle and an interrupted swap
+require inspection. Keep the `.previous` folder and receipt until recovery. Mac packages request whole-bundle
+upgrades at a fixed destination. These components are for local qualification only. Installer
 signing, notarization where applicable, notices, clean-machine installation, upgrade and removal checks,
 and retail Pro Tools validation still precede public distribution. Leave `formatsNotOffered` unchanged until release.
 
