@@ -82,6 +82,7 @@ class Validator(unittest.TestCase):
             aax_validator.check_report(report(test, [row, row]), test, "kindred", True)
         for broken in (
             {"logs": ["WARNING: control missing"]},
+            {"logs": ["WARNING: Duplicate parameter names found: [Release]"]},
             {"logs": "No page tables are registered"},
             {"effect_id": "wrong"},
             {"triad_id": {**triad, "plugin_id": "123"}},

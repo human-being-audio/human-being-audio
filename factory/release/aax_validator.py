@@ -8,7 +8,6 @@ import re
 import signal
 import subprocess
 import tempfile
-import warnings
 from pathlib import Path
 from typing import Any
 
@@ -81,12 +80,11 @@ def check_report(output: bytes, test: str, slug: str, synth: bool) -> None:
 
 
 def check_mapping(row: dict[str, Any], slug: str) -> None:
-    # Some existing controls share a display name. The surface addresses them by ID.
     logs = row["logs"]
     for line in logs if isinstance(logs, list) else [logs]:
         if "Duplicate parameter names" in line:
-            warnings.warn(f"{slug}: multiple controls share a display name", stacklevel=2)
-        elif "No page tables" in line or "WARNING:" in line:
+            raise ValueError(f"{slug}: give each AAX parameter a unique name in JUCE's first 31 characters")
+        if "No page tables" in line or "WARNING:" in line:
             raise ValueError(f"{slug}: check page table registration and automation coverage")
 
 

@@ -7,12 +7,14 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <filesystem>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -264,13 +266,25 @@ TEST_CASE("A route scaled by a via source survives a state save and restore", "[
 
 TEST_CASE("Host parameters: the table's order, its automatable ones first in banks of eight", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
+    const auto wrapper = GENERATE(juce::AudioProcessor::wrapperType_VST3, juce::AudioProcessor::wrapperType_AAX);
+    juce::AudioProcessor::setTypeOfNextNewPlugin(wrapper);
+    const juce::ScopeGuard reset{
+        [] { juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined); }};
     auto proc = makeProcessor();
+    std::set<juce::String> names;
     const auto& all = proc->getParameters();
     REQUIRE(all.size() == cr::kParamCount);
     int automatable = 0;
     for (int i = 0; i < all.size(); ++i) {
         auto* p = dynamic_cast<juce::RangedAudioParameter*>(all[i]);
         REQUIRE(p != nullptr);
+        if (wrapper == juce::AudioProcessor::wrapperType_AAX) {
+            const auto name = p->getName(31);
+            INFO(name);
+            CHECK(names.insert(name).second);
+        } else {
+            CHECK(p->getName(128).toStdString() == cr::kParams[static_cast<std::size_t>(i)].name);
+        }
         CHECK(p->getParameterID().toStdString() == std::string(cr::kParams[static_cast<std::size_t>(i)].key));
         automatable += p->isAutomatable() ? 1 : 0;
         CHECK(p->isAutomatable() == (i < cr::kAutomatableCount));

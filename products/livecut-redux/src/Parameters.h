@@ -14,7 +14,7 @@
 
 namespace livecut {
 
-juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(juce::AudioProcessor::WrapperType wrapper);
 
 // The table's normalisation (real = min + span * norm^skew, 0 logarithmic), as the host's 0..1 reads it. A whole
 // number reads back whole.
