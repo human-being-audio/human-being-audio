@@ -24,7 +24,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `StudioProject.cmake` (every product's top-level setup: `hba_product_setup`, which also links the C and C++ runtimes statically on Windows, `hba_product_plugin`/`hba_product_tests`, the `<NS>_BUILD_PLUGIN`/`<NS>_BUILD_TESTS`/`<NS>_INSTALL_PLUGIN` options and `HBA_ENGINE_ONLY`, and `editor-harness`, the product's `<ns>-ui-snapshot` as the one target the `assertions` preset builds)
   - `StudioProduct.cmake`:
     - `hba_product`
-    - `hba_clap_plugins`, which wraps each plug-in in a CLAP beside its VST3 and Audio Unit: JUCE builds no CLAP
+    - `hba_clap_plugins`, which wraps each plug-in in a CLAP beside its VST3 and Audio Unit, on every platform but iOS: JUCE builds no CLAP
     - `hba_standalone_devices`, which gives every Linux app JACK beside ALSA, opening libjack only where it is installed, and GPL-3.0 Windows apps (Livecut Redux) ASIO beside WASAPI and DirectSound (non-GPL Windows standalone apps use WASAPI and DirectSound without linking the ASIO SDK)
     - `HBA_AAX`, off by default and in CI, which adds an unsigned AAX on macOS and Windows: each plug-in lists `${HBA_aax_format}` last in its FORMATS beside its `AAX_CATEGORY`, every AAX reports `studio.json`'s `aaxManufacturerCode` and offers no multi-mono, no instrument's AAX registers for AudioSuite, and [the AAX workflow](factory/release/README.md#build-aax-for-pro-tools-developer) builds and checks each bundle with control surface pages from its parameter reference
   - `Product.h.in` (the product's identity, `studio/Product.h`, which `hba_product` generates into the product's `hba_studio_ui` target beside the studio mark its About page draws)
@@ -41,6 +41,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `ubuntu-26.04-packages.txt`
   - `patches/windows/` for the Visage Win32 fixes
   - `patches/macos/` for the Visage macOS key pass-through
+  - `patches/ios/` for the studio's iOS backend for Visage, which has none: a Metal view inside the host's UIView, applied on iOS only, where `hba_add_visage` also builds Visage's shader compiler for the Mac that is building
   - `patches/juce/` (every platform: CMake scripts run as a patch step, as Windows' `patch` cannot apply a hunk to its CRLF sources) for JUCE's VST3 Program parameter, kept non-automatable so Live's 64-parameter count holds, and for clap-juce-extensions, which reads a host's typed value as UTF-8, plays each block under JUCE's callback lock as the VST3 and AU wrappers do, and reports an infinite tail as CLAP's `INT32_MAX`
 - `modules/`: shared studio C++ libraries consumed by products:
   - `modules/dsp` (`hba_dsp`): header-only real-time DSP primitives:
@@ -142,7 +143,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - single embedded Inter font bundle (`hba::ui::fonts`)
     - studio dark-chrome colour tokens, `colour::lerpArgb`/`scaleRgb`, `fontPx`, the one place a font is made and always with its display's scale, and the `Live` flag (`theme.h`)
     - the shared Visage window/timer host `StudioEditorWindow` (`editor_window.h`, with the Tab order a product may rank through `orderFocus`)
-    - how big an editor is shown (`editor_size.h`: the size menu's steps, the scale it opens at, and `EditorDesign`, a design size that fails to compile unless the editor opens whole on a 1366×768 screen)
+    - how big an editor is shown (`editor_size.h`: the size menu's steps, the scale it opens at, `fittedExtent`, the design shown whole in an area of another shape, and `EditorDesign`, a design size that fails to compile unless the editor opens whole on a 1366×768 screen)
     - `linearToDb`, the keyboard-focus ring, and `FocusVisibility` (`controls.h`)
     - the host preset menu's grouping (`preset_menu.h`: `forEachPresetGroup`, `copyABMenuLabel`)
     - accessibility descriptors (`accessible_controls.h`: `ParameterControl`, `ActionControl`)
@@ -191,7 +192,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - JUCE host bridge helpers:
       - `StateMailbox<T>` (with `read(fn)`, and `revision()`, which counts its changes) and `TelemetryChannel<T>`
       - `VisageSurface`
-      - `StudioPluginEditor` (`plugin_editor.h`, which also opens the editor at a size that fits the screen and offers the size menu)
+      - `StudioPluginEditor` (`plugin_editor.h`, which also opens the editor at a size that fits the screen and offers the size menu, and on iOS shows the design whole in whatever area the app or the host gives it)
       - `StudioAboutPage` (the studio's masthead above the product's own page; it needs only JUCE, so Afterbar's editor, which has no Visage, shows it too) & `kitAboutConfig` (`about_page.h`)
       - where that size is kept (`editor_scale.h`: the session's `editorScale` property and the product's size for new instances)
       - where the Mutate amount is kept (`mutate_amount.h`: the session's `mutateAmount` property)

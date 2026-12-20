@@ -70,7 +70,10 @@ function(hba_product slug)
     cmake_language(DEFER CALL hba_note_plugin "${HBA_name}")
     # A deferred call reads its arguments when it runs, in the directory's scope, where this function's slug is gone.
     set(HBA_manual "${HBA_website}/plugins/${slug}/manual" PARENT_SCOPE)
-    cmake_language(DEFER CALL hba_clap_plugins "${HBA_manual}" "${HBA_website}/support")
+    # No iOS host loads a CLAP.
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        cmake_language(DEFER CALL hba_clap_plugins "${HBA_manual}" "${HBA_website}/support")
+    endif()
     # Every plug-in lists ${HBA_aax_format} last in its FORMATS: AAX when HBA_AAX is on, which CI leaves off. The AAX is
     # unsigned, which Pro Tools Developer loads; Pro Tools loads it only once PACE's tools have signed it, on the Mac
     # that holds the iLok.

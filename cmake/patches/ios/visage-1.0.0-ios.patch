@@ -1,0 +1,615 @@
+diff --git a/cmake/compile_flags.cmake b/cmake/compile_flags.cmake
+index 797a058..4c378dd 100644
+--- a/cmake/compile_flags.cmake
++++ b/cmake/compile_flags.cmake
+@@ -10,6 +10,9 @@ elseif (WIN32)
+   add_compile_options(${VISAGE_DEFINE_FLAG}VISAGE_WINDOWS=1)
+ elseif (APPLE)
+   add_compile_options(-DVISAGE_MAC=1)
++  if (CMAKE_SYSTEM_NAME STREQUAL "iOS")
++    add_compile_options(-DVISAGE_IOS=1)
++  endif ()
+ elseif (UNIX)
+   add_compile_options(-DVISAGE_LINUX=1)
+ endif()
+diff --git a/visage_graphics/CMakeLists.txt b/visage_graphics/CMakeLists.txt
+index af46625..e4ac85b 100644
+--- a/visage_graphics/CMakeLists.txt
++++ b/visage_graphics/CMakeLists.txt
+@@ -33,8 +33,13 @@ if (APPLE)
+   find_library(METAL_LIBRARY Metal)
+   find_library(METALKIT_LIBRARY MetalKit)
+   find_library(QUARTZCORE_LIBRARY QuartzCore)
+-  find_library(APPKIT_LIBRARY AppKit)
+-  set(METAL_LIBS ${METAL_LIBRARY} ${METALKIT_LIBRARY} ${QUARTZCORE_LIBRARY} ${APPKIT_LIBRARY})
++  if (CMAKE_SYSTEM_NAME STREQUAL "iOS")
++    find_library(UIKIT_LIBRARY UIKit)
++    set(METAL_LIBS ${METAL_LIBRARY} ${METALKIT_LIBRARY} ${QUARTZCORE_LIBRARY} ${UIKIT_LIBRARY})
++  else ()
++    find_library(APPKIT_LIBRARY AppKit)
++    set(METAL_LIBS ${METAL_LIBRARY} ${METALKIT_LIBRARY} ${QUARTZCORE_LIBRARY} ${APPKIT_LIBRARY})
++  endif ()
+ elseif (UNIX AND NOT EMSCRIPTEN)
+   add_definitions(-D_LARGEFILE64_SOURCE)
+   find_path(VISAGE_VULKAN_INCLUDE_DIR vulkan/vulkan.h)
+diff --git a/visage_graphics/embedded.cmake b/visage_graphics/embedded.cmake
+index c6bea8e..2320e12 100644
+--- a/visage_graphics/embedded.cmake
++++ b/visage_graphics/embedded.cmake
+@@ -41,7 +41,7 @@ endif ()
+ 
+ set(VISAGE_METAL_SHADER_TARGET msl CACHE INTERNAL "")
+ set(VISAGE_METAL_SHADER_ARGS "" CACHE INTERNAL "")
+-if (APPLE AND NOT VISAGE_LIVE_SHADERS)
++if (APPLE AND NOT VISAGE_LIVE_SHADERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+   set(METAL_VERSION_MIN 10.15)
+   if (CMAKE_OSX_DEPLOYMENT_TARGET)
+     set(METAL_VERSION_MIN ${CMAKE_OSX_DEPLOYMENT_TARGET})
+diff --git a/visage_graphics/gpu/gpu_metal.mm b/visage_graphics/gpu/gpu_metal.mm
+index 76f3b30..bd50869 100644
+--- a/visage_graphics/gpu/gpu_metal.mm
++++ b/visage_graphics/gpu/gpu_metal.mm
+@@ -22,7 +22,9 @@
+ #include "gpu_backend.h"
+ 
+ #include <algorithm>
++#if !VISAGE_IOS
+ #import <AppKit/AppKit.h>
++#endif
+ #include <atomic>
+ #include <cstring>
+ #include <limits>
+@@ -30,6 +32,9 @@
+ #include <memory>
+ #import <Metal/Metal.h>
+ #import <QuartzCore/CAMetalLayer.h>
++#if VISAGE_IOS
++#import <UIKit/UIKit.h>
++#endif
+ #include <string>
+ #include <tuple>
+ 
+@@ -177,7 +182,11 @@ namespace visage::gpu {
+       bool valid = false;
+       uint16_t texture = kInvalidHandle;
+       CAMetalLayer* layer = nil;
++#if VISAGE_IOS
++      UIView* __weak view = nil;
++#else
+       NSView* __weak view = nil;
++#endif
+       id<CAMetalDrawable> drawable = nil;
+       id<MTLTexture> current = nil;
+       id<MTLTexture> fallback = nil;
+@@ -231,6 +240,7 @@ namespace visage::gpu {
+       if (queue_ == nil)
+         return false;
+ 
++#if !VISAGE_IOS
+       std::shared_ptr<SharedState> state = state_;
+       id<MTLDevice> __weak watched = device_;
+       MTLCopyAllDevicesWithObserver(&device_observer_, ^(id<MTLDevice> device, MTLDeviceNotificationName name) {
+@@ -239,6 +249,7 @@ namespace visage::gpu {
+         if (removed && device == watched)
+           state->device_lost = true;
+       });
++#endif
+ 
+       caps.renderer = RendererType::Metal;
+       caps.origin_bottom_left = false;
+@@ -268,10 +279,12 @@ namespace visage::gpu {
+         command_buffer_ = nil;
+       }
+ 
++#if !VISAGE_IOS
+       if (device_observer_) {
+         MTLRemoveDeviceObserver(device_observer_);
+         device_observer_ = nil;
+       }
++#endif
+ 
+       if (state_) {
+         int acquired = 0;
+@@ -547,7 +560,9 @@ namespace visage::gpu {
+       layer.device = device_;
+       layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+       layer.magnificationFilter = kCAFilterNearest;
++#if !VISAGE_IOS
+       layer.displaySyncEnabled = init_.vsync;
++#endif
+       layer.maximumDrawableCount = kMaxDrawables;
+       if (init_.color_managed)
+         layer.colorspace = srgbColorSpace();
+@@ -662,6 +677,8 @@ namespace visage::gpu {
+         if (drawable == nil)
+           continue;
+ 
++// The simulator's drawables report no presented time, so nothing is ever paced there.
++#if !TARGET_OS_SIMULATOR
+         std::shared_ptr<PresentPacing> pacing = frame_buffers_[idx].pacing;
+         if (pacing) {
+           uint64_t sequence = ++pacing->sequence;
+@@ -675,6 +692,7 @@ namespace visage::gpu {
+             pacing->reported_sequence = sequence;
+           }];
+         }
++#endif
+         [command_buffer_ presentDrawable:drawable];
+       }
+ 
+@@ -737,6 +755,28 @@ namespace visage::gpu {
+       return color_space;
+     }
+ 
++#if VISAGE_IOS
++    static UIView* handleView(NSObject* handle) {
++      return [handle isKindOfClass:[UIView class]] ? (UIView*)handle : nil;
++    }
++
++    static double refreshPeriod(const FrameBuffer& frame_buffer) {
++      UIScreen* screen = frame_buffer.view.window.screen ?: UIScreen.mainScreen;
++      NSInteger rate = screen.maximumFramesPerSecond;
++      return rate > 0 ? 1.0 / rate : kDefaultRefreshPeriod;
++    }
++
++    static bool occluded(const FrameBuffer&) { return false; }
++
++    // A UIView's layer is the class its +layerClass names, so a view that has no Metal layer cannot be given one.
++    static CAMetalLayer* metalLayer(NSObject* handle) {
++      if ([handle isKindOfClass:[CAMetalLayer class]])
++        return (CAMetalLayer*)handle;
++
++      CALayer* layer = handleView(handle).layer;
++      return [layer isKindOfClass:[CAMetalLayer class]] ? (CAMetalLayer*)layer : nil;
++    }
++#else
+     static NSView* handleView(NSObject* handle) {
+       if ([handle isKindOfClass:[NSView class]])
+         return (NSView*)handle;
+@@ -786,6 +826,7 @@ namespace visage::gpu {
+         dispatch_sync(dispatch_get_main_queue(), set_layer);
+       return result;
+     }
++#endif
+ 
+     StagingAllocation allocateStaging(uint32_t size, uint32_t alignment) {
+       std::vector<StagingChunk>& chunks = staging_[frame_slot_];
+diff --git a/visage_ui/CMakeLists.txt b/visage_ui/CMakeLists.txt
+index 6d5cab6..b1e37da 100644
+--- a/visage_ui/CMakeLists.txt
++++ b/visage_ui/CMakeLists.txt
+@@ -1,4 +1,4 @@
+-if (APPLE)
++if (APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+   list(APPEND PLATFORM_FILES macos/menu_bar.mm)
+ endif ()
+ 
+diff --git a/visage_ui/popup_menu.h b/visage_ui/popup_menu.h
+index 6261ad9..41f20bb 100644
+--- a/visage_ui/popup_menu.h
++++ b/visage_ui/popup_menu.h
+@@ -32,7 +32,7 @@
+ 
+ namespace visage {
+   class PopupMenu;
+-#if defined(__APPLE__) && defined(__MACH__)
++#if defined(__APPLE__) && defined(__MACH__) && !VISAGE_IOS
+   void setNativeMenuBar(const PopupMenu& menu);
+ #else
+   inline void setNativeMenuBar(const PopupMenu& menu) { }
+diff --git a/visage_windowing/CMakeLists.txt b/visage_windowing/CMakeLists.txt
+index cace6b3..2307ac6 100644
+--- a/visage_windowing/CMakeLists.txt
++++ b/visage_windowing/CMakeLists.txt
+@@ -6,6 +6,9 @@ elseif (WIN32)
+   file(GLOB PLATFORM_HEADER_FILES win32/*.h)
+   set(WIN_LIBS dxgi Shell32 Comctl32)
+   file(GLOB CURSOR_FILES cursors/*.cur)
++elseif (CMAKE_SYSTEM_NAME STREQUAL "iOS")
++  file(GLOB PLATFORM_SOURCE_FILES ios/*.mm)
++  file(GLOB PLATFORM_HEADER_FILES ios/*.h)
+ elseif (APPLE)
+   file(GLOB PLATFORM_SOURCE_FILES macos/*.mm)
+   file(GLOB PLATFORM_HEADER_FILES macos/*.h)
+diff --git a/visage_windowing/ios/windowing_ios.h b/visage_windowing/ios/windowing_ios.h
+new file mode 100644
+index 0000000..d983417
+--- /dev/null
++++ b/visage_windowing/ios/windowing_ios.h
+@@ -0,0 +1,82 @@
++/* Copyright Human Being Audio
++ *
++ * Permission is hereby granted, free of charge, to any person obtaining a
++ * copy of this software and associated documentation files (the "Software"),
++ * to deal in the Software without restriction, including without limitation
++ * the rights to use, copy, modify, merge, publish, distribute, sublicense,
++ * and/or sell copies of the Software, and to permit persons to whom the
++ * Software is furnished to do so, subject to the following conditions:
++ *
++ * The above copyright notice and this permission notice shall be included in
++ * all copies or substantial portions of the Software.
++ *
++ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++ * DEALINGS IN THE SOFTWARE.
++ */
++
++#pragma once
++
++#if VISAGE_IOS
++#include "windowing.h"
++
++#import <MetalKit/MetalKit.h>
++#import <UIKit/UIKit.h>
++
++namespace visage {
++  class WindowIos;
++}
++
++@interface VisageIosViewDelegate : NSObject <MTKViewDelegate>
++@property(nonatomic) visage::WindowIos* visage_window;
++@property long long start_microseconds;
++@property int skipped_frames;
++
++- (instancetype)initWithWindow:(visage::WindowIos*)window;
++@end
++
++@interface VisageIosView : MTKView
++@property(nonatomic) visage::WindowIos* visage_window;
++// The one finger this view follows: a second finger is ignored until the first lifts.
++@property(nonatomic, weak) UITouch* tracked_touch;
++
++- (instancetype)initWithFrame:(CGRect)frame inWindow:(visage::WindowIos*)window;
++@end
++
++namespace visage {
++  // A view inside a host's UIView, as createPluginWindow makes. The app owns its UIWindow and run loop, so
++  // createWindow makes the same view with no parent, for the app to place.
++  class WindowIos : public Window {
++  public:
++    WindowIos(int width, int height, float scale, void* parent_handle);
++    ~WindowIos() override;
++
++    void* nativeHandle() const override { return (__bridge void*)view_; }
++    void* graphicsHandle() const override;
++    void* initWindow() const override;
++
++    void runEventLoop() override { }
++    void windowContentsResized(int width, int height) override;
++    void show() override;
++    void showMaximized() override { show(); }
++    void hide() override { }
++    void close() override { }
++    bool isShowing() const override;
++    void setWindowTitle(const std::string&) override { }
++    IPoint maxWindowDimensions() const override;
++
++    void setFrameWaiter(std::function<bool(int)> waiter) override { frame_waiter_ = std::move(waiter); }
++    bool frameQueueReady() const { return frame_waiter_ == nullptr || frame_waiter_(0); }
++
++  private:
++    VisageIosView* view_ = nil;
++    VisageIosViewDelegate* view_delegate_ = nil;
++    std::function<bool(int)> frame_waiter_;
++  };
++}
++
++#endif
+diff --git a/visage_windowing/ios/windowing_ios.mm b/visage_windowing/ios/windowing_ios.mm
+new file mode 100644
+index 0000000..fc9e0b4
+--- /dev/null
++++ b/visage_windowing/ios/windowing_ios.mm
+@@ -0,0 +1,308 @@
++/* Copyright Human Being Audio
++ *
++ * Permission is hereby granted, free of charge, to any person obtaining a
++ * copy of this software and associated documentation files (the "Software"),
++ * to deal in the Software without restriction, including without limitation
++ * the rights to use, copy, modify, merge, publish, distribute, sublicense,
++ * and/or sell copies of the Software, and to permit persons to whom the
++ * Software is furnished to do so, subject to the following conditions:
++ *
++ * The above copyright notice and this permission notice shall be included in
++ * all copies or substantial portions of the Software.
++ *
++ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++ * DEALINGS IN THE SOFTWARE.
++ */
++
++#include "windowing_ios.h"
++
++#if VISAGE_IOS
++#include "visage_utils/time_utils.h"
++
++#include <cmath>
++
++namespace visage {
++  class InitialMetalLayer {
++  public:
++    static CAMetalLayer* layer() {
++      static InitialMetalLayer instance;
++      return instance.metal_layer_;
++    }
++
++  private:
++    InitialMetalLayer() {
++      metal_layer_ = [CAMetalLayer layer];
++      metal_layer_.colorspace = CGColorSpaceCreateWithName(kCGColorSpaceDisplayP3);
++    }
++
++    CAMetalLayer* metal_layer_ = nil;
++  };
++
++  static VisageIosView* __weak last_shown_view = nil;
++
++  std::string readClipboardText() {
++    NSString* text = UIPasteboard.generalPasteboard.string;
++    return text != nil ? text.UTF8String : "";
++  }
++
++  void setClipboardText(const std::string& text) {
++    UIPasteboard.generalPasteboard.string = [NSString stringWithUTF8String:text.c_str()];
++  }
++
++  void setCursorStyle(MouseCursor) { }
++  void setCursorVisible(bool) { }
++  void setCursorPosition(Point) { }
++  void setCursorScreenPosition(Point) { }
++
++  Point cursorPosition() {
++    return {};
++  }
++
++  bool isMobileDevice() {
++    return true;
++  }
++
++  // Returns at once: UIKit has no modal loop to wait in for the answer.
++  void showMessageBox(std::string title, std::string message) {
++    UIResponder* responder = last_shown_view;
++    while (responder && ![responder isKindOfClass:[UIViewController class]])
++      responder = responder.nextResponder;
++    UIViewController* presenter = (UIViewController*)responder;
++    if (presenter == nil)
++      return;
++
++    NSString* ns_title = [NSString stringWithUTF8String:title.c_str()];
++    NSString* ns_message = [NSString stringWithUTF8String:message.c_str()];
++    UIAlertController* alert = [UIAlertController alertControllerWithTitle:ns_title
++                                                                   message:ns_message
++                                                            preferredStyle:UIAlertControllerStyleAlert];
++    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
++    [presenter presentViewController:alert animated:YES completion:nil];
++  }
++
++  float defaultDpiScale() {
++    return UIScreen.mainScreen.scale;
++  }
++
++  IBounds computeWindowBounds(const Dimension& x, const Dimension& y, const Dimension& w,
++                              const Dimension& h) {
++    UIScreen* screen = UIScreen.mainScreen;
++    float scale = screen.scale;
++    int screen_width = std::lround(screen.bounds.size.width * scale);
++    int screen_height = std::lround(screen.bounds.size.height * scale);
++    int width = w.computeInt(scale, screen_width, screen_height, 0);
++    int height = h.computeInt(scale, screen_width, screen_height, 0);
++    int x_pos = x.computeInt(scale, screen_width, screen_height, (screen_width - width) / 2);
++    int y_pos = y.computeInt(scale, screen_width, screen_height, (screen_height - height) / 2);
++    return { x_pos, y_pos, width, height };
++  }
++
++  std::unique_ptr<Window> createWindow(const Dimension& x, const Dimension& y, const Dimension& width,
++                                       const Dimension& height, Window::Decoration) {
++    IBounds bounds = computeWindowBounds(x, y, width, height);
++    return std::make_unique<WindowIos>(bounds.width(), bounds.height(), defaultDpiScale(), nullptr);
++  }
++
++  std::unique_ptr<Window> createPluginWindow(const Dimension& width, const Dimension& height,
++                                             void* parent_handle) {
++    IBounds bounds = computeWindowBounds({}, {}, width, height);
++    return std::make_unique<WindowIos>(bounds.width(), bounds.height(), defaultDpiScale(), parent_handle);
++  }
++
++  void* headlessWindowHandle() {
++    return (__bridge void*)InitialMetalLayer::layer();
++  }
++
++  // The system ends an iOS app; an app does not end itself.
++  void closeApplication() { }
++
++  WindowIos::WindowIos(int width, int height, float scale, void* parent_handle) :
++      Window(width, height) {
++    setDpiScale(scale);
++    CGRect frame = CGRectMake(0.0, 0.0, width / scale, height / scale);
++    view_ = [[VisageIosView alloc] initWithFrame:frame inWindow:this];
++    view_delegate_ = [[VisageIosViewDelegate alloc] initWithWindow:this];
++    view_.delegate = view_delegate_;
++    [(__bridge UIView*)parent_handle addSubview:view_];
++  }
++
++  WindowIos::~WindowIos() {
++    view_.paused = YES;
++    view_.delegate = nil;
++    view_.visage_window = nullptr;
++    view_delegate_.visage_window = nullptr;
++    [view_ removeFromSuperview];
++  }
++
++  void* WindowIos::graphicsHandle() const {
++    return (__bridge void*)view_.layer;
++  }
++
++  void* WindowIos::initWindow() const {
++    return (__bridge void*)InitialMetalLayer::layer();
++  }
++
++  void WindowIos::windowContentsResized(int width, int height) {
++    CGRect frame = view_.frame;
++    frame.size = CGSizeMake(width / dpiScale(), height / dpiScale());
++    view_.frame = frame;
++  }
++
++  void WindowIos::show() {
++    last_shown_view = view_;
++    handleWindowShown();
++  }
++
++  bool WindowIos::isShowing() const {
++    return view_.window != nil;
++  }
++
++  IPoint WindowIos::maxWindowDimensions() const {
++    UIScreen* screen = view_.window.screen ?: UIScreen.mainScreen;
++    return { static_cast<int>(std::lround(screen.bounds.size.width * dpiScale())),
++             static_cast<int>(std::lround(screen.bounds.size.height * dpiScale())) };
++  }
++}
++
++static constexpr int kMaxSkippedFrames = 2;
++
++@implementation VisageIosViewDelegate
++- (instancetype)initWithWindow:(visage::WindowIos*)window {
++  self = [super init];
++  self.visage_window = window;
++  self.start_microseconds = visage::time::microseconds();
++  return self;
++}
++
++- (void)mtkView:(MTKView*)view drawableSizeWillChange:(CGSize)size {
++  if (self.visage_window)
++    self.visage_window->handleResized(std::lround(size.width), std::lround(size.height));
++}
++
++- (void)drawInMTKView:(MTKView*)view {
++  if (self.visage_window == nullptr || view.drawableSize.width <= 0 || view.drawableSize.height <= 0)
++    return;
++
++  if (!self.visage_window->frameQueueReady() && self.skipped_frames < kMaxSkippedFrames) {
++    self.skipped_frames++;
++    return;
++  }
++  self.skipped_frames = 0;
++
++  long long microseconds = visage::time::microseconds();
++  self.visage_window->drawCallback((microseconds - self.start_microseconds) / 1000000.0);
++}
++@end
++
++@implementation VisageIosView
++- (instancetype)initWithFrame:(CGRect)frame inWindow:(visage::WindowIos*)window {
++  self = [super initWithFrame:frame device:MTLCreateSystemDefaultDevice()];
++  self.visage_window = window;
++  self.contentScaleFactor = window->dpiScale();
++  self.enableSetNeedsDisplay = NO;
++  self.preferredFramesPerSecond = UIScreen.mainScreen.maximumFramesPerSecond;
++  self.opaque = YES;
++  self.multipleTouchEnabled = NO;
++
++  // iOS refuses GPU work from the background. An app hears the UIApplication pair and an app extension the
++  // NSExtensionHost pair.
++  for (NSNotificationName name in @[
++         UIApplicationDidEnterBackgroundNotification, UIApplicationWillEnterForegroundNotification,
++         NSExtensionHostDidEnterBackgroundNotification, NSExtensionHostWillEnterForegroundNotification
++       ]) {
++    [NSNotificationCenter.defaultCenter addObserver:self
++                                           selector:@selector(backgroundStateChanged:)
++                                               name:name
++                                             object:nil];
++  }
++  return self;
++}
++
++- (void)setFrameDrawing:(bool)drawing {
++  self.paused = !drawing;
++  if (self.visage_window)
++    self.visage_window->setVisible(drawing);
++}
++
++- (void)backgroundStateChanged:(NSNotification*)notification {
++  bool background = [notification.name isEqualToString:UIApplicationDidEnterBackgroundNotification] ||
++                    [notification.name isEqualToString:NSExtensionHostDidEnterBackgroundNotification];
++  [self setFrameDrawing:!background && self.window != nil];
++}
++
++- (void)didMoveToWindow {
++  [super didMoveToWindow];
++  if (self.visage_window == nullptr)
++    return;
++
++  // MTKView takes its new screen's scale here, and the window places drawing and touches by its own.
++  self.contentScaleFactor = self.visage_window->dpiScale();
++  [self setFrameDrawing:self.window != nil];
++}
++
++- (visage::IPoint)nativePositionOfTouch:(UITouch*)touch {
++  CGPoint point = [touch locationInView:self];
++  float scale = self.visage_window->dpiScale();
++  return { static_cast<int>(std::lround(point.x * scale)), static_cast<int>(std::lround(point.y * scale)) };
++}
++
++// One finger is the left mouse button. A finger has no hover, so the place it lands is entered just before the
++// press and left just after the release.
++- (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
++  if (self.visage_window == nullptr || self.tracked_touch != nil)
++    return;
++
++  UITouch* touch = touches.anyObject;
++  self.tracked_touch = touch;
++  visage::IPoint point = [self nativePositionOfTouch:touch];
++  self.visage_window->handleMouseMove(point.x, point.y, visage::kMouseButtonNone, visage::kModifierNone);
++  self.visage_window->handleMouseDown(visage::kMouseButtonLeft, point.x, point.y, visage::kMouseButtonLeft,
++                                      visage::kModifierNone);
++}
++
++- (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
++  UITouch* touch = self.tracked_touch;
++  if (self.visage_window == nullptr || touch == nil || ![touches containsObject:touch])
++    return;
++
++  visage::IPoint point = [self nativePositionOfTouch:touch];
++  self.visage_window->handleMouseMove(point.x, point.y, visage::kMouseButtonLeft, visage::kModifierNone);
++}
++
++- (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
++  UITouch* touch = self.tracked_touch;
++  if (touch == nil || ![touches containsObject:touch])
++    return;
++
++  self.tracked_touch = nil;
++  if (self.visage_window == nullptr)
++    return;
++
++  visage::IPoint point = [self nativePositionOfTouch:touch];
++  self.visage_window->handleMouseUp(visage::kMouseButtonLeft, point.x, point.y, visage::kMouseButtonNone,
++                                    visage::kModifierNone);
++  self.visage_window->handleMouseLeave(visage::kMouseButtonNone, visage::kModifierNone);
++}
++
++// The system took the finger (a system gesture, an alert): the press ends as a cancelled one, which is how the
++// window ends a press when it loses focus.
++- (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
++  UITouch* touch = self.tracked_touch;
++  if (touch == nil || ![touches containsObject:touch])
++    return;
++
++  self.tracked_touch = nil;
++  if (self.visage_window == nullptr)
++    return;
++
++  self.visage_window->handleFocusLost();
++  self.visage_window->handleFocusGained();
++}
++@end
++
++#endif
