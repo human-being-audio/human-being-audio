@@ -4,6 +4,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -188,4 +189,49 @@ TEST_CASE("A choice drawn back is put back whole, and the values with it move pa
     CHECK(half[0] == Catch::Approx(0.7f));
     CHECK(half[1] == 0.0f);
     CHECK(hba::core::pullBack(slots, drawn, 1.0f) == drawn);
+}
+
+TEST_CASE("Mutate refuses a 100 ms jump at any offset, even between meter hops", "[core][mutate]") {
+    const std::array<hba::core::MutateSlot, 1> slots{{{0.0f, 1.0f, 2}}};
+    for (const int shift : {0, 10}) {
+        CAPTURE(shift);
+        const auto pair = [shift](int second, float peak) {
+            std::vector<float> samples(48000);
+            for (const int start : {100, second})
+                std::fill_n(samples.begin() + 48 * (start + shift), 48 * 8, peak);
+            return hba::core::measureLevel(samples, samples, 48000.0);
+        };
+        const Level before = pair(390, 0.5f);
+        const Level after = pair(190, 0.625f);
+        CHECK(after.peakDb - before.peakDb < 3.0f);
+        CHECK(after.rmsDb - before.rmsDb < 3.0f);
+        CHECK(after.loudestDb - before.loudestDb == Catch::Approx(10.0 * std::log10(2.0 * 1.25 * 1.25)).margin(0.0001));
+        CHECK_FALSE(hba::core::mutateWithinLevel(
+            slots, 1.0f, 1, [&](std::span<const float> v) { return v[0] > 0.5f ? after : before; }));
+    }
+}
+
+TEST_CASE("Mutate measures every stereo window including the last complete one", "[core][mutate]") {
+    for (const int rate : {1000, 2000, 44100, 48000, 96000}) {
+        const auto width = static_cast<std::size_t>(rate / 10);
+        for (const auto n : {width - 1, width, width + 17}) {
+            CAPTURE(rate, n);
+            std::vector<float> left(n), right(n);
+            for (std::size_t i = 0; i < n; ++i) {
+                left[i] = static_cast<float>(i % 7) / 8.0f;
+                right[i] = static_cast<float>(i % 5) / 8.0f;
+            }
+            right.back() = 1.0f;
+            const auto frames = std::min(n, width);
+            double highest = 0;
+            for (std::size_t start = 0; start + frames <= n; ++start) {
+                double energy = 0;
+                for (std::size_t i = start; i < start + frames; ++i)
+                    energy += left[i] * left[i] + right[i] * right[i];
+                highest = std::max(highest, energy);
+            }
+            const double db = 10.0 * std::log10(highest / (2.0 * static_cast<double>(frames)));
+            CHECK(hba::core::measureLevel(left, right, rate).loudestDb == Catch::Approx(db).margin(0.00001));
+        }
+    }
 }
