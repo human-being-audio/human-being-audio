@@ -19,11 +19,11 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <initializer_list>
+#include <locale>
 #include <optional>
+#include <sstream>
 #include <span>
 #include <string>
 #include <string_view>
@@ -79,24 +79,30 @@ constexpr std::string_view unitSymbol(Unit unit) noexcept {
 
 namespace value_text_detail {
 
-// `value` printed with at least `decimals` decimals, more (up to three more) while a value that is not
-// zero would print as zero.
+// Floating-point charconv is unavailable on the oldest supported macOS. A plug-in cannot change the host locale.
+inline int roundedExponent(double value, int decimals) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out.precision(decimals);
+    out << std::scientific << value;
+    const auto text = out.str();
+    const auto e = text.find('e');
+    return e == std::string::npos ? 0 : std::atoi(text.c_str() + e + 1);
+}
+
 inline std::string number(double value, int decimals, bool sign) {
     if (!std::isfinite(value))
         return "0";
-    char buffer[48];
     int d = std::max(0, decimals);
-    // A value too small to show at `decimals` shows its first significant digit (up to six more decimals).
-    // The digit's place is read from the value rounded to one significant figure, so the text reads back
-    // to a value that prints the same.
-    if (value != 0.0) {
-        std::snprintf(buffer, sizeof buffer, "%.0e", std::abs(value));
-        const char* e = std::strchr(buffer, 'e');
-        const int exponent = e != nullptr ? std::atoi(e + 1) : 0;
-        d = std::clamp(-exponent, d, d + 6);
-    }
-    std::snprintf(buffer, sizeof buffer, sign ? "%+.*f" : "%.*f", d, value);
-    std::string out = buffer;
+    if (value != 0.0)
+        d = std::clamp(-roundedExponent(std::abs(value), 0), d, d + 6);
+    std::ostringstream stream;
+    stream.imbue(std::locale::classic());
+    stream.precision(d);
+    if (sign)
+        stream << std::showpos;
+    stream << std::fixed << value;
+    std::string out = stream.str();
     if (value == 0.0 && !out.empty() && out[0] == '-')
         out.erase(0, 1);
     if (value == 0.0 && sign && !out.empty() && out[0] != '+')
@@ -123,11 +129,8 @@ inline int tierDecimals(double a, int most, std::initializer_list<double> thresh
 inline int significantDecimals(double a, int figures) {
     if (!(a > 0.0) || !std::isfinite(a))
         return 0;
-    char buffer[32];
-    std::snprintf(buffer, sizeof buffer, "%.*e", std::max(0, figures - 1), a);
-    const char* e = std::strchr(buffer, 'e');
-    const int exponent = e != nullptr ? std::atoi(e + 1) : 0;
-    return std::max(0, figures - 1 - exponent);
+    const int decimals = std::max(0, figures - 1);
+    return std::max(0, decimals - roundedExponent(a, decimals));
 }
 
 // The nearest note's name, or nothing outside MIDI's notes 0..127.
@@ -215,11 +218,15 @@ inline std::string formatValueText(double value, ValueStyle style) {
         std::string text = number(khz ? value * 0.001 : value, decimals, sign);
         // The note is named from the number as printed, so the text reads back to itself: 119.91 Hz prints
         // "120 Hz B2" (what 120 is), not the A#2 that 119.91 rounds down to.
-        const double shown = std::strtod(text.c_str(), nullptr) * (khz ? 1000.0 : 1.0);
         text += khz ? " kHz" : " Hz";
-        if (style.note && shown > 0.0)
-            if (const auto name = value_text_detail::noteName(shown); !name.empty())
-                text += " " + name;
+        if (style.note) {
+            std::istringstream input(text);
+            input.imbue(std::locale::classic());
+            double shown = 0;
+            if (input >> shown && shown > 0.0)
+                if (const auto name = value_text_detail::noteName(shown * (khz ? 1000.0 : 1.0)); !name.empty())
+                    text += " " + name;
+        }
         return text;
     }
     case Unit::ms: {
@@ -262,14 +269,20 @@ inline std::optional<double> parseValueText(std::string_view text, ValueStyle st
                 break;
             }
     }
-    char* end = nullptr;
-    const double number = std::strtod(t.c_str(), &end);
-    if (end == t.c_str() || !std::isfinite(number))
+    // Some numeric facets consume the d of dB or the x of a ratio as hexadecimal syntax.
+    const auto start = t.find_first_not_of(" \t");
+    if (start == std::string::npos)
         return std::nullopt;
-    std::string suffix;
-    for (const char* c = end; *c != '\0'; ++c)
-        if (*c != ' ')
-            suffix.push_back(*c);
+    const auto end = std::min(t.size(), t.find_first_not_of("0123456789.,e+-", start));
+    auto digits = t.substr(start, end - start);
+    std::replace(digits.begin(), digits.end(), ',', '.');
+    std::istringstream input(digits);
+    input.imbue(std::locale::classic());
+    double number = 0;
+    if (!(input >> number) || !input.eof() || !std::isfinite(number))
+        return std::nullopt;
+    std::string suffix = t.substr(end);
+    std::erase(suffix, ' ');
     // A frequency shown with its note ("185 hz f#3"): the note is a comment on the number.
     if (style.unit == Unit::hz && style.note)
         for (const std::string_view unit : {std::string_view("khz"), std::string_view("hz")})
