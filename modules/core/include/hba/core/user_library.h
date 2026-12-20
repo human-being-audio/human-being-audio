@@ -113,6 +113,23 @@ inline ShapeLibrary readShapeLibrary(const Json& root) {
     return out;
 }
 
+inline std::optional<ShapeLibrary> editableShapeLibrary(const Json& root) {
+    const auto shapes = root.find("shapes");
+    if (shapes == root.end() || !shapes->is_array())
+        return std::nullopt;
+    auto library = readShapeLibrary(root);
+    if (shapes->size() != library.shapes.size())
+        return std::nullopt;
+    // Display treats a damaged length like an absent legacy length. Saving would erase the original field.
+    for (std::size_t i = 0; i < library.shapes.size(); ++i)
+        if ((*shapes)[i].contains("quarters") && library.shapes[i].quarters == 0.0)
+            return std::nullopt;
+    if (const auto stars = root.find("favourites");
+        stars != root.end() && (!stars->is_array() || stars->size() != library.favourites.size()))
+        return std::nullopt;
+    return library;
+}
+
 inline ShapeLibrary parseShapeLibrary(std::string_view json) {
     return readShapeLibrary(Json::parse(json, nullptr, false));
 }

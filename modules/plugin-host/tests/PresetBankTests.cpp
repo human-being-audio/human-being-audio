@@ -458,3 +458,34 @@ TEST_CASE("Only the factory row of a shared name selects its host program", "[pr
         CHECK(programs.current() == 2);
     }
 }
+
+TEST_CASE("A favourite edit must not rewrite an unreadable shape field", "[user-library]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Session session;
+    const hba::host::UserLibrary library(scratchFolder().getFullPathName());
+    const auto file = library.shapesFile();
+    REQUIRE(file.isAChildOf(scratchFolder()));
+    REQUIRE(file.getParentDirectory().createDirectory());
+    for (const auto& duration : {"16", "\"16\"", "5000", "-4"}) {
+        const auto source =
+            std::string(R"({"shapes":[{"name":"Saved","points":[[0,1,0,"hold"]],"quarters":)") + duration + "}]}";
+        REQUIRE(file.replaceWithText(juce::String(source)));
+        bool invoked = false;
+        const bool saved = library.editShapeLibrary([&](auto& lib) {
+            invoked = true;
+            lib.favourites.emplace_back("Gates/Trance");
+            return true;
+        });
+        const auto after = file.loadFileAsString().toStdString();
+        CAPTURE(source, saved, after);
+        if (std::string_view(duration) == "16") {
+            REQUIRE(saved);
+            CHECK(library.shapeLibrary().shapes.at(0).quarters == 16.0);
+            CHECK(library.shapeLibrary().favourites == std::vector<std::string>{"Gates/Trance"});
+        } else {
+            CHECK_FALSE(saved);
+            CHECK_FALSE(invoked);
+            CHECK(after == source);
+        }
+    }
+}

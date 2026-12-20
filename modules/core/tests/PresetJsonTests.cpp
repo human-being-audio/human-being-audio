@@ -230,3 +230,20 @@ TEST_CASE("the shape library keeps shapes, their lengths and the favourites, and
         R"({"shapes": [], "favourites": ["Gates/Trance", 3, null, ["x"], "Yours/Riser"]})");
     CHECK(mixed.favourites == std::vector<std::string>{"Gates/Trance", "Yours/Riser"});
 }
+
+TEST_CASE("A shape length can be absent but an unreadable one makes the library display-only", "[core][json]") {
+    using namespace hba::core;
+    auto doc = Json::parse(R"({"shapes":[{"name":"Saved","points":[[0,1,0,"hold"]]}]})");
+    REQUIRE(editableShapeLibrary(doc));
+    for (const auto& length : Json::array({nullptr, "16", -4, 5000})) {
+        doc["shapes"][0]["quarters"] = length;
+        const auto display = readShapeLibrary(doc);
+        REQUIRE(display.shapes.size() == 1);
+        CHECK(display.shapes.front().quarters == 0.0);
+        CHECK_FALSE(editableShapeLibrary(doc));
+    }
+    doc["shapes"][0]["quarters"] = 4096;
+    const auto editable = editableShapeLibrary(doc);
+    REQUIRE(editable);
+    CHECK(editable->shapes.front().quarters == 4096.0);
+}
