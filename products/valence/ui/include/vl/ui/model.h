@@ -99,6 +99,7 @@ class Model : public hba::kit::Model {
     virtual void setCustomLfoCurveSingleStep(int lane, const hba::dsp::Curve& curve) {
         beginCurveEdit();
         setCustomLfoCurve(lane, curve);
+        endCurveEdit();
     }
 
     virtual ModSlot modSlot(int /*index*/) const { return ModSlot{}; }

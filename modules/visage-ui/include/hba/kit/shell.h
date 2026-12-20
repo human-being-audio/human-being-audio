@@ -37,7 +37,7 @@ class Shell {
     const Context& context() const { return context_; }
     visage::Frame& rootFrame() { return host_.window(); }
 
-    enum class Pointer { move, down, drag, up, doubleClick, wheel };
+    enum class Pointer { move, down, drag, up, cancel, doubleClick, wheel };
     // The display's scale the editor draws at off-screen, from the next openOffscreen or showAt: 2 draws a design
     // pixel as four, as a Retina display does. 1 unless set, never the main screen's, so an editor lays out and draws
     // the same on every machine.

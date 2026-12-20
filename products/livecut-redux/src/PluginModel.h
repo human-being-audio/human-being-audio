@@ -52,6 +52,7 @@ class PluginModel final
     hba::dsp::Curve modCurve(int mod) const override;
     void setModCurve(int mod, const hba::dsp::Curve& curve) override;
     void beginCurveEdit() override { recordUndoBoundary(); }
+    void endCurveEdit() override { dropIfUnchanged(); }
 
     const lc::Telemetry& visuals() const override { return *visuals_; }
     void refreshVisuals() override;

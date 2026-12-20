@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The off-screen harness's script language, shared by every kit editor. One command per line, with
 // coordinates in design pixels:
-//   focus PAGE [TAB] | move X Y | hover X Y [MS] | down X Y | drag X Y | up X Y | dbl X Y | wheel X Y D
+//   focus PAGE [TAB] | move X Y | hover X Y [MS] | down X Y | drag X Y | up X Y | cancel X Y | dbl X Y | wheel X Y D
 //   shift 0|1 | alt 0|1 | right 0|1 | type TEXT | key NAME | tick N | time N | still N | wait MS | size PERCENT
 //   param KEY VALUE | print KEY | expect KEY VALUE [TOLERANCE] | note on|off | shot FILE
 //   choose OPTION | offers OPTION | greyed OPTION | lacks OPTION | dismiss | cc CC VALUE | focused NAME | named

@@ -236,14 +236,14 @@ class ShapeState {
         const bool newLength = s.quarters > 0.0 && !lengthIs(s.quarters);
         if (samePoints && !newLength)
             return;
-        if (samePoints) {
-            m.beginCurveEdit(); // the length alone, as one undo step
-        } else {
-            m.setCurveSingleStep(lane_, s.curve);
-            m.playCurve(lane_); // joins that step
+        m.beginCurveEdit();
+        if (!samePoints) {
+            m.setCurve(lane_, s.curve);
+            m.playCurve(lane_);
         }
         if (newLength)
-            m.setCurveQuarters(lane_, s.quarters); // and this
+            m.setCurveQuarters(lane_, s.quarters);
+        m.endCurveEdit();
     }
 
     // Whether the modulator's cycle is set to `quarters` (its length times its feel; speed apart).

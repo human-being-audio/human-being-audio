@@ -269,3 +269,39 @@ TEST_CASE("An edit the history leaves out records no step and removes none", "[h
     CHECK(model.get(*left) == leftNow);
     CHECK_FALSE(model.canUndo());
 }
+
+TEST_CASE("Returning a Motion point to its starting position preserves Redo", "[history]") {
+    Session session;
+    auto& model = *session.model;
+    if (model.curveCount() == 0)
+        SKIP("This product has no Motion curves");
+    hba::dsp::Curve base{};
+    base.count = 3;
+    base.points[0] = {.x = 0, .y = 0};
+    base.points[1] = {.x = .5f, .y = .25f};
+    base.points[2] = {.x = .75f, .y = .75f};
+    model.beginCurveEdit();
+    model.playCurve(0);
+    model.setCurve(0, base);
+    model.endCurveEdit();
+    REQUIRE(model.curvePlayed(0));
+    REQUIRE(model.curve(0) == base);
+    auto changed = base;
+    changed.points[1].y = .5f;
+    model.setCurveSingleStep(0, changed);
+    REQUIRE(model.curve(0) == changed);
+    model.undo();
+    REQUIRE(model.curve(0) == base);
+    REQUIRE(model.canRedo());
+    model.beginCurveEdit();
+    model.playCurve(0);
+    model.setCurve(0, changed);
+    model.setCurve(0, base);
+    model.endCurveEdit();
+    CHECK(model.curve(0) == base);
+    REQUIRE(model.canRedo());
+    model.redo();
+    CHECK(model.curve(0) == changed);
+    model.undo();
+    CHECK(model.curve(0) == base);
+}

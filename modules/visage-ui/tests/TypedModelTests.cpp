@@ -248,6 +248,8 @@ TEST_CASE("Snapshot gestures can join parameter pairs, curves and matrix edits",
     kit.beginCurveEdit();
     kit.beginJoined(gain);
     kit.end(gain);
+    CHECK(model.openGestures() == 1);
+    kit.endCurveEdit();
     kit.beginMatrixEdit();
     kit.beginJoined(cutoff);
     CHECK(model.openGestures() == 2);

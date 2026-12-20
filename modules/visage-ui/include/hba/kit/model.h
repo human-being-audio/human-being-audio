@@ -224,11 +224,12 @@ class Model {
     // Where the curve's playhead is, 0..1; negative when there is none to show.
     virtual float curvePhase(int /*index*/) const { return -1.0f; }
     virtual void beginCurveEdit() {}
+    virtual void endCurveEdit() {}
     virtual void setCurve(int /*index*/, const hba::dsp::Curve& /*curve*/) {}
-    // An edit as one undo step: the curve, and its modulator set to play it.
     virtual void setCurveSingleStep(int index, const hba::dsp::Curve& c) {
         beginCurveEdit();
         setCurve(index, c);
+        endCurveEdit();
     }
     // The user's saved shapes, read fresh and handed back whole; false if they could not be kept.
     virtual std::vector<Shape> userShapes() const { return {}; }

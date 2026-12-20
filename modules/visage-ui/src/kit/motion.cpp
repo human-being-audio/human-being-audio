@@ -84,6 +84,8 @@ class CurveEditor final : public Panel {
         setName(ctx.model.curveName(lane_) + " curve");
     }
 
+    ~CurveEditor() override { finish(); }
+
     void tick() override {
         if (!isDrawing()) // on a hidden page (isVisible is only this frame's own flag)
             return;
@@ -161,7 +163,6 @@ class CurveEditor final : public Panel {
         const auto inner = innerArea(plot);
         gesture_.setSnapDivisions(divisions());
         editCurve_ = baseCurve();
-        editing_ = false;
         const bool free = e.isShiftDown();
         if (e.shouldTriggerPopup()) {
             const int point =
@@ -188,6 +189,8 @@ class CurveEditor final : public Panel {
         if (gesture_.press(editCurve_, inner, {mx, my}, e.repeat_click_count, free, reach)) {
             begin();
             context_.model.setCurve(lane_, editCurve_);
+            if (!gesture_.active())
+                finish();
         }
         redraw();
     }
@@ -223,13 +226,13 @@ class CurveEditor final : public Panel {
                 Curve scratch = editCurve_; // ends the gesture; a point a click would add is dropped
                 gesture_.release(scratch, innerArea(plotArea()), true);
             }
-            editing_ = false;
+            finish();
             redraw();
             return;
         }
         if (painting_) {
             painting_ = false;
-            editing_ = false;
+            finish();
             redraw();
             return;
         }
@@ -249,7 +252,7 @@ class CurveEditor final : public Panel {
             begin();
             context_.model.setCurve(lane_, editCurve_);
         }
-        editing_ = false;
+        finish();
         redraw();
     }
 
@@ -281,12 +284,18 @@ class CurveEditor final : public Panel {
         context_.model.playCurve(lane_);
         editing_ = true;
     }
-    // A whole-shape edit as one undo step (none when it changes nothing).
+    void finish() {
+        if (!editing_)
+            return;
+        editing_ = false;
+        context_.model.endCurveEdit();
+    }
     void commit(const Curve& c) {
         if (custom() && c == context_.model.curve(lane_))
             return;
-        context_.model.setCurveSingleStep(lane_, c);
-        context_.model.playCurve(lane_);
+        begin();
+        context_.model.setCurve(lane_, c);
+        finish();
     }
     void say(std::string s) {
         note_ = std::move(s);

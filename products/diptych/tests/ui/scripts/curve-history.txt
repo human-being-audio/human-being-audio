@@ -1,0 +1,22 @@
+focus 5 0
+tick 15
+down 493 513
+drag 493 592
+up 493 592
+expect curve.1.played 1
+expect curve.1.at.0.25 0 0.02
+down 493 592
+drag 493 553
+expect curve.1.at.0.25 0.5 0.02
+drag 493 592
+up 493 592
+expect curve.1.at.0.25 0 0.02
+down 493 592
+drag 493 553
+drag 493 592
+cancel 493 592
+expect curve.1.at.0.25 0 0.02
+shot returned.png
+expect curve.1.points 2
+dbl 493 592
+expect curve.1.points 1

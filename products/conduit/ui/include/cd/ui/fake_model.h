@@ -29,7 +29,10 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     void setModRoute(int slot, const ModRoute& route) override;
     Curve modCurve(int mod) const override;
     void setModCurve(int mod, const Curve& curve) override;
-    void beginCurveEdit() override { pushUndo(); }
+    void beginCurveEdit() override {
+        SnapshotGestures::beginCurveEdit();
+        pushUndo();
+    }
 
     const Visuals& visuals() override { return visuals_; }
     void refreshVisuals() override {

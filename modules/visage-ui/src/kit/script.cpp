@@ -282,6 +282,8 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             shell.pointer(P::down, x, y, shift);
         } else if (cmd == "drag" && ls >> x >> y) {
             shell.pointer(P::drag, x, y, shift);
+        } else if (cmd == "cancel" && ls >> x >> y) {
+            shell.pointer(P::cancel, x, y, shift);
         } else if (cmd == "up" && ls >> x >> y) {
             shell.pointer(P::up, x, y, shift);
         } else if (cmd == "dbl" && ls >> x >> y) {

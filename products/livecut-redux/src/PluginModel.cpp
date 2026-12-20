@@ -398,13 +398,13 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
 
 void PluginModel::recordUndoBoundary() {
     if (!applyingSnapshot_) {
-        dropIfUnchanged(); // the step before, if it changed nothing (a curve edit has no end to drop it at)
+        dropIfUnchanged();
         processor_.history.push(captureSnapshot());
     }
 }
 
 void PluginModel::undo() {
-    dropIfUnchanged(); // a curve edit that changed nothing (a click on a point) leaves no step
+    dropIfUnchanged();
     if (const auto target = processor_.history.undo(captureSnapshot()))
         applySnapshot(*target);
 }
