@@ -108,9 +108,9 @@ juce::Result CaptureService::prepareHitDragWav(std::uint64_t id, bool pinned, do
     const double at = std::clamp(fraction * frames, 0., frames - 1.);
     auto start = std::max(0., finder.next(view, at + 1., 0.));
     // Allow a pointer slightly to the left of the peak.
-    const auto near = finder.next(view, at, std::min(frames - 1., at + .025 * view.rate));
-    if (near > 0 && near - at < at - start)
-        start = near;
+    const auto nextAttack = finder.next(view, at, std::min(frames - 1., at + .025 * view.rate));
+    if (nextAttack > 0 && nextAttack - at < at - start)
+        start = nextAttack;
     const auto next = finder.next(view, start, frames - 1.);
     const auto begin = static_cast<std::size_t>(start);
     const auto end = next > start ? static_cast<std::size_t>(next) : audio.size();

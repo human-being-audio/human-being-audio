@@ -343,6 +343,7 @@ std::unique_ptr<Page> padPage(Context& ctx) {
         return name(ctx, ParamId::padTrigger) + " · " + name(ctx, ParamId::padLength) + " steps";
     });
     auto& p = *page;
+    p.setRole("Play a pad to recut the input.");
     p.chooser(ParamId::padLaunch, "Launch");
     p.chooser(ParamId::padRelease, "Release");
     p.chooser(ParamId::padLength, "Steps");

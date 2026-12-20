@@ -115,9 +115,9 @@ void PhrasePads::analyse(StereoFrame input, std::int64_t frame, double beat, dou
         h = {frame, level, 0};
         hitWrite = (hitWrite + 1) % 32;
         hitCount = std::min(32, hitCount + 1);
-        const auto near = std::round(beat * 4.);
-        const double error = beat - .25 * near;
-        const auto place = static_cast<std::size_t>(static_cast<int>(std::fmod(near + 16., 16.)) & 15);
+        const auto nearestStep = std::round(beat * 4.);
+        const double error = beat - .25 * nearestStep;
+        const auto place = static_cast<std::size_t>(static_cast<int>(std::fmod(nearestStep + 16., 16.)) & 15);
         if (std::abs(error) < .112)
             feel[place] = .35 * feel[place] + .65 * error;
         if (place % 4 == 0 && std::abs(error) < .12) {
