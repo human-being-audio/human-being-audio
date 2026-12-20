@@ -234,6 +234,32 @@ Curve gatesAndGlides() {
 }
 } // namespace
 
+TEST_CASE("A Motion line fits exactly when its final endpoints fit", "[dsp][motion]") {
+    Curve original = curve_ops::randomise(42, 32, 0);
+    REQUIRE(curve_ops::repeat(original, 2));
+    REQUIRE(original.count == kMaxCurvePoints);
+    constexpr float start = 16.f / 64.f;
+    constexpr float end = 17.f / 64.f;
+    for (bool backwards : {false, true}) {
+        CAPTURE(backwards);
+        Curve c = original;
+        const bool accepted = backwards ? curve_ops::drawLine(c, end, 0.5f, start, -0.5f)
+                                        : curve_ops::drawLine(c, start, -0.5f, end, 0.5f);
+        CHECK(accepted);
+        CHECK(c.count == kMaxCurvePoints);
+        CHECK(evaluate(c, start) == -0.5f);
+        CHECK(evaluate(c, (start + end) / 2) == 0.f);
+        CHECK(evaluate(c, end) == 0.5f);
+        CHECK(evaluate(c, 17.5 / 64.) == 0.5f);
+        CHECK(evaluate(c, 18. / 64.) == evaluate(original, 18. / 64.));
+    }
+    Curve c = original;
+    CHECK_FALSE(curve_ops::drawLine(c, start, -0.5f, 16.5f / 64.f, 0.5f));
+    CHECK(c == original);
+    REQUIRE(curve_ops::drawLine(c, start, -0.5f, 18.f / 64.f, 0.5f));
+    CHECK(c.count == kMaxCurvePoints - 1);
+}
+
 TEST_CASE("Shape edits do exactly what they say", "[dsp][motion][curve]") {
     const Curve c = gatesAndGlides();
 
