@@ -468,7 +468,7 @@ for variant, parent in {
     "locked-half-open": "pad-suction-pump",
     "locked-push-the-four": "pad-rush-drop",
     "breaks-jump-over-one": "jungle-fill",
-    "breaks-folding-snare": "pad-loop-fold"
+    "breaks-folding-snare": "pad-loop-fold",
 }.items():
     TABLE[variant] = TABLE[parent].copy()
 
