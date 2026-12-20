@@ -4,6 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import listening from "../../film/series/listening.json" with { type: "json" };
 import cuts from "../../film/series/takes/cuts.json" with { type: "json" };
 import { PLATFORMS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
 import { plainText } from "../lib/inline.ts";
@@ -106,11 +107,7 @@ void test("the tested hosts name every runner release.yml tests on", () => {
   assert.doesNotMatch(hosts, /demo was recorded/u);
   const native = new Set([
     // Listening sessions use the plug-ins’ own editor snapshots, outside the live takes.
-    "kindred",
-    "sistrum",
-    "soliton",
-    "strand",
-    "varactor",
+    ...listening,
     ...Object.entries(cuts)
       .filter(([, take]) => "native" in take && take.native)
       .map(([slug]) => slug),

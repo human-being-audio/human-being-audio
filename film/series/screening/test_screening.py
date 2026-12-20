@@ -18,8 +18,10 @@ class Review(unittest.TestCase):
                 (new / f"datum.{suffix}").write_text("WEBVTT\n\n")
             items = screening.playlist(dest, preview=True)
             expected = json.loads((screening.ROOT / "studio.json").read_text())["products"]
+            separate = {"afterbar", *json.loads((screening.HERE.parent / "listening.json").read_text())}
+            self.assertTrue(separate.isdisjoint(p["slug"] for p in items))
             self.assertEqual(
-                {p["slug"] for p in items} | {"afterbar"},
+                {p["slug"] for p in items} | separate,
                 {s for s, p in expected.items() if not p.get("stage")},
             )
             self.assertNotIn("afterbar", {p["slug"] for p in items})

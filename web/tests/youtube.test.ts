@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
+import listening from "../../film/series/listening.json" with { type: "json" };
 import { ARCHIVE, PRODUCTS, STUDIO } from "../lib/catalog.ts";
 import { readRepoFile, repoRoot } from "../lib/evidence-fs.ts";
 import { manualPath } from "../lib/manuals.ts";
@@ -54,11 +55,7 @@ void test("the chapters start where film/src/Sessions.tsx cuts the sections", ()
   );
   assert.deepEqual(SECTION_FRAMES, [0, 504, 840, 1176]);
   for (const { chapters, description, product } of videos) {
-    if (
-      ["strand", "soliton", "kindred", "sistrum", "varactor"].includes(
-        product.slug
-      )
-    ) {
+    if (listening.includes(product.slug)) {
       const captions = readRepoFile(
         `web/public/media/${product.slug}/${product.slug}-demo.vtt`
       );
