@@ -70,7 +70,9 @@ if(NOT TARGET hba_plugin_host)
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/visage_surface.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/midi_expression.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/system_trash.cpp")
-    if(APPLE)
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        target_sources(hba_plugin_host INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/src/IosSurface.mm")
+    elseif(APPLE)
         target_sources(hba_plugin_host INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/src/MacSurface.mm")
     endif()
     if(WIN32)

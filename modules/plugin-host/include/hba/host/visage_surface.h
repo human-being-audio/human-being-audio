@@ -23,6 +23,11 @@ struct VisageSurface : juce::NSViewComponent {
     void useHostFileDropTarget();
     void* nativeHandle(juce::ComponentPeer* /*peer*/) { return getView(); }
 };
+#elif JUCE_IOS
+struct VisageSurface : juce::UIViewComponent {
+    VisageSurface();
+    void* nativeHandle(juce::ComponentPeer* /*peer*/) { return getView(); }
+};
 #elif JUCE_LINUX
 struct VisageSurface : juce::XEmbedComponent {
     VisageSurface() : juce::XEmbedComponent(juce::XEmbedComponentOptions{}) {}

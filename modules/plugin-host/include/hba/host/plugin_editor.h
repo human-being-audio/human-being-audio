@@ -97,11 +97,18 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
             tuningFiles_.emplace(owner.tuning, model_, *this);
         }
         setOpaque(true);
+#if JUCE_IOS
+        // The app's window or a host's view decides the editor's area, and JUCE's AUv3 wrapper offers a host only
+        // the view sizes these limits accept: all of them. surfaceArea() shows the design whole inside the area.
+        setResizable(true, false);
+        setResizeLimits(1, 1, 16384, 16384);
+#else
         setResizable(true, true);
         const auto smallest = hba::ui::scaledExtent(design_, hba::ui::kMinEditorScale);
         const auto largest = hba::ui::scaledExtent(design_, hba::ui::kMaxEditorScale);
         setResizeLimits(smallest.width, smallest.height, largest.width, largest.height);
         getConstrainer()->setFixedAspectRatio(static_cast<double>(design_.width) / static_cast<double>(design_.height));
+#endif
         showAtScale(openingScale());
         settingSize_ = false;
     }
@@ -130,21 +137,46 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
     void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(backgroundArgb_)); }
 
     void resized() override {
-        nativeHost_.setBounds(getLocalBounds());
-        controls_.setBounds(getLocalBounds());
+        const auto surface = surfaceArea();
+        nativeHost_.setBounds(surface);
+        controls_.setBounds(surface);
         about_.setBounds(getLocalBounds());
 #if !JUCE_WINDOWS
         if (attachedTo_ != nullptr)
-            view_.setSize(getWidth(), getHeight());
+            view_.setSize(surface.getWidth(), surface.getHeight());
 #endif
+#if JUCE_IOS
+        // Every size here is the host's, so none is kept as the player's. A host can also give the editor its
+        // first area only once it is on screen.
+        if (attachedTo_ == nullptr)
+            attachWhenOnScreen();
+#else
         // Any size not set here is the player's: a corner drag, or the host's window edge.
         // A host that ignores the size limits (a 0 x 0 window) leaves the kept size as it was.
         if (!settingSize_ && hba::ui::isEditorScale(scale()))
             setSessionEditorScale(session_, scale());
+#endif
     }
 
     // The scale the editor is shown at: 1 is its design size.
-    double scale() const { return static_cast<double>(getWidth()) / static_cast<double>(design_.width); }
+    double scale() const { return static_cast<double>(surfaceArea().getWidth()) / static_cast<double>(design_.width); }
+
+    // Where the design is drawn in the editor: all of it on a desktop, where the editor is always the design at some
+    // scale. iOS gives the editor an area of any shape, and the design is shown whole in the middle of it.
+    juce::Rectangle<int> surfaceArea() const {
+#if JUCE_IOS
+        const auto fitted = hba::ui::fittedExtent(design_, {getWidth(), getHeight()});
+        return juce::Rectangle<int>(fitted.width, fitted.height).withCentre(getLocalBounds().getCentre());
+#else
+        return getLocalBounds();
+#endif
+    }
+
+    // A control's place in the editor, for a menu to open beside.
+    juce::Rectangle<int> anchorArea(visage::Frame& anchor) {
+        const auto surface = surfaceArea();
+        return controlBounds(anchor, view_.rootFrame(), surface.getWidth()) + surface.getPosition();
+    }
 
     void parentHierarchyChanged() override { attachWhenOnScreen(); }
 
@@ -171,6 +203,11 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
 
     // The editor opens where the player just double-clicked the plug-in, so on the screen under the pointer.
     double openingScale() const {
+#if JUCE_IOS
+        // The size a host is told the editor would like: an extension has no pointer and no screen of its own to
+        // fit, and the host gives the editor its area whatever it asks for.
+        return 1.0;
+#else
         const auto workArea = workAreaAround(juce::Desktop::getInstance().getMainMouseSource().getScreenPosition());
         auto kept = sessionEditorScale(session_);
         if (!kept)
@@ -178,6 +215,7 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         if (kept && hba::ui::fitsWorkArea(hba::ui::scaledExtent(design_, *kept), workArea))
             return *kept;
         return hba::ui::openingPercent(design_, workArea) / 100.0;
+#endif
     }
 
     void showAtScale(double s) {
@@ -199,7 +237,7 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
             const int percent = hba::ui::kEditorScalePercents[i];
             menu.addItem(static_cast<int>(i) + 1, juce::String(percent) + "%", true, percent == now);
         }
-        const auto area = controlBounds(anchor, view_.rootFrame(), getWidth());
+        const auto area = anchorArea(anchor);
         menu.showMenuAsync(
             juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(area)),
             [editor = juce::Component::SafePointer<StudioPluginEditor>(this)](int selection) {
@@ -236,7 +274,7 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         menu.addSeparator(); // JUCE drops it when no action went in
         menu.addItem(count + 1, hba::ui::kSaveUserPresetLabel);
         menu.addItem(count + 2, hba::ui::copyABMenuLabel(model_.isSlotB()));
-        const auto area = controlBounds(anchor, view_.rootFrame(), getWidth());
+        const auto area = anchorArea(anchor);
         menu.showMenuAsync(
             juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(area)),
             [editor = juce::Component::SafePointer<StudioPluginEditor>(this), count, mutateId,
@@ -279,7 +317,12 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
             return;
         view_.attach(nativeView, bounds.getWidth(), bounds.getHeight());
 #else
-        view_.attach(nativeView, getWidth(), getHeight());
+        const auto surface = surfaceArea();
+#if JUCE_IOS
+        if (surface.isEmpty())
+            return;
+#endif
+        view_.attach(nativeView, surface.getWidth(), surface.getHeight());
 #endif
         attachedTo_ = nativeView;
 #if JUCE_MAC || JUCE_WINDOWS
