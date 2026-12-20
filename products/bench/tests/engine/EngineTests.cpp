@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <string_view>
 #include <vector>
 
 using Catch::Approx;
@@ -691,4 +692,32 @@ TEST_CASE("Sweeping LUT mix and Spice drive across 1e-5 produces no latency jump
         measureSweepMaxSecondDiff(bn::ModuleKind::spiceAdaa, bn::ParamId::laneAChar1, 0.35f, 0.05f, 0.0f);
     INFO("SpiceAdaaModule foldAmt sweep across 1e-4 max |d2| = " << spiceFoldD2);
     REQUIRE(spiceFoldD2 < 0.18);
+}
+
+TEST_CASE("Backplane holds a short burst under the true-peak ceiling across block boundaries", "[engine]") {
+    constexpr std::string_view burst = "+++-+++-+-+-+---+-+-+-+--+-+";
+    auto p = bypassAllSlots(bn::SplitMode::parallel);
+    p[bn::ParamId::mix] = 0;
+    p[bn::ParamId::limit] = 1;
+    p[bn::ParamId::outputGain] = 12;
+    p[bn::ParamId::ceiling] = -6;
+    for (double rate : {44100., 48000., 96000.}) {
+        bn::Engine engine;
+        engine.setParams(p);
+        engine.setRoutes({});
+        engine.prepare(rate, 256);
+        std::vector<float> in(4096), silence(in.size()), left, right;
+        for (std::size_t i = 0; i < burst.size(); ++i)
+            in[240 + i] = (burst[i] == '+' ? 1.f : -1.f) * (i + 5 >= burst.size() ? 1.f : 0.125f);
+        runBlock(engine, in, silence, left, right, 256);
+        std::vector<float> audio;
+        for (std::size_t i = 0; i < left.size(); ++i) {
+            audio.push_back(left[i]);
+            audio.push_back(right[i]);
+        }
+        const double peak = hba::dsp::gainToDb(hba::dsp::stereoTruePeak(audio));
+        CAPTURE(rate, peak);
+        CHECK(peak > -6.1);
+        CHECK(peak <= -6.);
+    }
 }

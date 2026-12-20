@@ -290,17 +290,22 @@ class Limiter {
 public:
     static constexpr double kLookaheadSeconds = 0.0015;
     static constexpr double kReleaseSeconds = 0.08;
-    static constexpr double kMarginDb = 0.05;
+    static constexpr double kMarginDb = 0.08;
     static constexpr std::size_t kMaxDelayed = 4;
 
     void prepare(double sampleRate, double releaseSeconds = kReleaseSeconds) {
         const double sr = std::isfinite(sampleRate) ? std::max(sampleRate, 1.0) : 48000.0;
         const double rel = std::isfinite(releaseSeconds) ? std::max(releaseSeconds, 1.0e-6) : kReleaseSeconds;
-        lookahead_ = std::max(1, static_cast<int>(std::lround(kLookaheadSeconds * sr)));
-        delay_ = lookahead_ - 1 + TruePeakDetector::kDelay;
+        const int lookahead = std::max(1, static_cast<int>(std::lround(kLookaheadSeconds * sr)));
+        delay_ = lookahead - 1 + TruePeakDetector::kDelay;
         for (auto& d : delays_) d.prepare(delay_);
-        hold_.prepare(lookahead_);
-        box_.assign(static_cast<std::size_t>(lookahead_), 1.0);
+        // Round both ends of the attack and settle four samples early. A gain corner at
+        // the peak breaks the cancellation between the sinc taps on opposite sides.
+        const int guard = std::min(4, lookahead - 1);
+        const int attack = lookahead - guard;
+        hold_.prepare(lookahead + guard);
+        first_.prepare((attack + 1) / 2);
+        second_.prepare(attack / 2 + 1);
         releaseCoef_ = onePoleCoef(rel, 1.0 / sr);
         reset();
     }
@@ -308,10 +313,8 @@ public:
         for (auto& d : delays_) d.clear();
         detector_.reset();
         hold_.reset();
-        for (auto& x : box_)
-            x = 1.0;
-        boxSum_ = static_cast<double>(lookahead_);
-        boxPos_ = 0;
+        first_.reset();
+        second_.reset();
         released_ = 1.0;
         previousRequired_ = 1.0;
         gain_ = 1.0;
@@ -324,7 +327,7 @@ public:
     void process(double& left, double& right, std::array<double, N>& delayed, double ceiling,
                  double amount) noexcept HBA_NONBLOCKING {
         static_assert(N <= kMaxDelayed);
-        if (box_.empty())
+        if (delay_ == 0)
             return;
         if (!std::isfinite(left))
             left = 0.0;
@@ -340,18 +343,7 @@ public:
         const double held = hold_.process(covering);
         released_ = held < released_ ? held : released_ + releaseCoef_ * (held - released_);
 
-        boxSum_ += released_ - box_[static_cast<std::size_t>(boxPos_)];
-        box_[static_cast<std::size_t>(boxPos_)] = released_;
-        boxPos_ = boxPos_ + 1 == lookahead_ ? 0 : boxPos_ + 1;
-        if (boxPos_ == 0) {
-            // Periodically re-sum to eliminate accumulated floating-point drift.
-            double exact = 0.0;
-            for (double v : box_)
-                exact += v;
-            boxSum_ = exact;
-        }
-        const double smooth = std::clamp(boxSum_ / lookahead_, 0.0, 1.0);
-
+        const double smooth = std::clamp(second_.step(first_.step(released_)), 0.0, 1.0);
         const double safeAmount = std::isfinite(amount) ? std::clamp(amount, 0.0, 1.0) : 1.0;
         gain_ = 1.0 - safeAmount * (1.0 - smooth);
         left = delays_[0].process(left) * gain_;
@@ -369,10 +361,33 @@ private:
   TruePeakDetector detector_;
   MovingMinimum hold_;
   std::array<DelayLine<double>, 2 + kMaxDelayed> delays_{};
-  std::vector<double> box_;
-  double boxSum_ = 1.0;
-  int boxPos_ = 0;
-  int lookahead_ = 1;
+  struct Average {
+      std::vector<double> history;
+      double sum = 0.0;
+      std::size_t pos = 0;
+
+      void prepare(int length) { history.resize(static_cast<std::size_t>(length)); }
+
+      void reset() noexcept HBA_NONBLOCKING {
+          for (auto& x : history)
+              x = 1.0;
+          sum = static_cast<double>(history.size());
+          pos = 0;
+      }
+
+      double step(double x) noexcept HBA_NONBLOCKING {
+          sum += x - history[pos];
+          history[pos] = x;
+          if (++pos == history.size()) {
+              pos = 0;
+              sum = 0.0;
+              for (double value : history)
+                  sum += value;
+          }
+          return sum / static_cast<double>(history.size());
+      }
+  };
+  Average first_, second_;
   int delay_ = 0;
   double releaseCoef_ = 1.0;
   double released_ = 1.0;
