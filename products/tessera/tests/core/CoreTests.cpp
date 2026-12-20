@@ -10,6 +10,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <clocale>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -145,4 +146,37 @@ TEST_CASE("Pitch Lock finds low strings at the source rate across the terrain", 
             }
         }
     }
+}
+
+TEST_CASE("Delaunay reads the same cutoff text in a preset and a host with either decimal separator",
+          "[core][preset]") {
+    struct NumericLocale {
+        std::string original = std::setlocale(LC_NUMERIC, nullptr);
+        ~NumericLocale() { std::setlocale(LC_NUMERIC, original.c_str()); }
+    } restore;
+    const auto& spec = ts::kParams[static_cast<std::size_t>(ts::ParamId::filterCutoff)];
+    const auto check = [&] {
+        CAPTURE(std::setlocale(LC_NUMERIC, nullptr));
+        CHECK(ts::formatValue(spec, 2400) == "2.40 kHz");
+        CHECK(ts::parseValue(spec, "2.4 kHz") == 2400.0f);
+        CHECK(ts::parseValue(spec, "2,4 kHz") == 2400.0f);
+        CHECK_FALSE(ts::parseValue(spec, "2,4.5 kHz"));
+        for (const auto* text : {R"({"product":"tessera","schemaVersion":1,"params":{"filterCutoff":"2.4 kHz"}})",
+                                 R"({"product":"tessera","schemaVersion":1,"params":{"filterCutoff":2400}})"}) {
+            const auto preset = ts::parsePreset(text);
+            REQUIRE(preset);
+            CHECK(preset->params[ts::ParamId::filterCutoff] == 2400.0f);
+        }
+    };
+    REQUIRE(std::setlocale(LC_NUMERIC, "C") != nullptr);
+    check();
+    for (const auto* name : {"de_DE.UTF-8", "German_Germany.1252", "fr_FR.UTF-8"}) {
+        if (std::setlocale(LC_NUMERIC, name) && std::string_view(std::localeconv()->decimal_point) == ",") {
+            check();
+            return;
+        }
+    }
+#if defined(__APPLE__) || defined(_WIN32)
+    FAIL("A comma decimal locale is required to exercise preset recall");
+#endif
 }
