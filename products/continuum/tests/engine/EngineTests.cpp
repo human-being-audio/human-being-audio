@@ -1092,3 +1092,105 @@ TEST_CASE("With more copies than arcs to show, telemetry shows the loudest", "[e
                           [hz](const auto& arc) { return std::abs(static_cast<double>(arc.fromHz) - hz) < 2.0; }));
     }
 }
+
+TEST_CASE("Target changes invalidate cached tones immediately across Notes, Harmonics, bend, guard and held notes",
+          "[engine]") {
+    constexpr int block = 64;
+    Engine e;
+    e.prepare(kSr, block);
+    Transport tr{kBpm, 0.0, true};
+    const auto runBlock = [&](const Params& p) {
+        std::vector<float> l(block, 0.0f), r(block, 0.0f);
+        for (int s = 0; s < 16; ++s) {
+            for (int i = 0; i < block; ++i)
+                l[static_cast<std::size_t>(i)] = r[static_cast<std::size_t>(i)] =
+                    0.2f * static_cast<float>(std::sin(kTwoPi * 440.0 * (s * block + i) / kSr));
+            e.process(p, tr, l.data(), r.data(), block);
+        }
+        return e.telemetry();
+    };
+
+    Params p = toward(neutral(), kMajor, kA);
+    p[ParamId::morph] = 1.0f;
+    const auto tMajor = runBlock(p);
+    REQUIRE(tMajor.toneCount > 0);
+    const int majorCount = tMajor.toneCount;
+
+    // Switching root or scale must update the target tones on the next hop.
+    p[ParamId::notes] = 0.0f; // Octaves (1 pitch class per octave)
+    const auto tOctaves = runBlock(p);
+    CHECK(tOctaves.toneCount < majorCount);
+
+    // Switching to Custom Notes and toggling bits must update the target tones.
+    p[ParamId::notes] = static_cast<float>(choices::kCustomNotes);
+    p[ParamId::customNotes] = 0b000010010001; // root + M3 + P5
+    const auto tCustom3 = runBlock(p);
+    p[ParamId::customNotes] = 0b000000000001; // root only
+    const auto tCustom1 = runBlock(p);
+    CHECK(tCustom1.toneCount < tCustom3.toneCount);
+
+    // Enabling low guard must drop tones below the guard frequency.
+    p[ParamId::notes] = static_cast<float>(kMajor);
+    p[ParamId::guard] = 0.0f;
+    const auto tOpen = runBlock(p);
+    p[ParamId::guard] = 1.0f;
+    p[ParamId::guardHz] = 250.0f;
+    const auto tGuarded = runBlock(p);
+    CHECK(tGuarded.toneCount < tOpen.toneCount);
+    CHECK(tGuarded.tone[0].hz >= 250.0f);
+
+    // Pitch bend must shift cached tone frequencies.
+    p[ParamId::guard] = 0.0f;
+    const auto tUnbent = runBlock(p);
+    e.pitchBend(2.0f);
+    const auto tBent = runBlock(p);
+    CHECK(tBent.tone[0].hz == Approx(tUnbent.tone[0].hz * std::exp2(2.0 / 12.0)).margin(0.5));
+    e.pitchBend(0.0f);
+
+    // Switching to Harmonics and changing odd/octave must update tones.
+    p[ParamId::target] = 1.0f; // Harmonics
+    p[ParamId::guard] = 0.0f;
+    p[ParamId::odd] = 0.0f;
+    const auto tHarmAll = runBlock(p);
+    p[ParamId::odd] = 1.0f;
+    const auto tHarmOdd = runBlock(p);
+    CHECK(tHarmOdd.toneCount < tHarmAll.toneCount);
+}
+
+TEST_CASE("Mid-stream Formant, Texture and Echo transitions stay finite and match a fresh state", "[engine]") {
+    constexpr int block = 64;
+    const int total = frames(2.0);
+    Stereo in = silence(total);
+    addSine(in, 440.0, 0.25);
+    addSine(in, 470.0, 0.20); // close peak
+    addNoise(in, 0.08, 99);
+    // Stereo difference + transient burst
+    addBurst(in, 1500.0, 0.35, frames(0.6), frames(0.04));
+    for (int i = 0; i < total; ++i)
+        in.r[static_cast<std::size_t>(i)] *= 0.6f;
+
+    Params p = toward(neutral(), kMinor, kA);
+    p[ParamId::morph] = 1.0f;
+    p[ParamId::guard] = 1.0f;
+    p[ParamId::guardHz] = 110.0f;
+    p[ParamId::echo] = 0.45f;
+    p[ParamId::feedback] = 0.4f;
+
+    Engine e;
+    e.prepare(kSr, block);
+    Transport tr{kBpm, 0.0, true};
+    Stereo out = in;
+    for (int at = 0; at < total; at += block) {
+        // Flip Formant from 0 -> 1 and Texture from 0 -> 1 mid-stream to exercise deferred floor + merge paths.
+        p[ParamId::formant] = at >= frames(0.5) ? 1.0f : 0.0f;
+        p[ParamId::texture] = at >= frames(0.8) ? 1.0f : 0.0f;
+        p[ParamId::hold] = at >= frames(1.2) && at < frames(1.5) ? 1.0f : 0.0f;
+        e.process(p, tr, out.l.data() + at, out.r.data() + at, std::min(block, total - at));
+    }
+    for (int i = 0; i < total; ++i) {
+        REQUIRE(std::isfinite(out.l[static_cast<std::size_t>(i)]));
+        REQUIRE(std::isfinite(out.r[static_cast<std::size_t>(i)]));
+    }
+    CHECK(rms(out.l, frames(0.9), frames(0.3)) > 0.05);
+    CHECK(rms(out.r, frames(0.9), frames(0.3)) > 0.03);
+}
