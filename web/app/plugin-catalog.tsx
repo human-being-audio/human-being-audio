@@ -5,6 +5,7 @@ import { ViewTransition } from "react";
 
 import type { Product, ProductFamily, ProductSlug } from "../lib/catalog.ts";
 import { FAMILIES, PRODUCTS } from "../lib/catalog.ts";
+import { collectionPath, shelfCollectionSlug } from "../lib/collections.ts";
 import { cardPicture } from "../lib/product-images.ts";
 import type { ProductRelease } from "../lib/releases.ts";
 import { formatPrice } from "../lib/store.ts";
@@ -73,7 +74,7 @@ const Card = ({
     >
       <div className="card__frame">
         <Image
-          alt=""
+          alt={`${product.name} ${product.kind} plugin interface`}
           className="card__shot"
           sizes="(max-width: 46rem) 92vw, (max-width: 72rem) 46vw, 26rem"
           src={cardPicture(slug)}
@@ -148,7 +149,9 @@ const PluginCatalog = ({
             <div className="shelf" data-family={shelf.family} key={shelf.id}>
               <div className="shelf__head">
                 <ShelfHeading className="shelf__title">
-                  {shelf.label}
+                  <Link href={collectionPath(shelfCollectionSlug(shelf.id))}>
+                    {shelf.label}
+                  </Link>
                 </ShelfHeading>
                 <p className="shelf__meta mono">
                   {FAMILIES.find(({ id }) => id === shelf.family)?.label}

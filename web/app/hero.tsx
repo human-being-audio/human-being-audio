@@ -217,9 +217,9 @@ const Hero = ({ sales }: { sales: Sales }) => {
             style={hueStyle(firstProduct.hue)}
           >
             <div className="dock__head">
-              <h2 className="dock__title" id="dock-title">
+              <p className="dock__title" id="dock-title">
                 Sculpture controls
-              </h2>
+              </p>
               <span className="dock__head-actions">
                 <span className="dock__meta mono" data-backend="">
                   3D: loading…

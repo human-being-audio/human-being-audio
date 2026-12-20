@@ -33,7 +33,10 @@ const read = async ({ params }: Props) => {
 export const generateMetadata = async (props: Props): Promise<Metadata> => {
   const chapter = await read(props);
   return {
-    ...pageMeta(`/learn/blind-corner/${chapter.slug}`, courseCard(chapter)),
+    ...pageMeta(`/learn/blind-corner/${chapter.slug}`, courseCard(chapter), {
+      publishedTime: FIELD_GUIDE_UPLOAD_DATE,
+      type: "article",
+    }),
     title: `${chapter.title} · Blind Corner`,
     description: chapter.seoDescription,
   };

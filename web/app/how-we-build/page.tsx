@@ -16,7 +16,7 @@ import JsonLd from "../json-ld.tsx";
 import "./how-we-build.css";
 
 export const metadata: Metadata = {
-  ...pageMeta("/how-we-build"),
+  ...pageMeta("/how-we-build", undefined, { type: "article" }),
   description:
     "How Human Being Audio builds plugins with AI agents and human review: automated tests, per-plugin verification results, credits and support.",
   title: "How we build",

@@ -153,10 +153,10 @@ const Hub = () => (
               <p className="label">
                 0{index + 1}　{PRODUCTS_BY_SLUG[slug].name} · {topic}
               </p>
-              <h2>
+              <h3>
                 {title}
                 <span aria-hidden="true"> ↗</span>
-              </h2>
+              </h3>
               <p>{intro}</p>
             </div>
           </Link>
