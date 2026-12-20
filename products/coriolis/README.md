@@ -19,7 +19,24 @@ Four parallel or cascaded effect nodes wire together through four DP/4-style rou
 - **Cross-feedback & ESP saturation:** Bipolar `B -> A`, `D -> C`, and `Spiral` loops feed through an asymmetric saturator and a passive energy tank that prevents runaway clipping even at extreme settings.
 - **Sub Shield, Post Filter & Tilt:** An LR4 crossover keeps sub-bass strictly mono and untouched below `Mono Below` (`20–300 Hz`), while the wet high band passes through any of the studio's 23 filter models (`hba::dsp::Filter`) plus a 1 kHz bilinear tilt shelf.
 - **Empirical truth tests:** Drawn frequency responses for `Phaser-DDL`, `Cavity`, and `Tone & Space` (Post Filter + Tilt) are generated from `core/include/co/field_law.h` and held against sine probes through the engine within 0.05 dB (`tests/engine/TruthTests.cpp`).
-- **Modulation & 36 factory presets:** Four Motion modulators, input/sidechain `Env`, MIDI `Key` (glided), `Bend`, `Wheel`, `Slide`, `Pressure`, and eight bespoke loudness-compensated macros per preset route through a 32-slot via-scaled modulation matrix with per-route response curves.
+- **Modulation & 100 factory presets:** Four Motion modulators, input/sidechain `Env`, MIDI `Key` (glided), `Bend`, `Wheel`, `Slide`, `Pressure`, and eight bespoke loudness-compensated macros per preset route through a 32-slot via-scaled modulation matrix with per-route response curves.
+
+## Where to start
+
+The first 36 host programs keep their numbers, including Init. The next 64 are grouped by what you want to do.
+
+| Category | Try this | Play it |
+| --- | --- | --- |
+| Dub | Kingston Relay | Raise Throw on the last chord of a phrase to leave a trail of repeats. |
+| Drum Rooms | Snare Guillotine | Stretch the gated reflections with Gate, then tune the hit with Shell. |
+| Bass | Rottweiler | Sweep Snarl across a held low note and shape its resonance with Jaw. |
+| Vocals | Two Takes Apart | Ease up Double for a wider pair, then add the chorus with Stack. |
+| Modulation | Cathedral Rotor | Push Fast on a sustained organ chord to accelerate the rotor. |
+| Pitch | Mirror Canon | Trade the upper and lower voices with Treble and Bass. |
+| Transitions | Gravity Well | Push Collapse across a fill until the echoes become a metallic ring. |
+| Atmospheres | After the Lights | Turn up Goodbye to darken the repeats and let the room take over. |
+
+Each of these patches starts with its signature gesture on macro 1. Macro 4 brings a Motion lane into the stereo width via the matrix. The last macro moves the sound closer or further away.
 
 `co-render` (`tools/render.cpp`) renders any preset over deterministic multi-genre material offline for listening, measuring, and macro audits.
 

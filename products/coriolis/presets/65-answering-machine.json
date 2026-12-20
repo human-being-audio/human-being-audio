@@ -1,0 +1,300 @@
+{
+    "version": 1,
+    "name": "Answering Machine",
+    "category": "Vocals",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "morph": 0.22,
+        "swirl": 0.26,
+        "topology": "Cross",
+        "fbBtoA": 0.0,
+        "fbDtoC": 0.22,
+        "fbSpiral": -0.16,
+        "envToMorph": 0.0,
+        "freeze": false,
+        "nodeAEngine": "Vortex",
+        "nodeARate": 0.29,
+        "nodeADepth": 0.18,
+        "nodeASpread": 0.08,
+        "nodeAFeedback": 0.38,
+        "nodeALevel": 0.64,
+        "nodeBEngine": "Micro-Pitch",
+        "nodeBRate": 0.15,
+        "nodeBDepth": 0.57,
+        "nodeBSpread": 0.24,
+        "nodeBFeedback": -0.21,
+        "nodeBLevel": 0.56,
+        "nodeCEngine": "Cavity",
+        "nodeCRate": 0.66,
+        "nodeCDepth": 0.47,
+        "nodeCSpread": 0.54,
+        "nodeCFeedback": 0.22,
+        "nodeCLevel": 0.81,
+        "nodeDEngine": "Non-Lin Halo",
+        "nodeDRate": 0.46,
+        "nodeDDepth": 0.56,
+        "nodeDSpread": 0.78,
+        "nodeDFeedback": 0.12,
+        "nodeDLevel": 0.0,
+        "subShieldHz": 85.0,
+        "filterModel": "BP 12",
+        "filterCutoff": 2200.0,
+        "filterRes": 0.19,
+        "tilt": 2.0,
+        "width": 0.94,
+        "drive": 0.39,
+        "duck": 0.12,
+        "mix": 0.67,
+        "outputGain": 1.9,
+        "motion": 1.0,
+        "envSens": 0.0,
+        "mod1Speed": 1.0,
+        "mod2Speed": 1.0,
+        "mod3Speed": 1.0,
+        "mod4Speed": 1.0,
+        "springMode": false,
+        "springTime": 240.0,
+        "tempoSync": true,
+        "subLock": true,
+        "filterShape": 0.5,
+        "envSource": "Input",
+        "envAttack": 6.0,
+        "envRelease": 260.0,
+        "inputGain": 0.0,
+        "limit": true,
+        "ceiling": -0.5,
+        "glide": 18.0,
+        "mod1On": true,
+        "mod1Rate": "1 bar",
+        "mod1Phase": 0.0,
+        "mod1Depth": 1.0,
+        "mod1Shape": "Ramp Down",
+        "mod1Follow": "Own",
+        "mod1Ratio": "×1",
+        "mod1Mode": "Sync",
+        "mod1Hz": 1.0,
+        "mod1Sustain": 1.0,
+        "mod1Loop": false,
+        "mod1Feel": "Straight",
+        "mod1Swing": 0.5,
+        "mod2On": true,
+        "mod2Rate": "2 bars",
+        "mod2Phase": 0.0,
+        "mod2Depth": 1.0,
+        "mod2Shape": "Drift",
+        "mod2Follow": "Own",
+        "mod2Ratio": "×1",
+        "mod2Mode": "Sync",
+        "mod2Hz": 1.0,
+        "mod2Sustain": 1.0,
+        "mod2Loop": false,
+        "mod2Feel": "Straight",
+        "mod2Swing": 0.5,
+        "mod3On": true,
+        "mod3Rate": "1/16",
+        "mod3Phase": 0.0,
+        "mod3Depth": 1.0,
+        "mod3Shape": "Sine",
+        "mod3Follow": "Own",
+        "mod3Ratio": "×1",
+        "mod3Mode": "Sync",
+        "mod3Hz": 1.0,
+        "mod3Sustain": 1.0,
+        "mod3Loop": false,
+        "mod3Feel": "Straight",
+        "mod3Swing": 0.5,
+        "mod4On": true,
+        "mod4Rate": "1/16",
+        "mod4Phase": 0.0,
+        "mod4Depth": 1.0,
+        "mod4Shape": "Sine",
+        "mod4Follow": "Own",
+        "mod4Ratio": "×1",
+        "mod4Mode": "Sync",
+        "mod4Hz": 1.0,
+        "mod4Sustain": 1.0,
+        "mod4Loop": false,
+        "mod4Feel": "Straight",
+        "mod4Swing": 0.5
+    },
+    "macroNames": [
+        "Message",
+        "Static",
+        "Glow",
+        "Chase",
+        "Knock",
+        "Feedback",
+        "Pump",
+        "Wide"
+    ],
+    "modMatrix": [
+        {
+            "source": "Wheel",
+            "dest": "morph",
+            "amount": 0.78
+        },
+        {
+            "source": "Pressure",
+            "dest": "swirl",
+            "amount": 0.74
+        },
+        {
+            "source": "Mod 1",
+            "dest": "nodeALevel",
+            "amount": 0.21
+        },
+        {
+            "source": "Mod 2",
+            "dest": "nodeBRate",
+            "amount": 0.07
+        },
+        {
+            "source": "Mod 2",
+            "dest": "width",
+            "amount": -0.66,
+            "via": "Macro 4"
+        },
+        {
+            "source": "Macro 1",
+            "dest": "nodeALevel",
+            "amount": 0.34,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.39,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "nodeAFeedback",
+            "amount": 0.28
+        },
+        {
+            "source": "Macro 1",
+            "dest": "mix",
+            "amount": 0.29
+        },
+        {
+            "source": "Macro 2",
+            "dest": "nodeCRate",
+            "amount": -0.58
+        },
+        {
+            "source": "Macro 2",
+            "dest": "nodeCDepth",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 2",
+            "dest": "mix",
+            "amount": 0.3
+        },
+        {
+            "source": "Macro 3",
+            "dest": "tilt",
+            "amount": 0.74
+        },
+        {
+            "source": "Macro 3",
+            "dest": "filterCutoff",
+            "amount": 0.39
+        },
+        {
+            "source": "Macro 3",
+            "dest": "drive",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 4",
+            "dest": "mod2Speed",
+            "amount": 0.82
+        },
+        {
+            "source": "Macro 4",
+            "dest": "nodeBLevel",
+            "amount": -0.52
+        },
+        {
+            "source": "Macro 4",
+            "dest": "mix",
+            "amount": 0.26
+        },
+        {
+            "source": "Macro 5",
+            "dest": "nodeCRate",
+            "amount": -0.61
+        },
+        {
+            "source": "Macro 5",
+            "dest": "nodeCSpread",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 5",
+            "dest": "mix",
+            "amount": 0.22
+        },
+        {
+            "source": "Macro 6",
+            "dest": "fbSpiral",
+            "amount": -0.34
+        },
+        {
+            "source": "Macro 6",
+            "dest": "fbBtoA",
+            "amount": 0.24
+        },
+        {
+            "source": "Macro 6",
+            "dest": "mix",
+            "amount": 0.28
+        },
+        {
+            "source": "Macro 7",
+            "dest": "duck",
+            "amount": 0.88
+        },
+        {
+            "source": "Macro 7",
+            "dest": "envSens",
+            "amount": 0.79
+        },
+        {
+            "source": "Macro 7",
+            "dest": "mix",
+            "amount": 0.33
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": 0.31
+        },
+        {
+            "source": "Macro 8",
+            "dest": "width",
+            "amount": 1.0
+        }
+    ]
+}
