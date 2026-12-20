@@ -278,6 +278,10 @@ void test("every product media entry points at real, correctly sized, budgeted f
 });
 
 void test("Product Sessions have matching titles, poster descriptions and English captions", () => {
+  const lengths = new Map<string, number>([
+    ["livecut-redux", 89],
+    ["afterbar", 58],
+  ]);
   for (const slug of RELEASED_SLUGS) {
     const video = PRODUCT_MEDIA[slug]?.video;
     if (video === undefined) {
@@ -285,7 +289,7 @@ void test("Product Sessions have matching titles, poster descriptions and Englis
     }
     const { name } = PRODUCTS_BY_SLUG[slug];
     assert.equal(video.title, `${name} · Product Sessions`);
-    assert.equal(video.seconds, slug === "afterbar" ? 58 : 56, slug);
+    assert.equal(video.seconds, lengths.get(slug) ?? 56, slug);
     assert.match(video.uploadDate, ISO_DATETIME_WITH_TIMEZONE, slug);
     assert.ok(video.posterAlt.includes(name), slug);
     assert.notEqual(video.posterAlt, PRODUCTS_BY_SLUG[slug].alt, slug);
@@ -297,7 +301,7 @@ void test("Product Sessions have matching titles, poster descriptions and Englis
   }
 });
 
-void test("every product with a demo ships a 30-60 s video and an eight-shot gallery", () => {
+void test("every product with a demo ships a short video and an eight-shot gallery", () => {
   for (const [slug, media] of Object.entries({
     ...PRODUCT_MEDIA,
     ...LAB_MEDIA,
@@ -305,7 +309,11 @@ void test("every product with a demo ships a 30-60 s video and an eight-shot gal
     if (media?.video === undefined) {
       continue;
     }
-    assert.ok(media.video.seconds >= 30 && media.video.seconds <= 60, slug);
+    assert.ok(
+      media.video.seconds >= 30 &&
+        media.video.seconds <= (slug === "livecut-redux" ? 90 : 60),
+      slug
+    );
     assert.equal(media.gallery?.length, 8, slug);
   }
 });

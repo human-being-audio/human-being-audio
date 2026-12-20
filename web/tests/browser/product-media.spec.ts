@@ -25,7 +25,7 @@ test("the Livecut Redux demo loads only on request, takes turns with the audio d
   await page.goto("/plugins/livecut-redux");
   const card = page.locator('article[data-plugin="livecut-redux"]');
   const play = card.getByRole("link", {
-    name: "Play the 0:56 Livecut Redux demo video, with sound",
+    name: "Play the 1:29 Livecut Redux demo video, with sound",
   });
   await play.scrollIntoViewIfNeeded();
   await expect(play).toHaveAttribute(
@@ -57,7 +57,7 @@ test("the Livecut Redux demo loads only on request, takes turns with the audio d
       (element: HTMLVideoElement) =>
         !element.paused &&
         !element.muted &&
-        Math.abs(element.duration - 56) < 0.1
+        Math.abs(element.duration - 89.3) < 0.1
     )
   ).toBe(true);
   const captions = video.locator(
@@ -84,8 +84,10 @@ test("the Livecut Redux demo loads only on request, takes turns with the audio d
       .filter((cue) => cue instanceof VTTCue)
       .map((cue) => cue.text)
   );
-  expect(cues).toContain("Catch a piece of the break. Turn it inside out.");
-  expect(cues).toContain("Human Being Audio.");
+  expect(cues).toContain("One drum loop. Eight ways to play it.");
+  expect(cues).toContain(
+    "Livecut Redux, version three. Free from Human Being Audio."
+  );
   await expect(deck).toHaveAttribute("data-playing", "false");
   // Media keys and the lock screen now drive the video, not the deck that played before it.
   expect(

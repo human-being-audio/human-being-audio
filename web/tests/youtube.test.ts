@@ -81,6 +81,14 @@ void test("the chapters start where film/src/Sessions.tsx cuts the sections", ()
       }
       continue;
     }
+    if (product.slug === "livecut-redux") {
+      assert.deepEqual(
+        chapters.map(({ seconds }) => seconds),
+        [0, 11, 28, 39, 50, 61, 73]
+      );
+      assert.ok(description.includes("01:13 The full track"));
+      continue;
+    }
     if (product.slug === "afterbar") {
       assert.deepEqual(
         chapters.map(({ seconds }) => seconds),

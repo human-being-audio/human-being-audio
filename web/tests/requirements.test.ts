@@ -106,6 +106,8 @@ void test("the tested hosts name every runner release.yml tests on", () => {
   assert.match(hosts, /editor footage/u);
   assert.doesNotMatch(hosts, /demo was recorded/u);
   const native = new Set([
+    // The 3.0 film captures the editor in the snapshot harness.
+    "livecut-redux",
     // Listening sessions use the plug-ins’ own editor snapshots, outside the live takes.
     ...listening,
     ...Object.entries(cuts)
