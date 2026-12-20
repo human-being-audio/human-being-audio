@@ -92,7 +92,7 @@ class PresetSaveDialog {
     }
 
     void askReplace(const std::string& name) {
-        auto window = makeWindow("Replace preset?",
+        auto window = makeWindow(flow_->last()->changed ? "Preset changed. Replace it?" : "Replace preset?",
                                  "A preset named \"" + juce::String::fromUTF8(name.c_str()) + "\" already exists." +
                                      juce::String::fromUTF8(words_.replacing),
                                  juce::MessageBoxIconType::QuestionIcon);
