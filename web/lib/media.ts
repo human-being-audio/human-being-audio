@@ -42,6 +42,11 @@ export interface ProductMediaEntry {
 // First-commit UTC timestamps of each demo video, kept immutable across unrelated plugin releases
 // and independent of GitHub API availability for schema.org VideoObject.uploadDate.
 const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
+  kindred: "2026-12-20T01:47:09Z",
+  sistrum: "2026-12-20T01:47:09Z",
+  soliton: "2026-12-20T01:47:09Z",
+  strand: "2026-12-20T01:47:09Z",
+  varactor: "2026-12-20T01:47:09Z",
   afterbar: "2026-12-13T06:41:53Z",
   aperture: "2026-12-08T09:48:34Z",
   bench: "2026-12-08T05:29:57Z",

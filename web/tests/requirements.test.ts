@@ -104,11 +104,17 @@ void test("the tested hosts name every runner release.yml tests on", () => {
   assert.ok(hosts.includes("Ableton Live 12 on macOS"));
   assert.match(hosts, /editor footage/u);
   assert.doesNotMatch(hosts, /demo was recorded/u);
-  const native = new Set(
-    Object.entries(cuts)
+  const native = new Set([
+    // Listening sessions use the plug-ins’ own editor snapshots, outside the live takes.
+    "kindred",
+    "sistrum",
+    "soliton",
+    "strand",
+    "varactor",
+    ...Object.entries(cuts)
       .filter(([, take]) => "native" in take && take.native)
-      .map(([slug]) => slug)
-  );
+      .map(([slug]) => slug),
+  ]);
   for (const product of Object.values(PRODUCTS_BY_SLUG)) {
     assert.equal(
       testedHosts(product).join(" ").includes("Ableton"),
