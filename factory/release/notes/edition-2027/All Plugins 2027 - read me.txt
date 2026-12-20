@@ -1,13 +1,19 @@
 All Plugins 2027 by Human Being Audio
 
-This download area holds the official signed installers of every plug-in in All Plugins 2027: Tract Form, Cutline, Torus Glide, Strike Body, Subprint, Prism Vein, HBA-2X9, Resolvent, Backplane, Phase Weld, Diptych, and every paid plug-in released during 2027. You keep them, and every later version we release of each, for good.
+Choose the All Plugins installer for your platform and select the plug-ins you want. The list below gives the exact versions in the bundle. Your edition includes every paid plug-in released through 2027 and all future updates to those plug-ins.
 
-The All Plugins installer, one per platform, lets you tick the plug-ins to install. Each plug-in's own installers are listed here too. New versions appear at the top of this list when they are released. The version before the newest stays listed below it; older versions are taken off the list. Need an older one? Write to support@humanbeingaudio.com.
+You can also download individual installers. The newest versions appear first. If you need an earlier build, write to support@humanbeingaudio.com.
 
-Your purchase includes a perpetual license to use these official builds in commercial and non-commercial audio production (music, film, TV, games and client work) on as many computers as you own (https://humanbeingaudio.com/terms#license). The complete source code of every version is public under the PolyForm Noncommercial License 1.0.0 (PolyForm-Noncommercial-1.0.0) at
+Your purchase includes a perpetual license to use these official builds in commercial and non-commercial audio production (music, film, TV, games and client work) on as many computers as you own (https://humanbeingaudio.com/terms#license).
+
+The source for the paid plug-ins in this bundle is available under the PolyForm Noncommercial License 1.0.0 (PolyForm-Noncommercial-1.0.0). For an earlier build, check the LICENSE file in its product folder at the corresponding release tag, such as tract-form/v4.2.0.
 
   https://github.com/human-being-audio/human-being-audio
 
-under tags such as tract-form/v<version>.
+Earlier purchases
+
+If you see Remanence in your downloads, its successor Sendust is now free. Get the signed Sendust 2.0.3 installers, checksums and source under AGPL-3.0-or-later here.
+
+  https://github.com/human-being-audio/human-being-audio/releases/tag/remanence/v2.0.3
 
 https://humanbeingaudio.com
