@@ -427,7 +427,7 @@ inline double resolveLaneRateHz(const std::array<LaneConfig, N>& lanes, int lane
 // LaneConfig).
 inline double laneOneShotPhase(const LaneConfig& cfg, double length, const LaneClock& clock) noexcept HBA_NONBLOCKING {
     constexpr double kEnd = 1.0 - 1.0e-6;
-    const double offset = std::isfinite(cfg.phaseDeg) ? std::clamp(cfg.phaseDeg / 360.0, 0.0, 0.999999) : 0.0;
+    const double offset = std::isfinite(cfg.phaseDeg) ? std::min(frac(cfg.phaseDeg / 360.0), kEnd) : 0.0;
     const double len = std::max(length, 1.0e-6);
     const double notePpq = std::isfinite(clock.notePpq) ? std::max(0.0, clock.notePpq) : 0.0;
     const double sustain = std::isfinite(cfg.sustain) ? std::clamp(cfg.sustain, 0.0, 1.0) : 1.0;
