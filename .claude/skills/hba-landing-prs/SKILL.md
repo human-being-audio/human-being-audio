@@ -17,8 +17,8 @@ the founder in a line what happened and what you did.
 - **Body**, in this order:
   1. what the player sees, with anything removed or moved said first;
   2. per ticket, what changed, with the measured numbers;
-  3. the checks run, with their counts;
-  4. what was not run (CI alone runs Windows, Linux and RealtimeSanitizer).
+  3. the checks and counts by platform, distinguishing the Mac, Windows and Ubuntu machines from CI
+  4. what remains untested.
 
   The body carries no attribution lines.
 - **Labels**:
