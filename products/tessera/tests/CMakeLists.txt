@@ -12,7 +12,8 @@ target_compile_definitions(ts_engine_tests PRIVATE TS_PRESET_DIR="${PROJECT_SOUR
 if(HBA_RTSAN)
     hba_realtime_suite(ts_engine_tests)
 else()
-    catch_discover_tests(ts_engine_tests DISCOVERY_MODE PRE_TEST)
+    catch_discover_tests(ts_engine_tests TEST_SPEC "~[level]" DISCOVERY_MODE PRE_TEST)
+    catch_discover_tests(ts_engine_tests TEST_SPEC "[level]" DISCOVERY_MODE PRE_TEST PROPERTIES PROCESSORS 4)
 endif()
 
 if(TS_BUILD_PLUGIN)

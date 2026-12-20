@@ -186,6 +186,13 @@ double goertzelBandMag(const float* x, std::size_t count, double hz, double sr) 
     return std::sqrt(std::max(0.0, power)) / std::max(1.0, static_cast<double>(count));
 }
 
+template <std::size_t N> std::array<double, N + 1> harmonicWeights(double gain, double exponent) {
+    std::array<double, N + 1> weights{};
+    for (std::size_t h = 1; h <= N; ++h)
+        weights[h] = gain / std::pow(static_cast<double>(h), exponent);
+    return weights;
+}
+
 // Fast deterministic PRNG for organic soundscape synthesis.
 struct SynthRng {
     std::uint32_t state = 0x13579bdfu;
@@ -562,6 +569,7 @@ void buildSoundscapeTerrain(SourceKind kind, double sampleRate, Terrain& out, st
         };
         constexpr double kUnisonDetune[4] = {-0.0042, -0.0014, 0.0016, 0.0045};
         double phaseL[4]{}, phaseR[4]{};
+        const auto weights = harmonicWeights<16>(0.40, 0.72);
         double breathLpL = 0.0, breathLpR = 0.0;
 
         for (std::size_t i = 0u; i < frames; ++i) {
@@ -593,8 +601,8 @@ void buildSoundscapeTerrain(SourceKind kind, double sampleRate, Terrain& out, st
                     const double g3 = std::exp(-0.5 * std::pow((fh - f3) / (0.22 * f3), 2.0));
                     // Gentle fundamental anchor + smooth formant bloom.
                     const double fundAnchor = (h == 1) ? 0.65 : ((h == 2) ? 0.25 * (1.0 - 0.5 * u) : 0.0);
-                    const double amp = (0.40 / std::pow(static_cast<double>(h), 0.72)) *
-                                       (fundAnchor + 0.95 * g1 + 0.70 * g2 + 0.45 * g3);
+                    const double amp =
+                        weights[static_cast<std::size_t>(h)] * (fundAnchor + 0.95 * g1 + 0.70 * g2 + 0.45 * g3);
                     vl += amp * std::sin(phaseL[v] * static_cast<double>(h));
                     vr += amp * std::sin(phaseR[v] * static_cast<double>(h) + 0.14 * h);
                 }
@@ -621,6 +629,7 @@ void buildSoundscapeTerrain(SourceKind kind, double sampleRate, Terrain& out, st
             const double glassMix = std::clamp((u - 0.45) * 1.8, 0.0, 1.0);
             const double bowPressure = 0.45 + 0.55 * std::sin(hba::dsp::kPi * u);
             double sumL = 0.0, sumR = 0.0;
+            const auto weights = harmonicWeights<16>(1.0, 1.35 - 0.58 * u);
             for (int v = 0; v < 3; ++v) {
                 const double vib = 1.0 + 0.0038 * std::sin(hba::dsp::kTwoPi * (4.9 + 0.25 * v) * t + v);
                 const double f = 146.832 * (1.0 + kBowDetune[v]) * vib;
@@ -632,7 +641,7 @@ void buildSoundscapeTerrain(SourceKind kind, double sampleRate, Terrain& out, st
                     if (fh > 0.42 * sr)
                         break;
                     // Smooth bow tilt: dark warm cello on left, shimmering glassy overtone halo on right.
-                    const double tilt = 1.0 / std::pow(static_cast<double>(h), 1.35 - 0.58 * u);
+                    const double tilt = weights[static_cast<std::size_t>(h)];
                     // Delicate singing-bowl octave & 2nd-octave bloom in the glass zone (pure harmonic ratios!).
                     const double glassBoost =
                         (h == 2 || h == 4 || h == 6 || h == 8) ? (1.0 + 0.95 * glassMix) : (1.0 - 0.35 * glassMix);
@@ -697,6 +706,7 @@ void buildSoundscapeTerrain(SourceKind kind, double sampleRate, Terrain& out, st
         // from silky sub-warmth through hollow mid-vowel notch sweep to crisp harmonic edge.
         constexpr double kDetune[7] = {-0.011, -0.0068, -0.0030, 0.0, 0.0032, 0.0070, 0.0115};
         double ph[7]{};
+        const auto weights = harmonicWeights<18>(1.0, 0.95);
         double lp1L = 0.0, lp2L = 0.0, lp1R = 0.0, lp2R = 0.0;
         for (std::size_t i = 0u; i < frames; ++i) {
             const double u = static_cast<double>(i) / static_cast<double>(frames);
@@ -709,7 +719,7 @@ void buildSoundscapeTerrain(SourceKind kind, double sampleRate, Terrain& out, st
                 for (int h = 1; h <= 18; ++h) {
                     if (fv * h > 0.42 * sr)
                         break;
-                    const double sawAmp = 1.0 / std::pow(static_cast<double>(h), 0.95);
+                    const double sawAmp = weights[static_cast<std::size_t>(h)];
                     s += sawAmp * std::sin(ph[v] * static_cast<double>(h) + 0.28 * v);
                 }
                 const double pan = (static_cast<double>(v) - 3.0) / 3.0;
@@ -738,6 +748,7 @@ void buildSoundscapeTerrain(SourceKind kind, double sampleRate, Terrain& out, st
             const std::size_t end = (k + 1 == kCount) ? frames : (start + segLen);
             const double f0 = kNotes[k];
             const double bright = static_cast<double>(k) / static_cast<double>(kCount - 1);
+            const auto weights = harmonicWeights<14>(1.0, 1.10 - 0.35 * bright);
             for (std::size_t i = start; i < end; ++i) {
                 const double dt = static_cast<double>(i - start) / sr;
                 const double segU = static_cast<double>(i - start) / static_cast<double>(end - start);
@@ -750,8 +761,7 @@ void buildSoundscapeTerrain(SourceKind kind, double sampleRate, Terrain& out, st
                     if (fh > 0.42 * sr)
                         break;
                     const double tau = (1.10 / (1.0 + (0.48 - 0.22 * bright) * static_cast<double>(h * h)));
-                    const double amp =
-                        (1.0 / std::pow(static_cast<double>(h), 1.10 - 0.35 * bright)) * std::exp(-dt / tau);
+                    const double amp = weights[static_cast<std::size_t>(h)] * std::exp(-dt / tau);
                     sL += amp * std::sin(hba::dsp::kTwoPi * fh * 0.9994 * dt + 0.10 * h);
                     sR += amp * std::sin(hba::dsp::kTwoPi * fh * 1.0006 * dt + 0.24 * h);
                 }

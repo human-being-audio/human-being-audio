@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <future>
 #include <limits>
 #include <mutex>
 #include <unordered_map>
@@ -729,10 +730,22 @@ std::shared_ptr<const Engine::BuiltInBank> Engine::acquireBuiltInBank(double sam
 
     auto built = std::make_shared<Engine::BuiltInBank>();
     built->sampleRate = sampleRate;
-    for (int i = 0; i < kBuiltInSourceCount; ++i) {
-        buildSoundscapeTerrain(static_cast<SourceKind>(i), sampleRate, built->terrains[static_cast<std::size_t>(i)],
-                               static_cast<std::uint64_t>(i + 1));
-    }
+    const auto build = [&](SourceKind kind) {
+        const auto index = static_cast<std::size_t>(kind);
+        buildSoundscapeTerrain(kind, sampleRate, built->terrains[index], index + 1);
+    };
+    // Balance the expensive choir against the bowed strings and Reese.
+    // Prepare can use one helper, or run it inline if no thread is available.
+    static_assert(kBuiltInSourceCount == 6, "Assign each new soundscape to a preparation group");
+    auto choirGroup = std::async([&] {
+        build(SourceKind::glassChoir);
+        build(SourceKind::tapeKeys);
+        build(SourceKind::rainFoley);
+    });
+    build(SourceKind::bowedMetal);
+    build(SourceKind::reeseMorph);
+    build(SourceKind::pluckHarp);
+    choirGroup.get();
 
     const std::lock_guard<std::mutex> lock(cacheMutex);
     // Prune expired weak entries so changing sample rates never accumulates dead slots.

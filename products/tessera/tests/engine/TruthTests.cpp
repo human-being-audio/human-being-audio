@@ -28,6 +28,7 @@
 #include <array>
 #include <cmath>
 #include <filesystem>
+#include <future>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -570,6 +571,27 @@ TEST_CASE("Chord Touch audition voices 1, 2, and 4 simultaneous voices and relea
     REQUIRE(snap.activeVoices == 0);
 }
 
+TEST_CASE("Changing sample rate prepares every factory terrain before playback", "[engine][truth]") {
+    ts::Engine engine;
+    for (const double rate : {8000.0, 12000.0}) {
+        engine.prepare(rate, 256);
+        for (int i = 0; i < ts::kBuiltInSourceCount; ++i) {
+            CAPTURE(rate, i);
+            const auto kind = static_cast<ts::SourceKind>(i);
+            const auto& actual = engine.builtInTerrain(kind);
+            ts::Terrain expected;
+            ts::buildSoundscapeTerrain(kind, rate, expected, static_cast<std::uint64_t>(i + 1));
+            REQUIRE(actual.valid());
+            REQUIRE(actual.sampleRate == rate);
+            REQUIRE(actual.sourceKind == kind);
+            REQUIRE(actual.generation == expected.generation);
+            REQUIRE(actual.cellCount == expected.cellCount);
+            REQUIRE(actual.left == expected.left);
+            REQUIRE(actual.right == expected.right);
+        }
+    }
+}
+
 TEST_CASE("Built-in terrain banks are shared across activations and instances at the same sample rate",
           "[engine][truth]") {
     ts::Engine a, b;
@@ -656,15 +678,11 @@ TEST_CASE("Factory presets play one chord within 6 dB of each other at their lou
     // Engines share the built-in terrains only while one holds them, so this one spares each preset a rebuild.
     ts::Engine terrains;
     terrains.prepare(sr, 64);
-    std::vector<std::pair<float, std::string>> levels;
-    const auto step = static_cast<std::size_t>(hba::core::test::sweepStep(9));
-    for (std::size_t i = 0; i < files.size(); i += step) {
-        const auto preset = ts::parsePreset(hba::core::readPresetText(files[i]));
-        REQUIRE(preset);
+    const auto render = [&](const ts::Preset& preset) {
         ts::Engine engine;
         engine.prepare(sr, 64);
-        engine.setRoutes(preset->routes);
-        engine.setModCurves(preset->curves);
+        engine.setRoutes(preset.routes);
+        engine.setModCurves(preset.curves);
         std::vector<float> left(frames), right(frames);
         std::array<bool, chord.size()> on{}, off{};
         const ts::Expression expr{};
@@ -681,11 +699,33 @@ TEST_CASE("Factory presets play one chord within 6 dB of each other at their lou
                 }
             }
             const ts::Transport transport{120.0, beat, true};
-            engine.process(preset->params, transport, expr, left.data() + pos, right.data() + pos,
+            engine.process(preset.params, transport, expr, left.data() + pos, right.data() + pos,
                            std::min(64, frames - pos));
         }
-        levels.emplace_back(hba::core::measureLevel(left, right, sr).loudestDb, files[i].stem().string());
+        return hba::core::measureLevel(left, right, sr).loudestDb;
+    };
+
+    // Give the bank the four CTest slots together. Every preset still plays the whole phrase
+    // on a fresh engine and contributes to one spread over the entire bank.
+    std::vector<ts::Preset> presets;
+    std::vector<std::pair<float, std::string>> levels;
+    const auto step = static_cast<std::size_t>(hba::core::test::sweepStep(9));
+    for (std::size_t i = 0; i < files.size(); i += step) {
+        CAPTURE(files[i]);
+        auto preset = ts::parsePreset(hba::core::readPresetText(files[i]));
+        REQUIRE(preset);
+        presets.push_back(std::move(*preset));
+        levels.emplace_back(0.0f, files[i].stem().string());
     }
+    std::array<std::future<void>, 4> jobs;
+    for (std::size_t first = 0; first < jobs.size(); ++first) {
+        jobs[first] = std::async([&, first] {
+            for (std::size_t i = first; i < presets.size(); i += jobs.size())
+                levels[i].first = render(presets[i]);
+        });
+    }
+    for (auto& job : jobs)
+        job.get();
     std::sort(levels.begin(), levels.end());
     const float median = levels[levels.size() / 2].first;
     std::ostringstream bank;
