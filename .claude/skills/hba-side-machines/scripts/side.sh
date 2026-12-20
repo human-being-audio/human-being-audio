@@ -2,6 +2,7 @@
 # The founder's Windows and Ubuntu machines, from the Mac.
 # Usage:
 #   side.sh status                 which machines are on, and what to ask the founder when one is off
+#   side.sh codex-status           check both Codex CLIs and logins without starting a thread
 #   side.sh win <script.ps1>       run a PowerShell script on the Windows machine
 #   side.sh ubuntu '<command>'     run a command on the Ubuntu machine with its build toolchain on PATH
 set -uo pipefail
@@ -48,12 +49,17 @@ status() {
   done
 }
 
-win() {
-  local script=${1:?usage: side.sh win <script.ps1>} encoded
-  [ -f "$script" ] || { echo "no such script: $script" >&2; exit 2; }
+win_stdin() {
+  local encoded
   # Progress records would otherwise reach stderr as CLIXML.
-  encoded=$({ printf '%s\n' "\$ProgressPreference = 'SilentlyContinue'"; cat "$script"; } | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')
+  encoded=$({ printf '%s\n' "\$ProgressPreference = 'SilentlyContinue'"; cat; } | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n') || return 1
   "${WIN_SSH[@]}" "powershell -NoProfile -EncodedCommand $encoded" 2>&1 | quiet
+}
+
+win() {
+  local script=${1:?usage: side.sh win <script.ps1>}
+  [ -f "$script" ] || { echo "no such script: $script" >&2; exit 2; }
+  win_stdin < "$script"
 }
 
 ubuntu() {
@@ -61,9 +67,35 @@ ubuntu() {
   "${UBUNTU_SSH[@]}" "source ~/.cache/hba-sysroot/env.sh && $remote" 2>&1 | quiet
 }
 
+codex_status() {
+  local failed=0
+  echo "Windows ($WIN_HOST)"
+  win_stdin <<'PS' || failed=1
+$app = Get-AppxPackage -Name OpenAI.Codex | Select-Object -First 1
+if (!$app) { Write-Output 'Codex app not found'; exit 1 }
+$cli = Join-Path $app.InstallLocation 'app\resources\codex.exe'
+if (!(Test-Path -LiteralPath $cli)) { Write-Output 'Codex CLI not found'; exit 1 }
+& $cli --version
+if ($LASTEXITCODE -ne 0) { exit 1 }
+& $cli login status *> $null
+if ($LASTEXITCODE -ne 0) { Write-Output 'Codex login check failed'; exit 1 }
+Write-Output 'Signed in'
+PS
+  echo "Ubuntu ($UBUNTU_HOST)"
+  ubuntu '
+    ~/.local/bin/codex --version &&
+    if ~/.local/bin/codex login status >/dev/null 2>&1; then
+      echo "Signed in"
+    else
+      echo "Codex login check failed"; exit 1
+    fi' || failed=1
+  return "$failed"
+}
+
 case "${1:-}" in
   status) status ;;
+  codex-status) codex_status ;;
   win) shift; win "$@" ;;
   ubuntu) shift; ubuntu "$@" ;;
-  *) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
