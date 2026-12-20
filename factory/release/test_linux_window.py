@@ -46,7 +46,7 @@ class EditorWindowTests(unittest.TestCase):
     def test_a_hung_app_says_where_each_thread_waits(self):
         with tempfile.TemporaryDirectory() as tmp:
             for tid, name, wchan in (
-                (10, "Strand", "futex_wait_queue"),
+                (10, "HBA-3X12", "futex_wait_queue"),
                 (11, "JUCE Timer", "futex_wait_queue"),
                 (12, "JUCE Timer", "futex_wait_queue"),
                 (13, "alsa", "0"),
@@ -57,7 +57,7 @@ class EditorWindowTests(unittest.TestCase):
                 (task / "wchan").write_text(wchan)
             self.assertEqual(
                 self.verifier.thread_waits(7, Path(tmp)),
-                "Strand in futex_wait_queue, 2 × JUCE Timer in futex_wait_queue, alsa in no wait",
+                "HBA-3X12 in futex_wait_queue, 2 × JUCE Timer in futex_wait_queue, alsa in no wait",
             )
             self.assertEqual(self.verifier.thread_waits(8, Path(tmp)), "none readable")
 
@@ -68,19 +68,19 @@ class EditorWindowTests(unittest.TestCase):
             mock.patch.object(self.verifier, "launch", lambda *args: next(launches)),
             contextlib.redirect_stdout(printed),
         ):
-            self.verifier.verify(Path("/opt/Strand"), "Strand")
+            self.verifier.verify(Path("/opt/HBA-3X12"), "HBA-3X12")
         self.assertEqual(
             printed.getvalue(),
-            "Recovered: Strand painted its editor on launch 2 of 2. Launch 1 did not paint its editor in 15.0 s.\n",
+            "Recovered: HBA-3X12 painted its editor on launch 2 of 2. Launch 1 did not paint its editor in 15.0 s.\n",
         )
 
     def test_an_app_that_hangs_on_every_launch_fails(self):
-        launches = iter(["did not paint its editor in 15.0 s. Threads: Strand in futex_wait_queue", "exited with 1"])
+        launches = iter(["did not paint its editor in 15.0 s. Threads: HBA-3X12 in futex_wait_queue", "exited with 1"])
         with mock.patch.object(self.verifier, "launch", lambda *args: next(launches)):
             with self.assertRaises(RuntimeError) as failed:
-                self.verifier.verify(Path("/opt/Strand"), "Strand")
+                self.verifier.verify(Path("/opt/HBA-3X12"), "HBA-3X12")
         self.assertEqual(
             str(failed.exception),
-            "Strand did not paint its editor in any of 2 launches. Launch 1 did "
-            "not paint its editor in 15.0 s. Threads: Strand in futex_wait_queue. Launch 2 exited with 1.",
+            "HBA-3X12 did not paint its editor in any of 2 launches. Launch 1 did "
+            "not paint its editor in 15.0 s. Threads: HBA-3X12 in futex_wait_queue. Launch 2 exited with 1.",
         )
