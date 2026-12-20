@@ -7,6 +7,7 @@
 #include <hba/core/wav.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/model_edits.h>
+#include <hba/host/preset_files.h>
 #include <hba/host/recall_fixture.h>
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/test/tuning_probe.h>
@@ -603,3 +604,35 @@ TEST_CASE("MPE release and panic belong to the sending member", "[plugin][mpe]")
 TEST_CASE("MPE aftertouch survives a neighbouring controller reset", "[plugin][mpe]") { MemberProbe::aftertouch(); }
 
 TEST_CASE("MPE sustain follows the member and master pedals", "[plugin][mpe]") { MemberProbe::pedal(); }
+
+TEST_CASE("Delaunay refuses unrelated JSON before import and before replacing a playable preset", "[plugin][preset]") {
+    GuiSession session;
+    const auto& reads = session.proc->programs.bank().reads;
+    const juce::TemporaryFile scratch(".json");
+    const auto picked = scratch.getFile();
+    const auto folder = picked.getParentDirectory().getChildFile(juce::Uuid().toString());
+    REQUIRE(folder.createDirectory());
+    const auto dir = hba::host::utf8Path(folder.getFullPathName().toStdString());
+    const auto target = folder.getChildFile("Glass.json");
+    const juce::String legacy = R"({"name":"Glass","params":{"filterCutoff":2400}})";
+    REQUIRE(target.replaceWithText(legacy));
+    REQUIRE(reads(legacy.toStdString()));
+    int moves = 0;
+    const hba::host::TrashFile trash = [&](const auto&, auto&) {
+        ++moves;
+        return false;
+    };
+    for (const auto* text :
+         {R"({"title":"Shopping","items":["eggs","milk"]})", R"({"name":"Glass","format":2,"poles":[0.5,0.25]})"}) {
+        CAPTURE(text);
+        REQUIRE(picked.replaceWithText(text));
+        const auto path = hba::host::utf8Path(picked.getFullPathName().toStdString());
+        CHECK(hba::host::readPresetImport(path, 0, reads).result.status == hba::host::PresetFileStatus::notPreset);
+        CHECK_FALSE(hba::host::importUserPreset(dir, text, "Fresh", false, trash, reads).ok());
+        CHECK_FALSE(folder.getChildFile("Fresh.json").exists());
+        CHECK_FALSE(hba::host::importUserPreset(dir, text, "Glass", true, trash, reads).ok());
+        CHECK(moves == 0);
+        CHECK(target.loadFileAsString() == legacy);
+    }
+    CHECK(folder.deleteRecursively());
+}
