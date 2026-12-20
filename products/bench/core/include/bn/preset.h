@@ -6,11 +6,22 @@
 #include "bn/modulators.h"
 #include "bn/params.h"
 
+#include <hba/core/preset_order.h>
+
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace bn {
+
+inline constexpr std::array<std::string_view, 7> kPresetCategories{
+    "STN Surgical",   "Neuro Bass",       "Breakbeat & Drums", "Chaos FM/PLL",
+    "LUT Shaper Lab", "Multiband Master", "Signature"};
+
+struct FactoryOrder : hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byFile> {
+    static constexpr std::string_view opening = "STN Surgical Sculpt";
+};
 
 struct Preset {
     std::string name{"Init"};

@@ -153,7 +153,7 @@ TEST_CASE("Bench bypass aligns dry delay and un-bypass resets engine cleanly", "
         REQUIRE(std::isfinite(buf.getSample(0, i)));
 }
 
-TEST_CASE("Bench host parameter text parsing, quality latency switching, and 36-preset bank contract", "[plugin]") {
+TEST_CASE("Backplane parses host parameter text and switches quality latency", "[plugin]") {
     bn::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
@@ -190,20 +190,35 @@ TEST_CASE("Bench host parameter text parsing, quality latency switching, and 36-
                 impulseAt = blk * 256 + i;
     }
     REQUIRE(impulseAt == lat1x);
+}
 
-    // 3. All 36 factory presets exist, rest with all 8 macros at 0, and leave >= 4 free modulation slots.
+TEST_CASE("Backplane loads every factory program with its performance controls and space to add routes",
+          "[plugin][presets]") {
+    bn::PluginProcessor proc;
     const auto& entries = proc.presets.all();
-    REQUIRE(entries.size() >= 36u);
-    for (int i = 0; i < 36; ++i) {
-        const auto* p = &entries[static_cast<std::size_t>(i)];
-        REQUIRE(p != nullptr);
-        for (int m = 0; m < bn::kMacroCount; ++m)
-            REQUIRE(p->params[bn::macroParam(m)] == Approx(0.0f).margin(1.0e-6f));
-        int active = 0;
-        for (const auto& r : p->routes)
-            if (r.active())
-                ++active;
-        REQUIRE(active <= bn::kModSlotCount - 4);
+    const int programs = proc.getNumPrograms();
+    INFO("Keep all 100 Backplane programs available to the host");
+    REQUIRE(programs >= 100);
+    REQUIRE(std::ssize(entries) >= programs);
+    for (int i = 0; i < programs; ++i) {
+        const auto& preset = entries[static_cast<std::size_t>(i)];
+        CAPTURE(preset.name);
+        proc.presets.load(i);
+        CHECK(proc.presets.currentName() == preset.name);
+        CHECK(proc.matrix.macroNames() == preset.macroNames);
+        CHECK(proc.matrix.routes() == preset.routes);
+        CHECK(proc.matrix.lutCurve() == preset.lutCurve);
+        const auto params = proc.currentParams();
+        const auto active =
+            std::count_if(preset.routes.begin(), preset.routes.end(), [](const auto& r) { return r.active(); });
+        CHECK(active <= bn::kModSlotCount - 4);
+        for (int m = 0; m < bn::kMacroCount; ++m) {
+            CAPTURE(m);
+            CHECK(params[bn::macroParam(m)] == Approx(0.0f).margin(1.0e-6f));
+            CHECK(std::any_of(preset.routes.begin(), preset.routes.end(), [m](const auto& r) {
+                return r.active() && r.source == bn::macroSource(m) && r.amount != 0.0f;
+            }));
+        }
     }
 }
 

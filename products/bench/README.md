@@ -37,7 +37,22 @@ Every lane hosts **2 serial slots** (6 active processors simultaneously, all zer
 - **Guarded Cross-Lane Ring Feedback (`C → A → B → C`)**: soft-limited, DC-blocked inter-lane feedback controlled by `Bus Feedback`.
 - **Master Post Chain**: TPT SVF (Lowpass / Bandpass / Highpass / Notch), exact 1 kHz-pivoted bilinear Tilt EQ, stereo width, exact bilinear LR4 Mono Sub Shield (`40–200 Hz`, with phase-matched dry allpass), and a 4× oversampled true-peak lookahead limiter (`< 0.05 dB` visual-to-DSP match).
 - **32-Slot `MapCurve` Matrix & 23 Sources**: 6 unified Motion modulators (`Mod 1..6`), 3 live pre-module lane envelope followers (`Env A`, `Env B`, `Env C`), `Centroid`, `Flux`, MIDI expression (`Wheel`, `Pressure`, `Note`), and 8 per-preset macros.
-- **36 Factory Presets**: 6 categories (`STN Surgical`, `Neuro Bass`, `Breakbeat & Drums`, `Chaos FM/PLL`, `LUT Shaper Lab`, `Multiband Master`), each audited with 8 non-clamping, level-safe macros, built-in audition loops (`Neuro Bass`, `Drum Break`, `Choir Pad`, `Pluck Arp`), 2-bar `.wav` drag-out export, 64-step Undo/Redo, and A/B compare.
+- **100 factory presets** across seven categories. The first 36 retain their host program numbers. The additional 64 give each split mode 16 new sounds, with eight named macros apiece and at least four matrix slots free.
+
+## Play the Signature bank
+
+Open the library from the preset name and choose **Signature**. Use the AUD loop shown below or play your own audio. Start with the first macro, then bring in the fourth to hear Motion 2 join the pattern. The wheel moves Morph X and pressure moves Morph Y.
+
+| Preset | AUD loop | Try |
+| --- | --- | --- |
+| Pirate Radio | Drum Break | Turn Dial to reshape the transient layer, then add Wobble against the beat. |
+| Cathedral of Tin | Choir Pad | Sweep Belfry to move the metal resonance. Bring in Sway for a slow rocking tail. |
+| Underpass Choir | Neuro Bass | Open Mouth for a moving vowel, then use Chant to pulse the mid channel. |
+| Velvet Guillotine | Drum Break | Turn Sever to redraw the middle band. Raise Chop for an eighth-note square pulse. |
+| Glass Elevator | Pluck Arp | Ride Lift through the frequency shifter, then add Flutter. |
+| Concrete Lion | Neuro Bass | Push Roar into the FM layer and add Prowl for a quarter-note lurch. |
+| Dead Air Hotline | Choir Pad | Sweep Wire, then turn up Stutter to interrupt the band-limited voice. |
+| Last Train to Saturn | Pluck Arp | Turn Launch for a pitched middle band and Orbit for a two-bar sweep. |
 
 ## Building & Testing
 

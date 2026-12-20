@@ -1,0 +1,362 @@
+{
+    "name": "Bells Under Pressure",
+    "category": "Chaos FM/PLL",
+    "macro1": 0.0,
+    "macro2": 0.0,
+    "macro3": 0.0,
+    "macro4": 0.0,
+    "macro5": 0.0,
+    "macro6": 0.0,
+    "macro7": 0.0,
+    "macro8": 0.0,
+    "splitMode": "STN",
+    "splitFocus": 0.68,
+    "splitLowHz": 180.0,
+    "splitHighHz": 2400.0,
+    "perfX": 0.0,
+    "perfY": 0.0,
+    "mix": 0.81,
+    "outputGain": -2.0,
+    "laneAMod1": "Loopback FM",
+    "laneAAmt1": 0.3,
+    "laneATone1": 0.6,
+    "laneAChar1": 0.5,
+    "laneAMod2": "Rattle SAV",
+    "laneAAmt2": 0.6,
+    "laneATone2": 0.4,
+    "laneAChar2": 0.7,
+    "laneAGain": 0.0,
+    "laneAWidth": 1.0,
+    "laneBMod1": "Schumann PLL",
+    "laneBAmt1": 0.5,
+    "laneBTone1": 0.4,
+    "laneBChar1": 0.7,
+    "laneBMod2": "Trans Chirp",
+    "laneBAmt2": 0.7,
+    "laneBTone2": 0.8,
+    "laneBChar2": 0.6,
+    "laneBGain": 0.0,
+    "laneBWidth": 1.0,
+    "laneCMod1": "Bode Shift",
+    "laneCAmt1": 0.4,
+    "laneCTone1": 0.5,
+    "laneCChar1": 0.5,
+    "laneCMod2": "LUT-ADAA",
+    "laneCAmt2": 0.3,
+    "laneCTone2": 0.4,
+    "laneCChar2": 0.2,
+    "laneCGain": 0.0,
+    "laneCWidth": 1.15,
+    "busFeedback": 0.1,
+    "filterHz": 10700.0,
+    "filterRes": 0.14,
+    "toneTilt": 0.0,
+    "width": 1.0,
+    "filterMode": "Lowpass",
+    "subShield": true,
+    "subSplit": 95.0,
+    "limit": true,
+    "ceiling": -0.3,
+    "motion": 1.0,
+    "laneAMute": false,
+    "laneBMute": false,
+    "laneCMute": false,
+    "laneASolo": false,
+    "laneBSolo": false,
+    "laneCSolo": false,
+    "curveDrive": 0.56,
+    "quality": "2x Studio",
+    "auditionLoop": "Off",
+    "mod1On": true,
+    "mod1Mode": "Sync",
+    "mod1Rate": "1 bar",
+    "mod1Feel": "Straight",
+    "mod1Speed": 1.0,
+    "mod1Swing": 0.5,
+    "mod1Phase": 0.0,
+    "mod1Depth": 0.22,
+    "mod1Shape": "Drift",
+    "mod1Hz": 1.2,
+    "mod1Sustain": 1.0,
+    "mod1Loop": false,
+    "mod1Follow": "Own",
+    "mod1Ratio": "\u00d71",
+    "mod2On": true,
+    "mod2Mode": "Sync",
+    "mod2Rate": "1/4",
+    "mod2Feel": "Straight",
+    "mod2Speed": 1.0,
+    "mod2Swing": 0.5,
+    "mod2Phase": 0.0,
+    "mod2Depth": 0.0,
+    "mod2Shape": "Ramp Up",
+    "mod2Hz": 2.4,
+    "mod2Sustain": 1.0,
+    "mod2Loop": false,
+    "mod2Follow": "Own",
+    "mod2Ratio": "\u00d71",
+    "lutCurve": [
+        [
+            0.0,
+            -0.96,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.2,
+            -0.78,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.5,
+            0.0,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.8,
+            0.78,
+            0.0,
+            "smooth"
+        ],
+        [
+            1.0,
+            0.96,
+            0.0,
+            "line"
+        ]
+    ],
+    "macroNames": [
+        "Bell",
+        "Lock",
+        "Shift",
+        "Peal",
+        "Rattle",
+        "Focus",
+        "Shade",
+        "Dissolve"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod 1",
+            "dest": "laneATone1",
+            "amount": 0.4
+        },
+        {
+            "source": "Mod 2",
+            "dest": "filterHz",
+            "amount": 0.4
+        },
+        {
+            "source": "Mod 2",
+            "dest": "laneAGain",
+            "amount": -0.53
+        },
+        {
+            "source": "Wheel",
+            "dest": "perfX",
+            "amount": -0.64
+        },
+        {
+            "source": "Pressure",
+            "dest": "perfY",
+            "amount": 0.56
+        },
+        {
+            "source": "Env B",
+            "dest": "laneCGain",
+            "amount": -0.36
+        },
+        {
+            "source": "Macro 1",
+            "dest": "laneAAmt1",
+            "amount": 0.66,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.68,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "laneATone1",
+            "amount": -0.56
+        },
+        {
+            "source": "Macro 1",
+            "dest": "perfY",
+            "amount": 0.43
+        },
+        {
+            "source": "Macro 2",
+            "dest": "laneBAmt1",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 2",
+            "dest": "laneBTone1",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": -0.07,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.68,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 3",
+            "dest": "laneCAmt1",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 3",
+            "dest": "laneCTone1",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 4",
+            "dest": "mod2Depth",
+            "amount": 0.96,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.51,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 4",
+            "dest": "mod2Speed",
+            "amount": -0.32
+        },
+        {
+            "source": "Macro 4",
+            "dest": "perfX",
+            "amount": -0.38
+        },
+        {
+            "source": "Macro 5",
+            "dest": "laneAAmt2",
+            "amount": -0.56
+        },
+        {
+            "source": "Macro 5",
+            "dest": "laneATone2",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 6",
+            "dest": "splitFocus",
+            "amount": -0.65
+        },
+        {
+            "source": "Macro 6",
+            "dest": "perfX",
+            "amount": 0.66
+        },
+        {
+            "source": "Macro 6",
+            "dest": "perfY",
+            "amount": -0.72
+        },
+        {
+            "source": "Macro 7",
+            "dest": "filterHz",
+            "amount": -0.81,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.68,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 7",
+            "dest": "filterRes",
+            "amount": 0.31
+        },
+        {
+            "source": "Macro 7",
+            "dest": "toneTilt",
+            "amount": -0.28
+        },
+        {
+            "source": "Macro 8",
+            "dest": "mix",
+            "amount": -0.61
+        },
+        {
+            "source": "Macro 8",
+            "dest": "width",
+            "amount": -0.79
+        },
+        {
+            "source": "Macro 8",
+            "dest": "perfY",
+            "amount": -0.58
+        }
+    ]
+}
