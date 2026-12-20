@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "cut_colours.h"
 #include "performance.h"
 #include <array>
 #include <cmath>
@@ -254,7 +255,11 @@ void drawPerformance(visage::Canvas& canvas, const Context& ctx, const PhraseLay
         const auto pin = down || !performanceOn(ctx) ? 0 : p.whole(pinId(i));
         const auto m = displayMove(ctx, plan, i, seed, false, &picture);
         const auto x = left + ctx.px(2), width = w - ctx.px(4);
-        canvas.setColor(m.active ? t.accentA(now == i ? .47f : .19f) : t.inkA(now == i ? .18f : down ? .086f : .035f));
+        const auto family = gestureFamily(m.mode);
+        canvas.setColor(m.active ? tint(family, now == i ? .30f : .15f)
+                                 : t.inkA(now == i ? .18f
+                                          : down   ? .086f
+                                                   : .035f));
         canvas.roundedRectangle(x, L.y + ctx.px(2), width, L.h - ctx.px(4), ctx.px(4));
         if (down)
             caps(canvas, ctx, "BAR " + std::to_string(i / 4 + 1), x, L.y - ctx.px(15), ctx.px(12), .55f, 8.5f);
@@ -262,8 +267,10 @@ void drawPerformance(visage::Canvas& canvas, const Context& ctx, const PhraseLay
             m.active ? std::string(choices::gestures[static_cast<std::size_t>(m.mode) + 1]) : "Clean";
         text(canvas, ctx, std::to_string(i % 4 + 1), x, L.y + ctx.px(13), width, ctx.px(14), 11, .52f, Weight::medium,
              visage::Font::kCenter);
-        text(canvas, ctx, label, x, L.y + ctx.px(41), width, ctx.px(18), 11.5f, m.active ? 1.f : .44f, Weight::semibold,
-             visage::Font::kCenter);
+        text(canvas, ctx, label, x, L.y + ctx.px(41), width, ctx.px(18), 11.5f, m.active ? 1.f : .58f, Weight::semibold,
+             visage::Font::kCenter, m.active && now != i ? tint(family) : t.ink);
+        if (m.active)
+            hline(canvas, x + ctx.px(6), L.y + ctx.px(3), width - ctx.px(12), ctx.px(2), tint(family, .88f));
         if (pin || down)
             caps(canvas, ctx, down ? "HOME" : "PIN", x, L.y + ctx.px(76), ctx.px(12), pin ? .92f : .42f, 8.5f,
                  visage::Font::kCenter, width);

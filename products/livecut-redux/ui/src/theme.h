@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Livecut Redux on the studio kit: ink on near-black, and its own light, the site's OKLCH hue 43 (the orange of the
-// original Livecut's controls). A cut's repeats are told apart by how much light they carry, not by more colours.
+// Livecut's orange marks selection and time. The colours of the cuts describe the music.
 #pragma once
 
 #include "lc/ui/model.h"

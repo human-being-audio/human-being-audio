@@ -2,6 +2,7 @@
 // The deck (281 px): each page says what its part of the slicer is for, puts its choices on the left, a picture you
 // play in the centre drawn from what the engine plays (the phrase and the procedures are the forecast the engine's
 // own planner makes, block by block), and its values compact on the right.
+#include "cut_colours.h"
 #include "deck.h"
 #include "performance.h"
 
@@ -363,13 +364,24 @@ std::unique_ptr<Page> padPage(Context& ctx) {
     p.place(align, 376, 162, 345, 26);
     auto& reset = p.own<hba::kit::TextButton>(ctx, "Reset offset", [&ctx] { setOnce(ctx, ParamId::syncSamples, 0.f); });
     p.place(reset, 731, 162, 137, 26);
-    p.onTick = [&ctx, &align] {
+    p.onDraw = [&ctx](visage::Canvas& canvas) {
+        for (int i = 0; i < 8; ++i) {
+            canvas.setColor(tint(padFamily(ctx, i)));
+            canvas.circle(ctx.px(362.f + static_cast<float>(i / 4) * 260.f),
+                          ctx.px(49.f + static_cast<float>(i % 4) * 29.f), ctx.px(6.f));
+        }
+    };
+    p.onTick = [&ctx, &align, last = std::array<Family, 8>{}]() mutable {
         const auto& v = ctx.model.visuals();
         align.setLabel(!v.calibrated      ? "Play four quarter clicks to measure offset"
                        : v.syncError == 0 ? "Clicks aligned"
-                                          : "Apply click offset   " + std::to_string(v.syncError) + " samples");
+                                          : "Apply click offset   " + std::to_string(v.syncError) +
+                                                (std::abs(v.syncError) == 1 ? " sample" : " samples"));
         align.setEnabled(v.calibrated && v.syncError != 0);
-        return false;
+        auto previous = last;
+        for (int i = 0; i < 8; ++i)
+            last[static_cast<std::size_t>(i)] = padFamily(ctx, i);
+        return previous != last;
     };
     p.valueAt(ParamId::padDepth, "DEPTH", 0, 0);
     p.valueAt(ParamId::padGate, "GATE", 1, 0);

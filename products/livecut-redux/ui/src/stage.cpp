@@ -2,6 +2,7 @@
 // The stage (411 px): one-click mode strip and performance pills across the top, the live phrase and input lanes
 // beneath them, the Rolling Bar Capture strip (hover-frozen tiles, click-to-audition, pin, multi-bar WAV drag-out),
 // and the six deck stations along the foot with per-station quick-bypass dots.
+#include "cut_colours.h"
 #include "deck.h"
 #include "panels.h"
 #include "phrase.h"
@@ -1448,34 +1449,37 @@ class Stage final : public Panel {
             const float x = px(kMarginX + 145.f * static_cast<float>(i)), y = px(kLaneY), w = px(140);
             const bool on = v.activePad == i, selected = context_.selectedPad == i, pressed = pressedPad_ == i,
                        pending = v.pendingPad == i;
-            canvas.setColor(on || pressed ? t.accentA(.36f) : selected ? t.accentA(.12f) : t.inkA(.055f));
+            const auto family = padFamily(context_, i);
+            canvas.setColor(tint(family, on || pressed ? .29f : selected ? .14f : .066f));
             canvas.roundedRectangle(x, y, w, px(kLaneH), px(6));
-            canvas.setColor(selected || pending ? t.accent : t.inkA(.14f));
+            canvas.setColor(selected || pending || on ? t.accent : tint(family, .27f));
             canvas.roundedRectangleBorder(x, y, w, px(kLaneH), px(6), px(1));
             caps(canvas, context_, "0" + std::to_string(i + 1), x + px(12), y + px(11), px(13), .95f, 10,
-                 visage::Font::kLeft, px(34), t.accent);
+                 visage::Font::kLeft, px(34), tint(family));
             caps(canvas, context_,
                  pending ? "QUEUED"
                  : on    ? "PLAYING"
                          : "MIDI  " + std::to_string(36 + i),
-                 x + px(40), y + px(11), px(13), .65f, 8.5f, visage::Font::kRight, w - px(52));
+                 x + px(40), y + px(11), px(13), on || pending ? 1.f : .7f, 8.5f, visage::Font::kRight, w - px(52));
             text(canvas, context_, lc::ui::name(context_, padMove(i)), x, y + px(34), w, px(24), 15.f, 1.f,
                  Weight::semibold, visage::Font::kCenter);
             const float cell = px(116) / static_cast<float>(stepCount_);
             for (int j = 0; j < stepCount_; ++j) {
                 canvas.setColor(on && v.padStep == j   ? hba::kit::kInk
-                                : (mask(i) & (1 << j)) ? t.accentA(selected || on ? .95f : .62f)
+                                : (mask(i) & (1 << j)) ? tint(family, selected || on ? 1.f : .82f)
                                                        : t.inkA(.12f));
                 canvas.rectangle(x + px(12) + cell * static_cast<float>(j), y + px(j % 4 ? 80 : 76), cell - px(2),
                                  px(j % 4 ? 8 : 12));
             }
         }
-        caps(canvas, context_, "P" + std::to_string(context_.selectedPad + 1), px(19), px(kInY + 10), px(12), .85f, 10);
+        const auto selectedFamily = padFamily(context_, context_.selectedPad);
+        caps(canvas, context_, "P" + std::to_string(context_.selectedPad + 1), px(19), px(kInY + 10), px(12), 1.f, 10,
+             visage::Font::kLeft, px(35), tint(selectedFamily));
         const auto width = px(kLaneW) / static_cast<float>(stepCount_);
         for (int j = 0; j < stepCount_; ++j) {
             const float x = px(kMarginX) + width * static_cast<float>(j);
             const bool cut = (mask(context_.selectedPad) & (1 << j)) != 0;
-            canvas.setColor(cut ? t.accentA(j % 4 ? .16f : .31f) : t.inkA(.06f));
+            canvas.setColor(cut ? tint(selectedFamily, j % 4 ? .15f : .28f) : t.inkA(.04f));
             canvas.roundedRectangle(x, px(kInY), width - px(4), px(kInH), px(3));
             if (v.activePad == context_.selectedPad && v.padStep == j) {
                 canvas.setColor(t.accent);

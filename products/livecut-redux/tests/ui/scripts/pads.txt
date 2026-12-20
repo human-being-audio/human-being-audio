@@ -41,8 +41,11 @@ param play 1
 param padTrigger 1
 tick 10
 down 110 195
+tick 15
+expect pad.active 1
 up 110 195
 tick 15
+expect pad.active 1
 down 300 415
 up 300 415
 tick 5
