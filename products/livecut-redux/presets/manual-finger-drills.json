@@ -13,100 +13,81 @@
         "macro7": 0.0,
         "macro8": 0.0,
         "play": "Held",
-        "mode": "Live",
-        "procedure": "CutProc11",
+        "procedure": "WarpCut",
         "grid": "16",
-        "straight": true,
-        "phraseMin": 1,
-        "phraseMax": 1,
+        "phraseMin": 1.0,
+        "phraseMax": 2.0,
         "seed": 416,
-        "subAnchor": 0,
+        "declick": 2.0,
+        "warpSlices": 0.15,
+        "warpEven": 0.85,
+        "warpRitard": 0.1,
+        "warpAccel": 0.97,
+        "panMin": -0.2,
+        "panMax": 0.2,
+        "pitchMin": -700.0,
+        "pitchMax": 1200.0,
+        "subAnchor": 100.0,
         "limiter": true,
-        "padMode": true,
-        "padClock": "Locked",
-        "padTrigger": "Hold",
-        "padLength": "4",
-        "padLaunch": "1/16",
-        "padRelease": "1/16",
-        "padProtect": "Off",
-        "padGate": 0.54,
-        "padDecay": 0.52,
-        "padPitch": 0,
-        "padDepth": 1.0,
-        "padStretch": 0.5,
-        "padMove1": "Thirty-second",
-        "padMask1": 65535,
-        "padMove2": "Quarter",
-        "padMask2": 65535,
-        "padMove3": "Eighth",
-        "padMask3": 65535,
-        "padMove4": "Sixteenth",
-        "padMask4": 65535,
-        "padMove5": "Ratchet",
-        "padMask5": 52940,
-        "padMove6": "Backspin",
-        "padMask6": 65535,
-        "padMove7": "Reverse",
-        "padMask7": 65535,
-        "padMove8": "Half time",
-        "padMask8": 61680,
-        "driveOn": true,
-        "driveMode": "Digital Wrap",
-        "driveDb": 9,
-        "driveMix": 0,
-        "shiftOn": true,
-        "shiftMode": "Shift",
-        "shiftHz": 135,
-        "shiftMix": 0,
-        "transientOn": true,
-        "transientAttack": 7,
-        "transientMix": 0
+        "quantize": "Beat",
+        "straight": true,
+        "gate": 0.61
     },
     "macroNames": [
-        "Choke",
-        "Drop",
-        "Lift",
-        "Fade",
-        "Drive",
-        "Shift",
-        "Punch",
+        "Drill",
+        "Slices",
+        "Soft",
+        "Warp",
+        "Rush",
+        "Swing",
+        "Dive",
         "Dry"
     ],
     "modMatrix": [
         {
             "source": "Macro 1",
-            "dest": "padGate",
-            "amount": -0.64
+            "dest": "warpEven",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 1",
+            "dest": "warpSlices",
+            "amount": -0.3
         },
         {
             "source": "Macro 2",
-            "dest": "padPitch",
-            "amount": -0.58
+            "dest": "warpSlices",
+            "amount": 1.0
         },
         {
             "source": "Macro 3",
-            "dest": "padPitch",
-            "amount": 0.58
+            "dest": "sliceAttack",
+            "amount": 0.6
         },
         {
             "source": "Macro 4",
-            "dest": "padDecay",
-            "amount": 0.75
+            "dest": "warpEven",
+            "amount": -1.0
         },
         {
             "source": "Macro 5",
-            "dest": "driveMix",
-            "amount": 0.46
+            "dest": "warpAccel",
+            "amount": -1.0
         },
         {
             "source": "Macro 6",
-            "dest": "shiftMix",
-            "amount": 0.56
+            "dest": "swing",
+            "amount": 1.0
         },
         {
             "source": "Macro 7",
-            "dest": "transientMix",
-            "amount": 0.8
+            "dest": "pitchMin",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "pitchMax",
+            "amount": -0.5
         },
         {
             "source": "Macro 8",

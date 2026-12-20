@@ -21,7 +21,9 @@ const juce::Identifier kPresetName{"presetName"};
 constexpr const char* kUserCategory = "User";
 
 std::ptrdiff_t categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 11> kOrder{"Manual", "Locked", "Breaks", "Half time", "Texture", "Groove", "Perform", "Jungle", "Neuro", "Glitch", "Resonance"};
+    static constexpr std::array<std::string_view, 11> kOrder{"Manual",  "Locked", "Breaks",   "Half time",
+                                                             "Texture", "Groove", "Perform",  "Jungle",
+                                                             "Neuro",   "Glitch", "Resonance"};
     return std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin();
 }
 } // namespace
@@ -54,6 +56,28 @@ void Presets::scan() {
             return preset && !preset->name.empty() ? preset : std::nullopt;
         },
         categoryRank, false);
+    // The arrows and All should show the three ways to play within the
+    // first three clicks. The category tabs still filter by musical purpose.
+    // Host program numbers remain in the separate programs.txt order.
+    constexpr std::array<std::string_view, 9> opening{"First Response",      "Cut Breaks",        "Phrase Player",
+                                                      "Straight Eighths",    "Ghost Roll 16s",    "Cut And Answer",
+                                                      "Straight Sixteenths", "Break 172 Chopper", "Drum Exchange"};
+    auto rank = [&](const auto& preset) {
+        return std::find(opening.begin(), opening.end(), preset.name) - opening.begin();
+    };
+    std::stable_sort(presets_.begin(), presets_.end(), [&](const auto& a, const auto& b) { return rank(a) < rank(b); });
+    std::array<std::vector<lc::PresetData>, 3> groups;
+    for (auto& patch : presets_) {
+        const auto index = patch.params.flag(lc::ParamId::padMode)          ? 0u
+                           : patch.params.choice(lc::ParamId::gesture) == 0 ? 1u
+                                                                            : 2u;
+        groups[index].push_back(std::move(patch));
+    }
+    presets_.clear();
+    for (std::size_t i = 0; i < std::max({groups[0].size(), groups[1].size(), groups[2].size()}); ++i)
+        for (auto& group : groups)
+            if (i < group.size())
+                presets_.push_back(std::move(group[i]));
     hba::host::appendUserPresets(presets_, userDirectory(), hba::host::earlierUserPresetDirectory("Livecut Redux"),
                                  parseUser, kUserCategory);
     // As the host will hold them, so a preset's values are the values it plays.

@@ -262,21 +262,32 @@ void PluginModel::dragPinnedBar(std::uint64_t pinId) {
     exportAndDrag(result, file);
 }
 
+void PluginModel::dragHit(std::uint64_t id, bool pinned, double fraction) {
+    juce::File file;
+    const auto dir = hba::host::studioUserDirectory("Livecut Redux", "Captures");
+    const auto result = processor_.getCaptureService().prepareHitDragWav(id, pinned, fraction, dir, file);
+    exportAndDrag(result, file);
+}
+
 void PluginModel::dragPadTake() {
-    const auto& v=visuals();
-    if(!v.hasTake)return;
+    const auto& v = visuals();
+    if (!v.hasTake)
+        return;
     std::vector<hba::core::SmfEvent> events;
-    int held=0;
-    for(unsigned i=0;i<=16;++i){
-        const auto next=i==16?0:v.lastTake[i];
-        if(held==next)continue;
-        if(held)events.push_back(hba::core::SmfEvent::msg(i*240,0,0x80,static_cast<std::uint8_t>(35+held),0));
-        if(next)events.push_back(hba::core::SmfEvent::msg(i*240,1,0x90,static_cast<std::uint8_t>(35+next),127));
-        held=next;
+    int held = 0;
+    for (unsigned i = 0; i <= 16; ++i) {
+        const auto next = i == 16 ? 0 : v.lastTake[i];
+        if (held == next)
+            continue;
+        if (held)
+            events.push_back(hba::core::SmfEvent::msg(i * 240, 0, 0x80, static_cast<std::uint8_t>(35 + held), 0));
+        if (next)
+            events.push_back(hba::core::SmfEvent::msg(i * 240, 1, 0x90, static_cast<std::uint8_t>(35 + next), 127));
+        held = next;
     }
-    const auto bytes=hba::core::encodeSmfType0(std::move(events),960,v.bpm,3840);
-    const auto file=hba::host::writeTempMidiFile("Livecut Redux","Pad take.mid",bytes);
-    exportAndDrag(file==juce::File{}?juce::Result::fail("Could not write pad notes."):juce::Result::ok(),file);
+    const auto bytes = hba::core::encodeSmfType0(std::move(events), 960, v.bpm, 3840);
+    const auto file = hba::host::writeTempMidiFile("Livecut Redux", "Pad take.mid", bytes);
+    exportAndDrag(file == juce::File{} ? juce::Result::fail("Could not write pad notes.") : juce::Result::ok(), file);
 }
 
 void PluginModel::dragRecentBars(int barCount) {
@@ -323,8 +334,18 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
 std::vector<lc::ui::PresetEntry> PluginModel::presets() const {
     std::vector<lc::ui::PresetEntry> out;
     out.reserve(processor_.presets.all().size());
-    for (const auto& e : processor_.presets.all())
-        out.push_back({e.name, e.category});
+    for (const auto& e : processor_.presets.all()) {
+        const auto& p = e.params;
+        const bool pads = p.flag(lc::ParamId::padMode);
+        const bool phrase = p.choice(lc::ParamId::gesture) != 0;
+        const auto label = pads ? "Pads" : phrase ? "Phrase" : "Classic";
+        const auto move = pads     ? lc::choices::padMoves[static_cast<std::size_t>(p.choice(lc::padMove(0)))]
+                          : phrase ? lc::choices::gestures[static_cast<std::size_t>(p.choice(lc::ParamId::gesture))]
+                                   : lc::choices::procedure[static_cast<std::size_t>(p.choice(lc::ParamId::procedure))];
+        out.push_back({e.name, e.category,
+                       std::string(move) + (p.choice(lc::ParamId::play) == 1 ? " manual held" : " automatic always"),
+                       label});
+    }
     return out;
 }
 

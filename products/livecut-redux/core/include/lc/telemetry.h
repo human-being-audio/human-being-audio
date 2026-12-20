@@ -141,9 +141,9 @@ struct SliceWave {
 };
 
 struct Telemetry {
-    int activePad=-1, pendingPad=-1, padStep=-1, syncError=0;
-    bool calibrated=false, hasTake=false;
-    std::array<int,16> lastTake{};
+    int activePad = -1, pendingPad = -1, padStep = -1, syncError = 0;
+    bool calibrated = false, hasTake = false;
+    std::array<int, 16> lastTake{};
     // The transport, as the engine last read it.
     bool playing = false;
     bool cutting = false;

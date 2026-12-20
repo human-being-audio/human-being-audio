@@ -636,54 +636,123 @@ TEST_CASE("A MIDI press just after a bar cannot launch on the previous sixteenth
 }
 
 TEST_CASE("Locked pad audio and the recorded take agree on every attack", "[livecut3][pads]") {
-    const int block = GENERATE(64,256,1024);
-    const int offset = GENERATE(0,321);
-    const bool studio=GENERATE(false,true);
+    const int block = GENERATE(64, 256, 1024);
+    const int offset = GENERATE(0, 321);
+    const bool studio = GENERATE(false, true);
     Head head;
-    auto proc=std::make_unique<LivecutAudioProcessor>();
-    setParam(*proc,P::mode,studio?1.f:0.f);
-    setParam(*proc,P::syncSamples,static_cast<float>(offset));
-    setParam(*proc,P::swing,.65f);
-    setParam(*proc,P::padScatter,1.f);
+    auto proc = std::make_unique<LivecutAudioProcessor>();
+    setParam(*proc, P::mode, studio ? 1.f : 0.f);
+    setParam(*proc, P::syncSamples, static_cast<float>(offset));
+    setParam(*proc, P::swing, .65f);
+    setParam(*proc, P::padScatter, 1.f);
     proc->setPlayHead(&head);
-    proc->setPlayConfigDetails(2,2,48000,block);
-    proc->prepareToPlay(48000,block);
+    proc->setPlayConfigDetails(2, 2, 48000, block);
+    proc->prepareToPlay(48000, block);
     head.info.setIsPlaying(true);
     head.info.setBpm(120);
-    head.info.setTimeSignature(juce::AudioPlayHead::TimeSignature{4,4});
-    juce::AudioBuffer<float> buffer(2,block);
+    head.info.setTimeSignature(juce::AudioPlayHead::TimeSignature{4, 4});
+    juce::AudioBuffer<float> buffer(2, block);
     std::vector<int> hits;
-    for(int t=0;t<250000;t+=block){
-        head.info.setPpqPosition(t/24000.);
-        head.info.setPpqPositionOfLastBarStart(4.0*(t/96000));
+    for (int t = 0; t < 250000; t += block) {
+        head.info.setPpqPosition(t / 24000.);
+        head.info.setPpqPositionOfLastBarStart(4.0 * (t / 96000));
         juce::MidiBuffer midi;
-        const int down=96000+offset,up=192000+offset;
-        if(down>=t&&down<t+block)midi.addEvent(juce::MidiMessage::noteOn(1,37,1.f),down-t);
-        if(up>=t&&up<t+block)midi.addEvent(juce::MidiMessage::noteOff(1,37),up-t);
+        const int down = 96000 + offset, up = 192000 + offset;
+        if (down >= t && down < t + block)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 37, 1.f), down - t);
+        if (up >= t && up < t + block)
+            midi.addEvent(juce::MidiMessage::noteOff(1, 37), up - t);
         buffer.clear();
-        for(int i=0;i<block;++i)if((t+i-offset)%24000==0)
-            for(int ch=0;ch<2;++ch)buffer.setSample(ch,i,.4f);
-        proc->processBlock(buffer,midi);
-        for(int i=0;i<block;++i)if(buffer.getSample(0,i)>.2f){
-            const int n=t+i-proc->getLatencySamples()-offset;
-            if(n>=0&&n<216000)hits.push_back(n);
-        }
+        for (int i = 0; i < block; ++i)
+            if ((t + i - offset) % 24000 == 0)
+                for (int ch = 0; ch < 2; ++ch)
+                    buffer.setSample(ch, i, .4f);
+        proc->processBlock(buffer, midi);
+        for (int i = 0; i < block; ++i)
+            if (buffer.getSample(0, i) > .2f) {
+                const int n = t + i - proc->getLatencySamples() - offset;
+                if (n >= 0 && n < 216000)
+                    hits.push_back(n);
+            }
     }
     std::vector<int> expected;
-    for(int n=0;n<216000;n+=6000)
-        if(n%24000==0||(n>=96000&&n<192000))expected.push_back(n);
-    CHECK(hits==expected);
-    const auto v=proc->telemetry.read();
-    CHECK(v.activePad==-1);
+    for (int n = 0; n < 216000; n += 6000)
+        if (n % 24000 == 0 || (n >= 96000 && n < 192000))
+            expected.push_back(n);
+    CHECK(hits == expected);
+    const auto v = proc->telemetry.read();
+    CHECK(v.activePad == -1);
     CHECK(v.hasTake);
     CHECK(v.calibrated);
-    CHECK(v.syncError==0);
-    for(auto p:v.lastTake)CHECK(p==2);
+    CHECK(v.syncError == 0);
+    for (auto p : v.lastTake)
+        CHECK(p == 2);
     livecut::CapturedPhrase clip;
     lc::BarSummary meta;
-    int count=0;
-    auto& bars=proc->getCaptureService().bars();
-    REQUIRE(bars.copyLatestBars(1,clip,meta,count,false));
-    CHECK(clip.size()==96000);
-    for(unsigned i=0;i<16;++i)CHECK(clip.channels[0][6000*i]>.2f);
+    int count = 0;
+    auto& bars = proc->getCaptureService().bars();
+    REQUIRE(bars.copyLatestBars(1, clip, meta, count, false));
+    CHECK(clip.size() == 96000);
+    for (unsigned i = 0; i < 16; ++i)
+        CHECK(clip.channels[0][6000 * i] > .2f);
+}
+
+// A flat signal makes a click easy to measure. Every discontinuity is introduced
+// by the cutter, so test the output samples rather than a scheduled fade length.
+TEST_CASE("Pad splices, gates, releases and changes of surface obey Slice fades", "[livecut3][pads][fade]") {
+    const int curve = GENERATE(0, 1, 2);
+    const auto render = [&](float deClick, float attack, float release) {
+        auto p = std::make_unique<LivecutAudioProcessor>();
+        setParam(*p, P::declick, deClick);
+        setParam(*p, P::sliceAttack, attack);
+        setParam(*p, P::sliceRelease, release);
+        setParam(*p, P::sliceCurve, static_cast<float>(curve));
+        setParam(*p, P::padGate, .5f);
+        setParam(*p, P::padMask2, 65531);
+        constexpr int block = 100;
+        Head head;
+        p->setPlayHead(&head);
+        p->setPlayConfigDetails(2, 2, 48000, block);
+        p->prepareToPlay(48000, block);
+        head.info.setIsPlaying(true);
+        head.info.setBpm(120);
+        head.info.setTimeSignature(juce::AudioPlayHead::TimeSignature{4, 4});
+        juce::AudioBuffer<float> audio(2, block);
+        std::vector<float> output;
+        for (int t = 0; t < 60000; t += block) {
+            head.info.setPpqPosition(t / 24000.);
+            head.info.setPpqPositionOfLastBarStart(0.);
+            juce::MidiBuffer midi;
+            if (t == 6000)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 37, 1.f), 0);
+            if (t == 30000)
+                midi.addEvent(juce::MidiMessage::noteOff(1, 37), 0);
+            if (t == 36000)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 36, 1.f), 0);
+            if (t == 45000) {
+                setParam(*p, P::padMode, 0);
+                setParam(*p, P::play, 0);
+            }
+            for (int c = 0; c < 2; ++c)
+                std::fill_n(audio.getWritePointer(c), block, .3f);
+            p->processBlock(audio, midi);
+            output.insert(output.end(), audio.getReadPointer(0), audio.getReadPointer(0) + block);
+        }
+        return output;
+    };
+    const auto maxStep = [](const auto& x) {
+        float peak = 0;
+        for (std::size_t i = 1; i < 46500; ++i)
+            peak = std::max(peak, std::abs(x[i] - x[i - 1]));
+        return peak;
+    };
+    const auto hard = render(0, 0, 0);
+    const auto smooth = render(5, 0, 0);
+    const auto shaped = render(5, 20, 35);
+    CAPTURE(curve, maxStep(hard), maxStep(smooth), maxStep(shaped));
+    CHECK(maxStep(hard) > .26f);
+    CHECK(maxStep(smooth) < .008f);
+    CHECK(maxStep(shaped) < .008f);
+    CHECK(shaped[12250] < smooth[12250] - .05f);
+    CHECK(shaped[14800] < smooth[14800] - .02f);
 }

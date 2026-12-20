@@ -40,7 +40,7 @@ void checkParams(const lc::Params& got, std::initializer_list<std::pair<P, float
 }
 } // namespace
 
-TEST_CASE("2.0.4's factory bank converts to the 2.1 bank at rest", "[core][preset][legacy]") {
+TEST_CASE("2.0.4 imports keep their timing when the factory version goes straight", "[core][preset][legacy]") {
     // An effect 2.1 added to a preset at Mix 0, for a macro to bring in, plays nothing at rest.
     const auto atRest = [](lc::Params p) {
         for (const std::string_view effect : {"shift", "transient", "drive"}) {
@@ -71,7 +71,12 @@ TEST_CASE("2.0.4's factory bank converts to the 2.1 bank at rest", "[core][prese
         const auto now = shipped.find(name);
         REQUIRE(now != shipped.end());
         CHECK(converted->category == now->second.category);
-        CHECK(converted->params == atRest(now->second.params));
+        auto expected = converted->params;
+        if (converted->category == "Perform" || converted->category == "Jungle" || converted->category == "Neuro")
+            expected.set(P::straight, 1.f);
+        if (name == "Ghost Roll 16s" || name == "Break 172 Chopper")
+            expected.set(P::swing, .5f);
+        CHECK(expected == atRest(now->second.params));
         CHECK(converted->routes == lc::defaultRoutes());
         ++count;
     }

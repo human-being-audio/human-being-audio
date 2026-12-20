@@ -48,17 +48,26 @@ class PadKeys {
     }
     PadInput take(float pressure, float slide) noexcept HBA_NONBLOCKING {
         auto key = keys[last];
-        const PadInput input{key.time ? static_cast<int>(last % 8) : -1, key.velocity, pressure, slide,
-                             static_cast<unsigned>(key.time), held != 0, panic};
+        const PadInput input{key.time ? static_cast<int>(last % 8) : -1,
+                             key.velocity,
+                             pressure,
+                             slide,
+                             static_cast<unsigned>(key.time),
+                             held != 0,
+                             panic};
         panic = false;
         return input;
     }
+
   private:
-    struct Press { std::uint64_t time = 0; float velocity = 0; };
+    struct Press {
+        std::uint64_t time = 0;
+        float velocity = 0;
+    };
     std::array<Press, 128> keys{};
     std::array<std::array<std::uint64_t, 2>, 16> notes{};
     std::uint64_t counter = 0;
     unsigned last = 0, held = 0;
     bool panic = false;
 };
-}
+} // namespace livecut::engine

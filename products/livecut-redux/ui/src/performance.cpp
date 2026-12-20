@@ -168,18 +168,37 @@ static void setJoined(Context& c, ParamId id, float value) {
 }
 
 void switchPlayer(Context& c, bool on) {
-    if (performanceOn(c) == on)
+    const bool leavingPads = flagOf(c, ParamId::padMode);
+    const bool changeGesture = performanceOn(c) != on;
+    if (!leavingPads && !changeGesture)
         return;
     c.writing = c.recording = false;
-    const int last = choiceOf(c, ParamId::returnGesture);
-    c.settle(ParamId::gesture);
-    c.model.begin(ParamId::gesture);
-    if (!on)
-        setJoined(c, ParamId::returnGesture, c.model.get(ParamId::gesture));
-    else if (last == 0)
-        setJoined(c, ParamId::playerLocal, 1.f);
-    c.model.set(ParamId::gesture, on ? static_cast<float>(std::max(last, 1)) : 0.f);
-    c.model.end(ParamId::gesture);
+    const auto main = leavingPads ? ParamId::padMode : ParamId::gesture;
+    c.settle(main);
+    c.model.begin(main);
+    if (leavingPads) {
+        c.model.setPad(-1);
+        c.model.set(ParamId::padMode, 0.f);
+        // A manual pad bank holds the input dry between strokes. Leaving its
+        // surface must immediately give the chosen cutter the transport.
+        setJoined(c, ParamId::play, static_cast<float>(Play::always));
+        setJoined(c, ParamId::hold, 0.f);
+        c.cutTab = 0;
+        c.setFocus(Focus::cut);
+    }
+    if (changeGesture) {
+        const int last = choiceOf(c, ParamId::returnGesture);
+        if (!on)
+            setJoined(c, ParamId::returnGesture, c.model.get(ParamId::gesture));
+        else if (last == 0)
+            setJoined(c, ParamId::playerLocal, 1.f);
+        const float value = on ? static_cast<float>(std::max(last, 1)) : 0.f;
+        if (leavingPads)
+            setJoined(c, ParamId::gesture, value);
+        else
+            c.model.set(ParamId::gesture, value);
+    }
+    c.model.end(main);
 }
 
 void selectGesture(Context& c, int index) {

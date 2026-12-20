@@ -56,7 +56,10 @@ class Harness final : public hba::kit::SnapshotGestures<Model> {
     void setMacroName(int k, const std::string& name) override { inner_->setMacroName(k, name); }
     const Telemetry& visuals() const override { return inner_->visuals(); }
     void refreshVisuals() override;
-    void setPad(int pad) override {inner_->setPad(pad);cutHeld_=pad>=0;}
+    void setPad(int pad) override {
+        inner_->setPad(pad);
+        cutHeld_ = pad >= 0;
+    }
     void setCutHeld(bool held) override {
         cutHeld_ = held;
         inner_->setCutHeld(held);

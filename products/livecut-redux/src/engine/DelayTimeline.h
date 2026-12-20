@@ -64,7 +64,7 @@ public:
         if (size > segments.max_size() || size > boundaries.max_size())
             return false;
 
-        std::vector<Slot> newSegments (size);
+        std::vector<Slot> newSegments(size);
         std::vector<Boundary> newBoundaries (size);
         segments.swap (newSegments);
         boundaries.swap (newBoundaries);

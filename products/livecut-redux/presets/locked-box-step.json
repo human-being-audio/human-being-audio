@@ -13,100 +13,96 @@
         "macro7": 0.0,
         "macro8": 0.0,
         "play": "Always",
-        "mode": "Live",
-        "procedure": "CutProc11",
-        "grid": "16",
-        "straight": true,
-        "phraseMin": 1,
+        "phraseMin": 1.0,
         "phraseMax": 1,
+        "procedure": "CutProc11",
         "seed": 439,
+        "grid": "16",
+        "stutter": 0.38,
+        "stutterArea": 0.25,
+        "repeatsMin": 1,
+        "repeatsMax": 1,
+        "quantize": "Beat",
+        "straight": true,
+        "mix": 1.0,
         "subAnchor": 0,
-        "limiter": true,
-        "padMode": true,
-        "padClock": "Locked",
-        "padTrigger": "Hold",
-        "padLength": "16",
-        "padLaunch": "1/8",
-        "padRelease": "1/16",
-        "padProtect": "Off",
-        "padGate": 0.88,
-        "padDecay": 0.26,
-        "padPitch": 0,
-        "padDepth": 0.9,
-        "padStretch": 0.5,
-        "padMove1": "Eighth",
-        "padMask1": 65365,
-        "padMove2": "Sixteenth",
-        "padMask2": 65535,
-        "padMove3": "Ratchet",
-        "padMask3": 65535,
-        "padMove4": "Reverse",
-        "padMask4": 65535,
-        "padMove5": "Shuffle",
-        "padMask5": 52940,
-        "padMove6": "Half time",
-        "padMask6": 65535,
-        "padMove7": "Stretch",
-        "padMask7": 65535,
-        "padMove8": "Answer",
-        "padMask8": 61680,
-        "driveOn": true,
-        "driveMode": "Digital Wrap",
-        "driveDb": 9,
-        "driveMix": 0,
-        "shiftOn": true,
-        "shiftMode": "Shift",
-        "shiftHz": 135,
-        "shiftMix": 0,
-        "transientOn": true,
-        "transientAttack": 7,
-        "transientMix": 0
+        "limiter": true
     },
     "macroNames": [
+        "Chop",
+        "Edit",
         "Choke",
-        "Drop",
-        "Lift",
-        "Fade",
-        "Drive",
-        "Shift",
-        "Punch",
+        "Swing",
+        "Soft",
+        "Reverse",
+        "Ghost",
         "Dry"
     ],
     "modMatrix": [
         {
             "source": "Macro 1",
-            "dest": "padGate",
-            "amount": -0.64
+            "dest": "repeatsMin",
+            "amount": 1.0
         },
         {
             "source": "Macro 2",
-            "dest": "padPitch",
-            "amount": -0.58
+            "dest": "stutter",
+            "amount": 0.714
+        },
+        {
+            "source": "Macro 2",
+            "dest": "stutterArea",
+            "amount": 0.504
+        },
+        {
+            "source": "Macro 2",
+            "dest": "repeatsMax",
+            "amount": 0.5
         },
         {
             "source": "Macro 3",
-            "dest": "padPitch",
-            "amount": 0.58
+            "dest": "gate",
+            "amount": -1.0
         },
         {
             "source": "Macro 4",
-            "dest": "padDecay",
-            "amount": 0.75
+            "dest": "swing",
+            "amount": 1.0
         },
         {
             "source": "Macro 5",
-            "dest": "driveMix",
-            "amount": 0.46
+            "dest": "sliceAttack",
+            "amount": 0.6
         },
         {
             "source": "Macro 6",
-            "dest": "shiftMix",
-            "amount": 0.56
+            "dest": "reverse",
+            "amount": 1.0,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 7",
-            "dest": "transientMix",
-            "amount": 0.8
+            "dest": "ampMax",
+            "amount": -1.0
         },
         {
             "source": "Macro 8",

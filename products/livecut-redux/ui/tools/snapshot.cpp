@@ -74,8 +74,10 @@ int main(int argc, char** argv) {
                  return static_cast<float>(v.phrase.blockCount);
              if (key == "phrase.procedure")
                  return static_cast<float>(v.phrase.procedure);
-             if (key == "pad.active")return static_cast<float>(v.activePad+1);
-             if (key == "pad.take")return v.hasTake?1.f:0.f;
+             if (key == "pad.active")
+                 return static_cast<float>(v.activePad + 1);
+             if (key == "pad.take")
+                 return v.hasTake ? 1.f : 0.f;
              if (key == "engaged")
                  return v.engaged ? 1.0f : 0.0f;
              if (key == "bars.count")

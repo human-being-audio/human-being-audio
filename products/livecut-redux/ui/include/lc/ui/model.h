@@ -71,6 +71,7 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual void stopAudition() {}
     virtual void dragBarRange(std::uint64_t /*fromSerial*/, std::uint64_t /*toSerial*/) {}
     virtual void dragPinnedBar(std::uint64_t /*pinId*/) {}
+    virtual void dragHit(std::uint64_t, bool, double) {}
     virtual void dragPadTake() {}
     virtual void dragRecentBars(int /*barCount*/) {}
 

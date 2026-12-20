@@ -16,7 +16,7 @@ struct RollingBarCapture::Storage {
         std::uint64_t startFrame = 0;
         std::uint32_t frameCount = 0;
         std::int64_t hostBar = 0;
-    std::uint64_t take=0;
+        std::uint64_t take = 0;
         double bpm = 120.0;
         float beatsPerBar = 4.0f;
         std::uint8_t procedure = 0;
@@ -38,7 +38,7 @@ struct RollingBarCapture::Storage {
     // Audio-thread-only active bar state.
     bool recording = false;
     bool startedOnBarLine = false;
-    std::uint64_t take=0;
+    std::uint64_t take = 0;
     bool barPublished = false;
     bool currentWarmup = false;
     int currentSlot = 0;
@@ -99,7 +99,7 @@ struct ReadSlot {
     std::uint64_t startFrame = 0;
     std::uint32_t frameCount = 0;
     std::int64_t hostBar = 0;
-    std::uint64_t take=0;
+    std::uint64_t take = 0;
     double bpm = 120.0;
     float beatsPerBar = 4.0f;
     std::uint8_t procedure = 0;
@@ -118,7 +118,8 @@ template <typename SlotT> bool readSlotConsistent(const SlotT& slot, ReadSlot& o
         out.serial = slot.serial;
         out.startFrame = slot.startFrame;
         out.frameCount = slot.frameCount;
-        out.hostBar = slot.hostBar;out.take=slot.take;
+        out.hostBar = slot.hostBar;
+        out.take = slot.take;
         out.bpm = slot.bpm;
         out.beatsPerBar = slot.beatsPerBar;
         out.procedure = slot.procedure;
@@ -189,7 +190,8 @@ void RollingBarCapture::publishLiveRecording() noexcept HBA_NONBLOCKING {
     slot.serial = serialCounter.load(std::memory_order_relaxed);
     slot.startFrame = s.barStartFrame;
     slot.frameCount = s.barWritten;
-    slot.hostBar = s.barHostIndex;slot.take=s.take;
+    slot.hostBar = s.barHostIndex;
+    slot.take = s.take;
     slot.bpm = s.barBpm;
     slot.beatsPerBar = static_cast<float>(s.barBeatsPerBar);
     slot.procedure = s.barProcedure;
@@ -220,7 +222,8 @@ void RollingBarCapture::commitCurrentBar(bool completeBar) noexcept HBA_NONBLOCK
         slot.serial = serialCounter.fetch_add(1u, std::memory_order_relaxed);
         slot.startFrame = s.barStartFrame;
         slot.frameCount = s.barWritten;
-        slot.hostBar = s.barHostIndex;slot.take=s.take;
+        slot.hostBar = s.barHostIndex;
+        slot.take = s.take;
         slot.bpm = s.barBpm;
         slot.beatsPerBar = static_cast<float>(s.barBeatsPerBar);
         slot.procedure = s.barProcedure;
@@ -316,7 +319,7 @@ void RollingBarCapture::push(float left, float right, bool spectralWarmup, doubl
         s.currentWarmup = false;
         s.barStartFrame = s.writePos.load(std::memory_order_relaxed);
         s.duration = s.lastStep = 0;
-    s.barWritten = 0;
+        s.barWritten = 0;
         s.barHostIndex = s.fallbackHostBar;
         s.barBpm = s.fallbackBpm;
         s.barBeatsPerBar = s.fallbackBeatsPerBar;
@@ -344,6 +347,8 @@ void RollingBarCapture::push(float left, float right, bool spectralWarmup, doubl
     if (peak > s.currentPeaks[static_cast<std::size_t>(bin)])
         s.currentPeaks[static_cast<std::size_t>(bin)] = peak;
     ++s.barWritten;
+    if (!(step > 0.0))
+        step = s.barBeatsPerBar / s.expectedBarFrames;
     s.duration += step;
     s.lastStep = step;
     if (++s.framesSincePublish >= 1024u)
@@ -405,7 +410,8 @@ std::vector<lc::BarSummary> RollingBarCapture::snapshotBars() const {
     for (const auto& r : valid) {
         lc::BarSummary s;
         s.serial = r.serial;
-        s.hostBar = r.hostBar;s.take=r.take;
+        s.hostBar = r.hostBar;
+        s.take = r.take;
         s.bpm = r.bpm;
         s.beatsPerBar = r.beatsPerBar;
         s.frameCount = r.frameCount;
@@ -524,7 +530,7 @@ bool RollingBarCapture::copyRange(std::uint64_t fromSerial, std::uint64_t toSeri
 
 bool RollingBarCapture::copyLatestBars(int barCount, CapturedPhrase& out, lc::BarSummary& outMeta, int& outBarCount,
                                        bool declickEdges) const {
-    const auto span=lc::latestBars(snapshotBars(),barCount);
+    const auto span = lc::latestBars(snapshotBars(), barCount);
     return span && copyRange(span->first, span->second, out, outMeta, outBarCount, declickEdges) &&
            outBarCount == barCount && outMeta.complete;
 }

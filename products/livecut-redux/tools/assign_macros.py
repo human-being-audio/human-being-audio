@@ -457,6 +457,50 @@ TABLE = {
 }
 
 
+# Variations on the same procedure keep its performance controls in familiar positions.
+for variant, parent in {
+    "manual-bass-relay": "pad-loop-fold",
+    "manual-brake-lever": "pad-tape-stop",
+    "manual-choke-chain": "pad-cut-breaks",
+    "manual-finger-drills": "glitch-warpcut-drill",
+    "manual-snare-button": "jungle-fill",
+    "locked-box-step": "pad-cut-breaks",
+    "locked-half-open": "pad-suction-pump",
+    "locked-push-the-four": "pad-rush-drop",
+    "breaks-jump-over-one": "jungle-fill",
+    "breaks-folding-snare": "pad-loop-fold"
+}.items():
+    TABLE[variant] = TABLE[parent]
+
+for stem in PAD_AXES:
+    TABLE[stem] = TABLE["perform-phrase-player"]
+
+
+def pad_macros(params):
+    """Keep the same hand positions across the live bank, with the right reach for each starting pitch."""
+    lines = [
+        "Choke: padGate -0.64", "Drop: padPitch -0.58", "Lift: padPitch 0.58", "Fade: padDecay 0.75",
+        "Drive: driveMix 0.46", "Shift: shiftMix 0.56", "Punch: transientMix 0.8", DRY,
+    ]
+    if params["padPitch"] <= -7:
+        lines[1] = "Focus: padDepth 0.45"
+    if params["padPitch"] >= 7:
+        lines[2] = "Octave: padPitch 0.42"
+    if params["padMove1"] in ("Stretch", "Scatter grains"):
+        lines[6] = "Travel: padStretch -0.74"
+    if params["padClock"] == "Groove":
+        lines[5] = "Tight: padGroove -1"
+    if params["padDepth"] <= 0.65:
+        lines[6] = "Bloom: padDepth 0.5"
+    return lines
+
+
+for path in PRESETS.glob("*.json"):
+    params = json.loads(path.read_text())["params"]
+    if params.get("padMode"):
+        TABLE[path.stem] = pad_macros(params)
+
+
 def destinations():
     """Every key a route may name: the continuous parameters of params.h's table that are not kept out of reach."""
     text = re.sub(r"//[^\n]*", "", PARAMS_H.read_text())

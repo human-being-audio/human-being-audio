@@ -34,13 +34,17 @@ struct BarSummary {
 };
 
 // A range may cross a seamless host loop, never a stopped or interrupted pass.
-inline std::optional<std::pair<std::uint64_t,std::uint64_t>> latestBars(const std::vector<BarSummary>& bars, int count) {
-    const auto end=std::find_if(bars.rbegin(),bars.rend(),[](const auto& bar){return bar.complete && !bar.recording;});
-    if(count<1 || bars.rend()-end<count)return {};
-    for(int i=1;i<count;++i)
-        if(!end[i].complete || end[i].recording || end[i].take!=end->take || end[i].serial+1!=end[i-1].serial ||
-           end[i].beatsPerBar!=end->beatsPerBar)return {};
-    return std::pair{end[count-1].serial,end->serial};
+inline std::optional<std::pair<std::uint64_t, std::uint64_t>> latestBars(const std::vector<BarSummary>& bars,
+                                                                         int count) {
+    const auto end =
+        std::find_if(bars.rbegin(), bars.rend(), [](const auto& bar) { return bar.complete && !bar.recording; });
+    if (count < 1 || bars.rend() - end < count)
+        return {};
+    for (int i = 1; i < count; ++i)
+        if (!end[i].complete || end[i].recording || end[i].take != end->take ||
+            end[i].serial + 1 != end[i - 1].serial || end[i].beatsPerBar != end->beatsPerBar)
+            return {};
+    return std::pair{end[count - 1].serial, end->serial};
 }
 
 struct BarHistoryView {

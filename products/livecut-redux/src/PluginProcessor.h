@@ -115,8 +115,10 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
 
     // The editor's Cut button (Play: Held): held while pressed, like a MIDI note.
     void setPad(int pad) noexcept {
-        if(pad<0)editorPad.store(-1);
-        else editorPad.store((static_cast<int>((++strikeNumber)&65535u)<<4) | (pad&7));
+        if (pad < 0)
+            editorPad.store(-1);
+        else
+            editorPad.store((static_cast<int>((++strikeNumber) & 65535u) << 4) | (pad & 7));
     }
     void setCutHeld(bool held) noexcept { editorCutHeld.store(held, std::memory_order_relaxed); }
 
@@ -160,7 +162,7 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     void enterReplacementLock();
     bool enterCurrentOperation(std::uint64_t);
     void publishStopHandle();
-    void beforeEffects(float&,float&) noexcept HBA_NONBLOCKING override;
+    void beforeEffects(float&, float&) noexcept HBA_NONBLOCKING override;
     void processOutput(int, float dryLeft, float dryRight, float& left, float& right) noexcept HBA_NONBLOCKING override;
     void resetPlayState(lc::Play play, double sampleRate);
 
@@ -207,7 +209,7 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     livecut::engine::PadKeys keys;
     float midiWheel = 0.0f, midiPressure = 0.0f, midiSlide = 0.0f;
     std::atomic<int> editorPad{-1};
-    unsigned strikeNumber=0;
+    unsigned strikeNumber = 0;
     std::atomic<bool> editorCutHeld{false};
     // The meters over the last block.
     float inputPeakL = 0.0f, inputPeakR = 0.0f;

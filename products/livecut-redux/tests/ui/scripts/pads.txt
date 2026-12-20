@@ -27,3 +27,34 @@ down 651 77
 up 651 77
 tick 10
 expect padMode 0
+expect play 0
+expect gesture 0
+expect engaged 1
+# Phrase Player behind Pads, then a latched pad and another station open.
+down 738 77
+up 738 77
+tick 8
+expect gesture 1
+down 825 77
+up 825 77
+param play 1
+param padTrigger 1
+tick 10
+down 110 195
+up 110 195
+tick 15
+down 300 415
+up 300 415
+tick 5
+down 651 77
+up 651 77
+tick 12
+expect padMode 0
+expect gesture 0
+expect play 0
+expect pad.active 0
+expect engaged 1
+down 160 77
+up 160 77
+tick 8
+expect procedure 1

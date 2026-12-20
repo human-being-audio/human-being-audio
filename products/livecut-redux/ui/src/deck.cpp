@@ -338,38 +338,47 @@ std::unique_ptr<Page> cutPage(Context& ctx, Procedure procedure) {
 }
 
 std::unique_ptr<Page> padPage(Context& ctx) {
-    auto page=std::make_unique<Page>(ctx,"PADS", [&ctx] {return name(ctx,ParamId::padTrigger)+" · "+name(ctx,ParamId::padLength)+" steps";});
-    auto& p=*page;
-    p.chooser(ParamId::padLaunch,"Launch");
-    p.chooser(ParamId::padRelease,"Release");
-    p.chooser(ParamId::padLength,"Steps");
-    p.chooser(ParamId::padProtect,"Keep");
-    p.chooser(ParamId::padDefault,"Auto pad");
-    for(int i=0;i<8;++i){
-        auto& action=p.own<hba::kit::Chooser>(ctx,padMove(i),std::to_string(i+1)+"   /   "+std::to_string(i+36));
-        p.place(action,376.f+static_cast<float>(i/4)*260.f,39.f+static_cast<float>(i%4)*29.f,243.f,26.f);
-    }
-    auto& align=p.own<hba::kit::TextButton>(ctx,"Play four quarter clicks to measure offset",[&ctx]{
-        const auto& v=ctx.model.visuals();
-        if(v.calibrated)setOnce(ctx,ParamId::syncSamples,std::clamp(ctx.model.get(ParamId::syncSamples)+static_cast<float>(v.syncError),-24000.f,24000.f));
+    auto page = std::make_unique<Page>(ctx, "PADS", [&ctx] {
+        return name(ctx, ParamId::padTrigger) + " · " + name(ctx, ParamId::padLength) + " steps";
     });
-    p.place(align,376,162,345,26);
-    auto& reset=p.own<hba::kit::TextButton>(ctx,"Reset offset",[&ctx]{setOnce(ctx,ParamId::syncSamples,0.f);});
-    p.place(reset,731,162,137,26);
-    p.onTick=[&ctx,&align]{
-        const auto& v=ctx.model.visuals();
-        align.setLabel(!v.calibrated?"Play four quarter clicks to measure offset":v.syncError==0?"Clicks aligned":"Apply click offset   "+std::to_string(v.syncError)+" samples");
-        align.setEnabled(v.calibrated && v.syncError!=0);
+    auto& p = *page;
+    p.chooser(ParamId::padLaunch, "Launch");
+    p.chooser(ParamId::padRelease, "Release");
+    p.chooser(ParamId::padLength, "Steps");
+    p.chooser(ParamId::padProtect, "Keep");
+    p.chooser(ParamId::padDefault, "Auto pad");
+    for (int i = 0; i < 8; ++i) {
+        auto& action =
+            p.own<hba::kit::Chooser>(ctx, padMove(i), std::to_string(i + 1) + "   /   " + std::to_string(i + 36));
+        p.place(action, 376.f + static_cast<float>(i / 4) * 260.f, 39.f + static_cast<float>(i % 4) * 29.f, 243.f,
+                26.f);
+    }
+    auto& align = p.own<hba::kit::TextButton>(ctx, "Play four quarter clicks to measure offset", [&ctx] {
+        const auto& v = ctx.model.visuals();
+        if (v.calibrated)
+            setOnce(
+                ctx, ParamId::syncSamples,
+                std::clamp(ctx.model.get(ParamId::syncSamples) + static_cast<float>(v.syncError), -24000.f, 24000.f));
+    });
+    p.place(align, 376, 162, 345, 26);
+    auto& reset = p.own<hba::kit::TextButton>(ctx, "Reset offset", [&ctx] { setOnce(ctx, ParamId::syncSamples, 0.f); });
+    p.place(reset, 731, 162, 137, 26);
+    p.onTick = [&ctx, &align] {
+        const auto& v = ctx.model.visuals();
+        align.setLabel(!v.calibrated      ? "Play four quarter clicks to measure offset"
+                       : v.syncError == 0 ? "Clicks aligned"
+                                          : "Apply click offset   " + std::to_string(v.syncError) + " samples");
+        align.setEnabled(v.calibrated && v.syncError != 0);
         return false;
     };
-    p.valueAt(ParamId::padDepth,"DEPTH",0,0);
-    p.valueAt(ParamId::padGate,"GATE",1,0);
-    p.valueAt(ParamId::padPitch,"TUNE",0,1);
-    p.valueAt(ParamId::padDecay,"DECAY",1,1);
-    p.valueAt(ParamId::padGroove,"GROOVE",0,2);
-    p.valueAt(ParamId::padScatter,"SCATTER",1,2);
-    p.valueAt(ParamId::padStretch,"STRETCH",0,3);
-    p.valueAt(ParamId::syncSamples,"OFFSET · SMP",1,3);
+    p.valueAt(ParamId::padDepth, "DEPTH", 0, 0);
+    p.valueAt(ParamId::padGate, "GATE", 1, 0);
+    p.valueAt(ParamId::padPitch, "TUNE", 0, 1);
+    p.valueAt(ParamId::padDecay, "DECAY", 1, 1);
+    p.valueAt(ParamId::padGroove, "GROOVE", 0, 2);
+    p.valueAt(ParamId::padScatter, "SCATTER", 1, 2);
+    p.valueAt(ParamId::padStretch, "STRETCH", 0, 3);
+    p.valueAt(ParamId::syncSamples, "OFFSET · SMP", 1, 3);
     return page;
 }
 
@@ -417,7 +426,7 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         addPage(performancePage(ctx, livecut::engine::Gesture::flip));
         addPage(tapeCutPage(ctx));
         phrase_ = addPage(phrasePage(ctx));
-        pads_=addPage(padPage(ctx));
+        pads_ = addPage(padPage(ctx));
         performance_ = addPage(performancePage(ctx));
         local_ = addPage(performancePage(ctx, livecut::engine::Gesture::phrase, true));
         splice_ = addPage(performancePage(ctx, livecut::engine::Gesture::tape));
@@ -454,7 +463,8 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         const auto& c = context_;
         switch (c.focus) {
         case Focus::cut:
-            if(flagOf(c,ParamId::padMode))return pads_;
+            if (flagOf(c, ParamId::padMode))
+                return pads_;
             if (performanceOn(c))
                 return flagOf(c, ParamId::playerLocal) ? local_ : performance_;
             if (tapeSplice(c))
@@ -480,8 +490,8 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         return 0;
     }
 
-    std::size_t pads_=0, performance_ = 0, local_ = 0, splice_ = 0, cutBase_ = 0, phrase_ = 0, sliceBase_ = 0, impactBase_ = 0,
-                glitchBase_ = 0, resonanceBase_ = 0, output_ = 0, motionBase_ = 0, library_ = 0;
+    std::size_t pads_ = 0, performance_ = 0, local_ = 0, splice_ = 0, cutBase_ = 0, phrase_ = 0, sliceBase_ = 0,
+                impactBase_ = 0, glitchBase_ = 0, resonanceBase_ = 0, output_ = 0, motionBase_ = 0, library_ = 0;
 };
 
 } // namespace

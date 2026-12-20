@@ -237,7 +237,11 @@ TEST_CASE("Every factory preset parses, loads and plays", "[plugin][presets]") {
                 CHECK(processor->currentParams()[s.id] == preset.params[s.id]);
         constexpr std::array<float, lc::kMacroCount> phraseMacros{.50f, .72f, .59f, .79f};
         for (int k = 0; k < lc::kMacroCount; ++k) {
-            const auto expected = preset.name == "Phrase Player" ? phraseMacros[static_cast<std::size_t>(k)] : 0.0f;
+            const auto expected = preset.name == "Phrase Player" ? phraseMacros[static_cast<std::size_t>(k)] : 0.f;
+            if (preset.name != "Phrase Player" && preset.params.choice(P::gesture) != 0 && k < 4) {
+                CHECK(processor->currentParams()[lc::macroParam(k)] > 0.f);
+                continue;
+            }
             CHECK(preset.params[lc::macroParam(k)] == expected);
         }
         juce::AudioBuffer<float> buffer(2, 256);
@@ -255,7 +259,14 @@ TEST_CASE("Every factory preset parses, loads and plays", "[plugin][presets]") {
     CHECK(studio == 1);
     CHECK(spectral == 1);
     CHECK(bank.front().category == "Manual");
-    CHECK(std::ranges::count_if(bank, [](const auto& patch){return patch.params.flag(P::padMode) && patch.params.choice(P::play)==1;})==32);
+    CHECK(std::ranges::count_if(bank, [](const auto& patch) { return patch.params.choice(P::play) == 1; }) == 32);
+    CHECK(std::ranges::count_if(bank, [](const auto& patch) { return patch.params.flag(P::padMode); }) == 39);
+    CHECK(std::ranges::count_if(bank, [](const auto& patch) { return patch.params.choice(P::gesture) != 0; }) == 17);
+    CHECK(bank[0].name == "First Response");
+    CHECK(bank[1].name == "Cut Breaks");
+    CHECK(bank[2].name == "Phrase Player");
+    for (std::size_t i = 1; i < bank.size(); ++i)
+        CHECK_FALSE((bank[i].params.flag(P::padMode) && bank[i - 1].params.flag(P::padMode)));
 }
 
 TEST_CASE("An import asks the reader the player's folder is listed with, so another product's preset is never taken",

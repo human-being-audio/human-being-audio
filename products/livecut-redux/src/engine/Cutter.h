@@ -220,7 +220,7 @@ public:
         // the host buffer boundary. Does not generate the next phrase's cuts.
         virtual void phraseCompleted(int sampleOffset) noexcept HBA_NONBLOCKING = 0;
         virtual void phraseStarted(int sampleOffset, bool fullStart) noexcept HBA_NONBLOCKING = 0;
-        virtual void beforeEffects(float&,float&) noexcept HBA_NONBLOCKING {}
+        virtual void beforeEffects(float&, float&) noexcept HBA_NONBLOCKING {}
         virtual void processOutput(int sampleOffset, float dryLeft, float dryRight, float& left,
                                    float& right) noexcept HBA_NONBLOCKING = 0;
     };
