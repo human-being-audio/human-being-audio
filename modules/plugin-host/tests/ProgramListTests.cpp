@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <memory>
 #include <string>
+#include <thread>
 
 namespace {
 std::unique_ptr<juce::AudioProcessor> plugin() {
@@ -103,4 +104,53 @@ TEST_CASE("A session saved before programs were kept opens on its preset's progr
     CHECK(host.programReports == 0);
     CHECK(host.edits == 0);
     CHECK(host.gestures == 0);
+}
+
+TEST_CASE("The last program pick or session restore wins before message dispatch", "[programs]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    if (processor->getNumPrograms() < 2)
+        SKIP("the product has fewer than two factory presets");
+    const int first = processor->getCurrentProgram();
+    const int other = first == 0 ? 1 : 0;
+    juce::MemoryBlock saved;
+    processor->getStateInformation(saved);
+
+    const auto restore = [&] {
+        processor->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        REQUIRE(processor->getCurrentProgram() == first);
+    };
+    const auto enqueue = [&](int program) { std::thread([&] { processor->setCurrentProgram(program); }).join(); };
+    enum class Last { dispatch, workerFirst, workerOther, restoreSession, direct };
+    for (int queued : {first, other}) {
+        for (auto last : {Last::dispatch, Last::workerFirst, Last::workerOther, Last::restoreSession, Last::direct}) {
+            CAPTURE(first, other, queued, last);
+            restore();
+            enqueue(queued);
+            int expected = first;
+            switch (last) {
+            case Last::dispatch:
+                expected = queued;
+                break;
+            case Last::workerFirst:
+                enqueue(first);
+                break;
+            case Last::workerOther:
+                enqueue(other);
+                expected = other;
+                break;
+            case Last::restoreSession:
+                restore();
+                break;
+            case Last::direct:
+                processor->setCurrentProgram(first);
+                break;
+            }
+            const auto drained = std::make_shared<bool>(false);
+            REQUIRE(juce::MessageManager::callAsync([drained] { *drained = true; }));
+            REQUIRE(hba::host::runMessageThreadUntil([&] { return *drained; }));
+            INFO("Discard earlier queued picks, even when the final request reselects the current program.");
+            CHECK(processor->getCurrentProgram() == expected);
+        }
+    }
 }

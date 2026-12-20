@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <iterator>
 #include <memory>
@@ -111,26 +112,18 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
     void select(int program) {
         if (program < 0 || program >= factoryCount())
             return;
-        // Without a message thread at all (a command-line renderer) there is nothing to wait for.
+        // A reselect also supersedes an older request still waiting in the message queue.
+        const auto ticket = ++selection_;
         auto* const messages = juce::MessageManager::getInstanceWithoutCreating();
         if (messages == nullptr || messages->isThisTheMessageThread()) {
-            // A session reloaded just before is read first, so the program it is on is never loaded over it.
-            if (messages != nullptr)
-                handleUpdateNowIfNeeded();
-            if (program == current_.load() && settled_.load())
-                return;
-            const int before = current_.exchange(program);
-            if (!apply(program)) {
-                current_.store(before);
-                tellHostTheProgram();
-            }
+            dispatch(program, ticket);
             return;
         }
         if (program == current_.load() && settled_.load() && !isUpdatePending())
             return;
-        juce::MessageManager::callAsync([this, alive = std::weak_ptr<bool>(alive_), program] {
+        juce::MessageManager::callAsync([this, alive = std::weak_ptr<bool>(alive_), program, ticket] {
             if (const auto live = alive.lock(); live && *live)
-                select(program);
+                dispatch(program, ticket);
         });
     }
 
@@ -216,6 +209,18 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
     }
 
   private:
+    void dispatch(int program, std::uint64_t ticket) {
+        if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
+            handleUpdateNowIfNeeded();
+        if (ticket != selection_.load() || (program == current_.load() && settled_.load()))
+            return;
+        const int before = current_.exchange(program);
+        if (!apply(program)) {
+            current_.store(before);
+            tellHostTheProgram();
+        }
+    }
+
     // False when nothing loaded: the product may refuse a preset.
     bool apply(int program) {
         const int index = presetIndex(program);
@@ -283,6 +288,7 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
     // loads nothing. The product reads the preset's name back after this (several keep it outside the tree), so it is
     // taken once that is done: when the host first asks for the program, or when the message thread next runs.
     void valueTreeRedirected(juce::ValueTree&) override {
+        ++selection_;
         const int saved = session_.getProperty(kHostProgramProperty, -1);
         if (saved >= 0 && saved < factoryCount())
             current_.store(saved);
@@ -305,6 +311,7 @@ class HostPrograms : private juce::ValueTree::Listener, private juce::AsyncUpdat
     juce::ValueTree& session_;
     Bank bank_;
     std::vector<std::string_view> programs_;
+    std::atomic<std::uint64_t> selection_{0};
     std::atomic<int> current_{0};
     // False only while a new instance shows no factory preset: then an Audio Unit host's pick of program 0 loads it.
     // A VST3 host's never arrives: JUCE's wrapper drops a pick of the program already reported, which is 0.
