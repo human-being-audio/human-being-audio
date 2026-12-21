@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -317,8 +318,12 @@ TEST_CASE("Two fingers on two handles of one graph move both, each in its own ge
     Context context(model);
     hba::kit::Shell shell(context, 800.0f, 200.0f);
     hba::kit::Graph graph(context);
-    graph.addHandle({.name = "Position", .x = 0});
-    graph.addHandle({.name = "Cutoff", .x = 1});
+    for (int x = 0; x < 2; ++x) {
+        hba::kit::Graph::Handle handle;
+        handle.name = x == 0 ? "Position" : "Cutoff";
+        handle.x = x;
+        graph.addHandle(std::move(handle));
+    }
     shell.place(&graph, {0.0f, 0.0f, 800.0f, 200.0f});
     shell.finish();
     shell.openOffscreen(800, 200);
