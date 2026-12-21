@@ -44,6 +44,18 @@ template <typename T> std::vector<T> sweep(std::initializer_list<T> values, bool
     return sampled ? std::vector<T>(values.begin(), values.begin() + 1) : std::vector<T>(values);
 }
 constexpr int sweepStep(int sampledStep, bool sampled) { return sampled ? sampledStep : 1; }
+inline std::vector<std::size_t> sweepSlice(std::size_t count, std::size_t slice, std::size_t slices,
+                                           std::size_t sampledStep, bool sampled) {
+    if (slice >= slices || sampledStep == 0)
+        throw std::invalid_argument("sweepSlice needs a valid slice and positive step");
+    const std::size_t step = sampled ? sampledStep : 1;
+    std::vector<std::size_t> indices;
+    for (std::size_t i = 0; i < count; ++i)
+        if (i % step == 0 && (i / step) % slices == slice)
+            indices.push_back(i);
+    return indices;
+}
+
 constexpr int sweepLimit(int sampledLimit, bool sampled) {
     return sampled ? sampledLimit : std::numeric_limits<int>::max();
 }
@@ -84,6 +96,12 @@ template <typename T> Catch::Generators::GeneratorWrapper<T> sweep(Catch::Genera
 
 // A counted sweep's step: 1, or `sampled` where sweeps are sampled.
 inline int sweepStep(int sampled) { return detail::sweepStep(sampled, sweepsSampled()); }
+
+// Partition the global sample so changing the number of workers cannot change which sounds play.
+inline std::vector<std::size_t> sweepSlice(std::size_t count, std::size_t slice, std::size_t slices,
+                                           std::size_t sampledStep) {
+    return detail::sweepSlice(count, slice, slices, sampledStep, sweepsSampled());
+}
 
 // How many of the cases a sweep finds it plays: all of them, or `sampled` where sweeps are sampled.
 inline int sweepLimit(int sampled) { return detail::sweepLimit(sampled, sweepsSampled()); }

@@ -55,9 +55,7 @@ void checkPlayedPresetsQuarter(std::size_t quarter) {
             files.push_back(entry.path());
     std::sort(files.begin(), files.end());
     REQUIRE(!files.empty());
-    const std::size_t begin = quarter * files.size() / 4;
-    const std::size_t end = (quarter + 1) * files.size() / 4;
-    for (std::size_t idx = begin; idx < end; idx += static_cast<std::size_t>(hba::core::test::sweepStep(5))) {
+    for (auto idx : hba::core::test::sweepSlice(files.size(), quarter, 4, 5)) {
         const auto& file = files[idx];
         INFO(file.filename().string());
         FakeModel model;
