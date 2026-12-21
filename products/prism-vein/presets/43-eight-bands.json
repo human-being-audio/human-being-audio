@@ -137,7 +137,7 @@
         ]
     ],
     "macroNames": [
-        "Dark",
+        "Muffle",
         "Tail",
         "Gate",
         "Shift",
@@ -200,7 +200,42 @@
         {
             "source": "Macro 1",
             "dest": "carrierTilt",
-            "amount": -1.0
+            "amount": -1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "decay",
+            "amount": 0.87
+        },
+        {
+            "source": "Macro 1",
+            "dest": "morph",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 1",
+            "dest": "shimmer",
+            "amount": 0.83
         },
         {
             "source": "Macro 2",
@@ -260,6 +295,16 @@
             "amount": -1.0
         },
         {
+            "source": "Macro 5",
+            "dest": "carrierTilt",
+            "amount": -0.87
+        },
+        {
+            "source": "Macro 5",
+            "dest": "color",
+            "amount": -0.57
+        },
+        {
             "source": "Macro 6",
             "dest": "shimmer",
             "amount": 1.0,
@@ -287,7 +332,17 @@
         {
             "source": "Macro 6",
             "dest": "decay",
-            "amount": 0.4
+            "amount": 0.75
+        },
+        {
+            "source": "Macro 6",
+            "dest": "carrierTilt",
+            "amount": 0.9
+        },
+        {
+            "source": "Macro 6",
+            "dest": "airDb",
+            "amount": 0.58
         },
         {
             "source": "Macro 7",

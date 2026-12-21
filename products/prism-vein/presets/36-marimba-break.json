@@ -142,7 +142,7 @@
         ]
     ],
     "macroNames": [
-        "Hard",
+        "Wood",
         "Strike",
         "Ring",
         "Metal",
@@ -159,18 +159,38 @@
         },
         {
             "source": "Macro 1",
-            "dest": "tilt",
-            "amount": 1.0
+            "dest": "decay",
+            "amount": -0.78,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
-            "dest": "damp",
-            "amount": -0.5
+            "dest": "tilt",
+            "amount": 0.9
         },
         {
             "source": "Macro 1",
             "dest": "partials",
-            "amount": 0.3
+            "amount": -0.82
         },
         {
             "source": "Macro 2",
@@ -208,6 +228,21 @@
             "amount": 1.0
         },
         {
+            "source": "Macro 4",
+            "dest": "tilt",
+            "amount": 0.83
+        },
+        {
+            "source": "Macro 4",
+            "dest": "detune",
+            "amount": 0.96
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputDb",
+            "amount": -0.12
+        },
+        {
             "source": "Macro 5",
             "dest": "shift",
             "amount": 1.0,
@@ -243,6 +278,11 @@
                     "hold"
                 ]
             ]
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputDb",
+            "amount": -0.05
         },
         {
             "source": "Macro 6",

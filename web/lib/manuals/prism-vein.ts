@@ -9,14 +9,28 @@ const manual: ProductManual = {
     "The colour is mixed back over the dry sound, and only above Sub Lock: the sub passes around it untouched and in phase, the Shield passes the hits around it dry, and the Tame cuts any resonance that stands out of its neighbours. A level matcher keeps the coloured sound at the dry sound’s loudness, so Color changes the colour, not the level.",
   ],
   quickStart: [
-    "Insert Prism Vein on an audio track or bus and play a drum loop, a bass or a pad through it. A new instance rings in F m9, Db maj7, Ab and Eb sus2, holding the first.",
-    "Open the library from the preset name. The factory presets are sorted into Resonate, Drums, Bass, Vocode, Freeze and Utility.",
+    "Insert Prism Vein on an audio track or bus and play a drum loop, a bass or a pad through it. Iridescent Nines starts on F m9, then steps through Db maj7, Ab add9 and Eb sus2.",
+    "Open the library from the preset name. The 100 factory presets are grouped into Resonate, Drums, Bass, Vocode, Freeze, Utility, Drum Chords, Steel Bass, Voice Prints and Afterimages.",
     "Set the chord on the stage’s keyboard: click a key to add or remove that note, and Shift-click a key to make it the root. Click one of the four chords under the keyboard to edit it; while Progression is Hold, the chord you click is also the one that plays.",
     "To step through the chords, open the Chords page and set Progression to 1/2 bar, 1 bar, 2 bars or 4 bars. The chords follow your host’s position.",
     "Or play the chord: send a MIDI track to Prism Vein and hold notes. By default a held MIDI chord takes over from the progression, and MIDI hold keeps it after you let go.",
     "Set how much of the sound is coloured with Mix on the stage, and how long it rings with Decay on the Colour page. Raise Shield to keep the hits sharp.",
   ],
   examples: [
+    {
+      title: "Turn a drum loop into a warning siren",
+      preset: "Emergency Broadcast",
+      setup:
+        "Play a break through Voice Prints → Emergency Broadcast. Start with the macros down and let the four chords play.",
+      steps: [
+        "Move Siren halfway. The carrier jumps a fifth and gets brighter. Push to the top for the octave.",
+        "Turn Gate to bring in the second Motion lane. Ease it back until the pitched answer leaves room for the snare.",
+        "Hold your own chord over the break. Release it to hear the four stored chords take over again.",
+      ],
+      listen:
+        "Follow the pulse of the carrier between the hits. The kick stays low as the pitched part climbs.",
+      controls: ["shift", "carrierTilt", "grit", "mod2Depth"],
+    },
     {
       title: "Catch one note from a snare",
       preset: "MPE Bow the Break",
@@ -141,7 +155,7 @@ const manual: ProductManual = {
       title: "Motion",
       body: [
         "Four modulators, Mod 1 to Mod 4, each with its own page. Each has a shape (Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom, Drift or ADSR), a mode (Sync, Retrig, Envelope, Free or Free R), a length or rate, Feel, Speed, Phase, Swing or Sustain, and Depth. Retrig and Envelope start on each MIDI note, and on each hit the Shield hears while no note is held. In Envelope mode a modulator plays once, holds at Sustain while a note is held, and with Loop to sustain on repeats up to it. Mod 1 starts on, a sine over 2 bars; the others start off.",
-        "The matrix holds thirty-two routes. Its sources are the four modulators, Input (the input’s level, from −60 dBFS to 0 dBFS), Sidechain (the sidechain’s level), Transient (how much of the sound is a hit right now), Velocity, Key (the chord’s root, 0 at C3 and ±1 two octaves either side), Wheel (CC1), Pressure (channel or poly aftertouch), Random (drawn anew at every chord change) and the eight macros. Its destinations are Prism Vein’s continuous values except Bands and the macros, grouped as Colour, Engines, Chords, Space, Vowel, Shield, Sub, Tame, Output and Motion. A new instance sends Mod 1 to Color, the wheel to Talk and pressure to Spin, and names its macros Bright, Ring, Stretch, Growl, Punch, Spin, Shift and Width.",
+        "The matrix holds thirty-two routes. Its sources are the four modulators, Input (the input’s level, from −60 dBFS to 0 dBFS), Sidechain (the sidechain’s level), Transient (how much of the sound is a hit right now), Velocity, Key (the chord’s root, 0 at C3 and ±1 two octaves either side), Wheel (CC1), Pressure (channel or poly aftertouch), Random (drawn anew at every chord change) and the eight macros. Its destinations are Prism Vein’s continuous values except Bands and the macros, grouped as Colour, Engines, Chords, Space, Vowel, Shield, Sub, Tame, Output and Motion. Init sends Mod 1 to Color, the wheel to Talk and pressure to Spin, and names its macros Bright, Ring, Stretch, Growl, Punch, Spin, Shift and Width.",
       ],
       sections: ["Mod 1", "Mod 2", "Mod 3", "Mod 4"],
     },

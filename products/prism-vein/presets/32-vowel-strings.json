@@ -141,7 +141,7 @@
         ]
     ],
     "macroNames": [
-        "Vowel",
+        "Croak",
         "Throat",
         "Bright",
         "Pluck",
@@ -158,8 +158,38 @@
         },
         {
             "source": "Macro 1",
-            "dest": "vowel",
-            "amount": -1.0
+            "dest": "talk",
+            "amount": 0.91,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "size",
+            "amount": -0.8
+        },
+        {
+            "source": "Macro 1",
+            "dest": "damp",
+            "amount": -0.78
         },
         {
             "source": "Macro 2",
@@ -174,12 +204,17 @@
         {
             "source": "Macro 3",
             "dest": "damp",
-            "amount": -0.3
+            "amount": -1
         },
         {
             "source": "Macro 3",
             "dest": "airDb",
             "amount": 0.6
+        },
+        {
+            "source": "Macro 3",
+            "dest": "grit",
+            "amount": 0.58
         },
         {
             "source": "Macro 4",

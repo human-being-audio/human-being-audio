@@ -366,7 +366,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 53 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
   },
   valence: {
     kind: "Virtual-analog & wavetable synth",
