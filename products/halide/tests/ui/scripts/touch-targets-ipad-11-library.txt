@@ -1,0 +1,32 @@
+# On an iPad every control can be pressed in a 44-point square, Apple's least for a touch target: the editor laid
+# out for fingers, at the scale an 11-inch iPad shows the design in landscape.
+# The library, then Space again: a page number past the last shows the last station.
+touch on
+size 93.3
+tick 10
+focus 7
+tick 4
+touchTargets 44
+focus 8
+tick 4
+touchTargets 44
+focus 9
+tick 4
+touchTargets 44
+focus 10
+tick 4
+touchTargets 44
+focus 11
+tick 4
+touchTargets 44
+focus 12
+tick 4
+touchTargets 44
+focus 13
+tick 4
+touchTargets 44
+focus 14
+tick 4
+touchTargets 44
+touch off
+tick 4
