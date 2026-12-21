@@ -120,6 +120,8 @@ class Grid final : public Panel {
     std::function<void(int entry, visage::Point at)> onMenu; // right-clicked, where
     std::function<bool()> onRename, onTrash; // F2, and Delete or Backspace: false when there is nothing to act on
 
+    int selected = -1;
+
     void setEntries(std::vector<Entry>* all, std::vector<int> shown) {
         all_ = all;
         shown_ = std::move(shown);
@@ -157,7 +159,6 @@ class Grid final : public Panel {
         const Theme& t = context_.theme;
         const float cw = (width() - px(24.0f) * static_cast<float>(kColumns - 1)) / static_cast<float>(kColumns);
         const float rh = px(kRowHeight);
-        const std::string current = context_.model.presetName();
         for (std::size_t i = 0; i < shown_.size(); ++i) {
             const int col = static_cast<int>(i) % kColumns, row = static_cast<int>(i) / kColumns;
             const float x = static_cast<float>(col) * (cw + px(24.0f));
@@ -165,7 +166,7 @@ class Grid final : public Panel {
             if (y < -rh || y > height())
                 continue;
             const Entry& e = (*all_)[static_cast<std::size_t>(shown_[i])];
-            const bool isCurrent = e.name == current;
+            const bool isCurrent = shown_[i] == selected;
             const bool hot = static_cast<int>(i) == hover_;
             // Rows ease out at the top and bottom edges instead of being cut.
             const float fade = smoothstep(std::min(y + rh, height() - y) / (rh * 0.9f));
@@ -255,9 +256,8 @@ class Grid final : public Panel {
             return false;
         }
         int at = -1;
-        const std::string current = context_.model.presetName();
         for (std::size_t i = 0; i < shown_.size(); ++i) {
-            if ((*all_)[static_cast<std::size_t>(shown_[i])].name == current)
+            if (shown_[i] == selected)
                 at = static_cast<int>(i);
         }
         const int next = at < 0 ? 0 : std::clamp(at + step, 0, static_cast<int>(shown_.size()) - 1);
@@ -400,7 +400,9 @@ class Library final : public Panel {
         const std::string current = context_.model.presetName();
         auto& scan = context_.model.presetScan();
         const bool filesChanged = scan.revision != filesSeen_;
-        if (opened || filesChanged || current != current_) {
+        const int picked = context_.model.selectedPresetIndex();
+        if (opened || filesChanged || current != current_ || picked != picked_) {
+            picked_ = picked;
             current_ = current;
             if (filesChanged) {
                 filesSeen_ = scan.revision;
@@ -409,17 +411,12 @@ class Library final : public Panel {
             if (opened || filesChanged) {
                 refreshFavourites();
                 filter();
-                selected_ = -1;
                 // The worker keeps measuring while hidden. A script waits only for an open library.
                 setPending(static_cast<int>(std::count_if(entries_.begin(), entries_.end(),
                                                           [](const auto& e) { return e.pendingKey.has_value(); })));
             }
-            if (selected_ < 0 || entries_[static_cast<std::size_t>(selected_)].name != current)
-                select(firstNamed(current));
-            for (std::size_t i = 0; i < entries_.size(); ++i) {
-                if (entries_[i].name == current)
-                    grid_.reveal(static_cast<int>(i));
-            }
+            select(resolve(current, picked));
+            grid_.reveal(grid_.selected);
             grid_.markDirty();
         }
         // Collect fingerprints as the worker finishes them.
@@ -470,22 +467,29 @@ class Library final : public Panel {
     }
 
     void enableActions() {
-        const bool owned = selected_ >= 0 && entries_[static_cast<std::size_t>(selected_)].owned;
+        const bool owned = grid_.selected >= 0 && entries_[static_cast<std::size_t>(grid_.selected)].owned;
         export_.setEnabled(owned);
         rename_.setEnabled(owned);
         trash_.setEnabled(owned);
     }
 
     void select(int entry) {
-        selected_ = entry;
+        grid_.selected = entry;
         enableActions();
     }
 
-    int firstNamed(const std::string& name) const {
-        for (std::size_t i = 0; i < entries_.size(); ++i)
-            if (entries_[i].name == name)
-                return static_cast<int>(i);
-        return -1;
+    int resolve(const std::string& name, int picked) const {
+        if (picked >= 0 && picked < std::ssize(entries_) && entries_[static_cast<std::size_t>(picked)].name == name)
+            return picked;
+        int found = -1;
+        for (const auto& entry : entries_) {
+            if (entry.name != name)
+                continue;
+            if (entry.owned || found >= 0)
+                return -1;
+            found = entry.index;
+        }
+        return found;
     }
 
     static void run(const std::function<void()>& action) {
@@ -495,10 +499,17 @@ class Library final : public Panel {
 
     // Runs a file action on the preset picked; false when it is not one of the player's.
     bool act(const std::function<void(int)>& action) {
-        if (!action || filesSeen_ != context_.model.presetScan().revision || selected_ < 0 ||
-            !entries_[static_cast<std::size_t>(selected_)].owned)
+        const int selected = grid_.selected;
+        return selected >= 0 && selected == context_.model.selectedPresetIndex() &&
+               entries_[static_cast<std::size_t>(selected)].name == context_.model.presetName() &&
+               act(action, selected);
+    }
+
+    bool act(const std::function<void(int)>& action, int entry) {
+        if (!action || filesSeen_ != context_.model.presetScan().revision || entry < 0 ||
+            !entries_[static_cast<std::size_t>(entry)].owned)
             return false;
-        action(entries_[static_cast<std::size_t>(selected_)].index);
+        action(entries_[static_cast<std::size_t>(entry)].index);
         return true;
     }
 
@@ -524,14 +535,13 @@ class Library final : public Panel {
                 grid_.markDirty();
                 return;
             }
-            select(entry);
             auto& f = files();
             if (option == 1)
-                act(f.rename);
+                act(f.rename, entry);
             else if (option == 2)
-                act(f.exportFile);
+                act(f.exportFile, entry);
             else if (option == 3)
-                act(f.trash);
+                act(f.trash, entry);
             else if (option == 4)
                 run(f.import);
             else if (option == 5)
@@ -661,10 +671,7 @@ class Library final : public Panel {
         empty_ = shown.empty() && !entries_.empty();
         redraw();
         grid_.setEntries(&entries_, std::move(shown));
-        for (std::size_t i = 0; i < entries_.size(); ++i) {
-            if (entries_[i].name == current_)
-                grid_.reveal(static_cast<int>(i));
-        }
+        grid_.reveal(grid_.selected);
     }
 
     LibraryPrints prints_;
@@ -672,7 +679,7 @@ class Library final : public Panel {
     Grid& grid_;
     EditField& search_;
     TextButton &import_, &export_, &rename_, &trash_, &folder_;
-    int selected_ = -1; // the entry the file actions act on: the preset last picked
+    int picked_ = -1;
     std::optional<std::uint64_t> filesSeen_;
     std::vector<Entry> entries_;
     std::vector<std::pair<std::string, int>> counts_;

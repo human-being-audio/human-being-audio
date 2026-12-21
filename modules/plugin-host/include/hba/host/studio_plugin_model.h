@@ -128,6 +128,7 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
 
     hba::core::PresetScan& presetScan() override { return processor_.presets.libraryScan; }
     std::string presetName() const override { return processor_.presets.currentName(); }
+    int selectedPresetIndex() const override { return processor_.presets.selectedIndex(); }
 
     std::vector<hba::kit::PresetInfo> presets() const override {
         std::vector<hba::kit::PresetInfo> result;

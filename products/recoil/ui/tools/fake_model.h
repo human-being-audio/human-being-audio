@@ -32,6 +32,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     void refreshVisuals() override;
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
+    int selectedPresetIndex() const override { return selected_; }
     std::string presetName() const override { return name_; }
     std::vector<PresetInfo> presets() const override;
     void loadPreset(int index) override;
@@ -79,6 +80,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     std::vector<std::string> favourites_;
     hba::kit::ShapeLibrary shapes_;
     std::vector<Preset> bank_;
+    int selected_ = -1;
     int factoryCount_ = 0;
     std::string name_ = "Init";
     Visuals visuals_{};
