@@ -66,6 +66,7 @@ add_executable(hba_modules_tests
     plugin-host/tests/DryDelayTests.cpp
     plugin-host/tests/LatestRenderTests.cpp
     plugin-host/tests/PeakMeterTests.cpp
+    plugin-host/tests/PlayedMidiTests.cpp
     plugin-host/tests/PresetFilesTests.cpp
     plugin-host/tests/PresetSaveTests.cpp
     plugin-host/tests/TailMemoTests.cpp

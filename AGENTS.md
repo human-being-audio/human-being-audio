@@ -210,6 +210,8 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `LatestRender` (a thread that renders only the newest request, `latest_render.h`)
       - the on-render Quality kept in the session (`render_quality.h`: `RenderQuality`; `render_quality_probe.h`: the bounce test every product with one runs)
       - the top bar's CPU figure (`cpu_load.h`: `CpuLoad`)
+      - MIDI an instrument's own editor plays, handed to the audio thread without a lock (`played_midi.h`: `PlayedMidi`, in `hba_host_core`; the processor drains it at the start of its block into its MIDI handler and silences its notes when a message was lost; Nitride)
+      - what an iOS app docks under a product's editor, its playing surface (`editor_dock.h`: `EditorDock`, and `makeEditorDock`, which an app that defines `HBA_EDITOR_DOCK` supplies; `StudioPluginEditor` shows the design whole in what the dock leaves)
       - `preset_bank.h` (`studioUserDirectory`: ~/Music/Human Being Audio/<Product>/<Leaf>)
       - saving a user preset the one way every product does (`preset_save.h`: `writeUserPreset`, which never overwrites unasked and reports why a write failed, and `PresetSaveFlow`, the name / replace-or-rename / error conversation; `preset_save_dialog.h`: `PresetSaveDialog`, that conversation on screen, owned by each `PluginModel`)
       - the player's preset files (`preset_files.h`, no JUCE: sub-folders as categories, rename, import, export and the trash via `system_trash.h`, none overwriting unasked)

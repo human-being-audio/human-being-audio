@@ -15,6 +15,7 @@
 #include <hba/host/midi_learn.h>
 #include <hba/host/mpe.h>
 #include <hba/host/parameters.h>
+#include <hba/host/played_midi.h>
 #include <hba/host/realtime_updater.h>
 #include <hba/host/render_quality.h>
 #include <hba/host/studio_processor.h>
@@ -68,6 +69,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     hba::host::MpeSwitch mpe{state.state};
     hba::host::TuningHost tuning{state.state};
     hba::host::CpuLoad cpuLoad;
+    hba::host::PlayedMidi played;
 
   private:
     hba::host::ParameterSnapshotter<Params, decltype(kParams)> values_;
