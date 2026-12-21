@@ -169,6 +169,8 @@ class Transport final : public Zone {
         if (c)
             text += "   /   " + (c->notes.empty() ? juce::String(c->right.empty() ? "Mono audio" : "Stereo audio")
                                                   : noteCount(c->notes.size()));
+        if (take && !take->key.empty())
+            text += "   /   " + juce::String::fromUTF8(take->key.c_str());
         if (c && !c->bends.empty())
             text += juce::String::fromUTF8("   /   Bend ±") + juce::String(lane.bendRange) + " st";
         if (take && take->dollars > 0)

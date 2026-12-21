@@ -96,7 +96,6 @@ Song threeSteps() {
     chords.b = audio(.3f);
     return s;
 }
-constexpr int chordsB = 2 * 2 + 1 + 2;
 
 // A, then four takes each written after the one before, the last landing on B.
 Lane fourSteps() {
@@ -198,7 +197,7 @@ TEST_CASE("Continue writes after the selected take and Another writes its step a
     SECTION("A continuation of A") {
         song.lane().pick = 2;
         Desk d(song);
-        d.control<juce::ComboBox>("Audio reference").setSelectedId(chordsB, juce::sendNotificationSync);
+        d.control("Context 3 B audio").onClick();
         CHECK(d.asks("Generate") == "Continue from Take 01");
         CHECK(d.says("Generate") == "Continue Bass from Take 01 for 1 bar");
         CHECK(d.text("Regenerate") == "Another after A" + dot + price(0));
@@ -217,7 +216,7 @@ TEST_CASE("Continue writes after the selected take and Another writes its step a
     SECTION("A take two steps from A") {
         song.lane().pick = 3;
         Desk d(song);
-        d.control<juce::ComboBox>("Audio reference").setSelectedId(chordsB, juce::sendNotificationSync);
+        d.control("Context 3 B audio").onClick();
         CHECK(d.asks("Generate") == "Continue from Take 02");
         CHECK(d.text("Regenerate").startsWith("Another after "));
         CHECK(d.text("Regenerate").endsWith(price(2)));

@@ -19,6 +19,7 @@ import {
 import { PRODUCT_CREDITS, SHARED_CREDITS } from "../lib/credits.ts";
 import { readEvidence, readRepoFile, repoRoot } from "../lib/evidence-fs.ts";
 import { countTests, parsePluginval, testMacros } from "../lib/evidence.ts";
+import nativeSources from "../lib/native-sources.json" with { type: "json" };
 import {
   audioDemos,
   factsAsOf,
@@ -297,12 +298,7 @@ void test("tests are counted per plug-in: truth by tag or file, speed by a clock
 });
 
 void test("the products' shared test macros are found where modules/*/testing defines them", () => {
-  const macros = testMacros([
-    readRepoFile(
-      "modules/core/testing/include/hba/core/test/parameter_reference.h"
-    ),
-    readRepoFile("modules/plugin-host/testing/include/hba/host/mutate_probe.h"),
-  ]);
+  const macros = testMacros(nativeSources.testMacros.map(readRepoFile));
   for (const name of ["HBA_PARAMETER_REFERENCE_TESTS", "HBA_MUTATE_TESTS"]) {
     assert.ok((macros.get(name) ?? 0) > 0, `${name} makes no TEST_CASE`);
   }

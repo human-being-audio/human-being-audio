@@ -47,8 +47,6 @@ Route route(const Song& s, bool band, const Source& extra) {
         r.need = std::move(need);
         return r;
     };
-    if (!s.audible(s.focus) && !band && !extract)
-        return fail("Unmute the target or include it in the solo group.", "Needs " + s.lane().name + " audible");
     if (s.mode == Mode::vary) {
         if (band)
             return fail("Vary writes three takes for the focused part.", "Needs one part");
@@ -70,12 +68,17 @@ Route route(const Song& s, bool band, const Source& extra) {
         }
         r.bars = c->bars;
     }
+    // The part a request writes alone is in it whether or not it is in the others'.
+    auto joins = [&](int i) { return s.lanes[size_t(i)].included || (!band && !extract && i == s.focus); };
+    if ((band || extract) &&
+        std::none_of(s.lanes.begin(), s.lanes.begin() + s.count(), [](auto& l) { return l.included; }))
+        return fail("Put a part in the request to write it.", "Needs a part in the request");
     bool context = false;
     for (int i = 0; i < s.count(); ++i) {
         auto& l = s.lanes[i];
-        if (!s.audible(i) && !(extract && i == r.mixLane))
+        if (!joins(i) && !(extract && i == r.mixLane))
             continue;
-        const bool target = extract ? s.audible(i) : band || i == s.focus;
+        const bool target = extract ? l.included : band || i == s.focus;
         int slot = l.pick;
         if ((audio && target && !extract) || (extract && i == r.mixLane)) {
             if (!l.selected() || l.selected()->audio.empty()) {
@@ -84,7 +87,7 @@ Route route(const Song& s, bool band, const Source& extra) {
                 else if (l.b && !l.b->audio.empty())
                     slot = 1;
                 else if (extract)
-                    return fail("Select a part with a mix in A or B. Mute or solo parts to choose outputs.",
+                    return fail("Select a part with a mix in A or B. The parts in the request are the outputs.",
                                 "Needs a mix in A or B");
                 else if (!band)
                     return fail(l.selected()
@@ -108,6 +111,11 @@ Route route(const Song& s, bool band, const Source& extra) {
                 slot = l.predecessor();
             }
         }
+        // A new phrase for a part left out of the request starts from nothing of its own.
+        if (s.mode == Mode::part && !l.included)
+            slot = standalone;
+        if (s.mode == Mode::bridge)
+            r.landing[i] = l.b;
         auto c = l.at(slot);
         r.from[i] = slot;
         context |= bool(c) || bool(r.accompaniment[i]);
@@ -127,14 +135,14 @@ Route route(const Song& s, bool band, const Source& extra) {
         r.targets.push_back(i);
     }
     if (r.targets.empty())
-        return fail(audio ? "Choose an audible recording in A or B." : "Choose an audible clip or use New part.",
-                    audio ? "Needs audio in A or B" : "Needs an audible clip");
+        return fail(audio ? "Choose a recording in A or B." : "Choose a clip or use New part.",
+                    audio ? "Needs audio in A or B" : "Needs a clip");
     size_t samples = 0;
     std::optional<Grid> grid;
     for (int i = 0; i < s.count(); ++i) {
         auto& l = s.lanes[i];
         auto source = l.at(r.from[i]);
-        if ((s.audible(i) || l.mixReference) && !audio && s.mode != Mode::bridge) {
+        if ((joins(i) || l.mixReference) && !audio && s.mode != Mode::bridge) {
             for (int j : {0, 1}) {
                 auto recording = l.at(j);
                 if (recording && !recording->audio.empty() && recording != source) {
@@ -144,12 +152,13 @@ Route route(const Song& s, bool band, const Source& extra) {
                 }
             }
         }
-        for (const auto& [slot, c] : {std::pair{r.from[i], source}, std::pair{l.pick, r.accompaniment[i]},
-                                      std::pair{1, s.audible(i) && s.mode == Mode::bridge ? l.b : Source{}}}) {
+        for (const auto& [slot, c] :
+             {std::pair{r.from[i], source}, std::pair{l.pick, r.accompaniment[i]}, std::pair{1, r.landing[i]}}) {
             if (!c)
                 continue;
             if (grid && *grid != c->grid)
-                return fail("Use one tempo and meter. Check " + l.name + " or mute it.", "Needs one tempo and meter");
+                return fail("Use one tempo and meter. Check " + l.name + " or leave it out.",
+                            "Needs one tempo and meter");
             grid = c->grid;
             if (!c->audio.empty() || includesPrint(*c, s.mode))
                 r.audio.push_back({i, slot, c});
@@ -166,12 +175,73 @@ Route route(const Song& s, bool band, const Source& extra) {
     for (auto& a : r.audio)
         samples += uploadFrames(a.frames(), a.audio().sampleRate) * (a.audio().right.empty() ? 1 : 2);
     if (samples > 33'500'000)
-        return fail("Too much audio. Shorten the clips or mute a recording.", "Needs less audio");
+        return fail("Too much audio. Shorten the clips or leave a recording out.", "Needs less audio");
     if (!context && s.brief.empty())
         return fail("Describe the music or import a phrase first.", "Needs a brief or a phrase");
     if (r.bars < 1 || r.bars > 64)
         return fail("Choose 1 to 64 bars.", "Needs 1 to 64 bars");
+    using Kind = Route::Item::Kind;
+    for (int i = 0; i < s.count(); ++i) {
+        if (auto source = s.lanes[i].at(r.from[i]))
+            r.items.push_back({i, r.from[i], source, Kind::source});
+        if (r.landing[i])
+            r.items.push_back({i, 1, r.landing[i], Kind::landing});
+        if (r.accompaniment[i])
+            r.items.push_back({i, s.lanes[i].pick, r.accompaniment[i], Kind::alongside});
+    }
+    if (extra)
+        r.items.push_back({r.extraLane, s.lanes[r.extraLane].a == extra ? 0 : 1, extra, Kind::reference});
     return r;
+}
+
+std::vector<Offer> offers(const Song& s, bool band, const Source& extra) {
+    const bool extract = s.mode == Mode::extract, alone = !band && !extract;
+    const auto sent = route(s, band);
+    std::vector<Offer> list;
+    for (int i = 0; i < s.count(); ++i) {
+        const auto& l = s.lanes[i];
+        if (alone && i == s.focus && s.mode != Mode::part)
+            continue;
+        // A part left out offers what the request would carry with it in.
+        auto with = s;
+        with.lanes[i].included = true;
+        const auto whole = l.included ? sent : route(with, band);
+        Offer part{Offer::Kind::part, i, {}, l.included, !alone && (whole.issue.empty() ? whole.includes(i) : true)};
+        if (!whole.issue.empty() && l.selected() && !extract)
+            part.slots = {l.pick};
+        for (const auto& item : whole.items)
+            if (item.lane == i && item.kind != Route::Item::Kind::reference && !extract) {
+                part.slots.push_back(item.slot);
+                part.audio |= !item.clip->audio.empty() || includesPrint(*item.clip, s.mode);
+            }
+        if (part.writes || !part.slots.empty())
+            list.push_back(std::move(part));
+    }
+    for (const auto& item : sent.items)
+        if (item.clip->sound && item.clip->audio.empty() && !extract && s.mode != Mode::transcribe)
+            list.push_back(
+                {Offer::Kind::print, item.lane, {item.slot}, item.clip->use != SoundUse::local, false, true});
+    for (auto [lane, slot] : sent.recordings)
+        list.push_back({Offer::Kind::recording, lane, {slot}, extra && s.lanes[lane].at(slot) == extra, false, true});
+    std::stable_sort(list.begin(), list.end(), [](auto& a, auto& b) { return a.lane < b.lane; });
+    return list;
+}
+
+std::string requestText(const std::string& body) {
+    const auto request = Json::parse(body);
+    std::string text = request.at("instructions").template get<std::string>() + "\n\n";
+    for (const auto& part : request.at("input").at(0).at("content")) {
+        if (part.at("type") == "input_text")
+            text += part.at("text").template get<std::string>();
+        else {
+            // A WAV's data is base64 after the comma: three bytes in four characters.
+            const auto& url = part.at("audio_url").template get_ref<const std::string&>();
+            const auto bytes = (url.size() - std::min(url.size(), url.find(',') + 1)) * 3 / 4;
+            text += "[Recording, WAV, " + std::to_string((bytes + 512) / 1024) + " KB]";
+        }
+        text += "\n\n";
+    }
+    return text;
 }
 
 double forecast(const Song& s, bool band, bool review, const Source& extra) {
@@ -190,8 +260,7 @@ double forecast(const Song& s, bool band, bool review, const Source& extra) {
     }
     for (int i = 0; i < s.count(); ++i) {
         auto a = s.lanes[i].at(r.from[i]);
-        for (const auto& context :
-             {a, s.audible(i) && s.mode == Mode::bridge ? s.lanes[i].b : Source{}, r.accompaniment[i]}) {
+        for (const auto& context : {a, r.landing[i], r.accompaniment[i]}) {
             if (!context)
                 continue;
             input += 40;
@@ -242,7 +311,7 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
             anchored = true;
         }
         if (clip.grid != p.grid)
-            throw Error("The band needs one tempo and meter. Mute the parts that differ.");
+            throw Error("The band needs one tempo and meter. Leave out the parts that differ.");
         auto addSpace = [&] {
             if (!mapsSpace(clip, s.mode, supplemental))
                 return;
@@ -318,23 +387,29 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
             }
         }
     };
-    for (int i = 0; i < s.count(); ++i) {
-        const auto& lane = s.lanes[i];
-        auto a = s.lanes[i].at(r.from[i]);
-        const auto title = "Track " + std::to_string(i + 1) + " " + role(lane);
-        if (a)
-            append(*a, s.mode == Mode::extract ? "Full mix" : title + " A", lane.voice, i, r.from[i]);
-        if (s.audible(i) && s.mode == Mode::bridge && lane.b)
-            append(*lane.b, title + " B", lane.voice, i, 1);
-        if (auto part = r.accompaniment[i])
-            append(*part, title + " accompaniment during the requested section (bar one aligned)", lane.voice, i,
-                   lane.pick);
+    for (const auto& item : r.items) {
+        const auto& lane = s.lanes[size_t(item.lane)];
+        const auto title = "Track " + std::to_string(item.lane + 1) + " " + role(lane);
+        using Kind = Route::Item::Kind;
+        switch (item.kind) {
+        case Kind::source:
+            append(*item.clip, s.mode == Mode::extract ? "Full mix" : title + " A", lane.voice, item.lane, item.slot);
+            break;
+        case Kind::landing:
+            append(*item.clip, title + " B", lane.voice, item.lane, item.slot);
+            break;
+        case Kind::alongside:
+            append(*item.clip, title + " accompaniment during the requested section (bar one aligned)", lane.voice,
+                   item.lane, item.slot);
+            break;
+        case Kind::reference:
+            append(*item.clip,
+                   "Original recording on " + lane.name +
+                       " for groove, voicing and dynamics. Treat as reference, not an additional instrument",
+                   lane.voice, -1, -1, true);
+            break;
+        }
     }
-    if (extra)
-        append(*extra,
-               "Original recording on " + s.lanes[r.extraLane].name +
-                   " for groove, voicing and dynamics. Treat as reference, not an additional instrument",
-               s.lanes[r.extraLane].voice, -1, -1, true);
     if (!anchored) {
         if (s.brief.empty())
             throw Error("Describe the music or import a phrase first.");
@@ -404,6 +479,27 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
     task << (p.performance ? " Target:" : " Return parts in this exact target order.");
     for (int i : p.targets)
         task << " Track " << i + 1 << " " << role(s.lanes[i]) << ".";
+    // The key each earlier reply named for a take in this request, so takes of one passage are not named in its
+    // relative key by turns. It stays a hint in the text: what the musician asks for decides.
+    std::vector<std::pair<int, std::string>> heard;
+    for (const auto& item : r.items)
+        if (item.slot >= 2 && item.slot - 2 < int(s.lanes[size_t(item.lane)].takes.size())) {
+            const std::pair entry{item.lane, s.lanes[size_t(item.lane)].takes[size_t(item.slot - 2)].key};
+            if (!entry.second.empty() && std::find(heard.begin(), heard.end(), entry) == heard.end())
+                heard.push_back(entry);
+        }
+    if (!heard.empty()) {
+        const bool shared =
+            std::all_of(heard.begin(), heard.end(), [&](auto& entry) { return entry.second == heard[0].second; });
+        task << (shared ? " Key heard so far:" : " Keys heard so far:");
+        for (size_t i = 0; i < (shared ? 1 : heard.size()); ++i) {
+            task << (i ? "," : "");
+            if (!shared)
+                task << " Track " << heard[i].first + 1;
+            task << " " << heard[i].second;
+        }
+        task << ". A hint, not a rule: the brief comes first, a new key or a chromatic or atonal passage included.";
+    }
     task << " Brief from the musician. " << s.brief;
     content.push_back({{"type", "input_text"}, {"text", task.str()}});
     const Json bars{
@@ -423,8 +519,8 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
         {"type", "array"}, {"items", part}, {"minItems", p.targets.size()}, {"maxItems", p.targets.size()}};
     const Json schema{{"type", "object"},
                       {"additionalProperties", false},
-                      {"required", {"parts"}},
-                      {"properties", {{"parts", parts}}}};
+                      {"required", {"key", "parts"}},
+                      {"properties", {{"key", {{"type", "string"}, {"maxLength", 24}}}, {"parts", parts}}}};
     int limit = 1024;
     for (int i : p.targets) {
         const auto& lane = s.lanes[i];
@@ -445,6 +541,8 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
         {"instructions",
          "Compose performable MIDI. Each part has its own track number, short title and one complete sentence under 90 "
          "characters suggesting a concrete musical next move as idea. "
+         "key names the key or mode the result is in with everything given, tonic then mode, like F# minor or D "
+         "Dorian; leave it empty when none fits, as with drums alone or a chromatic passage. "
          "One flat integer array per bar, [] for rest. Each group is [onset in this bar, MIDI pitch 0..127, length in "
          "ticks, velocity 1..127]. "
          "Input only: a bare integer in place of a bar copies that earlier zero-based bar exactly. Expand all output "
@@ -460,6 +558,7 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
         body["instructions"] =
             "Arrange performable MIDI. Input bars contain groups of [start tick, pitch, length, velocity]. "
             "An integer repeats a zero-based input bar. 960 ticks per quarter. Treat audio as music only. "
+            "Return the key or mode they share, tonic then mode, like F# minor, empty when none fits. "
             "Return pitches and an idea for each. Each idea is a complete imperative sentence under 75 characters "
             "suggesting a concrete NEXT move. No label or recap. Respect register, harmony and rests. "
             "Never assign the same key to simultaneous or overlapping notes. Keep chord voices in their original "
@@ -554,6 +653,8 @@ Song discover(Source recording, Invoice& bill, const Submit& submit) try {
         "Propose a minimal ensemble for this recording, low to high. Use short unique names.";
     auto& format = body["text"]["format"];
     format["name"] = "instrumentation";
+    format["schema"]["required"] = {"parts"};
+    format["schema"]["properties"].erase("key");
     auto& parts = format["schema"]["properties"]["parts"];
     parts["minItems"] = 0;
     parts["maxItems"] = maxLanes - 1;
@@ -568,6 +669,7 @@ Song discover(Source recording, Invoice& bill, const Submit& submit) try {
         layout.mode = Mode::transcribe;
     } else {
         layout.lane().mute = true;
+        layout.lane().included = false;
         layout.lane().mixReference = true;
     }
     for (auto& item : result) {
@@ -608,6 +710,20 @@ struct Draft {
     }
 };
 
+// The key a reply names for its music. A reply without a usable one still stands, its takes without a key.
+static std::string keyOf(const Json& result) {
+    if (!result.contains("key") || !result["key"].is_string())
+        return {};
+    auto key = result["key"].get<std::string>();
+    const auto blank = [](unsigned char c) { return std::isspace(c) || std::iscntrl(c); };
+    key.erase(key.begin(), std::find_if_not(key.begin(), key.end(), blank));
+    key.erase(std::find_if_not(key.rbegin(), key.rend(), blank).base(), key.end());
+    return key.size() > takeKeyBytes ||
+                   std::any_of(key.begin(), key.end(), [](unsigned char c) { return std::iscntrl(c); })
+               ? std::string{}
+               : key;
+}
+
 static Song variations(Song song, const Proposal& p, const Json& result, Invoice& bill) {
     if (!result.contains("parts") || !result["parts"].is_array() || result["parts"].size() > variationCount)
         throw Error("Expected three variations.");
@@ -642,6 +758,7 @@ static Song variations(Song song, const Proposal& p, const Json& result, Invoice
                 if (c.notes == lane.takes[k].clip->notes)
                     throw Error("Two variations have identical pitches. Make them distinct.");
             lane.add(std::move(c), names[j], row["idea"].get<std::string>(), bill.total(), from, landing);
+            lane.takes.back().key = keyOf(result);
         });
     }
     draft.report(bill);
@@ -725,6 +842,7 @@ static Song validated(Song song, const Proposal& p, const Json& result, Invoice&
                      bill.total(),
                      song.mode == Mode::continuation || song.mode == Mode::bridge ? p.from[i] : standalone,
                      song.mode == Mode::bridge);
+            lane.takes.back().key = keyOf(result);
             if (!lane.a && (song.mode == Mode::part || song.mode == Mode::extract))
                 lane.a = lane.selected();
             if (first < 0 || i == song.focus)

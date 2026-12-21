@@ -232,7 +232,7 @@ TEST_CASE("A dropped bounce stays local, survives a bad replacement and appears 
     CHECK(s.p.book.get() == prior);
     control(strip, "Last bar").onClick();
     control(ed, "2 Take 1").onClick();
-    auto& info = control(ed, "Request audio");
+    auto& info = control(ed, "Request contents");
     CHECK(info.getButtonText().contains("2.0 s"));
     info.onClick();
     auto& sheet = control<juce::Component>(ed, "Panel");
@@ -241,7 +241,7 @@ TEST_CASE("A dropped bounce stays local, survives a bad replacement and appears 
     picture(ed, "print-audit");
     control(sheet, "Apply").onClick();
     control(ed, "1 Mute").onClick();
-    CHECK_FALSE(info.isVisible());
+    CHECK(info.getButtonText().contains("2.0 s"));
     control(ed, "1 Mute").onClick();
     control(ed, "1 A").onClick();
     send(1, .35f);

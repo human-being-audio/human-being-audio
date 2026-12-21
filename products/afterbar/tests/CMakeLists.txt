@@ -21,6 +21,7 @@ if(AB_BUILD_PLUGIN)
         ClipTests.cpp
         SheetTests.cpp
         StudioTests.cpp
+        ContextTests.cpp
         Shots.cpp
         AboutTests.cpp
         "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/AboutTests.cpp"

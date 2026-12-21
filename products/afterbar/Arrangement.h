@@ -11,6 +11,8 @@ class Cell final : public ExportButton {
     Source data;
     juce::Colour hue;
     bool chosen = false, focused = false, audible = true, pairing = false, onLine = false;
+    // The request sends this clip, or writes its take here.
+    bool sent = false, writes = false;
     juce::String origin;
     // The clip's commands, which a right-click on a filled cell offers.
     std::function<juce::PopupMenu()> menu;
@@ -57,8 +59,16 @@ class Cell final : public ExportButton {
             g.drawRoundedRectangle(area.reduced(.95f), 4, solid ? 2.f : 1.7f);
         }
         if (!data) {
-            label(g, getButtonText(), getLocalBounds(), 13, focused || over ? hue : quiet, focused,
-                  juce::Justification::centred);
+            if (writes) {
+                juce::Path edge, dashed;
+                edge.addRoundedRectangle(area.reduced(1.5f), 3);
+                const float dashes[]{4.f, 3.f};
+                juce::PathStrokeType(1.2f).createDashedStroke(dashed, edge, dashes, 2);
+                g.setColour(hue.withAlpha(.8f));
+                g.fillPath(dashed);
+            }
+            label(g, writes ? "Writes here" : getButtonText(), getLocalBounds(), 13,
+                  writes || focused || over ? hue : quiet, writes || focused, juce::Justification::centred);
             return;
         }
         juce::Colour fg = solid ? ground : lit || onLine ? hue : muted;
@@ -77,8 +87,17 @@ class Cell final : public ExportButton {
                 x += 2;
             }
         }
-        label(g, getButtonText(), {lit ? 22 : 9, 2, getWidth() - (lit ? 60 : 47) - (data->sound ? 17 : 0), 18}, 13, fg,
-              lit);
+        int left = lit ? 22 : 9;
+        if (sent) {
+            // An arrow out of the cell: this clip goes with the request.
+            const float x = float(left), y = 11.f;
+            g.setColour(fg);
+            g.drawLine(x, y + 4, x + 7, y - 3, 1.5f);
+            g.drawLine(x + 2.5f, y - 3, x + 7.6f, y - 3, 1.5f);
+            g.drawLine(x + 7, y - 3.6f, x + 7, y + 1.5f, 1.5f);
+            left += 13;
+        }
+        label(g, getButtonText(), {left, 2, getWidth() - left - 38 - (data->sound ? 17 : 0), 18}, 13, fg, lit);
         label(g, juce::String(data->bars) + " b", {getWidth() - 39, 2, 31, 18}, 12, lit ? fg : quiet, solid,
               juce::Justification::centredRight);
         g.setColour(solid ? ground.withAlpha(.82f) : hue.withAlpha((lit ? .96f : .58f) * (audible ? 1.f : .38f)));

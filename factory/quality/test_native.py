@@ -168,6 +168,25 @@ class NativeQualityTests(unittest.TestCase):
                         "Run web/tests/learn.test.ts when a source quoted by a lesson changes",
                     )
 
+    def test_website_checks_every_lesson_engine_and_shared_test_macro(self):
+        for event in native.EVENTS:
+            for path in (
+                "products/pole-field/engine/src/engine.cpp",
+                "products/tract-form/engine/src/engine.cpp",
+                "products/cutline/engine/src/engine.cpp",
+                "products/aperture/engine/src/engine.cpp",
+                "modules/core/testing/include/hba/core/test/parameter_reference.h",
+                "modules/plugin-host/testing/include/hba/host/mutate_probe.h",
+            ):
+                with self.subTest(path=path, event=event):
+                    self.assertIn(
+                        "website",
+                        native.plan_checks(CATALOGUE, [path], event=event)["jobs"],
+                        "Run the website tests that read this native source",
+                    )
+            unrelated = native.plan_checks(CATALOGUE, ["products/kindred/engine/src/engine.cpp"], event=event)
+            self.assertNotIn("website", unrelated["jobs"])
+
     def test_showcase_product_lists_agree(self):
         showcase = native.ROOT / "factory/showcase"
         built = re.findall(
@@ -1877,18 +1896,27 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_quality_unit_tests_leave_the_plan_to_the_other_changes(self):
         research = [f"research/performance/{name}" for name in ("README.md", "probe.cpp", "report.py", "run.py")]
-        performance = "factory/quality/test_performance.py"
+        tests = sorted((native.ROOT / "factory/quality").glob("test_*.py"))
+        self.assertTrue(tests)
+        for path in tests:
+            with self.subTest(path=path):
+                loader = unittest.TestLoader()
+                suite = loader.discover(str(path.parent), pattern=path.name)
+                self.assertFalse(loader.errors)
+                self.assertGreater(suite.countTestCases(), 0, "Keep standalone quality tests in unittest discovery")
+        product = ["products/afterbar/tests/AboutTests.cpp"]
         for event in native.EVENTS:
-            for tests, other in ((performance, []), ("factory/quality/test_native.py", []), (performance, research)):
-                for product in ([], ["products/afterbar/tests/AboutTests.cpp"]):
-                    with self.subTest(event=event, tests=tests, other=other, product=product):
-                        expected = native.plan_checks(CATALOGUE, other + product, event=event)
-                        actual = native.plan_checks(CATALOGUE, [tests, *other, *product], event=event)
-                        expected_jobs = [job for job in native.JOB_ORDER if job in {*expected["jobs"], "python"}]
+            for other in ([], research, product, research + product, ["cmake/StudioProject.cmake"]):
+                expected = native.plan_checks(CATALOGUE, other, event=event)
+                expected_jobs = [job for job in native.JOB_ORDER if job in {*expected["jobs"], "python"}]
+                for path in tests:
+                    test = path.relative_to(native.ROOT).as_posix()
+                    with self.subTest(event=event, test=test, other=other):
+                        actual = native.plan_checks(CATALOGUE, [test, *other], event=event)
                         self.assertEqual(actual, {**expected, "jobs": expected_jobs})
-                        if not product:
+                        if not other or other == research:
                             self.assertEqual(actual["jobs"], ["format", "python"] if other else ["python"])
-            for name in ("native.py", "test_unknown.py"):
+            for name in ("native.py", "ci_summary.py", "test_unknown.py", "nested/test_future.py"):
                 plan = native.plan_checks(CATALOGUE, [f"factory/quality/{name}"], event=event)
                 self.assertEqual(plan["products"], CATALOGUE)
                 self.assertIn("modules", plan["jobs"])
