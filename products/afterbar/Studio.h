@@ -43,7 +43,7 @@ enum class Voice { poly, mono, drums };
 inline constexpr int takeLimit = 32;
 // Requested titles run to 30 characters and ideas to 160. A take keeps these limits when it is made, so a saved
 // project always reopens.
-inline constexpr size_t takeNameBytes = 256, takeIdeaBytes = 1024;
+inline constexpr size_t takeNameBytes = 256, takeIdeaBytes = 1024, takeKeyBytes = 48;
 inline constexpr int legacy = -1, standalone = -2;
 struct Take {
     Source clip;
@@ -51,6 +51,8 @@ struct Take {
     double dollars = 0;
     int from = legacy;
     bool landing = false;
+    // The key or mode the reply that wrote this take named for its music, empty when it named none.
+    std::string key{};
     bool operator==(const Take&) const = default;
 };
 struct Lane {

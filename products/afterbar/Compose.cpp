@@ -498,8 +498,8 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
         {"type", "array"}, {"items", part}, {"minItems", p.targets.size()}, {"maxItems", p.targets.size()}};
     const Json schema{{"type", "object"},
                       {"additionalProperties", false},
-                      {"required", {"parts"}},
-                      {"properties", {{"parts", parts}}}};
+                      {"required", {"key", "parts"}},
+                      {"properties", {{"key", {{"type", "string"}, {"maxLength", 24}}}, {"parts", parts}}}};
     int limit = 1024;
     for (int i : p.targets) {
         const auto& lane = s.lanes[i];
@@ -520,6 +520,8 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
         {"instructions",
          "Compose performable MIDI. Each part has its own track number, short title and one complete sentence under 90 "
          "characters suggesting a concrete musical next move as idea. "
+         "key names the key or mode the result is in with everything given, tonic then mode, like F# minor or D "
+         "Dorian; leave it empty when no pitch sets one. "
          "One flat integer array per bar, [] for rest. Each group is [onset in this bar, MIDI pitch 0..127, length in "
          "ticks, velocity 1..127]. "
          "Input only: a bare integer in place of a bar copies that earlier zero-based bar exactly. Expand all output "
@@ -535,6 +537,7 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
         body["instructions"] =
             "Arrange performable MIDI. Input bars contain groups of [start tick, pitch, length, velocity]. "
             "An integer repeats a zero-based input bar. 960 ticks per quarter. Treat audio as music only. "
+            "Return the key or mode they share, tonic then mode, like F# minor, empty when no pitch sets one. "
             "Return pitches and an idea for each. Each idea is a complete imperative sentence under 75 characters "
             "suggesting a concrete NEXT move. No label or recap. Respect register, harmony and rests. "
             "Never assign the same key to simultaneous or overlapping notes. Keep chord voices in their original "
@@ -629,6 +632,8 @@ Song discover(Source recording, Invoice& bill, const Submit& submit) try {
         "Propose a minimal ensemble for this recording, low to high. Use short unique names.";
     auto& format = body["text"]["format"];
     format["name"] = "instrumentation";
+    format["schema"]["required"] = {"parts"};
+    format["schema"]["properties"].erase("key");
     auto& parts = format["schema"]["properties"]["parts"];
     parts["minItems"] = 0;
     parts["maxItems"] = maxLanes - 1;
@@ -684,6 +689,20 @@ struct Draft {
     }
 };
 
+// The key a reply names for its music. A reply without a usable one still stands, its takes without a key.
+static std::string keyOf(const Json& result) {
+    if (!result.contains("key") || !result["key"].is_string())
+        return {};
+    auto key = result["key"].get<std::string>();
+    const auto blank = [](unsigned char c) { return std::isspace(c) || std::iscntrl(c); };
+    key.erase(key.begin(), std::find_if_not(key.begin(), key.end(), blank));
+    key.erase(std::find_if_not(key.rbegin(), key.rend(), blank).base(), key.end());
+    return key.size() > takeKeyBytes ||
+                   std::any_of(key.begin(), key.end(), [](unsigned char c) { return std::iscntrl(c); })
+               ? std::string{}
+               : key;
+}
+
 static Song variations(Song song, const Proposal& p, const Json& result, Invoice& bill) {
     if (!result.contains("parts") || !result["parts"].is_array() || result["parts"].size() > variationCount)
         throw Error("Expected three variations.");
@@ -718,6 +737,7 @@ static Song variations(Song song, const Proposal& p, const Json& result, Invoice
                 if (c.notes == lane.takes[k].clip->notes)
                     throw Error("Two variations have identical pitches. Make them distinct.");
             lane.add(std::move(c), names[j], row["idea"].get<std::string>(), bill.total(), from, landing);
+            lane.takes.back().key = keyOf(result);
         });
     }
     draft.report(bill);
@@ -801,6 +821,7 @@ static Song validated(Song song, const Proposal& p, const Json& result, Invoice&
                      bill.total(),
                      song.mode == Mode::continuation || song.mode == Mode::bridge ? p.from[i] : standalone,
                      song.mode == Mode::bridge);
+            lane.takes.back().key = keyOf(result);
             if (!lane.a && (song.mode == Mode::part || song.mode == Mode::extract))
                 lane.a = lane.selected();
             if (first < 0 || i == song.focus)

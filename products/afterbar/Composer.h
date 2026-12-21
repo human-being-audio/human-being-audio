@@ -490,8 +490,17 @@ class Composer final : public Zone {
     void draw(juce::Graphics& g) override {
         auto& lane = view.lane();
         const Take* take = lane.pick >= 2 ? &lane.takes[size_t(lane.pick - 2)] : nullptr;
+        int left = 22;
+        if (take && !take->key.empty()) {
+            const auto key = "Key   " + juce::String::fromUTF8(take->key.c_str());
+            const int width = juce::GlyphArrangement::getStringWidthInt(font(13, true), key) + 22;
+            g.setColour(hues[view.focus].withAlpha(.16f));
+            g.fillRoundedRectangle(float(left), 6, float(width), 25, 12.5f);
+            label(g, key, {left, 6, width, 25}, 13, hues[view.focus], true, juce::Justification::centred);
+            left += width + 12;
+        }
         if (take && !take->idea.empty())
-            label(g, juce::String(take->idea), {22, 0, lane.arpSource >= 0 ? 655 : 1035, 37}, 15, ink);
+            label(g, juce::String(take->idea), {left, 0, (lane.arpSource >= 0 ? 677 : 1057) - left, 37}, 15, ink);
         else if (lane.arpSource >= 0) {
             // The arp's controls finish the phrase that names the chords they follow.
             const auto& source = view.lanes[size_t(lane.arpSource)];

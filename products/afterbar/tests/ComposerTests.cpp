@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The composer: its modes, the arp, the brief and the requests it sends.
 
+#include <hba/core/test/environment.h>
 #include "Helpers.h"
 #include "Shots.h"
 #include "Paid.h"
@@ -395,6 +396,45 @@ TEST_CASE("Open the phrase study, audition a combination and export a new take w
         if (i == 0)
             picture(ed, "vary-saved");
     }
+}
+
+TEST_CASE("A take carries the key its reply named, and a reply that names none still stands", "[key]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Song song;
+    song.bars = 1;
+    song.lane().a = std::make_shared<Clip>(Clip{song.grid, 1, {{0, 41, 480, 98}}});
+    std::vector<std::string> bodies;
+    std::string key = R"("key":" F minor\n",)";
+    Session s(song);
+    s.p.account->connect("offline", false).get();
+    s.p.services.request = [&](auto&, auto& body, std::stop_token) {
+        bodies.push_back(body);
+        return reply("{" + key + R"("parts":[{"track":2,"title":"Answer","idea":"Carry","bars":[[4,53,480,96]]}]})");
+    };
+    auto written = [&](const char* id) {
+        const size_t count = s.p.book.get().lane().takes.size();
+        control(*s.window, id).onClick();
+        untilUI([&] { return !test::byId(*s.window, "Activity")->isVisible(); });
+        REQUIRE(s.p.book.get().lane().takes.size() == count + 1);
+        return s.p.book.get().lane().takes.back().key;
+    };
+    CHECK(written("Generate") == "F minor");
+    CHECK(control(*s.window, "2 Take 1").getTooltip().contains("/   F minor"));
+    const auto schema = Json::parse(bodies.at(0))["text"]["format"]["schema"];
+    CHECK(schema["required"] == Json{"key", "parts"});
+    CHECK(schema["properties"]["key"]["type"] == "string");
+    CHECK(Json::parse(bodies.at(0))["instructions"].get<std::string>().find("key names the key or mode") !=
+          std::string::npos);
+    control(*s.window, "2 A").onClick();
+    key.clear();
+    CHECK(written("Generate").empty());
+    CHECK_FALSE(control(*s.window, "2 Take 2").getTooltip().contains("minor"));
+    control(*s.window, "2 A").onClick();
+    key = "\"key\":\"" + std::string(takeKeyBytes + 1, 'k') + "\",";
+    CHECK(written("Generate").empty());
+    const auto saved = readSong(saveSong(s.p.book.get()));
+    CHECK(saved.lane().takes[0].key == "F minor");
+    CHECK(saved.lane().takes[1].key.empty());
 }
 
 TEST_CASE("Continue writes after the selected clip and Another writes the same step again", "[continue-source]") {

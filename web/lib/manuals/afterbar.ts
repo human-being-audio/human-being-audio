@@ -51,7 +51,7 @@ const afterbar: ProductManual = {
       body: [
         "Connect accepts your own OpenAI API key. An API account with billing is required for analysis and generation. Check the estimate before sending. Changing a prompt and asking again incurs another charge. Cancel may arrive after processing starts.",
         "Only use music you have permission to send. Open What the model gets beside the request to check every clip and recording for each action. Requests can include selected audio, MIDI, local measurements, part descriptions and your brief. Recording and auditioning alone send nothing.",
-        "Keep the device loaded while it works. Save after the take arrives. If a host recall changes the project during a request, Recover take opens the result in its original arrangement.",
+        "Keep the device loaded while it works. Save after the take arrives. Beside its suggested next move, Key names the key or mode the model heard, such as F# minor, so you can write your own parts to it. If a host recall changes the project during a request, Recover take opens the result in its original arrangement.",
       ],
     },
     {

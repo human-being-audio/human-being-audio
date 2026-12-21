@@ -1639,7 +1639,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 b.setEnabled(free && (slot < 2 || b.data || slot == int(lane.takes.size()) + 2));
                 b.setTooltip(b.data ? slotName(slot) + "   /   " + b.getButtonText() + "   /   " +
                                           String(b.data->grid.bpm) + " BPM   /   " + String(b.data->bars) +
-                                          (b.data->bars == 1 ? " bar" : " bars")
+                                          (b.data->bars == 1 ? " bar" : " bars") +
+                                          (slot >= 2 && !lane.takes[size_t(slot - 2)].key.empty()
+                                               ? "   /   " + String::fromUTF8(lane.takes[size_t(slot - 2)].key.c_str())
+                                               : String{})
                              : slot == int(lane.takes.size()) + 2 ? "Write a new " + String(lane.name) + " take"
                                                                   : String{});
                 if (b.data && !b.data->notes.empty()) {

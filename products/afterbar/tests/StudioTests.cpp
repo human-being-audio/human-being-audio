@@ -104,10 +104,17 @@ TEST_CASE("A project carries the selected alternatives, source audio, settings a
     song.lane().a = std::make_shared<Clip>(Clip{song.grid, 1, {}, std::vector<float>(48000, 0.2f), 24000});
     song.lane().b = std::make_shared<Clip>(phrase(51));
     song.lane().add(phrase(42), "Bass", "Anticipate beat three", 0.044);
+    const auto keyless = saveSong(song);
+    CHECK(readSong(keyless).lane().takes[0].key.empty());
+    song.lane().takes[0].key = "F# minor";
     song.lanes[3].mute = true;
     song.brief = "Late hats";
     auto bytes = saveSong(song);
     auto loaded = readSong(bytes);
+    CHECK(loaded.lane().takes[0].key == "F# minor");
+    auto overlong = song;
+    overlong.lane().takes[0].key = std::string(takeKeyBytes + 1, 'm');
+    CHECK_THROWS(readSong(saveSong(overlong)));
     CHECK(loaded.lane().a->audio == song.lane().a->audio);
     CHECK(loaded.lane().b->notes == song.lane().b->notes);
     CHECK(loaded.lane().selected()->notes == phrase(42).notes);
@@ -582,6 +589,8 @@ TEST_CASE("Audio discovery uses one recording, proposes named parts and retains 
         CHECK(body.find("input_audio") != std::string::npos);
         CHECK(body.find("0,64,471") == std::string::npos);
         CHECK(Json::parse(body)["store"] == false);
+        CHECK(Json::parse(body)["text"]["format"]["schema"]["required"] == Json{"parts"});
+        CHECK_FALSE(Json::parse(body)["text"]["format"]["schema"]["properties"].contains("key"));
         return completion(Json::parse(
             R"([{"name":"Bowed bass","voice":"mono","character":"Round sustained swells."},{"name":"Snare","voice":"drums","character":"Short dry attacks."}])"));
     });
