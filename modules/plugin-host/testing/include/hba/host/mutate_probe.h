@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <functional>
 #include <span>
@@ -77,6 +78,7 @@ inline bool sameValues(const hba::kit::Model& model, std::span<const float> a, s
 // product itself sets after a variation (Strike Body's alignment).
 inline MutateTake probeMutate(hba::kit::Model& model, int presses, float amount,
                               const std::function<hba::core::Level()>& levelNow, std::span<const int> alsoMoves = {}) {
+    std::puts("[hba-probe] probeMutate");
     MutateTake take;
     const int count = model.paramCount();
     const auto same = [&](float a, float b, int p) {

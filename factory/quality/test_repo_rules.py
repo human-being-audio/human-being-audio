@@ -8,6 +8,8 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
+import feature_probes
+
 import repo_rules
 
 # Every job of every CI run waits for these tests, and so does every commit: no one test may take this long. The
@@ -1768,6 +1770,57 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 + "\n".join(gaps)
             )
 
+    def test_feature_probe_must_belong_to_a_discovered_executable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build = "products/a/tests/CMakeLists.txt"
+            files = _write_tree(
+                root,
+                {
+                    "products/a/core/src/params.cpp": "p.mutates(0.5f);",
+                    "products/a/tests/plugin/MutateTests.cpp": "probeMutate(model, 16, 1.0f, level);",
+                    build: "",
+                },
+            )
+            for line, missing in (
+                ("set(unused plugin/MutateTests.cpp)", True),
+                ("add_executable(other plugin/MutateTests.cpp)", True),
+                ("target_sources(t PRIVATE plugin/MutateTests.cpp.old)", True),
+                ('target_sources(t PRIVATE "plugin/MutateTests.cpp")', False),
+            ):
+                with self.subTest(line=line):
+                    (root / build).write_text(f"add_executable(t main.cpp)\n{line}\ncatch_discover_tests(t)")
+                    gaps = repo_rules.feature_probe_gaps(["a"], set(files), root)
+                    self.assertEqual(bool(gaps), missing)
+
+    def test_feature_probe_requires_a_passing_test_that_reached_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "products/a/core/src/params.cpp": "p.mutates(0.5f);",
+                    "products/a/tests/CMakeLists.txt": "add_executable(t probe.cpp)\ncatch_discover_tests(t)",
+                    "products/a/tests/probe.cpp": "probeMutate(model, 16, 1.0f, level);",
+                },
+            )
+            report = root / "junit.xml"
+            marker = "<system-out>[hba-probe] probeMutate\n</system-out>"
+            for output, missing in (
+                ("", True),
+                ("<skipped/>" + marker, True),
+                ("<failure/>" + marker, True),
+                (marker, False),
+            ):
+                with self.subTest(output=output):
+                    report.write_text(f'<testsuite><testcase status="run">{output}</testcase></testsuite>')
+                    gaps = repo_rules.feature_probe_gaps(
+                        ["a"], set(files), root, executed=feature_probes.executed_probes(report)
+                    )
+                    self.assertEqual(bool(gaps), missing)
+                    if missing:
+                        self.assertIn("probeMutate", gaps[0])
+
     def test_feature_probe_gaps_name_each_probe_a_product_skips(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1777,7 +1830,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 {
                     "products/a/plugin/src/PluginProcessor.h": offers,
                     "products/a/core/src/params.cpp": "p.mutates(0.5f);",
-                    "products/a/tests/CMakeLists.txt": "add_executable(t plugin/PluginTests.cpp)\n"
+                    "products/a/tests/CMakeLists.txt": "add_executable(t plugin/PluginTests.cpp)\ncatch_discover_tests(t)\n"
                     "# plugin/MutateTests.cpp\n",
                     "products/a/tests/plugin/PluginTests.cpp": "compareRenderQuality(make, setup, 2, f0);\n"
                     "// checkRenderQualitySession(make, 2);",
@@ -1785,7 +1838,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     "products/b/plugin/src/PluginProcessor.h": "// hba::host::RenderQuality renderQuality{tree, 3};",
                     "products/b/tests/plugin/PluginTests.cpp": "probeMutate(model, 16, 1.0f, level);",
                     "products/c/src/PluginProcessor.h": offers,
-                    "products/c/tests/CMakeLists.txt": "add_executable(t plugin/PluginTests.cpp)",
+                    "products/c/tests/CMakeLists.txt": "add_executable(t plugin/PluginTests.cpp)\ncatch_discover_tests(t)",
                     "products/c/tests/plugin/PluginTests.cpp": "compareRenderQuality<Make>(make, s, 1, f);\n"
                     "checkRenderQualitySession(make, 1);",
                 },
@@ -1802,7 +1855,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
     def test_a_spec_that_sets_its_mutate_share_offers_mutate(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            built = "add_executable(t plugin/PluginTests.cpp)"
+            built = "add_executable(t plugin/PluginTests.cpp)\ncatch_discover_tests(t)"
             files = _write_tree(
                 root,
                 {

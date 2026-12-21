@@ -1002,7 +1002,20 @@ FEATURE_PROBES: dict[str, tuple[str, ...]] = {
 }
 
 
-def feature_probe_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+def _discovered_sources(cmake: str) -> set[str]:
+    text = _strip_cmake_comments(cmake)
+    discovered = set(re.findall(r"\bcatch_discover_tests\s*\(\s*([^\s)]+)", text))
+    return {
+        source.strip('"')
+        for target, sources in re.findall(r"\b(?:add_executable|target_sources)\s*\(\s*([^\s)]+)([^)]*)\)", text)
+        if target in discovered
+        for source in sources.split()
+    }
+
+
+def feature_probe_gaps(
+    slugs: Iterable[str], files: Collection[str], root: Path = ROOT, *, executed: set[str] | None = None
+) -> list[str]:
     """Products that offer ON RENDER (an hba::host::RenderQuality renderQuality in their plug-in) or Mutate (parameters
     their core marks with mutates(...)) and build no test that calls each of the feature's probes."""
     gaps: list[str] = []
@@ -1013,9 +1026,8 @@ def feature_probe_gaps(slugs: Iterable[str], files: Collection[str], root: Path 
             for path in sorted(files)
             if path.startswith(prefix) and Path(path).suffix in _C_SUFFIXES and (root / path).is_file()
         }
-        # A test file is built where a CMakeLists.txt in a folder above it names it from there.
         builds = {
-            str(Path(path).parent): _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
+            str(Path(path).parent): _discovered_sources((root / path).read_text(encoding="utf-8", errors="replace"))
             for path in sorted(files)
             if path.startswith(f"{prefix}tests/") and path.endswith("CMakeLists.txt") and (root / path).is_file()
         }
@@ -1046,12 +1058,14 @@ def feature_probe_gaps(slugs: Iterable[str], files: Collection[str], root: Path 
             )
             if found
         ]
-        gaps += [
-            f"{slug}: offers {feature}, but no test its tests/CMakeLists.txt builds calls {probe}"
-            for feature in offers
-            for probe in FEATURE_PROBES[feature]
-            if not any(re.search(rf"\b{probe}\s*[<(]", text) for text in built)
-        ]
+        for feature in offers:
+            for probe in FEATURE_PROBES[feature]:
+                if not any(re.search(rf"\b{probe}\s*[<(]", text) for text in built):
+                    gaps.append(f"{slug}: offers {feature}, but no test its tests/CMakeLists.txt builds calls {probe}")
+                elif executed is not None and probe not in executed:
+                    gaps.append(
+                        f"{slug}: {feature} did not run {probe}. Restore its case in Catch discovery and run it"
+                    )
     return gaps
 
 
