@@ -1106,16 +1106,17 @@ def _selected_checks(
     if livecut:
         jobs.append("livecut")
     # The website job installs Playwright's Ubuntu packages through apt-install.sh (web/scripts/playwright-deps.sh).
-    # Lessons quote native sources by line. Use the references themselves so a new lesson cannot drift
-    # away from the checks in web/tests/learn.test.ts.
-    lessons = (ROOT / "web/lib/practice.ts").read_text()
+    sources = json.loads((ROOT / "web/lib/native-sources.json").read_text())
+    website_sources = {*sources["lessonEngines"].values(), *sources["testMacros"]}
+    practice = (ROOT / "web/lib/practice.ts").read_text()
     if (
         full
         or linux_apt
         or "studio.json" in paths
         or any(
             p.startswith(("web/", "design/studio/"))
-            or (p.startswith(("modules/", "products/")) and p in lessons)
+            or p in website_sources
+            or (p.startswith(("modules/", "products/")) and p in practice)
             or "/press/screenshots/" in p
             or p == ".github/workflows/website.yml"
             or WEBSITE_INPUTS.match(p)

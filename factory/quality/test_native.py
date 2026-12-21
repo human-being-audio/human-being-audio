@@ -126,6 +126,25 @@ class NativeQualityTests(unittest.TestCase):
                         "Run web/tests/learn.test.ts when a source quoted by a lesson changes",
                     )
 
+    def test_website_checks_every_lesson_engine_and_shared_test_macro(self):
+        for event in native.EVENTS:
+            for path in (
+                "products/pole-field/engine/src/engine.cpp",
+                "products/tract-form/engine/src/engine.cpp",
+                "products/cutline/engine/src/engine.cpp",
+                "products/aperture/engine/src/engine.cpp",
+                "modules/core/testing/include/hba/core/test/parameter_reference.h",
+                "modules/plugin-host/testing/include/hba/host/mutate_probe.h",
+            ):
+                with self.subTest(path=path, event=event):
+                    self.assertIn(
+                        "website",
+                        native.plan_checks(CATALOGUE, [path], event=event)["jobs"],
+                        "Run the website tests that read this native source",
+                    )
+            unrelated = native.plan_checks(CATALOGUE, ["products/kindred/engine/src/engine.cpp"], event=event)
+            self.assertNotIn("website", unrelated["jobs"])
+
     def test_showcase_product_lists_agree(self):
         showcase = native.ROOT / "factory/showcase"
         built = re.findall(
