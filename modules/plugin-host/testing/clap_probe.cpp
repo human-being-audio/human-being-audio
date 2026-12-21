@@ -11,6 +11,8 @@
 // plays: a product that rebuilds its engine for a new Quality does so on the loading thread, which must wait for the
 // block, as JUCE's callback lock makes it wait under VST3 and AU.
 
+#include "plugin_library.h"
+
 #include <clap/clap.h>
 
 #include <algorithm>
@@ -28,14 +30,6 @@
 #include <string_view>
 #include <thread>
 #include <vector>
-
-#if defined(_WIN32)
-#define NOMINMAX // std::numeric_limits<T>::max() below
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#else
-#include <dlfcn.h>
-#endif
 
 namespace {
 
@@ -86,28 +80,6 @@ void fail(const std::string& what) {
     std::fprintf(stderr, "FAILED: %s\n", what.c_str());
     ++failures;
 }
-
-struct Library {
-#if defined(_WIN32)
-    HMODULE handle = nullptr;
-    explicit Library(const char* path) : handle(LoadLibraryA(path)) {}
-    ~Library() {
-        if (handle != nullptr)
-            FreeLibrary(handle);
-    }
-    void* symbol(const char* name) const { return reinterpret_cast<void*>(GetProcAddress(handle, name)); }
-#else
-    void* handle = nullptr;
-    explicit Library(const char* path) : handle(dlopen(path, RTLD_LOCAL | RTLD_NOW)) {}
-    ~Library() {
-        if (handle != nullptr)
-            dlclose(handle);
-    }
-    void* symbol(const char* name) const { return dlsym(handle, name); }
-#endif
-    Library(const Library&) = delete;
-    Library& operator=(const Library&) = delete;
-};
 
 struct ParamEvents {
     std::vector<clap_event_param_value> values;
@@ -416,7 +388,7 @@ int main(int argc, char** argv) {
         infinite.push_back(*setting);
     }
 
-    Library library(argv[1]);
+    hba::test::Library library(argv[1]);
     const auto* entry = static_cast<const clap_plugin_entry*>(library.symbol("clap_entry"));
     if (entry == nullptr || !entry->init(argv[2])) {
         std::fprintf(stderr, "FAILED: %s has no clap_entry that initialises\n", argv[1]);

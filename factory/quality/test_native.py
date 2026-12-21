@@ -1672,16 +1672,17 @@ class NativeQualityTests(unittest.TestCase):
             self.assertEqual(plan("modules/dsp/tests/Orphan.cpp")["jobs"], ["format"])
             self.assertEqual(plan("modules/dsp/include/hba/dsp/gain.h")["products"], products)
 
-    def test_clap_host_probe_reaches_every_product_including_afterbar(self):
-        probe = "modules/plugin-host/testing/clap_probe.cpp"
-        for event in native.EVENTS:
-            with self.subTest(event=event):
-                plan = native.plan_checks(CATALOGUE, [probe], event=event, keys_changed=lambda _: False)
-                self.assertEqual(plan["products"], CATALOGUE, f"{probe} must reach every product's CLAP host test")
-                self.assertEqual(plan["realtime"], [])
-                if event != "pull_request":
-                    for lane in ("macos", "windows"):
-                        self.assertIn("afterbar", plan[lane])
+    def test_format_probes_reach_every_product_including_afterbar(self):
+        for source in ("clap_probe.cpp", "vst3_probe.cpp", "plugin_library.h"):
+            probe = f"modules/plugin-host/testing/{source}"
+            for event in native.EVENTS:
+                with self.subTest(event=event, probe=probe):
+                    plan = native.plan_checks(CATALOGUE, [probe], event=event, keys_changed=lambda _: False)
+                    self.assertEqual(plan["products"], CATALOGUE, f"{probe} must reach every product's format test")
+                    self.assertEqual(plan["realtime"], [])
+                    if event != "pull_request":
+                        for lane in ("macos", "windows"):
+                            self.assertIn("afterbar", plan[lane])
         self.assertNotIn("afterbar", native.affected(CATALOGUE, ["modules/visage-ui/include/hba/kit/controls.h"]))
 
     def test_every_shared_test_spelled_in_product_cmake_selects_its_product(self):
