@@ -169,6 +169,13 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
+    // A bypassed instrument starts nothing, but a note the editor released is released: its voice would still be
+    // held when the bypass ends.
+    if (!played.drain([this](std::uint8_t status, std::uint8_t data1, std::uint8_t data2) {
+            if (const juce::MidiMessage message(status, data1, data2); message.isNoteOff())
+                handleMidi(message);
+        }))
+        engine_.allNotesOff();
     juce::AudioProcessor::processBlockBypassed(buffer, midi);
 }
 
@@ -211,6 +218,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine_.clearMemberExpression();
     }
     engine_.setTuning(tuning.syncForBlock(static_cast<double>(params[ParamId::refPitch]), lastMpe_, midi));
+    if (!played.drain([this](std::uint8_t status, std::uint8_t data1, std::uint8_t data2) {
+            handleMidi(juce::MidiMessage(status, data1, data2));
+        }))
+        engine_.allNotesOff();
 
     const Transport transportStart = readTransport(numSamples);
     const double beatsPerSample = (transportStart.bpm / 60.0) / sampleRate_;

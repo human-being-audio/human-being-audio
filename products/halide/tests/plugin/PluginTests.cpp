@@ -500,3 +500,48 @@ TEST_CASE("Nitride invalidates cached drag-out WAV when MTS-ESP connects, retune
 TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
     hba::host::test::probeMemberIsolation<hl::PluginProcessor>();
 }
+
+TEST_CASE("Nitride plays what its editor plays, a finger a member channel, and through a bypass only its releases",
+          "[plugin][mpe]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    p.mpe.set(true);
+    const auto energy = [&p](int blocks) {
+        double sum = 0.0;
+        for (int block = 0; block < blocks; ++block) {
+            juce::AudioBuffer<float> buffer(2, 256);
+            buffer.clear();
+            juce::MidiBuffer midi;
+            p.processBlock(buffer, midi);
+            for (int i = 0; i < 256; ++i)
+                sum += static_cast<double>(buffer.getSample(0, i)) * buffer.getSample(0, i);
+        }
+        return sum;
+    };
+    REQUIRE(energy(8) < 1.0e-9);
+
+    // A note the editor played while the host bypassed the plug-in is gone when the bypass ends.
+    REQUIRE(p.played.push(0x91, 60, 100));
+    juce::AudioBuffer<float> bypassed(2, 256);
+    bypassed.clear();
+    juce::MidiBuffer none;
+    p.processBlockBypassed(bypassed, none);
+    CHECK(energy(8) < 1.0e-9);
+
+    // The surface's order for a finger on member channel 2: bend, slide, note.
+    REQUIRE(p.played.push(0xe1, 0x00, 0x40));
+    REQUIRE(p.played.push(0xb1, 74, 64));
+    REQUIRE(p.played.push(0x91, 60, 100));
+    CHECK(energy(16) > 0.05);
+
+    // The finger lifts while the host bypasses the plug-in: the note is not still down when the bypass ends.
+    p.processBlockBypassed(bypassed, none);
+    REQUIRE(p.played.push(0x81, 60, 0));
+    p.processBlockBypassed(bypassed, none);
+    const double ringing = energy(16);
+    INFO("the 16 blocks after the bypass: " << ringing);
+    (void)energy(1500);
+    const double later = energy(16);
+    INFO("16 blocks, 1500 blocks later: " << later);
+    CHECK(later < 1.0e-6);
+}

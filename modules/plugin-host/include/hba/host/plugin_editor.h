@@ -4,6 +4,7 @@
 
 #include <hba/host/about_page.h>
 #include <hba/host/accessible_controls.h>
+#include <hba/host/editor_dock.h>
 #include <hba/host/editor_scale.h>
 #include <hba/host/preset_library.h>
 #include <hba/host/tuning.h>
@@ -13,6 +14,7 @@
 #include <hba/ui/preset_menu.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -65,6 +67,11 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         nativeHost_.setComponentID("instrumentSurface");
         addAndMakeVisible(nativeHost_);
         addAndMakeVisible(controls_);
+#if JUCE_IOS && defined(HBA_EDITOR_DOCK)
+        dock_ = makeEditorDock(owner);
+        if (dock_ != nullptr)
+            addAndMakeVisible(*dock_);
+#endif
         addChildComponent(about_);
         model_.openHostPresetMenu = [this](visage::Frame& anchor) { openPresetMenu(anchor); };
         about_.onClosed = [this] {
@@ -140,6 +147,8 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         const auto surface = surfaceArea();
         nativeHost_.setBounds(surface);
         controls_.setBounds(surface);
+        if (dock_ != nullptr)
+            dock_->setBounds(getLocalBounds().removeFromBottom(dockHeight()));
         about_.setBounds(getLocalBounds());
 #if !JUCE_WINDOWS
         if (attachedTo_ != nullptr)
@@ -162,14 +171,20 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
     double scale() const { return static_cast<double>(surfaceArea().getWidth()) / static_cast<double>(design_.width); }
 
     // Where the design is drawn in the editor: all of it on a desktop, where the editor is always the design at some
-    // scale. iOS gives the editor an area of any shape, and the design is shown whole in the middle of it.
+    // scale. iOS gives the editor an area of any shape, and the design is shown whole in the middle of what an
+    // app's dock (hba/host/editor_dock.h) leaves of it.
     juce::Rectangle<int> surfaceArea() const {
 #if JUCE_IOS
-        const auto fitted = hba::ui::fittedExtent(design_, {getWidth(), getHeight()});
-        return juce::Rectangle<int>(fitted.width, fitted.height).withCentre(getLocalBounds().getCentre());
+        const auto area = getLocalBounds().withTrimmedBottom(dockHeight());
+        const auto fitted = hba::ui::fittedExtent(design_, {area.getWidth(), area.getHeight()});
+        return juce::Rectangle<int>(fitted.width, fitted.height).withCentre(area.getCentre());
 #else
         return getLocalBounds();
 #endif
+    }
+
+    int dockHeight() const {
+        return dock_ != nullptr ? std::clamp(dock_->heightIn(getWidth(), getHeight()), 0, getHeight()) : 0;
     }
 
     // A control's place in the editor, for a menu to open beside.
@@ -391,6 +406,7 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
     VisageSurface nativeHost_; // The embedded renderer must be destroyed before its native parent.
     ViewT view_;
     AccessibleControls controls_;
+    std::unique_ptr<EditorDock> dock_;
     StudioAboutPage about_;
     void* attachedTo_ = nullptr;
     std::uint32_t backgroundArgb_ = 0xff0b0e13u;

@@ -34,6 +34,7 @@ if(NOT TARGET hba_plugin_host)
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/accessible_controls.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/audio_file_loader.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/curve_store.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/editor_dock.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/editor_scale.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/directory.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/effect_buses.h"
