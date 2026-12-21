@@ -5,10 +5,10 @@
 // Each finger presses the control it lands on and keeps it until it lifts, so two controls move at once. A finger is
 // broader than a pointer, so a control drawn smaller than kTarget answers in a kSquare square around it, the nearest
 // control where two such squares meet, a place drawn on a surface (hba/kit/hotspot.h) before the surface around it,
-// and a finger that lands on nothing that takes a press, within kReach of a control, presses that control. A finger that lands on a control already pressed does nothing until it lifts, unless the
-// control takes many fingers (TakesFingers: a picture with two handles). A finger held still for kHoldSeconds opens the
-// control's menu, as a right-click does. Two taps in quick succession on one control are a double-click, whichever
-// fingers make them.
+// and a finger that lands on nothing that takes a press, within kReach of a control, presses that control. A finger
+// that lands on a control already pressed does nothing until it lifts, unless the control takes many fingers
+// (TakesFingers: a picture with two handles). A finger held still for kHoldSeconds opens the control's menu, as a
+// right-click does. Two taps in quick succession on one control are a double-click, whichever fingers make them.
 #pragma once
 
 #include <visage/ui.h>
@@ -35,12 +35,12 @@ class TakesFingers {
 class TouchRouter {
   public:
     // In the window's logical pixels, which on an iPad are points.
-    static constexpr float kTarget = 44.0f;      // the square Apple asks a touch target to give
-    static constexpr float kSquare = kTarget + 2.0f; // what a small control answers in: a neighbour's rounding leaves it
-                                                     // kTarget
+    static constexpr float kTarget = 44.0f;          // the square Apple asks a touch target to give
+    static constexpr float kSquare = kTarget + 2.0f; // what a small control answers in: a neighbour's rounding leaves
+                                                     // it kTarget
     static constexpr float kReach = kTarget / 2.0f;
-    static constexpr float kSlop = 10.0f;        // how far a finger may wander and still be held still, or a tap
-    static constexpr double kHoldSeconds = 0.5;  // a finger held still this long opens the control's menu
+    static constexpr float kSlop = 10.0f;         // how far a finger may wander and still be held still, or a tap
+    static constexpr double kHoldSeconds = 0.5;   // a finger held still this long opens the control's menu
     static constexpr double kRepeatSeconds = 0.4; // a second tap this soon after the first is a double-click
     static constexpr float kRepeatDistance = 24.0f;
 

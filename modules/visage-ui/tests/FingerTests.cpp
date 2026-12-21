@@ -86,9 +86,7 @@ class Handles final : public visage::Frame, public hba::ui::TakesFingers {
     void fingerUp(int finger, const visage::MouseEvent& e) override {
         log.push_back((e.isCancelled() ? "cancel " : "up ") + std::to_string(finger));
     }
-    void mouseDown(const visage::MouseEvent& e) override {
-        log.push_back(e.isRightButton() ? "menu" : "pointer down");
-    }
+    void mouseDown(const visage::MouseEvent& e) override { log.push_back(e.isRightButton() ? "menu" : "pointer down"); }
 
     std::vector<std::string> log;
 };

@@ -61,8 +61,9 @@ TouchRouter::Aim TouchRouter::aim(visage::Point at) const {
                 continue;
             if (isControl(*child)) {
                 const visage::Point origin = child->positionInWindow();
-                const visage::Point nearest{std::clamp(at.x, origin.x, origin.x + std::max(0.0f, child->width() - 0.5f)),
-                                            std::clamp(at.y, origin.y, origin.y + std::max(0.0f, child->height() - 0.5f))};
+                const visage::Point nearest{
+                    std::clamp(at.x, origin.x, origin.x + std::max(0.0f, child->width() - 0.5f)),
+                    std::clamp(at.y, origin.y, origin.y + std::max(0.0f, child->height() - 0.5f))};
                 const float d = distance(at, nearest);
                 const float growX = std::max(0.0f, (kSquare - child->width()) / 2.0f);
                 const float growY = std::max(0.0f, (kSquare - child->height()) / 2.0f);
@@ -128,9 +129,9 @@ std::vector<TouchRouter::Small> TouchRouter::smallTargets(float side, float step
     std::vector<const visage::Frame*> hit(static_cast<std::size_t>(columns * rows));
     for (int r = 0; r < rows; ++r)
         for (int c = 0; c < columns; ++c)
-            hit[static_cast<std::size_t>(r * columns + c)] =
-                aim({origin.x + (static_cast<float>(c) + 0.5f) * step, origin.y + (static_cast<float>(r) + 0.5f) * step})
-                    .control;
+            hit[static_cast<std::size_t>(r * columns + c)] = aim({origin.x + (static_cast<float>(c) + 0.5f) * step,
+                                                                  origin.y + (static_cast<float>(r) + 0.5f) * step})
+                                                                 .control;
 
     // The largest square of samples each control fills: a sample's square is the smallest of its three earlier
     // neighbours' plus one.
@@ -248,8 +249,7 @@ void TouchRouter::down(long long id, visage::Point at) {
             if (!many->fingerDown(number, e))
                 if (Finger* again = find(id))
                     again->frame = nullptr;
-        }
-        else {
+        } else {
             f->frame->processMouseDown(e);
         }
     }

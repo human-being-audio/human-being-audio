@@ -128,9 +128,8 @@ void EditField::showKeyboard([[maybe_unused]] bool shown) {
     if (window == nullptr)
         return;
     const std::string typed = text().toUtf8();
-    const bool numeric =
-        !typed.empty() && (std::isdigit(static_cast<unsigned char>(typed.front())) != 0 ||
-                           typed.front() == '-' || typed.front() == '+' || typed.front() == '.');
+    const bool numeric = !typed.empty() && (std::isdigit(static_cast<unsigned char>(typed.front())) != 0 ||
+                                            typed.front() == '-' || typed.front() == '+' || typed.front() == '.');
     const visage::Point at = positionInWindow();
     window->setTextEntry(shown, {at.x, at.y, width(), height()}, numeric);
 #endif
