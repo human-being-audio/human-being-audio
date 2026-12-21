@@ -46,6 +46,7 @@ class Presets {
     const std::vector<lc::PresetData>& all() const { return presets_; }
     std::string currentName() const { return currentName_; }
     void setCurrentName(std::string name);
+    int selectedIndex() const { return selected_ ? currentIndex_ : -1; }
     int currentIndex() const { return currentIndex_; }
     int indexOf(const std::string& name) const;
 
@@ -75,6 +76,7 @@ class Presets {
     std::vector<lc::PresetData> presets_;
     int factoryCount_ = 0;
     int currentIndex_ = -1;
+    bool selected_ = false;
     std::string currentName_;
 };
 

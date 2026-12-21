@@ -128,6 +128,8 @@ template <class Traits> class StudioPresetBank {
         selected_ = -1;
     }
 
+    int selectedIndex() const { return selected_; }
+
     // Where the session's preset is in all(); -1 when it is none of them (stepping then starts from the first). Two
     // entries can share a name, as when the player saves under a factory preset's name, and the session keeps only
     // the name: the entry loaded or saved last is the one meant while the session still names it, through a rescan

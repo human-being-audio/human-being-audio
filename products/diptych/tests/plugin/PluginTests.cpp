@@ -1142,6 +1142,88 @@ TEST_CASE("Diptych bounces at its on-render Quality and plays live as before", "
     CHECK(session.oldSession == hba::core::kRenderAsLive);
 }
 
+TEST_CASE("Library arrows and Trash follow the loaded preset across scans", "[preset-selection]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto processor = makeProcessor();
+    class Bank final : public hba::host::StudioPluginModel<dp::ui::Model, dp::PluginProcessor, dp::ParamId> {
+      public:
+        explicit Bank(dp::PluginProcessor& p) : StudioPluginModel(p, [](dp::ParamId) { return true; }) {}
+        const dp::ui::Visuals& visuals() const override { return visuals_; }
+        void refreshVisuals() override {}
+        std::vector<hba::kit::PresetInfo> presets() const override { return rows; }
+        std::string presetName() const override { return name; }
+        int selectedPresetIndex() const override { return picked; }
+        void loadPreset(int index) override {
+            picked = index;
+            name = rows.at(static_cast<std::size_t>(index)).name;
+        }
+        std::vector<hba::kit::PresetInfo> rows{
+            {"Init", "Factory"}, {"Twin", "Bass"}, {"Zinc", "Bass"}, {"Twin", "Pads"}, {"End", "Pads"}};
+        int picked = 0;
+        std::string name = "Init";
+
+      private:
+        dp::ui::Visuals visuals_{};
+    } model(*processor);
+    hba::kit::Context context(model);
+    int trash = -1;
+    model.presetFiles.firstUser = 1;
+    model.presetFiles.import = [] {};
+    model.presetFiles.trash = [&](int index) { trash = index; };
+    auto panel = hba::kit::makeLibrary(context);
+    panel->setBounds(0, 0, 1000, 400);
+    panel->tick();
+    const auto& children = panel->children();
+    const auto grid = std::find_if(children.begin(), children.end(), [](auto* f) { return f->name() == "Presets"; });
+    REQUIRE(grid != children.end());
+    auto pick = [&](int column) {
+        visage::MouseEvent press;
+        press.button_id = visage::kMouseButtonLeft;
+        press.position = {static_cast<float>(50 + 226 * column), 10};
+        (*grid)->mouseDown(press);
+        REQUIRE(model.picked == column);
+    };
+    auto requestTrash = [&] {
+        trash = -1;
+        (*grid)->keyPress({visage::KeyCode::Delete, 0, true});
+        return trash;
+    };
+    pick(1);
+    (*grid)->keyPress({visage::KeyCode::Right, 0, true});
+    CHECK(model.picked == 2);
+    pick(3);
+    panel->tick();
+    CHECK(requestTrash() == 3);
+    model.presetScan().changed();
+    CHECK(requestTrash() == -1);
+    panel->tick();
+    CHECK(requestTrash() == 3);
+    panel->setDrawing(false);
+    panel->tick();
+    panel->setDrawing(true);
+    panel->tick();
+    CHECK(requestTrash() == 3);
+    model.rows[0].name = "Twin";
+    model.rows.erase(model.rows.begin() + 2);
+    model.picked = 2;
+    model.presetScan().changed();
+    panel->tick();
+    CHECK(requestTrash() == 2);
+    model.loadPreset(0);
+    CHECK(requestTrash() == -1);
+    panel->tick();
+    CHECK(requestTrash() == -1);
+    model.loadPreset(1);
+    panel->tick();
+    CHECK(requestTrash() == 1);
+    model.rows.erase(model.rows.begin() + 1);
+    model.rows[0].name = "Init";
+    model.picked = -1;
+    model.presetScan().changed();
+    panel->tick();
+    CHECK(requestTrash() == -1);
+}
+
 TEST_CASE("Reopening the library reuses one list and the outstanding fingerprint work until a rescan", "[library]") {
     juce::ScopedJuceInitialiser_GUI gui;
     auto processor = makeProcessor();

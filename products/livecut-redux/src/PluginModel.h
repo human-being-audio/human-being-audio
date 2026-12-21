@@ -88,6 +88,7 @@ class PluginModel final
 
     hba::core::PresetScan& presetScan() override { return processor_.presets.libraryScan; }
     std::string presetName() const override { return processor_.presets.currentName(); }
+    int selectedPresetIndex() const override { return processor_.presets.selectedIndex(); }
     std::vector<lc::ui::PresetEntry> presets() const override;
     void loadPreset(int index) override;
     void stepPreset(int delta) override;
