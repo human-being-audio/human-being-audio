@@ -67,7 +67,8 @@ function(hba_product slug)
     add_library(hba_studio_ui INTERFACE)
     target_link_libraries(hba_studio_ui INTERFACE hba_studio_art)
     target_include_directories(hba_studio_ui INTERFACE "${CMAKE_CURRENT_BINARY_DIR}")
-    cmake_language(DEFER CALL hba_note_plugin "${HBA_name}")
+    set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_PLUGIN_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_PLUGIN_NAME "${HBA_name}")
     # A deferred call reads its arguments when it runs, in the directory's scope, where this function's slug is gone.
     set(HBA_manual "${HBA_website}/plugins/${slug}/manual" PARENT_SCOPE)
     # No iOS host loads a CLAP.
@@ -237,19 +238,6 @@ function(hba_aax_plugins)
         message(NOTICE "HBA_AAX is on, but JUCE builds AAX only on macOS and on Windows on x64: this "
             "${CMAKE_SYSTEM_NAME} ${CMAKE_SYSTEM_PROCESSOR} build of ${HBA_name} makes none.")
     endif()
-endfunction()
-
-# The product's plug-in: its shared code, which hba_product_tests builds the program-list test
-# (modules/plugin-host/tests/ProgramListTests.cpp) against.
-function(hba_note_plugin name)
-    get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
-    foreach(target IN LISTS targets)
-        get_target_property(formats ${target} JUCE_ACTIVE_PLUGIN_TARGETS)
-        get_target_property(product ${target} JUCE_PRODUCT_NAME)
-        if(formats AND "${product}" STREQUAL "${name}")
-            set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_PLUGIN ${target})
-        endif()
-    endforeach()
 endfunction()
 
 # JUCE signs a VST3 ad hoc before it writes moduleinfo.json into the bundle, and never seals an Audio Unit's bundle, so
