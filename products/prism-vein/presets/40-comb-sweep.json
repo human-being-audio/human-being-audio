@@ -124,7 +124,7 @@
         []
     ],
     "macroNames": [
-        "Dark",
+        "Jet",
         "Speed",
         "Ring",
         "Growl",
@@ -142,7 +142,37 @@
         {
             "source": "Macro 1",
             "dest": "damp",
-            "amount": 1.0
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "spin",
+            "amount": 0.79
+        },
+        {
+            "source": "Macro 1",
+            "dest": "width",
+            "amount": 0.66
         },
         {
             "source": "Macro 2",
@@ -157,7 +187,22 @@
         {
             "source": "Macro 3",
             "dest": "damp",
-            "amount": -0.6
+            "amount": -0.94
+        },
+        {
+            "source": "Macro 3",
+            "dest": "color",
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 3",
+            "dest": "shield",
+            "amount": -0.86
+        },
+        {
+            "source": "Macro 3",
+            "dest": "detune",
+            "amount": 0.7
         },
         {
             "source": "Macro 4",

@@ -41,7 +41,7 @@ if(TARGET pv-ui-snapshot)
     file(GLOB PV_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/scripts/*.txt")
     foreach(script IN LISTS PV_UI_SCRIPTS)
         get_filename_component(name "${script}" NAME_WE)
-        add_test(NAME "ui.script.${name}" COMMAND pv-ui-snapshot --script "${script}" --no-shots
+        add_test(NAME "ui.script.${name}" COMMAND pv-ui-snapshot --script "${script}" --no-shots presets/27-init.json
                  WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
     endforeach()
 endif()

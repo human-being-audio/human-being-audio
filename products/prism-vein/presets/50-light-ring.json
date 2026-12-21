@@ -142,20 +142,45 @@
         ]
     ],
     "macroNames": [
-        "Color",
+        "Ignite",
         "Bright",
         "Ring",
         "Stretch",
         "Shift",
         "Swirl",
         "Melt",
-        "Space"
+        "Center"
     ],
     "modMatrix": [
         {
             "source": "Macro 1",
             "dest": "color",
-            "amount": 1.0
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "tilt",
+            "amount": 0.77
         },
         {
             "source": "Macro 2",
@@ -165,12 +190,17 @@
         {
             "source": "Macro 2",
             "dest": "damp",
-            "amount": -0.4
+            "amount": -0.93
         },
         {
             "source": "Macro 2",
             "dest": "color",
-            "amount": 0.3
+            "amount": 0.81
+        },
+        {
+            "source": "Macro 2",
+            "dest": "grit",
+            "amount": 0.44
         },
         {
             "source": "Macro 3",
@@ -180,12 +210,17 @@
         {
             "source": "Macro 3",
             "dest": "damp",
-            "amount": -0.6
+            "amount": -0.7
         },
         {
             "source": "Macro 3",
             "dest": "color",
-            "amount": 0.3
+            "amount": 0.94
+        },
+        {
+            "source": "Macro 3",
+            "dest": "shield",
+            "amount": -0.93
         },
         {
             "source": "Macro 4",
@@ -195,12 +230,12 @@
         {
             "source": "Macro 4",
             "dest": "detune",
-            "amount": 1.0
+            "amount": 0.94
         },
         {
             "source": "Macro 4",
             "dest": "color",
-            "amount": 0.5
+            "amount": 0.98
         },
         {
             "source": "Macro 5",
@@ -240,6 +275,11 @@
             ]
         },
         {
+            "source": "Macro 5",
+            "dest": "color",
+            "amount": 0.88
+        },
+        {
             "source": "Macro 6",
             "dest": "spin",
             "amount": 1.0
@@ -251,18 +291,13 @@
         },
         {
             "source": "Macro 6",
-            "dest": "detune",
-            "amount": 1.0
-        },
-        {
-            "source": "Macro 6",
             "dest": "width",
-            "amount": 0.5
+            "amount": 0.48
         },
         {
             "source": "Macro 6",
             "dest": "color",
-            "amount": 0.5
+            "amount": 1.0
         },
         {
             "source": "Macro 7",
@@ -272,27 +307,32 @@
         {
             "source": "Macro 7",
             "dest": "color",
-            "amount": 0.3
+            "amount": 0.9
+        },
+        {
+            "source": "Macro 7",
+            "dest": "talk",
+            "amount": 0.9
         },
         {
             "source": "Macro 8",
             "dest": "width",
-            "amount": 1.0
+            "amount": -1.0
         },
         {
             "source": "Macro 8",
             "dest": "spin",
-            "amount": 1.0
-        },
-        {
-            "source": "Macro 8",
-            "dest": "decay",
-            "amount": 1.0
+            "amount": -1.0
         },
         {
             "source": "Macro 8",
             "dest": "color",
-            "amount": 0.3
+            "amount": -0.66
+        },
+        {
+            "source": "Macro 8",
+            "dest": "subLockHz",
+            "amount": 0.83
         }
     ]
 }

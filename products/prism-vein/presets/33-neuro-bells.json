@@ -141,7 +141,7 @@
         ]
     ],
     "macroNames": [
-        "Bright",
+        "Crackler",
         "Mute",
         "Crack",
         "Tritone",
@@ -159,12 +159,37 @@
         {
             "source": "Macro 1",
             "dest": "tilt",
-            "amount": 1.0
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
-            "dest": "damp",
-            "amount": -0.4
+            "dest": "stretch",
+            "amount": 0.82
+        },
+        {
+            "source": "Macro 1",
+            "dest": "grit",
+            "amount": 0.63
         },
         {
             "source": "Macro 2",

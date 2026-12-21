@@ -143,7 +143,7 @@
         ]
     ],
     "macroNames": [
-        "Bright",
+        "Velour",
         "Vowel",
         "Pluck",
         "Throat",
@@ -160,13 +160,38 @@
         },
         {
             "source": "Macro 1",
-            "dest": "tilt",
-            "amount": 1.0
+            "dest": "talk",
+            "amount": 0.92,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
-            "dest": "damp",
-            "amount": -0.4
+            "dest": "size",
+            "amount": -0.54
+        },
+        {
+            "source": "Macro 1",
+            "dest": "tilt",
+            "amount": -0.76
         },
         {
             "source": "Macro 2",

@@ -137,7 +137,7 @@
         ]
     ],
     "macroNames": [
-        "Bright",
+        "Tin",
         "Smear",
         "Shimmer",
         "Shift",
@@ -150,7 +150,47 @@
         {
             "source": "Macro 1",
             "dest": "carrierTilt",
-            "amount": 1.0
+            "amount": 0.98,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "grit",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 1",
+            "dest": "decay",
+            "amount": -0.86
+        },
+        {
+            "source": "Macro 1",
+            "dest": "width",
+            "amount": -0.65
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputDb",
+            "amount": -0.07
         },
         {
             "source": "Macro 2",
@@ -247,12 +287,12 @@
         {
             "source": "Macro 5",
             "dest": "width",
-            "amount": 0.5
+            "amount": 0.95
         },
         {
             "source": "Macro 5",
-            "dest": "glideMs",
-            "amount": 0.5
+            "dest": "color",
+            "amount": -0.67
         },
         {
             "source": "Macro 6",

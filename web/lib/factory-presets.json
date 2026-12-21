@@ -889,6 +889,22 @@
   "prism-vein": {
     "categories": [
       {
+        "category": "Afterimages",
+        "presets": [
+          "Arctic Sirens",
+          "Ash Wednesday",
+          "Black Box Halo",
+          "Bowed Lighthouse",
+          "Satellite Funeral",
+          "Signal Lost",
+          "Snow Over Soho",
+          "Sunken Organ",
+          "Tape in the Rain",
+          "The Long Descent",
+          "Train Through Ice"
+        ]
+      },
+      {
         "category": "Bass",
         "presets": [
           "Growl Pit",
@@ -900,6 +916,23 @@
           "Talking Reese",
           "Tritone Razor",
           "Yoi Wobble"
+        ]
+      },
+      {
+        "category": "Drum Chords",
+        "presets": [
+          "Bamboo Telegraph",
+          "Bell Tower Dub",
+          "Calypso Ghost",
+          "Clocks at Midnight",
+          "Half Time Glass",
+          "Jungle Carillon",
+          "Last Bus to Bow",
+          "Porcelain Snare",
+          "Rimshot Cathedral",
+          "Snare Planets",
+          "Steel Pan Panic",
+          "Woodblock Radio"
         ]
       },
       {
@@ -950,6 +983,23 @@
         ]
       },
       {
+        "category": "Steel Bass",
+        "presets": [
+          "Acid Drawbridge",
+          "Cellar Doors",
+          "Copper Coil",
+          "Dead Circuit",
+          "Half Step Teeth",
+          "Iron Throat",
+          "Pirate Substation",
+          "Reese Centrifuge",
+          "Spring Loaded",
+          "The Fog Horn",
+          "Twenty Ton Cable",
+          "Underpass Cello"
+        ]
+      },
+      {
         "category": "Utility",
         "presets": ["Chord Glue", "Init", "Light Ring"]
       },
@@ -966,9 +1016,26 @@
           "Sidechain Voice",
           "Whisper Chords"
         ]
+      },
+      {
+        "category": "Voice Prints",
+        "presets": [
+          "Bunker Hymn",
+          "Choir of Wires",
+          "Emergency Broadcast",
+          "Jungle Pager",
+          "Mercury Choir",
+          "Neon Vowels",
+          "Payphone Angel",
+          "Platform Whisper",
+          "Powder Choir",
+          "Radio Undertow",
+          "The Last Operator",
+          "Velvet Megaphone"
+        ]
       }
     ],
-    "total": 53
+    "total": 100
   },
   "valence": {
     "categories": [

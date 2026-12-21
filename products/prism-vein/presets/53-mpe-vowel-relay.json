@@ -144,7 +144,7 @@
         ]
     ],
     "macroNames": [
-        "Bright",
+        "Diction",
         "Tail",
         "Throat",
         "Shimmer",
@@ -157,7 +157,32 @@
         {
             "source": "Macro 1",
             "dest": "carrierTilt",
-            "amount": 1.0
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "morph",
+            "amount": 0.76
         },
         {
             "source": "Macro 2",

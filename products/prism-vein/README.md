@@ -20,6 +20,21 @@ never leaves mono and phase, with the hits kept dry and the top kept smooth.
 Every engine is aligned to the spectral latency (1024 samples plus the grit's oversampler), so switching never moves
 the sound; **Zero** latency mode drops the spectral engines' latency (Vocoder and Freeze then fall back to the Lattice).
 
+## Play the 100 factory presets
+
+The first 53 keep their host program numbers. The four new groups follow them in the library. On these 47 sounds
+the fourth macro fades in a second Motion pattern. Try it halfway first, then push it further to hear the dry hits
+come through between chords. The wheel moves the tone and pressure changes how long the chord rings.
+
+- **Drum Chords** · Send a break into Jungle Carillon. Turn Clapper to shorten the bells to a hard strike.
+- **Steel Bass** · Try Iron Throat on a sustained Reese. Snarl moves the vowel as it drives the shaper.
+- **Voice Prints** · Play a clipped phrase through Emergency Broadcast. Siren takes the carrier up a fifth at halfway
+  and an octave at the top. Try a held MIDI chord to replace the four stored chords.
+- **Afterimages** · Hold a chord over Snow Over Soho and turn Flurry to bring out the high octave and speed up the spin.
+
+Each preset has eight named macros and leaves at least four matrix slots free. The original sounds are unchanged
+at rest. Check existing automation if you reload a factory preset with revised macro routes.
+
 ## Chords, space, voice
 
 - Four chord slots edited on the stage's keyboard or the Chords page grid; **Progression** steps them every half, one,
