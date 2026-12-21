@@ -142,7 +142,7 @@
         ]
     ],
     "macroNames": [
-        "Bright",
+        "Underlay",
         "Stretch",
         "Shift",
         "Soak",
@@ -155,12 +155,37 @@
         {
             "source": "Macro 1",
             "dest": "tilt",
-            "amount": 1.0
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
-            "dest": "damp",
-            "amount": -0.5
+            "dest": "color",
+            "amount": 0.8
+        },
+        {
+            "source": "Macro 1",
+            "dest": "shield",
+            "amount": -1.0
         },
         {
             "source": "Macro 2",
@@ -170,7 +195,17 @@
         {
             "source": "Macro 2",
             "dest": "tilt",
+            "amount": 0.96
+        },
+        {
+            "source": "Macro 2",
+            "dest": "partials",
             "amount": 0.6
+        },
+        {
+            "source": "Macro 2",
+            "dest": "color",
+            "amount": 0.8
         },
         {
             "source": "Macro 3",
@@ -218,6 +253,16 @@
             "source": "Macro 5",
             "dest": "shield",
             "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "color",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "decay",
+            "amount": 0.71
         },
         {
             "source": "Macro 6",
@@ -277,12 +322,22 @@
         {
             "source": "Macro 7",
             "dest": "tilt",
-            "amount": 0.3
+            "amount": 0.94
         },
         {
             "source": "Macro 7",
             "dest": "outputDb",
             "amount": -0.08
+        },
+        {
+            "source": "Macro 7",
+            "dest": "color",
+            "amount": 0.67
+        },
+        {
+            "source": "Macro 7",
+            "dest": "shield",
+            "amount": -0.71
         },
         {
             "source": "Macro 8",

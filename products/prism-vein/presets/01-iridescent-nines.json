@@ -141,7 +141,7 @@
         ]
     ],
     "macroNames": [
-        "Bright",
+        "Opal",
         "Pluck",
         "Stretch",
         "Shift",
@@ -164,12 +164,37 @@
         {
             "source": "Macro 1",
             "dest": "tilt",
-            "amount": 1.0
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "damp",
-            "amount": -0.4
+            "amount": -0.6
+        },
+        {
+            "source": "Macro 1",
+            "dest": "width",
+            "amount": 0.42
         },
         {
             "source": "Macro 2",

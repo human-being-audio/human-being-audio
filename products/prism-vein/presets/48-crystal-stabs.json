@@ -141,7 +141,7 @@
         ]
     ],
     "macroNames": [
-        "Mellow",
+        "Snow",
         "Thaw",
         "Stretch",
         "Drop",
@@ -154,12 +154,42 @@
         {
             "source": "Macro 1",
             "dest": "tilt",
-            "amount": -1.0
+            "amount": -0.94,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "damp",
-            "amount": 0.5
+            "amount": 0.76
+        },
+        {
+            "source": "Macro 1",
+            "dest": "decay",
+            "amount": -0.87
+        },
+        {
+            "source": "Macro 1",
+            "dest": "width",
+            "amount": -0.6
         },
         {
             "source": "Macro 2",
@@ -175,6 +205,11 @@
             "source": "Macro 3",
             "dest": "tilt",
             "amount": 0.6
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputDb",
+            "amount": -0.06
         },
         {
             "source": "Macro 4",
@@ -291,7 +326,17 @@
         {
             "source": "Macro 7",
             "dest": "outputDb",
-            "amount": -0.05
+            "amount": -0.18
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevelDb",
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 7",
+            "dest": "color",
+            "amount": -0.48
         },
         {
             "source": "Macro 8",

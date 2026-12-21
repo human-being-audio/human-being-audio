@@ -140,7 +140,7 @@
         ]
     ],
     "macroNames": [
-        "Color",
+        "Stain",
         "Bright",
         "Pluck",
         "Stretch",
@@ -153,7 +153,32 @@
         {
             "source": "Macro 1",
             "dest": "color",
-            "amount": 1.0
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "grit",
+            "amount": 0.6
         },
         {
             "source": "Macro 2",
@@ -183,7 +208,12 @@
         {
             "source": "Macro 3",
             "dest": "color",
-            "amount": 0.5
+            "amount": 0.96
+        },
+        {
+            "source": "Macro 3",
+            "dest": "tilt",
+            "amount": -0.7
         },
         {
             "source": "Macro 4",
@@ -326,6 +356,16 @@
             "source": "Macro 8",
             "dest": "spin",
             "amount": -1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "color",
+            "amount": -0.93
+        },
+        {
+            "source": "Macro 8",
+            "dest": "subLockHz",
+            "amount": -0.57
         }
     ]
 }
