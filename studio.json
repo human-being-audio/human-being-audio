@@ -48,6 +48,7 @@
         "Standalone"
       ],
       "graphics": "Direct3D 11",
+      "asioProduct": "livecut-redux",
       "runner": "windows-2025-vs2026"
     },
     "linux": {

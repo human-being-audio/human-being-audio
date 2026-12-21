@@ -8,6 +8,9 @@ class ThirdPartyNoticesTests(unittest.TestCase):
     def setUp(self):
         self.text = (notices.ROOT / notices.NOTICES).read_text(encoding="utf-8")
 
+    def test_the_asio_notice_names_the_configured_windows_app(self):
+        self.assertIn(f"{notices.asio_product()} standalone app on Windows only", self.text)
+
     def test_the_notices_name_the_versions_the_build_pins(self):
         written = re.search(r"^Pins: .*$", self.text, re.M)
         self.assertEqual(
