@@ -118,7 +118,7 @@ bool ParamFrame::keyPress(const visage::KeyEvent& key) {
     const auto code = key.keyCode();
     // The keyboard's right-click: the control's menu (modulation, MIDI learn, reset) at its centre.
     if (code == Key::Return && key.isShiftDown()) {
-        if (!key.isRepeat()) {
+        if (!dragging_ && !key.isRepeat()) {
             keyboardUsed();
             showControlMenu(context_, *this, id_, {width() * 0.5f, height() * 0.5f});
         }
@@ -189,6 +189,8 @@ bool ParamFrame::mouseWheel(const visage::MouseEvent& e) {
 }
 
 void ParamFrame::commit(float real) {
+    if (dragging_)
+        return;
     context_.model.begin(id_);
     context_.model.set(id_, clampReal(real));
     context_.model.end(id_);
@@ -196,6 +198,8 @@ void ParamFrame::commit(float real) {
 }
 
 void ParamFrame::nudge(float normalisedDelta) {
+    if (dragging_)
+        return;
     const float target = info_.kind == Kind::continuous
                              ? fromNormal(std::clamp(normalised() + normalisedDelta, 0.0f, 1.0f))
                              : value() + (normalisedDelta > 0.0f ? 1.0f : -1.0f);
