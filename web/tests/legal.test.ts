@@ -10,6 +10,7 @@ import {
   INTRO_PRICE_KEEPS,
   INTRO_PRICE_NOTE,
   NEXT_EDITION_PROMISE,
+  POSTAL_ADDRESS,
   PRICE_PROMISE,
   REFUND_DAYS,
   STEINBERG_TRADEMARKS,
@@ -228,6 +229,26 @@ void test("the copyright line names the founder the site names", () => {
   assert.ok(
     readPage("layout.tsx").includes("{COPYRIGHT}"),
     "app/layout.tsx: the footer must carry the copyright line"
+  );
+});
+
+void test("every page's footer gives the studio's postal address, which only lib/legal.ts spells out", () => {
+  assert.ok(
+    readPage("layout.tsx").includes("{POSTAL_ADDRESS}"),
+    "app/layout.tsx: the footer of every page must carry POSTAL_ADDRESS"
+  );
+  const [street = ""] = POSTAL_ADDRESS.split(",");
+  const spelled = execFileSync(
+    "git",
+    ["grep", "-l", "-F", street, "--", "app", "lib", "server", "scripts"],
+    { cwd: new URL("..", import.meta.url), encoding: "utf-8" }
+  )
+    .split("\n")
+    .filter((file) => file !== "");
+  assert.deepEqual(
+    spelled,
+    ["lib/legal.ts"],
+    "the postal address is written once, as POSTAL_ADDRESS in lib/legal.ts: import it where it is shown"
   );
 });
 

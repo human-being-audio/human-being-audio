@@ -56,7 +56,6 @@ export const emailListConfig = Config.all({
       Option.filter((token) => Redacted.value(token).trim().length > 0)
     )
   ),
-  postalAddress: trimmed("EMAIL_POSTAL_ADDRESS"),
   segmentId: trimmed("RESEND_SEGMENT_ID"),
   signingSecret: trimmed("EMAIL_SIGNING_SECRET"),
 }).pipe(
@@ -65,23 +64,13 @@ export const emailListConfig = Config.all({
       Option.filter(
         ({ signingSecret }) => signingSecret.length >= SIGNING_SECRET_MIN
       ),
-      Option.map(
-        ({
-          apiKey,
-          cronSecret,
-          from,
-          postalAddress,
-          segmentId,
-          signingSecret,
-        }) => ({
-          apiKey: Redacted.make(apiKey),
-          cronSecret: Redacted.make(cronSecret),
-          from,
-          postalAddress,
-          segmentId,
-          signingSecret: Redacted.make(signingSecret),
-        })
-      )
+      Option.map(({ apiKey, cronSecret, from, segmentId, signingSecret }) => ({
+        apiKey: Redacted.make(apiKey),
+        cronSecret: Redacted.make(cronSecret),
+        from,
+        segmentId,
+        signingSecret: Redacted.make(signingSecret),
+      }))
     )
   )
 );

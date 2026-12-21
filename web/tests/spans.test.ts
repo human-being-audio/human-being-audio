@@ -130,7 +130,6 @@ void test("every call a vendor service makes opens a span named for the service 
         environment({
           CRON_SECRET: "cron-secret",
           EMAIL_FROM: "Human Being Audio <news@example.test>",
-          EMAIL_POSTAL_ADDRESS: "1 Test Street, Testville",
           EMAIL_SIGNING_SECRET: "s".repeat(32),
           POLAR_ACCESS_TOKEN: "polar-test",
           RESEND_API_KEY: "re_test",

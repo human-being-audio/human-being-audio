@@ -343,7 +343,6 @@ export const digestDraft = Effect.fn("digestDraft")(function* (
     return unauthorized();
   }
   const month = previousMonth(yield* Clock.currentTimeMillis);
-  const { postalAddress } = list.value;
   const resend = yield* Resend;
   const noDraft = (failure: GithubError | ResendError | Cause.UnknownError) =>
     Effect.logError(
@@ -358,9 +357,7 @@ export const digestDraft = Effect.fn("digestDraft")(function* (
   return yield* releasesInMonth(month).pipe(
     // A release without its note here means the notes didn't reach the server: no draft then.
     Effect.flatMap((releases) =>
-      Effect.try(() =>
-        composeDigest(month, releases, readProductChangelog, postalAddress)
-      )
+      Effect.try(() => composeDigest(month, releases, readProductChangelog))
     ),
     Effect.flatMap((mail) =>
       mail === null
@@ -387,11 +384,7 @@ export const launchDraft = Effect.fn("launchDraft")(function* (
   if (Option.isNone(list)) {
     return { kind: "off" } satisfies LaunchDraft;
   }
-  const mail = composeLaunch(
-    slug,
-    readProductChangelog,
-    list.value.postalAddress
-  );
+  const mail = composeLaunch(slug, readProductChangelog);
   if (mail === null) {
     return { kind: "no note" } satisfies LaunchDraft;
   }

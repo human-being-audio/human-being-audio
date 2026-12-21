@@ -1743,6 +1743,7 @@
   }
   .site-footer__legal {
     font-size: var(--step--2);
+    font-style: normal;
   }
 
   /* The AI-assistance note: last in <body>, pinned to the bottom on desktop so it rests below the
