@@ -1,0 +1,45 @@
+# In a narrow window (an iPad's Split View at a third and at half, Slide Over) the editor stands in one column
+# that scrolls, and every control on every page can be pressed in a 44-point square once scrolled to.
+# At 375 points across, the smallest iPad window.
+touch on
+window 375 667
+tick 10
+focus 0
+tick 8
+touchTargets 44
+focus 1
+tick 8
+touchTargets 44
+focus 2
+tick 8
+touchTargets 44
+focus 3
+tick 8
+touchTargets 44
+focus 4
+tick 8
+touchTargets 44
+focus 5
+tick 8
+touchTargets 44
+focus 6
+tick 8
+touchTargets 44
+focus 7
+tick 8
+touchTargets 44
+focus 6 1
+tick 8
+touchTargets 44
+focus 6 2
+tick 8
+touchTargets 44
+focus 6 3
+tick 8
+touchTargets 44
+focus 6 4
+tick 8
+touchTargets 44
+focus 6 5
+tick 8
+touchTargets 44
