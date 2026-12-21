@@ -51,7 +51,8 @@ if(TARGET dp_ui)
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/DeckAwayTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/DisplayScaleTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/FingerTests.cpp"
-        "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/TipTests.cpp")
+        "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/TipTests.cpp"
+        "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/TopBarTests.cpp")
     hba_build_for_host_only(dp-ui-tests)
     target_include_directories(dp-ui-tests PRIVATE "${PROJECT_SOURCE_DIR}/ui/src" "${PROJECT_SOURCE_DIR}/ui/tools")
     target_link_libraries(dp-ui-tests PRIVATE dp_ui dp_engine hba_core_testing Catch2::Catch2WithMain dp_warnings)

@@ -165,7 +165,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - the macro bar (`macros.h`)
       - matrix page (with a via column where the product's `Model::routesVia()` says its routes can be scaled by a second source), curve editor and shape shelf (`motion.h`)
       - preset library with search, favourites and product-measured fingerprints (`library.h`)
-      - top bar (`top_bar.h`, with Mutate and its amount where the product's table marks parameters `ParamInfo::mutate`, which `Model::mutate` varies as one undo step)
+      - top bar (`top_bar.h`, with Mutate and its amount where the product's table marks parameters `ParamInfo::mutate`, which `Model::mutate` varies as one undo step; with fingers it is laid out from the meter leftwards, so nothing in it meets; its tests are `modules/visage-ui/tests/TopBarTests.cpp`, which Diptych's UI tests build)
       - deck pages and their grammar (`page.h`, `deck.h`: `display()` the picture in the centre, `valueAt()` its compact values on the right)
       - hover tooltips (`tip.h`, which keep their own copy of the text a control gives them; its tests are `modules/visage-ui/tests/TipTests.cpp`, which Diptych's UI tests build)
       - the one text field (`field.h`)
