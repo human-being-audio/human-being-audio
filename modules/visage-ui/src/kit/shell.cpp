@@ -168,6 +168,8 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
         break;
     case Pointer::down:
     case Pointer::doubleClick:
+        if (fingerHolds(target))
+            break;
         pressed_ = target;
         {
             visage::Frame* takesKeys = target;
@@ -189,6 +191,61 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
         break;
     case Pointer::wheel:
         target->onMouseWheel().callback(eventFor(target));
+        break;
+    }
+}
+
+bool Shell::fingerHolds(const visage::Frame* frame) const {
+    return std::any_of(fingers_.begin(), fingers_.end(), [frame](const Finger& f) { return f.pressed == frame; });
+}
+
+// As the iOS backend delivers a finger that is not the mouse: the control is entered just before the press and left
+// just after the release, since a finger has no hover.
+void Shell::finger(int finger, Pointer phase, float designX, float designY) {
+    auto& window = host_.window();
+    const visage::Point at(designX * context_.scale, designY * context_.scale);
+    const auto eventFor = [&](visage::Frame* frame, bool down) {
+        visage::MouseEvent e;
+        e.event_frame = frame;
+        e.window_position = at;
+        e.position = at - frame->positionInWindow();
+        e.relative_position = e.position;
+        e.button_id = visage::kMouseButtonLeft;
+        e.button_state = down ? visage::kMouseButtonLeft : 0;
+        e.is_down = down;
+        e.is_cancelled = phase == Pointer::cancel;
+        e.repeat_click_count = 1;
+        return e;
+    };
+    const auto held =
+        std::find_if(fingers_.begin(), fingers_.end(), [finger](const Finger& f) { return f.number == finger; });
+    switch (phase) {
+    case Pointer::down: {
+        visage::Frame* target = window.frameAtPoint(at);
+        if (held != fingers_.end() || target == nullptr || target == pressed_ || fingerHolds(target))
+            break;
+        fingers_.push_back({finger, target});
+        target->onMouseEnter().callback(eventFor(target, false));
+        target->onMouseMove().callback(eventFor(target, false));
+        target->onMouseDown().callback(eventFor(target, true));
+        break;
+    }
+    case Pointer::drag:
+        if (held != fingers_.end())
+            held->pressed->onMouseDrag().callback(eventFor(held->pressed, true));
+        break;
+    case Pointer::cancel:
+    case Pointer::up:
+        if (held != fingers_.end()) {
+            visage::Frame* const pressed = held->pressed;
+            fingers_.erase(held);
+            pressed->onMouseUp().callback(eventFor(pressed, false));
+            pressed->onMouseExit().callback(eventFor(pressed, false));
+        }
+        break;
+    case Pointer::move:
+    case Pointer::doubleClick:
+    case Pointer::wheel:
         break;
     }
 }

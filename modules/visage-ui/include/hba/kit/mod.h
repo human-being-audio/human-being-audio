@@ -25,8 +25,9 @@ void showMacroMenu(Context& ctx, visage::Frame& anchor, int macroSource, visage:
                    std::function<void()> rename);
 
 // Carrying a source onto a control (window pixels). `carryDrop` routes it to the control under the
-// pointer as one undo step and ends the carry; it returns whether a route was made.
-void carryStart(Context& ctx, int source, visage::Point from);
+// pointer as one undo step and ends the carry; it returns whether a route was made. One source is carried at a
+// time: `carryStart` returns false, and starts nothing, while another is (a second finger on a touch screen).
+bool carryStart(Context& ctx, int source, visage::Point from);
 void carryMove(Context& ctx, visage::Point at);
 bool carryDrop(Context& ctx);
 void carryCancel(Context& ctx);

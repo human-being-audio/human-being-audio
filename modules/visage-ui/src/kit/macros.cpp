@@ -120,8 +120,9 @@ class MacroSlot final : public ParamFrame {
         if (!carrying_) {
             if (std::hypot(e.position.x - downX_, e.position.y - downY_) < context_.px(5.0f))
                 return;
-            carrying_ = true;
-            carryStart(context_, source(), positionInWindow() + visage::Point(handleX(), height() * 0.5f));
+            carrying_ = carryStart(context_, source(), positionInWindow() + visage::Point(handleX(), height() * 0.5f));
+            if (!carrying_)
+                return;
         }
         carryMove(context_, positionInWindow() + e.position);
     }

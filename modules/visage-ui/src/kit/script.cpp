@@ -289,6 +289,23 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
         } else if (cmd == "dbl" && ls >> x >> y) {
             shell.pointer(P::doubleClick, x, y, shift);
             shell.pointer(P::up, x, y, shift);
+        } else if (cmd == "finger") { // a finger down besides the pointer: "finger 2 down 300 120"
+            int number = 0;
+            std::string what;
+            const bool parsed = static_cast<bool>(ls >> number >> what >> x >> y);
+            const std::optional<P> phase = what == "down"     ? std::optional(P::down)
+                                           : what == "drag"   ? std::optional(P::drag)
+                                           : what == "up"     ? std::optional(P::up)
+                                           : what == "cancel" ? std::optional(P::cancel)
+                                                              : std::nullopt;
+            if (!parsed || number < 2 || !phase) {
+                std::cerr << "finger: expected `finger N down|drag|up|cancel X Y` with N from 2 (the pointer is the "
+                             "first finger): "
+                          << line << "\n";
+                ++failures;
+            } else {
+                shell.finger(number, *phase, x, y);
+            }
         } else if (cmd == "wheel" && ls >> x >> y >> d) {
             shell.pointer(P::wheel, x, y, shift, d);
         } else if (cmd == "key") { // a key pressed on the control with the focus: "key F2", "key Delete"

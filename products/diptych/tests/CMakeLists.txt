@@ -50,6 +50,7 @@ if(TARGET dp_ui)
     add_executable(dp-ui-tests ui/UiTests.cpp "${PROJECT_SOURCE_DIR}/ui/tools/fake_model.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/DeckAwayTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/DisplayScaleTests.cpp"
+        "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/FingerTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/TipTests.cpp")
     hba_build_for_host_only(dp-ui-tests)
     target_include_directories(dp-ui-tests PRIVATE "${PROJECT_SOURCE_DIR}/ui/src" "${PROJECT_SOURCE_DIR}/ui/tools")
