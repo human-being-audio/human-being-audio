@@ -28,8 +28,7 @@ PluginModel::~PluginModel() {
 const PluginModel::Shown& PluginModel::shown() const {
     const auto& store = processor_.printStore;
     if (const auto revision = store.revision(); revision != shown_.revision)
-        shown_ = {store.tiles(),  store.openRecipe(), store.openGeneration(),
-                  store.isSolo(), store.playing(),    revision};
+        shown_ = {store.tiles(), store.openRecipe(), store.openGeneration(), store.isSolo(), store.playing(), revision};
     return shown_;
 }
 
@@ -120,15 +119,14 @@ void PluginModel::setOpenPrint(int generation) { processor_.printStore.open(gene
 
 void PluginModel::setPrintSolo(bool on) { processor_.printStore.setSolo(on); }
 
-// The wave the controls read: the open print's own, or the one below it that it was made from.
 std::array<float, PrintBuffer::kWaveformPoints> PluginModel::printPeaks() const {
-    const auto& tiles = shown().tiles;
-    if (tiles.empty())
-        return {};
-    if (openPrint() == 0)
-        return tiles.back().peaks;
-    const auto at = static_cast<std::size_t>(openPrint() - tiles.front().generation);
-    return tiles[at > 0 ? at - 1 : 0].peaks;
+    const auto* read = printRead();
+    return read != nullptr ? read->peaks : prints().empty() ? decltype(read->peaks){} : prints().front().peaks;
+}
+
+std::string PluginModel::printLabel() const {
+    const auto* read = printRead();
+    return openPrint() == 0 ? processor_.printStore.label() : read != nullptr ? read->label : prints().front().label;
 }
 
 void PluginModel::refreshVisuals() {
@@ -154,10 +152,10 @@ void PluginModel::refreshVisuals() {
                                     static_cast<int>(kQualityFactors.size()) - 1);
         visuals_.oversampling = kQualityFactors[static_cast<std::size_t>(qIdx)];
     }
-    // The engine reports the sound it plays, which an open print is only on Solo: until then its controls rest where
-    // they are set.
-    const bool rests = !processor_.analysis.hasLiveTelemetry() || (shown().recipe && !shown().solo);
-    if (rests)
+    // The engine reports the sound it plays, which an open print is only on Solo.
+    if (const auto& open = shown(); open.recipe && (!open.solo || !processor_.analysis.hasLiveTelemetry()))
+        showOpenPrint(visuals_, *open.recipe, open.playing ? open.playing->rootMidiNote : open.recipe->root);
+    else if (!processor_.analysis.hasLiveTelemetry())
         for (std::size_t i = 0; i < kParams.size(); ++i)
             visuals_.mod.effective[i] = get(static_cast<ParamId>(i));
 }
@@ -310,8 +308,8 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     const double rate = processor_.currentSampleRate() > 8000.0 ? processor_.currentSampleRate() : 48000.0;
     const auto print = processor_.printStore.playing();
     std::vector<float> left, right;
-    Engine::renderOffline(params, processor_.routes(), processor_.curves.all(), rate, 172.0, 29, 1,
-                          print.get(), left, right, 2);
+    Engine::renderOffline(params, processor_.routes(), processor_.curves.all(), rate, 172.0, 29, 1, print.get(), left,
+                          right, 2);
     return hba::core::measureLevel(left, right, rate);
 }
 

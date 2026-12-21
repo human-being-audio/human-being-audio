@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // What the studio kit reads of Lineage beyond its tables: its units and source tags, the scales with ticks of their
 // own, the matrix's groups and the engine's telemetry.
+#include "ln/dsp_law.h"
 #include "ln/ui/model.h"
 
 #include <algorithm>
@@ -108,6 +109,29 @@ std::vector<std::string> Model::destGroupOrder() const {
 const std::vector<PrintTile>& Model::prints() const {
     static const std::vector<PrintTile> none;
     return none;
+}
+
+const PrintTile* Model::printRead() const {
+    const auto& tiles = prints();
+    if (tiles.empty())
+        return nullptr;
+    const int read = openPrint() > 0 ? openPrint() - 1 : tiles.back().generation;
+    return read >= tiles.front().generation ? &tiles[static_cast<std::size_t>(read - tiles.front().generation)]
+                                            : nullptr;
+}
+
+void Model::showOpenPrint(Visuals& visuals, const PrintRecipe& recipe, int root) const {
+    constexpr double kPrintVelocity = 0.95;
+    visuals.mod = modulationAt(recipe.params, recipe.routes, recipe.curves, {}, kPrintVelocity, root);
+    for (std::size_t i = 0; i < kParams.size(); ++i) // what a print does not hold stays the live sound's
+        if (const auto id = static_cast<ParamId>(i); !printHolds(id))
+            visuals.mod.effective[i] = get(id);
+    const auto* read = printRead();
+    const auto region = read != nullptr ? law::strataRegion(recipe.params, read->samples, read->sampleRate, recipe.bpm)
+                                        : law::StrataRegion{};
+    visuals.loopStartNorm = visuals.playheadNorm = region.start;
+    visuals.loopEndNorm = region.end;
+    visuals.activeGrainCount = 0;
 }
 
 hba::kit::LaneReport Model::reportedLane(int m) const {

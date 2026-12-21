@@ -248,11 +248,8 @@ void TouchRouter::down(long long id, visage::Point at) {
     visage::Frame* takesKeys = finger.frame;
     while (takesKeys != nullptr && !takesKeys->acceptsKeystrokes())
         takesKeys = takesKeys->parent();
-    // The root takes no keys, so asking for it takes the keyboard from whatever had it. A window that is not on a
-    // screen gives no focus: `focus` keeps it instead.
+    // The root takes no keys, so asking for it takes the keyboard from whatever had it.
     (takesKeys != nullptr ? *takesKeys : root_).requestKeyboardFocus();
-    if (focus && (takesKeys == nullptr || !takesKeys->hasKeyboardFocus()))
-        focus(takesKeys);
 
     // A finger has no hover, so its control is entered just before the press.
     if (Finger* f = find(id); f != nullptr && f->frame != nullptr)

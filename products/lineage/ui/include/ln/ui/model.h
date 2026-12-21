@@ -67,6 +67,7 @@ struct PrintTile {
     int generation = 2;
     std::string label;
     std::array<float, PrintBuffer::kWaveformPoints> peaks{};
+    double samples = 0.0, sampleRate = 48000.0;
     bool opens = false;     // it keeps the recipe it was made from; an import does not
     bool rendering = false; // its wave is still that of the print it replaces
 };
@@ -103,6 +104,7 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
 
     virtual PrintState printState() const { return PrintState::idle; }
     virtual std::uint64_t printRevision() const { return 0; }
+    // The print the Strata's controls read: the last one, or the one below a stacked print while that one is open.
     virtual std::string printLabel() const { return "GEN 1 LIVE"; }
     virtual std::array<float, PrintBuffer::kWaveformPoints> printPeaks() const { return {}; }
     virtual bool canStepBackPrint() const { return false; }
@@ -121,6 +123,9 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual void setPrintSolo(bool /*on*/) {}
     virtual bool canStackPrint() const { return true; }
 
+    // What the Strata's controls read of `prints`: nothing, for the first print, open.
+    const PrintTile* printRead() const;
+
     virtual ResampleState resampleState() const { return ResampleState::idle; }
     virtual void resample() {}
     virtual void dragResampledFile() {}
@@ -133,6 +138,10 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     float reportedSource(int s) const { return seen().mod.source[static_cast<std::size_t>(s)]; }
     float reportedPlayed(ParamId id) const { return seen().mod.effective[static_cast<std::size_t>(id)]; }
     hba::kit::LaneReport reportedLane(int m) const;
+
+  protected:
+    // The visuals of an open print at rest: the controls where it is set, over the part of the print below it plays.
+    void showOpenPrint(Visuals& visuals, const PrintRecipe& recipe, int root) const;
 
   private:
     // The engine's report is read through a non-const call (it may refresh); reading it changes nothing here.

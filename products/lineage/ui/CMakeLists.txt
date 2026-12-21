@@ -11,6 +11,8 @@ add_library(ln_ui STATIC
     src/kit_model.cpp
     src/pages.cpp
     src/panels.h
+    src/print_row.cpp
+    src/print_row.h
     src/stage.cpp
     src/strata_art.cpp
     src/strata_art.h

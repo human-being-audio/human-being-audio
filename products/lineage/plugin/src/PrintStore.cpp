@@ -122,7 +122,6 @@ PrintBuffer readAudioFile(const juce::File& file, double targetSampleRate) {
     return buf;
 }
 
-
 constexpr std::size_t kFrameBytes = 2 * sizeof(float);
 
 void writeAudio(juce::ValueTree& tree, const PrintBuffer& print) {
@@ -318,7 +317,9 @@ void PrintStore::refresh() {
         played_ = std::move(next);
         onPlay_(played_);
     }
-    state_.store(waiting ? ui::PrintState::printing : finished_ ? ui::PrintState::ready : ui::PrintState::idle,
+    state_.store(waiting     ? ui::PrintState::printing
+                 : finished_ ? ui::PrintState::ready
+                             : ui::PrintState::idle,
                  std::memory_order_release);
     revision_.fetch_add(1, std::memory_order_release);
 }
@@ -409,12 +410,22 @@ bool PrintStore::hasClearablePrint() const {
 std::vector<ui::PrintTile> PrintStore::tiles() const {
     const juce::ScopedLock sl(lock_);
     std::vector<ui::PrintTile> tiles;
-    for (const auto* print = current_.prints.get(); print != nullptr; print = print->below.get())
-        tiles.push_back({.generation = print->generation,
-                         .label = labelOf(*print),
-                         .peaks = print->sound->peaks,
-                         .opens = print->recipe != nullptr,
-                         .rendering = print->sound->audio == nullptr});
+    for (const auto* print = current_.prints.get(); print != nullptr; print = print->below.get()) {
+        const auto& audio = print->sound->audio;
+        auto& tile = tiles.emplace_back(ui::PrintTile{.generation = print->generation,
+                                                      .label = labelOf(*print),
+                                                      .peaks = print->sound->peaks,
+                                                      .opens = print->recipe != nullptr,
+                                                      .rendering = audio == nullptr});
+        if (print->recipe) {
+            const auto length = printLength(*print->recipe);
+            tile.samples = length.samples;
+            tile.sampleRate = length.sampleRate;
+        } else if (audio) {
+            tile.samples = audio->length;
+            tile.sampleRate = audio->sampleRate;
+        }
+    }
     std::reverse(tiles.begin(), tiles.end());
     // A print below a finished one is made again only when it is wanted: nothing is waiting for it.
     if (!tiles.empty() && !tiles.back().rendering)
@@ -647,8 +658,7 @@ bool PrintStore::decodeState(juce::ValueTree& session, Snapshot& print) {
     const auto pending = session.getChildWithName("Prints");
     const bool hasLegacyFile =
         session.hasProperty("LineagePrintFile") && !session["LineagePrintFile"].toString().isEmpty();
-    if (!asset.isValid() && !pending.isValid() &&
-        (hasLegacyFile || static_cast<int>(session["LineagePrintGen"]) >= 2))
+    if (!asset.isValid() && !pending.isValid() && (hasLegacyFile || static_cast<int>(session["LineagePrintGen"]) >= 2))
         print.legacy = juce::ValueTree("LegacyPrint");
     for (auto key : {"LineagePrintFile", "LineagePrintGen", "LineagePrintRoot", "LineagePrintBpm"}) {
         if (print.legacy.isValid() && session.hasProperty(key))

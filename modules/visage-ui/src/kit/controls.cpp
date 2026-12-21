@@ -885,7 +885,7 @@ void Tape::tick() {
         moving = true;
     }
     // In the hand it is always fully present, whatever the mode says.
-    presence_.target = relevant() || dragging_ || coasting_ || active() ? 1.0f : 0.3f;
+    presence_.target = relevant() || dragging_ || coasting_ || active() ? 1.0f : kOutOfPlay;
     if (firstTick)
         presence_.value = presence_.target;
     presence_.step(context_.dt, 0.07f);
@@ -1600,6 +1600,12 @@ void EnvGraph::tick() {
         moving = moving || context_.model.get(ids_[i]) != drawn_[i];
     if (live_ && std::abs(live_() - drawnLive_) > 0.004f)
         moving = true;
+    const bool plays = std::ranges::any_of(ids_, [this](int id) { return context_.model.inPlay(id); });
+    presence_.target = plays || drag_ >= 0 || hover_ >= 0 ? 1.0f : kOutOfPlay;
+    if (presence_.step(context_.dt, 0.07f)) {
+        setAlphaTransparency(presence_.value > 0.996f ? 1.0f : presence_.value);
+        moving = true;
+    }
     if (moving)
         redraw();
 }

@@ -437,6 +437,7 @@ class EnvGraph final : public visage::Frame, public Live {
     std::array<int, 4> ids_;
     std::function<float()> live_;
     std::array<Smooth, 3> nodeGlow_{};
+    Smooth presence_{1.0f, 1.0f};
     std::array<float, 4> drawn_{};
     int hover_ = -1, drag_ = -1;
     visage::MouseButton button_ = visage::kMouseButtonNone;

@@ -64,4 +64,9 @@ inline double modSend(const Params& params, const ModCurves& curves, int mod, co
                                       static_cast<double>(params[ParamId::motion]));
 }
 
+// What the modulation does to a patch at a place on its modulators' clock: what a picture draws of a sound the engine
+// is not playing.
+ModulationState modulationAt(const Params& params, const ModRoutes& routes, const ModCurves& curves,
+                             const LaneClock& clock, double velocity, int note) noexcept;
+
 } // namespace ln

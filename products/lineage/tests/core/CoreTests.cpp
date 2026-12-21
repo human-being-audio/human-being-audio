@@ -107,7 +107,8 @@ TEST_CASE("Lineage 2.0 preset JSON round-trips params, matrix, MapCurves, curves
     CHECK(!loaded->routes[0].map.empty());
 }
 
-TEST_CASE("A preset keeps each print's own sound, and its recipes come out in the order they are made", "[core][preset]") {
+TEST_CASE("A preset keeps each print's own sound, and its recipes come out in the order they are made",
+          "[core][preset]") {
     ln::Preset preset;
     preset.name = "Two Prints";
     preset.category = "Strata";

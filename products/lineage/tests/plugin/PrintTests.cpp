@@ -101,8 +101,7 @@ TEST_CASE("Opening a print and closing it changes nothing: no sound, no host par
     for (const int generation : {2, 3, 4}) {
         s.model->setOpenPrint(generation);
         REQUIRE(s.model->openPrint() == generation);
-        CHECK(s.model->get(Id::filt1Hz) ==
-              s.made[static_cast<std::size_t>(generation - 2)].params[Id::filt1Hz]);
+        CHECK(s.model->get(Id::filt1Hz) == s.made[static_cast<std::size_t>(generation - 2)].params[Id::filt1Hz]);
         s.model->begin(Id::filt1Hz);
         s.model->end(Id::filt1Hz);
     }
@@ -350,8 +349,8 @@ TEST_CASE("Solo plays the open print alone, at once, over the print it was made 
     auto recipe = s.made[static_cast<std::size_t>(generation - 2)];
     recipe.params[Id::drive] = s.model->get(Id::drive);
     ln::Engine engine;
-    engine.prepare(48000.0, 256, ln::kQualityFactors[static_cast<std::size_t>(
-                                     s.processor->currentParams().choice(Id::quality))]);
+    engine.prepare(48000.0, 256,
+                   ln::kQualityFactors[static_cast<std::size_t>(s.processor->currentParams().choice(Id::quality))]);
     engine.setModCurves(recipe.curves);
     engine.setRoutes(ln::printedRoutes(recipe.routes));
     if (generation == 3)
@@ -380,8 +379,9 @@ TEST_CASE("A preset keeps its prints, and the factory presets are saved as they 
     SECTION("prints of their own") {
         s.model->setOpenPrint(2); // a preset is the live sound whatever is open
         auto preset = ln::PresetTraits::capture(
-            {s.processor->state, s.processor->curves, s.processor->matrix, {},
-             [&](ln::Preset& p) { ln::keepPrints(p, s.processor->printStore.recipes()); }});
+            {s.processor->state, s.processor->curves, s.processor->matrix, {}, [&](ln::Preset& p) {
+                 ln::keepPrints(p, s.processor->printStore.recipes());
+             }});
         CHECK(preset.params[Id::filt1Hz] == Catch::Approx(700.0f).margin(0.5f));
         REQUIRE(preset.prints.size() == 3);
         std::string error;
@@ -416,6 +416,31 @@ TEST_CASE("Mutate varies the open print and leaves the live sound", "[plugin][pr
             CHECK(now[0].params.values[i] == s.made[0].params.values[i]);
     s.model->undo();
     CHECK(s.processor->printStore.recipes() == s.made);
+}
+
+TEST_CASE("An open print's picture is that print's settings over the wave it reads", "[plugin][prints]") {
+    Session s;
+    s.model->setOpenPrint(3);
+    s.set(Id::strataPos, 0.5f);
+    s.set(Id::strataSpan, 0.4f);
+    s.settle();
+    s.model->refreshVisuals();
+    const auto& v = s.model->visuals();
+    const auto& tiles = s.model->prints();
+    REQUIRE(tiles.size() == 3);
+    CHECK(s.model->printPeaks() == tiles[0].peaks);
+    CHECK(s.model->printLabel() == tiles[0].label);
+    CHECK(v.loopStartNorm == Catch::Approx(0.3f).margin(1e-4));
+    CHECK(v.loopEndNorm == Catch::Approx(0.7f).margin(1e-4));
+    CHECK(v.mod.effective[static_cast<std::size_t>(Id::filt1Hz)] == Catch::Approx(2400.0f));
+
+    s.model->setOpenPrint(2); // made from the oscillators: the wave is its own
+    s.model->refreshVisuals();
+    CHECK(s.model->printPeaks() == s.model->prints()[0].peaks);
+    CHECK(s.model->visuals().mod.effective[static_cast<std::size_t>(Id::filt1Hz)] == Catch::Approx(900.0f));
+    CHECK_FALSE(s.model->inPlay(static_cast<int>(Id::strataPos)));
+    s.model->setOpenPrint(0);
+    CHECK(s.model->printPeaks() == s.model->prints()[2].peaks);
 }
 
 TEST_CASE("Prints asked for faster than they are made are all made, in order", "[plugin][prints]") {

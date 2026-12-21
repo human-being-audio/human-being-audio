@@ -2,10 +2,12 @@
 // Lineage 2.0 Hero Stage (411 px):
 //   - Top strip: clickable Note/Hz audition readout + Drone toggle + 5 XY World tabs + SourceStrip
 //   - Center-left: Enhanced-graphics 5 XY Performance Worlds interactive GPU canvas
-//   - Center-right: Live Strata Generation Deck (waveform canyon, loop aperture, PRINT/STACK/BACK/CLEAR/LOAD/DRAG)
+//   - Center-right: the Strata card (the print's wave and loop, its generations as tiles, PRINT/STACK/BACK/CLEAR or,
+//     while a print is open, SOLO/DONE, LOAD/DRAG)
 //   - Bottom strip: 8 signal-path routing stations with live GPU mini-curves
 #include "graph_curves.h"
 #include "panels.h"
+#include "print_row.h"
 #include "strata_art.h"
 
 #include <hba/core/hash.h>
@@ -80,6 +82,10 @@ std::string stationValue(Context& ctx, Focus f) {
                ctx.model.format(ParamId::filt2Hz, ctx.model.get(ParamId::filt2Hz));
     case Focus::strata: {
         const auto& v = ctx.model.visuals();
+        if (ctx.model.openPrint() > 0) { // what the open print reads: the one under it, or for the first nothing
+            const bool stacked = ctx.model.inPlay(static_cast<int>(ParamId::strataPos));
+            return stacked ? "Reads Gen " + std::to_string(ctx.model.openPrint() - 1) : std::string("First print");
+        }
         return (v.hasPrint ? ("Gen " + std::to_string(v.generation) + "  ") : std::string("Live  ")) +
                percentOf(ctx.model.get(ParamId::genMix));
     }
@@ -97,6 +103,10 @@ struct Rect {
     float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
     bool contains(float px_, float py_) const { return px_ >= x && px_ <= x + w && py_ >= y && py_ <= y + h; }
 };
+
+// The Strata card's buttons.
+enum class Act { print, stack, back, clear, solo, done, load, bounce, count };
+constexpr auto kActs = static_cast<std::size_t>(Act::count);
 
 using Hash64 = hba::core::Fnv1a;
 using TouchChip = hba::kit::TouchAudition::Chip;
@@ -129,6 +139,11 @@ class Stage final : public Panel {
                 touch_.togglePlay();
                 redraw();
             });
+        prints_ = &add<PrintRow>(ctx);
+        for (std::size_t i = 0; i < kActs; ++i)
+            actSpots_[i] = &add<hba::kit::Hotspot>(
+                ctx, [this, i] { return actName(static_cast<Act>(i)); },
+                [this, i] { act(static_cast<Act>(i), 0.0f, 0.0f, visage::kMouseButtonNone); });
         stations_.fill(Smooth{});
         program_ = activeProgram();
         programBefore_ = program_;
@@ -150,12 +165,22 @@ class Stage final : public Panel {
         droneSpot_->setBounds(dr.x, dr.y, dr.w, dr.h);
         const Rect pr = playRect();
         playSpot_->setBounds(pr.x, pr.y, pr.w, pr.h);
+        const Rect tiles = printRowRect();
+        prints_->setBounds(tiles.x, tiles.y, tiles.w, tiles.h);
+        placeActs();
     }
 
     void tick() override {
         touch_.sync();
         droneSpot_->sync();
         playSpot_->sync();
+        if (const bool open = printOpen(); open != wasOpen_) {
+            wasOpen_ = open;
+            hoverAct_ = Act::count;
+            placeActs();
+        }
+        for (auto* spot : actSpots_)
+            spot->sync();
         const auto& v = context_.model.visuals();
         bool moving = false;
 
@@ -219,7 +244,7 @@ class Stage final : public Panel {
             .add(context_.model.canStepBackPrint())
             .add(context_.model.hasClearablePrint())
             .add(hoverWorld_)
-            .add(hoverAction_)
+            .add(static_cast<int>(hoverAct_))
             .add(hoverStation_)
             .add(hoverDrone_)
             .add(hoverPlay_)
@@ -303,14 +328,15 @@ class Stage final : public Panel {
     void mouseMove(const visage::MouseEvent& e) override {
         const float x = e.position.x, y = e.position.y;
         const int wTab = worldTabAt(x, y);
-        const int rawAct = strataActionAt(x, y);
-        const int act = rawAct >= 0 && strataActionEnabled(rawAct) ? rawAct : -1;
+        const Act rawAct = actAt(x, y);
+        const Act over = actEnabled(rawAct) ? rawAct : Act::count;
         const int st = stationAt(x, y);
         const bool overDrone = droneRect().contains(x, y);
         const bool overPlay = playRect().contains(x, y);
         const bool overNote = onReadout(x, y) || overDrone || overPlay;
-        const bool overInteractive = overNote || wTab >= 0 || act >= 0 || st >= 0 || worldRect().contains(x, y) ||
-                                     strataWaveRect().contains(x, y) || genMixBarRect().contains(x, y);
+        const bool overInteractive = overNote || wTab >= 0 || over != Act::count || st >= 0 ||
+                                     worldRect().contains(x, y) || (waveScrubs() && strataWaveRect().contains(x, y)) ||
+                                     genMixBarRect().contains(x, y);
 
         setCursorStyle(overInteractive ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
         if (overPlay) {
@@ -322,10 +348,10 @@ class Stage final : public Panel {
         } else {
             context_.leaveTip(*this);
         }
-        if (wTab != hoverWorld_ || act != hoverAction_ || st != hoverStation_ || overDrone != hoverDrone_ ||
+        if (wTab != hoverWorld_ || over != hoverAct_ || st != hoverStation_ || overDrone != hoverDrone_ ||
             overPlay != hoverPlay_) {
             hoverWorld_ = wTab;
-            hoverAction_ = act;
+            hoverAct_ = over;
             hoverStation_ = st;
             hoverDrone_ = overDrone;
             hoverPlay_ = overPlay;
@@ -336,9 +362,9 @@ class Stage final : public Panel {
     void mouseExit(const visage::MouseEvent&) override {
         setCursorStyle(visage::MouseCursor::Arrow);
         context_.leaveTip(*this);
-        if (hoverWorld_ != -1 || hoverAction_ != -1 || hoverStation_ != -1 || hoverDrone_ || hoverPlay_) {
+        if (hoverWorld_ != -1 || hoverAct_ != Act::count || hoverStation_ != -1 || hoverDrone_ || hoverPlay_) {
             hoverWorld_ = -1;
-            hoverAction_ = -1;
+            hoverAct_ = Act::count;
             hoverStation_ = -1;
             hoverDrone_ = false;
             hoverPlay_ = false;
@@ -407,6 +433,8 @@ class Stage final : public Panel {
                 context_.setFocus(Focus::strata);
                 return;
             }
+            if (!waveScrubs())
+                return;
             endStrataScrub();
             scrubbingStrata_ = true;
             pressButton_ = e.button_id;
@@ -424,8 +452,8 @@ class Stage final : public Panel {
             redraw();
             return;
         }
-        if (const int act = strataActionAt(x, y); act >= 0) {
-            handleStrataAction(act, x, y, e.button_id);
+        if (const Act pressed = actAt(x, y); pressed != Act::count) {
+            act(pressed, x, y, e.button_id);
             return;
         }
         if (strataCardRect().contains(x, y)) {
@@ -501,38 +529,106 @@ class Stage final : public Panel {
         return {r.x + px(10.0f), r.y + r.h - px(30.0f), px(56.0f), px(20.0f)};
     }
     Rect strataCardRect() const { return {px(kStrataX), px(kHeroY), px(kStrataW), px(kHeroH)}; }
-    Rect strataWaveRect() const { return {px(kStrataX + 12.0f), px(kHeroY + 34.0f), px(kStrataW - 24.0f), px(112.0f)}; }
+    // The wave gives the row of prints its place once there are any.
+    Rect strataWaveRect() const {
+        return {px(kStrataX + 12.0f), px(kHeroY + 34.0f), px(kStrataW - 24.0f),
+                px(context_.model.prints().empty() ? 112.0f : 72.0f)};
+    }
+    Rect printRowRect() const { return {px(kStrataX + 12.0f), px(kHeroY + 111.0f), px(kStrataW - 24.0f), px(36.0f)}; }
     Rect genMixBarRect() const { return {px(kStrataX + 68.0f), px(kHeroY + 151.0f), px(kStrataW - 120.0f), px(20.0f)}; }
 
-    // 6 Strata deck actions: 0=Print, 1=Stack+1, 2=Back, 3=Clear, 4=Load audio, 5=Drag WAV
-    Rect strataActionRect(int idx) const {
-        const float bx = px(kStrataX + 12.0f);
-        const float bw = px(kStrataW - 24.0f);
-        const float gap = px(6.0f);
-        if (idx < 4) {
-            // Row 1: Print (wide), Stack +1 (wide), Back, Clear
-            const float y = px(kHeroY + 178.0f), h = px(26.0f);
-            const float w0 = (bw - 3.0f * gap) * 0.30f;
-            const float w1 = (bw - 3.0f * gap) * 0.32f;
-            const float w2 = (bw - 3.0f * gap) * 0.19f;
-            const float w3 = bw - 3.0f * gap - w0 - w1 - w2;
-            const std::array<float, 4> ws{w0, w1, w2, w3};
-            float x = bx;
-            for (int k = 0; k < idx; ++k)
-                x += ws[static_cast<std::size_t>(k)] + gap;
-            return {x, y, ws[static_cast<std::size_t>(idx)], h};
+    bool printOpen() const { return context_.model.openPrint() > 0; }
+    // The first print reads no other, so while it is open its wave is only a picture.
+    bool waveScrubs() const { return context_.model.inPlay(static_cast<int>(ParamId::strataPos)); }
+
+    // Two rows: what the prints do (while one is open, SOLO and DONE), then audio in and out. Empty: not showing.
+    Rect actRect(Act which) const {
+        const float bx = px(kStrataX + 12.0f), bw = px(kStrataW - 24.0f), gap = px(6.0f), h = px(26.0f);
+        const float first = px(kHeroY + 178.0f), second = px(kHeroY + 210.0f), half = (bw - gap) * 0.5f;
+        const float room = bw - 3.0f * gap;
+        const bool open = printOpen();
+        switch (which) {
+        case Act::print:
+            return open ? Rect{} : Rect{bx, first, room * 0.30f, h};
+        case Act::stack:
+            return open ? Rect{} : Rect{bx + room * 0.30f + gap, first, room * 0.32f, h};
+        case Act::back:
+            return open ? Rect{} : Rect{bx + room * 0.62f + 2.0f * gap, first, room * 0.19f, h};
+        case Act::clear:
+            return open ? Rect{} : Rect{bx + room * 0.81f + 3.0f * gap, first, room * 0.19f, h};
+        case Act::solo:
+            return open ? Rect{bx, first, half, h} : Rect{};
+        case Act::done:
+            return open ? Rect{bx + half + gap, first, half, h} : Rect{};
+        case Act::load:
+            return {bx, second, half, h};
+        case Act::bounce:
+            return {bx + half + gap, second, half, h};
+        default:
+            return {};
         }
-        // Row 2: Load audio, Drag WAV
-        const float y = px(kHeroY + 210.0f), h = px(26.0f);
-        const float half = (bw - gap) * 0.5f;
-        return {idx == 4 ? bx : bx + half + gap, y, half, h};
     }
 
-    int strataActionAt(float x, float y) const {
-        for (int i = 0; i < 6; ++i)
-            if (strataActionRect(i).contains(x, y))
-                return i;
-        return -1;
+    Act actAt(float x, float y) const {
+        for (std::size_t i = 0; i < kActs; ++i)
+            if (const Rect r = actRect(static_cast<Act>(i)); r.w > 0.0f && r.contains(x, y))
+                return static_cast<Act>(i);
+        return Act::count;
+    }
+
+    void placeActs() {
+        for (std::size_t i = 0; i < kActs; ++i) {
+            const Rect r = actRect(static_cast<Act>(i));
+            actSpots_[i]->setVisible(r.w > 0.0f);
+            actSpots_[i]->setBounds(r.x, r.y, r.w, r.h);
+        }
+    }
+
+    std::string actLabel(Act which) const {
+        const auto wav = context_.model.resampleState();
+        switch (which) {
+        case Act::print:
+            return "PRINT";
+        case Act::stack:
+            return "STACK +1";
+        case Act::back:
+            return "BACK";
+        case Act::clear:
+            return "CLEAR";
+        case Act::solo:
+            return "SOLO";
+        case Act::done:
+            return "DONE";
+        case Act::load:
+            return "LOAD AUDIO";
+        case Act::bounce:
+            return wav == ResampleState::rendering ? "RENDER..."
+                   : wav == ResampleState::ready   ? "DRAG WAV \xe2\x86\x97"
+                                                   : "BOUNCE WAV";
+        default:
+            return {};
+        }
+    }
+
+    std::string actName(Act which) const {
+        switch (which) {
+        case Act::print:
+            return "Print";
+        case Act::stack:
+            return "Stack a print";
+        case Act::back:
+            return "Remove the last print";
+        case Act::clear:
+            return "Clear the prints";
+        case Act::solo:
+            return context_.model.printSolo() ? "Solo the open print, on" : "Solo the open print, off";
+        case Act::done:
+            return "Close the open print";
+        case Act::load:
+            return "Load audio";
+        default:
+            return context_.model.resampleState() == ResampleState::ready ? "WAV ready to drag" : "Bounce WAV";
+        }
     }
 
     float stationX(int i) const {
@@ -600,24 +696,19 @@ class Stage final : public Panel {
         redraw();
     }
 
-    bool strataActionEnabled(int idx) const {
-        const bool printing = context_.model.printState() == PrintState::printing;
-        const bool hasPrint = context_.model.visuals().hasPrint;
-        switch (idx) {
-        case 0:
-            return !printing;
-        case 1:
-            return hasPrint && !printing;
-        case 2:
-            return context_.model.canStepBackPrint();
-        case 3:
-            return context_.model.hasClearablePrint() || printing;
-        case 4:
-            return true;
-        case 5:
-            return context_.model.resampleState() != ResampleState::rendering;
+    bool actEnabled(Act which) const {
+        const auto& model = context_.model;
+        switch (which) {
+        case Act::stack:
+            return !model.prints().empty() && model.canStackPrint();
+        case Act::back:
+            return model.canStepBackPrint();
+        case Act::clear:
+            return model.hasClearablePrint() || model.printState() == PrintState::printing;
+        case Act::bounce:
+            return model.resampleState() != ResampleState::rendering;
         default:
-            return false;
+            return which != Act::count;
         }
     }
 
@@ -637,38 +728,47 @@ class Stage final : public Panel {
         redraw();
     }
 
-    void handleStrataAction(int act, float x, float y, visage::MouseButton button) {
-        if (!strataActionEnabled(act))
+    void act(Act which, float x, float y, visage::MouseButton button) {
+        if (!actEnabled(which))
             return;
-        switch (act) {
-        case 0: // PRINT (Gen 1 -> Gen 2)
-            context_.model.triggerPrint(false);
-            if (context_.model.get(ParamId::genMix) < 0.05f) {
-                context_.model.beginJoined(ParamId::genMix);
-                context_.model.set(ParamId::genMix, 0.78f);
-                context_.model.end(ParamId::genMix);
+        auto& model = context_.model;
+        switch (which) {
+        case Act::print:
+            model.triggerPrint(false);
+            if (model.get(ParamId::genMix) < 0.05f) {
+                model.beginJoined(ParamId::genMix);
+                model.set(ParamId::genMix, 0.78f);
+                model.end(ParamId::genMix);
             }
             break;
-        case 1: // STACK +1 (Gen N -> Gen N+1 re-sculpt)
-            context_.model.triggerPrint(true);
+        case Act::stack:
+            model.triggerPrint(true);
             break;
-        case 2: // BACK
-            context_.model.stepBackPrint();
+        case Act::back:
+            model.stepBackPrint();
             break;
-        case 3: // CLEAR
-            context_.model.clearPrint();
+        case Act::clear:
+            model.clearPrint();
             break;
-        case 4: // LOAD AUDIO
-            context_.model.loadAudioFile();
+        case Act::solo:
+            model.setPrintSolo(!model.printSolo());
             break;
-        case 5: // DRAG WAV
-            if (context_.model.resampleState() == ResampleState::ready) {
+        case Act::done:
+            if (actSpots_[static_cast<std::size_t>(Act::done)]->hasKeyboardFocus())
+                prints_->focusLive();
+            model.setOpenPrint(0);
+            break;
+        case Act::load:
+            model.loadAudioFile();
+            break;
+        case Act::bounce:
+            if (model.resampleState() != ResampleState::ready) {
+                model.resample();
+            } else if (button != visage::kMouseButtonNone) {
                 dragWavArmed_ = true;
                 pressButton_ = button;
                 dragWavStartX_ = x;
                 dragWavStartY_ = y;
-            } else {
-                context_.model.resample();
             }
             break;
         default:
@@ -794,8 +894,10 @@ class Stage final : public Panel {
         text(canvas, context_, "PLAY", pr.x, pr.y + px(3.0f), pr.w, pr.h - px(4.0f), 9.2f,
              playOn ? 1.0f : (hoverPlay_ ? 0.85f : 0.60f), Weight::semibold, visage::Font::kCenter);
 
-        text(canvas, context_, std::string(capsInfo.subtitle), r.x + r.w - px(290.0f), r.y + px(12.0f), px(278.0f),
-             px(16.0f), 9.6f, 0.56f, Weight::regular, visage::Font::kRight);
+        const int open = context_.model.openPrint();
+        text(canvas, context_, open > 0 ? "Editing Gen " + std::to_string(open) : std::string(capsInfo.subtitle),
+             r.x + r.w - px(290.0f), r.y + px(12.0f), px(278.0f), px(16.0f), 9.6f, open > 0 ? 0.95f : 0.56f,
+             open > 0 ? Weight::semibold : Weight::regular, visage::Font::kRight);
 
         canvas.restoreState();
     }
@@ -807,16 +909,23 @@ class Stage final : public Panel {
 
         canvas.setColor(0xff0d0e11u);
         canvas.roundedRectangle(card.x, card.y, card.w, card.h, px(6.0f));
-        canvas.setColor(v.hasPrint ? hba::ui::colour::withAlpha(worldColour::strata, 0.32f) : t.inkA(0.10f));
-        canvas.roundedRectangleBorder(card.x, card.y, card.w, card.h, px(6.0f), 1.0f);
+        const bool open = printOpen();
+        canvas.setColor(open         ? hba::ui::colour::withAlpha(worldColour::strata, 0.95f)
+                        : v.hasPrint ? hba::ui::colour::withAlpha(worldColour::strata, 0.32f)
+                                     : t.inkA(0.10f));
+        canvas.roundedRectangleBorder(card.x, card.y, card.w, card.h, px(6.0f), open ? px(1.6f) : 1.0f);
 
-        // Header: STRATA badge + live generation label + route mode
-        caps(canvas, context_, "STRATA", card.x + px(12.0f), card.y + px(11.0f), px(12.0f), 0.55f);
+        // Header: whose sound the controls show + route mode
+        const auto& tiles = context_.model.prints();
         const bool printing = context_.model.printState() == PrintState::printing;
-        const std::string badge = printing ? "PRINTING..." : context_.model.printLabel();
-        text(canvas, context_, badge, card.x + px(70.0f), card.y + px(9.0f), px(168.0f), px(16.0f), 10.5f, 0.94f,
-             Weight::semibold);
-        const std::string routeLabel = choiceOf(context_, ParamId::strataRoute);
+        caps(canvas, context_, open ? "EDITING" : "STRATA", card.x + px(12.0f), card.y + px(11.0f), px(12.0f),
+             open ? 0.95f : 0.55f);
+        const std::string badge =
+            open ? tiles[static_cast<std::size_t>(context_.model.openPrint() - tiles.front().generation)].label
+                 : (printing ? std::string("PRINTING...") : context_.model.printLabel());
+        text(canvas, context_, badge, card.x + px(open ? 76.0f : 70.0f), card.y + px(9.0f), px(168.0f), px(16.0f),
+             10.5f, 0.94f, Weight::semibold);
+        const std::string routeLabel = open ? std::string{} : choiceOf(context_, ParamId::strataRoute);
         text(canvas, context_, routeLabel, card.x + card.w - px(90.0f), card.y + px(10.0f), px(78.0f), px(15.0f), 9.5f,
              0.56f, Weight::medium, visage::Font::kRight);
 
@@ -829,9 +938,10 @@ class Stage final : public Panel {
         const float midY = wr.y + wr.h * 0.5f;
         hline(canvas, wr.x + px(4.0f), midY, wr.w - px(8.0f), 1.0f, t.inkA(0.08f));
 
+        const bool scrubs = v.hasPrint && waveScrubs();
         const float lx0 = wr.x + v.loopStartNorm * wr.w;
         const float lx1 = wr.x + v.loopEndNorm * wr.w;
-        if (v.hasPrint) {
+        if (scrubs) {
             canvas.setColor(hba::ui::colour::withAlpha(worldColour::strata, 0.14f));
             canvas.rectangle(lx0, wr.y + px(1.0f), std::max(px(2.0f), lx1 - lx0), wr.h - px(2.0f));
             canvas.setColor(hba::ui::colour::withAlpha(worldColour::strata, 0.60f));
@@ -876,9 +986,9 @@ class Stage final : public Panel {
                 }
             }
             const float phX = wr.x + v.playheadNorm * wr.w;
-            canvas.setColor(0xffffffffu);
+            canvas.setColor(scrubs ? 0xffffffffu : 0u);
             canvas.rectangle(phX - 0.8f * sc, wr.y + px(2.0f), 1.6f * sc, wr.h - px(4.0f));
-        } else {
+        } else if (tiles.empty()) {
             canvas.setColor(0xc807080bu);
             canvas.roundedRectangle(wr.x + wr.w * 0.5f - px(92.0f), wr.y + wr.h * 0.5f - px(11.0f), px(184.0f),
                                     px(22.0f), px(4.0f));
@@ -891,39 +1001,30 @@ class Stage final : public Panel {
         const float barY = card.y + px(156.0f);
         const float genSet = context_.model.get(ParamId::genMix);
         const float genLive = v.gate ? context_.model.effective(ParamId::genMix) : genSet;
-        caps(canvas, context_, "GEN MIX", card.x + px(12.0f), barY, px(12.0f), 0.45f);
+        const float present = context_.model.inPlay(static_cast<int>(ParamId::genMix)) ? 1.0f : 0.45f;
+        caps(canvas, context_, "GEN MIX", card.x + px(12.0f), barY, px(12.0f), 0.45f * present);
         text(canvas, context_, percentOf(genSet), card.x + card.w - px(52.0f), barY - px(2.0f), px(40.0f), px(14.0f),
-             10.0f, 0.85f, Weight::medium, visage::Font::kRight);
+             10.0f, 0.85f * present, Weight::medium, visage::Font::kRight);
         const float trackX = card.x + px(72.0f);
         const float trackW = card.w - px(128.0f);
         hline(canvas, trackX, barY + px(5.0f), trackW, px(2.0f), t.inkA(0.14f));
         const float fillW = trackW * std::clamp(genLive, 0.0f, 1.0f);
-        canvas.setColor(v.hasPrint ? worldColour::strata : t.accentA(0.55f));
+        canvas.setColor(v.hasPrint ? hba::ui::colour::withAlpha(worldColour::strata, present) : t.accentA(0.55f));
         canvas.rectangle(trackX, barY + px(4.0f), fillW, px(3.0f));
         const float thumbX = trackX + trackW * std::clamp(genSet, 0.0f, 1.0f);
-        canvas.setColor(0xffffffffu);
+        canvas.setColor(hba::ui::colour::withAlpha(0xffffffffu, present));
         canvas.circle(thumbX - px(3.5f), barY + px(2.0f), px(7.0f));
 
-        const bool canStack = v.hasPrint && !printing;
-        const auto resState = context_.model.resampleState();
-        const std::array<std::string, 6> labels{
-            printing ? "..." : "PRINT",
-            "STACK +1",
-            "BACK",
-            "CLEAR",
-            "LOAD AUDIO",
-            resState == ResampleState::rendering
-                ? "RENDER..."
-                : (resState == ResampleState::ready ? "DRAG WAV \xe2\x86\x97" : "BOUNCE WAV"),
-        };
-        const std::array<bool, 6> primary{true, canStack, false, false, false, resState == ResampleState::ready};
-
-        for (int i = 0; i < 6; ++i) {
-            const Rect br = strataActionRect(i);
-            const bool en = strataActionEnabled(i);
-            const bool hov = (i == hoverAction_) && en;
-            const bool pri = primary[static_cast<std::size_t>(i)];
-            const unsigned accent = (i == 1) ? worldColour::strata : t.accent;
+        for (std::size_t i = 0; i < kActs; ++i) {
+            const Act which = static_cast<Act>(i);
+            const Rect br = actRect(which);
+            if (br.w <= 0.0f)
+                continue;
+            const bool en = actEnabled(which), hov = which == hoverAct_ && en;
+            const bool solo = which == Act::solo && context_.model.printSolo();
+            const bool pri = which == Act::print || which == Act::stack || which == Act::done || solo ||
+                             (which == Act::bounce && context_.model.resampleState() == ResampleState::ready);
+            const unsigned accent = which == Act::stack || solo ? worldColour::strata : t.accent;
 
             if (pri && en) {
                 canvas.setColor(hba::ui::colour::withAlpha(accent, hov ? 0.34f : 0.22f));
@@ -936,9 +1037,8 @@ class Stage final : public Panel {
                 canvas.setColor(t.inkA(hov ? 0.28f : (en ? 0.14f : 0.06f)));
                 canvas.roundedRectangleBorder(br.x, br.y, br.w, br.h, px(4.0f), 1.0f);
             }
-            text(canvas, context_, labels[static_cast<std::size_t>(i)], br.x, br.y + px(5.5f), br.w, br.h - px(8.0f),
-                 9.4f, en ? (pri ? 0.98f : 0.84f) : 0.28f, pri ? Weight::semibold : Weight::medium,
-                 visage::Font::kCenter);
+            text(canvas, context_, actLabel(which), br.x, br.y + px(5.5f), br.w, br.h - px(8.0f), 9.4f,
+                 en ? (pri ? 0.98f : 0.84f) : 0.28f, pri ? Weight::semibold : Weight::medium, visage::Font::kCenter);
         }
     }
 
@@ -1143,7 +1243,7 @@ class Stage final : public Panel {
     float ripple_ = 1.0f;
 
     int hoverWorld_ = -1;
-    int hoverAction_ = -1;
+    Act hoverAct_ = Act::count;
     int hoverStation_ = -1;
     bool hoverDrone_ = false;
     bool hoverPlay_ = false;
@@ -1163,6 +1263,9 @@ class Stage final : public Panel {
     std::uint64_t printRev_ = 0;
     hba::kit::Hotspot* droneSpot_ = nullptr;
     hba::kit::Hotspot* playSpot_ = nullptr;
+    PrintRow* prints_ = nullptr;
+    std::array<hba::kit::Hotspot*, kActs> actSpots_{};
+    bool wasOpen_ = false;
     hba::kit::TouchAudition touch_;
 };
 

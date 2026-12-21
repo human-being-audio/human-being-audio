@@ -364,30 +364,6 @@ inline double mirrorPos(double p, double maxPos) noexcept HBA_NONBLOCKING {
     return std::clamp(r, 0.0, maxPos);
 }
 
-// The Freeze scan aperture: one definition, so grain spawning and telemetry agree.
-struct FreezeWindow {
-    double maxPos = 1.0;
-    double refFootprint = 1.0;
-    double maxOrigin = 0.0;
-    double originBase = 0.0;
-    double scanLo = 0.0;
-    double scanLen = 0.0;
-};
-
-inline FreezeWindow computeFreezeWindow(double totalLen, double slotSr, double pos01, double span01,
-                                        double durationSec) noexcept HBA_NONBLOCKING {
-    FreezeWindow fw;
-    fw.maxPos = std::max(1.0, totalLen - 2.0);
-    fw.refFootprint = std::min(fw.maxPos * 0.85, durationSec * slotSr);
-    fw.maxOrigin = std::max(0.0, fw.maxPos - fw.refFootprint);
-    fw.originBase = std::clamp(pos01, 0.0, 1.0) * fw.maxOrigin;
-    const double traverseLen =
-        std::max(64.0, std::min(std::max(64.0, fw.maxPos), totalLen * std::clamp(span01, 0.05, 1.0)));
-    fw.scanLen = std::min(fw.maxOrigin, traverseLen);
-    fw.scanLo = (fw.originBase + fw.scanLen <= fw.maxOrigin) ? fw.originBase : std::max(0.0, fw.maxOrigin - fw.scanLen);
-    return fw;
-}
-
 struct CombUnit {
     std::vector<double> delay;
     int mask = 0;
@@ -1399,10 +1375,7 @@ struct Engine::Impl {
                         StrataDir dir, double fadeMs, double scrubInertia, const GrainParams& grain, float& outL,
                         float& outR) noexcept HBA_NONBLOCKING {
         const double totalLen = static_cast<double>(slot.length);
-        const double winLen =
-            std::min(totalLen, std::max(std::min(256.0, totalLen), totalLen * std::clamp(span01, 0.05, 1.0)));
-        const double maxStart = std::max(0.0, totalLen - winLen);
-        const double winStart = std::clamp(pos01, 0.0, 1.0) * maxStart;
+        const auto [winStart, winLen] = law::loopWindow(totalLen, pos01, span01);
         const double slotSr = slot.sampleRate > 8000.0 ? slot.sampleRate : sampleRate;
         const double srScale = slotSr / sampleRate;
         const double step = std::clamp(pitchRatio * srScale, 0.125, 8.0);
@@ -1418,7 +1391,7 @@ struct Engine::Impl {
             head.scrubInit = false;
             head.loopInit = false;
             head.jumpXfade = 1.0;
-            const FreezeWindow fw = computeFreezeWindow(totalLen, slotSr, pos01, span01, grain.durationSec);
+            const auto fw = law::freezeWindow(totalLen, slotSr, pos01, span01, grain.durationSec);
             const double grainOutSamples = std::max(0.006 * sampleRate, grain.durationSec * sampleRate);
 
             if (!head.freezeInit) {
@@ -3611,25 +3584,15 @@ struct Engine::Impl {
             tel.generation = slot.generation;
             tel.printRootMidi = slot.rootMidiNote;
             const double totalLen = static_cast<double>(slot.length);
-            const double winLen =
-                std::min(totalLen, std::max(std::min(256.0, totalLen), totalLen * std::clamp(sStrataSpan, 0.05, 1.0)));
-            const double maxStart = std::max(0.0, totalLen - winLen);
-            const double winStart = std::clamp(sStrataPos, 0.0, 1.0) * maxStart;
             if (strataDir == StrataDir::freeze) {
                 const double slotSr = slot.sampleRate > 8000.0 ? slot.sampleRate : sampleRate;
-                const FreezeWindow fw =
-                    computeFreezeWindow(totalLen, slotSr, sStrataPos, sStrataSpan, grain.durationSec);
+                const auto fw = law::freezeWindow(totalLen, slotSr, sStrataPos, sStrataSpan, grain.durationSec);
                 const bool liveFreeze = isSounding && sGenMix > 1.0e-5 && dispHead->freezeInit;
-                if (std::abs(grain.stretch) > 1.0e-4) {
-                    tel.loopStartNorm = static_cast<float>(fw.scanLo / totalLen);
-                    tel.loopEndNorm =
-                        static_cast<float>(std::min(1.0, (fw.scanLo + fw.scanLen + fw.refFootprint) / totalLen));
-                } else {
-                    const double anchor =
-                        liveFreeze ? std::clamp(dispHead->freezeOrigin, 0.0, fw.maxOrigin) : fw.originBase;
-                    tel.loopStartNorm = static_cast<float>(anchor / totalLen);
-                    tel.loopEndNorm = static_cast<float>(std::min(1.0, (anchor + fw.refFootprint) / totalLen));
-                }
+                const double origin =
+                    liveFreeze ? std::clamp(dispHead->freezeOrigin, 0.0, fw.maxOrigin) : fw.originBase;
+                const auto region = law::strataRegion(fw, totalLen, grain.stretch, origin);
+                tel.loopStartNorm = region.start;
+                tel.loopEndNorm = region.end;
                 tel.playheadNorm = liveFreeze
                                        ? static_cast<float>(std::clamp(dispHead->freezeOrigin / totalLen, 0.0, 1.0))
                                        : tel.loopStartNorm;
@@ -3650,9 +3613,11 @@ struct Engine::Impl {
                     tel.activeGrainCount = outCount;
                 }
             } else {
-                tel.loopStartNorm = static_cast<float>(winStart / totalLen);
-                tel.loopEndNorm = static_cast<float>(std::min(1.0, (winStart + winLen) / totalLen));
-                tel.playheadNorm = static_cast<float>(std::clamp((winStart + dispHead->cursor) / totalLen, 0.0, 1.0));
+                const auto loop = law::loopWindow(totalLen, sStrataPos, sStrataSpan);
+                const auto region = law::strataRegion(loop, totalLen);
+                tel.loopStartNorm = region.start;
+                tel.loopEndNorm = region.end;
+                tel.playheadNorm = static_cast<float>(std::clamp((loop.start + dispHead->cursor) / totalLen, 0.0, 1.0));
             }
         } else {
             tel.hasPrint = false;
@@ -3769,14 +3734,8 @@ const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { re
 
 PrintBuffer Engine::renderPrint(const PrintRecipe& recipe, const PrintBuffer* input, const RenderCancelFn& cancelled) {
     PrintBuffer out;
-    const double sr = std::isfinite(recipe.sampleRate) ? std::clamp(recipe.sampleRate, 22050.0, 96000.0) : 48000.0;
-    const double safeBpm = std::isfinite(recipe.bpm) ? std::clamp(recipe.bpm, 40.0, 300.0) : 172.0;
-    const int barIdx = std::clamp(recipe.params.choice(ParamId::printBars), 0, 2);
-    const int bars = kPrintBarCounts[static_cast<std::size_t>(barIdx)];
+    const auto [sr, safeBpm, bars, targetSamples] = printLength(recipe);
     const double quarters = static_cast<double>(bars) * 4.0;
-    const double seconds = quarters * (60.0 / safeBpm);
-    const int targetSamples =
-        std::clamp(static_cast<int>(std::lround(seconds * sr)), 4096, PrintBuffer::kMaxPrintSamples);
 
     const bool isStack = input != nullptr && input->valid();
     const int actualRoot = isStack ? input->rootMidiNote : std::clamp(recipe.root, 12, 84);

@@ -160,6 +160,16 @@ constexpr Params soloParams(Params print, const Params& live, PrintKind kind) no
     return printedParams(print, kind);
 }
 
+// How long a print is: whole bars at its tempo, in samples at its rate, up to what a print can hold.
+inline constexpr int kMaxPrintSamples = 12 * 96000;
+struct PrintLength {
+    double sampleRate;
+    double bpm;
+    int bars;
+    int samples;
+};
+PrintLength printLength(const PrintRecipe& recipe) noexcept;
+
 // "GEN 3 · F1 · 2b": what a print is called wherever it is shown.
 std::string printLabel(int generation, int root, const Params& params);
 

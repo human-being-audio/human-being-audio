@@ -395,9 +395,7 @@ class Overlay final : public visage::Frame, public Live, public hba::ui::Paramet
                ctx_.model.format(ParamId::padX, ctx_.model.get(ParamId::padX)) + ", Y " +
                ctx_.model.format(ParamId::padY, ctx_.model.get(ParamId::padY));
     }
-    float shownNormalised() const override {
-        return shareOf(ctx_.model, ParamId::padX, ctx_.model.get(ParamId::padX));
-    }
+    float shownNormalised() const override { return shareOf(ctx_.model, ParamId::padX, ctx_.model.get(ParamId::padX)); }
     void setFromNormalised(float v) override {
         if (dragging_)
             return;

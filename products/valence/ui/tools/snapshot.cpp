@@ -271,6 +271,12 @@ int main(int argc, char** argv) {
         }
         return runScript(argv[2], model, saveShots, *displayScale);
     }
+    if (out.starts_with('-')) { // --help, say, which would be written as a picture of that name
+        std::fprintf(stderr, "usage: vl-ui-snapshot <out.png> [preset.json|-] [focus] [tab] [route] [satPost] [silent] "
+                             "[width height] [--display-scale S]\n"
+                             "       vl-ui-snapshot --script FILE [--no-shots] [preset.json] [--display-scale S]\n");
+        return 2;
+    }
     if (argc > 2 && std::string(argv[2]) != "-")
         model.loadPresetFile(argv[2]);
     if (argc > 2 && std::string(argv[2]) != "-")

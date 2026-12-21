@@ -3,8 +3,6 @@
 
 #include "ln/dsp_law.h"
 
-#include <hba/core/note_name.h>
-
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -14,6 +12,7 @@ namespace ln::ui {
 
 namespace {
 constexpr float kTwoPi = 6.2831853f;
+constexpr int kRenderFrames = 24; // about as long as a print takes
 }
 
 FakeModel::FakeModel(double time) : time_(time) {
@@ -23,84 +22,106 @@ FakeModel::FakeModel(double time) : time_(time) {
     mpe = [this] { return mpe_; };
     setMpe = [this](bool on) { mpe_ = on; };
     cpuLoad = [] { return 0.064f; };
-    synthPrintPeaks(2);
-    hasPrint_ = true;
-    generation_ = 2;
-    printLabel_ = "GEN 2 \xc2\xb7 F1 \xc2\xb7 2b";
-    compute();
+    triggerPrint(false);
+    rendering_ = 0;
+    remakeDone();
 }
 
-void FakeModel::synthPrintPeaks(int gen) {
-    for (int i = 0; i < PrintBuffer::kWaveformPoints; ++i) {
-        const float u = static_cast<float>(i) / static_cast<float>(PrintBuffer::kWaveformPoints - 1);
-        const float env = std::sin(3.14159265f * u);
-        const float g = static_cast<float>(gen);
-        const float mod = 0.55f + 0.35f * std::sin(u * kTwoPi * (2.5f + 0.8f * g) + 0.6f * g) +
-                          0.16f * std::cos(u * kTwoPi * (7.0f + g));
-        printPeaks_[static_cast<std::size_t>(i)] =
-            std::clamp(0.18f + 0.78f * std::abs(mod) * (0.45f + 0.55f * env), 0.08f, 0.96f);
+void FakeModel::remake(std::size_t from) {
+    ++printRevision_;
+    rendering_ = kRenderFrames;
+    tiles_.resize(prints_.size());
+    for (std::size_t k = from; k < prints_.size(); ++k) {
+        auto& tile = tiles_[k];
+        const auto& recipe = prints_[k].recipe;
+        const int gen = static_cast<int>(k) + 2;
+        const auto length = printLength(recipe.value_or(PrintRecipe{}));
+        tile.generation = gen;
+        tile.label = recipe ? ln::printLabel(gen, prints_.front().recipe.value_or(PrintRecipe{}).root, recipe->params)
+                            : "LOADED \xc2\xb7 F1";
+        tile.samples = length.samples;
+        tile.sampleRate = length.sampleRate;
+        tile.opens = recipe.has_value();
+        tile.rendering = recipe.has_value();
+        const float g = static_cast<float>(gen), drive = recipe ? recipe->params[ParamId::drive] : 0.2f;
+        for (int i = 0; i < PrintBuffer::kWaveformPoints; ++i) {
+            const float u = static_cast<float>(i) / static_cast<float>(PrintBuffer::kWaveformPoints - 1);
+            const float env = std::sin(3.14159265f * u);
+            const float mod = 0.55f + 0.35f * std::sin(u * kTwoPi * (2.5f + 0.8f * g) + 0.6f * g + 4.0f * drive) +
+                              0.16f * std::cos(u * kTwoPi * (7.0f + g));
+            tile.peaks[static_cast<std::size_t>(i)] =
+                std::clamp(0.18f + 0.78f * std::abs(mod) * (0.45f + 0.55f * env), 0.08f, 0.96f);
+        }
     }
+}
+
+void FakeModel::remakeDone() {
+    ++printRevision_;
+    for (auto& tile : tiles_)
+        tile.rendering = false;
 }
 
 void FakeModel::triggerPrint(bool stackGeneration) {
-    hasPrint_ = true;
-    ++printRevision_;
-    generation_ = (stackGeneration && generation_ >= 2) ? (generation_ + 1) : 2;
-    printRoot_ = soundingMidiFor(29, params_);
-    const int barIdx = std::clamp(params_.choice(ParamId::printBars), 0, 2);
-    const int bars = kPrintBarCounts[static_cast<std::size_t>(barIdx)];
-    printLabel_ = "GEN " + std::to_string(generation_) + " \xc2\xb7 " + hba::core::midiNoteName(printRoot_, false) +
-                  " \xc2\xb7 " + std::to_string(bars) + "b";
-    synthPrintPeaks(generation_);
-    compute();
+    if (!stackGeneration)
+        prints_.clear();
+    prints_.push_back({PrintRecipe{live_, 48000.0, 172.0, soundingMidiFor(29, live_.params)}});
+    setOpenPrint(0);
+    remake(prints_.size() - 1);
 }
 
 void FakeModel::stepBackPrint() {
-    if (generation_ > 2) {
-        --generation_;
-        ++printRevision_;
-        const int barIdx = std::clamp(params_.choice(ParamId::printBars), 0, 2);
-        const int bars = kPrintBarCounts[static_cast<std::size_t>(barIdx)];
-        printLabel_ = "GEN " + std::to_string(generation_) + " \xc2\xb7 " + hba::core::midiNoteName(printRoot_, false) +
-                      " \xc2\xb7 " + std::to_string(bars) + "b";
-        synthPrintPeaks(generation_);
-        compute();
-    }
+    if (canStepBackPrint())
+        prints_.pop_back();
+    setOpenPrint(0);
+    remake(prints_.size());
 }
 
 void FakeModel::clearPrint() {
-    hasPrint_ = false;
+    prints_.clear();
+    setOpenPrint(0);
+    remake();
+    rendering_ = 0;
+}
+
+void FakeModel::loadAudioFile() {
+    prints_.assign(1, {});
+    setOpenPrint(0);
+    remake();
+}
+
+void FakeModel::setOpenPrint(int generation) {
+    const auto k = static_cast<std::size_t>(generation - 2);
+    if (generation > 0 && (generation < 2 || k >= prints_.size() || !prints_[k].recipe))
+        return;
+    open_ = generation;
+    solo_ = solo_ && open_ > 0;
     ++printRevision_;
-    generation_ = 0;
-    printLabel_ = "GEN 1 LIVE";
-    printPeaks_.fill(0.0f);
-    compute();
+}
+
+std::string FakeModel::printLabel() const {
+    if (tiles_.empty())
+        return "GEN 1 LIVE";
+    const auto* read = printRead();
+    return read != nullptr ? read->label : tiles_.front().label;
+}
+
+std::array<float, PrintBuffer::kWaveformPoints> FakeModel::printPeaks() const {
+    if (tiles_.empty())
+        return {};
+    const auto* read = printRead();
+    return read != nullptr ? read->peaks : tiles_.front().peaks;
 }
 
 void FakeModel::compute() {
+    if (rendering_ > 0 && --rendering_ == 0)
+        remakeDone();
     const auto t = static_cast<float>(time_);
     const double quarters = time_ * 172.0 / 60.0;
-    ModSourceValues sources = restingSources(params_, 0.92, 29);
-    auto& mod = visuals_.mod;
-    for (int m = 0; m < kModCount; ++m) {
-        const LaneClock clock{quarters, quarters, time_, time_};
-        const auto send = modSend(params_, curves_, m, clock);
-        sources[static_cast<std::size_t>(modulatorSource(m))] = send;
-        mod.modValue[static_cast<std::size_t>(m)] = static_cast<float>(send);
-        mod.modPhase[static_cast<std::size_t>(m)] = static_cast<float>(modPhase(params_, m, clock));
-        const auto lt = modTime(params_, m);
-        mod.modTime[static_cast<std::size_t>(m)] = lt;
-        mod.modClock[static_cast<std::size_t>(m)] = lt.tempo() ? quarters : time_;
-    }
-    for (int s = 0; s < kModSourceCount; ++s)
-        mod.source[static_cast<std::size_t>(s)] = static_cast<float>(sources[static_cast<std::size_t>(s)]);
-    for (int i = 0; i < kModSlotCount; ++i) {
-        const auto& r = routes_[static_cast<std::size_t>(i)];
-        mod.route[static_cast<std::size_t>(i)] = static_cast<float>(routeSend(r, sources));
-    }
-    const Params played = modulated(params_, routes_, sources);
-    for (int p = 0; p < kParamCount; ++p)
-        mod.effective[static_cast<std::size_t>(p)] = played.values[static_cast<std::size_t>(p)];
+    const LaneClock clock{quarters, quarters, time_, time_};
+    const Patch& patch = solo_ ? edited() : live_;
+    visuals_.mod = modulationAt(patch.params, patch.routes, patch.curves, clock, 0.92, 29);
+    Params played;
+    played.values = visuals_.mod.effective;
 
     for (int v = 0; v < 7; ++v)
         visuals_.voicePhases[static_cast<std::size_t>(v)] =
@@ -145,84 +166,61 @@ void FakeModel::compute() {
     visuals_.note = gate_ ? 29 : -1;
     visuals_.hz = 43.6535f;
     visuals_.gate = gate_;
-    visuals_.padActive = params_.on(ParamId::padTouch) || params_.on(ParamId::padHold);
+    visuals_.padActive = live_.params.on(ParamId::padTouch) || live_.params.on(ParamId::padHold);
     visuals_.bpm = 172.0;
     visuals_.sampleRate = 48000.0;
     visuals_.oversampling = 4;
 
-    visuals_.hasPrint = hasPrint_;
-    visuals_.generation = generation_;
-    visuals_.printRootMidi = printRoot_;
+    const bool hasPrint = !tiles_.empty();
+    visuals_.hasPrint = hasPrint;
+    visuals_.generation = hasPrint ? tiles_.back().generation : 0;
+    visuals_.printRootMidi = hasPrint ? prints_.front().recipe.value_or(PrintRecipe{}).root : kDefaultPrintRoot;
     visuals_.activeGrainCount = 0;
-    if (hasPrint_) {
-        const float span = std::clamp(played[ParamId::strataSpan], 0.05f, 1.0f);
-        const float pos = std::clamp(played[ParamId::strataPos], 0.0f, 1.0f);
-        const bool isFreeze = (params_.choice(ParamId::strataDir) == static_cast<int>(StrataDir::freeze));
-        if (isFreeze) {
-            const float gSec = static_cast<float>(
-                law::grainDurationSec(played[ParamId::grainLen], params_.on(ParamId::grainSync), visuals_.bpm));
-            const float bufSec = 2.79f; // 2 bars @ 172 BPM
-            const float refFrac = std::clamp(gSec / bufSec, 0.015f, 0.60f);
-            const float maxOrigin = std::max(0.0f, 1.0f - refFrac);
-            const float origin = pos * maxOrigin;
-            const float scanLen = std::min(maxOrigin, span);
-            const float scanLo = (origin + scanLen <= maxOrigin) ? origin : std::max(0.0f, maxOrigin - scanLen);
-            const float stretch = played[ParamId::grainStretch];
-            const bool scanning = std::abs(stretch) > 1.0e-3f;
-            float spawnNorm = origin;
-            if (gate_ && scanning && scanLen > 1.0e-4f) {
-                float rel = (origin - scanLo) + t * stretch / bufSec;
-                if (rel > scanLen || rel < 0.0f)
-                    rel -= std::floor(rel / scanLen) * scanLen;
-                spawnNorm = std::clamp(scanLo + rel, 0.0f, maxOrigin);
+    const auto* read = printRead();
+    law::StrataRegion region;
+    if (read != nullptr)
+        region = law::strataRegion(played, read->samples, read->sampleRate, visuals_.bpm);
+    const float crossed = region.end - region.start;
+    visuals_.loopStartNorm = region.start;
+    visuals_.loopEndNorm = region.end;
+    if (played.choice(ParamId::strataDir) == static_cast<int>(StrataDir::freeze) && read != nullptr) {
+        const auto gSec = static_cast<float>(
+            law::grainDurationSec(played[ParamId::grainLen], played.on(ParamId::grainSync), visuals_.bpm));
+        const float refFrac = gSec / static_cast<float>(read->samples / read->sampleRate);
+        const float scanned = std::max(0.0f, crossed - refFrac), stretch = played[ParamId::grainStretch];
+        const float crossing = scanned > 1.0e-4f ? t * stretch / 2.8f / scanned : 0.0f;
+        visuals_.playheadNorm = region.start + (gate_ ? (crossing - std::floor(crossing)) * scanned : 0.0f);
+        if (gate_ && played[ParamId::genMix] > 1.0e-4f) {
+            const float ovl = std::clamp(played[ParamId::grainOverlap], 0.25f, 8.0f);
+            const float shape = std::clamp(played[ParamId::grainShape], 0.0f, 1.0f);
+            const float spray = std::clamp(played[ParamId::grainSpray], 0.0f, 1.0f);
+            const float rev = std::clamp(played[ParamId::grainReverse], 0.0f, 1.0f);
+            const float spread = std::clamp(played[ParamId::grainSpread], 0.0f, 1.0f);
+            const int nGrains = std::clamp(static_cast<int>(std::ceil(ovl)), 1, TelemetrySnapshot::kMaxVisualGrains);
+            for (int gi = 0; gi < nGrains; ++gi) {
+                const float ph =
+                    std::fmod(t / std::max(0.02f, gSec) + static_cast<float>(gi) / static_cast<float>(nGrains), 1.0f);
+                const float env = static_cast<float>(law::grainWindow(ph, shape));
+                const float side = (gi & 1) ? 1.0f : -1.0f;
+                const float weyl = std::fmod(static_cast<float>(gi + 1) * 0.61803399f, 1.0f);
+                const bool isRev = rev >= 0.999f || (rev > 0.01f && weyl < rev);
+                const float sprayOff = (weyl - 0.5f) * 2.0f * spray * spray * 0.28f;
+                const float dir = isRev ? -1.0f : 1.0f;
+                auto& gv = visuals_.grains[static_cast<std::size_t>(gi)];
+                gv.posNorm = std::clamp(visuals_.playheadNorm + sprayOff + dir * ph * refFrac, 0.0f, 1.0f);
+                gv.env = env;
+                gv.pan = side * (0.45f + 0.55f * weyl) * spread;
+                gv.dir = dir;
             }
-            if (scanning) {
-                visuals_.loopStartNorm = scanLo;
-                visuals_.loopEndNorm = std::min(1.0f, scanLo + scanLen + refFrac);
-            } else {
-                visuals_.loopStartNorm = spawnNorm;
-                visuals_.loopEndNorm = std::min(1.0f, spawnNorm + refFrac);
-            }
-            visuals_.playheadNorm = gate_ ? spawnNorm : visuals_.loopStartNorm;
-            if (gate_ && played[ParamId::genMix] > 1.0e-4f) {
-                const float ovl = std::clamp(played[ParamId::grainOverlap], 0.25f, 8.0f);
-                const float shape = std::clamp(played[ParamId::grainShape], 0.0f, 1.0f);
-                const float spray = std::clamp(played[ParamId::grainSpray], 0.0f, 1.0f);
-                const float rev = std::clamp(played[ParamId::grainReverse], 0.0f, 1.0f);
-                const float spread = std::clamp(played[ParamId::grainSpread], 0.0f, 1.0f);
-                const int nGrains =
-                    std::clamp(static_cast<int>(std::ceil(ovl)), 1, TelemetrySnapshot::kMaxVisualGrains);
-                for (int gi = 0; gi < nGrains; ++gi) {
-                    const float ph = std::fmod(
-                        t / std::max(0.02f, gSec) + static_cast<float>(gi) / static_cast<float>(nGrains), 1.0f);
-                    const float env = static_cast<float>(law::grainWindow(ph, shape));
-                    const float side = (gi & 1) ? 1.0f : -1.0f;
-                    const float weyl = std::fmod(static_cast<float>(gi + 1) * 0.61803399f, 1.0f);
-                    const bool isRev = rev >= 0.999f || (rev > 0.01f && weyl < rev);
-                    const float sprayOff = (weyl - 0.5f) * 2.0f * spray * spray * 0.28f;
-                    const float dir = isRev ? -1.0f : 1.0f;
-                    auto& gv = visuals_.grains[static_cast<std::size_t>(gi)];
-                    gv.posNorm = std::clamp(visuals_.playheadNorm + sprayOff + dir * ph * refFrac, 0.0f, 1.0f);
-                    gv.env = env;
-                    gv.pan = side * (0.45f + 0.55f * weyl) * spread;
-                    gv.dir = dir;
-                }
-                visuals_.activeGrainCount = nGrains;
-            }
-        } else {
-            visuals_.loopStartNorm = pos * (1.0f - span);
-            visuals_.loopEndNorm = std::min(1.0f, visuals_.loopStartNorm + span);
-            if (gate_)
-                visuals_.playheadNorm = visuals_.loopStartNorm +
-                                        std::fmod(t * 0.28f, 1.0f) * (visuals_.loopEndNorm - visuals_.loopStartNorm);
-            else
-                visuals_.playheadNorm = std::clamp(visuals_.playheadNorm, visuals_.loopStartNorm, visuals_.loopEndNorm);
+            visuals_.activeGrainCount = nGrains;
         }
+    } else if (gate_) {
+        visuals_.playheadNorm = region.start + std::fmod(t * 0.28f, 1.0f) * crossed;
     } else {
-        visuals_.loopStartNorm = 0.0f;
-        visuals_.loopEndNorm = 1.0f;
-        visuals_.playheadNorm = 0.0f;
+        visuals_.playheadNorm = std::clamp(visuals_.playheadNorm, region.start, region.end);
     }
+    if (open_ > 0 && !solo_)
+        showOpenPrint(visuals_, *prints_[static_cast<std::size_t>(open_ - 2)].recipe, visuals_.printRootMidi);
 }
 
 std::vector<PresetInfo> FakeModel::presets() const {
@@ -233,27 +231,15 @@ std::vector<PresetInfo> FakeModel::presets() const {
 }
 
 void FakeModel::load(const Preset& preset) {
-    params_ = preset.params;
-    routes_ = preset.routes;
-    curves_ = preset.curves;
-    macroNames_ = preset.macroNames;
+    live_ = preset;
     name_ = preset.name;
-    if (preset.autoPrint || preset.params[ParamId::genMix] > 0.01f) {
-        hasPrint_ = true;
-        generation_ = 2 + preset.printStacks;
-        printRoot_ = preset.printRoot;
-        const int barIdx = std::clamp(params_.choice(ParamId::printBars), 0, 2);
-        const int bars = kPrintBarCounts[static_cast<std::size_t>(barIdx)];
-        printLabel_ = "GEN " + std::to_string(generation_) + " \xc2\xb7 " + hba::core::midiNoteName(printRoot_, false) +
-                      " \xc2\xb7 " + std::to_string(bars) + "b";
-        synthPrintPeaks(generation_);
-    } else {
-        hasPrint_ = false;
-        generation_ = 0;
-        printLabel_ = "GEN 1 LIVE";
-        printPeaks_.fill(0.0f);
-    }
-    ++printRevision_;
+    prints_.clear();
+    for (const auto& recipe : printRecipes(preset, 48000.0, 172.0))
+        prints_.push_back({recipe});
+    setOpenPrint(0);
+    remake();
+    rendering_ = 0;
+    remakeDone();
     compute();
 }
 

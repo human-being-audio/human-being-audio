@@ -36,9 +36,21 @@ Shell::Shell(Context& context, float designWidth, float designHeight)
     tipOverlay_ = makeTipOverlay(context_);
     learnOverlay_ = makeLearnOverlay(context_);
     host_.onKeyInput = [this] { context_.hideTip(); };
-    host_.onFocusUnheld = [this](visage::Frame& frame) { setFocus(&frame, false); };
     host_.touch().pressedElsewhere = [this](const visage::Frame* frame) { return frame == pressed_; };
-    host_.touch().focus = [this](visage::Frame* frame) { setFocus(frame, true); };
+    // Off screen no window gives the keyboard to the control that asks for it, so the shell does.
+    auto& window = host_.window();
+    auto& events = *window.eventHandler();
+    events.request_keyboard_focus = [this, &window, ask = events.request_keyboard_focus](visage::Frame* frame) {
+        if (window.window() != nullptr)
+            ask(frame);
+        else if (frame != focused_ || !showing(focused_))
+            setFocus(frame, false);
+    };
+    events.keyboard_focused_frame = [this, &window, held = events.keyboard_focused_frame]() -> visage::Frame* {
+        if (window.window() != nullptr)
+            return held();
+        return showing(focused_) ? focused_ : nullptr;
+    };
 }
 
 Shell::~Shell() { release(); }
@@ -48,6 +60,9 @@ void Shell::release() {
         field_.parent()->removeChild(&field_);
     context_.editText = nullptr;
     pressed_ = hovered_ = focused_ = nullptr;
+    auto& events = *host_.window().eventHandler(); // a control going away with the editor asks nothing more
+    events.request_keyboard_focus = nullptr;
+    events.keyboard_focused_frame = nullptr;
 }
 
 void Shell::finish() {
@@ -234,10 +249,6 @@ void Shell::finger(int finger, Pointer phase, float designX, float designY) {
 }
 
 bool Shell::key(visage::KeyCode code, int modifiers) {
-    // Off screen there is no window to hand the keyboard to the waiting overlay, so it is asked first while it would
-    // hold it.
-    if (learnOverlay_->acceptsKeystrokes())
-        return learnOverlay_->onKeyPress().callback(visage::KeyEvent(code, modifiers, true));
     if (!showing(focused_))
         focused_ = nullptr;
     for (visage::Frame* frame = focused_; frame != nullptr; frame = frame->parent()) {

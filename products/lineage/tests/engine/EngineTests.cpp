@@ -214,7 +214,8 @@ TEST_CASE("Strata print & stack have ZERO double-octave shift, ZERO glide smear,
     CHECK(fG3Up / fG3Base == Catch::Approx(2.0).margin(0.08));
 }
 
-TEST_CASE("A chain of recipes renders each print over the one before it, the same bytes every time", "[engine][strata]") {
+TEST_CASE("A chain of recipes renders each print over the one before it, the same bytes every time",
+          "[engine][strata]") {
     auto first = recipeOf(ln::Params::defaults());
     first.params[ln::ParamId::printBars] = 0.0f;
     auto second = first;

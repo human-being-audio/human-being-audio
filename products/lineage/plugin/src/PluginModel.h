@@ -38,7 +38,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
 
     ui::PrintState printState() const override { return processor_.printStore.state(); }
     std::uint64_t printRevision() const override { return processor_.printStore.revision(); }
-    std::string printLabel() const override { return processor_.printStore.label(); }
+    std::string printLabel() const override;
     std::array<float, PrintBuffer::kWaveformPoints> printPeaks() const override;
     bool canStepBackPrint() const override { return processor_.printStore.canStepBack(); }
     bool hasClearablePrint() const override { return processor_.printStore.hasClearablePrint(); }

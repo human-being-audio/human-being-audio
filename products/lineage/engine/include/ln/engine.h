@@ -22,12 +22,9 @@
 
 namespace ln {
 
-inline constexpr int kMaxPrintSeconds = 12;
-inline constexpr int kMaxPrintSampleRate = 96000;
-
 struct PrintBuffer {
     static constexpr int kWaveformPoints = 192;
-    static constexpr int kMaxPrintSamples = kMaxPrintSeconds * kMaxPrintSampleRate;
+    static constexpr int kMaxPrintSamples = ln::kMaxPrintSamples;
     static constexpr int kMipLevels = 4; // 0 = 1x, 1 = 2x, 2 = 4x, 3 = 8x bandlimited
 
     std::vector<float> left;

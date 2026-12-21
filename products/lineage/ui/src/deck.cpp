@@ -380,9 +380,13 @@ std::unique_ptr<Page> strataPage(Context& ctx) {
         const float px0 = graph.plotX(), py0 = graph.plotY(), pw = graph.plotW(), ph = graph.plotH();
         const float midY = py0 + ph * 0.5f;
 
+        // The first print is made from the oscillators: while it is open the wave is its own, and nothing loops it.
+        const bool reads = v.hasPrint && ctx.model.inPlay(static_cast<int>(ParamId::strataPos));
         const std::string label = ctx.model.printLabel();
         std::string cap;
-        if (v.hasPrint && (freeze || showInset)) {
+        if (v.hasPrint && !reads) {
+            cap = label + "  \xc2\xb7  THE FIRST PRINT, SO IT READS NO OTHER";
+        } else if (v.hasPrint && (freeze || showInset)) {
             const bool sync = ctx.model.get(ParamId::grainSync) >= 0.5f;
             const float gLen = playedOr(ctx, ParamId::grainLen, played);
             const float gOvl = playedOr(ctx, ParamId::grainOverlap, played);
@@ -403,7 +407,7 @@ std::unique_ptr<Page> strataPage(Context& ctx) {
         // Active loop or Freeze scan aperture
         const float lx0 = px0 + v.loopStartNorm * pw;
         const float lx1 = px0 + v.loopEndNorm * pw;
-        if (v.hasPrint) {
+        if (reads) {
             canvas.setColor(hba::ui::colour::withAlpha(worldColour::strata, 0.14f));
             canvas.rectangle(lx0, py0, std::max(graph.px(2.0f), lx1 - lx0), ph);
             canvas.setColor(hba::ui::colour::withAlpha(worldColour::strata, 0.65f));
@@ -418,7 +422,7 @@ std::unique_ptr<Page> strataPage(Context& ctx) {
             const float u = static_cast<float>(i) / static_cast<float>(kN - 1);
             const float pk =
                 v.hasPrint ? peaks[static_cast<std::size_t>(i)] : (0.10f + 0.08f * std::abs(std::sin(u * 18.0f)));
-            const bool inside = !v.hasPrint || (u >= v.loopStartNorm && u <= v.loopEndNorm);
+            const bool inside = !reads || (u >= v.loopStartNorm && u <= v.loopEndNorm);
             const float bh = std::max(graph.px(1.5f), pk * ph * 0.44f);
             canvas.setColor(v.hasPrint ? (inside ? hba::ui::colour::lerpArgb(worldColour::strata, t.accent, pk * 0.4f)
                                                  : hba::ui::colour::withAlpha(worldColour::strata, 0.25f))
@@ -427,7 +431,7 @@ std::unique_ptr<Page> strataPage(Context& ctx) {
         }
 
         // Live active granular capsules in Freeze mode (emerald forward, violet reverse, vertical offset = L/R pan)
-        if (v.hasPrint && freeze && v.activeGrainCount > 0) {
+        if (reads && freeze && v.activeGrainCount > 0) {
             const int cnt = std::clamp(v.activeGrainCount, 0, TelemetrySnapshot::kMaxVisualGrains);
             const float gSec = static_cast<float>(law::grainDurationSec(
                 playedOr(ctx, ParamId::grainLen, played), ctx.model.get(ParamId::grainSync) >= 0.5f, v.bpm));
@@ -450,7 +454,7 @@ std::unique_ptr<Page> strataPage(Context& ctx) {
             }
         }
 
-        if (v.hasPrint) {
+        if (reads) {
             const float phX = px0 + v.playheadNorm * pw;
             canvas.setColor(hba::ui::colour::withAlpha(worldColour::strata, 0.30f));
             canvas.rectangle(phX - graph.px(3.0f), py0, graph.px(6.0f), ph);
@@ -519,7 +523,7 @@ std::unique_ptr<Page> strataPage(Context& ctx) {
     const auto watchStrata = [&ctx] {
         const auto& v = ctx.model.visuals();
         return (v.hasPrint ? 1000.0f : 0.0f) + static_cast<float>(v.generation) * 7.0f +
-               static_cast<float>(v.printRootMidi) * 0.13f +
+               static_cast<float>(ctx.model.openPrint()) * 41.0f + static_cast<float>(v.printRootMidi) * 0.13f +
                static_cast<float>(ctx.model.printRevision() & 0xffffu) * 0.29f + v.loopStartNorm * 13.7f +
                v.loopEndNorm * 17.3f + v.playheadNorm * 23.1f + static_cast<float>(v.activeGrainCount) * 3.7f +
                ctx.model.get(ParamId::strataDir) * 31.0f + ctx.model.get(ParamId::grainLen) * 0.071f +
