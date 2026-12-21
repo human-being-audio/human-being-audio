@@ -144,6 +144,7 @@ class RequestSheet final : public Card {
     juce::TextEditor list;
     // Reading a request measures its recordings, so its text is read on the worker and shown when it is ready.
     std::future<std::string> reading;
+    juce::String aside;
     bool mapped = false;
     int top = 0, pictureHeight = 0, listHeight = 0;
 
@@ -164,14 +165,20 @@ class RequestSheet final : public Card {
         list.setIndents(14, 10);
     }
     // Read gives the request as the model reads it; the summary says the same to a screen reader with the picture.
-    template <class Read> void open(const Song& song, const juce::String& summary, const Route& route, Read read) {
+    // Other lists what each action sends when the second sends other audio than the first, and is shown with the text.
+    template <class Read>
+    void open(const Song& song, const juce::String& summary, const juce::String& other, const Route& route, Read read) {
+        aside = other.isEmpty() ? juce::String{}
+                                : "The two actions send different audio.\n\n" + other.trimEnd() +
+                                      "\n\nThe text below is the first's.\n\n";
         mapped = map.prepare(song, route);
         pictureHeight = RequestPicture::rowHeight * (1 + picture.show(song, route, mapped ? 6 : 9));
         listHeight = mapped ? 64 : 200;
         const int height = 108 + pictureHeight + 44 + listHeight + (mapped ? 44 + 266 : 0) + 16 + 42 + 24;
         top = std::max(4, (designHeight - height) / 2);
         reading = {};
-        list.setText(route.issue.empty() ? juce::String("Reading the request...") : juce::String(route.issue), false);
+        list.setText(aside + (route.issue.empty() ? juce::String("Reading the request...") : juce::String(route.issue)),
+                     false);
         if (route.issue.empty())
             reading = worker.run(std::move(read));
         sheet.open(*this, song);
@@ -192,9 +199,9 @@ class RequestSheet final : public Card {
     void collect() override {
         if (reading.valid() && reading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             try {
-                list.setText(reading.get(), false);
+                list.setText(aside + reading.get(), false);
             } catch (const std::exception& e) {
-                list.setText(e.what(), false);
+                list.setText(aside + e.what(), false);
             }
             list.setCaretPosition(0);
         }

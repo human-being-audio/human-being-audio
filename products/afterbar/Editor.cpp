@@ -76,6 +76,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     AccountPage accountSheet{sheet, *p.account};
     PickerSheet pickerSheet{sheet, p};
     RequestSheet requestSheet{sheet, p.services};
+    // What each action sends, kept for the sheet when the second sends other audio than the first.
+    String alternate;
     KeysSheet keysSheet{sheet};
     PrintSheet printSheet{sheet};
     RoutingSheet routingSheet{sheet};
@@ -869,7 +871,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         brief.onTextChange = [this] { typed(); };
         contents.onClick = [this] {
             const auto request = requests(view).main;
-            requestSheet.open(view, contents.getDescription(), plan, [request] {
+            requestSheet.open(view, contents.getDescription(), alternate, plan, [request] {
                 return requestText(proposal(request.origin, request.band, request.extra).body);
             });
         };
@@ -1467,6 +1469,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             contents.setButtonText(fits(contents, full) ? full : "Model gets " + carries);
             contents.setTitle(full);
             contents.setDescription(lines);
+            alternate = differs ? lines : String{};
         }
         const bool ready = plan.issue.empty();
         const String cost = dot + dollars(forecast(origin, band, twice, actions.main.extra));

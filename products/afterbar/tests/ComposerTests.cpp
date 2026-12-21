@@ -466,6 +466,10 @@ TEST_CASE("Continuation alternatives show the original recording independently o
     CHECK(text.contains("Source audio"));
     CHECK(text.contains("Another after B"));
     CHECK(text.contains("No audio"));
+    control(ed, "Request contents").onClick();
+    const auto shown = control<juce::TextEditor>(control<juce::Component>(ed, "Panel"), "Request text").getText();
+    CHECK(shown.startsWith("The two actions send different audio."));
+    CHECK(shown.contains("Another after B"));
 }
 
 TEST_CASE("Continue sends the take's print, and an extra reference never doubles its own source", "[continue-source]") {
