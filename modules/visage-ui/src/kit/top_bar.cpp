@@ -226,9 +226,7 @@ TopBar::MeterLook TopBar::meterLook() const {
     return look;
 }
 
-float TopBar::narrowRowHeight() const {
-    return std::max(context_.px(48.0f), hba::ui::TouchRouter::kTarget + 4.0f);
-}
+float TopBar::narrowRowHeight() const { return std::max(context_.px(48.0f), hba::ui::TouchRouter::kTarget + 4.0f); }
 
 float TopBar::narrowHeight(float width) const {
     const int rows = const_cast<TopBar*>(this)->flowNarrow(context_.px(width), false);
@@ -255,8 +253,8 @@ int TopBar::flowNarrow(float widthPx, bool apply) {
         markX_ = margin + markW * 0.5f;
         markY_ = rowH * 0.5f;
         presetDetail_ = false;
-        name_.setLabel(fitText(context_, shownPreset_.empty() ? "Init" : shownPreset_, nameW - px(16.0f), 14.0f,
-                               Weight::medium));
+        name_.setLabel(
+            fitText(context_, shownPreset_.empty() ? "Init" : shownPreset_, nameW - px(16.0f), 14.0f, Weight::medium));
     }
     place(prev_, prevX, 0.0f, arrowW, rowH);
     place(name_, nameX, 0.0f, nameW, rowH);

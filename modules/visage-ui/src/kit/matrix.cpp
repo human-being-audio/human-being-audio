@@ -394,7 +394,8 @@ class MatrixEditor final : public Panel {
 
     // In a narrow column, one route a row, a finger apart with fingers: as tall as a page of them.
     float narrowHeight(float) const override {
-        return (pages() > 1 ? kPager : 0.0f) + static_cast<float>(std::min(slots_, kPageSlots)) * narrowPitch() / context_.scale;
+        return (pages() > 1 ? kPager : 0.0f) +
+               static_cast<float>(std::min(slots_, kPageSlots)) * narrowPitch() / context_.scale;
     }
 
     float narrowPitch() const {
@@ -409,8 +410,8 @@ class MatrixEditor final : public Panel {
         const float top = pages() > 1 ? px(kPager) : 0.0f;
         const float gap = px(56.0f);
         const float w = columns == 1 ? width() : (width() - gap) * 0.5f;
-        const float h = std::min(context_.narrow ? narrowPitch() : px(40.0f),
-                                 (height() - top) / static_cast<float>(kPerColumn));
+        const float h =
+            std::min(context_.narrow ? narrowPitch() : px(40.0f), (height() - top) / static_cast<float>(kPerColumn));
         Row r{};
         r.x = static_cast<float>(local / kPerColumn) * (w + gap);
         r.y = top + static_cast<float>(local % kPerColumn) * h;

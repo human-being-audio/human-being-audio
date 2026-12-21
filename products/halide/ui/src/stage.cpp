@@ -884,8 +884,8 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         layoutChips();
         const float room = chips_[0].x - ctx_.px(8.0f);
         if (ctx_.px(12.0f) + capsWidth(ctx_, f1Name, 8.8f) <= room)
-            caps(canvas, ctx_, f1Name, ctx_.px(12.0f), ctx_.px(10.0f), ctx_.px(12.0f), 0.95f, 8.8f,
-                 visage::Font::kLeft, 0.0f, prismLight());
+            caps(canvas, ctx_, f1Name, ctx_.px(12.0f), ctx_.px(10.0f), ctx_.px(12.0f), 0.95f, 8.8f, visage::Font::kLeft,
+                 0.0f, prismLight());
         if (f2X + capsWidth(ctx_, f2Name, 8.8f) <= room)
             caps(canvas, ctx_, f2Name, f2X, ctx_.px(10.0f), ctx_.px(12.0f), f2Active ? 0.92f : 0.36f, 8.8f,
                  visage::Font::kLeft, 0.0f, f2Active ? cyanLight() : t.ink);
@@ -1735,7 +1735,9 @@ class StagePanel final : public Panel {
         sources_.setBounds(px(1256.0f) - sw, px(373.0f - cut), sw, px(26.0f));
     }
 
-    float narrowHeight(float width) const override { return const_cast<StagePanel*>(this)->arrangeNarrow(width, false); }
+    float narrowHeight(float width) const override {
+        return const_cast<StagePanel*>(this)->arrangeNarrow(width, false);
+    }
 
     void tick() override {
         if (context_.narrow && context_.focus != shownFocus_)

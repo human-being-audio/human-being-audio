@@ -389,8 +389,8 @@ class Page : public Panel, public hba::ui::DescribedGroup {
             const float room = inner - gap * static_cast<float>(end - i - 1);
             // A picture keeps the shape it has in the deck, never taller than its width.
             const float scaleDown = std::min(1.0f, room / px(across));
-            float rowH = std::max(std::min(px(tall), std::max(px(tall) * scaleDown, room * 0.55f)),
-                                  fingerRow - px(4.0f));
+            float rowH =
+                std::max(std::min(px(tall), std::max(px(tall) * scaleDown, room * 0.55f)), fingerRow - px(4.0f));
             float x = margin;
             // A panel alone on its row that lays itself out in a narrow column is as tall as it asks.
             const auto* own = end - i == 1 ? dynamic_cast<const Panel*>(blocks[i]->frame) : nullptr;
@@ -399,7 +399,8 @@ class Page : public Panel, public hba::ui::DescribedGroup {
                 rowH = asked;
             for (std::size_t k = i; k < end; ++k) {
                 const float bw = room * blocks[k]->w / std::max(1.0f, across);
-                const float bh = blocks[k]->h == tall ? rowH : std::max(rowH * blocks[k]->h / tall, fingerRow - px(4.0f));
+                const float bh =
+                    blocks[k]->h == tall ? rowH : std::max(rowH * blocks[k]->h / tall, fingerRow - px(4.0f));
                 if (apply)
                     blocks[k]->frame->setBounds(x, y, bw, bh);
                 x += bw + gap;

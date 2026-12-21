@@ -394,3 +394,74 @@ TEST_CASE("A button with a second action does neither when a held finger opens t
     CHECK(clicks == 2);
     shell.release();
 }
+
+namespace {
+
+// A panel as tall in a narrow column as it says, with the cutoff tape across it where it has one.
+class ColumnPanel final : public hba::kit::Panel {
+  public:
+    ColumnPanel(Context& context, float narrowHeight, bool withTape)
+        : Panel(context), height_(narrowHeight),
+          tape_(withTape ? &add<hba::kit::Tape>(context, 1, "Cutoff") : nullptr) {}
+    float narrowHeight(float) const override { return height_; }
+    void resized() override {
+        if (tape_ != nullptr)
+            tape_->setBounds(px(20.0f), px(300.0f), width() - px(40.0f), px(60.0f));
+    }
+    const hba::kit::Tape& tape() const { return *tape_; }
+
+  private:
+    float height_;
+    hba::kit::Tape* tape_;
+};
+
+} // namespace
+
+TEST_CASE("A finger on no control scrolls a narrow column, and the top stays put", "[kit][touch]") {
+    PairModel model;
+    Context context{model};
+    hba::kit::Shell shell{context, 800.0f, 600.0f};
+    ColumnPanel top(context, 50.0f, false), body(context, 900.0f, true), foot(context, 300.0f, false);
+    shell.place(&top, {0.0f, 0.0f, 800.0f, 50.0f});
+    shell.place(&body, {0.0f, 50.0f, 800.0f, 450.0f});
+    shell.place(&foot, {0.0f, 500.0f, 800.0f, 100.0f});
+    shell.host().setNarrow({{&top, [&](float w) { return top.narrowHeight(w); }},
+                            {&body, [&](float w) { return body.narrowHeight(w); }},
+                            {&foot, [&](float w) { return foot.narrowHeight(w); }}});
+    shell.finish();
+    shell.setTouch(true);
+
+    // Wider than kNarrowBelow, the design whole; narrower, the column.
+    shell.openOffscreen(800, 600);
+    CHECK_FALSE(shell.host().isNarrow());
+    shell.openOffscreen(400, 600);
+    REQUIRE(shell.host().isNarrow());
+    CHECK(context.narrow);
+    CHECK(context.scale == hba::ui::narrowScale(400.0f));
+    const float s = context.scale;
+
+    // Dragged up from a place with no control near it, the column follows the finger; the top stays.
+    const float x = 200.0f / s, y = 400.0f / s;
+    shell.finger(1, Pointer::down, x, y);
+    shell.finger(1, Pointer::drag, x, y - 150.0f / s);
+    shell.finger(1, Pointer::up, x, y - 150.0f / s);
+    CHECK(shell.host().scrolled() == 150.0f);
+    CHECK(top.y() == 0.0f);
+    CHECK(body.y() == std::round(50.0f * s) - 150.0f);
+    CHECK(model.begun == std::array{0, 0});
+
+    // A finger on a control moves the control, and the column stays where it was.
+    const visage::Point onTape = body.tape().positionInWindow() + visage::Point{40.0f, body.tape().height() * 0.5f};
+    shell.finger(2, Pointer::down, onTape.x / s, onTape.y / s);
+    shell.finger(2, Pointer::drag, (onTape.x + 100.0f) / s, (onTape.y - 100.0f) / s);
+    shell.finger(2, Pointer::up, (onTape.x + 100.0f) / s, (onTape.y - 100.0f) / s);
+    shell.advance(120);
+    CHECK(model.begun == std::array{0, 1});
+    CHECK(model.open == std::array{0, 0});
+    CHECK(shell.host().scrolled() == 150.0f);
+
+    // It scrolls no further than its end.
+    shell.host().scrollBy(10000.0f);
+    CHECK(shell.host().scrolled() == std::round(50.0f * s) + std::round(900.0f * s) + std::round(300.0f * s) - 600.0f);
+    shell.release();
+}

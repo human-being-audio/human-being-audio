@@ -305,9 +305,8 @@ class MacroBar final : public Panel {
         // words from the front.
         std::string line = status_.text();
         const float right = width() - px(context_.narrow ? kNarrowMargin : 44.0f);
-        const float room = context_.narrow
-                               ? right - px(kNarrowMargin)
-                               : right - px(60.0f + kSlotPitch * static_cast<float>(slots_.size()) + 4.0f);
+        const float room = context_.narrow ? right - px(kNarrowMargin)
+                                           : right - px(60.0f + kSlotPitch * static_cast<float>(slots_.size()) + 4.0f);
         const float top = context_.narrow ? statusTop() : px(13.0f);
         while (!line.empty() && textWidth(context_, line, 11.0f) > room) {
             // Drop the first part: up to the next gap, then the separator there (spaces and a middle dot).
@@ -321,8 +320,8 @@ class MacroBar final : public Panel {
             line = next == std::string::npos ? std::string() : line.substr(next);
         }
         const float w = textWidth(context_, line, 11.0f), x = right - w;
-        text(canvas, context_, line, right - room, top, room, px(18.0f), 11.0f, hot_ ? 0.95f : 0.55f,
-             Weight::regular, visage::Font::kRight);
+        text(canvas, context_, line, right - room, top, room, px(18.0f), 11.0f, hot_ ? 0.95f : 0.55f, Weight::regular,
+             visage::Font::kRight);
         if (context_.openVoicing)
             hline(canvas, x, top + px(20.0f), w, std::max(1.0f, px(0.8f)), t.inkA(hot_ ? 0.6f : 0.12f));
         statusX_ = x;
