@@ -69,7 +69,9 @@ std::vector<GridLine> frequencyLines(float lo, float hi) {
 Graph::Graph(Context& context) : ctx_(context) { ctx_.live.push_back(this); }
 
 Graph::~Graph() {
-    finish();
+    for (Hold& hold : holds_)
+        finish(hold);
+    holds_.clear();
     releasePart();
     std::erase(ctx_.live, static_cast<Live*>(this));
     ctx_.eraseModTargets(this);
@@ -141,6 +143,7 @@ void Graph::releasePart() {
     if (partHeld_ < 0)
         return;
     partHeld_ = -1;
+    partFinger_ = -1;
     if (parts_.release)
         parts_.release();
 }
@@ -151,7 +154,7 @@ int Graph::nearest(float x, float y, float reach, bool bringable) const {
         reach = std::min(reach, px(6.0f));
     float bestD = reach * reach;
     for (std::size_t i = 0; i < handles_.size(); ++i) {
-        if ((bringable && handles_[i].grabOnly) || !isShown(i))
+        if ((bringable && handles_[i].grabOnly) || !isShown(i) || holds(static_cast<int>(i)))
             continue;
         const visage::Point u = unitOf(i);
         const float dx = x - toX(u.x), dy = y - toY(u.y);
@@ -196,28 +199,35 @@ void Graph::nudge(int id, float delta) {
     m.set(id, hba::core::fromNormalisedLogSkew(std::clamp(n + delta, 0.0f, 1.0f), s.min, s.max, s.def, s.skew, true));
 }
 
-void Graph::open(const Handle& h) {
-    if (open_)
+void Graph::open(Hold& hold) {
+    if (hold.open)
         return;
+    const Handle& h = handles_[static_cast<std::size_t>(hold.handle)];
     if (h.x >= 0 && h.y >= 0)
         ctx_.model.beginPair(h.x, h.y);
     else
         ctx_.model.begin(primary(h));
-    open_ = true;
+    hold.open = true;
 }
 
-void Graph::finish() {
-    if (drag_ < 0)
+void Graph::finish(Hold& hold) {
+    if (!hold.open)
         return;
-    const Handle& h = handles_[static_cast<std::size_t>(drag_)];
-    if (open_) {
-        if (h.x >= 0 && h.y >= 0)
-            ctx_.model.endPair(h.x, h.y);
-        else if (primary(h) >= 0)
-            ctx_.model.end(primary(h));
-    }
-    open_ = false;
-    drag_ = -1;
+    const Handle& h = handles_[static_cast<std::size_t>(hold.handle)];
+    if (h.x >= 0 && h.y >= 0)
+        ctx_.model.endPair(h.x, h.y);
+    else if (primary(h) >= 0)
+        ctx_.model.end(primary(h));
+    hold.open = false;
+}
+
+Graph::Hold* Graph::holdOf(int finger) {
+    const auto it = std::find_if(holds_.begin(), holds_.end(), [finger](const Hold& h) { return h.finger == finger; });
+    return it == holds_.end() ? nullptr : &*it;
+}
+
+bool Graph::holds(int handle) const {
+    return std::any_of(holds_.begin(), holds_.end(), [handle](const Hold& h) { return h.handle == handle; });
 }
 
 float Graph::key() const {
@@ -255,7 +265,7 @@ void Graph::tick() {
         hover_ = -1; // gone from under the pointer
     for (std::size_t i = 0; i < glow_.size(); ++i) {
         const int idx = static_cast<int>(i);
-        glow_[i].target = idx == drag_ ? 1.0f : (idx == hover_ ? 0.6f : 0.0f);
+        glow_[i].target = holds(idx) ? 1.0f : (idx == hover_ ? 0.6f : 0.0f);
         glow_[i].step(ctx_.dt, 0.05f);
     }
     // The animation runs every frame it is visible, whether or not something else has asked for a
@@ -270,7 +280,7 @@ void Graph::draw(visage::Canvas& canvas) {
     if (onPaint)
         onPaint(canvas, *this);
     drawHandles(canvas);
-    if (!description_.empty() && hover_ < 0 && drag_ < 0) {
+    if (!description_.empty() && hover_ < 0 && holds_.empty()) {
         std::vector<visage::Point> handles;
         for (std::size_t i = 0; i < handles_.size(); ++i) {
             if (!isShown(i))
@@ -399,36 +409,64 @@ void Graph::drawHandles(visage::Canvas& canvas) {
 }
 
 void Graph::mouseDown(const visage::MouseEvent& e) {
-    if (drag_ >= 0 || partHeld_ >= 0)
+    if (holdOf(0) != nullptr || partFinger_ == 0)
         return; // a second button mid-drag must not open the gesture twice
+    press(0, e);
+}
+
+void Graph::mouseDrag(const visage::MouseEvent& e) { drag(0, e); }
+
+void Graph::mouseUp(const visage::MouseEvent& e) {
+    if (partFinger_ == 0 && (e.button_id == partButton_ || e.isCancelled())) {
+        release(0);
+        partHover_ = partAt(e.position.x, e.position.y);
+        setCursorStyle(partHover_ >= 0 ? visage::MouseCursor::Dragging : visage::MouseCursor::Arrow);
+        return;
+    }
+    const Hold* hold = holdOf(0);
+    if (hold == nullptr || (e.button_id != hold->button && !e.isCancelled()))
+        return; // only the button that started the drag ends it
+    release(0);
+    setCursorStyle(hover_ >= 0 ? visage::MouseCursor::Dragging : visage::MouseCursor::Arrow);
+}
+
+bool Graph::fingerDown(int finger, const visage::MouseEvent& e) { return press(finger, e); }
+
+void Graph::fingerDrag(int finger, const visage::MouseEvent& e) { drag(finger, e); }
+
+void Graph::fingerUp(int finger, const visage::MouseEvent&) { release(finger); }
+
+// Whether the press holds something: a handle or a part.
+bool Graph::press(int finger, const visage::MouseEvent& e) {
     description_.clear(); // what was under the pointer before the press no longer describes the picture
     const float x = e.position.x, y = e.position.y;
     const int near = nearest(x, y, px(kReach));
-    if (const int part = near < 0 ? partAt(x, y) : -1; part >= 0) {
+    if (const int part = near < 0 && partHeld_ < 0 ? partAt(x, y) : -1; part >= 0) {
         if (e.shouldTriggerPopup())
-            return; // a part has no menu, and a handle's would not be about it
+            return false; // a part has no menu, and a handle's would not be about it
         partHeld_ = part;
         partHover_ = part;
-        button_ = e.button_id;
+        partFinger_ = finger;
+        partButton_ = e.button_id;
         if (parts_.press)
             parts_.press(part, unitAt(x, y));
         setCursorStyle(visage::MouseCursor::Dragging);
         redraw();
-        return;
+        return true;
     }
     if (handles_.empty())
-        return;
+        return false;
     const int index = near >= 0 ? near : nearest(x, y, std::numeric_limits<float>::max(), true);
     if (index < 0)
-        return;
+        return false;
     Handle& h = handles_[static_cast<std::size_t>(index)];
     if (e.shouldTriggerPopup()) {
         if (primary(h) >= 0)
             showControlMenu(ctx_, *this, primary(h), e.position);
-        return;
+        return false;
     }
     if (primary(h) < 0)
-        return;
+        return false;
     auto& m = ctx_.model;
     const bool afterJump = jumpedHandle_ == index;
     jumpedHandle_ = -1;
@@ -461,49 +499,53 @@ void Graph::mouseDown(const visage::MouseEvent& e) {
         else
             m.end(primary(h));
         redraw();
-        return;
+        return false;
     }
 
-    drag_ = index;
-    button_ = e.button_id;
-    lastX_ = x;
-    lastY_ = y;
+    Hold& hold = holds_.emplace_back();
+    hold.finger = finger;
+    hold.handle = index;
+    hold.button = e.button_id;
+    hold.lastX = x;
+    hold.lastY = y;
     const visage::Point u = unitOf(static_cast<std::size_t>(index));
-    pointerX_ = toX(u.x);
-    pointerY_ = toY(u.y);
+    hold.pointerX = toX(u.x);
+    hold.pointerY = toY(u.y);
     if ((h.follow || h.pick) && near < 0) {
         // A press away from every handle brings the nearest one to the pointer.
-        pointerX_ = x;
-        pointerY_ = y;
-        open(h);
+        hold.pointerX = x;
+        hold.pointerY = y;
+        open(hold);
         moveTo(h, (x - plotX()) / plotW(), 1.0f - (y - plotY()) / plotH());
         jumpedHandle_ = index;
     }
     setCursorStyle(visage::MouseCursor::Dragging);
     redraw();
+    return true;
 }
 
-void Graph::mouseDrag(const visage::MouseEvent& e) {
-    if (partHeld_ >= 0) {
+void Graph::drag(int finger, const visage::MouseEvent& e) {
+    if (partHeld_ >= 0 && partFinger_ == finger) {
         if (parts_.drag)
             parts_.drag(unitAt(e.position.x, e.position.y));
         redraw();
         return;
     }
-    if (drag_ < 0)
+    Hold* hold = holdOf(finger);
+    if (hold == nullptr)
         return;
-    Handle& h = handles_[static_cast<std::size_t>(drag_)];
+    Handle& h = handles_[static_cast<std::size_t>(hold->handle)];
     const float fine = e.isShiftDown() ? kFine : 1.0f;
-    const float dx = (e.position.x - lastX_) * fine, dy = (e.position.y - lastY_) * fine;
+    const float dx = (e.position.x - hold->lastX) * fine, dy = (e.position.y - hold->lastY) * fine;
     if (dx == 0.0f && dy == 0.0f)
         return;
-    lastX_ = e.position.x;
-    lastY_ = e.position.y;
-    open(h);
+    hold->lastX = e.position.x;
+    hold->lastY = e.position.y;
+    open(*hold);
     if (h.follow || h.pick) {
-        pointerX_ += dx;
-        pointerY_ += dy;
-        moveTo(h, (pointerX_ - plotX()) / plotW(), 1.0f - (pointerY_ - plotY()) / plotH());
+        hold->pointerX += dx;
+        hold->pointerY += dy;
+        moveTo(h, (hold->pointerX - plotX()) / plotW(), 1.0f - (hold->pointerY - plotY()) / plotH());
     } else {
         if (h.x >= 0)
             nudge(h.x, dx / plotW());
@@ -513,26 +555,24 @@ void Graph::mouseDrag(const visage::MouseEvent& e) {
     redraw();
 }
 
-void Graph::mouseUp(const visage::MouseEvent& e) {
-    if (partHeld_ >= 0 && (e.button_id == button_ || e.isCancelled())) {
+void Graph::release(int finger) {
+    if (partHeld_ >= 0 && partFinger_ == finger) {
         releasePart();
-        partHover_ = partAt(e.position.x, e.position.y);
-        setCursorStyle(partHover_ >= 0 ? visage::MouseCursor::Dragging : visage::MouseCursor::Arrow);
         redraw();
         return;
     }
-    if (drag_ < 0 || (e.button_id != button_ && !e.isCancelled()))
-        return; // only the button that started the drag ends it
-    finish();
-    setCursorStyle(hover_ >= 0 ? visage::MouseCursor::Dragging : visage::MouseCursor::Arrow);
-    redraw();
+    if (Hold* hold = holdOf(finger)) {
+        finish(*hold);
+        std::erase_if(holds_, [finger](const Hold& h) { return h.finger == finger; });
+        redraw();
+    }
 }
 
 void Graph::mouseMove(const visage::MouseEvent& e) {
     const int index = nearest(e.position.x, e.position.y, px(kReach));
     // Away from the handles, over the plot, the picture says what is there.
     if (describe) {
-        const bool over = index < 0 && drag_ < 0 && e.position.x >= plotX() && e.position.x <= plotX() + plotW() &&
+        const bool over = index < 0 && holds_.empty() && e.position.x >= plotX() && e.position.x <= plotX() + plotW() &&
                           e.position.y >= plotY() && e.position.y <= plotY() + plotH();
         std::string said =
             over ? describe({(e.position.x - plotX()) / plotW(), 1.0f - (e.position.y - plotY()) / plotH()})
@@ -544,7 +584,7 @@ void Graph::mouseMove(const visage::MouseEvent& e) {
             redraw();
         }
     }
-    const int part = index < 0 && drag_ < 0 && partHeld_ < 0 ? partAt(e.position.x, e.position.y) : partHeld_;
+    const int part = index < 0 && holds_.empty() && partHeld_ < 0 ? partAt(e.position.x, e.position.y) : partHeld_;
     if (index == hover_ && part == partHover_)
         return;
     hover_ = index;
@@ -566,7 +606,7 @@ void Graph::mouseExit(const visage::MouseEvent&) {
 }
 
 bool Graph::mouseWheel(const visage::MouseEvent& e) {
-    if (drag_ >= 0 || partHeld_ >= 0)
+    if (held())
         return true; // held: the wheel does nothing, and nothing behind gets it either
     if (e.wheel_delta_y == 0.0f || (plotOnly && !inPlot(e.position.x, e.position.y)))
         return false;

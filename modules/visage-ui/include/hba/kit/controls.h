@@ -379,6 +379,7 @@ class TextButton final : public visage::Frame, public Live, public hba::ui::Acti
     void mouseEnter(const visage::MouseEvent&) override;
     void mouseExit(const visage::MouseEvent&) override;
     void mouseDown(const visage::MouseEvent& e) override;
+    void mouseUp(const visage::MouseEvent& e) override;
     bool keyPress(const visage::KeyEvent& key) override;
     void focusChanged(bool focused, bool clicked) override {
         focusCue_.changed(focused, clicked);
@@ -396,7 +397,7 @@ class TextButton final : public visage::Frame, public Live, public hba::ui::Acti
     Look look_ = Look::text;
     Smooth hover_;
     Smooth press_;
-    bool enabled_ = true, active_ = false, hovered_ = false, menu_ = false;
+    bool enabled_ = true, active_ = false, hovered_ = false, menu_ = false, armed_ = false;
     hba::ui::FocusVisibility focusCue_;
 };
 

@@ -1491,7 +1491,22 @@ void TextButton::mouseDown(const visage::MouseEvent& e) {
             onRight_();
         return;
     }
+    // A button with a second action acts on release: a finger held on it opens that action instead, and the
+    // cancelled release a hold sends must leave the first undone.
+    if (onRight_) {
+        armed_ = true;
+        press_.snap(1.0f);
+        redraw();
+        return;
+    }
     activate();
+}
+
+void TextButton::mouseUp(const visage::MouseEvent& e) {
+    const bool armed = std::exchange(armed_, false);
+    if (armed && !e.isCancelled() && e.position.x >= 0.0f && e.position.y >= 0.0f && e.position.x < width() &&
+        e.position.y < height())
+        activate();
 }
 
 void TextButton::activate() {

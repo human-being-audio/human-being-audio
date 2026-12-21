@@ -12,177 +12,6 @@ index 797a058..4c378dd 100644
  elseif (UNIX)
    add_compile_options(-DVISAGE_LINUX=1)
  endif()
-diff --git a/visage_app/window_event_handler.cpp b/visage_app/window_event_handler.cpp
-index 8e0ef46..8bf5aad 100644
---- a/visage_app/window_event_handler.cpp
-+++ b/visage_app/window_event_handler.cpp
-@@ -23,6 +23,7 @@
- 
- #include "visage_ui/frame.h"
- 
-+#include <algorithm>
- #include <regex>
- 
- namespace visage {
-@@ -61,6 +62,10 @@ namespace visage {
-       drag_drop_target_frame_ = nullptr;
-     if (drag_drop_source_frame_ == frame)
-       drag_drop_source_frame_ = nullptr;
-+    for (Touch& touch : touches_) {
-+      if (touch.frame == frame)
-+        touch.frame = nullptr;
-+    }
-   }
- 
-   bool WindowEventHandler::takeMouseDrag(Frame* frame) {
-@@ -99,6 +104,8 @@ namespace visage {
-       mouse_event.is_cancelled = false;
-       mouse_down_frame_ = nullptr;
-     }
-+    while (!touches_.empty())
-+      handleTouchUp(touches_.back().id, touches_.back().position.x, touches_.back().position.y, true);
-     if (mouse_hovered_frame_) {
-       mouse_event.position = mouse_event.window_position - mouse_hovered_frame_->positionInWindow();
-       mouse_event.event_frame = mouse_hovered_frame_;
-@@ -380,6 +387,88 @@ namespace visage {
-     }
-   }
- 
-+  bool WindowEventHandler::isPressed(const Frame* frame) const {
-+    if (frame == nullptr)
-+      return false;
-+    if (frame == mouse_down_frame_)
-+      return true;
-+
-+    for (const Touch& touch : touches_) {
-+      if (touch.frame == frame)
-+        return true;
-+    }
-+    return false;
-+  }
-+
-+  bool WindowEventHandler::isPressedAt(int x, int y) const {
-+    return isPressed(content_frame_->frameAtPoint(convertToLogical({ x, y })));
-+  }
-+
-+  Frame* WindowEventHandler::touchFrame(long long id) const {
-+    for (const Touch& touch : touches_) {
-+      if (touch.id == id)
-+        return touch.frame;
-+    }
-+    return nullptr;
-+  }
-+
-+  // The mouse's own position stays where the mouse is: what reads it (a press taken over, a drag out of the
-+  // window) follows the mouse.
-+  MouseEvent WindowEventHandler::touchEvent(Frame* frame, IPoint position, int button_state) const {
-+    MouseEvent mouse_event;
-+    mouse_event.window_position = convertToLogical(position);
-+    mouse_event.position = mouse_event.window_position - frame->positionInWindow();
-+    mouse_event.event_frame = frame;
-+    mouse_event.button_id = kMouseButtonLeft;
-+    mouse_event.button_state = button_state;
-+    return mouse_event;
-+  }
-+
-+  // A control can leave the window in any of its own callbacks, so the finger's control is read again before each.
-+  void WindowEventHandler::handleTouchDown(long long id, int x, int y) {
-+    Frame* frame = content_frame_->frameAtPoint(convertToLogical({ x, y }));
-+    if (frame == nullptr || isPressed(frame))
-+      return;
-+
-+    IPoint position = { x, y };
-+    touches_.erase(std::remove_if(touches_.begin(), touches_.end(),
-+                                  [id](const Touch& touch) { return touch.id == id; }),
-+                   touches_.end());
-+    touches_.push_back({ id, frame, position });
-+    frame->processMouseEnter(touchEvent(frame, position, kMouseButtonNone));
-+    if (Frame* entered = touchFrame(id))
-+      entered->processMouseMove(touchEvent(entered, position, kMouseButtonNone));
-+    if (Frame* pressed = touchFrame(id)) {
-+      MouseEvent mouse_event = touchEvent(pressed, position, kMouseButtonLeft);
-+      mouse_event.repeat_click_count = 1;
-+      pressed->processMouseDown(mouse_event);
-+    }
-+  }
-+
-+  void WindowEventHandler::handleTouchMove(long long id, int x, int y) {
-+    for (Touch& touch : touches_) {
-+      if (touch.id == id)
-+        touch.position = { x, y };
-+    }
-+    if (Frame* frame = touchFrame(id))
-+      frame->processMouseDrag(touchEvent(frame, { x, y }, kMouseButtonLeft));
-+  }
-+
-+  void WindowEventHandler::handleTouchUp(long long id, int x, int y, bool cancelled) {
-+    if (Frame* frame = touchFrame(id)) {
-+      MouseEvent mouse_event = touchEvent(frame, { x, y }, kMouseButtonNone);
-+      mouse_event.repeat_click_count = 1;
-+      mouse_event.is_cancelled = cancelled;
-+      frame->processMouseUp(mouse_event);
-+    }
-+    if (Frame* frame = touchFrame(id))
-+      frame->processMouseExit(touchEvent(frame, { x, y }, kMouseButtonNone));
-+
-+    touches_.erase(std::remove_if(touches_.begin(), touches_.end(),
-+                                  [id](const Touch& touch) { return touch.id == id; }),
-+                   touches_.end());
-+  }
-+
-   void WindowEventHandler::handleMouseEnter(int x, int y) {
-     last_mouse_position_ = convertToLogical({ x, y });
-   }
-diff --git a/visage_app/window_event_handler.h b/visage_app/window_event_handler.h
-index 003b437..e32107a 100644
---- a/visage_app/window_event_handler.h
-+++ b/visage_app/window_event_handler.h
-@@ -28,6 +28,7 @@
- #include <map>
- #include <memory>
- #include <regex>
-+#include <vector>
- 
- namespace visage {
-   class Frame;
-@@ -65,6 +66,11 @@ namespace visage {
-     void handleMouseWheel(float delta_x, float delta_y, float precise_x, float precise_y, int x,
-                           int y, int button_state, int modifiers, bool momentum) override;
- 
-+    bool isPressedAt(int x, int y) const override;
-+    void handleTouchDown(long long touch, int x, int y) override;
-+    void handleTouchMove(long long touch, int x, int y) override;
-+    void handleTouchUp(long long touch, int x, int y, bool cancelled) override;
-+
-     bool handleKeyDown(const KeyEvent& e);
-     bool handleKeyUp(const KeyEvent& e);
-     bool handleKeyDown(KeyCode key_code, int modifiers, bool repeat) override;
-@@ -96,6 +102,17 @@ namespace visage {
-     const std::regex* dragDropRegex(const std::string& pattern);
-     bool setHoveredFrame(Frame* frame, MouseEvent mouse_event);
- 
-+    // A finger down besides the mouse's, the control it pressed (none once that control has left the window) and
-+    // where it last was.
-+    struct Touch {
-+      long long id = 0;
-+      Frame* frame = nullptr;
-+      IPoint position;
-+    };
-+    bool isPressed(const Frame* frame) const;
-+    Frame* touchFrame(long long touch) const;
-+    MouseEvent touchEvent(Frame* frame, IPoint position, int button_state) const;
-+
-     ApplicationEditor* editor_ = nullptr;
-     Window* window_ = nullptr;
-     Frame* content_frame_ = nullptr;
-@@ -105,6 +122,7 @@ namespace visage {
-     Frame* keyboard_focused_frame_ = nullptr;
-     Frame* drag_drop_target_frame_ = nullptr;
-     Frame* drag_drop_source_frame_ = nullptr;
-+    std::vector<Touch> touches_;
-     std::map<std::string, std::unique_ptr<std::regex>> drag_drop_regexes_;
- 
-     Point last_mouse_position_ = { 0, 0 };
 diff --git a/visage_graphics/CMakeLists.txt b/visage_graphics/CMakeLists.txt
 index af46625..e4ac85b 100644
 --- a/visage_graphics/CMakeLists.txt
@@ -384,10 +213,10 @@ index cace6b3..2307ac6 100644
    file(GLOB PLATFORM_HEADER_FILES macos/*.h)
 diff --git a/visage_windowing/ios/windowing_ios.h b/visage_windowing/ios/windowing_ios.h
 new file mode 100644
-index 0000000..f558291
+index 0000000..5d88008
 --- /dev/null
 +++ b/visage_windowing/ios/windowing_ios.h
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,90 @@
 +/* Copyright Human Being Audio
 + *
 + * Permission is hereby granted, free of charge, to any person obtaining a
@@ -429,10 +258,19 @@ index 0000000..f558291
 +- (instancetype)initWithWindow:(visage::WindowIos*)window;
 +@end
 +
-+@interface VisageIosView : MTKView
++@interface VisageIosView : MTKView <UIKeyInput>
 +@property(nonatomic) visage::WindowIos* visage_window;
++@property(nonatomic) UIKeyboardType keyboardType;
++@property(nonatomic) UIReturnKeyType returnKeyType;
++@property(nonatomic) UITextAutocorrectionType autocorrectionType;
++@property(nonatomic) UITextAutocapitalizationType autocapitalizationType;
++@property(nonatomic) UITextSpellCheckingType spellCheckingType;
++@property(nonatomic) bool text_entry_active;
++@property(nonatomic) CGRect text_entry_area;
++@property(nonatomic) CGRect keyboard_frame;
 +
 +- (instancetype)initWithFrame:(CGRect)frame inWindow:(visage::WindowIos*)window;
++- (void)setTextEntry:(bool)active area:(CGRect)area numeric:(bool)numeric;
 +@end
 +
 +namespace visage {
@@ -456,6 +294,7 @@ index 0000000..f558291
 +    bool isShowing() const override;
 +    void setWindowTitle(const std::string&) override { }
 +    IPoint maxWindowDimensions() const override;
++    void setTextEntry(bool active, Bounds area, bool numeric) override;
 +
 +    void setFrameWaiter(std::function<bool(int)> waiter) override { frame_waiter_ = std::move(waiter); }
 +    bool frameQueueReady() const { return frame_waiter_ == nullptr || frame_waiter_(0); }
@@ -470,10 +309,10 @@ index 0000000..f558291
 +#endif
 diff --git a/visage_windowing/ios/windowing_ios.mm b/visage_windowing/ios/windowing_ios.mm
 new file mode 100644
-index 0000000..0569c99
+index 0000000..3e4d0cd
 --- /dev/null
 +++ b/visage_windowing/ios/windowing_ios.mm
-@@ -0,0 +1,290 @@
+@@ -0,0 +1,404 @@
 +/* Copyright Human Being Audio
 + *
 + * Permission is hereby granted, free of charge, to any person obtaining a
@@ -500,6 +339,7 @@ index 0000000..0569c99
 +#if VISAGE_IOS
 +#include "visage_utils/time_utils.h"
 +
++#include <algorithm>
 +#include <cmath>
 +
 +namespace visage {
@@ -638,6 +478,12 @@ index 0000000..0569c99
 +    return view_.window != nil;
 +  }
 +
++  void WindowIos::setTextEntry(bool active, Bounds area, bool numeric) {
++    [view_ setTextEntry:active
++                   area:CGRectMake(area.x(), area.y(), area.width(), area.height())
++                numeric:numeric];
++  }
++
 +  IPoint WindowIos::maxWindowDimensions() const {
 +    UIScreen* screen = view_.window.screen ?: UIScreen.mainScreen;
 +    return { static_cast<int>(std::lround(screen.bounds.size.width * dpiScale())),
@@ -684,6 +530,17 @@ index 0000000..0569c99
 +  self.preferredFramesPerSecond = UIScreen.mainScreen.maximumFramesPerSecond;
 +  self.opaque = YES;
 +  self.multipleTouchEnabled = YES;
++  self.returnKeyType = UIReturnKeyDone;
++  self.autocorrectionType = UITextAutocorrectionTypeNo;
++  self.autocapitalizationType = UITextAutocapitalizationTypeNone;
++  self.spellCheckingType = UITextSpellCheckingTypeNo;
++  self.keyboard_frame = CGRectNull;
++  for (NSNotificationName name in @[ UIKeyboardWillChangeFrameNotification, UIKeyboardWillHideNotification ]) {
++    [NSNotificationCenter.defaultCenter addObserver:self
++                                           selector:@selector(keyboardChanged:)
++                                               name:name
++                                             object:nil];
++  }
 +
 +  // iOS refuses GPU work from the background. An app hears the UIApplication pair and an app extension the
 +  // NSExtensionHost pair.
@@ -727,8 +584,8 @@ index 0000000..0569c99
 +  return { static_cast<int>(std::lround(point.x * scale)), static_cast<int>(std::lround(point.y * scale)) };
 +}
 +
-+// Every finger is a press of its own, named by its UITouch, which is the same object while the finger is down.
-+// The window makes the first one down the mouse.
++// Every finger is a press of its own, named by its UITouch, which is the same object while the finger is down. The
++// window hands each to the content's touch handler.
 +- (void)touches:(NSSet<UITouch*>*)touches ended:(bool)ended cancelled:(bool)cancelled {
 +  if (self.visage_window == nullptr)
 +    return;
@@ -761,106 +618,154 @@ index 0000000..0569c99
 +- (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
 +  [self touches:touches ended:true cancelled:true];
 +}
++
++// Typing, while a text field takes it: the system's keyboard, or a hardware one.
++- (BOOL)canBecomeFirstResponder {
++  return self.text_entry_active;
++}
++
++- (BOOL)hasText {
++  return YES;
++}
++
++- (void)insertText:(NSString*)text {
++  if (self.visage_window == nullptr)
++    return;
++  if ([text isEqualToString:@"\n"])
++    self.visage_window->handleKeyDown(visage::KeyCode::Return, visage::kModifierNone, false);
++  else
++    self.visage_window->handleTextInput(text.UTF8String);
++}
++
++- (void)deleteBackward {
++  if (self.visage_window)
++    self.visage_window->handleKeyDown(visage::KeyCode::Backspace, visage::kModifierNone, false);
++}
++
++// Keys a hardware keyboard types that are not text: the rest come through insertText.
++- (void)pressesBegan:(NSSet<UIPress*>*)presses withEvent:(UIPressesEvent*)event {
++  NSMutableSet<UIPress*>* others = [NSMutableSet set];
++  for (UIPress* press in presses) {
++    visage::KeyCode code = visage::KeyCode::Unknown;
++    switch (press.key.keyCode) {
++    case UIKeyboardHIDUsageKeyboardEscape: code = visage::KeyCode::Escape; break;
++    case UIKeyboardHIDUsageKeyboardTab: code = visage::KeyCode::Tab; break;
++    case UIKeyboardHIDUsageKeyboardLeftArrow: code = visage::KeyCode::Left; break;
++    case UIKeyboardHIDUsageKeyboardRightArrow: code = visage::KeyCode::Right; break;
++    case UIKeyboardHIDUsageKeyboardUpArrow: code = visage::KeyCode::Up; break;
++    case UIKeyboardHIDUsageKeyboardDownArrow: code = visage::KeyCode::Down; break;
++    default: break;
++    }
++    if (code == visage::KeyCode::Unknown || self.visage_window == nullptr || press.key == nil) {
++      [others addObject:press];
++      continue;
++    }
++    int modifiers = (press.key.modifierFlags & UIKeyModifierShift) ? visage::kModifierShift : visage::kModifierNone;
++    self.visage_window->handleKeyDown(code, modifiers, false);
++  }
++  if (others.count)
++    [super pressesBegan:others withEvent:event];
++}
++
++- (void)setTextEntry:(bool)active area:(CGRect)area numeric:(bool)numeric {
++  self.text_entry_area = area;
++  if (!active) {
++    self.text_entry_active = false;
++    if (self.isFirstResponder)
++      [self resignFirstResponder];
++    [self keepTextEntryClear];
++    return;
++  }
++
++  UIKeyboardType type = numeric ? UIKeyboardTypeNumbersAndPunctuation : UIKeyboardTypeDefault;
++  bool changed = self.keyboardType != type;
++  self.keyboardType = type;
++  self.text_entry_active = true;
++  if (!self.isFirstResponder)
++    [self becomeFirstResponder];
++  else if (changed)
++    [self reloadInputViews];
++  [self keepTextEntryClear];
++}
++
++- (void)keyboardChanged:(NSNotification*)notification {
++  if ([notification.name isEqualToString:UIKeyboardWillHideNotification])
++    self.keyboard_frame = CGRectNull;
++  else
++    self.keyboard_frame = [notification.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
++  [self keepTextEntryClear];
++}
++
++// Lifts the view so the field shows above the keyboard, its top kept on the view.
++- (void)keepTextEntryClear {
++  CGFloat lift = 0.0;
++  UIScreen* screen = self.window.screen;
++  if (self.text_entry_active && !CGRectIsNull(self.keyboard_frame) && screen != nil) {
++    CGAffineTransform shown = self.transform;
++    self.transform = CGAffineTransformIdentity;
++    CGRect keyboard = [self convertRect:self.keyboard_frame fromCoordinateSpace:screen.coordinateSpace];
++    self.transform = shown;
++    CGRect area = CGRectInset(self.text_entry_area, -12.0, -12.0);
++    if (CGRectIntersectsRect(area, keyboard))
++      lift = std::max<CGFloat>(0.0, std::min(CGRectGetMaxY(area) - CGRectGetMinY(keyboard), CGRectGetMinY(area)));
++  }
++  [UIView animateWithDuration:0.25
++                   animations:^{
++                     self.transform = CGAffineTransformMakeTranslation(0.0, -lift);
++                   }];
++}
 +@end
 +
 +#endif
-diff --git a/visage_windowing/windowing.cpp b/visage_windowing/windowing.cpp
-index ca418f4..72fd893 100644
---- a/visage_windowing/windowing.cpp
-+++ b/visage_windowing/windowing.cpp
-@@ -205,6 +205,57 @@ namespace visage {
-     }
-   }
- 
-+  // The first finger down is the mouse, so one finger does all a mouse does: hover just before the press, focus,
-+  // double clicks. A finger that lands while it is down presses a control of its own, and a finger that lands on a
-+  // control already pressed does nothing until it lifts.
-+  void Window::handleTouchDown(long long touch, int x, int y) {
-+    if (event_handler_ == nullptr)
-+      return;
-+
-+    if (mouse_touch_down_) {
-+      event_handler_->handleTouchDown(touch, x, y);
-+      return;
-+    }
-+    if (event_handler_->isPressedAt(x, y))
-+      return;
-+
-+    mouse_touch_down_ = true;
-+    mouse_touch_ = touch;
-+    handleMouseMove(x, y, kMouseButtonNone, kModifierNone);
-+    handleMouseDown(kMouseButtonLeft, x, y, kMouseButtonLeft, kModifierNone);
-+  }
-+
-+  void Window::handleTouchMove(long long touch, int x, int y) {
-+    if (event_handler_ == nullptr)
-+      return;
-+
-+    if (mouse_touch_down_ && touch == mouse_touch_)
-+      handleMouseMove(x, y, kMouseButtonLeft, kModifierNone);
-+    else
-+      event_handler_->handleTouchMove(touch, x, y);
-+  }
-+
-+  void Window::handleTouchUp(long long touch, int x, int y, bool cancelled) {
-+    bool is_mouse = mouse_touch_down_ && touch == mouse_touch_;
-+    if (is_mouse)
-+      mouse_touch_down_ = false;
-+    if (event_handler_ == nullptr)
-+      return;
-+
-+    if (!is_mouse)
-+      event_handler_->handleTouchUp(touch, x, y, cancelled);
-+    else if (cancelled) {
-+      // The system took the finger (a system gesture, an alert): every press ends as a cancelled one, which is how
-+      // the window ends them when it loses focus.
-+      handleFocusLost();
-+      handleFocusGained();
-+    }
-+    else {
-+      handleMouseUp(kMouseButtonLeft, x, y, kMouseButtonNone, kModifierNone);
-+      handleMouseLeave(kMouseButtonNone, kModifierNone);
-+    }
-+  }
-+
-   void Window::handleMouseWheel(float delta_x, float delta_y, float precise_x, float precise_y,
-                                 int x, int y, int button_state, int modifiers, bool momentum) {
-     if (event_handler_)
 diff --git a/visage_windowing/windowing.h b/visage_windowing/windowing.h
-index 6945223..436a879 100644
+index 6945223..03a0f7a 100644
 --- a/visage_windowing/windowing.h
 +++ b/visage_windowing/windowing.h
-@@ -94,6 +94,12 @@ namespace visage {
-       virtual void handleMouseWheel(float delta_x, float delta_y, float precise_x, float precise_y,
-                                     int mouse_x, int mouse_y, int button_state, int modifiers,
-                                     bool momentum) = 0;
-+      // The fingers down besides the one that is the mouse (Window::handleTouchDown): each presses the control it
-+      // lands on and keeps it until it lifts.
-+      virtual bool isPressedAt(int x, int y) const { return false; }
-+      virtual void handleTouchDown(long long touch, int x, int y) { }
-+      virtual void handleTouchMove(long long touch, int x, int y) { }
-+      virtual void handleTouchUp(long long touch, int x, int y, bool cancelled) { }
- 
-       virtual bool handleKeyDown(KeyCode key_code, int modifiers, bool repeat) = 0;
-       virtual bool handleKeyUp(KeyCode key_code, int modifiers) = 0;
-@@ -215,6 +221,11 @@ namespace visage {
+@@ -145,6 +145,9 @@ namespace visage {
+     virtual bool isShowing() const = 0;
+     virtual bool isClosed() const { return false; }
+     virtual void setWindowTitle(const std::string& title) = 0;
++    // A text field takes typing at `area` (logical pixels), mostly numbers when `numeric`, or no field does: a touch
++    // screen shows its keyboard for the field and keeps the field clear of it.
++    virtual void setTextEntry(bool active, Bounds area, bool numeric) { }
+     virtual void setFixedAspectRatio(bool fixed) { }
+     virtual IPoint maxWindowDimensions() const = 0;
+     virtual void setAlwaysOnTop(bool on_top) { }
+@@ -215,6 +218,29 @@ namespace visage {
      void handleMouseEnter(int x, int y);
      void handleMouseLeave(int button_state, int modifiers);
  
-+    // A touch screen's fingers, each named by a number that is its own while it is down.
-+    void handleTouchDown(long long touch, int x, int y);
-+    void handleTouchMove(long long touch, int x, int y);
-+    void handleTouchUp(long long touch, int x, int y, bool cancelled);
++    // A touch screen's fingers, each named by a number that is its own while it is down, at logical points. Whoever
++    // owns the window's content decides what each does: without a handler a finger does nothing.
++    class TouchHandler {
++    public:
++      virtual ~TouchHandler() = default;
++      virtual void touchDown(long long touch, Point at) = 0;
++      virtual void touchMove(long long touch, Point at) = 0;
++      virtual void touchUp(long long touch, Point at, bool cancelled) = 0;
++    };
++    void setTouchHandler(TouchHandler* handler) { touch_handler_ = handler; }
++    void handleTouchDown(long long touch, int x, int y) {
++      if (touch_handler_)
++        touch_handler_->touchDown(touch, convertToLogical({ x, y }));
++    }
++    void handleTouchMove(long long touch, int x, int y) {
++      if (touch_handler_)
++        touch_handler_->touchMove(touch, convertToLogical({ x, y }));
++    }
++    void handleTouchUp(long long touch, int x, int y, bool cancelled) {
++      if (touch_handler_)
++        touch_handler_->touchUp(touch, convertToLogical({ x, y }), cancelled);
++    }
 +
      void handleMouseWheel(float delta_x, float delta_y, float precise_x, float precise_y, int x,
                            int y, int button_state, int modifiers, bool momentum = false);
      void handleMouseWheel(float delta_x, float delta_y, int x, int y, int button_state,
-@@ -256,6 +267,8 @@ namespace visage {
+@@ -256,6 +282,7 @@ namespace visage {
      EventHandler* event_handler_ = nullptr;
      IPoint last_window_mouse_position_ = { 0, 0 };
      RepeatClick mouse_repeat_clicks_;
-+    long long mouse_touch_ = 0;
-+    bool mouse_touch_down_ = false;
++    TouchHandler* touch_handler_ = nullptr;
  
      std::function<void(double)> draw_callback_ = nullptr;
      std::function<void(const FrameDecoration&)> frame_decoration_callback_ = nullptr;

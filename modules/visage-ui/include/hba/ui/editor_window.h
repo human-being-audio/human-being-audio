@@ -4,7 +4,12 @@
 
 #include <hba/ui/controls.h>
 #include <hba/ui/theme.h>
+#include <hba/ui/touch_router.h>
 #include <visage/app.h>
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 #include <algorithm>
 #include <functional>
@@ -120,16 +125,33 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
             layout();
     }
 
+    // With fingers (Context::touch) the deck shows kTouchDeckGrowth design pixels taller, and what is placed to end
+    // where it starts (the stage) that much shorter, so its rows sit a finger apart.
+    static constexpr float kTouchDeckGrowth = 110.0f;
+    void setDeck(visage::Frame* deck) { deck_ = deck; }
+
     void layout() {
         context_.scale = window_.width() / defaultWidth_;
-        DesignRect gap;
-        for (const auto& [frame, r] : placed_)
+        float grow = 0.0f;
+        if constexpr (requires { static_cast<bool>(context_.touch); })
+            grow = context_.touch && deck_ != nullptr && away_ != deck_ ? kTouchDeckGrowth : 0.0f;
+        DesignRect gap, deck;
+        for (const auto& [frame, r] : placed_) {
             if (frame == away_)
                 gap = r;
+            if (frame == deck_)
+                deck = r;
+        }
         for (const auto& [frame, placed] : placed_) {
             if (frame == away_)
                 continue;
             DesignRect r = placed;
+            if (frame == deck_) {
+                r.y -= grow;
+                r.height += grow;
+            } else if (grow > 0.0f && r.y < deck.y && r.y + r.height == deck.y) {
+                r.height -= grow;
+            }
             if (r.y >= gap.y + gap.height)
                 r.y -= gap.height;
             else if (r.y + r.height >= gap.y + gap.height)
@@ -143,6 +165,8 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
         context_.model.refreshVisuals();
         if (onBeforeLiveTick)
             onBeforeLiveTick();
+        if constexpr (requires { static_cast<double>(context_.now); })
+            touch_.tick(static_cast<double>(context_.now));
         // Controls may add or remove themselves while ticking, so walk a copy
         // and verify each control is still registered before invoking tick().
         // The copy reuses its capacity, so a steady UI doesn't allocate every frame.
@@ -164,11 +188,16 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
         window_.setWindowDimensions(static_cast<float>(width), static_cast<float>(height));
         window_.show(parentView);
 #endif
+#if defined(__APPLE__) && TARGET_OS_IOS
+        if (auto* w = window_.window())
+            w->setTouchHandler(&touchBridge_);
+#endif
         startTimer(16);
     }
 
     void detach() {
         stopTimer();
+        touch_.cancelAll();
         if (window_.isShowing())
             window_.close();
     }
@@ -208,6 +237,9 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
 
     visage::ApplicationWindow& window() { return window_; }
     visage::Frame& rootFrame() { return window_; }
+    // A touch screen's fingers on the editor: the iPad's, and the tests' (hba::kit::Shell::finger).
+    TouchRouter& touch() { return touch_; }
+    const TouchRouter& touch() const { return touch_; }
 
     std::function<void(visage::Canvas&, float, float)> onDrawBackground;
     std::function<void()> onBeforeLiveTick;
@@ -218,8 +250,19 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
     ContextT& context_;
     float defaultWidth_ = 1280.0f;
     visage::ApplicationWindow window_;
+    TouchRouter touch_{window_};
+#if defined(__APPLE__) && TARGET_OS_IOS
+    struct TouchBridge final : visage::Window::TouchHandler {
+        explicit TouchBridge(TouchRouter& router) : router_(router) {}
+        void touchDown(long long touch, visage::Point at) override { router_.down(touch, at); }
+        void touchMove(long long touch, visage::Point at) override { router_.move(touch, at); }
+        void touchUp(long long touch, visage::Point at, bool cancelled) override { router_.up(touch, at, cancelled); }
+        TouchRouter& router_;
+    } touchBridge_{touch_};
+#endif
     std::vector<std::pair<visage::Frame*, DesignRect>> placed_;
     visage::Frame* away_ = nullptr;
+    visage::Frame* deck_ = nullptr;
     std::remove_cvref_t<decltype(std::declval<ContextT&>().live)> tickList_;
 };
 

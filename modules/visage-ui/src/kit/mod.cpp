@@ -121,7 +121,7 @@ void showControlMenu(Context& ctx, visage::Frame& anchor, int param, visage::Poi
             add.addOption(kAddBase + s, tagOf(model, s)).enable(!taken);
         }
         menu.addSubMenu(std::move(add));
-        if (!routes.empty())
+        if (!routes.empty() && !ctx.touch) // a finger has no Alt: its depths are in each route's row above
             menu.addOption(-3, "Alt-drag the control to set depth").enable(false);
     } else if (model.sourceCount() > 0) {
         menu.addOption(-3, "A choice, not a modulation target").enable(false);

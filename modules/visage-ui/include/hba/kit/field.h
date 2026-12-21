@@ -32,6 +32,7 @@ class EditField final : public visage::TextEditor {
 
   private:
     void style(float designSize);
+    void showKeyboard(bool shown);
 
     Context& context_;
     visage::Palette palette_;

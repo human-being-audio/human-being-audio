@@ -6,8 +6,13 @@
 #include "model.h"
 
 #include <hba/ui/theme.h>
+#include <hba/ui/touch_router.h>
 
 #include <visage/ui.h>
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 #include <algorithm>
 #include <cstdint>
@@ -56,6 +61,17 @@ struct Context {
     std::vector<Live*> live;
 
     float px(float designPixels) const { return designPixels * scale; }
+
+    // Played by fingers (an iPad's editor, or a script's `touch on`): the layouts give every control a finger's square.
+#if defined(__APPLE__) && TARGET_OS_IOS
+    bool touch = true;
+#else
+    bool touch = false;
+#endif
+    // A control's size across: px(designPixels), and with fingers at least the square Apple asks of a touch target.
+    float touchPx(float designPixels) const {
+        return touch ? std::max(px(designPixels), hba::ui::TouchRouter::kTarget) : px(designPixels);
+    }
     // A text size: scaled with the editor, but not below kMinTextPx.
     float textPx(float designSize) const { return std::max(px(designSize), std::min(designSize, kMinTextPx)); }
 

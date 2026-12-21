@@ -41,8 +41,8 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `ubuntu-26.04-packages.txt`
   - `patches/windows/` for the Visage Win32 fixes
   - `patches/macos/` for the Visage macOS key pass-through
-  - `patches/ios/` for the studio's iOS backend for Visage, which has none: a Metal view inside the host's UIView whose fingers each press a control of their own (the first one down is the mouse), applied on iOS only, where `hba_add_visage` also builds Visage's shader compiler for the Mac that is building
-  - `patches/juce/` (every platform: CMake scripts run as a patch step, as Windows' `patch` cannot apply a hunk to its CRLF sources) for JUCE's VST3 Program parameter, kept non-automatable so Live's 64-parameter count holds, and for clap-juce-extensions, which reads a host's typed value as UTF-8, plays each block under JUCE's callback lock as the VST3 and AU wrappers do, and reports an infinite tail as CLAP's `INT32_MAX`
+  - `patches/ios/` for the studio's iOS backend for Visage, which has none: a Metal view inside the host's UIView that hands its fingers to the studio's touch rules and shows the system keyboard while a text field takes typing, keeping the field above it, applied on iOS only, where `hba_add_visage` also builds Visage's shader compiler for the Mac that is building
+  - `patches/juce/` (every platform: CMake scripts run as a patch step, as Windows' `patch` cannot apply a hunk to its CRLF sources) for JUCE's VST3 Program parameter, kept non-automatable so Live's 64-parameter count holds, JUCE's AUv3 reset, which resets the processor so a host's transport stop silences it, and for clap-juce-extensions, which reads a host's typed value as UTF-8, plays each block under JUCE's callback lock as the VST3 and AU wrappers do, and reports an infinite tail as CLAP's `INT32_MAX`
 - `modules/`: shared studio C++ libraries consumed by products:
   - `modules/dsp` (`hba_dsp`): header-only real-time DSP primitives:
     - `adaa.h`
@@ -143,6 +143,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - single embedded Inter font bundle (`hba::ui::fonts`)
     - studio dark-chrome colour tokens, `colour::lerpArgb`/`scaleRgb`, `fontPx`, the one place a font is made and always with its display's scale, and the `Live` flag (`theme.h`)
     - the shared Visage window/timer host `StudioEditorWindow` (`editor_window.h`, with the Tab order a product may rank through `orderFocus`)
+    - a touch screen's fingers on an editor, the rules an iPad plays by and the desktop tests drive (`touch_router.h`: `TouchRouter`, each finger its own control, a control drawn smaller than 44 points answering in a 44-point square, nearest first, one within 22 points pressed, a held finger opening the control's menu, a double-tap from any fingers, and `TakesFingers`, a control that takes several at once, and `smallTargets`, the controls a finger cannot press in a square of a given side; its tests are `modules/visage-ui/tests/FingerTests.cpp`)
     - how big an editor is shown (`editor_size.h`: the size menu's steps, the scale it opens at, `fittedExtent`, the design shown whole in an area of another shape, and `EditorDesign`, a design size that fails to compile unless the editor opens whole on a 1366×768 screen)
     - `linearToDb`, the keyboard-focus ring, and `FocusVisibility` (`controls.h`)
     - the host preset menu's grouping (`preset_menu.h`: `forEachPresetGroup`, `copyABMenuLabel`)
@@ -153,7 +154,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `modules/visage-ui` also builds the **studio kit** (`hba_studio_kit`, namespace `hba::kit`, `include/hba/kit/`), which every editor links:
     - a product implements the runtime `kit::Model` (parameters and modulation sources by index, like JUCE's own parameters; wheel and arrow nudges call its virtual `beginNudge(id)`; `model.h`)
       - written once over the product's matrix and parameter tables by `TypedModel<Model, Kit>` (`typed_model.h`: the product's `Kit` names its matrix, help, macros and, where it has them, its Motion, units, source tags, ticks and what plays at rest; its model only what the engine reports and what is its own)
-      - shared by every frame through `kit::Context` (scale, the display's scale its text is measured at, clock, the product's light, modulation state; `context.h`)
+      - shared by every frame through `kit::Context` (scale, the display's scale its text is measured at, clock, the product's light, modulation state, and `touch`, the layout a finger plays, on iOS: `touchPx`, a size at least 44 points, a page's rows a finger apart, `rowAfter`, and the deck taller; `context.h`)
     - gets the controls with one hand:
       - `Tape` (engraved scale, ticks it snaps to, rail, typed values, Alt-drag depth, `setLabel` where a control is named by what it does now), `TokenRow`, `Toggle`, `TabRow`, `TextButton`, `EnvGraph`, `Chooser`, `DragPad` (`controls.h`, `pads.h`)
       - the voicing section every instrument shares (`voicing.h`: voice, portamento, glide drawn, bend, octave, quality, and the macro bar's summary that opens it)
@@ -174,7 +175,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - a place on a drawn surface that the keyboard and a screen reader can reach (`Hotspot`, `hotspot.h`)
       - MIDI learn on any control (`learn.h`: the menu's Learn and Forget, the control waiting, its CC mark, the editor's notices)
       - `Shell` (window, clock, overlay, off-screen driving, keyboard focus as a window gives it: a click to the control it lands on, Tab along the window's order; `shell.h`)
-        - with the shared harness script language (`script.h`, whose `focused` names the control the keys go to and whose `finger` is a finger down besides the pointer, as a touch screen has them; `Shell::finger`'s tests are `modules/visage-ui/tests/FingerTests.cpp`, which Diptych's UI tests build)
+        - with the shared harness script language (`script.h`, whose `focused` names the control the keys go to and whose `finger` is a finger on a touch screen played by the iPad's rules, `hold` a finger held until its menu opens, `touch on` the touch layout and `touchTargets SIDE` a failure for each control a finger cannot press in that square; `Shell::finger`'s tests are `modules/visage-ui/tests/FingerTests.cpp`, which Diptych's UI tests build)
         - the check for open or mismatched parameter and matrix gestures (`snapshot_gestures.h`: `SnapshotGestures`)
         - the harness's whole command line (`snapshot_main.h`: `runSnapshotMain`, a product's `<ns>-ui-snapshot` given its note, its own keys and, where it has them, its own shot options, and `--display-scale S`, the display's scale it draws at: 1 unless asked, whatever the machine's screen, so a picture or a test is the same on every machine; 2 draws as a Retina display does, and a test preset asks every `ui.script` test for one through `HBA_DISPLAY_SCALE`)
         - under `EditorBase`, which every product's `Editor` derives from for what a host drives (attach, size, Linux events, a PNG; `editor.h`)

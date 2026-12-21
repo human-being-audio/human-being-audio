@@ -655,7 +655,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
 // ============================================================================
 // 2. DUAL-FILTER OPTICAL REFRACTION CHAMBER (F1 Amethyst + F2 Cyan + Composite)
 // ============================================================================
-class DualFilterRefractionCanvas final : public visage::Frame, public Live {
+class DualFilterRefractionCanvas final : public visage::Frame, public Live, public hba::ui::TakesFingers {
   public:
     explicit DualFilterRefractionCanvas(Context& ctx) : ctx_(ctx) {
         ctx_.live.push_back(this);
@@ -682,12 +682,8 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
         }
     }
     ~DualFilterRefractionCanvas() override {
-        if (dragOrb_ >= 0) {
-            const ParamId cutId = (dragOrb_ == 1) ? ParamId::filt2Cutoff : ParamId::filt1Cutoff;
-            const ParamId resId = (dragOrb_ == 1) ? ParamId::filt2Res : ParamId::filt1Res;
-            dragOrb_ = -1;
-            ctx_.model.endPair(cutId, resId);
-        }
+        for (int orb = 0; orb < 2; ++orb)
+            letGo(orb);
         ctx_.leaveTip(*this);
         std::erase(ctx_.live, static_cast<Live*>(this));
     }
@@ -862,10 +858,10 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
 
         const Params& rest = ctx_.model.restParams();
         drawOrb(played[ParamId::filt1Cutoff], played[ParamId::filt1Res], rest[ParamId::filt1Cutoff],
-                rest[ParamId::filt1Res], prismLight(), "1", hoverOrb_ == 0 || dragOrb_ == 0);
+                rest[ParamId::filt1Res], prismLight(), "1", hoverOrb_ == 0 || held(0));
         if (f2Active) {
             drawOrb(played[ParamId::filt2Cutoff], played[ParamId::filt2Res], rest[ParamId::filt2Cutoff],
-                    rest[ParamId::filt2Res], cyanLight(), "2", hoverOrb_ == 1 || dragOrb_ == 1);
+                    rest[ParamId::filt2Res], cyanLight(), "2", hoverOrb_ == 1 || held(1));
         }
 
         // Top HUD Bar: F1 & F2 badges + clickable Routing pills
@@ -923,61 +919,33 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        if (dragOrb_ >= 0)
+        if (orbOf(0) >= 0)
             return;
-        ctx_.hideTip();
-        const int chip = chipAt(e.position.x, e.position.y);
-        if (chip >= 0) {
-            ctx_.model.begin(ParamId::filtRouting);
-            ctx_.model.set(ParamId::filtRouting, static_cast<float>(chip));
-            ctx_.model.end(ParamId::filtRouting);
-            ctx_.setFocus(Focus::filter2);
-            redraw();
-            return;
-        }
-
-        const int orb = nearestOrb(e.position.x, e.position.y);
-        const ParamId cutId = (orb == 1) ? ParamId::filt2Cutoff : ParamId::filt1Cutoff;
-        const ParamId resId = (orb == 1) ? ParamId::filt2Res : ParamId::filt1Res;
-
-        if (e.isRightButton()) {
-            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(cutId), e.position);
-            return;
-        }
-        if (!e.isLeftButton())
-            return;
-
-        ctx_.setFocus(orb == 1 ? Focus::filter2 : Focus::filter1);
-        if (e.repeat_click_count >= 2) {
-            ctx_.model.beginPair(cutId, resId);
-            ctx_.model.set(cutId, spec(cutId).def);
-            ctx_.model.set(resId, spec(resId).def);
-            ctx_.model.endPair(cutId, resId);
-            redraw();
-            return;
-        }
-
-        dragOrb_ = orb;
-        ctx_.model.beginPair(cutId, resId);
-        applyDrag(e.position.x, e.position.y);
+        press(0, e);
     }
 
-    void mouseDrag(const visage::MouseEvent& e) override {
-        if (dragOrb_ >= 0)
-            applyDrag(e.position.x, e.position.y);
-    }
+    void mouseDrag(const visage::MouseEvent& e) override { fingerDrag(0, e); }
 
     void mouseUp(const visage::MouseEvent& e) override {
-        if (dragOrb_ < 0 || !e.isLeftButton())
-            return;
-        const ParamId cutId = (dragOrb_ == 1) ? ParamId::filt2Cutoff : ParamId::filt1Cutoff;
-        const ParamId resId = (dragOrb_ == 1) ? ParamId::filt2Res : ParamId::filt1Res;
-        dragOrb_ = -1;
-        ctx_.model.endPair(cutId, resId);
+        if (e.isLeftButton() || e.isCancelled())
+            fingerUp(0, e);
+    }
+
+    // A finger on each orb moves both at once (the mouse is finger 0).
+    bool fingerDown(int finger, const visage::MouseEvent& e) override { return press(finger, e); }
+
+    void fingerDrag(int finger, const visage::MouseEvent& e) override {
+        if (const int orb = orbOf(finger); orb >= 0)
+            applyDrag(orb, e.position.x, e.position.y);
+    }
+
+    void fingerUp(int finger, const visage::MouseEvent&) override {
+        if (const int orb = orbOf(finger); orb >= 0)
+            letGo(orb);
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
-        if (dragOrb_ >= 0)
+        if (held(0) || held(1))
             return true;
         if (std::abs(e.wheel_delta_y) < 1.0e-5f)
             return false;
@@ -1042,7 +1010,69 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
         return (d2 < d1) ? 1 : 0;
     }
 
-    void applyDrag(float px, float py) {
+    static ParamId cutoffOf(int orb) { return orb == 1 ? ParamId::filt2Cutoff : ParamId::filt1Cutoff; }
+    static ParamId resonanceOf(int orb) { return orb == 1 ? ParamId::filt2Res : ParamId::filt1Res; }
+    bool held(int orb) const { return orbFinger_[static_cast<std::size_t>(orb)] >= 0; }
+    int orbOf(int finger) const {
+        for (int orb = 0; orb < 2; ++orb)
+            if (orbFinger_[static_cast<std::size_t>(orb)] == finger)
+                return orb;
+        return -1;
+    }
+
+    // Whether the press holds an orb: the nearest one no other finger holds.
+    bool press(int finger, const visage::MouseEvent& e) {
+        ctx_.hideTip();
+        const int chip = chipAt(e.position.x, e.position.y);
+        if (chip >= 0) {
+            ctx_.model.begin(ParamId::filtRouting);
+            ctx_.model.set(ParamId::filtRouting, static_cast<float>(chip));
+            ctx_.model.end(ParamId::filtRouting);
+            ctx_.setFocus(Focus::filter2);
+            redraw();
+            return false;
+        }
+
+        int orb = nearestOrb(e.position.x, e.position.y);
+        if (held(orb))
+            orb = 1 - orb;
+        const bool filter2 = filt2ModelAt(choiceOf(ctx_, ParamId::filt2Model)) != FilterModel::bypass;
+        if (held(orb) || (orb == 1 && !filter2))
+            return false;
+        const ParamId cutId = cutoffOf(orb), resId = resonanceOf(orb);
+
+        if (e.isRightButton()) {
+            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(cutId), e.position);
+            return false;
+        }
+        if (!e.isLeftButton())
+            return false;
+
+        ctx_.setFocus(orb == 1 ? Focus::filter2 : Focus::filter1);
+        if (e.repeat_click_count >= 2) {
+            ctx_.model.beginPair(cutId, resId);
+            ctx_.model.set(cutId, spec(cutId).def);
+            ctx_.model.set(resId, spec(resId).def);
+            ctx_.model.endPair(cutId, resId);
+            redraw();
+            return false;
+        }
+
+        orbFinger_[static_cast<std::size_t>(orb)] = finger;
+        ctx_.model.beginPair(cutId, resId);
+        applyDrag(orb, e.position.x, e.position.y);
+        return true;
+    }
+
+    void letGo(int orb) {
+        if (!held(orb))
+            return;
+        orbFinger_[static_cast<std::size_t>(orb)] = -1;
+        ctx_.model.endPair(cutoffOf(orb), resonanceOf(orb));
+        redraw();
+    }
+
+    void applyDrag(int orb, float px, float py) {
         const float topHud = ctx_.px(30.0f);
         const float gx = ctx_.px(30.0f);
         const float gy = topHud + ctx_.px(8.0f);
@@ -1050,8 +1080,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
         const float gh = std::max(32.0f, height() - topHud - ctx_.px(26.0f));
         const float u = std::clamp((px - gx) / gw, 0.0f, 1.0f);
         const float v = std::clamp(1.0f - (py - gy) / gh, 0.0f, 1.0f);
-        const ParamId cutId = (dragOrb_ == 1) ? ParamId::filt2Cutoff : ParamId::filt1Cutoff;
-        const ParamId resId = (dragOrb_ == 1) ? ParamId::filt2Res : ParamId::filt1Res;
+        const ParamId cutId = cutoffOf(orb), resId = resonanceOf(orb);
         ctx_.model.set(cutId, ctx_.model.throughRoutes(cutId, static_cast<double>(unitToFreq(u))));
         ctx_.model.set(resId, v);
         redraw();
@@ -1063,7 +1092,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live {
     std::vector<hba::kit::Hotspot*> chipRow_{};
     int hoverChip_ = -1;
     int hoverOrb_ = -1;
-    int dragOrb_ = -1;
+    std::array<int, 2> orbFinger_{-1, -1}; // the finger holding each orb (the mouse is 0), -1 for none
     float drawnKey_ = -1.0f;
 };
 
@@ -1214,7 +1243,8 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         };
         drawMiniGauge(gaugeY(0), "DRIVE", drive, goldLight());
         drawMiniGauge(gaugeY(1), "FILT FM", fFm, cyanLight());
-        caps(canvas, ctx_, "DRAG X DRIVE · Y FM", rx, h - ctx_.px(16.0f), ctx_.px(10.0f), 0.34f, 7.2f);
+        if (h - ctx_.px(16.0f) >= gaugeY(1) + ctx_.px(kGaugeH + 9.0f)) // a card shortened for fingers has no room
+            caps(canvas, ctx_, "DRAG X DRIVE · Y FM", rx, h - ctx_.px(16.0f), ctx_.px(10.0f), 0.34f, 7.2f);
 
         canvas.setColor(t.inkA(0.08f));
         canvas.roundedRectangleBorder(0.0f, 0.0f, w, h, r, ctx_.px(1.0f));
@@ -1314,7 +1344,7 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         static constexpr std::array<const char*, kShapers> kLbl{"CLN", "QRT", "CUB", "WRP", "SIN"};
         const float ch = ctx_.px(16.0f);
         const float cy = ctx_.px(5.0f);
-        const float cw = ctx_.px(34.0f);
+        const float cw = ctx_.touchPx(34.0f);
         const float gap = ctx_.px(3.5f);
         float rx = width() - ctx_.px(8.0f);
         for (int i = kShapers - 1; i >= 0; --i) {
@@ -1670,14 +1700,17 @@ class StagePanel final : public Panel {
                                     static_cast<int>(ModSource::wheel), static_cast<int>(ModSource::pressure),
                                     static_cast<int>(ModSource::slide), hba::kit::kNoSource})) {}
 
+    // Designed 411 tall; shorter (a deck grown for fingers) the cards give up the difference, the strips keep theirs.
     void resized() override {
-        prism_.setBounds(px(24.0f), px(12.0f), px(550.0f), px(346.0f));
-        filters_.setBounds(px(590.0f), px(12.0f), px(666.0f), px(212.0f));
-        shaper_.setBounds(px(590.0f), px(234.0f), px(326.0f), px(124.0f));
-        bloom_.setBounds(px(930.0f), px(234.0f), px(326.0f), px(124.0f));
-        strip_.setBounds(px(24.0f), px(366.0f), px(628.0f), px(38.0f));
+        const float cut = std::max(0.0f, 411.0f - height() / context_.scale);
+        const float k = (346.0f - cut) / 346.0f;
+        prism_.setBounds(px(24.0f), px(12.0f), px(550.0f), px(346.0f * k));
+        filters_.setBounds(px(590.0f), px(12.0f), px(666.0f), px(212.0f * k));
+        shaper_.setBounds(px(590.0f), px(12.0f + 222.0f * k), px(326.0f), px(124.0f * k));
+        bloom_.setBounds(px(930.0f), px(12.0f + 222.0f * k), px(326.0f), px(124.0f * k));
+        strip_.setBounds(px(24.0f), px(366.0f - cut), px(628.0f), px(38.0f));
         const float sw = std::min(px(590.0f), sources_.contentWidth());
-        sources_.setBounds(px(1256.0f) - sw, px(373.0f), sw, px(26.0f));
+        sources_.setBounds(px(1256.0f) - sw, px(373.0f - cut), sw, px(26.0f));
     }
 
     void draw(visage::Canvas& canvas) override {

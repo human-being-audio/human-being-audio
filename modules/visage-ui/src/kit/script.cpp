@@ -322,12 +322,20 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
                 return invalid("expected X Y");
             shell.pointer(P::doubleClick, x, y, shift);
             shell.pointer(P::up, x, y, shift);
-        } else if (cmd == "finger") { // a finger down besides the pointer: "finger 2 down 300 120"
+        } else if (cmd == "finger") { // a finger on a touch screen: "finger 1 down 300 120", "finger 2 hold 810 220"
             int finger = 0;
             std::string what;
-            const char* expected = "expected N down|drag|up|cancel X Y, N from 2: the pointer is the first finger";
-            if (!args(finger, what, x, y) || finger < 2)
+            const char* expected = "expected N down|drag|up|cancel|hold X Y, N from 1";
+            if (!args(finger, what, x, y) || finger < 1)
                 return invalid(expected);
+            if (what == "hold") { // held still until its menu opens, then lifted
+                if (shell.fingerHeld(finger))
+                    return invalid("this finger is down already: lift it first");
+                shell.finger(finger, P::down, x, y);
+                shell.advance(static_cast<int>(std::ceil(hba::ui::TouchRouter::kHoldSeconds * 60.0)) + 1);
+                shell.finger(finger, P::up, x, y);
+                continue;
+            }
             const std::optional<P> phase = what == "down"     ? std::optional(P::down)
                                            : what == "drag"   ? std::optional(P::drag)
                                            : what == "up"     ? std::optional(P::up)
@@ -336,8 +344,7 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             if (!phase)
                 return invalid(expected);
             if (*phase == P::drag && !shell.fingerHeld(finger))
-                return invalid(
-                    "this finger holds no control: use finger N down X Y first, on a control nothing presses");
+                return invalid("this finger is not down: use finger N down X Y first");
             shell.finger(finger, *phase, x, y);
         } else if (cmd == "wheel") {
             if (!args(x, y, d))
@@ -383,6 +390,24 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
                               : turn.kept        ? "Tab stays on '" + turn.names.back() + "'"
                                                  : "Tab did not come back after '" + turn.names.back() + "'")
                           << "\n";
+                ++failures;
+            }
+        } else if (cmd == "touch") { // the editor laid out for fingers, as an iPad's is, or for a pointer
+            std::string state;
+            if (!args(state) || (state != "on" && state != "off"))
+                return invalid("expected touch on|off");
+            shell.setTouch(state == "on");
+        } else if (cmd == "touchTargets") { // every control a finger can press in a square of SIDE points
+            float side = 0.0f;
+            if (!args(side) || side <= 0.0f)
+                return invalid("expected the side of the square a finger needs, in points: touchTargets 44");
+            const auto small = shell.host().touch().smallTargets(side);
+            std::cout << "touchTargets: " << small.size() << " under " << side << "\n";
+            for (const auto& target : small) {
+                const visage::Point at = target.control->positionInWindow();
+                std::cerr << "touchTargets: '" << target.control->name() << "' at " << at.x << "," << at.y << " ("
+                          << target.control->width() << " by " << target.control->height() << ") gives a finger "
+                          << target.largest << " points square, under " << side << "\n";
                 ++failures;
             }
         } else if (cmd == "choose") { // the rest of the line: the start of an option's name on the menu last opened

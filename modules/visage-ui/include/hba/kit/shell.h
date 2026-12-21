@@ -31,7 +31,10 @@ class Shell {
 
     // The deck: the frame an editor puts away where its area is too short for the whole design, the stage above it
     // and whatever is placed below it closing up (hba/kit/editor.h). An editor without one shows its design whole.
-    void setDeck(visage::Frame* deck) { deck_ = deck; }
+    void setDeck(visage::Frame* deck) {
+        deck_ = deck;
+        host_.setDeck(deck);
+    }
     void showDeck(bool shown);
     // The design's height with the deck away.
     float heightWithoutDeck() const;
@@ -52,15 +55,19 @@ class Shell {
     float displayScale() const { return displayScale_; }
     void openOffscreen(int width, int height);
     // Shows the editor at `scale` of its design size (1 = 100 %), as the size menu does.
+    // Lays the editor out for fingers, as an iPad's is (Context::touch), or for a pointer.
+    void setTouch(bool touch);
     void showAt(float scale);
     // Ticks the editor as if `ticks` frames of `dtSeconds` passed.
     void advance(int ticks, float dtSeconds = 1.0f / 60.0f);
     bool pointerHeld() const { return pressed_ != nullptr; }
     void pointer(Pointer phase, float designX, float designY, bool shift = false, float wheel = 0.0f);
-    // A finger down besides the pointer, as a touch screen's second finger is (the iOS backend, cmake/patches/ios):
-    // it presses the control it lands on and keeps it until it lifts, so two controls move at once. A finger that
-    // lands on a control already pressed does nothing until it lifts, and so does the pointer where a finger holds
-    // the control. `finger` counts from 2 (the pointer is the first); the phases are down, drag, up and cancel.
+    // A finger on a touch screen, played by the iPad's own rules (hba/ui/touch_router.h): it presses the control it
+    // lands on, or one within reach, and keeps it until it lifts, so two controls move at once; held still it opens
+    // the control's menu as time passes (advance); two quick taps are a double-click. The pointer is a mouse beside
+    // the fingers: a finger landing on what the pointer presses does nothing until it lifts, and so does the pointer
+    // where a finger holds the control, unless the control takes many fingers. The phases are down, drag, up and
+    // cancel.
     void finger(int finger, Pointer phase, float designX, float designY);
     bool fingerHeld(int finger) const;
     // Types into a text field and presses Return: the one open over a control if there is one, else the
@@ -119,12 +126,6 @@ class Shell {
     bool primed_ = false;
     float forcedDt_ = 0.0f; // > 0 while a script steps time itself
     visage::Frame* pressed_ = nullptr;
-    struct Finger {
-        int number = 0;
-        visage::Frame* pressed = nullptr;
-    };
-    std::vector<Finger> fingers_;
-    bool fingerHolds(const visage::Frame* frame) const;
     visage::Frame* hovered_ = nullptr;
     // Off screen no window keeps the keyboard focus, so the shell keeps it as one would.
     visage::Frame* focused_ = nullptr;
