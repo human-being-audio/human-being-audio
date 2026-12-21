@@ -101,7 +101,7 @@
     "motion2Length": "1/4",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Busy",
+        "Leap",
         "Strip",
         "Build",
         "Bounce",
@@ -117,9 +117,64 @@
             "amount": 0.5
         },
         {
+            "source": "Macro 1",
+            "dest": "voice1Pitch",
+            "amount": 0.24
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice1Decay",
+            "amount": -0.25,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
             "source": "Macro 2",
             "dest": "density",
             "amount": -0.5
+        },
+        {
+            "source": "Macro 2",
+            "dest": "voice1Decay",
+            "amount": -0.35,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 3",
@@ -135,6 +190,36 @@
             "source": "Macro 4",
             "dest": "motion2Depth",
             "amount": 1.0
+        },
+        {
+            "source": "Macro 4",
+            "dest": "voice1Sweep",
+            "amount": 0.28
+        },
+        {
+            "source": "Macro 4",
+            "dest": "voice2Pitch",
+            "amount": 0.23,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Motion 2",

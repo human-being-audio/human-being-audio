@@ -104,7 +104,7 @@
     "motion2Feel": "Triplet",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Busy",
+        "Chug",
         "Strip",
         "Build",
         "Triplets",
@@ -120,9 +120,64 @@
             "amount": 0.5
         },
         {
+            "source": "Macro 1",
+            "dest": "voice1SweepTime",
+            "amount": 0.43
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice5Character",
+            "amount": -0.35,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
             "source": "Macro 2",
             "dest": "density",
             "amount": -0.5
+        },
+        {
+            "source": "Macro 2",
+            "dest": "voice1Decay",
+            "amount": -0.35,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 3",

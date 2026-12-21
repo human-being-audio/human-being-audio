@@ -30,9 +30,39 @@
             "amount": 0.55
         },
         {
+            "source": "Macro 1",
+            "dest": "shiftMs",
+            "amount": 0.81,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
             "source": "Macro 2",
             "dest": "swing",
             "amount": -0.23
+        },
+        {
+            "source": "Macro 2",
+            "dest": "shiftMs",
+            "amount": -0.66
         },
         {
             "source": "Macro 3",
@@ -50,6 +80,11 @@
             "amount": 1.0
         },
         {
+            "source": "Macro 5",
+            "dest": "shiftMs",
+            "amount": -0.45
+        },
+        {
             "source": "Motion 1",
             "dest": "shiftMs",
             "amount": 0.4
@@ -58,6 +93,11 @@
             "source": "Macro 6",
             "dest": "motion2Depth",
             "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "shiftMs",
+            "amount": 0.44
         },
         {
             "source": "Motion 2",

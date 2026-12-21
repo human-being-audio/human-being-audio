@@ -18,8 +18,9 @@
 
 namespace cl {
 
-inline constexpr std::array<std::string_view, 8> kPresetCategories{
-    "Drum & Bass", "Halftime", "Jungle", "Breaks", "Club", "Bass Music", "Strike Body", "MIDI Slicer"};
+inline constexpr std::array<std::string_view, 11> kPresetCategories{
+    "Drum & Bass", "Halftime",    "Jungle",          "Breaks",      "Club",   "Bass Music",
+    "Strike Body", "MIDI Slicer", "Call & Response", "Turnarounds", "Minimal"};
 struct FactoryOrder : hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byName> {
     // The parameters' defaults with an empty grid, which the session shows by this name.
     static constexpr std::string_view opening = "Default Beat";

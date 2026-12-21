@@ -118,6 +118,36 @@
             "amount": 0.5
         },
         {
+            "source": "Macro 1",
+            "dest": "voice5Decay",
+            "amount": 0.56,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice2Pitch",
+            "amount": 0.15
+        },
+        {
             "source": "Macro 2",
             "dest": "density",
             "amount": -0.5

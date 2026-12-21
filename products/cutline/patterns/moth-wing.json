@@ -1,0 +1,55 @@
+{
+    "format": 3,
+    "name": "Moth Wing",
+    "category": "Minimal",
+    "bars": 1,
+    "lanes": {
+        "kick": {
+            "core": "X.........x.....",
+            "detail": "......o..o......"
+        },
+        "snare": {
+            "core": "....X.......X...",
+            "offsetMs": -1
+        },
+        "ghost": {
+            "groove": ".......o........",
+            "detail": ".............o..",
+            "offsetMs": 2
+        },
+        "clap": {
+            "detail": "...........o....",
+            "offsetMs": 4
+        },
+        "hat": {
+            "core": "..x.......x.....",
+            "groove": "......x.......x.",
+            "detail": "o.......o...o..."
+        },
+        "percA": {
+            "groove": "...X............",
+            "detail": "...........o....",
+            "offsetMs": -2
+        },
+        "percB": {
+            "groove": "...........X....",
+            "detail": ".....o..........",
+            "offsetMs": 3
+        }
+    },
+    "edits": [
+        {
+            "lane": "percB",
+            "step": 11,
+            "flam": true
+        }
+    ],
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "kick": "........x.....x.",
+            "snare": "..........x.xx.X",
+            "ghost": ".........o......"
+        }
+    }
+}

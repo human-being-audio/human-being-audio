@@ -102,7 +102,7 @@
     "motion2Length": "1 bar",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Busy",
+        "Hiss",
         "Open",
         "Rise",
         "Swell",
@@ -116,6 +116,36 @@
             "source": "Macro 1",
             "dest": "density",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice5ToneA",
+            "amount": 0.58
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice6Pan",
+            "amount": -0.64,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",

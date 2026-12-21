@@ -1,0 +1,61 @@
+{
+    "format": 3,
+    "name": "Hot Mic",
+    "category": "Turnarounds",
+    "bars": 1,
+    "lanes": {
+        "kick": {
+            "core": "X.........x.....",
+            "groove": ".............x..",
+            "detail": "...o..o........."
+        },
+        "snare": {
+            "core": "....X.......X...",
+            "offsetMs": 2
+        },
+        "ghost": {
+            "groove": ".......o.o......",
+            "detail": "...........o....",
+            "offsetMs": 2
+        },
+        "clap": {
+            "detail": "...............o",
+            "offsetMs": 4
+        },
+        "hat": {
+            "core": "x.....x...x.....",
+            "groove": "..x.....x...x...",
+            "detail": "....o.........o.",
+            "offsetMs": -2
+        },
+        "percA": {
+            "groove": "...........X....",
+            "detail": ".............o..",
+            "offsetMs": -2
+        },
+        "percB": {
+            "groove": "..............X.",
+            "detail": ".....o..........",
+            "offsetMs": 3
+        }
+    },
+    "edits": [
+        {
+            "lane": "percB",
+            "step": 14,
+            "ratchet": 4
+        },
+        {
+            "lane": "snare",
+            "step": 12,
+            "flam": true
+        }
+    ],
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "snare": "...............X",
+            "ghost": "............ooo."
+        }
+    }
+}

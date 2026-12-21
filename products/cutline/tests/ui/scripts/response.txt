@@ -1,0 +1,18 @@
+focus 8
+tick 30
+down 826 495
+up 826 495
+tick 10
+down 712 565
+up 712 565
+tick 12
+expect swing 0.11 0.001
+expect voice1Pitch 58 0.01
+expect macro1 0
+note on
+down 112 775
+drag 112 685
+up 112 685
+tick 8
+expect macro1 0.5 0.02
+note off

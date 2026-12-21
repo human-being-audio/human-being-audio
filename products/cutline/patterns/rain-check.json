@@ -1,0 +1,60 @@
+{
+    "format": 3,
+    "name": "Rain Check",
+    "category": "Call & Response",
+    "bars": 2,
+    "lanes": {
+        "kick": {
+            "core": "X..........x....|X.........x.....",
+            "detail": "......o..o......|...o.......o...."
+        },
+        "snare": {
+            "core": "....X.......X...|....X.......X...",
+            "offsetMs": 1
+        },
+        "ghost": {
+            "groove": "...o.o..........|.......o.....o..",
+            "detail": ".......o........|.........o......",
+            "offsetMs": 2
+        },
+        "clap": {
+            "detail": "...............o|...............o",
+            "offsetMs": 4
+        },
+        "hat": {
+            "core": "x.....x..o....x.|x.....x...x.....",
+            "groove": "..x.....x...x...|..x.....x.....x.",
+            "detail": "....o.....o.....|....o.......o...",
+            "offsetMs": -1
+        },
+        "percA": {
+            "groove": ".......X........|.....X..........",
+            "detail": "...........o....|.............o..",
+            "offsetMs": -2
+        },
+        "percB": {
+            "groove": "..............X.|...x.....X......",
+            "detail": "...o.o..........|.....o..........",
+            "offsetMs": 3
+        }
+    },
+    "edits": [
+        {
+            "lane": "percA",
+            "step": 7,
+            "flam": true
+        },
+        {
+            "lane": "percB",
+            "step": 25,
+            "ratchet": 2
+        }
+    ],
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "snare": "............X..X",
+            "ghost": ".............oo."
+        }
+    }
+}

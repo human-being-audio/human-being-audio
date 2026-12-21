@@ -1,0 +1,50 @@
+{
+    "format": 3,
+    "name": "Pocket Change",
+    "category": "Minimal",
+    "bars": 1,
+    "lanes": {
+        "kick": {
+            "core": "X.....x.........",
+            "detail": "..........o....."
+        },
+        "snare": {
+            "core": "....X.......X..."
+        },
+        "ghost": {
+            "groove": "...o............",
+            "detail": ".....o..........",
+            "offsetMs": 2
+        },
+        "clap": {
+            "detail": "...............o",
+            "offsetMs": 4
+        },
+        "hat": {
+            "core": "..x......o......",
+            "groove": "......x.........",
+            "detail": "o.......o...o...",
+            "offsetMs": -1
+        },
+        "openHat": {
+            "groove": "..............x."
+        },
+        "percA": {
+            "groove": ".......X........",
+            "detail": "...........o....",
+            "offsetMs": -2
+        },
+        "percB": {
+            "groove": "..........X.....",
+            "detail": ".............o..",
+            "offsetMs": 3
+        }
+    },
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "kick": "............x.x.",
+            "snare": ".............x.X"
+        }
+    }
+}

@@ -1,0 +1,307 @@
+{
+    "format": 3,
+    "name": "Slicer: Call Waiting",
+    "category": "MIDI Slicer",
+    "engineMode": "MIDI Slicer",
+    "slicerStyle": "Stab Chop",
+    "swing": 0.27,
+    "gateLen": 0.46,
+    "strumMs": 0.0,
+    "slicerLatch": true,
+    "motion1Shape": "Triangle",
+    "motion1Length": "2 bars",
+    "motion1Depth": 0.0,
+    "motion2Shape": "Ramp down",
+    "motion2Length": "2 bars",
+    "motion2Depth": 0.0,
+    "macroNames": [
+        "Pickup",
+        "Chop",
+        "Flow",
+        "Fade",
+        "Trip",
+        "Accent",
+        "Velvet",
+        "Lazy"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "shiftMs",
+            "amount": -0.84
+        },
+        {
+            "source": "Macro 1",
+            "dest": "swing",
+            "amount": 0.31,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "gateLen",
+            "amount": 0.27
+        },
+        {
+            "source": "Macro 1",
+            "dest": "velocity",
+            "amount": -0.08
+        },
+        {
+            "source": "Macro 2",
+            "dest": "gateLen",
+            "amount": -0.41
+        },
+        {
+            "source": "Macro 2",
+            "dest": "swing",
+            "amount": 0.27,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 3",
+            "dest": "motion1Depth",
+            "amount": 1.0
+        },
+        {
+            "source": "Motion 1",
+            "dest": "shiftMs",
+            "amount": 0.62
+        },
+        {
+            "source": "Motion 1",
+            "dest": "gateLen",
+            "amount": 0.43
+        },
+        {
+            "source": "Macro 4",
+            "dest": "motion2Depth",
+            "amount": 1.0
+        },
+        {
+            "source": "Motion 2",
+            "dest": "velocity",
+            "amount": 0.18
+        },
+        {
+            "source": "Motion 2",
+            "dest": "shiftMs",
+            "amount": 0.66
+        },
+        {
+            "source": "Macro 5",
+            "dest": "swing",
+            "amount": 0.47
+        },
+        {
+            "source": "Macro 5",
+            "dest": "dynamics",
+            "amount": 0.27
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shiftMs",
+            "amount": -0.45,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 6",
+            "dest": "dynamics",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 6",
+            "dest": "shiftMs",
+            "amount": -0.47,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 7",
+            "dest": "velocity",
+            "amount": -0.34
+        },
+        {
+            "source": "Macro 7",
+            "dest": "gateLen",
+            "amount": 0.14,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 8",
+            "dest": "shiftMs",
+            "amount": 0.76
+        },
+        {
+            "source": "Mod wheel",
+            "dest": "motion2Depth",
+            "amount": 1.0
+        }
+    ],
+    "bank": {
+        "scenes": [
+            {
+                "bars": 2,
+                "lanes": {
+                    "kick": {
+                        "core": "X..x............|X.....x.........",
+                        "groove": "...........x....|................",
+                        "detail": "..........o..o..|...o..........o."
+                    },
+                    "snare": {
+                        "core": "........X.......|........X.......",
+                        "offsetMs": -1
+                    },
+                    "ghost": {
+                        "groove": ".......o........|...o............",
+                        "detail": ".....o.....o....|.......o........",
+                        "offsetMs": 2
+                    },
+                    "clap": {
+                        "detail": "...........o....|...........o....",
+                        "offsetMs": 4
+                    },
+                    "hat": {
+                        "core": "x.....x.........|..x......o......",
+                        "groove": "..x.......x.....|......x.....x...",
+                        "detail": "........oo......|o...o...o.o.....",
+                        "offsetMs": -1
+                    },
+                    "openHat": {
+                        "groove": "..............x.|................"
+                    },
+                    "percA": {
+                        "groove": ".............X..|.....x.....X....",
+                        "detail": ".......o........|.............o..",
+                        "offsetMs": -2
+                    },
+                    "percB": {
+                        "groove": ".....X..........|..............X.",
+                        "detail": "...............o|.....o...o......",
+                        "offsetMs": 3
+                    }
+                },
+                "edits": [
+                    {
+                        "lane": "percA",
+                        "step": 13,
+                        "flam": true
+                    },
+                    {
+                        "lane": "percB",
+                        "step": 30,
+                        "ratchet": 3
+                    }
+                ],
+                "fill": {
+                    "beats": 1,
+                    "lanes": {
+                        "kick": "...............x",
+                        "snare": "...............X",
+                        "hat": "...............o"
+                    }
+                }
+            },
+            {},
+            {},
+            {}
+        ],
+        "slicer": {
+            "length": 16,
+            "steps": "X..x...xX.....x."
+        }
+    }
+}

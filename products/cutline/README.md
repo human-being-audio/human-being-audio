@@ -108,9 +108,17 @@ Stab, or Clip Slice for a captured clip.
 
 ## Factory content
 
-The library contains 88 patterns, 17 fills and 56 factory presets, each with its own eight macros. The drum presets
-play kits written for their genre, each within 1.25 dB of the bank's median level. The preset builder in `tools/build_presets.py`
-maps patterns to scenes and gives each preset its kit; `tools/assign_macros.py` writes the macros.
+The library contains 120 patterns, 17 fills and 100 factory presets, each with eight named macros. The first 56
+keep their host program numbers and their sound at rest. The next 44 include 12 two-bar Call & Response grooves,
+12 one-bar Turnarounds, eight Minimal beats and 12 more MIDI Slicer presets, bringing the slicer total to 19.
+In each of the new presets the mod wheel brings in one of the two Motion lanes.
+
+Try Raid on Pirate Reply to trade the first percussion part for a lower, louder answer. On Floor Tom Fall,
+Plunge drops both toms and lets the second ring out. These tuning moves shape the internal kit. For a MIDI
+instrument, hold a chord on Slicer: Folding Fan and turn Cascade to spread the notes and lengthen their gates.
+
+Each drum kit plays within 1.25 dB of the bank's median level. The preset builder in `tools/build_presets.py`
+maps patterns to scenes and gives each preset its kit. `tools/assign_macros.py` writes the matrix assignments.
 
 ## Files
 

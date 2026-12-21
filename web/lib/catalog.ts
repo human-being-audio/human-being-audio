@@ -237,7 +237,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 88 patterns, 17 fills and 56 factory presets with eight macros each.",
+      "Includes 120 patterns, 17 fills and 100 factory presets with eight named macros each.",
   },
 
   "torus-glide": {

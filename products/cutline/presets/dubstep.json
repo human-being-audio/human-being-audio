@@ -101,7 +101,7 @@
     "motion2Length": "1/4",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Busy",
+        "Growl",
         "Strip",
         "Build",
         "Stutter",
@@ -115,6 +115,36 @@
             "source": "Macro 1",
             "dest": "density",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice1ToneA",
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice2Pitch",
+            "amount": -0.27,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
@@ -137,6 +167,36 @@
             "amount": 1.0
         },
         {
+            "source": "Macro 4",
+            "dest": "voice1Sweep",
+            "amount": 0.28
+        },
+        {
+            "source": "Macro 4",
+            "dest": "voice2Pitch",
+            "amount": 0.23,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
             "source": "Motion 2",
             "dest": "density",
             "amount": 0.5
@@ -150,6 +210,11 @@
             "source": "Macro 5",
             "dest": "voice1Pitch",
             "amount": -0.1
+        },
+        {
+            "source": "Macro 5",
+            "dest": "voice1Level",
+            "amount": -0.07
         },
         {
             "source": "Macro 6",

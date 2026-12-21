@@ -1,0 +1,61 @@
+{
+    "format": 3,
+    "name": "Splice Point",
+    "category": "Turnarounds",
+    "bars": 1,
+    "lanes": {
+        "kick": {
+            "core": "X.....x.........",
+            "groove": ".........x......",
+            "detail": "..........oo...."
+        },
+        "snare": {
+            "core": "....X.......X...",
+            "offsetMs": 2
+        },
+        "ghost": {
+            "groove": "...........o....",
+            "detail": ".......o.o......",
+            "offsetMs": 2
+        },
+        "clap": {
+            "detail": "...........o....",
+            "offsetMs": 4
+        },
+        "hat": {
+            "core": "x.....x...x.....",
+            "groove": "..x.....x...x...",
+            "detail": "....o.........o."
+        },
+        "percA": {
+            "groove": ".......X........",
+            "detail": ".............o..",
+            "offsetMs": -2
+        },
+        "percB": {
+            "groove": ".............X..",
+            "detail": "..............o.",
+            "offsetMs": 3
+        }
+    },
+    "edits": [
+        {
+            "lane": "kick",
+            "step": 9,
+            "ratchet": 2
+        },
+        {
+            "lane": "snare",
+            "step": 12,
+            "flam": true
+        }
+    ],
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "kick": "........x.x.....",
+            "snare": ".........x..x.xX",
+            "ghost": "...........o...."
+        }
+    }
+}

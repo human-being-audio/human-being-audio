@@ -1,0 +1,58 @@
+{
+    "format": 3,
+    "name": "Torque Wrench",
+    "category": "Turnarounds",
+    "bars": 1,
+    "lanes": {
+        "kick": {
+            "core": "X...x...........",
+            "groove": "........x...x..."
+        },
+        "snare": {
+            "core": "....X.......X...",
+            "offsetMs": 1
+        },
+        "ghost": {
+            "groove": ".......o........",
+            "detail": ".....o..........",
+            "offsetMs": 2
+        },
+        "clap": {
+            "detail": "...........o....",
+            "offsetMs": 4
+        },
+        "hat": {
+            "core": "..x.......x.....",
+            "groove": "......x.........",
+            "detail": "o.......o..o.o..",
+            "offsetMs": -1
+        },
+        "openHat": {
+            "groove": "..............x."
+        },
+        "percA": {
+            "groove": "...X............",
+            "detail": ".........o......",
+            "offsetMs": -2
+        },
+        "percB": {
+            "groove": ".........X......",
+            "detail": "...............o",
+            "offsetMs": 3
+        }
+    },
+    "edits": [
+        {
+            "lane": "kick",
+            "step": 12,
+            "ratchet": 2
+        }
+    ],
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "kick": "............xxx.",
+            "snare": "...............X"
+        }
+    }
+}

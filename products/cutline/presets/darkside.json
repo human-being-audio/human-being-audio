@@ -103,7 +103,7 @@
     "motion2Length": "1/2",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Busy",
+        "Abyss",
         "Strip",
         "Fall",
         "Chop",
@@ -117,6 +117,36 @@
             "source": "Macro 1",
             "dest": "density",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice2Pitch",
+            "amount": -0.25
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice1SweepTime",
+            "amount": 0.38,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
