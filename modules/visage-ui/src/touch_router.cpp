@@ -43,37 +43,124 @@ bool TouchRouter::isControl(const visage::Frame& frame) const {
     return frame.acceptsKeystrokes() || dynamic_cast<const TakesFingers*>(&frame) != nullptr;
 }
 
-visage::Frame* TouchRouter::target(visage::Point at) const {
+TouchRouter::Aim TouchRouter::aim(visage::Point at) const {
     visage::Frame* hit = root_.frameAtPoint(at);
     if (hit == nullptr)
-        return nullptr;
+        return {};
+    bool onControl = false;
     for (const visage::Frame* frame = hit; frame != nullptr && frame != &root_; frame = frame->parent())
-        if (isControl(*frame))
-            return hit;
+        onControl = onControl || isControl(*frame);
 
-    // A control within reach, nearest first. It counts only where it is on top at its point nearest the finger, so
-    // nothing under an overlay is pressed through it.
+    // A control's own square beats another's reach; within each, the nearest wins.
     visage::Frame* best = nullptr;
-    float bestDistance = kReach;
+    float bestDistance = 0.0f;
+    bool bestOwn = false;
     const auto visit = [&](auto& self, visage::Frame& parent) -> void {
         for (visage::Frame* child : parent.children()) {
-            if (!child->isVisible())
+            if (!child->isVisible() || child->width() <= 0.0f || child->height() <= 0.0f)
                 continue;
             if (isControl(*child)) {
                 const visage::Point origin = child->positionInWindow();
                 const visage::Point nearest{std::clamp(at.x, origin.x, origin.x + std::max(0.0f, child->width() - 0.5f)),
                                             std::clamp(at.y, origin.y, origin.y + std::max(0.0f, child->height() - 0.5f))};
                 const float d = distance(at, nearest);
-                if (d <= bestDistance && inside(root_.frameAtPoint(nearest), child)) {
-                    best = child;
-                    bestDistance = d;
+                const float growX = std::max(0.0f, (kSquare - child->width()) / 2.0f);
+                const float growY = std::max(0.0f, (kSquare - child->height()) / 2.0f);
+                const bool inSquare = std::abs(at.x - nearest.x) <= growX && std::abs(at.y - nearest.y) <= growY;
+                // A drawn place is pressed by the surface under it.
+                visage::Frame* receiver = child;
+                while (receiver != nullptr && receiver->ignoresMouseEvents())
+                    receiver = receiver->parent();
+                // It counts only where it is on top at its point nearest the finger, so nothing under an overlay is
+                // pressed through it.
+                const bool own = d == 0.0f || inSquare;
+                // Sampled a pixel inside its edge, which a frame's bounds round to.
+                const visage::Point probe{
+                    std::clamp(at.x, origin.x + std::min(1.0f, child->width() * 0.5f),
+                               origin.x + std::max(child->width() * 0.5f, child->width() - 1.0f)),
+                    std::clamp(at.y, origin.y + std::min(1.0f, child->height() * 0.5f),
+                               origin.y + std::max(child->height() * 0.5f, child->height() - 1.0f))};
+                if ((own || (!onControl && d <= kReach)) && receiver != nullptr &&
+                    inside(root_.frameAtPoint(probe), receiver)) {
+                    if (best == nullptr || inside(child, best) ||
+                        (!inside(best, child) && ((own && !bestOwn) || (own == bestOwn && d <= bestDistance)))) {
+                        best = child;
+                        bestDistance = d;
+                        bestOwn = own;
+                    }
                 }
             }
             self(self, *child);
         }
     };
     visit(visit, root_);
-    return best != nullptr ? best : hit;
+    if (best == nullptr)
+        return {.frame = hit, .at = at};
+    if (best->ignoresMouseEvents()) {
+        visage::Frame* receiver = best;
+        while (receiver->ignoresMouseEvents())
+            receiver = receiver->parent();
+        const visage::Point origin = best->positionInWindow();
+        return {.frame = receiver,
+                .at = {std::clamp(at.x, origin.x + 0.5f, origin.x + std::max(0.5f, best->width() - 1.0f)),
+                       std::clamp(at.y, origin.y + 0.5f, origin.y + std::max(0.5f, best->height() - 1.0f))},
+                .control = best};
+    }
+    return {.frame = inside(hit, best) ? hit : best, .at = at, .control = best};
+}
+
+std::vector<TouchRouter::Small> TouchRouter::smallTargets(float side, float step) const {
+    std::vector<const visage::Frame*> controls;
+    const auto visit = [&](auto& self, const visage::Frame& parent) -> void {
+        for (const visage::Frame* child : parent.children()) {
+            if (!child->isVisible() || child->width() <= 0.0f || child->height() <= 0.0f)
+                continue;
+            if (isControl(*child))
+                controls.push_back(child);
+            self(self, *child);
+        }
+    };
+    visit(visit, window_);
+
+    const int columns = std::max(1, static_cast<int>(window_.width() / step));
+    const int rows = std::max(1, static_cast<int>(window_.height() / step));
+    const visage::Point origin = window_.positionInWindow();
+    std::vector<const visage::Frame*> hit(static_cast<std::size_t>(columns * rows));
+    for (int r = 0; r < rows; ++r)
+        for (int c = 0; c < columns; ++c)
+            hit[static_cast<std::size_t>(r * columns + c)] =
+                aim({origin.x + (static_cast<float>(c) + 0.5f) * step, origin.y + (static_cast<float>(r) + 0.5f) * step})
+                    .control;
+
+    // The largest square of samples each control fills: a sample's square is the smallest of its three earlier
+    // neighbours' plus one.
+    std::vector<int> run(hit.size(), 0);
+    std::vector<int> largest(controls.size(), 0);
+    for (int r = 0; r < rows; ++r)
+        for (int c = 0; c < columns; ++c) {
+            const auto i = static_cast<std::size_t>(r * columns + c);
+            const visage::Frame* frame = hit[i];
+            if (frame == nullptr)
+                continue;
+            int n = 1;
+            if (r > 0 && c > 0) {
+                const auto up = i - static_cast<std::size_t>(columns), left = i - 1, diagonal = up - 1;
+                if (hit[up] == frame && hit[left] == frame && hit[diagonal] == frame)
+                    n = 1 + std::min({run[up], run[left], run[diagonal]});
+            }
+            run[i] = n;
+            const auto it = std::find(controls.begin(), controls.end(), frame);
+            if (it != controls.end()) {
+                auto& best = largest[static_cast<std::size_t>(it - controls.begin())];
+                best = std::max(best, n);
+            }
+        }
+
+    std::vector<Small> small;
+    for (std::size_t i = 0; i < controls.size(); ++i)
+        if (static_cast<float>(largest[i] + 1) * step <= side)
+            small.push_back({controls[i], static_cast<float>(largest[i]) * step});
+    return small;
 }
 
 TouchRouter::Finger* TouchRouter::find(long long id) {
@@ -109,8 +196,8 @@ visage::MouseEvent TouchRouter::event(const Finger& finger, visage::Point at, vi
                                       bool down) const {
     visage::MouseEvent e;
     e.event_frame = finger.frame;
-    e.window_position = at;
-    e.position = at - finger.frame->positionInWindow();
+    e.window_position = at + finger.shift;
+    e.position = e.window_position - finger.frame->positionInWindow();
     e.relative_position = e.position;
     e.button_id = button;
     e.button_state = (down ? button : visage::kMouseButtonNone) | visage::kMouseButtonTouch;
@@ -124,7 +211,8 @@ void TouchRouter::down(long long id, visage::Point at) {
     if (find(id) != nullptr)
         return;
 
-    Finger finger{.id = id, .frame = target(at), .start = at, .last = at, .downAt = now_};
+    const Aim aimed = aim(at);
+    Finger finger{.id = id, .frame = aimed.frame, .start = at, .last = at, .shift = aimed.at - at, .downAt = now_};
     auto* takes = dynamic_cast<TakesFingers*>(finger.frame);
     if (finger.frame != nullptr && takes == nullptr && pressed(finger.frame))
         finger.frame = nullptr;

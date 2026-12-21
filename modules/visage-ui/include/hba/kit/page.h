@@ -166,13 +166,21 @@ class Page : public Panel, public hba::ui::DescribedGroup {
     std::function<bool()> onTick; // return true to repaint
 
     float leftBottom() const { return leftBottom_; }
+    // Where a row `height` tall placed after the left column goes: just below it, or with fingers a finger's square
+    // below its last row.
+    float rowAfter(float height) const {
+        const float y = leftBottom_ + px(2.0f);
+        return context_.touch ? std::max(y, lastCentre_ + hba::ui::TouchRouter::kTarget + 1.0f - height * 0.5f) : y;
+    }
 
     void resized() override {
         if (tabs_)
             tabs_->setBounds(px(kLeftX), px(21.0f), px(kLeftW), px(20.0f));
-        float y = px(title_ ? 98.0f : 52.0f);
+        // With fingers the rows sit a finger's square apart, and the description gives them its room.
+        const bool touch = context_.touch;
+        float y = px(title_ ? (touch ? 90.0f : 98.0f) : 52.0f);
         roleLines_.clear();
-        if (!role_.empty() && title_) { // wrapped to the column, as it is drawn
+        if (!role_.empty() && title_ && !touch) { // wrapped to the column, as it is drawn
             std::string line;
             std::size_t at = 0;
             while (at <= role_.size()) {
@@ -192,16 +200,21 @@ class Page : public Panel, public hba::ui::DescribedGroup {
             y += px(17.0f * static_cast<float>(roleLines_.size()) + 4.0f);
         }
         const float w = px(kLeftW);
+        float centre = -hba::ui::TouchRouter::kTarget;
         for (auto& item : left_) {
             if (!item.caption.empty())
                 y += px(15.0f);
             const float h = item.row         ? item.row->preferredHeight(w)
                             : item.preferred ? item.preferred(w)
                                              : px(item.height);
+            if (touch)
+                y = std::max(y, centre + hba::ui::TouchRouter::kTarget + 1.0f - h * 0.5f);
             item.frame->setBounds(px(kLeftX), y, item.width > 0.0f ? px(item.width) : w, h);
+            centre = y + h * 0.5f;
             y += h + px(item.row || item.preferred ? 8.0f : 5.0f);
         }
         leftBottom_ = y;
+        lastCentre_ = centre;
 
         const auto stack = [&](std::vector<Tape*>& list, float x, float width_) {
             const auto n = list.size();
@@ -288,6 +301,7 @@ class Page : public Panel, public hba::ui::DescribedGroup {
     std::string eyebrow_;
     std::function<std::string()> title_;
     std::string drawnTitle_, note_, role_;
+    float lastCentre_ = 0.0f;
     std::vector<std::string> roleLines_;
     std::vector<LeftItem> left_;
     std::vector<Tape*> tapes_, tapesRight_;

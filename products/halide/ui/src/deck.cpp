@@ -960,7 +960,7 @@ std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     ratio.setRelevant([&ctx, field] { return std::lround(ctx.model.get(field(ModField::follow))) != 0; });
     p.onLayout = [&p, &follow, &ratio] {
         const float half = (kLeftW - 16.0f) * 0.5f;
-        const float y = p.leftBottom() + p.px(2.0f);
+        const float y = p.rowAfter(p.px(22.0f));
         follow.setBounds(p.px(kLeftX), y, p.px(half), p.px(22.0f));
         ratio.setBounds(p.px(kLeftX + half + 16.0f), y, p.px(half), p.px(22.0f));
     };

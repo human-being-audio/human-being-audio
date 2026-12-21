@@ -6,6 +6,7 @@
 //   shift 0|1 | alt 0|1 | right 0|1 | type TEXT | key NAME | tick N | time N | still N | wait MS | size PERCENT
 //   param KEY VALUE | print KEY | expect KEY VALUE [TOLERANCE] | note on|off | shot FILE
 //   choose OPTION | offers OPTION | greyed OPTION | lacks OPTION | dismiss | cc CC VALUE | focused NAME | named
+//   touch on|off | touchTargets SIDE
 // where KEY is gestures (the current gesture fault and open count), or a parameter's key or a matrix route's field:
 // route.SLOT.amount|source|dest|points, or route.SLOT.at.X (its response at X across the source's travel; SLOT counts
 // from 1); or the preset list: presets.count, presets.in.CATEGORY, presets.named.NAME ('_' for a space); or the hover
@@ -30,6 +31,9 @@
 // `shift 1` holds it. `focused` fails unless the control with the focus has a name starting NAME. `named` presses
 // Tab until the focus comes back, a whole turn of the editor as it shows, and fails on a stop with no name, a stop Tab
 // cannot leave, or a turn that does not come back.
+// `touch on` lays the editor out for fingers, as an iPad's is (Context::touch). `touchTargets` fails, naming each, for
+// every control showing that a finger cannot press anywhere in a square of SIDE points (the window's pixels at a display
+// scale of 1: run it at the size an iPad shows the design), by the iPad's own hit rule (hba/ui/touch_router.h).
 // `still` first lets the library draw every fingerprint it is measuring, then counts its N frames.
 // It prints "gestures open at end: N". A gesture left open, an `expect` that does not hold, a `still` during which
 // anything redraws (an idle editor must not), a `type` with no text field showing or a `key` nothing took fails the

@@ -31,7 +31,10 @@ class Shell {
 
     // The deck: the frame an editor puts away where its area is too short for the whole design, the stage above it
     // and whatever is placed below it closing up (hba/kit/editor.h). An editor without one shows its design whole.
-    void setDeck(visage::Frame* deck) { deck_ = deck; }
+    void setDeck(visage::Frame* deck) {
+        deck_ = deck;
+        host_.setDeck(deck);
+    }
     void showDeck(bool shown);
     // The design's height with the deck away.
     float heightWithoutDeck() const;
@@ -52,6 +55,8 @@ class Shell {
     float displayScale() const { return displayScale_; }
     void openOffscreen(int width, int height);
     // Shows the editor at `scale` of its design size (1 = 100 %), as the size menu does.
+    // Lays the editor out for fingers, as an iPad's is (Context::touch), or for a pointer.
+    void setTouch(bool touch);
     void showAt(float scale);
     // Ticks the editor as if `ticks` frames of `dtSeconds` passed.
     void advance(int ticks, float dtSeconds = 1.0f / 60.0f);

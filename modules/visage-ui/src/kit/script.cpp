@@ -392,6 +392,24 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
                           << "\n";
                 ++failures;
             }
+        } else if (cmd == "touch") { // the editor laid out for fingers, as an iPad's is, or for a pointer
+            std::string state;
+            if (!args(state) || (state != "on" && state != "off"))
+                return invalid("expected touch on|off");
+            shell.setTouch(state == "on");
+        } else if (cmd == "touchTargets") { // every control a finger can press in a square of SIDE points
+            float side = 0.0f;
+            if (!args(side) || side <= 0.0f)
+                return invalid("expected the side of the square a finger needs, in points: touchTargets 44");
+            const auto small = shell.host().touch().smallTargets(side);
+            std::cout << "touchTargets: " << small.size() << " under " << side << "\n";
+            for (const auto& target : small) {
+                const visage::Point at = target.control->positionInWindow();
+                std::cerr << "touchTargets: '" << target.control->name() << "' at " << at.x << "," << at.y << " ("
+                          << target.control->width() << " by " << target.control->height() << ") gives a finger "
+                          << target.largest << " points square, under " << side << "\n";
+                ++failures;
+            }
         } else if (cmd == "choose") { // the rest of the line: the start of an option's name on the menu last opened
             if (done())
                 return invalid("expected a non-empty name");

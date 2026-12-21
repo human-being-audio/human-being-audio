@@ -125,16 +125,33 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
             layout();
     }
 
+    // With fingers (Context::touch) the deck shows kTouchDeckGrowth design pixels taller, and what is placed to end
+    // where it starts (the stage) that much shorter, so its rows sit a finger apart.
+    static constexpr float kTouchDeckGrowth = 110.0f;
+    void setDeck(visage::Frame* deck) { deck_ = deck; }
+
     void layout() {
         context_.scale = window_.width() / defaultWidth_;
-        DesignRect gap;
-        for (const auto& [frame, r] : placed_)
+        float grow = 0.0f;
+        if constexpr (requires { static_cast<bool>(context_.touch); })
+            grow = context_.touch && deck_ != nullptr && away_ != deck_ ? kTouchDeckGrowth : 0.0f;
+        DesignRect gap, deck;
+        for (const auto& [frame, r] : placed_) {
             if (frame == away_)
                 gap = r;
+            if (frame == deck_)
+                deck = r;
+        }
         for (const auto& [frame, placed] : placed_) {
             if (frame == away_)
                 continue;
             DesignRect r = placed;
+            if (frame == deck_) {
+                r.y -= grow;
+                r.height += grow;
+            } else if (grow > 0.0f && r.y < deck.y && r.y + r.height == deck.y) {
+                r.height -= grow;
+            }
             if (r.y >= gap.y + gap.height)
                 r.y -= gap.height;
             else if (r.y + r.height >= gap.y + gap.height)
@@ -245,6 +262,7 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
 #endif
     std::vector<std::pair<visage::Frame*, DesignRect>> placed_;
     visage::Frame* away_ = nullptr;
+    visage::Frame* deck_ = nullptr;
     std::remove_cvref_t<decltype(std::declval<ContextT&>().live)> tickList_;
 };
 

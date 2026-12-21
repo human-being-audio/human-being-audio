@@ -1243,7 +1243,8 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         };
         drawMiniGauge(gaugeY(0), "DRIVE", drive, goldLight());
         drawMiniGauge(gaugeY(1), "FILT FM", fFm, cyanLight());
-        caps(canvas, ctx_, "DRAG X DRIVE · Y FM", rx, h - ctx_.px(16.0f), ctx_.px(10.0f), 0.34f, 7.2f);
+        if (h - ctx_.px(16.0f) >= gaugeY(1) + ctx_.px(kGaugeH + 9.0f)) // a card shortened for fingers has no room
+            caps(canvas, ctx_, "DRAG X DRIVE · Y FM", rx, h - ctx_.px(16.0f), ctx_.px(10.0f), 0.34f, 7.2f);
 
         canvas.setColor(t.inkA(0.08f));
         canvas.roundedRectangleBorder(0.0f, 0.0f, w, h, r, ctx_.px(1.0f));
@@ -1343,7 +1344,7 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         static constexpr std::array<const char*, kShapers> kLbl{"CLN", "QRT", "CUB", "WRP", "SIN"};
         const float ch = ctx_.px(16.0f);
         const float cy = ctx_.px(5.0f);
-        const float cw = ctx_.px(34.0f);
+        const float cw = ctx_.touchPx(34.0f);
         const float gap = ctx_.px(3.5f);
         float rx = width() - ctx_.px(8.0f);
         for (int i = kShapers - 1; i >= 0; --i) {
@@ -1699,14 +1700,17 @@ class StagePanel final : public Panel {
                                     static_cast<int>(ModSource::wheel), static_cast<int>(ModSource::pressure),
                                     static_cast<int>(ModSource::slide), hba::kit::kNoSource})) {}
 
+    // Designed 411 tall; shorter (a deck grown for fingers) the cards give up the difference, the strips keep theirs.
     void resized() override {
-        prism_.setBounds(px(24.0f), px(12.0f), px(550.0f), px(346.0f));
-        filters_.setBounds(px(590.0f), px(12.0f), px(666.0f), px(212.0f));
-        shaper_.setBounds(px(590.0f), px(234.0f), px(326.0f), px(124.0f));
-        bloom_.setBounds(px(930.0f), px(234.0f), px(326.0f), px(124.0f));
-        strip_.setBounds(px(24.0f), px(366.0f), px(628.0f), px(38.0f));
+        const float cut = std::max(0.0f, 411.0f - height() / context_.scale);
+        const float k = (346.0f - cut) / 346.0f;
+        prism_.setBounds(px(24.0f), px(12.0f), px(550.0f), px(346.0f * k));
+        filters_.setBounds(px(590.0f), px(12.0f), px(666.0f), px(212.0f * k));
+        shaper_.setBounds(px(590.0f), px(12.0f + 222.0f * k), px(326.0f), px(124.0f * k));
+        bloom_.setBounds(px(930.0f), px(12.0f + 222.0f * k), px(326.0f), px(124.0f * k));
+        strip_.setBounds(px(24.0f), px(366.0f - cut), px(628.0f), px(38.0f));
         const float sw = std::min(px(590.0f), sources_.contentWidth());
-        sources_.setBounds(px(1256.0f) - sw, px(373.0f), sw, px(26.0f));
+        sources_.setBounds(px(1256.0f) - sw, px(373.0f - cut), sw, px(26.0f));
     }
 
     void draw(visage::Canvas& canvas) override {

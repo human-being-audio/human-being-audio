@@ -231,7 +231,7 @@ void TopBar::resized() {
     wordmark_.setBounds(px(58.0f), 0.0f, textWidth(context_, config_.wordmark, 15.5f, Weight::medium) + px(10.0f), h);
 
     // Mutate makes a variation to compare: it sits just before A/B, with its amount after it.
-    const float amountW = px(32.0f);
+    const float amountW = context_.touchPx(32.0f);
     const float mutateW = textWidth(context_, "Mutate", kMutateTextSize) + px(14.0f);
     mutateAmount_.setBounds(px(1000.0f) - px(12.0f) - amountW, 0.0f, amountW, h);
     mutate_.setBounds(mutateAmount_.x() - mutateW, 0.0f, mutateW, h);
@@ -261,13 +261,15 @@ void TopBar::resized() {
     next_.setBounds(nameX + nameW + catW + px(22.0f), 0.0f, px(28.0f), h - px(3.0f));
 
     float x = px(1000.0f);
+    const float slotW = context_.touchPx(22.0f);
     for (auto* b : {&slotA_, &slotB_}) {
-        b->setBounds(x, 0.0f, px(22.0f), h);
-        x += px(24.0f);
+        b->setBounds(x, 0.0f, slotW, h);
+        x += slotW + px(2.0f);
     }
     x += px(6.0f);
-    undo_.setBounds(x, 0.0f, px(38.0f), h);
-    redo_.setBounds(x + px(44.0f), 0.0f, px(38.0f), h);
+    const float undoW = context_.touchPx(38.0f);
+    undo_.setBounds(x, 0.0f, undoW, h);
+    redo_.setBounds(x + undoW + px(6.0f), 0.0f, undoW, h);
     size_.setBounds(width() - px(40.0f), 0.0f, px(38.0f), h);
 }
 

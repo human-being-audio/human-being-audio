@@ -94,6 +94,11 @@ void Shell::openOffscreen(int width, int height) {
     host_.layout();
 }
 
+void Shell::setTouch(bool touch) {
+    context_.touch = touch;
+    host_.layout();
+}
+
 void Shell::showAt(float scale) {
     openOffscreen(static_cast<int>(std::lround(designWidth_ * scale)),
                   static_cast<int>(std::lround(designHeight_ * scale)));

@@ -2,9 +2,10 @@
 // A touch screen's fingers on an editor's frames: the rules an iPad plays by, in one place that the desktop tests drive
 // too (hba::kit::Shell::finger). The studio's iOS backend for Visage (cmake/patches/ios) only hands the fingers over.
 //
-// Each finger presses the control it lands on and keeps it until it lifts, so two controls move at once. A finger
-// that lands near a control, within kReach of it and on nothing else that takes a press, presses it: a finger is
-// broader than a pointer. A finger that lands on a control already pressed does nothing until it lifts, unless the
+// Each finger presses the control it lands on and keeps it until it lifts, so two controls move at once. A finger is
+// broader than a pointer, so a control drawn smaller than kTarget answers in a kSquare square around it, the nearest
+// control where two such squares meet, a place drawn on a surface (hba/kit/hotspot.h) before the surface around it,
+// and a finger that lands on nothing that takes a press, within kReach of a control, presses that control. A finger that lands on a control already pressed does nothing until it lifts, unless the
 // control takes many fingers (TakesFingers: a picture with two handles). A finger held still for kHoldSeconds opens the
 // control's menu, as a right-click does. Two taps in quick succession on one control are a double-click, whichever
 // fingers make them.
@@ -34,7 +35,10 @@ class TakesFingers {
 class TouchRouter {
   public:
     // In the window's logical pixels, which on an iPad are points.
-    static constexpr float kReach = 22.0f;       // half of the 44-point square Apple asks a touch target to give
+    static constexpr float kTarget = 44.0f;      // the square Apple asks a touch target to give
+    static constexpr float kSquare = kTarget + 2.0f; // what a small control answers in: a neighbour's rounding leaves it
+                                                     // kTarget
+    static constexpr float kReach = kTarget / 2.0f;
     static constexpr float kSlop = 10.0f;        // how far a finger may wander and still be held still, or a tap
     static constexpr double kHoldSeconds = 0.5;  // a finger held still this long opens the control's menu
     static constexpr double kRepeatSeconds = 0.4; // a second tap this soon after the first is a double-click
@@ -60,11 +64,27 @@ class TouchRouter {
     bool isDown(long long finger) const;
     // Whether a finger holds this frame pressed.
     bool holds(const visage::Frame* frame) const;
-    // What a finger landing here presses: the frame under it where that is a control, else the nearest control
-    // within kReach that is on top there, else the frame under it. Null outside the window.
-    visage::Frame* target(visage::Point at) const;
+    // What a finger landing here presses, by the rules above, and where: the control's own frame and the point, or,
+    // for a place drawn on a surface, the surface and the place's nearest point. Without a control, the frame under
+    // the finger. Nothing outside the window.
+    struct Aim {
+        visage::Frame* frame = nullptr;
+        visage::Point at;
+        const visage::Frame* control = nullptr; // the control pressed (a drawn place, where it is one)
+    };
+    Aim aim(visage::Point at) const;
+    visage::Frame* target(visage::Point at) const { return aim(at).frame; }
     // A frame that takes presses: one that takes keys (every control is a Tab stop) or takes many fingers.
     bool isControl(const visage::Frame& frame) const;
+
+    // The controls showing now that a finger cannot press anywhere in a square of `side` (in the window's logical
+    // pixels, points on an iPad: Apple asks kTarget), read from aim() at every `step` across the window. Each with the
+    // largest square it has.
+    struct Small {
+        const visage::Frame* control = nullptr;
+        float largest = 0.0f;
+    };
+    std::vector<Small> smallTargets(float side, float step = 2.0f) const;
 
     // A frame pressed by something besides the fingers (the desktop tests' pointer): a finger landing on it does
     // nothing, unless it takes many fingers.
@@ -79,6 +99,7 @@ class TouchRouter {
         visage::Frame* frame = nullptr; // none: the finger does nothing until it lifts
         int number = 0;                 // for a control that takes many fingers
         visage::Point start, last;
+        visage::Point shift; // from the finger to the point its frame is told of: into a drawn place it aimed at
         double downAt = 0.0;
         int clicks = 1;
         bool moved = false, opened = false;
