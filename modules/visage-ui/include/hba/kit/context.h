@@ -220,6 +220,8 @@ struct Context {
     std::function<void()> openVoicing;
     // Lays the window out again: a panel whose height in a narrow column changed (another deck page) calls it.
     std::function<void()> relayout;
+    // Scrolls a narrow column so a frame's top shows just under the top bar (a cover opening over its page).
+    std::function<void(const visage::Frame&)> reveal;
     // Opens a source's own page (kNoSource: the matrix). isSourceOpen says whether it is showing.
     std::function<void(int source)> openSource;
     std::function<bool(int source)> isSourceOpen;

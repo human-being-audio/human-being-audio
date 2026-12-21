@@ -112,9 +112,24 @@ TouchRouter::Aim TouchRouter::aim(visage::Point at) const {
 
 std::vector<TouchRouter::Small> TouchRouter::smallTargets(float side, float step) const {
     std::vector<const visage::Frame*> controls;
+    // A frame wholly under a later sibling that takes presses (a page's cover, such as the shape browser) is not
+    // showing, and neither is anything in it.
+    const auto covered = [](const std::vector<visage::Frame*>& siblings, std::size_t i) {
+        const visage::Frame& under = *siblings[i];
+        for (std::size_t j = i + 1; j < siblings.size(); ++j) {
+            const visage::Frame& over = *siblings[j];
+            if (over.isVisible() && !over.ignoresMouseEvents() && over.x() <= under.x() && over.y() <= under.y() &&
+                over.x() + over.width() >= under.x() + under.width() &&
+                over.y() + over.height() >= under.y() + under.height())
+                return true;
+        }
+        return false;
+    };
     const auto visit = [&](auto& self, const visage::Frame& parent) -> void {
-        for (const visage::Frame* child : parent.children()) {
-            if (!child->isVisible() || child->width() <= 0.0f || child->height() <= 0.0f)
+        const auto& children = parent.children();
+        for (std::size_t i = 0; i < children.size(); ++i) {
+            const visage::Frame* child = children[i];
+            if (!child->isVisible() || child->width() <= 0.0f || child->height() <= 0.0f || covered(children, i))
                 continue;
             if (isControl(*child))
                 controls.push_back(child);

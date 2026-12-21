@@ -430,6 +430,25 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
                 small.clear();
                 for (const auto& [control, largest] : failing)
                     small.push_back({control, largest});
+                // A control shown in the column that the column never laid out (no size), or that reaches past
+                // its sides: scrolling the column up and down never brings it under a finger.
+                const float across = host.window().width();
+                const auto visit = [&](auto& self, const visage::Frame& parent) -> void {
+                    for (const visage::Frame* child : parent.children()) {
+                        if (!child->isVisible())
+                            continue;
+                        const visage::Point at = child->positionInWindow();
+                        if (host.touch().isControl(*child) && (child->width() <= 0.0f || child->height() <= 0.0f ||
+                                                               at.x < -0.5f || at.x + child->width() > across + 0.5f)) {
+                            std::cerr << "touchTargets: '" << child->name() << "' at " << at.x << "," << at.y << " ("
+                                      << child->width() << " by " << child->height()
+                                      << ") is not laid out inside the narrow column\n";
+                            ++failures;
+                        }
+                        self(self, *child);
+                    }
+                };
+                visit(visit, host.window());
             }
             std::cout << "touchTargets: " << small.size() << " under " << side << "\n";
             for (const auto& target : small) {

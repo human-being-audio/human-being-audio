@@ -49,6 +49,7 @@ template <class ContextT> class DeckEditor {
         shell.setDeck(deck.get());
         if (layout_.narrow) {
             context.relayout = [this] { shell.host().layout(); };
+            context.reveal = [this](const visage::Frame& frame) { shell.host().reveal(frame); };
             shell.host().setNarrow({{&topBar, [this](float w) { return topBar.narrowHeight(w); }},
                                     {stage.get(), [this](float w) { return stage->narrowHeight(w); }},
                                     {deck.get(), [this](float w) { return deck->narrowHeight(w); }},

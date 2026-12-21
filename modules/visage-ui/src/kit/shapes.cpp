@@ -7,6 +7,7 @@
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
 #include <hba/kit/text.h>
+#include <hba/ui/touch_router.h>
 
 #include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
@@ -445,8 +446,10 @@ class ShapeBrowser final : public Panel {
         if (!shown_) { // another instance or session may have saved shapes since
             shown_ = true;
             state_->refresh();
-            if (const auto f = state_->playing())
+            if (const auto f = state_->playing(); f && f->bank != state_->bank) {
                 state_->bank = f->bank;
+                grown();
+            }
             row_.snap(0.0f);
             if (const auto f = state_->playing(); f && f->bank == state_->bank)
                 row_.snap(std::clamp(static_cast<float>(f->index / kCols - 1), 0.0f, maxRow()));
@@ -475,10 +478,15 @@ class ShapeBrowser final : public Panel {
         canvas.rectangle(0.0f, 0.0f, width(), height());
         const float thin = std::max(1.0f, px(0.8f));
 
-        caps(canvas, context_, "SHAPES  \xc2\xb7  " + upper(context_.model.curveName(state_->lane())), px(kLeftX),
-             px(24.0f), px(12.0f), 0.5f);
-        text(canvas, context_, state_->bankName(state_->bank), px(kLeftX - 1.0f), px(44.0f), px(kLeftW), px(40.0f),
-             31.0f, 1.0f, Weight::semibold);
+        const bool narrow = context_.narrow;
+        caps(canvas, context_, "SHAPES  \xc2\xb7  " + upper(context_.model.curveName(state_->lane())),
+             px(narrow ? kNarrowMargin : kLeftX), px(24.0f), px(12.0f), 0.5f);
+        if (narrow)
+            text(canvas, context_, state_->bankName(state_->bank), px(kNarrowMargin - 1.0f), px(kNarrowTitleY),
+                 px(designWidth() - 2.0f * kNarrowMargin), px(30.0f), 22.0f, 1.0f, Weight::semibold);
+        else
+            text(canvas, context_, state_->bankName(state_->bank), px(kLeftX - 1.0f), px(44.0f), px(kLeftW), px(40.0f),
+                 31.0f, 1.0f, Weight::semibold);
         for (int b = 0; b < state_->bankCount(); ++b) {
             const auto r = bankRect(b);
             const bool on = b == state_->bank;
@@ -503,18 +511,19 @@ class ShapeBrowser final : public Panel {
                  b == 0 ? t.accent : kInk);
         }
         if (!state_->note().empty())
-            caps(canvas, context_, state_->note(), px(kCentreX), px(16.0f), px(14.0f), 0.7f);
+            caps(canvas, context_, state_->note(), px(gridX()), px(narrow ? gridTop() - 16.0f : 16.0f), px(14.0f),
+                 0.7f);
 
         const int count = state_->bankSize(state_->bank);
         glow_.resize(static_cast<std::size_t>(std::max(count, 0)));
         const auto playing = state_->playing();
         const float phase = context_.model.curvePhase(state_->lane());
         canvas.saveState();
-        canvas.trimClampBounds(px(kCentreX) - px(2.0f), px(kTop) - px(2.0f), px(kGridW) + px(8.0f),
-                               static_cast<float>(kRows) * px(kPitch));
+        canvas.trimClampBounds(px(gridX()) - px(2.0f), px(gridTop()) - px(2.0f), px(gridW()) + px(8.0f),
+                               static_cast<float>(visibleRows()) * px(kPitch));
         for (int i = 0; i < count; ++i) {
             const auto r = tileRect(i);
-            if (r.y + r.h < px(kTop) - px(2.0f) || r.y > height())
+            if (r.y + r.h < px(gridTop()) - px(2.0f) || r.y > height())
                 continue;
             const auto e = state_->at(state_->bank, i);
             if (!e.shape)
@@ -546,11 +555,11 @@ class ShapeBrowser final : public Panel {
         if (count == 0) {
             const char* empty = state_->bank == state_->favouritesBank() ? "Star a shape to keep it here."
                                                                          : "Shapes you save appear here.";
-            text(canvas, context_, empty, px(kCentreX), px(kTop + 20.0f), px(kGridW), px(18.0f), 12.0f, 0.45f);
+            text(canvas, context_, empty, px(gridX()), px(gridTop() + 20.0f), px(gridW()), px(18.0f), 12.0f, 0.45f);
         }
         // Where the view sits among the rows, when there are more than fit.
         const float rows = static_cast<float>((count + kCols - 1) / kCols);
-        if (rows > static_cast<float>(kRows)) {
+        if (!narrow && rows > static_cast<float>(kRows)) {
             const float trackH = static_cast<float>(kRows) * px(kPitch) - px(10.0f);
             const float barH = trackH * static_cast<float>(kRows) / rows;
             const float barY = px(kTop) + (trackH - barH) * (row_.value / std::max(1.0f, maxRow()));
@@ -587,6 +596,8 @@ class ShapeBrowser final : public Panel {
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
+        if (context_.narrow)
+            return false; // every row shows, and the column scrolls them
         if (maxRow() <= 0.0f)
             return true; // the browser covers the page: the wheel goes nowhere else
         const bool precise = e.precise_wheel_delta_y != e.wheel_delta_y;
@@ -615,6 +626,7 @@ class ShapeBrowser final : public Panel {
                 row_.snap(0.0f);
                 glow_.clear();
                 hoverTile_ = -1;
+                grown();
                 redraw();
             }
             return;
@@ -653,22 +665,83 @@ class ShapeBrowser final : public Panel {
     };
     static std::string upper(std::string s) { return ShapeState::upper(std::move(s)); }
 
+    // In a narrow column the browser is one column of its own: Save and Done on the top row, the banks two to a row
+    // under the bank's name, then every row of the bank's shapes, which the column scrolls.
+    static constexpr float kNarrowMargin = 16.0f, kNarrowTitleY = 38.0f, kNarrowBankTop = 80.0f;
+    static constexpr float kNarrowTileW = 104.0f;
+
+    float designWidth() const { return width() / context_.scale; }
+    // A drawn place a finger presses is a finger's square tall, in design pixels.
+    float fingerRow(float designHeight) const {
+        return context_.touch ? std::max(designHeight, hba::ui::TouchRouter::kTarget / context_.scale) : designHeight;
+    }
+    int columnsAt(float designW) const {
+        if (!context_.narrow)
+            return kCols;
+        const float inner = designW - 2.0f * kNarrowMargin;
+        return std::max(2, static_cast<int>((inner + kGap) / (kNarrowTileW + kGap)));
+    }
+    int columns() const { return columnsAt(designWidth()); }
+    float gridX() const { return context_.narrow ? kNarrowMargin : kCentreX; }
+    float gridW() const { return context_.narrow ? designWidth() - 2.0f * kNarrowMargin : kGridW; }
+    float bankPitch() const { return fingerRow(26.0f); }
+    float gridTop() const {
+        if (!context_.narrow)
+            return kTop;
+        const auto bankRows = static_cast<float>((state_->bankCount() + 1) / 2);
+        return kNarrowBankTop + bankRows * bankPitch() + 20.0f;
+    }
+    int rowsOf(int columns) const { return std::max(1, (state_->bankSize(state_->bank) + columns - 1) / columns); }
+    int visibleRows() const { return context_.narrow ? rowsOf(columns()) : kRows; }
+
+  public:
+    float narrowHeight(float width) const override {
+        return gridTop() + static_cast<float>(rowsOf(columnsAt(width))) * kPitch + 24.0f;
+    }
+
+  private:
+    // The browser's height in the column follows its bank: the column lays itself out again.
+    void grown() {
+        if (context_.narrow && context_.relayout)
+            context_.relayout();
+    }
+    void visibilityChanged() override {
+        grown();
+        if (context_.narrow && isVisible() && context_.reveal)
+            context_.reveal(*this);
+    }
+
     Rect bankRect(int b) const {
+        if (context_.narrow) {
+            const float w = (gridW() - kGap) * 0.5f;
+            const float x = kNarrowMargin + static_cast<float>(b % 2) * (w + kGap);
+            const float h = bankPitch() - 6.0f;
+            return {px(x), px(kNarrowBankTop + static_cast<float>(b / 2) * bankPitch()), px(w), px(h)};
+        }
         const int col = b / 6, row = b % 6;
         return {px(kLeftX + static_cast<float>(col) * 142.0f), px(100.0f + static_cast<float>(row) * 26.0f), px(136.0f),
                 px(20.0f)};
     }
     Rect buttonRect(int b) const { // 0 Save shape, 1 Done (right-aligned, Done last)
+        if (context_.narrow) {
+            const float h = fingerRow(20.0f), y = 24.0f + 6.0f - h * 0.5f;
+            const float right = designWidth() - kNarrowMargin;
+            return b == 1 ? Rect{px(right - 60.0f), px(y), px(60.0f), px(h)}
+                          : Rect{px(right - 160.0f), px(y), px(84.0f), px(h)};
+        }
         return b == 1 ? Rect{px(kRightX + kRightW - 60.0f), px(14.0f), px(60.0f), px(20.0f)}
                       : Rect{px(kRightX + kRightW - 160.0f), px(14.0f), px(84.0f), px(20.0f)};
     }
     Rect tileRect(int i) const {
-        const float w = (kGridW - static_cast<float>(kCols - 1) * kGap) / static_cast<float>(kCols);
-        const float x = kCentreX + static_cast<float>(i % kCols) * (w + kGap);
-        const float y = kTop + (static_cast<float>(i / kCols) - row_.value) * kPitch;
+        const int cols = columns();
+        const float w = (gridW() - static_cast<float>(cols - 1) * kGap) / static_cast<float>(cols);
+        const float x = gridX() + static_cast<float>(i % cols) * (w + kGap);
+        const float y = gridTop() + (static_cast<float>(i / cols) - row_.value) * kPitch;
         return {px(x), px(y), px(w), px(kThumbH + 16.0f)};
     }
     float maxRow() const {
+        if (context_.narrow)
+            return 0.0f;
         const int rows = (state_->bankSize(state_->bank) + kCols - 1) / kCols;
         return static_cast<float>(std::max(0, rows - kRows));
     }
@@ -689,7 +762,7 @@ class ShapeBrowser final : public Panel {
         return -1;
     }
     int hitTile(float mx, float my) const {
-        if (my < px(kTop) || my > px(kTop + static_cast<float>(kRows) * kPitch))
+        if (my < px(gridTop()) || my > px(gridTop() + static_cast<float>(visibleRows()) * kPitch))
             return -1;
         for (int i = 0; i < state_->bankSize(state_->bank); ++i) {
             const auto r = tileRect(i);
@@ -711,6 +784,7 @@ class ShapeBrowser final : public Panel {
                 return;
             state_->bank = state_->userBank();
             row_.target = maxRow();
+            grown();
             redraw();
         };
         if (!context_.editText) {
@@ -718,8 +792,8 @@ class ShapeBrowser final : public Panel {
             return;
         }
         const auto r = buttonRect(0);
-        context_.editText(*this, r.x - px(120.0f), r.y - px(2.0f), px(200.0f), px(24.0f), suggestion, 12.0f, commit,
-                          true);
+        const float fieldX = context_.narrow ? px(kNarrowMargin) : r.x - px(120.0f);
+        context_.editText(*this, fieldX, r.y - px(2.0f), px(200.0f), px(24.0f), suggestion, 12.0f, commit, true);
     }
 
     void showMenu(int i, visage::Point at) {
@@ -754,6 +828,7 @@ class ShapeBrowser final : public Panel {
             } else if (user && option == 4) {
                 state_->remove(shape);
                 row_.target = std::clamp(row_.target, 0.0f, maxRow());
+                grown();
             }
             redraw();
         };

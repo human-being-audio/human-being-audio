@@ -124,3 +124,19 @@ touchTargets 44
 focus 6 5
 tick 8
 touchTargets 44
+# The shape browser covers its page and stands in the column as one of its own: a finger presses every bank and
+# shape in it, then Done puts it away. At 320 points the column draws at 0.75, so a point on screen is 4/3 here.
+window 320 700
+tick 10
+focus 6 0
+tick 8
+scroll 520
+tick 4
+finger 1 down 107 428
+finger 1 up 107 428
+tick 12
+touchTargets 44
+finger 1 down 396 157
+finger 1 up 396 157
+tick 12
+touchTargets 44

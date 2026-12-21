@@ -458,14 +458,17 @@ class Page : public Panel, public hba::ui::DescribedGroup {
 
         y = layLeft(margin, inner, y + px(6.0f), apply);
 
+        // The page's own rows, each a finger's row clear of what stands above it, its frames centred in it.
+        if (!narrowRows_.empty())
+            y += fingerRow * 0.5f;
         for (const auto& row : narrowRows_) {
-            const float h = px(row.height), tall = std::max(h, fingerRow - px(4.0f));
+            const float h = px(row.height), tall = std::max(h, fingerRow);
             const auto n = static_cast<float>(row.frames.size());
             const float each = (inner - gap * (n - 1.0f)) / n;
             float x = margin;
             for (auto* frame : row.frames) {
                 if (apply)
-                    frame->setBounds(x, y, each, h);
+                    frame->setBounds(x, y + (tall - h) * 0.5f, each, h);
                 x += each + gap;
             }
             y += tall + px(8.0f);
@@ -475,6 +478,10 @@ class Page : public Panel, public hba::ui::DescribedGroup {
 
         if (!covers_.empty())
             y = std::max(y, px(kCoverHeight));
+        // A cover showing that lays itself out in the column (the shape browser) is as tall as it needs.
+        for (const auto* frame : covers_)
+            if (const auto* panel = dynamic_cast<const Panel*>(frame); panel != nullptr && frame->isVisible())
+                y = std::max(y, px(panel->narrowHeight(w / context_.scale)));
         if (apply)
             for (auto* frame : covers_)
                 frame->setBounds(0.0f, 0.0f, w, std::max(height(), y));

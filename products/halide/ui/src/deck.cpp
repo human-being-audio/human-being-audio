@@ -978,6 +978,7 @@ std::unique_ptr<Page> modPage(Context& ctx, int mod) {
         follow.setBounds(p.px(kLeftX), y, p.px(half), p.px(22.0f));
         ratio.setBounds(p.px(kLeftX + half + 16.0f), y, p.px(half), p.px(22.0f));
     };
+    p.narrowRow({&follow, &ratio}, 22.0f);
 
     hba::kit::MotionValues values;
     values.length = static_cast<int>(field(ModField::rate));

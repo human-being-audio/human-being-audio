@@ -160,6 +160,12 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
             layout();
     }
     float scrolled() const { return scroll_; }
+    // Scrolls the column so `frame`'s top shows just under the frame that stays at the top.
+    void reveal(const visage::Frame& frame) {
+        if (!narrowNow_ || narrow_.empty())
+            return;
+        scrollBy(frame.positionInWindow().y - window_.positionInWindow().y - narrow_.front().frame->height());
+    }
     // Lays the editor out again after a change in the context that moves no frame (the window's corner controls): each
     // placed frame lays itself out, whether or not its bounds changed.
     void relayoutAll() {
