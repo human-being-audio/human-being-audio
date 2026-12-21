@@ -46,6 +46,8 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
+    // An offline render plays the finished sound: it waits for the prints and ends a print's Solo.
+    void setNonRealtime(bool offline) noexcept override;
     hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     struct Performance {
@@ -63,8 +65,8 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
 
     void setAudition(bool down) noexcept { auditionWanted_.store(down, std::memory_order_relaxed); }
 
+    // Records the live sound at the note last played: a print of its own, or one more over those there are.
     void triggerPrint(bool stackGeneration);
-    void triggerPrintSync(bool stackGeneration);
 
     struct HistorySnapshot {
         std::array<float, kParamCount> params{};
@@ -85,12 +87,22 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     hba::host::CpuLoad cpuLoad;
 
   private:
+    // An open print played on its own, as the audio thread reads it.
+    struct Solo {
+        bool on = false;
+        PrintKind kind = PrintKind::first;
+        Params params = Params::defaults();
+        ModRoutes routes{};
+        ModCurves curves = defaultModCurves();
+    };
+
     hba::host::ParameterSnapshotter<Params, decltype(kParams)> values_;
     Engine engine_;
     std::atomic<double> sampleRate_{48000.0};
     std::atomic<int> lastNote_{29};
     std::atomic<double> lastBpm_{172.0};
     std::atomic<bool> auditionWanted_{false};
+    hba::host::StateMailbox<Solo> solo_;
     bool auditionPlaying_ = false;
     int auditionNote_ = 29;
 
@@ -109,6 +121,8 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void handleAsyncUpdate() override;
     void schedulePrepare();
     void prepareEngine();
+    void play(const PrintStore::Playing& playing);
+    void applyPatch() noexcept;
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
     hba::host::MidiExpressionParser midiParser_{2.0f};
@@ -117,6 +131,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
 
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();
+    Solo audioSolo_;
     std::array<float, 1024> monoScratchR_{};
 
     std::atomic<bool> pendingPrepare_{false};

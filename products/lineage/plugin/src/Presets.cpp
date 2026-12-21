@@ -21,11 +21,8 @@ void PresetTraits::apply(Stores& stores, const Preset& preset) {
     stores.curves.setAll(preset.curves);
     stores.matrix.setRoutes(preset.routes);
     stores.matrix.setMacroNames(preset.macroNames);
-    if (stores.onAutoPrint) {
-        const bool wantPrint = preset.autoPrint || preset.params[ParamId::genMix] > 0.01f;
-        stores.onAutoPrint(preset.params, preset.routes, preset.curves, wantPrint, preset.printRoot,
-                           preset.printStacks);
-    }
+    if (stores.makePrints)
+        stores.makePrints(preset);
 }
 
 Preset PresetTraits::capture(const Stores& stores) {
@@ -36,10 +33,9 @@ Preset PresetTraits::capture(const Stores& stores) {
     preset.curves = stores.curves.all();
     preset.routes = stores.matrix.routes();
     preset.macroNames = stores.matrix.macroNames();
-    bool hasPrint = false;
-    if (stores.printMeta)
-        stores.printMeta(hasPrint, preset.printRoot, preset.printStacks);
-    preset.autoPrint = hasPrint || preset.params[ParamId::genMix] > 0.01f;
+    preset.autoPrint = preset.params[ParamId::genMix] > 0.01f;
+    if (stores.keepPrints)
+        stores.keepPrints(preset);
     return preset;
 }
 

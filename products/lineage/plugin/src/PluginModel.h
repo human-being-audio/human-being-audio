@@ -22,14 +22,24 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void refreshVisuals() override;
     const ui::Visuals& visuals() override { return visuals_; }
 
+    // While a print is open these are its own: a control shows and changes the sound the print was made from, and the
+    // host, its automation and MIDI learn keep moving the live one. What a print does not hold stays the live sound's.
+    float get(ParamId id) const override;
+    void set(ParamId id, float real) override;
+    ModRoute modRoute(int slot) const override;
+    void setModRoute(int slot, const ModRoute& route) override;
+    std::string macroName(int k) const override;
+    void setMacroName(int k, const std::string& name) override;
+    Curve modCurve(int mod) const override;
     void setModCurve(int mod, const Curve& curve) override;
+    bool inPlay(int id) const override;
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 
     ui::PrintState printState() const override { return processor_.printStore.state(); }
     std::uint64_t printRevision() const override { return processor_.printStore.revision(); }
     std::string printLabel() const override { return processor_.printStore.label(); }
-    std::array<float, PrintBuffer::kWaveformPoints> printPeaks() const override { return peaks_; }
+    std::array<float, PrintBuffer::kWaveformPoints> printPeaks() const override;
     bool canStepBackPrint() const override { return processor_.printStore.canStepBack(); }
     bool hasClearablePrint() const override { return processor_.printStore.hasClearablePrint(); }
     void triggerPrint(bool stackGeneration) override;
@@ -37,6 +47,12 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void clearPrint() override;
     void loadAudioFile() override;
     bool loadAudioFile(const juce::File& file);
+    const std::vector<ui::PrintTile>& prints() const override { return shown().tiles; }
+    int openPrint() const override { return shown().open; }
+    void setOpenPrint(int generation) override;
+    bool printSolo() const override { return shown().solo; }
+    void setPrintSolo(bool on) override;
+    bool canStackPrint() const override { return processor_.printStore.canStack(); }
 
     ui::ResampleState resampleState() const override { return processor_.resampler.state(); }
     void resample() override;
@@ -50,6 +66,20 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     hba::core::Level noteLevel(const Params& params) const;
 
   private:
+    // The prints as the editor shows them, read from the store when it has changed.
+    struct Shown {
+        std::vector<ui::PrintTile> tiles;
+        PrintStore::Recipe recipe; // the open print's
+        int open = 0;
+        bool solo = false;
+        PrintHandle playing;
+        std::optional<std::uint64_t> revision;
+    };
+    const Shown& shown() const;
+    PrintKind openKind() const;
+    void edit(const PrintRecipe& recipe);
+    bool movesHost(ParamId id) const override { return !shown().recipe || !printHolds(id); }
+
     // The print is part of the sound Undo and A/B take back.
     Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot) override;
@@ -57,11 +87,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void restored() override { processor_.resampler.invalidate(); }
 
     ui::Visuals visuals_{};
-    std::array<float, PrintBuffer::kWaveformPoints> peaks_{};
-    std::uint64_t lastPrintRev_ = ~std::uint64_t{0};
-    bool cachedHasPrint_ = false;
-    int cachedPrintGen_ = 0;
-    int cachedPrintRoot_ = 29;
+    mutable Shown shown_;
     juce::int64 lastUpdateTicks_ = 0;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };

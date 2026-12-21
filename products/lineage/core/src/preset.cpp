@@ -144,6 +144,22 @@ std::vector<PrintRecipe> printRecipes(const Preset& preset, double sampleRate, d
     return std::vector(static_cast<std::size_t>(1 + std::clamp(preset.printStacks, 0, 2)), recipe(preset));
 }
 
+void keepPrints(Preset& preset, const std::vector<PrintRecipe>& prints) {
+    if (prints.empty())
+        return;
+    preset.autoPrint = true;
+    preset.printRoot = std::clamp(prints.front().root, 12, 84);
+    preset.printStacks = std::clamp(static_cast<int>(prints.size()) - 1, 0, 2);
+    preset.prints.clear();
+    const auto own = printRecipes(preset, prints.front().sampleRate, prints.front().bpm);
+    if (std::equal(own.begin(), own.end(), prints.begin(), prints.end(), [&](const auto& a, const auto& b) {
+            const auto kind = &a == &own.front() ? PrintKind::first : PrintKind::stacked;
+            return printsAlike(a, {b, a.sampleRate, a.bpm, a.root}, kind);
+        }))
+        return;
+    preset.prints.assign(prints.begin(), prints.end());
+}
+
 std::optional<Patch> parsePatch(std::string_view json) { return readPatch(Json::parse(json, nullptr, false), nullptr); }
 
 std::string serialisePatch(const Patch& patch) {

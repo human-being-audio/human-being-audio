@@ -162,7 +162,7 @@ bool Model::mutate(std::uint32_t seed, MutateBefore& before) {
     for (int p = 0; p < count; ++p) {
         const ParamInfo& info = param(p);
         now[static_cast<std::size_t>(p)] = get(p);
-        if (info.mutate <= 0.0f)
+        if (info.mutate <= 0.0f || !inPlay(p))
             continue;
         const bool continuous = info.kind == Kind::continuous;
         marked.push_back(p);

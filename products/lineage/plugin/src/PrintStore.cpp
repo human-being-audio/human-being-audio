@@ -8,108 +8,62 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <limits>
+#include <optional>
 #include <utility>
-#include <vector>
 
 namespace ln {
 
-PrintStore::PrintStore(std::function<void(PrintHandle)> onPublish)
-    : juce::Thread("Subprint Print Worker"), onPublish_(std::move(onPublish)) {
-    startThread();
+using Peaks = std::array<float, PrintBuffer::kWaveformPoints>;
+
+// A print's audio, shared by every version of the print that sounds the same.
+struct PrintStore::Sound {
+    PrintHandle audio;
+    Peaks peaks{};       // until there is audio, those of the print it replaces
+    bool pinned = false; // cannot be made again here: an import, or a session's own copy
+};
+
+struct PrintStore::Print {
+    Chain below;
+    Recipe recipe; // none for an import, or for a print saved before 2.3
+    std::shared_ptr<Sound> sound;
+    int generation = 2;
+};
+
+namespace {
+// A drag hears each pass it starts. Once it rests this long, the pass gives way to where it stopped.
+constexpr std::int64_t kRestMs = 150;
+
+std::int64_t nowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+        .count();
 }
 
-PrintStore::~PrintStore() {
-    *alive_ = false;
-    signalThreadShouldExit();
-    wakeEvent_.signal();
-    stopThread(5000);
+std::size_t bytesOf(const PrintBuffer& print) {
+    std::size_t samples = print.left.size() + print.right.size();
+    for (std::size_t i = 0; i < print.mipLeft.size(); ++i)
+        samples += print.mipLeft[i].size() + print.mipRight[i].size();
+    return samples * sizeof(float);
 }
 
-std::string PrintStore::label() const {
-    const juce::ScopedLock sl(lock_);
-    if (current_.audio)
-        return current_.audio->label;
-    if (current_.legacy.isValid())
-        return !current_.legacy["LineagePrintFile"].toString().isEmpty() ? "File unavailable" : "Stack unavailable";
-    return "GEN 1 LIVE";
+template <class Chain> PrintKind kindOf(const Chain& print) {
+    return print.below ? PrintKind::stacked : PrintKind::first;
 }
 
-std::array<float, PrintBuffer::kWaveformPoints> PrintStore::peaks() const {
-    const juce::ScopedLock sl(lock_);
-    return current_.audio ? current_.audio->peaks : std::array<float, PrintBuffer::kWaveformPoints>{};
+template <class Print> int rootOf(const Print* print) {
+    while (print->below)
+        print = print->below.get();
+    if (print->recipe)
+        return std::clamp(print->recipe->root, 12, 84);
+    return print->sound->audio ? print->sound->audio->rootMidiNote : kDefaultPrintRoot;
 }
 
-PrintBuffer PrintStore::copyBuffer() const {
-    const auto print = snapshot().audio;
-    return print ? *print : PrintBuffer{};
+template <class Print> std::string labelOf(const Print& print) {
+    if (print.recipe)
+        return printLabel(print.generation, rootOf(&print), print.recipe->params);
+    return print.sound->audio ? print.sound->audio->label : "GEN " + std::to_string(print.generation);
 }
 
-PrintStore::Snapshot PrintStore::snapshot() const {
-    const juce::ScopedLock sl(lock_);
-    return current_;
-}
-
-void PrintStore::setCurrent(Snapshot print) {
-    current_ = std::move(print);
-    onPublish_(current_.audio);
-    generation_.store(current_.audio ? current_.audio->generation : 0, std::memory_order_release);
-    canStepBack_.store(!history_.empty(), std::memory_order_release);
-    hasClearable_.store(current_.audio != nullptr || current_.legacy.isValid(), std::memory_order_release);
-    printState_.store(current_.audio ? ui::PrintState::ready : ui::PrintState::idle, std::memory_order_release);
-    revision_.fetch_add(1, std::memory_order_release);
-}
-
-void PrintStore::commitBuffer(PrintBuffer buf, std::uint64_t ticket) {
-    auto next = buf.valid() ? std::make_shared<const PrintBuffer>(std::move(buf)) : nullptr;
-    const juce::ScopedLock sl(lock_);
-    if (ticket != ticketCounter_.load(std::memory_order_acquire))
-        return;
-    if (!next) {
-        printState_.store(current_.audio ? ui::PrintState::ready : ui::PrintState::idle, std::memory_order_release);
-        return;
-    }
-    if (current_.audio || current_.legacy.isValid()) {
-        if (history_.size() == 4)
-            history_.erase(history_.begin());
-        history_.push_back(current_);
-    }
-    setCurrent({std::move(next), {}});
-}
-
-void PrintStore::triggerPrint(const Params& params, const ModRoutes& routes, const ModCurves& curves, double sampleRate,
-                              double bpm, int soundingRootNote, bool stackGeneration, int extraStacks) {
-    {
-        const juce::ScopedLock sl(lock_);
-        pendingJob_.params = params;
-        pendingJob_.routes = routes;
-        pendingJob_.curves = curves;
-        pendingJob_.sampleRate = std::isfinite(sampleRate) && sampleRate > 8000.0 ? sampleRate : 48000.0;
-        pendingJob_.bpm = std::isfinite(bpm) ? std::clamp(bpm, 40.0, 300.0) : 172.0;
-        pendingJob_.rootNote = std::clamp(soundingRootNote, 12, 84);
-        pendingJob_.stackGeneration = stackGeneration;
-        pendingJob_.extraStacks = std::clamp(extraStacks, 0, 2);
-        pendingJob_.ticket = ++ticketCounter_;
-        hasPendingJob_ = true;
-        printState_.store(ui::PrintState::printing, std::memory_order_release);
-    }
-    wakeEvent_.signal();
-}
-
-void PrintStore::renderSync(const Params& params, const ModRoutes& routes, const ModCurves& curves, double sampleRate,
-                            double bpm, int soundingRootNote, bool stackGeneration, int extraStacks) {
-    const auto ticket = ++ticketCounter_;
-    auto prev = stackGeneration ? snapshot().audio : nullptr;
-    const double sr = std::isfinite(sampleRate) && sampleRate > 8000.0 ? sampleRate : 48000.0;
-    const double safeBpm = std::isfinite(bpm) ? std::clamp(bpm, 40.0, 300.0) : 172.0;
-    const int root = std::clamp(soundingRootNote, 12, 84);
-    PrintBuffer buf = Engine::renderPrint(params, routes, curves, sr, safeBpm, root, prev.get(), stackGeneration);
-    for (int s = 0; s < std::clamp(extraStacks, 0, 2) && buf.valid(); ++s)
-        buf = Engine::renderPrint(params, routes, curves, sr, safeBpm, root, &buf, true);
-    commitBuffer(std::move(buf), ticket);
-}
-
-static PrintBuffer readAudioFile(const juce::File& file, double targetSampleRate) {
+PrintBuffer readAudioFile(const juce::File& file, double targetSampleRate) {
     const double dstRate = std::isfinite(targetSampleRate) && targetSampleRate > 8000.0
                                ? std::clamp(targetSampleRate, 22050.0, 96000.0)
                                : 48000.0;
@@ -168,11 +122,339 @@ static PrintBuffer readAudioFile(const juce::File& file, double targetSampleRate
     return buf;
 }
 
-bool PrintStore::loadAudioFile(const juce::File& file, double targetSampleRate) {
-    auto buf = readAudioFile(file, targetSampleRate);
-    if (!buf.valid())
+
+constexpr std::size_t kFrameBytes = 2 * sizeof(float);
+
+void writeAudio(juce::ValueTree& tree, const PrintBuffer& print) {
+    juce::MemoryOutputStream pcm(static_cast<std::size_t>(print.length) * kFrameBytes);
+    for (std::size_t i = 0; i < static_cast<std::size_t>(print.length); ++i) {
+        pcm.writeFloat(print.left[i]);
+        pcm.writeFloat(print.right[i]);
+    }
+    tree.setProperty("pcm", pcm.getMemoryBlock(), nullptr);
+    tree.setProperty("rate", print.sampleRate, nullptr);
+    tree.setProperty("root", print.rootMidiNote, nullptr);
+    tree.setProperty("generation", print.generation, nullptr);
+    tree.setProperty("label", juce::String(print.label), nullptr);
+}
+
+PrintHandle readAudio(const juce::ValueTree& tree) {
+    const auto* pcm = tree["pcm"].getBinaryData();
+    if (pcm == nullptr || pcm->getSize() % kFrameBytes != 0 || pcm->getSize() <= 64 * kFrameBytes ||
+        pcm->getSize() > PrintBuffer::kMaxPrintSamples * kFrameBytes || !tree.hasProperty("root") ||
+        !tree.hasProperty("generation") || !tree.hasProperty("rate"))
+        return nullptr;
+    auto print = std::make_shared<PrintBuffer>();
+    print->rootMidiNote = tree["root"];
+    print->generation = tree["generation"];
+    print->sampleRate = tree["rate"];
+    if (print->rootMidiNote < 0 || print->rootMidiNote > 127 || print->generation < 2 ||
+        print->generation == std::numeric_limits<int>::max() || !std::isfinite(print->sampleRate) ||
+        print->sampleRate < 8000.0 || print->sampleRate > 384000.0)
+        return nullptr;
+    print->label = tree["label"].toString().toStdString();
+    const auto frames = pcm->getSize() / kFrameBytes;
+    print->length = static_cast<int>(frames);
+    print->left.resize(frames);
+    print->right.resize(frames);
+    juce::MemoryInputStream input(*pcm, false);
+    for (std::size_t i = 0; i < frames; ++i) {
+        print->left[i] = input.readFloat();
+        print->right[i] = input.readFloat();
+        if (!std::isfinite(print->left[i]) || !std::isfinite(print->right[i]))
+            return nullptr;
+    }
+    print->finalize(); // the peaks and the octave levels
+    return print;
+}
+
+void writeRecipe(juce::ValueTree& tree, const PrintRecipe& recipe, const Peaks& peaks) {
+    tree.setProperty("patch", juce::String::fromUTF8(serialisePatch(recipe).c_str()), nullptr);
+    tree.setProperty("rate", recipe.sampleRate, nullptr);
+    tree.setProperty("bpm", recipe.bpm, nullptr);
+    tree.setProperty("root", recipe.root, nullptr);
+    juce::MemoryOutputStream wave;
+    for (const float peak : peaks)
+        wave.writeFloat(peak);
+    tree.setProperty("wave", wave.getMemoryBlock(), nullptr);
+}
+
+std::shared_ptr<const PrintRecipe> readRecipe(const juce::ValueTree& tree) {
+    auto patch = parsePatch(tree["patch"].toString().toStdString());
+    const double rate = tree["rate"], bpm = tree["bpm"];
+    if (!patch || !std::isfinite(rate) || rate < 8000.0 || rate > 384000.0 || !std::isfinite(bpm) || bpm <= 0.0 ||
+        !tree.hasProperty("root"))
+        return nullptr;
+    return std::make_shared<const PrintRecipe>(PrintRecipe{std::move(*patch), rate, bpm, tree["root"]});
+}
+
+Peaks readWave(const juce::ValueTree& tree) {
+    Peaks peaks{};
+    if (const auto* wave = tree["wave"].getBinaryData(); wave != nullptr && wave->getSize() == sizeof(Peaks)) {
+        juce::MemoryInputStream input(*wave, false);
+        for (auto& peak : peaks)
+            if (const float value = input.readFloat(); std::isfinite(value))
+                peak = std::clamp(value, 0.0f, 1.0f);
+    }
+    return peaks;
+}
+} // namespace
+
+PrintStore::PrintStore(std::function<void(const Playing&)> onPlay, std::size_t keptBytes)
+    : juce::Thread("Subprint Print Worker"), onPlay_(std::move(onPlay)), keptBytes_(keptBytes) {
+    startThread();
+}
+
+PrintStore::~PrintStore() {
+    *alive_ = false;
+    signalThreadShouldExit();
+    cancelAt_.store(0, std::memory_order_release);
+    wakeEvent_.signal();
+    stopThread(5000);
+}
+
+bool PrintStore::Snapshot::operator==(const Snapshot& other) const {
+    if (open != other.open || legacy != other.legacy)
         return false;
-    commitBuffer(std::move(buf), ++ticketCounter_);
+    const auto *a = prints.get(), *b = other.prints.get();
+    for (; a != b; a = a->below.get(), b = b->below.get()) {
+        if (a == nullptr || b == nullptr || a->generation != b->generation)
+            return false;
+        if (a->recipe && b->recipe ? *a->recipe != *b->recipe : a->sound != b->sound || a->recipe != b->recipe)
+            return false;
+    }
+    return true;
+}
+
+const PrintStore::Print* PrintStore::at(int generation) const {
+    const auto* print = current_.prints.get();
+    while (print != nullptr && print->generation != generation)
+        print = print->below.get();
+    return print;
+}
+
+// A print of `recipe` over `below`. Where it sounds as this generation does now, it is the same sound, rendered or on
+// its way; until another has sounded, it shows the wave of the one it replaces.
+PrintStore::Chain PrintStore::over(Chain below, Recipe recipe) const {
+    auto print = std::make_shared<Print>();
+    print->generation = below ? below->generation + 1 : 2;
+    print->recipe = std::move(recipe);
+    print->below = std::move(below);
+    print->sound = std::make_shared<Sound>();
+    if (const auto* now = at(print->generation)) {
+        const auto soundBelow = [](const Print& p) { return p.below ? p.below->sound : nullptr; };
+        if (now->recipe && soundBelow(*now) == soundBelow(*print) &&
+            printsAlike(*now->recipe, *print->recipe, kindOf(*print)))
+            print->sound = now->sound;
+        else
+            print->sound->peaks = now->sound->peaks;
+    }
+    return print;
+}
+
+PrintStore::Chain PrintStore::rebuilt(const Chain& print, int generation, const Recipe& recipe) const {
+    if (print->generation == generation)
+        return over(print->below, recipe);
+    return over(rebuilt(print->below, generation, recipe), print->recipe);
+}
+
+PrintStore::Chain PrintStore::lowestMissing(const Chain& prints) {
+    Chain job;
+    for (auto print = prints; print && !print->sound->audio; print = print->below)
+        job = print;
+    return job;
+}
+
+PrintStore::Chain PrintStore::nextJob() {
+    if (solo_)
+        if (const auto* open = at(current_.open))
+            if (auto job = lowestMissing(open->below))
+                return job;
+    if (auto job = lowestMissing(making_))
+        return job;
+    making_ = current_.prints;
+    return lowestMissing(making_);
+}
+
+// When the worker may drop `job`: never while the chain as it stands plays it, else once an edit has come to rest.
+std::int64_t PrintStore::letGoAt(const Print* job) const {
+    if (job == nullptr)
+        return kNever;
+    for (const auto* print = current_.prints.get(); print != nullptr; print = print->below.get())
+        if (print->sound == job->sound)
+            return kNever;
+    return editedAt_ + kRestMs;
+}
+
+void PrintStore::change(Snapshot next, bool edited) {
+    current_ = std::move(next);
+    if (at(current_.open) == nullptr)
+        current_.open = 0;
+    solo_ = solo_ && current_.open != 0;
+    editedAt_ = edited ? nowMs() : 0;
+    if (!edited || !lowestMissing(making_) || !lowestMissing(current_.prints))
+        making_ = current_.prints;
+    cancelAt_.store(letGoAt(rendering_.get()), std::memory_order_release);
+    refresh();
+    wakeEvent_.signal();
+}
+
+// What plays, and what the editor is told, after any change.
+void PrintStore::refresh() {
+    if (!making_)
+        finished_ = nullptr;
+    else if (making_->sound->audio)
+        finished_ = making_->sound->audio;
+
+    Playing next{finished_, nullptr, PrintKind::first};
+    bool waiting = lowestMissing(current_.prints) != nullptr;
+    if (const auto* open = solo_ ? at(current_.open) : nullptr) {
+        if (!lowestMissing(open->below))
+            next = {open->below ? open->below->sound->audio : nullptr, open->recipe, kindOf(*open)};
+        else
+            waiting = true;
+    }
+    if (next != played_) {
+        played_ = std::move(next);
+        onPlay_(played_);
+    }
+    state_.store(waiting ? ui::PrintState::printing : finished_ ? ui::PrintState::ready : ui::PrintState::idle,
+                 std::memory_order_release);
+    revision_.fetch_add(1, std::memory_order_release);
+}
+
+void PrintStore::trim() {
+    std::erase_if(sounds_, [](const auto& sound) { return sound.expired(); });
+    std::size_t bytes = 0;
+    for (const auto& held : sounds_)
+        if (const auto sound = held.lock(); sound && sound->audio)
+            bytes += bytesOf(*sound->audio);
+    const auto plays = [&](const Sound* sound) {
+        for (const auto& prints : {current_.prints, making_})
+            for (const auto* print = prints.get(); print != nullptr; print = print->below.get())
+                if (print->sound.get() == sound)
+                    return true;
+        return false;
+    };
+    for (const auto& held : sounds_) {
+        if (bytes <= keptBytes_)
+            return;
+        if (const auto sound = held.lock(); sound && sound->audio && !sound->pinned && !plays(sound.get())) {
+            bytes -= bytesOf(*sound->audio);
+            sound->audio = nullptr;
+        }
+    }
+}
+
+void PrintStore::run() {
+    while (!threadShouldExit()) {
+        PrintHandle input;
+        Recipe recipe;
+        {
+            const juce::ScopedLock sl(lock_);
+            rendering_ = nextJob();
+            cancelAt_.store(letGoAt(rendering_.get()), std::memory_order_release);
+            if (rendering_) {
+                recipe = rendering_->recipe;
+                input = rendering_->below ? rendering_->below->sound->audio : nullptr;
+            }
+        }
+        if (!recipe) {
+            wakeEvent_.wait();
+            continue;
+        }
+        const auto cancelled = [&] {
+            return threadShouldExit() || nowMs() >= cancelAt_.load(std::memory_order_acquire);
+        };
+        auto print = Engine::renderPrint(*recipe, input.get(), cancelled);
+
+        const juce::ScopedLock sl(lock_);
+        const auto done = std::exchange(rendering_, nullptr);
+        if (!print.valid()) {
+            making_ = current_.prints;
+            continue;
+        }
+        done->sound->audio = std::make_shared<const PrintBuffer>(std::move(print));
+        done->sound->peaks = done->sound->audio->peaks;
+        sounds_.push_back(done->sound);
+        refresh();
+        trim();
+    }
+}
+
+PrintHandle PrintStore::playing() const {
+    const juce::ScopedLock sl(lock_);
+    return finished_;
+}
+
+int PrintStore::generation() const {
+    const auto print = playing();
+    return print ? print->generation : 0;
+}
+
+std::string PrintStore::label() const {
+    const juce::ScopedLock sl(lock_);
+    if (current_.prints)
+        return labelOf(*current_.prints);
+    if (current_.legacy.isValid())
+        return !current_.legacy["LineagePrintFile"].toString().isEmpty() ? "File unavailable" : "Stack unavailable";
+    return "GEN 1 LIVE";
+}
+
+bool PrintStore::hasClearablePrint() const {
+    const juce::ScopedLock sl(lock_);
+    return current_.prints != nullptr || current_.legacy.isValid();
+}
+
+std::vector<ui::PrintTile> PrintStore::tiles() const {
+    const juce::ScopedLock sl(lock_);
+    std::vector<ui::PrintTile> tiles;
+    for (const auto* print = current_.prints.get(); print != nullptr; print = print->below.get())
+        tiles.push_back({.generation = print->generation,
+                         .label = labelOf(*print),
+                         .peaks = print->sound->peaks,
+                         .opens = print->recipe != nullptr,
+                         .rendering = print->sound->audio == nullptr});
+    std::reverse(tiles.begin(), tiles.end());
+    // A print below a finished one is made again only when it is wanted: nothing is waiting for it.
+    if (!tiles.empty() && !tiles.back().rendering)
+        for (auto& tile : tiles)
+            tile.rendering = false;
+    return tiles;
+}
+
+std::vector<PrintRecipe> PrintStore::recipes() const {
+    const juce::ScopedLock sl(lock_);
+    std::vector<PrintRecipe> recipes;
+    for (const auto* print = current_.prints.get(); print != nullptr; print = print->below.get()) {
+        if (!print->recipe)
+            return {};
+        recipes.push_back(*print->recipe);
+    }
+    std::reverse(recipes.begin(), recipes.end());
+    return recipes;
+}
+
+void PrintStore::print(const PrintRecipe& recipe, bool stack) {
+    const juce::ScopedLock sl(lock_);
+    if (stack && !canStack())
+        return;
+    change({over(stack ? current_.prints : nullptr, std::make_shared<const PrintRecipe>(recipe)), {}});
+}
+
+void PrintStore::setPrints(std::span<const PrintRecipe> recipes) {
+    const juce::ScopedLock sl(lock_);
+    Chain prints;
+    for (const auto& recipe : recipes)
+        prints = over(std::move(prints), std::make_shared<const PrintRecipe>(recipe));
+    change({std::move(prints), {}});
+}
+
+bool PrintStore::loadAudioFile(const juce::File& file, double targetSampleRate) {
+    auto print = readAudioFile(file, targetSampleRate);
+    if (!print.valid())
+        return false;
+    restore({heard(std::make_shared<const PrintBuffer>(std::move(print))), {}});
     return true;
 }
 
@@ -191,166 +473,211 @@ void PrintStore::browseAudioFileAsync(std::function<void(const juce::File&)> onC
                           });
 }
 
+bool PrintStore::canStack() const {
+    const juce::ScopedLock sl(lock_);
+    return !current_.prints || current_.prints->generation <= kMaxPresetPrints;
+}
+
+bool PrintStore::canStepBack() const {
+    const juce::ScopedLock sl(lock_);
+    return current_.prints && current_.prints->below;
+}
+
 bool PrintStore::stepBack() {
     const juce::ScopedLock sl(lock_);
-    if (history_.empty())
+    if (!canStepBack())
         return false;
-    ++ticketCounter_;
-    hasPendingJob_ = false;
-    auto prev = std::move(history_.back());
-    history_.pop_back();
-    setCurrent(std::move(prev));
+    change({current_.prints->below, {}});
     return true;
 }
 
 void PrintStore::clear() { restore({}); }
 
+bool PrintStore::open(int generation) {
+    const juce::ScopedLock sl(lock_);
+    if (const auto* print = at(generation); generation != 0 && (print == nullptr || !print->recipe))
+        return false;
+    current_.open = generation;
+    solo_ = solo_ && generation != 0;
+    refresh();
+    wakeEvent_.signal();
+    return true;
+}
+
+int PrintStore::openGeneration() const {
+    const juce::ScopedLock sl(lock_);
+    return current_.open;
+}
+
+PrintStore::Recipe PrintStore::openRecipe() const {
+    const juce::ScopedLock sl(lock_);
+    const auto* print = at(current_.open);
+    return print != nullptr ? print->recipe : nullptr;
+}
+
+void PrintStore::edit(const PrintRecipe& recipe) {
+    const juce::ScopedLock sl(lock_);
+    if (const auto* print = at(current_.open); print == nullptr || *print->recipe == recipe)
+        return;
+    auto next = current_;
+    next.prints = rebuilt(current_.prints, current_.open, std::make_shared<const PrintRecipe>(recipe));
+    change(std::move(next), true);
+}
+
+void PrintStore::setSolo(bool on) {
+    const juce::ScopedLock sl(lock_);
+    if (const bool next = on && current_.open != 0; next != solo_) {
+        solo_ = next;
+        refresh();
+        wakeEvent_.signal();
+    }
+}
+
+bool PrintStore::isSolo() const {
+    const juce::ScopedLock sl(lock_);
+    return solo_;
+}
+
+PrintStore::Snapshot PrintStore::snapshot() const {
+    const juce::ScopedLock sl(lock_);
+    return current_;
+}
+
 void PrintStore::restore(Snapshot print) {
     const juce::ScopedLock sl(lock_);
-    ++ticketCounter_;
-    hasPendingJob_ = false;
-    history_.clear();
-    setCurrent(std::move(print));
+    change(std::move(print));
 }
 
-void PrintStore::restoreSession(Snapshot print, const Params& params, const ModRoutes& routes, const ModCurves& curves,
-                                double sampleRate) {
-    if (print.legacy.isValid()) {
-        PrintBuffer recovered;
-        const auto path = print.legacy["LineagePrintFile"].toString();
-        if (!path.isEmpty()) {
-            if (juce::File::isAbsolutePath(path))
-                recovered = readAudioFile(juce::File(path), sampleRate);
-        } else if (static_cast<int>(print.legacy["LineagePrintGen"]) == 2) {
-            const int root = print.legacy.getProperty("LineagePrintRoot", 29);
-            const double bpm = print.legacy.getProperty("LineagePrintBpm", 172.0);
-            if (std::isfinite(bpm))
-                recovered = Engine::renderPrint(params, routes, curves, sampleRate, std::clamp(bpm, 40.0, 300.0),
-                                                std::clamp(root, 12, 84));
-        }
-        if (recovered.valid())
-            print = {std::make_shared<const PrintBuffer>(std::move(recovered)), {}};
+void PrintStore::recoverLegacy(Snapshot& print, const Patch& patch, double sampleRate) const {
+    if (!print.legacy.isValid())
+        return;
+    if (const auto path = print.legacy["LineagePrintFile"].toString(); path.isNotEmpty()) {
+        if (!juce::File::isAbsolutePath(path))
+            return;
+        if (auto found = readAudioFile(juce::File(path), sampleRate); found.valid())
+            print = {heard(std::make_shared<const PrintBuffer>(std::move(found))), {}};
+    } else if (static_cast<int>(print.legacy["LineagePrintGen"]) == 2) {
+        const int root = print.legacy.getProperty("LineagePrintRoot", kDefaultPrintRoot);
+        const double bpm = print.legacy.getProperty("LineagePrintBpm", 172.0);
+        const juce::ScopedLock sl(lock_);
+        if (std::isfinite(bpm))
+            print = {over(nullptr, std::make_shared<const PrintRecipe>(PrintRecipe{patch, sampleRate, bpm, root})), {}};
     }
-    restore(std::move(print));
 }
 
+// The last print's audio is what 2.2 and earlier read, and all they read. What made the prints sits inside it, so a
+// session those releases save again drops both together.
 void PrintStore::appendState(juce::ValueTree& session) const {
-    const auto saved = snapshot();
-    if (saved.legacy.isValid()) {
+    Snapshot saved;
+    std::vector<Sound> sounds; // the last print's first
+    {
+        const juce::ScopedLock sl(lock_);
+        saved = current_;
+        for (const auto* print = current_.prints.get(); print != nullptr; print = print->below.get())
+            sounds.push_back(*print->sound);
+    }
+    if (saved.legacy.isValid())
         for (int i = 0; i < saved.legacy.getNumProperties(); ++i) {
             const auto key = saved.legacy.getPropertyName(i);
             session.setProperty(key, saved.legacy[key], nullptr);
         }
-    }
-    const auto& print = saved.audio;
-    if (!print)
+    if (!saved.prints)
         return;
-    juce::MemoryOutputStream pcm(static_cast<size_t>(print->length) * 2 * sizeof(float));
-    for (size_t i = 0; i < static_cast<size_t>(print->length); ++i) {
-        pcm.writeFloat(print->left[i]);
-        pcm.writeFloat(print->right[i]);
+
+    juce::ValueTree chain("Prints");
+    const auto* print = saved.prints.get();
+    for (const auto& sound : sounds) {
+        juce::ValueTree made("Generation");
+        if (print->recipe)
+            writeRecipe(made, *print->recipe, sound.peaks);
+        else if (print != saved.prints.get())
+            writeAudio(made, *sound.audio);
+        chain.addChild(made, 0, nullptr);
+        print = print->below.get();
+    }
+    if (!sounds.front().audio) {
+        session.appendChild(chain, nullptr); // still rendering: the prints are made when it opens
+        return;
     }
     juce::ValueTree asset("Print");
     asset.setProperty("version", 1, nullptr);
-    asset.setProperty("pcm", pcm.getMemoryBlock(), nullptr);
-    asset.setProperty("rate", print->sampleRate, nullptr);
-    asset.setProperty("root", print->rootMidiNote, nullptr);
-    asset.setProperty("generation", print->generation, nullptr);
-    asset.setProperty("label", juce::String(print->label), nullptr);
+    writeAudio(asset, *sounds.front().audio);
+    if (saved.prints->recipe)
+        asset.appendChild(chain, nullptr);
     session.appendChild(asset, nullptr);
+}
+
+PrintStore::Chain PrintStore::heard(PrintHandle audio) {
+    auto print = std::make_shared<Print>();
+    print->generation = audio->generation;
+    print->sound = std::make_shared<Sound>(Sound{audio, audio->peaks, true});
+    return print;
+}
+
+// The prints `saved` holds, the last of them heard as `audio` where the session kept it. Null unless every one can be
+// made again.
+PrintStore::Chain PrintStore::readChain(const juce::ValueTree& saved, const PrintHandle& audio) {
+    if (saved.getNumChildren() > kMaxPresetPrints)
+        return nullptr;
+    Chain prints;
+    for (const auto made : saved) {
+        auto print = std::make_shared<Print>();
+        if (auto recipe = readRecipe(made)) {
+            print->generation = prints ? prints->generation + 1 : 2;
+            print->recipe = std::move(recipe);
+            print->sound = std::make_shared<Sound>(Sound{nullptr, readWave(made)});
+            print->below = std::move(prints);
+            prints = std::move(print);
+        } else if (auto base = prints ? nullptr : readAudio(made)) {
+            prints = heard(std::move(base));
+        } else {
+            return nullptr;
+        }
+    }
+    if (prints && audio) {
+        if (prints->generation != audio->generation)
+            return nullptr;
+        *prints->sound = {audio, audio->peaks, true};
+    }
+    return prints;
 }
 
 bool PrintStore::decodeState(juce::ValueTree& session, Snapshot& print) {
     const auto asset = session.getChildWithName("Print");
+    const auto pending = session.getChildWithName("Prints");
     const bool hasLegacyFile =
         session.hasProperty("LineagePrintFile") && !session["LineagePrintFile"].toString().isEmpty();
-    if (!asset.isValid() && (hasLegacyFile || static_cast<int>(session["LineagePrintGen"]) >= 2))
+    if (!asset.isValid() && !pending.isValid() &&
+        (hasLegacyFile || static_cast<int>(session["LineagePrintGen"]) >= 2))
         print.legacy = juce::ValueTree("LegacyPrint");
     for (auto key : {"LineagePrintFile", "LineagePrintGen", "LineagePrintRoot", "LineagePrintBpm"}) {
         if (print.legacy.isValid() && session.hasProperty(key))
             print.legacy.setProperty(key, session[key], nullptr);
         session.removeProperty(key, nullptr);
     }
-    if (!asset.isValid())
-        return true;
-    const auto* pcm = asset["pcm"].getBinaryData();
-    constexpr size_t frameBytes = 2 * sizeof(float);
-    if (static_cast<int>(asset["version"]) != 1 || pcm == nullptr || pcm->getSize() % frameBytes != 0 ||
-        pcm->getSize() <= 64 * frameBytes || pcm->getSize() > PrintBuffer::kMaxPrintSamples * frameBytes ||
-        !asset.hasProperty("root") || !asset.hasProperty("generation") || !asset.hasProperty("rate"))
-        return false;
-    auto next = std::make_shared<PrintBuffer>();
-    next->rootMidiNote = asset["root"];
-    next->generation = asset["generation"];
-    next->sampleRate = asset["rate"];
-    if (next->rootMidiNote < 0 || next->rootMidiNote > 127 || next->generation < 2 ||
-        next->generation == std::numeric_limits<int>::max() || !std::isfinite(next->sampleRate) ||
-        next->sampleRate < 8000.0 || next->sampleRate > 384000.0)
-        return false;
-    next->label = asset["label"].toString().toStdString();
-    const auto frames = pcm->getSize() / frameBytes;
-    next->length = static_cast<int>(frames);
-    next->left.resize(frames);
-    next->right.resize(frames);
-    juce::MemoryInputStream input(*pcm, false);
-    for (size_t i = 0; i < frames; ++i) {
-        next->left[i] = input.readFloat();
-        next->right[i] = input.readFloat();
-        if (!std::isfinite(next->left[i]) || !std::isfinite(next->right[i]))
+
+    PrintHandle audio;
+    if (asset.isValid()) {
+        audio = static_cast<int>(asset["version"]) == 1 ? readAudio(asset) : nullptr;
+        if (!audio)
             return false;
     }
-    next->finalize(); // Compute peaks AND bandlimited octave mipmaps on session recall!
-    print.audio = std::move(next);
+    print.prints = readChain(audio ? asset.getChildWithName("Prints") : pending, audio);
+    if (!print.prints && audio)
+        print.prints = heard(audio);
     session.removeChild(asset, nullptr);
+    session.removeChild(pending, nullptr);
     return true;
 }
 
 bool PrintStore::waitForIdle(int timeoutMs) {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(std::max(1, timeoutMs));
-    while (printState_.load(std::memory_order_acquire) == ui::PrintState::printing) {
-        if (std::chrono::steady_clock::now() >= deadline)
+    const auto deadline = nowMs() + std::max(1, timeoutMs);
+    while (state() == ui::PrintState::printing) {
+        if (nowMs() >= deadline)
             return false;
         juce::Thread::sleep(5);
     }
     return true;
-}
-
-void PrintStore::run() {
-    while (!threadShouldExit()) {
-        wakeEvent_.wait();
-        if (threadShouldExit())
-            break;
-
-        Job job;
-        PrintHandle prev;
-        {
-            const juce::ScopedLock sl(lock_);
-            if (!hasPendingJob_)
-                continue;
-            job = pendingJob_;
-            hasPendingJob_ = false;
-            if (job.stackGeneration)
-                prev = current_.audio;
-        }
-
-        if (ticketCounter_.load(std::memory_order_acquire) != job.ticket)
-            continue;
-
-        const auto cancelFn = [&] {
-            return threadShouldExit() || ticketCounter_.load(std::memory_order_acquire) != job.ticket;
-        };
-        PrintBuffer buf = Engine::renderPrint(job.params, job.routes, job.curves, job.sampleRate, job.bpm, job.rootNote,
-                                              prev.get(), job.stackGeneration, cancelFn);
-        for (int s = 0; s < job.extraStacks && buf.valid() && !cancelFn(); ++s) {
-            buf = Engine::renderPrint(job.params, job.routes, job.curves, job.sampleRate, job.bpm, job.rootNote, &buf,
-                                      true, cancelFn);
-        }
-
-        if (cancelFn())
-            continue;
-
-        commitBuffer(std::move(buf), job.ticket);
-    }
 }
 
 } // namespace ln

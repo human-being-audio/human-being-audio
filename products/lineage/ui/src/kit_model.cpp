@@ -105,6 +105,11 @@ std::vector<std::string> Model::destGroupOrder() const {
     return {"Core", "Filter 1", "Drive", "Filter 2", "Strata", "Grain", "Sub", "Space & Amp", "Motion"};
 }
 
+const std::vector<PrintTile>& Model::prints() const {
+    static const std::vector<PrintTile> none;
+    return none;
+}
+
 hba::kit::LaneReport Model::reportedLane(int m) const {
     const auto& v = seen().mod;
     const auto i = static_cast<std::size_t>(m);

@@ -38,7 +38,11 @@ class ParamFrame : public visage::Frame, public Live, public hba::ui::ParameterC
     std::string_view parameterKey() const override { return info_.key; }
     std::string valueText() const override { return text(); }
     void setFromNormalised(float v) override { commit(fromNormal(v)); }
+    float shownNormalised() const override { return normalised(); }
     std::string_view description() const override { return info_.description; }
+    // When this returns false the control recedes: still usable, but the rest of the patch plays nothing of it now (a
+    // rate on a style that has none). Model::inPlay says the same of every control at once.
+    void setRelevant(std::function<bool()> provider) { relevant_ = std::move(provider); }
 
     void tick() override;
     void draw(visage::Canvas& canvas) final;
@@ -54,6 +58,7 @@ class ParamFrame : public visage::Frame, public Live, public hba::ui::ParameterC
   protected:
     virtual void paint(visage::Canvas& canvas) = 0;
     bool active() const { return hovered_ || dragging_; }
+    bool relevant() const { return context_.model.inPlay(id_) && (!relevant_ || relevant_()); }
     void commit(float real);
     // A discrete step: a burst on one control is one undo step.
     void nudge(float normalisedDelta);
@@ -72,6 +77,7 @@ class ParamFrame : public visage::Frame, public Live, public hba::ui::ParameterC
     visage::MouseButton button_ = visage::kMouseButtonNone;
     bool hovered_ = false;
     bool dragging_ = false;
+    std::function<bool()> relevant_;
     hba::ui::FocusVisibility focusCue_;
 };
 
@@ -154,8 +160,6 @@ class Tape final : public ParamFrame, public Context::Settler {
         compact_ = compact;
         redraw();
     }
-    // When this returns false the scale recedes: still usable, but plainly not in play right now.
-    void setRelevant(std::function<bool()> provider) { relevant_ = std::move(provider); }
     // Renames it, for a value whose meaning follows a choice (a filter's Shape is a slope on one model, a morph
     // on another).
     void setLabel(std::string label) {
@@ -205,7 +209,6 @@ class Tape final : public ParamFrame, public Context::Settler {
     bool readoutPress_ = false; // the press began on the number: a click there types a value
     bool coastFree_ = false;    // a flick made with Shift glides off the grid
     float pressX_ = 0.0f, pressY_ = 0.0f, wheelAccum_ = 0.0f;
-    std::function<bool()> relevant_;
     Smooth presence_;
     float shownPresence_ = 1.0f;
     bool log_ = false;
@@ -247,8 +250,6 @@ class TokenRow final : public ParamFrame {
         : TokenRow(context, static_cast<int>(id), designSize, designGap, designPitch) {}
 
     float preferredHeight(float width);
-    // A choice the rest of the patch makes moot (a rate on a style that has none) draws dimmed.
-    void setRelevant(std::function<bool()> relevant) { relevant_ = std::move(relevant); }
     void tick() override;
     void resized() override;
     void mouseDown(const visage::MouseEvent& e) override;
@@ -258,7 +259,6 @@ class TokenRow final : public ParamFrame {
   private:
     void paint(visage::Canvas& canvas) override;
     TokenStrip strip_;
-    std::function<bool()> relevant_;
     bool drawnRelevant_ = true;
 };
 
@@ -301,8 +301,6 @@ class Toggle final : public ParamFrame {
     Toggle(Context& context, int id, std::string label);
     template <ParamEnum E>
     Toggle(Context& context, E id, std::string label) : Toggle(context, static_cast<int>(id), std::move(label)) {}
-    // A switch the rest of the patch makes moot draws dimmed, as a TokenRow does.
-    void setRelevant(std::function<bool()> relevant) { relevant_ = std::move(relevant); }
     void tick() override;
 
   private:
@@ -311,7 +309,6 @@ class Toggle final : public ParamFrame {
     Spring knob_;
     Smooth hover_;
     bool primed_ = false;
-    std::function<bool()> relevant_;
     bool drawnRelevant_ = true;
 };
 

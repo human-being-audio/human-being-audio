@@ -3,7 +3,6 @@
 
 #include "ln/dsp_law.h"
 
-#include <hba/core/note_name.h>
 #include <hba/dsp/member_notes.h>
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/adsr.h>
@@ -3860,8 +3859,7 @@ PrintBuffer Engine::renderPrint(const PrintRecipe& recipe, const PrintBuffer* in
     out.sampleRate = sr;
     out.rootMidiNote = actualRoot;
     out.generation = generation;
-    out.label = "GEN " + std::to_string(generation) + " \xc2\xb7 " + hba::core::midiNoteName(actualRoot, false) +
-                " \xc2\xb7 " + std::to_string(bars) + "b";
+    out.label = printLabel(generation, actualRoot, recipe.params);
     out.finalize();
     return out;
 }

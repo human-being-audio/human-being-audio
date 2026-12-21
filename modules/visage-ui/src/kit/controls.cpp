@@ -884,17 +884,15 @@ void Tape::tick() {
         modKey_ = key;
         moving = true;
     }
-    if (relevant_) {
-        // In the hand it is always fully present, whatever the mode says.
-        presence_.target = relevant_() || dragging_ || coasting_ || active() ? 1.0f : 0.3f;
-        if (firstTick)
-            presence_.value = presence_.target;
-        presence_.step(context_.dt, 0.07f);
-        if (firstTick || std::abs(presence_.value - shownPresence_) > 0.004f) {
-            shownPresence_ = presence_.value > 0.996f ? 1.0f : presence_.value;
-            setAlphaTransparency(shownPresence_);
-            moving = true;
-        }
+    // In the hand it is always fully present, whatever the mode says.
+    presence_.target = relevant() || dragging_ || coasting_ || active() ? 1.0f : 0.3f;
+    if (firstTick)
+        presence_.value = presence_.target;
+    presence_.step(context_.dt, 0.07f);
+    if (firstTick || std::abs(presence_.value - shownPresence_) > 0.004f) {
+        shownPresence_ = presence_.value > 0.996f ? 1.0f : presence_.value;
+        setAlphaTransparency(shownPresence_);
+        moving = true;
     }
     if (moving)
         redraw();
@@ -1137,8 +1135,7 @@ void TokenRow::tick() {
     if (!isDrawing())
         return;
     strip_.layout(context_, width());
-    const bool relevant = !relevant_ || relevant_();
-    if (strip_.step(context_, static_cast<int>(std::lround(value()))) || relevant != drawnRelevant_)
+    if (strip_.step(context_, static_cast<int>(std::lround(value()))) || relevant() != drawnRelevant_)
         redraw();
     ParamFrame::tick();
 }
@@ -1167,7 +1164,7 @@ void TokenRow::mouseExit(const visage::MouseEvent& e) {
 }
 
 void TokenRow::paint(visage::Canvas& canvas) {
-    drawnRelevant_ = !relevant_ || relevant_();
+    drawnRelevant_ = relevant();
     strip_.draw(canvas, context_, static_cast<int>(std::lround(value())), drawnRelevant_ ? 1.0f : 0.35f);
     if (const float mw = learnMarkWidth(context_, id()); mw > 0.0f) {
         const auto at = strip_.after(context_);
@@ -1291,14 +1288,14 @@ void Toggle::tick() {
     hover_.target = active() ? 1.0f : 0.0f;
     const bool a = knob_.step(context_.dt, 0.2f, 0.78f);
     const bool b = hover_.step(context_.dt, 0.05f);
-    if (a || b || (!relevant_ || relevant_()) != drawnRelevant_)
+    if (a || b || relevant() != drawnRelevant_)
         redraw();
     ParamFrame::tick();
 }
 
 void Toggle::paint(visage::Canvas& canvas) {
     const auto& ctx = context_;
-    drawnRelevant_ = !relevant_ || relevant_();
+    drawnRelevant_ = relevant();
     const float dim = drawnRelevant_ ? 1.0f : 0.35f;
     const float k = std::clamp(knob_.value, -0.15f, 1.15f);
     const float on = std::clamp(k, 0.0f, 1.0f);

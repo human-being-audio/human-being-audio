@@ -19,11 +19,116 @@ bool inHistory(ParamId id) { return id != ParamId::quality && id != ParamId::pad
 
 PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory, kRenamedFavourites) {}
 
-PluginModel::~PluginModel() { *alive_ = false; }
+PluginModel::~PluginModel() {
+    *alive_ = false;
+    processor_.printStore.setSolo(false); // nothing on screen would say why the bass sounds unfinished
+}
+
+// The revision first, as the matrix's routes are read (StudioPluginModel).
+const PluginModel::Shown& PluginModel::shown() const {
+    const auto& store = processor_.printStore;
+    if (const auto revision = store.revision(); revision != shown_.revision)
+        shown_ = {store.tiles(),  store.openRecipe(), store.openGeneration(),
+                  store.isSolo(), store.playing(),    revision};
+    return shown_;
+}
+
+PrintKind PluginModel::openKind() const {
+    const auto& now = shown();
+    return now.open == now.tiles.front().generation ? PrintKind::first : PrintKind::stacked;
+}
+
+void PluginModel::edit(const PrintRecipe& recipe) {
+    processor_.printStore.edit(recipe);
+    processor_.resampler.invalidate();
+}
+
+float PluginModel::get(ParamId id) const {
+    return movesHost(id) ? StudioPluginModel::get(id) : shown().recipe->params[id];
+}
+
+void PluginModel::set(ParamId id, float real) {
+    if (movesHost(id))
+        return StudioPluginModel::set(id, real);
+    // On the step the host would keep it at, so a print changed here is the print the live sound would make.
+    const auto& p = *params_[static_cast<std::size_t>(id)];
+    auto recipe = *shown().recipe;
+    recipe.params[id] = p.convertFrom0to1(p.convertTo0to1(clampValue(spec(id), real)));
+    edit(recipe);
+}
+
+ModRoute PluginModel::modRoute(int slot) const {
+    const auto& recipe = shown().recipe;
+    if (!recipe)
+        return StudioPluginModel::modRoute(slot);
+    return slot >= 0 && slot < std::ssize(recipe->routes) ? recipe->routes[static_cast<std::size_t>(slot)] : ModRoute{};
+}
+
+void PluginModel::setModRoute(int slot, const ModRoute& route) {
+    if (!shown().recipe)
+        return StudioPluginModel::setModRoute(slot, route);
+    auto recipe = *shown().recipe;
+    if (slot < 0 || slot >= std::ssize(recipe.routes))
+        return;
+    recipe.routes[static_cast<std::size_t>(slot)] = route;
+    edit(recipe);
+}
+
+std::string PluginModel::macroName(int k) const {
+    const auto& recipe = shown().recipe;
+    if (!recipe)
+        return StudioPluginModel::macroName(k);
+    return k >= 0 && k < std::ssize(recipe->macroNames) ? recipe->macroNames[static_cast<std::size_t>(k)]
+                                                        : std::string{};
+}
+
+void PluginModel::setMacroName(int k, const std::string& name) {
+    if (!shown().recipe)
+        return StudioPluginModel::setMacroName(k, name);
+    auto recipe = *shown().recipe;
+    if (k < 0 || k >= std::ssize(recipe.macroNames) || recipe.macroNames[static_cast<std::size_t>(k)] == name)
+        return;
+    recordUndoBoundary();
+    recipe.macroNames[static_cast<std::size_t>(k)] = name;
+    edit(recipe);
+}
+
+Curve PluginModel::modCurve(int mod) const {
+    const auto& recipe = shown().recipe;
+    return recipe ? recipe->curves[static_cast<std::size_t>(std::clamp(mod, 0, kModCount - 1))]
+                  : StudioPluginModel::modCurve(mod);
+}
 
 void PluginModel::setModCurve(int mod, const Curve& curve) {
-    StudioPluginModel::setModCurve(mod, curve);
-    processor_.resampler.invalidate();
+    if (!shown().recipe) {
+        StudioPluginModel::setModCurve(mod, curve);
+        processor_.resampler.invalidate();
+        return;
+    }
+    if (mod < 0 || mod >= kModCount)
+        return;
+    auto recipe = *shown().recipe;
+    recipe.curves[static_cast<std::size_t>(mod)] = curve;
+    edit(recipe);
+}
+
+bool PluginModel::inPlay(int id) const { return !shown().recipe || printHears(static_cast<ParamId>(id), openKind()); }
+
+// Where the player is, not an edit: it leaves no step. Every step holds the print it was made in, so undoing one shows
+// that print again.
+void PluginModel::setOpenPrint(int generation) { processor_.printStore.open(generation); }
+
+void PluginModel::setPrintSolo(bool on) { processor_.printStore.setSolo(on); }
+
+// The wave the controls read: the open print's own, or the one below it that it was made from.
+std::array<float, PrintBuffer::kWaveformPoints> PluginModel::printPeaks() const {
+    const auto& tiles = shown().tiles;
+    if (tiles.empty())
+        return {};
+    if (openPrint() == 0)
+        return tiles.back().peaks;
+    const auto at = static_cast<std::size_t>(openPrint() - tiles.front().generation);
+    return tiles[at > 0 ? at - 1 : 0].peaks;
 }
 
 void PluginModel::refreshVisuals() {
@@ -33,32 +138,28 @@ void PluginModel::refreshVisuals() {
     lastUpdateTicks_ = now;
     processor_.analysis.update(visuals_, static_cast<float>(std::min(seconds, 0.25)));
 
-    const auto printRev = processor_.printStore.revision();
-    if (printRev != lastPrintRev_) {
-        lastPrintRev_ = printRev;
-        const auto snap = processor_.printStore.snapshot();
-        peaks_ = snap.audio ? snap.audio->peaks : std::array<float, PrintBuffer::kWaveformPoints>{};
-        cachedHasPrint_ = snap.audio != nullptr;
-        cachedPrintGen_ = snap.audio ? snap.audio->generation : 0;
-        cachedPrintRoot_ = snap.audio ? snap.audio->rootMidiNote : 29;
-    }
-    visuals_.hasPrint = cachedHasPrint_;
-    visuals_.generation = cachedPrintGen_;
-    visuals_.printRootMidi = cachedPrintRoot_;
-    if (!cachedHasPrint_) {
+    const auto& playing = shown().playing;
+    visuals_.hasPrint = playing != nullptr;
+    visuals_.generation = playing ? playing->generation : 0;
+    visuals_.printRootMidi = playing ? playing->rootMidiNote : kDefaultPrintRoot;
+    if (!playing) {
         visuals_.loopStartNorm = 0.0f;
         visuals_.loopEndNorm = 1.0f;
         visuals_.playheadNorm = 0.0f;
         visuals_.activeGrainCount = 0;
     }
     if (!processor_.analysis.hasLiveTelemetry()) {
-        for (std::size_t i = 0; i < kParams.size(); ++i)
-            visuals_.mod.effective[i] = params_[i]->convertFrom0to1(params_[i]->getValue());
         visuals_.sampleRate = processor_.currentSampleRate();
         const int qIdx = std::clamp(static_cast<int>(std::lround(get(ParamId::quality))), 0,
                                     static_cast<int>(kQualityFactors.size()) - 1);
         visuals_.oversampling = kQualityFactors[static_cast<std::size_t>(qIdx)];
     }
+    // The engine reports the sound it plays, which an open print is only on Solo: until then its controls rest where
+    // they are set.
+    const bool rests = !processor_.analysis.hasLiveTelemetry() || (shown().recipe && !shown().solo);
+    if (rests)
+        for (std::size_t i = 0; i < kParams.size(); ++i)
+            visuals_.mod.effective[i] = get(static_cast<ParamId>(i));
 }
 
 bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
@@ -72,6 +173,10 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     mix(&preset.autoPrint, sizeof preset.autoPrint);
     mix(&preset.printRoot, sizeof preset.printRoot);
     mix(&preset.printStacks, sizeof preset.printStacks);
+    for (const auto& print : preset.prints) {
+        const auto made = serialisePatch(print);
+        mix(made.data(), made.size());
+    }
     for (const auto& r : preset.routes) {
         const int src = static_cast<int>(r.source), dest = static_cast<int>(r.dest);
         mix(&src, sizeof src);
@@ -103,17 +208,9 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     key = h.value();
     job = [preset] {
         constexpr double kSr = 48000.0;
-        PrintBuffer printed;
-        const PrintBuffer* printPtr = nullptr;
-        if (preset.autoPrint || preset.params[ParamId::genMix] > 0.01f) {
-            printed = Engine::renderPrint(preset.params, preset.routes, preset.curves, kSr, 172.0, preset.printRoot);
-            for (int s = 0; s < preset.printStacks && printed.valid(); ++s)
-                printed = Engine::renderPrint(preset.params, preset.routes, preset.curves, kSr, 172.0, preset.printRoot,
-                                              &printed, true);
-            printPtr = &printed;
-        }
+        const auto printed = Engine::renderPrints(printRecipes(preset, kSr, 172.0));
         std::vector<float> left, right;
-        Engine::renderOffline(preset.params, preset.routes, preset.curves, kSr, 172.0, 29, 1, printPtr, left, right, 2);
+        Engine::renderOffline(preset.params, preset.routes, preset.curves, kSr, 172.0, 29, 1, &printed, left, right, 2);
         return hba::kit::measurePrint(left, right, kSr);
     };
     return true;
@@ -172,7 +269,7 @@ void PluginModel::resample() {
     req.params = processor_.currentParams();
     req.routes = processor_.routes();
     req.curves = processor_.curves.all();
-    req.printBuf = processor_.printStore.snapshot().audio;
+    req.printBuf = processor_.printStore.playing();
     req.sampleRate = processor_.currentSampleRate();
     req.bpm = perf.bpm;
     req.note = perf.note;
@@ -196,12 +293,13 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
 
 void PluginModel::applySnapshot(const Snapshot& snapshot) {
     StudioPluginModel::applySnapshot(snapshot);
-    if (processor_.printStore.state() == ui::PrintState::printing ||
-        !(processor_.printStore.snapshot() == snapshot.print))
+    if (!(processor_.printStore.snapshot() == snapshot.print))
         processor_.printStore.restore(snapshot.print);
 }
 
 std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> values) const {
+    if (shown().recipe)
+        return std::nullopt; // a print is brought to one level as it is made
     Params p = processor_.currentParams();
     for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i)
         p[static_cast<ParamId>(i)] = values[i];
@@ -210,10 +308,10 @@ std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> 
 
 hba::core::Level PluginModel::noteLevel(const Params& params) const {
     const double rate = processor_.currentSampleRate() > 8000.0 ? processor_.currentSampleRate() : 48000.0;
-    const PrintBuffer print = processor_.printStore.copyBuffer();
+    const auto print = processor_.printStore.playing();
     std::vector<float> left, right;
     Engine::renderOffline(params, processor_.routes(), processor_.curves.all(), rate, 172.0, 29, 1,
-                          print.valid() ? &print : nullptr, left, right, 2);
+                          print.get(), left, right, 2);
     return hba::core::measureLevel(left, right, rate);
 }
 

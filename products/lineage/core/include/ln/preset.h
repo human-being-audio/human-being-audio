@@ -35,6 +35,9 @@ std::string serialisePreset(const Preset& preset);
 
 // The prints `preset` plays over, in the order they are made; none for a preset without any.
 std::vector<PrintRecipe> printRecipes(const Preset& preset, double sampleRate, double bpm);
+// Has `preset` make `prints` again: from its own sound where that makes the same ones, as every preset before 2.3 does,
+// else from each print's own.
+void keepPrints(Preset& preset, const std::vector<PrintRecipe>& prints);
 
 std::optional<Patch> parsePatch(std::string_view json);
 std::string serialisePatch(const Patch& patch);

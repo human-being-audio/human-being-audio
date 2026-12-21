@@ -61,6 +61,15 @@ struct Visuals {
 };
 
 enum class PrintState { idle, printing, ready };
+
+// One generation of the Strata's prints, as its tile shows it.
+struct PrintTile {
+    int generation = 2;
+    std::string label;
+    std::array<float, PrintBuffer::kWaveformPoints> peaks{};
+    bool opens = false;     // it keeps the recipe it was made from; an import does not
+    bool rendering = false; // its wave is still that of the print it replaces
+};
 enum class ResampleState { idle, rendering, ready, failed };
 
 using PresetInfo = hba::kit::PresetInfo;
@@ -102,6 +111,15 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual void stepBackPrint() {}
     virtual void clearPrint() {}
     virtual void loadAudioFile() {}
+
+    // Every generation, the first print's tile first. While one is open the controls are its own: they show and change
+    // the sound it was made from, and it and every print over it are made again as the live sound plays on.
+    virtual const std::vector<PrintTile>& prints() const;
+    virtual int openPrint() const { return 0; } // 0: the live sound
+    virtual void setOpenPrint(int /*generation*/) {}
+    virtual bool printSolo() const { return false; }
+    virtual void setPrintSolo(bool /*on*/) {}
+    virtual bool canStackPrint() const { return true; }
 
     virtual ResampleState resampleState() const { return ResampleState::idle; }
     virtual void resample() {}

@@ -164,12 +164,15 @@ TEST_CASE("Only what a print can hear makes it a different print", "[core][strat
         CHECK(alikeWith(Id::outputGain, -7.0f, kind));
         CHECK(alikeWith(Id::genMix, 0.77f, kind));
         CHECK(alikeWith(Id::attack, 211.0f, kind));
-        CHECK_FALSE(alikeWith(Id::detune, 47.0f, kind));
+        CHECK_FALSE(alikeWith(Id::tone, 0.9f, kind)); // the oscillators' tone, and Filter 1's slope
         CHECK_FALSE(alikeWith(Id::printBars, 2.0f, kind));
         CHECK_FALSE(alikeWith(Id::macro1, 0.5f, kind));
     }
-    // A stack reads the print below at its own pitch; the first print has none below it, but its patch keeps the value.
-    CHECK(alikeWith(Id::strataPitch, 7.0f, ln::PrintKind::stacked));
+    // The first print records the oscillators, and a print over another records what the Strata reads of it.
+    CHECK_FALSE(alikeWith(Id::detune, 47.0f, ln::PrintKind::first));
+    CHECK(alikeWith(Id::detune, 47.0f, ln::PrintKind::stacked));
+    CHECK(alikeWith(Id::strataPos, 0.3f, ln::PrintKind::first));
+    CHECK_FALSE(alikeWith(Id::strataPos, 0.3f, ln::PrintKind::stacked));
 
     auto named = recipe;
     named.macroNames[0] = "Growl";

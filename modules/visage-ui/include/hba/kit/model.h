@@ -269,6 +269,9 @@ class Model {
     // begun. False when no length the product offers is that long.
     virtual bool setCurveQuarters(int /*index*/, double /*quarters*/) { return false; }
 
+    // Whether the parameter reaches the sound the controls show now; the control of one that does not recedes.
+    virtual bool inPlay(int /*id*/) const { return true; }
+
     // Called once per frame before anything ticks: pick up what the engine reported since the last.
     virtual void refreshVisuals() {}
 
