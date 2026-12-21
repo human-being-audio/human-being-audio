@@ -148,12 +148,52 @@
         {
             "source": "Macro 1",
             "dest": "f1Cutoff",
-            "amount": 0.3
+            "amount": 0.3,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.65,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "f2Cutoff",
-            "amount": 0.3
+            "amount": 0.3,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.35,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
@@ -221,6 +261,21 @@
             "source": "Macro 8",
             "dest": "f2Spread",
             "amount": -1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "f1Spread",
+            "amount": 0.87
+        },
+        {
+            "source": "Macro 5",
+            "dest": "f2Res",
+            "amount": 0.68
+        },
+        {
+            "source": "Macro 5",
+            "dest": "mix",
+            "amount": 0.29
         }
     ]
 }

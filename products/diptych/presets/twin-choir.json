@@ -215,12 +215,12 @@
         {
             "source": "Macro 8",
             "dest": "mix",
-            "amount": -1.0
+            "amount": -0.815
         },
         {
             "source": "Macro 8",
             "dest": "outputGain",
-            "amount": 0.84,
+            "amount": 1.0,
             "map": [
                 [
                     0.0,
@@ -230,7 +230,7 @@
                 ],
                 [
                     0.5,
-                    -0.428,
+                    -0.598,
                     0.0,
                     "line"
                 ],

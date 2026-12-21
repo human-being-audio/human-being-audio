@@ -401,6 +401,9 @@ TEST_CASE("Instrument filters travel by name and leave Studio preset bytes alone
 
 TEST_CASE("Every factory preset loads with eight named macros, its expression routes and free slots", "[core]") {
     std::set<std::string> names;
+    std::set<dp::MacroNames> performances;
+    std::set<std::string> firstMoves;
+    std::set<int> instruments;
     int count = 0;
     for (const auto& entry : std::filesystem::directory_iterator(DP_PRESET_DIR)) {
         if (entry.path().extension() != ".json")
@@ -414,6 +417,18 @@ TEST_CASE("Every factory preset loads with eight named macros, its expression ro
         REQUIRE(preset.has_value());
         ++count;
         CHECK(names.insert(preset->name).second);
+        CHECK(performances.insert(preset->macroNames).second);
+        dp::ModRoutes first{};
+        std::copy_if(preset->routes.begin(), preset->routes.end(), first.begin(), [](const dp::ModRoute& r) {
+            return r.active() && (r.source == dp::ModSource::macro1 || r.via == dp::ModSource::macro1);
+        });
+        CHECK(firstMoves.insert(dp::serialiseRoutes(first)).second);
+        if (preset->name == "Init") {
+            CHECK(preset->routes == dp::defaultRoutes());
+            CHECK(preset->macroNames == dp::defaultMacroNames());
+        }
+        if (preset->params.on(dp::ParamId::f1On))
+            instruments.insert(preset->params.choice(dp::ParamId::f1Instrument));
         // What the file holds is what the product would write: nothing dropped, nothing misspelt.
         CHECK(dp::serialisePreset(*preset) == text.str());
         for (int k = 0; k < dp::kMacroCount; ++k) {
@@ -430,7 +445,11 @@ TEST_CASE("Every factory preset loads with eight named macros, its expression ro
         INFO("a factory preset leaves the player at least 4 free routes: move some of its routes to the macros");
         CHECK(used <= dp::kModSlotCount - 4);
     }
-    CHECK(count >= 1);
+    CHECK(count == 100);
+    for (int i = 1; i < dp::kInstrumentCount; ++i) {
+        CAPTURE(dp::choices::instrument[static_cast<std::size_t>(i)]);
+        CHECK(instruments.contains(i));
+    }
 }
 
 TEST_CASE("A preset that names a renamed choice by its old label loads as by its new one", "[core][preset]") {

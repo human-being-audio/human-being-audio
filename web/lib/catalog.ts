@@ -499,7 +499,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 33 factory presets with eight macros each, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets with eight performance macros each, Undo/Redo and A/B compare.",
   },
   aperture: {
     learnHref: "/learn/lumenverb",

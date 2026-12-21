@@ -234,6 +234,16 @@
                     "line"
                 ]
             ]
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.07
+        },
+        {
+            "source": "Macro 8",
+            "dest": "outputGain",
+            "amount": -0.08
         }
     ]
 }

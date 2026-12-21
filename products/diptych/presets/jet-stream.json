@@ -208,12 +208,12 @@
         {
             "source": "Macro 7",
             "dest": "f1Cutoff",
-            "amount": 0.1
+            "amount": 0.235
         },
         {
             "source": "Macro 7",
             "dest": "f2Cutoff",
-            "amount": -0.1
+            "amount": -0.25
         },
         {
             "source": "Macro 8",
@@ -274,6 +274,11 @@
                     "line"
                 ]
             ]
+        },
+        {
+            "source": "Macro 7",
+            "dest": "balance",
+            "amount": 0.35
         }
     ]
 }

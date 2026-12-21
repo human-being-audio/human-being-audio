@@ -169,7 +169,7 @@
         {
             "source": "Macro 2",
             "dest": "f2Cutoff",
-            "amount": 0.3
+            "amount": 0.167
         },
         {
             "source": "Macro 3",
@@ -225,7 +225,7 @@
         {
             "source": "Macro 1",
             "dest": "outputGain",
-            "amount": 0.095,
+            "amount": 0.354,
             "map": [
                 [
                     0.0,
@@ -241,7 +241,7 @@
                 ],
                 [
                     1.0,
-                    0.0,
+                    -0.914,
                     0.0,
                     "line"
                 ]
@@ -250,7 +250,7 @@
         {
             "source": "Macro 2",
             "dest": "outputGain",
-            "amount": 0.323,
+            "amount": 0.17,
             "map": [
                 [
                     0.0,
@@ -275,7 +275,7 @@
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": 0.107,
+            "amount": 0.179,
             "map": [
                 [
                     0.0,
