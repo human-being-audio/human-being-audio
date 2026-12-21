@@ -99,6 +99,13 @@ void Shell::setTouch(bool touch) {
     host_.layout();
 }
 
+void Shell::setCornerInset(float logicalPixels) {
+    if (context_.cornerInset == logicalPixels)
+        return;
+    context_.cornerInset = logicalPixels;
+    host_.relayoutAll();
+}
+
 void Shell::showAt(float scale) {
     openOffscreen(static_cast<int>(std::lround(designWidth_ * scale)),
                   static_cast<int>(std::lround(designHeight_ * scale)));

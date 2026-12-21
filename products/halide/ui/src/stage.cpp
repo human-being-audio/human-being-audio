@@ -334,16 +334,19 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
                                     (tableIdx >= kTablesPerBank ? " II" : "");
         const std::string modStr = upper(choices::oscModMode[static_cast<std::size_t>(modMode)]);
         const float titleW = textWidth(ctx_, wtTitle, 11.2f, Weight::semibold);
-        text(canvas, ctx_, wtTitle, ctx_.px(14.0f), ctx_.px(8.5f), titleW + ctx_.px(8.0f), ctx_.px(17.0f), 11.2f, 0.96f,
-             Weight::semibold);
-
         char badgeBuf[64];
         std::snprintf(badgeBuf, sizeof badgeBuf, "%s  ·  FM %.0f%%", modStr.c_str(),
                       static_cast<double>(fmAmt * 100.0f));
-        caps(canvas, ctx_, badgeBuf, ctx_.px(20.0f) + titleW, ctx_.px(11.5f), ctx_.px(12.0f), 0.52f, 8.2f,
-             visage::Font::kLeft, 0.0f, fmAmt > 0.05f ? cyanLight() : t.ink);
-
+        // What would run under the chips (a narrow card) is left out, the badge first: the station tab names the table.
         layoutChips();
+        const float room = chips_.front().x - ctx_.px(8.0f);
+        if (ctx_.px(14.0f) + titleW <= room)
+            text(canvas, ctx_, wtTitle, ctx_.px(14.0f), ctx_.px(8.5f), titleW + ctx_.px(8.0f), ctx_.px(17.0f), 11.2f,
+                 0.96f, Weight::semibold);
+        if (ctx_.px(20.0f) + titleW + capsWidth(ctx_, badgeBuf, 8.2f) <= room)
+            caps(canvas, ctx_, badgeBuf, ctx_.px(20.0f) + titleW, ctx_.px(11.5f), ctx_.px(12.0f), 0.52f, 8.2f,
+                 visage::Font::kLeft, 0.0f, fmAmt > 0.05f ? cyanLight() : t.ink);
+
         const bool touchOn = touch_.enabled();
         const auto bState = ctx_.model.bounceState();
         static constexpr const char* kTouchLabels[4] = {"PLAY", "PLAY MIN7", "PLAY MAJ7", "PLAY 9TH"};
@@ -581,9 +584,13 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         const float cy = ctx_.px(7.0f);
         const float gap = ctx_.px(5.0f);
         float rx = width() - ctx_.px(10.0f);
-        const float wWav = ctx_.px(68.0f);
-        const float wHold = ctx_.px(44.0f);
-        const float wPlay = ctx_.px(80.0f);
+        // In a narrow column, at least a finger's square across each.
+        const auto across = [this](float w) {
+            return ctx_.narrow && ctx_.touch ? std::max(ctx_.px(w), hba::ui::TouchRouter::kSquare) : ctx_.px(w);
+        };
+        const float wWav = across(68.0f);
+        const float wHold = across(44.0f);
+        const float wPlay = across(80.0f);
         rx -= wWav;
         chips_[2] = {rx, cy, wWav, ch, "WAV"};
         rx -= (gap + wHold);
@@ -873,12 +880,16 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         const std::string f2Name = "F2  " + upper(choices::filt2Model[static_cast<std::size_t>(f2Idx)]);
         const float f1W = textWidth(ctx_, f1Name, 9.5f, Weight::semibold);
         const float f2X = std::max(ctx_.px(148.0f), ctx_.px(34.0f) + f1W * 1.32f);
-        caps(canvas, ctx_, f1Name, ctx_.px(12.0f), ctx_.px(10.0f), ctx_.px(12.0f), 0.95f, 8.8f, visage::Font::kLeft,
-             0.0f, prismLight());
-        caps(canvas, ctx_, f2Name, f2X, ctx_.px(10.0f), ctx_.px(12.0f), f2Active ? 0.92f : 0.36f, 8.8f,
-             visage::Font::kLeft, 0.0f, f2Active ? cyanLight() : t.ink);
-
+        // A name that would run under the routing pills (a narrow card) is left to the station tabs, which name both.
         layoutChips();
+        const float room = chips_[0].x - ctx_.px(8.0f);
+        if (ctx_.px(12.0f) + capsWidth(ctx_, f1Name, 8.8f) <= room)
+            caps(canvas, ctx_, f1Name, ctx_.px(12.0f), ctx_.px(10.0f), ctx_.px(12.0f), 0.95f, 8.8f, visage::Font::kLeft,
+                 0.0f, prismLight());
+        if (f2X + capsWidth(ctx_, f2Name, 8.8f) <= room)
+            caps(canvas, ctx_, f2Name, f2X, ctx_.px(10.0f), ctx_.px(12.0f), f2Active ? 0.92f : 0.36f, 8.8f,
+                 visage::Font::kLeft, 0.0f, f2Active ? cyanLight() : t.ink);
+
         for (int i = 0; i < 4; ++i) {
             const auto& c = chips_[static_cast<std::size_t>(i)];
             const bool active = (routeIdx == i);
@@ -974,7 +985,10 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         static constexpr std::array<float, 4> kW{58.0f, 72.0f, 48.0f, 74.0f};
         float rx = width() - ctx_.px(10.0f);
         for (int i = 3; i >= 0; --i) {
-            const float cw = ctx_.px(kW[static_cast<std::size_t>(i)]);
+            // In a narrow column, at least a finger's square across each.
+            const float cw = ctx_.narrow && ctx_.touch
+                                 ? std::max(ctx_.px(kW[static_cast<std::size_t>(i)]), hba::ui::TouchRouter::kSquare)
+                                 : ctx_.px(kW[static_cast<std::size_t>(i)]);
             rx -= cw;
             chips_[static_cast<std::size_t>(i)] = {rx, cy, cw, ch, kLbl[static_cast<std::size_t>(i)]};
             rx -= gap;
@@ -1701,7 +1715,15 @@ class StagePanel final : public Panel {
                                     static_cast<int>(ModSource::slide), hba::kit::kNoSource})) {}
 
     // Designed 411 tall; shorter (a deck grown for fingers) the cards give up the difference, the strips keep theirs.
+    // In a narrow column: the stations' tabs, then the card of the station open, then the sources.
     void resized() override {
+        shownFocus_ = context_.focus;
+        if (context_.narrow) {
+            arrangeNarrow(width() / context_.scale, true);
+            return;
+        }
+        for (visage::Frame* card : cards())
+            card->setVisible(true);
         const float cut = std::max(0.0f, 411.0f - height() / context_.scale);
         const float k = (346.0f - cut) / 346.0f;
         prism_.setBounds(px(24.0f), px(12.0f), px(550.0f), px(346.0f * k));
@@ -1713,12 +1735,71 @@ class StagePanel final : public Panel {
         sources_.setBounds(px(1256.0f) - sw, px(373.0f - cut), sw, px(26.0f));
     }
 
+    float narrowHeight(float width) const override {
+        return const_cast<StagePanel*>(this)->arrangeNarrow(width, false);
+    }
+
+    void tick() override {
+        if (context_.narrow && context_.focus != shownFocus_)
+            resized();
+    }
+
     void draw(visage::Canvas& canvas) override {
         canvas.setColor(context_.theme.bg);
         canvas.rectangle(0.0f, 0.0f, width(), height());
     }
 
   private:
+    std::array<visage::Frame*, 4> cards() { return {&prism_, &filters_, &shaper_, &bloom_}; }
+
+    // The column `width` design pixels across, its frames placed where `apply`: how tall it is, in design pixels.
+    float arrangeNarrow(float width, bool apply) {
+        constexpr float kMargin = 16.0f, kGap = 10.0f;
+        const float inner = width - 2.0f * kMargin;
+        const float finger = context_.touch ? hba::ui::TouchRouter::kSquare / context_.scale : 0.0f;
+        const auto place = [this, apply](visage::Frame& frame, float x, float y, float w, float h) {
+            if (apply) {
+                frame.setVisible(true);
+                frame.setBounds(px(x), px(y), px(w), px(h));
+            }
+        };
+        if (apply)
+            for (visage::Frame* card : cards())
+                card->setVisible(false);
+
+        float y = 10.0f;
+        const float stripH = std::max(38.0f, finger);
+        place(strip_, kMargin, y, inner, stripH);
+        // The cards' own chips along their top edge keep a finger's reach from the tabs.
+        y += stripH + (context_.touch ? 2.0f * kGap : kGap);
+        switch (context_.focus) {
+        case Focus::filter1:
+        case Focus::filter2: {
+            const float h = std::round(inner * 0.5f);
+            place(filters_, kMargin, y, inner, h);
+            y += h + kGap;
+            place(shaper_, kMargin, y, inner, 124.0f);
+            y += 124.0f + kGap;
+            break;
+        }
+        case Focus::space: {
+            const float h = std::round(inner * 0.55f);
+            place(bloom_, kMargin, y, inner, h);
+            y += h + kGap;
+            break;
+        }
+        default: {
+            const float h = std::round(inner * 0.63f);
+            place(prism_, kMargin, y, inner, h);
+            y += h + kGap;
+        }
+        }
+        const float sourcesH = std::max(26.0f, finger) * static_cast<float>(sources_.rowsIn(px(inner)));
+        place(sources_, kMargin, y, inner, sourcesH);
+        return y + sourcesH + 12.0f;
+    }
+
+    Focus shownFocus_ = Focus::oscA;
     WavetablePrismCanvas& prism_;
     DualFilterRefractionCanvas& filters_;
     ShaperTransferCard& shaper_;

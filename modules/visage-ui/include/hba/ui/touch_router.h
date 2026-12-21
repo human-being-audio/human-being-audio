@@ -92,6 +92,11 @@ class TouchRouter {
     // Keeps the keyboard for what a finger presses where its window gives none (a window off a screen): the frame, or
     // the first of its parents, that takes keys, or none (null) where nothing there does.
     std::function<void(visage::Frame*)> focus;
+    // A finger that lands on no control, on a frame that scrolls (an editor's narrow column, never a menu open over
+    // it), presses that frame as any finger does, and once it moves further than kSlop it lets go (a cancelled press)
+    // and scrolls it instead: pan is given how far the finger moved down, in the window's logical pixels.
+    std::function<bool(const visage::Frame&)> scrolls;
+    std::function<void(float)> pan;
 
   private:
     struct Finger {
@@ -103,6 +108,7 @@ class TouchRouter {
         double downAt = 0.0;
         int clicks = 1;
         bool moved = false, opened = false;
+        bool mayPan = false, panning = false; // landed on no control where the frame scrolls; moved, so it scrolls
     };
     struct Tap {
         const visage::Frame* frame = nullptr;

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
 
 namespace hba::kit {
 
@@ -287,32 +288,58 @@ SourceStrip::~SourceStrip() {
     std::erase(context_.live, static_cast<Live*>(this));
 }
 
-void SourceStrip::layout() {
+// The chips in rows `width` across in a narrow column (one row elsewhere), each row's from the left, and how many
+// rows: one row stands at the right end.
+int SourceStrip::flow(float width) {
     const float gap = context_.px(17.0f);
     float x = 0.0f;
+    int row = 0;
     for (auto& chip : chips_) {
         chip.w = textWidth(context_, chip.label, 11.5f, Weight::regular) + context_.px(2.0f);
+        if (context_.narrow && x > 0.0f && x + chip.w > width) {
+            ++row;
+            x = 0.0f;
+        }
         chip.x = x;
+        chip.row = row;
         x += chip.w + gap;
     }
-    const float total = x - gap;
-    const float shift = std::max(0.0f, width() - total);
-    for (auto& chip : chips_)
-        chip.x += shift;
+    if (row == 0) {
+        const float shift = std::max(0.0f, width - (x - gap));
+        for (auto& chip : chips_)
+            chip.x += shift;
+    }
+    return row + 1;
+}
+
+void SourceStrip::layout() {
+    rows_ = flow(width());
     laidOut_ = true;
 }
+
+int SourceStrip::rowsIn(float width) {
+    const int rows = flow(width);
+    laidOut_ = false;
+    return rows;
+}
+
+float SourceStrip::rowHeight() const { return height() / static_cast<float>(rows_); }
 
 float SourceStrip::contentWidth() {
     // Asked by whatever is placing the strip, before the strip itself is resized: the scale may have changed since
     // the last layout, so the labels are measured again.
-    layout();
+    const bool narrow = std::exchange(context_.narrow, false);
+    flow(width());
+    context_.narrow = narrow;
+    laidOut_ = false;
     return chips_.empty() ? 0.0f : chips_.back().x + chips_.back().w - chips_.front().x;
 }
 
-int SourceStrip::hit(float x) const {
+int SourceStrip::hit(visage::Point at) const {
     const float pad = context_.px(8.0f);
+    const int row = std::clamp(static_cast<int>(at.y / std::max(1.0f, rowHeight())), 0, rows_ - 1);
     for (std::size_t i = 0; i < chips_.size(); ++i) {
-        if (x >= chips_[i].x - pad && x <= chips_[i].x + chips_[i].w + pad)
+        if (chips_[i].row == row && at.x >= chips_[i].x - pad && at.x <= chips_[i].x + chips_[i].w + pad)
             return static_cast<int>(i);
     }
     return -1;
@@ -351,6 +378,7 @@ void SourceStrip::tick() {
     }
     if (chosen >= 0) {
         lineX_.target = chips_[static_cast<std::size_t>(chosen)].x;
+        lineY_ = static_cast<float>(chips_[static_cast<std::size_t>(chosen)].row) * rowHeight();
         lineW_.target = chips_[static_cast<std::size_t>(chosen)].w;
     } else {
         lineW_.target = 0.0f;
@@ -374,14 +402,15 @@ void SourceStrip::draw(visage::Canvas& canvas) {
     const auto& ctx = context_;
     const Theme& t = ctx.theme;
     Model& model = ctx.model;
-    const float h = height();
+    const float h = rowHeight();
     for (std::size_t i = 0; i < chips_.size(); ++i) {
         const auto& chip = chips_[i];
         const bool isMatrix = chip.source == kNoSource;
         const bool wired = isMatrix ? model.anyRoutes() : model.routeCount(chip.source) > 0;
         const bool points = ctx.hoverParam >= 0 && !isMatrix && model.sourceMoves(chip.source, ctx.hoverParam);
         const float rest = selected(chip) ? 1.0f : (wired ? 0.72f : 0.4f);
-        text(canvas, ctx, chip.label, chip.x, 0.0f, chip.w + ctx.px(4.0f), h - ctx.px(6.0f), 11.5f,
+        const float top = static_cast<float>(chip.row) * h;
+        text(canvas, ctx, chip.label, chip.x, top, chip.w + ctx.px(4.0f), h - ctx.px(6.0f), 11.5f,
              lerp(rest, 1.0f, chip.glow.value), selected(chip) ? Weight::medium : Weight::regular);
         if (wired && !isMatrix) {
             // A dot for a source that is doing something; it follows the source while it sounds.
@@ -392,22 +421,22 @@ void SourceStrip::draw(visage::Canvas& canvas) {
             }
             const float d = ctx.px(3.6f);
             canvas.setColor(points ? t.accent : t.inkA(level));
-            canvas.circle(chip.x - d - ctx.px(3.5f), (h - ctx.px(6.0f)) * 0.5f - d * 0.5f, d);
+            canvas.circle(chip.x - d - ctx.px(3.5f), top + (h - ctx.px(6.0f)) * 0.5f - d * 0.5f, d);
         }
         if (!isMatrix && chip.source == ctx.selectedSource) {
             // The source whose depth Alt-drag sets.
             canvas.setColor(t.accent);
-            canvas.rectangle(chip.x + chip.w * 0.5f - ctx.px(3.0f), h - ctx.px(3.0f), ctx.px(6.0f), ctx.px(1.6f));
+            canvas.rectangle(chip.x + chip.w * 0.5f - ctx.px(3.0f), top + h - ctx.px(3.0f), ctx.px(6.0f), ctx.px(1.6f));
         }
     }
     if (lineW_.value > 0.5f) {
         canvas.setColor(t.ink);
-        canvas.rectangle(lineX_.value, h - ctx.px(6.5f), lineW_.value, std::max(1.0f, ctx.px(1.5f)));
+        canvas.rectangle(lineX_.value, lineY_ + h - ctx.px(6.5f), lineW_.value, std::max(1.0f, ctx.px(1.5f)));
     }
 }
 
 void SourceStrip::mouseMove(const visage::MouseEvent& e) {
-    const int at = hit(e.position.x);
+    const int at = hit(e.position);
     if (at == hover_)
         return;
     hover_ = at;
@@ -428,7 +457,7 @@ void SourceStrip::mouseDown(const visage::MouseEvent& e) {
     if (pressed_ >= 0 || carrying_ || e.shouldTriggerPopup())
         return; // a second button mid-press or mid-carry
     button_ = e.button_id;
-    pressed_ = hit(e.position.x);
+    pressed_ = hit(e.position);
     downX_ = e.position.x;
     downY_ = e.position.y;
 }

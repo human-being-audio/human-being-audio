@@ -264,8 +264,24 @@ class MacroBar final : public Panel {
     }
 
     void resized() override {
+        if (context_.narrow) {
+            const float margin = px(kNarrowMargin), gap = px(kNarrowGap), pitch = narrowPitch();
+            const float w = (width() - 2.0f * margin - static_cast<float>(kNarrowPerRow - 1) * gap) /
+                            static_cast<float>(kNarrowPerRow);
+            for (std::size_t i = 0; i < slots_.size(); ++i) {
+                const auto row = static_cast<float>(i / kNarrowPerRow), column = static_cast<float>(i % kNarrowPerRow);
+                slots_[i]->setBounds(margin + column * (w + gap), px(10.0f) + row * pitch, w, px(30.0f));
+            }
+            return;
+        }
         for (std::size_t i = 0; i < slots_.size(); ++i)
             slots_[i]->setBounds(px(60.0f + kSlotPitch * static_cast<float>(i)), px(14.0f), px(104.0f), px(30.0f));
+    }
+
+    // Four to a row, a finger apart, and the voicing summed up on a row of its own under them.
+    float narrowHeight(float) const override {
+        const auto rows = static_cast<float>((slots_.size() + kNarrowPerRow - 1) / kNarrowPerRow);
+        return (px(10.0f) + rows * narrowPitch() + (status_.text ? narrowPitch() : 0.0f)) / context_.scale;
     }
 
     void tick() override {
@@ -285,10 +301,13 @@ class MacroBar final : public Panel {
         hline(canvas, 0.0f, 0.5f, width(), 1.0f, t.inkA(0.07f));
         if (!status_.text)
             return;
-        // It has the room after the last macro; a line too long for it loses words from the front.
+        // It has the room after the last macro (a row of its own in a narrow column); a line too long for it loses
+        // words from the front.
         std::string line = status_.text();
-        const float right = width() - px(44.0f);
-        const float room = right - px(60.0f + kSlotPitch * static_cast<float>(slots_.size()) + 4.0f);
+        const float right = width() - px(context_.narrow ? kNarrowMargin : 44.0f);
+        const float room = context_.narrow ? right - px(kNarrowMargin)
+                                           : right - px(60.0f + kSlotPitch * static_cast<float>(slots_.size()) + 4.0f);
+        const float top = context_.narrow ? statusTop() : px(13.0f);
         while (!line.empty() && textWidth(context_, line, 11.0f) > room) {
             // Drop the first part: up to the next gap, then the separator there (spaces and a middle dot).
             auto next = line.find("  ");
@@ -301,15 +320,15 @@ class MacroBar final : public Panel {
             line = next == std::string::npos ? std::string() : line.substr(next);
         }
         const float w = textWidth(context_, line, 11.0f), x = right - w;
-        text(canvas, context_, line, right - room, px(13.0f), room, px(18.0f), 11.0f, hot_ ? 0.95f : 0.55f,
-             Weight::regular, visage::Font::kRight);
+        text(canvas, context_, line, right - room, top, room, px(18.0f), 11.0f, hot_ ? 0.95f : 0.55f, Weight::regular,
+             visage::Font::kRight);
         if (context_.openVoicing)
-            hline(canvas, x, px(33.0f), w, std::max(1.0f, px(0.8f)), t.inkA(hot_ ? 0.6f : 0.12f));
+            hline(canvas, x, top + px(20.0f), w, std::max(1.0f, px(0.8f)), t.inkA(hot_ ? 0.6f : 0.12f));
         statusX_ = x;
     }
 
     void mouseMove(const visage::MouseEvent& e) override {
-        const bool hot = context_.openVoicing && onStatus(e.position.x);
+        const bool hot = context_.openVoicing && onStatus(e.position);
         if (hot != hot_) {
             hot_ = hot;
             setCursorStyle(hot ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
@@ -322,13 +341,23 @@ class MacroBar final : public Panel {
         redraw();
     }
     void mouseDown(const visage::MouseEvent& e) override {
-        if (context_.openVoicing && onStatus(e.position.x) && !e.shouldTriggerPopup())
+        if (context_.openVoicing && onStatus(e.position) && !e.shouldTriggerPopup())
             context_.openVoicing();
     }
 
   private:
-    bool onStatus(float x) const {
-        return x >= std::min(statusX_, width() - px(140.0f)) - px(6.0f) && x <= width() - px(40.0f);
+    static constexpr std::size_t kNarrowPerRow = 4;
+    static constexpr float kNarrowMargin = 14.0f, kNarrowGap = 10.0f;
+    // A row's height in a narrow column: a finger's square at least.
+    float narrowPitch() const { return std::max(px(42.0f), hba::ui::TouchRouter::kTarget + 2.0f); }
+    float statusTop() const {
+        const auto rows = static_cast<float>((slots_.size() + kNarrowPerRow - 1) / kNarrowPerRow);
+        return px(10.0f) + rows * narrowPitch() + px(6.0f);
+    }
+    bool onStatus(visage::Point at) const {
+        if (context_.narrow)
+            return at.y >= statusTop() - px(6.0f) && at.x >= std::min(statusX_, width() - px(140.0f)) - px(6.0f);
+        return at.x >= std::min(statusX_, width() - px(140.0f)) - px(6.0f) && at.x <= width() - px(40.0f);
     }
 
     MacroBarStatus status_;

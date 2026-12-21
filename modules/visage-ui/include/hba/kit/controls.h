@@ -330,9 +330,14 @@ class TabRow final : public visage::Frame, public Live {
         strip_.setItems(std::move(items));
         redraw();
     }
+    // One row, except in a narrow column (Context::narrow), where the tabs wrap onto as many as `width` needs.
+    float preferredHeight(float width) {
+        strip_.layout(context_, width);
+        return strip_.contentHeight(context_);
+    }
     void tick() override;
     void draw(visage::Canvas& canvas) override;
-    void resized() override { strip_.layout(context_, 4096.0f); }
+    void resized() override { strip_.layout(context_, across()); }
     void mouseDown(const visage::MouseEvent& e) override;
     void mouseMove(const visage::MouseEvent& e) override;
     void mouseExit(const visage::MouseEvent& e) override;
@@ -343,6 +348,7 @@ class TabRow final : public visage::Frame, public Live {
     }
 
   private:
+    float across() const { return context_.narrow ? width() : 4096.0f; }
     Context& context_;
     TokenStrip strip_;
     std::function<int()> selected_;
