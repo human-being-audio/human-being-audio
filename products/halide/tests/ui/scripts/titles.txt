@@ -5,10 +5,12 @@ param filt1Cutoff 800
 param filt1Res 0.5
 param filt2Cutoff 3000
 param filt2Res 0.6
+param oscAPos 0.4
+param oscAWarp 0.3
 param driveAmt 0.45
 param filt1FmAmt 0.35
 tick 12
-# F1's name, F2's name, the room beside them and SHAPER, by pointer.
+# F1's name, F2's name, the room beside them, SHAPER and the wavetable's name, by pointer.
 down 620 83
 up 620 83
 dbl 770 83
@@ -17,6 +19,8 @@ up 930 83
 down 616 303
 drag 700 303
 up 700 303
+down 60 85
+up 60 85
 tick 30
 expect filt1Cutoff 800
 expect filt1Res 0.5 0.0005
@@ -24,6 +28,8 @@ expect filt2Cutoff 3000
 expect filt2Res 0.6 0.0005
 expect driveAmt 0.45 0.0005
 expect filt1FmAmt 0.35 0.0005
+expect oscAPos 0.4 0.0005
+expect oscAWarp 0.3 0.0005
 expect gestures 0
 # By finger, in landscape and upright.
 touch on
@@ -36,6 +42,8 @@ finger 1 down 770 83
 expect gestures 0
 finger 1 drag 790 160
 finger 1 up 790 160
+finger 1 down 60 85
+finger 1 up 60 85
 tick 30
 window 834 521
 tick 10
@@ -43,11 +51,15 @@ finger 1 down 620 83
 finger 1 up 620 83
 finger 1 down 770 83
 finger 1 up 770 83
+finger 1 down 60 85
+finger 1 up 60 85
 tick 30
 expect filt1Cutoff 800
 expect filt1Res 0.5 0.0005
 expect filt2Cutoff 3000
 expect filt2Res 0.6 0.0005
+expect oscAPos 0.4 0.0005
+expect oscAWarp 0.3 0.0005
 expect gestures 0
 # A finger held on a name opens that filter's menu.
 finger 1 hold 770 83

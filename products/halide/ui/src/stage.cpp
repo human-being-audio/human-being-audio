@@ -153,7 +153,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         canvas.setColor(0xff0b0c11u);
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
 
-        const float topHud = ctx_.px(34.0f);
+        const float topHud = ctx_.px(kTitleH);
         const float botHud = ctx_.px(26.0f);
         const float padX = ctx_.px(14.0f);
         const float plotX = padX;
@@ -488,6 +488,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             return;
 
         ctx_.setFocus(Focus::oscA);
+        if (e.position.y < ctx_.px(kTitleH)) // the title's row, not the ribbon
+            return;
         if (e.repeat_click_count >= 2) {
             ctx_.model.beginPair(ParamId::oscAPos, ParamId::oscAWarp);
             ctx_.model.set(ParamId::oscAPos, spec(ParamId::oscAPos).def);
@@ -574,6 +576,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
     }
 
   private:
+    static constexpr float kTitleH = 34.0f;
     struct Chip {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         const char* label = "";
@@ -623,7 +626,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
 
     void applyDrag(float px, float py) {
         // Exact inverse of sliceGeometry so the glowing orb stays locked 1:1 under the mouse cursor.
-        const float topHud = ctx_.px(34.0f);
+        const float topHud = ctx_.px(kTitleH);
         const float botHud = ctx_.px(26.0f);
         const float padX = ctx_.px(14.0f);
         const float plotX = padX;
