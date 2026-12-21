@@ -179,14 +179,35 @@ class ShapeState {
         return std::find(library_.favourites.begin(), library_.favourites.end(), key) != library_.favourites.end();
     }
 
-    void toggleFavourite(const std::string& key) {
+    // A menu can outlive the shape it shows. A name may already belong to a different shape.
+    static Shape* matching(ShapeLibrary& lib, const Shape& expected) {
+        Shape* found = nullptr;
+        for (auto& shape : lib.shapes) {
+            if (shape.name != expected.name)
+                continue;
+            if (found || shape != expected)
+                return nullptr;
+            found = &shape;
+        }
+        return found;
+    }
+
+    void favourite(const std::string& key, bool wanted, const Shape* expected) {
         store(
             [&](ShapeLibrary& lib) {
-                if (std::erase(lib.favourites, key) == 0)
+                if (expected && !matching(lib, *expected))
+                    return false;
+                if (!wanted)
+                    std::erase(lib.favourites, key);
+                else if (std::find(lib.favourites.begin(), lib.favourites.end(), key) == lib.favourites.end())
                     lib.favourites.push_back(key);
                 return true;
             },
             "COULD NOT KEEP FAVOURITES");
+    }
+
+    void toggleFavourite(const Entry& entry) {
+        favourite(entry.key, !isFavourite(entry.key), entry.user ? entry.shape : nullptr);
     }
 
     bool store(const Model::ShapeEdit& edit, const char* failure = "COULD NOT SAVE SHAPES") {
@@ -297,7 +318,8 @@ class ShapeState {
         return final;
     }
 
-    bool rename(const std::string& from, std::string to) {
+    bool rename(const Shape& expected, std::string to) {
+        const auto& from = expected.name;
         to = trim(std::move(to));
         if (to.empty() || to == from)
             return false;
@@ -306,16 +328,14 @@ class ShapeState {
                 return std::any_of(lib.shapes.begin(), lib.shapes.end(),
                                    [&](const Shape& s) { return s.name == n && s.name != except; });
             };
-            if (!named(from, {}))
+            auto* target = matching(lib, expected);
+            if (!target)
                 return false;
             // Unique among the others: "Wob" taken becomes "Wob 2".
             std::string final = to;
             for (int k = 2; named(final, from); ++k)
                 final = to + " " + std::to_string(k);
-            for (auto& s : lib.shapes) {
-                if (s.name == from)
-                    s.name = final;
-            }
+            target->name = final;
             const std::string oldKey = shapeKey(kUserBank, from), newKey = shapeKey(kUserBank, final);
             for (auto& f : lib.favourites) {
                 if (f == oldKey)
@@ -325,25 +345,22 @@ class ShapeState {
         });
     }
 
-    bool replace(const std::string& name) {
+    bool replace(const Shape& expected) {
         return store([&](ShapeLibrary& lib) {
-            for (auto& s : lib.shapes) {
-                if (s.name == name) {
-                    s.curve = ctx_.model.curvePlayed(lane_) ? ctx_.model.curve(lane_) : ctx_.model.stockCurve(lane_);
-                    return true;
-                }
-            }
-            return false;
+            auto* target = matching(lib, expected);
+            if (!target)
+                return false;
+            target->curve = ctx_.model.curvePlayed(lane_) ? ctx_.model.curve(lane_) : ctx_.model.stockCurve(lane_);
+            return true;
         });
     }
 
-    bool remove(const std::string& name) {
+    bool remove(const Shape& expected) {
         return store([&](ShapeLibrary& lib) {
-            const auto before = lib.shapes.size();
-            std::erase_if(lib.shapes, [&name](const Shape& s) { return s.name == name; });
-            if (lib.shapes.size() == before)
+            if (!matching(lib, expected))
                 return false;
-            std::erase(lib.favourites, shapeKey(kUserBank, name));
+            std::erase(lib.shapes, expected);
+            std::erase(lib.favourites, shapeKey(kUserBank, expected.name));
             return true;
         });
     }
@@ -613,7 +630,7 @@ class ShapeBrowser final : public Panel {
             return;
         }
         if (inStar(i, mx, my)) {
-            state_->toggleFavourite(entry.key);
+            state_->toggleFavourite(entry);
             redraw();
             return;
         }
@@ -718,24 +735,24 @@ class ShapeBrowser final : public Panel {
             menu.addOption(3, "Replace with this curve");
             menu.addOption(4, "Delete");
         }
-        const std::string key = entry.key, name = entry.shape->name;
+        const Shape shape = *entry.shape;
         const bool user = entry.user;
-        menu.onSelection() = [this, key, name, user, i](int option) {
+        menu.onSelection() = [this, key = entry.key, shape, user, i, fav](int option) {
             if (option == 1) {
-                state_->toggleFavourite(key);
+                state_->favourite(key, !fav, user ? &shape : nullptr);
             } else if (user && option == 2) {
                 const auto r = tileRect(i);
                 if (context_.editText)
-                    context_.editText(*this, r.x, r.y + px(kThumbH), r.w, px(18.0f), name, 10.5f,
-                                      [this, name](const std::string& to) {
-                                          state_->rename(name, to);
+                    context_.editText(*this, r.x, r.y + px(kThumbH), r.w, px(18.0f), shape.name, 10.5f,
+                                      [this, shape](const std::string& to) {
+                                          state_->rename(shape, to);
                                           redraw();
                                       });
             } else if (user && option == 3) {
-                if (state_->replace(name))
-                    state_->say("REPLACED " + upper(name));
+                if (state_->replace(shape))
+                    state_->say("REPLACED " + upper(shape.name));
             } else if (user && option == 4) {
-                state_->remove(name);
+                state_->remove(shape);
                 row_.target = std::clamp(row_.target, 0.0f, maxRow());
             }
             redraw();
@@ -851,7 +868,7 @@ class ShapeStrip final : public Panel {
             if (const auto f = state_->playing()) {
                 const auto entry = state_->at(f->bank, f->index);
                 if (entry.shape)
-                    state_->toggleFavourite(entry.key);
+                    state_->toggleFavourite(entry);
             }
         } else if (z == kSave) {
             const std::string suggestion = ShapeState::freshName(state_->library(), {});

@@ -5,6 +5,8 @@
 #include "fake_model.h"
 #include "gallery.h"
 #include "pictures.h"
+#include <hba/kit/motion.h>
+#include <hba/kit/page.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -211,5 +213,78 @@ TEST_CASE("Vernier's narrow peaks survive the response grid in both the filter a
         CAPTURE(peak.instrument, peak.hz);
         for (const auto* curve : {&picture.filter[0][0], &picture.total[0]})
             CHECK(*std::max_element(curve->begin(), curve->end()) == Catch::Approx(db).margin(0.8));
+    }
+}
+
+TEST_CASE("A shape menu edits only the record it showed and stars it as requested", "[ui][shape-actions]") {
+    using namespace hba::kit;
+    const Shape original{"Twin", factoryShapes().back().curve, 4.0};
+    enum class Change { unrelated, replaced, removed, duplicate, starred };
+    for (const auto change :
+         {Change::unrelated, Change::replaced, Change::removed, Change::duplicate, Change::starred}) {
+        for (const std::string action : {"Delete", "Rename", "Replace with this curve", "Add to favourites"}) {
+            CAPTURE(action, static_cast<int>(change));
+            dp::ui::FakeModel model;
+            REQUIRE(model.setShapeLibrary({{original}, {}}));
+            Context ctx(model);
+            ctx.keepMenus = true;
+            Page page(ctx, {}, [] { return std::string{}; });
+            auto* browser = addMotion(page, 0).browser;
+            page.setBounds(0, 0, 1280, 281);
+            browser->setVisible(true);
+            browser->tick();
+            const auto user = static_cast<int>(factoryBanks().size()) + 1;
+            visage::MouseEvent press;
+            press.button_id = visage::kMouseButtonLeft;
+            press.position = {kLeftX + 10.0f + 142.0f * static_cast<float>(user / 6),
+                              110.0f + 26.0f * static_cast<float>(user % 6)};
+            browser->onMouseDown().callback(press);
+            press.button_id = visage::kMouseButtonRight;
+            press.position = {kCentreX + 12.0f, 55.0f};
+            browser->onMouseDown().callback(press);
+            REQUIRE(ctx.shownMenu);
+            auto& menu = *ctx.shownMenu;
+            int option = -1;
+            for (const auto& item : menu.options())
+                if (item.name().toUtf8() == action)
+                    option = item.id();
+            REQUIRE(option > 0);
+            std::function<void(const std::string&)> commit;
+            ctx.editText = [&](visage::Frame&, float, float, float, float, const std::string&, float,
+                               std::function<void(const std::string&)> done, bool) { commit = std::move(done); };
+            if (action == "Rename") {
+                menu.onSelection().callback(option);
+                REQUIRE(commit);
+            }
+            ShapeLibrary other{{original}, {}};
+            other.shapes.push_back({"New", original.curve, 16.0});
+            if (change == Change::removed || change == Change::replaced)
+                other.shapes.erase(other.shapes.begin());
+            if (change == Change::replaced || change == Change::duplicate)
+                other.shapes.back().name = "Twin";
+            if (change == Change::starred)
+                other.favourites.emplace_back("Yours/Twin");
+            REQUIRE(model.setShapeLibrary(other));
+            if (commit)
+                commit("Changed");
+            else
+                menu.onSelection().callback(option);
+
+            if (change == Change::unrelated || change == Change::starred) {
+                if (action == "Delete") {
+                    other.shapes.erase(other.shapes.begin());
+                    other.favourites.clear();
+                } else if (action == "Rename") {
+                    other.shapes.front().name = "Changed";
+                    if (!other.favourites.empty())
+                        other.favourites.front() = "Yours/Changed";
+                } else if (action == "Replace with this curve") {
+                    other.shapes.front().curve = model.curvePlayed(0) ? model.curve(0) : model.stockCurve(0);
+                } else {
+                    other.favourites = {"Yours/Twin"};
+                }
+            }
+            CHECK(model.shapeLibrary() == other);
+        }
     }
 }
