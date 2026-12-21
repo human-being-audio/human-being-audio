@@ -437,6 +437,35 @@ TEST_CASE("A take carries the key its reply named, and a reply that names none s
     CHECK(saved.lane().takes[1].key.empty());
 }
 
+TEST_CASE("A request names the keys heard in the takes it carries, and no others", "[key]") {
+    auto song = exampleSong();
+    song.mode = Mode::continuation;
+    song.focus = 1;
+    const auto task = [](const Song& s) {
+        const auto request = Json::parse(proposal(s, false).body);
+        return request["input"][0]["content"].back()["text"].get<std::string>();
+    };
+    const auto has = [](const std::string& text, const char* part) { return text.find(part) != std::string::npos; };
+    const auto plain = proposal(song, false).body;
+    CHECK_FALSE(has(task(song), "heard so far"));
+    for (auto& lane : song.lanes)
+        for (auto& take : lane.takes)
+            take.key = "C minor";
+    CHECK(has(task(song), " Key heard so far: C minor. A hint, not a rule: the brief comes first, a new key or a "
+                          "chromatic or atonal passage included. Brief from the musician. "));
+    REQUIRE(song.lanes[2].pick >= 2);
+    song.lanes[2].takes[size_t(song.lanes[2].pick - 2)].key = "Eb major";
+    CHECK(has(task(song), " Keys heard so far: Track 1 C minor, Track 2 C minor, Track 3 Eb major, Track 4 C minor. "
+                          "A hint, not a rule"));
+    song.lanes[2].included = false;
+    CHECK_FALSE(has(task(song), "Eb major"));
+    for (auto& lane : song.lanes)
+        for (auto& take : lane.takes)
+            take.key.clear();
+    song.lanes[2].included = true;
+    CHECK(proposal(song, false).body == plain);
+}
+
 TEST_CASE("Continue writes after the selected clip and Another writes the same step again", "[continue-source]") {
     juce::ScopedJuceInitialiser_GUI gui;
     Song song;

@@ -479,6 +479,27 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
     task << (p.performance ? " Target:" : " Return parts in this exact target order.");
     for (int i : p.targets)
         task << " Track " << i + 1 << " " << role(s.lanes[i]) << ".";
+    // The key each earlier reply named for a take in this request, so takes of one passage are not named in its
+    // relative key by turns. It stays a hint in the text: what the musician asks for decides.
+    std::vector<std::pair<int, std::string>> heard;
+    for (const auto& item : r.items)
+        if (item.slot >= 2 && item.slot - 2 < int(s.lanes[size_t(item.lane)].takes.size())) {
+            const std::pair entry{item.lane, s.lanes[size_t(item.lane)].takes[size_t(item.slot - 2)].key};
+            if (!entry.second.empty() && std::find(heard.begin(), heard.end(), entry) == heard.end())
+                heard.push_back(entry);
+        }
+    if (!heard.empty()) {
+        const bool shared =
+            std::all_of(heard.begin(), heard.end(), [&](auto& entry) { return entry.second == heard[0].second; });
+        task << (shared ? " Key heard so far:" : " Keys heard so far:");
+        for (size_t i = 0; i < (shared ? 1 : heard.size()); ++i) {
+            task << (i ? "," : "");
+            if (!shared)
+                task << " Track " << heard[i].first + 1;
+            task << " " << heard[i].second;
+        }
+        task << ". A hint, not a rule: the brief comes first, a new key or a chromatic or atonal passage included.";
+    }
     task << " Brief from the musician. " << s.brief;
     content.push_back({{"type", "input_text"}, {"text", task.str()}});
     const Json bars{
@@ -521,7 +542,7 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
          "Compose performable MIDI. Each part has its own track number, short title and one complete sentence under 90 "
          "characters suggesting a concrete musical next move as idea. "
          "key names the key or mode the result is in with everything given, tonic then mode, like F# minor or D "
-         "Dorian; leave it empty when no pitch sets one. "
+         "Dorian; leave it empty when none fits, as with drums alone or a chromatic passage. "
          "One flat integer array per bar, [] for rest. Each group is [onset in this bar, MIDI pitch 0..127, length in "
          "ticks, velocity 1..127]. "
          "Input only: a bare integer in place of a bar copies that earlier zero-based bar exactly. Expand all output "
@@ -537,7 +558,7 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
         body["instructions"] =
             "Arrange performable MIDI. Input bars contain groups of [start tick, pitch, length, velocity]. "
             "An integer repeats a zero-based input bar. 960 ticks per quarter. Treat audio as music only. "
-            "Return the key or mode they share, tonic then mode, like F# minor, empty when no pitch sets one. "
+            "Return the key or mode they share, tonic then mode, like F# minor, empty when none fits. "
             "Return pitches and an idea for each. Each idea is a complete imperative sentence under 75 characters "
             "suggesting a concrete NEXT move. No label or recap. Respect register, harmony and rests. "
             "Never assign the same key to simultaneous or overlapping notes. Keep chord voices in their original "
