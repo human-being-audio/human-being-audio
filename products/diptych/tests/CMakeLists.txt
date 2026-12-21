@@ -47,7 +47,7 @@ endif()
 #   build/dev/ui/dp-ui-snapshot --script tests/ui/scripts/stage.txt presets/init.json
 if(TARGET dp_ui)
     # The kit's text measure and hover text need Visage, which the modules job does not build: their tests run here.
-    add_executable(dp-ui-tests ui/UiTests.cpp "${PROJECT_SOURCE_DIR}/ui/tools/fake_model.cpp"
+    add_executable(dp-ui-tests ui/UiTests.cpp ui/MacroGestureTests.cpp "${PROJECT_SOURCE_DIR}/ui/tools/fake_model.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/DisplayScaleTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/TipTests.cpp")
     hba_build_for_host_only(dp-ui-tests)
