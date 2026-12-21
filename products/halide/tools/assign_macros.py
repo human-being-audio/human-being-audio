@@ -190,8 +190,13 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[Route]]:
     # Macro 4: Warp / Modifier + Audio-Rate Filter FM (skip audio-rate delay FM on Comb filters!)
     if mod_mode == "Clean":
         add(4, "filt1FmAmt", 0.58)
-        add(4, "oscBFeedback", 0.58)
-        add(4, "outputGain", -0.10)
+        if fm < 0.25:
+            # Feedback is heard through FM, so a preset with little of its own takes some with it.
+            add(4, "oscBFeedback", 0.80)
+            add(4, "oscBFmAmt", 0.24)
+        else:
+            add(4, "oscBFeedback", 0.58)
+            add(4, "outputGain", -0.10)
     else:
         warp_dir = -0.78 if warp > 0.30 else 0.78
         add(4, "oscAWarp", warp_dir)

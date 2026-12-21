@@ -270,7 +270,7 @@ struct Voice {
     std::array<double, kMaxUnison> phaseA{};
     double phaseB = 0.0;
     double phaseSub = 0.0;
-    OscBMemory oscB;
+    OscBState oscB;
 
     hba::dsp::Adsr ampEnv{kEnvShape};
     hba::dsp::Adsr fltEnv{kEnvShape};
@@ -328,6 +328,7 @@ constexpr std::array<std::array<double, kMaxUnison>, 4> kUnisonPanTable{{
 
 struct Engine::Impl {
     const WavetableBank* bank = nullptr;
+    const OscBSettled* settledOscB = nullptr;
     double sampleRate = 48000.0;
     std::atomic<double> lastBpm{120.0};
     std::atomic<int> osOverride{0};
@@ -402,6 +403,7 @@ struct Engine::Impl {
 
     void prepare(double sr) {
         bank = &wavetableBank();
+        settledOscB = &oscBSettled();
         sampleRate = std::clamp(std::isfinite(sr) ? sr : 48000.0, 8000.0, 768000.0);
         const int needComb = static_cast<int>(std::ceil((sampleRate * 4.0) / 24.0)) + 16;
         combStride = nextPow2Clamped(needComb, 2048, kCombMaxDelay);
@@ -1175,10 +1177,11 @@ struct Engine::Impl {
 
                             // Advance Oscillator B
                             v.phaseB = wrapPhase01(v.phaseB + incB);
-                            const double oscBVal = oscBSample(v.oscB, oscBShape, v.phaseB, incB, sm.oscBFb);
+                            const auto oscB = tickOscB(v.oscB, *settledOscB, oscBShape, v.phaseB, incB, sm.oscBFb);
+                            const double oscBVal = oscB.heard;
 
                             // Advance Oscillator A (1..5 unison strands) under Osc B's linear FM.
-                            const double fmFactor = linearFmFactor(sm.oscBFmAmt, oscBVal);
+                            const double fmFactor = linearFmFactor(sm.oscBFmAmt, oscB.fm);
                             const auto& detRow = uniDetuneMult[static_cast<std::size_t>(vi)];
                             double sigAL = 0.0;
                             double sigAR = 0.0;
@@ -1386,7 +1389,10 @@ struct Engine::Impl {
     }
 };
 
-Engine::Engine() : impl_(std::make_unique<Impl>()) { impl_->bank = &wavetableBank(); }
+Engine::Engine() : impl_(std::make_unique<Impl>()) {
+    impl_->bank = &wavetableBank();
+    impl_->settledOscB = &oscBSettled();
+}
 Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int) { impl_->prepare(sampleRate); }

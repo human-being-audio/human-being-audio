@@ -440,7 +440,60 @@ std::unique_ptr<WavetableBank> buildWavetableBank() {
     return bank;
 }
 
+// Osc B's mean over whole cycles, and what its feedback reads as the last of them ends.
+struct SettledCycles {
+    double mean = 0.0;
+    double memory = 0.0;
+};
+
+SettledCycles settleOscB(OscBShape shape, double fbAmt, double inc) {
+    // A low note's cycle is long enough to measure alone; a high one's holds a few samples, each time elsewhere.
+    const int cycles = std::max(1, static_cast<int>(std::ceil(100.0 * inc)));
+    OscBMemory memory;
+    // A quarter cycle settles the feedback before the first wrap.
+    double phase = 0.75;
+    double sum = 0.0;
+    double total = 0.0;
+    for (int wraps = 0;;) {
+        phase = wrapPhase01(phase + inc);
+        const double x = oscBSample(memory, shape, phase, inc, fbAmt);
+        if (phase >= inc) {
+            sum += inc * x;
+            continue;
+        }
+        if (wraps > 0)
+            total += sum + (inc - phase) * x;
+        if (wraps++ == cycles)
+            return {total / cycles, 0.5 * (memory.prev1 + memory.prev2)};
+        sum = phase * x;
+    }
+}
+
+std::unique_ptr<OscBSettled> measureOscBSettled() {
+    auto settled = std::make_unique<OscBSettled>();
+    for (std::size_t s = 0; s < settled->mean.size(); ++s) {
+        const auto shape = static_cast<OscBShape>(s);
+        if (!oscBReadsItself(shape, 1.0))
+            continue;
+        for (int f = 0; f < OscBSettled::kFeedbacks; ++f) {
+            for (int i = 0; i < OscBSettled::kIncs; ++i) {
+                const auto cell = settleOscB(shape, OscBSettled::feedbackAt(f), OscBSettled::incAt(i));
+                settled->mean[s][static_cast<std::size_t>(f)][static_cast<std::size_t>(i)] =
+                    static_cast<float>(cell.mean);
+                settled->memory[s][static_cast<std::size_t>(f)][static_cast<std::size_t>(i)] =
+                    static_cast<float>(cell.memory);
+            }
+        }
+    }
+    return settled;
+}
+
 } // namespace
+
+const OscBSettled& oscBSettled() {
+    static const std::unique_ptr<OscBSettled> settled = measureOscBSettled();
+    return *settled;
+}
 
 const WavetableBank& wavetableBank() {
     static const std::unique_ptr<WavetableBank> bank = buildWavetableBank();

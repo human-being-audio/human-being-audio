@@ -6,7 +6,7 @@ catch_discover_tests(hl_core_tests DISCOVERY_MODE PRE_TEST)
 
 add_executable(hl_engine_tests engine/TruthTests.cpp)
 hba_build_for_host_only(hl_engine_tests)
-target_link_libraries(hl_engine_tests PRIVATE hl_engine Catch2::Catch2WithMain hl_warnings)
+target_link_libraries(hl_engine_tests PRIVATE hl_engine hba_core_testing Catch2::Catch2WithMain hl_warnings)
 if(HBA_RTSAN)
     hba_realtime_suite(hl_engine_tests "~[benchmark]")
 else()
