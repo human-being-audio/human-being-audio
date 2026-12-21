@@ -5,6 +5,12 @@
 
 include_guard(GLOBAL)
 
+function(hba_patch_digest patch result)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")
+    file(SHA256 "${patch}" digest)
+    set(${result} "${digest}" PARENT_SCOPE)
+endfunction()
+
 function(hba_add_nlohmann_json)
     CPMAddPackage(
         NAME nlohmann_json
@@ -104,7 +110,7 @@ function(hba_add_visage)
     set(visage_cache_key "${visage_sha256}")
     foreach(patch IN LISTS visage_platform_patch)
         if(NOT patch STREQUAL "PATCHES")
-            file(SHA256 "${patch}" patch_digest)
+            hba_patch_digest("${patch}" patch_digest)
             string(APPEND visage_cache_key ";${patch_digest}")
         endif()
     endforeach()
@@ -156,7 +162,7 @@ function(hba_add_juce)
     set(juce_patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/juce/juce-9.0.7-vst3-program-not-automatable.cmake")
     set(juce_sha256 3c05d36036cd218d4102183e202175a73560b97b083ae3b31a39e02ea012d4d9)
     # As for Visage: CPM never patches a cached source directory again, so the directory is keyed on the script.
-    file(SHA256 "${juce_patch}" juce_patch_digest)
+    hba_patch_digest("${juce_patch}" juce_patch_digest)
     string(SHA1 juce_cache_key "${juce_sha256};${juce_patch_digest}")
     string(SUBSTRING "${juce_cache_key}" 0 12 juce_cache_key)
     # A build folder configured with another key still holds JUCE's own helper builds made from that directory.
@@ -216,7 +222,7 @@ function(hba_add_clap_juce_extensions)
     set(clap_juce_cache_key "${clap_juce_sha256};${clap_sha256};${clap_helpers_sha256}")
     set(clap_juce_patch_steps "")
     foreach(patch IN LISTS clap_juce_patches)
-        file(SHA256 "${patch}" digest)
+        hba_patch_digest("${patch}" digest)
         string(APPEND clap_juce_cache_key ";${digest}")
         list(APPEND clap_juce_patch_steps COMMAND "${CMAKE_COMMAND}" -P "${patch}")
     endforeach()
