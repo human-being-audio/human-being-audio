@@ -46,6 +46,7 @@ class Presets {
     const std::vector<lc::PresetData>& all() const { return presets_; }
     std::string currentName() const { return currentName_; }
     void setCurrentName(std::string name);
+    void userPresetWritten(const std::string& name, const std::string& category);
     int selectedIndex() const { return selected_ ? currentIndex_ : -1; }
     int currentIndex() const { return currentIndex_; }
     int indexOf(const std::string& name) const;
@@ -67,7 +68,7 @@ class Presets {
 
   private:
     void applyValues(const lc::PresetData& data);
-    void selectPreset(const lc::PresetData& data, int index);
+    void selectPreset(const std::string& name, int index);
     void syncIndexFromName();
 
     juce::AudioProcessorValueTreeState& state_;

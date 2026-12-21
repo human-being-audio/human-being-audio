@@ -53,6 +53,7 @@ class HostPrograms : private PresetSelection::Listener, private juce::AsyncUpdat
         std::function<void(int index)> load;             // as the library loads it, without an undo step
         std::function<std::string()> currentName;        // the preset the session shows
         std::function<void(const std::string& name)> setCurrentName;
+        std::function<void(const std::string& name, const std::string& category)> userPresetWritten;
         std::function<void()> rescan; // reads the player's folder again
         juce::File userFolder;        // ~/Music/Human Being Audio/<Product>/Presets
         // Whether the product can play a preset file's text, as its scan of the player's folder decides; any thread
@@ -187,6 +188,9 @@ class HostPrograms : private PresetSelection::Listener, private juce::AsyncUpdat
         bank.load = [&presets](int index) { presets.load(index); };
         bank.currentName = [&presets] { return std::string(presets.currentName()); };
         bank.setCurrentName = [&presets](const std::string& name) { presets.setCurrentName(name); };
+        bank.userPresetWritten = [&presets](const std::string& name, const std::string& category) {
+            presets.userPresetWritten(name, category);
+        };
         bank.rescan = [&presets] {
             if constexpr (requires { presets.scanPresets(); })
                 presets.scanPresets();

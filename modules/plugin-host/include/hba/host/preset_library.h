@@ -168,8 +168,9 @@ class PresetLibrary {
         const auto selected = target(model_.selectedPresetIndex());
         if (selected && selected->category == preset.category && selected->name == preset.name &&
             bank.currentName() == preset.name)
-            bank.setCurrentName(name);
-        changed();
+            bank.userPresetWritten(name, preset.category);
+        else
+            changed();
     }
 
     static const char* replacingWords() {

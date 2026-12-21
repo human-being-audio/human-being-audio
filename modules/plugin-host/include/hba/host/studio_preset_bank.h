@@ -168,10 +168,14 @@ template <class Traits> class StudioPresetBank {
         auto result = writeUserPreset(userDirectory(), preset.name, Traits::serialise(preset), replace);
         if (!result)
             return result;
-        scan();
-        selected_ = indexOf(preset.name, preset.category, true);
-        selection.publish(session(), nameId(), toJuce(preset.name), PresetSelection::Origin::user);
+        userPresetWritten(preset.name, preset.category);
         return result;
+    }
+
+    void userPresetWritten(const std::string& name, const std::string& category) {
+        scan();
+        selected_ = indexOf(name, category, true);
+        selection.publish(session(), nameId(), toJuce(name), PresetSelection::Origin::user);
     }
 
     // After the host restores a session: a factory preset's old name in it is written as its new one.
