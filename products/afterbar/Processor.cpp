@@ -111,10 +111,9 @@ static Clock transport(juce::AudioPlayHead* head) {
     return {true, NAN, NAN, NAN, 0, 0};
 }
 
-void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
-    hba::host::MonoInputWidener input(*this, audio);
-    if (input.channels() == 2 && audio.getNumSamples() > 0)
-        input.widen(0, audio.getNumSamples(), audio.getReadPointer(0), audio.getWritePointer(1), {});
+void Processor::monitorInput(juce::AudioBuffer<float>& audio, const juce::MidiBuffer& midi) {
+    if (audio.getNumSamples() > 0)
+        hba::host::MonoInputWidener::widenMain(*this, audio);
     if (monitor.enabled.load(std::memory_order_relaxed) && audio.getNumChannels() > 0 && audio.getNumSamples() > 0) {
         monitor.left.publishPeak(audio.getMagnitude(0, 0, audio.getNumSamples()));
         monitor.right.publishPeak(audio.getMagnitude(audio.getNumChannels() - 1, 0, audio.getNumSamples()));
@@ -122,6 +121,16 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
             if (event.numBytes == 3 && (event.data[0] & 0xf0) == 0x90 && event.data[2])
                 monitor.note.store((event.data[1] << 8) | event.data[2], std::memory_order_relaxed);
     }
+}
+
+void Processor::processBlockBypassed(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
+    monitorInput(audio, midi);
+    if (standaloneApp())
+        audio.clear();
+}
+
+void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
+    monitorInput(audio, midi);
     BeatWindow recording, playback, sending;
     const auto state = capture.state();
     const auto clock = transport(getPlayHead());

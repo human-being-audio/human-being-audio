@@ -14,6 +14,7 @@
 namespace afterbar {
 class Account;
 class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater {
+    void monitorInput(juce::AudioBuffer<float>& audio, const juce::MidiBuffer& midi);
     void handleAsyncUpdate() override;
 
   public:
@@ -35,6 +36,8 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     }
     void releaseResources() override { sampleRate.store(0); }
     void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override;
+    using juce::AudioProcessor::processBlockBypassed;
+    void processBlockBypassed(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override;
     bool isBusesLayoutSupported(const BusesLayout& layout) const override {
         return hba::host::isEffectLayoutSupported(layout);
     }
