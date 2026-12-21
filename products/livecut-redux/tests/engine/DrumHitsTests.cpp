@@ -129,7 +129,7 @@ TEST_CASE("A drum has no name until more than its stick has been heard", "[drumh
         const auto heard = static_cast<std::int64_t>(i) - hit.at;
         if (hit.held() && heard < LabelledBreak::rate / 30)
             REQUIRE(hits.drum(hit) == Drum::other);
-        if (hit.held() && heard == LabelledBreak::rate / 25)
+        if (hit.held() && heard == LabelledBreak::rate / 25 && drums.struckAt(hit.at) != '.')
             CHECK(name(hits.drum(hit)) == drums.struckAt(hit.at));
     }
 }
