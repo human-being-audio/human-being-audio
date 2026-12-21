@@ -61,6 +61,15 @@ PerformanceMove reported(const BlockReport& r) {
     return {r.gesture != 0, static_cast<Gesture>(r.gesture), r.x, r.y, r.variant, r.performanceBeat == 15};
 }
 
+// The beat as the engine played it with Flip's drums on it, or nullptr.
+const BlockReport* flipped(const Context& ctx, int beat) {
+    const auto& v = ctx.model.visuals();
+    if (!v.cutting || beat >= v.phrase.blockCount)
+        return nullptr;
+    const auto& block = v.phrase.blocks[static_cast<std::size_t>(beat)];
+    return block.performanceBeat == beat && block.drumCount > 0 ? &block : nullptr;
+}
+
 Performance displayPlan(const Context& ctx, Params p) {
     if (p.flag(ParamId::playerLocal) && performanceOn(ctx)) {
         for (const auto& route : ctx.model.routesNow()) {
@@ -228,12 +237,22 @@ void cycleBeat(Context& ctx, int beat) {
     setOnce(ctx, id, static_cast<float>(next));
 }
 
+static std::string drumNames(const Context& ctx, const PerformanceMove& move, int beat) {
+    constexpr std::array names{" hat", " kick", " snare", " kick"};
+    std::string out;
+    if (const auto* played = move.mode == Gesture::flip && move.active ? flipped(ctx, beat) : nullptr)
+        for (std::size_t i = 0; i < played->drumCount; ++i)
+            out += (i == 0 ? " to" : ",") + std::string(names[static_cast<std::size_t>(played->drums[i].drum)]);
+    return out;
+}
+
 std::string beatName(const Context& ctx, int beat) {
     const auto p = ctx.model.setValues();
     const auto m = displayMove(ctx, displayPlan(ctx, p), beat, static_cast<std::uint32_t>(p.whole(ParamId::seed)));
     const auto pin = p.whole(pinId(beat));
     const auto summary = "Bar " + std::to_string(beat / 4 + 1) + ", beat " + std::to_string(beat % 4 + 1) + ", " +
-                         (m.active ? std::string(choices::gestures[static_cast<std::size_t>(m.mode) + 1]) : "clean");
+                         (m.active ? std::string(choices::gestures[static_cast<std::size_t>(m.mode) + 1]) : "clean") +
+                         drumNames(ctx, m, beat);
     if (!performanceOn(ctx))
         return summary;
     return summary + (pin == 0   ? ", automatic. Press to pin a move."
@@ -271,6 +290,16 @@ void drawPerformance(visage::Canvas& canvas, const Context& ctx, const PhraseLay
              visage::Font::kCenter, m.active && now != i ? tint(family) : t.ink);
         if (m.active)
             hline(canvas, x + ctx.px(6), L.y + ctx.px(3), width - ctx.px(12), ctx.px(2), tint(family, .88f));
+        if (const auto* played = m.active && m.mode == Gesture::flip ? flipped(ctx, i) : nullptr)
+            for (std::size_t d = 0; d < played->drumCount; ++d) {
+                const auto& drum = played->drums[d];
+                constexpr std::array letters{"H", "K", "S", "K"};
+                const float at = left + w * drum.at;
+                vline(canvas, at, L.y + ctx.px(61), ctx.px(12), ctx.px(1), tint(family, .55f));
+                text(canvas, ctx, letters[static_cast<std::size_t>(drum.drum)], at + ctx.px(2), L.y + ctx.px(61),
+                     ctx.px(10), ctx.px(12), 9.f, drum.drum == Drum::other ? .6f : 1.f, Weight::semibold,
+                     visage::Font::kLeft);
+            }
         if (pin || down)
             caps(canvas, ctx, down ? "HOME" : "PIN", x, L.y + ctx.px(76), ctx.px(12), pin ? .92f : .42f, 8.5f,
                  visage::Font::kCenter, width);
@@ -355,8 +384,10 @@ std::unique_ptr<Page> performancePage(Context& ctx, Gesture classic, bool local)
         ctx.setFocus(Focus::glitch);
     });
     auto& seed = p.own<hba::kit::TextButton>(ctx, "New seed", [&ctx] { ctx.model.reseed(); });
+    auto& hits = p.own<hba::kit::TokenRow>(ctx, static_cast<int>(ParamId::flipHits), 11.f, 12.f, 23.f);
     write.setVisible(!standalone);
     clear.setVisible(!standalone);
+    p.place(hits, kLeftX, 136, 284, 23);
     p.place(write, 60, 166, 150, 28);
     p.place(clear, 216, 166, 110, 28);
     p.place(seed, 60, 207, 128, 28);
@@ -371,7 +402,7 @@ std::unique_ptr<Page> performancePage(Context& ctx, Gesture classic, bool local)
     auto& latch = p.own<hba::kit::Toggle>(ctx, static_cast<int>(ParamId::latch), "Latch");
     p.place(quantize, kLeftX, 247, 145, 20);
     p.place(latch, kLeftX + 160, 247, 110, 20);
-    p.onTick = [&ctx, &quantize, &latch, &write, &clear, standalone, &x, &y, previous = -1]() mutable {
+    p.onTick = [&ctx, &hits, &quantize, &latch, &write, &clear, standalone, &x, &y, previous = -1]() mutable {
         const auto i = choiceOf(ctx, ParamId::gesture);
         if ((i == 0) != standalone)
             return false;
@@ -379,6 +410,7 @@ std::unique_ptr<Page> performancePage(Context& ctx, Gesture classic, bool local)
         const bool held = choiceOf(ctx, ParamId::play) == static_cast<int>(Play::held);
         quantize.setVisible(held);
         latch.setVisible(held);
+        hits.setVisible(selected(ctx) == Gesture::flip);
         write.setLabel(!ctx.writing ? "Write next pass" : ctx.recording ? "Recording · Cancel" : "Armed · Cancel");
         write.setActive(ctx.writing);
         const auto plan = performanceFrom(ctx.model.setValues());

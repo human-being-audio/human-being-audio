@@ -27,7 +27,7 @@ void PhrasePads::prepare(double rate) noexcept HBA_NONBLOCKING {
     sr = rate;
     seam = std::max(1, static_cast<int>(std::round(.001 * sr)));
     ramp = 1.f / static_cast<float>(seam);
-    bright = 1. - std::exp(-2. * std::numbers::pi * 180. / sr);
+    drums.prepare(sr);
     reset(0);
 }
 
@@ -45,9 +45,9 @@ void PhrasePads::reset(std::int64_t frame) noexcept HBA_NONBLOCKING {
     wasEditing = join = outputValid = naturalAttack = false;
     crossLeft = 0;
     lastOutput = outgoing = {};
-    confidence = observations = hitCount = hitWrite = analyseLeft = refractory = 0;
+    confidence = observations = 0;
     lastOnset = -1;
-    envelope = bass = energy = lowEnergy = 0;
+    drums.reset();
     feel = {};
     played = {};
 }
@@ -101,51 +101,26 @@ void PhrasePads::configure(const lc::Params& p) noexcept HBA_NONBLOCKING {
 // Separate a persistent error against quarter clicks from the per-step
 // deviations of a groove. Neither estimate moves a locked clock on its own.
 void PhrasePads::analyse(StereoFrame input, std::int64_t frame, double beat, double step) noexcept HBA_NONBLOCKING {
-    const double x = .5 * (static_cast<double>(input.left) + input.right);
-    const float level = std::max(std::abs(input.left), std::abs(input.right));
-    bass += bright * (x - bass);
-    if (refractory > 0)
-        --refractory;
-    if (refractory == 0 && level > .018f && level > envelope * 2.5) {
-        lastOnset = frame;
-        energy = lowEnergy = 0;
-        analyseLeft = seam * 25;
-        refractory = seam * 42;
-        auto& h = hits[static_cast<std::size_t>(hitWrite)];
-        h = {frame, level, 0};
-        hitWrite = (hitWrite + 1) % 32;
-        hitCount = std::min(32, hitCount + 1);
-        const auto nearestStep = std::round(beat * 4.);
-        const double error = beat - .25 * nearestStep;
-        const auto place = static_cast<std::size_t>(static_cast<int>(std::fmod(nearestStep + 16., 16.)) & 15);
-        if (std::abs(error) < .112)
-            feel[place] = .35 * feel[place] + .65 * error;
-        if (place % 4 == 0 && std::abs(error) < .12) {
-            offsets[static_cast<std::size_t>(observations % 4)] = static_cast<int>(std::round(error / step));
-            observations = (observations + 1) % 8;
-            confidence = std::min(4, confidence + 1);
-            if (confidence == 4) {
-                int lo = offsets[0], hi = lo;
-                for (const int value : offsets) {
-                    lo = std::min(value, lo);
-                    hi = std::max(value, hi);
-                }
-                if (hi - lo <= seam * 2)
-                    offset = (hi + lo) / 2;
-                else
-                    confidence = 3;
-            }
-        }
-    }
-    envelope = std::max(static_cast<double>(level), envelope * (1. - 1. / (.022 * sr)));
-    if (analyseLeft > 0) {
-        energy += x * x;
-        lowEnergy += bass * bass;
-        auto& h = hits[static_cast<std::size_t>((hitWrite + 31) % 32)];
-        h.peak = std::max(h.peak, level);
-        if (--analyseLeft == 0)
-            h.kind = lowEnergy > energy * .51 ? 1 : lowEnergy > energy * .028 ? 2 : 3;
-    }
+    if (!drums.process(input, frame))
+        return;
+    lastOnset = frame;
+    const auto nearestStep = std::round(beat * 4.);
+    const double error = beat - .25 * nearestStep;
+    const auto place = static_cast<std::size_t>(static_cast<int>(std::fmod(nearestStep + 16., 16.)) & 15);
+    if (std::abs(error) < .112)
+        feel[place] = .35 * feel[place] + .65 * error;
+    if (place % 4 != 0 || std::abs(error) >= .12)
+        return;
+    offsets[static_cast<std::size_t>(observations % 4)] = static_cast<int>(std::round(error / step));
+    observations = (observations + 1) % 8;
+    confidence = std::min(4, confidence + 1);
+    if (confidence < 4)
+        return;
+    const auto [earliest, latest] = std::ranges::minmax(offsets);
+    if (latest - earliest <= seam * 2)
+        offset = (latest + earliest) / 2;
+    else
+        confidence = 3;
 }
 
 void PhrasePads::launch(int pad, float velocity, int index, std::int64_t frame) noexcept HBA_NONBLOCKING {
@@ -230,16 +205,19 @@ void PhrasePads::choose(int index, std::int64_t frame) noexcept HBA_NONBLOCKING 
     if (action == 5 || action == 6)
         origin = std::max(first, frame - window);
     if (action == 4 || action == 7 || action == 11 || action == 12) {
-        const int desired = action == 11 ? 2 : action == 12 ? 1 : (index % 8 == 4 ? 2 : index % 8 == 0 ? 1 : 0);
+        // Shuffle and Answer keep the bar's kicks on one and three and its snares on two and four.
+        const Drums wanted = action == 11 || (action != 12 && index % 8 == 4) ? only(Drum::snare) | only(Drum::layered)
+                             : action == 12 || index % 8 == 0 ? only(Drum::kick) | only(Drum::layered)
+                                                              : kEveryDrum;
         const int skip = action == 4   ? static_cast<int>(draw(seed) % 5u)
                          : action == 7 ? (cursor % 4 == 3 ? 0 : cursor % 3)
                                        : 0;
         int count = 0;
-        for (int i = 0; i < hitCount; ++i) {
-            const auto& hit = hits[static_cast<std::size_t>((hitWrite + 31 - i) % 32)];
-            if (hit.at < first || hit.at >= frame || static_cast<double>(frame - hit.at) > framesPerBeat * 8.)
-                continue;
-            if (desired != 0 && hit.kind != desired)
+        for (std::size_t i = 0; i < DrumHits::kHits; ++i) {
+            const auto& hit = drums.recent(i);
+            if (!hit.held() || hit.at < first || static_cast<double>(frame - hit.at) > framesPerBeat * 8.)
+                break;
+            if (hit.at >= frame || (wanted & only(drums.drum(hit))) == 0)
                 continue;
             origin = hit.at;
             if (++count > skip)

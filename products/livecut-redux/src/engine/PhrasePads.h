@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "AudioHistory.h"
+#include "DrumHits.h"
 #include "PadKeys.h"
 #include <lc/params.h>
 #include <lc/slice_envelope.h>
@@ -33,11 +34,6 @@ class PhrasePads {
     bool hasTake = false;
 
   private:
-    struct Hit {
-        std::int64_t at = -1;
-        float peak = 0;
-        int kind = 0;
-    };
     void analyse(StereoFrame input, std::int64_t frame, double beat, double step) noexcept HBA_NONBLOCKING;
     void launch(int pad, float velocity, int index, std::int64_t frame) noexcept HBA_NONBLOCKING;
     void clock(int index, std::int64_t frame, bool bar, const PadInput& key) noexcept HBA_NONBLOCKING;
@@ -45,12 +41,11 @@ class PhrasePads {
     StereoFrame read(const Cutter&, double position) const noexcept HBA_NONBLOCKING;
     StereoFrame sound(const Cutter&, std::int64_t frame) noexcept HBA_NONBLOCKING;
     lc::Params settings = lc::Params::defaults();
-    std::array<Hit, 32> hits{};
+    DrumHits drums;
     std::array<double, 16> feel{};
     std::array<int, 4> offsets{};
-    int observations = 0, hitCount = 0, hitWrite = 0;
-    double sr = 48000, framesPerBeat = 24000, envelope = 0, bass = 0, energy = 0, lowEnergy = 0;
-    int analyseLeft = 0, refractory = 0;
+    int observations = 0;
+    double sr = 48000, framesPerBeat = 24000;
     std::int64_t first = 0, lastOnset = -1, start = 0, padStart = 0, anchor = 0, origin = 0, window = 1;
     int recordedFrames = 0, action = 0, phase = 0, length = 16, lastIndex = -1, lastKey = -1, manual = -1, autoPad = -1;
     int lastSub = -1, lastMove = -1, seam = 48;
@@ -59,7 +54,7 @@ class PhrasePads {
     bool join = false, wasEditing = false, naturalAttack = false, outputValid = false;
     double lastRead = 0;
     unsigned lastStrike = 0;
-    double pitch = 1, speed = 1, stretch = 1, bright = 0;
+    double pitch = 1, speed = 1, stretch = 1;
     float strength = 1, queuedVelocity = 1, accent = 1, ramp = 0, depth = 1, gate = 1, decay = 0;
     bool recording = false, on = false, release = false, editing = false, hasClock = false;
     StereoFrame outgoing{}, lastOutput{};

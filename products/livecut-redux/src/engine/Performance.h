@@ -15,6 +15,7 @@ struct PerformanceMove {
     float x = 0, y = 0;
     int variant = 0;
     bool end = false;
+    lc::FlipHits hits = lc::FlipHits::any; // read only by Flip
     LIVECUT_EXACT_EQUALITY(PerformanceMove)
 };
 
@@ -42,6 +43,7 @@ struct Performance {
     Gesture mode = Gesture::phrase;
     float chance = .5f, late = .72f, x = .59f, y = .79f;
     std::array<int, 12> pins{};
+    lc::FlipHits hits = lc::FlipHits::any;
     LIVECUT_EXACT_EQUALITY(Performance)
 
     static double draw(std::uint32_t seed, int index) noexcept HBA_NONBLOCKING {
@@ -65,7 +67,8 @@ struct Performance {
                     coordinate(code / positions % positions),
                     coordinate(code % positions),
                     figure % 3,
-                    end};
+                    end,
+                    hits};
         }
         // Raising chance adds moves without changing a figure already in the phrase.
         const bool hook = b == (role ? 3 : 1);
@@ -86,7 +89,8 @@ struct Performance {
                                    coordinate(stepIndex(a)),
                                    coordinate(stepIndex(z)),
                                    static_cast<int>(draw(seed, 32 + role) * 3),
-                                   end};
+                                   end,
+                                   hits};
         };
         if (mode != Gesture::phrase)
             return make(mode, x, y);
@@ -119,7 +123,9 @@ inline Performance performanceFrom(const lc::Params& p) noexcept HBA_NONBLOCKING
                 p.real(Id::flipChance),
                 p.real(Id::flipEnd),
                 p.real(Id::flipPattern),
-                p.real(Id::flipReach)};
+                p.real(Id::flipReach),
+                {},
+                static_cast<lc::FlipHits>(p.choice(Id::flipHits))};
     }
     const bool local = p.flag(Id::playerLocal);
     Performance out{true,
@@ -130,6 +136,7 @@ inline Performance performanceFrom(const lc::Params& p) noexcept HBA_NONBLOCKING
                     p.real(local ? Id::playerY : Id::macro4)};
     for (std::size_t i = 0; i < out.pins.size(); ++i)
         out.pins[i] = p.whole(static_cast<Id>(static_cast<int>(Id::pin1) + static_cast<int>(i)));
+    out.hits = static_cast<lc::FlipHits>(p.choice(Id::flipHits));
     return out;
 }
 } // namespace livecut::engine

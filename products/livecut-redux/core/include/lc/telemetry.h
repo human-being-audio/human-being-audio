@@ -81,6 +81,13 @@ struct CutReport {
     std::uint8_t loopLevel = 0; // Loops: 0 the track, 1 the whole loop, 2 its half, 3 its quarter, 4 its eighth
 };
 
+// A drum Flip has laid over a beat. The engine chooses it after hearing the beat's own first drum, so a forecast has
+// none.
+struct LaidDrum {
+    float at = 0.0f; // 0..1 into the beat
+    Drum drum = Drum::other;
+};
+
 struct BlockReport {
     float start = 0.0f; // units into the phrase
     float end = 0.0f;
@@ -93,6 +100,8 @@ struct BlockReport {
     std::uint8_t gesture = 0;         // 0 leaves the beat intact
     std::uint8_t variant = 0;
     float x = 0, y = 0;
+    std::uint8_t drumCount = 0;
+    std::array<LaidDrum, 4> drums{};
 };
 
 struct PhraseReport {

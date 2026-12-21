@@ -11,7 +11,7 @@
 
 namespace lc {
 
-inline constexpr std::array<hba::core::ParamHelp, 172> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 173> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"padMode", "Enables the eight performance keys on MIDI notes 36 to 43."},
     {"padClock", "Locks steps to the grid, follows the incoming groove or uses Swing and Scatter."},
@@ -155,6 +155,9 @@ inline constexpr std::array<hba::core::ParamHelp, 172> kParamHelp{{
     {"flipEnd", "Moves Flip edits toward the end of the bar as you raise it."},
     {"flipPattern", "Selects one of five rhythms for exchanging slices at their original speed."},
     {"flipReach", "Sets how far back Flip draws its slices, from one to four beats."},
+    {"flipHits",
+     "Picks the drums Flip lays on its rhythm. Backbeat keeps the break’s snares where they are and closes the phrase "
+     "on a fill. Any takes every hit, whatever it is."},
     {"samplerMix", "Blends in the 12-bit sampler after the cuts, bypassing it at zero."},
     {"samplerClock", "Sets the sampler clock in Hz, with lower rates folding high frequencies down."},
     {"grainMix", "Blends granulated tails into the cuts, bypassing the grain effect at zero."},

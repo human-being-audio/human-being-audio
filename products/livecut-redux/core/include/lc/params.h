@@ -54,6 +54,11 @@ enum class ParamKind : std::uint8_t { continuous, choice, toggle };
 // The eight cutting modes: three classic procedures (CutProc11, WarpCut, SQPusher), Bounce, Rush, Loops,
 // Flip and Tape.
 enum class Procedure : std::uint8_t { cutProc11, warpCut, sqPusher, bounce, rush, loops, flip, tape };
+// What a hit of the track is, as the engine hears it: other is a hat, a ghost note or anything else, and layered a kick
+// with a snare, a clap or a loud hat on top.
+enum class Drum : std::uint8_t { other, kick, snare, layered };
+// Which of the track's drums Flip lays on its new rhythm.
+enum class FlipHits : std::uint8_t { any, backbeat, kicks, snares, hats };
 inline constexpr int kProcedureCount = 8;
 inline constexpr int kPadPositions = 257; // both ends and every binary division through 1/256
 inline constexpr int kLastPin = 1 + 10 * 3 * kPadPositions * kPadPositions;
@@ -334,6 +339,7 @@ enum class ParamId : std::uint8_t {
     padMask7,
     padMove8,
     padMask8,
+    flipHits,
 
     count
 };
@@ -403,6 +409,7 @@ inline constexpr std::array<std::string_view, 12> gestures{
 inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
 inline constexpr std::array<std::string_view, kProcedureCount> procedure{"CutProc11", "WarpCut", "SQPusher", "Bounce",
                                                                          "Rush",      "Loops",   "Flip",     "Tape"};
+inline constexpr std::array<std::string_view, 5> flipHits{"Any", "Backbeat", "Kicks", "Snares", "Hats"};
 // The first eight capture IDs stay in procedure order, followed by the three performance-only modes.
 inline constexpr std::uint8_t padCapture = 11;
 constexpr std::string_view captureName(std::size_t code) noexcept {
@@ -957,7 +964,7 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::setup(detail::choice(P::padMove8, "padMove8", "Pad 8 Move", choices::padMoves, 7, S::phrase)),
         detail::setup(detail::unrouted(
             detail::whole(P::padMask8, "padMask8", "Pad 8 Steps", 0, 65535, 65535, U::none, S::phrase))),
-
+        detail::setup(detail::choice(P::flipHits, "flipHits", "Flip Hits", choices::flipHits, 1, S::phrase)),
     };
     return hba::core::joinRows(
         std::to_array(fixed),
