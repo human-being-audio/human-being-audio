@@ -313,9 +313,21 @@ std::optional<Setting> parseSetting(std::string_view text) {
     const std::string value(text.substr(eq + 1));
     char* end = nullptr;
     const double v = std::strtod(value.c_str(), &end);
-    if (value.empty() || end != value.c_str() + value.size())
+    if (value.empty() || end != value.c_str() + value.size() || !std::isfinite(v))
         return std::nullopt;
     return Setting{std::string(text.substr(0, eq)), v};
+}
+
+void requireTailSetting(std::string_view id, const std::vector<Setting>& settings) {
+    const auto require = [&](std::string_view name) {
+        if (std::none_of(settings.begin(), settings.end(),
+                         [&](const Setting& setting) { return setting.name == name && setting.value == 1.0; }))
+            fail(std::string(id) + ": set HBA_CLAP_INFINITE_TAIL " + std::string(name) + "=1 on the plug-in target");
+    };
+    if (id == "com.humanbeingmusic.aperture")
+        require("Freeze");
+    if (id == "com.humanbeingmusic.livecutredux")
+        require("Hold");
 }
 
 void checkInfinite(Player& player, const Setting& setting) {
@@ -401,16 +413,16 @@ void checkQuality(Player& player) {
 
 int main(int argc, char** argv) {
     mainThread = std::this_thread::get_id();
-    if (argc < 3) {
+    if (argc < 3 || (argc - 3) % 2 != 0) {
         std::fprintf(stderr, "usage: %s <binary> <plug-in path> [--infinite Name=value]...\n", argv[0]);
         return 2;
     }
     std::vector<Setting> infinite;
-    for (int i = 3; i + 1 < argc; i += 2) {
+    for (int i = 3; i < argc; i += 2) {
         const std::string_view flag = argv[i];
         const auto setting = parseSetting(argv[i + 1]);
         if (!setting || flag != "--infinite") {
-            std::fprintf(stderr, "cannot read %s %s\n", argv[i], argv[i + 1]);
+            std::fprintf(stderr, "expected --infinite Name=value, got %s %s\n", argv[i], argv[i + 1]);
             return 2;
         }
         infinite.push_back(*setting);
@@ -433,6 +445,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::printf("%s %s\n", desc->name, desc->version);
+    requireTailSetting(desc->id, infinite);
     if (!plugin->activate(plugin, kRate, 1, kBlock)) {
         fail("the plug-in did not activate at 48 kHz");
     } else {
