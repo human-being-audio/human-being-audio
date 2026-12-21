@@ -105,8 +105,10 @@ std::vector<PresetInfo> FakeModel::presets() const {
 }
 
 void FakeModel::loadPreset(int index) {
-    if (index >= 0 && index < static_cast<int>(bank_.size()))
-        load(bank_[static_cast<std::size_t>(index)]);
+    if (index < 0 || index >= static_cast<int>(bank_.size()))
+        return;
+    load(bank_[static_cast<std::size_t>(index)]);
+    selected_ = index;
 }
 
 void FakeModel::stepPreset(int delta) { loadPreset(hba::core::stepPresetIndex(bank_, name_, delta)); }
@@ -120,11 +122,12 @@ bool FakeModel::loadFile(const std::string& path) {
 }
 
 void FakeModel::loadBank(const std::string& presetPath) {
-    bank_ = hba::core::snapshotBank<hba::core::InitFirst>(presetPath, parsePreset);
+    bank_ = hba::core::snapshotBank<FactoryOrder>(presetPath, parsePreset);
     factoryCount_ = static_cast<int>(bank_.size());
 }
 
 void FakeModel::setUserPresets(const std::vector<Preset>& presets) {
+    selected_ = -1;
     bank_.resize(static_cast<std::size_t>(factoryCount_));
     for (const auto& p : presets)
         bank_.push_back(p);

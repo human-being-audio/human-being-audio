@@ -186,6 +186,7 @@ class Tape final : public ParamFrame, public Context::Settler {
     float pxPerUnit() const;          // physical pixels per tape unit
     std::string tickLabel(float tape) const;
     void endGesture();
+    void cancelPress();
     float railWidth() const;          // the absolute-position rail under the read-out
     float readoutWidth() const;       // the label and read-out's share of the width (all of it when compact)
     float railNorm(float real) const; // where a value sits in the whole range, 0..1
@@ -221,6 +222,7 @@ class Tape final : public ParamFrame, public Context::Settler {
     bool railDrag_ = false;  // dragging the rail: the value follows the pointer absolutely
     bool depthDrag_ = false; // Alt-drag: setting how far the selected source moves this control
     visage::MouseButton button_ = visage::kMouseButtonNone;
+    bool createdRoute_ = false;
     int depthSlot_ = -1;
     Route depthRoute_{};      // the route being set, to notice if the matrix changes underneath
     bool railJumped_ = false; // the last press was a plain click on the rail

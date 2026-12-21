@@ -1,0 +1,14 @@
+focus 6
+tick 30
+down 791 495
+up 791 495
+tick 10
+down 157 566
+up 157 566
+tick 12
+expect f1Instrument 20
+expect f2Instrument 3
+expect routing 1
+param macro1 0.5
+tick 8
+expect macro1 0.5 0.001

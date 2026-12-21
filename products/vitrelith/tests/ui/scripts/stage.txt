@@ -1,15 +1,29 @@
 # Exercise 3D Resonance Chamber drag, Morph rail drag, Formant/Filter orb drag, Routing chip, Modal card, and every Deck page.
 note on
 tick 30
-drag 260 220 420 175
+down 260 220
+drag 420 175
+up 420 175
+expect excPos 0.733 0.01
 tick 15
-drag 220 398 420 398
+down 220 398
+drag 420 398
+up 420 398
+expect morph 0.739 0.01
 tick 12
-drag 860 165 980 145
+down 860 165
+drag 980 145
+up 980 145
+expect formantVowel 0.576 0.01
 tick 15
-click 1150 82
+down 1150 82
+up 1150 82
+expect resRouting 2
 tick 12
-drag 760 330 840 315
+down 760 330
+drag 840 315
+up 840 315
+expect bodyMorph 0.747 0.01
 tick 12
 focus 1
 tick 12
@@ -21,7 +35,11 @@ focus 4
 tick 12
 focus 5
 tick 12
-drag 460 590 660 540
+down 460 590
+drag 660 540
+expect gestures 1
+up 660 540
+expect free1.midpoint 0.72 0.02
 tick 12
 focus 6 0
 tick 12

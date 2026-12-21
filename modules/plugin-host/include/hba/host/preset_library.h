@@ -165,9 +165,12 @@ class PresetLibrary {
             }))
             model_.presetFiles.favouritesFailed();
         auto& bank = programs_.bank();
-        if (bank.currentName() == preset.name && programs_.programOf(preset.name) < 0)
-            bank.setCurrentName(name);
-        changed();
+        const auto selected = target(model_.selectedPresetIndex());
+        if (selected && selected->category == preset.category && selected->name == preset.name &&
+            bank.currentName() == preset.name)
+            bank.userPresetWritten(name, preset.category);
+        else
+            changed();
     }
 
     static const char* replacingWords() {
@@ -183,8 +186,8 @@ class PresetLibrary {
         if (!chosen)
             return;
         const auto title = juce::String("Move to ") + trashName() + "?";
-        const auto message =
-            "\"" + text(chosen->name) + "\" goes to the " + trashName() + ", where it can be put back from.";
+        const auto message = "\"" + text(chosen->category) + "/" + text(chosen->name) + "\" goes to the " +
+                             trashName() + ", where it can be put back from.";
         ask(title, message, {juce::String("Move to ") + trashName(), "Cancel"}, [this, preset = *chosen](int choice) {
             if (choice != 1)
                 return;

@@ -180,6 +180,8 @@ class Model {
     virtual void setMacroName(int /*k*/, const std::string& /*name*/) {}
 
     virtual std::string presetName() const = 0;
+    // The row loaded or saved in this scan. A session name alone never identifies a user file.
+    virtual int selectedPresetIndex() const { return -1; }
     virtual std::vector<PresetInfo> presets() const = 0;
     virtual void loadPreset(int index) = 0;
     virtual void stepPreset(int delta) = 0;

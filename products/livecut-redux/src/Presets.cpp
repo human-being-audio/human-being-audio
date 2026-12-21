@@ -48,6 +48,8 @@ std::optional<lc::PresetData> Presets::parseUser(std::string_view json) {
 }
 
 void Presets::scan() {
+    const bool user = currentIndex_ >= factoryCount_;
+    const auto category = selected_ ? presets_[static_cast<std::size_t>(currentIndex_)].category : std::string{};
     presets_ = hba::host::scanFactoryPresets<lc::PresetData>(
         LivecutPresetsData::namedResourceList, LivecutPresetsData::originalFilenames,
         LivecutPresetsData::namedResourceListSize, LivecutPresetsData::getNamedResource,
@@ -85,6 +87,17 @@ void Presets::scan() {
     for (auto& preset : presets_)
         preset.params = settled(preset.params);
     libraryScan.changed();
+    if (selected_) {
+        const auto boundary = presets_.begin() + factoryCount_;
+        const auto end = user ? presets_.end() : boundary;
+        const auto match = std::find_if(user ? boundary : presets_.begin(), end, [&](const auto& preset) {
+            return preset.name == currentName_ && preset.category == category;
+        });
+        if (match != end) {
+            currentIndex_ = static_cast<int>(match - presets_.begin());
+            return;
+        }
+    }
     syncIndexFromName();
 }
 
@@ -102,17 +115,23 @@ int Presets::indexOf(const std::string& name) const {
     return it == presets_.end() ? -1 : static_cast<int>(it - presets_.begin());
 }
 
-void Presets::syncIndexFromName() { currentIndex_ = indexOf(currentName_); }
+void Presets::syncIndexFromName() {
+    selected_ = false;
+    currentIndex_ = indexOf(currentName_);
+}
 
 void Presets::setCurrentName(std::string name) {
-    currentName_ = std::move(name);
-    syncIndexFromName();
+    if (currentName_ != name) {
+        currentName_ = std::move(name);
+        syncIndexFromName();
+    }
     state_.state.setProperty(kPresetName, juce::String::fromUTF8(currentName_.c_str()), nullptr);
 }
 
-void Presets::selectPreset(const lc::PresetData& data, int index) {
-    currentName_ = data.name;
+void Presets::selectPreset(const std::string& name, int index) {
+    currentName_ = name;
     currentIndex_ = index;
+    selected_ = index >= 0 && index < std::ssize(presets_);
     using Origin = hba::host::PresetSelection::Origin;
     selection.publish(state_.state, kPresetName, juce::String::fromUTF8(currentName_.c_str()),
                       index >= 0 && index < factoryCount_ ? Origin::factory : Origin::user);
@@ -142,7 +161,7 @@ void Presets::load(int index) {
     // A copy: a rescan while it applies must not pull it from under us.
     const auto preset = presets_[static_cast<std::size_t>(clamped)];
     applyValues(preset);
-    selectPreset(preset, clamped);
+    selectPreset(preset.name, clamped);
 }
 
 void Presets::step(int delta) {
@@ -169,11 +188,15 @@ hba::host::PresetSaveResult Presets::save(const std::string& name, bool replace)
     auto result = hba::host::writeUserPreset(userDirectory(), data.name, lc::serialisePresetJson(data), replace);
     if (!result)
         return result;
+    userPresetWritten(data.name, data.category);
+    return result;
+}
+
+void Presets::userPresetWritten(const std::string& name, const std::string& category) {
     scan();
     const auto row = std::find_if(presets_.begin() + factoryCount_, presets_.end(),
-                                  [&](const auto& p) { return p.name == data.name && p.category == data.category; });
-    selectPreset(data, row == presets_.end() ? -1 : static_cast<int>(row - presets_.begin()));
-    return result;
+                                  [&](const auto& p) { return p.name == name && p.category == category; });
+    selectPreset(name, row == presets_.end() ? -1 : static_cast<int>(row - presets_.begin()));
 }
 
 void Presets::reloadFromState() {

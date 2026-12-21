@@ -118,7 +118,7 @@ bool ParamFrame::keyPress(const visage::KeyEvent& key) {
     const auto code = key.keyCode();
     // The keyboard's right-click: the control's menu (modulation, MIDI learn, reset) at its centre.
     if (code == Key::Return && key.isShiftDown()) {
-        if (!key.isRepeat()) {
+        if (!dragging_ && !key.isRepeat()) {
             keyboardUsed();
             showControlMenu(context_, *this, id_, {width() * 0.5f, height() * 0.5f});
         }
@@ -189,6 +189,8 @@ bool ParamFrame::mouseWheel(const visage::MouseEvent& e) {
 }
 
 void ParamFrame::commit(float real) {
+    if (dragging_)
+        return;
     context_.model.begin(id_);
     context_.model.set(id_, clampReal(real));
     context_.model.end(id_);
@@ -196,6 +198,8 @@ void ParamFrame::commit(float real) {
 }
 
 void ParamFrame::nudge(float normalisedDelta) {
+    if (dragging_)
+        return;
     const float target = info_.kind == Kind::continuous
                              ? fromNormal(std::clamp(normalised() + normalisedDelta, 0.0f, 1.0f))
                              : value() + (normalisedDelta > 0.0f ? 1.0f : -1.0f);
@@ -347,11 +351,7 @@ Tape::Tape(Context& context, int id, std::string label) : ParamFrame(context, id
 }
 
 Tape::~Tape() {
-    if (depthDrag_) {
-        depthDrag_ = false;
-        context_.model.endMatrixEdit();
-    }
-    endGesture();
+    cancelPress();
     std::erase(context_.settlers, static_cast<Context::Settler*>(this));
     context_.eraseModTargets(this);
     if (context_.hoverParam == static_cast<int>(id()))
@@ -671,6 +671,7 @@ void Tape::mouseDown(const visage::MouseEvent& e) {
         m.beginMatrixEdit();
         if (fresh)
             m.setRoute(depthSlot_, Route{context_.selectedSource, id(), 0.0f});
+        createdRoute_ = fresh;
         depthRoute_ = m.route(depthSlot_);
         depthDrag_ = true;
         button_ = e.button_id;
@@ -764,8 +765,25 @@ void Tape::mouseDrag(const visage::MouseEvent& e) {
     redraw();
 }
 
+void Tape::cancelPress() {
+    button_ = visage::kMouseButtonNone;
+    readoutPress_ = railDrag_ = railJumped_ = false;
+    if (depthDrag_) {
+        depthDrag_ = false;
+        if (createdRoute_ && context_.model.route(depthSlot_) == depthRoute_)
+            context_.model.setRoute(depthSlot_, Route{});
+        context_.model.endMatrixEdit();
+    }
+    endGesture();
+}
+
 void Tape::mouseUp(const visage::MouseEvent& e) {
-    if ((depthDrag_ || dragging_) && e.button_id != button_ && !e.isCancelled())
+    if (e.isCancelled()) {
+        cancelPress();
+        redraw();
+        return;
+    }
+    if (e.button_id != button_)
         return;
     coastFree_ = e.isShiftDown();
     if (depthDrag_) {
@@ -809,8 +827,8 @@ void Tape::mouseUp(const visage::MouseEvent& e) {
 
 void Tape::tick() {
     if (!isDrawing()) {
-        if (dragging_ || coasting_)
-            endGesture();
+        if (dragging_ || coasting_ || depthDrag_)
+            cancelPress();
         primed_ = false;
         return;
     }

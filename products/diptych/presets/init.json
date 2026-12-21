@@ -158,7 +158,7 @@
         {
             "source": "Macro 4",
             "dest": "f2Cutoff",
-            "amount": 0.3
+            "amount": 0.21
         },
         {
             "source": "Macro 5",
@@ -173,7 +173,7 @@
         {
             "source": "Macro 7",
             "dest": "motion",
-            "amount": 0.9
+            "amount": 0.45
         },
         {
             "source": "Macro 8",
@@ -183,7 +183,7 @@
         {
             "source": "Macro 1",
             "dest": "outputGain",
-            "amount": -0.1
+            "amount": -0.388
         },
         {
             "source": "Macro 2",
@@ -198,7 +198,12 @@
         {
             "source": "Macro 8",
             "dest": "outputGain",
-            "amount": -0.35
+            "amount": -0.4
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.15
         }
     ]
 }

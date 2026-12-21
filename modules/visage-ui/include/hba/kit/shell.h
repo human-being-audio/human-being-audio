@@ -55,6 +55,7 @@ class Shell {
     void showAt(float scale);
     // Ticks the editor as if `ticks` frames of `dtSeconds` passed.
     void advance(int ticks, float dtSeconds = 1.0f / 60.0f);
+    bool pointerHeld() const { return pressed_ != nullptr; }
     void pointer(Pointer phase, float designX, float designY, bool shift = false, float wheel = 0.0f);
     // Types into a text field and presses Return: the one open over a control if there is one, else the
     // first visible field (a search box). False if none is showing.

@@ -1,0 +1,418 @@
+{
+    "format": "diptych-preset",
+    "version": 1,
+    "name": "Motor Mouth",
+    "category": "Kymogram",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "f1Cutoff": 720.0,
+        "f1Res": 0.51,
+        "f1Shape": 0.12,
+        "f1Drive": 0.32,
+        "f1Spread": 0.15,
+        "f1Level": 0.0,
+        "f1Model": "LP 24",
+        "f1On": true,
+        "f2Cutoff": 128.0,
+        "f2Res": 0.13,
+        "f2Shape": 0.5,
+        "f2Drive": 0.13,
+        "f2Spread": -0.18,
+        "f2Level": 0.0,
+        "f2Model": "HP 12",
+        "f2On": true,
+        "routing": "Serial",
+        "balance": 0.0,
+        "link": false,
+        "mix": 0.89,
+        "inputGain": 0.0,
+        "outputGain": 5.0,
+        "limit": true,
+        "ceiling": -0.3,
+        "motion": 0.64,
+        "envSens": 6.0,
+        "envAttack": 9.0,
+        "envRelease": 155.0,
+        "mod1Speed": 1.0,
+        "mod2Speed": 1.0,
+        "mod3Speed": 1.0,
+        "mod4Speed": 1.0,
+        "glide": 41.45,
+        "envSource": "Input",
+        "mod1On": true,
+        "mod1Rate": "1/4",
+        "mod1Phase": 0.0,
+        "mod1Depth": 1.0,
+        "mod1Shape": "Steps",
+        "mod1Follow": "Own",
+        "mod1Ratio": "×1",
+        "mod1Mode": "Sync",
+        "mod1Hz": 0.5,
+        "mod1Sustain": 1.0,
+        "mod1Loop": false,
+        "mod1Feel": "Straight",
+        "mod1Swing": 0.5,
+        "mod2On": true,
+        "mod2Rate": "1/8",
+        "mod2Phase": 90.0,
+        "mod2Depth": 1.0,
+        "mod2Shape": "Triangle",
+        "mod2Follow": "Own",
+        "mod2Ratio": "×1",
+        "mod2Mode": "Sync",
+        "mod2Hz": 0.5,
+        "mod2Sustain": 1.0,
+        "mod2Loop": false,
+        "mod2Feel": "Straight",
+        "mod2Swing": 0.5,
+        "mod3On": false,
+        "mod3Rate": "1/4",
+        "mod3Phase": 180.0,
+        "mod3Depth": 1.0,
+        "mod3Shape": "Sine",
+        "mod3Follow": "Own",
+        "mod3Ratio": "×1",
+        "mod3Mode": "Sync",
+        "mod3Hz": 0.5,
+        "mod3Sustain": 1.0,
+        "mod3Loop": false,
+        "mod3Feel": "Straight",
+        "mod3Swing": 0.5,
+        "mod4On": false,
+        "mod4Rate": "1/8",
+        "mod4Phase": 270.0,
+        "mod4Depth": 1.0,
+        "mod4Shape": "Sine",
+        "mod4Follow": "Own",
+        "mod4Ratio": "×1",
+        "mod4Mode": "Sync",
+        "mod4Hz": 0.5,
+        "mod4Sustain": 1.0,
+        "mod4Loop": false,
+        "mod4Feel": "Straight",
+        "mod4Swing": 0.5,
+        "f1Instrument": "Talkbox"
+    },
+    "macroNames": [
+        "Talk",
+        "Lip",
+        "Thin",
+        "Stutter",
+        "Fuzz",
+        "Shout",
+        "Growl",
+        "Spread"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod 1",
+            "dest": "f1Cutoff",
+            "amount": 0.17
+        },
+        {
+            "source": "Mod 1",
+            "dest": "f2Cutoff",
+            "amount": -0.05
+        },
+        {
+            "source": "Wheel",
+            "dest": "f1Shape",
+            "amount": 0.64
+        },
+        {
+            "source": "Pressure",
+            "dest": "f1Drive",
+            "amount": 0.47
+        },
+        {
+            "source": "Env",
+            "dest": "f1Cutoff",
+            "amount": -0.02
+        },
+        {
+            "source": "Mod 2",
+            "dest": "f1Cutoff",
+            "amount": 0.4,
+            "via": "Macro 4"
+        },
+        {
+            "source": "Mod 2",
+            "dest": "f1Shape",
+            "amount": -0.48,
+            "via": "Macro 4"
+        },
+        {
+            "source": "Env",
+            "dest": "f1Cutoff",
+            "amount": -0.39,
+            "via": "Macro 6"
+        },
+        {
+            "source": "Macro 1",
+            "dest": "f1Cutoff",
+            "amount": 0.228,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.52,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "f1Shape",
+            "amount": 0.82,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 2",
+            "dest": "f1Res",
+            "amount": 0.83
+        },
+        {
+            "source": "Macro 2",
+            "dest": "f1Cutoff",
+            "amount": -0.096
+        },
+        {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": 0.388,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    -0.193,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    -1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 3",
+            "dest": "f2Cutoff",
+            "amount": 0.215,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.47,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 3",
+            "dest": "f2Res",
+            "amount": 0.61
+        },
+        {
+            "source": "Macro 4",
+            "dest": "f1Cutoff",
+            "amount": -0.08
+        },
+        {
+            "source": "Macro 5",
+            "dest": "f1Drive",
+            "amount": 0.74,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.68,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 5",
+            "dest": "f2Drive",
+            "amount": 0.54,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.36,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 5",
+            "dest": "f1Cutoff",
+            "amount": 0.127
+        },
+        {
+            "source": "Macro 6",
+            "dest": "f2Cutoff",
+            "amount": 0.085
+        },
+        {
+            "source": "Macro 6",
+            "dest": "f1Drive",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 6",
+            "dest": "f1Cutoff",
+            "amount": 0.103
+        },
+        {
+            "source": "Macro 7",
+            "dest": "f1Cutoff",
+            "amount": -0.29,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.41,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": 0.149,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    -0.998,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 8",
+            "dest": "f1Spread",
+            "amount": 0.82
+        },
+        {
+            "source": "Macro 8",
+            "dest": "f2Spread",
+            "amount": -0.79
+        },
+        {
+            "source": "Macro 8",
+            "dest": "f1Cutoff",
+            "amount": -0.115
+        },
+        {
+            "source": "Macro 2",
+            "dest": "f2Drive",
+            "amount": 0.32
+        }
+    ]
+}

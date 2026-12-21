@@ -203,7 +203,7 @@
         {
             "source": "Macro 7",
             "dest": "balance",
-            "amount": 1.0
+            "amount": 0.78
         },
         {
             "source": "Macro 7",
@@ -273,7 +273,7 @@
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": 0.704,
+            "amount": 0.61,
             "map": [
                 [
                     0.0,
@@ -298,7 +298,7 @@
         {
             "source": "Macro 8",
             "dest": "outputGain",
-            "amount": 0.223,
+            "amount": 0.339,
             "map": [
                 [
                     0.0,
@@ -308,7 +308,7 @@
                 ],
                 [
                     0.5,
-                    0.0,
+                    -0.236,
                     0.0,
                     "line"
                 ],

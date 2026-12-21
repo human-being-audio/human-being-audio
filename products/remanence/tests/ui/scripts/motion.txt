@@ -7,4 +7,4 @@ focus 6 4
 wait 10
 focus 6 5
 wait 10
-assert openGestures == 0
+expect gestures 0

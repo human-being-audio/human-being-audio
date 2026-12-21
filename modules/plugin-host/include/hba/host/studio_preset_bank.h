@@ -128,6 +128,8 @@ template <class Traits> class StudioPresetBank {
         selected_ = -1;
     }
 
+    int selectedIndex() const { return selected_; }
+
     // Where the session's preset is in all(); -1 when it is none of them (stepping then starts from the first). Two
     // entries can share a name, as when the player saves under a factory preset's name, and the session keeps only
     // the name: the entry loaded or saved last is the one meant while the session still names it, through a rescan
@@ -166,10 +168,14 @@ template <class Traits> class StudioPresetBank {
         auto result = writeUserPreset(userDirectory(), preset.name, Traits::serialise(preset), replace);
         if (!result)
             return result;
-        scan();
-        selected_ = indexOf(preset.name, preset.category, true);
-        selection.publish(session(), nameId(), toJuce(preset.name), PresetSelection::Origin::user);
+        userPresetWritten(preset.name, preset.category);
         return result;
+    }
+
+    void userPresetWritten(const std::string& name, const std::string& category) {
+        scan();
+        selected_ = indexOf(name, category, true);
+        selection.publish(session(), nameId(), toJuce(name), PresetSelection::Origin::user);
     }
 
     // After the host restores a session: a factory preset's old name in it is written as its new one.
