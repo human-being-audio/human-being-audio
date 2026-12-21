@@ -1571,15 +1571,15 @@ def nonblocking_gaps(slugs: Iterable[str], files: Collection[str], root: Path = 
 
 # What a RealtimeSanitizer suite may leave out: tests that read a clock, which means nothing under instrumentation,
 # and Livecut Redux's preset and factory-bank checks, which run no engine.
-REALTIME_LEFT_OUT = {"timing", "benchmark", "core", "presets"}
+CLOCK_TAGS = {"timing", "benchmark"}
 SWEEP_HEADER = "modules/core/testing/include/hba/core/test/sweep.h"
 _REALTIME_SUITE = re.compile(r"\bhba_realtime_suite\s*\(\s*([^\s)]+)([^)]*)\)")
 
 
 def realtime_suite_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
     """Where a product keeps a test or its code from RealtimeSanitizer: a suite that runs only the tests it names (a
-    tag a test must have, a name, or Catch's "*", which runs the hidden ones too), a tag it leaves out beyond
-    REALTIME_LEFT_OUT, and a source other than SWEEP_HEADER that reads HBA_RTSAN."""
+    tag a test must have, a name, or Catch's "*", which runs the hidden ones too), a tag without a matching
+    clock discovery or Livecut core exception, and a source other than SWEEP_HEADER that reads HBA_RTSAN."""
     gaps: list[str] = []
     for path in sorted(files):
         if not path.startswith(("products/", "modules/")) or not (root / path).is_file():
@@ -1587,13 +1587,23 @@ def realtime_suite_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
         if Path(path).name == "CMakeLists.txt":
             text = _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
             for suite in _REALTIME_SUITE.finditer(text):
+                target = suite.group(1)
+                serial = {
+                    tag
+                    for discovery in _DISCOVERY.finditer(text)
+                    if discovery.group(1) == target and _SERIAL.search(discovery.group(2))
+                    for tag in _spec_tags(discovery.group(2))[0]
+                }
+                allowed = CLOCK_TAGS & serial
+                if path == "products/livecut-redux/tests/CMakeLists.txt" and target == "LivecutEngineTests":
+                    allowed = {"core", "presets"}
                 spec = suite.group(2).strip().strip('"')
                 if named := re.sub(r"~\[[^\]]+\]", "", spec).strip():
                     gaps.append(f"{path}: the RealtimeSanitizer suite runs only `{named}`")
                 gaps += [
-                    f"{path}: the RealtimeSanitizer suite leaves out [{tag}]"
+                    f"{path}: {target} cannot exclude [{tag}] from RealtimeSanitizer"
                     for tag in re.findall(r"~\[([^\]]+)\]", spec)
-                    if tag not in REALTIME_LEFT_OUT
+                    if tag not in allowed
                 ]
         elif Path(path).suffix in _C_SUFFIXES and path != SWEEP_HEADER:
             text = (root / path).read_text(encoding="utf-8", errors="replace")

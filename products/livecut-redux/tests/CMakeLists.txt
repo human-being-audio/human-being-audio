@@ -83,9 +83,7 @@ target_link_libraries(LivecutEngineTests
         Catch2::Catch2WithMain)
 
 if(HBA_RTSAN)
-    # Every engine test but the preset and factory-bank checks (tests/core), so a new tag can't be left out; a
-    # clock means nothing under its instrumentation.
-    hba_realtime_suite(LivecutEngineTests "~[core]~[presets]~[timing]")
+    hba_realtime_suite(LivecutEngineTests "~[core]~[presets]")
 else()
     catch_discover_tests(LivecutEngineTests DISCOVERY_MODE PRE_TEST)
 endif()
