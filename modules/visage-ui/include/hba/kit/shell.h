@@ -57,6 +57,12 @@ class Shell {
     void advance(int ticks, float dtSeconds = 1.0f / 60.0f);
     bool pointerHeld() const { return pressed_ != nullptr; }
     void pointer(Pointer phase, float designX, float designY, bool shift = false, float wheel = 0.0f);
+    // A finger down besides the pointer, as a touch screen's second finger is (the iOS backend, cmake/patches/ios):
+    // it presses the control it lands on and keeps it until it lifts, so two controls move at once. A finger that
+    // lands on a control already pressed does nothing until it lifts, and so does the pointer where a finger holds
+    // the control. `finger` counts from 2 (the pointer is the first); the phases are down, drag, up and cancel.
+    void finger(int finger, Pointer phase, float designX, float designY);
+    bool fingerHeld(int finger) const;
     // Types into a text field and presses Return: the one open over a control if there is one, else the
     // first visible field (a search box). False if none is showing.
     bool typeText(const std::string& text);
@@ -113,6 +119,12 @@ class Shell {
     bool primed_ = false;
     float forcedDt_ = 0.0f; // > 0 while a script steps time itself
     visage::Frame* pressed_ = nullptr;
+    struct Finger {
+        int number = 0;
+        visage::Frame* pressed = nullptr;
+    };
+    std::vector<Finger> fingers_;
+    bool fingerHolds(const visage::Frame* frame) const;
     visage::Frame* hovered_ = nullptr;
     // Off screen no window keeps the keyboard focus, so the shell keeps it as one would.
     visage::Frame* focused_ = nullptr;

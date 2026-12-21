@@ -405,6 +405,34 @@ TEST_CASE("Halide HostPrograms, Undo/Redo, A/B, and state-load reset/defaults wo
           Catch::Approx(hl::spec(hl::ParamId::filt1Cutoff).def).margin(2.0f));
 }
 
+TEST_CASE("Two controls moved at once, as two fingers move them, are one undo step", "[plugin][undo]") {
+    GuiSession s;
+    hl::PluginModel m(*s.proc);
+    const float position = m.get(hl::ParamId::oscAPos), cutoff = m.get(hl::ParamId::filt1Cutoff);
+
+    // The gestures overlap: the second opens while the first is open and closes after it.
+    m.begin(hl::ParamId::oscAPos);
+    m.set(hl::ParamId::oscAPos, 0.5f);
+    m.begin(hl::ParamId::filt1Cutoff);
+    m.set(hl::ParamId::filt1Cutoff, 900.0f);
+    m.set(hl::ParamId::oscAPos, 0.8f);
+    m.end(hl::ParamId::oscAPos);
+    m.set(hl::ParamId::filt1Cutoff, 620.0f);
+    m.end(hl::ParamId::filt1Cutoff);
+    REQUIRE(m.get(hl::ParamId::oscAPos) == Catch::Approx(0.8f).margin(0.005f));
+    REQUIRE(m.get(hl::ParamId::filt1Cutoff) == Catch::Approx(620.0f).margin(2.0f));
+
+    // One Undo takes both back to where they were, never one of them to where it was part-way.
+    REQUIRE(m.canUndo());
+    m.undo();
+    CHECK(m.get(hl::ParamId::oscAPos) == Catch::Approx(position).margin(0.005f));
+    CHECK(m.get(hl::ParamId::filt1Cutoff) == Catch::Approx(cutoff).margin(2.0f));
+    CHECK_FALSE(m.canUndo());
+    m.redo();
+    CHECK(m.get(hl::ParamId::oscAPos) == Catch::Approx(0.8f).margin(0.005f));
+    CHECK(m.get(hl::ParamId::filt1Cutoff) == Catch::Approx(620.0f).margin(2.0f));
+}
+
 TEST_CASE("Nitride plays exact frequencies under A4 reference pitch, Scala .scl/.kbm, live MTS-ESP, and MTS SysEx",
           "[plugin][tuning]") {
     hba::host::test::probeMicrotuning<hl::PluginProcessor>([](hl::PluginProcessor& proc) {

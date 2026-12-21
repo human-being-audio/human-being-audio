@@ -35,10 +35,27 @@ TEST_CASE("A script cannot pass by skipping a step or half a drag", "[script-con
         std::istringstream input("# rehearsal\n" + line + "\n");
         return hba::kit::runScript(input, shell, model, hooks);
     };
-    for (const auto* line : {"drag 320 220 540 180", "click 645 73", "assert openGestures == 0", "drag 320",
-                             "drag 320 220", "param macro1 0.5 extra", "param macro1 bad", "param missing 1",
-                             "print missing", "expect macro1", "expect macro1 0 bad", "shift 2", "note maybe",
-                             "focus 2 bad", "key Unknown", "dismiss extra", "wait 0 trailing"}) {
+    for (const auto* line : {"drag 320 220 540 180",
+                             "click 645 73",
+                             "assert openGestures == 0",
+                             "drag 320",
+                             "drag 320 220",
+                             "param macro1 0.5 extra",
+                             "param macro1 bad",
+                             "param missing 1",
+                             "print missing",
+                             "expect macro1",
+                             "expect macro1 0 bad",
+                             "shift 2",
+                             "note maybe",
+                             "focus 2 bad",
+                             "key Unknown",
+                             "dismiss extra",
+                             "wait 0 trailing",
+                             "finger 2 drag 320 220",
+                             "finger 1 down 320 220",
+                             "finger 2 press 320 220",
+                             "finger 2 down 320"}) {
         CAPTURE(line);
         CHECK(run(line) != 0);
     }

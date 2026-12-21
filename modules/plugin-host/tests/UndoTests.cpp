@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Undo, Redo and A/B on each product's open editor (hba/host/parameter_gestures.h, hba/core/history.h), built by
 // hba_product_tests against its plug-in and driven as a player edits. One edit is one step; two axes moved together
-// are one step; a burst of nudges is one step, even one that passes back through where it began; a press that moves
+// are one step; two controls that move one parameter at once are one host gesture and one step; a burst of nudges is
+// one step, even one that passes back through where it began; a press that moves
 // nothing leaves Undo and Redo as they were; an edit the history leaves out records no step and removes none. Undo,
 // Redo and A/B tell the host of the parameters they move, each inside its own gesture, and of no others.
 #include <hba/host/plugin_editor.h>
@@ -66,8 +67,12 @@ struct HostEars final : juce::AudioProcessorListener {
         if (open[index] <= 0)
             ++outsideGesture;
     }
-    void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int index) override { ++open[index]; }
+    void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int index) override {
+        ++begun;
+        ++open[index];
+    }
     void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int index) override {
+        ++ended;
         if (--open[index] < 0)
             ++unbalanced;
     }
@@ -83,7 +88,7 @@ struct HostEars final : juce::AudioProcessorListener {
     juce::AudioProcessor& processor;
     std::set<int> told;
     std::map<int, int> open;
-    int outsideGesture = 0, unbalanced = 0;
+    int begun = 0, ended = 0, outsideGesture = 0, unbalanced = 0;
 };
 
 // Runs `step` and checks the host heard exactly the parameters it moved, each inside a gesture.
@@ -196,6 +201,39 @@ TEST_CASE("Two axes moved together are one step", "[history]") {
     model.undo();
     CHECK(model.get(a) == wasA);
     CHECK(model.get(b) == wasB);
+    CHECK_FALSE(model.canUndo());
+}
+
+TEST_CASE("Two controls moving one parameter at once are one host gesture, open until both let go", "[history]") {
+    const auto ids = recordedParams(1);
+    if (ids.empty())
+        SKIP("the product records no continuous parameter in its history");
+    const int id = ids.front();
+    Session s;
+    auto& model = *s.model;
+    const auto& info = model.param(id);
+    INFO("parameter " << info.key);
+    const float was = model.get(id);
+    const float away = farEnd(info, was);
+
+    // Two fingers on a touch screen, each on a control of the same parameter: a display and the tape beside it.
+    HostEars ears(*s.processor);
+    model.begin(id);
+    model.set(id, away);
+    model.begin(id);
+    CHECK(ears.begun == 1);
+    model.end(id);
+    CHECK(ears.ended == 0);
+    model.set(id, was + (away - was) * 0.5f);
+    model.end(id);
+    CHECK(ears.begun == 1);
+    CHECK(ears.ended == 1);
+    CHECK(ears.outsideGesture == 0);
+    CHECK(ears.balanced());
+
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(id) == was);
     CHECK_FALSE(model.canUndo());
 }
 

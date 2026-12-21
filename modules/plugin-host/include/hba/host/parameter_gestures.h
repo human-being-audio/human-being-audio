@@ -11,10 +11,12 @@
 
 namespace hba::host {
 
-// A plug-in model's host parameters, with gestures and undo. Each parameter moved is one host gesture. A whole edit
-// (a drag, two axes moved together, a burst of nudges, a matrix edit and the depths dragged inside it) is one undo
-// step: its outermost part records the sound from before it, and a step that ends where it began goes. Undo, Redo and
-// A/B move only the parameters the history records, and tell the host only of those that move.
+// A plug-in model's host parameters, with gestures and undo. Each parameter moved is one host gesture, from the first
+// control that presses it to the last that lets go: two fingers on a touch screen can hold two controls of one
+// parameter, JUCE asserts on a second begin, and an end while the other still moves it closes the host's gesture
+// early. A whole edit (a drag, two axes moved together, a burst of nudges, a matrix edit and the depths dragged inside
+// it) is one undo step: its outermost part records the sound from before it, and a step that ends where it began
+// goes. Undo, Redo and A/B move only the parameters the history records, and tell the host only of those that move.
 //
 // The product's namespace names spec(id) and clampValue(spec, real), as its parameter table does; set() finds them by
 // argument-dependent lookup.
@@ -34,7 +36,7 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
 
     void beginJoined(Id id) override {
         ++depth_;
-        if (auto* p = hostParameter(id))
+        if (auto* p = hostParameter(id); p != nullptr && held_[static_cast<std::size_t>(id)]++ == 0)
             p->beginChangeGesture();
     }
 
@@ -44,7 +46,8 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
     }
 
     void end(Id id) override {
-        if (auto* p = hostParameter(id))
+        auto& held = held_[static_cast<std::size_t>(id)];
+        if (auto* p = hostParameter(id); p != nullptr && held > 0 && --held == 0)
             p->endChangeGesture();
         close();
     }
@@ -122,6 +125,7 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
 
     core::History<Snapshot>& history_;
     bool (*inHistory_)(Id);
+    std::array<int, Count> held_{};
     int depth_ = 0;
     bool pushed_ = false;
 };
