@@ -15,9 +15,42 @@
 #include <cmath>
 #include <complex>
 #include <memory>
+#include <sstream>
+#include <hba/kit/script.h>
 
 namespace {
 constexpr int kFreeSlot = 20; // past the default routes
+}
+
+TEST_CASE("A script cannot pass by skipping a step or half a drag", "[script-contract]") {
+    dp::ui::FakeModel model;
+    hba::kit::Context context(model);
+    hba::kit::Shell shell(context, 1280, 820);
+    hba::kit::ScriptHooks hooks;
+    int writes = 0;
+    hooks.setParam = [&](int, float) { ++writes; };
+    hooks.openGestures = [] { return 0; };
+    auto run = [&](const std::string& line) {
+        std::istringstream input("# rehearsal\n" + line + "\n");
+        return hba::kit::runScript(input, shell, model, hooks);
+    };
+    for (const auto* line : {"drag 320 220 540 180", "click 645 73", "assert openGestures == 0", "drag 320",
+                             "drag 320 220", "param macro1 0.5 extra", "param macro1 bad", "param missing 1",
+                             "print missing", "expect macro1", "expect macro1 0 bad", "shift 2", "note maybe",
+                             "focus 2 bad", "key Unknown", "dismiss extra", "wait 0 trailing"}) {
+        CAPTURE(line);
+        CHECK(run(line) != 0);
+    }
+    CHECK(writes == 0);
+    CHECK(run("param macro1 0.5") == 0);
+    CHECK(writes == 1);
+    CHECK(run("expect gestures 0") == 0);
+    int open = 0;
+    hooks.openGestures = [&] { return open; };
+    hooks.note = [&](bool on) { open = on ? 1 : 0; };
+    CHECK(run("note on\nexpect gestures 0\nnote off") != 0);
+    CHECK(run("note on\nexpect gestures 1\nnote off") == 0);
+    CHECK(run("note on") == 2);
 }
 
 TEST_CASE("At rest the routes play the macros where they are set, and a handle stores through them", "[ui]") {

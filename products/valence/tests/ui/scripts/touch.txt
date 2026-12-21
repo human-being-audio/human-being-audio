@@ -1,6 +1,6 @@
 # Touch Play on HBA-2X9's spectral bench (window y 56..456): PLAY chip at x 394..480, y 79..101;
 # HOLD chip at x 486..532, y 79..101. Output page (focus 5) has the Touch play toggle at x 880..1010, y 652..674.
-note 0
+note off
 param ampRelease 0.02
 param reverbMix 0
 param delayMix 0

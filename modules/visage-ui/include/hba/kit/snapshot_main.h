@@ -125,7 +125,7 @@ int runSnapshotMain(int argc, char** argv, ModelT& model, const SnapshotTool& to
             return std::nullopt;
         };
         hooks.saveShots = saveShots;
-        return runScript(in, shell, model, hooks);
+        return runScript(in, shell, model, hooks, argv[2]);
     }
     if (tool.shot)
         return tool.shot(argc, argv, *displayScale);

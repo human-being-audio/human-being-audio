@@ -36,13 +36,23 @@ up 468 85
 tick 5
 note on
 tick 30
-drag 260 220 420 175
+down 260 220
+drag 420 175
+up 420 175
+expect oscAPos 0.965 0.01
 tick 15
-drag 860 165 980 145
+down 860 165
+drag 980 145
+up 980 145
+expect filt2Cutoff 1076 10
 tick 15
-click 1150 82
+down 1150 82
+up 1150 82
+expect filtRouting 2
 tick 12
-click 790 302
+down 852 303
+up 852 303
+expect driveMode 3
 tick 12
 focus 1
 tick 12

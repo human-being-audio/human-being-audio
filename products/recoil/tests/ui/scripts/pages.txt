@@ -17,4 +17,4 @@ focus 5 5
 tick 20
 focus 6
 tick 20
-assert openGestures == 0
+expect gestures 0
