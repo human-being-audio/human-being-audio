@@ -7,10 +7,12 @@ if(NOT TARGET hba_visage_ui)
         include/hba/ui/controls.h
         include/hba/ui/editor_size.h
         include/hba/ui/editor_window.h
+        include/hba/ui/menu.h
         include/hba/ui/movement_edit.h
         include/hba/ui/preset_menu.h
         include/hba/ui/theme.h
         include/hba/ui/touch_router.h
+        src/menu.cpp
         src/movement_edit.cpp
         src/touch_router.cpp)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

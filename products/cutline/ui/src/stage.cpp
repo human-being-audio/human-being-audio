@@ -1124,7 +1124,7 @@ void Grid::showStepMenu(int lane, int step) {
             return true;
         });
     };
-    menu.show(this);
+    ctx_.showMenu(menu, *this);
 }
 
 void Grid::showLaneMenu(int lane) {
@@ -1165,7 +1165,7 @@ void Grid::showLaneMenu(int lane) {
             return false;
         });
     };
-    menu.show(this);
+    ctx_.showMenu(menu, *this);
 }
 
 // The stage: the scene letters and the grid's tools along the top, the grid, the stations and the drag-out corner.
@@ -1496,7 +1496,7 @@ class Stage final : public Panel {
             }
             context_.model.setGrooveBank(bank);
         };
-        menu.show(&library_);
+        context_.showMenu(menu, library_);
     }
 
     int sceneAt(float x, float y) const {
