@@ -307,7 +307,8 @@ python3 factory/release/aax.py check diptych afterbar --dsh "$HBA_AAX_DSH"
 ```
 
 The second command rechecks an existing build. It covers product IDs, description, AudioSuite eligibility,
-parameters, page loading, automation coverage and repeated loading and unloading. Duplicate AAX
+parameters, page loading, automation coverage, data-model creation, a short randomized parameter traversal
+and repeated loading and unloading. Duplicate AAX
 names fail the check even when their parameter IDs differ. Give separate sections distinct names in the first
 31 characters that JUCE passes to AAX. Keep Avid's tools and raw logs private. The release unit tests
 exercise the generator, validator failure cases and signing boundaries on CI without licensed tools.
@@ -348,6 +349,35 @@ python3 factory/release/aax_kit.py "$OUT/Pro Tools Kit"
 
 The [session kit](aax_kit/README.md) contains synchronized WAV and MIDI inputs, an automation guide and a blank
 result sheet for each product on both platforms. Its generator refuses to overwrite an existing session folder.
+
+### Exercise the processors used by AAX
+
+From a product directory on macOS or in a Windows developer shell (Ninja), run the following in a private
+build directory. On Windows use the absolute path to `aax_probe.cmake` in place of the shell expansion.
+Use the same architecture and compiler settings as the AAX build. A graphical login is needed for the editors.
+
+```bash
+cmake --preset ci -B build/aax -DHBA_AAX=ON \
+  -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES="$PWD/../../factory/release/aax_probe.cmake"
+cmake --build build/aax --target hba_aax hba_aax_probe
+build/aax/hba_aax_probe > probe.csv
+```
+
+Keep each CSV with its source revision. Discard incomplete output on a nonzero exit. The probe links the
+product's shared code and selects JUCE's AAX wrapper type before construction. It holds a second editor open
+through three open, resize and close cycles and changes programs where available while a worker plays blocks.
+It drives the processor directly. Pro Tools window attachment, host automation and AudioSuite operations
+still need the [session kit](aax_kit/README.md).
+
+At 44.1, 48 and 96 kHz and 64 and 512 samples per block, check each row for the main channel counts and
+the mono key bus where offered. For Tract Form and Kick Stencil the input itself is the key. Instrument
+runs send MIDI notes 36 and 60. Kindred starts without samples, so use its pinned-sound processor test
+and load a pad in the session before judging its sound. Effect rows cover ordinary processing, offline
+processing, sustained bypass and a bypass transition. The probe fails on nonfinite audio, unexpected silence,
+coupled parameters or a sustained bypass residual of at least 0.000001 against the dry input delayed by the
+reported latency. Peak and tail are linear amplitudes. Tail measures the largest sample in roughly the
+first half second after the delayed input ends. A nonzero tail can be intentional. The key input exercises
+routing, while detecting musical response needs a key-sensitive preset.
 
 For unsigned Mac development copies, archive the previous bundle outside the system folder before rebuilding.
 After closing the host, use `python3 factory/release/aax_local.py upgrade diptych --previous "$OLD_BUNDLE"`
