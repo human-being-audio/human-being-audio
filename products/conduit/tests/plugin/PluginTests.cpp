@@ -156,7 +156,7 @@ TEST_CASE("Conduit bypass aligns dry delay and un-bypass resets engine cleanly",
         REQUIRE(std::isfinite(buf.getSample(0, i)));
 }
 
-TEST_CASE("Conduit host parameter text parsing, quality latency switching, and 36-preset bank contract", "[plugin]") {
+TEST_CASE("Conduit host parameter text parsing, quality latency switching, and 100-preset bank contract", "[plugin]") {
     cd::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
@@ -176,8 +176,12 @@ TEST_CASE("Conduit host parameter text parsing, quality latency switching, and 3
     REQUIRE(lat1x < lat2x);
 
     const auto& entries = proc.presets.all();
-    REQUIRE(entries.size() >= 36u);
-    for (int i = 0; i < 36; ++i) {
+    REQUIRE(entries.size() >= 100u);
+    CHECK(entries[0].name == "Stereo Parting Halo");
+    CHECK(entries[35].name == "Peer 1 Mix Sentinel");
+    CHECK(entries[36].name == "Dead Centre 808");
+    CHECK(entries[99].name == "Last Train Dub");
+    for (int i = 0; i < 100; ++i) {
         const auto* p = &entries[static_cast<std::size_t>(i)];
         for (int m = 0; m < cd::kMacroCount; ++m)
             REQUIRE(p->params[cd::macroParam(m)] == Approx(0.0f).margin(1.0e-6f));

@@ -7,7 +7,12 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <sstream>
 #include <set>
 #include <string>
 
@@ -143,4 +148,52 @@ TEST_CASE("Conduit analytical DSP laws: STN sum-to-unity, Bark monotonic, Allpas
             REQUIRE(w <= 1.5);
         }
     }
+}
+
+TEST_CASE("Phase Weld factory programs keep their order, with a distinct first move and room to edit", "[core][bank]") {
+    const std::filesystem::path directory{CD_PRESETS_DIR};
+    std::ifstream programs(directory / "programs.txt");
+    REQUIRE(programs);
+    std::map<std::string, int> categories;
+    std::set<std::string> names;
+    std::set<std::string> firstNames;
+    std::set<std::set<cd::ModDest>> firstGestures;
+    std::set<cd::MacroNames> layouts;
+    std::string last;
+    for (std::string file; std::getline(programs, file);) {
+        INFO(file);
+        CHECK(file > last);
+        last = file;
+        std::ifstream in(directory / file);
+        REQUIRE(in);
+        std::ostringstream text;
+        text << in.rdbuf();
+        const auto preset = cd::parsePreset(text.str());
+        REQUIRE(preset.has_value());
+        CHECK(names.insert(preset->name).second);
+        ++categories[preset->category];
+        std::array<std::set<cd::ModDest>, cd::kMacroCount> moves;
+        int used = 0;
+        for (const auto& route : preset->routes) {
+            if (!route.active())
+                continue;
+            ++used;
+            for (int i = 0; i < cd::kMacroCount; ++i)
+                if (route.source == cd::macroSource(i))
+                    moves[static_cast<std::size_t>(i)].insert(route.dest);
+        }
+        CHECK(used <= cd::kModSlotCount - 4);
+        CHECK(firstNames.insert(preset->macroNames.front()).second);
+        CHECK(firstGestures.insert(moves.front()).second);
+        CHECK(layouts.insert(preset->macroNames).second);
+        for (int i = 0; i < cd::kMacroCount; ++i) {
+            INFO("Macro " << i + 1);
+            CHECK(preset->params[cd::macroParam(i)] == 0.0f);
+            CHECK(moves[static_cast<std::size_t>(i)].size() >= 2);
+        }
+    }
+    CHECK(names.size() == 100);
+    CHECK(categories.size() == 10);
+    for (const auto* pair : {"Kick & Bass", "Voice & Keys", "Snare & Synth", "Break & Reese"})
+        CHECK(categories[pair] == 16);
 }
