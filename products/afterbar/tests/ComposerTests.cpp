@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The composer: its modes, the arp, the brief and the requests it sends.
 
+#include <hba/core/test/environment.h>
 #include "Helpers.h"
 #include "Shots.h"
 #include "Paid.h"
@@ -158,8 +159,8 @@ TEST_CASE("A pending request shows activity, allows audition and cancels without
     untilUI([&] { return activity.getDescription().contains("OpenAI"); });
     CHECK_FALSE(activity.getBounds().intersects(control(ed, "Generate").getBounds()));
     CHECK_FALSE(test::byId(ed, "Undo")->isEnabled());
-    // The key sheet and the Sound map in the audio list run on the one worker the request holds.
-    for (const auto* id : {"OpenAI", "Request audio"})
+    // The key sheet and the Sound map in the request sheet run on the one worker the request holds.
+    for (const auto* id : {"OpenAI", "Request contents"})
         CHECK_FALSE(test::byId(ed, id)->isEnabled());
     auto& roll = *dynamic_cast<Roll*>(test::byId(ed, "Piano roll"));
     roll.selected = 0;
@@ -220,7 +221,7 @@ TEST_CASE("Read the gaps in the requested bar, then add musical direction to the
     lane.setSound(audio, SoundUse::full);
     Session session(song);
     auto& ed = *session.window;
-    control(ed, "Request audio").onClick();
+    control(ed, "Request contents").onClick();
     auto& dialog = control<juce::Component>(ed, "Panel");
     auto& map = control<juce::Component>(dialog, "Sound map");
     untilUI([&] { return map.getDescription().contains("Bar 1"); });
@@ -248,7 +249,7 @@ TEST_CASE("Read the gaps in the requested bar, then add musical direction to the
     other.a = std::make_shared<Clip>(notes);
     other.setSound(audio, SoundUse::last);
     Session duo(song);
-    control(*duo.window, "Request audio").onClick();
+    control(*duo.window, "Request contents").onClick();
     auto& chooser = control<juce::Component>(control<juce::Component>(*duo.window, "Panel"), "Sound map");
     auto& combo = control<juce::ComboBox>(chooser, "Map source");
     CHECK(combo.getItemText(0).contains("Track 3"));
@@ -397,6 +398,74 @@ TEST_CASE("Open the phrase study, audition a combination and export a new take w
     }
 }
 
+TEST_CASE("A take carries the key its reply named, and a reply that names none still stands", "[key]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Song song;
+    song.bars = 1;
+    song.lane().a = std::make_shared<Clip>(Clip{song.grid, 1, {{0, 41, 480, 98}}});
+    std::vector<std::string> bodies;
+    std::string key = R"("key":" F minor\n",)";
+    Session s(song);
+    s.p.account->connect("offline", false).get();
+    s.p.services.request = [&](auto&, auto& body, std::stop_token) {
+        bodies.push_back(body);
+        return reply("{" + key + R"("parts":[{"track":2,"title":"Answer","idea":"Carry","bars":[[4,53,480,96]]}]})");
+    };
+    auto written = [&](const char* id) {
+        const size_t count = s.p.book.get().lane().takes.size();
+        control(*s.window, id).onClick();
+        untilUI([&] { return !test::byId(*s.window, "Activity")->isVisible(); });
+        REQUIRE(s.p.book.get().lane().takes.size() == count + 1);
+        return s.p.book.get().lane().takes.back().key;
+    };
+    CHECK(written("Generate") == "F minor");
+    CHECK(control(*s.window, "2 Take 1").getTooltip().contains("/   F minor"));
+    const auto schema = Json::parse(bodies.at(0))["text"]["format"]["schema"];
+    CHECK(schema["required"] == Json{"key", "parts"});
+    CHECK(schema["properties"]["key"]["type"] == "string");
+    CHECK(Json::parse(bodies.at(0))["instructions"].get<std::string>().find("key names the key or mode") !=
+          std::string::npos);
+    control(*s.window, "2 A").onClick();
+    key.clear();
+    CHECK(written("Generate").empty());
+    CHECK_FALSE(control(*s.window, "2 Take 2").getTooltip().contains("minor"));
+    control(*s.window, "2 A").onClick();
+    key = "\"key\":\"" + std::string(takeKeyBytes + 1, 'k') + "\",";
+    CHECK(written("Generate").empty());
+    const auto saved = readSong(saveSong(s.p.book.get()));
+    CHECK(saved.lane().takes[0].key == "F minor");
+    CHECK(saved.lane().takes[1].key.empty());
+}
+
+TEST_CASE("A request names the keys heard in the takes it carries, and no others", "[key]") {
+    auto song = exampleSong();
+    song.mode = Mode::continuation;
+    song.focus = 1;
+    const auto task = [](const Song& s) {
+        const auto request = Json::parse(proposal(s, false).body);
+        return request["input"][0]["content"].back()["text"].get<std::string>();
+    };
+    const auto has = [](const std::string& text, const char* part) { return text.find(part) != std::string::npos; };
+    const auto plain = proposal(song, false).body;
+    CHECK_FALSE(has(task(song), "heard so far"));
+    for (auto& lane : song.lanes)
+        for (auto& take : lane.takes)
+            take.key = "C minor";
+    CHECK(has(task(song), " Key heard so far: C minor. A hint, not a rule: the brief comes first, a new key or a "
+                          "chromatic or atonal passage included. Brief from the musician. "));
+    REQUIRE(song.lanes[2].pick >= 2);
+    song.lanes[2].takes[size_t(song.lanes[2].pick - 2)].key = "Eb major";
+    CHECK(has(task(song), " Keys heard so far: Track 1 C minor, Track 2 C minor, Track 3 Eb major, Track 4 C minor. "
+                          "A hint, not a rule"));
+    song.lanes[2].included = false;
+    CHECK_FALSE(has(task(song), "Eb major"));
+    for (auto& lane : song.lanes)
+        for (auto& take : lane.takes)
+            take.key.clear();
+    song.lanes[2].included = true;
+    CHECK(proposal(song, false).body == plain);
+}
+
 TEST_CASE("Continue writes after the selected clip and Another writes the same step again", "[continue-source]") {
     juce::ScopedJuceInitialiser_GUI gui;
     Song song;
@@ -461,11 +530,15 @@ TEST_CASE("Continuation alternatives show the original recording independently o
     CHECK(control(ed, "2 B").getDescription().contains("leads to Take 01"));
     CHECK(control(ed, "2 Take 1").getDescription() == "after B");
     CHECK(control(ed, "Regenerate").getButtonText().startsWith("Another after B"));
-    auto text = control(ed, "Request audio").getDescription();
+    auto text = control(ed, "Request contents").getDescription();
     CHECK(text.contains("Continue from Take 01"));
     CHECK(text.contains("Source audio"));
     CHECK(text.contains("Another after B"));
     CHECK(text.contains("No audio"));
+    control(ed, "Request contents").onClick();
+    const auto shown = control<juce::TextEditor>(control<juce::Component>(ed, "Panel"), "Request text").getText();
+    CHECK(shown.startsWith("The two actions send different audio."));
+    CHECK(shown.contains("Another after B"));
 }
 
 TEST_CASE("Continue sends the take's print, and an extra reference never doubles its own source", "[continue-source]") {
@@ -485,7 +558,7 @@ TEST_CASE("Continue sends the take's print, and an extra reference never doubles
         return reply(R"({"parts":[{"track":2,"title":"Answer","idea":"Carry","bars":[[4,53,480,96]]}]})");
     };
     CHECK(control<juce::Component>(ed, "Instrument sound").getDescription().contains("Sending full print"));
-    control<juce::ComboBox>(ed, "Audio reference").setSelectedId(song.focus * 2 + 3, juce::sendNotificationSync);
+    control(ed, "Context 2 B audio").onClick();
     REQUIRE(asks(ed) == "Continue from Take 01");
     auto& action = control(ed, "Regenerate");
     auto original = song;
@@ -544,11 +617,8 @@ TEST_CASE("Unavailable continuations never offer a second paid action", "[contin
     auto& l = song.lane();
     l.a = std::make_shared<Clip>(Clip{song.grid, 1, {{0, 41, 480, 98}}});
     l.add(*l.a, "Reply", {}, 0, 0);
-    SECTION("Muted") { l.mute = true; }
-    SECTION("No free take slot") {
-        while (l.takes.size() < takeLimit)
-            l.add(*l.a, "Reply", {}, 0, 0);
-    }
+    while (l.takes.size() < takeLimit)
+        l.add(*l.a, "Reply", {}, 0, 0);
     Session s(song);
     CHECK_FALSE(test::byId(*s.window, "Generate")->isEnabled());
     CHECK_FALSE(test::byId(*s.window, "Regenerate")->isEnabled());

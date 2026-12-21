@@ -43,22 +43,22 @@ const afterbar: ProductManual = {
   ],
   layout: [
     "Each row is a part. A holds a source, B holds a landing for a bridge, and the other cells hold takes. The solid cell is in focus. Check marks show the other selections. Look for a white outline and a moving line on playing clips.",
-    "Below the piano roll, choose a mode, a target and a length. The request strip names the source. Focus writes one part. All parts works across pages and respects mute and solo.",
+    "Below the piano roll, choose a mode, a target and a length. The request strip names the source. Focus writes one part. All parts works across pages and writes the parts whose chips are on under the request. Mute and solo only change what you hear.",
   ],
   pages: [
     {
       title: "Connect and review a request",
       body: [
         "Connect accepts your own OpenAI API key. An API account with billing is required for analysis and generation. Check the estimate before sending. Changing a prompt and asking again incurs another charge. Cancel may arrive after processing starts.",
-        "Only use music you have permission to send. Open What the model will hear beside the estimate to check the recordings for each action. Requests can include selected audio, MIDI, local measurements, part descriptions and your brief. Recording and auditioning alone send nothing.",
-        "Keep the device loaded while it works. Save after the take arrives. If a host recall changes the project during a request, Recover take opens the result in its original arrangement.",
+        "Only use music you have permission to send. Open What the model gets beside the request to check every clip and recording for each action. Requests can include selected audio, MIDI, local measurements, part descriptions and your brief. Recording and auditioning alone send nothing.",
+        "Keep the device loaded while it works. Save after the take arrives. Beside its suggested next move, Key names the key or mode the model heard, such as F# minor, so you can write your own parts to it. If a host recall changes the project during a request, Recover take opens the result in its original arrangement.",
       ],
     },
     {
       title: "Transcribe audio or split a band",
       body: [
         "Drop an aligned WAV and set its tempo and meter, or capture in time with the host. Use Play phrase to check the downbeat. For a solo instrument, choose Set up transcription, check the voicing and choose Transcribe.",
-        "For a stereo band choose Identify parts and Analyse audio. Use this part prepares a single instrument. Use layout keeps a muted copy of the mix and creates the proposed rows. Check their names, voicings and timbres. Mute anything you don’t need before requesting Split mix. This second request estimates notes for each part. It does not extract audio stems.",
+        "For a stereo band choose Identify parts and Analyse audio. Use this part prepares a single instrument. Use layout keeps a muted copy of the mix and creates the proposed rows. Check their names, voicings and timbres. Before requesting Split mix, click the chip of any part you don’t need under the request to leave it out. This second request estimates notes for each part. It does not extract audio stems.",
         "The model receives the recording alongside local clues about pitch and timing. It can suggest notes outside those clues. Check octave jumps, fast attacks, inner chord voices and slides by ear. Choose Polyphonic if several pitches sound together. Mono is for one note at a time.",
       ],
     },
@@ -81,7 +81,7 @@ const afterbar: ProductManual = {
       title: "Write the missing bars",
       body: [
         "Bridge writes the gap between A and B. Play context auditions both joins. Continue in Focus keeps the first loop on the main button and offers Extend for the selected answer. Continue in All parts advances the selected clips together.",
-        "New part can fill an empty row using the other audible parts. Replace asks for a different performance of an existing part. Add up to sixteen parts. Check the target count, then use Play song to hear the whole arrangement. Undo and Redo keep up to 32 edits while the device is loaded.",
+        "New part can fill an empty row using the other parts in the request. Replace asks for a different performance of an existing part. Add up to sixteen parts. Check the target count, then use Play song to hear the whole arrangement. Undo and Redo keep up to 32 edits while the device is loaded.",
       ],
     },
     {

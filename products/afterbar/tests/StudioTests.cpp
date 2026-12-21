@@ -104,10 +104,17 @@ TEST_CASE("A project carries the selected alternatives, source audio, settings a
     song.lane().a = std::make_shared<Clip>(Clip{song.grid, 1, {}, std::vector<float>(48000, 0.2f), 24000});
     song.lane().b = std::make_shared<Clip>(phrase(51));
     song.lane().add(phrase(42), "Bass", "Anticipate beat three", 0.044);
+    const auto keyless = saveSong(song);
+    CHECK(readSong(keyless).lane().takes[0].key.empty());
+    song.lane().takes[0].key = "F# minor";
     song.lanes[3].mute = true;
     song.brief = "Late hats";
     auto bytes = saveSong(song);
     auto loaded = readSong(bytes);
+    CHECK(loaded.lane().takes[0].key == "F# minor");
+    auto overlong = song;
+    overlong.lane().takes[0].key = std::string(takeKeyBytes + 1, 'm');
+    CHECK_THROWS(readSong(saveSong(overlong)));
     CHECK(loaded.lane().a->audio == song.lane().a->audio);
     CHECK(loaded.lane().b->notes == song.lane().b->notes);
     CHECK(loaded.lane().selected()->notes == phrase(42).notes);
@@ -287,7 +294,8 @@ TEST_CASE("Song export uses the same section boundaries as the audition for all 
     CHECK_THROWS(bandMidi(s, true));
 }
 
-TEST_CASE("A new bridge hears the other chosen parts over the gap, excluding muted takes and its own prior attempt") {
+TEST_CASE(
+    "A new bridge hears the other chosen parts over the gap, excluding parts left out and its own prior attempt") {
     auto s = exampleSong();
     auto sound = std::make_shared<Clip>(Clip{s.grid, 1, {{247, 85, 70, 79}}});
     s.lanes[3].add(*sound, "New lead");
@@ -296,7 +304,7 @@ TEST_CASE("A new bridge hears the other chosen parts over the gap, excluding mut
     CHECK(body.find("247,85,70,79") != std::string::npos);
     CHECK(body.find("49,29,157,97") == std::string::npos);
     CHECK(proposal(s, true).body.find("247,85,70,79") == std::string::npos);
-    s.lanes[3].mute = true;
+    s.lanes[3].included = false;
     CHECK(proposal(s, false).body.find("247,85,70,79") == std::string::npos);
 }
 
@@ -354,11 +362,11 @@ TEST_CASE("Band transcription targets only recordings and can transcribe the sel
     CHECK(result.lane().b == s.lane().b);
 }
 
-TEST_CASE("A mix is sent once as a single recording even when its original lane is muted") {
+TEST_CASE("A mix is sent once as a single recording even when its own lane is left out of the request") {
     Song s;
     s.mode = Mode::extract;
     s.lane().a = std::make_shared<Clip>(Clip{s.grid, 1, {}, std::vector<float>(16000, .1f), 8000});
-    s.lane().mute = true;
+    s.lane().included = false;
     s.lanes[2].a = std::make_shared<Clip>(phrase(62));
     auto p = proposal(s, false);
     CHECK(p.bars == 1);
@@ -415,7 +423,7 @@ TEST_CASE("Ruler seeks restore held notes and loops span the exact 7/8 boundary"
     CHECK_THROWS(preview.start(path, 48000, 3360));
 }
 
-TEST_CASE("A recording can accompany the chosen MIDI by explicit reference, never when muted or already present") {
+TEST_CASE("A recording can accompany the chosen MIDI by explicit reference, never when left out or already present") {
     Song s;
     auto& keys = s.lanes[2];
     keys.a = std::make_shared<Clip>(Clip{s.grid, 1, {}, std::vector<float>(16000, .1f), 8000});
@@ -426,9 +434,9 @@ TEST_CASE("A recording can accompany the chosen MIDI by explicit reference, neve
     CHECK(with.body.find("input_audio") != std::string::npos);
     CHECK(with.body.find("0,62,471") != std::string::npos);
     CHECK(forecast(s, false, false, keys.a) > forecast(s, false, false));
-    keys.mute = true;
+    keys.included = false;
     CHECK_THROWS(proposal(s, false, keys.a));
-    keys.mute = false;
+    keys.included = true;
     keys.pick = 0;
     CHECK_THROWS(proposal(s, false, keys.a));
 }
@@ -491,7 +499,7 @@ TEST_CASE("The optional fifth part follows live chord tones, respects rests and 
     CHECK(exported[4].clip->notes == up.notes);
     CHECK(exported[4].channel == 2);
     CHECK(proposal(loaded, true).targets.size() == 5);
-    loaded.lane().mute = true;
+    loaded.lane().included = false;
     CHECK(proposal(loaded, true).targets.size() == 4);
 }
 
@@ -581,6 +589,8 @@ TEST_CASE("Audio discovery uses one recording, proposes named parts and retains 
         CHECK(body.find("input_audio") != std::string::npos);
         CHECK(body.find("0,64,471") == std::string::npos);
         CHECK(Json::parse(body)["store"] == false);
+        CHECK(Json::parse(body)["text"]["format"]["schema"]["required"] == Json{"parts"});
+        CHECK_FALSE(Json::parse(body)["text"]["format"]["schema"]["properties"].contains("key"));
         return completion(Json::parse(
             R"([{"name":"Bowed bass","voice":"mono","character":"Round sustained swells."},{"name":"Snare","voice":"drums","character":"Short dry attacks."}])"));
     });
@@ -725,7 +735,7 @@ TEST_CASE("A printed instrument stays with its MIDI take and only the chosen aud
     CHECK(proposal(restored, false).seconds == 0.);
     track.pick = 2;
     CHECK(proposal(restored, false).seconds == 4.);
-    track.mute = true;
+    track.included = false;
     restored.focus = 1;
     restored.mode = Mode::part;
     restored.brief = "Bass";
@@ -802,7 +812,7 @@ TEST_CASE("Bridge and accompaniment audio shown to the musician agree with the a
     check({0, 2});
     l.pick = 1;
     check({1});
-    l.mute = true;
+    l.included = false;
     check({});
 }
 

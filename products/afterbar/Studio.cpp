@@ -378,7 +378,7 @@ size_t Song::encodedBound() const {
         countClip(l.a);
         countClip(l.b);
         for (auto& t : l.takes) {
-            size += 256 + t.name.size() + t.idea.size();
+            size += 256 + t.name.size() + t.idea.size() + t.key.size();
             countClip(t.clip);
         }
     }
@@ -412,6 +412,8 @@ Bytes saveSong(const Song& s, const ClickSettings* app, float audition) {
             track["bendRange"] = l.bendRange;
         if (l.mixReference)
             track["mixReference"] = true;
+        if (l.included != s.audible(int(&l - s.lanes.data())))
+            track["included"] = l.included;
         if (l.arpSource >= 0)
             track["arp"] = l.arpSource;
         if (!l.character.empty())
@@ -420,6 +422,8 @@ Bytes saveSong(const Song& s, const ClickSettings* app, float audition) {
         track["b"] = encode(l.b);
         for (auto& t : l.takes) {
             Json item{{"name", t.name}, {"idea", t.idea}, {"cost", t.dollars}, {"clip", encode(t.clip)}};
+            if (!t.key.empty())
+                item["key"] = t.key;
             if (t.from != legacy) {
                 item["from"] = t.from;
                 item["landing"] = t.landing;
@@ -524,12 +528,16 @@ Song readSong(std::span<const std::uint8_t> bytes, ClickSettings* app, float* au
                 throw Error("Invalid take reference.");
             Take take{
                 readSource(item.at("clip"), true), item.at("name"), item.at("idea"), item.at("cost"), from, landing};
-            if (take.name.size() > takeNameBytes || take.idea.size() > takeIdeaBytes || !std::isfinite(take.dollars) ||
-                take.dollars < 0)
+            take.key = item.value("key", "");
+            if (take.name.size() > takeNameBytes || take.idea.size() > takeIdeaBytes ||
+                take.key.size() > takeKeyBytes || !std::isfinite(take.dollars) || take.dollars < 0)
                 throw Error("Invalid take details.");
             l.takes.push_back(std::move(take));
         }
     }
+    // A project saved before a part's place in the request was its own sent the parts it played, and still does.
+    for (int i = 0; i < s.count(); ++i)
+        s.lanes[i].included = j.at("tracks")[i].value("included", s.audible(i));
     s.checkSize();
     return s;
 }
