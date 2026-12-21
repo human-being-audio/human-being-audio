@@ -30,13 +30,14 @@ namespace hba::core::test {
 enum class Depth { full, quick };
 
 namespace detail {
-// HBA_TEST_DEPTH as a depth: unset, empty or `full` is full, `quick` is quick, and anything else fails the test
-// that asked, so a mistyped depth never passes for the whole sweep.
-inline Depth depthFrom(const std::optional<std::string>& value) {
+inline Depth depthFrom(const std::optional<std::string>& value, const std::optional<std::string>& event = {}) {
     if (!value || value->empty() || *value == "full")
         return Depth::full;
-    if (*value == "quick")
+    if (*value == "quick") {
+        if (event && *event != "pull_request")
+            throw std::invalid_argument("Remove HBA_TEST_DEPTH=quick: " + *event + " requires full sweeps");
         return Depth::quick;
+    }
     throw std::invalid_argument("HBA_TEST_DEPTH is \"" + *value + "\": set it to quick or full, or leave it unset");
 }
 
@@ -65,9 +66,8 @@ inline bool announceSampled(const char* why) {
 }
 } // namespace detail
 
-// The depth this run asked for.
 inline Depth depth() {
-    static const Depth asked = detail::depthFrom(environment("HBA_TEST_DEPTH"));
+    static const Depth asked = detail::depthFrom(environment("HBA_TEST_DEPTH"), environment("GITHUB_EVENT_NAME"));
     return asked;
 }
 

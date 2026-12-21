@@ -3038,7 +3038,6 @@ def queue_guard_gaps(root: Path = ROOT) -> list[str]:
     return gaps
 
 
-# Only pull requests may sample test sweeps. A merge group must play what main will play.
 TEST_DEPTH = "HBA_TEST_DEPTH"
 TEST_DEPTH_LINE = "HBA_TEST_DEPTH: ${{ github.event_name == 'pull_request' && 'quick' || 'full' }}"
 TEST_DEPTH_JOBS = (
@@ -3069,9 +3068,6 @@ def local_sweep_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
 
 
 def sweep_depth_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
-    """Where CI sets the tests' depth other than TEST_DEPTH_LINE in TEST_DEPTH_JOBS: a platform job that lacks the
-    line, and any other line under .github/ or cmake/ that sets or reads HBA_TEST_DEPTH."""
-
     def code(text: str) -> str:
         return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
 
@@ -3087,6 +3083,11 @@ def sweep_depth_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
             where = f"job `{job}`'s" if job else "the workflow's"
             gaps.append(f"{workflow}: {where} `env:` does not set `{TEST_DEPTH_LINE}`")
     for path in sorted(files):
+        if path.startswith("products/") and path.endswith(("CMakeLists.txt", ".cmake", "Presets.json", ".cmake.in")):
+            source = root / path
+            if source.is_file() and TEST_DEPTH in code(source.read_text(encoding="utf-8")):
+                gaps.append(f"{path}: remove the product override of {TEST_DEPTH}, let CI select sweep depth")
+            continue
         if not path.startswith((".github/", "cmake/")) or not (root / path).is_file():
             continue
         text = code((root / path).read_text(encoding="utf-8", errors="replace"))

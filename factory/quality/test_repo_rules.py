@@ -3272,9 +3272,32 @@ class SweepDepthTests(unittest.TestCase):
                 "macOS, and only on pull requests. Both the queue and main run every sweep "
                 "on every platform. Set the depth with "
                 f"exactly `{repo_rules.TEST_DEPTH_LINE}` in the `env:` of native.yml's `windows` job, of "
-                "macos-product.yml and of livecut.yml, and nowhere else under .github/ or cmake/. To change "
+                "macos-product.yml and of livecut.yml, and nowhere in product builds or other CI steps. To change "
                 "which builds sample, change the rule (`TEST_DEPTH_JOBS`) with the owner's word:\n" + "\n".join(gaps)
             )
+
+    def test_products_cannot_shorten_sweeps_through_ctest_or_presets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sources = {
+                "products/tract-form/tests/CMakeLists.txt": (
+                    "catch_discover_tests(tf_engine_tests DISCOVERY_MODE PRE_TEST "
+                    'PROPERTIES ENVIRONMENT "HBA_TEST_DEPTH=quick")'
+                ),
+                "products/new/suite.cmake": 'set_tests_properties(audio PROPERTIES ENVIRONMENT_MODIFICATION "HBA_TEST_DEPTH=set:quick")',
+                "products/new/CMakePresets.json": '{"testPresets":[{"environment":{"HBA_TEST_DEPTH":"quick"}}]}',
+            }
+            files = _write_tree(
+                root,
+                {
+                    **sources,
+                    "products/new/tests/CMakeLists.txt": '# HBA_TEST_DEPTH\nset_tests_properties(audio PROPERTIES ENVIRONMENT "OTHER=value")',
+                },
+            )
+            gaps = repo_rules.sweep_depth_gaps(files, root)
+            self.assertEqual([gap.split(":")[0] for gap in gaps], sorted(sources))
+            for gap in gaps:
+                self.assertIn("HBA_TEST_DEPTH", gap)
 
     def test_depth_rule_names_a_job_that_lacks_the_line_and_a_file_that_sets_it_elsewhere(self):
         with tempfile.TemporaryDirectory() as tmp:
