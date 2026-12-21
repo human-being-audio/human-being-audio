@@ -1,0 +1,12 @@
+name: Stop a dropped merge group
+description: Release runners when the merge queue has deleted the candidate branch.
+runs:
+  using: composite
+  steps:
+    - name: Stop if the merge queue has dropped this build
+      if: github.event_name == 'merge_group'
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: bash cmake/queue-guard.sh
