@@ -1,0 +1,27 @@
+set(HBA_VisageWindowing_classes VisageAppDelegate VisageAppView VisageAppViewDelegate VisageAppWindowDelegate
+    VisageDisplayLinkTarget VisageDraggingSource VisageFilePromiseProvider)
+set(HBA_VisageUi_classes PopupMenuTarget)
+
+# A stripped bundle can omit unused classes. Each one it keeps registers process-wide in the host.
+function(hba_check_visage_classes product classes)
+    set(expected)
+    foreach(class IN LISTS HBA_VisageWindowing_classes HBA_VisageUi_classes)
+        list(APPEND expected "HBA_${product}_${class}")
+    endforeach()
+    string(REGEX MATCHALL "[^\r\n]+" lines "${classes}")
+    foreach(line IN LISTS lines)
+        if(line MATCHES "[ \t]([^ \t]+)$")
+            set(name "${CMAKE_MATCH_1}")
+            if(name MATCHES "(^|_)(Visage[A-Za-z0-9_]+|PopupMenuTarget)$" AND NOT name IN_LIST expected)
+                message(FATAL_ERROR "${binary}: ${name} is not isolated for ${product}. Prefix each Visage class "
+                    "with HBA_${product}_ in hba_add_visage and register it in cmake/VisageClasses.cmake.")
+            endif()
+            if(name STREQUAL "HBA_${product}_VisageAppView")
+                set(found_view TRUE)
+            endif()
+        endif()
+    endforeach()
+    if(NOT found_view)
+        message(FATAL_ERROR "${binary}: missing HBA_${product}_VisageAppView. Check the VisageWindowing class definitions.")
+    endif()
+endfunction()

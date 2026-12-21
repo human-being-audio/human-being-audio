@@ -11,6 +11,8 @@
 // plays: a product that rebuilds its engine for a new Quality does so on the loading thread, which must wait for the
 // block, as JUCE's callback lock makes it wait under VST3 and AU.
 
+#include "plugin_library.h"
+
 #include <clap/clap.h>
 
 #include <algorithm>
@@ -28,14 +30,6 @@
 #include <string_view>
 #include <thread>
 #include <vector>
-
-#if defined(_WIN32)
-#define NOMINMAX // std::numeric_limits<T>::max() below
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#else
-#include <dlfcn.h>
-#endif
 
 namespace {
 
@@ -86,28 +80,6 @@ void fail(const std::string& what) {
     std::fprintf(stderr, "FAILED: %s\n", what.c_str());
     ++failures;
 }
-
-struct Library {
-#if defined(_WIN32)
-    HMODULE handle = nullptr;
-    explicit Library(const char* path) : handle(LoadLibraryA(path)) {}
-    ~Library() {
-        if (handle != nullptr)
-            FreeLibrary(handle);
-    }
-    void* symbol(const char* name) const { return reinterpret_cast<void*>(GetProcAddress(handle, name)); }
-#else
-    void* handle = nullptr;
-    explicit Library(const char* path) : handle(dlopen(path, RTLD_LOCAL | RTLD_NOW)) {}
-    ~Library() {
-        if (handle != nullptr)
-            dlclose(handle);
-    }
-    void* symbol(const char* name) const { return dlsym(handle, name); }
-#endif
-    Library(const Library&) = delete;
-    Library& operator=(const Library&) = delete;
-};
 
 struct ParamEvents {
     std::vector<clap_event_param_value> values;
@@ -313,9 +285,21 @@ std::optional<Setting> parseSetting(std::string_view text) {
     const std::string value(text.substr(eq + 1));
     char* end = nullptr;
     const double v = std::strtod(value.c_str(), &end);
-    if (value.empty() || end != value.c_str() + value.size())
+    if (value.empty() || end != value.c_str() + value.size() || !std::isfinite(v))
         return std::nullopt;
     return Setting{std::string(text.substr(0, eq)), v};
+}
+
+void requireTailSetting(std::string_view id, const std::vector<Setting>& settings) {
+    const auto require = [&](std::string_view name) {
+        if (std::none_of(settings.begin(), settings.end(),
+                         [&](const Setting& setting) { return setting.name == name && setting.value == 1.0; }))
+            fail(std::string(id) + ": set HBA_CLAP_INFINITE_TAIL " + std::string(name) + "=1 on the plug-in target");
+    };
+    if (id == "com.humanbeingmusic.aperture")
+        require("Freeze");
+    if (id == "com.humanbeingmusic.livecutredux")
+        require("Hold");
 }
 
 void checkInfinite(Player& player, const Setting& setting) {
@@ -401,22 +385,22 @@ void checkQuality(Player& player) {
 
 int main(int argc, char** argv) {
     mainThread = std::this_thread::get_id();
-    if (argc < 3) {
+    if (argc < 3 || (argc - 3) % 2 != 0) {
         std::fprintf(stderr, "usage: %s <binary> <plug-in path> [--infinite Name=value]...\n", argv[0]);
         return 2;
     }
     std::vector<Setting> infinite;
-    for (int i = 3; i + 1 < argc; i += 2) {
+    for (int i = 3; i < argc; i += 2) {
         const std::string_view flag = argv[i];
         const auto setting = parseSetting(argv[i + 1]);
         if (!setting || flag != "--infinite") {
-            std::fprintf(stderr, "cannot read %s %s\n", argv[i], argv[i + 1]);
+            std::fprintf(stderr, "expected --infinite Name=value, got %s %s\n", argv[i], argv[i + 1]);
             return 2;
         }
         infinite.push_back(*setting);
     }
 
-    Library library(argv[1]);
+    hba::test::Library library(argv[1]);
     const auto* entry = static_cast<const clap_plugin_entry*>(library.symbol("clap_entry"));
     if (entry == nullptr || !entry->init(argv[2])) {
         std::fprintf(stderr, "FAILED: %s has no clap_entry that initialises\n", argv[1]);
@@ -433,6 +417,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::printf("%s %s\n", desc->name, desc->version);
+    requireTailSetting(desc->id, infinite);
     if (!plugin->activate(plugin, kRate, 1, kBlock)) {
         fail("the plug-in did not activate at 48 kHz");
     } else {

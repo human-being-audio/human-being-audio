@@ -178,10 +178,7 @@ if(LC_BUILD_PLUGIN)
     target_include_directories(lc-ui-snapshot PRIVATE ui/tools "${PROJECT_SOURCE_DIR}/../../factory/showcase")
     target_link_libraries(lc-ui-snapshot PRIVATE Livecut lc_ui lc_warnings juce::juce_recommended_config_flags)
 
-    # Livecut stays at top level so build/dev/Livecut_artefacts matches studio.json and CI; expose HBA_PLUGIN now so
-    # hba_product_tests builds the shared hba_program_tests suite against it.
-    set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_PLUGIN Livecut)
-    set_property(TARGET Livecut PROPERTY HBA_CLAP_PROBE --infinite Hold=1)
+    set_property(TARGET Livecut PROPERTY HBA_CLAP_INFINITE_TAIL Hold=1)
 endif()
 
 hba_product_tests(LC)

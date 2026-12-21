@@ -136,14 +136,13 @@ function(hba_add_visage)
             target_compile_definitions(VisageWindowing PRIVATE "${class}=HBA_${PROJECT_NAME}_${class}")
         endforeach()
     elseif(APPLE)
-        # Hidden symbols still register globally with the host's Objective-C runtime.
-        foreach(class IN ITEMS VisageAppDelegate VisageAppView VisageAppViewDelegate VisageAppWindowDelegate
-                VisageDisplayLinkTarget VisageDraggingSource VisageFilePromiseProvider)
-            target_compile_definitions(VisageWindowing PRIVATE
-                "$<$<COMPILE_LANGUAGE:OBJCXX>:${class}=HBA_${PROJECT_NAME}_${class}>")
+        include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/VisageClasses.cmake")
+        foreach(target IN ITEMS VisageWindowing VisageUi)
+            foreach(class IN LISTS HBA_${target}_classes)
+                target_compile_definitions(${target} PRIVATE
+                    "$<$<COMPILE_LANGUAGE:OBJCXX>:${class}=HBA_${PROJECT_NAME}_${class}>")
+            endforeach()
         endforeach()
-        target_compile_definitions(VisageUi PRIVATE
-            "$<$<COMPILE_LANGUAGE:OBJCXX>:PopupMenuTarget=HBA_${PROJECT_NAME}_PopupMenuTarget>")
     endif()
     file(READ "${visage_SOURCE_DIR}/visage_graphics/shader_compiler/CMakeLists.txt" visage_shader_compiler)
     string(REGEX MATCHALL "GIT_TAG vulkan-sdk-[0-9.]+" visage_shader_tags "${visage_shader_compiler}")
@@ -176,12 +175,11 @@ function(hba_add_juce)
         SYSTEM YES
     )
     file(READ "${JUCE_SOURCE_DIR}/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp" juce_vst3_wrapper)
-    string(REGEX MATCH "kIsProgramChange[^;]*kCanAutomate" juce_program_automatable "${juce_vst3_wrapper}")
-    if(juce_program_automatable OR NOT juce_vst3_wrapper MATCHES "kIsProgramChange")
-        message(FATAL_ERROR "JUCE's VST3 Program parameter is automatable in ${JUCE_SOURCE_DIR}: Live would count it "
-            "and empty the device panel of a product at 64 automatable parameters. Run ${juce_patch} as JUCE's "
-            "PATCH_COMMAND in hba_add_juce (for a new JUCE, make it set ProgramChangeParameter's flags to "
-            "kIsProgramChange alone).")
+    string(SHA256 vst3_digest "${juce_vst3_wrapper}")
+    if(NOT vst3_digest STREQUAL "36efd856b093c1177a8044ba8ffcd2caf85e8e0cf9415ee6edb4a9095a1277dc")
+        message(FATAL_ERROR "Unexpected VST3 wrapper in ${JUCE_SOURCE_DIR}. Restore the pinned JUCE in a fresh CPM "
+            "cache. For an intentional update, verify Program is non-automatable in the built VST3 before "
+            "updating the patched wrapper digest in StudioDependencies.cmake.")
     endif()
     file(READ "${JUCE_SOURCE_DIR}/modules/juce_audio_plugin_client/juce_audio_plugin_client_AUv3.mm" juce_auv3_wrapper)
     if(NOT juce_auv3_wrapper MATCHES "midiMessages\\.clear\\(\\);[\r\n ]+{[\r\n ]+const ScopedLock sl \\(getAudioProcessor\\(\\)\\.getCallbackLock\\(\\)\\);[\r\n ]+getAudioProcessor\\(\\)\\.reset\\(\\);")

@@ -690,7 +690,7 @@ def _module_graph(root: Path) -> _ModuleGraph:
     alloc_sources = _cmake_sources(root, root / "modules/core/CMakeLists.txt", "modules/core")
     modules_only_sources = _cmake_sources(root, root / "modules/CMakeLists.txt", "modules")
     studio_proj_sources = _cmake_sources(root, root / "cmake/StudioProject.cmake", "modules")
-    clap_probe_sources = {p for p in studio_proj_sources if "/testing/" in p}
+    format_probe_sources = {p for p in studio_proj_sources if "/testing/" in p}
     program_test_sources = {p for p in studio_proj_sources if "/tests/" in p}
     known_module_cpps = frozenset(
         visage_sources | host_sources | alloc_sources | modules_only_sources | studio_proj_sources
@@ -725,7 +725,7 @@ def _module_graph(root: Path) -> _ModuleGraph:
         if product_tests:
             all_roots.extend(program_test_sources)
         if product_tests or re.search(r"\bhba_enable_catch2_tests\s*\(", cm):
-            all_roots.extend(clap_probe_sources)
+            all_roots.extend(format_probe_sources)
 
         for dep in reach_modules(all_roots, slug):
             consumers_mut.setdefault(dep, set()).add(slug)

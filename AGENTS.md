@@ -192,7 +192,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - a session an earlier release saved, read from `factory/release/fixtures` (`recall_fixture.h`)
       - the message thread run until what a test waits for holds (`message_thread.h`)
       - one edit of each kind a session keeps beside the parameters, a route, a Motion curve and a macro's name, made through the model as the editor makes them (`model_edits.h`)
-    - `testing/clap_probe.cpp` is the CLAP host every product's CLAP plays in: noise, a tail in range, a Quality swapped by state loads while it plays, and the parameters its plug-in target names in `HBA_CLAP_PROBE` as making the tail infinite
+    - `testing/clap_probe.cpp` is the CLAP host every product's CLAP plays in: noise, a tail in range, a Quality swapped by state loads while it plays, and the parameters its plug-in target names in `HBA_CLAP_INFINITE_TAIL` as making the tail infinite
     - JUCE host bridge helpers:
       - `StateMailbox<T>` (with `read(fn)`, and `revision()`, which counts its changes) and `TelemetryChannel<T>`
       - `VisageSurface` (on iOS, `cornerInset`: the window controls' reach, from UIKit's corner-adapted safe area)

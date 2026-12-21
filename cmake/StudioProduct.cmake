@@ -67,7 +67,8 @@ function(hba_product slug)
     add_library(hba_studio_ui INTERFACE)
     target_link_libraries(hba_studio_ui INTERFACE hba_studio_art)
     target_include_directories(hba_studio_ui INTERFACE "${CMAKE_CURRENT_BINARY_DIR}")
-    cmake_language(DEFER CALL hba_note_plugin "${HBA_name}")
+    set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_PLUGIN_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_PLUGIN_NAME "${HBA_name}")
     # A deferred call reads its arguments when it runs, in the directory's scope, where this function's slug is gone.
     set(HBA_manual "${HBA_website}/plugins/${slug}/manual" PARENT_SCOPE)
     # No iOS host loads a CLAP.
@@ -90,8 +91,17 @@ function(hba_product slug)
     endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         cmake_language(DEFER CALL hba_standalone_devices JUCE_JACK=1)
-    elseif(CMAKE_SYSTEM_NAME STREQUAL "Windows" AND HBA_license MATCHES "^GPL-3\\.0")
-        cmake_language(DEFER CALL hba_standalone_devices JUCE_ASIO=1)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Windows")
+        string(JSON asio_product GET "${studio}" platforms windows asioProduct)
+        if(slug STREQUAL asio_product)
+            if(NOT HBA_license STREQUAL "GPL-3.0-or-later")
+                message(FATAL_ERROR "${slug}: the ASIO SDK notice requires GPL-3.0-or-later. Review "
+                    "platforms.windows.asioProduct and the ASIO notice before changing the product licence.")
+            endif()
+            cmake_language(DEFER CALL hba_standalone_devices JUCE_ASIO=1)
+        else()
+            cmake_language(DEFER CALL hba_standalone_devices JUCE_ASIO=0)
+        endif()
     endif()
 endfunction()
 
@@ -101,9 +111,7 @@ endfunction()
 # JACK (Linux): JUCE builds it against the headers alone and opens libjack.so.0 with dlopen when the app lists its
 # devices, listing none where it is missing, so an app on a machine without JACK starts on ALSA (studio.json's
 # platforms.linux.optionalLibraries, which linux_runtime.py check holds to).
-# ASIO (Windows, GPL-3.0 products only): JUCE vendors the ASIO SDK's headers, which Steinberg licenses under GPLv3 as
-# its open-source option, in its pinned archive, and lists the ASIO drivers the registry names; with none installed it
-# lists no ASIO devices. Non-GPL studio products do not link the ASIO SDK and use WASAPI and DirectSound on Windows.
+# Steinberg's open-source ASIO SDK option is GPLv3. The notice names the one Windows app that uses it.
 function(hba_standalone_devices definition)
     get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
     foreach(target IN LISTS targets)
@@ -237,19 +245,6 @@ function(hba_aax_plugins)
         message(NOTICE "HBA_AAX is on, but JUCE builds AAX only on macOS and on Windows on x64: this "
             "${CMAKE_SYSTEM_NAME} ${CMAKE_SYSTEM_PROCESSOR} build of ${HBA_name} makes none.")
     endif()
-endfunction()
-
-# The product's plug-in: its shared code, which hba_product_tests builds the program-list test
-# (modules/plugin-host/tests/ProgramListTests.cpp) against.
-function(hba_note_plugin name)
-    get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
-    foreach(target IN LISTS targets)
-        get_target_property(formats ${target} JUCE_ACTIVE_PLUGIN_TARGETS)
-        get_target_property(product ${target} JUCE_PRODUCT_NAME)
-        if(formats AND "${product}" STREQUAL "${name}")
-            set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_PLUGIN ${target})
-        endif()
-    endforeach()
 endfunction()
 
 # JUCE signs a VST3 ad hoc before it writes moduleinfo.json into the bundle, and never seals an Audio Unit's bundle, so
