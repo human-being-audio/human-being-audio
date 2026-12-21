@@ -138,9 +138,6 @@ signs it ad hoc after JUCE's last POST_BUILD step. If it still fails, a step add
     endforeach()
 endfunction()
 
-# Every CLAP the product builds plays in a host of the studio's own (modules/plugin-host/testing/clap_probe.cpp), with
-# the checks its plug-in target names in HBA_CLAP_PROBE: --infinite <Parameter>=<value> for a setting whose tail is
-# infinite, --swap <Parameter>=<a>,<b> for a setting whose state load replaces what the audio thread plays.
 function(hba_add_clap_host_tests)
     get_property(plugins DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_CLAP_TARGETS)
     if(NOT plugins)
@@ -160,10 +157,11 @@ function(hba_add_clap_host_tests)
         else()
             set(path "$<TARGET_FILE:${clap}>")
         endif()
-        get_target_property(checks ${plugin} HBA_CLAP_PROBE)
-        if(NOT checks)
-            set(checks "")
-        endif()
+        get_property(settings TARGET ${plugin} PROPERTY HBA_CLAP_INFINITE_TAIL)
+        set(checks)
+        foreach(setting IN LISTS settings)
+            list(APPEND checks --infinite "${setting}")
+        endforeach()
         add_test(NAME "${clap} plays in a CLAP host" COMMAND hba_clap_probe "$<TARGET_FILE:${clap}>" "${path}" ${checks})
     endforeach()
 endfunction()
