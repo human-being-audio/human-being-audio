@@ -1504,6 +1504,27 @@
         ]
       },
       {
+        "category": "Drum Rooms",
+        "presets": [
+          "Arena Brake",
+          "Blacktop Clap",
+          "Chrome Guillotine",
+          "Concrete Halo",
+          "Floodlight Kit",
+          "Locker Slam",
+          "Paper Crown",
+          "Pocket Sand",
+          "Porcelain Tap",
+          "Rubber Shutter",
+          "Snare Escalator",
+          "Spring Loaded",
+          "Tin Roof Riot",
+          "Velour Booth",
+          "Velvet Hammer",
+          "Warehouse Key"
+        ]
+      },
+      {
         "category": "Experimental",
         "presets": [
           "Drive Feedback",
@@ -1518,6 +1539,48 @@
       {
         "category": "Init",
         "presets": ["Init"]
+      },
+      {
+        "category": "Overtones",
+        "presets": [
+          "Angel Engine",
+          "Bass Cathedral",
+          "Cello In Space",
+          "Chapel Radio",
+          "Choir Of Glass",
+          "Cold Fusion",
+          "Dust In Orbit",
+          "Fifth Dimension",
+          "Halo Fracture",
+          "Iron Monastery",
+          "Mercury Lake",
+          "Neon Organ",
+          "Northern Lights",
+          "Opal Staircase",
+          "Sunken Piano",
+          "Tuning Forklift"
+        ]
+      },
+      {
+        "category": "Pickups",
+        "presets": [
+          "Borrowed Breath",
+          "Curtain Call",
+          "Ghost Syllable",
+          "Hollow Promise",
+          "Ice In Reverse",
+          "Inward Choir",
+          "Last Train Home",
+          "Lung Machine",
+          "Shadow Puppet",
+          "Silk Parachute",
+          "Siren Intake",
+          "Smoke Before Fire",
+          "Static Whisper",
+          "Vanishing Point",
+          "Violet Undertow",
+          "Vox Magnet"
+        ]
       },
       {
         "category": "Shimmer",
@@ -1542,9 +1605,30 @@
           "Reverse Vacuum",
           "Rim Gate"
         ]
+      },
+      {
+        "category": "Transitions",
+        "presets": [
+          "Airlock Cycling",
+          "Basement Dub",
+          "Chrome Chopper",
+          "Countdown Choir",
+          "Double Exposure",
+          "Dropout Relay",
+          "Drum Parachute",
+          "End Of Transmission",
+          "Half Light",
+          "Lift Off",
+          "Long Goodbye",
+          "Pirate Signal",
+          "Signal Flare",
+          "Stadium Exit",
+          "Switchback",
+          "Tunnel Vision"
+        ]
       }
     ],
-    "total": 36
+    "total": 100
   },
   "remanence": {
     "categories": [

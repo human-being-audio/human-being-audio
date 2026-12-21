@@ -113,7 +113,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Darken",
+        "Canopy",
         "Suction",
         "Shrink",
         "Shimmer",
@@ -126,22 +126,42 @@
         {
             "source": "Macro 1",
             "dest": "highCut",
-            "amount": -0.92
+            "amount": -0.62
         },
         {
             "source": "Macro 1",
-            "dest": "tilt",
-            "amount": -0.78
+            "dest": "width",
+            "amount": 0.62,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.61,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "decayTilt",
-            "amount": -0.45
+            "amount": -0.41
         },
         {
             "source": "Macro 1",
-            "dest": "darkness",
-            "amount": 0.81
+            "dest": "tilt",
+            "amount": -0.57
         },
         {
             "source": "Macro 2",
@@ -171,22 +191,62 @@
         {
             "source": "Macro 4",
             "dest": "shimmer",
-            "amount": 0.95
+            "amount": 0.95,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.61,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 4",
             "dest": "tilt",
-            "amount": 0.72
+            "amount": 0.57
         },
         {
             "source": "Macro 4",
             "dest": "highCut",
-            "amount": 0.62
+            "amount": 0.76
         },
         {
             "source": "Macro 4",
-            "dest": "decayTilt",
-            "amount": 0.45
+            "dest": "width",
+            "amount": -0.69,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.36,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 5",

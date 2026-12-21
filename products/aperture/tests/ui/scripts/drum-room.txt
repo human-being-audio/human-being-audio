@@ -1,0 +1,16 @@
+focus 6
+tick 30
+down 470 495
+up 470 495
+tick 10
+down 727 535
+up 727 535
+tick 15
+expect dvnLength 290 0.01
+expect balance -0.56 0.001
+expect macro1 0
+down 79 781
+drag 79 691
+up 79 691
+tick 12
+expect macro1 0.5 0.02

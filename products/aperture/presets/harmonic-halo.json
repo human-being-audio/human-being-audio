@@ -113,7 +113,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Darken",
+        "Crown",
         "Suction",
         "Chamber",
         "Pure",
@@ -125,23 +125,63 @@
     "modMatrix": [
         {
             "source": "Macro 1",
-            "dest": "highCut",
-            "amount": -0.92
+            "dest": "size",
+            "amount": 0.56,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.61,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
-            "dest": "tilt",
-            "amount": -0.78
+            "dest": "width",
+            "amount": -0.77
         },
         {
             "source": "Macro 1",
             "dest": "decayTilt",
-            "amount": -0.45
+            "amount": 0.34
         },
         {
             "source": "Macro 1",
-            "dest": "darkness",
-            "amount": 0.85
+            "dest": "highCut",
+            "amount": 0.69,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.36,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
