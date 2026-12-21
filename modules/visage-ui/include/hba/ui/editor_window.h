@@ -107,10 +107,33 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
         placed_.push_back({child, rect});
         window_.addChild(child);
     }
+    const std::vector<std::pair<visage::Frame*, DesignRect>>& placed() const { return placed_; }
+
+    // Puts a placed frame away, or brings it back, and lays out again. While it is away it is hidden, the frames
+    // placed below it sit that much higher and those that span it are that much shorter: the design without it.
+    void putAway(visage::Frame* frame, bool away) {
+        if ((away_ == frame) == away)
+            return;
+        away_ = away ? frame : nullptr;
+        frame->setVisible(!away);
+        if (window_.width() > 0.0f)
+            layout();
+    }
 
     void layout() {
         context_.scale = window_.width() / defaultWidth_;
-        for (const auto& [frame, r] : placed_) {
+        DesignRect gap;
+        for (const auto& [frame, r] : placed_)
+            if (frame == away_)
+                gap = r;
+        for (const auto& [frame, placed] : placed_) {
+            if (frame == away_)
+                continue;
+            DesignRect r = placed;
+            if (r.y >= gap.y + gap.height)
+                r.y -= gap.height;
+            else if (r.y + r.height >= gap.y + gap.height)
+                r.height -= gap.height;
             frame->setBounds(context_.px(r.x), context_.px(r.y), context_.px(r.width), context_.px(r.height));
         }
         window_.redrawAll();
@@ -196,6 +219,7 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
     float defaultWidth_ = 1280.0f;
     visage::ApplicationWindow window_;
     std::vector<std::pair<visage::Frame*, DesignRect>> placed_;
+    visage::Frame* away_ = nullptr;
     std::remove_cvref_t<decltype(std::declval<ContextT&>().live)> tickList_;
 };
 

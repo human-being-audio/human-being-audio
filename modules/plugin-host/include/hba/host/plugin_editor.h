@@ -69,8 +69,10 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         addAndMakeVisible(controls_);
 #if JUCE_IOS && defined(HBA_EDITOR_DOCK)
         dock_ = makeEditorDock(owner);
-        if (dock_ != nullptr)
+        if (dock_ != nullptr) {
+            dock_->onShareChanged = [this] { resized(); };
             addAndMakeVisible(*dock_);
+        }
 #endif
         addChildComponent(about_);
         model_.openHostPresetMenu = [this](visage::Frame& anchor) { openPresetMenu(anchor); };
@@ -144,11 +146,15 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
     void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(backgroundArgb_)); }
 
     void resized() override {
+        if (dock_ != nullptr) {
+            const auto share = dockShare();
+            if constexpr (requires { view_.showDeck(true); })
+                view_.showDeck(!share.deckAway);
+            dock_->setBounds(getLocalBounds().removeFromBottom(share.height));
+        }
         const auto surface = surfaceArea();
         nativeHost_.setBounds(surface);
         controls_.setBounds(surface);
-        if (dock_ != nullptr)
-            dock_->setBounds(getLocalBounds().removeFromBottom(dockHeight()));
         about_.setBounds(getLocalBounds());
 #if !JUCE_WINDOWS
         if (attachedTo_ != nullptr)
@@ -171,20 +177,40 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
     double scale() const { return static_cast<double>(surfaceArea().getWidth()) / static_cast<double>(design_.width); }
 
     // Where the design is drawn in the editor: all of it on a desktop, where the editor is always the design at some
-    // scale. iOS gives the editor an area of any shape, and the design is shown whole in the middle of what an
-    // app's dock (hba/host/editor_dock.h) leaves of it.
+    // scale. iOS gives the editor an area of any shape, and the design is shown in the middle of what an app's dock
+    // (hba/host/editor_dock.h) leaves of it: whole, or with its deck away where the dock asks for that.
     juce::Rectangle<int> surfaceArea() const {
 #if JUCE_IOS
-        const auto area = getLocalBounds().withTrimmedBottom(dockHeight());
-        const auto fitted = hba::ui::fittedExtent(design_, {area.getWidth(), area.getHeight()});
+        const auto share = dockShare();
+        const auto area = getLocalBounds().withTrimmedBottom(share.height);
+        const hba::ui::EditorExtent shown{design_.width, share.deckAway ? heightWithoutDeck() : design_.height};
+        const auto fitted = hba::ui::fittedExtent(shown, {area.getWidth(), area.getHeight()});
         return juce::Rectangle<int>(fitted.width, fitted.height).withCentre(area.getCentre());
 #else
         return getLocalBounds();
 #endif
     }
 
-    int dockHeight() const {
-        return dock_ != nullptr ? std::clamp(dock_->heightIn(getWidth(), getHeight()), 0, getHeight()) : 0;
+    // The design's height with its deck away: the whole design's where the editor has no deck to put away.
+    int heightWithoutDeck() const {
+        if constexpr (requires { view_.heightWithoutDeck(); })
+            return view_.heightWithoutDeck();
+        else
+            return design_.height;
+    }
+
+    EditorDock::Share dockShare() const {
+        if (dock_ == nullptr)
+            return {};
+        const auto across = [this](int designHeight) {
+            return juce::roundToInt(static_cast<double>(getWidth()) * designHeight / design_.width);
+        };
+        auto share = dock_->shareOf({.width = getWidth(),
+                                     .height = getHeight(),
+                                     .whole = across(design_.height),
+                                     .withoutDeck = across(heightWithoutDeck())});
+        share.height = std::clamp(share.height, 0, getHeight());
+        return share;
     }
 
     // A control's place in the editor, for a menu to open beside.

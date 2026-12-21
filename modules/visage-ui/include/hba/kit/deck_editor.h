@@ -43,6 +43,7 @@ template <class ContextT> class DeckEditor {
         shell.place(stage.get(), layout_.stage);
         shell.place(deck.get(), layout_.deck);
         shell.place(macroBar.get(), layout_.macroBar);
+        shell.setDeck(deck.get());
         shell.finish();
     }
 

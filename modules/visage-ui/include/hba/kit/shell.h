@@ -29,6 +29,13 @@ class Shell {
     void place(visage::Frame* frame, hba::ui::DesignRect rect) { host_.addPlaced(frame, rect); }
     void finish();
 
+    // The deck: the frame an editor puts away where its area is too short for the whole design, the stage above it
+    // and whatever is placed below it closing up (hba/kit/editor.h). An editor without one shows its design whole.
+    void setDeck(visage::Frame* deck) { deck_ = deck; }
+    void showDeck(bool shown);
+    // The design's height with the deck away.
+    float heightWithoutDeck() const;
+
     // Takes the text field off whatever control it is over and unhooks it. Call it before the frames
     // placed in the shell are destroyed (the editor's destructor), since the field may sit on one.
     void release();
@@ -108,6 +115,7 @@ class Shell {
     visage::Frame* hovered_ = nullptr;
     // Off screen no window keeps the keyboard focus, so the shell keeps it as one would.
     visage::Frame* focused_ = nullptr;
+    visage::Frame* deck_ = nullptr;
     void setFocus(visage::Frame* frame, bool clicked);
     bool showing(const visage::Frame* frame);
     bool alt_ = false, right_ = false;

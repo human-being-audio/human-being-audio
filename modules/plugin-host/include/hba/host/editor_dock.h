@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What an iOS app puts under a product's editor: the playing surface its fingers play. StudioPluginEditor gives the
-// dock the bottom of its area and shows the design whole in what is left. The dock plays the processor through
-// whatever that product offers (hba/host/played_midi.h).
+// dock the bottom of its area and shows the design in what is left: whole, or with its deck away (hba/kit/editor.h)
+// where the dock asks for the room. The dock plays the processor through whatever that product offers
+// (hba/host/played_midi.h).
 //
 // An app that has one defines HBA_EDITOR_DOCK on its plug-in target and defines makeEditorDock; every other build has
 // no dock and no call to one.
@@ -9,14 +10,31 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <functional>
 #include <memory>
 
 namespace hba::host {
 
 class EditorDock : public juce::Component {
   public:
-    // The height the dock takes of an editor this size. 0 hides it: an area too small to play in.
-    virtual int heightIn(int editorWidth, int editorHeight) const = 0;
+    // An editor's area, and the heights its design takes across that width: whole, and with its deck away (the same
+    // where the editor has no deck).
+    struct Area {
+        int width = 0;
+        int height = 0;
+        int whole = 0;
+        int withoutDeck = 0;
+    };
+    // What the dock takes of it: its height at the bottom, 0 to hide it (an area too small to play in), and whether
+    // the editor puts its deck away.
+    struct Share {
+        int height = 0;
+        bool deckAway = false;
+    };
+    virtual Share shareOf(const Area& area) const = 0;
+
+    // The editor's: the dock calls it when its share changes with the area unchanged (its keys folded away).
+    std::function<void()> onShareChanged;
 };
 
 #if JUCE_IOS && defined(HBA_EDITOR_DOCK)

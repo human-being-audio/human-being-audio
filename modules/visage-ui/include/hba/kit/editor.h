@@ -35,6 +35,11 @@ class EditorBase {
     void renderToPng(const std::string& path, int width, int height);
     int defaultWidth() const noexcept { return defaultWidth_; }
     int defaultHeight() const noexcept { return defaultHeight_; }
+    // An editor with a deck under its stage can put the deck away: the stage and whatever is placed under the deck
+    // close up, and the design is heightWithoutDeck() tall. What an iPad app shows above its playing surface
+    // (hba/host/editor_dock.h). An editor without a deck stays whole.
+    void showDeck(bool shown);
+    int heightWithoutDeck() const;
 
     // The kit shell underneath, for the shared script runner (hba/kit/script.h).
     Shell& shell();

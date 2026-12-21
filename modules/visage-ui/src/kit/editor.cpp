@@ -3,6 +3,8 @@
 
 #include "hba/kit/shell.h"
 
+#include <cmath>
+
 namespace hba::kit {
 
 void EditorBase::attach(void* parentView, int width, int height) { shell_->host().attach(parentView, width, height); }
@@ -20,6 +22,8 @@ void EditorBase::renderToPng(const std::string& path, int width, int height) {
     shell_->renderToPng(path, width, height);
 }
 
+void EditorBase::showDeck(bool shown) { shell_->showDeck(shown); }
+int EditorBase::heightWithoutDeck() const { return static_cast<int>(std::lround(shell_->heightWithoutDeck())); }
 Shell& EditorBase::shell() { return *shell_; }
 
 } // namespace hba::kit

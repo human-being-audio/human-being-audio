@@ -300,8 +300,9 @@ void SourceStrip::layout() {
 }
 
 float SourceStrip::contentWidth() {
-    if (!laidOut_)
-        layout();
+    // Asked by whatever is placing the strip, before the strip itself is resized: the scale may have changed since
+    // the last layout, so the labels are measured again.
+    layout();
     return chips_.empty() ? 0.0f : chips_.back().x + chips_.back().w - chips_.front().x;
 }
 

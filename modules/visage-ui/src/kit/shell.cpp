@@ -56,6 +56,20 @@ void Shell::finish() {
     host_.addPlaced(learnOverlay_.get(), {0.0f, 0.0f, designWidth_, designHeight_});
 }
 
+void Shell::showDeck(bool shown) {
+    if (deck_ != nullptr)
+        host_.putAway(deck_, !shown);
+}
+
+float Shell::heightWithoutDeck() const {
+    if (deck_ == nullptr)
+        return designHeight_;
+    for (const auto& [frame, rect] : host_.placed())
+        if (frame == deck_)
+            return designHeight_ - rect.height;
+    return designHeight_;
+}
+
 std::optional<TipLayout> Shell::tip() {
     auto& window = host_.window();
     return placeTip(context_, window.width(), window.height());
