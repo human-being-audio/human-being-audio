@@ -55,14 +55,7 @@ jobs:
             /web/lib/practice.ts
             /web/lib/listing.ts
           sparse-checkout-cone-mode: false
-      # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
-      - name: Stop if the merge queue has dropped this build
-        if: github.event_name == 'merge_group'
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash cmake/queue-guard.sh
+      - uses: ./.github/actions/queue-guard
       - run: python3 -m unittest discover -s factory/quality
       - id: green
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -275,14 +268,7 @@ jobs:
             /*
             !/web/
           sparse-checkout-cone-mode: false
-      # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
-      - name: Stop if the merge queue has dropped this build
-        if: github.event_name == 'merge_group'
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash cmake/queue-guard.sh
+      - uses: ./.github/actions/queue-guard
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cpm
         with:
@@ -415,14 +401,7 @@ jobs:
             /*
             !/web/
           sparse-checkout-cone-mode: false
-      # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
-      - name: Stop if the merge queue has dropped this build
-        if: github.event_name == 'merge_group'
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash cmake/queue-guard.sh
+      - uses: ./.github/actions/queue-guard
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cpm
         with:
@@ -532,14 +511,7 @@ jobs:
             /*
             !/web/
           sparse-checkout-cone-mode: false
-      # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
-      - name: Stop if the merge queue has dropped this build
-        if: github.event_name == 'merge_group'
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash cmake/queue-guard.sh
+      - uses: ./.github/actions/queue-guard
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cpm
         with:
@@ -669,14 +641,7 @@ jobs:
             /*
             !/web/
           sparse-checkout-cone-mode: false
-      # A build the queue has dropped keeps its runners unless it ends itself (cmake/queue-guard.sh).
-      - name: Stop if the merge queue has dropped this build
-        if: github.event_name == 'merge_group'
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash cmake/queue-guard.sh
+      - uses: ./.github/actions/queue-guard
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cpm
         with:

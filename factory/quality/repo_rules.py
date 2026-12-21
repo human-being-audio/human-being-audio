@@ -2985,8 +2985,6 @@ def bare_unzip_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
 
 
 QUEUE_GUARD_WORKFLOW = ".github/workflows/native.yml"
-# Every merge-queue build starts with plan, and these jobs cover Linux, Windows, macOS and Livecut so no lane keeps
-# runners once the merge queue has dropped the build.
 QUEUE_GUARD_JOBS = ("plan", "ubuntu", "realtime", "windows-modules", "windows")
 QUEUE_GUARD_REUSABLE = (
     ("macos", ".github/workflows/macos-product.yml", "plugin"),
@@ -2999,42 +2997,78 @@ def _workflow_jobs(text: str) -> dict[str, str]:
     return {block.split(":", 1)[0].strip(): block for block in re.split(r"(?m)^(?=  [A-Za-z][\w-]*:\n)", jobs)}
 
 
-def _has_actions_write(text: str, indent: str) -> bool:
-    return re.search(rf"(?m)^{indent}permissions:\n(?:{indent}  .*\n)*?{indent}  actions: write\n", text) is not None
+QUEUE_GUARD = ".github/actions/queue-guard"
+QUEUE_GUARD_BATCHES = ("macos-plugin", "ubuntu-product", "realtime-product", "windows-product")
+
+
+def _has_actions_write(workflow: str, job: str) -> bool:
+    scope, indent = (job, "    ") if re.search(r"(?m)^    permissions:", job) else (workflow.split("\njobs:\n")[0], "")
+    return re.search(rf"(?m)^{indent}permissions:\n(?:{indent}  .*\n)*?{indent}  actions: write$", scope) is not None
+
+
+def _guard_steps(block: str, indent: str) -> list[str]:
+    body = block.partition(f"\n{indent}steps:\n")[2]
+    return [step.strip() for step in re.split(rf"(?m)^{indent}  - ", body)[1:]]
 
 
 def queue_guard_gaps(root: Path = ROOT) -> list[str]:
-    """Jobs of the merge queue's build that would not end a build the queue has dropped."""
-    text = (root / QUEUE_GUARD_WORKFLOW).read_text(encoding="utf-8")
-    blocks = _workflow_jobs(text)
+    """Require the guard before runner setup and again before each product in a batch."""
     gaps: list[str] = []
+
+    def read(path: str) -> str:
+        file = root / path
+        if not file.is_file():
+            gaps.append(f"{path}: restore the queue guard file")
+            return ""
+        return (
+            "\n".join(
+                line.rstrip()
+                for line in file.read_text(encoding="utf-8").splitlines()
+                if line.strip() and not line.lstrip().startswith("#")
+            )
+            + "\n"
+        )
+
+    action = f"{QUEUE_GUARD}/action.yml"
+    steps = _guard_steps(read(action), "  ")
+    required = (
+        "if: github.event_name == 'merge_group'",
+        "shell: bash",
+        "working-directory: ${{ github.workspace }}",
+        "env:\n        GH_TOKEN: ${{ github.token }}",
+        "run: bash cmake/queue-guard.sh",
+    )
+    first = f"\n      {steps[0]}\n" if steps else ""
+    gaps.extend(
+        f"{action}: restore `{field}` in the first step" for field in required if f"\n      {field}\n" not in first
+    )
+    if "continue-on-error:" in first:
+        gaps.append(f"{action}: let guard failures stop the build")
+    guard = f"uses: ./{QUEUE_GUARD}"
+    for batch in QUEUE_GUARD_BATCHES:
+        path = f".github/actions/{batch}/action.yml"
+        if _guard_steps(read(path), "  ")[:1] != [guard]:
+            gaps.append(f"{path}: run `{guard}` unconditionally as the first step")
+
+    def check_job(path: str, workflow: str, job: str, block: str) -> None:
+        steps = _guard_steps(block, "    ")
+        if len(steps) < 2 or not steps[0].startswith("uses: actions/checkout@") or steps[1] != guard:
+            gaps.append(f"{path}: job `{job}` must run `{guard}` unconditionally immediately after checkout")
+        if not _has_actions_write(workflow, block):
+            gaps.append(f"{path}: job `{job}` needs `actions: write` to cancel its own run")
+
+    text = read(QUEUE_GUARD_WORKFLOW)
+    blocks = _workflow_jobs(text)
     for job in QUEUE_GUARD_JOBS:
-        block = blocks.get(job, "")
-        if "bash cmake/queue-guard.sh" not in block:
-            gaps.append(f"{QUEUE_GUARD_WORKFLOW}: job `{job}` does not run cmake/queue-guard.sh")
-        elif not _has_actions_write(block, "    "):
-            gaps.append(
-                f"{QUEUE_GUARD_WORKFLOW}: job `{job}` runs the queue guard without `actions: write`, which "
-                "cancelling its own run needs"
-            )
+        check_job(QUEUE_GUARD_WORKFLOW, text, job, blocks.get(job, ""))
     for caller, workflow, job in QUEUE_GUARD_REUSABLE:
-        if caller in blocks and not _has_actions_write(blocks[caller], "    "):
-            gaps.append(
-                f"{QUEUE_GUARD_WORKFLOW}: job `{caller}` calls {workflow} without `actions: write`, which "
-                "cancelling its own run needs"
-            )
-        wf_path = root / workflow
-        if not wf_path.is_file():
-            continue
-        wf_text = wf_path.read_text(encoding="utf-8")
-        wf_block = _workflow_jobs(wf_text).get(job, "")
-        if "bash cmake/queue-guard.sh" not in wf_block:
-            gaps.append(f"{workflow}: job `{job}` does not run cmake/queue-guard.sh")
-        elif not (_has_actions_write(wf_text, "") or _has_actions_write(wf_block, "    ")):
-            gaps.append(
-                f"{workflow}: job `{job}` runs the queue guard without `actions: write`, which "
-                "cancelling its own run needs"
-            )
+        block = blocks.get(caller, "")
+        if f"    uses: ./{workflow}" not in block.splitlines():
+            gaps.append(f"{QUEUE_GUARD_WORKFLOW}: job `{caller}` must call ./{workflow}")
+        if not _has_actions_write(text, block):
+            gaps.append(f"{QUEUE_GUARD_WORKFLOW}: job `{caller}` must pass `actions: write` to {workflow}")
+        called = read(workflow)
+        check_job(workflow, called, job, _workflow_jobs(called).get(job, ""))
     return gaps
 
 

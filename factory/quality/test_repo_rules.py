@@ -1,5 +1,6 @@
 import functools
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -3179,56 +3180,90 @@ class PrecompiledHeaderTests(unittest.TestCase):
 
 class QueueGuardTests(unittest.TestCase):
     def test_a_queue_build_the_queue_dropped_ends_itself(self):
-        gaps = repo_rules.queue_guard_gaps()
-        if gaps:
-            self.fail(
-                "GitHub does not stop a merge-queue build when the queue drops or rebuilds its entry, so the "
-                "old build takes the runners the live ones need. Each of these jobs runs "
-                "`bash cmake/queue-guard.sh` straight after its checkout, with `GH_TOKEN` set and "
-                "`actions: write` among the job's permissions:\n" + "\n".join(gaps)
-            )
+        self.assertEqual(repo_rules.queue_guard_gaps(), [])
 
     def test_queue_guard_rule_names_the_job_and_what_it_lacks(self):
+        native = repo_rules.QUEUE_GUARD_WORKFLOW
+        guard = "      - uses: ./.github/actions/queue-guard"
+        action = ".github/actions/queue-guard/action.yml"
+        macos = ".github/workflows/macos-product.yml"
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            guarded = (
-                "    permissions:\n      actions: write\n      contents: read\n    steps:\n"
-                "      - run: bash cmake/queue-guard.sh\n"
-            )
-            _write_tree(
-                root,
-                {
-                    repo_rules.QUEUE_GUARD_WORKFLOW: (
-                        "name: Studio checks\njobs:\n"
-                        "  plan:\n" + guarded + "  ubuntu:\n    steps:\n      - run: bash cmake/queue-guard.sh\n"
-                        "  realtime:\n    permissions:\n      contents: read\n    steps:\n      - run: cmake --build .\n"
-                        "  windows-modules:\n"
-                        + guarded
-                        + "  windows:\n"
-                        + guarded
-                        + "  macos:\n    uses: ./.github/workflows/macos-product.yml\n"
-                        "  required:\n    steps:\n      - run: jq -e .\n"
-                    ),
-                    ".github/workflows/macos-product.yml": (
-                        "name: macOS\npermissions:\n  contents: read\njobs:\n  plugin:\n    steps:\n      - run: echo ok\n"
-                    ),
-                },
-            )
-            self.assertEqual(
-                repo_rules.queue_guard_gaps(root),
-                [
-                    (
-                        ".github/workflows/native.yml: job `ubuntu` runs the queue guard without `actions: write`, which "
-                        "cancelling its own run needs"
-                    ),
-                    ".github/workflows/native.yml: job `realtime` does not run cmake/queue-guard.sh",
-                    (
-                        ".github/workflows/native.yml: job `macos` calls .github/workflows/macos-product.yml without "
-                        "`actions: write`, which cancelling its own run needs"
-                    ),
-                    ".github/workflows/macos-product.yml: job `plugin` does not run cmake/queue-guard.sh",
-                ],
-            )
+            shutil.copytree(repo_rules.ROOT / ".github", root / ".github")
+            for path, old, new, diagnostic in (
+                (native, guard, guard + "\n        if: github.event_name == 'pull_request'", "job `plan` must run"),
+                (native, guard, "      - run: make\n" + guard, "job `plan` must run"),
+                (native, guard, "      # " + guard, "job `plan` must run"),
+                (native, "actions: write", "actions: read", "job `plan` needs `actions: write`"),
+                (
+                    native,
+                    "      actions: write\n      contents: read\n    uses: ./.github/workflows/livecut.yml",
+                    "      contents: read\n    uses: ./.github/workflows/livecut.yml",
+                    "job `livecut` must pass",
+                ),
+                (macos, "  plugin:\n", "  plugin:\n    permissions: {}\n", "job `plugin` needs `actions: write`"),
+                (macos, guard, "      - run: true", "job `plugin` must run"),
+                (action, "'merge_group'", "'pull_request'", "if: github.event_name == 'merge_group'"),
+                (action, "GH_TOKEN:", "# GH_TOKEN:", "GH_TOKEN"),
+                (action, "run: bash", "run: echo bash", "run: bash"),
+                (".github/actions/ubuntu-product/action.yml", guard.strip(), "- run: echo ok", "first step"),
+            ):
+                with self.subTest(path=path, change=new):
+                    target = root / path
+                    before = target.read_text(encoding="utf-8")
+                    after = before.replace(old, new, 1)
+                    self.assertNotEqual(before, after)
+                    target.write_text(after, encoding="utf-8")
+                    gaps = repo_rules.queue_guard_gaps(root)
+                    target.write_text(before, encoding="utf-8")
+                    self.assertEqual(len(gaps), 1, gaps)
+                    self.assertIn(diagnostic, gaps[0])
+
+    @unittest.skipUnless(shutil.which("bash"), "queue guard runs in Bash")
+    def test_only_a_confirmed_missing_queue_branch_cancels_the_run(self):
+        for event, response, status, cancel in (
+            ("merge_group", "0", 1, True),
+            ("merge_group", "1", 0, False),
+            ("merge_group", "failure", 0, False),
+            ("pull_request", "0", 0, False),
+        ):
+            with self.subTest(event=event, response=response):
+                result = subprocess.run(
+                    [
+                        "bash",
+                        "-c",
+                        """
+                    gh() {
+                        echo "$*" >&2
+                        if [[ $1 == api ]]; then
+                            [[ $RESPONSE != failure ]] || return 1
+                            echo "$RESPONSE"
+                        fi
+                    }
+                    source cmake/queue-guard.sh
+                    """,
+                    ],
+                    cwd=repo_rules.ROOT,
+                    env={
+                        "GITHUB_EVENT_NAME": event,
+                        "GITHUB_REPOSITORY": "sample/repo",
+                        "GITHUB_REF": "refs/heads/candidate",
+                        "GITHUB_RUN_ID": "123",
+                        "RESPONSE": response,
+                    },
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, status, result.stderr)
+                calls = (
+                    ["api repos/sample/repo/git/matching-refs/heads/candidate --jq length"]
+                    if event == "merge_group"
+                    else []
+                )
+                if cancel:
+                    calls.append("run cancel 123 --repo sample/repo")
+                self.assertEqual(result.stderr.splitlines(), calls)
 
 
 class SweepDepthTests(unittest.TestCase):

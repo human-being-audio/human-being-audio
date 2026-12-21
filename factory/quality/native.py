@@ -52,8 +52,8 @@ class AllowanceRow(TypedDict):
 
 
 ROOT = Path(__file__).resolve().parents[2]
-# native.yml and the actions its Ubuntu, RealtimeSanitizer and Windows jobs run for each product of a batch.
 NATIVE_WORKFLOW = (
+    ".github/actions/queue-guard/",
     ".github/workflows/native.yml",
     ".github/actions/ubuntu-product/",
     ".github/actions/realtime-product/",

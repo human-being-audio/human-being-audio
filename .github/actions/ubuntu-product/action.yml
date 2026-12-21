@@ -16,12 +16,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Stop if the merge queue has dropped this build
-      if: github.event_name == 'merge_group'
-      shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: bash cmake/queue-guard.sh
+    - uses: ./.github/actions/queue-guard
     # The products of a batch take turns in one ccache directory, so each starts from its own cache and reports its own
     # hit rate under its own heading in the job's summary. HBA_CCACHE_SINCE is when this product's turn starts:
     # the report keeps only the entries its build used, which is all main saves (ci_summary.py).

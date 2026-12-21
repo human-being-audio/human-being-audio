@@ -29,6 +29,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(native.affected(self.products, ["modules/dsp/include/hba/dsp/gain.h"]), self.products)
         self.assertEqual(native.affected(self.products, ["web/src/example.ts"]), [])
         self.assertEqual(native.affected(self.products, ["studio.json"]), self.products)
+        self.assertEqual(native.affected(self.products, [".github/actions/queue-guard/action.yml"]), self.products)
 
     def test_tool_settings_start_only_the_job_that_reads_them(self):
         for path in (".clang-format", ".clang-format-ignore"):
@@ -1534,7 +1535,6 @@ class NativeQualityTests(unittest.TestCase):
                 f"        path: .ccache\n        key: {own}${{{{ github.sha }}}}\n",
                 f"        restore-keys: |\n          {own}\n          {fallback}\n",
                 f"        name: {junit}-${{{{ inputs.product }}}}\n",
-                "bash cmake/queue-guard.sh",
                 "    - name: Name the product that failed\n      if: failure()\n",
                 *runs,
             ):
