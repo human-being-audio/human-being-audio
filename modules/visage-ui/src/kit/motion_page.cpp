@@ -40,11 +40,12 @@ void addMotionValues(Page& page, int curve, const MotionValues& ids) {
     if (ids.feel >= 0) {
         auto& feel = page.own<TokenRow>(ctx, ids.feel, 10.5f, 9.0f, 20.0f);
         page.place(feel, kRightX, kValueTop + kValuePitch + 18.0f, kValueW + 8.0f, 22.0f);
-        page.onDraw = [&page, &ctx, before = std::move(page.onDraw), tempo](visage::Canvas& canvas) {
+        page.onDraw = [&page, &ctx, &feel, before = std::move(page.onDraw), tempo](visage::Canvas& canvas) {
             if (before)
                 before(canvas);
-            caps(canvas, ctx, "FEEL", page.px(kRightX), page.px(kValueTop + kValuePitch + 1.0f), page.px(12.0f),
-                 tempo() ? 0.5f : 0.25f, 8.5f);
+            const float x = ctx.narrow ? feel.x() : page.px(kRightX);
+            const float y = ctx.narrow ? feel.y() - page.px(17.0f) : page.px(kValueTop + kValuePitch + 1.0f);
+            caps(canvas, ctx, "FEEL", x, y, page.px(12.0f), tempo() ? 0.5f : 0.25f, 8.5f);
         };
     }
     if (ids.phase >= 0)
@@ -98,10 +99,12 @@ MatrixParts addMatrix(Page& page, float responsesY) {
     const std::string caption = slots == 16   ? std::string("SIXTEEN ROUTES")
                                 : slots == 32 ? std::string("THIRTY-TWO ROUTES")
                                               : std::to_string(slots) + " ROUTES";
-    page.onDraw = [&page, &ctx, caption, before = std::move(page.onDraw)](visage::Canvas& canvas) {
+    page.onDraw = [&page, &ctx, editor, caption, before = std::move(page.onDraw)](visage::Canvas& canvas) {
         if (before)
             before(canvas);
-        caps(canvas, ctx, caption, page.px(kCentreX), page.px(24.0f), page.px(12.0f), 0.5f);
+        const float x = ctx.narrow ? editor->x() : page.px(kCentreX);
+        const float y = ctx.narrow ? editor->y() - page.px(16.0f) : page.px(24.0f);
+        caps(canvas, ctx, caption, x, y, page.px(12.0f), 0.5f);
     };
     return {editor, &responses};
 }

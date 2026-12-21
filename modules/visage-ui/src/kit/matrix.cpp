@@ -6,6 +6,7 @@
 #include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/text.h>
+#include <hba/ui/touch_router.h>
 
 #include <hba/core/modulation.h>
 #include <hba/dsp/curve.h>
@@ -391,14 +392,26 @@ class MatrixEditor final : public Panel {
                std::to_string(std::min(slots_, (pg + 1) * kPageSlots));
     }
 
+    // In a narrow column, one route a row, a finger apart with fingers: as tall as a page of them.
+    float narrowHeight(float) const override {
+        return (pages() > 1 ? kPager : 0.0f) +
+               static_cast<float>(std::min(slots_, kPageSlots)) * narrowPitch() / context_.scale;
+    }
+
+    float narrowPitch() const {
+        return context_.touch ? std::max(px(40.0f), hba::ui::TouchRouter::kSquare) : px(40.0f);
+    }
+
     Row row(int i) const {
         const int shownSlots = std::min(slots_, kPageSlots);
-        const int kPerColumn = std::max(1, (shownSlots + 1) / 2);
+        const int columns = context_.narrow ? 1 : 2;
+        const int kPerColumn = std::max(1, (shownSlots + columns - 1) / columns);
         const int local = i - first();
         const float top = pages() > 1 ? px(kPager) : 0.0f;
         const float gap = px(56.0f);
-        const float w = (width() - gap) * 0.5f;
-        const float h = std::min(px(40.0f), (height() - top) / static_cast<float>(kPerColumn));
+        const float w = columns == 1 ? width() : (width() - gap) * 0.5f;
+        const float h =
+            std::min(context_.narrow ? narrowPitch() : px(40.0f), (height() - top) / static_cast<float>(kPerColumn));
         Row r{};
         r.x = static_cast<float>(local / kPerColumn) * (w + gap);
         r.y = top + static_cast<float>(local % kPerColumn) * h;

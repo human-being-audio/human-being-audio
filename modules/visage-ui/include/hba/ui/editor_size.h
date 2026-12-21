@@ -58,6 +58,24 @@ constexpr EditorExtent fittedExtent(EditorExtent design, EditorExtent area) {
     return {static_cast<int>(byHeight / design.height), area.height};
 }
 
+// An editor narrower than this, in points, with fingers (an iPad app in Split View or Slide Over, or a Stage Manager
+// window), shows its product's narrow layout where it has one: one column, kNarrowColumn design pixels across at a
+// scale of 1, shown at the window's width between kNarrowMinScale and kNarrowMaxScale.
+inline constexpr float kNarrowBelow = 700.0f;
+inline constexpr float kNarrowColumn = 440.0f;
+inline constexpr float kNarrowMinScale = 0.75f;
+inline constexpr float kNarrowMaxScale = 1.25f;
+
+constexpr float narrowScale(float width) {
+    const float scale = width / kNarrowColumn;
+    return scale < kNarrowMinScale ? kNarrowMinScale : (scale > kNarrowMaxScale ? kNarrowMaxScale : scale);
+}
+
+// A third of an 11-inch iPad's screen (320 pt), Slide Over (375 pt) and half the screen (590 pt).
+static_assert(narrowScale(320.0f) == kNarrowMinScale);
+static_assert(narrowScale(375.0f) > 0.85f && narrowScale(375.0f) < 0.86f);
+static_assert(narrowScale(590.0f) == kNarrowMaxScale);
+
 // A scale read back from a session or a settings file; anything else (a damaged file, NaN) is not one.
 constexpr bool isEditorScale(double scale) {
     return scale >= kMinEditorScale - 1e-9 && scale <= kMaxEditorScale + 1e-9;

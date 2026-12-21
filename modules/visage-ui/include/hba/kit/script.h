@@ -6,7 +6,7 @@
 //   shift 0|1 | alt 0|1 | right 0|1 | type TEXT | key NAME | tick N | time N | still N | wait MS | size PERCENT
 //   param KEY VALUE | print KEY | expect KEY VALUE [TOLERANCE] | note on|off | shot FILE
 //   choose OPTION | offers OPTION | greyed OPTION | lacks OPTION | dismiss | cc CC VALUE | focused NAME | named
-//   touch on|off | touchTargets SIDE
+//   touch on|off | touchTargets SIDE | window W H | scroll DY
 // where KEY is gestures (the current gesture fault and open count), or a parameter's key or a matrix route's field:
 // route.SLOT.amount|source|dest|points, or route.SLOT.at.X (its response at X across the source's travel; SLOT counts
 // from 1); or the preset list: presets.count, presets.in.CATEGORY, presets.named.NAME ('_' for a space); or the hover
@@ -34,6 +34,10 @@
 // `touch on` lays the editor out for fingers, as an iPad's is (Context::touch). `touchTargets` fails, naming each, for
 // every control showing that a finger cannot press anywhere in a square of SIDE points (the window's pixels at a
 // display scale of 1: run it at the size an iPad shows the design), by the iPad's own hit rule (hba/ui/touch_router.h).
+// `window` opens the editor in a window W by H points, as an iPad app in Split View or a Stage Manager window gives it:
+// narrower than hba::ui::kNarrowBelow, with `touch on`, a product with a narrow layout shows it, its coordinates then
+// in the column's design pixels from the window's top. `scroll` scrolls that column DY points toward its end (negative:
+// back), as a finger dragged up it does.
 // `still` first lets the library draw every fingerprint it is measuring, then counts its N frames.
 // It prints "gestures open at end: N". A gesture left open, an `expect` that does not hold, a `still` during which
 // anything redraws (an idle editor must not), a `type` with no text field showing or a `key` nothing took fails the

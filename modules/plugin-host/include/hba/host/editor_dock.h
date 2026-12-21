@@ -18,12 +18,14 @@ namespace hba::host {
 class EditorDock : public juce::Component {
   public:
     // An editor's area, and the heights its design takes across that width: whole, and with its deck away (the same
-    // where the editor has no deck).
+    // where the editor has no deck). An area narrow enough for the product's narrow column (hba::ui::kNarrowBelow)
+    // says so: that column fills whatever height the dock leaves and scrolls, so whole and withoutDeck do not apply.
     struct Area {
         int width = 0;
         int height = 0;
         int whole = 0;
         int withoutDeck = 0;
+        bool narrow = false;
     };
     // What the dock takes of it: its height at the bottom, 0 to hide it (an area too small to play in), and whether
     // the editor puts its deck away.

@@ -10,7 +10,9 @@
 #include <cstddef>
 #include <cstdio>
 #include <initializer_list>
+#include <optional>
 #include <string>
+#include <utility>
 
 namespace hba::kit {
 
@@ -224,11 +226,124 @@ TopBar::MeterLook TopBar::meterLook() const {
     return look;
 }
 
+float TopBar::narrowRowHeight() const { return std::max(context_.px(48.0f), hba::ui::TouchRouter::kTarget + 4.0f); }
+
+float TopBar::narrowHeight(float width) const {
+    const int rows = const_cast<TopBar*>(this)->flowNarrow(context_.px(width), false);
+    return narrowRowHeight() * static_cast<float>(rows) / context_.scale;
+}
+
+int TopBar::flowNarrow(float widthPx, bool apply) {
+    const auto px = [this](float v) { return context_.px(v); };
+    const float rowH = narrowRowHeight(), margin = px(14.0f), gap = px(12.0f);
+    const auto place = [apply](TextButton& b, float x, float y, float w, float h) {
+        if (apply)
+            b.setBounds(x, y, w, h);
+    };
+
+    // The wordmark, clear of the window's own controls, then the preset and its arrows across the rest of the first
+    // row.
+    const float lead = std::max(margin, context_.cornerInset + px(6.0f));
+    const float markW = px(30.0f);
+    const float wordW = textWidth(context_, config_.wordmark, 15.5f, Weight::medium) + px(10.0f);
+    place(wordmark_, lead + markW, 0.0f, wordW, rowH);
+    const float arrowW = context_.touchPx(28.0f);
+    const float nextX = widthPx - margin - arrowW;
+    const float prevX = lead + markW + wordW + px(8.0f);
+    const float nameX = prevX + arrowW, nameW = std::max(0.0f, nextX - nameX);
+    if (apply) {
+        markX_ = lead + markW * 0.5f;
+        markY_ = rowH * 0.5f;
+        presetDetail_ = false;
+        name_.setLabel(
+            fitText(context_, shownPreset_.empty() ? "Init" : shownPreset_, nameW - px(16.0f), 14.0f, Weight::medium));
+    }
+    place(prev_, prevX, 0.0f, arrowW, rowH);
+    place(name_, nameX, 0.0f, nameW, rowH);
+    place(next_, nextX, 0.0f, arrowW, rowH);
+
+    // Then each group whole, from the second row, on the row it fits.
+    int rows = 2;
+    float x = margin;
+    const auto group = [&](float w) {
+        if (x > margin && x + w > widthPx - margin) {
+            ++rows;
+            x = margin;
+        }
+        const float at = x;
+        x += w + gap;
+        return std::pair{at, static_cast<float>(rows - 1) * rowH};
+    };
+    // What only reads (the CPU figure, the meter) takes room left on a row, never a row of its own: off the page.
+    const auto spare = [&](float w) -> std::optional<std::pair<float, float>> {
+        if (x + w > widthPx - margin)
+            return std::nullopt;
+        return group(w);
+    };
+    if (mutate_.isVisible()) {
+        const float mutateW = textWidth(context_, "Mutate", kMutateTextSize) + px(14.0f);
+        const float amountW = context_.touchPx(32.0f);
+        const auto [gx, gy] = group(mutateW + amountW);
+        place(mutate_, gx, gy, mutateW, rowH);
+        place(mutateAmount_, gx + mutateW, gy, amountW, rowH);
+    }
+    const float slotW = context_.touchPx(22.0f);
+    {
+        const auto [gx, gy] = group(2.0f * slotW + px(2.0f));
+        place(slotA_, gx, gy, slotW, rowH);
+        place(slotB_, gx + slotW + px(2.0f), gy, slotW, rowH);
+    }
+    const float undoW = context_.touchPx(38.0f);
+    {
+        const auto [gx, gy] = group(2.0f * undoW + px(6.0f));
+        place(undo_, gx, gy, undoW, rowH);
+        place(redo_, gx + undoW + px(6.0f), gy, undoW, rowH);
+    }
+    if (size_.isVisible()) {
+        const auto [gx, gy] = group(px(38.0f));
+        place(size_, gx, gy, px(38.0f), rowH);
+    }
+    const auto meter = spare(px(52.0f) + px(8.0f) + px(36.0f));
+    if (apply) {
+        meterShown_ = meter.has_value();
+        if (meter) {
+            meterX_ = meter->first;
+            meterY_ = meter->second + rowH * 0.5f;
+            readoutRight_ = meter->first + px(52.0f) + px(8.0f) + px(36.0f);
+        }
+    }
+    const float cpuW =
+        std::max(textWidth(context_, cpuLoadText(1.0f), 11.0f), textWidth(context_, cpuLoadText(0.0f), 11.0f));
+    const auto cpu = context_.model.cpuLoad ? spare(cpuW) : std::nullopt;
+    if (apply) {
+        cpuShown_ = cpu.has_value();
+        if (cpu) {
+            cpuRight_ = cpu->first + cpuW;
+            cpuRow_ = cpu->second;
+        }
+    }
+    return rows;
+}
+
 void TopBar::resized() {
     const auto px = [this](float v) { return context_.px(v); };
     const float h = height();
+    if (context_.narrow) {
+        flowNarrow(width(), true);
+        return;
+    }
+    meterShown_ = cpuShown_ = true;
+    // Clear of the window's own controls, where an iPad window has them.
+    markX_ = px(40.0f) + context_.cornerInset;
+    markY_ = h * 0.5f;
+    meterX_ = px(1150.0f);
+    meterY_ = h * 0.5f;
+    readoutRight_ = width() - px(48.0f);
+    presetDetail_ = true;
+    cpuRow_ = 0.0f;
     // As wide as the product's name ("strike body" outruns a fixed width), plus room to click.
-    wordmark_.setBounds(px(58.0f), 0.0f, textWidth(context_, config_.wordmark, 15.5f, Weight::medium) + px(10.0f), h);
+    wordmark_.setBounds(px(58.0f) + context_.cornerInset, 0.0f,
+                        textWidth(context_, config_.wordmark, 15.5f, Weight::medium) + px(10.0f), h);
 
     // Mutate makes a variation to compare: it sits just before A/B, with its amount after it.
     const float amountW = context_.touchPx(32.0f);
@@ -279,14 +394,16 @@ void TopBar::draw(visage::Canvas& canvas) {
     canvas.setColor(t.bg);
     canvas.rectangle(0.0f, 0.0f, width(), height());
 
-    const float cy = height() * 0.5f;
     if (config_.drawMark)
-        config_.drawMark(canvas, px(40.0f), cy, context_.scale);
+        config_.drawMark(canvas, markX_, markY_, context_.scale);
 
-    const float nameX = name_.x(), nameW = name_.width();
-    text(canvas, context_, number_, nameX - px(46.0f), 0.0f, px(40.0f), height(), 11.0f, 0.4f, Weight::regular,
-         visage::Font::kRight);
-    text(canvas, context_, category_, nameX + nameW + px(6.0f), 0.0f, px(160.0f), height(), 11.0f, 0.4f);
+    const float nameX = name_.x(), nameW = name_.width(), rowH = name_.height();
+    const float cy = name_.y() + rowH * 0.5f;
+    if (presetDetail_) {
+        text(canvas, context_, number_, nameX - px(46.0f), 0.0f, px(40.0f), rowH, 11.0f, 0.4f, Weight::regular,
+             visage::Font::kRight);
+        text(canvas, context_, category_, nameX + nameW + px(6.0f), 0.0f, px(160.0f), rowH, 11.0f, 0.4f);
+    }
 
     // The name is the door to the library: a rule under it draws out from the centre while it is open.
     if (libraryOpen_.value > 0.01f) {
@@ -296,19 +413,22 @@ void TopBar::draw(visage::Canvas& canvas) {
     }
 
     // What the processor takes of each audio block's time, quiet beside the controls it does not belong to.
-    if (!cpuText_.empty())
-        text(canvas, context_, cpuText_, cpuRight_ - px(88.0f), 0.0f, px(88.0f), height(), 11.0f, 0.4f, Weight::regular,
+    if (cpuShown_ && !cpuText_.empty())
+        text(canvas, context_, cpuText_, cpuRight_ - px(88.0f), cpuRow_, px(88.0f), rowH, 11.0f, 0.4f, Weight::regular,
              visage::Font::kRight);
 
     // Output: two hairlines and the peak. Red means a real over (a peak at full scale); a limiter
     // catching peaks under its ceiling is not one. What the limiter takes off shows on its own, as a
     // short mark hanging back from the right end of the scale, so a patch that leans on it reads at a
     // glance without the level itself turning red.
-    const float mx = px(1150.0f), mw = px(52.0f);
+    hline(canvas, 0.0f, height() - 0.5f, width(), 1.0f, t.inkA(0.07f));
+    if (!meterShown_)
+        return;
+    const float mx = meterX_, mw = px(52.0f);
     const float line = std::max(1.0f, px(1.4f));
     const MeterLook look = meterLook();
     for (std::size_t ch = 0; ch < 2; ++ch) {
-        const float y = cy - px(2.5f) + static_cast<float>(ch) * px(5.0f);
+        const float y = meterY_ - px(2.5f) + static_cast<float>(ch) * px(5.0f);
         canvas.setColor(t.inkA(0.16f));
         canvas.rectangle(mx, y, mw, line);
         canvas.setColor(look.over[ch] ? t.alert : t.ink);
@@ -317,11 +437,10 @@ void TopBar::draw(visage::Canvas& canvas) {
     if (look.reduction >= 0) {
         const auto gr = static_cast<float>(look.reduction);
         canvas.setColor(t.alert);
-        canvas.rectangle(mx + mw - gr, cy + px(5.5f), gr, std::max(1.0f, px(1.2f)));
+        canvas.rectangle(mx + mw - gr, meterY_ + px(5.5f), gr, std::max(1.0f, px(1.2f)));
     }
-    text(canvas, context_, look.readout.data(), width() - px(48.0f) - px(60.0f), 0.0f, px(60.0f), height(), 11.0f, 0.9f,
-         Weight::regular, visage::Font::kRight);
-    hline(canvas, 0.0f, height() - 0.5f, width(), 1.0f, t.inkA(0.07f));
+    text(canvas, context_, look.readout.data(), readoutRight_ - px(60.0f), meterY_ - rowH * 0.5f, px(60.0f), rowH,
+         11.0f, 0.9f, Weight::regular, visage::Font::kRight);
 }
 
 } // namespace hba::kit
