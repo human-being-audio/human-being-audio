@@ -5,6 +5,7 @@
 
 #include "model.h"
 
+#include <hba/ui/menu.h>
 #include <hba/ui/theme.h>
 #include <hba/ui/touch_router.h>
 
@@ -184,12 +185,12 @@ struct Context {
     void showMenu(visage::PopupMenu& menu, visage::Frame& anchor, visage::Point at) {
         if (keepMenus)
             shownMenu = menu;
-        menu.show(&anchor, at);
+        hba::ui::Menu::show(menu, anchor, touch, at);
     }
     void showMenu(visage::PopupMenu& menu, visage::Frame& anchor) {
         if (keepMenus)
             shownMenu = menu;
-        menu.show(&anchor);
+        hba::ui::Menu::show(menu, anchor, touch);
     }
 
     // Type a value or a name over a frame: one shared text field at `anchor`'s local bounds.

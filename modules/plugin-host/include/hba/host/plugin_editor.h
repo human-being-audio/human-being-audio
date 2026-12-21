@@ -6,11 +6,13 @@
 #include <hba/host/accessible_controls.h>
 #include <hba/host/editor_dock.h>
 #include <hba/host/editor_scale.h>
+#include <hba/host/kit_menu.h>
 #include <hba/host/preset_library.h>
 #include <hba/host/tuning.h>
 #include <hba/host/visage_surface.h>
 #include <hba/kit/model.h>
 #include <hba/ui/editor_size.h>
+#include <hba/ui/menu.h>
 #include <hba/ui/preset_menu.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -83,10 +85,12 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         };
         if constexpr (requires { model_.setDragSource(this); })
             model_.setDragSource(this);
+#if !JUCE_IOS // there the app's window or a host's view decides the size
         if constexpr (requires { model_.openEditorSizeMenu; }) {
             model_.editorScale = [this] { return scale(); };
             model_.openEditorSizeMenu = [this](visage::Frame& anchor) { openSizeMenu(anchor); };
         }
+#endif
         static_assert(
             !requires { owner.presets; } || requires { owner.programs.select(0); },
             "Declare a public `hba::host::HostPrograms programs{*this, presets};` right after the "
@@ -332,25 +336,31 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         menu.addSeparator(); // JUCE drops it when no action went in
         menu.addItem(count + 1, hba::ui::kSaveUserPresetLabel);
         menu.addItem(count + 2, hba::ui::copyABMenuLabel(model_.isSlotB()));
+        const auto choose = [editor = juce::Component::SafePointer<StudioPluginEditor>(this), count, mutateId,
+                             actionsAt](int selection) {
+            if (!editor || selection == 0)
+                return;
+            if (selection == count + 1)
+                editor->model_.savePreset();
+            else if (selection == count + 2)
+                editor->model_.copyAB();
+            else if (selection == mutateId) {
+                if constexpr (requires { editor->model_.mutate(); })
+                    editor->model_.mutate();
+            } else if (selection >= actionsAt)
+                editor->presetAction(selection - actionsAt);
+            else
+                editor->model_.loadPreset(selection - 1);
+        };
+#if JUCE_IOS
+        auto shown = kitMenu(menu);
+        shown.onSelection() = choose;
+        hba::ui::Menu::show(shown, anchor, true);
+#else
         const auto area = anchorArea(anchor);
         menu.showMenuAsync(
-            juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(area)),
-            [editor = juce::Component::SafePointer<StudioPluginEditor>(this), count, mutateId,
-             actionsAt](int selection) {
-                if (!editor || selection == 0)
-                    return;
-                if (selection == count + 1)
-                    editor->model_.savePreset();
-                else if (selection == count + 2)
-                    editor->model_.copyAB();
-                else if (selection == mutateId) {
-                    if constexpr (requires { editor->model_.mutate(); })
-                        editor->model_.mutate();
-                } else if (selection >= actionsAt)
-                    editor->presetAction(selection - actionsAt);
-                else
-                    editor->model_.loadPreset(selection - 1);
-            });
+            juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(area)), choose);
+#endif
     }
 
     void attachWhenOnScreen() {

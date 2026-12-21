@@ -45,7 +45,7 @@ struct FocusVisibility {
     bool visible = false;
     bool byClick = false;
     void changed(bool focused, bool clicked) {
-        if (focused && clicked)
+        if (focused && (clicked || pressing))
             byClick = true;
         else if (focused && tabbing)
             byClick = false;
@@ -54,6 +54,8 @@ struct FocusVisibility {
     // True only while the editor's window moves the focus on Tab: Visage tells the control it reaches exactly as it
     // tells one whose window came back to the front.
     static inline bool tabbing = false;
+    // True only while a finger's press moves it, for the same reason.
+    static inline bool pressing = false;
     void keyboardUsed() {
         byClick = false;
         visible = true;
