@@ -93,11 +93,13 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     job = [copy = std::move(copy)]() -> std::array<float, 24> {
         std::array<float, 24> print{};
         AuditionScene scene = AuditionScene::kickSub;
-        if (copy.category == "Stereo Parting" || copy.category == "Vocal & Lead Pocket")
+        if (copy.category == "Stereo Parting" || copy.category == "Vocal & Lead Pocket" ||
+            copy.category == "Voice & Keys")
             scene = AuditionScene::vocalPad;
-        else if (copy.category == "STN & Drum Glue")
+        else if (copy.category == "STN & Drum Glue" || copy.category == "Snare & Synth")
             scene = AuditionScene::snareSynth;
-        else if (copy.category == "Sympathetic Magnet" || copy.category == "Master Bus Field")
+        else if (copy.category == "Sympathetic Magnet" || copy.category == "Master Bus Field" ||
+                 copy.category == "Break & Reese")
             scene = AuditionScene::breakReese;
         const auto rendered = renderAudition(copy.params, copy.routes, copy.curves, scene, 24000.0, 136.0, 1, 0, false);
         const int n = static_cast<int>(rendered.left.size());

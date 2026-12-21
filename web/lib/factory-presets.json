@@ -1320,6 +1320,48 @@
   "conduit": {
     "categories": [
       {
+        "category": "Break & Reese",
+        "presets": [
+          "Blackout Roller",
+          "Break Choke",
+          "Bristol Alley",
+          "Brushes and Bass",
+          "Chainlink Bass",
+          "Concrete Jungle",
+          "Deep Pocket Fugue",
+          "Half Bar Handoff",
+          "Hat Lane",
+          "Kick Thread",
+          "Last Train Dub",
+          "Liquid Mirror",
+          "Pirate Frequency",
+          "Return to Mono",
+          "Roller Side Door",
+          "Sirens at Dawn"
+        ]
+      },
+      {
+        "category": "Kick & Bass",
+        "presets": [
+          "Acid Footprint",
+          "Aftershock Dub",
+          "Bass Under Glass",
+          "Concrete Step",
+          "Dead Centre 808",
+          "Furnace Door",
+          "Ghost Note Garage",
+          "Lights Out Rumble",
+          "Loose Change",
+          "Pocket on One",
+          "Quarter Horse",
+          "Rubber Heel",
+          "Sine and Timber",
+          "Slow Motion Stomp",
+          "Stereo Undertow",
+          "Vacuum Bell"
+        ]
+      },
+      {
         "category": "Kick-Sub Phase Lock",
         "presets": [
           "0-Deg Kick-Sub Lock",
@@ -1339,6 +1381,27 @@
           "Peer 1 Mix Sentinel",
           "Warm Tape Field Glue",
           "Wide Bus Parting Polish"
+        ]
+      },
+      {
+        "category": "Snare & Synth",
+        "presets": [
+          "Arc Lamp",
+          "Backbeat Window",
+          "Cracked China",
+          "Ghost Clap Pocket",
+          "Half Time Hammer",
+          "Muted Horn Section",
+          "Narrow Escape",
+          "Octave Answer",
+          "Piston Choir",
+          "Pocket Full of Brass",
+          "Shutter Chords",
+          "Skeleton Keys",
+          "Sticks on Strings",
+          "Synth Rimshot",
+          "Tin Foil Choir",
+          "Woodblock Cutout"
         ]
       },
       {
@@ -1384,9 +1447,30 @@
           "Synth Hook Frame",
           "Whisper Air Halo"
         ]
+      },
+      {
+        "category": "Voice & Keys",
+        "presets": [
+          "Cathedral Curtains",
+          "Choir Behind Glass",
+          "Choir of Machines",
+          "Close Mic Tines",
+          "Consonant Gap",
+          "Double Take",
+          "Ghost Syllables",
+          "Ice Cathedral",
+          "Low Alto Upright",
+          "Midnight Switchboard",
+          "Neon Lullaby",
+          "Piano Booth",
+          "Talking Wallpaper",
+          "Telephone Flower",
+          "Topline and Tines",
+          "Velvet Rope"
+        ]
       }
     ],
-    "total": 36
+    "total": 100
   },
   "diptych": {
     "categories": [

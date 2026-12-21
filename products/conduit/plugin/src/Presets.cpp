@@ -3,9 +3,6 @@
 
 #include "ConduitPresetsData.h"
 
-#include <algorithm>
-#include <array>
-#include <string_view>
 #include <utility>
 
 namespace cd {
@@ -13,13 +10,6 @@ namespace cd {
 hba::host::FactoryPresets PresetTraits::factory() {
     return {ConduitPresetsData::namedResourceList, ConduitPresetsData::originalFilenames,
             ConduitPresetsData::namedResourceListSize, ConduitPresetsData::getNamedResource};
-}
-
-int PresetTraits::categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 6> kOrder{"Stereo Parting",      "Kick-Sub Phase Lock",
-                                                            "Vocal & Lead Pocket", "Sympathetic Magnet",
-                                                            "STN & Drum Glue",     "Master Bus Field"};
-    return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin());
 }
 
 void PresetTraits::apply(Stores& stores, const Preset& preset) {

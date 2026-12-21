@@ -153,175 +153,280 @@
     "mod6Follow": "Own",
     "mod6Ratio": "\u00d71",
     "macroNames": [
+        "Bedrock",
         "Magnet",
-        "Parting",
-        "SubCarve",
-        "Band",
-        "Contour",
-        "Punch",
-        "Filter",
-        "Air"
+        "Stone",
+        "Silk",
+        "Wire",
+        "Heat",
+        "Frost",
+        "Folded"
     ],
     "modMatrix": [
         {
             "source": "Macro 1",
-            "dest": "force",
-            "amount": 1.0
+            "dest": "subFreq",
+            "amount": 0.54
         },
         {
             "source": "Macro 1",
-            "dest": "magnetHarm",
-            "amount": 0.65
-        },
-        {
-            "source": "Macro 1",
-            "dest": "toneTilt",
-            "amount": 0.56
-        },
-        {
-            "source": "Macro 2",
-            "dest": "parting",
-            "amount": 0.66
-        },
-        {
-            "source": "Macro 2",
-            "dest": "partWidth",
-            "amount": 0.75
-        },
-        {
-            "source": "Macro 2",
-            "dest": "width",
-            "amount": 0.55
-        },
-        {
-            "source": "Macro 3",
             "dest": "subDuck",
-            "amount": 0.78
-        },
-        {
-            "source": "Macro 3",
-            "dest": "subGain",
-            "amount": -0.45
-        },
-        {
-            "source": "Macro 3",
-            "dest": "subPhaseDeg",
-            "amount": 0.55
-        },
-        {
-            "source": "Macro 4",
-            "dest": "focusLowHz",
-            "amount": 0.68
-        },
-        {
-            "source": "Macro 4",
-            "dest": "toneTilt",
-            "amount": -0.7
-        },
-        {
-            "source": "Macro 4",
-            "dest": "outputGain",
-            "amount": -0.3
-        },
-        {
-            "source": "Macro 5",
-            "dest": "sineGain",
-            "amount": -0.98
-        },
-        {
-            "source": "Macro 5",
-            "dest": "noiseGain",
-            "amount": 0.72
-        },
-        {
-            "source": "Macro 5",
-            "dest": "outputGain",
-            "amount": -0.18
-        },
-        {
-            "source": "Macro 6",
-            "dest": "drive",
-            "amount": 0.74,
+            "amount": 0.7,
             "map": [
                 [
-                    0.0,
-                    0.0,
-                    0.0,
+                    0,
+                    0,
+                    0,
                     "smooth"
                 ],
                 [
                     0.5,
-                    0.36,
-                    0.0,
+                    0.34,
+                    0,
                     "smooth"
                 ],
                 [
-                    1.0,
-                    1.0,
-                    0.0,
+                    1,
+                    1,
+                    0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "noiseGain",
+            "amount": -0.46
+        },
+        {
+            "source": "Macro 2",
+            "dest": "force",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "magnetGlue",
+            "amount": 0.49
+        },
+        {
+            "source": "Macro 2",
+            "dest": "toneTilt",
+            "amount": 0.59
+        },
+        {
+            "source": "Macro 3",
+            "dest": "subFreq",
+            "amount": -0.61
+        },
+        {
+            "source": "Macro 3",
+            "dest": "keyTilt",
+            "amount": -0.72
+        },
+        {
+            "source": "Macro 3",
+            "dest": "toneTilt",
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 4",
+            "dest": "attackMs",
+            "amount": 0.73
+        },
+        {
+            "source": "Macro 4",
+            "dest": "releaseMs",
+            "amount": 0.52,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.34,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 4",
+            "dest": "noiseGain",
+            "amount": -0.59
+        },
+        {
+            "source": "Macro 5",
+            "dest": "sineGain",
+            "amount": -0.65,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 5",
+            "dest": "transWeight",
+            "amount": 0.64
+        },
+        {
+            "source": "Macro 5",
+            "dest": "toneTilt",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 6",
+            "dest": "drive",
+            "amount": 0.43,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.34,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
                     "smooth"
                 ]
             ]
         },
         {
             "source": "Macro 6",
-            "dest": "transPunch",
-            "amount": -0.52
+            "dest": "toneTilt",
+            "amount": 0.59
+        },
+        {
+            "source": "Macro 6",
+            "dest": "sineGain",
+            "amount": -0.59
         },
         {
             "source": "Macro 6",
             "dest": "outputGain",
-            "amount": -0.42
+            "amount": -0.121
         },
         {
             "source": "Macro 7",
             "dest": "filterHz",
-            "amount": -0.88,
+            "amount": -0.79,
             "map": [
                 [
-                    0.0,
-                    0.0,
-                    0.0,
+                    0,
+                    0,
+                    0,
                     "smooth"
                 ],
                 [
-                    0.45,
-                    0.68,
-                    0.0,
+                    0.5,
+                    0.64,
+                    0,
                     "smooth"
                 ],
                 [
-                    1.0,
-                    1.0,
-                    0.0,
+                    1,
+                    1,
+                    0,
                     "smooth"
                 ]
             ]
         },
         {
             "source": "Macro 7",
-            "dest": "filterRes",
-            "amount": 0.36
+            "dest": "toneTilt",
+            "amount": 0.6
         },
         {
             "source": "Macro 7",
-            "dest": "toneTilt",
-            "amount": -0.26
+            "dest": "width",
+            "amount": -0.46,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.34,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 8",
-            "dest": "toneTilt",
-            "amount": 0.64
+            "dest": "parting",
+            "amount": -0.34
         },
         {
             "source": "Macro 8",
             "dest": "width",
-            "amount": 0.7
+            "amount": -0.86
         },
         {
             "source": "Macro 8",
-            "dest": "noiseGain",
-            "amount": 0.42
+            "dest": "partFreqHz",
+            "amount": 0.72,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.34,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Key Env",
