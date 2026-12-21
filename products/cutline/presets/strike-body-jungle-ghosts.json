@@ -11,7 +11,7 @@
     "motion2Length": "1 bar",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Ghosts",
+        "Rushes",
         "Strip",
         "Build",
         "Hand",
@@ -25,6 +25,36 @@
             "source": "Macro 1",
             "dest": "density",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "swing",
+            "amount": 0.28
+        },
+        {
+            "source": "Macro 1",
+            "dest": "velocity",
+            "amount": -0.08,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",

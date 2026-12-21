@@ -1,0 +1,56 @@
+{
+    "format": 3,
+    "name": "Razor Fade",
+    "category": "Turnarounds",
+    "bars": 1,
+    "lanes": {
+        "kick": {
+            "core": "X.....x.........",
+            "groove": "...........x....",
+            "detail": "...o.....o......"
+        },
+        "snare": {
+            "core": "....X.......X..."
+        },
+        "ghost": {
+            "groove": ".........o......",
+            "detail": ".......o........",
+            "offsetMs": 2
+        },
+        "clap": {
+            "groove": "............x...",
+            "detail": "...............o",
+            "offsetMs": 4
+        },
+        "hat": {
+            "core": "..x....o......x.",
+            "groove": "...o......x.....",
+            "detail": "o.....o.o..o...."
+        },
+        "percA": {
+            "groove": ".............X..",
+            "detail": "...........o....",
+            "offsetMs": -2
+        },
+        "percB": {
+            "groove": ".....X..........",
+            "detail": "...............o",
+            "offsetMs": 3
+        }
+    },
+    "edits": [
+        {
+            "lane": "percA",
+            "step": 13,
+            "ratchet": 2
+        }
+    ],
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "kick": "...............x",
+            "snare": "...............X",
+            "hat": "...............o"
+        }
+    }
+}

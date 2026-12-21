@@ -102,7 +102,7 @@
     "motion2Length": "1 bar",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Busy",
+        "Breakout",
         "Strip",
         "Build",
         "Hand",
@@ -118,9 +118,64 @@
             "amount": 0.5
         },
         {
+            "source": "Macro 1",
+            "dest": "voice2Character",
+            "amount": 0.23
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice1Sweep",
+            "amount": 0.27,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
             "source": "Macro 2",
             "dest": "density",
             "amount": -0.5
+        },
+        {
+            "source": "Macro 2",
+            "dest": "busCutoff",
+            "amount": -0.55,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 3",

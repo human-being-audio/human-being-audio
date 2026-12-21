@@ -102,7 +102,7 @@
     "motion2Length": "1/4",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Busy",
+        "Swerve",
         "Strip",
         "Build",
         "Stutter",
@@ -118,9 +118,64 @@
             "amount": 0.5
         },
         {
+            "source": "Macro 1",
+            "dest": "voice1ToneB",
+            "amount": -0.33
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice2Pitch",
+            "amount": 0.38,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
             "source": "Macro 2",
             "dest": "density",
             "amount": -0.5
+        },
+        {
+            "source": "Macro 2",
+            "dest": "voice1Decay",
+            "amount": -0.35,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 3",

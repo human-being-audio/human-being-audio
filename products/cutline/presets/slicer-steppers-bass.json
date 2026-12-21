@@ -14,7 +14,7 @@
     "motion2Length": "1/4",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Long",
+        "Stagger",
         "Stab",
         "Strum",
         "Push",
@@ -27,7 +27,37 @@
         {
             "source": "Macro 1",
             "dest": "gateLen",
-            "amount": 0.45
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 1",
+            "dest": "strumMs",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 1",
+            "dest": "swing",
+            "amount": 0.31,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
@@ -63,6 +93,11 @@
             "source": "Macro 6",
             "dest": "motion2Depth",
             "amount": 1.0
+        },
+        {
+            "source": "Macro 6",
+            "dest": "shiftMs",
+            "amount": 0.47
         },
         {
             "source": "Motion 2",

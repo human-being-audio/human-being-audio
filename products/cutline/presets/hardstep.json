@@ -104,7 +104,7 @@
     "motion2Length": "2 bars",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Busy",
+        "Assault",
         "Bare",
         "Build",
         "Call",
@@ -118,6 +118,36 @@
             "source": "Macro 1",
             "dest": "density",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice1Character",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice2Decay",
+            "amount": -0.54,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",

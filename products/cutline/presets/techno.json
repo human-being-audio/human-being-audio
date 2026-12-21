@@ -104,7 +104,7 @@
     "motion2Feel": "Triplet",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Busy",
+        "Pound",
         "Boom",
         "Rise",
         "Triplets",
@@ -120,9 +120,49 @@
             "amount": 0.5
         },
         {
+            "source": "Macro 1",
+            "dest": "voice1Character",
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice1Sweep",
+            "amount": 0.38,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
             "source": "Macro 2",
             "dest": "voice1Decay",
-            "amount": 0.6
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 2",
+            "dest": "voice1Pitch",
+            "amount": -0.15
+        },
+        {
+            "source": "Macro 2",
+            "dest": "voice1Level",
+            "amount": -0.07
         },
         {
             "source": "Macro 3",
@@ -183,6 +223,11 @@
             "source": "Macro 5",
             "dest": "voice5Decay",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 5",
+            "dest": "voice1Decay",
+            "amount": -0.35
         },
         {
             "source": "Macro 6",

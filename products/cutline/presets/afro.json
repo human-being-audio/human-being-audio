@@ -113,12 +113,37 @@
         {
             "source": "Macro 1",
             "dest": "density",
-            "amount": 0.5
+            "amount": 0.5,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "swing",
             "amount": 0.4
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice5Pan",
+            "amount": 0.55
         },
         {
             "source": "Macro 2",

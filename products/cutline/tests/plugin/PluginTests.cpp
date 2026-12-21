@@ -47,7 +47,7 @@ void requireDefaultState(PluginProcessor& proc) {
 }
 } // namespace
 
-TEST_CASE("The factory presets load: drum, Strike Body and slicer presets in eight categories", "[plugin]") {
+TEST_CASE("The factory presets load: drum, Strike Body and slicer presets in eleven categories", "[plugin]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
     const auto& all = proc.presets.all();
@@ -62,9 +62,10 @@ TEST_CASE("The factory presets load: drum, Strike Body and slicer presets in eig
         CHECK(proc.presets.currentName() == all[i].name);
         CHECK(proc.patterns.bank() == GrooveState(all[i].bank).bank);
     }
-    CHECK(factory == 56);
+    CHECK(factory == 100);
     CHECK(categories == std::set<std::string>{"Drum & Bass", "Halftime", "Jungle", "Breaks", "Club", "Bass Music",
-                                              "Strike Body", "MIDI Slicer"});
+                                              "Strike Body", "MIDI Slicer", "Call & Response", "Turnarounds",
+                                              "Minimal"});
 }
 
 TEST_CASE("A new instance opens on the default beat", "[plugin]") {

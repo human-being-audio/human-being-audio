@@ -403,6 +403,23 @@
         "presets": ["Breaks", "Broken Beat", "Electro", "Nu Skool Breaks"]
       },
       {
+        "category": "Call & Response",
+        "presets": [
+          "Cinderblock",
+          "Copperhead",
+          "Crossfire",
+          "Dogfight",
+          "Dub Siren",
+          "High Wire",
+          "Pirate Reply",
+          "Pressure Drop",
+          "Rain Check",
+          "Steel Parrot",
+          "Stolen Bell",
+          "Switchyard"
+        ]
+      },
+      {
         "category": "Club",
         "presets": [
           "Afro House",
@@ -455,13 +472,38 @@
       {
         "category": "MIDI Slicer",
         "presets": [
+          "Slicer: Back Alley",
+          "Slicer: Bass Courier",
+          "Slicer: Bottle Rocket",
           "Slicer: Break Arp",
+          "Slicer: Call Waiting",
+          "Slicer: Clock Tower",
+          "Slicer: Curtain Call",
+          "Slicer: Ferry Horn",
+          "Slicer: Folding Fan",
+          "Slicer: Glass Shuffle",
           "Slicer: Half-Step Chops",
+          "Slicer: Horsepower",
           "Slicer: Liquid Strum",
           "Slicer: Live Clip Re-Slicer",
           "Slicer: Neuro Bass + Stab",
+          "Slicer: Signal Fires",
           "Slicer: Steppers Bass",
+          "Slicer: Sunken Keys",
           "Slicer: UKG Chord Stabs"
+        ]
+      },
+      {
+        "category": "Minimal",
+        "presets": [
+          "Bare Wire",
+          "Cardboard Crown",
+          "Cold Storage",
+          "Moth Wing",
+          "No Witness",
+          "Pocket Change",
+          "Three Lamps",
+          "Tin Roof"
         ]
       },
       {
@@ -472,9 +514,26 @@
           "Strike Body: Metallic Poly",
           "Strike Body: Neuro Snare"
         ]
+      },
+      {
+        "category": "Turnarounds",
+        "presets": [
+          "Brake Dust",
+          "Flashbulb",
+          "Floor Tom Fall",
+          "Hot Mic",
+          "Last Train",
+          "Razor Fade",
+          "Roundhouse",
+          "Siren Exit",
+          "Splice Point",
+          "Torque Wrench",
+          "Trap Door",
+          "Wild Pitch"
+        ]
       }
     ],
-    "total": 56
+    "total": 100
   },
   "torus-glide": {
     "categories": [

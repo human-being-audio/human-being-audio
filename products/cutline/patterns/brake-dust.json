@@ -1,0 +1,61 @@
+{
+    "format": 3,
+    "name": "Brake Dust",
+    "category": "Turnarounds",
+    "bars": 1,
+    "lanes": {
+        "kick": {
+            "core": "X..x............",
+            "groove": "..........x.....",
+            "detail": "..............o."
+        },
+        "snare": {
+            "core": "....X.......X...",
+            "offsetMs": 2
+        },
+        "ghost": {
+            "groove": ".......o.o......",
+            "detail": ".....o..........",
+            "offsetMs": 2
+        },
+        "clap": {
+            "groove": "............x...",
+            "detail": "...............o",
+            "offsetMs": 4
+        },
+        "hat": {
+            "core": "x.....x.....x...",
+            "groove": "..x.......x.....",
+            "detail": "....o..oo.......",
+            "offsetMs": -1
+        },
+        "openHat": {
+            "groove": "..............x."
+        },
+        "percA": {
+            "groove": ".............X..",
+            "detail": "...........o....",
+            "offsetMs": -2
+        },
+        "percB": {
+            "groove": "...........X....",
+            "detail": ".............o..",
+            "offsetMs": 3
+        }
+    },
+    "edits": [
+        {
+            "lane": "hat",
+            "step": 12,
+            "ratchet": 2
+        }
+    ],
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "kick": "........x.....x.",
+            "snare": "..........x.xx.X",
+            "ghost": ".........o......"
+        }
+    }
+}

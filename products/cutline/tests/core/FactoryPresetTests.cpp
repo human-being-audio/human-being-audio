@@ -79,18 +79,22 @@ bool isSlicer(const Preset& preset) { return preset.category == "MIDI Slicer"; }
 
 } // namespace
 
-TEST_CASE("There are 56 factory presets and every one is a Cutline 3 preset", "[presets]") {
+TEST_CASE("The Cutline bank covers drum, performance and MIDI slicer categories", "[presets]") {
     const auto presets = loadPresets();
-    CHECK(presets.size() == 56);
-    const std::set<std::string> categories{"Drum & Bass", "Halftime",   "Jungle",      "Breaks",
-                                           "Club",        "Bass Music", "Strike Body", "MIDI Slicer"};
+    CHECK(presets.size() == 100);
+    const std::set<std::string> categories{
+        "Drum & Bass", "Halftime",    "Jungle",          "Breaks",      "Club",   "Bass Music",
+        "Strike Body", "MIDI Slicer", "Call & Response", "Turnarounds", "Minimal"};
     std::map<std::string, int> perCategory;
     for (const auto& [name, preset] : presets) {
         INFO(name);
         CHECK(categories.count(preset.category) == 1);
         ++perCategory[preset.category];
     }
-    CHECK(perCategory["MIDI Slicer"] == 7);
+    CHECK(perCategory["MIDI Slicer"] == 19);
+    CHECK(perCategory["Call & Response"] == 12);
+    CHECK(perCategory["Turnarounds"] == 12);
+    CHECK(perCategory["Minimal"] == 8);
     CHECK(perCategory["Strike Body"] == 4);
 }
 
@@ -108,6 +112,11 @@ TEST_CASE("Every drum preset fills all four scenes from the pattern library, wit
         if (isSlicer(preset))
             continue;
         ++drum;
+        const auto& main = preset.bank.scenes.front();
+        if (preset.category == "Call & Response")
+            CHECK(patternBars(main) == 2);
+        if (preset.category == "Turnarounds")
+            CHECK(patternBars(main) == 1);
         const bool strikeBody = preset.category == "Strike Body";
         CHECK(preset.params.choice(ParamId::noteMap) ==
               static_cast<int>(strikeBody ? NoteMap::strikeBody : NoteMap::liveRack));
@@ -120,13 +129,13 @@ TEST_CASE("Every drum preset fills all four scenes from the pattern library, wit
             CHECK((source->category == "Strike Body") == strikeBody);
         }
     }
-    CHECK(drum == 49);
+    CHECK(drum == 81);
 }
 
 TEST_CASE("Every library pattern is played by a factory preset", "[presets]") {
     const auto presets = loadPresets();
     const auto library = loadPatterns();
-    CHECK(library.size() == 88);
+    CHECK(library.size() == 120);
     std::set<std::string> played;
     for (const auto& [name, preset] : presets) {
         for (const auto& scene : preset.bank.scenes) {
@@ -143,14 +152,17 @@ TEST_CASE("Every library pattern is played by a factory preset", "[presets]") {
 TEST_CASE("The slicer presets start in MIDI Slicer mode with a gate and a pattern", "[presets]") {
     const auto presets = loadPresets();
     const auto library = loadPatterns();
-    for (const char* name :
+    for (const char* original :
          {"Slicer: UKG Chord Stabs", "Slicer: Liquid Strum", "Slicer: Break Arp", "Slicer: Neuro Bass + Stab",
           "Slicer: Live Clip Re-Slicer", "Slicer: Steppers Bass", "Slicer: Half-Step Chops"}) {
+        INFO(original);
+        REQUIRE(presets.count(original) == 1);
+        CHECK(isSlicer(presets.at(original)));
+    }
+    for (const auto& [name, preset] : presets) {
+        if (!isSlicer(preset))
+            continue;
         INFO(name);
-        const auto found = presets.find(name);
-        REQUIRE(found != presets.end());
-        const Preset& preset = found->second;
-        CHECK(preset.category == "MIDI Slicer");
         CHECK(preset.params.choice(ParamId::engineMode) == static_cast<int>(EngineMode::slicer));
         CHECK(preset.bank.slicerSteps[0].on());
         CHECK(findPattern(library, preset.bank.scenes[0]) != nullptr);
@@ -161,15 +173,22 @@ TEST_CASE("The slicer presets start in MIDI Slicer mode with a gate and a patter
     CHECK(presets.at("Slicer: UKG Chord Stabs").params[ParamId::swing] > 0.3f);
 }
 
-// The macros of every factory preset come from tools/assign_macros.py: eight, named and routed, resting at 0, with
-// three of the sixteen matrix slots left for the player.
-TEST_CASE("Every factory preset has eight named macros, each routed, with three matrix slots free", "[presets]") {
+TEST_CASE("Each preset has its own first gesture, eight playable macros and four free routes", "[presets]") {
     const auto presets = loadPresets();
+    std::set<std::set<ModDest>> gestures;
+    std::set<MacroNames> labels;
     for (const auto& [name, preset] : presets) {
         INFO(name);
         const auto used = std::count_if(preset.routes.begin(), preset.routes.end(),
                                         [](const ModRoute& route) { return route.active(); });
-        CHECK(used <= kModSlotCount - 3);
+        CHECK(used <= kModSlotCount - 4);
+        std::set<ModDest> first;
+        for (const ModRoute& route : preset.routes)
+            if (route.active() && route.source == macroSource(0))
+                first.insert(route.dest);
+        CHECK(first.size() >= 2);
+        CHECK(gestures.insert(first).second);
+        CHECK(labels.insert(preset.macroNames).second);
         for (int k = 0; k < kMacroCount; ++k) {
             INFO("macro " << k + 1);
             CHECK(!preset.macroNames[static_cast<std::size_t>(k)].empty());
