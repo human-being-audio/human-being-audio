@@ -155,12 +155,10 @@ function(hba_add_visage)
 endfunction()
 
 function(hba_add_juce)
-    # Every product lists its factory presets as programs. JUCE's VST3 wrapper then adds a Program parameter it marks
-    # automatable, and Ableton Live, which counts automatable parameters, empties the device panel of a product already
-    # at 64. The script leaves the program list and makes that parameter non-automatable: a program change loads a
-    # whole preset, which is never something to automate. It is a CMake script, not a PATCHES file: CPM applies those
-    # with whichever `patch` it finds, and the one on Windows runners cannot match a hunk in JUCE's CRLF sources.
-    set(juce_patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/juce/juce-9.0.7-vst3-program-not-automatable.cmake")
+    # JUCE's wrappers as the studio ships them (the script says what it changes and why). It is a CMake script, not a
+    # PATCHES file: CPM applies those with whichever `patch` it finds, and the one on Windows runners cannot match a
+    # hunk in JUCE's CRLF sources.
+    set(juce_patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/juce/juce-9.0.7.cmake")
     set(juce_sha256 3c05d36036cd218d4102183e202175a73560b97b083ae3b31a39e02ea012d4d9)
     # As for Visage: CPM never patches a cached source directory again, so the directory is keyed on the script.
     hba_patch_digest("${juce_patch}" juce_patch_digest)
@@ -184,6 +182,12 @@ function(hba_add_juce)
             "and empty the device panel of a product at 64 automatable parameters. Run ${juce_patch} as JUCE's "
             "PATCH_COMMAND in hba_add_juce (for a new JUCE, make it set ProgramChangeParameter's flags to "
             "kIsProgramChange alone).")
+    endif()
+    file(READ "${JUCE_SOURCE_DIR}/modules/juce_audio_plugin_client/juce_audio_plugin_client_AUv3.mm" juce_auv3_wrapper)
+    if(NOT juce_auv3_wrapper MATCHES "midiMessages\\.clear\\(\\);[\r\n ]+{[\r\n ]+const ScopedLock sl \\(getAudioProcessor\\(\\)\\.getCallbackLock\\(\\)\\);[\r\n ]+getAudioProcessor\\(\\)\\.reset\\(\\);")
+        message(FATAL_ERROR "JUCE's AUv3 wrapper in ${JUCE_SOURCE_DIR} does not reset the processor when a host resets "
+            "the unit: held notes and tails would ring on through a transport stop. Run ${juce_patch} as JUCE's "
+            "PATCH_COMMAND in hba_add_juce.")
     endif()
     # Release artifacts keep JUCE's whole-program LTO. CI check builds (the "ci" preset) turn it off: each LTO link
     # takes 50-90 s and only the release workflow ships what it produces.
