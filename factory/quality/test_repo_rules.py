@@ -3232,6 +3232,32 @@ class QueueGuardTests(unittest.TestCase):
 
 
 class SweepDepthTests(unittest.TestCase):
+    def test_shards_preserve_the_sampled_sounds(self):
+        hits = repo_rules.local_sweep_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Sampling within a shard misses factory sounds. Use hba::core::test::sweepSlice to partition "
+                "the global sample instead:\n" + "\n".join(hits)
+            )
+
+    def test_shard_rule_allows_global_sweeps_and_tempo_steps(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = "products/tract-form/tests/engine/DryAuditionTests.cpp"
+            files = _write_tree(
+                root,
+                {
+                    path: (
+                        "const std::size_t stride = kAuditionSlices * static_cast<std::size_t>(hba::core::test::sweepStep(25));\n"
+                        "for (std::size_t idx = begin; idx < end; idx += static_cast<std::size_t>(hba::core::test::sweepStep(4))) {}\n"
+                        "for (int bpm = 80; bpm <= 180; bpm += 7 * sweepStep(5)) {}\n"
+                        "for (int i = 0; i < n; i += sweepStep(4)) {}\n"
+                        "// slices * sweepStep(25)\n"
+                    )
+                },
+            )
+            self.assertEqual(repo_rules.local_sweep_hits(files, root), [f"{path}:1", f"{path}:2"])
+
     def test_the_merge_queue_and_main_always_play_full_sweeps(self):
         self.assertEqual(
             repo_rules.TEST_DEPTH_LINE,

@@ -58,9 +58,8 @@ constexpr std::size_t kDryMatchSlices = 4;
 void checkDryAuditionSlice(std::size_t slice) {
     const auto bank = factoryBank();
     REQUIRE(bank.size() >= 100);
-    const std::size_t stride = kAuditionSlices * static_cast<std::size_t>(hba::core::test::sweepStep(25));
     std::vector<DryAudition> rows;
-    for (std::size_t i = slice; i < bank.size(); i += stride) {
+    for (auto i : hba::core::test::sweepSlice(bank.size(), slice, kAuditionSlices, 25)) {
         const Preset& preset = bank[i];
         auto setup = offline::audition(preset);
         const auto designed = offline::render(preset, setup);
@@ -126,8 +125,7 @@ Preset withSpaceAndLimiterOff(Preset preset) {
 void checkDryMatchesSpaceOffSlice(std::size_t slice) {
     const auto bank = factoryBank();
     REQUIRE(bank.size() >= 100);
-    const std::size_t stride = kDryMatchSlices * static_cast<std::size_t>(hba::core::test::sweepStep(25));
-    for (std::size_t i = slice; i < bank.size(); i += stride) {
+    for (auto i : hba::core::test::sweepSlice(bank.size(), slice, kDryMatchSlices, 25)) {
         CAPTURE(bank[i].name);
         auto setup = offline::audition(bank[i]);
         setup.seconds = std::min(setup.seconds, 3.0);

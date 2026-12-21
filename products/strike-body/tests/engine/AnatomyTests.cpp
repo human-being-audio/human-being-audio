@@ -830,9 +830,7 @@ void checkAnatomyLayerEnergyQuarter(std::size_t quarter) {
     std::array<float, sb::Anatomy::kColumns * sb::Anatomy::kRows> power{};
     Stats energy;
     const auto presets = factoryPresets();
-    const std::size_t begin = quarter * presets.size() / 4;
-    const std::size_t end = (quarter + 1) * presets.size() / 4;
-    for (std::size_t idx = begin; idx < end; idx += static_cast<std::size_t>(hba::core::test::sweepStep(5))) {
+    for (auto idx : hba::core::test::sweepSlice(presets.size(), quarter, 4, 5)) {
         const auto& [name, set] = presets[idx];
         const auto renders = sb::renderAnatomyLayers(set, sb::defaultRoutes(), sb::defaultModCurves(), kSr);
         for (int layer = 0; layer < sb::Anatomy::layerCount; ++layer) {
@@ -864,9 +862,7 @@ void checkAnatomyLayerEnergyQuarter(std::size_t quarter) {
 
 void checkAnatomyKeyQuarter(std::size_t quarter) {
     const auto presets = factoryPresets();
-    const std::size_t begin = quarter * presets.size() / 4;
-    const std::size_t end = (quarter + 1) * presets.size() / 4;
-    for (std::size_t idx = begin; idx < end; idx += static_cast<std::size_t>(hba::core::test::sweepStep(5))) {
+    for (auto idx : hba::core::test::sweepSlice(presets.size(), quarter, 4, 5)) {
         const auto& [name, set] = presets[idx];
         INFO(name);
         const auto a = sb::renderAnatomy(set, sb::defaultRoutes(), sb::defaultModCurves(), kSr);
