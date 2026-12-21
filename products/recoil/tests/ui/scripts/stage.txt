@@ -51,4 +51,4 @@ down 360 400
 up 360 400
 tick 20
 
-assert openGestures == 0
+expect gestures 0
