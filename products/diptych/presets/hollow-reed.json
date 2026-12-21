@@ -179,12 +179,32 @@
         {
             "source": "Macro 1",
             "dest": "f2Cutoff",
-            "amount": 0.3
+            "amount": 0.3,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.38,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
             "dest": "f1Res",
-            "amount": 0.4
+            "amount": 0.36
         },
         {
             "source": "Macro 3",
@@ -295,6 +315,11 @@
             "source": "Macro 8",
             "dest": "outputGain",
             "amount": -0.821
+        },
+        {
+            "source": "Macro 2",
+            "dest": "f2Cutoff",
+            "amount": -0.1
         }
     ]
 }

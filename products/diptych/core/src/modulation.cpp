@@ -19,7 +19,7 @@ ModRoute makeRoute(ModSource source, ParamId param, float amount, hba::dsp::MapC
 ModRoutes defaultRoutes() noexcept {
     using S = ModSource;
     using P = ParamId;
-    const std::array<ModRoute, 18> list{{
+    const std::array<ModRoute, 19> list{{
         makeRoute(S::mod1, P::f1Cutoff, kSweepAmount),
         makeRoute(S::wheel, P::f1Cutoff, kWheelCutoffAmount),
         makeRoute(S::pressure, P::f1Res, kPressureResAmount),
@@ -29,16 +29,16 @@ ModRoutes defaultRoutes() noexcept {
         makeRoute(S::macro1, P::f1Cutoff, 0.375f),
         makeRoute(S::macro2, P::f1Res, 0.45f),
         makeRoute(S::macro3, P::f1Drive, 0.8f),
-        makeRoute(S::macro4, P::f2Cutoff, 0.3f),
+        makeRoute(S::macro4, P::f2Cutoff, 0.21f),
         makeRoute(S::macro5, P::f2Res, 0.45f),
         makeRoute(S::macro6, P::balance, 1.0f),
-        makeRoute(S::macro7, P::motion, 0.9f),
+        makeRoute(S::macro7, P::motion, 0.45f),
         makeRoute(S::macro8, P::mix, -1.0f),
-        // Level trims, fitted with the macro audit: no macro moves the level by more than 3 dB.
-        makeRoute(S::macro1, P::outputGain, -0.1f),
+        makeRoute(S::macro1, P::outputGain, -0.388f),
         makeRoute(S::macro2, P::outputGain, -0.25f),
         makeRoute(S::macro5, P::outputGain, -0.25f),
-        makeRoute(S::macro8, P::outputGain, -0.35f),
+        makeRoute(S::macro8, P::outputGain, -0.4f),
+        makeRoute(S::macro6, P::outputGain, -0.15f),
     }};
     ModRoutes routes{};
     std::copy(list.begin(), list.end(), routes.begin());

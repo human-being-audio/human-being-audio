@@ -14,7 +14,7 @@ const manual: ProductManual = {
     "Drag a filter’s numbered handle on the stage: sideways for its cutoff, up and down for its resonance.",
     "Click either model above the graph, choose an instrument and play through a few filters. Try Nitride’s Phase Warp into Kymogram’s Neuro Snarl. Click Show response to return to the circuit.",
     "Pick how the two are wired under the circuit: Serial, Parallel, Left/Right or Mid/Side. Drag BALANCE to lean the sound on one filter.",
-    "Open the library from the preset name and load a factory preset, then move its eight macros.",
+    "Open the library from the preset name to explore 100 factory sounds. Start in Signature. Try Snarl in Razorwire Reese on a bass line, Speak in The Last Payphone on a voice or Spring in Night Bus Dub on a chord. The fourth macro in each brings in a second Motion lane.",
     "To play a cutoff from a keyboard, send MIDI to Diptych and route Key to the cutoff at +100%.",
   ],
   examples: [

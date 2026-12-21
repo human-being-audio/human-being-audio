@@ -210,6 +210,26 @@
             "source": "Macro 8",
             "dest": "balance",
             "amount": 0.55
+        },
+        {
+            "source": "Macro 3",
+            "dest": "f1Cutoff",
+            "amount": 0.265
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
+            "source": "Macro 5",
+            "dest": "f1Res",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 6",
+            "dest": "f1Cutoff",
+            "amount": -0.22
         }
     ]
 }

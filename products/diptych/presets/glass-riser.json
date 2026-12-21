@@ -133,7 +133,7 @@
         {
             "source": "Macro 1",
             "dest": "f1Cutoff",
-            "amount": 0.3
+            "amount": 0.18
         },
         {
             "source": "Macro 2",
@@ -193,7 +193,7 @@
         {
             "source": "Macro 1",
             "dest": "outputGain",
-            "amount": 0.383,
+            "amount": 0.245,
             "map": [
                 [
                     0.0,
@@ -243,7 +243,7 @@
         {
             "source": "Macro 8",
             "dest": "outputGain",
-            "amount": 0.159,
+            "amount": 0.223,
             "map": [
                 [
                     0.0,
@@ -259,7 +259,7 @@
                 ],
                 [
                     1.0,
-                    -1.0,
+                    -0.998,
                     0.0,
                     "line"
                 ]
