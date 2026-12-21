@@ -1694,8 +1694,26 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "PLAYED_CCS in web/lib/manuals/kit.ts:\n" + "\n".join(gaps)
             )
 
+    def test_controller_exemptions_follow_the_learn_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    repo_rules.MIDI_LEARN_CORE: "",
+                    "products/a/plugin/src/PluginProcessor.h": "hba::host::MidiLearn learn_{*this, {}};",
+                    "products/a/plugin/src/PluginProcessor.cpp": "if (msg.getControllerNumber() == 98) play();",
+                },
+            )
+            for first in (96, 99):
+                with self.subTest(first=first):
+                    (root / repo_rules.MIDI_LEARN_CORE).write_text(f'reserveRange<{first}, 101>("sets an NRPN");')
+                    gaps = repo_rules.played_controller_gaps(["a"], set(files), root)
+                    self.assertEqual(bool(gaps), first > 98)
+
     def test_played_controller_gaps_read_the_sink_the_pedal_and_controller_numbers(self):
         core = (
+            'reserveRange<0, 0>("selects a bank");\n'
             'inline const MidiLearn::Reserved kModWheelCc{1, "plays the Wheel source"};\n'
             'inline const MidiLearn::Reserved kSustainCc{64, "is the sustain pedal"};\n'
             'inline const MidiLearn::Reserved kSlideCc{74, "plays the Slide source"};\n'

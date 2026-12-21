@@ -46,7 +46,7 @@ class MidiLearn {
     // The host parameters in host order, each by its key (empty for one the editor never offers), and those of them
     // no controller may move, with why. Before the audio thread runs.
     explicit MidiLearn(std::vector<std::string> keys, std::vector<Reserved> own = {}, std::vector<Refused> refused = {})
-        : keys_(std::move(keys)) {
+        : keys_(std::move(keys)), own_(std::move(own)) {
         if (keys_.size() > static_cast<std::size_t>(kMaxParams))
             keys_.resize(static_cast<std::size_t>(kMaxParams));
         refused_.resize(keys_.size());
@@ -55,29 +55,22 @@ class MidiLearn {
                 refused_[static_cast<std::size_t>(at)] = r.why.empty() ? std::string("it is not learned") : r.why;
         for (auto& slot : params_)
             slot.store(kNone, std::memory_order_relaxed);
-        for (auto& r : own) {
-            if (r.cc < 0 || r.cc >= kControllers)
-                continue;
-            owned_[static_cast<std::size_t>(r.cc)] = true;
-            own_[static_cast<std::size_t>(r.cc)] = r.why.empty() ? std::string("is reserved") : std::move(r.why);
-        }
+        reserveRange<0, 0>("selects a bank");
+        reserveRange<32, 32>("selects a bank");
+        reserveRange<6, 6>("is data entry");
+        reserveRange<38, 38>("is data entry");
+        reserveRange<96, 101>("sets an RPN or NRPN");
+        reserveRange<120, 127>("is a channel-mode message");
+        for (const auto& r : own_)
+            if (r.cc >= 0 && r.cc < kControllers)
+                reasons_[static_cast<std::size_t>(r.cc)] =
+                    r.why.empty() ? std::string_view("is reserved") : std::string_view(r.why);
     }
 
-    // Why a controller is never learned, as a clause after "CC 7"; empty when it may be.
     std::string_view whyNot(int cc) const {
         if (cc < 0 || cc >= kControllers)
             return "is not a controller";
-        if (!own_[static_cast<std::size_t>(cc)].empty())
-            return own_[static_cast<std::size_t>(cc)];
-        if (cc == 0 || cc == 32)
-            return "selects a bank";
-        if (cc == 6 || cc == 38)
-            return "is data entry";
-        if (cc >= 96 && cc <= 101)
-            return "sets an RPN or NRPN";
-        if (cc >= 120)
-            return "is a channel-mode message";
-        return {};
+        return reasons_[static_cast<std::size_t>(cc)];
     }
 
     bool learnable(int cc) const { return whyNot(cc).empty(); }
@@ -224,7 +217,7 @@ class MidiLearn {
             return false;
         int armed = armed_.load(std::memory_order_acquire);
         if (armed != kNone && !(cc == kSustainPedal && value == 0)) {
-            if (neverLearned(cc)) {
+            if (!reasons_[static_cast<std::size_t>(cc)].empty()) {
                 publish(cc, armed, kNone, true);
             } else if (armed_.compare_exchange_strong(armed, kNone, std::memory_order_acq_rel)) {
                 const int previous = params_[static_cast<std::size_t>(cc)].load(std::memory_order_acquire);
@@ -248,10 +241,10 @@ class MidiLearn {
   private:
     static constexpr int kSustainPedal = 64;
 
-    // The audio thread's own test of learnable(), on what never changes after construction.
-    bool neverLearned(int cc) const noexcept HBA_NONBLOCKING {
-        return owned_[static_cast<std::size_t>(cc)] || cc == 0 || cc == 32 || cc == 6 || cc == 38 ||
-               (cc >= 96 && cc <= 101) || cc >= 120;
+    template <int First, int Last> void reserveRange(std::string_view why) {
+        static_assert(0 <= First && First <= Last && Last < kControllers);
+        for (int cc = First; cc <= Last; ++cc)
+            reasons_[static_cast<std::size_t>(cc)] = why;
     }
 
     void publish(int cc, int param, int previous, bool refused) noexcept HBA_NONBLOCKING {
@@ -266,8 +259,8 @@ class MidiLearn {
 
     std::vector<std::string> keys_;
     std::vector<std::string> refused_;
-    std::array<std::string, kControllers> own_{};
-    std::array<bool, kControllers> owned_{};
+    const std::vector<Reserved> own_; // Keeps the product's reason strings alive for the views below.
+    std::array<std::string_view, kControllers> reasons_{};
     std::array<std::atomic<int>, kControllers> params_{};
     std::atomic<int> armed_{kNone};
     std::atomic<std::uint32_t> changes_{0};

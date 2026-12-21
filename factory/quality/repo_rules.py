@@ -848,8 +848,7 @@ _SINK_HANDLER = re.compile(
 _SINK_CC = {"onModWheel": 1, "onSustain": 64, "onTimbre": 74}
 _SUSTAIN_TEST = re.compile(r"\bisSustainPedal(?:On|Off)?\s*\(")
 _CONTROLLER_TEST = re.compile(r"\bgetControllerNumber\s*\(\s*\)\s*==\s*(\d+)|\bisControllerOfType\s*\(\s*(\d+)\s*\)")
-# Never learned whatever a product does with them (hba::core::MidiLearn::whyNot).
-_NEVER_LEARNED = {0, 6, 32, 38, *range(96, 102), *range(120, 128)}
+_RESERVED_RANGE = re.compile(r"\breserveRange\s*<\s*(\d+)\s*,\s*(\d+)\s*>\s*\(")
 
 
 def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
@@ -857,10 +856,9 @@ def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: P
     the `learn_` member against the MidiExpressionParser sink's handlers with a body (onModWheel CC 1, onSustain
     CC 64, onTimbre CC 74, noexcept or not), sustain-pedal tests, getControllerNumber() == N and
     isControllerOfType(N) in the plug-in's sources and its core."""
-    constants = {
-        name: int(cc)
-        for name, cc in _RESERVED_CONSTANT.findall(strip_c((root / MIDI_LEARN_CORE).read_text(encoding="utf-8")))
-    }
+    core = strip_c((root / MIDI_LEARN_CORE).read_text(encoding="utf-8"))
+    constants = {name: int(cc) for name, cc in _RESERVED_CONSTANT.findall(core)}
+    never_learned = {cc for first, last in _RESERVED_RANGE.findall(core) for cc in range(int(first), int(last) + 1)}
     gaps: list[str] = []
     for slug in slugs:
         sources = [
@@ -894,7 +892,7 @@ def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: P
             gaps.append(f"{slug}: no `hba::host::MidiLearn learn_{{*this, {{...}}}}` member in its plug-in sources")
             continue
         for cc, where in sorted(played.items()):
-            if cc not in reserved and cc not in _NEVER_LEARNED:
+            if cc not in reserved and cc not in never_learned:
                 gaps.append(f"{slug}: plays CC {cc} ({where}) but learn_ does not reserve it")
         gaps += [
             f"{slug}: learn_ reserves CC {cc}, which nothing in its MIDI handling plays"
