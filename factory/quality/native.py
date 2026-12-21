@@ -65,19 +65,10 @@ TEST_ALLOWANCE = "cmake/test-budget/allowance.json"
 # studio-lint, which then checks every translation unit of every product.
 FORMAT_SETTINGS = {".clang-format", ".clang-format-ignore"}
 TIDY_SETTINGS = {".clang-tidy"}
-# Files no CI build reads: clangd's settings reach only editors, and the CI health report, CI summary tests and repo
-# rules are run by hand, by the weekly task or by the plan job's unit tests on every change.
 NO_BUILD_INPUTS = {
     ".clangd",
     "factory/quality/ci_health.py",
-    "factory/quality/test_ci_health.py",
-    "factory/quality/test_ci_summary.py",
     "factory/quality/repo_rules.py",
-    "factory/quality/test_repo_rules.py",
-    "factory/quality/test_catalog.py",
-    "factory/quality/test_macros_lib.py",
-    "factory/quality/test_native.py",
-    "factory/quality/test_performance.py",
 }
 # Python configuration and lockfiles that trigger the Python checks job without rebuilding C++ products.
 PYTHON_CONFIG_INPUTS = {
@@ -1000,7 +991,12 @@ def _selected_checks(
 ) -> Plan:
     python = changes_python(changes)
     if changes is not None:
-        changes = [p for p in changes if p not in NO_BUILD_INPUTS]
+        changes = [
+            p
+            for p in changes
+            if p not in NO_BUILD_INPUTS
+            and not (re.fullmatch(r"factory/quality/test_\w+\.py", p) and (root / p).is_file())
+        ]
     scoped: dict[str, set[str]] = {}
     for path, compare in (("studio.json", changed_catalogue), (TEST_ALLOWANCE, changed_allowances)):
         if not base or path not in (changes or ()):
