@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""Canonical macro & route author for Aperture's 36 factory presets.
-
-Reads each preset's resting parameter state, preserves non-macro expressive routes
-(Mod 1..4, Env, Key, Bend, Wheel, Slide, Pressure), and writes 8 bespoke, distinct,
-single-word capitalised macros (<= 9 chars), leaving >= 4 free matrix slots out of 32.
-
-Usage:
-  python3 products/aperture/tools/assign_macros.py --rewrite
-  python3 products/aperture/tools/assign_macros.py --check
-"""
+"""Lumenverb's factory performances in macro order. Use --rewrite to apply a score, --check to verify the bank."""
 
 from __future__ import annotations
 
@@ -16,188 +7,1033 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import Route, main, own_routes, pick, rest, set_macros
-from macros_lib import rounded_route as route
+from macros_lib import MapCurve, line_routes, main, names_of, own_routes, rest, set_macros
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
-SLOTS = 32
-FREE = 4
 
 
-def build_macros(preset: dict) -> tuple[list[str], list[Route]]:
-    p = preset["params"]
-    shape = float(p.get("shape", 0.0))
-    dvn_len = float(p.get("dvnLength", 480.0))
-    darkness = float(p.get("darkness", 0.35))
-    balance = float(p.get("balance", 0.0))
-    size = float(p.get("size", 1.0))
-    decay = float(p.get("decay", 2400.0))
-    diffusion = float(p.get("diffusion", 0.78))
-    shimmer = float(p.get("shimmer", 0.0))
-    drive = float(p.get("drive", 0.12))
-    low_cut = float(p.get("lowCut", 120.0))
-    high_cut = float(p.get("highCut", 9500.0))
-    tilt = float(p.get("tilt", 0.0))
-    width = float(p.get("width", 1.0))
-    shield = float(p.get("shield", 0.25))
-    duck = float(p.get("duck", 0.0))
-    mix = float(p.get("mix", 0.38))
-    dvn_sync = bool(p.get("dvnSync", False))
-    pd_sync = bool(p.get("preDelaySync", False))
-    decay_tilt = float(p.get("decayTilt", 0.0))
-
-    used: set[str] = set()
-    names: list[str] = []
-    routes: list[Route] = []
-
-    # Macro 1: Primary tone / brightness move (brighten dark chambers, mellow bright ones)
-    if high_cut < 6500.0 or tilt < -1.0:
-        names.append(pick("Bright", used, ["Air", "Sheen", "Open"]))
-        routes.append(route("Macro 1", "highCut", 0.88))
-        routes.append(route("Macro 1", "tilt", 0.72))
-        if decay_tilt < 0.45:
-            routes.append(route("Macro 1", "decayTilt", 0.45))
-        if darkness > 0.15:
-            routes.append(route("Macro 1", "darkness", -min(0.80, darkness * 0.9)))
-    else:
-        names.append(pick("Darken", used, ["Shade", "Mellow", "Velvet"]))
-        routes.append(route("Macro 1", "highCut", -0.92))
-        routes.append(route("Macro 1", "tilt", -0.95 if mix < 0.35 else -0.78))
-        if decay_tilt > -0.45:
-            routes.append(route("Macro 1", "decayTilt", -0.45))
-        if darkness < 0.85:
-            routes.append(route("Macro 1", "darkness", min(0.88, 1.0 - darkness + 0.15)))
-        if shield > 0.55:
-            routes.append(route("Macro 1", "shield", -0.42))
-
-    # Macro 2: Non-exponential DVN Contour (Suction swell <-> Tight snap)
-    if shape > 0.35:
-        names.append(pick("Tighten", used, ["Snap", "Clamp", "Dry"]))
-        routes.append(route("Macro 2", "shape", -0.85))
-        if not dvn_sync:
-            routes.append(route("Macro 2", "dvnLength", -0.52))
-        else:
-            routes.append(route("Macro 2", "darkness", -0.55 if darkness > 0.45 else 0.55))
-        if balance > 0.25:
-            routes.append(route("Macro 2", "balance", -0.75))
-    else:
-        names.append(pick("Suction", used, ["Inhale", "Swell", "Pull"]))
-        routes.append(route("Macro 2", "shape", 0.95))
-        if balance > 0.05:
-            routes.append(route("Macro 2", "balance", -0.90))
-        if not dvn_sync and dvn_len < 620.0:
-            routes.append(route("Macro 2", "dvnLength", 0.65))
-        elif float(p.get("dvnDensity", 0.65)) < 0.45:
-            routes.append(route("Macro 2", "dvnDensity", 0.65))
-
-    # Macro 3: Virtual Chamber Size & Doppler wall motion (scales both FDN walls and DVN window)
-    if size > 1.65:
-        names.append(pick("Shrink", used, ["Close", "Crush", "Tight"]))
-        routes.append(route("Macro 3", "size", -0.82))
-        if not dvn_sync:
-            routes.append(route("Macro 3", "dvnLength", -0.55))
-        if not pd_sync:
-            routes.append(route("Macro 3", "preDelay", -0.45 if p.get("preDelay", 14.0) > 20.0 else 0.55))
-        else:
-            routes.append(route("Macro 3", "modDepth", -0.55 if p.get("modDepth", 0.3) > 0.4 else 0.60))
-    else:
-        names.append(pick("Chamber", used, ["Vault", "Expand", "Walls"]))
-        routes.append(route("Macro 3", "size", 0.85))
-        if not dvn_sync:
-            routes.append(route("Macro 3", "dvnLength", 0.55))
-        if not pd_sync:
-            routes.append(route("Macro 3", "preDelay", 0.55))
-        else:
-            routes.append(route("Macro 3", "modDepth", 0.60 if p.get("modDepth", 0.3) < 0.5 else -0.50))
-
-    # Macro 4: DAFx-26 Nonlinear Shimmer harmonic cloud
-    if shimmer > 0.48:
-        names.append(pick("Pure", used, ["Calm", "Clear", "Steady"]))
-        routes.append(route("Macro 4", "shimmer", -min(0.95, shimmer)))
-        routes.append(route("Macro 4", "highCut", -0.55 if high_cut > 4500.0 else 0.50))
-        routes.append(route("Macro 4", "tilt", -0.35 if tilt >= -2.0 else 0.35))
-    else:
-        names.append(pick("Shimmer", used, ["Halo", "Angel", "Prism"]))
-        routes.append(route("Macro 4", "shimmer", min(0.95, 1.0 - shimmer * 0.25)))
-        routes.append(route("Macro 4", "tilt", 0.72 if tilt < 3.0 else -0.52))
-        if balance < 0.05:
-            routes.append(route("Macro 4", "balance", min(0.80, 0.55 - balance * 0.5)))
-        elif high_cut < 14000.0:
-            routes.append(route("Macro 4", "highCut", 0.62))
-            if decay_tilt < 0.6:
-                routes.append(route("Macro 4", "decayTilt", 0.45))
-        elif decay < 2500.0:
-            routes.append(route("Macro 4", "decay", 0.45))
-        else:
-            routes.append(route("Macro 4", "modDepth", 0.65 if p.get("modDepth", 0.3) < 0.5 else -0.55))
-
-    # Macro 5: Decay RT60 Tail length
-    if decay > 6500.0:
-        names.append(pick("Shorten", used, ["Trim", "Curtail", "Brief"]))
-        routes.append(route("Macro 5", "decay", -0.75))
-        if not dvn_sync:
-            routes.append(route("Macro 5", "dvnLength", -0.48))
-        else:
-            routes.append(route("Macro 5", "decayTilt", -0.50 if decay_tilt > 0.0 else 0.50))
-    else:
-        names.append(pick("Tail", used, ["Decay", "Bloom", "Hold"]))
-        routes.append(route("Macro 5", "decay", 0.85))
-        if not dvn_sync:
-            routes.append(route("Macro 5", "dvnLength", 0.25 if dvn_len > 850.0 else 0.52))
-        if balance < -0.35:
-            routes.append(route("Macro 5", "balance", 0.58))
-
-    # Macro 6: Nonlinear Loop Drive / Scattering Character
-    if drive > 0.52:
-        names.append(pick("Diffuse", used, ["Scatter", "Wash", "Cloud"]))
-        routes.append(route("Macro 6", "diffusion", -0.82 if diffusion > 0.55 else 0.82))
-        routes.append(route("Macro 6", "modDepth", 0.78))
-        routes.append(route("Macro 6", "darkness", -0.55 if darkness > 0.5 else 0.60))
-    else:
-        names.append(pick("Drive", used, ["Grit", "Glow", "Warmth"]))
-        routes.append(route("Macro 6", "drive", 0.95))
-        routes.append(route("Macro 6", "tilt", -0.45 if tilt >= -1.0 else 0.45))
-        routes.append(route("Macro 6", "lowCut", 0.48 if low_cut < 220.0 else -0.42))
-        routes.append(route("Macro 6", "outputGain", -0.07))
-
-    # Macro 7: Pocket / Ducking & Low-end Carve (never jumps transient peaks)
-    if duck > 0.45:
-        names.append(pick("Punch", used, ["Snap", "Crack", "Shield"]))
-        routes.append(route("Macro 7", "duck", -0.75))
-        routes.append(route("Macro 7", "lowCut", 0.60 if low_cut < 220.0 else -0.55))
-        if not pd_sync:
-            routes.append(route("Macro 7", "preDelay", 0.50 if p.get("preDelay", 14.0) < 40.0 else -0.45))
-    else:
-        names.append(pick("Duck", used, ["Pocket", "Pump", "Carve"]))
-        routes.append(route("Macro 7", "duck", 0.95))
-        routes.append(route("Macro 7", "envSens", 0.62))
-        routes.append(route("Macro 7", "lowCut", 0.58 if low_cut < 260.0 else -0.52))
-
-    # Macro 8: Space / Mix & Stereo Width
-    if mix > 0.68:
-        names.append(pick("Width", used, ["Focus", "Narrow", "Mono"]))
-        routes.append(route("Macro 8", "width", -0.78 if width > 0.9 else 0.78))
-        routes.append(route("Macro 8", "mix", -0.42))
-    else:
-        names.append(pick("Space", used, ["Depth", "Wet", "Wash"]))
-        mix_throw = min(0.36 if shield > 0.30 else 0.42, 0.80 - mix)
-        routes.append(route("Macro 8", "mix", mix_throw))
-        routes.append(route("Macro 8", "width", 0.52 if width < 1.3 else -0.42))
-        if shield > 0.30:
-            routes.append(route("Macro 8", "shield", -min(0.45, shield * 0.65)))
-
-    return names, routes
+def response(half: float) -> MapCurve:
+    return [[0.0, 0.0, 0.0, "smooth"], [0.5, half, 0.0, "smooth"], [1.0, 1.0, 0.0, "smooth"]]
 
 
-def rewritten(_, preset: dict) -> dict:
+RESPONSES = {
+    "lead": response(0.61),
+    "late": response(0.36),
+    "ease": response(0.46),
+    "bloom": response(0.42),
+    "push": response(0.56),
+    "quick": response(0.66),
+}
+
+SCORES = {
+    "init": (
+        "Velvet: darkness 0.56 lead, highCut -0.73, diffusion 0.2, tilt -0.64 late",
+        "Suction: shape 0.95, dvnLength 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, balance 0.55",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.42, width 0.52",
+    ),
+    "club-plate": (
+        "Alloy: diffusion -0.78 lead, preDelay 0.44, tilt 0.48 late, drive 0.43",
+        "Suction: shape 0.95, balance -0.9, dvnLength 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, highCut 0.62, decayTilt 0.45",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.36, width -0.42, shield -0.325",
+    ),
+    "concrete-stairwell": (
+        "Floors: preDelay 0.72, size 0.48 lead, decay 0.29 late, darkness 0.21",
+        "Suction: shape 0.95, balance -0.9, dvnLength 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, highCut 0.62, decayTilt 0.45",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.36, width 0.52, shield -0.293",
+    ),
+    "dry-rim-halo": (
+        "Ruffle: dvnDensity -0.54, shape 0.56 lead, dvnLength 0.29 late",
+        "Suction: shape 0.95, dvnLength 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, balance 0.74",
+        "Tail: decay 0.85, dvnLength 0.52, balance 0.58",
+        "Drive: drive 0.95, tilt -0.45, lowCut -0.42, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.36, width -0.42, shield -0.45",
+    ),
+    "neuro-snare-room": (
+        "Crack: preDelay 0.34, shield 0.66 lead, drive 0.44, tilt 0.5 late",
+        "Suction: shape 0.95, dvnLength 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, balance 0.675",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.36, width 0.52, shield -0.442",
+    ),
+    "sub-safe-hall": (
+        "Canopy: highCut -0.62, width 0.62 lead, decayTilt -0.41, tilt -0.57",
+        "Suction: shape 0.95, balance -0.9",
+        "Shrink: size -0.82, dvnLength -0.55, preDelay -0.45",
+        "Shimmer: shimmer 0.95 lead, tilt 0.57, highCut 0.76, width -0.69 late",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.36, width 0.52, shield -0.273",
+    ),
+    "tight-drum-booth": (
+        "Unfold: dvnLength 0.64 lead, preDelay 0.27, balance 0.36 late, size 0.58",
+        "Suction: shape 0.95, dvnLength 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, balance 0.775",
+        "Tail: decay 0.85, dvnLength 0.52, balance 0.58",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.36, width 0.52, shield -0.403, outputGain -0.05",
+    ),
+    "wood-studio": (
+        "Panel: diffusion -0.56, darkness 0.52, highCut -0.66 lead, shape 0.29 late",
+        "Suction: shape 0.95, dvnLength 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, highCut 0.62, decayTilt 0.45",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt 0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.36, width 0.52, shield -0.227, outputGain -0.081",
+    ),
+    "breathing-vault": (
+        "Heave: balance -0.52 lead, shape 0.47, duck 0.53 late, width 0.32, outputGain -0.156 quick",
+        "Suction: shape 0.95, balance -0.9, outputGain -0.122 quick",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, highCut 0.62, decayTilt 0.45",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.34, width -0.42",
+    ),
+    "elastic-hall": (
+        "Stretch: size 0.48, doppler 0.61 lead, decay 0.42 late, modDepth 0.52",
+        "Suction: shape 0.95, balance -0.9",
+        "Shrink: size -0.82, dvnLength -0.55, preDelay -0.45",
+        "Shimmer: shimmer 0.925, tilt 0.72, highCut 0.62, decayTilt 0.45",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.36, width -0.42",
+    ),
+    "pendulum-pitch": (
+        "Lurch: size -0.51, doppler 0.82 lead, modDepth 0.62, modRate 0.53 late",
+        "Suction: shape 0.95, balance -0.9, dvnLength 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, highCut 0.62, decayTilt 0.45",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.32, width -0.42, shield -0.227",
+    ),
+    "swoop-chamber": (
+        "Plunge: size -0.59, decay -0.48, balance -0.42 late, darkness 0.55",
+        "Tighten: shape -0.85, balance -0.55, outputGain -0.09 quick",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, highCut 0.62, decayTilt 0.45",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.34, width -0.42, shield -0.26",
+    ),
+    "tidal-room": (
+        "Undertow: decayTilt -0.48 lead, balance -0.52, dvnDensity -0.34, highCut -0.42 late",
+        "Tighten: shape -0.85, dvnLength -0.52",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, highCut 0.62, decayTilt 0.45",
+        "Tail: decay 0.85, dvnLength 0.25",
+        "Drive: drive 0.95, tilt 0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.34, width -0.42, shield -0.208",
+    ),
+    "wall-collapse": (
+        "Crumble: size -0.65, diffusion -0.68 lead, drive 0.48, width -0.67 late",
+        "Suction: shape 0.95, balance -0.9, dvnLength 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.945, tilt 0.72, highCut 0.62, decayTilt 0.45",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.32, width -0.42",
+    ),
+    "warp-tunnel": (
+        "Tunnel: width -0.84, darkness 0.54, balance -0.39 late, modRate 0.62",
+        "Suction: shape 0.95, balance -0.9, dvnLength 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.912, tilt 0.72, highCut 0.62, decayTilt 0.45",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.32, width -0.42, shield -0.227",
+    ),
+    "drive-feedback": (
+        "Scorch: tilt 0.65, drive 0.56 lead, decayTilt 0.42, diffusion -0.43 late",
+        "Suction: shape 0.95, balance -0.9, dvnLength 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.94, tilt 0.72, highCut 0.62, decayTilt 0.45",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Diffuse: diffusion -0.82, modDepth 0.78, darkness -0.55",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.36, width 0.52, shield -0.293",
+    ),
+    "dub-slap-matrix": (
+        "Ricochet: balance -0.58 lead, dvnDensity -0.49, shape 0.47, width 0.56 late",
+        "Suction: shape 0.95, balance -0.9, dvnLength 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, modDepth 0.6",
+        "Shimmer: shimmer 0.95, tilt 0.72, highCut 0.62, decayTilt 0.45",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Diffuse: diffusion 0.82, modDepth 0.78, darkness -0.55",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.34, width -0.42, shield -0.358",
+    ),
+    "frozen-crystal": (
+        "Thaw: shimmer -0.44, decay -0.54 late, highCut -0.62, modDepth 0.33",
+        "Tighten: shape -0.85, dvnLength -0.52, balance -0.75, outputGain -0.169",
+        "Shrink: size -0.82, dvnLength -0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.88, tilt 0.72, modDepth -0.55",
+        "Shorten: decay -0.75, dvnLength -0.48",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.24, width -0.42",
+    ),
+    "kronecker-multi-tap": (
+        "Scatter: diffusion -0.55, width 0.6, size 0.52 lead, balance 0.32 late",
+        "Suction: shape 0.95, balance -0.9, dvnDensity 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, highCut 0.62, decayTilt 0.45",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.36, width -0.42, shield -0.293",
+    ),
+    "metallic-slit": (
+        "Weld: diffusion 0.65 lead, width 0.71, modDepth 0.69, decay 0.38 late",
+        "Suction: shape 0.95, balance -0.9, dvnLength 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt -0.52, decay 0.45",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut -0.42, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.36, width -0.42, shield -0.358",
+    ),
+    "sidechain-cloud": (
+        "Hush: duck 0.55, highCut -0.65 lead, tilt -0.59, decayTilt -0.36 late",
+        "Suction: shape 0.95, balance -0.9, outputGain -0.107 quick",
+        "Shrink: size -0.82, dvnLength -0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.905, tilt 0.72, highCut 0.62, decayTilt 0.45",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Punch: duck -0.75, lowCut 0.6, preDelay 0.5",
+        "Space: mix 0.26, width -0.42, shield -0.227",
+    ),
+    "void-gate": (
+        "Breach: balance 0.69, decay 0.36, size 0.64, drive 0.44 late",
+        "Tighten: shape -0.85, dvnLength -0.52, outputGain -0.05",
+        "Shrink: size -0.82, dvnLength -0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.895, tilt 0.72, balance 0.8",
+        "Tail: decay 0.85, dvnLength 0.52, balance 0.58",
+        "Drive: drive 0.95, tilt 0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.32, width -0.42, shield -0.325",
+    ),
+    "choral-fifths": (
+        "Unison: shimmer -0.62, shimmerSpread -0.62, modDepth -0.34, decay -0.42 late",
+        "Suction: shape 0.95, balance -0.9, dvnLength 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Pure: shimmer -0.64, highCut -0.55, tilt -0.35",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.36, width -0.42",
+    ),
+    "glass-bloom": (
+        "Chime: shimmer 0.42, tilt 0.47 late, diffusion -0.62, size -0.29",
+        "Tighten: shape -0.85, dvnLength -0.52, balance -0.75",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Pure: shimmer -0.52, highCut -0.55, tilt -0.35",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut -0.42, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.38, width -0.42",
+    ),
+    "harmonic-halo": (
+        "Crown: size 0.56 lead, width -0.77, decayTilt 0.34, highCut 0.69 late",
+        "Suction: shape 0.95, balance -0.9, dvnLength 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Pure: shimmer -0.55, highCut -0.55, tilt -0.35",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.35, width -0.42",
+    ),
+    "nonlinear-cathedral": (
+        "Pews: balance -0.67 lead, darkness 0.42, shape -0.32, drive -0.25 late",
+        "Suction: shape 0.95, balance -0.9",
+        "Shrink: size -0.82, dvnLength -0.55, preDelay -0.45",
+        "Pure: shimmer -0.58, highCut -0.55, tilt -0.35",
+        "Shorten: decay -0.75, dvnLength -0.48",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.34, width -0.42",
+    ),
+    "octave-dust": (
+        "Powder: dvnDensity -0.58 lead, balance -0.52, width 0.41, shimmer -0.47 late",
+        "Suction: shape 0.95, balance -0.9",
+        "Shrink: size -0.82, dvnLength -0.55, preDelay -0.45",
+        "Pure: shimmer -0.72, highCut -0.55, tilt -0.35",
+        "Tail: decay 0.85, dvnLength 0.25",
+        "Drive: drive 0.95, tilt -0.45, lowCut -0.42, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.4, width -0.42",
+    ),
+    "saturated-choir": (
+        "Chorus: modDepth 0.65 lead, modRate 0.58, shimmerSpread 0.61, size -0.47 late",
+        "Suction: shape 0.95, balance -0.9, dvnLength 0.65",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Pure: shimmer -0.62, highCut -0.55, tilt -0.35",
+        "Tail: decay 0.85, dvnLength 0.52",
+        "Diffuse: diffusion -0.82, modDepth 0.78, darkness 0.6",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.34, width -0.42, shield -0.227",
+    ),
+    "sub-octave-abyss": (
+        "Depth: highCut -0.65 lead, decayTilt -0.33, tilt -0.68, diffusion -0.48 late",
+        "Suction: shape 0.95, balance -0.9, outputGain -0.066",
+        "Shrink: size -0.82, dvnLength -0.55, preDelay -0.45",
+        "Pure: shimmer -0.68, highCut -0.55, tilt 0.35",
+        "Shorten: decay -0.75, dvnLength -0.48",
+        "Drive: drive 0.95, tilt 0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.32, width -0.42, shield -0.227",
+    ),
+    "autonomic-suction": (
+        "Exhale: shape -0.8, darkness -0.38, balance 0.39 late, width 0.32",
+        "Tighten: shape -0.85, darkness -0.55",
+        "Chamber: size 0.85, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, balance 0.8",
+        "Tail: decay 0.85, balance 0.58",
+        "Drive: drive 0.95, tilt 0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.36, width -0.42, shield -0.358",
+    ),
+    "fishbone": (
+        "Spines: shape -0.68, dvnDensity 0.76, darkness -0.41, tilt 0.53 late",
+        "Tighten: shape -0.85, dvnLength -0.52",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, balance 0.8",
+        "Tail: decay 0.85, dvnLength 0.52, balance 0.58",
+        "Drive: drive 0.95, tilt 0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.32, width -0.42, shield -0.423",
+    ),
+    "dark-swell": (
+        "Lantern: tilt 0.62, darkness -0.72 lead, highCut 0.73, balance 0.4 late",
+        "Tighten: shape -0.85, dvnLength -0.52",
+        "Shrink: size -0.82, dvnLength -0.55, preDelay -0.45",
+        "Shimmer: shimmer 0.938, tilt 0.72, balance 0.725",
+        "Tail: decay 0.85, dvnLength 0.25",
+        "Drive: drive 0.95, tilt 0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.3, width -0.42",
+    ),
+    "ghost-snare-pull": (
+        "Snap: shape -0.91 lead, shield 0.36, dvnDensity 0.29, drive 0.37",
+        "Tighten: shape -0.85, darkness -0.55",
+        "Chamber: size 0.85, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, balance 0.8",
+        "Tail: decay 0.85, balance 0.58",
+        "Drive: drive 0.95, tilt 0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.34, width 0.52, shield -0.39, outputGain -0.137",
+    ),
+    "half-bar-inhale": (
+        "Horizon: balance 0.6, size 0.5, decay 0.33, highCut -0.54 late",
+        "Tighten: shape -0.85, darkness -0.55",
+        "Chamber: size 0.85, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, balance 0.775",
+        "Tail: decay 0.85, balance 0.58",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.35, width -0.42, shield -0.26",
+    ),
+    "rim-gate": (
+        "Latch: shape -0.71 lead, dvnDensity -0.44, darkness 0.54, balance 0.28 late",
+        "Tighten: shape -0.85, dvnLength -0.52",
+        "Chamber: size 0.85, dvnLength 0.55, modDepth 0.6",
+        "Shimmer: shimmer 0.95, tilt 0.72, balance 0.8",
+        "Tail: decay 0.85, dvnLength 0.52, balance 0.58",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.36, width 0.52, shield -0.45",
+    ),
+    "reverse-vacuum": (
+        "Release: balance 0.73, decay 0.54, width 0.51, modDepth 0.44 late",
+        "Tighten: shape -0.85, dvnLength -0.52, outputGain -0.066",
+        "Chamber: size 0.85, dvnLength 0.55, preDelay 0.55",
+        "Shimmer: shimmer 0.95, tilt 0.72, balance 0.8",
+        "Tail: decay 0.85, dvnLength 0.25, balance 0.58",
+        "Drive: drive 0.95, tilt -0.45, lowCut 0.48, outputGain -0.07",
+        "Duck: duck 0.95, envSens 0.62, lowCut 0.58",
+        "Space: mix 0.28, width -0.42, shield -0.293",
+    ),
+    "chrome-guillotine": (
+        "Blade: shape -0.54 lead, dvnLength -0.38, drive 0.49 late, tilt 0.42",
+        "Rewind: shape 0.405 push, dvnLength 0.62 ease, dvnDensity -0.58",
+        "Atrium: size 0.74 lead, balance 0.67 ease, diffusion -0.7 late",
+        "Octave: balance 0.65 lead, shimmer 0.89 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.515 ease, darkness 0.55",
+        "Smoke: highCut -0.86 push, tilt -0.54, darkness 0.4",
+        "Pocket: duck 0.78 lead, shield 0.67",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "locker-slam": (
+        "Dent: preDelay 0.29 lead, dvnDensity -0.36, balance 0.41, diffusion -0.28 late",
+        "Rewind: shape 0.79 push, dvnLength 0.62 ease, dvnDensity 0.65",
+        "Atrium: size 0.65, balance 0.72 lead, preDelay 0.54",
+        "Sub: balance 0.55 lead, shimmer 0.89 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.415 ease, darkness -0.58",
+        "Polish: highCut 0.97, tilt 0.88, preDelay 0.32 late",
+        "Punch: shield 0.4 lead, preDelay 0.51",
+        "Panorama: mix 0.31 ease, width 0.84",
+    ),
+    "paper-crown": (
+        "Crumple: dvnDensity 0.64 lead, darkness 0.5, shape 0.46, width -0.54",
+        "Rewind: shape 0.66 push, dvnLength 0.62 ease, dvnDensity 0.65",
+        "Atrium: size 0.65, balance 0.72 lead, preDelay 0.54",
+        "Fifth: balance 0.76 lead, shimmer 0.89 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.625 ease, darkness 0.55",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, darkness 0.64",
+        "Pocket: duck 0.85, preDelay 0.51",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "blacktop-clap": (
+        "Flam: preDelay 0.4, shape 0.44, dvnDensity -0.21, tilt 0.56 late",
+        "Intake: shape 0.595 push, dvnDensity 0.65, balance 0.34",
+        "Atrium: size 0.74 lead, balance 0.73 ease, diffusion -0.7 late",
+        "Sub: balance 0.71 lead, shimmer 0.83 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.575 ease, darkness -0.58",
+        "Polish: highCut 0.88 push, tilt 0.73 ease, darkness -0.65",
+        "Pocket: duck 0.78 lead, shield 0.6",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "velour-booth": (
+        "Drape: shape 0.73, darkness -0.44 lead, size 0.65, decay 0.48",
+        "Rewind: shape 0.875 push, dvnLength 0.62 ease, dvnDensity -0.58",
+        "Atrium: size 0.74 lead, balance 0.53 ease, diffusion -0.7 late",
+        "Octave: balance 0.51 lead, shimmer 0.89 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.375 ease, darkness -0.58",
+        "Smoke: highCut -0.95, tilt -0.86, preDelay 0.32 late",
+        "Punch: shield 0.45 lead, preDelay 0.29",
+        "Panorama: width 0.94 lead, mix 0.14",
+    ),
+    "tin-roof-riot": (
+        "Rivet: size -0.32 lead, diffusion 0.6, highCut -0.55, drive 0.44 late",
+        "Rewind: shape 0.53 push, dvnLength 0.62 ease, dvnDensity -0.58",
+        "Walls: size 0.74 lead, diffusion 0.64 late, preDelay 0.52",
+        "Cloud: shimmer 0.78 lead, decayTilt 0.35, tilt -0.67",
+        "Hang: decay 0.72 push, width -0.47, decayTilt 0.31",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive -0.54",
+        "Pocket: duck 0.78 lead, shield 0.72",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "concrete-halo": (
+        "Orbit: size 0.67, preDelay 0.61 lead, modDepth 0.61, width 0.43 late",
+        "Rewind: shape 0.745 push, dvnLength 0.62 ease, dvnDensity -0.58",
+        "Walls: size 0.74 lead, diffusion -0.7 late, preDelay 0.52",
+        "Cloud: shimmer 0.73 lead, decayTilt 0.35, tilt 0.68",
+        "Hang: decay 0.72 push, width 0.62, decayTilt 0.31",
+        "Polish: highCut 0.88 push, tilt 0.73 ease, drive 0.58",
+        "Pocket: duck 0.85, preDelay 0.51",
+        "Panorama: mix 0.31 ease, width 0.84",
+    ),
+    "arena-brake": (
+        "Brake: shape -0.5 lead, balance -0.22, shield 0.55, darkness 0.42",
+        "Intake: shape 0.44 push, dvnDensity -0.58, balance 0.34",
+        "Atrium: size 0.74 lead, balance 0.635 ease, diffusion -0.7 late",
+        "Octave: balance 0.615 lead, shimmer 0.89 ease, decay 0.33",
+        "Tail: decay 0.74 lead, balance 0.48 ease, darkness 0.55",
+        "Smoke: darkness 0.71 lead, highCut -0.92 quick, preDelay 0.32",
+        "Pocket: duck 0.78 lead, shield 0.62",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "pocket-sand": (
+        "Grains: dvnDensity 0.82, width 0.83, dvnLength 0.49, tilt 0.4 late",
+        "Rewind: shape 0.57 push, dvnLength 0.62 ease, dvnDensity 0.65",
+        "Atrium: size 0.65, balance 0.72 lead, preDelay 0.54",
+        "Split: balance 0.81 lead, shimmer 0.89 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.675 ease, darkness 0.55",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, darkness 0.64",
+        "Pocket: duck 0.85, preDelay 0.51",
+        "Panorama: mix 0.31 ease, width 0.84",
+    ),
+    "velvet-hammer": (
+        "Pound: shape 0.58 lead, preDelay 0.46, decay -0.33, drive 0.21 late",
+        "Rewind: shape 0.86 push, dvnLength 0.62 ease, dvnDensity -0.58",
+        "Walls: size 0.74 lead, diffusion -0.7 late, preDelay 0.52",
+        "Sub: balance 0.385 lead, shimmer 0.89 ease, decay 0.5",
+        "Hang: decay 0.72 push, width 0.62, decayTilt 0.31",
+        "Polish: highCut 0.97, tilt 0.88, preDelay 0.32 late",
+        "Punch: shield 0.4 lead, preDelay 0.43",
+        "Panorama: mix 0.31 ease, width 0.84",
+    ),
+    "spring-loaded": (
+        "Bounce: doppler 0.62 lead, size 0.69, preDelay -0.37, diffusion 0.46 late",
+        "Suction: shape 0.695 push, balance -0.645 ease, dvnLength 0.62 ease",
+        "Walls: size 0.74 lead, diffusion 0.64 late, preDelay 0.52",
+        "Cloud: shimmer 0.76 lead, decayTilt 0.35, tilt -0.67",
+        "Hang: decay 0.72 push, width 0.62, decayTilt 0.31",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive 0.58",
+        "Pocket: duck 0.78 lead, shield 0.54",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "warehouse-key": (
+        "Doors: balance -0.5, shape 0.52, dvnLength 0.42, width -0.58 late",
+        "Rewind: shape 0.725 push, dvnLength 0.62 ease, dvnDensity -0.58",
+        "Close: size -0.69 lead, diffusion -0.7 late, preDelay 0.52",
+        "Sub: balance 0.33 lead, shimmer 0.89 ease, decay 0.5",
+        "Hang: decay 0.72 push, width -0.47, decayTilt 0.31",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive 0.58",
+        "Bury: duck -0.24 lead, shield -0.5",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "snare-escalator": (
+        "Stairs: dvnDensity -0.61 lead, shape -0.61, tilt -0.45, drive 0.45 late",
+        "Clench: shape -0.74 push, dvnDensity -0.58, balance 0.34",
+        "Atrium: size 0.74 lead, balance 0.795 ease, diffusion -0.7 late",
+        "Octave: balance 0.775 lead, shimmer 0.8 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.64 ease, darkness 0.55",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, darkness 0.64",
+        "Bury: duck -0.31 lead, shield -0.64",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "porcelain-tap": (
+        "Glaze: shimmer 0.58 lead, decay 0.62, size 0.45, highCut -0.56 late",
+        "Suction: shape 0.565 push, balance -0.62 ease, dvnLength 0.62 ease",
+        "Walls: size 0.74 lead, diffusion -0.7 late, preDelay 0.52",
+        "Fifth: shimmer 0.85, decay 0.72 lead, preDelay 0.47",
+        "Hang: decay 0.72 push, width 0.62, decayTilt 0.31",
+        "Smoke: highCut -0.95, tilt -0.86, preDelay 0.32 late",
+        "Pocket: duck 0.85, preDelay 0.51",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "rubber-shutter": (
+        "Strobe: preDelay 0.56 lead, shape 0.36, dvnDensity -0.38, width 0.41 late",
+        "Intake: shape 0.375 push, dvnDensity -0.58, balance 0.34",
+        "Atrium: size 0.65, balance 0.72 lead, preDelay 0.54",
+        "Split: balance 0.655 lead, shimmer 0.89 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.52 ease, darkness -0.58",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, darkness 0.64",
+        "Pocket: duck 0.85, preDelay 0.51",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "floodlight-kit": (
+        "Dimmer: highCut -0.85 lead, decayTilt -0.47, darkness 0.67, width -0.56 late",
+        "Rewind: shape 0.635 push, dvnLength 0.62 ease, dvnDensity -0.58",
+        "Walls: size 0.74 lead, diffusion -0.7 late, preDelay 0.52",
+        "Cloud: shimmer 0.65 lead, decayTilt 0.35, tilt -0.67",
+        "Hang: decay 0.72 push, width -0.47, decayTilt 0.31",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive 0.58",
+        "Bury: duck -0.3 lead, shield -0.63",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "last-train-home": (
+        "Depart: balance 0.61 late, decay 0.39, highCut -0.57 lead, width -0.53",
+        "Clench: shape -0.925 push, dvnDensity -0.58, balance 0.34",
+        "Closet: size -0.69 lead, balance 0.69 ease, diffusion -0.7 late",
+        "Fifth: balance 0.67 lead, shimmer 0.62 ease, decay 0.33",
+        "Tail: decay 0.74 lead, balance 0.535 ease, darkness -0.58",
+        "Polish: highCut 0.88 push, tilt 0.73 ease, darkness -0.65",
+        "Pocket: duck 0.78 lead, shield 0.63",
+        "Focus: mix -0.195, width -0.95 lead",
+    ),
+    "ghost-syllable": (
+        "Murmur: shape -0.66 lead, preDelay 0.63, darkness 0.59, tilt -0.38 late",
+        "Clench: shape -0.915 push, dvnDensity -0.58, balance 0.34",
+        "Atrium: size 0.65, balance 0.72 lead, preDelay 0.54",
+        "Sub: balance 0.78 lead, shimmer 0.83 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.645 ease, darkness 0.55",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, darkness 0.64",
+        "Pocket: duck 0.78 lead, shield 0.72",
+        "Panorama: mix 0.31 ease, width 0.84",
+    ),
+    "smoke-before-fire": (
+        "Ignite: darkness -0.71 lead, highCut 0.76, tilt 0.48, drive 0.52 late",
+        "Clasp: shape -0.85 push, dvnLength -0.56 ease, outputGain -0.087",
+        "Walls: size 0.74 lead, diffusion -0.7 late, preDelay 0.52",
+        "Sub: balance 0.49 lead, shimmer 0.63 ease, decay 0.33",
+        "Tail: decay 0.74 lead, balance 0.355 ease, darkness -0.58",
+        "Polish: highCut 0.88 push, tilt 0.73 ease, darkness -0.65",
+        "Pocket: duck 0.78 lead, shield 0.54",
+        "Focus: mix -0.17, width -0.95 lead",
+    ),
+    "borrowed-breath": (
+        "Gasp: dvnLength -0.62 lead, shape -0.52, width -0.61, highCut 0.34 late",
+        "Clasp: shape -0.885 push, dvnLength -0.56 ease, dvnDensity -0.58",
+        "Atrium: size 0.74 lead, balance 0.725 ease, diffusion -0.7 late",
+        "Octave: balance 0.705 lead, shimmer 0.89 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.57 ease, darkness 0.55",
+        "Smoke: highCut -0.86 push, tilt -0.54, darkness 0.4",
+        "Pocket: duck 0.78 lead, shield 0.71",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "violet-undertow": (
+        "Sink: decay 0.36 lead, tilt -0.77, darkness 0.36, shimmerSpread 0.31 late",
+        "Clench: shape -0.78 push, dvnDensity -0.58, balance -0.39",
+        "Walls: size 0.74 lead, diffusion -0.7 late, preDelay 0.52",
+        "Earth: shimmer -0.54 push, modDepth 0.52, highCut -0.74 bloom",
+        "Tail: decay 0.74 lead, balance 0.31 ease, darkness -0.58",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, darkness 0.64",
+        "Pocket: duck 0.78 lead, shield 0.51",
+        "Focus: mix -0.202, width -0.95 lead",
+    ),
+    "vox-magnet": (
+        "Repel: shape -0.96, preDelay 0.41, diffusion -0.42, width 0.68 late",
+        "Clench: shape -0.96 push, dvnDensity -0.58, balance 0.34",
+        "Atrium: size 0.74 lead, balance 0.775 ease, diffusion -0.7 late",
+        "Fifth: balance 0.755 lead, shimmer 0.74 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.62 ease, darkness 0.55",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, darkness 0.64",
+        "Pocket: duck 0.78 lead, shield 0.79",
+        "Panorama: width 0.69 lead, mix 0.09",
+    ),
+    "ice-in-reverse": (
+        "Melt: dvnLength -0.43 lead, balance 0.57, modDepth 0.55, shimmer -0.46 late",
+        "Clasp: shape -0.855 push, dvnLength -0.56 ease, outputGain -0.286",
+        "Closet: size -0.69 lead, balance 0.59 ease, diffusion -0.7 late",
+        "Earth: shimmer -0.65 push, modDepth 0.52, highCut -0.74 bloom",
+        "Quench: decay -0.88 ease, decayTilt -0.47, dvnLength -0.56 ease",
+        "Smoke: darkness 0.71 lead, highCut -0.95 quick, preDelay -0.38",
+        "Pocket: duck 0.78 lead, shield 0.58",
+        "Focus: mix -0.16, width -0.95 lead",
+    ),
+    "lung-machine": (
+        "Pant: shape -0.78 lead, dvnDensity -0.64, width 0.7, duck 0.44 late",
+        "Clench: shape -0.84 push, dvnDensity -0.58, balance 0.34",
+        "Atrium: size 0.74 lead, balance 0.625 ease, diffusion 0.64 late",
+        "Sub: balance 0.605 lead, shimmer 0.69 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.47 ease, darkness -0.58",
+        "Polish: highCut 0.88 push, tilt 0.73 ease, darkness -0.65",
+        "Pocket: duck 0.78 lead, shield 0.62",
+        "Panorama: mix 0.31 ease, width 0.84",
+    ),
+    "silk-parachute": (
+        "Float: balance 0.48 lead, shimmer 0.47, modDepth 0.53, drive 0.3 late",
+        "Clasp: shape -0.74 push, dvnLength -0.56 ease, dvnDensity -0.58",
+        "Close: size -0.69 lead, diffusion -0.7 late, preDelay 0.52",
+        "Choir: balance 0.46 lead, shimmer 0.71 ease, decay 0.33",
+        "Quench: decay -0.88 ease, decayTilt -0.47, dvnLength -0.56 ease",
+        "Smoke: highCut -0.86 push, tilt -0.54, darkness 0.4",
+        "Pocket: duck 0.78 lead, shield 0.59",
+        "Focus: mix -0.176, width -0.95 lead",
+    ),
+    "curtain-call": (
+        "Bow: dvnLength -0.5 lead, width -0.77, shape -0.62, shield 0.43 late",
+        "Clasp: shape -0.8 push, dvnLength -0.56 ease, dvnDensity -0.58",
+        "Walls: size 0.74 lead, diffusion -0.7 late, preDelay 0.52",
+        "Fifth: balance 0.41 lead, shimmer 0.46 ease, decay 0.33",
+        "Hang: decay 0.58 lead, dvnLength 0.43, balance 0.44",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, darkness 0.64",
+        "Bury: duck -0.28 lead, shield -0.59",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "static-whisper": (
+        "Flock: dvnDensity 0.92 lead, dvnLength 0.54, darkness -0.16, balance 0.22 late",
+        "Clasp: shape -0.95 push, dvnLength -0.56 ease, outputGain -0.097",
+        "Atrium: size 0.65, balance 0.72 lead, preDelay 0.54",
+        "Octave: balance 0.82 lead, shimmer 0.89 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.685 ease, darkness 0.55",
+        "Smoke: darkness 0.65 lead, highCut -0.87 quick, dvnLength 0.42",
+        "Pocket: duck 0.78 lead, shield 0.75",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "hollow-promise": (
+        "Throat: balance 0.51 lead, tilt 0.63, drive 0.44, highCut 0.61 late",
+        "Clench: shape -0.895 push, dvnDensity -0.58, balance -0.39",
+        "Closet: size -0.69 lead, balance 0.56 ease, diffusion 0.64 late",
+        "Sub: balance 0.54 lead, shimmer 0.5 ease, decay 0.33",
+        "Tail: decay 0.74 lead, balance 0.405 ease, darkness -0.58",
+        "Polish: highCut 0.88 push, tilt 0.73 ease, darkness -0.65",
+        "Pocket: duck 0.78 lead, shield 0.68",
+        "Focus: mix -0.155, width -0.86 lead",
+    ),
+    "siren-intake": (
+        "Alarm: doppler 0.42 lead, size -0.57, modDepth 0.51, shimmer 0.37 late",
+        "Clasp: shape -0.92 push, dvnLength -0.56 ease, dvnDensity -0.58",
+        "Atrium: size 0.74 lead, balance 0.535 ease, diffusion -0.7 late",
+        "Earth: shimmer -0.57 push, modDepth 0.52, highCut -0.74 bloom",
+        "Tail: decay 0.74 lead, balance 0.38 ease, darkness 0.55",
+        "Smoke: darkness 0.71 lead, highCut -0.91 quick, preDelay 0.46",
+        "Pocket: duck 0.78 lead, shield 0.63",
+        "Focus: mix -0.182, width -0.95 lead",
+    ),
+    "vanishing-point": (
+        "Vanish: width -0.92 lead, highCut -0.76, tilt -0.59, darkness 0.53 late",
+        "Clench: shape -0.965 push, dvnDensity -0.58, balance 0.34",
+        "Atrium: size 0.74 lead, balance 0.755 ease, diffusion -0.7 late",
+        "Split: balance 0.735 lead, shimmer 0.68 ease, decay 0.33",
+        "Tail: decay 0.74 lead, balance 0.6 ease, darkness 0.55",
+        "Smoke: darkness 0.58 lead, highCut -0.93 quick, preDelay 0.38",
+        "Pocket: duck 0.78 lead, shield 0.61",
+        "Focus: mix -0.176, width -0.95 lead",
+    ),
+    "inward-choir": (
+        "Gather: balance -0.54 lead, shape 0.25, dvnDensity -0.67, shimmer -0.5 late",
+        "Clench: shape -0.715 push, balance -0.39, outputGain -0.13",
+        "Walls: size 0.74 lead, diffusion -0.7 late, preDelay 0.52",
+        "Earth: shimmer -0.78 push, modDepth 0.52, highCut -0.74 bloom",
+        "Hang: decay 0.65 lead, balance 0.42, width -0.87",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive 0.58",
+        "Pocket: duck 0.78 lead, shield 0.7",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "shadow-puppet": (
+        "Silk: shape -0.92 lead, preDelay -0.59, drive 0.38, tilt 0.51 late",
+        "Clasp: shape -0.88 push, dvnLength -0.56 ease, dvnDensity 0.65",
+        "Atrium: size 0.74 lead, balance 0.71 ease, diffusion 0.64 late",
+        "Sub: balance 0.69 lead, shimmer 0.52 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.555 ease, darkness -0.58",
+        "Polish: highCut 0.97, tilt 0.88, preDelay 0.32 late",
+        "Pocket: duck 0.78 lead, shield 0.8",
+        "Panorama: mix 0.31 ease, width 0.84",
+    ),
+    "choir-of-glass": (
+        "Vitreous: diffusion -0.62 lead, size -0.58, shimmer 0.28, decayTilt 0.27 late",
+        "Suction: shape 0.61 push, balance -0.815 ease, dvnLength 0.62 ease",
+        "Walls: size 0.74 lead, diffusion -0.7 late, preDelay 0.52",
+        "Earth: shimmer -0.69 push, modDepth 0.52, highCut -0.74 bloom",
+        "Quench: decay -0.7, width -0.88, highCut -0.44",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive 0.58",
+        "Pocket: duck 0.78 lead, shield 0.58",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "bass-cathedral": (
+        "Crypt: size -0.61 lead, decay -0.52, drive 0.48, shimmer -0.44 late",
+        "Suction: shape 0.745 push, balance -0.73 ease, dvnLength 0.62 ease",
+        "Close: size -0.69 lead, diffusion -0.7 late, preDelay -0.467",
+        "Clear: shimmer -0.68 push, modDepth 0.52, highCut 0.83 bloom",
+        "Quench: decay -0.88 ease, decayTilt -0.47, balance -0.46",
+        "Polish: highCut 0.97, tilt 0.88, preDelay 0.32 late",
+        "Bury: duck -0.25 lead, shield -0.52",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "tuning-forklift": (
+        "Hoist: size 0.83 lead, modDepth 0.54, shimmer 0.47, width 0.7 late",
+        "Suction: shape 0.81 push, balance -0.875 ease, dvnLength 0.62 ease",
+        "Walls: size 0.74 lead, diffusion 0.64 late, preDelay 0.52",
+        "Cloud: shimmer 0.52 lead, decayTilt 0.35, tilt 0.68",
+        "Hang: decay 0.72 push, width 0.62, decayTilt 0.31",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive 0.58",
+        "Pocket: duck 0.78 lead, shield 0.71",
+        "Panorama: mix 0.31 ease, width 0.84",
+    ),
+    "angel-engine": (
+        "Feather: drive -0.26 lead, tilt -0.64, shimmer -0.69, modRate 0.51 late",
+        "Suction: shape 0.435 push, balance -0.695 ease, dvnLength 0.62 ease",
+        "Walls: size 0.74 lead, diffusion -0.7 late, preDelay 0.52",
+        "Earth: shimmer -0.88 push, modDepth 0.52, highCut -0.74 bloom",
+        "Hang: decay 0.53, balance -0.51 late, width -0.87",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive 0.58",
+        "Pocket: duck 0.78 lead, shield 0.65",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "dust-in-orbit": (
+        "Swarm: balance -0.59, shape 0.55 lead, dvnDensity 0.58, modDepth 0.46 late",
+        "Suction: shape 0.555 push, balance -0.635 ease, dvnLength 0.62 ease",
+        "Close: size -0.69 lead, diffusion -0.7 late, preDelay -0.909",
+        "Cloud: shimmer 0.69 lead, decayTilt 0.35, tilt 0.68",
+        "Quench: decay -0.88 ease, decayTilt -0.47, balance -0.46",
+        "Polish: highCut 0.97, tilt 0.88, preDelay 0.32 late",
+        "Bury: duck -0.27 lead, shield -0.56",
+        "Focus: mix -0.188, width -0.95 lead",
+    ),
+    "sunken-piano": (
+        "Surface: highCut 0.67 lead, shimmer -0.48, decayTilt 0.48, tilt 0.53 late",
+        "Suction: shape 0.72 push, balance -0.765 ease, dvnLength 0.62 ease",
+        "Walls: size 0.74 lead, diffusion 0.64 late, preDelay 0.52",
+        "Clear: shimmer -0.55 push, modDepth 0.52, highCut 0.83 bloom",
+        "Hang: decay 0.72 push, width 0.62, decayTilt 0.31",
+        "Polish: highCut 0.88 push, tilt 0.73 ease, drive 0.58",
+        "Pocket: duck 0.78 lead, shield 0.59",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "opal-staircase": (
+        "Steps: balance -0.59 lead, shape 0.53, diffusion -0.49, tilt 0.34 late",
+        "Suction: shape 0.655 push, balance -0.63 ease, outputGain -0.18",
+        "Cavern: size 0.74 lead, diffusion -0.7 late, balance -0.58",
+        "Earth: shimmer -0.76 push, modDepth 0.52, highCut -0.74 bloom",
+        "Hang: decay 0.53, balance -0.51 late, width -0.87",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive 0.58",
+        "Pocket: duck 0.78 lead, shield 0.64",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "mercury-lake": (
+        "Ripple: doppler 0.67 lead, size 0.53, diffusion -0.44, width -0.41 late",
+        "Curtail: shape -0.615 push, balance -0.64 ease, outputGain -0.229",
+        "Walls: size 0.74 lead, diffusion -0.7 late, preDelay 0.52",
+        "Cloud: shimmer 0.63 lead, decayTilt 0.35, tilt 0.68",
+        "Quench: decay -0.88 ease, decayTilt -0.47, dvnLength -0.56 ease",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive 0.58",
+        "Pocket: duck 0.78 lead, shield 0.74",
+        "Focus: mix -0.17, width -0.95 lead",
+    ),
+    "chapel-radio": (
+        "Retune: tilt 0.74 lead, width 0.91, highCut 0.69, drive -0.65 late",
+        "Rewind: shape 0.64 push, dvnLength 0.62 ease, dvnDensity -0.58",
+        "Walls: size 0.74 lead, diffusion 0.64 late, preDelay 0.52",
+        "Earth: shimmer -0.6 push, modDepth 0.52, highCut 0.83 bloom",
+        "Hang: decay 0.72 push, width 0.62, decayTilt 0.31",
+        "Polish: highCut 0.88 push, tilt 0.73 ease, drive -0.54",
+        "Pocket: duck 0.78 lead, shield 0.76",
+        "Panorama: mix 0.31 ease, width 0.84",
+    ),
+    "fifth-dimension": (
+        "Gravity: shimmer -0.86, width -0.79 lead, decay -0.48 late, size -0.53",
+        "Suction: shape 0.425 push, balance -0.655 ease, outputGain -0.24 lead",
+        "Close: size -0.69 lead, diffusion -0.7 late, preDelay -0.576",
+        "Earth: shimmer -0.92 push, modDepth 0.52, highCut -0.74 bloom",
+        "Quench: decay -0.7, width -0.88, highCut -0.44",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive 0.58",
+        "Pocket: duck 0.78 lead, shield 0.62",
+        "Focus: mix -0.182, width -0.95 lead",
+    ),
+    "northern-lights": (
+        "Aurora: width -0.54 lead, modDepth 0.51, size -0.57, highCut -0.44 late",
+        "Clasp: shape -0.75 push, dvnLength -0.56 ease, dvnDensity -0.58",
+        "Close: size -0.69 lead, diffusion -0.7 late, preDelay 0.52",
+        "Earth: shimmer -0.63 push, modDepth 0.52, highCut -0.74 bloom",
+        "Quench: decay -0.88 ease, decayTilt -0.47, dvnLength -0.56 ease",
+        "Smoke: highCut -0.96 quick, tilt -0.67 lead, preDelay 0.33",
+        "Pocket: duck 0.78 lead, shield 0.67",
+        "Focus: mix -0.188, width -0.95 lead",
+    ),
+    "iron-monastery": (
+        "Gong: diffusion -0.25 lead, drive 0.28, size -0.49, tilt 0.51 late",
+        "Suction: shape 0.83 push, balance -0.795 ease, dvnLength 0.62 ease",
+        "Close: size -0.69 lead, diffusion 0.64 late, preDelay -0.531",
+        "Clear: shimmer -0.71 push, modDepth 0.52, highCut -0.74 bloom",
+        "Quench: decay -0.88 ease, decayTilt -0.47, balance -0.46",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive -0.54",
+        "Pocket: duck 0.78 lead, shield 0.57",
+        "Panorama: mix 0.31 ease, width 0.84",
+    ),
+    "halo-fracture": (
+        "Shatter: dvnDensity 0.62 lead, balance -0.64, shape 0.39, modRate 0.45 late",
+        "Suction: shape 0.425 push, balance -0.66 ease, dvnLength 0.62 ease",
+        "Walls: size 0.74 lead, diffusion 0.64 late, preDelay 0.52",
+        "Earth: shimmer -0.56 push, modDepth 0.52, highCut -0.74 bloom",
+        "Hang: decay 0.71, preDelay 0.58, decayTilt 0.38",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive -0.54",
+        "Pocket: duck 0.78 lead, shield 0.79",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "cello-in-space": (
+        "Resin: drive 0.56 lead, decay -0.45, tilt 0.57, diffusion -0.61 late",
+        "Suction: shape 0.67 push, balance -0.75 ease, dvnLength 0.62 ease",
+        "Walls: size 0.74 lead, diffusion -0.7 late, preDelay 0.52",
+        "Cloud: shimmer 0.55 lead, decayTilt 0.35, tilt 0.68",
+        "Quench: decay -0.88 ease, decayTilt -0.47, balance -0.46",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive 0.58",
+        "Pocket: duck 0.78 lead, shield 0.49",
+        "Focus: mix -0.195, width -0.95 lead",
+    ),
+    "neon-organ": (
+        "Rotary: modRate 0.85 lead, modDepth 0.55, size 0.58, diffusion -0.62 late",
+        "Suction: shape 0.54 push, balance -0.715 ease, dvnDensity -0.58",
+        "Cavern: size 0.74 lead, diffusion -0.7 late, balance -0.58",
+        "Earth: shimmer -0.79 push, modDepth 0.52, highCut -0.74 bloom",
+        "Hang: decay 0.72 push, width 0.62, decayTilt 0.31",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive -0.54",
+        "Pocket: duck 0.78 lead, shield 0.54",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "cold-fusion": (
+        "Split: shimmer -0.65 lead, diffusion 0.38, width -0.83, highCut -0.48 late",
+        "Curtail: shape -0.65 push, balance -0.82 ease, outputGain -0.081 quick",
+        "Close: size -0.69 lead, diffusion -0.7 late, preDelay 0.52",
+        "Earth: shimmer -0.85 push, modDepth 0.52, highCut -0.74 bloom",
+        "Quench: decay -0.88 ease, decayTilt -0.47, dvnLength -0.56 ease",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive -0.54",
+        "Pocket: duck 0.78 lead, shield 0.67",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "pirate-signal": (
+        "Detune: size -0.44 lead, drive 0.29, modDepth 0.73, balance 0.45 late",
+        "Intake: shape 0.66 push, dvnDensity 0.65, balance -0.39",
+        "Atrium: size 0.74 lead, balance 0.595 ease, diffusion -0.7 late",
+        "Sub: balance 0.575 lead, shimmer 0.78 ease, decay 0.33",
+        "Tail: decay 0.74 lead, balance 0.44 ease, darkness -0.58",
+        "Polish: highCut 0.88 push, tilt 0.73 ease, darkness -0.65",
+        "Pocket: duck 0.78 lead, shield 0.58",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "stadium-exit": (
+        "Eject: balance -0.62 lead, dvnDensity -0.64, darkness 0.46, outputGain -0.228 quick",
+        "Clench: shape -0.84 push, dvnDensity -0.58, balance -0.39",
+        "Shrink: size -0.67 lead, decay -0.58, width -0.85",
+        "Cloud: shimmer 0.58 lead, width -0.95, highCut -0.78",
+        "Quench: decay -0.7, width -0.82, tilt -0.72 late",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive 0.58",
+        "Bury: duck -0.28 lead, shield -0.58",
+        "Focus: mix -0.188, width -0.95 lead",
+    ),
+    "airlock-cycling": (
+        "Seal: shape -0.47 lead, highCut -0.68, darkness 0.39, width -0.64 late",
+        "Intake: shape 0.54 push, dvnDensity 0.65, balance 0.34",
+        "Atrium: size 0.74 lead, balance 0.76 ease, diffusion 0.64 late",
+        "Fifth: balance 0.74 lead, shimmer 0.76 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.605 ease, darkness -0.58",
+        "Smoke: highCut -0.85 lead, tilt -0.47, dvnDensity 0.54",
+        "Pocket: duck 0.78 lead, shield 0.69",
+        "Focus: mix -0.202, width -0.95 lead",
+    ),
+    "countdown-choir": (
+        "Launch: decay 0.49 lead, size 0.39, modRate 0.62, tilt 0.49 late",
+        "Curtail: shape -0.625 push, balance -0.62 ease, outputGain -0.18",
+        "Cavern: size 0.74 lead, diffusion -0.7 late, balance -0.58",
+        "Earth: shimmer -0.72 push, modDepth 0.52, highCut -0.74 bloom",
+        "Quench: decay -0.88 ease, decayTilt -0.47, balance -0.46",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive 0.58",
+        "Pocket: duck 0.78 lead, shield 0.66",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "signal-flare": (
+        "Flash: shimmer 0.38 lead, balance 0.43, tilt 0.53, width -0.48 late",
+        "Clench: shape -0.885 push, dvnDensity -0.58, balance -0.39",
+        "Atrium: size 0.74 lead, balance 0.57 ease, diffusion -0.7 late",
+        "Earth: shimmer -0.58 push, modDepth 0.52, highCut -0.74 bloom",
+        "Tail: decay 0.74 lead, balance 0.415 ease, darkness 0.55",
+        "Smoke: darkness 0.82 lead, highCut -0.96 quick, width -0.72 push",
+        "Pocket: duck 0.78 lead, shield 0.61",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "half-light": (
+        "Dawn: shape 0.65 lead, darkness -0.64, highCut 0.72, shimmer 0.48 late",
+        "Intake: shape 0.725 push, dvnDensity 0.65, balance -0.39",
+        "Atrium: size 0.74 lead, balance 0.54 ease, diffusion -0.7 late",
+        "Sub: balance 0.52 lead, shimmer 0.65 ease, decay 0.33",
+        "Tail: decay 0.74 lead, balance 0.385 ease, darkness -0.58",
+        "Polish: highCut 0.88 push, tilt 0.73 ease, darkness -0.65",
+        "Pocket: duck 0.78 lead, shield 0.72",
+        "Focus: mix -0.202, width -0.95 lead",
+    ),
+    "tunnel-vision": (
+        "Rush: size -0.67 lead, width -0.72, decay -0.57, modDepth 0.4 late",
+        "Intake: shape 0.405 push, dvnDensity -0.58, balance -0.39",
+        "Shrink: size -0.74 lead, diffusion 0.46, balance -0.43",
+        "Cloud: shimmer 0.58 lead, width -0.95, highCut -0.78",
+        "Quench: decay -0.88 ease, decayTilt -0.47, balance -0.46",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive 0.58",
+        "Pocket: duck 0.78 lead, shield 0.66",
+        "Focus: mix -0.176, width -0.94 lead",
+    ),
+    "double-exposure": (
+        "Offset: balance 0.59 lead, shape -0.55, size 0.53, diffusion -0.32 late",
+        "Clench: shape -0.615 push, dvnDensity -0.58, balance 0.34",
+        "Atrium: size 0.74 lead, balance 0.735 ease, diffusion 0.64 late",
+        "Fifth: balance 0.715 lead, shimmer 0.71 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.58 ease, darkness 0.55",
+        "Smoke: darkness 0.77 lead, highCut -0.92 quick, width -0.64",
+        "Pocket: duck 0.78 lead, shield 0.76",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "drum-parachute": (
+        "Land: shape -0.75 lead, darkness 0.5, width -0.86, shield 0.3 late",
+        "Clench: shape -0.785 push, dvnDensity -0.58, balance 0.34",
+        "Atrium: size 0.74 lead, balance 0.67 ease, diffusion -0.7 late",
+        "Sub: balance 0.65 lead, shimmer 0.89 ease, decay 0.33",
+        "Tail: decay 0.74 lead, balance 0.515 ease, darkness 0.55",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, darkness 0.64",
+        "Bury: duck -0.25, shield -0.42",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "lift-off": (
+        "Ascend: decay 0.49 lead, shimmer 0.31, balance 0.43, modRate 0.63 late",
+        "Clench: shape -0.89 push, dvnDensity -0.58, balance -0.39",
+        "Cavern: size 0.74 lead, diffusion -0.7 late, balance -0.58",
+        "Earth: shimmer -0.66 push, modDepth 0.52, highCut -0.74 bloom",
+        "Quench: decay -0.7, width -0.82, tilt -0.72 late",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, drive 0.58",
+        "Pocket: duck 0.78 lead, shield 0.47",
+        "Focus: mix -0.202, width -0.95 lead",
+    ),
+    "dropout-relay": (
+        "Skitter: dvnDensity 0.63 lead, drive -0.39, tilt 0.55, darkness -0.67 late",
+        "Intake: shape 0.83 push, dvnDensity 0.65, balance 0.34",
+        "Atrium: size 0.74 lead, balance 0.785 ease, diffusion 0.64 late",
+        "Split: balance 0.765 lead, shimmer 0.65 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.63 ease, darkness -0.58",
+        "Polish: tilt 0.89, darkness -0.72, shape 0.34 late",
+        "Pocket: duck 0.78 lead, shield 0.62",
+        "Panorama: mix 0.31 ease, width 0.84",
+    ),
+    "basement-dub": (
+        "Siren: size -0.57 lead, doppler 0.58, highCut 0.69, tilt 0.54 late",
+        "Suction: shape 0.78 push, balance -0.625 ease, dvnDensity -0.58",
+        "Cavern: size 0.74 lead, diffusion -0.7 late, balance -0.58",
+        "Cloud: shimmer 0.59 lead, decayTilt 0.35, tilt 0.68",
+        "Quench: decay -0.88 ease, decayTilt -0.47, balance -0.46",
+        "Polish: highCut 0.85, tilt 0.8, width -0.77 late",
+        "Pocket: duck 0.78 lead, shield 0.52",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "switchback": (
+        "Pivot: shape -0.75 lead, balance 0.45, drive 0.47, width -0.66 late",
+        "Clench: shape -0.72 push, dvnDensity -0.58, balance -0.39",
+        "Atrium: size 0.74 lead, balance 0.61 ease, diffusion 0.64 late",
+        "Octave: balance 0.59 lead, shimmer 0.87 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.455 ease, darkness 0.55",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, darkness 0.64",
+        "Pocket: duck 0.78 lead, shield 0.68",
+        "Focus: mix -0.188, width -0.95 lead",
+    ),
+    "long-goodbye": (
+        "Fade: decay -0.63 lead, width -0.71, tilt -0.54, highCut -0.42 late",
+        "Curtail: shape -0.64 push, balance -0.65 ease, outputGain -0.188 quick",
+        "Shrink: size -0.69 lead, diffusion -0.7 late, balance -0.58",
+        "Cloud: shimmer 0.44, balance -0.52, width -0.82",
+        "Quench: decay -0.88 ease, decayTilt -0.47, balance -0.46",
+        "Polish: highCut 0.91 lead, tilt 0.8, width -0.86 late",
+        "Bury: duck -0.28 lead, shield -0.59",
+        "Focus: mix -0.16, width -0.95 lead",
+    ),
+    "chrome-chopper": (
+        "Chop: shape -0.52 lead, balance -0.38, dvnDensity -0.32, tilt 0.49 late",
+        "Intake: shape 0.425 push, dvnDensity 0.65, balance -0.39",
+        "Cavern: size 0.74 lead, diffusion 0.64 late, balance 0.48",
+        "Choir: balance 0.465 lead, shimmer 0.44 ease, decay 0.5",
+        "Tail: decay 0.74 lead, balance 0.33 ease, darkness 0.55",
+        "Smoke: highCut -0.86 push, tilt -0.82 ease, darkness 0.64",
+        "Pocket: duck 0.78 lead, shield 0.7",
+        "Wash: mix 0.31 ease, width -0.85",
+    ),
+    "end-of-transmission": (
+        "Offair: darkness -0.72 lead, dvnDensity 0.63, highCut 0.78, width 0.84 late",
+        "Clench: shape -0.95 push, dvnDensity 0.65, balance 0.34",
+        "Closet: size -0.69 lead, balance 0.715 ease, diffusion 0.64 late",
+        "Sub: balance 0.695 lead, shimmer 0.61 ease, decay 0.33",
+        "Quench: decay -0.71, balance 0.71, darkness -0.58",
+        "Polish: highCut 0.88 push, tilt 0.73 ease, darkness -0.65",
+        "Pocket: duck 0.78 lead, shield 0.79",
+        "Focus: mix -0.15, width -0.8 lead",
+    ),
+}
+
+
+def rewritten(name: str, preset: dict) -> dict:
     rest(preset["params"])
-    kept = own_routes(preset)
-    names, macro_routes = build_macros(preset)
-    budget = SLOTS - FREE
-    if len(kept) + len(macro_routes) > budget:
-        macro_routes = macro_routes[: max(0, budget - len(kept))]
-    return set_macros(preset, names, kept + macro_routes)
+    lines = SCORES[name]
+    return set_macros(preset, names_of(lines), own_routes(preset) + line_routes(lines, RESPONSES))
 
 
 if __name__ == "__main__":
-    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE))
+    sys.exit(main(PRESETS, rewritten, slots=32, free=4, table=SCORES, key="stem", exact=True))

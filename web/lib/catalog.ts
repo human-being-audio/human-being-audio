@@ -526,7 +526,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 36 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
   remanence: {
     kind: "Physical WDF tape & 4-head dub echo",

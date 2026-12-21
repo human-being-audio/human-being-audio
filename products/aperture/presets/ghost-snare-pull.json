@@ -113,7 +113,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Bright",
+        "Snap",
         "Tighten",
         "Chamber",
         "Shimmer",
@@ -125,23 +125,43 @@
     "modMatrix": [
         {
             "source": "Macro 1",
-            "dest": "highCut",
-            "amount": 0.88
+            "dest": "shape",
+            "amount": -0.91,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.61,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
-            "dest": "tilt",
-            "amount": 0.72
+            "dest": "shield",
+            "amount": 0.36
         },
         {
             "source": "Macro 1",
-            "dest": "decayTilt",
-            "amount": 0.45
+            "dest": "dvnDensity",
+            "amount": 0.29
         },
         {
             "source": "Macro 1",
-            "dest": "darkness",
-            "amount": -0.585
+            "dest": "drive",
+            "amount": 0.37
         },
         {
             "source": "Macro 2",
@@ -237,6 +257,11 @@
             "source": "Macro 8",
             "dest": "shield",
             "amount": -0.39
+        },
+        {
+            "source": "Macro 8",
+            "dest": "outputGain",
+            "amount": -0.137
         }
     ]
 }
