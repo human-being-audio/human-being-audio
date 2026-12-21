@@ -1,0 +1,21 @@
+expect presets.count 100
+expect presets.in.Voice_&_Keys 16
+expect presets.in.Break_&_Reese 16
+focus 7
+tick 30
+down 985 495
+up 985 495
+tick 10
+down 142 536
+up 142 536
+tick 12
+expect subFreq 78 0.1
+expect subLock 0.98 0.001
+expect macro1 0
+note on
+down 82 770
+drag 82 680
+up 82 680
+tick 12
+expect macro1 0.5 0.02
+note off

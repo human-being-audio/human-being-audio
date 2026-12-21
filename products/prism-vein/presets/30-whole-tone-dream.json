@@ -141,7 +141,7 @@
         ]
     ],
     "macroNames": [
-        "Mellow",
+        "Sleep",
         "Pluck",
         "Stretch",
         "Drop",
@@ -159,12 +159,32 @@
         {
             "source": "Macro 1",
             "dest": "tilt",
-            "amount": -1.0
+            "amount": -1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
-            "dest": "damp",
-            "amount": 0.4
+            "dest": "stretch",
+            "amount": 0.57
         },
         {
             "source": "Macro 2",
@@ -237,6 +257,16 @@
             "source": "Macro 5",
             "dest": "detune",
             "amount": 1.0
+        },
+        {
+            "source": "Macro 5",
+            "dest": "color",
+            "amount": -0.67
+        },
+        {
+            "source": "Macro 5",
+            "dest": "width",
+            "amount": -0.8
         },
         {
             "source": "Macro 6",

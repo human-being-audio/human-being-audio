@@ -140,7 +140,7 @@
         ]
     ],
     "macroNames": [
-        "Bright",
+        "Bronze",
         "Mute",
         "Stretch",
         "Shift",
@@ -162,8 +162,38 @@
         },
         {
             "source": "Macro 1",
+            "dest": "stretch",
+            "amount": 0.77,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
             "dest": "tilt",
             "amount": 0.8
+        },
+        {
+            "source": "Macro 1",
+            "dest": "detune",
+            "amount": 0.56
         },
         {
             "source": "Macro 2",
@@ -176,6 +206,11 @@
             "amount": 1.0
         },
         {
+            "source": "Macro 2",
+            "dest": "tilt",
+            "amount": -0.82
+        },
+        {
             "source": "Macro 3",
             "dest": "stretch",
             "amount": 1.0
@@ -184,6 +219,11 @@
             "source": "Macro 3",
             "dest": "detune",
             "amount": 1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "color",
+            "amount": -0.52
         },
         {
             "source": "Macro 4",

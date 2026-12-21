@@ -136,7 +136,7 @@
         ]
     ],
     "macroNames": [
-        "Dark",
+        "Grind",
         "Snarl",
         "Tight",
         "Tritone",
@@ -154,7 +154,42 @@
         {
             "source": "Macro 1",
             "dest": "damp",
-            "amount": 1.0
+            "amount": -0.91,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "drive",
+            "amount": 0.77
+        },
+        {
+            "source": "Macro 1",
+            "dest": "grit",
+            "amount": 0.73
+        },
+        {
+            "source": "Macro 1",
+            "dest": "detune",
+            "amount": 0.74
         },
         {
             "source": "Macro 2",

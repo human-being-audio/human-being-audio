@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""Canonical macro & route author for Conduit's 36 factory presets.
-
-Reads each preset's resting parameter state, preserves non-macro expressive routes
-(Mod 1..6, Key Env, Collision, Phase Err, Centroid, Flux, MIDI), and assigns 8 bespoke,
-distinct, non-clamping, level-safe single-word macros (strictly <= 3 routes/macro so
-total routes never exceed 28 out of 32 slots, leaving >= 4 free user slots).
-
-Usage:
-  python3 products/conduit/tools/assign_macros.py --rewrite
-  python3 products/conduit/tools/assign_macros.py --check
-"""
+"""Phase Weld's eight macro assignments for each factory preset, at rest with its own modulation intact."""
 
 from __future__ import annotations
 
@@ -17,198 +7,1022 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import WORD, Route, main, own_routes, pick, set_macros
-from macros_lib import rounded_route as route
+from macros_lib import line_routes, main, names_of, own_routes, set_macros
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
-SLOTS = 32
-FREE = 4
+RESPONSES = {
+    "early": [[0, 0, 0, "smooth"], [0.5, 0.64, 0, "smooth"], [1, 1, 0, "smooth"]],
+    "late": [[0, 0, 0, "smooth"], [0.5, 0.34, 0, "smooth"], [1, 1, 0, "smooth"]],
+}
 
-EARLY_FILTER_MAP = [
-    [0.0, 0.0, 0.0, "smooth"],
-    [0.45, 0.68, 0.0, "smooth"],
-    [1.0, 1.0, 0.0, "smooth"],
-]
+TABLE = {
+    "01-stereo-parting-halo": [
+        "Halo: force 0.92, sensitivity 0.43 late, width 0.61, toneTilt 0.41",
+        "Carve: force -0.62, sensitivity 0.74 early, width -0.72",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Latch: attackMs -0.58, releaseMs 0.58 late, transPunch -0.79, toneTilt 0.45",
+        "Breath: transGain -.52, sineGain -.86 late, noiseGain -.36",
+        "Soften: drive -0.12, transPunch -0.64 late, noiseGain -0.45",
+        "Dusk: filterHz -0.95 early, filterRes 0.15, noiseGain -0.36",
+        "Centre: parting -0.78, width -0.86, partWidth -0.69 late",
+    ],
+    "02-vocal-wings-center-out": [
+        "Fan: partFreqHz 0.72, force -0.56 late, noiseGain -0.62",
+        "Magnet: force 1.0, magnetGlue 0.49, toneTilt 0.59",
+        "Scoop: focusLowHz -0.83, sineGain -0.84 early, toneTilt 0.48",
+        "Silk: attackMs 0.73, releaseMs 0.52 late, noiseGain -0.59",
+        "Dust: sineGain -0.89, noiseGain 0.22, transGain -0.49 late",
+        "Heat: drive 0.39 late, bodyGlue 0.61, toneTilt 0.72, outputGain -0.07",
+        "Veil: filterHz -0.95 early, filterRes 0.19 late, width -0.56",
+        "Spread: partWidth 0.35, partSlope -0.39 late, width 0.87",
+    ],
+    "03-key-pan-orbit-shift": [
+        "Orbit: mod1Depth 0.62, sensitivity 0.66 late, width -0.71",
+        "Carve: force -0.58, sensitivity 0.74 early, width -0.72",
+        "Stone: subFreq -0.61, keyTilt -0.72, toneTilt -0.48",
+        "Tide: mod1Depth 0.62, mod1Speed 0.51 late, transPunch -0.86, noiseGain -0.35",
+        "Wire: sineGain -.65 early, transWeight .64, toneTilt .55",
+        "Flare: drive .33 late, sineGain -.68, toneTilt .58, outputGain -.08",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Folded: parting -0.82, width -0.86, partFreqHz 0.72 late",
+    ],
+    "04-mid-pocket-wide-pad": [
+        "Hush: force -0.41, parting 0.28 late, noiseGain -0.73",
+        "Pull: force 1.0, magnetHarm 0.48 late, toneTilt 0.64",
+        "Stilt: subGain -0.52, toneTilt 0.57, parting 0.32",
+        "Silk: attackMs 0.73, releaseMs 0.52 late, noiseGain -0.59",
+        "Felt: noiseGain -.59, transPunch -.83 early, sineWeight -.56",
+        "Melt: drive -0.15, attackMs 0.63 late, noiseGain -0.49",
+        "Curtail: filterHz -.84 early, transGain -.56, toneTilt .5",
+        "Centre: parting -0.68, width -0.99, partWidth -0.69 late",
+    ],
+    "05-side-ribbon-bloom": [
+        "Ribbon: force -0.94, partWidth -0.77 late, toneTilt 0.63",
+        "Split: force -1.0, parting -0.68, width -0.78 late",
+        "Scoop: focusLowHz -0.83, sineGain -0.84 early, toneTilt 0.48",
+        "Tide: mod2Depth 0.62, mod2Speed 0.51 late, transPunch -0.86, noiseGain -0.35",
+        "Vapour: noiseGain -.62, transGain -.76 late, partFreqHz .78",
+        "Soften: drive -.14, transPunch -.64 late, noiseGain -.45",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Spread: partWidth 0.45, partSlope -0.39 late, width 0.87",
+    ],
+    "06-chord-curtain-part": [
+        "Curtain: parting -0.82, width -0.58 late, sineGain -0.38",
+        "Carve: force -0.65, sensitivity 0.74 early, width -0.72",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Silk: attackMs 0.73, releaseMs 0.52 late, noiseGain -0.59",
+        "Vapour: noiseGain -.62, transGain -.76 late, partFreqHz .78",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Curtail: filterHz -.84 early, transGain -.56, toneTilt .5",
+        "Centre: parting -0.92, width -0.86, partWidth -0.69 late",
+    ],
+    "07-zero-deg-kick-sub-lock": [
+        "Grip: subDuck 0.66, phaseSpeed -0.58 late, transPunch -0.59, noiseGain -0.59",
+        "Magnet: force 1.0, magnetGlue 0.49, toneTilt 0.59",
+        "Dip: subDuck 0.8, transPunch -0.75, width -0.54 early, subDuckRelMs 0.59",
+        "Latch: attackMs -0.58, releaseMs 0.58 late, transPunch -0.79, toneTilt 0.45",
+        "Underpin: subGain -.49, noiseGain -.54, sineWeight -.68 late",
+        "Crunch: drive 0.48 late, toneTilt 0.64, noiseGain -0.39",
+        "Distant: filterHz -0.95 early, filterRes 0.15, transPunch -0.66",
+        "Wings: parting 0.78, partFreqHz -0.4 late, width 0.87",
+    ],
+    "08-club-808-phase-weld": [
+        "Growl: drive 0.42, sineGain -0.61, toneTilt 0.61",
+        "Carve: force -0.68, sensitivity 0.74 early, width -0.72",
+        "Pump: subDuck 0.75, subFreq -0.69 late, noiseGain -0.61 early",
+        "Latch: attackMs -0.528, releaseMs 0.58 late, transPunch -0.79, toneTilt 0.45",
+        "Dust: sineGain -0.89, noiseGain 0.22, transGain -0.49 late",
+        "Clean: drive -0.32, transPunch -0.6 late, noiseGain -0.42",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Openwork: parting 0.7, width 0.87, partSlope -0.46 late",
+    ],
+    "09-dnb-reese-kick-anchor": [
+        "Anchor: subFreq 0.593, width -0.56 late, subLock 0.06",
+        "Pull: force 1.0, magnetHarm 0.48 late, toneTilt 0.64",
+        "Pump: subDuck 0.68, subFreq -0.69 late, transPunch -0.75",
+        "Silk: attackMs 0.73, releaseMs 0.52 late, noiseGain -0.59",
+        "Underpin: subGain -.49, noiseGain -.54, sineWeight -.68 late",
+        "Clean: drive -0.36, transPunch -0.6 late, noiseGain -0.42",
+        "Blanket: filterHz -.77 early, attackMs .63, noiseGain -.48",
+        "Centre: parting -0.62, width -0.86, partWidth -0.69 late",
+    ],
+    "10-sub-duck-and-lock": [
+        "Exhale: subDuck -0.54, subDuckRelMs -0.64 late, toneTilt 0.52",
+        "Magnet: force 1.0, magnetGlue 0.49, toneTilt 0.59",
+        "Rebound: subDuck -0.62, noiseGain -0.61 early, subDuckRelMs 0.59",
+        "Silk: attackMs 0.73, releaseMs 0.52 late, noiseGain -0.59",
+        "Thicken: noiseGain -.75, toneTilt -.34, transPunch -.39 late",
+        "Crunch: drive 0.48 late, toneTilt 0.64, noiseGain -0.39",
+        "Curtail: filterHz -.84 early, transGain -.56, toneTilt .5",
+        "Openwork: parting 0.65, width 0.87, partSlope -0.46 late",
+    ],
+    "11-low-end-polarity-glue": [
+        "Swivel: subPhaseDeg 0.68, subFreq -0.55 late, transPunch -0.59, toneTilt 0.55",
+        "Split: force -1.0, parting 0.63, width -0.72 late",
+        "Pump: subDuck 0.8, transPunch -0.75, width -0.54 early",
+        "Tide: mod1Depth 0.62, mod1Speed 0.51 late, transPunch -0.86, noiseGain -0.35",
+        "Felt: noiseGain -.59, transPunch -.83 early, sineWeight -.56",
+        "Heat: drive 0.39 late, bodyGlue 0.61, toneTilt 0.72, outputGain -0.07",
+        "Distant: filterHz -0.95 early, filterRes 0.15, transPunch -0.66",
+        "Wings: parting 0.75, partFreqHz -0.4 late, width 0.87",
+    ],
+    "12-techno-rumble-align": [
+        "Cavern: subDuckRelMs 0.49, filterHz -0.61 late, width 0.82",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.72 late",
+        "Pump: subDuck 0.58, subFreq -0.69 late, noiseGain -0.61 early",
+        "Silk: attackMs 0.73, releaseMs 0.52 late, noiseGain -0.59",
+        "Underpin: subGain -.49, noiseGain -.54, sineWeight -.68 late",
+        "Clean: drive -0.42, transPunch -0.6 late, noiseGain -0.42",
+        "Dusk: filterHz -0.784 early, filterRes 0.15, noiseGain -0.36",
+        "Centre: parting -0.48, width -0.86, partWidth -0.69 late",
+    ],
+    "13-lead-vocal-corridor": [
+        "Clearway: sensitivity 0.71, focusLowHz -0.65 late, width 0.75",
+        "Pull: force 1.0, magnetHarm 0.48 late, toneTilt 0.64",
+        "Scoop: focusLowHz -0.83, sineGain -0.84 early, toneTilt 0.48",
+        "Latch: attackMs -0.58, releaseMs 0.58 late, transPunch -0.79, toneTilt 0.45",
+        "Plush: noiseGain -0.74, transGain -0.64 late, sineGain 0.15",
+        "Flare: drive .33 late, sineGain -.68, toneTilt .58, outputGain -.08",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Spread: partWidth 0.6, partSlope -0.39 late, width 0.87",
+    ],
+    "14-guitar-wall-parting": [
+        "Chisel: force -0.46, transGain -0.58 late, noiseGain -0.64",
+        "Magnet: force 1.0, magnetGlue 0.49, toneTilt 0.59",
+        "Stone: subFreq -0.61, keyTilt -0.72, toneTilt -0.48",
+        "Silk: attackMs 0.73, releaseMs 0.52 late, noiseGain -0.59",
+        "Dust: sineGain -0.89, noiseGain 0.22, transGain -0.49 late",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Dusk: filterHz -0.95 early, filterRes 0.15, noiseGain -0.36",
+        "Widen: partWidth 0.45, width 0.87, partFreqHz -0.43 late",
+    ],
+    "15-presence-tunnel-2k": [
+        "Tunnel: focusHighHz -0.42, partWidth -0.7 late, width -0.59",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.72 late",
+        "Scoop: focusLowHz -0.83, sineGain -0.84 early, toneTilt 0.48",
+        "Latch: attackMs -0.58, releaseMs 0.58 late, transPunch -0.79, toneTilt 0.45",
+        "Wire: sineGain -.65 early, transWeight .64, toneTilt .55",
+        "Soften: drive -.14, transPunch -.64 late, noiseGain -.45",
+        "Blanket: filterHz -.77 early, attackMs .63, noiseGain -.48",
+        "Spread: partWidth 0.66, partSlope -0.39 late, width 0.87",
+    ],
+    "16-whisper-air-halo": [
+        "Whisper: noiseGain 0.19, toneTilt 0.63 late, transPunch -0.74",
+        "Magnet: force 1.0, magnetGlue 0.49, toneTilt 0.59",
+        "Stone: subFreq -0.61, keyTilt -0.72, toneTilt -0.48",
+        "Tide: mod1Depth 0.62, mod1Speed 0.51 late, transPunch -0.86, noiseGain -0.35",
+        "Felt: noiseGain -.59, transPunch -.83 early, sineWeight -.56",
+        "Melt: drive -0.15, attackMs 0.63 late, noiseGain -0.49",
+        "Curtail: filterHz -.84 early, transGain -.56, toneTilt .5",
+        "Folded: parting -0.86, width -0.989, partFreqHz 0.72 late",
+    ],
+    "17-rap-mid-clear": [
+        "Spit: attackMs -0.559, sensitivity 0.7 late, toneTilt 0.64",
+        "Gravitate: force 1, toneTilt 0.64, sensitivity 0.53",
+        "Stilt: subGain -0.52, toneTilt 0.57, parting 0.46",
+        "Silk: attackMs 0.73, releaseMs 0.52 late, noiseGain -0.59",
+        "Breath: transGain -.52, sineGain -.86 late, noiseGain -.36",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Spread: partWidth 0.66, partSlope -0.39 late, width 0.87",
+    ],
+    "18-synth-hook-frame": [
+        "Frame: partWidth -0.79, filterHz -0.72 late, width -0.61",
+        "Cut: force -0.52, sensitivity 0.63, width -0.72, focusLowHz -0.69",
+        "Scoop: focusLowHz -0.83, sineGain -0.84 early, toneTilt 0.48",
+        "Latch: attackMs -0.58, releaseMs 0.58 late, transPunch -0.79, toneTilt 0.45",
+        "Dust: sineGain -0.89, noiseGain 0.22, transGain -0.49 late",
+        "Soften: drive -.14, transPunch -.64 late, noiseGain -.45",
+        "Veil: filterHz -0.95 early, filterRes 0.19 late, width -0.56",
+        "Centre: parting -0.76, width -0.86, partWidth -0.69 late",
+    ],
+    "19-sympathetic-harmonic-weld": [
+        "Fuse: magnetHarm 0.15, sensitivity 0.7 late, noiseGain -0.62",
+        "Repel: force -1.0, sensitivity 0.66, toneTilt 0.63",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Silk: attackMs 0.73, releaseMs 0.52 late, noiseGain -0.59",
+        "Vapour: noiseGain -.62, transGain -.76 late, partFreqHz .78",
+        "Soften: drive -.14, transPunch -.64 late, noiseGain -.45",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Wings: parting 0.82, partFreqHz -0.4 late, width 0.87",
+    ],
+    "20-magnetic-chord-bloom": [
+        "Overtone: mod1Depth 0.61, force -0.88 late, toneTilt 0.64",
+        "Split: force -1, parting 0.55, width -0.75 early",
+        "Stone: subFreq -0.61, keyTilt -0.72, toneTilt -0.48",
+        "Tide: mod1Depth 0.62, mod1Speed 0.51 late, transPunch -0.86, noiseGain -0.35",
+        "Thicken: noiseGain -.75, toneTilt -.34, transPunch -.39 late",
+        "Melt: drive -0.15, attackMs 0.63 late, noiseGain -0.49",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Folded: parting -0.45, width -0.99, partFreqHz 0.72 late",
+    ],
+    "21-sub-to-lead-resonance": [
+        "Lift: subGain -0.39, magnetHarm 0.1 late, width 0.84",
+        "Repel: force -1.0, sensitivity 0.66, toneTilt 0.63",
+        "Scoop: focusLowHz 0.89, sineGain -0.84 early, toneTilt 0.48",
+        "Silk: attackMs 0.73, releaseMs 0.52 late, noiseGain -0.59",
+        "Breath: transGain -.52, sineGain -.86 late, noiseGain -.36",
+        "Clean: drive -0.34, transPunch -0.6 late, noiseGain -0.42",
+        "Distant: filterHz -0.95 early, filterRes 0.15, transPunch -0.66",
+        "Wings: parting 0.72, partFreqHz -0.4 late, width 0.87",
+    ],
+    "22-glue-field-converge": [
+        "Gather: parting 0.74, sensitivity 0.82 late, width -0.67",
+        "Split: force -1.0, parting 0.63, width -0.72 late",
+        "Stilt: subGain -0.52, toneTilt 0.57, parting 0.56",
+        "Silk: attackMs 0.73, releaseMs 0.52 late, noiseGain -0.59",
+        "Dust: sineGain -0.89, noiseGain 0.22, transGain -0.49 late",
+        "Flare: drive .33 late, sineGain -.68, toneTilt .58, outputGain -.08",
+        "Curtail: filterHz -.84 early, transGain -.56, toneTilt .5",
+        "Wings: parting 0.9, partFreqHz -0.4 late, width 0.87",
+    ],
+    "23-overtone-ghost-sheen": [
+        "Spectre: force -0.94, sineGain -0.83 late, width 0.74",
+        "Bite: force -1, toneTilt 0.63, attackMs -0.71",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Tide: mod2Depth 0.62, mod2Speed 0.51 late, transPunch -0.86, noiseGain -0.35",
+        "Thicken: noiseGain -.75, toneTilt -.34, transPunch -.39 late",
+        "Flare: drive .33 late, sineGain -.68, toneTilt .58, outputGain -.08",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Centre: parting -0.52, width -0.86, partWidth -0.69 late",
+    ],
+    "24-bass-kick-fusion": [
+        "Bond: subFreq 0.491 late, width -0.62, phaseConf -0.24",
+        "Split: force -1.0, parting 0.63, width -0.72 late",
+        "Stone: subFreq -0.61, keyTilt -0.72, toneTilt -0.48",
+        "Latch: attackMs -0.58, releaseMs 0.58 late, transPunch -0.79, toneTilt 0.45",
+        "Felt: noiseGain -.59, transPunch -.83 early, sineWeight -.56",
+        "Soften: drive -.14, transPunch -.64 late, noiseGain -.45",
+        "Curtail: filterHz -.84 early, transGain -.56, toneTilt .5",
+        "Wings: parting 0.78, partFreqHz -0.4 late, width 0.87",
+    ],
+    "25-snare-transient-shield": [
+        "Shield: transWeight 0.66, transPunch -0.85 late, noiseGain -0.37",
+        "Gravitate: force 1, toneTilt 0.64, sensitivity 0.53",
+        "Chestnut: subFreq -0.61, toneTilt -0.48, noiseGain -0.46",
+        "Latch: attackMs -0.421, releaseMs 0.58 late, transPunch -0.79, toneTilt 0.45",
+        "Wire: sineGain -.65 early, transWeight .64, toneTilt .55",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Spread: partWidth 0.6, partSlope -0.39 late, width 0.87",
+    ],
+    "26-neuro-break-carve": [
+        "Shred: sensitivity 0.67, sineGain -0.74 late, toneTilt 0.37",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.72 late",
+        "Scoop: focusLowHz 0.89, sineGain -0.84 early, toneTilt 0.48",
+        "Latch: attackMs -0.333, releaseMs 0.58 late, transPunch -0.79, toneTilt 0.45",
+        "Vapour: noiseGain -.62, transGain -.76 late, partFreqHz .78",
+        "Clean: drive -0.38, transPunch -0.6 late, noiseGain -0.42",
+        "Dusk: filterHz -0.95 early, filterRes 0.15, noiseGain -0.36",
+        "Spread: partWidth 0.5, partSlope -0.39 late, width 0.87",
+    ],
+    "27-tonal-body-hollow": [
+        "Hollow: sineGain -0.76, parting 0.49 late, noiseGain -0.29",
+        "Pull: force 1.0, magnetHarm 0.48 late, toneTilt 0.64",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Latch: attackMs -0.58, releaseMs 0.58 late, transPunch -0.79, toneTilt 0.45",
+        "Grain: sineGain -0.833, noiseGain 0.16 late, transWeight 0.56",
+        "Crunch: drive 0.48 late, toneTilt 0.64, noiseGain -0.39",
+        "Curtail: filterHz -.84 early, transGain -.56, toneTilt .5",
+        "Centre: parting -0.48, width -0.86, partWidth -0.69 late",
+    ],
+    "28-hihat-shimmer-weave": [
+        "Lace: partSlope -0.56, width 0.85 late, toneTilt 0.38",
+        "Carve: force -0.58, sensitivity 0.74 early, width -0.72",
+        "Stone: subFreq -0.61, keyTilt -0.72, toneTilt -0.48",
+        "Silk: attackMs 0.73, releaseMs 0.52 late, noiseGain -0.59",
+        "Breath: transGain -.52, sineGain -.86 late, noiseGain -.36",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Curtail: filterHz -.84 early, transGain -.56, toneTilt .5",
+        "Widen: partWidth 0.4, width 0.87, partFreqHz -0.43 late",
+    ],
+    "29-percussion-snap-glue": [
+        "Knock: releaseMs -0.6, transPunch -0.79 late, noiseGain -0.51",
+        "Magnet: force 1.0, magnetGlue 0.49, toneTilt 0.59",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Silk: attackMs 0.73, releaseMs 0.52 late, noiseGain -0.59",
+        "Dust: sineGain -0.89, noiseGain 0.22, transGain -0.49 late",
+        "Soften: drive -.14, transPunch -.64 late, noiseGain -.45",
+        "Curtail: filterHz -.84 early, transGain -.56, toneTilt .5",
+        "Wings: parting 0.55, partFreqHz -0.4 late, width 0.87",
+    ],
+    "30-self-key-dynamic-sculpt": [
+        "Sculpt: focusLowHz 0.72, force 0.98 late, width -0.67",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.72 late",
+        "Stone: subFreq -0.61, keyTilt -0.72, toneTilt -0.48",
+        "Latch: attackMs -0.58, releaseMs 0.58 late, transPunch -0.79, toneTilt 0.45",
+        "Grain: sineGain -.86, noiseGain .16 late, transWeight .56",
+        "Flare: drive .33 late, sineGain -.68, toneTilt .58, outputGain -.08",
+        "Blanket: filterHz -.77 early, attackMs .63, noiseGain -.48",
+        "Spread: partWidth 0.52, partSlope -0.39 late, width 0.87",
+    ],
+    "31-master-self-de-mask": [
+        "Rinse: force 0.84, sensitivity -0.57 late, noiseGain -0.48",
+        "Carve: force -0.56, sensitivity 0.74 early, width -0.72",
+        "Scoop: focusLowHz 0.89, sineGain -0.84 early, toneTilt 0.48",
+        "Latch: attackMs -0.58, releaseMs 0.58 late, transPunch -0.79, toneTilt 0.45",
+        "Thicken: noiseGain -.75, toneTilt -.34, transPunch -.39 late",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Centre: parting -0.56, width -0.86, partWidth -0.69 late",
+    ],
+    "32-wide-bus-parting-polish": [
+        "Polish: transGain -0.46, width 0.68 late, toneTilt 0.55",
+        "Magnet: force 1.0, magnetGlue 0.49, toneTilt 0.59",
+        "Stilt: subGain -0.52, toneTilt 0.57, parting 0.18",
+        "Latch: attackMs -0.58, releaseMs 0.58 late, transPunch -0.79, toneTilt 0.45",
+        "Dust: sineGain -0.89, noiseGain 0.22, transGain -0.49 late",
+        "Soften: drive -.14, transPunch -.64 late, noiseGain -.45",
+        "Curtail: filterHz -.84 early, transGain -.56, toneTilt .5",
+        "Spread: partWidth 0.38, partSlope -0.39 late, width 0.82",
+    ],
+    "33-club-master-sub-anchor": [
+        "Bedrock: subFreq 0.54, subDuck 0.7 late, noiseGain -0.46",
+        "Magnet: force 1.0, magnetGlue 0.49, toneTilt 0.59",
+        "Stone: subFreq -0.61, keyTilt -0.72, toneTilt -0.48",
+        "Silk: attackMs 0.73, releaseMs 0.52 late, noiseGain -0.59",
+        "Wire: sineGain -.65 early, transWeight .64, toneTilt .55",
+        "Heat: drive 0.43 late, toneTilt 0.59, sineGain -0.59, outputGain -0.121",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Folded: parting -0.34, width -0.86, partFreqHz 0.72 late",
+    ],
+    "34-warm-tape-field-glue": [
+        "Velour: drive -0.37, bodyGlue -0.36 late, toneTilt -0.25, noiseGain -0.65",
+        "Split: force -1, parting 0.63, width -0.75 early",
+        "Scoop: focusLowHz 0.89, sineGain -0.84 early, toneTilt 0.48",
+        "Tide: mod2Depth 0.62, mod2Speed 0.51 late, transPunch -0.86, noiseGain -0.35",
+        "Dust: sineGain -0.89, noiseGain 0.22, transGain -0.49 late",
+        "Flare: drive 0.33 late, sineGain -0.68, toneTilt 0.58, outputGain -0.164",
+        "Blanket: filterHz -.77 early, attackMs .63, noiseGain -.48",
+        "Wings: parting 0.64, partFreqHz -0.4 late, width 0.87",
+    ],
+    "35-air-and-width-lift": [
+        "Cloud: partFreqHz -0.61, transPunch -0.76 late, width -0.81",
+        "Repel: force -1.0, sensitivity 0.66, toneTilt 0.63",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Silk: attackMs 0.73, releaseMs 0.52 late, noiseGain -0.59",
+        "Vapour: noiseGain -.62, transGain -.76 late, partFreqHz .78",
+        "Crunch: drive 0.34 late, toneTilt 0.52, noiseGain -0.56, outputGain -0.07",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Spread: partWidth 0.58, partSlope -0.39 late, width 0.78",
+    ],
+    "36-peer-1-mix-sentinel": [
+        "Relay: focusLowHz 0.82, parting -0.59 late, toneTilt 0.58",
+        "Carve: force -0.58, sensitivity 0.74 early, width -0.72",
+        "Stone: subFreq 0.62, keyTilt -0.72, toneTilt -0.48",
+        "Latch: attackMs -0.58, releaseMs 0.58 late, transPunch -0.79, toneTilt 0.45",
+        "Plush: noiseGain -0.74, transGain -0.64 late, sineGain 0.15",
+        "Melt: drive -.17, attackMs .63 late, noiseGain -.49",
+        "Curtail: filterHz -.84 early, transGain -.56, toneTilt .5",
+        "Centre: parting -0.6, width -0.86, partWidth -0.69 late",
+    ],
+    "37-dead-centre-808": [
+        "Weld: subFreq 0.55, subPhaseDeg -0.17 late, width -0.61",
+        "Carve: force -0.74, sensitivity 0.74 early, width -0.634",
+        "Dip: subDuck 0.8, transPunch -0.75, width -0.54 early, subDuckRelMs 0.59",
+        "Pulse: mod1Depth 0.66, mod1Speed 0.51 late, sineGain -0.73",
+        "Underpin: subGain -.49, noiseGain -.54, sineWeight -.68 late",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Blanket: filterHz -.77 early, attackMs .63, noiseGain -.48",
+        "Wings: parting 0.84, partFreqHz -0.4 late, width 0.87",
+    ],
+    "38-rubber-heel": [
+        "Bounce: subDuck 0.43 early, transPunch 0.71 late, toneTilt 0.56, width -0.55",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.749 late",
+        "Release: subDuck -0.48, subFreq -0.69 late, noiseGain -0.61 early",
+        "Flow: mod1Depth 0.66, mod1Speed 0.51 late, sineGain -0.73",
+        "Bones: noiseGain -0.83, transPunch -0.75, transGain 0.47 late",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Wings: parting 0.65, partFreqHz -0.265 late, width 0.87",
+    ],
+    "39-pocket-on-one": [
+        "Notch: subDuck 0.39, subPhaseDeg -0.36 late, transGain -0.41, noiseGain -0.45",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.698 late",
+        "Rebound: subDuck -0.58, width -0.54 early, subDuckRelMs 0.59",
+        "Drift: mod1Depth 0.66, mod1Speed 0.51 late, sineGain -0.73",
+        "Underpin: subGain -.49, noiseGain -.54, sineWeight -.68 late",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Distant: filterHz -0.95 early, filterRes 0.15, transPunch -0.66",
+        "Centre: parting -0.18, width -0.834, partWidth -0.69 late",
+    ],
+    "40-sine-and-timber": [
+        "Pluck: magnetGlue 0.32, transPunch 0.62 late, toneTilt 0.49",
+        "Bite: force -1, toneTilt 0.63, attackMs -0.71",
+        "Pump: subDuck 0.8, subFreq 0.71 late, toneTilt 0.62",
+        "Flutter: mod1Depth 0.66, noiseGain -0.583, mod1Phase 0.38 late",
+        "Wire: sineGain -0.65 early, transWeight 0.37, toneTilt 0.55",
+        "Flare: drive .33 late, sineGain -.68, toneTilt .58, outputGain -.08",
+        "Blanket: filterHz -.77 early, attackMs .63, noiseGain -.48",
+        "Folded: parting -0.42, width -0.99, partFreqHz 0.72 late",
+    ],
+    "41-concrete-step": [
+        "Stomp: drive 0.32 late, subDuck 0.48 late, width -0.52, toneTilt 0.59",
+        "Magnet: force 1.0, magnetGlue 0.49, toneTilt 0.59",
+        "Pump: subDuck 0.76, transPunch -0.75, width -0.54 early",
+        "Pulse: mod1Depth 0.66, mod1Speed 0.47 late, noiseGain -0.63",
+        "Underpin: subGain -.49, noiseGain -.54, sineWeight -.68 late",
+        "Soften: drive -.14, transPunch -.64 late, noiseGain -.45",
+        "Blanket: filterHz -.77 early, attackMs .63, noiseGain -.48",
+        "Wings: parting 0.75, partFreqHz -0.35 late, width 0.87",
+    ],
+    "42-aftershock-dub": [
+        "Afterglow: filterHz -0.47, mod1Depth 0.39 late, noiseGain -0.41",
+        "Split: force -1, parting 0.61, width -0.78 late",
+        "Dip: subDuck 0.62, noiseGain -0.61 early, subDuckRelMs 0.397",
+        "Slack: mod1Speed -0.72, attackMs 0.7, transPunch -0.7, noiseGain -0.46",
+        "Felt: noiseGain -0.59, transPunch -0.7 early, sineWeight -0.56",
+        "Clean: drive -0.33, transPunch 0.44 late, noiseGain -0.42",
+        "Daylight: filterHz .53, filterRes -.19 early, noiseGain -.51",
+        "Openwork: parting 0.61, width 0.82, partSlope -0.46 late",
+    ],
+    "43-bass-under-glass": [
+        "Prism: width -0.9, partFreqHz 0.72 late, subDuck 0.45",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.78 late",
+        "Pump: subDuck 0.79, subFreq 0.71 late, toneTilt 0.62",
+        "Flow: mod1Depth 0.66, mod1Speed 0.55 late, width -0.78",
+        "Breath: transGain -0.52, sineGain -0.833 late, noiseGain -0.36",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Centre: parting -0.64, width -0.99, partWidth -0.69 late",
+    ],
+    "44-loose-change": [
+        "Slip: subLock -0.4, subPhaseDeg 0.56 late, noiseGain -0.59",
+        "Magnet: force 1.0, magnetGlue 0.49, toneTilt 0.59",
+        "Pump: subDuck 0.8, subFreq -0.69 late, noiseGain -0.61 early",
+        "Pulse: mod1Depth 0.66, mod1Speed 0.51 late, sineGain -0.73",
+        "Thicken: noiseGain -.75, toneTilt -.34, transPunch -.39 late",
+        "Melt: drive -0.09, attackMs 0.579 late, noiseGain -0.49",
+        "Vowel: filterHz 0.68 early, attackMs 0.579, noiseGain -0.54",
+        "Wings: parting 0.54, partFreqHz -0.218 late, width 0.87",
+    ],
+    "45-ghost-note-garage": [
+        "Skate: mod1Depth 0.61, width -0.81 late, subFreq -0.48",
+        "Pull: force 1.0, magnetHarm 0.48 late, toneTilt 0.64",
+        "Pump: subDuck 0.64, transPunch -0.75, width -0.54 early",
+        "Brake: mod1Speed -0.72, transPunch -0.79, noiseGain -0.46, releaseMs 0.68 late",
+        "Plush: noiseGain -0.74, transGain -0.64 late, sineGain 0.15",
+        "Flare: drive 0.33 late, sineGain -0.667, toneTilt 0.58, outputGain -0.08",
+        "Open: filterHz 0.54, filterRes -0.15, toneTilt 0.58",
+        "Folded: parting -0.71, width -0.99, partFreqHz 0.72 late",
+    ],
+    "46-furnace-door": [
+        "Scorch: drive 0.32 late, filterHz -0.41 late, toneTilt 0.61",
+        "Split: force -1, parting 0.45, width -0.59 late",
+        "Pump: subDuck 0.8, subFreq -0.69 late, noiseGain -0.61 early",
+        "Flow: mod1Depth 0.39, noiseGain -0.63, width -0.56, toneTilt 0.53",
+        "Grain: sineGain -.86, noiseGain .16 late, transWeight .56",
+        "Clean: drive -0.48, transPunch -0.6 late, noiseGain -0.42",
+        "Daylight: filterHz .53, filterRes -.19 early, noiseGain -.51",
+        "Spread: partWidth 0.61, partSlope -0.39 late, width 0.87",
+    ],
+    "47-quarter-horse": [
+        "Gallop: subDuckRelMs 0.49, mod1Depth 0.6 late, toneTilt 0.54",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.626 late",
+        "Rebound: subDuck -0.72, toneTilt 0.62, subDuckRelMs 0.59",
+        "Slack: mod1Speed -0.72, attackMs 0.7, transPunch -0.79, noiseGain -0.46",
+        "Underpin: subGain -.49, noiseGain -.54, sineWeight -.68 late",
+        "Heat: drive 0.54 late, bodyGlue 0.49, toneTilt 0.62",
+        "Blanket: filterHz -.77 early, attackMs .63, noiseGain -.48",
+        "Wings: parting 0.77, partFreqHz -0.109 late, width 0.87",
+    ],
+    "48-stereo-undertow": [
+        "Undertow: width -0.97, parting -0.78 late, releaseMs -0.71",
+        "Split: force -1.0, parting -0.68, width -0.78 late",
+        "Pump: subDuck 0.8, transPunch -0.66, width -0.54 early",
+        "Drift: mod1Depth 0.66, mod1Speed 0.55 late, width -0.78",
+        "Plush: noiseGain -0.74, transGain -0.64 late, sineGain 0.15",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Vowel: filterHz 0.67, filterRes 0.38 late, noiseGain -0.55",
+        "Centre: parting -0.83, width -0.99, partWidth -0.69 late",
+    ],
+    "49-vacuum-bell": [
+        "Peal: filterHz 0.85, filterRes 0.25 late, subDuck 0.52",
+        "Magnet: force 1, toneTilt 0.59, noiseGain -0.45",
+        "Dip: subDuck 0.54, transPunch -0.75, subDuckRelMs 0.27, noiseGain -0.52 early",
+        "Flutter: mod1Depth 0.43, noiseGain -0.583, mod1Phase 0.38 late",
+        "Thicken: noiseGain -0.583, toneTilt -0.34, transPunch -0.39 late",
+        "Soften: drive -.14, transPunch -.64 late, noiseGain -.45",
+        "Daylight: filterHz .53, filterRes -.19 early, noiseGain -.51",
+        "Centre: parting -0.57, width -0.99, partWidth -0.69 late",
+    ],
+    "50-slow-motion-stomp": [
+        "Heave: subDuck -0.36, transPunch 0.68 late, width -0.71",
+        "Unmask: force 0.56 late, width -0.78 late, parting -0.46, toneTilt 0.64",
+        "Pump: subDuck 0.63, subFreq -0.69 late, noiseGain -0.61 early",
+        "Flow: mod1Depth 0.66, mod1Speed 0.51 late, sineGain -0.73",
+        "Underpin: subGain -.49, noiseGain -.54, sineWeight -.68 late",
+        "Clean: drive -0.35, transPunch 0.44 late, noiseGain -0.42",
+        "Open: filterHz 0.63, filterRes -0.15, toneTilt 0.58",
+        "Centre: parting -0.46, width -0.972, partWidth -0.69 late",
+    ],
+    "51-acid-footprint": [
+        "Squelch: mod1Depth 0.4, filterRes 0.16 late, width -0.74",
+        "Repel: force -1.0, sensitivity 0.66, toneTilt 0.63",
+        "Pump: subDuck 0.8, transPunch -0.75, width -0.54 early",
+        "Slack: mod1Speed -0.72, attackMs 0.7, transPunch -0.79, noiseGain -0.46",
+        "Bones: noiseGain -0.83, transPunch -0.76, transGain 0.47 late",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Open: filterHz 0.781, filterRes -0.15, toneTilt 0.58",
+        "Spread: partWidth 0.43, partSlope -0.39 late, width 0.84",
+    ],
+    "52-lights-out-rumble": [
+        "Blackout: subDuck 0.53, transPunch -0.69 late, noiseGain -0.58",
+        "Pull: force 1.0, magnetHarm 0.48 late, toneTilt 0.64",
+        "Release: subDuck -0.46, subFreq -0.69 late, transPunch -0.64",
+        "Drift: mod1Depth 0.43, sineGain -0.73, mod1Phase 0.38 late",
+        "Underpin: subGain -.49, noiseGain -.54, sineWeight -.68 late",
+        "Crunch: drive 0.48 late, toneTilt 0.64, noiseGain -0.39",
+        "Open: filterHz 0.4 late, filterRes -0.29 early, toneTilt 0.16, noiseGain -0.46, transPunch -0.64",
+        "Wings: parting 0.73, partFreqHz -0.218 late, width 0.87",
+    ],
+    "53-close-mic-tines": [
+        "Confide: sensitivity 0.7, force -0.49 late, transPunch -0.58, noiseGain -0.34",
+        "Carve: force -0.58, sensitivity 0.74 early, width -0.78",
+        "Shell: sineGain -0.84 early, toneTilt 0.48, transWeight 0.37",
+        "Drift: mod1Depth 0.66, mod1Speed 0.55 late, width -0.78",
+        "Vapour: noiseGain -.62, transGain -.76 late, partFreqHz .78",
+        "Soften: drive -0.13, transPunch -0.64 late, noiseGain -0.45",
+        "Distant: filterHz -0.899 early, filterRes 0.15, transPunch -0.66",
+        "Centre: parting -0.48, width -0.99, partWidth -0.69 late",
+    ],
+    "54-velvet-rope": [
+        "Drape: parting -0.79, partWidth -0.77 late, filterHz -0.55, width -0.56",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.75 early",
+        "Stone: keyTilt -0.72, toneTilt -0.36, noiseGain -0.62",
+        "Flow: mod1Depth 0.66, mod1Speed 0.55 late, width -0.78",
+        "Dust: sineGain -0.89, noiseGain 0.06, transGain -0.49 late",
+        "Melt: drive -0.14, attackMs 0.63 late, noiseGain -0.49",
+        "Dusk: filterHz -0.702 early, filterRes 0.15, noiseGain -0.36",
+        "Centre: parting -0.84, width -0.99, partWidth -0.69 late",
+    ],
+    "55-double-take": [
+        "Doubling: parting 0.35, width 0.77 late, force 0.62",
+        "Split: force -1, width -0.78 late, sensitivity 0.61",
+        "Scoop: focusLowHz -0.83, sineGain -0.84 early, toneTilt 0.48",
+        "Pulse: mod1Depth 0.66, mod1Speed 0.55 late, width -0.78",
+        "Thicken: noiseGain -.75, toneTilt -.34, transPunch -.39 late",
+        "Flare: drive .33 late, sineGain -.68, toneTilt .58, outputGain -.08",
+        "Vowel: filterHz -0.57, filterRes 0.38 late, noiseGain -0.55",
+        "Widen: partWidth 0.54, width 0.84, partFreqHz -0.43 late",
+    ],
+    "56-choir-behind-glass": [
+        "Pane: focusHighHz -0.68, sensitivity -0.74 late, width -0.84",
+        "Pull: force 1.0, magnetHarm 0.48 late, toneTilt 0.64",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Drift: mod1Depth 0.66, width -0.78, mod1Phase 0.38 late",
+        "Breath: transGain -0.52, sineGain -0.833 late, noiseGain -0.36",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Centre: parting -0.92, width -0.99, partWidth -0.69 late",
+    ],
+    "57-low-alto-upright": [
+        "Chest: sineGain -0.72, keyTilt -0.64 late, toneTilt 0.45",
+        "Carve: force -0.51, sensitivity 0.74 early, width -0.655",
+        "Stilt: subGain -0.52, toneTilt 0.57, parting 0.56",
+        "Flow: mod1Depth 0.66, mod1Speed 0.47 late, noiseGain -0.63",
+        "Felt: noiseGain -.59, transPunch -.83 early, sineWeight -.56",
+        "Soften: drive -.14, transPunch -.64 late, noiseGain -.45",
+        "Dusk: filterHz -0.788 early, filterRes 0.15, noiseGain -0.36",
+        "Wings: parting 0.71, partFreqHz -0.446 late, width 0.87",
+    ],
+    "58-topline-and-tines": [
+        "Tine: partFreqHz -0.7, magnetHarm 0.27 late, width -0.66",
+        "Split: force -1, parting -0.62, width -0.78 late",
+        "Stone: subFreq 0.62, keyTilt -0.72, toneTilt -0.48",
+        "Pulse: mod1Depth 0.66, mod1Speed 0.55 late, width -0.78",
+        "Plush: noiseGain -0.74, transGain -0.64 late, sineGain 0.15",
+        "Melt: drive -0.12, attackMs 0.63 late, noiseGain -0.49",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Folded: parting -0.62, width -0.99, partFreqHz 0.551 late",
+    ],
+    "59-consonant-gap": [
+        "Fray: keyTilt 0.77, noiseGain -0.66 late, attackMs 0.65",
+        "Pull: force 1.0, magnetHarm 0.48 late, toneTilt 0.64",
+        "Scoop: focusLowHz -0.83, sineGain -0.84 early, toneTilt 0.48",
+        "Flutter: mod1Depth 0.66, width -0.78, mod1Phase 0.38 late",
+        "Wire: sineGain -0.65 early, transWeight 0.37, toneTilt 0.55",
+        "Heat: drive 0.39 late, bodyGlue 0.61, toneTilt 0.72, outputGain -0.07",
+        "Blanket: filterHz -.77 early, attackMs .63, noiseGain -.48",
+        "Centre: parting -0.79, width -0.99, partWidth -0.69 late",
+    ],
+    "60-piano-booth": [
+        "Booth: parting 0.63, filterHz 0.58 late, width 0.86",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.562 late",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Drift: mod1Depth 0.66, mod1Speed 0.47 late, noiseGain -0.63",
+        "Breath: transGain -.52, sineGain -.86 late, noiseGain -.36",
+        "Flare: drive .33 late, sineGain -.68, toneTilt .58, outputGain -.08",
+        "Curtail: filterHz -.84 early, transGain -.56, toneTilt .5",
+        "Wings: parting 0.71, partFreqHz -0.56 late, width 0.87",
+    ],
+    "61-cathedral-curtains": [
+        "Vault: mod1Depth 0.59, width -0.86 late, filterHz -0.62",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.78 late",
+        "Stone: subFreq -0.61, toneTilt -0.42, noiseGain -0.43 early",
+        "Slack: mod1Speed -0.72, attackMs 0.505, transPunch -0.62, noiseGain -0.46",
+        "Thicken: noiseGain -.75, toneTilt -.34, transPunch -.39 late",
+        "Melt: drive -0.16, attackMs 0.505 late, noiseGain -0.49",
+        "Veil: filterHz -0.847 early, filterRes -0.15, width -0.74",
+        "Folded: parting -0.9, width -0.99, partFreqHz 0.72 late",
+    ],
+    "62-midnight-switchboard": [
+        "Dial: filterRes 0.32, width -0.6 late, transPunch -0.76",
+        "Split: force -1, parting -0.62, width -0.655 late",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Flutter: mod1Depth 0.43, mod1Speed 0.47 late, noiseGain -0.63",
+        "Dust: sineGain -0.833, noiseGain 0.22, transGain -0.49 late",
+        "Flare: drive .33 late, sineGain -.68, toneTilt .58, outputGain -.08",
+        "Daylight: filterHz .53, filterRes -.19 early, noiseGain -.51",
+        "Centre: parting -0.62, width -0.783, partWidth -0.69 late",
+    ],
+    "63-choir-of-machines": [
+        "Alloy: force -0.97, filterHz -0.68 late, width -0.79",
+        "Bite: force -1, toneTilt 0.63, attackMs -0.71",
+        "Scoop: focusLowHz -0.83, sineGain -0.84 early, toneTilt 0.48",
+        "Pulse: mod1Depth 0.66, width -0.78, mod1Phase 0.38 late",
+        "Felt: noiseGain -0.59, transPunch -0.75 early, sineWeight -0.56",
+        "Singe: drive 0.34 late, toneTilt 0.46, noiseGain -0.52, outputGain -0.07",
+        "Vowel: filterHz -0.57, filterRes 0.38 late, noiseGain -0.55",
+        "Centre: parting -0.72, width -0.99, partWidth -0.69 late",
+    ],
+    "64-ghost-syllables": [
+        "Trace: noiseGain -0.8, transGain 0.12, mod1Depth 0.43",
+        "Pull: force 1.0, magnetHarm 0.48 late, toneTilt 0.64",
+        "Stone: subFreq 0.62, keyTilt -0.72, toneTilt -0.48",
+        "Slack: mod1Speed -0.72, attackMs 0.7, transPunch -0.79, noiseGain -0.46",
+        "Wire: sineGain -0.583 early, transWeight 0.64, toneTilt 0.55",
+        "Soften: drive -.14, transPunch -.64 late, noiseGain -.45",
+        "Veil: filterHz -0.696 early, filterRes -0.15, width -0.74",
+        "Centre: parting -0.77, width -0.99, partWidth -0.69 late",
+    ],
+    "65-ice-cathedral": [
+        "Glacier: transPunch 0.64, width -0.95 early, focusLowHz -0.54",
+        "Split: force -1, parting -0.68, width -0.75 early",
+        "Scoop: focusLowHz -0.83, sineGain -0.75 early, toneTilt 0.48",
+        "Drift: mod1Depth 0.66, mod1Speed 0.55 late, width -0.78",
+        "Bones: noiseGain -0.83, transPunch -0.5, transGain 0.47 late",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Dusk: filterHz -0.95 early, filterRes 0.15, noiseGain -0.36",
+        "Centre: parting -0.89, width -0.99, partWidth -0.69 late",
+    ],
+    "66-telephone-flower": [
+        "Bloom: filterHz 0.63, parting 0.32 late, width 0.92, filterRes -0.23",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.475 late",
+        "Stone: subFreq -0.61, keyTilt -0.72, toneTilt -0.42, noiseGain -0.43 early",
+        "Flow: mod1Depth 0.43, noiseGain -0.63, mod1Phase 0.38 late",
+        "Vapour: noiseGain -.62, transGain -.76 late, partFreqHz .78",
+        "Clean: drive -0.43, transPunch -0.6 late, noiseGain -0.42",
+        "Daylight: filterHz .53, filterRes -.19 early, noiseGain -.51",
+        "Spread: partWidth 0.53, partSlope -0.39 late, width 0.87",
+    ],
+    "67-talking-wallpaper": [
+        "Speak: sensitivity 0.59, mod1Depth 0.43 late, width -0.82, keyTilt 0.64",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.78 late",
+        "Scoop: focusLowHz 0.89, sineGain -0.833 early, toneTilt 0.48",
+        "Slack: mod1Speed -0.72, attackMs 0.7, transPunch -0.73, noiseGain -0.46",
+        "Dust: sineGain -0.833, noiseGain 0.22, transGain -0.49 late",
+        "Melt: drive -.17, attackMs .63 late, noiseGain -.49",
+        "Vowel: filterHz -0.57, filterRes 0.38 late, noiseGain -0.55",
+        "Centre: parting -0.88, width -0.99, partWidth -0.69 late",
+    ],
+    "68-neon-lullaby": [
+        "Cradle: drive -0.19, width -0.76 late, partFreqHz 0.66",
+        "Repel: force -1.0, sensitivity 0.66, toneTilt 0.63",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Flow: mod1Depth 0.43, mod1Speed 0.47 late, noiseGain -0.63",
+        "Vapour: noiseGain -.62, transGain -.76 late, partFreqHz .78",
+        "Flare: drive .33 late, sineGain -.68, toneTilt .58, outputGain -.08",
+        "Open: filterHz 0.584, filterRes -0.15, toneTilt 0.58",
+        "Centre: parting -0.62, width -0.99, partWidth -0.69 late",
+    ],
+    "69-pocket-full-of-brass": [
+        "Blare: force 0.94, partWidth 0.66 late, toneTilt 0.59, transWeight 0.72",
+        "Pull: force 1.0, magnetHarm 0.48 late, toneTilt 0.64",
+        "Chestnut: subFreq -0.61, toneTilt -0.48, noiseGain -0.46",
+        "Pulse: mod1Depth 0.66, noiseGain -0.63, mod1Phase 0.38 late",
+        "Wire: sineGain -.65 early, transWeight .64, toneTilt .55",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Openwork: parting 0.68, width 0.87, partSlope -0.46 late",
+    ],
+    "70-backbeat-window": [
+        "Aperture: parting -0.68, releaseMs 0.69 late, width -0.84, focusHighHz -0.62",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.78 late",
+        "Stone: subFreq 0.62, keyTilt -0.72, toneTilt -0.42, noiseGain -0.43 early",
+        "Flow: mod1Depth 0.66, mod1Speed 0.55 late, width -0.78",
+        "Thicken: noiseGain -.75, toneTilt -.34, transPunch -.39 late",
+        "Soften: drive -0.06, transPunch -0.64 late, noiseGain -0.45",
+        "Blanket: filterHz -.77 early, attackMs .63, noiseGain -.48",
+        "Centre: parting -0.76, width -0.99, partWidth -0.69 late",
+    ],
+    "71-woodblock-cutout": [
+        "Block: filterHz 0.68, focusHighHz 0.74 late, width -0.69",
+        "Gravitate: force 1, toneTilt 0.64, sensitivity 0.53",
+        "Scoop: focusLowHz -0.83, sineGain -0.84 early, toneTilt 0.48",
+        "Drift: mod1Depth 0.66, width -0.684, mod1Phase 0.38 late",
+        "Bones: noiseGain -0.83, transPunch -0.76, transGain 0.47 late",
+        "Crunch: drive 0.48 late, toneTilt 0.64, noiseGain -0.39",
+        "Vowel: filterHz 0.67, filterRes 0.38 late, noiseGain -0.55",
+        "Centre: parting -0.65, width -0.817, partWidth -0.69 late",
+    ],
+    "72-synth-rimshot": [
+        "Rim: attackMs 0.78, transPunch -0.93 late, toneTilt 0.42",
+        "Repel: force -1.0, sensitivity 0.66, toneTilt 0.63",
+        "Stilt: subGain -0.52, toneTilt 0.57, parting 0.43",
+        "Pulse: mod1Depth 0.66, mod1Speed 0.47 late, noiseGain -0.63",
+        "Plush: noiseGain -0.74, transGain -0.64 late, sineGain 0.15",
+        "Flare: drive .33 late, sineGain -.68, toneTilt .58, outputGain -.08",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Spread: partWidth 0.59, partSlope -0.39 late, width 0.79",
+    ],
+    "73-muted-horn-section": [
+        "Mute: noiseGain -0.56, transPunch -0.61 late, filterHz -0.39",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.648 late",
+        "Stone: subFreq -0.61, keyTilt -0.72, toneTilt -0.48",
+        "Pulse: mod1Depth 0.66, mod1Speed 0.47 late, noiseGain -0.63",
+        "Felt: noiseGain -0.59, transPunch -0.79 early, sineWeight -0.56",
+        "Melt: drive -.17, attackMs .63 late, noiseGain -.49",
+        "Dusk: filterHz -0.57 early, filterRes -0.09, noiseGain -0.36",
+        "Openwork: parting 0.63, width 0.87, partSlope -0.46 late",
+    ],
+    "74-ghost-clap-pocket": [
+        "Phantom: sineGain -0.57, transGain -0.64 late, width -0.84 early",
+        "Gravitate: force 1, toneTilt 0.64, sensitivity 0.5",
+        "Scoop: focusLowHz -0.83, sineGain -0.75 early, toneTilt 0.48",
+        "Flutter: mod1Depth 0.66, mod1Speed 0.55 late, width -0.78",
+        "Breath: transGain -0.52, sineGain -0.75 late, noiseGain -0.36",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Centre: parting -0.92, width -0.99, partWidth -0.69 late",
+    ],
+    "75-sticks-on-strings": [
+        "Rosin: transWeight 0.31, parting 0.5 late, toneTilt 0.58",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.78 late",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Drift: mod1Depth 0.66, width -0.78, mod1Phase 0.38 late",
+        "Wire: sineGain -0.65 early, transWeight 0.37, toneTilt 0.55",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Blanket: filterHz -.77 early, attackMs .63, noiseGain -.48",
+        "Centre: parting -0.47, width -0.99, partWidth -0.69 late",
+    ],
+    "76-octave-answer": [
+        "Unison: sensitivity 0.64, magnetGlue 0.32 late, width -0.63",
+        "Repel: force -1.0, sensitivity 0.66, toneTilt 0.63",
+        "Stilt: subGain -0.52, toneTilt 0.57, parting 0.43",
+        "Flow: mod1Depth 0.66, mod1Speed 0.47 late, noiseGain -0.63",
+        "Thicken: noiseGain -.75, toneTilt -.34, transPunch -.39 late",
+        "Soften: drive -0.12, transPunch -0.64 late, noiseGain -0.45",
+        "Blanket: filterHz -.77 early, attackMs .63, noiseGain -.48",
+        "Centre: parting -0.57, width -0.98, partWidth -0.69 late",
+    ],
+    "77-cracked-china": [
+        "Crackle: noiseGain -0.81, filterHz 0.49 late, mod1Depth 0.61, transGain -0.54",
+        "Pull: force 1.0, magnetHarm 0.48 late, toneTilt 0.64",
+        "Stone: keyTilt -0.72, toneTilt -0.48, noiseGain -0.56",
+        "Slack: mod1Speed -0.72, attackMs 0.7, transPunch -0.79, noiseGain -0.46",
+        "Vapour: noiseGain -0.62, transGain -0.76 late, partFreqHz 0.418",
+        "Heat: drive 0.54 late, bodyGlue 0.49, toneTilt 0.62",
+        "Vowel: filterHz -0.57, filterRes 0.38 late, noiseGain -0.55",
+        "Centre: parting -0.89, width -0.99, partWidth -0.69 late",
+    ],
+    "78-shutter-chords": [
+        "Strobe: filterHz -0.72, filterRes -0.13, mod1Depth 0.42",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.78 late",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Slack: mod1Speed -0.72, attackMs 0.7, transPunch -0.67, noiseGain -0.46",
+        "Grain: sineGain -0.75, noiseGain 0.16 late, transWeight 0.37",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Daylight: filterHz .53, filterRes -.19 early, noiseGain -.51",
+        "Widen: partWidth 0.41, width 0.77, partFreqHz -0.43 late",
+    ],
+    "79-arc-lamp": [
+        "Arc: force -0.78, drive 0.35 late, toneTilt 0.51",
+        "Split: force -1.0, parting -0.68, width -0.78 late",
+        "Scoop: focusLowHz -0.83, sineGain -0.84 early, toneTilt 0.48",
+        "Pulse: mod1Depth 0.43, mod1Speed 0.47 late, noiseGain -0.63",
+        "Felt: noiseGain -.59, transPunch -.83 early, sineWeight -.56",
+        "Clean: drive -0.41, transPunch -0.6 late, noiseGain -0.42",
+        "Open: filterHz 0.697, filterRes -0.15, toneTilt 0.58",
+        "Centre: parting -0.8, width -0.99, partWidth -0.69 late",
+    ],
+    "80-half-time-hammer": [
+        "Lurch: subDuck 0.46, width -0.74 late, transPunch -0.87, subDuckRelMs 0.319",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.648 late",
+        "Stone: subFreq -0.61, keyTilt -0.72, toneTilt -0.48",
+        "Flow: mod1Depth 0.66, mod1Speed 0.51 late, sineGain -0.73",
+        "Grain: sineGain -.86, noiseGain .16 late, transWeight .56",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Distant: filterHz -0.621 early, filterRes 0.15, transPunch -0.66",
+        "Folded: parting -0.31, width -0.774, partFreqHz 0.72 late",
+    ],
+    "81-narrow-escape": [
+        "Escape: partFreqHz 0.66, width 0.96 late, mod1Depth 0.56",
+        "Pull: force 1.0, magnetHarm 0.48 late, toneTilt 0.64",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Brake: mod1Speed -0.72, transPunch -0.79, noiseGain -0.46, releaseMs 0.68 late",
+        "Breath: transGain -0.52, sineGain -0.75 late, noiseGain -0.36",
+        "Melt: drive -.17, attackMs .63 late, noiseGain -.49",
+        "Vowel: filterHz -0.57, filterRes 0.38 late, noiseGain -0.55",
+        "Spread: partWidth 0.2, partSlope -0.39 late, width 0.87",
+    ],
+    "82-skeleton-keys": [
+        "Skeleton: noiseGain -0.49, sineGain -0.46 late, transGain 0.46",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.78 late",
+        "Scoop: focusLowHz -0.83, sineGain -0.5 early, toneTilt 0.48",
+        "Flutter: mod1Depth 0.43, noiseGain -0.63, mod1Phase 0.38 late",
+        "Dust: sineGain -0.5, noiseGain 0.22, transPunch -0.59",
+        "Soften: drive -.14, transPunch -.64 late, noiseGain -.45",
+        "Dusk: filterHz -0.784 early, filterRes 0.15, noiseGain -0.36",
+        "Spread: partWidth 0.61, partSlope -0.39 late, width 0.87",
+    ],
+    "83-tin-foil-choir": [
+        "Foil: parting -0.63, partWidth -0.64 late, toneTilt 0.61",
+        "Repel: force -1.0, sensitivity 0.66, toneTilt 0.63",
+        "Stone: subFreq 0.62, keyTilt -0.72, toneTilt -0.42, noiseGain -0.43 early",
+        "Drift: mod1Depth 0.66, mod1Speed 0.55 late, width -0.78",
+        "Bones: noiseGain -0.83, transPunch -0.67, transGain 0.47 late",
+        "Flare: drive .33 late, sineGain -.68, toneTilt .58, outputGain -.08",
+        "Veil: filterHz -0.95 early, filterRes -0.15, width -0.74",
+        "Folded: parting -0.75, width -0.99, partFreqHz 0.614 late",
+    ],
+    "84-piston-choir": [
+        "Piston: filterHz -0.61, drive 0.28 late, width -0.69",
+        "Split: force -1.0, parting -0.68, width -0.78 late",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Pulse: mod1Depth 0.43, mod1Speed 0.47 late, noiseGain -0.63",
+        "Thicken: noiseGain -.75, toneTilt -.34, transPunch -.39 late",
+        "Clean: drive -0.38, transPunch -0.6 late, noiseGain -0.42",
+        "Daylight: filterHz .53, filterRes -.19 early, noiseGain -.51",
+        "Spread: partWidth 0.3, width 0.55, noiseGain -0.45",
+    ],
+    "85-kick-thread": [
+        "Thread: subDuck 0.58, force -0.3 late, width -0.62",
+        "Pull: force 1.0, magnetHarm 0.48 late, toneTilt 0.64",
+        "Shell: sineGain -0.84 early, toneTilt 0.48, transWeight 0.68",
+        "Pulse: mod1Depth 0.66, mod1Speed 0.51 late, sineGain -0.73",
+        "Wire: sineGain -0.65 early, toneTilt 0.55, attackMs -0.226",
+        "Soften: drive -.14, transPunch -.64 late, noiseGain -.45",
+        "Curtail: filterHz -.84 early, transGain -.56, toneTilt .5",
+        "Wings: parting 0.76, partFreqHz -0.4 late, width 0.87",
+    ],
+    "86-bristol-alley": [
+        "Alley: partWidth 0.43, sensitivity 0.6 late, filterHz -0.68",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.78 late",
+        "Stone: subFreq -0.61, keyTilt -0.72, toneTilt -0.48",
+        "Flow: mod1Depth 0.66, mod1Speed 0.55 late, width -0.78",
+        "Vapour: noiseGain -.62, transGain -.76 late, partFreqHz .78",
+        "Melt: drive -.17, attackMs .63 late, noiseGain -.49",
+        "Blanket: filterHz -.77 early, attackMs .63, noiseGain -.48",
+        "Folded: parting -0.62, width -0.99, partFreqHz 0.72 late",
+    ],
+    "87-roller-side-door": [
+        "Skew: releaseMs 0.56, partFreqHz 0.68 late, width -0.86",
+        "Pull: force 1.0, magnetHarm 0.48 late, toneTilt 0.64",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Flutter: mod1Depth 0.66, width -0.78, mod1Phase 0.38 late",
+        "Plush: noiseGain -0.74, transGain -0.64 late, sineGain 0.15",
+        "Flare: drive .33 late, sineGain -.68, toneTilt .58, outputGain -.08",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Centre: parting -0.83, width -0.99, partWidth -0.69 late",
+    ],
+    "88-brushes-and-bass": [
+        "Brush: transPunch -0.63, noiseGain -0.69 late, parting -0.63",
+        "Hatch: force 0.97, width -0.75 early, focusHighHz -0.74",
+        "Scoop: focusLowHz -0.83, sineGain -0.84 early, toneTilt 0.48",
+        "Drift: mod1Depth 0.66, mod1Speed 0.55 late, width -0.78",
+        "Breath: transGain -.52, sineGain -.86 late, noiseGain -.36",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Frost: filterHz -.79 early, toneTilt .6, width -.46 late",
+        "Centre: parting -0.73, width -0.99, partWidth -0.69 late",
+    ],
+    "89-deep-pocket-fugue": [
+        "Fugue: subDuckRelMs 0.47, releaseMs 0.54 late, width 0.89",
+        "Pull: force 1.0, magnetHarm 0.48 late, toneTilt 0.64",
+        "Stone: subFreq -0.61, keyTilt -0.72, toneTilt -0.48",
+        "Pulse: mod1Depth 0.66, sineGain -0.73, mod1Phase 0.38 late",
+        "Underpin: subGain -.49, noiseGain -.54, sineWeight -.68 late",
+        "Soften: drive -.14, transPunch -.64 late, noiseGain -.45",
+        "Blanket: filterHz -.77 early, attackMs .63, noiseGain -.48",
+        "Spread: partWidth 0.64, partSlope -0.39 late, width 0.87",
+    ],
+    "90-half-bar-handoff": [
+        "Exchange: force -0.98, parting 0.64 late, width 0.86, magnetHarm -0.46",
+        "Split: force -1, parting 0.63, width -0.75 early",
+        "Stilt: subGain -0.52, toneTilt 0.57, parting 0.56",
+        "Flow: mod1Depth 0.66, mod1Speed 0.47 late, noiseGain -0.63",
+        "Felt: noiseGain -.59, transPunch -.83 early, sineWeight -.56",
+        "Sand: drive .39 late, noiseGain -.73, toneTilt .28, outputGain -.14",
+        "Vowel: filterHz 0.67, filterRes 0.38 late, noiseGain -0.55",
+        "Folded: parting -0.27, width -0.757, partFreqHz 0.72 late",
+    ],
+    "91-hat-lane": [
+        "Scatter: partSlope -0.5, width -0.83 late, noiseGain -0.71",
+        "Hatch: force 0.97, width -0.78 early, focusHighHz -0.74",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Flutter: mod1Depth 0.66, mod1Speed 0.55 late, width -0.78",
+        "Wire: sineGain -.65 early, transWeight .64, toneTilt .55",
+        "Soften: drive -.14, transPunch -.64 late, noiseGain -.45",
+        "Curtail: filterHz -.84 early, transGain -.56, toneTilt .5",
+        "Centre: parting -0.92, width -0.99, partWidth -0.69 late",
+    ],
+    "92-return-to-mono": [
+        "Fold: width -0.51, parting -0.29 late, force 0.85, stereoLink 0.23",
+        "Carve: force -0.59, sensitivity 0.74 early, width -0.418",
+        "Scoop: focusLowHz 0.89, sineGain -0.84 early, toneTilt 0.48",
+        "Drift: mod1Depth 0.66, mod1Speed 0.55 late, width -0.418",
+        "Dust: sineGain -0.89, noiseGain 0.22, transGain -0.49 late",
+        "Crunch: drive 0.34 late, toneTilt 0.52, noiseGain -0.56, outputGain -0.121",
+        "Dusk: filterHz -0.858 early, filterRes 0.15, noiseGain -0.36",
+        "Wings: parting 0.68, partFreqHz -0.218 late, width 0.87",
+    ],
+    "93-chainlink-bass": [
+        "Grind: magnetHarm -0.61, drive 0.28 late, filterHz -0.58, toneTilt 0.6",
+        "Repel: force -1.0, sensitivity 0.66, toneTilt 0.63",
+        "Stone: subFreq -0.61, keyTilt -0.72, toneTilt -0.48",
+        "Pulse: mod1Depth 0.43, noiseGain -0.63, mod1Phase 0.38 late",
+        "Plush: noiseGain -0.74, transGain -0.64 late, sineGain 0.15",
+        "Melt: drive -.17, attackMs .63 late, noiseGain -.49",
+        "Daylight: filterHz .53, filterRes -.19 early, noiseGain -.51",
+        "Spread: partWidth 0.35, width 0.55, noiseGain -0.45",
+    ],
+    "94-pirate-frequency": [
+        "Hijack: filterHz -0.77, width -0.89 late, mod1Depth 0.38, sensitivity 0.67",
+        "Unmask: force 0.97, sensitivity -0.63, width -0.78 late",
+        "Scoop: focusLowHz -0.83, sineGain -0.667 early, toneTilt 0.48",
+        "Slack: mod1Speed -0.72, attackMs 0.7, transPunch -0.79, noiseGain -0.46",
+        "Grain: sineGain -0.47, noiseGain -0.45 early, transWeight 0.56",
+        "Clean: drive -0.35, transPunch -0.6 late, noiseGain -0.42",
+        "Vowel: filterHz -0.57, filterRes 0.38 late, noiseGain -0.55",
+        "Centre: parting -0.86, width -0.99, partWidth -0.69 late",
+    ],
+    "95-concrete-jungle": [
+        "Stamp: transPunch -0.91, subDuck -0.56 late, width -0.51, bodyGlue 0.61",
+        "Gravitate: force 1, toneTilt 0.64, sensitivity 0.53",
+        "Stilt: subGain -0.52, toneTilt 0.57, parting 0.56",
+        "Flow: mod1Depth 0.66, mod1Speed 0.51 late, sineGain -0.73",
+        "Underpin: subGain -.49, noiseGain -.54, sineWeight -.68 late",
+        "Clean: drive -0.39, transPunch -0.6 late, noiseGain -0.42",
+        "Distant: filterHz -0.684 early, filterRes 0.15, transPunch -0.66",
+        "Wings: parting 0.75, partFreqHz -0.35 late, width 0.87",
+    ],
+    "96-liquid-mirror": [
+        "Ripple: partFreqHz -0.88, mod1Depth 0.62 late, toneTilt 0.69",
+        "Repel: force -1.0, sensitivity 0.66, toneTilt 0.63",
+        "Stone: subFreq 0.62, keyTilt -0.72, toneTilt -0.48",
+        "Slack: mod1Speed -0.72, attackMs 0.621, transPunch -0.68, noiseGain -0.46",
+        "Thicken: noiseGain -.75, toneTilt -.34, transPunch -.39 late",
+        "Flare: drive .33 late, sineGain -.68, toneTilt .58, outputGain -.08",
+        "Curtail: filterHz -.84 early, transGain -.56, toneTilt .5",
+        "Folded: parting -0.83, width -0.99, partFreqHz 0.72 late",
+    ],
+    "97-sirens-at-dawn": [
+        "Siren: filterHz -0.59, mod1Depth 0.4 late, width -0.67, filterRes 0.09",
+        "Split: force -1.0, parting -0.68, width -0.78 late",
+        "Scoop: focusLowHz 0.89, sineGain -0.833 early, toneTilt 0.48",
+        "Slack: mod1Speed -0.72, attackMs 0.7, transPunch -0.79, noiseGain -0.46",
+        "Grain: sineGain -0.833, noiseGain 0.16 late, transWeight 0.37",
+        "Melt: drive -.17, attackMs .63 late, noiseGain -.49",
+        "Open: filterHz 0.573, filterRes -0.15, toneTilt 0.58",
+        "Spread: partWidth 0.4, width 0.55, noiseGain -0.45",
+    ],
+    "98-break-choke": [
+        "Chop: releaseMs 0.74, width -0.79 late, filterHz -0.51",
+        "Hatch: force 0.97, width -0.78 late, focusHighHz -0.74",
+        "Stone: subFreq 0.62, keyTilt -0.72, toneTilt -0.48",
+        "Flutter: mod1Depth 0.43, mod1Speed 0.47 late, noiseGain -0.63",
+        "Vapour: noiseGain -.62, transGain -.76 late, partFreqHz .78",
+        "Clean: drive -0.32, transPunch -0.6 late, noiseGain -0.42",
+        "Daylight: filterHz .53, filterRes -.19 early, noiseGain -.51",
+        "Centre: parting -0.93, width -0.99, partWidth -0.69 late",
+    ],
+    "99-blackout-roller": [
+        "Douse: mod1Depth 0.42, noiseGain -0.55 late, subDuck 0.3",
+        "Pull: force 1.0, magnetHarm 0.48 late, toneTilt 0.64",
+        "Scoop: focusLowHz 0.89, sineGain -0.84 early, toneTilt 0.48",
+        "Brake: mod1Speed -0.72, transPunch -0.62, noiseGain -0.46, releaseMs 0.213 late",
+        "Bones: noiseGain -0.83, transPunch -0.62, transGain 0.47 late",
+        "Crunch: drive 0.48 late, toneTilt 0.64, noiseGain -0.39",
+        "Open: filterHz 0.94, filterRes -0.15, toneTilt 0.58",
+        "Wings: parting 0.81, partFreqHz -0.234 late, width 0.87",
+    ],
+    "99b-last-train-dub": [
+        "Dub: filterRes 0.24, filterHz -0.55 late, toneTilt 0.56",
+        "Repel: force -1, sensitivity 0.611, toneTilt 0.63",
+        "Loft: subGain -0.52, focusHighHz -0.49, toneTilt 0.57",
+        "Pulse: mod1Depth 0.43, mod1Speed 0.47 late, noiseGain -0.63",
+        "Dust: sineGain -0.89, noiseGain 0.22, transGain -0.49 late",
+        "Flare: drive .33 late, sineGain -.68, toneTilt .58, outputGain -.08",
+        "Daylight: filterHz 0.529, filterRes -0.189 early, noiseGain -0.51",
+        "Folded: parting -0.87, width -0.99, partFreqHz 0.72 late",
+    ],
+}
 
-LATE_DRIVE_MAP = [
-    [0.0, 0.0, 0.0, "smooth"],
-    [0.50, 0.36, 0.0, "smooth"],
-    [1.0, 1.0, 0.0, "smooth"],
-]
 
-
-def build_macros(preset: dict) -> tuple[list[str], list[Route]]:
-    force = float(preset.get("force", -0.45))
-    parting = float(preset.get("parting", 0.55))
-    part_w = float(preset.get("partWidth", 1.25))
-    part_mode = preset.get("partMode", "Center Out")
-    sub_lock = float(preset.get("subLock", 0.65))
-    sub_duck = float(preset.get("subDuck", 0.20))
-    sub_gain = float(preset.get("subGain", 0.0))
-    focus_lo = float(preset.get("focusLowHz", 110.0))
-    trans_punch = float(preset.get("transPunch", 0.0))
-    drive = float(preset.get("drive", 0.15))
-    width = float(preset.get("width", 1.0))
-    tilt = float(preset.get("toneTilt", 0.0))
-    fmode = preset.get("filterMode", "Lowpass")
-    fhz = float(preset.get("filterHz", 18000.0))
-    fres = float(preset.get("filterRes", 0.08))
-    sine_g = float(preset.get("sineGain", 0.0))
-    noise_g = float(preset.get("noiseGain", 0.0))
-
-    used: set[str] = set()
-    names: list[str] = []
-    routes: list[Route] = []
-
-    # Macro 1: Acoustic Force Polarity (Repel <-> Sympathetic Magnet, unmistakable & level-balanced)
-    if force < 0.0:
-        if tilt > 1.0:
-            r1 = [
-                route("Macro 1", "force", min(1.0, (1.0 - force) * 0.92)),
-                route("Macro 1", "toneTilt", -0.78),
-                route("Macro 1", "outputGain", -0.32),
-            ]
-        else:
-            r1 = [
-                route("Macro 1", "force", min(1.0, (1.0 - force) * 0.92)),
-                route("Macro 1", "magnetHarm", min(0.88, 1.0 - float(preset.get("magnetHarm", 0.35)))),
-                route("Macro 1", "toneTilt", 0.56),
-            ]
-        names.append(pick("Magnet", used, ["Force", "Attract", "Pull"]))
-    else:
-        r1 = [
-            route("Macro 1", "force", -min(1.0, (force + 1.0) * 0.92)),
-            route("Macro 1", "toneTilt", -0.64 if tilt >= 0.0 else 0.62),
-            route("Macro 1", "outputGain", -0.26 if tilt >= 0.0 else 0.08),
-        ]
-        names.append(pick("Repel", used, ["Carve", "Force", "Pocket"]))
-    routes.extend(r1)
-
-    # Macro 2: Stereo-Azimuth Spectral Parting sweep (works across Center Out, Key Pan, Mid Only, Side Only)
-    if parting >= 0.62:
-        r2 = [
-            route("Macro 2", "parting", -min(0.92, parting)),
-            route("Macro 2", "width", -min(0.78, width) if width >= 0.85 else min(0.78, 2.0 - width)),
-            route("Macro 2", "partWidth", -min(0.82, part_w)),
-        ]
-        names.append(pick("Focus", used, ["Center", "Tight", "Narrow"]))
-    else:
-        w_dir = min(0.82, 2.0 - width) if width < 1.15 else -min(0.75, width)
-        r2 = [
-            route("Macro 2", "parting", min(0.92, 1.0 - parting)),
-            route("Macro 2", "partWidth", min(0.75, 2.0 - part_w)),
-            route("Macro 2", "width", w_dir if part_mode in ("Mid Only", "Side Only") else min(0.55, 2.0 - width)),
-        ]
-        names.append(pick("Parting", used, ["Halo", "Wings", "Spread"]))
-    routes.extend(r2)
-
-    # Macro 3: Sub Phase & Low-End Management (Sub Lock + Sub Duck + Sub Gain)
-    if sub_lock >= 0.60:
-        r3 = [
-            route("Macro 3", "subDuck", min(0.78, 1.0 - sub_duck) if sub_duck < 0.45 else -min(0.70, sub_duck)),
-            route("Macro 3", "subGain", -0.45 if sub_gain >= -0.5 else 0.45),
-            route("Macro 3", "subPhaseDeg", 0.55),
-        ]
-        names.append(pick("SubCarve", used, ["SubDuck", "LowEnd", "Phase"]))
-    else:
-        r3 = [
-            route("Macro 3", "subLock", min(0.90, 1.0 - sub_lock)),
-            route("Macro 3", "subDuck", min(0.75, 1.0 - sub_duck) if sub_duck < 0.5 else -min(0.65, sub_duck)),
-            route("Macro 3", "subGain", -0.35),
-        ]
-        names.append(pick("SubLock", used, ["Phase", "SubWeld", "Anchor"]))
-    routes.extend(r3)
-
-    # Macro 4: Spectral Focus Band & Key/Body Tilt Sculpt (bass-safe RMS trim when tilting warm)
-    r4 = [
-        route("Macro 4", "focusLowHz", 0.68 if focus_lo < 400.0 else -0.68),
-        route("Macro 4", "toneTilt", -0.70 if tilt >= 0.0 else 0.70),
-        route("Macro 4", "outputGain", -0.30 if tilt >= 0.0 else 0.08),
-    ]
-    names.append(pick("Band", used, ["Focus", "Tilt", "Window"]))
-    routes.extend(r4)
-
-    # Macro 5: STN Structural Balance (Tonal Sines vs Airy Noise / Transient Contrast, level-safe)
-    if sine_g >= 0.0:
-        r5 = [
-            route("Macro 5", "sineGain", -0.98),
-            route("Macro 5", "noiseGain", min(0.72, (12.0 - noise_g) / 12.0)),
-            route("Macro 5", "outputGain", -0.18),
-        ]
-        names.append(pick("Contour", used, ["STN", "Texture", "Sculpt"]))
-    else:
-        r5 = [
-            route("Macro 5", "sineGain", 0.78),
-            route("Macro 5", "noiseGain", -0.62),
-            route("Macro 5", "transGain", -0.45),
-        ]
-        names.append(pick("Body", used, ["Sines", "Core", "Weight"]))
-    routes.extend(r5)
-
-    # Macro 6: Transient Punch & ADAA2 Saturation Drive (strictly RMS-compensated!)
-    if drive >= 0.28:
-        r6 = [
-            route("Macro 6", "drive", -min(0.88, drive)),
-            route("Macro 6", "transPunch", -0.72 if trans_punch > -0.1 else 0.68),
-            route("Macro 6", "toneTilt", 0.44 if tilt <= 0.0 else -0.40),
-        ]
-        names.append(pick("Clean", used, ["Smooth", "Silk", "Tame"]))
-    else:
-        r6 = [
-            route("Macro 6", "drive", min(0.74, 1.0 - drive), LATE_DRIVE_MAP),
-            route("Macro 6", "transPunch", 0.52 if trans_punch <= 0.2 else -0.52),
-            route("Macro 6", "outputGain", -0.42),
-        ]
-        names.append(pick("Punch", used, ["Drive", "Grit", "Glue"]))
-    routes.extend(r6)
-
-    # Macro 7: Master Post-Filter sweep with Early-Entry MapCurve
-    if fmode == "Highpass":
-        r7 = [
-            route("Macro 7", "filterHz", 0.80 if fhz < 800.0 else -0.75),
-            route("Macro 7", "filterRes", 0.38 if fres < 0.35 else -0.30),
-        ]
-        names.append(pick("Highpass", used, ["Filter", "Cut", "Sweep"]))
-    elif fhz >= 9000.0:
-        r7 = [
-            route("Macro 7", "filterHz", -0.88, EARLY_FILTER_MAP),
-            route("Macro 7", "filterRes", 0.36 if fres < 0.30 else 0.20),
-            route("Macro 7", "toneTilt", -0.26),
-        ]
-        names.append(pick("Filter", used, ["Cutoff", "Dark", "Tone"]))
-    else:
-        amt = -0.78 if fhz >= 1400.0 else 0.78
-        r7 = [
-            route("Macro 7", "filterHz", amt, EARLY_FILTER_MAP if amt < 0.0 else None),
-            route("Macro 7", "filterRes", 0.34 if fres < 0.32 else -0.26),
-        ]
-        names.append(pick("Filter", used, ["Cutoff", "Open", "Tone"]))
-    routes.extend(r7)
-
-    # Macro 8: Tone Tilt & Stereo Spatial Dimension (Tilt + Width + Parting Floor)
-    if tilt >= 1.0:
-        r8 = [
-            route("Macro 8", "toneTilt", -0.66),
-            route("Macro 8", "width", -0.58 if width > 0.8 else 0.58),
-            route("Macro 8", "noiseGain", -0.40),
-        ]
-        names.append(pick("Warm", used, ["Dark", "Weight", "Shade"]))
-    else:
-        r8 = [
-            route("Macro 8", "toneTilt", 0.64),
-            route("Macro 8", "width", min(0.70, 2.0 - width) if width < 1.25 else -0.62),
-            route("Macro 8", "noiseGain", 0.42),
-        ]
-        names.append(pick("Air", used, ["Space", "Bright", "Sheen"]))
-    routes.extend(r8)
-
-    return names, routes
-
-
-def rewritten(_, preset: dict) -> dict:
-    names, macro_routes = build_macros(preset)
-    return set_macros(preset, names, macro_routes + own_routes(preset))
+def rewritten(stem: str, preset: dict) -> dict:
+    lines = TABLE[stem]
+    return set_macros(preset, names_of(lines), line_routes(lines, RESPONSES) + own_routes(preset))
 
 
 if __name__ == "__main__":
-    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, name=WORD, ascii=True, default=None))
+    sys.exit(main(PRESETS, rewritten, slots=32, free=4, table=TABLE, ascii=True, exact=True))

@@ -889,6 +889,22 @@
   "prism-vein": {
     "categories": [
       {
+        "category": "Afterimages",
+        "presets": [
+          "Arctic Sirens",
+          "Ash Wednesday",
+          "Black Box Halo",
+          "Bowed Lighthouse",
+          "Satellite Funeral",
+          "Signal Lost",
+          "Snow Over Soho",
+          "Sunken Organ",
+          "Tape in the Rain",
+          "The Long Descent",
+          "Train Through Ice"
+        ]
+      },
+      {
         "category": "Bass",
         "presets": [
           "Growl Pit",
@@ -900,6 +916,23 @@
           "Talking Reese",
           "Tritone Razor",
           "Yoi Wobble"
+        ]
+      },
+      {
+        "category": "Drum Chords",
+        "presets": [
+          "Bamboo Telegraph",
+          "Bell Tower Dub",
+          "Calypso Ghost",
+          "Clocks at Midnight",
+          "Half Time Glass",
+          "Jungle Carillon",
+          "Last Bus to Bow",
+          "Porcelain Snare",
+          "Rimshot Cathedral",
+          "Snare Planets",
+          "Steel Pan Panic",
+          "Woodblock Radio"
         ]
       },
       {
@@ -950,6 +983,23 @@
         ]
       },
       {
+        "category": "Steel Bass",
+        "presets": [
+          "Acid Drawbridge",
+          "Cellar Doors",
+          "Copper Coil",
+          "Dead Circuit",
+          "Half Step Teeth",
+          "Iron Throat",
+          "Pirate Substation",
+          "Reese Centrifuge",
+          "Spring Loaded",
+          "The Fog Horn",
+          "Twenty Ton Cable",
+          "Underpass Cello"
+        ]
+      },
+      {
         "category": "Utility",
         "presets": ["Chord Glue", "Init", "Light Ring"]
       },
@@ -966,9 +1016,26 @@
           "Sidechain Voice",
           "Whisper Chords"
         ]
+      },
+      {
+        "category": "Voice Prints",
+        "presets": [
+          "Bunker Hymn",
+          "Choir of Wires",
+          "Emergency Broadcast",
+          "Jungle Pager",
+          "Mercury Choir",
+          "Neon Vowels",
+          "Payphone Angel",
+          "Platform Whisper",
+          "Powder Choir",
+          "Radio Undertow",
+          "The Last Operator",
+          "Velvet Megaphone"
+        ]
       }
     ],
-    "total": 53
+    "total": 100
   },
   "valence": {
     "categories": [
@@ -1320,6 +1387,48 @@
   "conduit": {
     "categories": [
       {
+        "category": "Break & Reese",
+        "presets": [
+          "Blackout Roller",
+          "Break Choke",
+          "Bristol Alley",
+          "Brushes and Bass",
+          "Chainlink Bass",
+          "Concrete Jungle",
+          "Deep Pocket Fugue",
+          "Half Bar Handoff",
+          "Hat Lane",
+          "Kick Thread",
+          "Last Train Dub",
+          "Liquid Mirror",
+          "Pirate Frequency",
+          "Return to Mono",
+          "Roller Side Door",
+          "Sirens at Dawn"
+        ]
+      },
+      {
+        "category": "Kick & Bass",
+        "presets": [
+          "Acid Footprint",
+          "Aftershock Dub",
+          "Bass Under Glass",
+          "Concrete Step",
+          "Dead Centre 808",
+          "Furnace Door",
+          "Ghost Note Garage",
+          "Lights Out Rumble",
+          "Loose Change",
+          "Pocket on One",
+          "Quarter Horse",
+          "Rubber Heel",
+          "Sine and Timber",
+          "Slow Motion Stomp",
+          "Stereo Undertow",
+          "Vacuum Bell"
+        ]
+      },
+      {
         "category": "Kick-Sub Phase Lock",
         "presets": [
           "0-Deg Kick-Sub Lock",
@@ -1339,6 +1448,27 @@
           "Peer 1 Mix Sentinel",
           "Warm Tape Field Glue",
           "Wide Bus Parting Polish"
+        ]
+      },
+      {
+        "category": "Snare & Synth",
+        "presets": [
+          "Arc Lamp",
+          "Backbeat Window",
+          "Cracked China",
+          "Ghost Clap Pocket",
+          "Half Time Hammer",
+          "Muted Horn Section",
+          "Narrow Escape",
+          "Octave Answer",
+          "Piston Choir",
+          "Pocket Full of Brass",
+          "Shutter Chords",
+          "Skeleton Keys",
+          "Sticks on Strings",
+          "Synth Rimshot",
+          "Tin Foil Choir",
+          "Woodblock Cutout"
         ]
       },
       {
@@ -1384,9 +1514,30 @@
           "Synth Hook Frame",
           "Whisper Air Halo"
         ]
+      },
+      {
+        "category": "Voice & Keys",
+        "presets": [
+          "Cathedral Curtains",
+          "Choir Behind Glass",
+          "Choir of Machines",
+          "Close Mic Tines",
+          "Consonant Gap",
+          "Double Take",
+          "Ghost Syllables",
+          "Ice Cathedral",
+          "Low Alto Upright",
+          "Midnight Switchboard",
+          "Neon Lullaby",
+          "Piano Booth",
+          "Talking Wallpaper",
+          "Telephone Flower",
+          "Topline and Tines",
+          "Velvet Rope"
+        ]
       }
     ],
-    "total": 36
+    "total": 100
   },
   "diptych": {
     "categories": [

@@ -18,8 +18,9 @@
 
 namespace pv {
 
-inline constexpr std::array<std::string_view, 6> kPresetCategories{"Resonate", "Drums",  "Bass",
-                                                                   "Vocode",   "Freeze", "Utility"};
+inline constexpr std::array<std::string_view, 10> kPresetCategories{
+    "Resonate", "Drums",       "Bass",       "Vocode",       "Freeze",
+    "Utility",  "Drum Chords", "Steel Bass", "Voice Prints", "Afterimages"};
 using FactoryOrder = hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byFile>;
 
 inline constexpr int kPresetVersion = 2;

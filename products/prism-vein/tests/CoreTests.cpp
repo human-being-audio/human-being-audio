@@ -218,6 +218,8 @@ TEST_CASE("Presets round-trip their parameters, chords, routes, names and drawn 
 TEST_CASE("Every factory preset parses, names eight macros and leaves matrix slots free", "[core][presets]") {
     int count = 0;
     std::set<std::string> names;
+    std::set<std::string> gestures;
+    std::set<std::set<ModDest>> firstMoves;
     for (const auto& entry : std::filesystem::directory_iterator(PV_PRESET_DIR)) {
         if (entry.path().extension() != ".json")
             continue;
@@ -227,6 +229,17 @@ TEST_CASE("Every factory preset parses, names eight macros and leaves matrix slo
         INFO(entry.path().filename().string() << ": " << error);
         REQUIRE(p.has_value());
         CHECK(names.insert(p->name).second);
+        CHECK(gestures.insert(p->macroNames.front()).second);
+        std::set<ModDest> targets;
+        bool shaped = false;
+        for (const auto& r : p->routes) {
+            if (r.active() && r.source == macroSource(0)) {
+                targets.insert(r.dest);
+                shaped = shaped || !r.map.empty();
+            }
+        }
+        CHECK(shaped);
+        CHECK(firstMoves.insert(targets).second);
         int used = 0;
         for (const auto& r : p->routes)
             used += r.active() ? 1 : 0;
@@ -240,7 +253,7 @@ TEST_CASE("Every factory preset parses, names eight macros and leaves matrix slo
             CHECK(routed);
         }
     }
-    CHECK(count >= 24);
+    CHECK(count == 100);
 }
 
 TEST_CASE("A preset that names a renamed choice by its old label loads as by its new one", "[core][preset]") {

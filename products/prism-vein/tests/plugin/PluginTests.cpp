@@ -52,15 +52,23 @@ bool finite(const juce::AudioBuffer<float>& buffer) {
 ModRoute route(ModSource source, ParamId dest, float amount) { return makeRoute(source, dest, amount); }
 } // namespace
 
-TEST_CASE("The 53 factory presets load in six categories and every one plays finite audio with MIDI",
+TEST_CASE("The 100 factory presets load in ten categories and every one plays finite audio with MIDI",
           "[plugin][presets]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
-    REQUIRE(proc->presets.all().size() == 53);
+    REQUIRE(proc->presets.all().size() == 100);
+    REQUIRE(proc->getNumPrograms() == 100);
+    CHECK(proc->getProgramName(52).toStdString() == "MPE Vowel Relay");
+    CHECK(proc->getProgramName(53).toStdString() == "Jungle Carillon");
+    CHECK(proc->getProgramName(99).toStdString() == "Ash Wednesday");
+    proc->setCurrentProgram(99);
+    CHECK(proc->macroNames().front() == "Embers");
+    proc->setCurrentProgram(53);
+    CHECK(proc->macroNames().front() == "Clapper");
     std::set<std::string> categories;
     for (const auto& entry : proc->presets.all())
         categories.insert(entry.category);
-    CHECK(categories == std::set<std::string>{"Bass", "Drums", "Freeze", "Resonate", "Utility", "Vocode"});
+    CHECK(categories == std::set<std::string>(kPresetCategories.begin(), kPresetCategories.end()));
 
     proc->prepareToPlay(48000.0, 256);
     juce::AudioBuffer<float> buffer(2, 256);

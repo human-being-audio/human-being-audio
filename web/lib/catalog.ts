@@ -366,7 +366,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 53 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
   },
   valence: {
     kind: "Virtual-analog & wavetable synth",
@@ -474,7 +474,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 36 factory presets, eight bespoke macros per preset, active stereo/mono sidechain bus, 4-bus lock-free Peer Field Bus, built-in paired audition scenes, WAV drag-out export, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets with eight named macros each, active stereo/mono sidechain bus, 4-bus lock-free Peer Field Bus, built-in paired audition scenes, WAV drag-out export, Undo/Redo and A/B compare.",
   },
   diptych: {
     kind: "Dual filter with a modulation matrix",
