@@ -37,8 +37,14 @@ class TopBar final : public visage::Frame, public Live {
     void tick() override;
     void resized() override;
     void draw(visage::Canvas& canvas) override;
+    // In a narrow column (Context::narrow): the wordmark and the preset on the first row, and the rest flowed onto as
+    // many rows under it as the width needs.
+    float narrowHeight(float width) const;
 
   private:
+    // Lays the narrow rows out `widthPx` across (setting the controls' bounds where `apply`), and returns how many.
+    int flowNarrow(float widthPx, bool apply);
+    float narrowRowHeight() const;
     // What the meter shows, in whole pixels and the read-out's text: what it draws, and what it redraws on a change of.
     struct MeterLook {
         std::array<long, 2> bar{};
@@ -64,6 +70,11 @@ class TopBar final : public visage::Frame, public Live {
     // The processor's CPU use (Model::cpuLoad) as drawn, read again twice a second so the figure can be read.
     std::string cpuText_;
     float cpuRight_ = 0.0f; // where the figure ends, set in resized()
+    // Where draw() puts the mark, the meter (its left end and its middle) and the peak read-out (its right end), and
+    // whether the preset's number and category show beside its name: set in resized().
+    float markX_ = 0.0f, markY_ = 0.0f, meterX_ = 0.0f, meterY_ = 0.0f, readoutRight_ = 0.0f;
+    float cpuRow_ = 0.0f; // the top of the CPU figure's row
+    bool presetDetail_ = true, meterShown_ = true, cpuShown_ = true;
     double cpuReadAt_ = -1.0;
     Smooth libraryOpen_;
 };

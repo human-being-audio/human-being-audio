@@ -16,6 +16,9 @@ namespace hba::kit {
 struct DeckLayout {
     float width, height; // the design size
     hba::ui::DesignRect topBar, stage, deck, macroBar;
+    // In a window narrower than hba::ui::kNarrowBelow, with fingers, the four one under another in a column, each as
+    // tall as its narrowHeight. Only a product whose stage lays itself out there has one.
+    bool narrow = false;
 };
 
 template <class ContextT> class DeckEditor {
@@ -44,6 +47,13 @@ template <class ContextT> class DeckEditor {
         shell.place(deck.get(), layout_.deck);
         shell.place(macroBar.get(), layout_.macroBar);
         shell.setDeck(deck.get());
+        if (layout_.narrow) {
+            context.relayout = [this] { shell.host().layout(); };
+            shell.host().setNarrow({{&topBar, [this](float w) { return topBar.narrowHeight(w); }},
+                                    {stage.get(), [this](float w) { return stage->narrowHeight(w); }},
+                                    {deck.get(), [this](float w) { return deck->narrowHeight(w); }},
+                                    {macroBar.get(), [this](float w) { return macroBar->narrowHeight(w); }}});
+        }
         shell.finish();
     }
 

@@ -1082,7 +1082,7 @@ MotionParts addMotion(Page& page, int curve, int valueSteps) {
     browser->setClose([browser] { browser->setVisible(false); });
     page.place(*parts.editor, kCentreX, kPlotTop, kCentreW, kPlotH);
     page.place(*parts.strip, kRightX, kValueTop + 3.0f * kValuePitch, kRightW, 72.0f);
-    page.place(*parts.browser, 0.0f, 0.0f, 1280.0f, 281.0f);
+    page.cover(*parts.browser, 0.0f, 0.0f, 1280.0f, 281.0f);
     return parts;
 }
 

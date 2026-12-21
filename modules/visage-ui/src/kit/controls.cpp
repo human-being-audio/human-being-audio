@@ -1334,7 +1334,7 @@ TabRow::~TabRow() { std::erase(context_.live, static_cast<Live*>(this)); }
 void TabRow::tick() {
     if (!isDrawing())
         return;
-    strip_.layout(context_, 4096.0f);
+    strip_.layout(context_, across());
     const int sel = selected_ ? selected_() : -1;
     if (strip_.step(context_, sel) || sel != drawn_)
         redraw();

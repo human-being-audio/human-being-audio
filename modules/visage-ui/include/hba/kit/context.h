@@ -68,6 +68,8 @@ struct Context {
 #else
     bool touch = false;
 #endif
+    // Laid out in one narrow column (hba::ui::kNarrowBelow): the window sets it before it lays its frames out.
+    bool narrow = false;
     // A control's size across: px(designPixels), and with fingers at least the square Apple asks of a touch target.
     float touchPx(float designPixels) const {
         return touch ? std::max(px(designPixels), hba::ui::TouchRouter::kTarget) : px(designPixels);
@@ -213,6 +215,8 @@ struct Context {
     std::function<void(int source, int slot)> openMapping;
     // Opens the page with the voicing (voice mode, glide, bend, octave, oversampling).
     std::function<void()> openVoicing;
+    // Lays the window out again: a panel whose height in a narrow column changed (another deck page) calls it.
+    std::function<void()> relayout;
     // Opens a source's own page (kNoSource: the matrix). isSourceOpen says whether it is showing.
     std::function<void(int source)> openSource;
     std::function<bool(int source)> isSourceOpen;
@@ -225,6 +229,9 @@ class Panel : public visage::Frame, public Live {
     ~Panel() override { std::erase(context_.live, static_cast<Live*>(this)); }
 
     void tick() override {}
+
+    // Its height in a narrow column `width` design pixels across, in design pixels: what it lays itself out in there.
+    virtual float narrowHeight(float /*width*/) const { return 0.0f; }
 
   protected:
     template <class Child, class... Args> Child& add(Args&&... args) {

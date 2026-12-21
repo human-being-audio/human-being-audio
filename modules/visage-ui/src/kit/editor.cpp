@@ -23,6 +23,9 @@ void EditorBase::renderToPng(const std::string& path, int width, int height) {
 }
 
 void EditorBase::showDeck(bool shown) { shell_->showDeck(shown); }
+bool EditorBase::narrowAt(int width) const {
+    return shell_->host().hasNarrow() && shell_->context().touch && static_cast<float>(width) < hba::ui::kNarrowBelow;
+}
 int EditorBase::heightWithoutDeck() const { return static_cast<int>(std::lround(shell_->heightWithoutDeck())); }
 Shell& EditorBase::shell() { return *shell_; }
 

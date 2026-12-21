@@ -4,6 +4,7 @@
 #include <hba/kit/field.h>
 #include <hba/kit/library.h>
 #include <hba/kit/text.h>
+#include <hba/ui/touch_router.h>
 
 #include <hba/dsp/stft.h>
 
@@ -109,6 +110,12 @@ class Grid final : public Panel {
   public:
     static constexpr int kColumns = 4;
     static constexpr float kRowHeight = 30.0f;
+    // One preset a row in a narrow column, a finger apart with fingers.
+    int columns() const { return context_.narrow ? 1 : kColumns; }
+    float rowHeight() const {
+        return context_.narrow && context_.touch ? std::max(px(kRowHeight), hba::ui::TouchRouter::kSquare)
+                                                 : px(kRowHeight);
+    }
 
     Grid(Context& ctx, std::function<unsigned(float)> printColour) : Panel(ctx), printColour_(std::move(printColour)) {
         setName("Presets");
@@ -135,8 +142,8 @@ class Grid final : public Panel {
         for (std::size_t i = 0; i < shown_.size(); ++i) {
             if (shown_[i] != entry)
                 continue;
-            const float row = static_cast<float>(static_cast<int>(i) / kColumns);
-            const float visible = std::floor(height() / px(kRowHeight));
+            const float row = static_cast<float>(static_cast<int>(i) / columns());
+            const float visible = std::floor(height() / rowHeight());
             if (row < scroll_.target)
                 scroll_.target = row;
             else if (row > scroll_.target + visible - 1.0f)
@@ -157,10 +164,10 @@ class Grid final : public Panel {
         if (all_ == nullptr)
             return;
         const Theme& t = context_.theme;
-        const float cw = (width() - px(24.0f) * static_cast<float>(kColumns - 1)) / static_cast<float>(kColumns);
-        const float rh = px(kRowHeight);
+        const float cw = (width() - px(24.0f) * static_cast<float>(columns() - 1)) / static_cast<float>(columns());
+        const float rh = rowHeight();
         for (std::size_t i = 0; i < shown_.size(); ++i) {
-            const int col = static_cast<int>(i) % kColumns, row = static_cast<int>(i) / kColumns;
+            const int col = static_cast<int>(i) % columns(), row = static_cast<int>(i) / columns();
             const float x = static_cast<float>(col) * (cw + px(24.0f));
             const float y = (static_cast<float>(row) - scroll_.value) * rh;
             if (y < -rh || y > height())
@@ -247,10 +254,10 @@ class Grid final : public Panel {
             step = -1;
             break;
         case Key::Down:
-            step = kColumns;
+            step = columns();
             break;
         case Key::Up:
-            step = -kColumns;
+            step = -columns();
             break;
         default:
             return false;
@@ -276,6 +283,43 @@ class Grid final : public Panel {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        // A finger in a narrow column drags the list: what it pressed is picked only when it lifts where it landed.
+        dragFrom_ = e.position.y;
+        dragging_ = false;
+        if (context_.narrow && context_.touch && !e.shouldTriggerPopup()) {
+            pressed_ = e.position;
+            return;
+        }
+        press(e);
+    }
+
+    void mouseDrag(const visage::MouseEvent& e) override {
+        if (!(context_.narrow && context_.touch))
+            return;
+        if (!dragging_ && std::abs(e.position.y - dragFrom_) > kSlop)
+            dragging_ = true;
+        if (dragging_) {
+            const float rows = std::ceil(static_cast<float>(shown_.size()) / static_cast<float>(columns()));
+            const float visible = std::floor(height() / rowHeight());
+            const float to = std::clamp(scroll_.target - (e.position.y - dragFrom_) / rowHeight(), 0.0f,
+                                        std::max(0.0f, rows - visible));
+            scroll_.snap(to);
+            dragFrom_ = e.position.y;
+            redraw();
+        }
+    }
+
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (context_.narrow && context_.touch && !dragging_ && !e.is_cancelled && pressed_) {
+            visage::MouseEvent at = e;
+            at.position = *pressed_;
+            press(at);
+        }
+        pressed_.reset();
+        dragging_ = false;
+    }
+
+    void press(const visage::MouseEvent& e) {
         const int idx = at(e.position.x, e.position.y);
         if (idx < 0 || all_ == nullptr)
             return;
@@ -293,32 +337,37 @@ class Grid final : public Panel {
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
-        const float rows = std::ceil(static_cast<float>(shown_.size()) / static_cast<float>(kColumns));
-        const float visible = std::floor(height() / px(kRowHeight));
+        const float rows = std::ceil(static_cast<float>(shown_.size()) / static_cast<float>(columns()));
+        const float visible = std::floor(height() / rowHeight());
         const float delta = e.precise_wheel_delta_y != 0.0f ? e.precise_wheel_delta_y : e.wheel_delta_y;
         scroll_.target = std::clamp(scroll_.target - delta * 1.2f, 0.0f, std::max(0.0f, rows - visible));
         return true;
     }
 
   private:
+    static constexpr float kSlop = 10.0f; // the window's pixels a finger moves before it drags the list
+    std::optional<visage::Point> pressed_;
+    float dragFrom_ = 0.0f;
+    bool dragging_ = false;
+
     void pick(int entry) {
         if (onPicked)
             onPicked(entry);
     }
 
     bool overStar(float mx) const {
-        const float cw = (width() - px(24.0f) * static_cast<float>(kColumns - 1)) / static_cast<float>(kColumns);
+        const float cw = (width() - px(24.0f) * static_cast<float>(columns() - 1)) / static_cast<float>(columns());
         const float local = std::fmod(mx, cw + px(24.0f));
         return std::abs(local - (cw - px(64.0f))) < px(10.0f);
     }
 
     int at(float mx, float my) const {
-        const float cw = (width() - px(24.0f) * static_cast<float>(kColumns - 1)) / static_cast<float>(kColumns);
+        const float cw = (width() - px(24.0f) * static_cast<float>(columns() - 1)) / static_cast<float>(columns());
         const int col = static_cast<int>(mx / (cw + px(24.0f)));
-        const int row = static_cast<int>(std::floor(my / px(kRowHeight) + scroll_.value));
-        if (col < 0 || col >= kColumns || row < 0 || mx - static_cast<float>(col) * (cw + px(24.0f)) > cw)
+        const int row = static_cast<int>(std::floor(my / rowHeight() + scroll_.value));
+        if (col < 0 || col >= columns() || row < 0 || mx - static_cast<float>(col) * (cw + px(24.0f)) > cw)
             return -1;
-        const int idx = row * kColumns + col;
+        const int idx = row * columns() + col;
         return idx < static_cast<int>(shown_.size()) ? idx : -1;
     }
 
@@ -374,7 +423,17 @@ class Library final : public Panel {
             worker_.join();
     }
 
+    // Tall enough for a dozen presets with fingers; the list scrolls inside it.
+    float narrowHeight(float width) const override {
+        return const_cast<Library*>(this)->arrangeNarrow(px(width), false) / context_.scale;
+    }
+
     void resized() override {
+        if (context_.narrow) {
+            search_.restyle(12.0f);
+            arrangeNarrow(width(), true);
+            return;
+        }
         updateTabs();
         search_.restyle(12.0f); // the window may have been resized
         const float footer = hasActions() ? kFooter : 0.0f;
@@ -433,6 +492,16 @@ class Library final : public Panel {
     }
 
     void draw(visage::Canvas& canvas) override {
+        if (context_.narrow) {
+            hline(canvas, grid_.x(), grid_.y() - px(5.0f), grid_.width(), std::max(1.0f, px(0.8f)),
+                  context_.theme.inkA(0.1f));
+            if (empty_)
+                text(canvas, context_,
+                     category_ == 1 && search_text_.empty() ? "No favourites yet: tap the star beside a preset"
+                                                            : "No presets match",
+                     grid_.x(), grid_.y() + px(10.0f), grid_.width(), px(20.0f), 12.0f, 0.45f);
+            return;
+        }
         hline(canvas, px(60.0f), px(48.0f), width() - px(120.0f), std::max(1.0f, px(0.8f)), context_.theme.inkA(0.1f));
         if (hasActions())
             hline(canvas, px(60.0f), height() - px(kFooter) - px(6.0f), width() - px(120.0f), std::max(1.0f, px(0.8f)),
@@ -577,22 +646,64 @@ class Library final : public Panel {
         updateTabs();
     }
 
-    void updateTabs() {
-        const float available = width() - px(120.0f);
-        const float minSearch = px(128.0f);
+    // The tabs across the column, wrapping; the search under them; the list; then the actions, wrapping.
+    float arrangeNarrow(float w, bool apply) {
+        const float margin = px(16.0f), inner = std::max(0.0f, w - 2.0f * margin), gap = px(10.0f);
+        const float finger = context_.touch ? hba::ui::TouchRouter::kSquare : 0.0f;
+        float y = px(12.0f);
+        if (apply)
+            setTabItems(true);
+        const float tabsH = std::max(categories_.preferredHeight(inner), finger);
+        if (apply)
+            categories_.setBounds(margin, y, inner, tabsH);
+        y += tabsH + gap;
+        const float searchH = std::max(px(26.0f), finger);
+        if (apply)
+            search_.setBounds(margin, y, inner, searchH);
+        y += searchH + gap;
+        const float listH = 12.0f * std::max(px(Grid::kRowHeight), finger);
+        if (apply)
+            grid_.setBounds(margin, y, inner, listH);
+        y += listH + gap;
+        if (hasActions()) {
+            float x = margin;
+            const float rowH = std::max(px(26.0f), finger);
+            for (auto* button : actions()) {
+                const float bw = px(button == &trash_ ? 132.0f : button == &folder_ ? 92.0f : 74.0f);
+                if (x > margin && x + bw > margin + inner) {
+                    x = margin;
+                    y += rowH + gap;
+                }
+                if (apply)
+                    button->setBounds(x, y, bw, rowH);
+                x += bw + px(12.0f);
+            }
+            y += rowH + gap;
+        }
+        return y + px(8.0f);
+    }
+
+    void setTabItems(bool showCounts) {
         const auto favourites =
             std::count_if(entries_.begin(), entries_.end(), [](const Entry& e) { return e.favourite; });
-        const auto setTabs = [&](bool showCounts) {
-            std::vector<std::string> tabs{"All  " + std::to_string(entries_.size()),
-                                          "Favourites  " + std::to_string(favourites)};
-            for (const auto& [name, n] : counts_)
-                tabs.push_back(showCounts ? name + "  " + std::to_string(n) : name);
-            categories_.setItems(std::move(tabs));
-        };
+        std::vector<std::string> tabs{"All  " + std::to_string(entries_.size()),
+                                      "Favourites  " + std::to_string(favourites)};
+        for (const auto& [name, n] : counts_)
+            tabs.push_back(showCounts ? name + "  " + std::to_string(n) : name);
+        categories_.setItems(std::move(tabs));
+    }
+
+    void updateTabs() {
+        if (context_.narrow) {
+            setTabItems(true);
+            return;
+        }
+        const float available = width() - px(120.0f);
+        const float minSearch = px(128.0f);
         // A long bank can push the last category (often User) under the search box. Keep the names and both totals.
-        setTabs(true);
+        setTabItems(true);
         if (categories_.widthWithTrailingGap() > available - minSearch)
-            setTabs(false);
+            setTabItems(false);
         const float search = std::clamp(available - categories_.widthWithTrailingGap(), minSearch, px(220.0f));
         categories_.setBounds(px(60.0f), px(20.0f), available - search - px(8.0f), px(24.0f));
         search_.setBounds(width() - px(60.0f) - search, px(15.0f), search, px(26.0f));

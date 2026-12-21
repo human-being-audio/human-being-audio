@@ -217,6 +217,7 @@ void TouchRouter::down(long long id, visage::Point at) {
     auto* takes = dynamic_cast<TakesFingers*>(finger.frame);
     if (finger.frame != nullptr && takes == nullptr && pressed(finger.frame))
         finger.frame = nullptr;
+    finger.mayPan = aimed.control == nullptr && aimed.frame != nullptr && scrolls && scrolls(*aimed.frame);
     if (finger.frame == nullptr) {
         fingers_.push_back(finger);
         return;
@@ -260,9 +261,26 @@ void TouchRouter::move(long long id, visage::Point at) {
     Finger* finger = find(id);
     if (finger == nullptr)
         return;
+    const float dy = at.y - finger->last.y;
     finger->last = at;
     if (distance(at, finger->start) > kSlop)
         finger->moved = true;
+    if (finger->mayPan && !finger->panning && finger->moved && !finger->opened) {
+        finger->panning = true;
+        if (finger->frame != nullptr) {
+            release(*finger, at, true);
+            if (Finger* again = find(id))
+                again->frame = nullptr;
+        }
+        if (Finger* again = find(id); again != nullptr && pan)
+            pan(at.y - again->start.y);
+        return;
+    }
+    if (finger->panning) {
+        if (pan)
+            pan(dy);
+        return;
+    }
     if (finger->frame == nullptr || finger->opened)
         return;
 

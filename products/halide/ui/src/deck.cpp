@@ -726,24 +726,38 @@ std::unique_ptr<Page> envelopesPage(Context& ctx) {
     static constexpr std::array<const char*, 4> kStageNames{"ATTACK", "DECAY", "SUSTAIN", "RELEASE"};
     const auto columnX = [](int column) { return hba::kit::kRightX + static_cast<float>(column) * kColumnPitch; };
     const auto rowY = [](int row) { return kRowTop + static_cast<float>(row) * kRowPitch; };
+    std::array<hba::kit::Tape*, 3> heads{};
     for (int column = 0; column < 3; ++column)
-        for (int row = 0; row < 4; ++row)
-            p.value(kStages[static_cast<std::size_t>(column)][static_cast<std::size_t>(row)],
-                    kStageNames[static_cast<std::size_t>(row)], columnX(column), rowY(row), kColumnW);
+        for (int row = 0; row < 4; ++row) {
+            auto& tape = p.value(kStages[static_cast<std::size_t>(column)][static_cast<std::size_t>(row)],
+                                 kStageNames[static_cast<std::size_t>(row)], columnX(column), rowY(row), kColumnW);
+            if (row == 0)
+                heads[static_cast<std::size_t>(column)] = &tape;
+        }
     p.value(ParamId::velToAmp, "VELOCITY", columnX(0), rowY(4), kColumnW);
     p.value(ParamId::velToFilt, "VELOCITY", columnX(1), rowY(4), kColumnW);
 
-    p.onDraw = [&p, &ctx, columnX](visage::Canvas& canvas) {
-        caps(canvas, ctx, "AMP ENVELOPE", p.px(kCentreX), p.px(12.0f), p.px(11.0f), 0.58f, 8.2f);
-        caps(canvas, ctx, "FILTER ENVELOPE", p.px(kCentreX + 166.0f), p.px(12.0f), p.px(11.0f), 0.58f, 8.2f,
-             visage::Font::kLeft, 0.0f, prismLight());
-        caps(canvas, ctx, "MOD ENVELOPE", p.px(kCentreX + 332.0f), p.px(12.0f), p.px(11.0f), 0.58f, 8.2f,
-             visage::Font::kLeft, 0.0f, cyanLight());
-        caps(canvas, ctx, "AMP", p.px(columnX(0)), p.px(12.0f), p.px(11.0f), 0.58f, 8.2f);
-        caps(canvas, ctx, "FILTER", p.px(columnX(1)), p.px(12.0f), p.px(11.0f), 0.58f, 8.2f, visage::Font::kLeft, 0.0f,
-             prismLight());
-        caps(canvas, ctx, "MOD", p.px(columnX(2)), p.px(12.0f), p.px(11.0f), 0.58f, 8.2f, visage::Font::kLeft, 0.0f,
-             cyanLight());
+    // Each name over what it names: in a narrow column the graphs and the columns stand elsewhere.
+    p.onDraw = [&p, &ctx, columnX, heads, graphs = std::array<visage::Frame*, 3>{&ampGraph, &fltGraph,
+                                                                                &modGraph}](visage::Canvas& canvas) {
+        static constexpr std::array<const char*, 3> kGraphs{"AMP ENVELOPE", "FILTER ENVELOPE", "MOD ENVELOPE"};
+        static constexpr std::array<const char*, 3> kColumns{"AMP", "FILTER", "MOD"};
+        const std::array<unsigned, 3> tints{0u, prismLight(), cyanLight()};
+        for (std::size_t i = 0; i < 3; ++i) {
+            const float graphX = ctx.narrow ? graphs[i]->x() : p.px(kCentreX + 166.0f * static_cast<float>(i));
+            const float graphY = ctx.narrow ? graphs[i]->y() - p.px(16.0f) : p.px(12.0f);
+            const float columnLeft = ctx.narrow ? heads[i]->x() : p.px(columnX(static_cast<int>(i)));
+            const float columnY = ctx.narrow ? heads[i]->y() - p.px(15.0f) : p.px(12.0f);
+            if (i == 0) {
+                caps(canvas, ctx, kGraphs[i], graphX, graphY, p.px(11.0f), 0.58f, 8.2f);
+                caps(canvas, ctx, kColumns[i], columnLeft, columnY, p.px(11.0f), 0.58f, 8.2f);
+            } else {
+                caps(canvas, ctx, kGraphs[i], graphX, graphY, p.px(11.0f), 0.58f, 8.2f, visage::Font::kLeft, 0.0f,
+                     tints[i]);
+                caps(canvas, ctx, kColumns[i], columnLeft, columnY, p.px(11.0f), 0.58f, 8.2f, visage::Font::kLeft,
+                     0.0f, tints[i]);
+            }
+        }
     };
     return page;
 }

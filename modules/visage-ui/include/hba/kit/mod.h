@@ -40,6 +40,9 @@ class SourceStrip final : public visage::Frame, public Live {
     ~SourceStrip() override;
 
     float contentWidth();
+    // How many rows the sources take in `width` (the window's pixels): one where they fit, else as many as they wrap
+    // onto. The strip shares its height among them.
+    int rowsIn(float width);
     void tick() override;
     void draw(visage::Canvas& canvas) override;
     void resized() override { laidOut_ = false; }
@@ -54,10 +57,13 @@ class SourceStrip final : public visage::Frame, public Live {
         int source = kNoSource; // kNoSource is the matrix itself
         std::string label;
         float x = 0.0f, w = 0.0f;
+        int row = 0;
         Smooth glow;
     };
     void layout();
-    int hit(float x) const;
+    int flow(float width);
+    float rowHeight() const;
+    int hit(visage::Point at) const;
     bool selected(const Chip& chip) const;
     void endCarry();
 
@@ -65,9 +71,10 @@ class SourceStrip final : public visage::Frame, public Live {
     std::vector<Chip> chips_;
     Spring lineX_, lineW_;
     bool laidOut_ = false, primed_ = false, carrying_ = false;
-    int hover_ = -1, pressed_ = -1;
+    int hover_ = -1, pressed_ = -1, rows_ = 1;
     visage::MouseButton button_ = visage::kMouseButtonNone;
     float downX_ = 0.0f, downY_ = 0.0f, key_ = -1.0f;
+    float lineY_ = 0.0f; // the top of the row the open source's line is under
 };
 
 // The line drawn from a carried source to the pointer. Lay it over the whole editor.

@@ -40,6 +40,9 @@ class EditorBase {
     // (hba/host/editor_dock.h). An editor without a deck stays whole.
     void showDeck(bool shown);
     int heightWithoutDeck() const;
+    // Whether an area `width` logical pixels across, with fingers, shows the product's narrow column, which fills
+    // whatever area it is given and scrolls (hba::ui::kNarrowBelow; a product without one never does).
+    bool narrowAt(int width) const;
 
     // The kit shell underneath, for the shared script runner (hba/kit/script.h).
     Shell& shell();

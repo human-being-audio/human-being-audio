@@ -2,6 +2,7 @@
 #pragma once
 
 #include <hba/kit/anim.h>
+#include <hba/kit/context.h>
 #include <visage/ui.h>
 
 #include <cstddef>
@@ -32,6 +33,13 @@ template <class ProductPanel> class DeckPages : public ProductPanel {
         reveal_.snap(1.0f);
     }
 
+  public:
+    // The page showing, as tall as it lays itself out in the narrow column.
+    float narrowHeight(float width) const override {
+        const auto* panel = dynamic_cast<const Panel*>(pages_.empty() ? nullptr : pages_[current_].get());
+        return panel != nullptr ? panel->narrowHeight(width) : 0.0f;
+    }
+
   private:
     virtual std::size_t wanted() const = 0;
 
@@ -46,6 +54,8 @@ template <class ProductPanel> class DeckPages : public ProductPanel {
             pages_[current_]->setVisible(true);
             reveal_.snap(0.0f);
             reveal_.target = 1.0f;
+            if (this->context_.narrow && this->context_.relayout)
+                this->context_.relayout();
             place();
         }
         if (reveal_.step(this->context_.dt, 0.07f)) {

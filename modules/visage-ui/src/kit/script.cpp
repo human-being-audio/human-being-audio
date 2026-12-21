@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -401,7 +402,35 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             float side = 0.0f;
             if (!args(side) || side <= 0.0f)
                 return invalid("expected the side of the square a finger needs, in points: touchTargets 44");
-            const auto small = shell.host().touch().smallTargets(side);
+            auto& host = shell.host();
+            auto small = host.touch().smallTargets(side);
+            if (host.isNarrow()) {
+                // A narrow column scrolls: a control fails only where no scroll of the column lets a finger press
+                // it, so the column is walked half a window at a time and each control keeps its best square.
+                const float was = host.scrolled();
+                host.scrollBy(-was);
+                shell.advance(1);
+                std::map<const visage::Frame*, float> failing;
+                for (const auto& target : host.touch().smallTargets(side))
+                    failing[target.control] = target.largest;
+                for (float last = host.scrolled(); !failing.empty();) {
+                    host.scrollBy(host.window().height() * 0.5f);
+                    if (host.scrolled() == last)
+                        break;
+                    last = host.scrolled();
+                    shell.advance(1);
+                    std::map<const visage::Frame*, float> still;
+                    for (const auto& target : host.touch().smallTargets(side))
+                        if (const auto it = failing.find(target.control); it != failing.end())
+                            still[target.control] = std::max(it->second, target.largest);
+                    failing = std::move(still);
+                }
+                host.scrollBy(was - host.scrolled());
+                shell.advance(1);
+                small.clear();
+                for (const auto& [control, largest] : failing)
+                    small.push_back({control, largest});
+            }
             std::cout << "touchTargets: " << small.size() << " under " << side << "\n";
             for (const auto& target : small) {
                 const visage::Point at = target.control->positionInWindow();
@@ -457,6 +486,18 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             if (!args(n) || n <= 0)
                 return invalid("expected a positive frame count");
             std::printf("frame = %.2f ms over %d frames\n", shell.measureFrame(n), n);
+        } else if (cmd == "window") { // the editor in a window of W by H points, an iPad's Split View for one
+            int w = 0, h = 0;
+            if (!args(w, h) || w <= 0 || h <= 0)
+                return invalid("expected the window's width and height in points: window 590 700");
+            shell.openOffscreen(w, h);
+        } else if (cmd == "scroll") { // the narrow column, DY points toward its end
+            float dy = 0.0f;
+            if (!args(dy))
+                return invalid("expected how far to scroll, in points: scroll 300");
+            if (!shell.host().isNarrow())
+                return invalid("scroll: the editor is not in its narrow column (window W H, touch on)");
+            shell.host().scrollBy(dy);
         } else if (cmd == "size") { // the editor at this percent of its design size, as the size menu shows it
             float percent = 100.0f;
             if (!args(percent) || percent <= 0.0f)
