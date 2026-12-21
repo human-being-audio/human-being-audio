@@ -43,24 +43,10 @@ bool FakeModel::loadFile(const std::string& path) {
 }
 
 void FakeModel::loadBank(const std::string& samplePresetPath) {
-    bank_.clear();
-    currentPreset_ = -1;
-    std::error_code ec;
-    const auto dir = std::filesystem::path(samplePresetPath).parent_path();
-    if (dir.empty() || !std::filesystem::is_directory(dir, ec))
-        return;
-    std::vector<std::filesystem::path> files;
-    for (const auto& entry : std::filesystem::directory_iterator(dir, ec))
-        if (entry.path().extension() == ".json")
-            files.push_back(entry.path());
-    std::sort(files.begin(), files.end());
-    for (const auto& file : files) {
-        if (const auto parsed = parsePreset(readWholeFile(file))) {
-            if (parsed->name == presetName_)
-                currentPreset_ = static_cast<int>(bank_.size());
-            bank_.push_back(*parsed);
-        }
-    }
+    bank_ = hba::core::snapshotBank<FactoryOrder>(samplePresetPath, parsePreset);
+    const auto found =
+        std::find_if(bank_.begin(), bank_.end(), [this](const auto& preset) { return preset.name == presetName_; });
+    currentPreset_ = found == bank_.end() ? -1 : static_cast<int>(found - bank_.begin());
 }
 
 void FakeModel::note(bool on) {

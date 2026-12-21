@@ -15,7 +15,7 @@ namespace cd {
 
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-struct PresetTraits {
+struct PresetTraits : FactoryOrder {
     using Preset = cd::Preset;
     struct Stores {
         Stores(juce::AudioProcessorValueTreeState& s, CurveStore& c, Matrix& m) : state(s), curves(c), matrix(m) {}
@@ -28,12 +28,9 @@ struct PresetTraits {
         bool loaded = false;
     };
     static constexpr const char* nameProperty = "ConduitPresetName";
-    static constexpr std::string_view opening = "";
-    static constexpr auto order = hba::host::PresetOrder::byFile;
     static constexpr auto userOrder = hba::host::PresetOrder::byName;
 
     static hba::host::FactoryPresets factory();
-    static int categoryRank(const std::string& category);
     static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
     static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
     // Its parameters (not Quality or the monitoring), curves, routes and macro names. The first a new instance loads
