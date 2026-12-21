@@ -776,6 +776,16 @@ def module_consumers(
     return [name for name in products if name in matched or name not in known]
 
 
+def reads_manual(product: Path, path: str, *, realtime: bool) -> bool:
+    tests = cmake_text(product / "tests")
+    for target, manual in re.findall(r'\bhba_test_input\s*\(\s*(\S+)\s+\S+\s+"?([^"\s)]+)"?\s*\)', tests):
+        if manual == path and (
+            not realtime or re.search(rf"\bhba_realtime_suite\s*\(\s*{re.escape(target)}(?=[\s)])", tests)
+        ):
+            return True
+    return False
+
+
 def affected(
     products: Sequence[str],
     changes: Collection[str] | None,
@@ -816,7 +826,10 @@ def affected(
             prefix = f"products/{name}/"
             if (
                 p.startswith(prefix)
-                and not p.endswith(".md")
+                and (
+                    not p.endswith(".md")
+                    or reads_manual(root / "products" / name, p.removeprefix(prefix), realtime=realtime)
+                )
                 and not p.startswith(f"{prefix}press/")
                 and p != f"{prefix}LICENSE"
                 and (not realtime or not p.removeprefix(prefix).startswith(NON_REALTIME_PRODUCT_DIRS))
