@@ -17,7 +17,7 @@ namespace rc {
 
 using CurveStore = hba::host::CurveStore<kModCount>;
 
-struct PresetTraits : hba::core::InitFirst {
+struct PresetTraits : FactoryOrder {
     using Preset = rc::Preset;
     struct Stores {
         juce::AudioProcessorValueTreeState& state;

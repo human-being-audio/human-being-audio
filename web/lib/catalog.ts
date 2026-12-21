@@ -612,7 +612,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 36 factory presets with eight bespoke macros each, a live Fusion modulation source, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets with eight bespoke macros each, a live Fusion modulation source, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
   "hba-g96": {
     kind: "2D Voronoi timbre-terrain granular synthesizer",

@@ -123,7 +123,7 @@
         "captureBand": "Mid"
     },
     "macroNames": [
-        "Darken",
+        "Surge",
         "Relax",
         "Climb",
         "Grain",
@@ -136,7 +136,27 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": -0.58
+            "amount": -0.487,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.56,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
@@ -145,8 +165,33 @@
         },
         {
             "source": "Macro 1",
-            "dest": "filterFusion",
-            "amount": -0.52
+            "dest": "subLevel",
+            "amount": 0.45,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.35,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "dynamics",
+            "amount": -0.41
         },
         {
             "source": "Macro 2",
