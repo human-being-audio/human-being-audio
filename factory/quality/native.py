@@ -972,6 +972,40 @@ def changed_allowances(root: Path, base: str, products: Collection[str]) -> set[
     return {key[0] for key in old.keys() | new.keys() if old.get(key) != new.get(key)}
 
 
+def recall_readers(root: Path, paths: set[str], products: Sequence[str], base: str | None) -> set[str]:
+    """Sessions are opened by the plug-in tests, outside the engine sanitizer suite."""
+    prefix = "factory/release/fixtures/"
+    tables = {prefix + "parameters.json", prefix + "earlier.json"} & paths
+    sessions = {p for p in paths if p.startswith(prefix) and p.endswith(".vststate")}
+    readers: set[str] = set()
+    try:
+        if sessions:
+            owners = {f"{prefix}{slug}.vststate": slug for slug in products}
+            versions = json.loads((root / prefix / "earlier.json").read_text(encoding="utf-8"))
+            for slug, entries in versions.items():
+                for version in entries:
+                    path = f"{prefix}{slug}-{version}.vststate"
+                    if path in owners or slug not in products:
+                        raise ValueError(f"ambiguous session {path}")
+                    owners[path] = slug
+            readers.update(owners[path] for path in sessions)
+        for path in tables:
+            if not base:
+                raise ValueError(f"no comparison base for {path}")
+            old = base_json(root, base, path)
+            new = json.loads((root / path).read_text(encoding="utf-8"))
+            if not isinstance(old, dict) or not isinstance(new, dict):
+                raise ValueError(f"invalid table {path}")
+            keys = old.keys() | new.keys()
+            if keys.difference(products):
+                raise ValueError(f"unknown session owner in {path}")
+            readers.update(k for k in keys if k not in old or k not in new or old[k] != new[k])
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError, AttributeError) as error:
+        print(f"Checking all plug-ins because recall inputs cannot be scoped: {error}", file=sys.stderr)
+        return set(products)
+    return readers
+
+
 def plan_checks(
     products: Sequence[str],
     changes: Sequence[str] | None,
@@ -1037,7 +1071,8 @@ def _selected_checks(
     )
     cross_platform.difference_update(scoped)
     direct: set[str] = {p for ps in scoped.values() for p in ps}
-    native = affected(products, None if changes is None else cross_platform, root, direct)
+    readers = recall_readers(root, paths, products, base)
+    native = affected(products, None if changes is None else cross_platform, root, direct | readers)
     realtime_native = affected(products, None if changes is None else cross_platform, root, direct, realtime=True)
     macos_module_consumers = affected(products, macos_only_modules, root) if macos_only_modules else []
     linux_module_consumers = affected(products, linux_only_modules, root) if linux_only_modules else []
