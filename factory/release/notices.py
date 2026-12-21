@@ -19,6 +19,9 @@ import sys
 import textwrap
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import catalog
+
 ROOT = Path(__file__).resolve().parents[2]
 NOTICES = "THIRD-PARTY-NOTICES.txt"
 PINS = "cmake/StudioDependencies.cmake"
@@ -135,8 +138,20 @@ def prose(*paragraphs):
     return "\n\n".join(textwrap.fill(paragraph, 100) for paragraph in paragraphs)
 
 
-def components(cache, found):
+def asio_product(root=ROOT):
+    studio = catalog.studio(root)
+    slug = studio["platforms"]["windows"]["asioProduct"]
+    product = studio["products"][slug]
+    if product["license"] != "GPL-3.0-or-later":
+        raise ValueError(
+            f"{slug}: review the ASIO SDK notice and platforms.windows.asioProduct before changing the licence"
+        )
+    return product["name"]
+
+
+def components(cache, found, root=ROOT):
     """(name, version, where it is used, licence name, licence text or None when the text is an appendix)."""
+    asio = asio_product(root)
     juce = source(cache, "juce", "JUCE.spdx.json", lambda directory: juce_version(directory) == found["JUCE"])
     bundled = {
         package["name"]: package["versionInfo"] for package in json.loads(read(juce / "JUCE.spdx.json"))["packages"]
@@ -188,12 +203,12 @@ def components(cache, found):
         ),
         in_juce(
             "ASIO SDK",
-            "Livecut Redux standalone app on Windows only",
+            f"{asio} standalone app on Windows only",
             "GPL-3.0-only",
             read(modules / "juce_audio_devices/native/asio/LICENSE.txt").strip()
             + "\n\n"
             + prose(
-                "Only Livecut Redux (GPL-3.0-or-later) links the ASIO SDK on Windows, under its GPLv3 option; "
+                f"Only {asio} (GPL-3.0-or-later) links the ASIO SDK on Windows, under its GPLv3 option; "
                 "the licence text is the GNU General Public License at the end of this file. All other studio "
                 "plug-ins omit ASIO support and use WASAPI and DirectSound in their Windows standalone builds."
             ),
@@ -368,7 +383,7 @@ def document(cache, root=ROOT):
         "",
     ]
     first_with = {}
-    for name, version, used, licence, text in components(cache, found):
+    for name, version, used, licence, text in components(cache, found, root):
         text = "\n".join(line.rstrip() for line in text.strip().splitlines())
         digest = hashlib.sha256(text.encode()).hexdigest()
         out += [RULE, f"{name} ({version})", f"Used in: {used}", f"Licence: {licence}", RULE, ""]

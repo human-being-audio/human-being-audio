@@ -94,6 +94,7 @@ class LinuxDistro(TypedDict):
 
 
 class _PlatformOptional(TypedDict, total=False):
+    asioProduct: str
     minimum: str
     glibc: str
     glibcxx: str
