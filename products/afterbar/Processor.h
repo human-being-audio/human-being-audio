@@ -35,6 +35,13 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     }
     void releaseResources() override { sampleRate.store(0); }
     void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override;
+    using juce::AudioProcessor::processBlockBypassed;
+    void processBlockBypassed(juce::AudioBuffer<float>& audio, juce::MidiBuffer&) override {
+        if (standaloneApp())
+            audio.clear();
+        else if (audio.getNumSamples() > 0)
+            hba::host::MonoInputWidener::widenMain(*this, audio);
+    }
     bool isBusesLayoutSupported(const BusesLayout& layout) const override {
         return hba::host::isEffectLayoutSupported(layout);
     }

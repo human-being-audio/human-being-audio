@@ -123,3 +123,22 @@ TEST_CASE("A mono track reaches both sides of a stereo output", "[host]") {
     REQUIRE(take.rmsLeft > 0.25);
     REQUIRE(take.rmsRight == take.rmsLeft);
 }
+
+TEST_CASE("Bypass preserves each dry sample on both outputs of a mono track", "[host]") {
+    afterbar::Processor processor;
+    auto layout = processor.getBusesLayout();
+    layout.inputBuses.set(0, juce::AudioChannelSet::mono());
+    layout.outputBuses.set(0, juce::AudioChannelSet::stereo());
+    REQUIRE(processor.setBusesLayout(layout));
+    processor.prepareToPlay(48000, 64);
+    juce::AudioBuffer<float> audio(2, 64);
+    audio.clear();
+    audio.setSample(0, 17, -0.5f);
+    audio.setSample(1, 23, 0.25f);
+    juce::MidiBuffer midi;
+    processor.processBlockBypassed(audio, midi);
+    for (int i = 0; i < audio.getNumSamples(); ++i)
+        for (int ch : {0, 1})
+            REQUIRE(audio.getSample(ch, i) == (i == 17 ? -0.5f : 0.0f));
+    processor.releaseResources();
+}
