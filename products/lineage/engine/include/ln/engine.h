@@ -8,6 +8,7 @@
 #include "ln/modulation.h"
 #include "ln/modulators.h"
 #include "ln/params.h"
+#include "ln/print_recipe.h"
 
 #include <hba/dsp/nonblocking.h>
 
@@ -15,6 +16,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -159,14 +161,13 @@ class Engine {
     int oversamplingFactor() const noexcept HBA_NONBLOCKING;
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 
-    // Offline pitch-perfect multi-generation Strata baker (safe on background thread).
-    // `soundingRootMidi` is the exact fundamental pitch to bake (octave-invariant!).
-    // When `stackGeneration == true`, re-sculpts `prevPrint` through the full Filter 1 -> Drive ->
-    // Filter 2 -> Disperse -> Density rack at `prevPrint->rootMidiNote` with zero pitch drift.
-    static PrintBuffer renderPrint(const Params& params, const ModRoutes& routes, const ModCurves& curves,
-                                   double sampleRate, double bpm, int soundingRootMidi,
-                                   const PrintBuffer* prevPrint = nullptr, bool stackGeneration = false,
+    // Offline (a background thread's work): one print of `recipe`, over `input` where there is one, re-sculpted through
+    // the whole rack at the input's own root. Empty when cancelled.
+    static PrintBuffer renderPrint(const PrintRecipe& recipe, const PrintBuffer* input = nullptr,
                                    const RenderCancelFn& cancelled = {});
+
+    // The last print of a chain, each recipe rendered over the print before it. Empty for no recipes.
+    static PrintBuffer renderPrints(std::span<const PrintRecipe> recipes, const RenderCancelFn& cancelled = {});
 
     // Offline WAV renderer (for CLI, macro audit, preset fingerprints, and drag-out WAV export).
     static bool renderOffline(const Params& params, const ModRoutes& routes, const ModCurves& curves, double sampleRate,

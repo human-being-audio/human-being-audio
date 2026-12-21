@@ -88,20 +88,11 @@ int main(int argc, char** argv) {
     }
 
     constexpr double kSr = 48000.0;
-    ln::PrintBuffer printed;
-    const ln::PrintBuffer* printPtr = nullptr;
-    if (preset.autoPrint || preset.params[ln::ParamId::genMix] > 0.01f) {
-        // Bake Strata at rest (macros = 0) just as DAW preset load does, then play live macros over it!
-        ln::Params bakeParams = preset.params;
-        for (int m = 0; m < ln::kMacroCount; ++m)
-            bakeParams[ln::macroParam(m)] = 0.0f;
-        printed = ln::Engine::renderPrint(bakeParams, preset.routes, preset.curves, kSr, bpm, preset.printRoot);
-        for (int s = 0; s < preset.printStacks; ++s) {
-            printed = ln::Engine::renderPrint(bakeParams, preset.routes, preset.curves, kSr, bpm, preset.printRoot,
-                                              &printed, true);
-        }
-        printPtr = &printed;
-    }
+    // Baked with the preset's macros at rest, then the live macros play over it.
+    ln::Preset rest = preset;
+    for (int m = 0; m < ln::kMacroCount; ++m)
+        rest.params[ln::macroParam(m)] = 0.0f;
+    const ln::PrintBuffer printed = ln::Engine::renderPrints(ln::printRecipes(rest, kSr, bpm));
 
     const double seconds = static_cast<double>(bars) * 4.0 * (60.0 / bpm);
     const int total = std::max(512, static_cast<int>(std::lround(seconds * kSr)));
@@ -112,8 +103,8 @@ int main(int argc, char** argv) {
     eng.prepare(kSr, 512, os);
     eng.setModCurves(preset.curves);
     eng.setRoutes(preset.routes);
-    if (printPtr != nullptr && printPtr->valid())
-        eng.publishPrint(*printPtr);
+    if (printed.valid())
+        eng.publishPrint(printed);
 
     ln::Params p = preset.params;
     p[ln::ParamId::padTouch] = 0.0f;

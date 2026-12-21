@@ -613,6 +613,7 @@ struct Engine::Impl {
 
     hba::dsp::SampleExchange<PrintHandle> prints;
     double printXfade = 1.0;
+    bool printRemade = false;
 
     std::array<hba::dsp::Decimator, 2> decimators{};
     std::array<hba::dsp::Oversampler, 2> strataUp{};
@@ -1900,12 +1901,19 @@ struct Engine::Impl {
 
         // Lock-free pickup of newly printed or loaded Strata buffer
         if (prints.pull()) {
-            printXfade = prints.previous() && prints.current() ? 0.0 : 1.0;
+            const auto* before = prints.previous().get();
+            const auto* now = prints.current().get();
+            printXfade = before != nullptr && now != nullptr ? 0.0 : 1.0;
+            // The same print made again from another sound: a note goes on from where it was reading.
+            printRemade = before != nullptr && now != nullptr && before->length == now->length &&
+                          before->sampleRate == now->sampleRate && before->rootMidiNote == now->rootMidiNote;
             prevStrataHead = strataHead;
-            strataHead = {};
-            for (auto& pv : polyVoices) {
+            for (auto& pv : polyVoices)
                 pv.prevStrataHead = pv.strataHead;
-                pv.strataHead = {};
+            if (!printRemade) {
+                strataHead = {};
+                for (auto& pv : polyVoices)
+                    pv.strataHead = {};
             }
         }
 
@@ -2733,9 +2741,12 @@ struct Engine::Impl {
                         float oldL = 0.0f, oldR = 0.0f;
                         readStrataSlot(oldSlot, oldH, oldRatio, position, sStrataSpan, activeStrataDir, sStrataFade,
                                        scrubCoef, grainParams, oldL, oldR);
+                        // Two renders of one print are nearly in phase, where equal-power gains would swell by 3 dB.
                         const double ang = printXfade * (kPi * 0.5);
-                        l = std::sin(ang) * l + std::cos(ang) * static_cast<double>(oldL);
-                        r = std::sin(ang) * r + std::cos(ang) * static_cast<double>(oldR);
+                        const double in = printRemade ? printXfade : std::sin(ang);
+                        const double out = printRemade ? 1.0 - printXfade : std::cos(ang);
+                        l = in * l + out * static_cast<double>(oldL);
+                        r = in * r + out * static_cast<double>(oldR);
                     }
                     strataCurL += l * vGain;
                     strataCurR += r * vGain;
@@ -3757,76 +3768,28 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
 int Engine::oversamplingFactor() const noexcept HBA_NONBLOCKING { return impl_->osFactor; }
 const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->tel; }
 
-PrintBuffer Engine::renderPrint(const Params& params, const ModRoutes& routes, const ModCurves& curves,
-                                double sampleRate, double bpm, int soundingRootMidi, const PrintBuffer* prevPrint,
-                                bool stackGeneration, const RenderCancelFn& cancelled) {
+PrintBuffer Engine::renderPrint(const PrintRecipe& recipe, const PrintBuffer* input, const RenderCancelFn& cancelled) {
     PrintBuffer out;
-    const double sr = std::isfinite(sampleRate) ? std::clamp(sampleRate, 22050.0, 96000.0) : 48000.0;
-    const double safeBpm = std::isfinite(bpm) ? std::clamp(bpm, 40.0, 300.0) : 172.0;
-    const int barIdx = std::clamp(params.choice(ParamId::printBars), 0, 2);
+    const double sr = std::isfinite(recipe.sampleRate) ? std::clamp(recipe.sampleRate, 22050.0, 96000.0) : 48000.0;
+    const double safeBpm = std::isfinite(recipe.bpm) ? std::clamp(recipe.bpm, 40.0, 300.0) : 172.0;
+    const int barIdx = std::clamp(recipe.params.choice(ParamId::printBars), 0, 2);
     const int bars = kPrintBarCounts[static_cast<std::size_t>(barIdx)];
     const double quarters = static_cast<double>(bars) * 4.0;
     const double seconds = quarters * (60.0 / safeBpm);
     const int targetSamples =
         std::clamp(static_cast<int>(std::lround(seconds * sr)), 4096, PrintBuffer::kMaxPrintSamples);
 
-    const bool isStack = (stackGeneration && prevPrint != nullptr && prevPrint->valid());
-    // Pitch invariant: always bake at exact sounding pitch with octave neutralized so live octave/keytrack never
-    // doubles!
-    const int actualRoot = isStack ? prevPrint->rootMidiNote : std::clamp(soundingRootMidi, 12, 84);
+    const bool isStack = input != nullptr && input->valid();
+    const int actualRoot = isStack ? input->rootMidiNote : std::clamp(recipe.root, 12, 84);
+    const int generation = isStack ? input->generation + 1 : 2;
+    const Params bakeParams = heldParams(recipe.params, isStack ? PrintKind::stacked : PrintKind::first);
 
     Engine baker;
     baker.prepare(sr, 512, 8);
-    baker.setModCurves(curves);
-
-    // Strip routes targeting bake-locked parameters so prints stay strictly sub-clean, unity-gained, and
-    // pitch-invariant.
-    ModRoutes bakeRoutes = routes;
-    for (auto& r : bakeRoutes) {
-        if (!r.active())
-            continue;
-        const ParamId dp = modDestInfo(r.dest).param;
-        if (dp == ParamId::subLevel || dp == ParamId::genMix || dp == ParamId::strataPitch ||
-            dp == ParamId::strataFine || dp == ParamId::outputGain) {
-            r.amount = 0.0f;
-        }
-    }
-    baker.setRoutes(bakeRoutes);
-
-    Params bakeParams = params;
-    bakeParams[ParamId::subLevel] = 0.0f;   // Keep print strictly sub-clean; live engine injects locked mono sub
-    bakeParams[ParamId::outputGain] = 0.0f; // Unity bake gain
-    bakeParams[ParamId::padTouch] = 0.0f;
-    bakeParams[ParamId::padHold] = 0.0f;
-    bakeParams[ParamId::padX] = 0.5f;
-    bakeParams[ParamId::padY] = 0.5f;
-    bakeParams[ParamId::octave] = 2.0f; // "0 oct": zero double-octave shift!
-    bakeParams[ParamId::playMode] = static_cast<float>(PlayMode::mono);
-    bakeParams[ParamId::glide] = 0.0f;   // Zero pitch glide swoop baked into loop start!
-    bakeParams[ParamId::attack] = 1.0f;  // Instant settle: zero fade-in dip baked into loop start!
-    bakeParams[ParamId::sustain] = 1.0f; // Full sustain throughout the captured pass!
-    bakeParams[ParamId::ampVelocity] = 0.0f;
-
-    int nextGen = 2;
-    if (isStack) {
-        baker.publishPrint(*prevPrint);
-        // True multi-generation neuro re-sculpt: feed prevPrint back through Filter 1 -> Drive -> Filter 2 -> Disperse
-        // -> Density!
-        bakeParams[ParamId::genMix] = 1.0f;
-        bakeParams[ParamId::strataRoute] = static_cast<float>(StrataRoute::resculpt);
-        bakeParams[ParamId::strataKeytrack] = 1.0f;
-        bakeParams[ParamId::strataPitch] =
-            0.0f; // Keep strataPitch non-destructive so stacking never double-transposes!
-        bakeParams[ParamId::strataFine] = 0.0f;
-        // Preserve low-mid chest & stereo phase coherence across multi-generation stacks
-        bakeParams[ParamId::subSplit] = std::min(bakeParams[ParamId::subSplit], 75.0f);
-        bakeParams[ParamId::width] = std::min(bakeParams[ParamId::width], 0.65f);
-        nextGen = prevPrint->generation + 1;
-    } else {
-        bakeParams[ParamId::genMix] = 0.0f;
-        bakeParams[ParamId::strataRoute] = static_cast<float>(StrataRoute::parallel);
-        nextGen = 2;
-    }
+    baker.setModCurves(recipe.curves);
+    baker.setRoutes(printedRoutes(recipe.routes));
+    if (isStack)
+        baker.publishPrint(*input);
 
     // Settle envelope, smoothers, and decimator latency ending seamlessly at bar boundary (ppq = quarters -> 0.0).
     // When stacking a Freeze cloud, warm up at least one full grain duration so bar 0 starts at full steady-state!
@@ -3896,11 +3859,21 @@ PrintBuffer Engine::renderPrint(const Params& params, const ModRoutes& routes, c
     out.length = targetSamples;
     out.sampleRate = sr;
     out.rootMidiNote = actualRoot;
-    out.generation = nextGen;
-    out.label = "GEN " + std::to_string(nextGen) + " \xc2\xb7 " + hba::core::midiNoteName(actualRoot, false) +
+    out.generation = generation;
+    out.label = "GEN " + std::to_string(generation) + " \xc2\xb7 " + hba::core::midiNoteName(actualRoot, false) +
                 " \xc2\xb7 " + std::to_string(bars) + "b";
     out.finalize();
     return out;
+}
+
+PrintBuffer Engine::renderPrints(std::span<const PrintRecipe> recipes, const RenderCancelFn& cancelled) {
+    PrintBuffer print;
+    for (const auto& recipe : recipes) {
+        print = renderPrint(recipe, print.valid() ? &print : nullptr, cancelled);
+        if (!print.valid())
+            return {};
+    }
+    return print;
 }
 
 bool Engine::renderOffline(const Params& params, const ModRoutes& routes, const ModCurves& curves, double sampleRate,

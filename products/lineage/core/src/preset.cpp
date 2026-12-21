@@ -6,6 +6,7 @@
 #include <hba/core/preset_codec.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace ln {
 
@@ -36,6 +37,31 @@ struct Format {
     }
 };
 using Codec = hba::core::PresetCodec<Format>;
+
+// A preset that carries its own routes names its own macros, or names none.
+void namesFollowRoutes(const Json& root, Patch& patch) {
+    if (root.contains("modMatrix") && !root.contains("macroNames"))
+        patch.macroNames = {};
+}
+
+std::optional<Patch> readPatch(const Json& root, std::string* error) {
+    if (!root.is_object()) {
+        hba::core::setPresetError(error, "a print must be a JSON object");
+        return std::nullopt;
+    }
+    Preset preset;
+    for (const auto& [key, value] : root.items())
+        if (!Codec::readFlat(key, value, preset, error))
+            return std::nullopt;
+    namesFollowRoutes(root, preset);
+    return preset;
+}
+
+void writePatch(Json& root, const Patch& patch) {
+    Codec::writeParams(root, patch.params);
+    Codec::writeCurves(root, patch);
+    Codec::writeMatrix(root, patch);
+}
 } // namespace
 
 std::string modCurveKey(int mod) { return "mod" + std::to_string(mod + 1) + "Curve"; }
@@ -64,12 +90,23 @@ std::optional<Preset> parsePreset(std::string_view json, std::string* error) {
                 return std::nullopt;
             }
             preset.printStacks = std::clamp(value.get<int>(), 0, 2);
+        } else if (key == "prints") {
+            if (!value.is_array() || value.size() > static_cast<std::size_t>(kMaxPresetPrints)) {
+                hba::core::setPresetError(error, "\"prints\" must be a list of up to " +
+                                                     std::to_string(kMaxPresetPrints) + " prints");
+                return std::nullopt;
+            }
+            for (const auto& print : value) {
+                auto patch = readPatch(print, error);
+                if (!patch)
+                    return std::nullopt;
+                preset.prints.push_back(std::move(*patch));
+            }
         } else if (!Codec::readFlat(key, value, preset, error)) {
             return std::nullopt;
         }
     }
-    if (root->contains("modMatrix") && !root->contains("macroNames"))
-        preset.macroNames = {};
+    namesFollowRoutes(*root, preset);
     if (preset.params[ParamId::genMix] > 0.01f)
         preset.autoPrint = true;
     return preset;
@@ -85,10 +122,34 @@ std::string serialisePreset(const Preset& preset) {
         root["printRoot"] = preset.printRoot;
     if (preset.printStacks > 0)
         root["printStacks"] = std::clamp(preset.printStacks, 0, 2);
-    Codec::writeParams(root, preset.params);
-    Codec::writeCurves(root, preset);
-    Codec::writeMatrix(root, preset);
+    for (const auto& print : preset.prints) {
+        auto patch = Json::object();
+        writePatch(patch, print);
+        root["prints"].push_back(std::move(patch));
+    }
+    writePatch(root, preset);
     return Codec::dump(root);
+}
+
+std::vector<PrintRecipe> printRecipes(const Preset& preset, double sampleRate, double bpm) {
+    const auto recipe = [&](const Patch& patch) { return PrintRecipe{patch, sampleRate, bpm, preset.printRoot}; };
+    if (!preset.prints.empty()) {
+        std::vector<PrintRecipe> recipes;
+        for (const auto& print : preset.prints)
+            recipes.push_back(recipe(print));
+        return recipes;
+    }
+    if (!preset.autoPrint && preset.params[ParamId::genMix] <= 0.01f)
+        return {};
+    return std::vector(static_cast<std::size_t>(1 + std::clamp(preset.printStacks, 0, 2)), recipe(preset));
+}
+
+std::optional<Patch> parsePatch(std::string_view json) { return readPatch(Json::parse(json, nullptr, false), nullptr); }
+
+std::string serialisePatch(const Patch& patch) {
+    auto root = Json::object();
+    writePatch(root, patch);
+    return root.dump();
 }
 
 ModRoutes parseRoutes(std::string_view json) { return Codec::parseRoutes(json, ModRoutes{}); }
