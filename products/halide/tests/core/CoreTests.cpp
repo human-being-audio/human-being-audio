@@ -13,6 +13,7 @@
 
 #include <cmath>
 #include <complex>
+#include <functional>
 #include <limits>
 #include <vector>
 
@@ -265,6 +266,85 @@ TEST_CASE("Osc B's Saw and Pulse read their shape at the phase their feedback be
             CHECK(hl::oscBSample(memory, hl::OscBShape::saw, phase, 0.0, fb) ==
                   Catch::Approx(2.0 * bent - 1.0).margin(1.0e-12));
             CHECK(hl::oscBSample(memory, hl::OscBShape::pulse, phase, 0.0, fb) == (bent < 0.5 ? 0.88 : -0.88));
+        }
+    }
+}
+
+namespace {
+
+// Osc A's pitch under full FM, in cents of the note, averaged over Osc B's whole cycles between two times.
+double fmPitchCents(hl::OscBShape shape, double inc, double sampleRate, double fromSec, double toSec,
+                    const std::function<double(double)>& feedbackAt) {
+    const auto& settled = hl::oscBSettled();
+    hl::OscBState state;
+    double phase = 0.0, sum = 0.0, firstSum = 0.0, lastSum = 0.0, firstAt = -1.0, lastAt = -1.0;
+    if (fromSec == 0.0)
+        firstAt = 0.0;
+    const int last = static_cast<int>(toSec * sampleRate);
+    for (int n = 0; n < last; ++n) {
+        phase = hl::wrapPhase01(phase + inc);
+        const double fm = hl::tickOscB(state, settled, shape, phase, inc, feedbackAt(n / sampleRate)).fm;
+        if (phase < inc) {
+            const double past = phase / inc;
+            lastSum = sum + (1.0 - past) * fm;
+            lastAt = n + 1.0 - past;
+            if (firstAt < 0.0 && n >= fromSec * sampleRate) {
+                firstSum = lastSum;
+                firstAt = lastAt;
+            }
+        }
+        sum += fm;
+    }
+    REQUIRE(lastAt > firstAt);
+    return 1200.0 * std::log2(hl::linearFmFactor(1.0, (lastSum - firstSum) / (lastAt - firstAt)));
+}
+
+} // namespace
+
+TEST_CASE("Osc B's feedback leaves Osc A's pitch alone, from the first 50 ms of a note", "[core][truth]") {
+    for (int s = 0; s < static_cast<int>(hl::OscBShape::count); ++s) {
+        const auto shape = static_cast<hl::OscBShape>(s);
+        for (const double sampleRate : {44100.0, 48000.0, 96000.0, 192000.0}) {
+            for (const double hz : {65.406, 261.626, 1046.502, 2093.005}) {
+                for (const double ratio : {1.0, 2.0, 4.0}) {
+                    for (const double feedback : {0.05, 0.3, 0.6, 0.8, 1.0}) {
+                        const double inc = hz * ratio / sampleRate;
+                        const auto held = [feedback](double) { return feedback; };
+                        CAPTURE(s, sampleRate, hz, ratio, feedback);
+                        CHECK(std::abs(fmPitchCents(shape, inc, sampleRate, 0.0, 0.05, held)) < 10.0);
+                        CHECK(std::abs(fmPitchCents(shape, inc, sampleRate, 0.3, 0.6, held)) < 5.0);
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("Turning Osc B's feedback up does not bend Osc A", "[core][truth]") {
+    for (int s = 0; s < static_cast<int>(hl::OscBShape::count); ++s) {
+        for (const double hz : {65.406, 261.626, 1046.502}) {
+            const auto turned = [](double sec) { return std::min(1.0, sec / 0.5); };
+            CAPTURE(s, hz);
+            // The mean is held from the start of each cycle, so it trails a turn by half of one: most on a low note.
+            CHECK(std::abs(fmPitchCents(static_cast<hl::OscBShape>(s), hz / 96000.0, 96000.0, 0.0, 0.5, turned)) <
+                  20.0);
+        }
+    }
+}
+
+TEST_CASE("Without feedback Osc B modulates with exactly what it plays", "[core]") {
+    const auto& settled = hl::oscBSettled();
+    for (int s = 0; s < static_cast<int>(hl::OscBShape::count); ++s) {
+        const auto shape = static_cast<hl::OscBShape>(s);
+        hl::OscBState state;
+        hl::OscBMemory memory;
+        double phase = 0.0;
+        for (int n = 0; n < 4000; ++n) {
+            phase = hl::wrapPhase01(phase + 0.0137);
+            const auto played = hl::tickOscB(state, settled, shape, phase, 0.0137, 0.0);
+            const double plain = hl::oscBSample(memory, shape, phase, 0.0137, 0.0);
+            REQUIRE(played.heard == plain);
+            REQUIRE(played.fm == plain);
         }
     }
 }

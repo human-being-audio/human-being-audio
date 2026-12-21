@@ -7,6 +7,7 @@
 #include "hl/shaper_law.h"
 #include "hl/wavetables.h"
 
+#include <hba/core/test/sweep.h>
 #include <hba/dsp/probe.h>
 
 #include <catch2/catch_approx.hpp>
@@ -16,6 +17,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <complex>
 #include <vector>
 
 TEST_CASE("All 10 filter topologies match analytical response within 0.05 dB across spectrum", "[truth]") {
@@ -957,10 +959,8 @@ TEST_CASE("The oscillator picture's harmonics are the ones a note plays", "[trut
         float ratioPitch;
         float fm, ring, feedback, octave;
     };
-    // Each is a sound that repeats every cycle of Osc A: a whole ratio, and an Osc B whose mean is zero. Sine, Tri,
-    // Bell, Formant, Super3 and Feedback read their own last two samples for feedback, which leaves a mean that moves
-    // Osc A's pitch, so with feedback up their cycle does not close and has no harmonics to compare.
-    const std::array<Case, 6> cases{{
+    // Each is a sound that repeats every cycle of Osc A: a whole ratio.
+    const std::array<Case, 12> cases{{
         {"sine FM at 2x", 1, 0.3f, hl::OscModMode::clean, 0.0f, hl::OscBShape::sine, -8.0f, 0.5f, 0.0f, 0.0f, 0.0f},
         {"deep sine FM at 3x", 0, 0.0f, hl::OscModMode::clean, 0.0f, hl::OscBShape::sine, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f},
         {"bell FM and ring at 1x", 8, 0.5f, hl::OscModMode::phaseBend, 0.4f, hl::OscBShape::softBell, -16.0f, 0.35f,
@@ -970,6 +970,18 @@ TEST_CASE("The oscillator picture's harmonics are the ones a note plays", "[trut
         {"saw with feedback", 5, 0.2f, hl::OscModMode::spectralTilt, -0.3f, hl::OscBShape::saw, -16.0f, 0.3f, 0.25f,
          0.5f, 0.0f},
         {"Osc A an octave up", 1, 0.3f, hl::OscModMode::clean, 0.0f, hl::OscBShape::sine, 8.0f, 0.6f, 0.0f, 0.0f, 1.0f},
+        {"sine with feedback", 1, 0.3f, hl::OscModMode::clean, 0.0f, hl::OscBShape::sine, -8.0f, 0.5f, 0.0f, 0.9f,
+         0.0f},
+        {"triangle with feedback", 1, 0.3f, hl::OscModMode::clean, 0.0f, hl::OscBShape::tri, -16.0f, 0.5f, 0.0f, 0.8f,
+         0.0f},
+        {"bell with feedback and ring", 8, 0.5f, hl::OscModMode::clean, 0.0f, hl::OscBShape::softBell, -16.0f, 0.4f,
+         0.4f, 0.6f, 0.0f},
+        {"formant with feedback", 1, 0.3f, hl::OscModMode::clean, 0.0f, hl::OscBShape::formant, -8.0f, 0.5f, 0.0f, 1.0f,
+         0.0f},
+        {"super 3 with feedback", 1, 0.3f, hl::OscModMode::clean, 0.0f, hl::OscBShape::super3, -16.0f, 0.4f, 0.0f, 0.7f,
+         0.0f},
+        {"feedback shape, all the way up", 1, 0.3f, hl::OscModMode::clean, 0.0f, hl::OscBShape::feedback, -8.0f, 1.0f,
+         0.0f, 1.0f, 0.0f},
     }};
 
     for (const auto& c : cases) {
@@ -1046,7 +1058,11 @@ TEST_CASE("The oscillator picture's harmonics are the ones a note plays", "[trut
             if (drawnDb < -40.0)
                 continue;
             INFO(c.name << ": harmonic " << k << " heard " << heardDb << " dB, drawn " << drawnDb << " dB");
-            CHECK(std::abs(heardDb - drawnDb) <= 0.05);
+            // Until its first cycle is measured, an Osc B that reads itself has its mean from a table, whose error
+            // leaves Osc A a hair off its place against Osc B: a weak harmonic moves by more dB than the sound does.
+            const double share = std::abs(heard[i] / std::sqrt(heardSum) - drawn[i] / std::sqrt(drawnSum));
+            const bool fromTable = hl::oscBReadsItself(c.shape, static_cast<double>(c.feedback));
+            CHECK((std::abs(heardDb - drawnDb) <= 0.05 || (fromTable && share <= 0.01)));
         }
     }
 }
@@ -1062,6 +1078,98 @@ double energyDb(const std::vector<float>& x, double fromSec, double toSec, doubl
 }
 
 } // namespace
+
+namespace {
+
+// How far off the harmonics of `hz` a steady sound sits, in cents. A sound that repeats at `hz` has the same spectrum
+// there some whole cycles later; one that is off by a share e of `hz` has turned each line by e of a cycle per cycle.
+double centsOffHarmonics(const std::vector<float>& x, std::size_t from, double hz, double sr) {
+    constexpr double kTwoPi = 6.28318530717958647692;
+    // Long enough to part a harmonic from the lines that fold back beside it.
+    const double windowCycles = std::max(8.0, std::ceil(0.06 * hz));
+    const auto count = static_cast<std::size_t>(std::llround(windowCycles * sr / hz));
+    const int harmonics = std::min(16, static_cast<int>(0.45 * sr / hz));
+    const auto lineAt = [&](std::size_t start, int k) {
+        REQUIRE(start + count <= x.size());
+        std::complex<double> sum{};
+        for (std::size_t i = 0; i < count; ++i) {
+            const double hann =
+                0.5 - 0.5 * std::cos(kTwoPi * (static_cast<double>(i) + 0.5) / static_cast<double>(count));
+            sum += hann * static_cast<double>(x[start + i]) *
+                   std::polar(1.0, -kTwoPi * std::fmod(hz * k * static_cast<double>(start + i) / sr, 1.0));
+        }
+        return sum;
+    };
+    double worst = 0.0;
+    // One cycle tells any detune up to half the pitch from none; eight measure a small one closely.
+    for (const int cycles : {1, 8}) {
+        double moved = 0.0, total = 0.0;
+        for (int k = 1; k <= harmonics; ++k) {
+            const auto before = lineAt(from, k);
+            const auto after = lineAt(from + static_cast<std::size_t>(std::llround(cycles * sr / hz)), k);
+            moved += std::norm(after - before);
+            total += std::norm(before);
+        }
+        REQUIRE(total > 0.0);
+        const double turned = std::asin(std::min(1.0, 0.5 * std::sqrt(moved / total))) / (0.5 * kTwoPi * cycles);
+        worst = std::max(worst, turned);
+    }
+    return 1200.0 * std::log2(1.0 + worst);
+}
+
+} // namespace
+
+TEST_CASE("Osc A keeps its pitch under full FM from an Osc B with full feedback", "[truth][osc]") {
+    constexpr double kSr = 48000.0;
+    for (int shape = 0; shape < static_cast<int>(hl::OscBShape::count); ++shape) {
+        for (const int note : hba::core::test::sweep({36, 60, 84, 96})) {
+            for (const int os : hba::core::test::sweep({1, 2, 4})) {
+                hl::Params p;
+                p[hl::ParamId::oscATable] = 0.0f; // A sine: every other line is the FM's.
+                p[hl::ParamId::oscAPos] = 0.0f;
+                p[hl::ParamId::oscAModMode] = 0.0f;
+                p[hl::ParamId::oscALevel] = 0.05f;
+                p[hl::ParamId::unisonVoices] = 0.0f;
+                p[hl::ParamId::oscBShape] = static_cast<float>(shape);
+                p[hl::ParamId::oscBRatioMode] = 1.0f;
+                p[hl::ParamId::oscBPitch] = -16.0f; // Osc A's own pitch
+                p[hl::ParamId::oscBFine] = 0.0f;
+                p[hl::ParamId::oscBFmAmt] = 1.0f;
+                p[hl::ParamId::oscBFeedback] = 1.0f;
+                p[hl::ParamId::oscBRingAmt] = 0.0f;
+                p[hl::ParamId::oscBLevel] = 0.0f;
+                p[hl::ParamId::strikeLevel] = 0.0f;
+                p[hl::ParamId::subLevel] = 0.0f;
+                p[hl::ParamId::ampSustain] = 1.0f;
+                p[hl::ParamId::filt1Model] = 0.0f;
+                p[hl::ParamId::filt1Cutoff] = 20000.0f;
+                p[hl::ParamId::filt1Res] = 0.0f;
+                p[hl::ParamId::filt1EnvAmt] = 0.0f;
+                p[hl::ParamId::filt1KeyTrack] = 0.0f;
+                p[hl::ParamId::filt1FmAmt] = 0.0f;
+                p[hl::ParamId::velToFilt] = 0.0f;
+                p[hl::ParamId::filt2Model] = 0.0f;
+                p[hl::ParamId::driveMode] = 0.0f;
+                p[hl::ParamId::chorusMix] = 0.0f;
+                p[hl::ParamId::phaserMix] = 0.0f;
+                p[hl::ParamId::echoMix] = 0.0f;
+                p[hl::ParamId::limit] = 0.0f;
+                REQUIRE(hl::oscBPerOscA(p) == Catch::Approx(1.0));
+
+                hl::Engine eng;
+                eng.prepare(kSr, 256);
+                eng.setOversamplingOverride(os);
+                eng.noteOn(note, 1.0f, 1);
+                const double hz = 440.0 * std::exp2((note - 69) / 12.0);
+                const auto settle = static_cast<int>(0.6 * kSr);
+                const auto played = render(eng, p, settle + static_cast<int>((0.08 + 18.0 / hz) * kSr));
+                const double cents = centsOffHarmonics(played, static_cast<std::size_t>(settle), hz, kSr);
+                CAPTURE(shape, note, os, cents);
+                CHECK(cents < 5.0);
+            }
+        }
+    }
+}
 
 TEST_CASE("The Strike picture's burst is the one a note plays", "[truth][strike][picture]") {
     constexpr double kSr = 48000.0;

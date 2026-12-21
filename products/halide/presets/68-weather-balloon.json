@@ -210,12 +210,12 @@
         {
             "source": "Macro 4",
             "dest": "oscBFeedback",
-            "amount": 0.58
+            "amount": 0.8
         },
         {
             "source": "Macro 4",
-            "dest": "outputGain",
-            "amount": -0.1
+            "dest": "oscBFmAmt",
+            "amount": 0.24
         },
         {
             "source": "Macro 5",

@@ -192,21 +192,26 @@ struct OscBMemory {
     double prev2 = 0.0;
 };
 
-// One sample of Oscillator B at a phase in [0, 1), `inc` cycles a sample. The voices play this and the pictures draw
-// it.
+// Up to this much feedback Osc B plays its shape alone.
+inline constexpr double kOscBFeedbackFloor = 1.0e-4;
+
+// Whether Osc B feeds back its own last samples. Saw and Pulse bend their phase instead.
+inline bool oscBReadsItself(OscBShape shape, double fbAmt) noexcept HBA_NONBLOCKING {
+    return fbAmt > kOscBFeedbackFloor && shape != OscBShape::saw && shape != OscBShape::pulse;
+}
+
+// One sample of Oscillator B's shape at a phase in [0, 1), `inc` cycles a sample.
 inline double oscBSample(OscBMemory& memory, OscBShape shape, double phase01, double inc,
                          double fbAmt) noexcept HBA_NONBLOCKING {
     constexpr double kTwoPiLoc = 6.28318530717958647692;
     const double fbAvg = 0.5 * (memory.prev1 + memory.prev2);
     // Per-shape self-PM scaling stays strictly below chaotic bifurcation across all 8 shapes.
     double p = phase01;
-    if (fbAmt > 1.0e-4) {
-        if (shape == OscBShape::saw || shape == OscBShape::pulse) {
-            p = oscBEdgeFeedbackPhase(phase01, fbAmt);
-        } else {
-            const double gain = (shape == OscBShape::formant) ? 0.075 : 0.20;
-            p = wrapPhase01(phase01 + gain * fbAmt * fbAvg);
-        }
+    if (oscBReadsItself(shape, fbAmt)) {
+        const double gain = (shape == OscBShape::formant) ? 0.075 : 0.20;
+        p = wrapPhase01(phase01 + gain * fbAmt * fbAvg);
+    } else if (fbAmt > kOscBFeedbackFloor) {
+        p = oscBEdgeFeedbackPhase(phase01, fbAmt);
     }
     const double th = kTwoPiLoc * p;
     double out = 0.0;
@@ -250,6 +255,106 @@ inline double oscBSample(OscBMemory& memory, OscBShape shape, double phase01, do
     return out;
 }
 
+// A settled Osc B that reads itself, by shape, feedback and increment. The delay in its feedback leaves its cycle a
+// mean that is not zero and grows with its pitch, and linear FM would play that mean as a change of Osc A's pitch.
+struct OscBSettled {
+    static constexpr int kFeedbacks = 17;
+    static constexpr int kOctaves = 11;
+    static constexpr int kPerOctave = 2;
+    static constexpr int kIncs = kOctaves * kPerOctave + 1;
+    static constexpr double kMaxInc = 0.45; // as high as a voice plays Osc B
+    static constexpr double kMinInc = kMaxInc / (1 << kOctaves);
+    using Grid =
+        std::array<std::array<std::array<float, kIncs>, kFeedbacks>, static_cast<std::size_t>(OscBShape::count)>;
+
+    Grid mean{};   // over a cycle
+    Grid memory{}; // what the feedback reads as a cycle begins
+
+    static double feedbackAt(int i) { return static_cast<double>(i) / (kFeedbacks - 1); }
+    static double incAt(int i) { return kMinInc * std::exp2(static_cast<double>(i) / kPerOctave); }
+
+    static double read(const Grid& grid, OscBShape shape, double fbAmt, double inc) noexcept HBA_NONBLOCKING {
+        const double x = std::log2(std::clamp(inc, kMinInc, kMaxInc) / kMinInc) * kPerOctave;
+        const double y = std::clamp(fbAmt, 0.0, 1.0) * (kFeedbacks - 1);
+        const int i = std::min(static_cast<int>(x), kIncs - 2);
+        const int f = std::min(static_cast<int>(y), kFeedbacks - 2);
+        const double fx = x - i;
+        const double fy = y - f;
+        const auto& rows = grid[static_cast<std::size_t>(shape)];
+        const auto along = [fx, i](const std::array<float, kIncs>& row) noexcept -> double {
+            const auto at = static_cast<std::size_t>(i);
+            return (1.0 - fx) * static_cast<double>(row[at]) + fx * static_cast<double>(row[at + 1]);
+        };
+        return (1.0 - fy) * along(rows[static_cast<std::size_t>(f)]) +
+               fy * along(rows[static_cast<std::size_t>(f + 1)]);
+    }
+};
+
+// Singleton immutable table, measured once off the audio thread.
+const OscBSettled& oscBSettled();
+
+// A running Osc B: what its feedback reads, and its mean over a cycle.
+struct OscBState {
+    OscBMemory memory;
+    bool started = false;
+    bool centred = false; // whether the fields below follow a mean
+    double sum = 0.0;     // the cycle so far
+    double span = 0.0;    // how much of a cycle that is
+    double tableMean = 0.0;
+    double residual = 0.0; // what the cycles measured beyond the table
+    double follow = 1.0;   // how much of the next measure the residual takes
+    double mean = 0.0;
+};
+
+struct OscBSample {
+    double heard = 0.0;
+    double fm = 0.0; // the same less its mean, so linear FM leaves Osc A's pitch alone
+};
+
+// One sample of a running Oscillator B. The voices play this and the pictures draw it.
+//
+// The mean is held for a whole cycle, since one that moved within the cycle would shift Osc A's phase as it settled.
+// The table is right from a note's first cycle, and each cycle played corrects it by the measure of itself.
+inline OscBSample tickOscB(OscBState& state, const OscBSettled& settled, OscBShape shape, double phase01, double inc,
+                           double fbAmt) noexcept HBA_NONBLOCKING {
+    const bool readsItself = oscBReadsItself(shape, fbAmt);
+    // From an empty memory the first cycle would take another path than every later one, with another mean.
+    if (readsItself && !state.started)
+        state.memory.prev1 = state.memory.prev2 = OscBSettled::read(settled.memory, shape, fbAmt, inc);
+    state.started = true;
+    const double heard = oscBSample(state.memory, shape, phase01, inc, fbAmt);
+    if (!readsItself) {
+        state.centred = false;
+        return {heard, heard};
+    }
+    if (!state.centred) {
+        state.centred = true;
+        state.sum = state.span = state.residual = 0.0;
+        state.follow = 1.0;
+        state.mean = state.tableMean = OscBSettled::read(settled.mean, shape, fbAmt, inc);
+    }
+    double share = inc;
+    if (phase01 < inc) {
+        // The cycle ended within this sample: each side of the wrap takes its part.
+        const double before = inc - phase01;
+        const double tableMean = OscBSettled::read(settled.mean, shape, fbAmt, inc);
+        if (state.span + before > 1.0 - 1.0e-6) {
+            const double measured = (state.sum + before * heard) / (state.span + before);
+            state.residual += state.follow * (measured - 0.5 * (state.tableMean + tableMean) - state.residual);
+            // The average of every cycle so far, then of about the last four: what the first ones leave uncorrected
+            // stays as a shift of Osc A against Osc B for the rest of the note.
+            state.follow = std::max(0.25, state.follow / (1.0 + state.follow));
+        }
+        state.tableMean = tableMean;
+        state.mean = tableMean + state.residual;
+        state.sum = state.span = 0.0;
+        share = phase01;
+    }
+    state.sum += share * heard;
+    state.span += share;
+    return {heard, heard - state.mean};
+}
+
 // Linear FM: Osc B moves Osc A's frequency by up to this many times itself, through zero and back.
 inline constexpr double kLinearFmIndex = 3.5;
 
@@ -284,20 +389,21 @@ inline void sampleOscDisplayWave(std::array<float, N>& out, int tableIdx, double
     const double incA = 1.0 / static_cast<double>(kOscPictureSteps);
     const double incB = std::min(incA * std::max(ratio, 0.0), 0.45);
     const int mip = oscAMipForFm(incA, fmAmt);
-    OscBMemory memory;
+    const auto& settled = oscBSettled();
+    OscBState oscBState;
     double phaseA = 0.0;
     double phaseB = 0.0;
     for (int step = 0; step < kOscPictureSteps; ++step) {
         phaseB = wrapPhase01(phaseB + incB);
-        const double oscB = oscBSample(memory, oscBShape, phaseB, incB, oscBFeedback);
-        phaseA = wrapPhase01(phaseA + incA * linearFmFactor(fmAmt, oscB));
+        const auto oscB = tickOscB(oscBState, settled, oscBShape, phaseB, incB, oscBFeedback);
+        phaseA = wrapPhase01(phaseA + incA * linearFmFactor(fmAmt, oscB.fm));
         if (step % kStride != 0)
             continue;
         const double modP = applyOscPhaseModWrapped(modMode, phaseA, warp);
         double oscA = readWavetableWrapped(bank, tableIdx, pos01, modP, mip);
         oscA = applyOscAmpMod(modMode, oscA, modP, warp);
         if (ringAmt > 1.0e-4)
-            oscA = ringModulate(oscA, oscB, ringAmt);
+            oscA = ringModulate(oscA, oscB.heard, ringAmt);
         out[static_cast<std::size_t>(step / kStride)] = static_cast<float>(std::clamp(oscA, -1.15, 1.15));
     }
 }
@@ -308,13 +414,14 @@ inline void sampleOscBDisplayWave(std::array<float, N>& out, OscBShape shape, do
     static_assert(kOscPictureSteps % N == 0, "the picture reads every (kOscPictureSteps / N)th sample");
     constexpr int kStride = kOscPictureSteps / static_cast<int>(N);
     const double incB = std::min(std::max(ratio, 0.0) / static_cast<double>(kOscPictureSteps), 0.45);
-    OscBMemory memory;
+    const auto& settled = oscBSettled();
+    OscBState oscBState;
     double phaseB = 0.0;
     for (int step = 0; step < kOscPictureSteps; ++step) {
         phaseB = wrapPhase01(phaseB + incB);
-        const double oscB = oscBSample(memory, shape, phaseB, incB, feedback);
+        const auto oscB = tickOscB(oscBState, settled, shape, phaseB, incB, feedback);
         if (step % kStride == 0)
-            out[static_cast<std::size_t>(step / kStride)] = static_cast<float>(oscB);
+            out[static_cast<std::size_t>(step / kStride)] = static_cast<float>(oscB.heard);
     }
 }
 
