@@ -8,16 +8,21 @@ add_custom_target(studio-lint
         "-DSCRIPT=${hba_quality_script}" -P "${CMAKE_CURRENT_LIST_DIR}/RunTidy.cmake"
     USES_TERMINAL VERBATIM)
 
-# The tests RealtimeSanitizer runs: every test of the target but those the optional exclusions name
-# (`hba_realtime_suite(target "~[timing]")`). A tag it must have would skip a test tagged only by its feature, and
-# Catch's "*" would run the hidden ones. HBA_RTSAN tells hba/core/test/sweep.h to sample their sweeps: the sanitizer
-# reports by the code a test reaches, so one tempo of a hundred finds what all of them would.
 function(hba_realtime_suite target)
-    target_compile_definitions(${target} PRIVATE HBA_RTSAN)
     set(spec)
     if(ARGC GREATER 1)
+        get_filename_component(product "${PROJECT_SOURCE_DIR}" NAME)
+        set(allowed "~[timing]" "~[benchmark]")
+        if(product STREQUAL "livecut-redux" AND target STREQUAL "LivecutEngineTests")
+            set(allowed "~[core]~[presets]")
+        endif()
+        if(NOT ARGC EQUAL 2 OR NOT ARGV1 IN_LIST allowed)
+            message(FATAL_ERROR "${target}: remove '${ARGN}' from hba_realtime_suite. Only exclude a clock tag "
+                "discovered RUN_SERIAL by this target, or LivecutEngineTests' core and preset checks.")
+        endif()
         set(spec TEST_SPEC "${ARGV1}")
     endif()
+    target_compile_definitions(${target} PRIVATE HBA_RTSAN)
     catch_discover_tests(${target} ${spec} DISCOVERY_MODE PRE_TEST PROPERTIES LABELS realtime)
     add_custom_target(realtime-engine DEPENDS ${target})
 endfunction()
