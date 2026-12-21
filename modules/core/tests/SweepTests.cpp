@@ -39,6 +39,16 @@ TEST_CASE("HBA_TEST_DEPTH is quick, full or unset, and anything else fails the t
     CHECK_THROWS_AS(detail::depthFrom(std::string("Quick")), std::invalid_argument);
 }
 
+TEST_CASE("Only pull requests can request quick sweeps in CI", "[core][sweep]") {
+    CHECK(detail::depthFrom("quick", "pull_request") == Depth::quick);
+    for (const auto* event : {"merge_group", "push", "schedule", "workflow_dispatch"}) {
+        CHECK(detail::depthFrom("full", event) == Depth::full);
+        CHECK(detail::depthFrom(std::nullopt, event) == Depth::full);
+        CHECK_THROWS_WITH(detail::depthFrom("quick", event),
+                          Catch::Matchers::ContainsSubstring("requires full sweeps"));
+    }
+}
+
 // The modules' own tests run at either depth, so each sweep is held to the depth this run asked for.
 TEST_CASE("A sweep is whole at the full depth and sampled at the quick one", "[core][sweep]") {
     const bool sampled = sweepsSampled();
