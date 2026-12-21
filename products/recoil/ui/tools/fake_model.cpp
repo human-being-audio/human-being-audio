@@ -122,7 +122,7 @@ bool FakeModel::loadFile(const std::string& path) {
 }
 
 void FakeModel::loadBank(const std::string& presetPath) {
-    bank_ = hba::core::snapshotBank<hba::core::InitFirst>(presetPath, parsePreset);
+    bank_ = hba::core::snapshotBank<FactoryOrder>(presetPath, parsePreset);
     factoryCount_ = static_cast<int>(bank_.size());
 }
 

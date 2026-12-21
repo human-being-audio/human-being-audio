@@ -1601,6 +1601,48 @@
   "recoil": {
     "categories": [
       {
+        "category": "Bass",
+        "presets": [
+          "Basement Coil",
+          "Black Ice",
+          "Bottle Jack",
+          "Concrete Tide",
+          "Double Clutch",
+          "Earthmover",
+          "Engine Brake",
+          "Folding Floor",
+          "Kiln Pressure",
+          "Low Orbit",
+          "Magnetic Mud",
+          "Night Bus",
+          "Piston Choir",
+          "Rift Valley",
+          "Submarine Bell",
+          "Wrecking Crew"
+        ]
+      },
+      {
+        "category": "Chords",
+        "presets": [
+          "After Hours",
+          "Broken Arcade",
+          "Carousel Smoke",
+          "Clock Cathedral",
+          "Dust Organ",
+          "Fifth Avenue",
+          "Glass Stair",
+          "Hidden Sun",
+          "Marble Chapel",
+          "Midnight Ferry",
+          "Paper Strings",
+          "Rain Dial",
+          "Salt Lantern",
+          "Soft Landing",
+          "Sunken Brass",
+          "Velvet Rope"
+        ]
+      },
+      {
         "category": "Club",
         "presets": [
           "909 Hat Riser",
@@ -1659,6 +1701,48 @@
         ]
       },
       {
+        "category": "Stutter",
+        "presets": [
+          "Bamboo Relay",
+          "Blade Choir",
+          "Click Farm",
+          "Copper Rail",
+          "Fire Drill",
+          "Glass Cutter",
+          "Jackknife",
+          "Loose Change",
+          "Needle Rain",
+          "Pocket Rocket",
+          "Pulse Divide",
+          "Rubber Teeth",
+          "Signal Flare",
+          "Switchyard",
+          "Tin Can Riot",
+          "Typewriter"
+        ]
+      },
+      {
+        "category": "Throws",
+        "presets": [
+          "Alley Shout",
+          "Backward Glance",
+          "Bottle Choir",
+          "Breath Control",
+          "Cable Snap",
+          "Crowd Signal",
+          "Drum Portal",
+          "Echo Chamber",
+          "Ghost Operator",
+          "Jungle Horn",
+          "Last Orders",
+          "Metallic Kiss",
+          "Paper Chase",
+          "Pocket Dub",
+          "Siren Cut",
+          "Tunnel Vision"
+        ]
+      },
+      {
         "category": "Wave",
         "presets": [
           "Chrome Arc",
@@ -1670,7 +1754,7 @@
         ]
       }
     ],
-    "total": 36
+    "total": 100
   },
   "hba-g96": {
     "categories": [

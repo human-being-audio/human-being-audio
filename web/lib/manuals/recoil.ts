@@ -13,7 +13,7 @@ const manual: ProductManual = {
     "Drop any audio one-shot straight onto the editor (or click LOAD) to fuse your own snares, foley, vocals or percussion, or click slots 1 to 4 in the Last-4 Hit History to lock and PIN any live captured drum hit right into the session.",
     "Grab the glowing pink Apex × Curve handle right inside the Ballistic Stage and drag mid-flight to bend the acceleration live (Shift + wheel tilts Dynamics from gravity decay to crescendo), drag the golden Target Pitch handle vertically to snap to any MIDI note, or engage TOUCH to play the trajectory canvas and 2D Cutoff × Fusion pad like a touch ribbon.",
     "Switch Trigger to MIDI to play Hitglide as a pitched ballistic instrument from a keyboard, or drag the WAV ↗ and MIDI ↗ pills straight out of the stage onto your DAW timeline to print Beat-1-locked stereo fills or exact-hit MIDI patterns.",
-    "Open the preset library from the top bar to browse 36 factory presets across DnB (Neuro & Jungle), IDM, Club (Tech House), Hip-Hop, Phonk and Wave (Synthwave & Dreamwave), every one level-matched with eight custom macros.",
+    "Open the preset library from the top bar to browse 100 factory presets. Try the Stutter, Bass, Chords and Throws categories. Hold FIRE on Tin Can Riot and raise Rattle, play a kick through Earthmover and turn Quake, or try Wake in Midnight Ferry and Dial in Ghost Operator.",
   ],
   examples: [
     {
@@ -104,7 +104,7 @@ const manual: ProductManual = {
       body: [
         "Four Motion modulators, Mod 1 to Mod 4, each provide Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom, Drift and ADSR shapes with Sync, Retrig, Envelope, Free and Free R modes, plus Follow and Ratio linking and Straight/Dotted/Triplet feel with Swing. Host automation reaches Mod 1–4 Speed and global Motion depth directly.",
         "The modulation matrix holds thirty-two routes with a custom response curve and optional via scaling source on every slot. Alongside Mod 1 to Mod 4, Env, Key, Bend, Wheel (CC1), Slide (CC74), Pressure and the eight macros, Hitglide provides a live Fusion source (0..1) that tracks the ballistic trajectory crossing the 30 Hz temporal-fusion horizon in real time.",
-        "Every one of Hitglide’s 36 factory presets ships with eight bespoke, loudness-balanced performance macros mapped to host parameters 1 to 8 while leaving free matrix slots for your own routes.",
+        "Every one of Hitglide’s 100 factory presets ships with eight bespoke, loudness-balanced performance macros mapped to host parameters 1 to 8 while leaving free matrix slots for your own routes.",
       ],
       sections: ["Matrix", "Mod 1", "Mod 2", "Mod 3", "Mod 4"],
     },

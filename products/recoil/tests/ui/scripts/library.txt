@@ -18,11 +18,25 @@ up 363 728
 tick 5
 expect files.exported 0
 expect files.trashed 0
-expect presets.count 39
+expect presets.count 103
+
+expect presets.in.Stutter 16
+expect presets.in.Bass 16
+expect presets.in.Chords 16
+expect presets.in.Throws 16
+down 652 497
+up 652 497
+tick 8
+down 148 537
+up 148 537
+tick 12
+expect shape 4
+expect targetNote 68
+expect apex 0.33 0.001
 
 # The Drops tab, its first preset picked: the actions are on
-down 712 497
-up 712 497
+down 1013 497
+up 1013 497
 tick 10
 down 148 537
 up 148 537
@@ -50,7 +64,7 @@ key Delete
 tick 10
 expect files.trashed 1
 expect presets.in.Drops 1
-expect presets.count 38
+expect presets.count 102
 
 # Export the one left, import a file, show the folder
 down 148 537

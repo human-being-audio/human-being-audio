@@ -39,7 +39,7 @@ TEST_CASE("Recoil's factory presets are the host's programs, picked as the libra
     auto proc = makeProcessor();
     const auto& all = proc->presets.all();
     const int count = static_cast<int>(hba::product::programs.size());
-    REQUIRE(count == 36);
+    REQUIRE(count == 100);
     REQUIRE(proc->getNumPrograms() == count);
     REQUIRE(static_cast<int>(all.size()) >= count);
     for (int i = 0; i < count; ++i) {
@@ -98,11 +98,15 @@ TEST_CASE("Recoil's factory presets are the host's programs, picked as the libra
 TEST_CASE("Factory presets load cleanly and cover every JSON file in presets/", "[plugin]") {
     auto proc = makeProcessor();
     const auto& all = proc->presets.all();
-    REQUIRE(all.size() >= 36);
+    REQUIRE(all.size() >= hba::product::programs.size());
     CHECK(all.front().name == "Init");
+    CHECK(proc->macroNames() == all.front().macroNames);
     for (int i = 0; i < static_cast<int>(all.size()); ++i) {
         proc->presets.load(i);
-        CHECK(proc->presets.currentName() == all[static_cast<std::size_t>(i)].name);
+        const auto& preset = all[static_cast<std::size_t>(i)];
+        CHECK(proc->presets.currentName() == preset.name);
+        CHECK(proc->macroNames() == preset.macroNames);
+        CHECK(rc::serialiseRoutes(proc->routes()) == rc::serialiseRoutes(preset.routes));
     }
 }
 

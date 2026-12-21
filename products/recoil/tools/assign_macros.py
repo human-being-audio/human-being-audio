@@ -1,13 +1,7 @@
 #!/usr/bin/env python3
-"""Canonical macro & route author for Recoil's 36 factory presets.
+"""Write Hitglide's factory gestures and check their names, response curves and matrix space.
 
-Reads each preset's resting parameter state, preserves non-macro expressive routes
-(Mod 1..4, Env, Fusion, Key, Bend, Wheel, Slide, Pressure), and writes 8 bespoke, distinct,
-single-word capitalised macros (<= 9 chars), leaving >= 4 free matrix slots out of 32.
-
-Usage:
-  python3 products/recoil/tools/assign_macros.py --rewrite
-  python3 products/recoil/tools/assign_macros.py --check
+Use --rewrite after editing the scores and --check to verify the factory JSON.
 """
 
 from __future__ import annotations
@@ -16,219 +10,1035 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import Route, main, own_routes, pick, rest, set_macros
-from macros_lib import rounded_route as route
+from macros_lib import MapCurve, line_routes, main, names_of, own_routes, rest, set_macros
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
-SLOTS = 32
-FREE = 4
 
 
-def build_macros(preset: dict) -> tuple[list[str], list[Route]]:
-    p = preset["params"]
-    cat = preset.get("category", "General")
-    shape = str(p.get("shape", "Accel"))
-    cutoff = float(p.get("filterCutoff", 3200.0))
-    res = float(p.get("filterRes", 0.22))
-    ffusion = float(p.get("filterFusion", 0.45))
-    curve = float(p.get("curve", 0.25))
-    apex = float(p.get("apex", 0.70))
-    note = float(p.get("targetNote", 41.0))
-    fusion = float(p.get("fusionDrive", 0.62))
-    sub = float(p.get("subLevel", 0.58))
-    gpitch = float(p.get("grainPitch", 0.0))
-    gwidth = float(p.get("grainWidth", 1.85))
-    sat = float(p.get("satDrive", 0.35))
-    disp = float(p.get("character", 0.22))
-    width = float(p.get("stereoWidth", 1.15))
-    space = float(p.get("spaceMix", 0.16))
-    decay = float(p.get("spaceDecay", 480.0))
-    fmodel = str(p.get("filterModel", "Ladder 12"))
-    dynamics = float(p.get("dynamics", 0.0))
-    chord = str(p.get("chordMode", "Mono"))
-
-    used: set[str] = set()
-    names: list[str] = []
-    routes: list[Route] = []
-
-    # Macro 1: Primary filter / tone sweep (check effective fused cutoff so sweep never saturates the 20 kHz ceiling!)
-    eff_fused_cut = cutoff * (2.0 ** (ffusion * 4.0))
-    if fmodel in ("HP 12", "HP 24"):
-        names.append(pick("Rise" if cat in ("Club", "Wave") else "Thin", used, ["Sweep", "Lift"]))
-        routes += [
-            route("Macro 1", "filterCutoff", 0.56),
-            route("Macro 1", "filterRes", 0.34 if res < 0.50 else -0.28),
-            route("Macro 1", "filterFusion", 0.42 if ffusion < 0.35 else -0.45),
-        ]
-    elif fmodel in ("Comb+", "Comb-"):
-        names.append(pick("Tune" if cat in ("DnB", "IDM") else "Comb", used, ["Ring", "Sweep"]))
-        routes += [
-            route("Macro 1", "filterCutoff", -0.52 if cutoff >= 550.0 else 0.52),
-            route("Macro 1", "filterRes", 0.42 if res < 0.55 else -0.35),
-            route("Macro 1", "filterFusion", 0.48 if ffusion < 0.35 else -0.48),
-        ]
-    elif cutoff >= 1700.0 or eff_fused_cut >= 3200.0:
-        names.append(pick("Shade" if cat in ("Wave", "Hip-Hop") else "Darken", used, ["Mellow", "Veil"]))
-        routes += [
-            route("Macro 1", "filterCutoff", -0.58),
-            route("Macro 1", "filterRes", 0.34 if res < 0.50 else -0.28),
-            route("Macro 1", "filterFusion", -0.52 if ffusion > 0.05 else 0.45),
-        ]
-    else:
-        names.append(pick("Bloom" if cat in ("Wave",) else "Sweep", used, ["Open", "Bright"]))
-        routes += [
-            route("Macro 1", "filterCutoff", 0.56),
-            route("Macro 1", "filterRes", 0.30 if res < 0.50 else -0.28),
-            route("Macro 1", "filterFusion", 0.38 if ffusion < 0.35 else -0.42),
-        ]
-
-    # Macro 2: Ballistic curve / apex geometry (in Rebound, apex and curve act in opposite signs so align them!)
-    if shape == "Rebound":
-        if curve >= 0.25:
-            names.append(pick("Scatter" if cat in ("IDM", "DnB") else "Snap", used, ["Whip", "Release"]))
-            routes += [route("Macro 2", "curve", -1.00), route("Macro 2", "apex", 0.35 if apex < 0.72 else -0.55)]
-        elif apex >= 0.58:
-            names.append(pick("Sustain" if cat in ("DnB", "Wave") else "Hold", used, ["Stretch", "Glide"]))
-            routes += [route("Macro 2", "apex", -0.60), route("Macro 2", "curve", 0.75)]
-        else:
-            names.append(pick("Scatter" if cat in ("IDM", "DnB") else "Snap", used, ["Whip", "Drop"]))
-            routes += [route("Macro 2", "apex", 0.55), route("Macro 2", "curve", -0.88)]
-    elif curve >= 0.35:
-        names.append(pick("Early" if cat in ("IDM", "DnB") else "Relax", used, ["Flatten", "Ease"]))
-        routes += [route("Macro 2", "curve", -0.95), route("Macro 2", "apex", -0.45)]
-    else:
-        names.append(pick("Whip" if cat in ("DnB", "Phonk") else "Bend", used, ["Snap", "Gravity"]))
-        routes += [route("Macro 2", "curve", 0.90), route("Macro 2", "apex", 0.40 if apex < 0.72 else -0.44)]
-
-    # Macro 3: Target fusion pitch transposition (transposes MIDI & Auto Bar pitch cleanly)
-    if note >= 52.0:
-        names.append(pick("Drop", used, ["Dive", "Deep"]))
-        routes += [
-            route("Macro 3", "targetNote", -0.37 if chord != "Mono" else -0.52),
-            route("Macro 3", "filterCutoff", -0.22),
-            route("Macro 3", "outputGain", -0.05),
-        ]
-    else:
-        names.append(pick("Climb" if cat in ("Club", "Wave") else "Pitch", used, ["Lift", "Rise"]))
-        routes += [route("Macro 3", "targetNote", 0.52), route("Macro 3", "filterCutoff", 0.20)]
-
-    # Macro 4: Grain formant pitch & PSOLA window morph
-    if gpitch >= 2.5:
-        names.append(pick("Body", used, ["Throat", "Ground"]))
-        routes += [
-            route("Macro 4", "grainPitch", -0.88),
-            route("Macro 4", "grainWidth", -0.42 if gwidth > 1.55 else 0.50),
-            route("Macro 4", "filterCutoff", -0.28 if cutoff >= 2000.0 else 0.28),
-            route("Macro 4", "captureStart", 0.35),
-        ]
-    else:
-        names.append(pick("Formant" if cat in ("DnB", "IDM") else "Grain", used, ["Shift", "Crack"]))
-        routes += [
-            route("Macro 4", "grainPitch", 0.85),
-            route("Macro 4", "pitchTrack", 0.55),
-            route("Macro 4", "outputGain", -0.08),
-        ]
-
-    # Macro 5: Fusion carrier & ADAA2 harmonic drive intensity
-    if sat >= 0.46 and fusion >= 0.68:
-        names.append(pick("Pure", used, ["Clean", "Tame"]))
-        routes += [
-            route("Macro 5", "satDrive", -0.90),
-            route("Macro 5", "fusionDrive", -0.78),
-            route("Macro 5", "filterCutoff", -0.34),
-        ]
-    else:
-        names.append(pick("Snarl" if cat in ("DnB", "Phonk") else "Drive", used, ["Growl", "Grit"]))
-        routes += [
-            route("Macro 5", "satDrive", 0.92),
-            route("Macro 5", "fusionDrive", 0.62 if fusion < 0.72 else -0.60),
-            route("Macro 5", "filterCutoff", -0.32 if cutoff >= 2600.0 else 0.34),
-            route("Macro 5", "outputGain", -0.05),
-        ]
-
-    # Macro 6: Mono sub anchor & weight
-    if sub >= 0.64:
-        names.append(pick("Tight", used, ["Trim", "High"]))
-        if sub >= 0.72:
-            routes += [
-                route("Macro 6", "subLevel", -0.68),
-                route("Macro 6", "subSplitHz", 0.50),
-                route("Macro 6", "filterCutoff", 0.24 if cutoff < 2800.0 else -0.24),
-                route("Macro 6", "outputGain", -0.09),
-            ]
-        else:
-            routes += [
-                route("Macro 6", "subLevel", -0.92),
-                route("Macro 6", "subSplitHz", 0.68),
-                route("Macro 6", "filterCutoff", 0.32 if cutoff < 2800.0 else -0.30),
-            ]
-    else:
-        names.append(pick("Weight" if cat in ("DnB", "Hip-Hop", "Phonk") else "Sub", used, ["Anchor", "Low"]))
-        routes += [
-            route("Macro 6", "subLevel", 0.90),
-            route("Macro 6", "subSplitHz", -0.50),
-            route("Macro 6", "filterCutoff", -0.24),
-            route("Macro 6", "outputGain", -0.13),
-        ]
-
-    # Macro 7: Resonance / Dispersion / Character sculpture
-    if fmodel in ("Comb+", "Comb-", "Vowel", "Morph", "Stagger 5"):
-        names.append(pick("Morph", used, ["Color", "Vowel"]))
-        routes += [
-            route("Macro 7", "filterShape", 0.90 if float(p.get("filterShape", 0.0)) < 0.5 else -0.90),
-            route("Macro 7", "filterCutoff", 0.42 if cutoff < 1400.0 else -0.42),
-            route("Macro 7", "character", 0.70),
-        ]
-    elif disp >= 0.50:
-        names.append(pick("Focus", used, ["Dry", "Crisp"]))
-        routes += [
-            route("Macro 7", "character", -0.88),
-            route("Macro 7", "filterFusion", -0.75 if ffusion > 0.0 else 0.75),
-            route("Macro 7", "filterCutoff", -0.34 if cutoff >= 2000.0 else 0.36),
-        ]
-    elif dynamics <= -0.20:
-        names.append(pick("Laser" if cat in ("DnB", "IDM") else "Disperse", used, ["Edge", "Sizzle"]))
-        routes += [
-            route("Macro 7", "character", 1.00),
-            route("Macro 7", "filterCutoff", -0.22 if cutoff >= 1200.0 else 0.28),
-            route("Macro 7", "filterRes", 0.42 if res < 0.45 else -0.36),
-            route("Macro 7", "stereoWidth", 0.55 if width < 1.50 else -0.50),
-        ]
-    else:
-        names.append(pick("Laser" if cat in ("DnB", "IDM") else "Disperse", used, ["Edge", "Sizzle"]))
-        routes += [
-            route("Macro 7", "character", 0.90),
-            route("Macro 7", "filterFusion", 0.72 if ffusion < 0.30 else -0.78),
-            route("Macro 7", "filterRes", 0.46 if res < 0.45 else -0.38),
-            route("Macro 7", "grainWidth", -0.50 if gwidth > 1.50 else 0.55),
-        ]
-
-    # Macro 8: Stereo grain scatter & Hadamard diffusion space (exact remaining travel so both halves speak!)
-    if space >= 0.40:
-        names.append(pick("Close", used, ["Dry", "Tight"]))
-        routes += [
-            route("Macro 8", "spaceMix", -round(min(space * 1.05, 0.95), 3)),
-            route("Macro 8", "spaceDecay", -0.70),
-            route("Macro 8", "stereoWidth", -0.60),
-        ]
-    else:
-        names.append(pick("Space" if cat in ("Wave", "IDM") else "Wash", used, ["Bloom", "Tail"]))
-        routes += [
-            route("Macro 8", "spaceMix", round(min((1.0 - space) * 1.05, 0.94), 3)),
-            route("Macro 8", "spaceDecay", 0.78 if decay < 1400.0 else -0.45),
-            route("Macro 8", "spaceDamp", 0.48),
-            route("Macro 8", "stereoWidth", 0.60 if width < 1.45 else -0.55),
-        ]
-
-    return names, routes
+def response(half: float) -> MapCurve:
+    return [[0.0, 0.0, 0.0, "smooth"], [0.5, half, 0.0, "smooth"], [1.0, 1.0, 0.0, "smooth"]]
 
 
-def rewritten(_, preset: dict) -> dict:
+RESPONSES = {
+    "follow": response(0.35),
+    "bloom": response(0.37),
+    "ease": response(0.46),
+    "lead": response(0.56),
+    "rise": response(0.57),
+    "quick": response(0.59),
+    "push": response(0.62),
+    "snap": response(0.67),
+}
+
+SCORES = {
+    "init": (
+        "Veil: filterCutoff -0.487 lead, filterRes 0.34, grainPitch -0.417 follow",
+        "Bend: curve 0.9, apex 0.4",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive 0.62, filterCutoff -0.32, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Disperse: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Wash: spaceMix 0.882, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "hat-909-riser": (
+        "Steam: filterCutoff -0.487 lead, filterRes 0.34, spaceMix 0.33 follow",
+        "Relax: curve -0.95, apex -0.45",
+        "Climb: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive 0.62, filterCutoff 0.34, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Disperse: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Wash: spaceMix 0.693, spaceDecay 0.78, spaceDamp 0.48, stereoWidth -0.55",
+    ),
+    "clap-gravity-fill": (
+        "Skid: filterCutoff -0.487 lead, filterRes 0.34, grainPitch -0.667 follow",
+        "Relax: curve -0.95, apex -0.45",
+        "Climb: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive 0.62, filterCutoff -0.32, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Disperse: character 1.0, filterCutoff -0.48, filterRes 0.42, stereoWidth 0.55",
+        "Wash: spaceMix 0.756, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "rimshot-club-build": (
+        "Thin: filterCutoff 0.47 lead, filterRes 0.34, satDrive -0.4 follow",
+        "Relax: curve -0.95, apex -0.45",
+        "Climb: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive 0.62, filterCutoff 0.34, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Disperse: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Wash: spaceMix 0.777, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "minimal-perc-bounce": (
+        "Grotto: filterCutoff -0.487 lead, filterRes 0.34, character 0.45 follow",
+        "Snap: curve -1.0, apex 0.35",
+        "Climb: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive 0.62, filterCutoff 0.34, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Disperse: character 1.0, filterCutoff -0.22, filterRes 0.42, stereoWidth 0.55",
+        "Wash: spaceMix 0.819 push, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6, grainPitch 0.5",
+    ),
+    "peak-time-sub-lift": (
+        "Surge: filterCutoff -0.487 lead, filterRes 0.34, subLevel 0.45 follow, dynamics -0.41",
+        "Relax: curve -0.95, apex -0.45",
+        "Climb: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Pure: satDrive -0.9, fusionDrive -0.78, filterCutoff -0.34",
+        "Tight: subLevel -0.68, subSplitHz 0.5, filterCutoff 0.24, outputGain -0.09",
+        "Disperse: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Wash: spaceMix 0.735, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "acid-ratchet-burn": (
+        "Squelch: filterCutoff -0.487 lead, filterRes -0.28, satDrive 0.35 follow",
+        "Early: curve -0.95, apex -0.45",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Formant: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Pure: satDrive -0.9, fusionDrive -0.78, filterCutoff -0.34",
+        "Weight: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Laser: character 0.9, filterFusion -0.78, filterRes -0.38, grainWidth -0.5",
+        "Wash: spaceMix 0.882, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "jungle-break-fusion": (
+        "Fracture: filterCutoff -0.487 lead, filterRes 0.34, grainWidth -0.65 follow",
+        "Whip: curve 0.9, apex -0.44",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Formant: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Snarl: satDrive 0.92, fusionDrive 0.62, filterCutoff -0.32, outputGain -0.05",
+        "Weight: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Laser: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Wash: spaceMix 0.819, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "halftime-sub-slam": (
+        "Smother: filterCutoff -0.487 lead, filterRes 0.34, grainPitch -0.583 follow, outputGain -0.128",
+        "Early: curve -0.95, apex -0.45",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Formant: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Snarl: satDrive 0.92, fusionDrive -0.6, filterCutoff 0.34, outputGain -0.05",
+        "Tight: subLevel -0.68, subSplitHz 0.5, filterCutoff 0.24, outputGain -0.14",
+        "Focus: character -0.88, filterFusion -0.75, filterCutoff 0.36 snap",
+        "Wash: spaceMix 0.84, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "jungle-chop-rebound": (
+        "Silt: filterCutoff -0.487 lead, filterRes 0.34, spaceMix 0.35 follow",
+        "Sustain: apex -0.6, curve 0.75",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Body: grainPitch -0.88, grainWidth -0.42, filterCutoff -0.28, captureStart 0.35",
+        "Snarl: satDrive 0.92, fusionDrive 0.62, filterCutoff -0.32, outputGain -0.05",
+        "Weight: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Laser: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Wash: spaceMix 0.798, spaceDecay 0.78, spaceDamp 0.48, stereoWidth -0.55",
+    ),
+    "liquid-shimmer-rise": (
+        "Haze: filterCutoff -0.487 lead, filterRes 0.34, character 0.56 follow",
+        "Whip: curve 0.9, apex -0.44",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Formant: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Snarl: satDrive 0.92, fusionDrive 0.62, filterCutoff -0.32, outputGain -0.05",
+        "Tight: subLevel -0.92, subSplitHz 0.68, filterCutoff 0.32",
+        "Laser: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Close: spaceMix -0.462, spaceDecay -0.7, stereoWidth -0.6",
+    ),
+    "neuro-arc-whip": (
+        "Snarl: filterCutoff -0.487 lead, filterRes 0.34, fusionDrive 0.49 follow",
+        "Early: curve -0.95, apex -0.45",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Formant: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Pure: satDrive -0.9, fusionDrive -0.78, filterCutoff -0.34",
+        "Tight: subLevel -0.92, subSplitHz 0.68, filterCutoff 0.32",
+        "Morph: filterShape 0.9, filterCutoff -0.42, character 0.7",
+        "Wash: spaceMix 0.882, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "neuro-f2-drop": (
+        "Pressure: filterCutoff -0.487 lead, filterRes 0.34, subLevel 0.38 follow",
+        "Early: curve -0.95, apex -0.45",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Formant: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Pure: satDrive -0.9, fusionDrive -0.78, filterCutoff -0.34",
+        "Tight: subLevel -0.68, subSplitHz 0.5, filterCutoff 0.24, outputGain -0.09",
+        "Laser: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Wash: spaceMix 0.903, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "reese-rebound-launch": (
+        "Snatch: filterCutoff -0.487 lead, filterRes 0.34, dynamics -0.4 follow",
+        "Scatter: curve -1.0, apex 0.35",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Formant: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Pure: satDrive -0.9, fusionDrive -0.78, filterCutoff -0.34",
+        "Tight: subLevel -0.92, subSplitHz 0.68, filterCutoff 0.32",
+        "Laser: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Wash: spaceMix 0.861, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "techstep-metal-roll": (
+        "Rust: filterCutoff -0.437 lead, filterRes 0.42, grainPitch -0.417 follow",
+        "Early: curve -0.95, apex -0.45",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Formant: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Pure: satDrive -0.9, fusionDrive -0.78, filterCutoff -0.34",
+        "Tight: subLevel -0.92, subSplitHz 0.68, filterCutoff 0.32",
+        "Morph: filterShape 0.9, filterCutoff 0.42, character 0.7",
+        "Wash: spaceMix 0.861, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "boom-bap-snare-flip": (
+        "Dust: filterCutoff -0.487 lead, filterRes 0.34, satDrive 0.37 follow, grainPitch -0.41, outputGain -0.05",
+        "Bend: curve 0.9, apex 0.4",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive 0.62, filterCutoff 0.34, outputGain -0.05",
+        "Tight: subLevel -0.68, subSplitHz 0.5, filterCutoff 0.24, outputGain -0.09",
+        "Disperse: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Wash: spaceMix 0.861, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "dusty-clap-rebound": (
+        "Canvas: filterCutoff -0.487 lead, filterRes 0.34, stereoWidth -0.54 follow",
+        "Hold: apex -0.6, curve 0.75",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive 0.62, filterCutoff -0.32, outputGain -0.05",
+        "Weight: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Disperse: character 1.0, filterCutoff -0.22, filterRes 0.42, stereoWidth 0.55",
+        "Wash: spaceMix 0.735, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "lo-fi-chord-stutter": (
+        "Warp: filterCutoff -0.487 lead, filterRes 0.34, grainPitch -0.75 follow, stereoWidth -0.48",
+        "Bend: curve 0.9, apex 0.4",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive 0.62, filterCutoff 0.34, outputGain -0.05",
+        "Weight: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Disperse: character 0.9, filterFusion 0.72, filterRes 0.46, grainWidth -0.5",
+        "Wash: spaceMix 0.672, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "snare-roll-to-808": (
+        "Crunch: filterCutoff -0.487 lead, filterRes 0.34, character 0.5 follow",
+        "Relax: curve -0.95, apex -0.45",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive 0.62, filterCutoff 0.34, outputGain -0.05",
+        "Tight: subLevel -0.68, subSplitHz 0.5, filterCutoff 0.24, outputGain -0.09",
+        "Disperse: character 0.9, filterFusion 0.72, filterRes 0.46, grainWidth -0.5",
+        "Wash: spaceMix 0.903, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "trap-hat-pitch-dive": (
+        "Scrub: filterCutoff -0.487 lead, filterRes 0.34, spaceMix 0.28 follow",
+        "Snap: curve -1.0, apex 0.35",
+        "Drop: targetNote -0.52, filterCutoff -0.22, outputGain -0.05",
+        "Body: grainPitch -0.88, grainWidth -0.42, filterCutoff -0.28, captureStart 0.35",
+        "Drive: satDrive 0.92, fusionDrive 0.62, filterCutoff -0.32, outputGain -0.05",
+        "Weight: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Disperse: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Wash: spaceMix 0.84, spaceDecay 0.78, spaceDamp 0.48, stereoWidth -0.55",
+    ),
+    "anti-gravity-recoil": (
+        "Tilt: filterCutoff -0.487 lead, filterRes 0.34, filterShape 0.43 follow",
+        "Bend: curve 0.9, apex -0.44",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Body: grainPitch -0.88, grainWidth 0.5, filterCutoff -0.28, captureStart 0.35",
+        "Drive: satDrive 0.92, fusionDrive -0.6, filterCutoff 0.34, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Morph: filterShape 0.9, filterCutoff -0.42, character 0.7",
+        "Space: spaceMix 0.693, spaceDecay 0.78, spaceDamp 0.48, stereoWidth -0.55",
+    ),
+    "fm-bell-continuum": (
+        "Bronze: filterCutoff -0.487 lead, filterRes 0.34, grainPitch -0.5 follow",
+        "Bend: curve 0.9, apex 0.4",
+        "Drop: targetNote -0.37, filterCutoff -0.22, outputGain -0.05",
+        "Formant: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive -0.6, filterCutoff 0.34, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Laser: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Space: spaceMix 0.651, spaceDecay 0.78, spaceDamp 0.48, stereoWidth -0.55",
+    ),
+    "bucephalus-gravity": (
+        "Marble: filterCutoff -0.487 lead, filterRes 0.34, spaceMix 0.37 follow",
+        "Early: curve -0.95, apex -0.45",
+        "Pitch: targetNote 0.75, filterCutoff 0.2",
+        "Formant: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive -0.6, filterCutoff -0.56, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Focus: character -0.88, filterFusion -0.75, filterCutoff 0.52, outputGain -0.19, grainPitch -0.72",
+        "Space: spaceMix 0.756, spaceDecay 0.78, spaceDamp 0.48, stereoWidth -0.55",
+    ),
+    "polyrhythm-comb-arc": (
+        "Coil: filterCutoff 0.437 lead, filterRes 0.42, filterFusion -0.4 follow",
+        "Bend: curve 0.9, apex 0.4",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Body: grainPitch -0.88, grainWidth -0.42, filterCutoff 0.28, captureStart 0.35",
+        "Drive: satDrive 0.92, fusionDrive 0.62, filterCutoff 0.34, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Morph: filterShape 0.9, filterCutoff 0.42, character 0.7",
+        "Space: spaceMix 0.714, spaceDecay 0.78, spaceDamp 0.48, stereoWidth -0.55",
+    ),
+    "micro-stutter-melt": (
+        "Crimp: filterCutoff -0.487 lead, filterRes 0.34, grainPitch 0.75 follow",
+        "Bend: curve 0.9, apex 0.4",
+        "Drop: targetNote -0.52, filterCutoff -0.22, outputGain -0.05",
+        "Formant: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive 0.62, filterCutoff -0.32, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Focus: character -0.88, filterFusion -0.75, filterCutoff -0.34",
+        "Space: spaceMix 0.777, spaceDecay 0.78, spaceDamp 0.48, stereoWidth -0.55",
+    ),
+    "reverse-suction-arc": (
+        "Vacuum: filterCutoff -0.487 lead, filterRes 0.34, grainWidth -0.49 follow",
+        "Bend: curve 0.9, apex 0.4",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Formant: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive 0.62, filterCutoff 0.34, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Laser: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Close: spaceMix -0.483, spaceDecay -0.7, stereoWidth -0.6",
+    ),
+    "memphis-cowbell-drop": (
+        "Muffle: filterCutoff -0.487 lead, filterRes 0.34, grainPitch -0.333 follow",
+        "Relax: curve -0.95, apex -0.45",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Pure: satDrive -0.9, fusionDrive -0.78, filterCutoff -0.34",
+        "Tight: subLevel -0.68, subSplitHz 0.5, filterCutoff 0.24, outputGain -0.09",
+        "Disperse: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Wash: spaceMix 0.819, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "cowbell-midi-lead": (
+        "Gloom: filterCutoff -0.487 lead, filterRes 0.34, satDrive -0.43 follow, pitchTrack -0.35",
+        "Whip: curve 0.9, apex 0.4",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Pure: satDrive -0.9, fusionDrive -0.78, filterCutoff -0.34",
+        "Weight: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Disperse: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Wash: spaceMix 0.777, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "drift-phonk-slam": (
+        "Smog: filterCutoff -0.487 lead, filterRes 0.34, spaceMix 0.4 follow",
+        "Relax: curve -0.95, apex -0.45",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Pure: satDrive -0.9, fusionDrive -0.78, filterCutoff -0.34",
+        "Tight: subLevel -0.68, subSplitHz 0.5, filterCutoff 0.24, outputGain -0.09",
+        "Focus: character -0.88, filterFusion -0.75, filterCutoff -0.34",
+        "Wash: spaceMix 0.861, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "phonk-triplet-rebound": (
+        "Soften: filterCutoff -0.487 lead, filterRes 0.34, character 0.35 follow",
+        "Snap: curve -1.0, apex 0.35",
+        "Pitch: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Pure: satDrive -0.9, fusionDrive -0.78, filterCutoff -0.34",
+        "Tight: subLevel -0.68, subSplitHz 0.5, filterCutoff 0.24, outputGain -0.09",
+        "Disperse: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Wash: spaceMix 0.84, spaceDecay 0.78, spaceDamp 0.48, stereoWidth 0.6",
+    ),
+    "chrome-arpeggio-arc": (
+        "Twist: filterCutoff -0.487 lead, filterRes 0.34, grainWidth -0.5 follow",
+        "Bend: curve 0.9, apex 0.4",
+        "Drop: targetNote -0.37, filterCutoff -0.22, outputGain -0.05",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive -0.6, filterCutoff 0.34, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Disperse: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Close: spaceMix -0.504, spaceDecay -0.7, stereoWidth -0.6",
+    ),
+    "glass-mallet-swell": (
+        "Mist: filterCutoff -0.487 lead, filterRes 0.34, grainPitch -0.583 follow, outputGain -0.105",
+        "Bend: curve 0.9, apex 0.4",
+        "Drop: targetNote -0.37, filterCutoff -0.22, outputGain -0.05",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive 0.62, filterCutoff -0.32, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Disperse: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Close: spaceMix -0.609, spaceDecay -0.7, stereoWidth -0.6",
+    ),
+    "neon-saw-riser": (
+        "Neon: filterCutoff -0.487 lead, filterRes 0.34, fusionDrive 0.35 follow",
+        "Bend: curve 0.9, apex -0.44",
+        "Climb: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive -0.6, filterCutoff 0.34, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Disperse: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Close: spaceMix -0.483, spaceDecay -0.7, stereoWidth -0.6",
+    ),
+    "outrun-snare-gate": (
+        "Gate: filterCutoff -0.487 lead, filterRes 0.34, dynamics -0.53 follow",
+        "Relax: curve -0.95, apex -0.45",
+        "Climb: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive 0.62, filterCutoff -0.32, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Disperse: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Close: spaceMix -0.441, spaceDecay -0.7, stereoWidth -0.6",
+    ),
+    "shoegaze-reverse-melt": (
+        "Blanket: filterCutoff -0.487 lead, filterRes 0.34, stereoWidth -0.55 follow",
+        "Sustain: apex -0.6, curve 0.75",
+        "Climb: targetNote 0.52, filterCutoff 0.2",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive -0.6, filterCutoff 0.34, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Disperse: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Close: spaceMix -0.63, spaceDecay -0.7, stereoWidth -0.6",
+    ),
+    "velvet-horizon-arc": (
+        "Fold: filterCutoff -0.44 lead, filterRes 0.34, stereoWidth -0.57 follow",
+        "Bend: curve 0.9, apex 0.4",
+        "Drop: targetNote -0.37, filterCutoff -0.22, outputGain -0.05",
+        "Grain: grainPitch 0.85, pitchTrack 0.55, outputGain -0.08",
+        "Drive: satDrive 0.92, fusionDrive 0.62, filterCutoff 0.34, outputGain -0.05",
+        "Sub: subLevel 0.9, subSplitHz -0.5, filterCutoff -0.24, outputGain -0.13",
+        "Disperse: character 0.9, filterFusion -0.78, filterRes 0.46, grainWidth -0.5",
+        "Close: spaceMix -0.567, spaceDecay -0.7, stereoWidth -0.6",
+    ),
+    "bamboo-relay": (
+        "Sprint: curve 0.784 quick, apex 0.65, grainPitch 0.67 bloom",
+        "Open: filterCutoff 0.39 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.5, grainPitch 0.62",
+        "Bronze: grainPitch -0.83, pitchTrack 0.62",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Wobble: character 0.78, filterFusion 0.61",
+        "Dry: spaceMix -0.624 quick, stereoWidth -0.73, filterCutoff -0.31",
+    ),
+    "blade-choir": (
+        "Shred: curve 0.78 quick, apex -0.65, filterCutoff -0.38 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.208, grainPitch 0.187",
+        "Body: grainPitch -0.95, pitchTrack -0.95, grainWidth 0.75",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24, outputGain -0.043",
+        "Wobble: character 0.91, filterCutoff -0.38",
+        "Smear: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "click-farm": (
+        "Zip: curve 0.79 quick, apex 0.65, pitchTrack -0.58 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion 0.5",
+        "Drop: targetNote -0.5, grainPitch -0.45",
+        "Body: grainPitch -0.83, grainWidth 0.55",
+        "Warmth: satDrive 0.88, fusionDrive -0.74, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Wobble: character 0.91, filterCutoff -0.38",
+        "Smear: spaceMix 0.9 quick, stereoWidth 0.7, filterCutoff -0.31",
+    ),
+    "copper-rail": (
+        "Brake: curve -0.786 quick, apex -0.65, filterFusion -0.65 bloom",
+        "Shade: filterCutoff -0.69 quick, filterRes 0.47, filterFusion -0.67",
+        "Climb: targetNote 0.5, grainPitch 0.45",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Tame: satDrive -0.84, fusionDrive -0.74, filterCutoff -0.31",
+        "Trim: subLevel -0.85, subSplitHz -0.57, filterCutoff 0.29",
+        "Wobble: character 0.78, filterFusion -0.66",
+        "Smear: spaceMix 0.9 quick, stereoWidth 0.7, grainPitch 0.48",
+    ),
+    "fire-drill": (
+        "Alarm: curve 0.746 quick, apex 0.65, character 0.71 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Drop: targetNote -0.292, grainPitch -0.263",
+        "Body: grainPitch -0.83, grainWidth 0.55",
+        "Grind: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.47",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24, outputGain -0.04",
+        "Wobble: character 0.78, filterFusion -0.66",
+        "Smear: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "glass-cutter": (
+        "Shard: curve 0.794 quick, apex 0.65, filterShape 0.65 bloom",
+        "Open: filterCutoff 0.39 ease, filterRes 0.34, filterFusion 0.5",
+        "Drop: targetNote -0.5, grainPitch -0.45",
+        "Bronze: grainPitch -0.83, pitchTrack 0.62",
+        "Warmth: satDrive 0.88, fusionDrive -0.74, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Wobble: character 0.78, grainWidth -0.52",
+        "Dry: spaceMix -0.722 rise, spaceDecay -0.81, stereoWidth -0.73",
+    ),
+    "jackknife": (
+        "Ratchet: curve 0.795 quick, apex 0.65, grainWidth -0.6 bloom",
+        "Tune: filterCutoff -0.69 quick, filterRes 0.47, filterFusion -0.67",
+        "Climb: targetNote 0.5, grainPitch 0.45",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Tame: satDrive -0.84, fusionDrive -0.74, filterCutoff 0.29",
+        "Trim: subLevel -0.85, subSplitHz -0.57, filterCutoff 0.29",
+        "Wobble: character 0.91, filterCutoff -0.38",
+        "Smear: spaceMix 0.9 quick, stereoWidth 0.7, grainPitch 0.48",
+    ),
+    "loose-change": (
+        "Scatter: curve -0.811 quick, apex -0.65, spaceMix 0.5 bloom",
+        "Shade: filterCutoff -0.69 quick, grainPitch 0.58, filterRes 0.45",
+        "Climb: targetNote 0.5, grainPitch 0.45",
+        "Body: grainPitch -0.83, pitchTrack 0.62",
+        "Grind: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Wobble: character 0.78, filterFusion -0.66",
+        "Smear: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "needle-rain": (
+        "Rush: curve 0.815 quick, apex 0.65, filterCutoff 0.38 bloom",
+        "Thin: filterCutoff 0.45 ease, filterRes 0.34, filterFusion -0.5",
+        "Drop: targetNote -0.292, grainPitch -0.263",
+        "Body: grainPitch -0.83, grainWidth 0.55",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Wobble: character 0.91, filterCutoff -0.38",
+        "Dry: spaceMix -0.76 rise, spaceDecay -0.81, stereoWidth -0.73",
+    ),
+    "pocket-rocket": (
+        "Ignite: curve 0.784 quick, apex 0.65, fusionDrive 0.49 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.5, grainPitch 0.45",
+        "Crack: grainPitch 0.92, grainWidth 0.55",
+        "Tame: satDrive -0.84, fusionDrive -0.74, filterCutoff -0.31",
+        "Trim: subLevel -0.85, subSplitHz -0.57, filterCutoff 0.29",
+        "Wobble: character 0.78, filterFusion -0.66",
+        "Smear: spaceMix 0.9 quick, stereoWidth 0.7, filterCutoff -0.31",
+    ),
+    "pulse-divide": (
+        "Halve: curve -0.758 quick, apex -0.65, grainPitch -0.83 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Drop: targetNote -0.5, grainPitch -0.45",
+        "Body: grainPitch -0.95, pitchTrack -0.95, grainWidth -0.69",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Wobble: character 0.91, filterCutoff -0.38",
+        "Smear: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "rubber-teeth": (
+        "Chew: curve 0.778 quick, apex 0.65, filterCutoff -0.41 bloom",
+        "Tongue: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Drop: targetNote -0.5, grainPitch -0.45",
+        "Chirp: grainPitch 0.92, grainWidth 0.55",
+        "Tame: satDrive -0.84, fusionDrive -0.74, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Wobble: character 0.78, filterFusion -0.66",
+        "Smear: spaceMix 0.9 quick, stereoWidth 0.7, grainPitch 0.48",
+    ),
+    "signal-flare": (
+        "Beacon: curve 0.797 quick, apex 0.65, stereoWidth 0.73 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Drop: targetNote -0.292, grainPitch -0.263",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Wobble: character 0.91, filterCutoff -0.38",
+        "Smear: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7, outputGain -0.075",
+    ),
+    "switchyard": (
+        "Derail: curve -0.8 quick, apex -0.65, grainPitch 0.75 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.5, grainPitch 0.45",
+        "Crack: grainPitch 0.92, grainWidth 0.55",
+        "Tame: satDrive -0.84, fusionDrive -0.74, filterCutoff -0.31",
+        "Trim: subLevel -0.85, subSplitHz -0.57, filterCutoff -0.24",
+        "Wobble: character 0.78, filterFusion -0.66",
+        "Smear: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "tin-can-riot": (
+        "Rattle: curve 0.804 quick, apex 0.65, satDrive 0.62 bloom",
+        "Tune: filterCutoff -0.69 quick, filterRes 0.47, filterFusion -0.67",
+        "Drop: targetNote -0.292, grainPitch -0.263",
+        "Body: grainPitch -0.83, grainWidth 0.55",
+        "Grind: satDrive 0.88, fusionDrive 0.6, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Wobble: character 0.78, filterFusion -0.66",
+        "Smear: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "typewriter": (
+        "Stamp: curve 0.791 quick, apex 0.65, character 0.79 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Drop: targetNote -0.5, grainPitch -0.45",
+        "Body: grainPitch -0.83, grainWidth 0.55",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Wobble: character 0.91, filterCutoff -0.38",
+        "Smear: spaceMix 0.9 quick, stereoWidth 0.7, filterCutoff -0.31",
+    ),
+    "basement-coil": (
+        "Spring: curve -0.776 quick, apex 0.53, filterCutoff -0.3 bloom",
+        "Tune: filterCutoff -0.69 quick, filterRes 0.47, filterFusion -0.67",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Chirp: grainPitch 0.92, grainWidth 0.55",
+        "Tame: satDrive -0.84, fusionDrive -0.74, filterCutoff 0.29",
+        "Trim: subLevel -0.85, subSplitHz 0.54, filterCutoff 0.29",
+        "Wobble: character 0.94, grainPitch -0.71",
+        "Cavern: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "black-ice": (
+        "Skate: curve 0.791 quick, apex 0.53, pitchTrack -0.63 bloom",
+        "Shade: filterCutoff -0.69 quick, filterRes 0.47, filterFusion -0.67",
+        "Climb: targetNote 0.292, filterCutoff 0.105",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff 0.29",
+        "Trim: subLevel -0.85, subSplitHz 0.54, filterCutoff 0.29",
+        "Wobble: character 0.91, filterCutoff -0.38",
+        "Cavern: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "bottle-jack": (
+        "Jack: curve -0.278 quick, apex -0.53, filterRes -0.7 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes -0.34, filterFusion -0.5",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Chirp: grainPitch 0.92, grainWidth 0.55",
+        "Heat: satDrive 0.88, fusionDrive -0.74, filterCutoff -0.31",
+        "Trim: subLevel -0.85, subSplitHz 0.54, filterCutoff 0.29",
+        "Wobble: character 0.78, filterFusion -0.66",
+        "Cavern: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "concrete-tide": (
+        "Drag: curve 0.765 quick, apex -0.53, spaceMix 0.48 bloom",
+        "Open: filterCutoff 0.39 ease, filterRes 0.34, filterFusion 0.5",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Crack: grainPitch 0.92, grainWidth 0.55",
+        "Tame: satDrive -0.84, fusionDrive -0.74, filterCutoff 0.29",
+        "Trim: subLevel -0.85, subSplitHz 0.54, filterCutoff 0.29",
+        "Wobble: character 0.78, grainWidth 0.58",
+        "Cavern: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "double-clutch": (
+        "Shift: curve -0.791 quick, apex -0.49, grainPitch 0.57 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Body: grainPitch -0.95, filterCutoff -0.56",
+        "Tame: satDrive -0.84, fusionDrive -0.74, filterCutoff -0.31",
+        "Trim: subLevel -0.85, subSplitHz 0.54, filterCutoff -0.24",
+        "Wobble: character 0.85, apex 0.58",
+        "Cavern: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "earthmover": (
+        "Quake: curve -0.754 quick, apex -0.49, satDrive 0.54 bloom, subSplitHz 0.33",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Crack: grainPitch 0.92, grainWidth 0.55",
+        "Tame: satDrive -0.84, fusionDrive -0.74, filterCutoff 0.29",
+        "Trim: subLevel -0.85, subSplitHz 0.54, filterCutoff 0.29",
+        "Wobble: character 0.78, filterFusion -0.66",
+        "Cavern: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "engine-brake": (
+        "Coast: curve 0.452 quick, apex 0.53, filterFusion -0.73 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Tame: satDrive -0.84, fusionDrive -0.74, filterCutoff 0.29",
+        "Trim: subLevel -0.85, subSplitHz 0.54, filterCutoff 0.29",
+        "Wobble: character 0.78, filterFusion -0.66",
+        "Cavern: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "folding-floor": (
+        "Sink: curve -0.763 quick, apex -0.53, grainPitch -0.75 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Crack: grainPitch 0.92, grainWidth 0.55",
+        "Tame: satDrive -0.84, fusionDrive -0.74, filterCutoff -0.31",
+        "Trim: subLevel -0.85, subSplitHz 0.54, filterCutoff 0.29",
+        "Wobble: character 0.91, filterCutoff -0.38",
+        "Cavern: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "kiln-pressure": (
+        "Heat: curve -0.8 quick, apex -0.49, character 0.71 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Chirp: grainPitch 0.92, grainWidth 0.55",
+        "Tame: satDrive -0.84, fusionDrive -0.74, filterCutoff 0.29",
+        "Trim: subLevel -0.85, subSplitHz 0.54, filterCutoff 0.29",
+        "Wobble: character 0.78, grainWidth 0.58",
+        "Cavern: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "low-orbit": (
+        "Launch: curve -0.785 quick, apex -0.49, fusionDrive 0.41 bloom",
+        "Open: filterCutoff 0.39 ease, filterRes 0.34, filterFusion 0.5",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Warmth: satDrive 0.88, fusionDrive -0.74, filterCutoff 0.29",
+        "Trim: subLevel -0.85, subSplitHz 0.54, filterCutoff 0.29, outputGain -0.055",
+        "Wobble: character 0.78, grainWidth -0.52",
+        "Cavern: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "magnetic-mud": (
+        "Pull: curve -0.444 quick, apex -0.53, filterCutoff -0.37 bloom",
+        "Open: filterCutoff 0.39 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Crack: grainPitch 0.92, grainWidth 0.55",
+        "Tame: satDrive -0.84, fusionDrive -0.74, filterCutoff 0.29",
+        "Trim: subLevel -0.85, subSplitHz 0.54, filterCutoff 0.29",
+        "Wobble: character 0.78, filterFusion 0.61",
+        "Cavern: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "night-bus": (
+        "Lurch: curve -0.758 quick, apex 0.53, filterShape 0.73 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.292, filterCutoff 0.105",
+        "Chirp: grainPitch 0.92, grainWidth 0.55",
+        "Heat: satDrive 0.88, fusionDrive -0.74, filterCutoff 0.29",
+        "Trim: subLevel -0.85, subSplitHz 0.54, filterCutoff 0.29",
+        "Wobble: character 0.78, filterFusion -0.66",
+        "Cavern: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "piston-choir": (
+        "Punch: curve 0.8 quick, apex 0.49, grainWidth 0.62 bloom",
+        "Tune: filterCutoff -0.69 quick, filterRes 0.47, filterFusion -0.67",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Crack: grainPitch 0.92, grainWidth 0.55",
+        "Tame: satDrive -0.84, fusionDrive -0.74, curve -0.691, grainPitch 0.92",
+        "Trim: subLevel -0.85, subSplitHz 0.54, filterCutoff 0.29",
+        "Wobble: character 0.94, grainPitch -0.71",
+        "Cavern: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "rift-valley": (
+        "Tear: curve 0.797 quick, apex 0.53, filterCutoff 0.32 bloom, filterRes 0.25",
+        "Tongue: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Chirp: grainPitch 0.92, grainWidth 0.55",
+        "Tame: satDrive -0.84, fusionDrive -0.74, filterCutoff 0.29",
+        "Trim: subLevel -0.85, subSplitHz 0.54, filterCutoff 0.29",
+        "Wobble: character 0.78, filterFusion -0.66",
+        "Cavern: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "submarine-bell": (
+        "Dive: curve -0.797 quick, apex 0.53, grainPitch -0.76 bloom",
+        "Open: filterCutoff 0.39 ease, filterRes 0.34, filterFusion 0.5",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Warmth: satDrive 0.88, fusionDrive -0.74, filterCutoff 0.29",
+        "Trim: subLevel -0.85, subSplitHz 0.54, filterCutoff 0.29",
+        "Wobble: character 0.78, grainWidth -0.52",
+        "Cavern: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "wrecking-crew": (
+        "Ram: curve -0.304 quick, apex -0.53, satDrive 0.47 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Body: grainPitch -0.95, pitchTrack -0.95, grainWidth 0.75",
+        "Tame: satDrive -0.84, fusionDrive -0.74, filterCutoff -0.47",
+        "Trim: subLevel -0.603, filterCutoff -0.42, subSplitHz 0.57",
+        "Wobble: character 0.94, grainPitch -0.71",
+        "Cavern: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "after-hours": (
+        "Slip: curve 0.794 quick, apex -0.53, pitchTrack 0.73 bloom",
+        "Open: filterCutoff 0.39 ease, filterRes 0.34, filterFusion 0.5",
+        "Climb: targetNote 0.5, pitchTrack 0.3",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Warmth: satDrive 0.88, fusionDrive -0.74, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Flutter: character 0.78, grainWidth -0.52",
+        "Hall: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "broken-arcade": (
+        "Tumble: curve -0.795 quick, apex 0.53, filterCutoff -0.29 bloom",
+        "Tune: filterCutoff -0.69 quick, filterRes 0.47, filterFusion -0.67",
+        "Drop: targetNote -0.5, pitchTrack -0.3",
+        "Body: grainPitch -0.83, pitchTrack 0.62",
+        "Grind: satDrive 0.88, fusionDrive 0.6, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24, outputGain -0.043",
+        "Flutter: character 0.78, filterFusion -0.66",
+        "Hall: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "carousel-smoke": (
+        "Spin: curve -0.763 quick, apex 0.53, filterShape 0.69 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Drop: targetNote -0.292, pitchTrack -0.175",
+        "Crack: grainPitch 0.92, grainWidth 0.55",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Flutter: character 0.78, grainWidth 0.58",
+        "Hall: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "clock-cathedral": (
+        "Chime: curve -0.771 quick, apex 0.53, grainPitch 0.48 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion 0.5",
+        "Drop: targetNote -0.292, pitchTrack -0.175",
+        "Bronze: grainPitch -0.83, pitchTrack 0.62",
+        "Warmth: satDrive 0.88, fusionDrive -0.74, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Flutter: character 0.78, grainWidth -0.52",
+        "Dry: spaceMix -0.858 rise, spaceDecay -0.81, stereoWidth -0.73",
+    ),
+    "dust-organ": (
+        "Sigh: curve 0.774 quick, apex -0.53, character 0.59 bloom",
+        "Open: filterCutoff 0.39 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.208, pitchTrack 0.125",
+        "Body: grainPitch -0.95, pitchTrack -0.95, grainWidth 0.75",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Flutter: character 0.78, filterFusion 0.61",
+        "Hall: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "fifth-avenue": (
+        "Bounce: curve -0.745 quick, apex 0.53, satDrive 0.56 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.292, pitchTrack 0.175",
+        "Body: grainPitch -0.83, grainWidth 0.55",
+        "Heat: satDrive 0.88, fusionDrive -0.74, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Flutter: character 0.78, filterFusion -0.66",
+        "Hall: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "glass-stair": (
+        "Skip: curve -0.785 quick, apex 0.53, stereoWidth 0.61 bloom",
+        "Thin: filterCutoff 0.45 ease, filterRes 0.34, filterFusion 0.5",
+        "Drop: targetNote -0.5, pitchTrack -0.3",
+        "Bronze: grainPitch -0.83, pitchTrack 0.62",
+        "Warmth: satDrive 0.88, fusionDrive -0.74, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Flutter: character 0.78, grainWidth -0.52",
+        "Hall: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "hidden-sun": (
+        "Reveal: curve 0.802 quick, apex -0.53, filterCutoff 0.43 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Drop: targetNote -0.5, pitchTrack -0.3",
+        "Body: grainPitch -0.95, pitchTrack -0.95, grainWidth -0.69",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Flutter: character 0.91, filterCutoff -0.38",
+        "Dry: spaceMix -0.643 rise, spaceDecay -0.81, stereoWidth -0.73",
+    ),
+    "marble-chapel": (
+        "Unwind: curve 0.806 quick, apex -0.53, grainWidth -0.69 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Drop: targetNote -0.292, pitchTrack -0.175",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Grind: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Flutter: character 0.78, filterFusion -0.66",
+        "Dry: spaceMix -0.76 rise, spaceDecay -0.81, stereoWidth -0.73",
+    ),
+    "midnight-ferry": (
+        "Wake: curve -0.772 quick, apex 0.53, spaceMix 0.53 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.208, pitchTrack 0.125",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Flutter: character 0.78, filterFusion 0.61",
+        "Dry: spaceMix -0.722 rise, spaceDecay -0.81, stereoWidth -0.73",
+    ),
+    "paper-strings": (
+        "Peel: curve -0.785 quick, apex 0.53, grainPitch -0.57 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.5, pitchTrack 0.3",
+        "Crack: grainPitch 0.92, grainWidth 0.55",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Flutter: character 0.78, filterFusion 0.61",
+        "Hall: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "rain-dial": (
+        "Drip: curve 0.789 quick, apex -0.53, filterFusion 0.78 bloom",
+        "Shade: filterCutoff -0.69 quick, filterRes 0.47, filterFusion -0.67",
+        "Drop: targetNote -0.208, pitchTrack -0.125",
+        "Body: grainPitch -0.95, pitchTrack -0.95, grainWidth 0.75",
+        "Warmth: satDrive 0.88, fusionDrive -0.74, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Flutter: character 0.78, grainWidth 0.58",
+        "Dry: spaceMix -0.839 rise, spaceDecay -0.81, stereoWidth -0.73",
+    ),
+    "salt-lantern": (
+        "Flicker: curve -0.767 quick, apex 0.53, fusionDrive -0.62 bloom",
+        "Shade: filterCutoff -0.69 quick, grainPitch 0.58, filterRes 0.45",
+        "Drop: targetNote -0.292, pitchTrack -0.175",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Flutter: character 0.78, grainWidth 0.58",
+        "Hall: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "soft-landing": (
+        "Float: curve 0.807 quick, apex -0.53, grainWidth 0.54 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion 0.5",
+        "Drop: targetNote -0.5, pitchTrack -0.3",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Warmth: satDrive 0.88, fusionDrive -0.74, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Flutter: character 0.78, grainWidth -0.52",
+        "Dry: spaceMix -0.799 rise, spaceDecay -0.81, stereoWidth -0.73",
+    ),
+    "sunken-brass": (
+        "Buckle: curve -0.78 quick, apex 0.53, filterCutoff 0.4 bloom",
+        "Tongue: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.5, pitchTrack 0.3",
+        "Chirp: grainPitch 0.92, grainWidth 0.55",
+        "Heat: satDrive 0.88, fusionDrive -0.74, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Flutter: character 0.78, filterFusion -0.66",
+        "Hall: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "velvet-rope": (
+        "Swing: curve -0.791 quick, apex 0.53, character 0.66 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.208, pitchTrack 0.125",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Flutter: character 0.78, filterFusion 0.61",
+        "Hall: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7, outputGain -0.144",
+    ),
+    "alley-shout": (
+        "Call: curve -0.296 quick, apex 0.53, grainPitch 0.68 bloom",
+        "Open: filterCutoff 0.39 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Body: grainPitch -0.83, grainWidth 0.55, outputGain -0.156",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Ripple: character 0.78, filterFusion 0.61",
+        "Trail: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "backward-glance": (
+        "Rewind: curve -0.797 quick, apex -0.53, spaceMix 0.61 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion 0.5",
+        "Drop: targetNote -0.292, filterCutoff -0.105",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Warmth: satDrive 0.88, fusionDrive -0.74, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Ripple: character 0.78, grainWidth -0.52",
+        "Dry: spaceMix -0.741 rise, spaceDecay -0.81, stereoWidth -0.73",
+    ),
+    "bottle-choir": (
+        "Holler: curve -0.764 quick, apex -0.49, grainPitch -0.62 bloom",
+        "Tune: filterCutoff -0.69 quick, filterRes 0.47, filterFusion -0.67",
+        "Drop: targetNote -0.208, filterCutoff -0.075",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Grind: satDrive 0.88, fusionDrive 0.6, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Ripple: character 0.78, filterFusion -0.66",
+        "Trail: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "breath-control": (
+        "Whisper: curve -0.777 quick, apex 0.53, filterCutoff 0.43 bloom",
+        "Thin: filterCutoff 0.45 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.292, filterCutoff 0.105",
+        "Body: grainPitch -0.83, grainWidth 0.55",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24, outputGain -0.094",
+        "Ripple: character 0.78, filterFusion 0.61",
+        "Dry: spaceMix -0.663 rise, spaceDecay -0.81, stereoWidth -0.73",
+    ),
+    "cable-snap": (
+        "Crack: curve -0.61 quick, apex -0.79, grainPitch 0.65",
+        "Shade: filterCutoff -0.69 quick, grainPitch 0.58, filterRes 0.45",
+        "Drop: targetNote -0.5, filterCutoff -0.18",
+        "Chirp: grainPitch 0.96, pitchTrack 0.96, grainWidth 0.75",
+        "Heat: satDrive 0.88, fusionDrive 0.6, curve 0.603, grainPitch -0.83",
+        "Weight: subLevel 0.694, filterCutoff -0.42, apex -0.53",
+        "Ripple: character 0.85, curve 0.94",
+        "Trail: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "crowd-signal": (
+        "Raise: curve -0.786 quick, apex -0.49, filterFusion -0.54 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Drop: targetNote -0.5, filterCutoff -0.18",
+        "Crack: grainPitch 0.92, grainWidth 0.55",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Ripple: character 0.78, filterFusion 0.61",
+        "Trail: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "drum-portal": (
+        "Invert: curve -0.795 quick, apex -0.53, filterShape 0.74 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.292, filterCutoff 0.105",
+        "Body: grainPitch -0.83, grainWidth 0.55, outputGain -0.131",
+        "Grind: satDrive 0.88, fusionDrive 0.6, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Ripple: character 0.78, filterFusion -0.66",
+        "Trail: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "echo-chamber": (
+        "Throw: curve -0.802 quick, apex 0.53, spaceMix 0.64 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion 0.5",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Warmth: satDrive 0.88, fusionDrive -0.74, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24, outputGain -0.054",
+        "Ripple: character 0.78, grainWidth -0.52",
+        "Dry: spaceMix -0.858 rise, spaceDecay -0.81, stereoWidth -0.73",
+    ),
+    "ghost-operator": (
+        "Dial: curve 0.8 quick, apex 0.53, filterCutoff 0.33 bloom",
+        "Tongue: filterCutoff -0.69 quick, grainPitch 0.58, filterRes 0.45",
+        "Drop: targetNote -0.5, filterCutoff -0.18",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Ripple: character 0.78, filterFusion 0.61",
+        "Dry: spaceMix -0.624 rise, spaceDecay -0.81, stereoWidth -0.73",
+    ),
+    "jungle-horn": (
+        "Blast: curve -0.773 quick, apex -0.49, satDrive 0.49 bloom",
+        "Tongue: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.292, filterCutoff 0.105",
+        "Crack: grainPitch 0.92, grainWidth 0.55",
+        "Tame: satDrive -0.84, fusionDrive -0.74, filterCutoff 0.29",
+        "Trim: subLevel -0.85, subSplitHz -0.57, filterCutoff 0.29",
+        "Ripple: character 0.78, filterFusion -0.66",
+        "Trail: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "last-orders": (
+        "Spill: curve -0.426 quick, apex -0.53, filterCutoff -0.29 bloom",
+        "Tune: filterCutoff -0.69 quick, filterRes 0.47, filterFusion -0.67",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff 0.29",
+        "Trim: subLevel -0.85, subSplitHz -0.57, filterCutoff 0.29",
+        "Ripple: character 0.91, filterCutoff -0.38",
+        "Trail: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "metallic-kiss": (
+        "Glint: curve -0.793 quick, apex -0.49, grainPitch 0.63 bloom",
+        "Shade: filterCutoff -0.69 quick, grainPitch 0.58, filterRes 0.45",
+        "Climb: targetNote 0.5, grainPitch 0.62",
+        "Bronze: grainPitch -0.95, pitchTrack -0.95, grainWidth -0.69",
+        "Grind: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.47",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Ripple: character 0.78, filterFusion -0.66",
+        "Trail: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "paper-chase": (
+        "Flutter: curve -0.787 quick, apex 0.53, pitchTrack 0.67 bloom",
+        "Open: filterCutoff 0.45 ease, filterRes 0.34, filterFusion -0.5",
+        "Drop: targetNote -0.5, filterCutoff -0.18",
+        "Body: grainPitch -0.83, grainWidth 0.55",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Ripple: character 0.78, filterFusion 0.61",
+        "Trail: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "pocket-dub": (
+        "Toss: curve 0.331 quick, apex -0.53, spaceMix 0.69 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.208, filterCutoff 0.075",
+        "Chirp: grainPitch 0.92, grainWidth 0.55",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Ripple: character 0.91, filterCutoff -0.38",
+        "Dry: spaceMix -0.741 rise, spaceDecay -0.81, stereoWidth -0.73",
+    ),
+    "siren-cut": (
+        "Wail: curve 0.791 quick, apex -0.53, grainPitch 0.71 bloom",
+        "Shade: filterCutoff -0.49 ease, filterRes 0.34, filterFusion -0.5",
+        "Drop: targetNote -0.5, filterCutoff -0.18",
+        "Body: grainPitch -0.83, grainWidth 0.55, outputGain -0.177",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff -0.31",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Ripple: character 0.91, filterCutoff -0.38",
+        "Trail: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+    "tunnel-vision": (
+        "Tunnel: curve -0.759 quick, apex -0.49, filterCutoff -0.29 bloom",
+        "Open: filterCutoff 0.39 ease, filterRes 0.34, filterFusion -0.5",
+        "Climb: targetNote 0.5, filterCutoff 0.18",
+        "Chirp: grainPitch 0.92, pitchTrack -0.62",
+        "Heat: satDrive 0.88, fusionDrive 0.6, filterCutoff 0.29",
+        "Weight: subLevel 0.89, subSplitHz -0.57, filterCutoff -0.24",
+        "Ripple: character 0.78, filterFusion 0.61",
+        "Trail: spaceMix 0.9 rise, spaceDecay 0.76, stereoWidth 0.7",
+    ),
+}
+
+
+def rewritten(name: str, preset: dict) -> dict:
     rest(preset["params"])
-    kept = own_routes(preset)
-    names, macro_routes = build_macros(preset)
-    return set_macros(preset, names, (kept + macro_routes)[: SLOTS - FREE])
+    lines = SCORES[name]
+    return set_macros(preset, names_of(lines), own_routes(preset) + line_routes(lines, RESPONSES))
 
 
 if __name__ == "__main__":
-    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, default=None))
+    sys.exit(main(PRESETS, rewritten, slots=32, free=4, table=SCORES, key="stem", exact=True, default=None))
