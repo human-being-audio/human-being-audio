@@ -1299,7 +1299,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "cheaper there, sample its sweeps with `sweep`, `sweepStep`, `sweepLimit` or `HBA_SWEEP` from "
                 "`hba/core/test/sweep.h`: the test and its path stay instrumented, and a build at the full depth "
                 "still plays the whole sweep. Don't leave its tag out of `hba_realtime_suite` (only a clock "
-                "test's `[timing]` or `[benchmark]`, and Livecut Redux's `[core]` and `[presets]`, which run no "
+                "tag discovered RUN_SERIAL on this same target, and Livecut Redux's `[core]` and `[presets]`, which run no "
                 "engine, are left out), and don't compile code out under `HBA_RTSAN`:\n" + "\n".join(gaps)
             )
 
@@ -2310,6 +2310,34 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                 ["products/a/CMakeLists.txt: target a_tool does not link <ns>_warnings"],
             )
 
+    def test_realtime_exclusions_belong_to_the_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tract = "products/tract-form/tests/CMakeLists.txt"
+            livecut = "products/livecut-redux/tests/CMakeLists.txt"
+            files = _write_tree(
+                root,
+                {
+                    tract: (
+                        'hba_realtime_suite(tf_engine_tests "~[benchmark]~[presets]")\n'
+                        'catch_discover_tests(tf_engine_tests TEST_SPEC "[benchmark]" PROPERTIES RUN_SERIAL TRUE)\n'
+                        'hba_realtime_suite(other "~[benchmark]")\n'
+                    ),
+                    livecut: (
+                        'hba_realtime_suite(LivecutEngineTests "~[core]~[presets]")\n'
+                        'hba_realtime_suite(other "~[core]")\n'
+                    ),
+                },
+            )
+            self.assertEqual(
+                repo_rules.realtime_suite_gaps(files, root),
+                [
+                    f"{livecut}: other cannot exclude [core] from RealtimeSanitizer",
+                    f"{tract}: tf_engine_tests cannot exclude [presets] from RealtimeSanitizer",
+                    f"{tract}: other cannot exclude [benchmark] from RealtimeSanitizer",
+                ],
+            )
+
     def test_realtime_suite_gaps_catch_a_tag_required_or_left_out_and_code_compiled_out(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -2322,7 +2350,9 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                         '    # hba_realtime_suite(a_engine_tests "[engine]~[sweep]")\n'
                         "endif()\n"
                     ),
-                    "products/b/tests/CMakeLists.txt": 'hba_realtime_suite(BEngineTests "~[core]~[presets]~[benchmark]")\n',
+                    "products/livecut-redux/tests/CMakeLists.txt": (
+                        'hba_realtime_suite(LivecutEngineTests "~[core]~[presets]")\n'
+                    ),
                     "products/c/tests/CMakeLists.txt": "hba_realtime_suite(c_engine_tests)\n",
                     "products/d/tests/CMakeLists.txt": 'hba_realtime_suite(d_engine_tests "*")\n',
                     "products/e/tests/engine/CMakeLists.txt": (
@@ -2342,10 +2372,12 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                 repo_rules.realtime_suite_gaps(files, root),
                 [
                     "products/a/tests/CMakeLists.txt: the RealtimeSanitizer suite runs only `[engine]`",
-                    "products/a/tests/CMakeLists.txt: the RealtimeSanitizer suite leaves out [slow]",
+                    "products/a/tests/CMakeLists.txt: a_engine_tests cannot exclude [timing] from RealtimeSanitizer",
+                    "products/a/tests/CMakeLists.txt: a_engine_tests cannot exclude [slow] from RealtimeSanitizer",
                     "products/a/tests/EngineTests.cpp:2: reads HBA_RTSAN",
                     "products/d/tests/CMakeLists.txt: the RealtimeSanitizer suite runs only `*`",
                     "products/e/tests/engine/CMakeLists.txt: the RealtimeSanitizer suite runs only `Every tempo`",
+                    "products/e/tests/engine/CMakeLists.txt: e_engine_tests cannot exclude [timing] from RealtimeSanitizer",
                 ],
             )
 
