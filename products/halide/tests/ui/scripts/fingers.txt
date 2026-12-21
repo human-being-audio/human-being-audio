@@ -1,0 +1,23 @@
+# Two fingers at once, as an iPad's screen gives them: the pointer on the wavetable ribbon and a second finger on
+# filter 1's orb. Each moves its own control and leaves the other's alone, the finger goes on moving after the
+# pointer lifts, and every gesture closes.
+tick 5
+param filt1Cutoff 200
+param filt2Cutoff 12000
+tick 12
+down 300 250
+drag 360 220
+expect oscAPos 0.6877 0.005
+finger 2 down 810 220
+finger 2 drag 605 220
+expect filt1Cutoff 20
+expect oscAPos 0.6877 0.005
+drag 420 200
+expect oscAPos 0.8111 0.005
+expect filt1Cutoff 20
+up 420 200
+finger 2 drag 1250 220
+expect filt1Cutoff 20000
+expect oscAPos 0.8111 0.005
+finger 2 up 1250 220
+tick 200

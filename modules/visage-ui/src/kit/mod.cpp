@@ -234,12 +234,15 @@ void showMacroMenu(Context& ctx, visage::Frame& anchor, int macroSource, visage:
     ctx.showMenu(menu, anchor, at);
 }
 
-void carryStart(Context& ctx, int source, visage::Point from) {
+bool carryStart(Context& ctx, int source, visage::Point from) {
+    if (ctx.dragSource != kNoSource)
+        return false;
     ctx.dragSource = source;
     ctx.hoverSource = source;
     ctx.dragFrom = from;
     ctx.dragAt = from;
     ctx.dropTarget = -1;
+    return true;
 }
 
 void carryMove(Context& ctx, visage::Point at) {
@@ -439,8 +442,10 @@ void SourceStrip::mouseDrag(const visage::MouseEvent& e) {
     if (!carrying_) {
         if (std::hypot(e.position.x - downX_, e.position.y - downY_) < context_.px(5.0f))
             return;
-        carrying_ = true;
-        carryStart(context_, chip.source, positionInWindow() + visage::Point(chip.x + chip.w * 0.5f, height() * 0.5f));
+        carrying_ = carryStart(context_, chip.source,
+                               positionInWindow() + visage::Point(chip.x + chip.w * 0.5f, height() * 0.5f));
+        if (!carrying_)
+            return;
     }
     carryMove(context_, positionInWindow() + e.position);
 }

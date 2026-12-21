@@ -487,6 +487,22 @@ class NativeQualityTests(unittest.TestCase):
         # The website's changelog and digest are read from release notes.
         self.assertIn("website", native.plan_checks(CATALOGUE, ["products/datum/docs/releases/1.0.0.md"])["jobs"])
 
+    def test_manual_edits_run_the_native_tests_that_read_them(self):
+        for product, engine in (("kindred", True), ("afterbar", False)):
+            for event in native.EVENTS:
+                with self.subTest(product=product, event=event):
+                    plan = native.plan_checks(CATALOGUE, [f"products/{product}/README.md"], event=event)
+                    self.assertEqual(plan["products"], [product], "Run the native test that opens this manual")
+                    self.assertIn("website", plan["jobs"])
+                    if event != "pull_request":
+                        self.assertEqual(plan["realtime"], [product] if engine else [])
+                        self.assertEqual(plan["macos"], [product])
+                        self.assertEqual(plan["windows"], [product])
+        self.assertEqual(native.plan_checks(CATALOGUE, ["products/diptych/README.md"])["jobs"], ["website"])
+        mixed = native.plan_checks(CATALOGUE, ["products/kindred/README.md", "products/afterbar/README.md"])
+        self.assertEqual(set(mixed["products"]), {"afterbar", "kindred"})
+        self.assertEqual(mixed["realtime"], ["kindred"])
+
     def test_a_change_to_a_manual_or_requirements_input_runs_the_website(self):
         for path in (
             "products/datum/README.md",

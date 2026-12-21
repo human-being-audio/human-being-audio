@@ -97,7 +97,8 @@ function(hba_add_visage)
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/macos/visage-1.0.0-macos-key-passthrough.patch")
         if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
             # Visage 1.0.0 has no iOS backend. This one is the studio's: a Metal view inside the host's UIView,
-            # one finger as the left mouse button, shaders compiled from source when the editor opens.
+            # the first finger down as the left mouse button and each finger after it a press on a control of its
+            # own, shaders compiled from source when the editor opens.
             list(APPEND visage_platform_patch
                 "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/ios/visage-1.0.0-ios.patch")
             # Visage runs its shader compiler while it builds, so that tool is built for this Mac first.

@@ -322,6 +322,23 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
                 return invalid("expected X Y");
             shell.pointer(P::doubleClick, x, y, shift);
             shell.pointer(P::up, x, y, shift);
+        } else if (cmd == "finger") { // a finger down besides the pointer: "finger 2 down 300 120"
+            int finger = 0;
+            std::string what;
+            const char* expected = "expected N down|drag|up|cancel X Y, N from 2: the pointer is the first finger";
+            if (!args(finger, what, x, y) || finger < 2)
+                return invalid(expected);
+            const std::optional<P> phase = what == "down"     ? std::optional(P::down)
+                                           : what == "drag"   ? std::optional(P::drag)
+                                           : what == "up"     ? std::optional(P::up)
+                                           : what == "cancel" ? std::optional(P::cancel)
+                                                              : std::nullopt;
+            if (!phase)
+                return invalid(expected);
+            if (*phase == P::drag && !shell.fingerHeld(finger))
+                return invalid(
+                    "this finger holds no control: use finger N down X Y first, on a control nothing presses");
+            shell.finger(finger, *phase, x, y);
         } else if (cmd == "wheel") {
             if (!args(x, y, d))
                 return invalid("expected X Y DELTA");
