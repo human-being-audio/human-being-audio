@@ -13,6 +13,10 @@ macro(hba_enable_ccache)
     endif()
 endmacro()
 
+function(hba_test_input target definition file)
+    target_compile_definitions(${target} PRIVATE ${definition}="${PROJECT_SOURCE_DIR}/${file}")
+endfunction()
+
 function(hba_require_nonblocking target)
     if(NOT DEFINED HBA_NONBLOCKING_VERIFIED)
         include(CheckCXXSourceCompiles)

@@ -32,6 +32,7 @@ if(AB_BUILD_PLUGIN)
         ../studies/Trials.cpp
         ../studies/Listening.cpp
         ../studies/Phrases.cpp)
+    hba_test_input(afterbar-tests AB_README README.md)
     target_include_directories(afterbar-tests PRIVATE "${HBA_STUDIO_ROOT}/modules/plugin-host/testing/include")
     # The retired-names case reads the sources and the manual, where a message only an event shows is written.
     target_compile_definitions(afterbar-tests PRIVATE AB_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

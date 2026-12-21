@@ -129,7 +129,7 @@ std::vector<Text> playerText() {
         }
         literals(name, src, from, to, all);
     }
-    std::istringstream manual(read(root / "README.md"));
+    std::istringstream manual(read(AB_README));
     int line = 0;
     for (std::string text; std::getline(manual, text);)
         all.push_back({"README.md", ++line, text});
