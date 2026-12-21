@@ -158,8 +158,8 @@ TEST_CASE("A pending request shows activity, allows audition and cancels without
     untilUI([&] { return activity.getDescription().contains("OpenAI"); });
     CHECK_FALSE(activity.getBounds().intersects(control(ed, "Generate").getBounds()));
     CHECK_FALSE(test::byId(ed, "Undo")->isEnabled());
-    // The key sheet and the Sound map in the audio list run on the one worker the request holds.
-    for (const auto* id : {"OpenAI", "Request audio"})
+    // The key sheet and the Sound map in the request sheet run on the one worker the request holds.
+    for (const auto* id : {"OpenAI", "Request contents"})
         CHECK_FALSE(test::byId(ed, id)->isEnabled());
     auto& roll = *dynamic_cast<Roll*>(test::byId(ed, "Piano roll"));
     roll.selected = 0;
@@ -220,7 +220,7 @@ TEST_CASE("Read the gaps in the requested bar, then add musical direction to the
     lane.setSound(audio, SoundUse::full);
     Session session(song);
     auto& ed = *session.window;
-    control(ed, "Request audio").onClick();
+    control(ed, "Request contents").onClick();
     auto& dialog = control<juce::Component>(ed, "Panel");
     auto& map = control<juce::Component>(dialog, "Sound map");
     untilUI([&] { return map.getDescription().contains("Bar 1"); });
@@ -248,7 +248,7 @@ TEST_CASE("Read the gaps in the requested bar, then add musical direction to the
     other.a = std::make_shared<Clip>(notes);
     other.setSound(audio, SoundUse::last);
     Session duo(song);
-    control(*duo.window, "Request audio").onClick();
+    control(*duo.window, "Request contents").onClick();
     auto& chooser = control<juce::Component>(control<juce::Component>(*duo.window, "Panel"), "Sound map");
     auto& combo = control<juce::ComboBox>(chooser, "Map source");
     CHECK(combo.getItemText(0).contains("Track 3"));
@@ -461,7 +461,7 @@ TEST_CASE("Continuation alternatives show the original recording independently o
     CHECK(control(ed, "2 B").getDescription().contains("leads to Take 01"));
     CHECK(control(ed, "2 Take 1").getDescription() == "after B");
     CHECK(control(ed, "Regenerate").getButtonText().startsWith("Another after B"));
-    auto text = control(ed, "Request audio").getDescription();
+    auto text = control(ed, "Request contents").getDescription();
     CHECK(text.contains("Continue from Take 01"));
     CHECK(text.contains("Source audio"));
     CHECK(text.contains("Another after B"));
@@ -485,7 +485,7 @@ TEST_CASE("Continue sends the take's print, and an extra reference never doubles
         return reply(R"({"parts":[{"track":2,"title":"Answer","idea":"Carry","bars":[[4,53,480,96]]}]})");
     };
     CHECK(control<juce::Component>(ed, "Instrument sound").getDescription().contains("Sending full print"));
-    control<juce::ComboBox>(ed, "Audio reference").setSelectedId(song.focus * 2 + 3, juce::sendNotificationSync);
+    control(ed, "Context 2 B audio").onClick();
     REQUIRE(asks(ed) == "Continue from Take 01");
     auto& action = control(ed, "Regenerate");
     auto original = song;
@@ -544,11 +544,8 @@ TEST_CASE("Unavailable continuations never offer a second paid action", "[contin
     auto& l = song.lane();
     l.a = std::make_shared<Clip>(Clip{song.grid, 1, {{0, 41, 480, 98}}});
     l.add(*l.a, "Reply", {}, 0, 0);
-    SECTION("Muted") { l.mute = true; }
-    SECTION("No free take slot") {
-        while (l.takes.size() < takeLimit)
-            l.add(*l.a, "Reply", {}, 0, 0);
-    }
+    while (l.takes.size() < takeLimit)
+        l.add(*l.a, "Reply", {}, 0, 0);
     Session s(song);
     CHECK_FALSE(test::byId(*s.window, "Generate")->isEnabled());
     CHECK_FALSE(test::byId(*s.window, "Regenerate")->isEnabled());

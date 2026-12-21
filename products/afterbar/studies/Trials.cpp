@@ -524,11 +524,11 @@ TEST_CASE("Native editor writes a bass from stereo keys with a recording referen
     generate();
     click("2 Take 1");
     REQUIRE(p.book.get().mode == Mode::part);
-    auto* ref = dynamic_cast<juce::ComboBox*>(child("Audio reference"));
+    auto* ref = dynamic_cast<juce::Button*>(child("Context 3 A audio"));
     REQUIRE(ref);
     REQUIRE(ref->isVisible());
-    ref->setSelectedItemIndex(1, juce::sendNotificationSync);
-    REQUIRE(ref->getText().contains("Chords A"));
+    ref->onClick();
+    REQUIRE(ref->getToggleState());
     snap("Reference.png");
     generate();
     REQUIRE(p.book.get().lane().a == p.book.get().lane().selected());

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #pragma once
 #include "Compose.h"
+#include "Context.h"
 #include "Lineage.h"
 #include "Tick.h"
 #include "Zone.h"
@@ -168,7 +169,7 @@ class Sentence final : public juce::Component {
 };
 
 // What to write next and what it costs: the local arp, the modes, the request said as a sentence whose words are its
-// controls, the brief, and the buttons that send it.
+// controls, what goes with it, the brief, and the buttons that send it.
 class Composer final : public Zone {
   public:
     // A mode that cannot run on the selection says what it needs while it has keyboard focus, as the mouse's tooltip
@@ -185,11 +186,12 @@ class Composer final : public Zone {
                 zone->repaint();
         }
     };
-    juce::ComboBox division, reference;
-    juce::TextButton patterns[3], idea, pick, requestAudio, again, generate;
+    juce::ComboBox division;
+    juce::TextButton patterns[3], idea, pick, contents, again, generate;
     ModeButton modes[7];
     Tick review;
     Sentence sentence;
+    Context context;
     Choice part, clip;
     Command split;
     juce::TextEditor bars, brief;
@@ -214,7 +216,7 @@ class Composer final : public Zone {
         }
         add(sentence, {});
         word(part, "Request part", "Part to write");
-        part.setTooltip("Write the focused part, or every audible part on every page in one request.");
+        part.setTooltip("Write the focused part, or every part in the request on every page at once.");
         word(clip, "Request clip", "Clip to start from");
         clip.setTextWhenNothingSelected("no clip");
         clip.setTextWhenNoChoicesAvailable("no clip");
@@ -231,8 +233,7 @@ class Composer final : public Zone {
             bars.setColour(id, juce::Colours::transparentBlack);
         bars.setSelectAllWhenFocused(true);
         bars.setTooltip("Bars to write, 1 to 64.");
-        menu(reference, "Audio reference", {"No extra recording"})
-            .setTooltip("Include another recording with this request, or select No extra recording to clear it.");
+        add(context, {});
         add(review, "Review").setButtonText("Retry once if no take is usable");
         review.setTitle(review.getButtonText());
         review.setMouseClickGrabsKeyboardFocus(false);
@@ -242,7 +243,9 @@ class Composer final : public Zone {
         brief.setFont(font(14));
         brief.setIndents(9, 4);
         brief.setSelectAllWhenFocused(false);
-        button(requestAudio, "Request audio").setColour(juce::TextButton::textColourOffId, accent);
+        button(contents, "Request contents").setColour(juce::TextButton::textColourOffId, accent);
+        contents.setTooltip("Everything the request sends: each clip and where it sits against the bars being written, "
+                            "the recordings, and the exact text.");
         button(again, "Regenerate");
         button(generate, "Generate").setColour(juce::TextButton::buttonColourId, accent);
         generate.setColour(juce::TextButton::textColourOffId, ground);
@@ -281,6 +284,11 @@ class Composer final : public Zone {
         }
         repaint();
     }
+    // Lists what the request could carry and what it does.
+    void list(const Source& extra) {
+        const bool band = allParts && view.mode != Mode::vary;
+        context.show(view, band, offers(view, band, extra));
+    }
     // Says the request the plan sends, in words its controls are part of.
     void say() {
         const auto& lane = view.lane();
@@ -292,11 +300,11 @@ class Composer final : public Zone {
             bars.applyColourToAllText(hue);
         }
 
-        int audible = 0;
+        int included = 0;
         for (int i = 0; i < view.count(); ++i)
-            audible += view.audible(i);
+            included += view.lanes[size_t(i)].included;
         const auto whole = route(view, true);
-        const int everyone = whole.issue.empty() ? int(whole.targets.size()) : audible;
+        const int everyone = whole.issue.empty() ? int(whole.targets.size()) : included;
         part.clear(juce::dontSendNotification);
         part.addItem(juce::String(lane.name), 1);
         part.addItem(everyone > 1 ? "all " + juce::String(everyone) + " parts" : juce::String("all parts"), 2);
@@ -313,7 +321,7 @@ class Composer final : public Zone {
         clip.setDescription(lane.at(start) ? origin(lane, start) : juce::String{});
         clip.tag = [this](int id) { return origin(view.lane(), id - 1); };
 
-        const int count = plan.issue.empty() ? int(plan.targets.size()) : audible;
+        const int count = plan.issue.empty() ? int(plan.targets.size()) : included;
         split.setButtonText(juce::String(count) + (count == 1 ? " part" : " parts"));
 
         std::vector<Sentence::Piece> words;
@@ -432,7 +440,7 @@ class Composer final : public Zone {
         return {};
     }
     // Where the request's progress shows in place of the brief while it runs.
-    static juce::Rectangle<int> activityArea() { return {22, 116, 862, 48}; }
+    static juce::Rectangle<int> activityArea() { return {22, 149, 862, 48}; }
 
   private:
     template <class C> C& word(C& c, const juce::String& id, const juce::String& title) {
@@ -472,12 +480,12 @@ class Composer final : public Zone {
         }
         place(pick, {1025, 47, 145, 28});
         place(sentence, {22, 83, 862, 28});
-        place(reference, {900, 83, 270, 28});
+        place(contents, {900, 83, 270, 28});
+        place(context, {22, 116, 1148, 28});
         place(brief, activityArea());
-        place(generate, {900, 116, 270, 48});
-        place(requestAudio, {22, 166, 164, 28});
-        place(review, {652, 166, 232, 28});
-        place(again, {900, 166, 270, 28});
+        place(generate, {900, 149, 270, 48});
+        place(review, {652, 199, 232, 28});
+        place(again, {900, 199, 270, 28});
     }
     void draw(juce::Graphics& g) override {
         auto& lane = view.lane();
@@ -495,8 +503,7 @@ class Composer final : public Zone {
                 label(g,
                       mode(i) + ": " + needs[size_t(i)].substring(0, 1).toLowerCase() + needs[size_t(i)].substring(1),
                       {640, 46, 375, 30}, 14, muted);
-        const int left = requestAudio.isVisible() ? 198 : 22;
-        label(g, receipt, {left, 166, 640 - left, 28}, 13, ink);
+        label(g, receipt, {22, 199, 618, 28}, 13, ink);
     }
     const Song& view;
     const Route& plan;

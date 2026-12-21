@@ -61,6 +61,9 @@ struct Lane {
     std::vector<Take> takes{};
     int pick = 0;
     bool mute = false, solo = false;
+    // Whether a request carries this part: its chosen clip goes with the others', and a request for every part writes
+    // it. What is heard is mute and solo's alone.
+    bool included = true;
     int arpSource = -1;
     std::string character{};
     bool mixReference = false;

@@ -46,7 +46,7 @@ MIDI describes the hits. The same hits can come from a tight kit or a kit ringin
 3. Stop the transport. Match tempo and meter, choose **Full clip** or **One bar of sound**, then click **Arm audio print** and play from the downbeat. Use **Escape** to cancel. In standalone, select the input device, turn MIDI out off and play the instrument into that input after the count-in. A bounced WAV is usually easier if the instrument is in a DAW.
 4. Already bounced it? Drop one WAV on the MIDI cell or the sound strip, or choose **Load WAV**. Include the exact clip length or one whole bar at the clip tempo. Trim any extra effect tail. A one-bar recording on a longer phrase is treated as an example of the sound, with its position unspecified.
 5. Use **Hear print** to check the recording. **Play** on **Clip** still auditions the notes with the built-in preview. **Local only** is the default for every new or replacement print. **Last bar** sends only the end of a longer print, often enough for drum tone. **Full print** includes the whole recording, useful for phrasing across bars. The waveform highlights the chosen interval. A silent final bar cannot be selected.
-6. Choose the next action. The audio duration below the brief opens **What the model will hear**. Check the parts, slots and excerpts, especially when writing a different part. An asterisk means the two generation buttons use different recordings. Check the list for each button. **No extra recording** clears the separate A/B reference. A muted mix can still be the source of **Split mix** or an explicitly selected extra recording.
+6. Choose the next action. The line under the request lists everything that can go with it as chips: a check on a filled chip goes, a plus in a dashed chip stays behind, and one click moves it. A part's chip names the clips it sends, a print's chip sends its sound with its notes, and a recording's chip sends that A or B recording beside the notes, one at a time. **None** leaves a new part the brief alone and **All** puts every part back. Sent clips carry an arrow in the grid, and **Writes here** marks where the take will land. **What the model gets** shows each clip against the bars being written, what came before, what plays during and what they land on, with the text the model reads. An asterisk there means the two generation buttons send different recordings. Mute and Solo change what you hear and never what is sent.
 
 ### See and hear the spaces
 
@@ -63,7 +63,7 @@ A print follows its MIDI into Continue, Bridge, Replace and New part when the cl
 ## Write a whole arrangement
 
 1. Start from **Try example**, a recording, or a brief. **+ Part**, under the last part, adds a named instrument. Click a part's name to change its name, voicing, MIDI channel, bend range or arpeggio source, or to remove it. Start with drums, bass, chords and lead, then choose any combination of 1–16 parts. The arrows beside **PARTS** move through groups of five.
-2. Choose **New part**, pick **all parts** from the request's part word, set a length and write a brief. Try “Four bars in D minor. Pizzicato bass on the offbeats, woodwinds answer the strings, leave beat four open.” Mute unused rows or solo a subset. All parts includes eligible rows on every page. Check the target count and the price on **Write … parts** before pressing it. One structured request covers the entire score. A long or dense arrangement may exceed the provider’s output limit. An incomplete score adds no takes.
+2. Choose **New part**, pick **all parts** from the request's part word, set a length and write a brief. Try “Four bars in D minor. Pizzicato bass on the offbeats, woodwinds answer the strings, leave beat four open.” Click a part's chip under the request to leave it out. All parts includes eligible rows on every page. Check the target count and the price on **Write … parts** before pressing it. One structured request covers the entire score. A long or dense arrangement may exceed the provider’s output limit. An incomplete score adds no takes.
 3. **Play** plays what the scope beside it names, and **Loop** repeats it. **Mix** auditions every checked clip. **Clip** isolates the focus. **Chain** includes the line it continues and any bridge landing. **Song** does the same for all audible parts. Changing the scope while playing carries on from the same place. Press **Stop** to stop. The guide sounds are simple. Imported audio plays in its original form.
 4. Compare with the take arrows or **[** and **]** while the editor has focus. Playback keeps its position. **Use idea** copies the suggested next move into the brief.
 
@@ -135,7 +135,7 @@ Click the **afterbar** wordmark at the top left, on the first screen or in the e
 ## From a recording to a bass part
 
 1. Put an aligned recording on **Chords A**. Set the BPM and meter before dropping the recording. Choose **Transcribe** and read the request. Click **Transcribe Chords**. Audition the resulting MIDI against the original by selecting each cell and playing the clip.
-2. Click **+ New take** on the empty Bass row. This chooses **New part**. Set the length and describe the bass. The **No extra recording** menu lets you include the original A/B recording alongside the selected MIDI. Leave it unchanged to use the selected clips and their enabled prints. Check this choice for each request.
+2. Click **+ New take** on the empty Bass row. This chooses **New part**. Set the length and describe the bass. The dashed **Chords A audio** chip under the request sends the original A/B recording alongside the selected MIDI. Leave it dashed to use the selected clips and their enabled prints. Check the chips for each request.
 3. Click **Write Bass**. The first part also fills an empty A. Choose **Continue** and press **Continue from Take 01** to write the next phrase, or **Replace** to write a different take for that section. Transcribe needs audio. A generated bass already contains MIDI.
 4. Play the **Chain** for the source and reply, or the **Mix** to hear all the checked clips together. Pick an earlier take to branch. **Join** saves the complete MIDI phrase as another take.
 
@@ -147,23 +147,23 @@ Use **+ Part** or click a part's name, name it, and set its arpeggio menu to **F
 
 Select a recording on A or B and choose **Split mix**. Click its parts word, then **Analyse audio**, to have the parts identified. The proposal uses the stereo WAV and measured spectral cues. **Use layout** starts a score with a muted Mix row and up to 15 suggested parts. **Undo** restores the previous layout. Hover over a name to inspect the timbre and playing style. Adjust the roles and mute or solo the parts to extract. **Split mix** is a separate paid action that writes editable MIDI transcriptions. Use the original Mix recording as an optional audio reference when writing new material.
 
-For a known lineup, select the recording on A or B, choose **Split mix** directly and check the recording the request names. For separate stems, load one per row, choose **Transcribe** with **all parts** in the request and use equal lengths. Only audible rows with audio are transcribed. Choose the part's own name there for one stem. No audio stems are generated.
+For a known lineup, select the recording on A or B, choose **Split mix** directly and check the recording the request names. For separate stems, load one per row, choose **Transcribe** with **all parts** in the request and use equal lengths. Only rows in the request with audio are transcribed. Choose the part's own name there for one stem. No audio stems are generated.
 
 ## Write and revise
 
 Choose **Mono**, **Polyphonic** or a drum kit to guide voicing. Read the request and click the large action button, which carries its price. Vary requests three takes for the selected part. The other modes request one take per target.
 
-| Mode | Context sent from audible parts | Result |
+| Mode | Context sent from the parts in the request | Result |
 | --- | --- | --- |
-| Continue | The selected clip and audible accompaniment | What comes after the selected clip, or another take of its step |
+| Continue | The selected clip and the other parts' accompaniment | What comes after the selected clip, or another take of its step |
 | Bridge | A, B and other parts' selected accompaniment takes | Only the missing bars |
 | New part | Selected clips or a brief alone | A complementary line or new section |
-| Vary | The selected MIDI performance and audible accompaniment | Three pitch choices per phrase, with timing locked |
+| Vary | The selected MIDI performance and the other parts' accompaniment | Three pitch choices per phrase, with timing locked |
 | Replace | Selected clips, including the part being replaced | Alternatives for the requested parts |
 | Transcribe | Selected recording, or the part’s recording in A or B | A transcription of the played notes at the recording’s length |
-| Split mix | One recording, with spectral pitch, time and stereo position cues and the times of drum hits | Separate MIDI takes for the audible roles |
+| Split mix | One recording, with spectral pitch, time and stereo position cues and the times of drum hits | Separate MIDI takes for the parts in the request |
 
-In Focus, Continue writes after the selected clip and Another writes the selected take's step again. Bridge uses A and B even when you are comparing older bridges. A group continuation skips empty parts. New part can fill blank parts. Check the named targets and the optional audio reference before sending. Context includes part names and roles. Generation uses the clips' clock when present. The top bar's tempo and meter set the clock for WAV import, MIDI files without clock events and writing from scratch.
+In Focus, Continue writes after the selected clip and Another writes the selected take's step again. Bridge uses A and B even when you are comparing older bridges. A group continuation skips empty parts. New part can fill blank parts. Check the named targets and the chips under the request before sending. A project saved before parts had chips sends the parts it played. Context includes part names and roles. Generation uses the clips' clock when present. The top bar's tempo and meter set the clock for WAV import, MIDI files without clock events and writing from scratch.
 
 - **Edit** — Click a note in the active clip. Drag it or stretch its right edge. Left and Right shift by one tick, Up and Down by one semitone. Shift changes those steps to 60 ticks and one octave. Option with horizontal arrows changes length, with vertical arrows changes velocity. Editing A or B creates a take. Editing a take updates it in place. Same-pitch overlaps are blocked.
 - **Develop** — Rename a take in the name field on the clip's line above the roll. Rename a part by clicking its name in the grid. **Use as A** replaces the part’s A with the selection. **Join** combines the whole line, from its first clip through the selected take, and any bridge landing. A continuation stores a reference to its immediate predecessor. Clearing that take detaches its replies. Editing its notes changes what you hear before the reply. Choose **Clip** and **Play** to hear the joined take on its own.

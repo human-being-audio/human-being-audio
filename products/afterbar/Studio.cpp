@@ -412,6 +412,8 @@ Bytes saveSong(const Song& s, const ClickSettings* app, float audition) {
             track["bendRange"] = l.bendRange;
         if (l.mixReference)
             track["mixReference"] = true;
+        if (l.included != s.audible(int(&l - s.lanes.data())))
+            track["included"] = l.included;
         if (l.arpSource >= 0)
             track["arp"] = l.arpSource;
         if (!l.character.empty())
@@ -530,6 +532,9 @@ Song readSong(std::span<const std::uint8_t> bytes, ClickSettings* app, float* au
             l.takes.push_back(std::move(take));
         }
     }
+    // A project saved before a part's place in the request was its own sent the parts it played, and still does.
+    for (int i = 0; i < s.count(); ++i)
+        s.lanes[i].included = j.at("tracks")[i].value("included", s.audible(i));
     s.checkSize();
     return s;
 }

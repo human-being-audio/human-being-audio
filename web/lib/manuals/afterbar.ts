@@ -50,7 +50,7 @@ const afterbar: ProductManual = {
       title: "Connect and review a request",
       body: [
         "Connect accepts your own OpenAI API key. An API account with billing is required for analysis and generation. Check the estimate before sending. Changing a prompt and asking again incurs another charge. Cancel may arrive after processing starts.",
-        "Only use music you have permission to send. Open What the model will hear beside the estimate to check the recordings for each action. Requests can include selected audio, MIDI, local measurements, part descriptions and your brief. Recording and auditioning alone send nothing.",
+        "Only use music you have permission to send. Open What the model gets beside the request to check every clip and recording for each action. Requests can include selected audio, MIDI, local measurements, part descriptions and your brief. Recording and auditioning alone send nothing.",
         "Keep the device loaded while it works. Save after the take arrives. If a host recall changes the project during a request, Recover take opens the result in its original arrangement.",
       ],
     },
