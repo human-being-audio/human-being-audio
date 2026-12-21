@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { PRODUCTS } from "../lib/catalog.ts";
 import { lessons } from "../lib/lessons.ts";
+import nativeSources from "../lib/native-sources.json" with { type: "json" };
 import { buildSitemap } from "../lib/sitemap.ts";
 import { lessonPath } from "../lib/structured-data.ts";
 
@@ -27,8 +28,10 @@ for (const lesson of lessons) {
   void test(`${slug} teaches the audible change, a session and the actual implementation`, () => {
     assert.equal(lesson.takes.length, 3);
     assert.equal(lesson.steps.length, 3);
+    const source = nativeSources.lessonEngines[slug];
+    assert.equal(source, `products/${slug}/engine/src/engine.cpp`);
     const engine = readFileSync(
-      new URL(`../../products/${slug}/engine/src/engine.cpp`, import.meta.url),
+      new URL(`../../${source}`, import.meta.url),
       "utf-8"
     ).split("\n");
     assert.equal(engine[lesson.line - 1]?.trim(), lesson.code, slug);

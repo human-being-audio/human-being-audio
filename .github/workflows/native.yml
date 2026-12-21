@@ -51,6 +51,7 @@ jobs:
             !/web/*
             /web/lib/
             !/web/lib/*
+            /web/lib/native-sources.json
             /web/lib/practice.ts
             /web/lib/listing.ts
           sparse-checkout-cone-mode: false
@@ -132,6 +133,7 @@ jobs:
             !/web/*
             /web/lib/
             !/web/lib/*
+            /web/lib/native-sources.json
             /web/lib/practice.ts
             /web/lib/listing.ts
             /web/lib/practice-charts.json
