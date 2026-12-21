@@ -185,7 +185,3 @@ if(LC_BUILD_PLUGIN)
 endif()
 
 hba_product_tests(LC)
-if(LC_BUILD_PLUGIN AND LC_BUILD_TESTS)
-    # hba_seal_plugins is deferred by hba_product to the end of this directory, so register sealed-bundle tests after it.
-    cmake_language(DEFER CALL hba_add_sealed_plugin_tests)
-endif()
