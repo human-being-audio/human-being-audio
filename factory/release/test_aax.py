@@ -59,6 +59,20 @@ def report(test: str, result: object, count: int = 1) -> bytes:
 
 
 class Validator(unittest.TestCase):
+    def test_data_model_and_traversal_require_the_right_effect_and_actual_work(self):
+        effect = aax.product("halide")["bundle"]
+        for test in ("test.data_model", "test.parameter_traversal.random.fast"):
+            result = {"effect_id": effect, "states_tested": "4.05e+06"}
+            aax_validator.check_report(report(test, result), test, "halide", True)
+            with self.assertRaises(ValueError):
+                aax_validator.check_report(report(test, dict(result, effect_id="other")), test, "halide", True)
+        test = "test.parameter_traversal.random.fast"
+        for states in ("0", "-1", "nan", "inf", "invalid"):
+            with self.subTest(states=states), self.assertRaises(ValueError):
+                aax_validator.check_report(
+                    report(test, {"effect_id": effect, "states_tested": states}), test, "halide", True
+                )
+
     def test_missing_truncated_or_incomplete_results_fail_even_on_a_zero_exit(self):
         test = "test.load_unload"
         ok = report(test, {})
