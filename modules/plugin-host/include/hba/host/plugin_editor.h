@@ -111,6 +111,8 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         // the view sizes these limits accept: all of them. surfaceArea() shows the design whole inside the area.
         setResizable(true, false);
         setResizeLimits(1, 1, 16384, 16384);
+        if constexpr (requires { view_.setCornerInset(0.0f); })
+            nativeHost_.onLayout = [this] { view_.setCornerInset(nativeHost_.cornerInset()); };
 #else
         setResizable(true, true);
         const auto smallest = hba::ui::scaledExtent(design_, hba::ui::kMinEditorScale);
@@ -125,6 +127,8 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
     ~StudioPluginEditor() override {
 #if JUCE_WINDOWS
         nativeHost_.onNativeResize = {};
+#elif JUCE_IOS
+        nativeHost_.onLayout = {};
 #endif
         if constexpr (requires { model_.openEditorSizeMenu; }) {
             model_.editorScale = {};

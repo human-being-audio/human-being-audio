@@ -160,6 +160,15 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
             layout();
     }
     float scrolled() const { return scroll_; }
+    // Lays the editor out again after a change in the context that moves no frame (the window's corner controls): each
+    // placed frame lays itself out, whether or not its bounds changed.
+    void relayoutAll() {
+        layout();
+        for (const auto& [frame, rect] : placed_) {
+            frame->resized();
+            frame->redraw();
+        }
+    }
 
     void layout() {
         if (layoutNarrow())

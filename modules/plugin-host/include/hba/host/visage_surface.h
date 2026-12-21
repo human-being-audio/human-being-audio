@@ -4,6 +4,8 @@
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
+#include <functional>
+
 #if JUCE_WINDOWS
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -27,6 +29,10 @@ struct VisageSurface : juce::NSViewComponent {
 struct VisageSurface : juce::UIViewComponent {
     VisageSurface();
     void* nativeHandle(juce::ComponentPeer* /*peer*/) { return getView(); }
+    // How far the window's own controls (an iPadOS window's close and resize buttons) reach in from the surface's
+    // top-left corner, in points, and a call each time UIKit lays the surface out, when that can change.
+    float cornerInset() const;
+    std::function<void()> onLayout;
 };
 #elif JUCE_LINUX
 struct VisageSurface : juce::XEmbedComponent {

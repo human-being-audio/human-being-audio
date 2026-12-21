@@ -70,6 +70,9 @@ struct Context {
 #endif
     // Laid out in one narrow column (hba::ui::kNarrowBelow): the window sets it before it lays its frames out.
     bool narrow = false;
+    // How far an iPad window's own controls reach in from the editor's top-left corner, in logical pixels: what the
+    // narrow column's first row leaves clear (EditorBase::setCornerInset).
+    float cornerInset = 0.0f;
     // A control's size across: px(designPixels), and with fingers at least the square Apple asks of a touch target.
     float touchPx(float designPixels) const {
         return touch ? std::max(px(designPixels), hba::ui::TouchRouter::kTarget) : px(designPixels);

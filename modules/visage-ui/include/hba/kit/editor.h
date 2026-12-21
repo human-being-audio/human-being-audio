@@ -43,6 +43,9 @@ class EditorBase {
     // Whether an area `width` logical pixels across, with fingers, shows the product's narrow column, which fills
     // whatever area it is given and scrolls (hba::ui::kNarrowBelow; a product without one never does).
     bool narrowAt(int width) const;
+    // How far the window's own controls reach in from the editor's top-left corner, in logical pixels (an iPad
+    // window's close and resize buttons): the narrow column's top bar starts after them.
+    void setCornerInset(float logicalPixels);
 
     // The kit shell underneath, for the shared script runner (hba/kit/script.h).
     Shell& shell();

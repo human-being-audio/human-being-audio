@@ -57,6 +57,8 @@ class Shell {
     // Shows the editor at `scale` of its design size (1 = 100 %), as the size menu does.
     // Lays the editor out for fingers, as an iPad's is (Context::touch), or for a pointer.
     void setTouch(bool touch);
+    // How far the window's own controls reach in from its top-left corner, in logical pixels (Context::cornerInset).
+    void setCornerInset(float logicalPixels);
     void showAt(float scale);
     // Ticks the editor as if `ticks` frames of `dtSeconds` passed.
     void advance(int ticks, float dtSeconds = 1.0f / 60.0f);

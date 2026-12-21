@@ -181,6 +181,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
         - the check for open or mismatched parameter and matrix gestures (`snapshot_gestures.h`: `SnapshotGestures`)
         - the harness's whole command line (`snapshot_main.h`: `runSnapshotMain`, a product's `<ns>-ui-snapshot` given its note, its own keys and, where it has them, its own shot options, and `--display-scale S`, the display's scale it draws at: 1 unless asked, whatever the machine's screen, so a picture or a test is the same on every machine; 2 draws as a Retina display does, and a test preset asks every `ui.script` test for one through `HBA_DISPLAY_SCALE`)
         - under `EditorBase`, which every product's `Editor` derives from for what a host drives (attach, size, Linux events, a PNG; `editor.h`)
+          - `setCornerInset`, how far an iPad window's own controls reach in from its top-left corner, which the top bar leaves clear
     - a product's deck is its context, the stations, Motion, library and where a modulation source opens (`studio_context.h`: `StudioContext<Model, Focus>`, `DeckPlan`, `choiceOf`, `flagOf`, `Key`, the top bar's and the library's shared wiring)
     - its editor the top bar, stage, deck and macro bar placed in the shell (`deck_editor.h`: `DeckEditor`, `DeckLayout`, whose `narrow` opts a product into the narrow column: the page grammar, the top bar, the macro bar, the matrix, the library and the source strip each lay themselves out in it, and the product's stage gives its own `narrowHeight`; Nitride), whose deck `EditorBase::showDeck` puts away for an area too short for the whole design, the macro bar closing up (`heightWithoutDeck`; its tests are `modules/visage-ui/tests/DeckAwayTests.cpp`, which Diptych's UI tests build)
     - Colours come from `kit::Theme` (ink, near-black, the product's own accent: `oklchArgb(hue)`); text from the kit's type voices, drawn and measured at the display's scale (`text.h`; its tests are `modules/visage-ui/tests/DisplayScaleTests.cpp`, which Diptych's UI tests build); motion from frame-rate-independent easing (`anim.h`).
@@ -194,7 +195,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `testing/clap_probe.cpp` is the CLAP host every product's CLAP plays in: noise, a tail in range, a Quality swapped by state loads while it plays, and the parameters its plug-in target names in `HBA_CLAP_PROBE` as making the tail infinite
     - JUCE host bridge helpers:
       - `StateMailbox<T>` (with `read(fn)`, and `revision()`, which counts its changes) and `TelemetryChannel<T>`
-      - `VisageSurface`
+      - `VisageSurface` (on iOS, `cornerInset`: the window controls' reach, from UIKit's corner-adapted safe area)
       - `StudioPluginEditor` (`plugin_editor.h`, which also opens the editor at a size that fits the screen and offers the size menu, and on iOS shows the design whole in whatever area the app or the host gives it)
       - `StudioAboutPage` (the studio's masthead above the product's own page; it needs only JUCE, so Afterbar's editor, which has no Visage, shows it too) & `kitAboutConfig` (`about_page.h`)
       - where that size is kept (`editor_scale.h`: the session's `editorScale` property and the product's size for new instances)

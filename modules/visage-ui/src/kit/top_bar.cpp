@@ -241,16 +241,18 @@ int TopBar::flowNarrow(float widthPx, bool apply) {
             b.setBounds(x, y, w, h);
     };
 
-    // The wordmark, then the preset and its arrows across the rest of the first row.
+    // The wordmark, clear of the window's own controls, then the preset and its arrows across the rest of the first
+    // row.
+    const float lead = std::max(margin, context_.cornerInset + px(6.0f));
     const float markW = px(30.0f);
     const float wordW = textWidth(context_, config_.wordmark, 15.5f, Weight::medium) + px(10.0f);
-    place(wordmark_, margin + markW, 0.0f, wordW, rowH);
+    place(wordmark_, lead + markW, 0.0f, wordW, rowH);
     const float arrowW = context_.touchPx(28.0f);
     const float nextX = widthPx - margin - arrowW;
-    const float prevX = margin + markW + wordW + px(8.0f);
+    const float prevX = lead + markW + wordW + px(8.0f);
     const float nameX = prevX + arrowW, nameW = std::max(0.0f, nextX - nameX);
     if (apply) {
-        markX_ = margin + markW * 0.5f;
+        markX_ = lead + markW * 0.5f;
         markY_ = rowH * 0.5f;
         presetDetail_ = false;
         name_.setLabel(
@@ -331,7 +333,8 @@ void TopBar::resized() {
         return;
     }
     meterShown_ = cpuShown_ = true;
-    markX_ = px(40.0f);
+    // Clear of the window's own controls, where an iPad window has them.
+    markX_ = px(40.0f) + context_.cornerInset;
     markY_ = h * 0.5f;
     meterX_ = px(1150.0f);
     meterY_ = h * 0.5f;
@@ -339,7 +342,8 @@ void TopBar::resized() {
     presetDetail_ = true;
     cpuRow_ = 0.0f;
     // As wide as the product's name ("strike body" outruns a fixed width), plus room to click.
-    wordmark_.setBounds(px(58.0f), 0.0f, textWidth(context_, config_.wordmark, 15.5f, Weight::medium) + px(10.0f), h);
+    wordmark_.setBounds(px(58.0f) + context_.cornerInset, 0.0f,
+                        textWidth(context_, config_.wordmark, 15.5f, Weight::medium) + px(10.0f), h);
 
     // Mutate makes a variation to compare: it sits just before A/B, with its amount after it.
     const float amountW = context_.touchPx(32.0f);
