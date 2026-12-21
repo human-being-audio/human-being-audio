@@ -104,7 +104,7 @@
     "motion2Feel": "Dotted",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Busy",
+        "Gears",
         "Bare",
         "Build",
         "Cross",
@@ -118,6 +118,36 @@
             "source": "Macro 1",
             "dest": "density",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice5Pitch",
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice2Pitch",
+            "amount": -0.19,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",

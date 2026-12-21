@@ -90,7 +90,7 @@ TEST_CASE("Aperture's factory presets are the host's programs, picked as the lib
     proc->prepareToPlay(48000.0, 256);
     const auto& all = proc->presets.all();
     const int count = static_cast<int>(hba::product::programs.size());
-    REQUIRE(count == 36);
+    REQUIRE(count == 100);
     REQUIRE(proc->getNumPrograms() == count);
     REQUIRE(static_cast<int>(all.size()) >= count);
     for (int i = 0; i < count; ++i) {
@@ -106,6 +106,13 @@ TEST_CASE("Aperture's factory presets are the host's programs, picked as the lib
         REQUIRE(it != all.end());
         return it->params[decay];
     };
+    CHECK(proc->macroNames() == all.front().macroNames);
+    CHECK(proc->routes() == all.front().routes);
+    proc->setCurrentProgram(count - 1);
+    CHECK(proc->getCurrentProgram() == count - 1);
+    CHECK(proc->presets.currentName() == "End Of Transmission");
+    CHECK(proc->currentParams()[decay] == Catch::Approx(factory(count - 1)).epsilon(1e-3f));
+
     proc->setCurrentProgram(5);
     CHECK(proc->getCurrentProgram() == 5);
     CHECK(proc->presets.currentName() == hba::product::programs[5]);

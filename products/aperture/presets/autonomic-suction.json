@@ -113,7 +113,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Bright",
+        "Exhale",
         "Tighten",
         "Chamber",
         "Shimmer",
@@ -130,23 +130,43 @@
         },
         {
             "source": "Macro 1",
-            "dest": "highCut",
-            "amount": 0.88
-        },
-        {
-            "source": "Macro 1",
-            "dest": "tilt",
-            "amount": 0.72
-        },
-        {
-            "source": "Macro 1",
-            "dest": "decayTilt",
-            "amount": 0.45
+            "dest": "shape",
+            "amount": -0.8
         },
         {
             "source": "Macro 1",
             "dest": "darkness",
-            "amount": -0.522
+            "amount": -0.38
+        },
+        {
+            "source": "Macro 1",
+            "dest": "balance",
+            "amount": 0.39,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.36,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "width",
+            "amount": 0.32
         },
         {
             "source": "Macro 2",

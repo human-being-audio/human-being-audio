@@ -1,0 +1,60 @@
+{
+    "format": 3,
+    "name": "Flashbulb",
+    "category": "Turnarounds",
+    "bars": 1,
+    "lanes": {
+        "kick": {
+            "core": "X..x............",
+            "groove": "..........x.....",
+            "detail": "......o....o...."
+        },
+        "snare": {
+            "core": "....X.......X...",
+            "offsetMs": -1
+        },
+        "ghost": {
+            "groove": ".......o........",
+            "detail": ".........o......",
+            "offsetMs": 2
+        },
+        "clap": {
+            "detail": "...........o....",
+            "offsetMs": 4
+        },
+        "hat": {
+            "core": "x.....x.....x...",
+            "groove": "..x.....x.....x.",
+            "detail": "....o...........",
+            "offsetMs": -2
+        },
+        "percA": {
+            "groove": ".....X..........",
+            "detail": ".......o........",
+            "offsetMs": -2
+        },
+        "percB": {
+            "groove": "...........X....",
+            "detail": ".............o..",
+            "offsetMs": 3
+        }
+    },
+    "edits": [
+        {
+            "lane": "hat",
+            "step": 14,
+            "ratchet": 3
+        },
+        {
+            "lane": "snare",
+            "step": 12,
+            "flam": true
+        }
+    ],
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "percA": "............oxxX"
+        }
+    }
+}

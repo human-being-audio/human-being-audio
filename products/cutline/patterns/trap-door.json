@@ -1,0 +1,60 @@
+{
+    "format": 3,
+    "name": "Trap Door",
+    "category": "Turnarounds",
+    "bars": 1,
+    "lanes": {
+        "kick": {
+            "core": "X..x............",
+            "groove": "......x.........",
+            "detail": "..........o....."
+        },
+        "snare": {
+            "core": "........X......."
+        },
+        "ghost": {
+            "groove": ".......o........",
+            "detail": "...o.o..........",
+            "offsetMs": 2
+        },
+        "clap": {
+            "detail": "...........o....",
+            "offsetMs": 4
+        },
+        "hat": {
+            "core": "x...x...x...x...",
+            "groove": "..x...x...x...x.",
+            "detail": "...............o",
+            "offsetMs": -1
+        },
+        "percA": {
+            "groove": "...........X....",
+            "detail": ".........o......",
+            "offsetMs": -2
+        },
+        "percB": {
+            "groove": ".............X..",
+            "detail": ".......o........",
+            "offsetMs": 3
+        }
+    },
+    "edits": [
+        {
+            "lane": "hat",
+            "step": 14,
+            "ratchet": 4
+        },
+        {
+            "lane": "snare",
+            "step": 8,
+            "flam": true
+        }
+    ],
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "kick": "............x.x.",
+            "snare": ".............x.X"
+        }
+    }
+}

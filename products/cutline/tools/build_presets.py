@@ -6,13 +6,13 @@ Usage, from products/cutline:
     python3 tools/build_presets.py --report  # print the report only
 
 Every drum preset fills all four scenes from patterns/ (A main groove, B a variation, C a breakdown, D the
-peak) and leaves Fill Off. The seven MIDI Slicer presets keep one scene. The manifest below is the only place
+peak) and leaves Fill Off. The MIDI Slicer presets keep one scene. The manifest below is the only place
 that says which pattern goes where; tests/core/FactoryPresetTests.cpp fails if presets/ and patterns/ drift
 apart, so run this again whenever a pattern changes. Every preset is written with its eight macros from
 tools/assign_macros.py (the table there is the only place that says what they do), so this and
 `assign_macros.py --rewrite` write the same files.
 
-Nobody can listen while this content is made, so the report prints note-ons per bar for every scene at
+The report prints note-ons per bar for every scene at
 Density 0%, 50% and 100%, and flags scenes that are empty or busier than the factory targets.
 """
 
@@ -28,7 +28,7 @@ PRESETS = ROOT / "presets"
 
 DEFAULT_GATE = "x..x..x...x...x."
 
-# The first bar of each 2.0 style's slicer mask: accents are X, other stabs x. Keyed by the pattern in scene A.
+# The first bar of each style's slicer mask: accents are X, other stabs x. Keyed by the pattern in scene A.
 SLICER_GATE = {
     "Jungle Break": "X..x..x...X...x.",
     "Funk Break": "X.....x...X...x.",
@@ -43,6 +43,38 @@ SLICER_GATE = {
     "Trap": "X......x..X...x.",
     "Steppers": "X.......X.....x.",
     "Half-Step": "X..x..x...x..x..",
+    "Pirate Reply": "X..x..x..X.x..x.",
+    "Pressure Drop": "X..x.X.x..x..X..",
+    "Dub Siren": "X.....x....X..x.",
+    "Stolen Bell": "X.x..x.x.X..xx.x",
+    "Crossfire": "X...x..x..x.X..x",
+    "Switchyard": "X.xx..X..xx...x.",
+    "Rain Check": "X..x....X..x.x..",
+    "Steel Parrot": "X..xx.x.x.X..xx.",
+    "Cinderblock": "X..x...xX.....x.",
+    "Last Train": "X.x...x.X..x..x.",
+    "Three Lamps": "X..x..x..X..x.x.",
+    "Bare Wire": "X.x..x.X...x..X.",
+    "Dogfight": "X..X.....xX..x..",
+    "High Wire": "X.x..xX...Xx....",
+    "Copperhead": "X..X......Xx.x..",
+    "Brake Dust": "X..X......Xx.x..",
+    "Wild Pitch": "X.....X..xXx.xx.",
+    "Siren Exit": "X..........Xxx..",
+    "Trap Door": "X..X..X....x.x..",
+    "Roundhouse": "X...X...Xx.xX..x",
+    "Splice Point": "X.....Xx.X...x..",
+    "Floor Tom Fall": "X.....X..x.xx.x.",
+    "Flashbulb": "X..X.x....Xx....",
+    "Razor Fade": "X....xX....X.x..",
+    "Torque Wrench": "X..xX...Xx..X...",
+    "Hot Mic": "X.........Xx.Xx.",
+    "No Witness": "X..x......Xx....",
+    "Cardboard Crown": "X..xX...X..xX...",
+    "Cold Storage": "X..x......xX....",
+    "Tin Roof": "X..X......Xx.x..",
+    "Moth Wing": "X..x......Xx....",
+    "Pocket Change": "X.....Xx..x.....",
 }
 
 # The kits the drum presets play (core/include/cl/kit.h): each lane's voice, in kit::Field order (engine, pitch Hz,
@@ -272,6 +304,43 @@ KIT_OF = {
 }
 
 
+# The paired tuned voices that answer each other across the bar. Kit, snare Hz, left and right Hz, left material.
+PAIRS = {
+    "pirate-reply": ("Jungle", 208, 265, 391, 0.08),
+    "dogfight": ("Neuro", 166, 124, 230, 0.73),
+    "dub-siren": ("Halftime", 156, 392, 587, 0.62),
+    "crossfire": ("Breaks", 199, 247, 370, 0.31),
+    "stolen-bell": ("Drum & Bass", 240, 523, 784, 0.94),
+    "pressure-drop": ("Garage", 235, 440, 554, 0.19),
+    "steel-parrot": ("Electro", 195, 392, 494, 0.67),
+    "rain-check": ("Jungle", 176, 349, 523, 0.25),
+    "switchyard": ("Techno", 188, 185, 277, 0.48),
+    "high-wire": ("Afro", 214, 196, 294, 0.11),
+    "cinderblock": ("Dubstep", 162, 98, 147, 0.41),
+    "copperhead": ("Trap", 243, 622, 466, 0.79),
+    "last-train": ("Drum & Bass", 196, 233, 349, 0.24),
+    "brake-dust": ("Neuro", 172, 146, 220, 0.47),
+    "wild-pitch": ("Jungle", 225, 165, 247, 0.13),
+    "siren-exit": ("Dubstep", 156, 370, 554, 0.57),
+    "trap-door": ("Trap", 209, 880, 660, 0.88),
+    "roundhouse": ("House", 237, 330, 494, 0.26),
+    "splice-point": ("Breaks", 221, 293, 440, 0.08),
+    "floor-tom-fall": ("Halftime", 161, 175, 116, 0.03),
+    "flashbulb": ("Electro", 237, 554, 831, 0.85),
+    "razor-fade": ("Garage", 242, 392, 588, 0.39),
+    "torque-wrench": ("Techno", 180, 165, 247, 0.65),
+    "hot-mic": ("Jungle", 224, 262, 392, 0.15),
+    "no-witness": ("Halftime", 142, 110, 165, 0.02),
+    "cardboard-crown": ("House", 189, 247, 370, 0.21),
+    "bare-wire": ("Garage", 248, 784, 523, 0.92),
+    "cold-storage": ("Neuro", 155, 174, 261, 0.58),
+    "three-lamps": ("Afro", 207, 294, 440, 0.17),
+    "tin-roof": ("Electro", 221, 698, 1046, 0.71),
+    "moth-wing": ("Jungle", 201, 349, 466, 0.34),
+    "pocket-change": ("Breaks", 198, 220, 330, 0.28),
+}
+
+
 def kit_params(name):
     voices, bus = KITS[name]
     trim = KIT_TRIM.get(name, 0.0)
@@ -282,6 +351,20 @@ def kit_params(name):
                 value = round(value + trim, 2)
             params[f"voice{lane + 1}{field}"] = float(value) if isinstance(value, int) else value
     params.update(bus)
+    return params
+
+
+def paired_kit(slug):
+    kit, snare, left, right, material = PAIRS[slug]
+    params = kit_params(kit)
+    params["voice2Pitch"] = float(snare)
+    for lane, pitch, colour, pan, decay, level, strike, mallet in (
+        (7, left, material, -0.34, 345.0, -5.0, 0.50, 0.65),
+        (8, right, round(1 - material, 2), 0.34, 245.0, -6.0, 0.73, 0.78),
+    ):
+        voice = ("Resonator", float(pitch), decay, level, colour, strike, mallet, 0.0, 10.0, pan, True)
+        for field, value in zip(FIELDS, voice):
+            params[f"voice{lane}{field}"] = float(value) if isinstance(value, int) else value
     return params
 
 
@@ -427,10 +510,233 @@ DRUM_PRESETS = [
     ("trap", "Trap", "Bass Music", {"swing": 0.06}, ["Trap", "Trap Var", "Minimal", "Trap Rolls"]),
     ("drill", "Drill", "Bass Music", {"swing": 0.15}, ["Drill", "Drill Var", "Trap", "Trap Rolls"]),
     ("electro", "Electro", "Breaks", {}, ["Electro", "Electro Var", "Minimal", "Breaks"]),
+    (
+        "pirate-reply",
+        "Pirate Reply",
+        "Call & Response",
+        {"swing": 0.11, "padProgram": "Repeat"},
+        ["Pirate Reply", "Chopped Break", "Jungle Dub", "Hot Mic"],
+    ),
+    (
+        "dogfight",
+        "Dogfight",
+        "Call & Response",
+        {"swing": 0.03, "padProgram": "Rate"},
+        ["Dogfight", "Neurofunk", "Minimal", "Brake Dust"],
+    ),
+    (
+        "dub-siren",
+        "Dub Siren",
+        "Call & Response",
+        {"swing": 0.19, "padProgram": "Drop"},
+        ["Dub Siren", "Halftime Dub", "No Witness", "Siren Exit"],
+    ),
+    (
+        "crossfire",
+        "Crossfire",
+        "Call & Response",
+        {"swing": 0.09, "padProgram": "Roll"},
+        ["Crossfire", "Funk Break", "Moth Wing", "Splice Point"],
+    ),
+    (
+        "stolen-bell",
+        "Stolen Bell",
+        "Call & Response",
+        {"swing": 0.13, "padProgram": "Density"},
+        ["Stolen Bell", "Roller", "Cold Storage", "Last Train"],
+    ),
+    (
+        "pressure-drop",
+        "Pressure Drop",
+        "Call & Response",
+        {"swing": 0.36, "padProgram": "Fill"},
+        ["Pressure Drop", "UKG Var", "Bare Wire", "Razor Fade"],
+    ),
+    (
+        "steel-parrot",
+        "Steel Parrot",
+        "Call & Response",
+        {"swing": 0.06, "padProgram": "Rate"},
+        ["Steel Parrot", "Electro", "Tin Roof", "Flashbulb"],
+    ),
+    (
+        "rain-check",
+        "Rain Check",
+        "Call & Response",
+        {"swing": 0.17, "padProgram": "Repeat"},
+        ["Rain Check", "Jungle Break Var", "Three Lamps", "Wild Pitch"],
+    ),
+    (
+        "switchyard",
+        "Switchyard",
+        "Call & Response",
+        {"swing": 0.04, "padProgram": "Roll"},
+        ["Switchyard", "Rolling Techno", "Cardboard Crown", "Torque Wrench"],
+    ),
+    (
+        "high-wire",
+        "High Wire",
+        "Call & Response",
+        {"swing": 0.23, "padProgram": "Density"},
+        ["High Wire", "Afro", "Pocket Change", "Floor Tom Fall"],
+    ),
+    (
+        "cinderblock",
+        "Cinderblock",
+        "Call & Response",
+        {"swing": 0.1, "padProgram": "Drop"},
+        ["Cinderblock", "Grime", "Half-Step", "Siren Exit"],
+    ),
+    (
+        "copperhead",
+        "Copperhead",
+        "Call & Response",
+        {"swing": 0.15, "padProgram": "Rate"},
+        ["Copperhead", "Drill", "Halftime Dub", "Trap Door"],
+    ),
+    (
+        "last-train",
+        "Last Train",
+        "Turnarounds",
+        {"swing": 0.06, "padProgram": "Roll"},
+        ["Last Train", "Two-Step", "Jungle Dub", "Roller Peak"],
+    ),
+    (
+        "brake-dust",
+        "Brake Dust",
+        "Turnarounds",
+        {"swing": 0.03, "padProgram": "Rate"},
+        ["Brake Dust", "Neuro Var", "Minimal", "Neuro Peak"],
+    ),
+    (
+        "wild-pitch",
+        "Wild Pitch",
+        "Turnarounds",
+        {"swing": 0.12, "padProgram": "Repeat"},
+        ["Wild Pitch", "Jungle Break", "No Witness", "Jungle Break Rinse"],
+    ),
+    (
+        "siren-exit",
+        "Siren Exit",
+        "Turnarounds",
+        {"swing": 0.14, "padProgram": "Roll"},
+        ["Siren Exit", "Dubstep", "Moth Wing", "Cinderblock"],
+    ),
+    (
+        "trap-door",
+        "Trap Door",
+        "Turnarounds",
+        {"swing": 0.07, "padProgram": "Drop"},
+        ["Trap Door", "Trap", "Cold Storage", "Copperhead"],
+    ),
+    (
+        "roundhouse",
+        "Roundhouse",
+        "Turnarounds",
+        {"swing": 0.24, "padProgram": "Fill"},
+        ["Roundhouse", "House", "Bare Wire", "Cardboard Crown"],
+    ),
+    (
+        "splice-point",
+        "Splice Point",
+        "Turnarounds",
+        {"swing": 0.15, "padProgram": "Repeat"},
+        ["Splice Point", "Broken Beat", "Tin Roof", "Crossfire"],
+    ),
+    (
+        "floor-tom-fall",
+        "Floor Tom Fall",
+        "Turnarounds",
+        {"swing": 0.08, "padProgram": "Roll"},
+        ["Floor Tom Fall", "Half-Step", "Three Lamps", "Dub Siren"],
+    ),
+    (
+        "flashbulb",
+        "Flashbulb",
+        "Turnarounds",
+        {"swing": 0.02, "padProgram": "Rate"},
+        ["Flashbulb", "Electro", "Cardboard Crown", "Steel Parrot"],
+    ),
+    (
+        "razor-fade",
+        "Razor Fade",
+        "Turnarounds",
+        {"swing": 0.41, "padProgram": "Drop"},
+        ["Razor Fade", "UKG", "Pocket Change", "Pressure Drop"],
+    ),
+    (
+        "torque-wrench",
+        "Torque Wrench",
+        "Turnarounds",
+        {"swing": 0.11, "padProgram": "Roll"},
+        ["Torque Wrench", "Techno", "Half-Step", "Switchyard"],
+    ),
+    (
+        "hot-mic",
+        "Hot Mic",
+        "Turnarounds",
+        {"swing": 0.1, "padProgram": "Repeat"},
+        ["Hot Mic", "Ragga", "Halftime Dub", "Pirate Reply"],
+    ),
+    (
+        "no-witness",
+        "No Witness",
+        "Minimal",
+        {"swing": 0.05, "padProgram": "Density"},
+        ["No Witness", "Halftime", "Jungle Dub", "Floor Tom Fall"],
+    ),
+    (
+        "cardboard-crown",
+        "Cardboard Crown",
+        "Minimal",
+        {"swing": 0.28, "padProgram": "Drop"},
+        ["Cardboard Crown", "House", "Minimal", "Roundhouse"],
+    ),
+    (
+        "bare-wire",
+        "Bare Wire",
+        "Minimal",
+        {"swing": 0.38, "padProgram": "Rate"},
+        ["Bare Wire", "Speed Garage", "No Witness", "Razor Fade"],
+    ),
+    (
+        "cold-storage",
+        "Cold Storage",
+        "Minimal",
+        {"swing": 0.02, "padProgram": "Repeat"},
+        ["Cold Storage", "Neuro", "Moth Wing", "Brake Dust"],
+    ),
+    (
+        "three-lamps",
+        "Three Lamps",
+        "Minimal",
+        {"swing": 0.18, "padProgram": "Roll"},
+        ["Three Lamps", "Afro", "Cold Storage", "Roundhouse"],
+    ),
+    (
+        "tin-roof",
+        "Tin Roof",
+        "Minimal",
+        {"swing": 0.09, "padProgram": "Fill"},
+        ["Tin Roof", "Electro", "Bare Wire", "Flashbulb"],
+    ),
+    (
+        "moth-wing",
+        "Moth Wing",
+        "Minimal",
+        {"swing": 0.22, "padProgram": "Repeat"},
+        ["Moth Wing", "Jungle Dub", "Tin Roof", "Hot Mic"],
+    ),
+    (
+        "pocket-change",
+        "Pocket Change",
+        "Minimal",
+        {"swing": 0.33, "padProgram": "Density"},
+        ["Pocket Change", "Funk Break", "Three Lamps", "Splice Point"],
+    ),
 ]
 
-# The five 2.0 slicer presets, ported, then two more. Swing is 0.76 x the 2.0 Groove amount where the 2.0 pocket was
-# MPC Swing (the two curves differ by that factor), and 0 otherwise. One scene: the slicer follows its kick.
+# Slug, name, scene A (the kick the bass voice follows), slicer settings.
 SLICER_PRESETS = [
     (
         "slicer-ukg-chord-stabs",
@@ -473,6 +779,78 @@ SLICER_PRESETS = [
         "Slicer: Half-Step Chops",
         "Half-Step",
         {"slicerStyle": "Stab Chop", "swing": 0.12, "gateLen": 0.34, "strumMs": 8.0, "slicerLatch": True},
+    ),
+    (
+        "slicer-ferry-horn",
+        "Slicer: Ferry Horn",
+        "Pirate Reply",
+        {"slicerStyle": "Bass / Stab", "swing": 0.16, "gateLen": 0.49, "strumMs": 12.0, "slicerLatch": True},
+    ),
+    (
+        "slicer-glass-shuffle",
+        "Slicer: Glass Shuffle",
+        "Pressure Drop",
+        {"slicerStyle": "Stab Chop", "swing": 0.38, "gateLen": 0.32, "strumMs": 0.0, "slicerLatch": True},
+    ),
+    (
+        "slicer-sunken-keys",
+        "Slicer: Sunken Keys",
+        "Dub Siren",
+        {"slicerStyle": "Strum / Flam", "swing": 0.15, "gateLen": 0.75, "strumMs": 25.0, "slicerLatch": True},
+    ),
+    (
+        "slicer-signal-fires",
+        "Slicer: Signal Fires",
+        "Stolen Bell",
+        {"slicerStyle": "Break Arp", "swing": 0.08, "gateLen": 0.58, "strumMs": 0.0, "slicerLatch": True},
+    ),
+    (
+        "slicer-back-alley",
+        "Slicer: Back Alley",
+        "Crossfire",
+        {"slicerStyle": "Bass / Stab", "swing": 0.24, "gateLen": 0.42, "strumMs": 18.0, "slicerLatch": True},
+    ),
+    (
+        "slicer-horsepower",
+        "Slicer: Horsepower",
+        "Switchyard",
+        {"slicerStyle": "Stab Chop", "swing": 0.09, "gateLen": 0.58, "strumMs": 0.0, "slicerLatch": True},
+    ),
+    (
+        "slicer-folding-fan",
+        "Slicer: Folding Fan",
+        "Rain Check",
+        {"slicerStyle": "Strum / Flam", "swing": 0.29, "gateLen": 0.55, "strumMs": 17.0, "slicerLatch": True},
+    ),
+    (
+        "slicer-bottle-rocket",
+        "Slicer: Bottle Rocket",
+        "Steel Parrot",
+        {"slicerStyle": "Break Arp", "swing": 0.05, "gateLen": 0.33, "strumMs": 0.0, "slicerLatch": True},
+    ),
+    (
+        "slicer-call-waiting",
+        "Slicer: Call Waiting",
+        "Cinderblock",
+        {"slicerStyle": "Stab Chop", "swing": 0.27, "gateLen": 0.46, "strumMs": 0.0, "slicerLatch": True},
+    ),
+    (
+        "slicer-curtain-call",
+        "Slicer: Curtain Call",
+        "Last Train",
+        {"slicerStyle": "Strum / Flam", "swing": 0.12, "gateLen": 0.62, "strumMs": 21.0, "slicerLatch": True},
+    ),
+    (
+        "slicer-clock-tower",
+        "Slicer: Clock Tower",
+        "Three Lamps",
+        {"slicerStyle": "Break Arp", "swing": 0.22, "gateLen": 0.74, "strumMs": 0.0, "slicerLatch": True},
+    ),
+    (
+        "slicer-bass-courier",
+        "Slicer: Bass Courier",
+        "Bare Wire",
+        {"slicerStyle": "Bass / Stab", "swing": 0.33, "gateLen": 0.4, "strumMs": 8.0, "slicerLatch": True},
     ),
 ]
 
@@ -584,6 +962,8 @@ def build(patterns):
         preset.update(params)
         if slug in KIT_OF:
             preset.update(kit_params(KIT_OF[slug]))
+        elif slug in PAIRS:
+            preset.update(paired_kit(slug))
         gate = SLICER_GATE.get(scenes[0], DEFAULT_GATE)
         preset["bank"] = bank([scene(patterns[s]) for s in scenes], gate)
         write(slug, preset)

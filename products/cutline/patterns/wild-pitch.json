@@ -1,0 +1,55 @@
+{
+    "format": 3,
+    "name": "Wild Pitch",
+    "category": "Turnarounds",
+    "bars": 1,
+    "lanes": {
+        "kick": {
+            "core": "X.....x.........",
+            "groove": "..........x.....",
+            "detail": "...o.......o...."
+        },
+        "snare": {
+            "core": "....X.......X...",
+            "offsetMs": 3
+        },
+        "ghost": {
+            "groove": "...o............",
+            "detail": ".......o.....o..",
+            "offsetMs": 2
+        },
+        "clap": {
+            "detail": "...........o....",
+            "offsetMs": 4
+        },
+        "hat": {
+            "core": "x.....x.........",
+            "groove": "..x.....x.......",
+            "detail": "..........o.o...",
+            "offsetMs": -2
+        },
+        "percA": {
+            "groove": ".........x.X....",
+            "detail": "..........o.....",
+            "offsetMs": -2
+        },
+        "percB": {
+            "groove": ".............xX.",
+            "offsetMs": 3
+        }
+    },
+    "edits": [
+        {
+            "lane": "percB",
+            "step": 14,
+            "ratchet": 3
+        }
+    ],
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "kick": "........x.......",
+            "percA": "........oxxxxxxX"
+        }
+    }
+}

@@ -113,7 +113,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Bright",
+        "Panel",
         "Suction",
         "Chamber",
         "Shimmer",
@@ -125,23 +125,63 @@
     "modMatrix": [
         {
             "source": "Macro 1",
-            "dest": "highCut",
-            "amount": 0.88
-        },
-        {
-            "source": "Macro 1",
-            "dest": "tilt",
-            "amount": 0.72
-        },
-        {
-            "source": "Macro 1",
-            "dest": "decayTilt",
-            "amount": 0.45
+            "dest": "diffusion",
+            "amount": -0.56
         },
         {
             "source": "Macro 1",
             "dest": "darkness",
-            "amount": -0.468
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 1",
+            "dest": "highCut",
+            "amount": -0.66,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.61,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "shape",
+            "amount": 0.29,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.36,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
@@ -247,6 +287,11 @@
             "source": "Macro 8",
             "dest": "shield",
             "amount": -0.227
+        },
+        {
+            "source": "Macro 8",
+            "dest": "outputGain",
+            "amount": -0.081
         }
     ]
 }

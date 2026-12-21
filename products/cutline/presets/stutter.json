@@ -103,7 +103,7 @@
     "motion2Length": "1/4",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Busy",
+        "Ratchet",
         "Bare",
         "Call",
         "Stutter",
@@ -117,6 +117,36 @@
             "source": "Macro 1",
             "dest": "density",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice2Pitch",
+            "amount": 0.23
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice2ToneA",
+            "amount": 0.33,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",

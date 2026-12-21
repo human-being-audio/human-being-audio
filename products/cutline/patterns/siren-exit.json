@@ -1,0 +1,57 @@
+{
+    "format": 3,
+    "name": "Siren Exit",
+    "category": "Turnarounds",
+    "bars": 1,
+    "lanes": {
+        "kick": {
+            "core": "X..........x....",
+            "detail": "...o.....o......"
+        },
+        "snare": {
+            "core": "........X.......",
+            "offsetMs": -1
+        },
+        "ghost": {
+            "groove": ".....o.o........",
+            "offsetMs": 2
+        },
+        "clap": {
+            "detail": "...............o",
+            "offsetMs": 4
+        },
+        "hat": {
+            "core": "..x.....x.......",
+            "groove": "......x.......x.",
+            "detail": "o...o..o....o..."
+        },
+        "percA": {
+            "groove": "............X...",
+            "detail": "..........oo....",
+            "offsetMs": -2
+        },
+        "percB": {
+            "groove": ".............X..",
+            "detail": "...............o",
+            "offsetMs": 3
+        }
+    },
+    "edits": [
+        {
+            "lane": "percA",
+            "step": 12,
+            "ratchet": 4
+        },
+        {
+            "lane": "snare",
+            "step": 8,
+            "flam": true
+        }
+    ],
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "snare": "........o.x.oxxX"
+        }
+    }
+}

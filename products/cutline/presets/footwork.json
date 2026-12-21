@@ -101,7 +101,7 @@
     "motion2Length": "2 bars",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Busy",
+        "Sprint",
         "Strip",
         "Build",
         "Call",
@@ -115,6 +115,36 @@
             "source": "Macro 1",
             "dest": "density",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice1Decay",
+            "amount": -0.58
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice5Decay",
+            "amount": -0.45,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
@@ -145,6 +175,11 @@
             "source": "Macro 5",
             "dest": "swing",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shiftMs",
+            "amount": 0.53
         },
         {
             "source": "Macro 6",

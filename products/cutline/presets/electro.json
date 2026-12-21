@@ -101,7 +101,7 @@
     "motion2Length": "1/4",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Busy",
+        "Robot",
         "Strip",
         "Build",
         "Bounce",
@@ -115,6 +115,36 @@
             "source": "Macro 1",
             "dest": "density",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice2Sweep",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice2Pitch",
+            "amount": 0.25,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",

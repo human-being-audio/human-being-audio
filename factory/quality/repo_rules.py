@@ -3048,6 +3048,26 @@ TEST_DEPTH_JOBS = (
 )
 
 
+# A stride applied to a local partition restarts sampling at a different phase in every worker.
+_LOCAL_SAMPLE = re.compile(
+    r"\b\w*(?:[Ss]lices|[Bb]atches|[Ss]hards)\s*\*\s*"
+    r"(?:static_cast<[^>]+>\s*\(\s*)?(?:\w+::)*sweepStep\s*\("
+    r"|\bfor\s*\([^;{}]*=\s*begin\s*;[^;{}]*<\s*end\s*;[^;{}]*\bsweepStep\s*\("
+)
+
+
+def local_sweep_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    hits = []
+    for path in _c_files(files, ("products/", "modules/")):
+        if "/tests/" not in path or not (root / path).is_file():
+            continue
+        source = (root / path).read_text(encoding="utf-8", errors="replace")
+        if "sweepStep" in source:
+            code = strip_c(source)
+            hits.extend(f"{path}:{code.count(chr(10), 0, m.start()) + 1}" for m in _LOCAL_SAMPLE.finditer(code))
+    return hits
+
+
 def sweep_depth_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
     """Where CI sets the tests' depth other than TEST_DEPTH_LINE in TEST_DEPTH_JOBS: a platform job that lacks the
     line, and any other line under .github/ or cmake/ that sets or reads HBA_TEST_DEPTH."""

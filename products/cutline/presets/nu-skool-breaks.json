@@ -102,7 +102,7 @@
     "motion2Length": "1/4",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Busy",
+        "Smash",
         "Strip",
         "Build",
         "Bounce",
@@ -118,9 +118,69 @@
             "amount": 0.5
         },
         {
+            "source": "Macro 1",
+            "dest": "voice2ToneB",
+            "amount": 0.25
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice2Pitch",
+            "amount": 0.29,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice1ToneA",
+            "amount": 0.14
+        },
+        {
             "source": "Macro 2",
             "dest": "density",
             "amount": -0.5
+        },
+        {
+            "source": "Macro 2",
+            "dest": "voice1Decay",
+            "amount": -0.35,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 3",

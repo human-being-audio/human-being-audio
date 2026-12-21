@@ -1,0 +1,57 @@
+{
+    "format": 3,
+    "name": "Last Train",
+    "category": "Turnarounds",
+    "bars": 1,
+    "lanes": {
+        "kick": {
+            "core": "X.........x.....",
+            "detail": ".............o.."
+        },
+        "snare": {
+            "core": "....X.......X...",
+            "offsetMs": 1
+        },
+        "ghost": {
+            "groove": ".......o........",
+            "offsetMs": 2
+        },
+        "clap": {
+            "detail": "...........o....",
+            "offsetMs": 4
+        },
+        "hat": {
+            "core": "x.....x.........",
+            "groove": "..x.....x.......",
+            "detail": "....o....oo.o..."
+        },
+        "percA": {
+            "groove": ".........x....X.",
+            "detail": "...........o....",
+            "offsetMs": -2
+        },
+        "percB": {
+            "groove": ".............X..",
+            "detail": "...............o",
+            "offsetMs": 3
+        }
+    },
+    "edits": [
+        {
+            "lane": "percA",
+            "step": 14,
+            "ratchet": 3
+        },
+        {
+            "lane": "snare",
+            "step": 12,
+            "flam": true
+        }
+    ],
+    "fill": {
+        "beats": 2,
+        "lanes": {
+            "snare": "........oooxxxxX"
+        }
+    }
+}

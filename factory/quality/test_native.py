@@ -112,6 +112,48 @@ class NativeQualityTests(unittest.TestCase):
                     "Run test_released_names.py whenever a shipped name could stop loading",
                 )
 
+    def test_recall_fixtures_run_the_native_session_reader(self):
+        fixtures = native.ROOT / "factory/release/fixtures"
+        keys = json.loads((fixtures / "parameters.json").read_text())
+        earlier = json.loads((fixtures / "earlier.json").read_text())
+        owners = {f"{key}.vststate": key for key in keys}
+        owners.update({f"{key}-{version}.vststate": key for key, versions in earlier.items() for version in versions})
+        self.assertEqual(set(owners), {p.name for p in fixtures.glob("*.vststate")})
+        for name, owner in owners.items():
+            for event in native.EVENTS:
+                with self.subTest(name=name, event=event):
+                    plan = native.plan_checks(CATALOGUE, [f"factory/release/fixtures/{name}"], event=event)
+                    self.assertEqual(plan["products"], [owner], "Run the processor that opens this session")
+                    self.assertIn("factory", plan["jobs"])
+                    self.assertFalse(plan["realtime"])
+                    if event != "pull_request":
+                        if owner == "livecut-redux":
+                            self.assertIn("livecut", plan["jobs"])
+                        else:
+                            self.assertEqual(plan["macos"], [owner])
+                            self.assertEqual(plan["windows"], [owner])
+
+    def test_recall_expectations_select_their_readers_alongside_other_changes(self):
+        fixtures = "factory/release/fixtures/"
+        for table, owner, old, new in [
+            ("parameters.json", "diptych", {"balance": 0.68}, {"balance": 0.58}),
+            ("earlier.json", "tract-form", {}, {"4.0.0": {"jaw": 0.39}}),
+        ]:
+            path = fixtures + table
+            root = self.record_fixture(path, {owner: old}, {owner: new})
+            for event in native.EVENTS:
+                plan = native.plan_checks(
+                    CATALOGUE, [path, "products/afterbar/tests/AboutTests.cpp"], root=root, event=event, base="HEAD"
+                )
+                self.assertEqual(set(plan["products"]), {owner, "afterbar"})
+                self.assertIn("factory", plan["jobs"])
+        path = fixtures + "parameters.json"
+        root = self.record_fixture(path, {"unknown": {}}, {})
+        self.assertEqual(native.plan_checks(CATALOGUE, [path], root=root, base="HEAD")["products"], CATALOGUE)
+        for name in ("earlier.json", "parameters.json", "unknown.vststate"):
+            self.assertEqual(native.plan_checks(CATALOGUE, [fixtures + name])["products"], CATALOGUE)
+        self.assertFalse(native.plan_checks(CATALOGUE, [fixtures + "bundle-choices.plist"])["products"])
+
     def test_lesson_sources_run_the_websites_line_checks(self):
         for path in (
             "products/tract-form/tests/engine/TruthTests.cpp",

@@ -10,7 +10,7 @@
     "motion2Length": "1 bar",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Ghosts",
+        "Whip",
         "Strip",
         "Build",
         "Hand",
@@ -24,6 +24,36 @@
             "source": "Macro 1",
             "dest": "density",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "dynamics",
+            "amount": 0.28,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "shiftMs",
+            "amount": -0.22
         },
         {
             "source": "Macro 2",

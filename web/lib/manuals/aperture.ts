@@ -12,7 +12,7 @@ const manual: ProductManual = {
     "A new instance opens on Init: a balanced 480 ms Plate velvet chamber alongside a 2.40 s Chamber FDN at 38% Mix, with Mono Sub Shield active below 120 Hz and eight performance macros ready.",
     "Drag the DVN handle on the Space Envelope sideways for Window and up and down for Shape (down for tight decay, up for reverse suction). Drag the FDN handle sideways for Decay and up and down for Shimmer.",
     "Drag the Virtual Chamber octagon on the right to sweep Size live with Doppler pitch bend, or click it to open the Space page and switch between Chamber, Plate, Cathedral and Harmonic.",
-    "Open the library from the preset name and load one of the 36 factory presets, then play the eight macros along the foot of the window.",
+    "Open the library from the preset name to browse 100 factory sounds. In Drum Rooms, put Chrome Guillotine on a snare and turn Blade to shorten and drive the plate. In Pickups, try Last Train Home on a vocal and turn Depart to hear the swell recede into a narrower hall.",
     "To play the reverb like an instrument, route MIDI into Lumenverb and set MIDI Door on the Envelope page to Gate (opens only while you hold a note) or Choke (shuts and drains the chamber whenever you strike a note).",
   ],
   examples: [
@@ -101,7 +101,7 @@ const manual: ProductManual = {
       body: [
         "Four Motion modulators, Mod 1 to Mod 4, each have their own page with Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom, Drift and ADSR shapes, plus Sync, Retrig, Envelope, Free and Free R modes. FOLLOW links a modulator to another’s shape at RATIO. Retrig, Envelope and Free R restart on incoming MIDI notes. A host can automate each modulator’s Speed and the global Motion depth; macros and routes can modulate Phase, Depth, Rate, Sustain, Speed and Swing.",
         "The matrix holds thirty-two routes with a response curve and optional via scaling source on every slot. Sources are Mod 1 to Mod 4, Env (the follower), Key (last MIDI note glided by Glide, centred at middle C), Bend, Wheel (CC1), Slide (CC74), Pressure (channel or polyphonic aftertouch) and the eight macros. Continuous parameters across Envelope, Space, Shimmer, Tone, Output and Motion are destinations; macros, toggles, choices and Glide are not.",
-        "Init starts with expressive defaults: Wheel sweeps Shape toward reverse suction (+50%), Pressure blooms Shimmer (+45%), and the eight macros are named Suction, Chamber, Shimmer, Darken, Tail, Bloom, Duck and Space.",
+        "Init opens with Velvet, Suction, Chamber, Shimmer, Tail, Drive, Duck and Space. On the 64 presets in Drum Rooms, Pickups, Overtones and Transitions, the fourth macro also brings in Mod 2. Look for Macro 4 in the Via column. Wheel moves Shape or Decay. Pressure changes Shimmer or Spread. Every factory sound leaves at least four slots free.",
       ],
       sections: ["Matrix", "Mod 1", "Mod 2", "Mod 3", "Mod 4"],
     },

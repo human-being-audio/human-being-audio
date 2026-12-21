@@ -102,7 +102,7 @@
     "motion2Length": "1 bar",
     "motion2Depth": 0.0,
     "macroNames": [
-        "Busy",
+        "Lurch",
         "Strip",
         "Build",
         "Hand",
@@ -116,6 +116,36 @@
             "source": "Macro 1",
             "dest": "density",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice1Pitch",
+            "amount": -0.17
+        },
+        {
+            "source": "Macro 1",
+            "dest": "voice2Pan",
+            "amount": 0.42,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "line"
+                ],
+                [
+                    0.4,
+                    0.15,
+                    0,
+                    "line"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",

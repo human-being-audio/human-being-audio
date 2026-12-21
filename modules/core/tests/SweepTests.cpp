@@ -5,6 +5,7 @@
 #include <catch2/matchers/catch_matchers_exception.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <limits>
 #include <optional>
@@ -67,4 +68,33 @@ TEST_CASE("HBA_SWEEP gives its test each value this run's depth plays, in turn",
     const int note = HBA_SWEEP(24, 29, 35);
     REQUIRE(run < played.size());
     CHECK(note == played[run++]);
+}
+
+TEST_CASE("Splitting a sweep preserves every selected index exactly once", "[core][sweep]") {
+    const auto check = [](std::size_t count, std::size_t slices, std::size_t step) {
+        for (bool sampled : {false, true}) {
+            CAPTURE(count, slices, step, sampled);
+            std::vector<std::size_t> expected, played;
+            for (std::size_t i = 0; i < count; i += sampled ? step : 1)
+                expected.push_back(i);
+            for (std::size_t slice = 0; slice < slices; ++slice) {
+                const auto indices = detail::sweepSlice(count, slice, slices, step, sampled);
+                played.insert(played.end(), indices.begin(), indices.end());
+            }
+            std::sort(played.begin(), played.end());
+            CHECK(played == expected);
+        }
+    };
+    check(100, 8, 25);
+    check(100, 4, 25);
+    check(100, 10, 4);
+    check(36, 4, 4);
+    check(101, 4, 5);
+    check(3, 8, 25);
+    check(0, 1, 1);
+    CHECK_THROWS_AS(sweepSlice(100, 0, 0, 1), std::invalid_argument);
+    CHECK_THROWS_AS(sweepSlice(100, 0, 1, 0), std::invalid_argument);
+    const auto sounds = sweepSlice(100, 3, 8, 25);
+    REQUIRE_FALSE(sounds.empty());
+    CHECK(sounds.front() == (sweepsSampled() ? 75 : 3));
 }

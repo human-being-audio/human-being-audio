@@ -1,0 +1,50 @@
+{
+    "format": 3,
+    "name": "Tin Roof",
+    "category": "Minimal",
+    "bars": 1,
+    "lanes": {
+        "kick": {
+            "core": "X..x............",
+            "groove": "..........x.....",
+            "detail": "......o........."
+        },
+        "snare": {
+            "core": "....X.......X...",
+            "offsetMs": 3
+        },
+        "ghost": {
+            "groove": ".......o........",
+            "detail": "...........o....",
+            "offsetMs": 2
+        },
+        "clap": {
+            "groove": "............x...",
+            "detail": "...............o",
+            "offsetMs": 4
+        },
+        "hat": {
+            "core": "......x.........",
+            "groove": "..............x.",
+            "detail": "o.o.....o.o.....",
+            "offsetMs": -2
+        },
+        "percA": {
+            "groove": "...........X....",
+            "detail": "...o.....o......",
+            "offsetMs": -2
+        },
+        "percB": {
+            "groove": ".............X..",
+            "detail": ".......o........",
+            "offsetMs": 3
+        }
+    },
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "snare": "...............X",
+            "ghost": "............ooo."
+        }
+    }
+}

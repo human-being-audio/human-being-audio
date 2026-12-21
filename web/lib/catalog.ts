@@ -237,7 +237,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 88 patterns, 17 fills and 56 factory presets with eight macros each.",
+      "Includes 120 patterns, 17 fills and 100 factory presets with eight named macros each.",
   },
 
   "torus-glide": {
@@ -526,7 +526,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 36 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
   remanence: {
     kind: "Physical WDF tape & 4-head dub echo",

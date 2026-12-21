@@ -197,10 +197,8 @@ TEMPLATE_TEST_CASE_SIG("Factory sounds decay after four bars of input and eight 
             paths.push_back(file.path());
     std::sort(paths.begin(), paths.end());
     REQUIRE(!paths.empty());
-    const std::size_t begin = batch * paths.size() / batches;
-    const std::size_t end = (batch + 1) * paths.size() / batches;
     int files = 0;
-    for (std::size_t idx = begin; idx < end; idx += static_cast<std::size_t>(hba::core::test::sweepStep(4))) {
+    for (auto idx : hba::core::test::sweepSlice(paths.size(), batch, batches, 4)) {
         const auto& path = paths[idx];
         const auto preset = co::parsePreset(hba::core::readPresetText(path));
         CAPTURE(path.filename().string());

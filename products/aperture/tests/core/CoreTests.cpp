@@ -6,6 +6,56 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <sstream>
+
+TEST_CASE("Lumenverb's factory sounds have distinct performances and room for four more routes", "[core][bank]") {
+    std::set<std::string> names;
+    std::set<ap::MacroNames> labels;
+    std::set<std::string> gestures;
+    int secondLane = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(AP_PRESET_DIR)) {
+        if (entry.path().extension() != ".json")
+            continue;
+        std::ifstream in(entry.path());
+        std::ostringstream text;
+        text << in.rdbuf();
+        std::string error;
+        const auto sound = ap::parsePreset(text.str(), &error);
+        CAPTURE(entry.path().filename().string(), error);
+        REQUIRE(sound);
+        CHECK(names.insert(sound->name).second);
+        CHECK(labels.insert(sound->macroNames).second);
+        const auto& routes = sound->routes;
+        CHECK(std::count_if(routes.begin(), routes.end(), [](const auto& r) { return r.active(); }) <=
+              ap::kModSlotCount - 4);
+        if (std::any_of(routes.begin(), routes.end(), [](const auto& r) {
+                return r.active() && r.source == ap::ModSource::mod2 && r.via == ap::ModSource::macro4;
+            }))
+            ++secondLane;
+        ap::ModRoutes first{};
+        std::copy_if(routes.begin(), routes.end(), first.begin(),
+                     [](const auto& r) { return r.active() && r.source == ap::ModSource::macro1; });
+        CHECK(gestures.insert(ap::serialiseRoutes(first)).second);
+        CHECK(std::any_of(first.begin(), first.end(), [](const auto& r) { return !r.map.empty(); }));
+        for (int k = 0; k < ap::kMacroCount; ++k) {
+            CAPTURE(k);
+            CHECK(sound->params[ap::macroParam(k)] == 0.0f);
+            CHECK(std::any_of(routes.begin(), routes.end(),
+                              [k](const auto& r) { return r.active() && r.source == ap::macroSource(k); }));
+        }
+        const auto saved = ap::parsePreset(ap::serialisePreset(*sound));
+        REQUIRE(saved);
+        CHECK(saved->routes == routes);
+        CHECK(saved->macroNames == sound->macroNames);
+    }
+    CHECK(names.size() == 100);
+    CHECK(secondLane >= 64);
+}
+
 TEST_CASE("Every Aperture parameter round-trips format and parseValueText", "[core]") {
     for (const auto& s : ap::kParams) {
         INFO(std::string(s.key));

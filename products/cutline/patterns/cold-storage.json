@@ -1,0 +1,47 @@
+{
+    "format": 3,
+    "name": "Cold Storage",
+    "category": "Minimal",
+    "bars": 1,
+    "lanes": {
+        "kick": {
+            "core": "X..........x....",
+            "detail": "...o......o....."
+        },
+        "snare": {
+            "core": "........X.......",
+            "offsetMs": 1
+        },
+        "ghost": {
+            "groove": ".......o........",
+            "detail": ".....o...o......",
+            "offsetMs": 2
+        },
+        "clap": {
+            "detail": "...............o",
+            "offsetMs": 4
+        },
+        "hat": {
+            "core": "..x.....x.......",
+            "groove": ".....o........x.",
+            "detail": "o.....o...o.o..."
+        },
+        "percA": {
+            "groove": "..........X.....",
+            "detail": ".......o........",
+            "offsetMs": -2
+        },
+        "percB": {
+            "groove": "...X............",
+            "detail": ".............o..",
+            "offsetMs": 3
+        }
+    },
+    "fill": {
+        "beats": 1,
+        "lanes": {
+            "kick": "...............x",
+            "percA": "............x.xx"
+        }
+    }
+}
