@@ -1192,10 +1192,12 @@ class ShaperTransferCard final : public visage::Frame, public Live {
 
         const float topH = ctx_.px(kTopH);
         hline(canvas, 0.0f, topH, w, ctx_.px(1.0f), t.inkA(0.07f));
-        caps(canvas, ctx_, "SHAPER", ctx_.px(10.0f), ctx_.px(8.5f), ctx_.px(11.0f), 0.78f, 8.2f, visage::Font::kLeft,
-             0.0f, goldLight());
-
         layoutChips();
+        const bool titled = titleEnd() <= chips_.front().x + 1.0f; // a frame's width rounds to a pixel
+        if (titled)
+            caps(canvas, ctx_, kTitle, ctx_.px(kTitleX), ctx_.px(8.5f), ctx_.px(11.0f), 0.78f, kTitleSize,
+                 visage::Font::kLeft, 0.0f, goldLight());
+
         for (int i = 0; i < kShapers; ++i) {
             const auto& c = chips_[static_cast<std::size_t>(i)];
             const bool active = (modeIdx == i);
@@ -1243,10 +1245,10 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         // Right-side clean dual gauges for Drive Amt & Audio-Rate Filter FM
         const float rx = gaugeX();
         const float rw = gaugeW();
-        const auto drawMiniGauge = [&](float y, const char* lbl, float val, unsigned col) {
+        const auto drawMiniGauge = [&](float y, const char* lbl, float val, unsigned col, float lblX) {
             char vbuf[16];
             std::snprintf(vbuf, sizeof vbuf, "%.0f%%", static_cast<double>(val * 100.0f));
-            caps(canvas, ctx_, lbl, rx, y, ctx_.px(10.0f), 0.52f, 7.8f);
+            caps(canvas, ctx_, lbl, lblX, y, ctx_.px(10.0f), 0.52f, 7.8f);
             text(canvas, ctx_, vbuf, rx, y - ctx_.px(1.0f), rw, ctx_.px(12.0f), 9.5f, 0.90f, Weight::medium,
                  visage::Font::kRight);
             const float barY = y + ctx_.px(15.0f);
@@ -1255,8 +1257,15 @@ class ShaperTransferCard final : public visage::Frame, public Live {
             canvas.setColor(col);
             canvas.roundedRectangle(rx, barY, rw * std::clamp(val, 0.0f, 1.0f), ctx_.px(4.0f), ctx_.px(2.0f));
         };
-        drawMiniGauge(gaugeY(0), "DRIVE", drive, goldLight());
-        drawMiniGauge(gaugeY(1), "FILT FM", fFm, cyanLight());
+        // A title the buttons leave no room for heads the Drive gauge instead: SHAPER DRIVE.
+        float driveX = rx;
+        if (!titled) {
+            caps(canvas, ctx_, kTitle, rx, gaugeY(0), ctx_.px(10.0f), 0.78f, 7.8f, visage::Font::kLeft, 0.0f,
+                 goldLight());
+            driveX += capsWidth(ctx_, kTitle, 7.8f) + ctx_.px(kTitleGap);
+        }
+        drawMiniGauge(gaugeY(0), "DRIVE", drive, goldLight(), driveX);
+        drawMiniGauge(gaugeY(1), "FILT FM", fFm, cyanLight(), rx);
         if (h - ctx_.px(16.0f) >= gaugeY(1) + ctx_.px(kGaugeH + 9.0f)) // a card shortened for fingers has no room
             caps(canvas, ctx_, "DRAG X DRIVE · Y FM", rx, h - ctx_.px(16.0f), ctx_.px(10.0f), 0.34f, 7.2f);
 
@@ -1336,8 +1345,20 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         return true;
     }
 
+    // How wide a card its buttons need, with its title before them or without.
+    float rowWidth(bool titled) const {
+        const float buttons = static_cast<float>(kShapers) * chipWidth() +
+                              static_cast<float>(kShapers - 1) * ctx_.px(kChipGap) + ctx_.px(kRowMargin);
+        return buttons + (titled ? titleEnd() : ctx_.px(kRowMargin));
+    }
+
   private:
     static constexpr int kShapers = static_cast<int>(DriveMode::count);
+    static constexpr const char* kTitle = "SHAPER";
+    static constexpr float kTitleX = 10.0f, kTitleSize = 8.2f, kTitleGap = 7.0f, kChipGap = 3.5f, kRowMargin = 8.0f;
+    float chipWidth() const { return ctx_.touchPx(34.0f); }
+    // Where the first button may start after the title.
+    float titleEnd() const { return ctx_.px(kTitleX) + capsWidth(ctx_, kTitle, kTitleSize) + ctx_.px(kTitleGap); }
     // The two gauges beside the transfer curve, Drive above Filter FM: a label and value line with its bar beneath.
     static constexpr float kTopH = 26.0f, kPlotX = 14.0f, kPlotGap = 8.0f, kPlotW = 144.0f;
     static constexpr float kGaugeH = 19.0f, kGaugePitch = 34.0f;
@@ -1358,9 +1379,9 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         static constexpr std::array<const char*, kShapers> kLbl{"CLN", "QRT", "CUB", "WRP", "SIN"};
         const float ch = ctx_.px(16.0f);
         const float cy = ctx_.px(5.0f);
-        const float cw = ctx_.touchPx(34.0f);
-        const float gap = ctx_.px(3.5f);
-        float rx = width() - ctx_.px(8.0f);
+        const float cw = chipWidth();
+        const float gap = ctx_.px(kChipGap);
+        float rx = width() - ctx_.px(kRowMargin);
         for (int i = kShapers - 1; i >= 0; --i) {
             rx -= cw;
             chips_[static_cast<std::size_t>(i)] = {rx, cy, cw, ch, kLbl[static_cast<std::size_t>(i)]};
@@ -1434,14 +1455,15 @@ class StereoBloomCard final : public visage::Frame, public Live {
 
         const float topH = ctx_.px(26.0f);
         hline(canvas, 0.0f, topH, w, ctx_.px(1.0f), t.inkA(0.07f));
-        caps(canvas, ctx_, "STEREO BLOOM", ctx_.px(10.0f), ctx_.px(8.5f), ctx_.px(11.0f), 0.78f, 8.2f,
-             visage::Font::kLeft, 0.0f, cyanLight());
+        caps(canvas, ctx_, kTitle, ctx_.px(10.0f), ctx_.px(8.5f), ctx_.px(11.0f), 0.78f, 8.2f, visage::Font::kLeft,
+             0.0f, cyanLight());
 
-        char vStr[32];
-        std::snprintf(vStr, sizeof vStr, "%d/%d V  ·  %s", snap.activeVoices, kMaxVoices,
-                      upper(choices::voiceMode[static_cast<std::size_t>(choiceOf(ctx_, ParamId::voiceMode))]).c_str());
-        caps(canvas, ctx_, vStr, w - ctx_.px(110.0f), ctx_.px(8.5f), ctx_.px(11.0f), 0.46f, 7.6f, visage::Font::kRight,
-             ctx_.px(100.0f));
+        // Where the two would meet (a narrow card) the voice mode is left to the ENV station's tab, which names it.
+        std::string voices = voicesText(snap.activeVoices, choiceOf(ctx_, ParamId::voiceMode));
+        if (headWidth(voices) > w)
+            voices = voicesText(snap.activeVoices);
+        caps(canvas, ctx_, voices, w - ctx_.px(110.0f), ctx_.px(8.5f), ctx_.px(11.0f), 0.46f, 7.6f,
+             visage::Font::kRight, ctx_.px(100.0f));
 
         // Left: Stereo Lissajous Phase Scope
         const float scSize = h - topH - ctx_.px(16.0f);
@@ -1529,7 +1551,26 @@ class StereoBloomCard final : public visage::Frame, public Live {
         ctx_.setFocus(Focus::space);
     }
 
+    // How wide a card its head needs, with every voice sounding in the voice mode of the longest name.
+    float headWidth() const {
+        float widest = 0.0f;
+        for (int mode = 0; mode < static_cast<int>(choices::voiceMode.size()); ++mode)
+            widest = std::max(widest, headWidth(voicesText(kMaxVoices, mode)));
+        return widest;
+    }
+
   private:
+    static constexpr const char* kTitle = "STEREO BLOOM";
+    static std::string voicesText(int active, int mode = -1) {
+        std::string s = std::to_string(active) + "/" + std::to_string(kMaxVoices) + " V";
+        if (mode >= 0)
+            s += "  ·  " + upper(choices::voiceMode[static_cast<std::size_t>(mode)]);
+        return s;
+    }
+    float headWidth(const std::string& voices) const {
+        return ctx_.px(28.0f) + capsWidth(ctx_, kTitle, 8.2f) + capsWidth(ctx_, voices, 7.6f);
+    }
+
     Context& ctx_;
     float drawnKey_ = -1.0f;
 };
@@ -1728,8 +1769,17 @@ class StagePanel final : public Panel {
         const float k = (346.0f - cut) / 346.0f;
         prism_.setBounds(px(24.0f), px(12.0f), px(550.0f), px(346.0f * k));
         filters_.setBounds(px(590.0f), px(12.0f), px(666.0f), px(212.0f * k));
-        shaper_.setBounds(px(590.0f), px(12.0f + 222.0f * k), px(326.0f), px(124.0f * k));
-        bloom_.setBounds(px(930.0f), px(12.0f + 222.0f * k), px(326.0f), px(124.0f * k));
+        // The shaper's buttons stay a finger wide however small the design is drawn: past half the row, its card takes
+        // the room from the bloom beside it, and its title's too while the bloom's head still fits.
+        constexpr float kPair = 652.0f;
+        float shaperW = 0.5f * kPair;
+        if (context_.touch) {
+            const float titled = shaper_.rowWidth(true);
+            const bool roomForTitle = px(kPair) - titled >= bloom_.headWidth();
+            shaperW = std::max(shaperW, (roomForTitle ? titled : shaper_.rowWidth(false)) / context_.scale);
+        }
+        shaper_.setBounds(px(590.0f), px(12.0f + 222.0f * k), px(shaperW), px(124.0f * k));
+        bloom_.setBounds(px(604.0f + shaperW), px(12.0f + 222.0f * k), px(kPair - shaperW), px(124.0f * k));
         strip_.setBounds(px(24.0f), px(366.0f - cut), px(628.0f), px(38.0f));
         const float sw = std::min(px(590.0f), sources_.contentWidth());
         sources_.setBounds(px(1256.0f) - sw, px(373.0f - cut), sw, px(26.0f));
