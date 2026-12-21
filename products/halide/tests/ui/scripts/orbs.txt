@@ -1,0 +1,32 @@
+# The iPad's fingers on the filter display: two fingers move both orbs at once, each orb in its own gesture; two quick
+# taps by another finger reset an orb; a finger held still opens the orb's menu.
+tick 5
+param filt2Model 1
+param filt1Cutoff 200
+param filt2Cutoff 12000
+tick 12
+finger 1 down 820 220
+finger 2 down 1202 220
+expect gestures 4
+finger 1 drag 712 200
+finger 2 drag 1095 240
+expect filt1Cutoff 55.38 0.5
+expect filt1Res 0.3974 0.005
+expect filt2Cutoff 3843 20
+expect filt2Res 0.1410 0.005
+finger 1 up 712 200
+finger 2 up 1095 240
+tick 200
+expect gestures 0
+finger 3 down 1095 240
+finger 3 up 1095 240
+finger 4 down 1097 242
+finger 4 up 1097 242
+expect filt2Cutoff 7600
+expect filt2Res 0.16 0.0005
+expect filt1Cutoff 55.38 0.5
+finger 1 hold 712 200
+offers Reset to default
+choose Reset to default
+expect filt1Cutoff 3800
+tick 200

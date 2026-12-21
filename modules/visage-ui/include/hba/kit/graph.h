@@ -11,6 +11,8 @@
 #include "controls.h"
 #include "mod.h"
 
+#include <hba/ui/touch_router.h>
+
 #include <visage/graphics.h>
 
 #include <functional>
@@ -36,7 +38,7 @@ struct GridLine {
     bool major = false;
 };
 
-class Graph final : public visage::Frame, public Live {
+class Graph final : public visage::Frame, public Live, public hba::ui::TakesFingers {
   public:
     struct Handle {
         std::string name; // "Cutoff": shown with the values while hovered or held
@@ -122,7 +124,7 @@ class Graph final : public visage::Frame, public Live {
     // How lit a handle is: 1 while held, less while hovered.
     float glow(std::size_t handle) const;
     // Whether a handle is held (a drag in progress): a picture whose axes follow the values holds them still.
-    bool held() const { return drag_ >= 0 || partHeld_ >= 0; }
+    bool held() const { return !holds_.empty() || partHeld_ >= 0; }
 
     void tick() override;
     void draw(visage::Canvas& canvas) override;
@@ -132,16 +134,35 @@ class Graph final : public visage::Frame, public Live {
     void mouseMove(const visage::MouseEvent& e) override;
     void mouseExit(const visage::MouseEvent& e) override;
     bool mouseWheel(const visage::MouseEvent& e) override;
+    // A touch screen's fingers, a handle each, so two handles move at once (the mouse is finger 0).
+    bool fingerDown(int finger, const visage::MouseEvent& e) override;
+    void fingerDrag(int finger, const visage::MouseEvent& e) override;
+    void fingerUp(int finger, const visage::MouseEvent& e) override;
 
   private:
+    // A handle held by a finger, or by the mouse (finger 0).
+    struct Hold {
+        int finger = 0;
+        int handle = -1;
+        bool open = false; // its gesture is open (from its first move, so a click alone leaves no undo step)
+        visage::MouseButton button = visage::kMouseButtonNone;
+        float pointerX = 0.0f, pointerY = 0.0f; // where the drag has taken the handle (fine drags lag the pointer)
+        float lastX = 0.0f, lastY = 0.0f;
+    };
+    Hold* holdOf(int finger);
+    bool holds(int handle) const;
+    bool press(int finger, const visage::MouseEvent& e);
+    void drag(int finger, const visage::MouseEvent& e);
+    void release(int finger);
     float unitAlong(const Handle& h, bool horizontal, bool played) const;
+    // The nearest handle within reach, leaving out handles another finger holds.
     int nearest(float x, float y, float reach, bool bringable = false) const;
     bool isShown(std::size_t index) const { return !handles_[index].shown || handles_[index].shown(); }
     int primary(const Handle& h) const { return h.x >= 0 ? h.x : h.y; }
     void moveTo(Handle& h, float ux, float uy);
     void nudge(int id, float delta);
-    void open(const Handle& h);
-    void finish();
+    void open(Hold& hold);
+    void finish(Hold& hold);
     float key() const;
     void drawHandles(visage::Canvas& canvas);
     bool inPlot(float x, float y) const;
@@ -153,17 +174,14 @@ class Graph final : public visage::Frame, public Live {
     std::vector<Handle> handles_;
     std::vector<Smooth> glow_;
     float insetL_ = 0.0f, insetT_ = 0.0f, insetR_ = 0.0f, insetB_ = 0.0f;
-    int hover_ = -1, drag_ = -1;
+    int hover_ = -1;
+    std::vector<Hold> holds_;
     Parts parts_;
-    int partHover_ = -1, partHeld_ = -1;
+    int partHover_ = -1, partHeld_ = -1, partFinger_ = -1;
     std::string description_; // what `describe` says about the place under the pointer
     float describeX_ = 0.0f, describeY_ = 0.0f;
-    bool open_ = false;     // the held handle's gesture is open (from its first move, so a click alone
-                            // leaves no undo step)
     int jumpedHandle_ = -1; // the last press brought this handle to the pointer: a double-click resets it
-    visage::MouseButton button_ = visage::kMouseButtonNone;
-    float pointerX_ = 0.0f, pointerY_ = 0.0f; // where the drag has taken the handle (fine drags lag the pointer)
-    float lastX_ = 0.0f, lastY_ = 0.0f;
+    visage::MouseButton partButton_ = visage::kMouseButtonNone;
     float drawnKey_ = -1.0e30f;
 };
 

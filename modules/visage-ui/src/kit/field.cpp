@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/kit/field.h>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if defined(__APPLE__) && TARGET_OS_IOS
+#include <visage/app.h>
+
+#include <cctype>
+#endif
+
 namespace hba::kit {
 
 EditField::EditField(Context& context, std::string name) : visage::TextEditor(name), context_(context) {
@@ -90,6 +99,7 @@ void EditField::finish(bool commit) {
     commitUnchanged_ = false;
     const std::string typed = text().toUtf8();
     setVisible(false);
+    showKeyboard(false);
     if (commit && done && (allowSame || typed != opened_))
         done(typed);
 }
@@ -104,8 +114,26 @@ bool EditField::keyPress(const visage::KeyEvent& key) {
 
 void EditField::focusChanged(bool focused, bool clicked) {
     visage::TextEditor::focusChanged(focused, clicked);
+    showKeyboard(focused);
     if (!focused && !persistent_)
         finish(true); // a click away keeps what was typed
+}
+
+// A touch screen has no keyboard until a field asks for one. A value (it opens on a number) asks for the keys that
+// type numbers first, still one switch from letters for "1/8" or "2 Bars"; a name, for letters.
+void EditField::showKeyboard([[maybe_unused]] bool shown) {
+#if defined(__APPLE__) && TARGET_OS_IOS
+    const auto* editor = dynamic_cast<const visage::ApplicationEditor*>(context_.window);
+    visage::Window* window = editor != nullptr ? editor->window() : nullptr;
+    if (window == nullptr)
+        return;
+    const std::string typed = text().toUtf8();
+    const bool numeric =
+        !typed.empty() && (std::isdigit(static_cast<unsigned char>(typed.front())) != 0 ||
+                           typed.front() == '-' || typed.front() == '+' || typed.front() == '.');
+    const visage::Point at = positionInWindow();
+    window->setTextEntry(shown, {at.x, at.y, width(), height()}, numeric);
+#endif
 }
 
 } // namespace hba::kit

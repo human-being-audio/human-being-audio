@@ -28,7 +28,9 @@ template <class Base, class Id = typename Base::ParamId> class SnapshotGestures 
     int openGestures() const noexcept { return openParameters() + matrixOpen_ + curveOpen_ + faults_; }
 
   protected:
-    int openParameters() const noexcept { return static_cast<int>(std::count(open_.begin(), open_.end(), true)); }
+    int openParameters() const noexcept {
+        return static_cast<int>(std::count_if(open_.begin(), open_.end(), [](int held) { return held > 0; }));
+    }
     bool editingCurve() const noexcept { return curveOpen_; }
     bool editingMatrix() const noexcept { return matrixOpen_; }
 
@@ -38,16 +40,24 @@ template <class Base, class Id = typename Base::ParamId> class SnapshotGestures 
     }
 
   private:
+    // As the plug-in model counts them (hba/host/parameter_gestures.h): two controls can hold one parameter, two
+    // fingers on two handles of one graph, and it is one gesture until the last lets go. Only an end with none open
+    // is a fault.
     void parameter(Id id, bool down) {
         const auto i = static_cast<std::size_t>(id);
         if (i >= open_.size()) {
             ++faults_;
             return;
         }
-        gesture(open_[i], down);
+        if (down)
+            ++open_[i];
+        else if (open_[i] > 0)
+            --open_[i];
+        else
+            ++faults_;
     }
 
-    std::array<bool, static_cast<std::size_t>(Id::count)> open_{};
+    std::array<int, static_cast<std::size_t>(Id::count)> open_{};
     bool curveOpen_ = false;
     bool matrixOpen_ = false;
     int faults_ = 0;

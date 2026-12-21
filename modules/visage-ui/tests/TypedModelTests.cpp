@@ -258,6 +258,22 @@ TEST_CASE("Snapshot gestures can join parameter pairs, curves and matrix edits",
     CHECK(model.openGestures() == 0);
 }
 
+// As the plug-in model counts them (hba/host/parameter_gestures.h): two fingers on two handles of one graph can hold
+// one parameter twice, and it stays open until the last lets go.
+TEST_CASE("Snapshot gestures count the controls holding a parameter", "[kit][snapshot]") {
+    hba::kit::SnapshotGestures<tp::Model> model;
+    hba::kit::Model& kit = model;
+    constexpr auto gain = static_cast<int>(ParamId::gain);
+
+    kit.begin(gain);
+    kit.begin(gain);
+    CHECK(model.openGestures() == 1);
+    kit.end(gain);
+    CHECK(model.openGestures() == 1);
+    kit.end(gain);
+    CHECK(model.openGestures() == 0);
+}
+
 TEST_CASE("Snapshot gestures must close on the same parameter or matrix they opened", "[kit][snapshot]") {
     hba::kit::SnapshotGestures<tp::Model> model;
     hba::kit::Model& kit = model;
@@ -276,9 +292,10 @@ TEST_CASE("Snapshot gestures must close on the same parameter or matrix they ope
         kit.end(gain);
     }
     SECTION("Ending before beginning is a fault") { kit.end(gain); }
-    SECTION("Two begins on one parameter cannot cancel with two ends") {
+    SECTION("Two holds of one parameter cannot be closed by three ends") {
         kit.begin(gain);
         kit.beginJoined(gain);
+        kit.end(gain);
         kit.end(gain);
         kit.end(gain);
     }

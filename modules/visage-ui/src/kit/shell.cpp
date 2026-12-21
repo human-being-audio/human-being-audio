@@ -37,6 +37,8 @@ Shell::Shell(Context& context, float designWidth, float designHeight)
     learnOverlay_ = makeLearnOverlay(context_);
     host_.onKeyInput = [this] { context_.hideTip(); };
     host_.onFocusUnheld = [this](visage::Frame& frame) { setFocus(&frame, false); };
+    host_.touch().pressedElsewhere = [this](const visage::Frame* frame) { return frame == pressed_; };
+    host_.touch().focus = [this](visage::Frame* frame) { setFocus(frame, true); };
 }
 
 Shell::~Shell() { release(); }
@@ -168,7 +170,7 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
         break;
     case Pointer::down:
     case Pointer::doubleClick:
-        if (fingerHolds(target))
+        if (host_.touch().holds(target) && dynamic_cast<hba::ui::TakesFingers*>(target) == nullptr)
             break;
         pressed_ = target;
         {
@@ -195,57 +197,22 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
     }
 }
 
-bool Shell::fingerHeld(int finger) const {
-    return std::any_of(fingers_.begin(), fingers_.end(), [finger](const Finger& f) { return f.number == finger; });
-}
+bool Shell::fingerHeld(int finger) const { return host_.touch().isDown(finger); }
 
-bool Shell::fingerHolds(const visage::Frame* frame) const {
-    return std::any_of(fingers_.begin(), fingers_.end(), [frame](const Finger& f) { return f.pressed == frame; });
-}
-
-// As the iOS backend delivers a finger that is not the mouse: the control is entered just before the press and left
-// just after the release, since a finger has no hover.
+// The iPad's own rules (hba/ui/touch_router.h), with the shell's pointer as the mouse beside them.
 void Shell::finger(int finger, Pointer phase, float designX, float designY) {
-    auto& window = host_.window();
     const visage::Point at(designX * context_.scale, designY * context_.scale);
-    const auto eventFor = [&](visage::Frame* frame, bool down) {
-        visage::MouseEvent e;
-        e.event_frame = frame;
-        e.window_position = at;
-        e.position = at - frame->positionInWindow();
-        e.relative_position = e.position;
-        e.button_id = visage::kMouseButtonLeft;
-        e.button_state = down ? visage::kMouseButtonLeft : 0;
-        e.is_down = down;
-        e.is_cancelled = phase == Pointer::cancel;
-        e.repeat_click_count = 1;
-        return e;
-    };
-    const auto held =
-        std::find_if(fingers_.begin(), fingers_.end(), [finger](const Finger& f) { return f.number == finger; });
+    auto& touch = host_.touch();
     switch (phase) {
-    case Pointer::down: {
-        visage::Frame* target = window.frameAtPoint(at);
-        if (held != fingers_.end() || target == nullptr || target == pressed_ || fingerHolds(target))
-            break;
-        fingers_.push_back({finger, target});
-        target->onMouseEnter().callback(eventFor(target, false));
-        target->onMouseMove().callback(eventFor(target, false));
-        target->onMouseDown().callback(eventFor(target, true));
+    case Pointer::down:
+        touch.down(finger, at);
         break;
-    }
     case Pointer::drag:
-        if (held != fingers_.end())
-            held->pressed->onMouseDrag().callback(eventFor(held->pressed, true));
+        touch.move(finger, at);
         break;
-    case Pointer::cancel:
     case Pointer::up:
-        if (held != fingers_.end()) {
-            visage::Frame* const pressed = held->pressed;
-            fingers_.erase(held);
-            pressed->onMouseUp().callback(eventFor(pressed, false));
-            pressed->onMouseExit().callback(eventFor(pressed, false));
-        }
+    case Pointer::cancel:
+        touch.up(finger, at, phase == Pointer::cancel);
         break;
     case Pointer::move:
     case Pointer::doubleClick:

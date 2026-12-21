@@ -53,7 +53,7 @@ TEST_CASE("A script cannot pass by skipping a step or half a drag", "[script-con
                              "dismiss extra",
                              "wait 0 trailing",
                              "finger 2 drag 320 220",
-                             "finger 1 down 320 220",
+                             "finger 0 down 320 220",
                              "finger 2 press 320 220",
                              "finger 2 down 320"}) {
         CAPTURE(line);

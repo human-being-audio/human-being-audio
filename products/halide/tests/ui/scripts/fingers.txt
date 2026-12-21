@@ -8,16 +8,16 @@ tick 12
 down 300 250
 drag 360 220
 expect oscAPos 0.6877 0.005
-finger 2 down 810 220
-finger 2 drag 605 220
+finger 1 down 810 220
+finger 1 drag 605 220
 expect filt1Cutoff 20
 expect oscAPos 0.6877 0.005
 drag 420 200
 expect oscAPos 0.8111 0.005
 expect filt1Cutoff 20
 up 420 200
-finger 2 drag 1250 220
+finger 1 drag 1250 220
 expect filt1Cutoff 20000
 expect oscAPos 0.8111 0.005
-finger 2 up 1250 220
+finger 1 up 1250 220
 tick 200

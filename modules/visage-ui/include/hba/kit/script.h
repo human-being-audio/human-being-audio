@@ -2,7 +2,7 @@
 // The off-screen harness's script language, shared by every kit editor. One command per line, with
 // coordinates in design pixels:
 //   focus PAGE [TAB] | move X Y | hover X Y [MS] | down X Y | drag X Y | up X Y | cancel X Y | dbl X Y | wheel X Y D
-//   finger N down|drag|up|cancel X Y
+//   finger N down|drag|up|cancel|hold X Y
 //   shift 0|1 | alt 0|1 | right 0|1 | type TEXT | key NAME | tick N | time N | still N | wait MS | size PERCENT
 //   param KEY VALUE | print KEY | expect KEY VALUE [TOLERANCE] | note on|off | shot FILE
 //   choose OPTION | offers OPTION | greyed OPTION | lacks OPTION | dismiss | cc CC VALUE | focused NAME | named
@@ -19,9 +19,10 @@
 // would take it: off screen there is no window to hand focus to. `cc` gives a MIDI controller to the
 // model's MIDI learn table, and a move it makes sets the parameter through the kit's own mapping: the plug-in's
 // processor (hba/host/midi_learn.h) and its JUCE range are not in the harness.
-// `finger` is a finger down besides the pointer, as a touch screen has them (N from 2: the pointer is the first):
-// it presses the control it lands on and keeps it until its `up`, while the pointer and the other fingers move theirs.
-// A `finger N drag` whose finger holds no control ends the script, as a `drag` with no `down` does.
+// `finger` is a finger on a touch screen, played by the iPad's rules (Shell::finger; N from 1): it presses the control
+// it lands on, or one within reach, and keeps it until its `up`, while the pointer and the other fingers move theirs;
+// `hold` holds it still until the control's menu opens, then lifts it. A `finger N drag` whose finger is not down
+// ends the script, as a `drag` with no `down` does.
 // `hover` moves the pointer and lets MS (1000) of editor time pass; `size` shows the editor at one of the size
 // menu's steps (coordinates stay in design pixels). `key` presses F2, Delete, Backspace, Return,
 // Escape, Tab, Space, an arrow, Home, End, PageUp, PageDown, a digit or a letter (by its capital: `key M`) on the

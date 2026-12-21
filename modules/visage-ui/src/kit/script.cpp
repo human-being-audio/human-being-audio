@@ -322,12 +322,20 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
                 return invalid("expected X Y");
             shell.pointer(P::doubleClick, x, y, shift);
             shell.pointer(P::up, x, y, shift);
-        } else if (cmd == "finger") { // a finger down besides the pointer: "finger 2 down 300 120"
+        } else if (cmd == "finger") { // a finger on a touch screen: "finger 1 down 300 120", "finger 2 hold 810 220"
             int finger = 0;
             std::string what;
-            const char* expected = "expected N down|drag|up|cancel X Y, N from 2: the pointer is the first finger";
-            if (!args(finger, what, x, y) || finger < 2)
+            const char* expected = "expected N down|drag|up|cancel|hold X Y, N from 1";
+            if (!args(finger, what, x, y) || finger < 1)
                 return invalid(expected);
+            if (what == "hold") { // held still until its menu opens, then lifted
+                if (shell.fingerHeld(finger))
+                    return invalid("this finger is down already: lift it first");
+                shell.finger(finger, P::down, x, y);
+                shell.advance(static_cast<int>(std::ceil(hba::ui::TouchRouter::kHoldSeconds * 60.0)) + 1);
+                shell.finger(finger, P::up, x, y);
+                continue;
+            }
             const std::optional<P> phase = what == "down"     ? std::optional(P::down)
                                            : what == "drag"   ? std::optional(P::drag)
                                            : what == "up"     ? std::optional(P::up)
@@ -336,8 +344,7 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             if (!phase)
                 return invalid(expected);
             if (*phase == P::drag && !shell.fingerHeld(finger))
-                return invalid(
-                    "this finger holds no control: use finger N down X Y first, on a control nothing presses");
+                return invalid("this finger is not down: use finger N down X Y first");
             shell.finger(finger, *phase, x, y);
         } else if (cmd == "wheel") {
             if (!args(x, y, d))
