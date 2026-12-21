@@ -32,7 +32,7 @@ class Chooser final : public ParamFrame {
         hover_.target = active() ? 1.0f : 0.0f;
         if (hover_.step(context_.dt, 0.05f))
             redraw();
-        presence_.target = relevant() || active() ? 1.0f : 0.3f;
+        presence_.target = relevant() || active() ? 1.0f : kOutOfPlay;
         if (!primed_)
             presence_.value = presence_.target;
         presence_.step(context_.dt, 0.07f);

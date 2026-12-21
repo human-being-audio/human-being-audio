@@ -45,6 +45,10 @@ std::size_t bytesOf(const PrintBuffer& print) {
     return samples * sizeof(float);
 }
 
+template <class Chain> bool takesAnother(const Chain& prints) {
+    return !prints || prints->generation <= kMaxPresetPrints;
+}
+
 template <class Chain> PrintKind kindOf(const Chain& print) {
     return print.below ? PrintKind::stacked : PrintKind::first;
 }
@@ -377,6 +381,7 @@ void PrintStore::run() {
         }
         done->sound->audio = std::make_shared<const PrintBuffer>(std::move(print));
         done->sound->peaks = done->sound->audio->peaks;
+        std::erase_if(sounds_, [&](const auto& sound) { return sound.lock() == done->sound; });
         sounds_.push_back(done->sound);
         refresh();
         trim();
@@ -486,7 +491,7 @@ void PrintStore::browseAudioFileAsync(std::function<void(const juce::File&)> onC
 
 bool PrintStore::canStack() const {
     const juce::ScopedLock sl(lock_);
-    return !current_.prints || current_.prints->generation <= kMaxPresetPrints;
+    return takesAnother(current_.prints);
 }
 
 bool PrintStore::canStepBack() const {
@@ -633,7 +638,7 @@ PrintStore::Chain PrintStore::readChain(const juce::ValueTree& saved, const Prin
     Chain prints;
     for (const auto made : saved) {
         auto print = std::make_shared<Print>();
-        if (auto recipe = readRecipe(made)) {
+        if (auto recipe = takesAnother(prints) ? readRecipe(made) : nullptr) {
             print->generation = prints ? prints->generation + 1 : 2;
             print->recipe = std::move(recipe);
             print->sound = std::make_shared<Sound>(Sound{nullptr, readWave(made)});

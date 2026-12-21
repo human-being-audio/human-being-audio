@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -312,6 +313,21 @@ TEST_CASE("A session keeps every print's recipe beside the audio earlier release
         REQUIRE(restored.printStore.stepBack());
         CHECK(same(restored.printStore.playing(), imported));
     }
+    SECTION("a chain numbered past what a session can hold is not one") {
+        auto tree = treeOf(blob);
+        const auto asset = tree.getChildWithName("Print");
+        auto prints = asset.getChildWithName("Prints").createCopy();
+        juce::ValueTree base("Generation");
+        base.copyPropertiesFrom(asset, nullptr);
+        base.setProperty("generation", std::numeric_limits<int>::max() - 1, nullptr);
+        prints.removeChild(0, nullptr);
+        prints.addChild(base, 0, nullptr);
+        tree.removeChild(asset, nullptr);
+        tree.appendChild(prints, nullptr);
+        openSession(restored, tree);
+        CHECK(restored.printStore.tiles().empty());
+        CHECK_FALSE(restored.printStore.hasPrint());
+    }
 }
 
 TEST_CASE("An offline render plays the finished sound whatever was left open", "[plugin][prints]") {
@@ -482,4 +498,28 @@ TEST_CASE("Sounds past what Undo keeps are made again, the same", "[plugin][prin
     REQUIRE(store.waitForIdle(20000));
     CHECK(same(store.playing(), first));
     CHECK(played.size() == 4);
+}
+
+TEST_CASE("A print made again counts once towards what Undo keeps", "[plugin][prints]") {
+    ln::PrintRecipe recipe;
+    recipe.bpm = 300.0;
+    recipe.params[Id::printBars] = 0.0f;
+    const auto print = ln::Engine::renderPrint(recipe, nullptr);
+    std::size_t samples = print.left.size() + print.right.size();
+    for (std::size_t level = 0; level < print.mipLeft.size(); ++level)
+        samples += print.mipLeft[level].size() + print.mipRight[level].size();
+
+    ln::PrintStore store([](const ln::PrintStore::Playing&) {}, 3 * samples * sizeof(float));
+    std::vector<ln::PrintStore::Snapshot> made;
+    for (const float drive : {0.1f, 0.3f, 0.5f, 0.7f}) {
+        recipe.params[Id::drive] = drive;
+        store.print(recipe, false);
+        REQUIRE(store.waitForIdle(20000));
+        made.push_back(store.snapshot());
+    }
+    store.restore(made[0]);
+    REQUIRE(store.state() == ln::ui::PrintState::printing); // the oldest of four, and three fit
+    REQUIRE(store.waitForIdle(20000));
+    store.restore(made[2]);
+    CHECK(store.state() == ln::ui::PrintState::ready);
 }
