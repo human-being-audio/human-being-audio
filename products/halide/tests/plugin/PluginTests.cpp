@@ -501,7 +501,8 @@ TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]")
     hba::host::test::probeMemberIsolation<hl::PluginProcessor>();
 }
 
-TEST_CASE("Nitride plays what its editor plays, a finger a member channel, and a bypass drops it", "[plugin][mpe]") {
+TEST_CASE("Nitride plays what its editor plays, a finger a member channel, and through a bypass only its releases",
+          "[plugin][mpe]") {
     GuiSession s;
     auto& p = *s.proc;
     p.mpe.set(true);
@@ -532,4 +533,15 @@ TEST_CASE("Nitride plays what its editor plays, a finger a member channel, and a
     REQUIRE(p.played.push(0xb1, 74, 64));
     REQUIRE(p.played.push(0x91, 60, 100));
     CHECK(energy(16) > 0.05);
+
+    // The finger lifts while the host bypasses the plug-in: the note is not still down when the bypass ends.
+    p.processBlockBypassed(bypassed, none);
+    REQUIRE(p.played.push(0x81, 60, 0));
+    p.processBlockBypassed(bypassed, none);
+    const double ringing = energy(16);
+    INFO("the 16 blocks after the bypass: " << ringing);
+    (void)energy(1500);
+    const double later = energy(16);
+    INFO("16 blocks, 1500 blocks later: " << later);
+    CHECK(later < 1.0e-6);
 }

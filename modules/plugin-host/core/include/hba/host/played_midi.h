@@ -4,7 +4,8 @@
 // them as it plays its MIDI input. An instrument that plays MPE is played with MPE's messages, a finger a channel.
 //
 // One thread pushes and one drains. A queue the audio thread has stopped draining fills: a push then fails, and the
-// next drain says a message was lost, so the processor silences its notes rather than leave one without its note-off.
+// next drain says a message was lost and empties the queue, so the processor silences its notes and none is left
+// without its note-off, sounding or still waiting to be played.
 #pragma once
 
 #include <hba/dsp/nonblocking.h>
@@ -38,7 +39,7 @@ class PlayedMidi {
     }
 
     // The audio thread: handle(status, data1, data2) for each message, in the order pushed. False when a message
-    // was lost since the last drain, after the ones that were not have been handled.
+    // was lost since the last drain: those pushed before the drain began have been handled, and the rest are gone.
     template <typename Handle> [[nodiscard]] bool drain(Handle&& handle) noexcept {
         const std::size_t tail = tail_.load(std::memory_order_acquire);
         std::size_t head = head_.load(std::memory_order_relaxed);
@@ -48,7 +49,12 @@ class PlayedMidi {
                    static_cast<std::uint8_t>(packed >> 16));
         }
         head_.store(head, std::memory_order_release);
-        return !lost_.exchange(false, std::memory_order_acq_rel);
+        if (!lost_.exchange(false, std::memory_order_acq_rel))
+            return true;
+        // Every message pushed before the lost one is in the queue by now, and one of them may be the note-on
+        // whose note-off it was.
+        head_.store(tail_.load(std::memory_order_acquire), std::memory_order_release);
+        return false;
     }
 
   private:

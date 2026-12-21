@@ -169,7 +169,13 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
-    (void)played.drain([](std::uint8_t, std::uint8_t, std::uint8_t) {});
+    // A bypassed instrument starts nothing, but a note the editor released is released: its voice would still be
+    // held when the bypass ends.
+    if (!played.drain([this](std::uint8_t status, std::uint8_t data1, std::uint8_t data2) {
+            if (const juce::MidiMessage message(status, data1, data2); message.isNoteOff())
+                handleMidi(message);
+        }))
+        engine_.allNotesOff();
     juce::AudioProcessor::processBlockBypassed(buffer, midi);
 }
 
