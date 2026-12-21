@@ -63,3 +63,16 @@ replace_once("${client}/juce_audio_plugin_client_AUv3.mm"
     "    void reset()\n    {\n        midiMessages.clear();\n        {\n            const ScopedLock sl (getAudioProcessor().getCallbackLock());\n            getAudioProcessor().reset();\n        }\n"
     "Find JuceAudioUnitv3's reset in this JUCE's wrapper and make it call the processor's reset under its callback "
     "lock here (or drop this, and the check in hba_add_juce, if JUCE now does).")
+
+# AAX requires consecutive context fields. Reserve absent MIDI nodes just like JUCE's unused meter and sidechain.
+foreach(direction IN ITEMS In Out)
+    set(name "JucePlugin_Name")
+    if(direction STREQUAL "Out")
+        string(APPEND name " \" Out\"")
+    endif()
+    set(node "check (desc.AddMIDINode (JUCEAlgorithmIDs::midiNode${direction}, AAX_eMIDINodeType_Local${direction}put,\n                                     ${name}, 0xffff));")
+    replace_once("${client}/juce_audio_plugin_client_AAX.cpp"
+        "${node}"
+        "${node}\n        else\n            check (desc.AddPrivateData (JUCEAlgorithmIDs::midiNode${direction}, sizeof (uintptr_t)));"
+        "Check how the AAX wrapper reserves the context field when MIDI ${direction} is disabled.")
+endforeach()

@@ -67,6 +67,15 @@ class Validator(unittest.TestCase):
             with self.assertRaises(ValueError):
                 aax_validator.check_report(invalid, test, "diptych", False)
 
+    def test_passing_description_must_have_no_warnings(self):
+        test = "test.describe_validation"
+        ok = "Test stage completed and PASSED"
+        aax_validator.check_report(report(test, {"logs": ok}), test, "diptych", False)
+        warning = "WARNING: Algorithm context contains gaps between registered fields."
+        for result in ({"logs": [warning, ok]}, {"logs": warning}, {"logs": ok, "result_code_warning": ["-14001"]}):
+            with self.subTest(result=result), self.assertRaisesRegex(ValueError, "diptych.*AAX"):
+                aax_validator.check_report(report(test, result), test, "diptych", False)
+
     def test_identity_and_automation(self):
         item = aax.PRODUCTS["kindred"]
         test = "test.page_table.automation_list"

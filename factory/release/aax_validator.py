@@ -45,7 +45,14 @@ def check_report(output: bytes, test: str, slug: str, synth: bool) -> None:
     manufacturer = fourcc(studio["aaxManufacturerCode"])
     product = fourcc(item["pluginCode"])
     result = report["result"]
-    if test == "info.productids":
+    if test == "test.describe_validation":
+        logs = result["logs"]
+        for line in logs if isinstance(logs, list) else [logs]:
+            if "WARNING:" in line:
+                raise ValueError(f"{slug}: AAX configuration {line}")
+        if result.get("result_code_warning"):
+            raise ValueError(f"{slug}: AAX configuration warning {result['result_code_warning']}")
+    elif test == "info.productids":
         ids = result[""]
         if (result["effect_id"], ids["manu_id"], ids["prod_id"]) != (item["bundle"], manufacturer, product):
             raise ValueError(f"{slug}: AAX identity differs from studio.json")
