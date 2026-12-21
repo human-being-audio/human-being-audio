@@ -730,10 +730,10 @@ def _module_graph(root: Path) -> _ModuleGraph:
         if "hba_allocation_probe" in cm:
             all_roots.extend(alloc_sources)
             rt_roots.extend(alloc_sources)
-        if "hba_product_tests(" in cm:
+        product_tests = re.search(r"\bhba_product_tests\s*\(", cm)
+        if product_tests:
             all_roots.extend(program_test_sources)
-            all_roots.extend(clap_probe_sources)
-        elif "hba_clap_plugins(" in cm:
+        if product_tests or re.search(r"\bhba_enable_catch2_tests\s*\(", cm):
             all_roots.extend(clap_probe_sources)
 
         for dep in reach_modules(all_roots, slug):
