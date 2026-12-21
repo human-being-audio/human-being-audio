@@ -425,10 +425,45 @@ class NativeQualityTests(unittest.TestCase):
             "modules' units again",
         )
 
+    def test_product_flags_cannot_change_a_target_linted_by_another_product(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copy(native.ROOT / "cmake/StudioHelpers.cmake", root)
+            (root / "kit.cpp").touch()
+            (root / "CMakeLists.txt").write_text(
+                "cmake_minimum_required(VERSION 3.25)\n"
+                "project(probe LANGUAGES CXX)\n"
+                "include(StudioHelpers.cmake)\n"
+                "add_library(hba_studio_kit STATIC kit.cpp)\n"
+                "add_library(product STATIC kit.cpp)\n"
+                "hba_share_lint(hba_studio_kit)\n"
+                "add_subdirectory(tests)\n"
+            )
+            (root / "tests").mkdir()
+            for target in ("product", "hba_studio_kit"):
+                with self.subTest(target=target):
+                    (root / "tests/CMakeLists.txt").write_text(
+                        f"target_compile_definitions({target} PRIVATE HBA_AUDIT_ONLY=1)\n"
+                    )
+                    run = subprocess.run(
+                        ["cmake", "-S", ".", "-B", "build"], cwd=root, capture_output=True, text=True, check=False
+                    )
+                    if target == "product":
+                        self.assertEqual(run.returncode, 0, run.stderr)
+                    else:
+                        self.assertNotEqual(run.returncode, 0)
+                        self.assertIn("hba_studio_kit", run.stderr)
+                        self.assertIn("COMPILE_DEFINITIONS", run.stderr)
+
     def test_the_shared_lint_product_builds_every_studio_wide_target(self):
         # A unit leaves a product's clang-tidy check only for a target the run's shared lint product builds too: one
         # the studio's own CMake defines, and the product's for nothing it links.
         studio = native.cmake_text(native.ROOT / "modules") + native.cmake_text(native.ROOT / "cmake")
+        self.assertEqual(
+            set(re.findall(r"\bhba_share_lint\((\w+)\)", studio)),
+            native.SHARED_LINT_TARGETS,
+            "Protect each shared lint target at its definition with hba_share_lint",
+        )
         for target in sorted(native.SHARED_LINT_TARGETS):
             with self.subTest(target=target):
                 self.assertRegex(
