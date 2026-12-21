@@ -1553,10 +1553,6 @@ def editor_commands(
     return list(commands.values()), indexed
 
 
-# The targets the studio's own CMake defines and every product builds from the same files with the same flags
-# (modules/visage-ui/CMakeLists.txt, cmake/StudioProject.cmake's hba_add_clap_host_tests): on 2026-12-14 each of their
-# units compiled with one command in all 21 products built here. A unit a product's own target compiles, its plug-in
-# or a test linked to it, reads that product's JucePlugin_ definitions and generated studio/Product.h, so it differs.
 SHARED_LINT_TARGETS = frozenset({"hba_studio_kit", "hba_visage_ui", "hba_clap_probe"})
 
 
@@ -1578,9 +1574,7 @@ def checked_elsewhere(
 ) -> set[str]:
     """The units of `units` that the run's shared lint product checks instead of `product`: those every object file of
     which a SHARED_LINT_TARGETS target compiles, and whose last compilation (`depends`, build_depends) read no identity
-    `product`'s build generates. A unit with no recorded outputs or dependencies stays `product`'s. On main's build of
-    2026-12-14 (run 49207533346) checking the shared ones in each product was most of the 22 to 25 minutes clang-tidy
-    took of each Ubuntu batch's 47 to 50."""
+    `product`'s build generates. A unit with no recorded outputs or dependencies stays `product`'s."""
     if not shared or shared == product:
         return set()
     empty: dict[str, Iterable[str]] = {}

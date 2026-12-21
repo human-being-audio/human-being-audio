@@ -65,6 +65,28 @@ function(hba_realtime_probe target source)
     endif()
 endfunction()
 
+function(hba_lint_inputs target mode)
+    foreach(prop IN ITEMS COMPILE_DEFINITIONS COMPILE_OPTIONS COMPILE_FLAGS COMPILE_FEATURES
+                          INCLUDE_DIRECTORIES LINK_LIBRARIES SOURCES PRECOMPILE_HEADERS
+                          CXX_STANDARD CXX_EXTENSIONS POSITION_INDEPENDENT_CODE)
+        get_property(current TARGET ${target} PROPERTY ${prop})
+        if(mode STREQUAL "capture")
+            set_property(TARGET ${target} PROPERTY HBA_LINT_${prop} "${current}")
+        else()
+            get_property(original TARGET ${target} PROPERTY HBA_LINT_${prop})
+            if(NOT "${original}" STREQUAL "${current}")
+                message(FATAL_ERROR "${target}: ${prop} changed after the shared lint target was defined. "
+                    "Apply product settings to the product target or move common settings to the shared definition.")
+            endif()
+        endif()
+    endforeach()
+endfunction()
+
+macro(hba_share_lint target)
+    hba_lint_inputs(${target} capture)
+    cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL hba_lint_inputs ${target} verify)
+endmacro()
+
 # Restrict developer/test/CLI executables to the host architecture when building
 # macOS universal (arm64;x86_64) releases, avoiding compiling test targets twice.
 function(hba_build_for_host_only target)
