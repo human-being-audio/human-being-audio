@@ -29,6 +29,21 @@ Move send(MidiLearn& learn, int cc, int value) {
 
 } // namespace
 
+TEST_CASE("MIDI learn agrees with the editor on all 128 controllers", "[midi-learn]") {
+    for (int cc = 0; cc < 128; ++cc) {
+        CAPTURE(cc);
+        auto learn = table();
+        const bool reserved =
+            cc == 0 || cc == 32 || cc == 6 || cc == 38 || (cc >= 96 && cc <= 101) || cc >= 120 || cc == 1 || cc == 64;
+        CHECK(learn.learnable(cc) == !reserved);
+        CHECK(learn.whyNot(cc).empty() == !reserved);
+        learn.arm(0);
+        CHECK_FALSE(send(learn, cc, 64).moved);
+        CHECK(learn.paramOf(cc) == (reserved ? MidiLearn::kNone : 0));
+        CHECK(send(learn, cc, 90).moved == !reserved);
+    }
+}
+
 TEST_CASE("An armed parameter learns the next controller, which then moves it", "[midi-learn]") {
     auto learn = table();
     CHECK_FALSE(send(learn, 20, 100).moved);
