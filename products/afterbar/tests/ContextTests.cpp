@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "Account.h"
+#include "Context.h"
+#include <hba/core/test/environment.h>
 #include "Helpers.h"
 #include "Shots.h"
 #include <set>
@@ -248,6 +250,7 @@ TEST_CASE("The request's text is every part of it in order, a recording as one l
     const auto text = requestText(body);
     size_t at = 0, recordings = 0;
     const auto request = Json::parse(body);
+    CHECK(text.starts_with(request["instructions"].get<std::string>()));
     for (const auto& part : request["input"][0]["content"]) {
         if (part["type"] == "input_text") {
             at = text.find(part["text"].get<std::string>(), at);
@@ -329,6 +332,66 @@ TEST_CASE("None leaves a new part the brief alone, All puts every part back, and
     control(ed, "Context all").onClick();
     for (int i = 0; i < 4; ++i)
         CHECK(control(ed, ("Context " + std::to_string(i + 1)).c_str()).getToggleState());
+    control(ed, "Undo").onClick();
+    for (int i = 0; i < 4; ++i)
+        CHECK_FALSE(s.p.book.get().lanes[size_t(i)].included);
+}
+
+TEST_CASE("All leaves a mix kept for reference out, where its layout put it", "[context][ui]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto song = exampleSong();
+    song.mode = Mode::part;
+    song.focus = 1;
+    song.lanes[0].mixReference = true;
+    song.lanes[0].included = false;
+    Session s(song);
+    control(*s.window, "Context none").onClick();
+    control(*s.window, "Context all").onClick();
+    CHECK_FALSE(s.p.book.get().lanes[0].included);
+    for (int i = 1; i < 4; ++i)
+        CHECK(s.p.book.get().lanes[size_t(i)].included);
+}
+
+TEST_CASE("Sixteen parts with long names all stay within reach of the context strip", "[context][ui]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Song song;
+    song.mode = Mode::part;
+    while (song.count() < maxLanes)
+        song.lanes.push_back(song.lanes[2]);
+    for (int i = 0; i < song.count(); ++i) {
+        song.lanes[size_t(i)].name = "A part with a long name " + std::to_string(i + 1);
+        song.lanes[size_t(i)].a = std::make_shared<Clip>(phrase(40 + i));
+    }
+    song.lanes[5].name = std::string(100, 'W');
+    Session s(song);
+    auto& ed = *s.window;
+    auto* strip = dynamic_cast<Context*>(control(ed, "Context none").getParentComponent());
+    REQUIRE(strip);
+    int shown = 0;
+    for (int i = 0; i < song.count(); ++i)
+        if (auto* chip = test::byId(ed, "Context " + juce::String(i + 1)); chip && chip->isVisible()) {
+            ++shown;
+            CHECK(chip->getRight() <= control(ed, "Context none").getX());
+            CHECK(chip->getWidth() <= 200);
+        }
+    const auto rest = strip->hidden();
+    CHECK(shown >= 4);
+    REQUIRE(shown + int(rest.size()) == song.count());
+    CHECK(control(ed, "Context more").getButtonText() == "+" + juce::String(int(rest.size())) + " more");
+    CHECK(strip->overflow().getNumItems() == int(rest.size()) + 1);
+    if (const auto folder = hba::core::test::environment("AB_SHOTS")) {
+        juce::File(*folder).getChildFile("context").createDirectory();
+        juce::FileOutputStream out(juce::File(*folder).getChildFile("context/05 sixteen long names.png"));
+        out.setPosition(0);
+        out.truncate();
+        juce::PNGImageFormat().writeImageToStream(ed.createComponentSnapshot(ed.getLocalBounds(), true, 2), out);
+    }
+    // A part that does not fit goes in and out from the list the strip opens.
+    const int last = rest.back().lane;
+    strip->flip(rest.back());
+    CHECK_FALSE(s.p.book.get().lanes[size_t(last)].included);
+    REQUIRE(strip->hidden().size() == rest.size());
+    CHECK_FALSE(strip->hidden().back().on);
 }
 
 TEST_CASE("The grid marks where the request writes its take", "[context][ui]") {
@@ -362,8 +425,11 @@ TEST_CASE("The request sheet shows each clip against the bars being written and 
     CHECK(picture.contains("Drums: left out"));
     CHECK(picture.contains("Bass: Take 02 before, writes 4 bars"));
     CHECK(picture.contains("Chords: A before, Take 03 during"));
-    const auto text = control<juce::TextEditor>(sheet, "Request text").getText().toStdString();
-    CHECK(text == requestText(proposal(s.p.book.get(), false).body));
+    auto& list = control<juce::TextEditor>(sheet, "Request text");
+    const auto request = proposal(s.p.book.get(), false).body;
+    test::untilUI([&] { return list.getText().toStdString() == requestText(request); });
+    const auto text = list.getText().toStdString();
+    CHECK(text.starts_with(Json::parse(request)["instructions"].get<std::string>()));
     CHECK(text.find("Track 3 ") != std::string::npos);
     CHECK(text.find("Track 1 ") == std::string::npos);
     control(sheet, "Apply").onClick();

@@ -8,7 +8,7 @@ namespace afterbar {
 // they land on, a row a part. A part left out shows as left out.
 class RequestPicture final : public juce::Component {
   public:
-    static constexpr int rowHeight = 24, names = 150;
+    static constexpr int rowHeight = 24, names = 118, side = 150;
     struct Block {
         juce::String text;
         bool written = false, audio = false;
@@ -23,6 +23,13 @@ class RequestPicture final : public juce::Component {
     int show(const Song& song, const Route& route, int most) {
         using Kind = Route::Item::Kind;
         rows.clear();
+        hidden = 0;
+        problem = route.issue;
+        setTitle("What the model gets");
+        setDescription(problem);
+        repaint();
+        if (problem.isNotEmpty())
+            return 1;
         const bool after = song.mode == Mode::continuation || song.mode == Mode::bridge;
         juce::StringArray said;
         for (int i = 0; i < song.count(); ++i) {
@@ -58,29 +65,32 @@ class RequestPicture final : public juce::Component {
         hidden = std::max(0, int(rows.size()) - most);
         if (hidden)
             rows.resize(size_t(most - 1)), ++hidden;
-        setTitle("What the model gets");
         setDescription(said.joinIntoString(". "));
-        repaint();
         return int(rows.size()) + (hidden ? 1 : 0);
     }
     void paint(juce::Graphics& g) override {
         using namespace juce;
-        const int column = (getWidth() - names) / 3;
+        if (problem.isNotEmpty()) {
+            label(g, problem, {0, 0, getWidth(), 2 * rowHeight}, 15, muted);
+            return;
+        }
+        // The bars being written hold a part's clip, a recording beside it and what is written, so they get the room.
+        const int starts[]{names, names + side, getWidth() - side, getWidth()};
         const char* heads[]{"Before", "The bars being written", "After"};
         for (int c = 0; c < 3; ++c)
-            heading(g, heads[c], {names + c * column + 4, 0, column - 8, rowHeight}, c == 1 ? ink : muted);
+            heading(g, heads[c], {starts[c] + 4, 0, starts[c + 1] - starts[c] - 8, rowHeight}, c == 1 ? ink : muted);
         g.setColour(ink.withAlpha(.05f));
-        g.fillRoundedRectangle(float(names + column), float(rowHeight), float(column), float(getHeight() - rowHeight),
-                               4);
+        g.fillRoundedRectangle(float(starts[1]), float(rowHeight), float(starts[2] - starts[1]),
+                               float(getHeight() - rowHeight), 4);
         int y = rowHeight;
         for (const auto& row : rows) {
             const auto hue = hues[row.lane];
             label(g, row.name, {0, y, names - 8, rowHeight}, 14, row.left ? quiet : hue, !row.left);
             if (row.left)
-                label(g, "left out", {names + column + 8, y, column - 16, rowHeight}, 13, quiet);
+                label(g, "left out", {starts[1] + 8, y, starts[2] - starts[1] - 16, rowHeight}, 13, quiet);
             for (int c = 0; c < 3; ++c) {
                 const auto& blocks = row.cells[size_t(c)];
-                auto cell = Rectangle<int>{names + c * column, y, column, rowHeight}.reduced(4, 2);
+                auto cell = Rectangle<int>{starts[c], y, starts[c + 1] - starts[c], rowHeight}.reduced(4, 2);
                 const int each =
                     blocks.empty() ? 0 : (cell.getWidth() - 4 * (int(blocks.size()) - 1)) / int(blocks.size());
                 for (const auto& block : blocks) {
@@ -97,7 +107,7 @@ class RequestPicture final : public juce::Component {
                         g.setColour(hue.withAlpha(.18f));
                         g.fillRoundedRectangle(box.toFloat(), 4);
                     }
-                    auto text = box.reduced(7, 0);
+                    auto text = box.reduced(5, 0);
                     if (block.audio) {
                         g.setColour(hue);
                         int x = text.removeFromRight(13).getX();
@@ -119,6 +129,7 @@ class RequestPicture final : public juce::Component {
   private:
     std::vector<Row> rows;
     int hidden = 0;
+    juce::String problem;
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override {
         return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::image);
     }
@@ -128,14 +139,17 @@ class RequestPicture final : public juce::Component {
 // where there are any.
 class RequestSheet final : public Card {
     RequestPicture picture;
+    Services& worker;
     SoundMap map;
     juce::TextEditor list;
+    // Reading a request measures its recordings, so its text is read on the worker and shown when it is ready.
+    std::future<std::string> reading;
     bool mapped = false;
     int top = 0, pictureHeight = 0, listHeight = 0;
 
   public:
     std::function<void(const Song&, juce::String)> suggest;
-    RequestSheet(Sheet& frame, Services& services) : Card(frame), map(services) {
+    RequestSheet(Sheet& frame, Services& services) : Card(frame), worker(services), map(services) {
         place(picture, "Request picture", 255, 0, 677, 0);
         place(map, "Sound map", 255, 332, 677, 266);
         map.suggest = [this](juce::String direction) {
@@ -149,15 +163,17 @@ class RequestSheet final : public Card {
         list.setFont(font(14));
         list.setIndents(14, 10);
     }
-    // Text is the request as the model reads it; the summary says the same to a screen reader with the picture.
-    void open(const Song& song, const juce::String& summary, const juce::String& text, const Route& route) {
+    // Read gives the request as the model reads it; the summary says the same to a screen reader with the picture.
+    template <class Read> void open(const Song& song, const juce::String& summary, const Route& route, Read read) {
         mapped = map.prepare(song, route);
         pictureHeight = RequestPicture::rowHeight * (1 + picture.show(song, route, mapped ? 6 : 9));
         listHeight = mapped ? 64 : 200;
         const int height = 108 + pictureHeight + 44 + listHeight + (mapped ? 44 + 266 : 0) + 16 + 42 + 24;
         top = std::max(4, (designHeight - height) / 2);
-        list.setText(text, false);
-        list.setCaretPosition(0);
+        reading = {};
+        list.setText(route.issue.empty() ? juce::String("Reading the request...") : juce::String(route.issue), false);
+        if (route.issue.empty())
+            reading = worker.run(std::move(read));
         sheet.open(*this, song);
         sheet.setDescription(summary + "\n" + picture.getDescription());
     }
@@ -174,11 +190,19 @@ class RequestSheet final : public Card {
     }
     void accept() override { sheet.close(); }
     void collect() override {
+        if (reading.valid() && reading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            try {
+                list.setText(reading.get(), false);
+            } catch (const std::exception& e) {
+                list.setText(e.what(), false);
+            }
+            list.setCaretPosition(0);
+        }
         if (isVisible() && map.isVisible())
             map.collect();
     }
-    void hidden() override { map.reset(); }
-    void closed(bool) override { map.reset(); }
+    void hidden() override { reset(); }
+    void closed(bool) override { reset(); }
     void paint(juce::Graphics& g) override {
         using namespace juce;
         paintCard(g, {217.f, float(top), 758.f, float(footer() + 42 + 24 - top)}, 13);
@@ -194,6 +218,10 @@ class RequestSheet final : public Card {
     }
 
   private:
+    void reset() {
+        reading = {};
+        map.reset();
+    }
     int textTop() const { return top + 108 + pictureHeight + 14; }
     int footer() const { return textTop() + 30 + listHeight + (mapped ? 44 + 266 : 0) + 16; }
 };

@@ -287,6 +287,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         expected.focus = view.focus;
         expected.send = view.send;
         for (int i = 0; i < view.count(); ++i) {
+            expected.lanes[i].mute = view.lanes[i].mute;
+            expected.lanes[i].solo = view.lanes[i].solo;
             expected.lanes[i].bendRange = view.lanes[i].bendRange;
             if (view.mode != Mode::vary)
                 expected.lanes[i].kit = view.lanes[i].kit;
@@ -855,8 +857,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             if (!everything)
                 extra.reset();
             change([&](Song& s) {
+                // A mix kept as the source of its parts is no part of the band.
                 for (int i = 0; i < s.count(); ++i)
-                    s.lanes[size_t(i)].included = everything;
+                    s.lanes[size_t(i)].included = everything && !s.lanes[size_t(i)].mixReference;
                 tell(everything ? "Every part is in the request." : "No other part goes with the request.");
             });
         };
@@ -866,10 +869,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         brief.onTextChange = [this] { typed(); };
         contents.onClick = [this] {
             const auto request = requests(view).main;
-            String text = plan.issue;
-            if (plan.issue.empty())
-                guard([&] { text = requestText(proposal(request.origin, request.band, request.extra).body); });
-            requestSheet.open(view, contents.getDescription(), text, plan);
+            requestSheet.open(view, contents.getDescription(), plan, [request] {
+                return requestText(proposal(request.origin, request.band, request.extra).body);
+            });
         };
         again.onClick = [this] {
             if (!p.recovered) {
@@ -1585,7 +1587,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                         break;
                     }
                 }
-            pick.setEnabled(free && matches && view.audible(view.focus) && l.takes.size() < takeLimit);
+            pick.setEnabled(free && matches && l.takes.size() < takeLimit);
             pick.setTooltip(l.takes.size() >= takeLimit ? "Save and clear a take to make room."
                             : matches
                                 ? "Combine bars from matching takes. No API call."

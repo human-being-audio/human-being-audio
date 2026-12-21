@@ -65,7 +65,8 @@ struct Offer {
     bool operator==(const Offer&) const = default;
 };
 std::vector<Offer> offers(const Song&, bool band, const Source& extra = {});
-// The request's own words in the order the model reads them, each recording as one line that says how long it is.
+// The request's words in the order the model reads them, its instructions first, each recording as one line that says
+// how large it is.
 std::string requestText(const std::string& body);
 struct Proposal {
     Source performance;

@@ -228,8 +228,8 @@ std::vector<Offer> offers(const Song& s, bool band, const Source& extra) {
 }
 
 std::string requestText(const std::string& body) {
-    std::string text;
     const auto request = Json::parse(body);
+    std::string text = request.at("instructions").template get<std::string>() + "\n\n";
     for (const auto& part : request.at("input").at(0).at("content")) {
         if (part.at("type") == "input_text")
             text += part.at("text").template get<std::string>();

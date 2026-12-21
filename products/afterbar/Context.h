@@ -8,7 +8,7 @@ namespace afterbar {
 // a dashed edge when it could, and a wave when sound goes with it.
 class Chip final : public juce::Button {
   public:
-    static constexpr int pad = 9, mark = 10, gap = 5, wave = 11;
+    static constexpr int pad = 9, mark = 10, gap = 5, wave = 11, longest = 150;
     Offer offer;
     juce::Colour hue = accent;
 
@@ -19,7 +19,7 @@ class Chip final : public juce::Button {
     }
     static juce::Font type() { return font(13, true); }
     static int width(const juce::String& text, bool audio) {
-        return 2 * pad + mark + gap + juce::GlyphArrangement::getStringWidthInt(type(), text) + 1 +
+        return 2 * pad + mark + gap + std::min(longest, juce::GlyphArrangement::getStringWidthInt(type(), text) + 1) +
                (audio ? gap + wave : 0);
     }
     void paintButton(juce::Graphics& g, bool over, bool down) override {
@@ -71,7 +71,7 @@ class Chip final : public juce::Button {
             box.removeFromRight(gap);
         }
         g.setFont(type());
-        g.drawText(getButtonText(), box, Justification::centredLeft, false);
+        g.drawText(getButtonText(), box, Justification::centredLeft, true);
     }
 };
 
@@ -103,8 +103,12 @@ class Context final : public juce::Component {
         all.setTooltip("Put every part in the request.");
         all.onClick = [this] { set(true); };
         rest.setComponentID("Context more");
-        rest.setTooltip("See everything the request carries.");
-        rest.onClick = [this] { more(); };
+        rest.setTooltip("The parts, prints and recordings that do not fit on the line.");
+        rest.onClick = [this] {
+            auto menu = overflow();
+            menu.setLookAndFeel(&getLookAndFeel());
+            menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&rest));
+        };
     }
     static juce::String id(const Offer& o) {
         const juce::String lane = "Context " + juce::String(o.lane + 1);
@@ -133,6 +137,23 @@ class Context final : public juce::Component {
                        ? "with"
                        : "over";
         return song.mode == Mode::part ? "from the brief alone" : "with nothing else";
+    }
+    // What does not fit on the line, each still one choice from in or out.
+    std::vector<Offer> hidden() const {
+        std::vector<Offer> list;
+        for (size_t i = 0; i < offers.size(); ++i)
+            if (!chips[i]->isVisible())
+                list.push_back(offers[i]);
+        return list;
+    }
+    juce::PopupMenu overflow() {
+        juce::PopupMenu menu;
+        for (size_t i = 0; i < offers.size(); ++i)
+            if (!chips[i]->isVisible())
+                menu.addItem(chips[i]->getTitle(), true, offers[i].on, [this, o = offers[i]] { flip(o); });
+        menu.addSeparator();
+        menu.addItem("What the model gets...", [this] { more(); });
+        return menu;
     }
     void show(const Song& song, bool band, std::vector<Offer> next) {
         offers = std::move(next);
