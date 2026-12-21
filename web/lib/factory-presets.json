@@ -1333,7 +1333,17 @@
     "categories": [
       {
         "category": "Character",
-        "presets": ["Hot Ladder", "Rust Howl", "Worn Tape"]
+        "presets": [
+          "Dub Siren",
+          "Hot Ladder",
+          "Rumble Seat",
+          "Rust Howl",
+          "Spillway Rush",
+          "Subway Pressure",
+          "Vowel Crusher",
+          "Warehouse Teeth",
+          "Worn Tape"
+        ]
       },
       {
         "category": "Comb",
@@ -1341,11 +1351,73 @@
       },
       {
         "category": "Follower",
-        "presets": ["Kick Duck", "Quack Pedal", "Snap Filter", "Touch Acid"]
+        "presets": [
+          "Answering Machine",
+          "Breathing Room",
+          "Kick Duck",
+          "Kick Lantern",
+          "Negative Space",
+          "Quack Pedal",
+          "Snap Filter",
+          "Touch Acid"
+        ]
+      },
+      {
+        "category": "Hybrids",
+        "presets": [
+          "Black Ice",
+          "Brass Monkey",
+          "Choir of Wires",
+          "Corner Shop Acid",
+          "Electric Eel",
+          "Factory Whistle",
+          "Fault Line",
+          "Iron Lung",
+          "Lava Lamp",
+          "Morning Glass",
+          "Pepper Mill",
+          "Polaroid Fade",
+          "Rubber Jaw",
+          "Spiral Staircase",
+          "Weather Radio",
+          "Witching Hour"
+        ]
       },
       {
         "category": "Init",
         "presets": ["Init"]
+      },
+      {
+        "category": "Kymogram",
+        "presets": [
+          "Broken Turbine",
+          "Concrete Animal",
+          "Folding Sky",
+          "Lime Battery",
+          "Magnetic Dust",
+          "Mercury Switch",
+          "Moon Dial",
+          "Motor Mouth",
+          "Opera Mask",
+          "Organ Loft",
+          "Sheet Lightning",
+          "Signal Mountain",
+          "Submarine Bay",
+          "Temple Singer",
+          "Two Bells",
+          "Wing Mirror"
+        ]
+      },
+      {
+        "category": "Nitride",
+        "presets": [
+          "Chrome Guillotine",
+          "Last Diode",
+          "Oil on Water",
+          "Polarity Club",
+          "Sine Furnace",
+          "Velvet Piston"
+        ]
       },
       {
         "category": "Phase",
@@ -1354,16 +1426,45 @@
       {
         "category": "Rhythmic",
         "presets": [
+          "Block Party",
+          "Brixton Glass",
+          "Cutback Alley",
           "Half Wobble",
+          "Hat Mirage",
           "Ping Shutter",
           "Quarter Pump",
+          "Roller Rink",
           "Sixteenth Gate",
+          "Snare Embassy",
           "Step Ladder"
         ]
       },
       {
+        "category": "Signature",
+        "presets": [
+          "Blackout Tent",
+          "Brass Knuckles",
+          "Glass Elevator",
+          "Night Bus Dub",
+          "Razorwire Reese",
+          "Siren on the Strand",
+          "The Bends",
+          "The Last Payphone"
+        ]
+      },
+      {
         "category": "Stereo",
-        "presets": ["Centre Drive", "Halo Sides", "Side Lift", "Split Decks"]
+        "presets": [
+          "Call from Orbit",
+          "Centre Drive",
+          "Ghost Train",
+          "Halo Sides",
+          "Mirror Lake",
+          "Side Lift",
+          "Split Decks",
+          "Twin Engines",
+          "Wide Awake"
+        ]
       },
       {
         "category": "Sweeps",
@@ -1374,7 +1475,7 @@
         "presets": ["Jaw Talk", "Loud Mouth", "Sung Note", "Twin Choir"]
       }
     ],
-    "total": 33
+    "total": 100
   },
   "aperture": {
     "categories": [
@@ -1601,6 +1702,48 @@
   "recoil": {
     "categories": [
       {
+        "category": "Bass",
+        "presets": [
+          "Basement Coil",
+          "Black Ice",
+          "Bottle Jack",
+          "Concrete Tide",
+          "Double Clutch",
+          "Earthmover",
+          "Engine Brake",
+          "Folding Floor",
+          "Kiln Pressure",
+          "Low Orbit",
+          "Magnetic Mud",
+          "Night Bus",
+          "Piston Choir",
+          "Rift Valley",
+          "Submarine Bell",
+          "Wrecking Crew"
+        ]
+      },
+      {
+        "category": "Chords",
+        "presets": [
+          "After Hours",
+          "Broken Arcade",
+          "Carousel Smoke",
+          "Clock Cathedral",
+          "Dust Organ",
+          "Fifth Avenue",
+          "Glass Stair",
+          "Hidden Sun",
+          "Marble Chapel",
+          "Midnight Ferry",
+          "Paper Strings",
+          "Rain Dial",
+          "Salt Lantern",
+          "Soft Landing",
+          "Sunken Brass",
+          "Velvet Rope"
+        ]
+      },
+      {
         "category": "Club",
         "presets": [
           "909 Hat Riser",
@@ -1659,6 +1802,48 @@
         ]
       },
       {
+        "category": "Stutter",
+        "presets": [
+          "Bamboo Relay",
+          "Blade Choir",
+          "Click Farm",
+          "Copper Rail",
+          "Fire Drill",
+          "Glass Cutter",
+          "Jackknife",
+          "Loose Change",
+          "Needle Rain",
+          "Pocket Rocket",
+          "Pulse Divide",
+          "Rubber Teeth",
+          "Signal Flare",
+          "Switchyard",
+          "Tin Can Riot",
+          "Typewriter"
+        ]
+      },
+      {
+        "category": "Throws",
+        "presets": [
+          "Alley Shout",
+          "Backward Glance",
+          "Bottle Choir",
+          "Breath Control",
+          "Cable Snap",
+          "Crowd Signal",
+          "Drum Portal",
+          "Echo Chamber",
+          "Ghost Operator",
+          "Jungle Horn",
+          "Last Orders",
+          "Metallic Kiss",
+          "Paper Chase",
+          "Pocket Dub",
+          "Siren Cut",
+          "Tunnel Vision"
+        ]
+      },
+      {
         "category": "Wave",
         "presets": [
           "Chrome Arc",
@@ -1670,7 +1855,7 @@
         ]
       }
     ],
-    "total": 36
+    "total": 100
   },
   "hba-g96": {
     "categories": [

@@ -248,7 +248,7 @@ int runScript(const std::string& scriptPath, SnapshotModel& model, bool saveShot
         return std::nullopt;
     };
     hooks.saveShots = saveShots;
-    return hba::kit::runScript(in, editor.shell(), model, hooks);
+    return hba::kit::runScript(in, editor.shell(), model, hooks, scriptPath.c_str());
 }
 
 // vl-ui-snapshot <out.png> [preset.json] [focus 0..6] [tab] [route 0..3] [satPost 0|1] [silent 0|1] [width height]

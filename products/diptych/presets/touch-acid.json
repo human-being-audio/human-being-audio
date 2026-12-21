@@ -194,7 +194,7 @@
         {
             "source": "Macro 6",
             "dest": "f2Cutoff",
-            "amount": 0.4
+            "amount": 0.29
         },
         {
             "source": "Macro 6",
@@ -219,7 +219,7 @@
         {
             "source": "Macro 6",
             "dest": "outputGain",
-            "amount": 0.206,
+            "amount": 0.243,
             "map": [
                 [
                     0.0,
@@ -229,13 +229,13 @@
                 ],
                 [
                     0.5,
-                    -1.0,
+                    -0.848,
                     0.0,
                     "line"
                 ],
                 [
                     1.0,
-                    -0.368,
+                    -0.998,
                     0.0,
                     "line"
                 ]

@@ -11,9 +11,20 @@ Hitglide solves the acoustic bridge between discrete rhythmic hits and pitched h
 - **Single-Clock PSOLA Fusion, Spectral-Matched Stereo Chords & LR4 Mono Sub Anchor.** A 16-voice sub-sample cubic-Hermite PSOLA grain pool shares one phase clock with a harmonic carrier (`Pure`, `Growl`, `Saw`, `Metal`, or live 8-band spectral `Matched`), quadrature stereo `ChordMode` voicings (`Mono`, `Octave`, `5th`, `Minor`, `Major`, `Min7`, `Sus2`), and a 24 dB/oct Linkwitz-Riley mono sub anchor (`subLock`, verified `>= 0.995` L/R correlation below `subSplitHz` even at 200% Width and 100% Space).
 - **Shared 23-Model Studio Filter, ADAA2 Drive & Hadamard Space.** Full 23-model filterbank with bidirectional `Fusion Sweep`, analytic RMS-compensated `ADAA2` tanh saturation, flat-magnitude allpass dispersion and air sheen (`Character`), unitary 4x4 Hadamard stereo diffusion (`Space`), smooth dry ducking, and a linked $C^2$ safety ceiling.
 - **Playable Mouse-First Stage, Touch Play & WAV/MIDI Drag-Out.** Tactile `FIRE`, `LATCH`, `TOUCH`, `FREEZE`, and `REV` performance pills, direct trajectory handles (`Start`, `Apex x Curve`, `Target Pitch`, `Shift+wheel` Dynamics) over the glowing 30 Hz fusion horizon, click-to-audition transient header, Last-4 Hit History chips (`1`-`4`) + `PIN`, a 2D `Cutoff x Fusion` performance pad with phase-lock ring, instant `WAV ↗` and Beat-1-locked `MIDI ↗` drag-out onto DAW tracks, and five live-preview deck pages verified against the engine by empirical truth tests (`tests/engine/TruthTests.cpp`).
-- **Modulation & 36 Factory Presets.** Four Motion modulators, a live `Fusion` trajectory modulator (`0..1` across the 30 Hz threshold), an input/sidechain `Env` follower, MIDI expression (`Key`, `Bend`, `Wheel`, `Slide`, `Pressure`), eight bespoke loudness-balanced performance macros per preset (host parameters 1 to 8), a 32-slot matrix with per-route response curves and `via` scaling, 64-step Undo/Redo, and A/B comparison.
+- **Modulation & 100 Factory Presets.** Four Motion modulators, a live `Fusion` trajectory modulator (`0..1` across the 30 Hz threshold), an input/sidechain `Env` follower, MIDI expression (`Key`, `Bend`, `Wheel`, `Slide`, `Pressure`), eight bespoke loudness-balanced performance macros per preset (host parameters 1 to 8), a 32-slot matrix with per-route response curves and `via` scaling, 64-step Undo/Redo, and A/B comparison.
 
 `rc-render` (`tools/render.cpp`) renders any preset over deterministic breakbeat, club house, phonk, and dreamwave phrases offline for listening and quantitative verification.
+
+## Playing the factory bank
+
+The original 36 sounds keep their host program numbers and sound the same with the macros at zero. The first macro still shapes the filter and now brings in a second change as you turn it. Reloading a factory sound can change the way a recorded sweep plays.
+
+The next four categories each add 16 sounds. On each one, turn the first macro to change how the rhythm becomes a note. The seventh brings in a second Motion lane. Try the wheel and pressure, or add your own routes in the four or more empty slots.
+
+- **Stutter** · Hold FIRE on Tin Can Riot and turn Rattle to push a rattling rim into a driven fifth. Release FIRE to stop the roll.
+- **Bass** · Play a kick loop through Earthmover. Quake pulls the bass note earlier in the bar and drives it harder.
+- **Chords** · Listen to Midnight Ferry over two bars. Wake lets the minor seventh break into separate bell hits sooner and leaves more room around them.
+- **Throws** · Feed a short vocal line into Ghost Operator. Dial moves the crest of the pitch arc and sweeps the vowel filter.
 
 ## Building
 

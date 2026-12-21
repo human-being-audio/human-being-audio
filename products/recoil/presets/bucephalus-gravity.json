@@ -123,7 +123,7 @@
         "captureBand": "Full"
     },
     "macroNames": [
-        "Darken",
+        "Marble",
         "Early",
         "Pitch",
         "Formant",
@@ -141,7 +141,27 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": -0.58
+            "amount": -0.487,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.56,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
@@ -150,8 +170,28 @@
         },
         {
             "source": "Macro 1",
-            "dest": "filterFusion",
-            "amount": -0.52
+            "dest": "spaceMix",
+            "amount": 0.37,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.35,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
@@ -166,7 +206,7 @@
         {
             "source": "Macro 3",
             "dest": "targetNote",
-            "amount": 0.52
+            "amount": 0.75
         },
         {
             "source": "Macro 3",
@@ -201,7 +241,7 @@
         {
             "source": "Macro 5",
             "dest": "filterCutoff",
-            "amount": 0.34
+            "amount": -0.56
         },
         {
             "source": "Macro 5",
@@ -241,7 +281,17 @@
         {
             "source": "Macro 7",
             "dest": "filterCutoff",
-            "amount": 0.36
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.19
+        },
+        {
+            "source": "Macro 7",
+            "dest": "grainPitch",
+            "amount": -0.72
         },
         {
             "source": "Macro 8",

@@ -2,6 +2,7 @@
 // The editor's model (the kit's reading of Diptych): where a handle's ring sits at rest, what a drag stores through
 // the routes, how far a route reaches on each control, what a route's `via` does to it, and that the pictures draw
 // what the engine plays.
+#include <hba/kit/controls.h>
 #include "fake_model.h"
 #include "gallery.h"
 #include "pictures.h"
@@ -15,9 +16,42 @@
 #include <cmath>
 #include <complex>
 #include <memory>
+#include <sstream>
+#include <hba/kit/script.h>
 
 namespace {
 constexpr int kFreeSlot = 20; // past the default routes
+}
+
+TEST_CASE("A script cannot pass by skipping a step or half a drag", "[script-contract]") {
+    dp::ui::FakeModel model;
+    hba::kit::Context context(model);
+    hba::kit::Shell shell(context, 1280, 820);
+    hba::kit::ScriptHooks hooks;
+    int writes = 0;
+    hooks.setParam = [&](int, float) { ++writes; };
+    hooks.openGestures = [] { return 0; };
+    auto run = [&](const std::string& line) {
+        std::istringstream input("# rehearsal\n" + line + "\n");
+        return hba::kit::runScript(input, shell, model, hooks);
+    };
+    for (const auto* line : {"drag 320 220 540 180", "click 645 73", "assert openGestures == 0", "drag 320",
+                             "drag 320 220", "param macro1 0.5 extra", "param macro1 bad", "param missing 1",
+                             "print missing", "expect macro1", "expect macro1 0 bad", "shift 2", "note maybe",
+                             "focus 2 bad", "key Unknown", "dismiss extra", "wait 0 trailing"}) {
+        CAPTURE(line);
+        CHECK(run(line) != 0);
+    }
+    CHECK(writes == 0);
+    CHECK(run("param macro1 0.5") == 0);
+    CHECK(writes == 1);
+    CHECK(run("expect gestures 0") == 0);
+    int open = 0;
+    hooks.openGestures = [&] { return open; };
+    hooks.note = [&](bool on) { open = on ? 1 : 0; };
+    CHECK(run("note on\nexpect gestures 0\nnote off") != 0);
+    CHECK(run("note on\nexpect gestures 1\nnote off") == 0);
+    CHECK(run("note on") == 2);
 }
 
 TEST_CASE("At rest the routes play the macros where they are set, and a handle stores through them", "[ui]") {
@@ -120,6 +154,117 @@ TEST_CASE("Playing a saved shape sets its length and feel only on an independent
     CHECK(dp::kModRateQuarters[static_cast<std::size_t>(model.get(rate))] == 1.0);
     CHECK(model.get(feel) == 1.0f);
     CHECK(model.openGestures() == 0);
+}
+
+TEST_CASE("A cancelled Tape stops on the last deliberate value", "[tape-cancel]") {
+    enum class End { release, cancel, hide };
+    constexpr auto id = dp::ParamId::f1Cutoff;
+    using Tape = hba::kit::Tape;
+    for (const auto ending : {End::release, End::cancel, End::hide}) {
+        CAPTURE(static_cast<int>(ending));
+        dp::ui::FakeModel model;
+        hba::kit::Context context(model);
+        model.set(id, 1200.0f);
+        Tape tape(context, id);
+        tape.setBounds(0, 0, 440, 60);
+        tape.tick();
+        visage::MouseEvent e;
+        e.button_id = visage::kMouseButtonLeft;
+        e.position = {220, 20};
+        tape.mouseDown(e);
+        e.position.x = 192;
+        tape.mouseDrag(e);
+        tape.tick();
+        const auto held = model.get(id);
+        REQUIRE(held > 1200.0f);
+        e.button_id = visage::kMouseButtonRight;
+        tape.mouseUp(e);
+        CHECK(model.openGestures() == 1);
+        if (ending == End::hide) {
+            tape.setDrawing(false);
+            tape.tick();
+            tape.setDrawing(true);
+        } else {
+            e.is_cancelled = ending == End::cancel;
+            e.button_id = e.is_cancelled ? visage::kMouseButtonNone : visage::kMouseButtonLeft;
+            tape.mouseUp(e);
+        }
+        CHECK(model.openGestures() == (ending == End::release ? 1 : 0));
+        for (int n = 0; n < 6; ++n)
+            tape.tick();
+        if (ending == End::release)
+            CHECK(model.get(id) > held);
+        else
+            CHECK(model.get(id) == held);
+        for (int n = 0; n < 120; ++n)
+            tape.tick();
+        CHECK(model.openGestures() == 0);
+    }
+}
+
+TEST_CASE("Only a completed Tape click opens a readout", "[tape-cancel]") {
+    for (bool menu : {false, true}) {
+        for (bool cancel : {false, true}) {
+            CAPTURE(menu, cancel);
+            dp::ui::FakeModel model;
+            hba::kit::Context context(model);
+            bool editing = false;
+            context.editText = [&](auto&&...) { editing = true; };
+            context.keepMenus = true;
+            hba::kit::Tape tape(context, menu ? dp::ParamId::f1Model : dp::ParamId::f1Cutoff);
+            tape.setCompact(true);
+            tape.setBounds(0, 0, 150, 60);
+            tape.tick();
+            visage::MouseEvent e;
+            e.position = {24, 20};
+            e.button_id = visage::kMouseButtonLeft;
+            tape.mouseDown(e);
+            e.is_cancelled = cancel;
+            tape.mouseUp(e);
+            CHECK(editing == (!menu && !cancel));
+            CHECK(context.shownMenu.has_value() == (menu && !cancel));
+            CHECK(model.openGestures() == 0);
+        }
+    }
+}
+
+TEST_CASE("Cancelling Tape depth leaves an existing quiet route alone", "[tape-cancel]") {
+    enum class End { release, cancel, hide };
+    for (bool existing : {false, true}) {
+        for (const auto ending : {End::release, End::cancel, End::hide}) {
+            CAPTURE(existing, static_cast<int>(ending));
+            dp::ui::FakeModel model;
+            hba::kit::Context context(model);
+            constexpr auto id = dp::ParamId::f1Cutoff;
+            const int dest = static_cast<int>(id);
+            context.selectedSource = model.macroSource(0);
+            const int slot = model.findRoute(context.selectedSource, dest);
+            REQUIRE(slot >= 0);
+            auto route = model.route(slot);
+            route.amount = 0.002f;
+            model.setRoute(slot, existing ? route : hba::kit::Route{});
+            hba::kit::Tape tape(context, id);
+            tape.setBounds(0, 0, 440, 60);
+            visage::MouseEvent e;
+            e.modifiers = visage::kModifierAlt;
+            e.button_id = visage::kMouseButtonLeft;
+            tape.mouseDown(e);
+            REQUIRE(model.findRoute(context.selectedSource, dest) >= 0);
+            REQUIRE(model.openGestures() == 1);
+            if (ending == End::hide) {
+                tape.setDrawing(false);
+                tape.tick();
+            } else {
+                e.is_cancelled = ending == End::cancel;
+                tape.mouseUp(e);
+            }
+            CHECK(model.openGestures() == 0);
+            if (existing && ending != End::release)
+                CHECK(model.route(slot) == route);
+            else
+                CHECK(model.findRoute(context.selectedSource, dest) == -1);
+        }
+    }
 }
 
 TEST_CASE("Every gallery choice selects the named filter and refreshes the response without touching the other slot",

@@ -10,7 +10,9 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
+#include <utility>
 
 namespace {
 
@@ -110,6 +112,62 @@ TEST_CASE("Recoil preset JSON round-trips and validates factory presets", "[core
             const auto loaded = rc::parsePreset(readText(entry.path()), &presetErr);
             INFO(entry.path().filename().string() << ": " << presetErr);
             REQUIRE(loaded.has_value());
+        }
+    }
+}
+
+TEST_CASE("Hitglide factory files keep host order and eight playable controls per sound", "[core][presets]") {
+    const std::filesystem::path dir(RC_PRESET_DIR);
+    const auto bank = hba::core::snapshotFiles<rc::FactoryOrder>(dir / "init.json", rc::parsePreset);
+    REQUIRE(bank.size() == 100);
+    std::ifstream programs(dir / "programs.txt");
+    std::set<rc::MacroNames> names;
+    using Layout = std::set<std::pair<rc::ModSource, rc::ModDest>>;
+    std::set<Layout> layouts;
+    for (const auto& item : bank) {
+        const auto& preset = item.preset;
+        INFO(preset.name);
+        std::string file;
+        REQUIRE(std::getline(programs, file));
+        CHECK(std::filesystem::path(item.file).filename() == file);
+        CHECK(names.insert(preset.macroNames).second);
+        std::set<rc::ModSource> played;
+        Layout layout;
+        int free = 0;
+        bool shaped = false;
+        bool movesTiming = false;
+        bool bringsInMotion = false;
+        for (const auto& route : preset.routes) {
+            if (!route.active()) {
+                ++free;
+                continue;
+            }
+            played.insert(route.source);
+            if (route.source >= rc::ModSource::macro1)
+                layout.emplace(route.source, route.dest);
+            if (route.source == rc::ModSource::mod2 && route.via == rc::ModSource::macro7)
+                bringsInMotion = true;
+            if (route.source == rc::ModSource::macro1) {
+                shaped |= route.map.count > 2;
+                const auto id = rc::modDestInfo(route.dest).param;
+                movesTiming |= id == rc::ParamId::curve || id == rc::ParamId::apex;
+            }
+        }
+        CHECK(layouts.insert(layout).second);
+        CHECK(free >= 4);
+        CHECK(shaped);
+        for (int m = 0; m < rc::kMacroCount; ++m) {
+            CHECK(played.contains(rc::macroSource(m)));
+            CHECK(preset.params[rc::macroParam(m)] == 0.0f);
+        }
+        if (preset.category == "Stutter")
+            CHECK(preset.params.choice(rc::ParamId::shape) == static_cast<int>(rc::Shape::stutter));
+        if (preset.category == "Bass" || preset.category == "Stutter" || preset.category == "Chords" ||
+            preset.category == "Throws") {
+            CHECK(movesTiming);
+            CHECK(bringsInMotion);
+            CHECK(played.contains(rc::ModSource::wheel));
+            CHECK(played.contains(rc::ModSource::pressure));
         }
     }
 }

@@ -5,6 +5,9 @@
 #include "rc/modulators.h"
 #include "rc/params.h"
 
+#include <hba/core/preset_order.h>
+
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -12,6 +15,13 @@
 namespace rc {
 
 inline constexpr int kPresetVersion = 1;
+
+inline constexpr std::array<std::string_view, 11> kPresetCategories{
+    "Init", "Club", "DnB", "Hip-Hop", "IDM", "Phonk", "Wave", "Stutter", "Bass", "Chords", "Throws"};
+
+struct FactoryOrder : hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byName> {
+    static constexpr std::string_view opening = "Init";
+};
 
 struct Preset {
     std::string name = "Init";

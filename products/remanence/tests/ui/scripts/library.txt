@@ -81,4 +81,4 @@ up 148 537
 right 0
 tick 10
 shot library-menu.png
-assert openGestures == 0
+expect gestures 0

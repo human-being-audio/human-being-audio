@@ -326,6 +326,26 @@ TEST_CASE("A player's preset saved under a factory preset's name is the one the 
     CHECK(current() == "Init/Init");
 }
 
+TEST_CASE("Renaming the selected user preset keeps its folder and unsaved sound", "[preset-rename]") {
+    Session session;
+    REQUIRE(scratchFolder().getChildFile("Bass").createDirectory());
+    session.write("Bass/Original.json", R"({"name":"Original","level":0.3})");
+    session.write("Init.json", R"({"name":"Init","level":0.4})");
+    auto& state = session.processor.state;
+    hba::host::StudioPresetBank<Traits> bank(state);
+    auto programs = hba::host::HostPrograms::bankOf(bank);
+    REQUIRE(names(bank).back() == "Bass/Original");
+    programs.load(static_cast<int>(bank.all().size()) - 1);
+    state.getParameter("level")->setValueNotifyingHost(0.75f);
+    REQUIRE(scratchFolder().getChildFile("Bass/Original.json").deleteFile());
+    session.write("Bass/Init.json", R"({"name":"Init","level":0.3})");
+    programs.userPresetWritten("Init", "Bass");
+    CHECK(programs.currentName() == "Init");
+    REQUIRE(names(bank).back() == "Bass/Init");
+    CHECK(bank.selectedIndex() == static_cast<int>(bank.all().size()) - 1);
+    CHECK(state.getParameter("level")->getValue() == 0.75f);
+}
+
 TEST_CASE("The host's program list and the library read the bank as they read every product's", "[preset-bank]") {
     Session session;
     hba::host::StudioPresetBank<Traits> bank(session.processor.state);

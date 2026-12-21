@@ -195,6 +195,10 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
     }
 }
 
+bool Shell::fingerHeld(int finger) const {
+    return std::any_of(fingers_.begin(), fingers_.end(), [finger](const Finger& f) { return f.number == finger; });
+}
+
 bool Shell::fingerHolds(const visage::Frame* frame) const {
     return std::any_of(fingers_.begin(), fingers_.end(), [frame](const Finger& f) { return f.pressed == frame; });
 }

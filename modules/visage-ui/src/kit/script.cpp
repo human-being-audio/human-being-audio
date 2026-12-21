@@ -224,10 +224,12 @@ bool controller(Model& model, const ScriptHooks& hooks, int cc, int value) {
 }
 } // namespace
 
-int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& hooks) {
+int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& hooks, const char* source) {
     using P = Shell::Pointer;
     const auto open = [&hooks] { return hooks.openGestures ? hooks.openGestures() : 0; };
     const auto read = [&](const std::string& key) {
+        if (key == "gestures" && hooks.openGestures)
+            return std::optional<float>(static_cast<float>(open()));
         if (auto v = readTip(shell, model, key))
             return v;
         if (auto v = readLearn(shell, model, key))
@@ -241,17 +243,33 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
     std::string line;
     bool shift = false, alt = false, right = false;
     int failures = 0;
+    int number = 0;
     while (std::getline(in, line)) {
+        ++number;
         std::istringstream ls(line);
         std::string cmd;
         if (!(ls >> cmd) || cmd[0] == '#')
             continue;
+        const auto invalid = [&](const char* reason) {
+            std::cerr << source << ":" << number << ": " << line << " — " << reason << "\n";
+            return 3;
+        };
+        const auto done = [&] { return (ls >> std::ws).eof(); };
+        const auto operand = [&](auto& value) {
+            std::string token;
+            if (!(ls >> token))
+                return false;
+            std::istringstream input(token);
+            return (input >> value) && input.eof();
+        };
+        const auto args = [&](auto&... values) { return (operand(values) && ...) && done(); };
+        const auto optional = [&](auto& value) { return done() || args(value); };
         float x = 0.0f, y = 0.0f, d = 0.0f;
         if (cmd == "focus") {
             int f = 1, t = 0;
-            ls >> f >> t;
-            if (hooks.focus)
-                hooks.focus(f, t);
+            if (!operand(f) || !optional(t) || !hooks.focus)
+                return invalid("use focus PAGE [TAB] in an editor with pages");
+            hooks.focus(f, t);
         } else if (cmd == "type") { // the rest of the line, into the field on show
             std::string rest;
             std::getline(ls, rest);
@@ -263,60 +281,82 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             }
         } else if (cmd == "alt" || cmd == "right") {
             int v = 0;
-            ls >> v;
+            if (!args(v) || (v != 0 && v != 1))
+                return invalid("expected 0 or 1");
             (cmd == "alt" ? alt : right) = v != 0;
             shell.setPointerState(alt, right);
         } else if (cmd == "shift") {
             int v = 0;
-            ls >> v;
+            if (!args(v) || (v != 0 && v != 1))
+                return invalid("expected 0 or 1");
             shift = v != 0;
-        } else if (cmd == "move" && ls >> x >> y) {
+        } else if (cmd == "move") {
+            if (!args(x, y))
+                return invalid("expected X Y");
             shell.pointer(P::move, x, y, shift);
-        } else if (cmd == "hover" && ls >> x >> y) { // the pointer comes to rest there for MS of editor time
+        } else if (cmd == "hover") { // the pointer comes to rest there for MS of editor time
             int ms = 1000;
-            ls >> ms;
+            if (!operand(x) || !operand(y) || !optional(ms) || ms < 0)
+                return invalid("expected X Y [MS]");
             shell.pointer(P::move, x, y, shift);
             shell.advance(std::max(1, static_cast<int>(std::lround(static_cast<double>(ms) * 60.0 / 1000.0))));
-        } else if (cmd == "down" && ls >> x >> y) {
+        } else if (cmd == "down") {
+            if (!args(x, y))
+                return invalid("expected X Y");
             shell.pointer(P::move, x, y, shift);
             shell.pointer(P::down, x, y, shift);
-        } else if (cmd == "drag" && ls >> x >> y) {
+        } else if (cmd == "drag") {
+            if (!args(x, y) || !shell.pointerHeld())
+                return invalid("use down X Y, drag X Y, up X Y on separate lines");
             shell.pointer(P::drag, x, y, shift);
-        } else if (cmd == "cancel" && ls >> x >> y) {
+        } else if (cmd == "cancel") {
+            if (!args(x, y))
+                return invalid("expected X Y");
             shell.pointer(P::cancel, x, y, shift);
-        } else if (cmd == "up" && ls >> x >> y) {
+        } else if (cmd == "up") {
+            if (!args(x, y))
+                return invalid("expected X Y");
             shell.pointer(P::up, x, y, shift);
-        } else if (cmd == "dbl" && ls >> x >> y) {
+        } else if (cmd == "dbl") {
+            if (!args(x, y))
+                return invalid("expected X Y");
             shell.pointer(P::doubleClick, x, y, shift);
             shell.pointer(P::up, x, y, shift);
         } else if (cmd == "finger") { // a finger down besides the pointer: "finger 2 down 300 120"
-            int number = 0;
+            int finger = 0;
             std::string what;
-            const bool parsed = static_cast<bool>(ls >> number >> what >> x >> y);
+            const char* expected = "expected N down|drag|up|cancel X Y, N from 2: the pointer is the first finger";
+            if (!args(finger, what, x, y) || finger < 2)
+                return invalid(expected);
             const std::optional<P> phase = what == "down"     ? std::optional(P::down)
                                            : what == "drag"   ? std::optional(P::drag)
                                            : what == "up"     ? std::optional(P::up)
                                            : what == "cancel" ? std::optional(P::cancel)
                                                               : std::nullopt;
-            if (!parsed || number < 2 || !phase) {
-                std::cerr << "finger: expected `finger N down|drag|up|cancel X Y` with N from 2 (the pointer is the "
-                             "first finger): "
-                          << line << "\n";
-                ++failures;
-            } else {
-                shell.finger(number, *phase, x, y);
-            }
-        } else if (cmd == "wheel" && ls >> x >> y >> d) {
+            if (!phase)
+                return invalid(expected);
+            if (*phase == P::drag && !shell.fingerHeld(finger))
+                return invalid(
+                    "this finger holds no control: use finger N down X Y first, on a control nothing presses");
+            shell.finger(finger, *phase, x, y);
+        } else if (cmd == "wheel") {
+            if (!args(x, y, d))
+                return invalid("expected X Y DELTA");
             shell.pointer(P::wheel, x, y, shift, d);
         } else if (cmd == "key") { // a key pressed on the control with the focus: "key F2", "key Delete"
             std::string name;
-            ls >> name;
+            if (!args(name))
+                return invalid("expected one key name");
             const auto code = keyNamed(name);
-            if (!code || !shell.key(*code, shift ? visage::kModifierShift : visage::kModifierNone)) {
-                std::cerr << "key " << name << ": " << (code ? "nothing took it" : "unknown key") << "\n";
+            if (!code)
+                return invalid("unknown key, use a supported key name");
+            if (!shell.key(*code, shift ? visage::kModifierShift : visage::kModifierNone)) {
+                std::cerr << "key " << name << ": " << "nothing took it" << "\n";
                 ++failures;
             }
         } else if (cmd == "focused") { // the rest of the line: the start of the focused control's name
+            if (done())
+                return invalid("expected a non-empty name");
             std::string name;
             std::getline(ls, name);
             if (!name.empty() && name.front() == ' ')
@@ -327,6 +367,8 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
                 ++failures;
             }
         } else if (cmd == "named") {
+            if (!done())
+                return invalid("expected no operands");
             const auto turn = shell.turnTabs();
             std::cout << "named: " << turn.names.size() << " Tab stops\n";
             for (std::size_t i = 0; i < turn.names.size(); ++i)
@@ -344,6 +386,8 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
                 ++failures;
             }
         } else if (cmd == "choose") { // the rest of the line: the start of an option's name on the menu last opened
+            if (done())
+                return invalid("expected a non-empty name");
             std::string label;
             std::getline(ls, label);
             if (!label.empty() && label.front() == ' ')
@@ -353,6 +397,8 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
                 ++failures;
             }
         } else if (cmd == "offers" || cmd == "greyed" || cmd == "lacks") {
+            if (done())
+                return invalid("expected a non-empty name");
             // The menu last opened has this option enabled, has it greyed, or has none so named.
             std::string label;
             std::getline(ls, label);
@@ -365,29 +411,36 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
                 ++failures;
             }
         } else if (cmd == "dismiss") { // closes the menu last opened without choosing
+            if (!done())
+                return invalid("expected no operands");
             shell.dismiss();
         } else if (cmd == "cc") { // a MIDI controller: CC VALUE (0..127)
             int cc = -1, value = 0;
-            ls >> cc >> value;
+            if (!args(cc, value) || cc < 0 || cc > 127 || value < 0 || value > 127)
+                return invalid("expected CC VALUE, both in 0..127");
             if (!controller(model, hooks, cc, value)) {
                 std::cerr << "cc: this editor has no MIDI learn\n";
                 ++failures;
             }
         } else if (cmd == "tick") {
             int n = 1;
-            ls >> n;
+            if (!args(n) || n <= 0)
+                return invalid("expected a positive frame count");
             shell.advance(n);
         } else if (cmd == "time") { // mean cost of a ticked and drawn frame
             int n = 120;
-            ls >> n;
+            if (!args(n) || n <= 0)
+                return invalid("expected a positive frame count");
             std::printf("frame = %.2f ms over %d frames\n", shell.measureFrame(n), n);
         } else if (cmd == "size") { // the editor at this percent of its design size, as the size menu shows it
             float percent = 100.0f;
-            ls >> percent;
+            if (!args(percent) || percent <= 0.0f)
+                return invalid("expected a positive size percentage");
             shell.showAt(percent / 100.0f);
         } else if (cmd == "still") { // at rest: none of the next N frames redraws anything
             int n = 60;
-            ls >> n;
+            if (!args(n) || n <= 0)
+                return invalid("expected a positive frame count");
             // The library measures fingerprints on its own thread and draws each the frame after it lands: at rest
             // starts once every one has, however long the machine takes to measure them.
             for (int waited = 0; unshownPrints() > 0 && waited < 30000; waited += 5) {
@@ -406,42 +459,59 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
         } else if (cmd == "param") {
             std::string key;
             float v = 0.0f;
-            ls >> key >> v;
-            if (auto id = findKey(model, key); id && hooks.setParam)
-                hooks.setParam(*id, v);
+            if (!args(key, v))
+                return invalid("expected param KEY VALUE");
+            const auto id = findKey(model, key);
+            if (!id || !hooks.setParam)
+                return invalid("use a writable parameter key");
+            hooks.setParam(*id, v);
         } else if (cmd == "print") {
             std::string key;
-            ls >> key;
+            if (!args(key))
+                return invalid("expected print KEY");
             if (auto v = read(key))
                 std::cout << key << " = " << *v << "  (gestures open: " << open() << ")\n";
+            else
+                return invalid("unknown value key");
         } else if (cmd == "expect") { // the value a parameter (or a route) must hold here
             std::string key;
             float want = 0.0f, tolerance = -1.0f;
-            ls >> key >> want;
-            if (!(ls >> tolerance))
-                tolerance = 1.0e-3f * std::max(1.0f, std::abs(want));
+            if (!operand(key) || !operand(want))
+                return invalid("use expect KEY VALUE [TOLERANCE]");
+            tolerance = 1.0e-3f * std::max(1.0f, std::abs(want));
+            if (!optional(tolerance) || tolerance < 0.0f)
+                return invalid("expected one nonnegative tolerance or none");
             const auto value = read(key);
             const float got = value ? *value : std::nanf("");
             if (!value || !(std::abs(got - want) <= tolerance)) {
-                std::cerr << "expect " << key << ": got " << got << ", wanted " << want << "\n";
+                std::cerr << source << ":" << number << ": expect " << key << ": got " << got << ", wanted " << want
+                          << "\n";
                 ++failures;
             }
         } else if (cmd == "note") {
             std::string state;
-            ls >> state;
-            if (hooks.note)
-                hooks.note(state == "on");
+            if (!args(state) || (state != "on" && state != "off") || !hooks.note)
+                return invalid("use note on or note off in an editor with playback");
+            hooks.note(state == "on");
         } else if (cmd == "wait") { // real milliseconds, for background work such as fingerprints
             int ms = 0;
-            ls >> ms;
+            if (!args(ms) || ms < 0)
+                return invalid("expected nonnegative milliseconds");
             std::this_thread::sleep_for(std::chrono::milliseconds(ms));
         } else if (cmd == "shot") {
             std::string file;
-            ls >> file;
+            if (!args(file))
+                return invalid("expected shot FILE");
             if (hooks.saveShots)
                 shell.capture(file);
             else
                 shell.draw();
+        } else if (cmd == "click") {
+            return invalid("use down X Y and up X Y on separate lines");
+        } else if (cmd == "assert") {
+            return invalid("use expect KEY VALUE, for example expect gestures 0");
+        } else {
+            return invalid("unknown command, use the commands in hba/kit/script.h");
         }
     }
     std::cout << "gestures open at end: " << open() << "\n";
