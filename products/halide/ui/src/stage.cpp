@@ -752,7 +752,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         canvas.setColor(0xff0b0c11u);
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
 
-        const float topHud = ctx_.px(30.0f);
+        const float topHud = ctx_.px(kNamesH);
         const float gx = ctx_.px(30.0f);
         const float gy = topHud + ctx_.px(8.0f);
         const float gw = std::max(32.0f, w - ctx_.px(42.0f));
@@ -876,10 +876,9 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         canvas.roundedRectangle(0.0f, 0.0f, w, topHud, r);
         hline(canvas, 0.0f, topHud, w, ctx_.px(1.0f), t.inkA(0.08f));
 
-        const std::string f1Name = "F1  " + upper(choices::filt1Model[static_cast<std::size_t>(f1Idx)]);
+        const std::string f1Name = filter1Name(f1Idx);
         const std::string f2Name = "F2  " + upper(choices::filt2Model[static_cast<std::size_t>(f2Idx)]);
-        const float f1W = textWidth(ctx_, f1Name, 9.5f, Weight::semibold);
-        const float f2X = std::max(ctx_.px(148.0f), ctx_.px(34.0f) + f1W * 1.32f);
+        const float f2X = filter2NameX(f1Name);
         // A name that would run under the routing pills (a narrow card) is left to the station tabs, which name both.
         layoutChips();
         const float room = chips_[0].x - ctx_.px(8.0f);
@@ -972,6 +971,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
     }
 
   private:
+    static constexpr float kNamesH = 30.0f;
     struct Chip {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         const char* label = "";
@@ -1009,7 +1009,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         const bool f2Active = (filt2ModelAt(choiceOf(ctx_, ParamId::filt2Model)) != FilterModel::bypass);
         if (!f2Active)
             return 0;
-        const float topHud = ctx_.px(30.0f);
+        const float topHud = ctx_.px(kNamesH);
         const float gx = ctx_.px(30.0f);
         const float gy = topHud + ctx_.px(8.0f);
         const float gw = std::max(32.0f, width() - ctx_.px(42.0f));
@@ -1024,6 +1024,17 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         return (d2 < d1) ? 1 : 0;
     }
 
+    static std::string filter1Name(int model) {
+        return "F1  " + upper(choices::filt1Model[static_cast<std::size_t>(model)]);
+    }
+    float filter2NameX(const std::string& filter1) const {
+        return std::max(ctx_.px(148.0f), ctx_.px(34.0f) + textWidth(ctx_, filter1, 9.5f, Weight::semibold) * 1.32f);
+    }
+    // The filter whose name a press in the names' row is on or after.
+    int namedFilter(float x) const {
+        return x >= filter2NameX(filter1Name(choiceOf(ctx_, ParamId::filt1Model))) ? 1 : 0;
+    }
+
     static ParamId cutoffOf(int orb) { return orb == 1 ? ParamId::filt2Cutoff : ParamId::filt1Cutoff; }
     static ParamId resonanceOf(int orb) { return orb == 1 ? ParamId::filt2Res : ParamId::filt1Res; }
     bool held(int orb) const { return orbFinger_[static_cast<std::size_t>(orb)] >= 0; }
@@ -1034,7 +1045,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         return -1;
     }
 
-    // Whether the press holds an orb: the nearest one no other finger holds.
+    // Whether the finger stays the graph's, holding the nearest orb no other finger holds.
     bool press(int finger, const visage::MouseEvent& e) {
         ctx_.hideTip();
         const int chip = chipAt(e.position.x, e.position.y);
@@ -1047,12 +1058,17 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
             return false;
         }
 
-        int orb = nearestOrb(e.position.x, e.position.y);
-        if (held(orb))
-            orb = 1 - orb;
-        const bool filter2 = filt2ModelAt(choiceOf(ctx_, ParamId::filt2Model)) != FilterModel::bypass;
-        if (held(orb) || (orb == 1 && !filter2))
-            return false;
+        // The row of the filters' names is not the graph: a press there opens the page of the filter named, on or off,
+        // or its menu, and holds no orb.
+        const bool named = e.position.y < ctx_.px(kNamesH);
+        int orb = named ? namedFilter(e.position.x) : nearestOrb(e.position.x, e.position.y);
+        if (!named) {
+            if (held(orb))
+                orb = 1 - orb;
+            const bool filter2 = filt2ModelAt(choiceOf(ctx_, ParamId::filt2Model)) != FilterModel::bypass;
+            if (held(orb) || (orb == 1 && !filter2))
+                return false;
+        }
         const ParamId cutId = cutoffOf(orb), resId = resonanceOf(orb);
 
         if (e.isRightButton()) {
@@ -1063,6 +1079,8 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
             return false;
 
         ctx_.setFocus(orb == 1 ? Focus::filter2 : Focus::filter1);
+        if (named)
+            return true; // so that a finger kept there opens the menu
         if (e.repeat_click_count >= 2) {
             ctx_.model.beginPair(cutId, resId);
             ctx_.model.set(cutId, spec(cutId).def);
@@ -1087,7 +1105,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
     }
 
     void applyDrag(int orb, float px, float py) {
-        const float topHud = ctx_.px(30.0f);
+        const float topHud = ctx_.px(kNamesH);
         const float gx = ctx_.px(30.0f);
         const float gy = topHud + ctx_.px(8.0f);
         const float gw = std::max(32.0f, width() - ctx_.px(42.0f));
@@ -1306,6 +1324,8 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         if (!e.isLeftButton())
             return;
         ctx_.setFocus(Focus::filter1);
+        if (e.position.y < ctx_.px(kTopH)) // the title's row, not the graph
+            return;
         if (e.repeat_click_count >= 2) {
             ctx_.model.beginPair(ParamId::driveAmt, ParamId::filt1FmAmt);
             ctx_.model.set(ParamId::driveAmt, spec(ParamId::driveAmt).def);

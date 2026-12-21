@@ -199,3 +199,50 @@ TEST_CASE("The bloom's title stays clear of its voice count in every upright iPa
     CHECK(titleEnds > card.x);
     CHECK(countStarts - titleEnds >= 4.0f);
 }
+
+TEST_CASE("A tap on a filter's name opens its page and moves neither filter", "[ui][touch]") {
+    Upright upright(834, true);
+    auto& model = upright.model;
+    model.set(ParamId::filt2Model, 1.0f);
+    // Filter 2's orb the nearer to both names.
+    model.set(ParamId::filt1Cutoff, 12000.0f);
+    model.set(ParamId::filt2Cutoff, 60.0f);
+    upright.shell.advance(10);
+    const auto before = model.restParams();
+
+    const float scale = upright.shell.context().scale;
+    const auto tapName = [&](float designX) { upright.tap(designX * scale, 83.0f * scale); };
+    tapName(620.0f);
+    CHECK(upright.showing("Filter 1 Cutoff").size() == 1);
+    CHECK(upright.showing("Filter 2 Cutoff").empty());
+    tapName(770.0f);
+    CHECK(upright.showing("Filter 1 Cutoff").empty());
+    CHECK(upright.showing("Filter 2 Cutoff").size() == 1);
+
+    for (const ParamId id : {ParamId::filt1Cutoff, ParamId::filt1Res, ParamId::filt2Cutoff, ParamId::filt2Res})
+        CHECK(model.restParams()[id] == before[id]);
+    CHECK(model.openGestures() == 0);
+
+    // A filter that is off is turned on from its page, so its name opens it too.
+    model.set(ParamId::filt2Model, 0.0f);
+    tapName(620.0f);
+    REQUIRE(upright.showing("Filter 2 Cutoff").empty());
+    tapName(770.0f);
+    CHECK(upright.showing("Filter 2 Cutoff").size() == 1);
+}
+
+TEST_CASE("A lifted finger leaves nothing lit on the filters' graph", "[ui][touch]") {
+    Upright upright(834, true);
+    upright.model.set(ParamId::filt2Model, 1.0f);
+    upright.editor.setFocus(2); // Filter 1's page, the one its name opens
+    upright.shell.advance(40);
+    const auto picture = [&] {
+        const visage::Screenshot shot = upright.shell.screenshot();
+        return std::vector<std::uint8_t>(shot.data(), shot.data() + std::ptrdiff_t{4} * shot.width() * shot.height());
+    };
+    const auto before = picture();
+    const float scale = upright.shell.context().scale;
+    upright.tap(620.0f * scale, 83.0f * scale);
+    const bool same = picture() == before; // a failed CHECK of the two would print them whole
+    CHECK(same);
+}
