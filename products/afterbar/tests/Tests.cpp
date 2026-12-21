@@ -2,6 +2,7 @@
 // The plug-in as a host meets it: its buses, its pass-through and the session it saves and recalls.
 
 #include "Helpers.h"
+#include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include "Account.h"
 
@@ -141,4 +142,18 @@ TEST_CASE("Bypass preserves each dry sample on both outputs of a mono track", "[
         for (int ch : {0, 1})
             REQUIRE(audio.getSample(ch, i) == (i == 17 ? -0.5f : 0.0f));
     processor.releaseResources();
+}
+
+TEST_CASE("The print sheet follows the quieter input during host bypass", "[host]") {
+    afterbar::Processor processor;
+    processor.monitor.enabled = true;
+    const auto take = hba::host::meterBypassed(processor, [&](float) {
+        hba::host::MeterFrame frame;
+        frame.inLeftDb = juce::Decibels::gainToDecibels(processor.monitor.left.takePeak());
+        frame.inRightDb = juce::Decibels::gainToDecibels(processor.monitor.right.takePeak());
+        return frame;
+    });
+    REQUIRE(*take.played.inLeftDb > take.passingDb);
+    CHECK(std::abs(*take.bypassed.inLeftDb - take.passingDb) < 0.05f);
+    CHECK(std::abs(*take.bypassed.inRightDb - take.passingDb) < 0.05f);
 }
