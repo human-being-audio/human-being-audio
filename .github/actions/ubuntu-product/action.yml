@@ -69,7 +69,9 @@ runs:
       name: Run the tests
       shell: bash
       working-directory: products/${{ inputs.product }}
-      run: xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset ci
+      run: |
+        xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset ci
+        python3 "$GITHUB_WORKSPACE/factory/quality/feature_probes.py" "${PWD##*/}" build/ci/junit.xml
     - name: Report the tests' times and failures
       if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
       shell: bash

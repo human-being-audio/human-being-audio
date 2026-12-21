@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <functional>
 #include <stdexcept>
 #include <vector>
@@ -130,6 +131,7 @@ struct RenderQualityFindings {
 // what the take's harmonics are measured against; the first `settle` samples are left out of the fold.
 template <class Make>
 RenderQualityFindings compareRenderQuality(Make make, BounceSetup setup, int onRender, double f0, int settle = 8192) {
+    std::puts("[hba-probe] compareRenderQuality");
     const auto play = [&](int live, int chosen, bool offline) {
         auto processor = make();
         auto s = setup;
@@ -195,6 +197,7 @@ struct RenderQualitySession {
 // Saves a session with `step` chosen and loads it into a fresh processor; then loads a session that never chose
 // one (as every session saved before the choice existed) over a processor that has.
 template <class Make> RenderQualitySession checkRenderQualitySession(Make make, int step) {
+    std::puts("[hba-probe] checkRenderQualitySession");
     RenderQualitySession found;
     juce::MemoryBlock chosen;
     {
