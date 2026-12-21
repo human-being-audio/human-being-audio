@@ -136,14 +136,13 @@ function(hba_add_visage)
             target_compile_definitions(VisageWindowing PRIVATE "${class}=HBA_${PROJECT_NAME}_${class}")
         endforeach()
     elseif(APPLE)
-        # Hidden symbols still register globally with the host's Objective-C runtime.
-        foreach(class IN ITEMS VisageAppDelegate VisageAppView VisageAppViewDelegate VisageAppWindowDelegate
-                VisageDisplayLinkTarget VisageDraggingSource VisageFilePromiseProvider)
-            target_compile_definitions(VisageWindowing PRIVATE
-                "$<$<COMPILE_LANGUAGE:OBJCXX>:${class}=HBA_${PROJECT_NAME}_${class}>")
+        include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/VisageClasses.cmake")
+        foreach(target IN ITEMS VisageWindowing VisageUi)
+            foreach(class IN LISTS HBA_${target}_classes)
+                target_compile_definitions(${target} PRIVATE
+                    "$<$<COMPILE_LANGUAGE:OBJCXX>:${class}=HBA_${PROJECT_NAME}_${class}>")
+            endforeach()
         endforeach()
-        target_compile_definitions(VisageUi PRIVATE
-            "$<$<COMPILE_LANGUAGE:OBJCXX>:PopupMenuTarget=HBA_${PROJECT_NAME}_PopupMenuTarget>")
     endif()
     file(READ "${visage_SOURCE_DIR}/visage_graphics/shader_compiler/CMakeLists.txt" visage_shader_compiler)
     string(REGEX MATCHALL "GIT_TAG vulkan-sdk-[0-9.]+" visage_shader_tags "${visage_shader_compiler}")
