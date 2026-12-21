@@ -257,7 +257,7 @@ endfunction()
 # to the end of the plug-ins' directory, so the step follows every POST_BUILD step JUCE adds, its copy into
 # ~/Library/Audio/Plug-Ins included (JUCE signs before it copies). It signs ad hoc only a bundle that does not verify, so
 # a valid signature is never replaced; release signs staged copies with the Developer ID after the build, and Xcode
-# signs its own bundles. hba_product_tests verifies each bundle it lists. A CLAP is sealed the same way, and copied into
+# signs its own bundles. hba_add_sealed_plugin_tests verifies each listed bundle. A CLAP is sealed the same way, and copied into
 # ~/Library/Audio/Plug-Ins/CLAP only after that (clap-juce-extensions would copy it unsealed).
 function(hba_seal_plugins)
     get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
