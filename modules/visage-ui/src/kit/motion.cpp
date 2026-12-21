@@ -11,6 +11,7 @@
 #include <hba/dsp/curve_ops.h>
 #include <hba/dsp/lane_math.h>
 #include <hba/ui/movement_edit.h>
+#include <hba/ui/touch_router.h>
 
 #include <algorithm>
 #include <array>
@@ -332,7 +333,7 @@ class CurveEditor final : public Panel {
 
     static constexpr float kBarH = 18.0f, kPlotTop = 26.0f, kTimelineH = 48.0f, kMeterW = 16.0f;
     edit::Area plotArea() const {
-        const float top = px(kPlotTop);
+        const float top = twoRows() ? px(2.0f * rowH() + kPlotTop - kBarH) : px(kPlotTop);
         const float bottom = height() - px(kTimelineH) - px(12.0f);
         return {0.0f, top, std::max(40.0f, width() - px(kMeterW)), std::max(36.0f, bottom - top)};
     }
@@ -347,8 +348,32 @@ class CurveEditor final : public Panel {
 
     struct ItemBox {
         float x = 0.0f, w = 0.0f;
+        float y = 0.0f; // the top of its row
         std::string label;
     };
+    // A narrow column too narrow for the row at its natural spacing gives the tools the first row and the
+    // whole-shape edits a second, each a finger's row tall with fingers: a row closed up is too close for a finger.
+    bool twoRows() const { return twoRowsAt(width()); }
+    bool twoRowsAt(float across) const {
+        if (!context_.narrow)
+            return false;
+        const float natural = px(10.0f);
+        const auto row = items(natural, false, across);
+        const auto& grid = row[static_cast<std::size_t>(kGrid)];
+        return grid.x + grid.w + natural * 2.0f > row[static_cast<std::size_t>(kInvert)].x;
+    }
+    float rowH() const { // design pixels
+        return context_.touch ? std::max(kBarH, hba::ui::TouchRouter::kTarget / context_.scale) : kBarH;
+    }
+    // With a second row, the picture the page gives a frame in a narrow column (its width by 0.55) and that row.
+  public:
+    float narrowHeight(float designWidth) const override {
+        return twoRowsAt(px(designWidth)) ? designWidth * 0.55f + 2.0f * rowH() - kBarH : 0.0f;
+    }
+
+  private:
+    // Where a row's words stand: centred in it.
+    float textTop(const ItemBox& b) const { return b.y + (twoRows() ? px(rowH() - kBarH) * 0.5f : 0.0f); }
     std::string itemLabel(int item, bool tight = false) const {
         switch (item) {
         case kPoint:
@@ -385,6 +410,12 @@ class CurveEditor final : public Panel {
     // so at the smallest sizes the two would meet: the gaps close first, then the grid shows its value alone.
     std::array<ItemBox, kItems> items() const {
         const float natural = px(10.0f), least = std::max(3.0f, px(4.0f));
+        if (twoRows()) {
+            auto out = items(natural, false);
+            for (int i = kInvert; i <= kRandom; ++i)
+                out[static_cast<std::size_t>(i)].y = px(rowH());
+            return out;
+        }
         for (const bool tight : {false, true})
             for (const float gap : {natural, least}) {
                 auto out = items(gap, tight);
@@ -394,7 +425,8 @@ class CurveEditor final : public Panel {
             }
         return items(least, true); // as tight as it goes
     }
-    std::array<ItemBox, kItems> items(float gap, bool tight) const {
+    std::array<ItemBox, kItems> items(float gap, bool tight) const { return items(gap, tight, width()); }
+    std::array<ItemBox, kItems> items(float gap, bool tight, float across) const {
         std::array<ItemBox, kItems> out{};
         float x = 0.0f;
         for (int i = kPoint; i <= kGrid; ++i) {
@@ -405,7 +437,7 @@ class CurveEditor final : public Panel {
             x += w + (i == kLine ? gap * 1.6f : gap);
         }
         // The whole-shape edits, flush right.
-        float right = width();
+        float right = across;
         for (int i = kRandom; i >= kInvert; --i) {
             auto& box = out[static_cast<std::size_t>(i)];
             box.label = itemLabel(i);
@@ -418,12 +450,13 @@ class CurveEditor final : public Panel {
         return out;
     }
     int hitItem(float mx, float my) const {
-        if (my < 0.0f || my > px(kBarH))
+        const float band = px(twoRows() ? rowH() : kBarH);
+        if (my < 0.0f || my > (twoRows() ? 2.0f * band : band))
             return -1;
         const auto list = items();
         for (int i = 0; i < kItems; ++i) {
             const auto& b = list[static_cast<std::size_t>(i)];
-            if (mx >= b.x - px(5.0f) && mx < b.x + b.w + px(5.0f))
+            if (my >= b.y && my <= b.y + band && mx >= b.x - px(5.0f) && mx < b.x + b.w + px(5.0f))
                 return i;
         }
         return -1;
@@ -438,14 +471,15 @@ class CurveEditor final : public Panel {
                                   (i == kLine && tool_ == Tool::line);
             const bool hot = hover_ == i;
             const float alpha = selected ? 1.0f : (hot ? 0.85f : (i <= kGrid ? 0.42f : 0.5f));
+            const float y = textTop(b);
             if (i == kLeft || i == kRight)
-                text(canvas, context_, b.label, b.x, 0.0f, b.w, px(kBarH - 4.0f), 13.0f, alpha, Weight::regular,
+                text(canvas, context_, b.label, b.x, y, b.w, px(kBarH - 4.0f), 13.0f, alpha, Weight::regular,
                      visage::Font::kCenter);
             else
-                caps(canvas, context_, b.label, b.x, 0.0f, px(kBarH - 4.0f), alpha, kCapsSize);
+                caps(canvas, context_, b.label, b.x, y, px(kBarH - 4.0f), alpha, kCapsSize);
             if (selected) {
                 canvas.setColor(t.accent);
-                canvas.rectangle(b.x, px(kBarH - 3.0f), b.w, std::max(1.0f, px(1.2f)));
+                canvas.rectangle(b.x, y + px(kBarH - 3.0f), b.w, std::max(1.0f, px(1.2f)));
             }
         }
     }
@@ -483,7 +517,7 @@ class CurveEditor final : public Panel {
             redraw();
         };
         const auto b = items()[kGrid];
-        context_.showMenu(menu, *this, {b.x, px(kBarH)});
+        context_.showMenu(menu, *this, {b.x, textTop(b) + px(kBarH)});
     }
 
     void runEdit(int item) {
