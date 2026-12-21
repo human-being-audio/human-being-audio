@@ -89,8 +89,8 @@ class TouchRouter {
     // A frame pressed by something besides the fingers (the desktop tests' pointer): a finger landing on it does
     // nothing, unless it takes many fingers.
     std::function<bool(const visage::Frame*)> pressedElsewhere;
-    // Gives the keyboard to what a finger presses, as a click does: the frame, or the first of its parents, that takes
-    // keys, or none (null) where nothing there does. Unset: the frame asks its window for it.
+    // Keeps the keyboard for what a finger presses where its window gives none (a window off a screen): the frame, or
+    // the first of its parents, that takes keys, or none (null) where nothing there does.
     std::function<void(visage::Frame*)> focus;
 
   private:

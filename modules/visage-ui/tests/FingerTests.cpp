@@ -359,3 +359,38 @@ TEST_CASE("Two fingers on two handles of one graph move both, each in its own ge
     CHECK(model.open == std::array{0, 0});
     shell.release();
 }
+
+TEST_CASE("A button with a second action does neither when a held finger opens the second", "[kit][touch]") {
+    PairModel model;
+    Context context(model);
+    hba::kit::Shell shell(context, 800.0f, 200.0f);
+    int clicks = 0, seconds = 0;
+    hba::kit::TextButton button(context, "Mutate", [&] { ++clicks; });
+    button.setOnRightClick([&] { ++seconds; });
+    shell.place(&button, {40.0f, 40.0f, 120.0f, 44.0f});
+    shell.finish();
+    shell.openOffscreen(800, 200);
+
+    shell.finger(1, Pointer::down, 100.0f, 60.0f);
+    shell.advance(frames(hba::ui::TouchRouter::kHoldSeconds * 1.5));
+    shell.finger(1, Pointer::up, 100.0f, 60.0f);
+    CHECK(seconds == 1);
+    CHECK(clicks == 0);
+
+    shell.finger(2, Pointer::down, 100.0f, 60.0f);
+    shell.finger(2, Pointer::up, 100.0f, 60.0f);
+    CHECK(clicks == 1);
+
+    // A pointer acts when it lets go over the button, and not when it slides off first.
+    shell.advance(frames(1.0));
+    shell.pointer(Pointer::move, 100.0f, 60.0f);
+    shell.pointer(Pointer::down, 100.0f, 60.0f);
+    CHECK(clicks == 1);
+    shell.pointer(Pointer::up, 100.0f, 60.0f);
+    CHECK(clicks == 2);
+    shell.pointer(Pointer::down, 100.0f, 60.0f);
+    shell.pointer(Pointer::drag, 400.0f, 60.0f);
+    shell.pointer(Pointer::up, 400.0f, 60.0f);
+    CHECK(clicks == 2);
+    shell.release();
+}
