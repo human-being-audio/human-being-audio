@@ -154,7 +154,7 @@ void keepPrints(Preset& preset, const std::vector<PrintRecipe>& prints) {
     const auto own = printRecipes(preset, prints.front().sampleRate, prints.front().bpm);
     if (std::equal(own.begin(), own.end(), prints.begin(), prints.end(), [&](const auto& a, const auto& b) {
             const auto kind = &a == &own.front() ? PrintKind::first : PrintKind::stacked;
-            return printsAlike(a, {b, a.sampleRate, a.bpm, a.root}, kind);
+            return a.macroNames == b.macroNames && printsAlike(a, {b, a.sampleRate, a.bpm, a.root}, kind);
         }))
         return;
     preset.prints.assign(prints.begin(), prints.end());

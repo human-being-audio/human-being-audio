@@ -262,6 +262,9 @@ bool PluginModel::loadAudioFile(const juce::File& file) {
 }
 
 void PluginModel::resample() {
+    // What plays until the prints are made is the audio from before the edit.
+    if (printState() == ui::PrintState::printing)
+        return;
     const auto perf = processor_.lastPerformance();
     ExportRequest req;
     req.params = processor_.currentParams();

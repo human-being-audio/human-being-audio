@@ -706,7 +706,7 @@ class Stage final : public Panel {
         case Act::clear:
             return model.hasClearablePrint() || model.printState() == PrintState::printing;
         case Act::bounce:
-            return model.resampleState() != ResampleState::rendering;
+            return model.resampleState() != ResampleState::rendering && model.printState() != PrintState::printing;
         default:
             return which != Act::count;
         }

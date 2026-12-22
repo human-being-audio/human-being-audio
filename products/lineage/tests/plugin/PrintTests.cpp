@@ -407,6 +407,17 @@ TEST_CASE("A preset keeps its prints, and the factory presets are saved as they 
         const auto last = ln::Engine::renderPrints(ln::printRecipes(*read, 48000.0, s.made[0].bpm));
         CHECK(same(s.playing(), last));
     }
+    SECTION("prints that differ from its own sound only in a macro's name") {
+        ln::Preset preset;
+        preset.autoPrint = true;
+        auto prints = ln::printRecipes(preset, 48000.0, 172.0);
+        prints.front().macroNames[0] = "Growl";
+        ln::keepPrints(preset, prints);
+        const auto read = ln::parsePreset(ln::serialisePreset(preset));
+        REQUIRE(read);
+        REQUIRE(read->prints.size() == 1);
+        CHECK(read->prints.front().macroNames[0] == "Growl");
+    }
     SECTION("prints the preset's own sound makes") {
         const auto& all = s.processor->presets.all();
         for (int i = 0; i < static_cast<int>(all.size()); i += 3) {
@@ -417,6 +428,18 @@ TEST_CASE("A preset keeps its prints, and the factory presets are saved as they 
             CHECK(ln::serialisePreset(preset) == ln::serialisePreset(factory));
         }
     }
+}
+
+TEST_CASE("A bounce waits for the print being edited", "[plugin][prints][export]") {
+    Session s;
+    s.model->setOpenPrint(2);
+    s.set(Id::filt1Hz, 3100.0f);
+    REQUIRE(s.model->printState() == ln::ui::PrintState::printing);
+    s.model->resample();
+    CHECK(s.model->resampleState() == ln::ui::ResampleState::idle);
+    s.settle();
+    s.model->resample();
+    CHECK(s.model->resampleState() != ln::ui::ResampleState::idle);
 }
 
 TEST_CASE("Mutate varies the open print and leaves the live sound", "[plugin][prints][mutate]") {
