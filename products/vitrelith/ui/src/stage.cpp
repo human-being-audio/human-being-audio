@@ -1103,17 +1103,17 @@ class FormantFilterCanvas final : public visage::Frame, public Live {
 
         // Live 48-bin spectrum shade behind analytical curves
         if (snap.active) {
-            const float binW = gw / static_cast<float>(kTelemetrySpecBins);
             for (int b = 0; b < kTelemetrySpecBins; ++b) {
                 const float lvl = std::clamp(snap.spectrum[static_cast<std::size_t>(b)], 0.0f, 1.0f);
                 if (lvl < 0.01f)
                     continue;
                 const float bh = lvl * gh * 0.92f;
-                const float bx = gx + static_cast<float>(b) * binW;
+                const float x0 = gx + freqToUnit(static_cast<float>(spectrumBandHz(b - 0.5))) * gw;
+                const float x1 = gx + freqToUnit(static_cast<float>(spectrumBandHz(b + 0.5))) * gw;
                 const unsigned col = hba::ui::colour::lerpArgb(
                     ceriseLight(), tealLight(), static_cast<float>(b) / static_cast<float>(kTelemetrySpecBins));
                 canvas.setColor(hba::ui::colour::withAlpha(col, 0.16f + 0.14f * lvl));
-                canvas.rectangle(bx, gy + gh - bh, std::max(ctx_.px(1.5f), binW - ctx_.px(1.0f)), bh);
+                canvas.rectangle(x0, gy + gh - bh, std::max(ctx_.px(1.5f), x1 - x0 - ctx_.px(1.0f)), bh);
             }
         }
 

@@ -28,6 +28,7 @@ inline constexpr int kMaxKitHits = 128;  // onboard hits waiting for their sampl
 inline constexpr int kMaxKeyEvents = 64; // notes played in during one block
 inline constexpr int kMaxRollKeys = 4;   // Roll keys held at once
 inline constexpr double kBeatEps = 1.0e-9;
+inline constexpr int kBendCentre = 8192; // pitch bend at rest
 // Beat 0 on the window clock, where the pattern's bar 0 starts. The engine is silent before it (host pre-roll and
 // count-in): no hit of a bar before bar 0, no slicer, clip, pad or CC. Only bar 0's own early hits (a flam's grace,
 // a negative nudge or lane offset on its first steps) may start just before it.
@@ -46,7 +47,7 @@ struct Engine::Impl {
         double durBeats = 0.25;
         std::int8_t note = 60;
         std::uint8_t vel = 100;
-        std::int64_t barIndex = -1;
+        std::int64_t bar = 0; // of barsHeard, the one it was played in
         bool active = false;
         bool open = false; // held: its note-off has not arrived yet
     };
@@ -58,7 +59,10 @@ struct Engine::Impl {
         double rate = 1.0; // the pattern's clock where it plays: beat * rate is its pattern beat
         std::int8_t note = 0;
         std::int8_t lane = 0; // drum lane, or the chord voice in MIDI Slicer mode
-        std::uint8_t velocity = 0;
+        std::uint8_t velocity = 0; // its note-on's, or 0 when it is merged into another hit's note
+        std::uint8_t strike = 0;   // the onboard sound's, or 0 when another hit of its lane sounds for it
+        int mergedInto = -1;       // the hit whose note it is merged into, in blockHits
+        bool sent = false;         // its note-on went out
         bool drum = true;
         bool padOn = false;     // played while the pad is engaged (its Y can bias velocity)
         float semitones = 0.0f; // the onboard kit plays it this far from the lane's pitch (Repeat's Fall and Rise)
@@ -151,11 +155,14 @@ struct Engine::Impl {
     int lastMidiPadProg = -1;
 
     // Clip capture for SlicerStyle::clipSlice: input notes by their place in the bar, replayed as a one-bar loop. A
-    // note is dropped once it is two bars old (checked when a note-on arrives in a new bar) or its slot is reused.
+    // note is dropped once it is two bars old (checked when a note-on arrives) or its slot is reused.
     std::array<CapturedEvent, kMaxCapturedEvents> captured{};
     int capturedCount = 0;
     int capturedWrite = 0;
-    std::int64_t lastCaptureBar = -1;
+    // The bars played so far, which a captured note's age counts in: a pass round a loop, or a jump back, starts one
+    // as a bar line does, so what was played in goes out of date wherever the host is on its timeline.
+    std::int64_t barsHeard = 0;
+    double heardPpq = 0.0; // where the last block started, in the bar heard last
 
     std::array<ActiveNote, kMaxActiveNotes> active{};
     std::array<BlockHit, kMaxBlockHits> blockHits{};
@@ -216,7 +223,7 @@ struct Engine::Impl {
     int lastCc11 = -1;
     int lastCc71 = -1;
     int lastPressure = -1;
-    int lastBend = 8192;
+    int lastBend = kBendCentre; // -1: off centre since before a jump or a reset, so the next bend always goes out
 
     PlayPosition pos{};
     double lastLanePpq = 0.0;
@@ -250,14 +257,17 @@ struct Engine::Impl {
     // The block's notes played in, as the Keys mode plays them, and the Roll keys held.
     void playKeys(const Params& params, const Transport& transport, int numSamples) noexcept HBA_NONBLOCKING;
     void clearDedupe() noexcept HBA_NONBLOCKING;
+    void centreBend(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
     void reset() noexcept HBA_NONBLOCKING;
     const HeldNotes& effectiveHeld(const Params& params) const noexcept HBA_NONBLOCKING;
     const Pattern& pattern() const noexcept HBA_NONBLOCKING;
     const DensityMap& densityMap() const noexcept HBA_NONBLOCKING;
     void flushAllActive(MidiEventBuffer& outMidi, int sampleOffset) noexcept HBA_NONBLOCKING;
-    bool triggerNote(std::int8_t noteNum, int velocity, int laneHint, double absEndBeat, int offset,
-                     MidiEventBuffer& outMidi, bool isDrum, double semitones = 0.0) noexcept HBA_NONBLOCKING;
+    bool triggerNote(std::int8_t noteNum, int velocity, double absEndBeat, int offset,
+                     MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
+    void soundHit(const BlockHit& hit, int velocity, int offset) noexcept HBA_NONBLOCKING;
     void recordSent(const Block& b, const BlockHit& hit, int offset, int velocity) noexcept HBA_NONBLOCKING;
+    bool startsBar(double ppq) const noexcept HBA_NONBLOCKING;
     void recordClipNoteOn(int midiNote, int vel, double ppq) noexcept HBA_NONBLOCKING;
     void recordClipNoteOff(int midiNote, double ppq) noexcept HBA_NONBLOCKING;
     void emitContinuousAt(const Params& params, double tickBeat, int offset, MidiEventBuffer& outMidi, bool padOn,

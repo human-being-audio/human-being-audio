@@ -52,7 +52,6 @@ struct PassiveLoopClipper {
 // Dispersive nonlinear waveguide backed by an external ring buffer owned by Engine::Impl::prepare().
 struct DispersiveWaveguide {
     static constexpr int kMaxDispStages = 6;
-    static constexpr int kPosCombMax = 4096;
 
     float* ring = nullptr;
     int ringMask = 0;

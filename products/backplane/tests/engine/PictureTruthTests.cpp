@@ -365,3 +365,63 @@ TEST_CASE("Picture truth: Drawable LUT-ADAA2 matches drawn curve and suppresses 
     INFO("Naive alias = " << naiveAliasDb << " dB, ADAA2+4x alias = " << adaaAliasDb << " dB");
     REQUIRE(naiveAliasDb - adaaAliasDb > 30.0);
 }
+
+TEST_CASE("Picture truth: a lane's live spectrum draws a sine at its own frequency and in dB", "[engine][truth]") {
+    // The lane page's own points (ui/src/deck.cpp) over what the engine reports.
+    constexpr int kPoints = 128;
+    struct Peak {
+        double fromHz = 0.0, toHz = 0.0, db = 0.0;
+    };
+    const auto draw = [](double sr, bn::QualityMode quality, double hz, double gain) {
+        auto p = bn::Params::defaults();
+        p[bn::ParamId::splitMode] = static_cast<float>(bn::SplitMode::parallel);
+        p[bn::ParamId::quality] = static_cast<float>(quality);
+        bn::Engine engine;
+        engine.setParams(p);
+        engine.prepare(sr, 256);
+        std::vector<float> in(256), left(256), right(256);
+        for (int block = 0, n = 0; block < static_cast<int>(sr / 256.0); ++block) {
+            for (auto& x : in)
+                x = static_cast<float>(gain * std::sin(bn::law::kTwoPi * hz * static_cast<double>(n++) / sr));
+            engine.process(in.data(), in.data(), left.data(), right.data(), 256, {}, {});
+        }
+        const auto& bands = engine.telemetry().specA;
+        const double ratio = bn::law::spectrumHighHz(sr) / bn::law::kSpectrumLowHz;
+        const float top = *std::ranges::max_element(bands);
+        Peak peak{.db = static_cast<double>((top - 1.0f) * -bn::law::kSpectrumFloorDb)};
+        for (int i = 0; i < kPoints; ++i) {
+            const float unit = static_cast<float>(i) / static_cast<float>(kPoints - 1);
+            if (bn::law::spectrumAt(bands, unit) < top - 1.0e-5f)
+                continue;
+            const double at = bn::law::kSpectrumLowHz * std::pow(ratio, static_cast<double>(unit));
+            peak.fromHz = peak.fromHz > 0.0 ? peak.fromHz : at;
+            peak.toHz = at;
+        }
+        return peak;
+    };
+    for (const double sr : {32000.0, 44100.0, 48000.0, 96000.0}) {
+        for (const auto quality : {bn::QualityMode::fast1x, bn::QualityMode::studio2x}) {
+            const double highHz = bn::law::spectrumHighHz(sr);
+            // One bin of the analysis, and one step of the drawn points.
+            const double binHz = sr / (quality == bn::QualityMode::fast1x ? 1024.0 : 2048.0);
+            const double step = std::pow(highHz / bn::law::kSpectrumLowHz, 1.0 / (kPoints - 1));
+            for (const double hz : {45.0, 1000.0, 0.7 * highHz, 0.97 * highHz}) {
+                const auto peak = draw(sr, quality, hz, 1.0);
+                INFO("rate " << sr << ", bin " << binHz << " Hz, tone " << hz << " Hz drawn from " << peak.fromHz
+                             << " to " << peak.toHz << " Hz at " << peak.db << " dB");
+                CHECK(hz > peak.fromHz / step - binHz);
+                CHECK(hz < peak.toHz * step + binHz);
+                // No wider than the bands that hold the tone's bins.
+                CHECK(peak.toHz - peak.fromHz < 0.11 * hz + 3.0 * binHz);
+                // 20 dB down is drawn 20 dB down.
+                CHECK(draw(sr, quality, hz, 0.1).db - peak.db == Approx(-20.0).margin(0.1));
+            }
+            // The lane is given a third, -9.54 dB. Down here a band averages one bin or two, so a sine centred on a
+            // bin reads that or 2.5 dB less.
+            const double low = draw(sr, quality, binHz * std::ceil(bn::law::kSpectrumLowHz / binHz), 1.0).db;
+            INFO("rate " << sr << ", the lowest bin reads " << low << " dB");
+            CHECK(low < -9.5);
+            CHECK(low > -12.1);
+        }
+    }
+}

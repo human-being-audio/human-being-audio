@@ -13,10 +13,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <memory>
 #include <set>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -25,6 +27,18 @@ struct GuiSession {
     juce::ScopedJuceInitialiser_GUI gui;
     std::unique_ptr<vt::PluginProcessor> proc = std::make_unique<vt::PluginProcessor>();
     GuiSession() { proc->prepareToPlay(48000.0, 256); }
+};
+
+struct SongTempo final : juce::AudioPlayHead {
+    double bpm = 120.0;
+    double ppq = 0.0;
+    juce::Optional<PositionInfo> getPosition() const override {
+        PositionInfo info;
+        info.setBpm(bpm);
+        info.setPpqPosition(ppq);
+        info.setIsPlaying(true);
+        return info;
+    }
 };
 } // namespace
 
@@ -416,4 +430,232 @@ TEST_CASE("Vitrelith hears lift speed on its own member, while ordinary MIDI ret
 
 TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
     hba::host::test::probeMemberIsolation<vt::PluginProcessor>();
+}
+
+TEST_CASE("A dragged-out WAV plays the sound's own tail and ends at zero", "[plugin][bounce]") {
+    const auto frames = [](const std::vector<float>& audio) { return static_cast<int>(audio.size() / 2u); };
+    const auto peakOver = [](const std::vector<float>& audio, int firstFrame, int lastFrame) {
+        float peak = 0.0f;
+        for (int f = firstFrame; f < lastFrame; ++f)
+            peak = std::max({peak, std::abs(audio[static_cast<std::size_t>(f) * 2u]),
+                             std::abs(audio[static_cast<std::size_t>(f) * 2u + 1u])});
+        return peak;
+    };
+    const auto never = [] { return false; };
+    constexpr int kHoldFrames = 96000; // a bar at 120 bpm
+
+    vt::BounceRequest req;
+    req.bpm = 120.0;
+    req.oversampling = 1;
+
+    SECTION("a macro can stretch a 100 ms release") {
+        CHECK(vt::renderBounce(req, [] { return true; }).empty());
+        req.params[vt::ParamId::roomMix] = 0.0f;
+        req.params[vt::ParamId::tankMix] = 0.0f;
+        req.params[vt::ParamId::ampRelease] = 100.0f;
+        req.params[vt::ParamId::macro1] = 1.0f;
+        const int plain = frames(vt::renderBounce(req, never));
+        req.routes[0] = {vt::ModSource::macro1, *vt::Matrix::destFor(vt::ParamId::ampRelease), 1.0f};
+        const auto audio = vt::renderBounce(req, never);
+        CHECK(plain == kHoldFrames + 6398); // the envelope idles 1.333 releases on
+        CHECK(frames(audio) > plain + 24000);
+        CHECK(peakOver(audio, plain, plain + 2400) > 1.0e-3f);
+        CHECK(audio.back() == 0.0f);
+    }
+
+    SECTION("a long release is kept for eight seconds and faded, not chopped") {
+        req.params[vt::ParamId::ampRelease] = 10000.0f;
+        req.params[vt::ParamId::wgDecay] = 16000.0f;
+        req.params[vt::ParamId::bodyDecay] = 12000.0f;
+        const auto audio = vt::renderBounce(req, never);
+        const int n = frames(audio);
+        REQUIRE(n == kHoldFrames + 8 * 48000);
+        const float before = peakOver(audio, n - 48000, n - 24000);
+        REQUIRE(before > 1.0e-5f);
+        CHECK(peakOver(audio, n - 256, n) < 0.01f * before);
+        CHECK(audio[audio.size() - 2u] == 0.0f);
+        CHECK(audio[audio.size() - 1u] == 0.0f);
+    }
+
+    SECTION("the factory's longest sounds die away before their files end") {
+        for (const std::string stem :
+             {"09-concrete-chord-pulse", "24-glass-bell-keys", "84-frozen-rosin", "87-paper-cathedral"}) {
+            std::string error;
+            const auto file = juce::File(VT_PRESET_DIR).getChildFile(juce::String(stem) + ".json");
+            const auto preset = vt::parsePreset(file.loadFileAsString().toStdString(), &error);
+            INFO(stem << " " << error);
+            REQUIRE(preset.has_value());
+            req.params = preset->params;
+            req.routes = preset->routes;
+            req.curves = preset->curves;
+            req.freeCurves = preset->freeCurves;
+            const auto audio = vt::renderBounce(req, never);
+            const int n = frames(audio);
+            CHECK(peakOver(audio, n - 960, n) < 0.0001f * peakOver(audio, 0, n));
+            CHECK(audio.back() == 0.0f);
+        }
+    }
+}
+
+TEST_CASE("A dragged-out WAV plays at the song's tempo, slow or fast", "[plugin][bounce]") {
+    vt::BounceRequest req;
+    req.oversampling = 1;
+    req.params[vt::ParamId::roomMix] = 0.0f;
+    req.params[vt::ParamId::tankMix] = 0.0f;
+    req.params[vt::ParamId::mod1On] = 1.0f;
+    req.params[vt::ParamId::mod1Depth] = 1.0f;
+    req.routes[0] = {vt::ModSource::mod1, *vt::Matrix::destFor(vt::ParamId::filtCutoff), 1.0f};
+    for (const double bpm : {20.0, 50.0, 120.0, 250.0, 400.0}) {
+        INFO(bpm << " bpm");
+        req.bpm = bpm;
+        const auto file = vt::renderBounce(req, [] { return false; });
+
+        vt::Engine song;
+        song.prepare(req.sampleRate, 256);
+        song.setRoutes(req.routes);
+        song.setOversamplingOverride(1);
+        song.noteOn(48, 0.86f);
+        song.noteOn(51, 0.78f);
+        song.noteOn(55, 0.78f);
+        song.noteOn(58, 0.76f);
+        std::array<float, 256> l{}, r{};
+        float apart = 0.0f;
+        for (int pos = 0; pos + 256 <= 72000; pos += 256) {
+            song.process(req.params, {bpm, pos * bpm / 60.0 / req.sampleRate, true}, {}, l.data(), r.data(), 256);
+            for (std::size_t i = 0; i < 256u; ++i)
+                apart = std::max(apart, std::abs(l[i] - file[(static_cast<std::size_t>(pos) + i) * 2u]));
+        }
+        CHECK(apart < 1.0e-6f);
+    }
+}
+
+TEST_CASE("Motion lanes and Free EG step when the song's beat says, live and in the dragged-out WAV",
+          "[plugin][bounce][tempo]") {
+    // A sine that a lane silences half way through each quarter note.
+    vt::BounceRequest req;
+    req.oversampling = 1;
+    for (const auto id : {vt::ParamId::excLevel, vt::ParamId::vpmToRes, vt::ParamId::vpmIndex, vt::ParamId::vpmFeedback,
+                          vt::ParamId::vpmShape, vt::ParamId::subLevel, vt::ParamId::wgLevel, vt::ParamId::bodyLevel,
+                          vt::ParamId::formantMix, vt::ParamId::filtDrive, vt::ParamId::roomMix, vt::ParamId::tankMix})
+        req.params[id] = 0.0f;
+    req.params[vt::ParamId::filtModel] = static_cast<float>(vt::FilterModel::bypass);
+    req.params[vt::ParamId::voiceMode] = static_cast<float>(vt::VoiceMode::mono);
+    req.params[vt::ParamId::vpmDirect] = 0.85f;
+    req.params[vt::ParamId::ampAttack] = vt::specOf(vt::ParamId::ampAttack).min;
+    req.params[vt::ParamId::mod1Rate] = 7.0f;  // 1/4
+    req.params[vt::ParamId::mod1Shape] = 6.0f; // Custom
+    req.params[vt::ParamId::mod1Depth] = 1.0f;
+    req.params[vt::ParamId::freeEgLength] = 0.0f; // 1/2 bar
+    req.params[vt::ParamId::freeEgRate] = 2.0f;
+    hba::dsp::Curve step{};
+    step.count = 2;
+    step.points[0] = {0.0f, 0.0f, 0.0f, hba::dsp::Segment::hold};
+    step.points[1] = {0.5f, -1.0f, 0.0f, hba::dsp::Segment::hold};
+    req.curves[0] = step;
+    req.freeCurves[0] = step;
+
+    vt::ModSource source = vt::ModSource::mod1;
+    SECTION("a Motion lane in step with the song") { req.params[vt::ParamId::mod1Mode] = 0.0f; }
+    SECTION("a Motion lane that starts with the note") { req.params[vt::ParamId::mod1Mode] = 1.0f; }
+    SECTION("Free EG") {
+        req.params[vt::ParamId::freeEgMode] = static_cast<float>(vt::FreeEgMode::loop);
+        source = vt::ModSource::free1;
+    }
+    req.routes[0] = {source, *vt::Matrix::destFor(vt::ParamId::vpmDirect), 1.0f};
+
+    // When the sine falls silent, in seconds: the first 8 ms without a sample above a tenth of its opening level.
+    const auto silentAt = [](const std::vector<float>& left) {
+        constexpr std::size_t kWindow = 384;
+        const auto peak = [&left](std::size_t from, std::size_t n) {
+            float p = 0.0f;
+            for (std::size_t i = from; i < from + n; ++i)
+                p = std::max(p, std::abs(left[i]));
+            return p;
+        };
+        const float opening = peak(480, 960);
+        REQUIRE(opening > 0.01f);
+        for (std::size_t at = 480; at + kWindow <= left.size(); at += 24)
+            if (peak(at, kWindow) < 0.1f * opening)
+                return static_cast<double>(at) / 48000.0;
+        return -1.0;
+    };
+
+    for (const double bpm : {20.0, 45.0, 120.0, 280.0, 400.0}) {
+        const double expected = 0.5 * 60.0 / bpm;
+        INFO(bpm << " bpm: the lane steps at " << expected << " s");
+
+        req.bpm = bpm;
+        std::vector<float> file;
+        const auto audio = vt::renderBounce(req, [] { return false; });
+        for (std::size_t i = 0; i < audio.size(); i += 2u)
+            file.push_back(audio[i]);
+        CHECK(silentAt(file) == Catch::Approx(expected).margin(0.012));
+
+        GuiSession s;
+        for (std::size_t i = 0; i < vt::kParamCount; ++i)
+            hba::host::setParameter(*s.proc, juce::String(std::string(vt::kParams[i].key)), req.params.values[i]);
+        s.proc->modulation.setRoutes(req.routes);
+        s.proc->curves.set(0, step);
+        s.proc->freeCurves.set(0, step);
+        SongTempo song;
+        song.bpm = bpm;
+        s.proc->setPlayHead(&song);
+        std::vector<float> live;
+        juce::AudioBuffer<float> block(2, 256);
+        while (live.size() < 96000u) {
+            juce::MidiBuffer midi;
+            if (live.empty())
+                midi.addEvent(juce::MidiMessage::noteOn(1, 48, 0.9f), 0);
+            block.clear();
+            s.proc->processBlock(block, midi);
+            live.insert(live.end(), block.getReadPointer(0), block.getReadPointer(0) + 256);
+            song.ppq += 256.0 * bpm / 60.0 / 48000.0;
+        }
+        s.proc->setPlayHead(nullptr);
+        CHECK(silentAt(live) == Catch::Approx(expected).margin(0.012));
+    }
+}
+
+TEST_CASE("A finished WAV is dropped once the host changes the sound or tempo, and made again if its file is gone",
+          "[plugin][bounce]") {
+    GuiSession s;
+    vt::PluginModel model(*s.proc);
+    hba::host::setParameter(*s.proc, "tankMix", 0.0f);
+    const auto finish = [&model] {
+        for (int tries = 0; tries < 400 && model.bounceState() == vt::ui::BounceState::rendering; ++tries)
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        return model.bounceState() == vt::ui::BounceState::ready;
+    };
+    model.prepareWavBounce(true);
+    REQUIRE(finish());
+    const auto first = s.proc->bouncer.file();
+    hba::host::setParameter(*s.proc, "filtCutoff", 900.0f);
+    CHECK(model.bounceState() == vt::ui::BounceState::idle);
+
+    model.prepareWavBounce(false);
+    REQUIRE(finish());
+    const auto second = s.proc->bouncer.file();
+    CHECK(second != first);
+    model.prepareWavBounce(false);
+    CHECK(s.proc->bouncer.file() == second);
+
+    SongTempo song;
+    song.bpm = 90.0;
+    s.proc->setPlayHead(&song);
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    s.proc->processBlock(audio, midi);
+    CHECK(model.bounceState() == vt::ui::BounceState::idle);
+    model.prepareWavBounce(false);
+    REQUIRE(finish());
+    const auto third = s.proc->bouncer.file();
+    CHECK(third != second);
+
+    REQUIRE(third.deleteFile());
+    model.startWavDrag();
+    REQUIRE(finish());
+    CHECK(s.proc->bouncer.file().existsAsFile());
+    s.proc->setPlayHead(nullptr);
+    for (const auto& file : {first, second, s.proc->bouncer.file()})
+        file.deleteFile();
 }

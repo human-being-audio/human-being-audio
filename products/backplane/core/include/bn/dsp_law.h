@@ -15,6 +15,7 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <cstddef>
 
 namespace bn::law {
 
@@ -61,12 +62,28 @@ inline double filterQFromRes(double res01) noexcept HBA_NONBLOCKING {
     return hba::dsp::kButterworthQ + 9.2 * r * r;
 }
 
-inline double lr4LowpassMag(double hz, double splitHz, double sr) noexcept {
-    return std::abs(lr4Lp(hz, clampSubSplitHz(splitHz, sr), sr));
+// The live spectrum: bands of equal width in octaves from kSpectrumLowHz to the top the sample rate allows. A band is
+// the mean of its bins, 0 at the floor and 1 at 0 dB, a full-scale sine's bin.
+inline constexpr double kSpectrumLowHz = 30.0;
+inline constexpr float kSpectrumFloorDb = -68.0f;
+
+inline double spectrumHighHz(double sampleRate) noexcept HBA_NONBLOCKING {
+    return std::min(18000.0, 0.48 * std::max(sampleRate, 8000.0));
 }
 
-inline double lr4HighpassMag(double hz, double splitHz, double sr) noexcept {
-    return std::abs(lr4Hp(hz, clampSubSplitHz(splitHz, sr), sr));
+inline float spectrumUnit(float gain) noexcept HBA_NONBLOCKING {
+    const float db = 20.0f * std::log10(std::max(gain, 1.0e-5f));
+    return std::clamp((db - kSpectrumFloorDb) / -kSpectrumFloorDb, 0.0f, 1.0f);
+}
+
+// The band at `unit` along its axis, 0 at kSpectrumLowHz and 1 at spectrumHighHz.
+template <std::size_t N> float spectrumAt(const std::array<float, N>& bands, float unit) noexcept {
+    const auto band = static_cast<std::size_t>(std::clamp(unit, 0.0f, 1.0f) * static_cast<float>(N));
+    return bands[std::min(band, N - 1)];
+}
+
+inline double lr4LowpassMag(double hz, double splitHz, double sr) noexcept {
+    return std::abs(lr4Lp(hz, clampSubSplitHz(splitHz, sr), sr));
 }
 
 // Exact bilinear ThreeBandSplit band transfer functions matching hba::dsp::ThreeBandSplit:
