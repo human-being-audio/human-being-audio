@@ -14,10 +14,36 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <initializer_list>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 
 using Catch::Approx;
+
+namespace {
+
+// One block of 512 silent samples with these messages in it, as a host hands them over, and what the engine reports.
+bn::EngineTelemetry playNotes(bn::PluginProcessor& proc,
+                              std::initializer_list<std::pair<int, juce::MidiMessage>> messages = {}) {
+    juce::AudioBuffer<float> buffer(2, 512);
+    buffer.clear();
+    juce::MidiBuffer midi;
+    for (const auto& [at, message] : messages)
+        midi.addEvent(message, at);
+    proc.processBlock(buffer, midi);
+    return proc.readTelemetry();
+}
+
+juce::MidiMessage on(int note, int channel = 1) { return juce::MidiMessage::noteOn(channel, note, 0.8f); }
+juce::MidiMessage off(int note, int channel = 1) { return juce::MidiMessage::noteOff(channel, note); }
+
+static_assert(!std::is_same_v<decltype(&bn::PluginModel::modRoute), bn::ModRoute (bn::PluginModel::*)(int) const>,
+              "PluginModel reads its routes through hba::host::StudioPluginModel, which copies them once a change: "
+              "every control reads all 32 each frame");
+
+} // namespace
 
 TEST_CASE("Backplane PluginProcessor exposes 64 automatable parameters, buses, and audio processing", "[plugin]") {
     bn::PluginProcessor proc;
@@ -370,6 +396,64 @@ TEST_CASE("Backplane drops a ready export when ON RENDER changes", "[plugin][ren
     exported.deleteFile();
 }
 
+TEST_CASE("Every way a route changes shows at once in Backplane's editor and drops a ready export",
+          "[plugin][matrix]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    bn::PluginProcessor processor;
+    processor.prepareToPlay(48000.0, 512);
+    bn::PluginModel model(processor);
+    constexpr int kSlot = 31, kMacro = 2;
+    const auto route = [](float amount) {
+        return bn::ModMatrix::route(bn::ModSource::wheel, bn::ParamId::filterHz, amount);
+    };
+    const auto edited = [&](float amount) {
+        model.beginMatrixEdit();
+        model.setModRoute(kSlot, route(amount));
+        model.endMatrixEdit();
+    };
+    // Reads the matrix as a frame does, then makes the change with a finished export on offer.
+    const auto change = [&](const char* how, auto&& make, const bn::ModRoute& expected, bool keepsExport = false) {
+        model.bounceExport();
+        for (int waited = 0; processor.exporter.state() == bn::ui::ExportState::rendering && waited < 3000; ++waited)
+            juce::Thread::sleep(1);
+        const auto exported = processor.exporter.readyFile();
+        INFO(how);
+        REQUIRE(exported.existsAsFile());
+        (void)model.modRoute(kSlot);
+        (void)model.macroName(kMacro);
+        make();
+        CHECK(model.modRoute(kSlot) == expected);
+        CHECK(model.modRoute(kSlot) == processor.matrix.routes()[kSlot]);
+        CHECK(model.macroName(kMacro) == processor.matrix.macroNames()[kMacro]);
+        CHECK((processor.exporter.readyFile() == exported) == keepsExport);
+        exported.deleteFile();
+    };
+
+    const bn::ModRoute none{};
+    REQUIRE(model.modRoute(kSlot) == none);
+    change("an edit", [&] { edited(0.25f); }, route(0.25f));
+    change("Undo", [&] { model.undo(); }, none);
+    change("Redo", [&] { model.redo(); }, route(0.25f));
+    juce::MemoryBlock session;
+    processor.getStateInformation(session);
+    model.toggleAB();
+    change("an edit in slot B", [&] { edited(-0.5f); }, route(-0.5f));
+    change("A/B to A", [&] { model.toggleAB(); }, route(0.25f));
+    change("A/B to B", [&] { model.toggleAB(); }, route(-0.5f));
+    change("a preset", [&] { model.loadPreset(3); }, processor.presets.all()[3].routes[kSlot]);
+    CHECK(model.macroName(kMacro) == processor.presets.all()[3].macroNames[kMacro]);
+    change(
+        "a session", [&] { processor.setStateInformation(session.getData(), static_cast<int>(session.getSize())); },
+        route(0.25f));
+
+    // A name plays nothing, so the export stays.
+    change("a macro's name", [&] { model.setMacroName(kMacro, "Grit"); }, route(0.25f), true);
+    CHECK(model.macroName(kMacro) == "Grit");
+    model.undo();
+    CHECK(model.macroName(kMacro) == processor.matrix.macroNames()[kMacro]);
+    CHECK(model.macroName(kMacro) != "Grit");
+}
+
 TEST_CASE("Backplane bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     // A high sine through lane A's LUT shaper alone, nothing moving it: what is off the sine's harmonics is the
@@ -460,4 +544,102 @@ TEST_CASE("Backplane accepts optional mono/stereo sidechain and Side Env modulat
     const double hotScRms = runBlock(0.95f);
     CHECK(silentScRms > 0.15);
     CHECK(hotScRms < silentScRms * 0.5); // Side Env ducks main output by > 6 dB
+}
+
+TEST_CASE("A Backplane note that starts and ends in one block releases its envelope", "[plugin][midi]") {
+    // An Envelope modulator a quarter note long, held at its middle.
+    const auto phaseAfter = [](std::initializer_list<std::pair<int, juce::MidiMessage>> first,
+                               std::initializer_list<std::pair<int, juce::MidiMessage>> second) {
+        bn::PluginProcessor proc;
+        hba::host::setParameter(proc, "mod1On", 1.0f);
+        hba::host::setParameter(proc, "mod1Mode", static_cast<float>(bn::ModMode::oneShot));
+        hba::host::setParameter(proc, "mod1Rate", 7.0f);
+        hba::host::setParameter(proc, "mod1Sustain", 0.5f);
+        proc.prepareToPlay(48000.0, 512);
+        playNotes(proc, first);
+        playNotes(proc, second);
+        for (int block = 0; block < 200; ++block)
+            playNotes(proc);
+        return proc.readTelemetry().modPhases[0];
+    };
+    CHECK(phaseAfter({{10, on(60)}}, {}) == Approx(0.5).margin(1.0e-4));
+    CHECK(phaseAfter({{10, on(60)}}, {{200, off(60)}}) > 0.99f);
+    CHECK(phaseAfter({{10, on(60)}, {200, off(60)}}, {}) > 0.99f);
+    // Held into the block, let go, pressed and let go again inside it.
+    CHECK(phaseAfter({{0, on(60)}}, {{10, off(60)}, {20, on(62)}, {200, off(62)}}) > 0.99f);
+}
+
+TEST_CASE("Letting go of the newer of two held notes returns Backplane's Key to the older", "[plugin][midi]") {
+    bn::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    const auto key = [&](std::initializer_list<std::pair<int, juce::MidiMessage>> messages) {
+        return playNotes(proc, messages).sourceValues[static_cast<std::size_t>(bn::ModSource::note)];
+    };
+    // Key reads 0 at note 60 and moves 1 over 36 notes.
+    const auto at = [](int note) { return Approx((note - 60) / 36.0).margin(1.0e-6); };
+    CHECK(key({{0, on(60)}}) == at(60));
+    CHECK(key({{0, on(84)}}) == at(84));
+    CHECK(key({{0, off(84)}}) == at(60));
+
+    // The older let go first leaves the newer playing, and the last let go leaves Key where it was.
+    CHECK(key({{0, on(72)}}) == at(72));
+    CHECK(key({{0, off(60)}}) == at(72));
+    CHECK(key({{0, off(72)}}) == at(72));
+
+    // Three notes, back down the order they were pressed in, inside one block too.
+    CHECK(key({{0, on(48)}, {10, on(90)}, {20, on(55)}}) == at(55));
+    CHECK(key({{0, off(55)}}) == at(90));
+    CHECK(key({{0, off(90)}, {10, on(66)}, {20, off(66)}}) == at(48));
+
+    // All notes off forgets what was held: a note let go afterwards returns to nothing.
+    CHECK(key({{0, juce::MidiMessage::allNotesOff(1)}}) == at(48));
+    CHECK(key({{0, on(70)}}) == at(70));
+    CHECK(key({{0, off(70)}}) == at(70));
+
+    // A note held on two channels is held until both let go.
+    CHECK(key({{0, on(60, 1)}, {10, on(72, 1)}, {20, on(60, 2)}, {30, off(60, 2)}}) == at(60));
+    CHECK(key({{0, off(60, 1)}}) == at(72));
+    CHECK(key({{0, off(72, 1)}}) == at(72));
+
+    // The bypass follows the notes too.
+    CHECK(key({{0, on(60)}, {10, on(84)}}) == at(84));
+    juce::AudioBuffer<float> bypassed(2, 512);
+    bypassed.clear();
+    juce::MidiBuffer release;
+    release.addEvent(off(84), 0);
+    proc.processBlockBypassed(bypassed, release);
+    CHECK(key({}) == at(60));
+
+    // A reset forgets it as well, and Key rests at its middle.
+    proc.reset();
+    CHECK(key({}) == at(60));
+    CHECK(key({{0, on(84)}}) == at(84));
+    CHECK(key({{0, off(84)}}) == at(84));
+}
+
+TEST_CASE("Backplane's note gate keeps its count of keys across channels, sustain and all notes off",
+          "[plugin][midi]") {
+    bn::PluginProcessor proc;
+    hba::host::setParameter(proc, "mod1On", 1.0f);
+    hba::host::setParameter(proc, "mod1Mode", static_cast<float>(bn::ModMode::oneShot));
+    hba::host::setParameter(proc, "mod1Rate", 7.0f);
+    hba::host::setParameter(proc, "mod1Sustain", 0.5f);
+    proc.prepareToPlay(48000.0, 512);
+    const auto phaseLater = [&](std::initializer_list<std::pair<int, juce::MidiMessage>> messages) {
+        playNotes(proc, messages);
+        for (int block = 0; block < 200; ++block)
+            playNotes(proc);
+        return proc.readTelemetry().modPhases[0];
+    };
+    const auto held = Approx(0.5).margin(1.0e-4);
+    // One key held on two channels is held until both let go.
+    CHECK(phaseLater({{0, on(60, 1)}, {0, on(60, 2)}}) == held);
+    CHECK(phaseLater({{0, off(60, 1)}}) == held);
+    CHECK(phaseLater({{0, off(60, 2)}}) > 0.99f);
+    // The sustain pedal holds nothing.
+    CHECK(phaseLater({{0, on(60)}, {0, juce::MidiMessage::controllerEvent(1, 64, 127)}}) == held);
+    CHECK(phaseLater({{0, off(60)}}) > 0.99f);
+    // All notes off lets go of every key.
+    CHECK(phaseLater({{0, on(60)}, {0, on(64)}}) == held);
+    CHECK(phaseLater({{0, juce::MidiMessage::allNotesOff(1)}}) > 0.99f);
 }
