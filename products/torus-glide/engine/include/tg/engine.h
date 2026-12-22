@@ -27,6 +27,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace tg {
@@ -245,7 +246,7 @@ class Engine {
 
     // Clocks & smoothers
     double freePpq_ = 0.0;
-    double retrigPpqOffset_ = 0.0;
+    std::optional<double> retrigPpq_; // where on the host's line the last note to open the gate began the loop
     double lastTransportPpq_ = 0.0;
     double prevLoopCycles_ = 0.0;
     bool hasPrevLoopCycles_ = false;
