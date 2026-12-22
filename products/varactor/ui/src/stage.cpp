@@ -1253,10 +1253,9 @@ class AcidSpectrumCard final : public visage::Frame, public Live {
         }
         drawCurve([&](double hz) { return ctx_.model.probeCombinedDb(played, hz); }, t.ink, 1.15f, 0.65f);
 
+        updateOrbs();
+
         // Draggable Acid Cutoff x Res Orb ('A')
-        const float acidHz = snap.active ? snap.effectiveAcidHz : played[ParamId::acidCutoff];
-        const float acidRes = snap.active ? snap.effectiveAcidRes : played[ParamId::acidRes];
-        acidOrb_ = {gx + freqToUnit(acidHz) * gw, gy + (1.0f - std::clamp(acidRes, 0.0f, 1.0f)) * gh};
         if (acidModel != AcidModel::bypass) {
             const float oR = ctx_.px(9.5f);
             canvas.setColor(hba::ui::colour::withAlpha(acidLight(), 0.24f));
@@ -1269,15 +1268,14 @@ class AcidSpectrumCard final : public visage::Frame, public Live {
         }
 
         // Draggable LPG Offset x Bloom Orb ('L')
-        const float lpgHz = snap.active ? snap.effectiveLpgHz : played[ParamId::lpgCutoff];
-        const float lpgRes = played[ParamId::lpgRes];
-        lpgOrb_ = {gx + freqToUnit(lpgHz) * gw, gy + (1.0f - std::clamp(lpgRes, 0.0f, 1.0f)) * gh};
         canvas.setColor(hba::ui::colour::withAlpha(cyanLight(), 0.22f));
         canvas.circle(lpgOrb_.x - ctx_.px(kLpgOrbR), lpgOrb_.y - ctx_.px(kLpgOrbR), ctx_.px(2.0f * kLpgOrbR));
         canvas.setColor(cyanLight());
         canvas.circle(lpgOrb_.x - ctx_.px(3.2f), lpgOrb_.y - ctx_.px(3.2f), ctx_.px(6.4f));
 
         // Footer readout
+        const float acidHz = snap.active ? snap.effectiveAcidHz : played[ParamId::acidCutoff];
+        const float acidRes = snap.active ? snap.effectiveAcidRes : played[ParamId::acidRes];
         char info[96];
         std::snprintf(info, sizeof info, "CUT %.0f Hz  ·  RES %.0f%%  ·  ACCENT %.0f%%  ·  DRIVE %.0f%%",
                       static_cast<double>(acidHz), static_cast<double>(acidRes * 100.0f),
@@ -1399,17 +1397,17 @@ class AcidSpectrumCard final : public visage::Frame, public Live {
                 std::max(32.0f, height() - headH - ctx_.px(24.0f))};
     }
 
+    // Where a drag puts them: a sounding note's sweep moves the curves, and a handle that followed it would store it.
     void updateOrbs() {
         const visage::Bounds graph = plot();
         const float gx = graph.x(), gy = graph.y(), gw = graph.width(), gh = graph.height();
-        const auto& snap = ctx_.model.visuals();
         const Params played = ctx_.model.playedParams();
-        const float acidHz = snap.active ? snap.effectiveAcidHz : played[ParamId::acidCutoff];
-        const float acidRes = snap.active ? snap.effectiveAcidRes : played[ParamId::acidRes];
-        acidOrb_ = {gx + freqToUnit(acidHz) * gw, gy + (1.0f - std::clamp(acidRes, 0.0f, 1.0f)) * gh};
-        const float lpgHz = snap.active ? snap.effectiveLpgHz : played[ParamId::lpgCutoff];
-        const float lpgRes = played[ParamId::lpgRes];
-        lpgOrb_ = {gx + freqToUnit(lpgHz) * gw, gy + (1.0f - std::clamp(lpgRes, 0.0f, 1.0f)) * gh};
+        const auto at = [&](ParamId hz, ParamId res) {
+            return visage::Point{gx + freqToUnit(played[hz]) * gw,
+                                 gy + (1.0f - std::clamp(played[res], 0.0f, 1.0f)) * gh};
+        };
+        acidOrb_ = at(ParamId::acidCutoff, ParamId::acidRes);
+        lpgOrb_ = at(ParamId::lpgCutoff, ParamId::lpgRes);
     }
 
     void applyDrag(float px, float py) {

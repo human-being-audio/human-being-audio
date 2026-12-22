@@ -92,15 +92,18 @@ struct ShakerSvf {
 
 struct ShakerEngine {
     static constexpr int kJingleModes = 6;
+    static constexpr double kPulseLength = 2.8; // of a stroke, in its durations
 
     // Gamma-pulse forward throw & natural rebound back-flick
     double fwdTime = 999.0;
     double fwdDur = 0.09;
+    double fwdEnd = 0.0;
     double fwdVel = 0.0;
     double flickPendingVel = 0.0;
     double flickDelaySec = 0.0;
     double backTime = 999.0;
     double backDur = 0.07;
+    double backEnd = 0.0;
     double backVel = 0.0;
     double handDamp = 1.0;
     bool reversing = false;
@@ -209,7 +212,7 @@ struct ShakerEngine {
     }
 
     [[nodiscard]] bool isActive() const noexcept HBA_NONBLOCKING {
-        return (fwdTime < fwdDur * 2.8 && fwdVel > 1.0e-4) || (backTime < backDur * 2.8 && backVel > 1.0e-4) ||
+        return (fwdTime < fwdEnd && fwdVel > 1.0e-4) || (backTime < backEnd && backVel > 1.0e-4) ||
                flickPendingVel > 1.0e-3 || activitySmooth > 1.0e-4;
     }
 
@@ -229,6 +232,7 @@ struct ShakerEngine {
         const double v = std::clamp(velocity, 0.05, 1.0);
         fwdTime = 0.0;
         fwdDur = std::max(0.028, decayMs * 0.001 * (0.76 + 0.34 * v));
+        fwdEnd = fwdDur * kPulseLength;
         fwdVel = v;
         handDamp = 1.0;
         reversing = false;
@@ -246,7 +250,7 @@ struct ShakerEngine {
     // Smooth gamma-distribution wrist-throw pulse: exact 0 onset, exact 1.0 peak at t = dur * peakFrac,
     // and graceful exponential settling tail (zero flat-top, zero audio-rate gating!)
     static double gammaPulse(double t, double dur, double vel, double peakFrac, bool rounder) noexcept HBA_NONBLOCKING {
-        if (t < 0.0 || t > dur * 2.8 || vel < 1.0e-4)
+        if (t < 0.0 || t > dur * kPulseLength || vel < 1.0e-4)
             return 0.0;
         const double tPk = std::max(0.005, dur * peakFrac);
         const double x = t / tPk;
@@ -290,6 +294,8 @@ struct ShakerEngine {
         const double liveScale = sp.decayScale * std::clamp(decayMs / std::max(28.0, fwdDur * 1000.0), 0.55, 1.85);
         const double effFwdDur = std::max(0.026, fwdDur * liveScale);
         const double effBackDur = std::max(0.022, backDur * liveScale);
+        fwdEnd = effFwdDur * kPulseLength;
+        backEnd = effBackDur * kPulseLength;
         const bool isMaraca = (model == ShakerModel::maraca);
         const bool isTamb = (model == ShakerModel::tambourine);
 
