@@ -39,6 +39,20 @@ const read = (filePath: string): string =>
   readFileSync(new URL(`../../${filePath}`, import.meta.url), "utf-8");
 const KINDS = new Set(["continuous", "toggle", "choice"]);
 
+void test("a manual that counts the factory presets counts the bank's", () => {
+  for (const { slug } of RELEASED_PRODUCTS) {
+    for (const [text, count] of JSON.stringify(MANUALS[slug]).matchAll(
+      /\b(?<count>\d+) factory presets\b/gu
+    )) {
+      assert.equal(
+        Number(count),
+        FACTORY_PRESETS[slug].total,
+        `lib/manuals/${slug}.ts says "${text}": products/${slug}/presets holds ${FACTORY_PRESETS[slug].total}`
+      );
+    }
+  }
+});
+
 void test("each manual teaches track examples from shipped sounds and links the controls it uses", () => {
   for (const { slug } of RELEASED_PRODUCTS) {
     const examples = MANUALS[slug]?.examples;

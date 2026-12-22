@@ -969,9 +969,8 @@ export const ARCHIVE: ArchivedProduct[] = Object.entries(ARCHIVE_META).map(
   })
 );
 
-// What a host loads each plug-in as: an instrument, an audio effect (Audio Unit Music Effect on
-// macOS) or a MIDI effect (Audio Unit MIDI FX). The catalogue filters by it; the install notes
-// name the Audio Unit type from it.
+// What each plug-in is for, which the catalogue filters by. The Audio Unit type a host loads it as is
+// auType's (lib/install-notes.ts).
 export const FAMILIES: readonly { id: ProductFamily; label: string }[] = [
   { id: "instrument", label: "Instruments" },
   { id: "effect", label: "Effects" },

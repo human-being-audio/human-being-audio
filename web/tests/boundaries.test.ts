@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { BROWSER_FETCH } from "../oxlint.config.ts";
+import { BROWSER_FETCH, EFFECT_ONLY } from "../oxlint.config.ts";
 import { importClosure } from "./imports.ts";
 
 // web/ has three kinds of code. lib/ is plain TypeScript that runs anywhere, the browser and the
@@ -74,6 +74,42 @@ void test('no "use client" file loads Effect, nor anything it imports', () => {
     loadsEffect(client),
     [],
     "Effect in the browser costs every visitor its download: keep it in server/, and pass the browser plain values"
+  );
+});
+
+void test('no "use client" file loads the product catalogue, nor anything it imports', () => {
+  const loads = importClosure(sources(".").filter(isClient))
+    .filter(
+      ({ specifier, typeOnly }) =>
+        !typeOnly && path.basename(specifier) === "catalog.ts"
+    )
+    .map(({ file, specifier }) => `${fromWeb(file)}: ${specifier}`);
+  assert.deepEqual(
+    loads,
+    [],
+    "lib/catalog.ts holds every product's copy, unlisted ones included, and the browser would download all of it: pass the values down as props, or keep what the browser needs in a file that doesn't import it (lib/arrangement.ts)"
+  );
+});
+
+void test("every route(...) file follows the lint's Effect rules", () => {
+  const listed = EFFECT_ONLY.map(
+    (glob) =>
+      new RegExp(
+        `^${glob
+          .split("**")
+          .map((part) => part.replaceAll(".", "\\.").replaceAll("*", "[^/]*"))
+          .join(".*")}$`,
+        "u"
+      )
+  );
+  const escaped = sources("app")
+    .filter((file) => /\broute\(\s*["`]/u.test(readFileSync(file, "utf-8")))
+    .map((file) => fromWeb(file).split(path.sep).join("/"))
+    .filter((file) => !listed.some((glob) => glob.test(file)));
+  assert.deepEqual(
+    escaped,
+    [],
+    "add the route to EFFECT_ONLY in oxlint.config.ts, so the lint keeps its clock, network and errors in Effect"
   );
 });
 
