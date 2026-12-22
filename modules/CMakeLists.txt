@@ -73,7 +73,9 @@ add_executable(hba_modules_tests
     # The shared curve gestures (hba::ui::edit) need only hba_dsp, so they build here without Visage.
     visage-ui/src/movement_edit.cpp
     visage-ui/tests/CurveEditTests.cpp
-    # So does the kit's Mutate (hba::kit::Model::mutate), which needs only the model, not a frame.
+    # So does the host preset menu's grouping (hba::ui::forEachPresetGroup).
+    visage-ui/tests/PresetMenuTests.cpp
+    # And the kit's Mutate (hba::kit::Model::mutate), which needs only the model, not a frame.
     visage-ui/src/kit/model.cpp
     visage-ui/tests/KitMutateTests.cpp
     # And the typed model every product's editor model derives from (hba::kit::TypedModel).

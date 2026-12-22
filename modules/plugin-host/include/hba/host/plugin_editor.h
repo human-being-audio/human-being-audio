@@ -321,13 +321,15 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         const auto presets = model_.presets();
         const int count = static_cast<int>(presets.size());
         const int loaded = model_.selectedPresetIndex();
-        hba::ui::forEachPresetGroup(presets, [&](const auto& category, std::size_t first, std::size_t last) {
+        hba::ui::forEachPresetGroup(presets, [&](const auto& category, const auto& indices) {
             juce::PopupMenu group;
-            for (std::size_t i = first; i < last; ++i)
-                group.addItem(static_cast<int>(i) + 1, juce::String::fromUTF8(presets[i].name.c_str()), true,
-                              static_cast<int>(i) == loaded);
-            menu.addSubMenu(juce::String::fromUTF8(category.c_str()), group, true, juce::Image(),
-                            loaded >= static_cast<int>(first) && loaded < static_cast<int>(last));
+            bool holdsLoaded = false;
+            for (const std::size_t i : indices) {
+                const bool isLoaded = static_cast<int>(i) == loaded;
+                holdsLoaded = holdsLoaded || isLoaded;
+                group.addItem(static_cast<int>(i) + 1, juce::String::fromUTF8(presets[i].name.c_str()), true, isLoaded);
+            }
+            menu.addSubMenu(juce::String::fromUTF8(category.c_str()), group, true, juce::Image(), holdsLoaded);
         });
         menu.addSeparator();
         const int mutateId = count + 3;
