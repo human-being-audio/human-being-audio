@@ -421,6 +421,41 @@ def archive_gaps(files: Collection[str], root: Path = ROOT) -> list[str]:
     return gaps
 
 
+def former_name_gaps(root: Path = ROOT) -> list[str]:
+    """Where factory/release/former-names.json names no current product, or a product in studio.json, present or
+    retired, takes an identifier a renamed product had before: a slug, name, bundle ID or plug-in code."""
+    products, retired = catalog.products(root), catalog.archive(root)
+    taken: dict[tuple[str, str], str] = {}
+    for slug, item in [*retired.items(), *products.items()]:
+        for kind, value in (
+            ("slug", slug),
+            ("name", item["name"].casefold()),
+            ("bundle ID", item["bundle"].casefold()),
+            ("plug-in code", item["pluginCode"]),
+        ):
+            taken[kind, value] = slug
+    gaps: list[str] = []
+    for slug, records in catalog.former(root).items():
+        if slug not in products and slug not in retired:
+            gaps.append(f"{slug} is not in studio.json: key its former names by the slug it has now")
+        for record in records:
+            for kind, value in (
+                ("slug", record["slug"]),
+                ("name", record["name"].casefold()),
+                ("bundle ID", record.get("bundle", "").casefold()),
+                ("plug-in code", record.get("pluginCode", "")),
+            ):
+                holder = taken.get((kind, value))
+                if value and holder is not None:
+                    gaps.append(
+                        f"{holder} takes the {kind} {value}, which {slug} had before it was renamed: old links, "
+                        "releases and sessions still name it; choose another"
+                    )
+                elif value:
+                    taken[kind, value] = slug
+    return gaps
+
+
 _FORMATS = re.compile(r"^\s*FORMATS\s+([^)\n]+)", re.M)
 # What each plug-in lists last in its FORMATS: AAX only in a build that asks for it with HBA_AAX
 # (cmake/StudioProduct.cmake), which no release does.

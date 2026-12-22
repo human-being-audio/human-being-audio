@@ -672,6 +672,41 @@ class CatalogueNameTests(unittest.TestCase):
                 ],
             )
 
+    def test_no_product_takes_an_identifier_a_renamed_one_had(self):
+        gaps = repo_rules.former_name_gaps()
+        if gaps:
+            self.fail(f"{repo_rules.catalog.FORMER_NAMES} keeps what products were called before:\n" + "\n".join(gaps))
+
+    def test_former_name_gaps_name_each_reused_identifier_and_stale_key(self):
+        def product(name, bundle, code):
+            return {"name": name, "bundle": bundle, "pluginCode": code}
+
+        studio = {
+            "products": {
+                "new": product("New", "com.example.new", "Neww"),
+                "old": product("Older", "com.example.OLD", "Oldd"),
+            }
+        }
+        former = {
+            "new": [{"slug": "old", "name": "Old", "bundle": "com.example.old", "pluginCode": "Oldd"}],
+            "lost": [{"slug": "older", "name": "Oldest"}],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {"studio.json": json.dumps(studio), repo_rules.catalog.FORMER_NAMES: json.dumps(former)})
+            reused = (
+                "which new had before it was renamed: old links, releases and sessions still name it; choose another"
+            )
+            self.assertEqual(
+                repo_rules.former_name_gaps(root),
+                [
+                    f"old takes the slug old, {reused}",
+                    f"old takes the bundle ID com.example.old, {reused}",
+                    f"old takes the plug-in code Oldd, {reused}",
+                    "lost is not in studio.json: key its former names by the slug it has now",
+                ],
+            )
+
     def test_a_product_in_development_needs_only_its_code(self):
         # What a release, the store and the site read, a product in development goes without: no price, release
         # note or 1.0 version. The rules on code still hold for it (studio_products).

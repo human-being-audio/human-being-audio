@@ -188,6 +188,17 @@ void test("internal codenames permanently redirect to canonical brand URLs for e
       );
     }
   }
+  const former = codenameRedirects([{ slug: "hba-g96", urlSlug: "hba-g96" }]);
+  assert.deepEqual(
+    former.map(({ destination, source }) => `${source} -> ${destination}`),
+    ["tessera", "delaunay"].flatMap((old) =>
+      ["", "/manual", "/changelog", "/share-card.png"].map(
+        (page) => `/plugins/${old}${page} -> /plugins/hba-g96${page}`
+      )
+    ),
+    "codenameRedirects sends every slug in factory/release/former-names.json to the product's page"
+  );
+  assert.ok(former.every(({ permanent }) => permanent));
   const allCodename = codenameRedirects(RELEASED_PRODUCTS, [
     { slug: "aperture" },
   ]);

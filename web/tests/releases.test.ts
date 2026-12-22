@@ -741,6 +741,47 @@ void test("readCatalog tracks firstDate from the earliest public release and dat
   assert.equal(releases[0]?.date, "2026-12-06");
 });
 
+const renamed = (text: string): string =>
+  text.replaceAll("Pole-Field", "Delaunay").replaceAll("pole-field", "tessera");
+
+void test("a renamed product's releases under its former slug are still its own", async () => {
+  const version = "1.1.1";
+  const tag = `tessera/v${version}`;
+  const { record, row } = makeReleaseRow(version, "2026-12-16T10:00:00Z");
+  const old = {
+    ...row,
+    assets: row.assets.map((asset) => ({
+      ...asset,
+      browser_download_url: renamed(asset.browser_download_url),
+      name: renamed(asset.name),
+    })),
+    tag_name: tag,
+  };
+  const { linux, macos, windows } = record.downloads;
+  const oldRecord = {
+    ...record,
+    downloads: {
+      linux: { ...linux, file: renamed(linux.file) },
+      macos: { ...macos, file: renamed(macos.file) },
+      windows: { ...windows, file: renamed(windows.file) },
+    },
+    product: "tessera",
+  };
+  const answer = (url: string) =>
+    url.startsWith("https://api.github.com/") ? [old] : oldRecord;
+  const listed = PRODUCT_SLUGS.includes("hba-g96");
+  const { errors, releases } = await readWith(answer, readCatalog);
+  assert.deepEqual([...errors], []);
+  assert.deepEqual(
+    releases.map((release) => [release.product, release.version]),
+    listed ? [["hba-g96", version]] : []
+  );
+  assert.deepEqual(
+    await readWith(answer, releasesInMonth("2026-12")),
+    listed ? [{ slug: "hba-g96", version }] : []
+  );
+});
+
 // Paid ones first where the site lists them.
 const [FIRST, SECOND] = [
   ...PAID_SLUGS,
