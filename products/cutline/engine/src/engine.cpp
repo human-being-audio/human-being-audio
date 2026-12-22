@@ -1370,10 +1370,12 @@ Engine::Engine() : impl_(std::make_unique<Impl>()) { impl_->prepare(48000.0); }
 Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int /*maxBlockSize*/) { impl_->prepare(sampleRate); }
-double Engine::auditionTailSeconds(const Params& params) noexcept {
+double Engine::auditionTailSeconds(const Params& params, const ModRoutes& routes) noexcept {
+    const auto [low, high] = ModMatrix::ends(params, routes);
     double longest = StabSynth::tailSeconds();
     for (int lane = 0; lane < kit::kVoiceCount; ++lane)
-        longest = std::max(longest, kit::tailSeconds(readVoice(params, lane)));
+        for (const Params* end : {&low, &high})
+            longest = std::max(longest, kit::tailSeconds(readVoice(*end, lane)));
     return longest + DrumKit::kBusRingSeconds;
 }
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }

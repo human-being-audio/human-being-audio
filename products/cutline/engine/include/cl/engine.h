@@ -90,8 +90,9 @@ class Engine {
     void process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left, float* right,
                  int numSamples) noexcept HBA_NONBLOCKING;
 
-    // How long the kit (and the slicer's stabs) sound after the last strike or note-off, with the kit as set.
-    static double auditionTailSeconds(const Params& params) noexcept;
+    // How long the kit (and the slicer's stabs) sound after the last strike or note-off, at whichever end of their
+    // travel the routes make the kit ring longest.
+    static double auditionTailSeconds(const Params& params, const ModRoutes& routes) noexcept;
 
     // Bypass: ends every note Cutline has sounding and the bend it left, in `outMidi` (cleared first), at sample 0, and
     // forgets the transport, so the next process() starts afresh instead of catching up on the bypassed time.
