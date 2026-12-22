@@ -7,7 +7,7 @@ Run from `film/` on the studio Mac after [the score renderer](../score/render.py
 .venv/bin/python -B learn/track/live/blind_corner.py
 ```
 
-The script reads the installed Live 12 Suite template and stock EQ Eight, the [studio media tools](../../../../.claude/skills/hba-product-media/SKILL.md), the product presets and the studio’s generated demo snapshots. The `SNAPSHOTS` table names the exact takes under `~/.cache/hba-media/work/<slug>/`. The corresponding `preset2state-<slug>` tools must exist under `~/.cache/hba-media/bin/`. Keep those templates and tools when moving the source archive. Generation runs without launching Live.
+The script reads the installed Live 12 Suite template and stock EQ Eight, the [studio media tools](../../../../.claude/skills/hba-product-media/SKILL.md), the product presets and the studio’s generated demo snapshots. The `SNAPSHOTS` table names the exact takes under `~/.cache/hba-media/work/<slug>/`, where a renamed product’s folder can keep its former slug. The corresponding `preset2state-<slug>` tools must exist under `~/.cache/hba-media/bin/`. Keep those templates and tools when moving the source archive. Generation runs without launching Live.
 
 The [archived recording](../../README.md#reprinting-the-original-audio) uses the old Tract Form engine. For the editable Set, run this script from the current checkout with a current Tract Form preset converter. The Sub track plays Black Satin from chapter 06 with Sub at 80% and Amp Release at 48 ms. The backbeat and hats use the current Strike Body factory settings. Use the printed stems for the exact drum sound from the recording. The device templates retain their capture names. The Set reads plug-in and return labels from `studio.json`.
 

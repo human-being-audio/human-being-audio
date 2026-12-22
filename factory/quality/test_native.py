@@ -567,6 +567,8 @@ class NativeQualityTests(unittest.TestCase):
             "products/kick-stencil/README.md",
             "products/kick-stencil/plugin/src/PluginModel.cpp",
             "products/livecut-redux/src/PluginModel.cpp",
+            "products/afterbar/Transport.h",
+            "products/afterbar/tests/WordsTests.cpp",
             "products/cutline/plugin/src/Presets.h",
             "products/livecut-redux/src/Presets.h",
             "modules/plugin-host/include/hba/host/studio_preset_bank.h",
