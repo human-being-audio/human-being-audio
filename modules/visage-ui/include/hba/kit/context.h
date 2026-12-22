@@ -182,7 +182,7 @@ struct Context {
     // The off-screen harness keeps the menu last opened on a control so a script can choose from it.
     bool keepMenus = false;
     std::optional<visage::PopupMenu> shownMenu;
-    hba::ui::Menu::Look menuLook() const { return {theme.field, theme.ink, theme.accent, theme.bg}; }
+    hba::ui::MenuLook menuLook() const { return {theme.field, theme.ink, theme.accent, theme.bg}; }
     void showMenu(visage::PopupMenu& menu, visage::Frame& anchor, visage::Point at) {
         if (keepMenus)
             shownMenu = menu;

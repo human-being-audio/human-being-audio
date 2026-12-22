@@ -218,6 +218,7 @@ macro(hba_product_tests ns)
                                              "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/StereoAnalysisTests.cpp"
                                              "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/UndoTests.cpp"
                                              "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/ModelEditTests.cpp"
+                                             "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/EditorMenuTests.cpp"
                                              "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/RenderTests.cpp")
             hba_build_for_host_only(hba_program_tests)
             target_link_libraries(hba_program_tests PRIVATE ${_hba_plugin} hba_plugin_host_testing Catch2::Catch2WithMain)

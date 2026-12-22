@@ -1734,8 +1734,11 @@ _VISAGE_MENU = re.compile(r"\bvisage\s*::\s*PopupMenu\b\s*[&*]?\s*(\w+)\s*[;({=,
 _SHOWN_ON_A_FRAME = r"(?:\.|->)\s*show\s*\(\s*(?:this\b|&)"
 _JUCE_MENU_SHOWN = r"(?:\.|->)\s*showMenuAsync\s*\("
 STUDIO_MENU = ("modules/visage-ui/include/hba/ui/menu.h", "modules/visage-ui/src/menu.cpp")
-# The shared preset and size menus, which are the kit's on iOS, and Afterbar, whose editor has no Visage.
-JUCE_MENUS = ("modules/plugin-host/include/hba/host/plugin_editor.h", "products/afterbar/")
+_STUDIO_JUCE_MENU_SHOWN = r"\bshowJuceMenu\s*\("
+# The one JUCE menu drawn as the kit's, and Afterbar, whose editor has no Visage.
+JUCE_MENUS = ("modules/plugin-host/include/hba/host/juce_menu.h", "products/afterbar/")
+# The shared preset and size menus open it, on a desktop only.
+JUCE_MENU_OPENERS = (*JUCE_MENUS, "modules/plugin-host/include/hba/host/plugin_editor.h")
 
 
 def own_menu_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
@@ -1748,6 +1751,8 @@ def own_menu_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
         patterns = [_SHOWN_ON_A_FRAME]
         if not path.startswith(JUCE_MENUS):
             patterns.append(_JUCE_MENU_SHOWN)
+        if not path.startswith(JUCE_MENU_OPENERS):
+            patterns.append(_STUDIO_JUCE_MENU_SHOWN)
         names = {match.group(1) for match in _VISAGE_MENU.finditer(code)}
         if names:
             patterns.append(rf"\b(?:{'|'.join(sorted(names))})\s*(?:\.|->)\s*show\s*\(")
