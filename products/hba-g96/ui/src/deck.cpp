@@ -3,6 +3,8 @@
 // followed by the 4 Motion curve modulators, 32-slot Matrix, Route Responses, and Preset Library.
 #include "panels.h"
 
+#include "ts/halo_law.h"
+
 #include <hba/dsp/extrema_ola.h>
 #include <hba/dsp/filter.h>
 #include <hba/kit/deck.h>
@@ -84,8 +86,8 @@ std::unique_ptr<Page> terrainPage(Context& ctx) {
         return visage::Point{std::clamp(cx, 0.0f, 1.0f), std::clamp(dep, 0.0f, 1.0f)};
     };
     orbHandle.pick = [&ctx](visage::Point u) {
-        ctx.model.set(ParamId::cursorX, std::clamp(u.x, 0.01f, 0.99f));
-        ctx.model.set(ParamId::orbitDepth, std::clamp(u.y, 0.0f, 1.0f));
+        ctx.model.set(ParamId::cursorX, ctx.model.throughRoutes(ParamId::cursorX, std::clamp(u.x, 0.01f, 0.99f)));
+        ctx.model.set(ParamId::orbitDepth, ctx.model.throughRoutes(ParamId::orbitDepth, std::clamp(u.y, 0.0f, 1.0f)));
     };
     g.addHandle(std::move(orbHandle));
     g.watch = [&ctx] {
@@ -174,7 +176,7 @@ std::unique_ptr<Page> terrainPage(Context& ctx) {
 }
 
 // ============================================================================
-// 2. GRAIN PAGE (Silk/Cloud/Prism, Shimmer, interactive C^2 Adaptive Window graph)
+// 2. GRAIN PAGE (Silk/Cloud/Prism, Shimmer, interactive Adaptive Window graph)
 // ============================================================================
 std::unique_ptr<Page> grainPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "GRAIN", [&ctx] { return choiceText(ctx, ParamId::grainMode); });
@@ -197,8 +199,9 @@ std::unique_ptr<Page> grainPage(Context& ctx) {
         return visage::Point{toNormalized(spec(ParamId::grainSizeMs), ms), std::clamp(sm, 0.0f, 1.0f)};
     };
     h.pick = [&ctx](visage::Point u) {
-        ctx.model.set(ParamId::grainSizeMs, fromNormalized(spec(ParamId::grainSizeMs), std::clamp(u.x, 0.0f, 1.0f)));
-        ctx.model.set(ParamId::smoothness, std::clamp(u.y, 0.0f, 1.0f));
+        const float ms = fromNormalized(spec(ParamId::grainSizeMs), std::clamp(u.x, 0.0f, 1.0f));
+        ctx.model.set(ParamId::grainSizeMs, ctx.model.throughRoutes(ParamId::grainSizeMs, ms));
+        ctx.model.set(ParamId::smoothness, ctx.model.throughRoutes(ParamId::smoothness, std::clamp(u.y, 0.0f, 1.0f)));
     };
     g.addHandle(std::move(h));
     g.watch = [&ctx] {
@@ -219,7 +222,7 @@ std::unique_ptr<Page> grainPage(Context& ctx) {
         const float sizeMs = ctx.model.played(static_cast<int>(ParamId::grainSizeMs));
 
         char cap[96];
-        std::snprintf(cap, sizeof cap, "C2 WINDOW  ·  %.0f MS  ·  %.1fX OVERLAP  ·  DRAG SIZE / SMOOTH",
+        std::snprintf(cap, sizeof cap, "WINDOW  ·  %.0f MS  ·  %.1fX OVERLAP  ·  DRAG SIZE / SMOOTH",
                       static_cast<double>(sizeMs), static_cast<double>(dens));
         hba::kit::drawCaption(canvas, graph, cap);
 
@@ -268,7 +271,7 @@ std::unique_ptr<Page> grainPage(Context& ctx) {
             }
         }
 
-        // Primary C^2 adaptive window envelope.
+        // Primary adaptive window envelope.
         {
             float ox = 0.0f, oy = 0.0f;
             canvas.setColor(iceLight());
@@ -324,7 +327,7 @@ std::unique_ptr<Page> filterPage(Context& ctx) {
     fh.pick = [&ctx](visage::Point u) {
         ctx.model.set(ParamId::filterCutoff,
                       ctx.model.throughRoutes(ParamId::filterCutoff, static_cast<double>(kFreqAxis.value(u.x))));
-        ctx.model.set(ParamId::filterRes, std::clamp(u.y, 0.0f, 1.0f));
+        ctx.model.set(ParamId::filterRes, ctx.model.throughRoutes(ParamId::filterRes, std::clamp(u.y, 0.0f, 1.0f)));
     };
     g.addHandle(std::move(fh));
 
@@ -355,13 +358,13 @@ std::unique_ptr<Page> filterPage(Context& ctx) {
 
         // Live 32-band output spectrum behind the response curve.
         if (snap.active) {
-            const float bw = graph.plotW() / static_cast<float>(kTelemetrySpecBins);
             for (int b = 0; b < kTelemetrySpecBins; ++b) {
+                const float x0 = graph.toX(kFreqAxis.unit(static_cast<float>(spectrumBandHz(b - 0.5))));
+                const float x1 = graph.toX(kFreqAxis.unit(static_cast<float>(spectrumBandHz(b + 0.5))));
                 const float lvl = std::clamp(snap.spectrum[static_cast<std::size_t>(b)], 0.0f, 1.0f);
                 const float bh = lvl * graph.plotH() * 0.85f;
                 canvas.setColor(hba::ui::colour::withAlpha(t.accent, 0.14f + 0.14f * lvl));
-                canvas.rectangle(graph.plotX() + static_cast<float>(b) * bw, graph.plotY() + graph.plotH() - bh,
-                                 std::max(1.0f, bw - 1.2f), bh);
+                canvas.rectangle(x0, graph.plotY() + graph.plotH() - bh, std::max(1.0f, x1 - x0 - 1.2f), bh);
             }
         }
 
@@ -494,8 +497,10 @@ std::unique_ptr<Page> haloPage(Context& ctx) {
         return visage::Point{toNormalized(spec(ParamId::haloDecay), dec), toNormalized(spec(ParamId::haloDamp), damp)};
     };
     hh.pick = [&ctx](visage::Point u) {
-        ctx.model.set(ParamId::haloDecay, fromNormalized(spec(ParamId::haloDecay), std::clamp(u.x, 0.0f, 1.0f)));
-        ctx.model.set(ParamId::haloDamp, fromNormalized(spec(ParamId::haloDamp), std::clamp(u.y, 0.0f, 1.0f)));
+        const float ms = fromNormalized(spec(ParamId::haloDecay), std::clamp(u.x, 0.0f, 1.0f));
+        const float hz = fromNormalized(spec(ParamId::haloDamp), std::clamp(u.y, 0.0f, 1.0f));
+        ctx.model.set(ParamId::haloDecay, ctx.model.throughRoutes(ParamId::haloDecay, ms));
+        ctx.model.set(ParamId::haloDamp, ctx.model.throughRoutes(ParamId::haloDamp, hz));
     };
     g.addHandle(std::move(hh));
     g.watch = [&ctx] {
@@ -532,20 +537,19 @@ std::unique_ptr<Page> haloPage(Context& ctx) {
         }
         hline(canvas, px0, py0 + ph, pw, graph.px(1.0f), t.inkA(0.10f));
 
-        // 3 frequency-band decay envelopes: Low (full decay), High (damped faster), Shimmer (blooming octave).
-        const float tauLow = std::max(0.12f, decayMs * 0.001f);
-        const float dampRatio = std::clamp(dampHz / 16000.0f, 0.12f, 1.0f);
-        const float tauHigh = tauLow * (0.20f + 0.80f * dampRatio);
+        // Three decays: the lows, which last Decay; 4 kHz, which Damp takes off sooner; and the shimmer's octave.
+        const double lowSec = static_cast<double>(decayMs) * 0.001;
+        const double highSec = haloDecaySeconds(lowSec, static_cast<double>(dampHz), 4000.0, ctx.model.sampleRate());
         const float ampScale = 0.25f + 0.75f * mix;
 
-        const auto drawDecay = [&](float tau, unsigned col, float widthPx, float bloom) {
+        const auto drawDecay = [&](double decaySec, unsigned col, float widthPx, double shimmer01) {
             float ox = 0.0f, oy = 0.0f;
             canvas.setColor(col);
             for (int i = 0; i < 80; ++i) {
                 const float u = static_cast<float>(i) / 79.0f;
-                const float sec = u * 6.0f;
-                const float attack = (bloom > 0.0f) ? (1.0f - std::exp(-sec / 0.28f)) : 1.0f;
-                const float env = std::exp(-3.0f * sec / tau) * attack * ampScale;
+                const double sec = static_cast<double>(u) * 6.0;
+                const double level = shimmer01 > 0.0 ? haloShimmerLevel(shimmer01, sec) : 1.0;
+                const float env = static_cast<float>(haloFall(sec, decaySec) * level) * ampScale;
                 const float x = px0 + u * pw;
                 const float y = py0 + ph - std::clamp(env, 0.0f, 1.0f) * ph * 0.90f;
                 if (i > 0)
@@ -555,10 +559,11 @@ std::unique_ptr<Page> haloPage(Context& ctx) {
             }
         };
 
-        drawDecay(tauHigh, hba::ui::colour::withAlpha(t.ink, 0.35f), 1.25f, 0.0f);
+        drawDecay(highSec, hba::ui::colour::withAlpha(t.ink, 0.35f), 1.25f, 0.0);
         if (shim > 0.02f)
-            drawDecay(tauLow * 1.15f, hba::ui::colour::withAlpha(warmLight(), 0.25f + 0.65f * shim), 1.6f, shim);
-        drawDecay(tauLow, t.accent, 2.0f, 0.0f);
+            drawDecay(lowSec, hba::ui::colour::withAlpha(warmLight(), 0.25f + 0.65f * shim), 1.6f,
+                      static_cast<double>(shim));
+        drawDecay(lowSec, t.accent, 2.0f, 0.0);
     };
 
     p.valueAt(ParamId::haloMix, "HALO MIX", 0, 0);

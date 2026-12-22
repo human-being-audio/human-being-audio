@@ -22,8 +22,9 @@ class SampleStore {
 
     // Decodes an audio file hba::host::isAudioFile takes (up to 16 s at 48 kHz / 768k frames), tessellates into a 2D
     // Voronoi terrain, publishes wait-free to the engine, stores compact stereo 16-bit PCM into the session tree, and
-    // switches Source to User Sample.
-    bool importFile(const juce::File& file);
+    // switches Source to User Sample. False when the file does not load, with the reason, in words for the player, in
+    // `error`.
+    bool importFile(const juce::File& file, std::string* error = nullptr);
     bool loadRawPcm(std::string name, double sampleRate, const std::vector<float>& left,
                     const std::vector<float>& right, bool switchSource = true, bool writeState = true);
     void clear();
