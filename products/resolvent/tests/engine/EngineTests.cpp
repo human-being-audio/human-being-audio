@@ -670,6 +670,33 @@ TEST_CASE("Key is the last note still held, whichever key or finger lets go, and
         e.setFingers(chord);
         CHECK(key() == Approx(-12.0));
     }
+    SECTION("a key struck between two fingers") {
+        hba::dsp::ExpressiveChord chord;
+        chord.noteOn(2, 48, 0.8f);
+        e.setFingers(chord);
+        e.noteOn(60);
+        chord.noteOn(3, 84, 0.8f);
+        e.setFingers(chord);
+        REQUIRE(key() == Approx(24.0));
+        chord.noteOff(3, 84, 0.5f);
+        e.setFingers(chord);
+        CHECK(key() == Approx(0.0).margin(1e-4));
+        e.noteOff(60);
+        CHECK(key() == Approx(-12.0));
+    }
+    SECTION("a finger let go under a newer key leaves Key where it is") {
+        hba::dsp::ExpressiveChord chord;
+        chord.noteOn(2, 48, 0.8f);
+        e.setFingers(chord);
+        e.noteOn(72);
+        chord.noteOff(2, 48, 0.5f);
+        e.setFingers(chord);
+        CHECK(key() == Approx(12.0));
+        chord.noteOn(2, 55, 0.8f);
+        e.setFingers(chord);
+        e.noteOff(72);
+        CHECK(key() == Approx(-5.0));
+    }
 }
 
 TEST_CASE("Telemetry reads a full-scale sine at 0 dB, its partials and its arcs", "[engine]") {
