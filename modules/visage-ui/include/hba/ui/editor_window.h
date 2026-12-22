@@ -66,8 +66,6 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
                     focus = controls.begin();
                 FocusVisibility::tabbing = true;
                 (*focus)->requestKeyboardFocus();
-                if (!(*focus)->hasKeyboardFocus() && onFocusUnheld)
-                    onFocusUnheld(**focus);
                 FocusVisibility::tabbing = false;
                 return true;
             }
@@ -114,8 +112,6 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
 
     // An editor that puts what a player works with first rearranges Tab's controls here.
     std::function<void(std::vector<visage::Frame*>&)> orderFocus;
-    // The control Tab moved to when no window took it: off screen, where the editor keeps the focus itself.
-    std::function<void(visage::Frame&)> onFocusUnheld;
 
     void addPlaced(visage::Frame* child, DesignRect rect) {
         placed_.push_back({child, rect});

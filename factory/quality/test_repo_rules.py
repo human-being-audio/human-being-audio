@@ -330,6 +330,15 @@ class TreeTests(unittest.TestCase):
                 "in factory/quality/repo_rules.py:\n" + "\n".join(hits)
             )
 
+    def test_no_file_is_named_like_a_command_line_option(self):
+        named = [path for path in repo_rules.tracked_files(vendored=True) if Path(path).name.startswith("-")]
+        self.assertEqual(
+            named,
+            [],
+            "a tool wrote its output under an option's name (`<ns>-ui-snapshot --help` once drew a picture called --help): "
+            "`git rm -- <path>`, and make the tool refuse an option it does not know",
+        )
+
     def test_agent_guides_cite_paths_that_exist(self):
         hits = repo_rules.dangling_citations(repo_rules.tracked_files(vendored=True))
         if hits:

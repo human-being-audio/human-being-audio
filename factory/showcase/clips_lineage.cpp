@@ -34,24 +34,16 @@ void prepareLineagePreset(const fs::path& presetPath, double bpm, LoadedLineage&
         throw std::runtime_error("Bad Lineage preset: " + presetPath.string());
     out.preset = *parsed;
 
-    const ln::PrintBuffer* printPtr = nullptr;
-    if (out.preset.autoPrint || out.preset.params[ln::ParamId::genMix] > 0.01f) {
-        ln::Params bakeParams = out.preset.params;
-        for (int m = 0; m < ln::kMacroCount; ++m)
-            bakeParams[ln::macroParam(m)] = 0.0f;
-        out.printed =
-            ln::Engine::renderPrint(bakeParams, out.preset.routes, out.preset.curves, kSr, bpm, out.preset.printRoot);
-        for (int s = 0; s < out.preset.printStacks && out.printed.valid(); ++s)
-            out.printed = ln::Engine::renderPrint(bakeParams, out.preset.routes, out.preset.curves, kSr, bpm,
-                                                  out.preset.printRoot, &out.printed, true);
-        printPtr = &out.printed;
-    }
+    ln::Preset rest = out.preset;
+    for (int m = 0; m < ln::kMacroCount; ++m)
+        rest.params[ln::macroParam(m)] = 0.0f;
+    out.printed = ln::Engine::renderPrints(ln::printRecipes(rest, kSr, bpm));
 
     out.engine.prepare(kSr, kBlock, 4);
     out.engine.setModCurves(out.preset.curves);
     out.engine.setRoutes(out.preset.routes);
-    if (printPtr != nullptr && printPtr->valid())
-        out.engine.publishPrint(*printPtr);
+    if (out.printed.valid())
+        out.engine.publishPrint(out.printed);
 }
 
 // Render a mono/legato Lineage 2.0 preset with automatic Gen 2/Gen 3 Strata baking and live automation.

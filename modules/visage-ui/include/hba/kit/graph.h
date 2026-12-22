@@ -159,6 +159,8 @@ class Graph final : public visage::Frame, public Live, public hba::ui::TakesFing
     int nearest(float x, float y, float reach, bool bringable = false) const;
     bool isShown(std::size_t index) const { return !handles_[index].shown || handles_[index].shown(); }
     int primary(const Handle& h) const { return h.x >= 0 ? h.x : h.y; }
+    // Whether a parameter the handle moves plays (Model::inPlay): one that moves none always shows whole.
+    bool inPlay(const Handle& h) const;
     void moveTo(Handle& h, float ux, float uy);
     void nudge(int id, float delta);
     void open(Hold& hold);

@@ -24,12 +24,10 @@ struct PresetTraits : FactoryOrder {
         juce::AudioProcessorValueTreeState& state;
         CurveStore& curves;
         Matrix& matrix;
-        // A loaded preset's print: rendered when it asks for one, cleared when it does not.
-        std::function<void(const Params&, const ModRoutes&, const ModCurves&, bool autoPrint, int printRoot,
-                           int printStacks)>
-            onAutoPrint;
-        // The print as it stands, for a saved preset to ask for it again.
-        std::function<void(bool& hasPrint, int& rootMidi, int& stacks)> printMeta;
+        // The prints a loaded preset plays over, made from its recipes or cleared where it has none, and the prints as
+        // they stand for a saved one to make again.
+        std::function<void(const Preset&)> makePrints;
+        std::function<void(Preset&)> keepPrints;
     };
     static constexpr const char* nameProperty = "LineagePresetName";
     static constexpr auto userOrder = hba::host::PresetOrder::byName;
@@ -38,7 +36,7 @@ struct PresetTraits : FactoryOrder {
     static hba::host::FactoryPresets factory();
     static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
     static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
-    // Its parameters (not Quality or the pad's touch and hold), curves, routes, macro names and print.
+    // Its parameters (not Quality or the pad's touch and hold), curves, routes, macro names and prints.
     static void apply(Stores& stores, const Preset& preset);
     static Preset capture(const Stores& stores);
 };

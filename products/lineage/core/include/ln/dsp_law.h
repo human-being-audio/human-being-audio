@@ -520,6 +520,71 @@ inline double grainDurationSec(double lenMs, bool sync, double bpm) noexcept HBA
     return std::clamp(sec, 0.006, 1.2);
 }
 
+// The part of a print a loop plays, in samples.
+struct LoopWindow {
+    double start = 0.0;
+    double length = 0.0;
+};
+
+inline LoopWindow loopWindow(double totalLen, double pos01, double span01) noexcept HBA_NONBLOCKING {
+    const double length =
+        std::min(totalLen, std::max(std::min(256.0, totalLen), totalLen * std::clamp(span01, 0.05, 1.0)));
+    return {std::clamp(pos01, 0.0, 1.0) * std::max(0.0, totalLen - length), length};
+}
+
+// The part of a print Freeze reads its grains from, in samples.
+struct FreezeWindow {
+    double maxPos = 1.0;
+    double refFootprint = 1.0;
+    double maxOrigin = 0.0;
+    double originBase = 0.0;
+    double scanLo = 0.0;
+    double scanLen = 0.0;
+};
+
+inline FreezeWindow freezeWindow(double totalLen, double slotSr, double pos01, double span01,
+                                 double durationSec) noexcept HBA_NONBLOCKING {
+    FreezeWindow fw;
+    fw.maxPos = std::max(1.0, totalLen - 2.0);
+    fw.refFootprint = std::min(fw.maxPos * 0.85, durationSec * slotSr);
+    fw.maxOrigin = std::max(0.0, fw.maxPos - fw.refFootprint);
+    fw.originBase = std::clamp(pos01, 0.0, 1.0) * fw.maxOrigin;
+    const double traverseLen =
+        std::max(64.0, std::min(std::max(64.0, fw.maxPos), totalLen * std::clamp(span01, 0.05, 1.0)));
+    fw.scanLen = std::min(fw.maxOrigin, traverseLen);
+    fw.scanLo = (fw.originBase + fw.scanLen <= fw.maxOrigin) ? fw.originBase : std::max(0.0, fw.maxOrigin - fw.scanLen);
+    return fw;
+}
+
+// What of a print the Strata plays, as shares of its length: the loop, the stretch a scanning Freeze crosses, or one
+// grain at `origin` where it stands still.
+struct StrataRegion {
+    float start = 0.0f;
+    float end = 1.0f;
+};
+
+inline StrataRegion strataRegion(const LoopWindow& loop, double totalLen) noexcept HBA_NONBLOCKING {
+    return {static_cast<float>(loop.start / totalLen),
+            static_cast<float>(std::min(1.0, (loop.start + loop.length) / totalLen))};
+}
+
+inline StrataRegion strataRegion(const FreezeWindow& fw, double totalLen, double stretch,
+                                 double origin) noexcept HBA_NONBLOCKING {
+    const bool scans = std::abs(stretch) > 1.0e-4;
+    const double start = scans ? fw.scanLo : origin;
+    return {static_cast<float>(start / totalLen),
+            static_cast<float>(std::min(1.0, (start + (scans ? fw.scanLen : 0.0) + fw.refFootprint) / totalLen))};
+}
+
+inline StrataRegion strataRegion(const Params& p, double totalLen, double slotSr, double bpm) noexcept {
+    const double pos = p[ParamId::strataPos], span = p[ParamId::strataSpan];
+    if (p.choice(ParamId::strataDir) != static_cast<int>(StrataDir::freeze))
+        return strataRegion(loopWindow(totalLen, pos, span), totalLen);
+    const auto fw = freezeWindow(totalLen, slotSr, pos, span,
+                                 grainDurationSec(p[ParamId::grainLen], p.on(ParamId::grainSync), bpm));
+    return strataRegion(fw, totalLen, p[ParamId::grainStretch], fw.originBase);
+}
+
 // Click-free C1-continuous grain window:
 //   shape = 0.0: Pluck / Glitch spike (10% quarter-sine attack, punchy curved decay, peak = 1.0)
 //   shape = 0.5: Exact equal-power Sine window sin(pi * u) (zero AM ripple at 2x overlap)

@@ -42,6 +42,15 @@ double dominantHz(const std::vector<float>& mono, double sr, double minHz, doubl
     }
     return bestHz;
 }
+
+ln::PrintRecipe recipeOf(const ln::Params& params, int root = ln::kDefaultPrintRoot,
+                         const ln::ModRoutes& routes = ln::defaultRoutes()) {
+    ln::PrintRecipe recipe;
+    recipe.params = params;
+    recipe.routes = routes;
+    recipe.root = root;
+    return recipe;
+}
 } // namespace
 
 TEST_CASE("All 8 core modes x 9 filter modes render finite, punchy, bounded stereo audio", "[engine]") {
@@ -135,7 +144,7 @@ TEST_CASE("Strata print & stack have ZERO double-octave shift, ZERO glide smear,
     const int soundingRoot = ln::soundingMidiFor(45, p);
     REQUIRE(soundingRoot == 33);
 
-    const auto gen2 = ln::Engine::renderPrint(p, ln::ModRoutes{}, ln::defaultModCurves(), fs, 172.0, soundingRoot);
+    const auto gen2 = ln::Engine::renderPrint(recipeOf(p, soundingRoot, ln::ModRoutes{}));
     REQUIRE(gen2.valid());
     CHECK(gen2.generation == 2);
     CHECK(gen2.rootMidiNote == 33);
@@ -180,8 +189,7 @@ TEST_CASE("Strata print & stack have ZERO double-octave shift, ZERO glide smear,
     stackParams[ln::ParamId::filt1Hz] = 440.0f;
     stackParams[ln::ParamId::filt1Res] = 0.72f;
     stackParams[ln::ParamId::drive] = 0.75f;
-    const auto gen3 =
-        ln::Engine::renderPrint(stackParams, ln::ModRoutes{}, ln::defaultModCurves(), fs, 172.0, 33, &gen2, true);
+    const auto gen3 = ln::Engine::renderPrint(recipeOf(stackParams, 33, ln::ModRoutes{}), &gen2);
     REQUIRE(gen3.valid());
     CHECK(gen3.generation == 3);
     CHECK(gen3.rootMidiNote == 33);
@@ -204,6 +212,62 @@ TEST_CASE("Strata print & stack have ZERO double-octave shift, ZERO glide smear,
     const double fG3Up = dominantHz(g3OctaveUp, fs, 150.0, 1000.0);
     CAPTURE(fG3Base, fG3Up);
     CHECK(fG3Up / fG3Base == Catch::Approx(2.0).margin(0.08));
+}
+
+TEST_CASE("A chain of recipes renders each print over the one before it, the same bytes every time",
+          "[engine][strata]") {
+    auto first = recipeOf(ln::Params::defaults());
+    first.params[ln::ParamId::printBars] = 0.0f;
+    auto second = first;
+    second.params[ln::ParamId::filt1Hz] = 640.0f;
+    const auto below = ln::Engine::renderPrint(first);
+    const auto above = ln::Engine::renderPrint(second, &below);
+    const auto chain = ln::Engine::renderPrints(std::array{first, second});
+    REQUIRE(chain.valid());
+    CHECK(chain.generation == 3);
+    CHECK(bool(chain.left == above.left));
+    CHECK(bool(chain.right == above.right));
+    CHECK_FALSE(ln::Engine::renderPrints({}).valid());
+    CHECK_FALSE(ln::Engine::renderPrints(std::array{first, second}, [] { return true; }).valid());
+}
+
+TEST_CASE("A print made again under a held note goes on where the note was reading, with no swell or gap",
+          "[engine][strata]") {
+    constexpr double fs = 48000.0;
+    constexpr int kBlock = 256, kBlocks = 48, kSwapAt = 20;
+    auto recipe = recipeOf(ln::Params::defaults());
+    recipe.params[ln::ParamId::printBars] = 0.0f;
+    const auto print = ln::Engine::renderPrint(recipe);
+    REQUIRE(print.valid());
+    for (const auto dir : {ln::StrataDir::forward, ln::StrataDir::pingPong, ln::StrataDir::freeze}) {
+        CAPTURE(static_cast<int>(dir));
+        auto params = recipe.params;
+        params[ln::ParamId::genMix] = 1.0f;
+        params[ln::ParamId::strataDir] = static_cast<float>(dir);
+        const auto play = [&](bool swap) {
+            ln::Engine engine;
+            engine.prepare(fs, kBlock, 2);
+            engine.setRoutes(ln::ModRoutes{});
+            engine.publishPrint(print);
+            engine.noteOn(29, 0.95f);
+            std::vector<float> l(kBlock * kBlocks), r(kBlock * kBlocks);
+            for (int b = 0; b < kBlocks; ++b) {
+                if (swap && b == kSwapAt)
+                    engine.publishPrint(print);
+                engine.process(params, {172.0, 0.0, true}, l.data() + b * kBlock, r.data() + b * kBlock, kBlock);
+            }
+            return l;
+        };
+        const auto still = play(false), swapped = play(true);
+        float worst = 0.0f, peak = 0.0f;
+        for (std::size_t i = 0; i < still.size(); ++i) {
+            worst = std::max(worst, std::abs(still[i] - swapped[i]));
+            peak = std::max(peak, std::abs(still[i]));
+        }
+        CAPTURE(worst, peak);
+        CHECK(peak > 0.1f);
+        CHECK(worst < 1.0e-4f);
+    }
 }
 
 TEST_CASE("Strata Forward/Reverse loop wrap has zero hard discontinuity click and Freeze/Re-Sculpt work", "[engine]") {
@@ -414,7 +478,7 @@ TEST_CASE("Mono sub band below subSplit maintains >0.99 correlation even at 100%
     p[ln::ParamId::subSplit] = 110.0f;
     p[ln::ParamId::printBars] = 0.0f;
 
-    const auto gen2 = ln::Engine::renderPrint(p, ln::defaultRoutes(), ln::defaultModCurves(), fs, 172.0, 29);
+    const auto gen2 = ln::Engine::renderPrint(recipeOf(p));
     REQUIRE(gen2.valid());
 
     ln::Engine eng;
@@ -1223,8 +1287,7 @@ TEST_CASE("Granular Freeze stretch, overlap, length, window, sync, spray, revers
             p[ln::ParamId::grainOverlap] = 3.0f;
             p[ln::ParamId::grainShape] = 0.5f;
             p[ln::ParamId::printBars] = 0.0f; // 1 bar
-            const ln::PrintBuffer stacked =
-                ln::Engine::renderPrint(p, ln::defaultRoutes(), ln::defaultModCurves(), fs, 172.0, 57, &sineBuf, true);
+            const ln::PrintBuffer stacked = ln::Engine::renderPrint(recipeOf(p, 57), &sineBuf);
             REQUIRE(stacked.valid());
             REQUIRE(stacked.generation == sineBuf.generation + 1);
             double headE = 0.0, midE = 0.0;

@@ -7,7 +7,7 @@ import { MPE_PLAY, ON_RENDER } from "./kit.ts";
 const manual: ProductManual = {
   intro: [
     "Subprint is a Reese and bass synthesizer that resamples itself. Its core plays up to seven detuned voices in one of eight engines, then a chain of Filter 1, a drive and Filter 2 sculpts it, over a mono sub locked to the note you play. That live sound is the first generation.",
-    "Strata prints a pass of it, one to four bars, inside the plug-in, and plays the print back chromatically beside or through the live chain, as a loop or as grains. Stack the print through the chain again for a third generation and more, while every control upstream stays editable.",
+    "Strata prints a pass of it, one to four bars, inside the plug-in, and plays the print back chromatically beside or through the live chain, as a loop or as grains. Stack the print through the chain again for a third generation and more. Each print keeps the sound it was made from, so you can open any of them, change it, and hear every print after it made again.",
   ],
   quickStart: [
     "Insert Subprint on an instrument track and play a bass line. No keyboard to hand? Hold the note readout at the stage’s top left to hear the Drone Key, or click DRONE to hold it.",
@@ -15,6 +15,7 @@ const manual: ProductManual = {
     "Pick an XY world from the tabs above the stage’s canvas, Sculpt, Reese, Strata, Disperse or Abyss, and drag on the canvas. The centre adds nothing; each direction moves that world’s pair of controls, named on the canvas.",
     "Open the Core page from its station, choose an engine, and set Unison and Detune. Then shape it on Filter 1, Drive and Filter 2.",
     "On the Strata card, click PRINT to capture the live sound as a generation, then drag GEN MIX to blend it in. STACK +1 sends the print through the chain again.",
+    "Click a print’s tile on the Strata card to open it, turn a control, and listen to the prints after it change. DONE takes you back to the live sound.",
     "Click BOUNCE WAV on the Strata card, and when it reads DRAG WAV, drag the render onto a track.",
   ],
   examples: [
@@ -71,7 +72,8 @@ const manual: ProductManual = {
       title: "The stage: XY worlds and the Strata card",
       body: [
         "The XY world is a pad that offsets other controls from where they are set. At the centre it adds nothing; each direction adds or takes away. Sculpt sweeps Filter 1 (and Filter 2 with it) across and adds drive and Filter 1 resonance up. Reese moves Core Tone and Detune across, and Filter 2, its resonance and Width up. Strata moves Strata Pos across and Gen Mix up, shortening the loop span (or, in Freeze, the grains) as it rises. Disperse sweeps Filter 1 across and adds Disperse and Density up. Abyss moves Sub Warmth and Sub Phase across and closes Filter 1 as it rises. A press on the pad moves the notes you play and adds none of its own; turn on Touch play (on the Play page) and a press with no key down plays the last note played, or the Drone Key.",
-        "The Strata card shows the current print as a waveform with its loop window; drag across the waveform to move Strata Pos, and drag the GEN MIX bar to blend the print in. PRINT renders the live sound, Print Length long, as the next generation (and raises Gen Mix to 78% if it was below 5%). STACK +1 sends the current print back through Filter 1, the drive, Filter 2, Disperse and Density for the generation after. BACK steps back a generation and CLEAR removes the print. LOAD WAV takes an audio file of your own, finds its pitch, and plays it as the print. BOUNCE WAV renders Print Length of what Subprint plays now; when it reads DRAG WAV, drag the file onto a track.",
+        "The Strata card shows the current print as a waveform with its loop window; drag across the waveform to move Strata Pos, and drag the GEN MIX bar to blend the print in. PRINT renders the live sound, Print Length long, as a new first print (and raises Gen Mix to 78% if it was below 5%). STACK +1 sends the last print back through Filter 1, the drive, Filter 2, Disperse and Density for the generation after, up to 32 prints. BACK takes the last print off and CLEAR removes them all; Undo brings either back. LOAD AUDIO takes an audio file of your own, finds its pitch, and plays it as the print. BOUNCE WAV renders Print Length of what Subprint plays now; when it reads DRAG WAV, drag the file onto a track.",
+        "Under the waveform each print has a tile, in the order the sound runs through them, with LIVE at the end. Click a tile to open that print: the pages, the matrix, Motion and the macros now show the sound it was made from, and changing them makes that print and every one after it again while the live sound stays as it is. Controls the open print cannot hear are dimmed; they belong to the live sound and still move it. The first print hears the oscillators, and every later one the print before it through the chain. SOLO plays the open print alone and DONE, LIVE or a second click on the tile closes it. A chain of more than five prints shows four at a time, with ‹ and › to reach the rest. Audio you load, and prints from sessions saved before 2.3, play and stack but do not open. Opening a print is not an undo step; each change you make in one is.",
       ],
       sections: ["XY World"],
     },

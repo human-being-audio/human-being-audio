@@ -1073,6 +1073,7 @@ struct Params {
     constexpr float& operator[](ParamId id) { return values[static_cast<std::size_t>(id)]; }
     constexpr int choice(ParamId id) const { return static_cast<int>((*this)[id] + 0.5f); }
     constexpr bool on(ParamId id) const { return (*this)[id] >= 0.5f; }
+    bool operator==(const Params&) const = default;
 
     static constexpr Params defaults() {
         Params p;
