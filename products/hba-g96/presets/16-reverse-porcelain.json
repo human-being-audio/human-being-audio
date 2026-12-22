@@ -92,7 +92,27 @@
         {
             "source": "Macro 1",
             "dest": "reverseProb",
-            "amount": -0.55
+            "amount": -0.55,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.61,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
@@ -142,7 +162,7 @@
         {
             "source": "Macro 6",
             "dest": "outputGain",
-            "amount": -0.12
+            "amount": -0.17
         },
         {
             "source": "Macro 7",
@@ -158,6 +178,11 @@
             "source": "Macro 8",
             "dest": "haloDecay",
             "amount": 0.45
+        },
+        {
+            "source": "Macro 8",
+            "dest": "outputGain",
+            "amount": -0.05
         }
     ]
 }

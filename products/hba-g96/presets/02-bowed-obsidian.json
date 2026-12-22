@@ -92,12 +92,37 @@
         {
             "source": "Macro 1",
             "dest": "cursorX",
-            "amount": 0.48
+            "amount": 0.44,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "warmth",
-            "amount": 0.3
+            "amount": 0.24
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.12
         },
         {
             "source": "Macro 2",
@@ -142,12 +167,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.42
+            "amount": 0.29
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.1
+            "amount": -0.157
         },
         {
             "source": "Macro 8",

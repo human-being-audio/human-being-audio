@@ -1,0 +1,298 @@
+{
+    "schemaVersion": 1,
+    "product": "hba-g96",
+    "name": "Broken Film Reel",
+    "category": "Toy Box",
+    "params": {
+        "source": "Tape Keys",
+        "mapMode": "Time",
+        "cursorX": 0.29,
+        "cursorY": 0.43,
+        "radius": 0.17,
+        "orbitShape": "Spiral",
+        "orbitSync": "Sync",
+        "orbitBars": "1 Bar",
+        "orbitDepth": 0.34,
+        "grainMode": "Cloud",
+        "grainSizeMs": 66,
+        "density": 4.3,
+        "smoothness": 0.26,
+        "pitchLock": 0.77,
+        "grainPitch": 0,
+        "shimmer": 0.17,
+        "shimmerMode": "Sub -12",
+        "stereoSpread": 1.37,
+        "jitter": 0.32,
+        "reverseProb": 0.61,
+        "attackSnap": 0.32,
+        "filterModel": "Vari BP",
+        "filterCutoff": 2650,
+        "filterRes": 0.27,
+        "filterShape": 0.22,
+        "filterEnvAmt": -0.31,
+        "warmth": 0.29,
+        "subLevel": 0.18,
+        "subSplitHz": 107,
+        "subOctave": "-1 Oct",
+        "subLock": true,
+        "ampAttack": 24,
+        "ampDecay": 280,
+        "ampSustain": 0.16,
+        "ampRelease": 420,
+        "envAttack": 12,
+        "envDecay": 290,
+        "envRelease": 420,
+        "envSustain": 0.08,
+        "voiceMode": "Poly",
+        "glideMs": 0,
+        "haloMix": 0.42,
+        "haloDecay": 1870,
+        "haloDamp": 3900,
+        "haloShimmer": 0.19,
+        "haloWidth": 1.46,
+        "outputGain": 9.5,
+        "limit": true,
+        "ceiling": -0.5,
+        "mod1On": true,
+        "mod1Rate": "1/2",
+        "mod1Shape": "Ramp Down",
+        "mod1Depth": 0.42,
+        "mod2On": true,
+        "mod2Rate": "1/8",
+        "mod2Shape": "Sine",
+        "mod2Depth": 1.0
+    },
+    "macroNames": [
+        "Rewind",
+        "Mouth",
+        "Air",
+        "Lurch",
+        "Smoke",
+        "Plunge",
+        "Lows",
+        "Hall"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod 1",
+            "dest": "cursorY",
+            "amount": 0.31
+        },
+        {
+            "source": "Mod 2",
+            "dest": "filterCutoff",
+            "amount": 0.37,
+            "via": "Macro 4"
+        },
+        {
+            "source": "Wheel",
+            "dest": "shimmer",
+            "amount": 0.54
+        },
+        {
+            "source": "Pressure",
+            "dest": "filterCutoff",
+            "amount": 0.32
+        },
+        {
+            "source": "Slide",
+            "dest": "cursorY",
+            "amount": 0.41
+        },
+        {
+            "source": "Macro 1",
+            "dest": "reverseProb",
+            "amount": -0.63,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.61,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "grainSizeMs",
+            "amount": 0.56,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "pitchLock",
+            "amount": -0.21
+        },
+        {
+            "source": "Macro 2",
+            "dest": "cursorY",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 2",
+            "dest": "filterCutoff",
+            "amount": 0.26
+        },
+        {
+            "source": "Macro 3",
+            "dest": "shimmer",
+            "amount": 0.67
+        },
+        {
+            "source": "Macro 3",
+            "dest": "stereoSpread",
+            "amount": 0.27
+        },
+        {
+            "source": "Macro 4",
+            "dest": "mod1Depth",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 4",
+            "dest": "orbitDepth",
+            "amount": 0.34,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 5",
+            "dest": "cursorX",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 5",
+            "dest": "jitter",
+            "amount": 0.36
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.11
+        },
+        {
+            "source": "Macro 6",
+            "dest": "grainPitch",
+            "amount": -0.5,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.28,
+                    0.58333,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.77,
+                    1.0,
+                    0.0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 6",
+            "dest": "shimmer",
+            "amount": 0.28
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.29
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subSplitHz",
+            "amount": 0.27
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.29
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloDecay",
+            "amount": 0.45,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        }
+    ]
+}

@@ -638,7 +638,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 60 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets with eight named macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
   halide: {
     kind: "Wavetable, thru-zero FM & dual nonlinear-filter synthesizer",

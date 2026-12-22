@@ -92,12 +92,52 @@
         {
             "source": "Macro 1",
             "dest": "attackSnap",
-            "amount": 0.12
+            "amount": 0.12,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.61,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": -0.84,
+            "amount": -0.82
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterEnvAmt",
+            "amount": 0.12
+        },
+        {
+            "source": "Macro 2",
+            "dest": "cursorX",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 2",
+            "dest": "cursorY",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": -0.221,
             "map": [
                 [
                     0.0,
@@ -118,21 +158,6 @@
                     "line"
                 ]
             ]
-        },
-        {
-            "source": "Macro 1",
-            "dest": "filterEnvAmt",
-            "amount": 0.12
-        },
-        {
-            "source": "Macro 2",
-            "dest": "cursorX",
-            "amount": 0.52
-        },
-        {
-            "source": "Macro 2",
-            "dest": "cursorY",
-            "amount": 0.48
         },
         {
             "source": "Macro 3",

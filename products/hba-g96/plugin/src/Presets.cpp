@@ -5,22 +5,11 @@
 
 #include <hba/host/parameters.h>
 
-#include <algorithm>
-#include <array>
-#include <string_view>
-
 namespace ts {
 
 hba::host::FactoryPresets PresetTraits::factory() {
     return {HBAG96PresetsData::namedResourceList, HBAG96PresetsData::originalFilenames,
             HBAG96PresetsData::namedResourceListSize, HBAG96PresetsData::getNamedResource};
-}
-
-int PresetTraits::categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 7> kOrder{
-        "Init", "Cinema", "DnB", "IDM", "Club", "Hip-Hop", "Wave",
-    };
-    return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin());
 }
 
 void PresetTraits::apply(Stores& stores, const Preset& preset) {

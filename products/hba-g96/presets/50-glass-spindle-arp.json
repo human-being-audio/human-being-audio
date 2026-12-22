@@ -68,7 +68,7 @@
         "mod1Depth": 0.54
     },
     "macroNames": [
-        "Comb",
+        "Hollow",
         "Steps",
         "Scatter",
         "Prism",
@@ -101,12 +101,37 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": -0.56
+            "amount": -0.56,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "filterRes",
             "amount": 0.18
+        },
+        {
+            "source": "Macro 1",
+            "dest": "reverseProb",
+            "amount": 0.42
         },
         {
             "source": "Macro 1",

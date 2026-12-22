@@ -1,0 +1,273 @@
+{
+    "schemaVersion": 1,
+    "product": "hba-g96",
+    "name": "Night Bus Organ",
+    "category": "After Hours",
+    "params": {
+        "source": "Glass Choir",
+        "mapMode": "Pitch",
+        "cursorX": 0.44,
+        "cursorY": 0.27,
+        "radius": 0.12,
+        "orbitShape": "Still",
+        "orbitSync": "Sync",
+        "orbitBars": "1 Bar",
+        "orbitDepth": 0,
+        "grainMode": "Prism",
+        "grainSizeMs": 107,
+        "density": 6,
+        "smoothness": 0.83,
+        "pitchLock": 1,
+        "grainPitch": 0,
+        "shimmer": 0.37,
+        "shimmerMode": "Oct + 5th",
+        "stereoSpread": 0.86,
+        "jitter": 0.04,
+        "reverseProb": 0,
+        "attackSnap": 0.76,
+        "filterModel": "Ladder 12",
+        "filterCutoff": 2600,
+        "filterRes": 0.19,
+        "filterShape": 0,
+        "filterEnvAmt": 0.24,
+        "warmth": 0.43,
+        "subLevel": 0.23,
+        "subSplitHz": 115,
+        "subOctave": "-1 Oct",
+        "subLock": true,
+        "ampAttack": 6,
+        "ampDecay": 245,
+        "ampSustain": 0.87,
+        "ampRelease": 90,
+        "envAttack": 3,
+        "envDecay": 147,
+        "envRelease": 90,
+        "envSustain": 0.435,
+        "voiceMode": "Poly",
+        "glideMs": 0,
+        "haloMix": 0.18,
+        "haloDecay": 885,
+        "haloDamp": 3800,
+        "haloShimmer": 0.16,
+        "haloWidth": 1.43,
+        "outputGain": -1.5,
+        "limit": true,
+        "ceiling": -0.5,
+        "mod1On": true,
+        "mod1Rate": "1/8",
+        "mod1Shape": "Triangle",
+        "mod1Depth": 0.22,
+        "mod2On": true,
+        "mod2Rate": "1/8",
+        "mod2Shape": "Sine",
+        "mod2Depth": 1.0
+    },
+    "macroNames": [
+        "Drawbars",
+        "Thick",
+        "Razor",
+        "Shake",
+        "Air",
+        "Smoke",
+        "Lows",
+        "Hall"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod 1",
+            "dest": "cursorX",
+            "amount": 0.31
+        },
+        {
+            "source": "Mod 2",
+            "dest": "cursorY",
+            "amount": 0.45,
+            "via": "Macro 4"
+        },
+        {
+            "source": "Wheel",
+            "dest": "shimmer",
+            "amount": 0.54
+        },
+        {
+            "source": "Pressure",
+            "dest": "filterCutoff",
+            "amount": 0.32
+        },
+        {
+            "source": "Slide",
+            "dest": "cursorY",
+            "amount": 0.41
+        },
+        {
+            "source": "Macro 1",
+            "dest": "grainPitch",
+            "amount": 0.5,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.28,
+                    0.58333,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.77,
+                    1.0,
+                    0.0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "shimmer",
+            "amount": 0.42,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterCutoff",
+            "amount": 0.28
+        },
+        {
+            "source": "Macro 2",
+            "dest": "grainSizeMs",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 2",
+            "dest": "density",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 3",
+            "dest": "grainSizeMs",
+            "amount": -0.64
+        },
+        {
+            "source": "Macro 3",
+            "dest": "smoothness",
+            "amount": -0.45
+        },
+        {
+            "source": "Macro 4",
+            "dest": "mod1Depth",
+            "amount": 0.52
+        },
+        {
+            "source": "Macro 4",
+            "dest": "orbitDepth",
+            "amount": 0.28,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shimmer",
+            "amount": 0.67
+        },
+        {
+            "source": "Macro 5",
+            "dest": "stereoSpread",
+            "amount": 0.27
+        },
+        {
+            "source": "Macro 6",
+            "dest": "cursorX",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 6",
+            "dest": "jitter",
+            "amount": 0.36
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": 0.29
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subSplitHz",
+            "amount": 0.27
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.13
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloDecay",
+            "amount": 0.45,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        }
+    ]
+}

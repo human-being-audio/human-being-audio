@@ -106,7 +106,7 @@
                 ],
                 [
                     0.5,
-                    0.75,
+                    0.61,
                     0.0,
                     "line"
                 ],
@@ -154,6 +154,31 @@
             "amount": -0.44
         },
         {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.121,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.75,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
             "source": "Macro 4",
             "dest": "warmth",
             "amount": 0.46
@@ -174,6 +199,31 @@
             "amount": 0.4
         },
         {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.05,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.75,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
             "source": "Macro 6",
             "dest": "shimmer",
             "amount": 0.5
@@ -181,12 +231,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.42
+            "amount": 0.29
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.1
+            "amount": -0.162
         },
         {
             "source": "Macro 8",

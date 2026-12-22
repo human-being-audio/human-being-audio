@@ -64,7 +64,7 @@
         "motion": 1.0
     },
     "macroNames": [
-        "Shade",
+        "Blanket",
         "Tape",
         "Keys",
         "Drift",
@@ -102,7 +102,7 @@
                 ],
                 [
                     0.5,
-                    0.75,
+                    0.61,
                     0.0,
                     "line"
                 ],
@@ -118,6 +118,11 @@
             "source": "Macro 1",
             "dest": "filterEnvAmt",
             "amount": -0.28
+        },
+        {
+            "source": "Macro 1",
+            "dest": "stereoSpread",
+            "amount": -0.4
         },
         {
             "source": "Macro 2",
@@ -182,12 +187,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.42
+            "amount": 0.29
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.1
+            "amount": -0.162
         },
         {
             "source": "Macro 8",

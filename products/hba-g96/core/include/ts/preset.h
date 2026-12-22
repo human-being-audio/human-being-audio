@@ -4,6 +4,9 @@
 #include "ts/modulation.h"
 #include "ts/params.h"
 
+#include <hba/core/preset_order.h>
+
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -11,6 +14,10 @@
 namespace ts {
 
 inline constexpr int kPresetSchemaVersion = 1;
+
+inline constexpr std::array<std::string_view, 11> kPresetCategories{
+    "Init", "Cinema", "DnB", "IDM", "Club", "Hip-Hop", "Wave", "Sound Systems", "After Hours", "Toy Box", "Cathedrals"};
+using FactoryOrder = hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byFile>;
 
 struct Preset {
     std::string name{"Init"};

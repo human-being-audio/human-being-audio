@@ -12,7 +12,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -129,17 +128,10 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
         return out;
     }
     void loadPreset(int index) override {
-        if (index >= 0 && index < static_cast<int>(bank_.size())) {
-            currentIdx_ = index;
+        if (index >= 0 && index < static_cast<int>(bank_.size()))
             applyPreset(bank_[static_cast<std::size_t>(index)]);
-        }
     }
-    void stepPreset(int delta) override {
-        if (bank_.empty())
-            return;
-        const int n = static_cast<int>(bank_.size());
-        loadPreset((currentIdx_ + delta % n + n) % n);
-    }
+    void stepPreset(int delta) override { loadPreset(hba::core::stepPresetIndex(bank_, presetName_, delta)); }
     void savePreset() override {}
 
     bool loadFile(const std::string& path) {
@@ -156,25 +148,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     }
 
     void loadBank(const std::string& anyPresetPath) {
-        namespace fs = std::filesystem;
-        const fs::path dir = fs::path(anyPresetPath).parent_path();
-        if (!fs::is_directory(dir))
-            return;
-        std::vector<fs::path> files;
-        for (const auto& entry : fs::directory_iterator(dir))
-            if (entry.path().extension() == ".json")
-                files.push_back(entry.path());
-        std::sort(files.begin(), files.end());
-        std::vector<Preset> loaded;
-        for (const auto& f : files) {
-            std::ifstream in(f);
-            std::ostringstream ss;
-            ss << in.rdbuf();
-            if (auto p = parsePreset(ss.str()))
-                loaded.push_back(std::move(*p));
-        }
-        if (!loaded.empty())
-            bank_ = std::move(loaded);
+        bank_ = hba::core::snapshotBank<FactoryOrder>(anyPresetPath, parsePreset);
     }
 
   private:
@@ -197,7 +171,6 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     TelemetrySnapshot visuals_{};
     std::string presetName_{"Init"};
     std::vector<Preset> bank_;
-    int currentIdx_ = 0;
     bool playing_ = false;
     bool touching_ = false;
     bool mpeOn_ = false;

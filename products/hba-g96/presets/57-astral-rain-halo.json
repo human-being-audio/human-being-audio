@@ -64,7 +64,7 @@
         "motion": 1.0
     },
     "macroNames": [
-        "Veil",
+        "Hush",
         "Rain",
         "Cloud",
         "Choir",
@@ -97,7 +97,7 @@
                 ],
                 [
                     0.5,
-                    0.75,
+                    0.32,
                     0.0,
                     "line"
                 ],
@@ -108,6 +108,11 @@
                     "line"
                 ]
             ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "haloDecay",
+            "amount": 0.32
         },
         {
             "source": "Macro 2",
@@ -152,12 +157,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.44
+            "amount": 0.3
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.08
+            "amount": -0.142
         },
         {
             "source": "Macro 8",
