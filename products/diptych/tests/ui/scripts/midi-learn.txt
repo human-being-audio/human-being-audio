@@ -138,8 +138,14 @@ right 1
 down 106 770
 up 106 770
 right 0
-offers Wheel → Macro 1 only
+marked Auto (Wheel routes, else Macro 1)
 offers Wheel routes only
+choose Wheel → Macro 1 only
+right 1
+down 106 770
+up 106 770
+right 0
+marked Wheel → Macro 1 only
 choose Learn MIDI CC
 cc 23 127
 expect learn.macro1 23
@@ -153,6 +159,7 @@ right 1
 down 106 770
 up 106 770
 right 0
+marked Absolute
 offers Relative (binary offset)
 offers Relative (signed bit)
 choose Pickup
@@ -165,6 +172,7 @@ right 1
 down 106 770
 up 106 770
 right 0
+marked Pickup
 choose Relative (2's complement)
 cc 23 5
 cc 23 127
