@@ -53,6 +53,7 @@ pkgutil --check-signature "$pkg"
 spctl --assess --type install --verbose=2 "$pkg"
 [[ -z $manifest ]] || exit 0
 sudo installer -pkg "$pkg" -target /
+plugins=$(python3 factory/release/release.py plugins "$PRODUCT")
 while IFS=$'\t' read -r -u 3 key name identifier formats; do
   bundles=("/Library/Audio/Plug-Ins/VST3/$name.vst3" "/Library/Audio/Plug-Ins/Components/$name.component")
   if [[ ,$formats, == *,CLAP,* ]]; then
@@ -65,4 +66,4 @@ while IFS=$'\t' read -r -u 3 key name identifier formats; do
     codesign --verify --strict --verbose=2 "$bundle"
     codesign -dvv "$bundle" 2>&1 | grep -Fx "Authority=$MACOS_APPLICATION_IDENTITY"
   done
-done 3< <(python3 factory/release/release.py plugins "$PRODUCT")
+done 3<<< "$plugins"

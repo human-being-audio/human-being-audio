@@ -1,8 +1,8 @@
 # Brief for an agent moving one pattern across the products
 
 Fill in the `<…>` parts, then add the ticket's own section: the files the agent may touch, the products in scope,
-the exact semantics to keep, and the numbers to measure. This common part held for five parallel agents across
-all 22 products.
+the exact semantics to keep, and the numbers to measure. This common part held for five parallel agents
+across the catalogue.
 
 ---
 

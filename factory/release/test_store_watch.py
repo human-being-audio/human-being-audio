@@ -682,7 +682,7 @@ class HiddenStoreTests(unittest.TestCase):
         env = {
             "POLAR_ACCESS_TOKEN": "polar_oat_test",
             "POLAR_SERVER": "production",
-            "POLAR_BENEFITS": json.dumps({"cutline": BENEFIT["id"]}),
+            "POLAR_BENEFITS": json.dumps(dict.fromkeys(store_watch.benefit_keys(), BENEFIT["id"])),
             "POLAR_TOKEN_EXPIRY": '{"vercel": "2027-06-01"}',
         }
         site = {"server": "production", "token": True, "polar": None, "items": {}}
@@ -693,6 +693,18 @@ class HiddenStoreTests(unittest.TestCase):
         self.assertIn(
             ("GET", f"{store.APIS['production']}/benefits/{BENEFIT['id']}"), [request[:2] for request in fake.requests]
         )
+
+    def test_a_sold_product_with_no_benefit_is_reported_while_the_site_lists_none(self):
+        # Releases reach the store whatever the site lists, and store.require stops one with no benefit part way.
+        mapping = dict.fromkeys(store_watch.benefit_keys(), BENEFIT["id"])
+        del mapping["cutline"]
+        polar = store.Polar("t", "production", FakeStore({}, benefits={BENEFIT["id"]: BENEFIT}))
+        (problem,) = store_watch.benefit_problems(polar, mapping)
+        self.assertIn("Cutline: POLAR_BENEFITS in the release environment has no benefit for `cutline`", problem)
+        former = {"cutline": [{"slug": "old-cutline", "name": "Old"}]}
+        with mock.patch.object(release.catalog, "former", return_value=former):
+            problems = store_watch.benefit_problems(polar, {**mapping, "old-cutline": BENEFIT["id"]})
+        self.assertIn("former slug `old-cutline`: rename that key", problems[0])
 
 
 class WorkflowTests(unittest.TestCase):

@@ -2028,6 +2028,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         Song s = view;
         s.grid = grid(start.isVisible());
         std::vector<TrackFile> parts;
+        // Beside each part, what to call it when the file does not: the file's own name for its first part.
+        std::vector<String> fileNames;
         for (const auto& path : files) {
             File file(path);
             if (file.hasFileExtension(".mid;.midi")) {
@@ -2042,6 +2044,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             }
             if (first + int(parts.size()) > maxLanes)
                 throw Error("Too many parts. Drop up to 16 files, starting on the first part.");
+            fileNames.push_back(file.getFileNameWithoutExtension().substring(0, 24));
+            fileNames.resize(parts.size());
         }
         if (start.isVisible()) {
             listening = Listen::clip;
@@ -2060,8 +2064,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             for (size_t i = 0; i < parts.size(); ++i) {
                 auto& part = parts[i];
                 auto name = part.name;
-                if (name.empty() && i < files.size())
-                    name = File(files[int(i)]).getFileNameWithoutExtension().substring(0, 24).toStdString();
+                if (name.empty())
+                    name = fileNames[i].toStdString();
                 if (name.empty())
                     name = "Part " + std::to_string(i + 1);
                 s.addPart(name, Voice::poly);

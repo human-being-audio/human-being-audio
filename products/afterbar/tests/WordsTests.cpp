@@ -11,7 +11,8 @@ namespace {
 namespace fs = std::filesystem;
 
 // A name the editor no longer uses, and the one it uses now. "Track" and "voice" are not here: a DAW track and a
-// part's voice keep those names, and only a reader can tell which is meant.
+// part's voice keep those names, and only a reader can tell which is meant. The website's Afterbar text is held to
+// this table too, by web/tests/afterbar-words.test.ts.
 struct Retired {
     const char* pattern;
     const char* instead;
@@ -23,6 +24,12 @@ const Retired retired[] = {
     {R"(\bOUT\b)", "the part's Channel"},
     {R"(\bexport buttons?\b)", "Drag MIDI"},
     {R"(\bestimat)", "price, for what a request costs"},
+    {R"(\banother from\b)", "Another after, with the clip's name"},
+    {R"(\bextend\b)", "Continue from, with the take's name"},
+    {R"(\barpeggiate from\b)", "Follow, with the part's name, in the part's arpeggio menu"},
+    {R"(\bkit map\b)", "the kit in the part's voice menu, and Custom keys"},
+    {R"(\bload wav\b)", "Load audio"},
+    {R"(\bmidi xn\b)", "Record MIDI, for every part"},
 };
 
 // Literals that name a component, not text a player reads: tests find controls by them and a screen reader reads
