@@ -11,6 +11,7 @@
 
 #include <array>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -36,9 +37,12 @@ StudioQuestion nameQuestion() { return {"Save preset", {}, "Slow Glass", {{"Save
 
 template <typename Part> std::vector<Part*> partsOf(const juce::Component& dialog) {
     std::vector<Part*> found;
-    for (auto* child : dialog.getChildren())
+    for (auto* child : dialog.getChildren()) {
         if (auto* part = dynamic_cast<Part*>(child))
             found.push_back(part);
+        const auto inside = partsOf<Part>(*child);
+        found.insert(found.end(), inside.begin(), inside.end());
+    }
     return found;
 }
 juce::Button& button(const juce::Component& dialog, const juce::String& label) {
@@ -47,6 +51,10 @@ juce::Button& button(const juce::Component& dialog, const juce::String& label) {
             return *found;
     FAIL("no button " << label);
     return *partsOf<juce::Button>(dialog).front();
+}
+juce::Rectangle<int> wordsOf(const juce::Component& dialog) {
+    const auto* const words = partsOf<juce::Label>(dialog).front();
+    return dialog.getLocalArea(words, words->getLocalBounds());
 }
 juce::TextEditor& field(const juce::Component& dialog) {
     const auto fields = partsOf<juce::TextEditor>(dialog);
@@ -192,23 +200,96 @@ TEST_CASE("A screen reader is told what a dialog asks and what each part is", "[
     CHECK(partsOf<juce::Label>(naming).front()->getText() == "Save preset");
 }
 
-TEST_CASE("Tab goes round the dialog's controls and stays in it", "[dialog]") {
+TEST_CASE("The name takes the keys as its dialog opens, and Tab goes round the controls", "[dialog]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     hba::host::StudioDialogs dialogs;
     dialogs.ask(nameQuestion(), nullptr, {});
     REQUIRE(showing("Save preset"));
     auto& dialog = *shown();
-    // A display may not have given the window its focus yet; the first Tab then goes to the first control.
-    if (!dialog.hasKeyboardFocus(true))
+    if (!hba::host::runMessageThreadUntil([&] { return dialog.hasKeyboardFocus(true); }))
+        SKIP("this display gives no window the keyboard");
+    CHECK(field(dialog).hasKeyboardFocus(true));
+    CHECK(field(dialog).getHighlightedText() == "Slow Glass");
+    for (juce::Component* next : std::initializer_list<juce::Component*>{
+             &button(dialog, "Cancel"), &button(dialog, "Save"), &field(dialog), &button(dialog, "Cancel")}) {
         CHECK(press(juce::KeyPress::tabKey, '\t'));
-    if (dialog.hasKeyboardFocus(true))
-        for (juce::Component* next : std::initializer_list<juce::Component*>{
-                 &button(dialog, "Cancel"), &button(dialog, "Save"), &field(dialog), &button(dialog, "Cancel")}) {
-            CHECK(press(juce::KeyPress::tabKey, '\t'));
-            CHECK(juce::Component::getCurrentlyFocusedComponent() == next);
-        }
-    CHECK(press(juce::KeyPress::escapeKey));
+        CHECK(juce::Component::getCurrentlyFocusedComponent() == next);
+    }
+}
+
+TEST_CASE("Closing a dialog's window is its Escape", "[dialog]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    hba::host::StudioDialogs dialogs;
+    std::optional<int> answered;
+    dialogs.ask({"Move?", {}, {}, {{"Move", 1}, {"Keep", 7}}, 1, 7}, nullptr,
+                [&](int button, const juce::String&) { answered = button; });
+    REQUIRE(showing("Move?"));
+    shown()->getPeer()->handleUserClosingWindow();
+    REQUIRE(nothingShown());
+    CHECK(answered == 7);
+}
+
+TEST_CASE("An answer may end the dialogs' owner", "[dialog]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto dialogs = std::make_unique<hba::host::StudioDialogs>();
+    dialogs->tell("First", "It happened.", nullptr, [&] { dialogs.reset(); });
+    dialogs->tell("Second", "It happened.", nullptr);
+    REQUIRE(showing("First"));
+    CHECK(pressReturn());
     CHECK(nothingShown());
+    CHECK(dialogs == nullptr);
+}
+
+TEST_CASE("A dialog cannot be dragged off the screen", "[dialog]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    hba::host::StudioDialogs dialogs;
+    dialogs.ask(replaceQuestion(), nullptr, {});
+    REQUIRE(showing("Replace preset?"));
+    auto& dialog = *shown();
+    const auto event = [&](juce::Point<float> at) {
+        const auto now = juce::Time::getCurrentTime();
+        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at,
+                                juce::ModifierKeys::leftButtonModifier, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &dialog, &dialog,
+                                now, {4.0f, 4.0f}, now, 1, true);
+    };
+    const auto screen = dialog.getParentMonitorArea();
+    for (const juce::Point<float> to : {juce::Point<float>(-9000.0f, -9000.0f), juce::Point<float>(9000.0f, 9000.0f)}) {
+        dialog.mouseDown(event({4.0f, 4.0f}));
+        dialog.mouseDrag(event(to));
+        INFO(dialog.getBounds().toString() << " on " << screen.toString());
+        CHECK(screen.contains(dialog.getBounds()));
+    }
+}
+
+TEST_CASE("In an editor's own view, a screen reader is told of the dialog on top", "[dialog]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    juce::Component editor;
+    editor.setBounds(40, 40, 834, 600);
+    editor.addToDesktop(0);
+    editor.setVisible(true);
+    const auto told = [&] { return juce::AccessibilityHandler::getNativeChildForComponent(editor); };
+    const auto viewOf = [](const StudioDialog& dialog) { return dialog.getPeer()->getNativeHandle(); };
+    {
+        StudioDialog rename(nameQuestion(), kLime, hba::host::kTouchDialog);
+        rename.ask(&editor, nullptr);
+        CHECK(rename.getLocalBounds() == editor.getLocalBounds());
+        CHECK(told() == viewOf(rename));
+        {
+            StudioDialog error(replaceQuestion(), kLime, hba::host::kTouchDialog);
+            error.ask(&editor, nullptr);
+            CHECK(told() == viewOf(error));
+            error.exitModalState(0);
+            error.close();
+            CHECK(told() == viewOf(rename)); // though the error is not deleted yet
+        }
+        CHECK(told() == viewOf(rename));
+        auto under = std::make_unique<StudioDialog>(replaceQuestion(), kLime, hba::host::kTouchDialog);
+        under->ask(&editor, nullptr);
+        rename.toFront(true);
+        under.reset();
+        CHECK(told() == viewOf(rename));
+    }
+    CHECK(told() == nullptr);
 }
 
 TEST_CASE("Return's button stands at the right, Escape's beside it and any other apart", "[dialog]") {
@@ -276,17 +357,46 @@ TEST_CASE("A long path wraps inside the box, and every line of it shows", "[dial
         StudioDialog dialog({"Preset not saved", path + "\nNo space left", {}, {{"OK", 1}}, 1, 1}, kLime, measures);
         if (measures.fingers)
             dialog.setSize(834, 1194);
-        const auto* const words = partsOf<juce::Label>(dialog).front();
-        CHECK(words->getBottom() <= button(dialog, "OK").getY());
+        const auto words = wordsOf(dialog);
+        CHECK(words.getBottom() <= button(dialog, "OK").getY());
         // Nothing but the box's own ground between the words and its right-hand edge.
         const auto shot = dialog.createComponentSnapshot(dialog.getLocalBounds(), false, 1.0f);
-        const auto margin = juce::Rectangle<int>::leftTopRightBottom(words->getRight() + 1, words->getY(),
-                                                                     dialog.card().getRight() - 2, words->getBottom());
+        const auto margin = juce::Rectangle<int>::leftTopRightBottom(words.getRight() + 1, words.getY(),
+                                                                     dialog.card().getRight() - 2, words.getBottom());
         CHECK(hba::host::pixelsOf(shot.getClippedImage(margin), kLime.ground) ==
               margin.getWidth() * margin.getHeight());
         // The last line, whose words end the text, is drawn.
-        const auto last = words->getBounds().removeFromBottom(juce::roundToInt(measures.text));
+        const auto last = juce::Rectangle<int>(words).removeFromBottom(juce::roundToInt(measures.text));
         CHECK(hba::host::pixelsOf(shot.getClippedImage(last), kLime.ground) < last.getWidth() * last.getHeight());
+    }
+}
+
+TEST_CASE("Words too long for the window scroll, and the buttons stay in it", "[dialog]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    juce::String refused = "These files couldn't be imported:";
+    for (int i = 0; i < 12; ++i)
+        refused << "\nA preset with quite a long name " << i << ".json isn't one of Nitride's.";
+    for (const auto& measures : {hba::host::kPointerDialog, hba::host::kTouchDialog}) {
+        INFO((measures.fingers ? "fingers" : "pointer"));
+        StudioDialog dialog({"Presets not imported", refused, {}, {{"OK", 1}}, 1, 1}, kLime, measures);
+        // A host's short view, and a desktop screen the box is taller than.
+        dialog.setSize(measures.fingers ? 834 : dialog.getWidth(), 280);
+        const auto ok = button(dialog, "OK").getBounds();
+        CHECK(dialog.getLocalBounds().contains(dialog.card()));
+        CHECK(dialog.card().contains(ok));
+
+        const auto* const page = partsOf<juce::Viewport>(dialog).front();
+        CHECK(page->getBottom() <= ok.getY());
+        CHECK(wordsOf(dialog).getY() == page->getY());
+        CHECK(wordsOf(dialog).getBottom() > page->getBottom());
+        hba::host::keepShot(dialog.createComponentSnapshot(dialog.getLocalBounds(), false, 2.0f),
+                            measures.fingers ? "dialog-long-touch" : "dialog-long-pointer");
+        for (int i = 0; i < 100; ++i)
+            CHECK(dialog.keyPressed(juce::KeyPress(juce::KeyPress::pageDownKey)));
+        CHECK(hba::host::runMessageThreadUntil([&] { return wordsOf(dialog).getBottom() == page->getBottom(); }));
+        const auto last = page->getBounds().removeFromBottom(juce::roundToInt(measures.text));
+        CHECK(hba::host::pixelsOf(dialog.createComponentSnapshot(last, false, 1.0f), kLime.ground) <
+              last.getWidth() * last.getHeight());
     }
 }
 

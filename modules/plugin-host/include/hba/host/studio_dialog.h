@@ -62,6 +62,7 @@ class DialogLook final : public JuceMenuLook {
         setColour(juce::TextEditor::highlightColourId, accent.withAlpha(0.35f));
         setColour(juce::TextEditor::highlightedTextColourId, ink);
         setColour(juce::CaretComponent::caretColourId, accent);
+        setColour(juce::ScrollBar::thumbColourId, ink.withAlpha(0.3f));
     }
 
     void fillTextEditorBackground(juce::Graphics& g, int width, int height, juce::TextEditor&) override {
@@ -89,11 +90,15 @@ class StudioDialog final : public juce::TopLevelWindow, private juce::ComponentL
         const auto spoken = question_.message.isEmpty() ? question_.title : question_.title + ". " + question_.message;
         setDescription(spoken);
         words_.setText(spoken, juce::dontSendNotification);
-        words_.setInterceptsMouseClicks(false, false);
+        page_.setViewedComponent(&words_, false);
+        page_.setScrollBarsShown(true, false);
+        page_.setScrollBarThickness(kScrollBar);
+        page_.setWantsKeyboardFocus(false);
         setLookAndFeel(&drawnIn_);
         setDropShadowEnabled(!measures_.fingers);
         setOpaque(!measures_.fingers && !juce::Desktop::canUseSemiTransparentWindows());
-        addAndMakeVisible(words_);
+        onScreen_.setMinimumOnscreenAmounts(kWhole, kWhole, kWhole, kWhole);
+        addAndMakeVisible(page_);
         if (question_.name) {
             field_ = std::make_unique<juce::TextEditor>("name");
             field_->setFont(studioFont(hba::ui::fonts::Inter_Regular_ttf, measures_.text));
@@ -113,7 +118,7 @@ class StudioDialog final : public juce::TopLevelWindow, private juce::ComponentL
         // The keys go to a control inside, never to the box: a press on its ground would take them from the name.
         setWantsKeyboardFocus(false);
         firstControl().setExplicitFocusOrder(1);
-        setSize(measures_.width, layOut(measures_.width));
+        setSize(measures_.width, layOut(measures_.width, kWhole));
     }
 
     ~StudioDialog() override {
@@ -132,14 +137,20 @@ class StudioDialog final : public juce::TopLevelWindow, private juce::ComponentL
         if (peer != nullptr) {
             Component::addToDesktop(getDesktopWindowStyleFlags(), peer->getNativeHandle());
             standOver(peer->getComponent());
-            // The editor's view tells a screen reader only of its own component's children, and of this one.
-            juce::AccessibilityHandler::setNativeChildForComponent(*host_, getPeer()->getNativeHandle());
             parentSizeChanged(); // the keyboard may be open from the question before
         } else {
             TopLevelWindow::addToDesktop();
             centreAroundComponent(over, getWidth(), getHeight());
         }
         enterModalState(true, callback);
+        if (host_ != nullptr)
+            tellScreenReaders(*host_);
+    }
+
+    // Takes it off the screen, answered.
+    void close() {
+        setVisible(false);
+        leaveHost();
     }
 
     // Stands over `host`, all of it, wherever it goes.
@@ -173,21 +184,22 @@ class StudioDialog final : public juce::TopLevelWindow, private juce::ComponentL
     void resized() override {
         if (!measures_.fingers) {
             card_ = getLocalBounds();
-            layOut(card_.getWidth());
+            layOut(card_.getWidth(), card_.getHeight());
             return;
         }
         auto room = getLocalBounds();
         if (!keyboard_.isEmpty())
             room.setBottom(std::clamp(getLocalArea(nullptr, keyboard_).getY(), room.getY(), room.getBottom()));
+        const int most = room.getHeight() - 2 * measures_.gap;
         // A name is asked for in the upper two fifths, which the keyboard leaves free even on an iPad on its side, so
         // the box need not move as it opens.
         if (field_ != nullptr)
             room.setHeight(std::min(room.getHeight(), getHeight() * 2 / 5));
         const int width = std::min(measures_.width, getWidth() - 2 * measures_.padding);
-        const int height = layOut(width);
+        const int height = layOut(width, most);
         card_ = juce::Rectangle<int>(width, height).withCentre(room.getCentre());
-        card_.setY(std::max(getLocalBounds().getY(), std::min(card_.getY(), room.getBottom() - height)));
-        layOut(width);
+        card_.setY(std::max(measures_.gap, std::min(card_.getY(), room.getBottom() - height)));
+        layOut(width, most);
     }
 
     void mouseDown(const juce::MouseEvent& e) override {
@@ -196,8 +208,10 @@ class StudioDialog final : public juce::TopLevelWindow, private juce::ComponentL
     }
     void mouseDrag(const juce::MouseEvent& e) override {
         if (!measures_.fingers)
-            dragger_.dragComponent(this, e, nullptr);
+            dragger_.dragComponent(this, e, &onScreen_);
     }
+
+    void userTriedToCloseWindow() override { exitModalState(question_.onEscape); }
 
     // Every key ends here, used or not, so none goes on to the host. JUCE moves the focus for a Tab left to it only
     // while something has the focus.
@@ -212,6 +226,8 @@ class StudioDialog final : public juce::TopLevelWindow, private juce::ComponentL
             exitModalState(question_.onReturn);
         else if (key.isKeyCode(juce::KeyPress::escapeKey))
             exitModalState(question_.onEscape);
+        else
+            page_.keyPressed(key); // the arrows, Page Up and Page Down scroll words too long for the box
         return true;
     }
     bool keyStateChanged(bool) override { return true; }
@@ -234,6 +250,8 @@ class StudioDialog final : public juce::TopLevelWindow, private juce::ComponentL
 
   private:
     static constexpr float kPanelCorner = JuceMenuLook::kPanelCorner;
+    static constexpr int kScrollBar = 6;
+    static constexpr int kWhole = 0x10000; // more than any screen
 
     class DialogButton final : public juce::Button {
       public:
@@ -325,15 +343,25 @@ class StudioDialog final : public juce::TopLevelWindow, private juce::ComponentL
         return std::max(top + font.getHeight(), glyphs.getBoundingBox(0, -1, true).getBottom());
     }
 
-    // Lays the box's contents out for a card of `width`, from card_'s corner, and returns the height they take.
-    int layOut(int width) {
+    // Lays the box's contents out for a card of `width`, from card_'s corner, and returns the height they take: `most`
+    // at most, the words scrolling where they need more.
+    int layOut(int width, int most) {
         const int inner = width - 2 * measures_.padding;
-        auto at = card_.getPosition() + juce::Point<int>(measures_.padding, measures_.padding);
         float end = wrap(title_, titleFont_, question_.title, 0.0f, inner);
         if (question_.message.isNotEmpty())
             end = wrap(message_, textFont_, question_.message, end + static_cast<float>(measures_.gap), inner);
         const int words = static_cast<int>(std::ceil(end));
-        words_.setBounds(at.x, at.y, inner, words);
+        words_.setSize(inner, words);
+        const int height = place(inner, words);
+        const int shown = std::max(static_cast<int>(titleFont_.getHeight()), words - std::max(0, height - most));
+        words_.setInterceptsMouseClicks(shown < words, false); // to scroll; else a press on them drags the box
+        return shown < words ? place(inner, shown) : height;
+    }
+
+    // The words in `words` of height, then the field and the buttons.
+    int place(int inner, int words) {
+        auto at = card_.getPosition() + juce::Point<int>(measures_.padding, measures_.padding);
+        page_.setBounds(at.x, at.y, inner + measures_.gap, words); // the scroll bar stands in the padding
         at.y += words;
         if (field_ != nullptr) {
             at.y += 2 * measures_.gap;
@@ -385,8 +413,19 @@ class StudioDialog final : public juce::TopLevelWindow, private juce::ComponentL
         if (host_ == nullptr)
             return;
         host_->removeComponentListener(this);
-        juce::AccessibilityHandler::setNativeChildForComponent(*host_, nullptr);
-        host_ = nullptr;
+        tellScreenReaders(*std::exchange(host_, nullptr));
+    }
+
+    // The view of `host` tells a screen reader of its own component's children and of one view beside them: the dialog
+    // on top, of those open over it.
+    static void tellScreenReaders(juce::Component& host) {
+        void* view = nullptr;
+        const auto& modal = *juce::ModalComponentManager::getInstance();
+        for (int i = modal.getNumModalComponents(); --i >= 0;)
+            if (auto* const dialog = dynamic_cast<StudioDialog*>(modal.getModalComponent(i));
+                dialog != nullptr && dialog->host_ == &host && dialog->getPeer() != nullptr)
+                view = dialog->getPeer()->getNativeHandle();
+        juce::AccessibilityHandler::setNativeChildForComponent(host, view);
     }
 
     static constexpr float kLeading = 3.0f;
@@ -400,11 +439,13 @@ class StudioDialog final : public juce::TopLevelWindow, private juce::ComponentL
     const juce::Font buttonFont_ = studioFont(hba::ui::fonts::Inter_Medium_ttf, measures_.text);
     juce::GlyphArrangement title_, message_;
     Words words_;
+    juce::Viewport page_; // shows words_, declared before it
     std::unique_ptr<juce::TextEditor> field_;
     std::vector<std::unique_ptr<DialogButton>> buttons_;
     juce::Rectangle<int> card_, keyboard_;
     juce::Component* host_ = nullptr;
     juce::ComponentDragger dragger_;
+    juce::ComponentBoundsConstrainer onScreen_;
     float desktopScale_ = 1.0f;
 };
 
@@ -475,7 +516,7 @@ class StudioDialogs {
                        if (!alive || !*alive || open_ == nullptr)
                            return;
                        const auto name = open_->name();
-                       open_->setVisible(false);
+                       open_->close();
                        closed_ = std::move(open_); // kept while its own callback runs
                        if (const auto answer = std::move(showing_.answer))
                            answer(button, name);
