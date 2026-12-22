@@ -90,4 +90,10 @@ class Hotspot : public visage::Frame, public hba::ui::ActionControl {
     hba::ui::FocusVisibility focusCue_;
 };
 
+// One in a row beside a surface the player presses or drags, which keeps its edge from a finger.
+class RowHotspot final : public Hotspot, public hba::ui::KeepsToRow {
+  public:
+    using Hotspot::Hotspot;
+};
+
 } // namespace hba::kit
