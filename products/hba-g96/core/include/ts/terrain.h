@@ -19,7 +19,6 @@ namespace ts {
 inline constexpr std::size_t kMaxCells = 96u;
 inline constexpr std::size_t kMaxPolyVerts = 12u;
 inline constexpr std::size_t kOverviewPoints = 128u;
-inline constexpr std::size_t kMaxSampleFrames = 1440000u; // 30.0 s @ 48 kHz
 
 // Precomputed clipped convex Voronoi polygon in [0, 1]^2 for one projection mode.
 struct VoronoiPoly {
