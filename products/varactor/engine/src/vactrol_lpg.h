@@ -38,6 +38,12 @@ struct VactrolLpg {
         strikeEnv = std::min(1.35, std::max(strikeEnv, s));
     }
 
+    // How long the slow trap takes to let go.
+    static double slowSeconds(double lpgDecayMs, double lpgDamp) noexcept HBA_NONBLOCKING {
+        const double decaySec = std::clamp(lpgDecayMs, 15.0, 2400.0) * 0.001;
+        return std::max(0.055, decaySec * (1.65 + 2.65 * std::clamp(lpgDamp, 0.0, 1.0)));
+    }
+
     // Advance the CdS vactrol ODE by one sample at sample rate `fs`.
     double tickCell(double fs, LpgMode mode, double lpgStrike, double lpgDecayMs, double lpgDamp, double lpgEnvAmt,
                     double modEnv, double ampEnv, double accentBoost) noexcept HBA_NONBLOCKING {
@@ -72,7 +78,7 @@ struct VactrolLpg {
             vFast += alphaFallFast * (ledTarget - vFast);
 
         const double alphaRiseSlow = 1.0 - std::exp(-1.0 / (0.018 * safeFs));
-        const double tauSlow = std::max(0.055, decaySec * (1.65 + 2.65 * damp));
+        const double tauSlow = slowSeconds(lpgDecayMs, lpgDamp);
         const double alphaFallSlow = 1.0 - std::exp(-1.0 / (tauSlow * safeFs));
         if (ledTarget > vSlow)
             vSlow += alphaRiseSlow * (ledTarget - vSlow);

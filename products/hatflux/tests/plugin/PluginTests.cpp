@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "Bouncer.h"
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
@@ -395,4 +396,51 @@ TEST_CASE("Hatflux comes back from a bypass in time with the host, its wheel whe
     CHECK(apart == 0.0f);
     for (auto* session : {&bypassed, &played})
         session->proc->setPlayHead(nullptr);
+}
+
+TEST_CASE("A dragged-out WAV keeps the project's tempo, plays the hit's own tail and ends at zero", "[plugin]") {
+    const auto never = [] { return false; };
+    ss::BounceRequest req;
+    req.oversampling = 1;
+    const auto endsAtZero = [](const std::vector<float>& audio) {
+        return audio[audio.size() - 2u] == 0.0f && audio.back() == 0.0f;
+    };
+
+    SECTION("eight beats of the groove at the project's tempo, however slow or fast") {
+        req.params[ss::ParamId::grooveMode] = static_cast<float>(ss::GrooveMode::topLoop);
+        for (double bpm : {25.0, 50.0, 132.0, 210.0, 300.0}) {
+            CAPTURE(bpm);
+            req.bpm = bpm;
+            const auto audio = ss::renderBounce(req, never);
+            REQUIRE(audio.size() / 2u == static_cast<std::size_t>(std::llround(480.0 / bpm * req.sampleRate)));
+            CHECK(endsAtZero(audio));
+        }
+    }
+
+    SECTION("one hit that rings past four seconds") {
+        req.params[ss::ParamId::grooveMode] = static_cast<float>(ss::GrooveMode::off);
+        req.params[ss::ParamId::clutchOpen] = 1.0f;
+        req.params[ss::ParamId::openDecay] = 1500.0f;
+        req.params[ss::ParamId::plateDecay] = 2400.0f;
+        const auto audio = ss::renderBounce(req, never);
+        ss::Engine engine;
+        engine.prepare(req.sampleRate, 256);
+        REQUIRE(audio.size() / 2u ==
+                static_cast<std::size_t>(std::llround(engine.tailSeconds(req.params, req.routes) * req.sampleRate)));
+        const auto peakFrom = [&](double fromSeconds, double toSeconds) {
+            float peak = 0.0f;
+            const auto end = std::min(audio.size(), static_cast<std::size_t>(toSeconds * req.sampleRate) * 2u);
+            for (auto i = static_cast<std::size_t>(fromSeconds * req.sampleRate) * 2u; i < end; ++i)
+                peak = std::max(peak, std::abs(audio[i]));
+            return peak;
+        };
+        const float struck = peakFrom(0.0, 0.5);
+        CHECK(peakFrom(3.7, 3.8) > 1.0e-3f * struck); // where a four-second limit would have cut it
+        CHECK(peakFrom(static_cast<double>(audio.size() / 2u) / req.sampleRate - 0.05, 1.0e3) < 1.0e-3f * struck);
+        CHECK(endsAtZero(audio));
+    }
+
+    SECTION("a cancelled bounce is empty") {
+        CHECK(ss::renderBounce(req, [] { return true; }).empty());
+    }
 }

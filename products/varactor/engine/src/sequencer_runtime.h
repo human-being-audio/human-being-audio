@@ -301,7 +301,7 @@ struct SequencerRuntime {
         }
 
         const double safeFs = std::max(sampleRate, 8000.0);
-        const double safeBpm = std::clamp(bpm, 30.0, 300.0);
+        const double safeBpm = std::clamp(bpm, kMinBpm, kMaxBpm);
         const int rateIdx = params.choice(ParamId::seqRate);
         const double stepQuarters = kSeqRateQuarters[static_cast<std::size_t>(std::clamp(rateIdx, 0, 7))];
         const double stepsPerSecond = (safeBpm / 60.0) / stepQuarters;
