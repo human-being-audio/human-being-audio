@@ -4,7 +4,7 @@ import { KNOWN_ISSUES_URL } from "../../lib/known-issues.ts";
 import {
   NOT_OFFERED,
   PLATFORM_NAMES,
-  REQUIREMENTS,
+  requirementsFor,
   testedHosts,
 } from "../../lib/requirements.ts";
 
@@ -20,6 +20,7 @@ const SystemRequirements = ({
   product,
   knownIssues,
 }: SystemRequirementsProps) => {
+  const requirements = requirementsFor(product);
   const hosts = testedHosts(product);
   const groupName = `requirements-platform-${product.slug}`;
   return (
@@ -34,7 +35,7 @@ const SystemRequirements = ({
         </h3>
         <fieldset className="requirements__tabs">
           <legend>Operating system</legend>
-          {REQUIREMENTS.map(({ platform }, index) => (
+          {requirements.map(({ platform }, index) => (
             <label className="chip requirements__tab" key={platform}>
               <input
                 defaultChecked={index === 0}
@@ -49,7 +50,7 @@ const SystemRequirements = ({
       </div>
 
       <div className="requirements__panels">
-        {REQUIREMENTS.map(({ platform, system, details }) => (
+        {requirements.map(({ platform, system, details }) => (
           <div
             className="requirements__panel"
             data-platform={platform}

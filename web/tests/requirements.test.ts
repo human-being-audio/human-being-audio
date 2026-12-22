@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -8,12 +8,13 @@ import listening from "../../film/series/listening.json" with { type: "json" };
 import cuts from "../../film/series/takes/cuts.json" with { type: "json" };
 import { PLATFORMS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
 import { plainText } from "../lib/inline.ts";
-import { installNotes } from "../lib/install-notes.ts";
+import { auType, installNotes } from "../lib/install-notes.ts";
 import { knownIssuesOf } from "../lib/known-issues.ts";
 import { PRODUCT_MEDIA } from "../lib/media.ts";
 import {
   PLATFORM_NAMES,
   REQUIREMENTS,
+  requirementsFor,
   RUNNER_NAMES,
   SYSTEM_NAMES,
   SYSTEMS,
@@ -92,6 +93,52 @@ void test("Linux names only the distributions the release loads on", () => {
       details.some((d) => d.includes(distro.name)),
       distro.name
     );
+  }
+});
+
+// A product's own CMake files, which say what its Audio Unit is and what draws its editor.
+const cmakeOf = (slug: string): string => {
+  const product = path.join(web, "../products", slug);
+  return [product, path.join(product, "plugin"), path.join(product, "ui")]
+    .map((folder) => path.join(folder, "CMakeLists.txt"))
+    .filter((file) => existsSync(file))
+    .map((file) => readFileSync(file, "utf-8"))
+    .join("\n");
+};
+
+const AU_MAIN_TYPES: Record<string, string> = {
+  kAudioUnitType_MIDIProcessor: "MIDI FX",
+  kAudioUnitType_MusicDevice: "instrument",
+  kAudioUnitType_MusicEffect: "Music Effect",
+};
+
+void test("the install notes name each Audio Unit as its build does", () => {
+  for (const product of Object.values(PRODUCTS_BY_SLUG)) {
+    const type = /\bAU_MAIN_TYPE\s+(?<type>\w+)/u.exec(cmakeOf(product.slug))
+      ?.groups?.type;
+    assert.ok(type !== undefined, `${product.slug} sets no AU_MAIN_TYPE`);
+    assert.equal(
+      auType(product),
+      AU_MAIN_TYPES[type],
+      `${product.slug} is built as ${type}: correct auType in lib/install-notes.ts, or a player looks for it in the wrong slot`
+    );
+  }
+});
+
+void test("only an editor Visage draws asks for its graphics", () => {
+  for (const product of Object.values(PRODUCTS_BY_SLUG)) {
+    const drawn = /\bhba_(?:studio_kit|visage_ui)\b/u.test(
+      cmakeOf(product.slug)
+    );
+    for (const { details, platform } of requirementsFor(product)) {
+      assert.equal(
+        details.some((detail) =>
+          detail.startsWith(`Draws with ${platforms[platform].graphics}`)
+        ),
+        drawn,
+        `${product.slug} on ${platform}`
+      );
+    }
   }
 });
 

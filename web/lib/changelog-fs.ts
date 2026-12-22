@@ -4,11 +4,8 @@ import path from "node:path";
 import type { ProductSlug } from "./catalog.ts";
 import { PRODUCTS_BY_SLUG } from "./catalog.ts";
 import type { ReleaseNoteEntry } from "./changelog.ts";
-import {
-  compareVersionsDesc,
-  parseReleaseNote,
-  RELEASE_NOTE_FILE,
-} from "./changelog.ts";
+import { parseReleaseNote, RELEASE_NOTE_FILE } from "./changelog.ts";
+import { compareVersionsDesc } from "./versions.ts";
 
 // Resolves products/ whether invoked from web/ (next build, npm test) or the repository root.
 // The fs calls below use turbopackIgnore so the bundler doesn't pull in the whole tree; the

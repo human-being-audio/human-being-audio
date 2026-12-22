@@ -8,9 +8,10 @@ import react from "ultracite/oxlint/react";
 // Code that is all Effect reads the time, the environment and the network through its services (the
 // Clock, Config, the HTTP client) and writes through the logger. A route joins this list once it
 // is a route(...) handler.
-const EFFECT_ONLY = [
+export const EFFECT_ONLY = [
   "server/**",
   "app/api/checkout/route.ts",
+  "app/api/csp-report/route.ts",
   "app/api/email/*/route.ts",
   "app/api/store/route.ts",
   "app/press/*/*/route.ts",
