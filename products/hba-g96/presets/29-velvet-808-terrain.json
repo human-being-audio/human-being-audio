@@ -92,12 +92,42 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": 0.58
+            "amount": 0.58,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "warmth",
             "amount": 0.45
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterRes",
+            "amount": 0.27
+        },
+        {
+            "source": "Macro 1",
+            "dest": "cursorX",
+            "amount": -0.21
         },
         {
             "source": "Macro 2",
@@ -152,12 +182,17 @@
         {
             "source": "Macro 8",
             "dest": "haloMix",
-            "amount": 0.42
+            "amount": 0.63
         },
         {
             "source": "Macro 8",
             "dest": "haloDecay",
-            "amount": 0.35
+            "amount": 0.53
+        },
+        {
+            "source": "Macro 8",
+            "dest": "subLevel",
+            "amount": -0.31
         }
     ]
 }

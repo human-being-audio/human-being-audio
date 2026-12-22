@@ -64,7 +64,7 @@
         "motion": 1.0
     },
     "macroNames": [
-        "Shade",
+        "Smoke",
         "Organ",
         "Bark",
         "Snap",
@@ -92,7 +92,7 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": -0.78,
+            "amount": -0.8,
             "map": [
                 [
                     0.0,
@@ -102,7 +102,7 @@
                 ],
                 [
                     0.5,
-                    0.75,
+                    0.61,
                     0.0,
                     "line"
                 ],
@@ -117,7 +117,12 @@
         {
             "source": "Macro 1",
             "dest": "filterEnvAmt",
-            "amount": -0.32
+            "amount": -0.33
+        },
+        {
+            "source": "Macro 1",
+            "dest": "radius",
+            "amount": 0.23
         },
         {
             "source": "Macro 2",
@@ -141,8 +146,13 @@
         },
         {
             "source": "Macro 3",
+            "dest": "grainSizeMs",
+            "amount": -0.38
+        },
+        {
+            "source": "Macro 3",
             "dest": "outputGain",
-            "amount": -0.16
+            "amount": -0.18
         },
         {
             "source": "Macro 4",
@@ -182,12 +192,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.42
+            "amount": 0.29
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.1
+            "amount": -0.196
         },
         {
             "source": "Macro 8",

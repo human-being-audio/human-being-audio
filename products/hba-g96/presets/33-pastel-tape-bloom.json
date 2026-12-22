@@ -92,12 +92,32 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": 0.55
+            "amount": 0.58,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "ampAttack",
-            "amount": 0.4
+            "amount": 0.46
         },
         {
             "source": "Macro 2",
@@ -152,7 +172,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.48
+            "amount": 0.33
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.212
         },
         {
             "source": "Macro 8",

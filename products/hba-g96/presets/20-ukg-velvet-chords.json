@@ -120,6 +120,11 @@
             "amount": -0.35
         },
         {
+            "source": "Macro 1",
+            "dest": "haloMix",
+            "amount": -0.15
+        },
+        {
             "source": "Macro 2",
             "dest": "cursorX",
             "amount": 0.5
@@ -172,7 +177,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.5
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.201
         },
         {
             "source": "Macro 8",

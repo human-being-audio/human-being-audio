@@ -92,7 +92,32 @@
         {
             "source": "Macro 1",
             "dest": "cursorX",
-            "amount": 0.5
+            "amount": 0.43,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "shimmer",
+            "amount": 0.25
         },
         {
             "source": "Macro 2",
@@ -135,6 +160,31 @@
             "amount": 0.35
         },
         {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.053,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.75,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
             "source": "Macro 6",
             "dest": "smoothness",
             "amount": 0.4
@@ -147,12 +197,17 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.45
+            "amount": 0.36
         },
         {
             "source": "Macro 7",
-            "dest": "warmth",
-            "amount": 0.3
+            "dest": "subSplitHz",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.1
         },
         {
             "source": "Macro 8",

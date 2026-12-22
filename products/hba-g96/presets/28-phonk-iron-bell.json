@@ -92,7 +92,27 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": -0.54
+            "amount": -0.55,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
@@ -140,9 +160,19 @@
             "amount": 0.5
         },
         {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.053
+        },
+        {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.5
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.096
         },
         {
             "source": "Macro 8",

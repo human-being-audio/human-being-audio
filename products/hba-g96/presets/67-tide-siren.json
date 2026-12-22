@@ -1,0 +1,273 @@
+{
+    "schemaVersion": 1,
+    "product": "hba-g96",
+    "name": "Tide Siren",
+    "category": "Sound Systems",
+    "params": {
+        "source": "Glass Choir",
+        "mapMode": "Pitch",
+        "cursorX": 0.37,
+        "cursorY": 0.78,
+        "radius": 0.09,
+        "orbitShape": "Spiral",
+        "orbitSync": "Sync",
+        "orbitBars": "4 Bars",
+        "orbitDepth": 0.41,
+        "grainMode": "Cloud",
+        "grainSizeMs": 166,
+        "density": 4.8,
+        "smoothness": 0.59,
+        "pitchLock": 0.91,
+        "grainPitch": 0,
+        "shimmer": 0.16,
+        "shimmerMode": "Sub -12",
+        "stereoSpread": 1.16,
+        "jitter": 0.13,
+        "reverseProb": 0.56,
+        "attackSnap": 0.32,
+        "filterModel": "BP 12",
+        "filterCutoff": 900,
+        "filterRes": 0.22,
+        "filterShape": 0,
+        "filterEnvAmt": -0.44,
+        "warmth": 0.35,
+        "subLevel": 0.32,
+        "subSplitHz": 114,
+        "subOctave": "-1 Oct",
+        "subLock": true,
+        "ampAttack": 111,
+        "ampDecay": 510,
+        "ampSustain": 0.91,
+        "ampRelease": 430,
+        "envAttack": 55,
+        "envDecay": 880,
+        "envRelease": 430,
+        "envSustain": 0.455,
+        "voiceMode": "Legato",
+        "glideMs": 159,
+        "haloMix": 0.35,
+        "haloDecay": 2380,
+        "haloDamp": 6800,
+        "haloShimmer": 0.33,
+        "haloWidth": 1.48,
+        "outputGain": 1.0,
+        "limit": true,
+        "ceiling": -0.5,
+        "mod1On": true,
+        "mod1Rate": "1 bar",
+        "mod1Shape": "Sine",
+        "mod1Depth": 0.41,
+        "mod2On": true,
+        "mod2Rate": "1/2",
+        "mod2Shape": "Triangle",
+        "mod2Depth": 1.0
+    },
+    "macroNames": [
+        "Flare",
+        "Bite",
+        "Thick",
+        "Lurch",
+        "Reverse",
+        "Cold",
+        "Thin",
+        "Sky"
+    ],
+    "modMatrix": [
+        {
+            "source": "Mod 1",
+            "dest": "cursorY",
+            "amount": 0.39
+        },
+        {
+            "source": "Mod 2",
+            "dest": "filterCutoff",
+            "amount": 0.48,
+            "via": "Macro 4"
+        },
+        {
+            "source": "Wheel",
+            "dest": "shimmer",
+            "amount": 0.54
+        },
+        {
+            "source": "Pressure",
+            "dest": "filterCutoff",
+            "amount": 0.32
+        },
+        {
+            "source": "Slide",
+            "dest": "cursorY",
+            "amount": 0.41
+        },
+        {
+            "source": "Macro 1",
+            "dest": "grainPitch",
+            "amount": 0.5,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.28,
+                    0.58333,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.77,
+                    1.0,
+                    0.0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "shimmer",
+            "amount": 0.38,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "haloShimmer",
+            "amount": 0.32
+        },
+        {
+            "source": "Macro 2",
+            "dest": "cursorX",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 2",
+            "dest": "filterRes",
+            "amount": 0.23
+        },
+        {
+            "source": "Macro 3",
+            "dest": "grainSizeMs",
+            "amount": 0.55
+        },
+        {
+            "source": "Macro 3",
+            "dest": "density",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 4",
+            "dest": "mod1Depth",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 4",
+            "dest": "orbitDepth",
+            "amount": 0.34,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 5",
+            "dest": "reverseProb",
+            "amount": -0.59
+        },
+        {
+            "source": "Macro 5",
+            "dest": "cursorY",
+            "amount": -0.36
+        },
+        {
+            "source": "Macro 6",
+            "dest": "grainSizeMs",
+            "amount": -0.6
+        },
+        {
+            "source": "Macro 6",
+            "dest": "smoothness",
+            "amount": -0.44
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": -0.27
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subSplitHz",
+            "amount": -0.42
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloMix",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloShimmer",
+            "amount": 0.52,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 8",
+            "dest": "haloWidth",
+            "amount": 0.28
+        }
+    ]
+}

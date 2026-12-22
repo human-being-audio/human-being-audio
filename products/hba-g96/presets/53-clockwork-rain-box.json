@@ -68,7 +68,7 @@
         "mod1Depth": 0.48
     },
     "macroNames": [
-        "Band",
+        "Sieve",
         "Clock",
         "Rain",
         "Pitch",
@@ -96,12 +96,37 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": 0.54
+            "amount": 0.54,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "filterShape",
             "amount": 0.42
+        },
+        {
+            "source": "Macro 1",
+            "dest": "cursorY",
+            "amount": -0.17
         },
         {
             "source": "Macro 2",

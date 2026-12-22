@@ -1,0 +1,24 @@
+expect presets.count 100
+expect presets.in.Sound_Systems 10
+expect presets.in.After_Hours 10
+expect presets.in.Toy_Box 10
+expect presets.in.Cathedrals 10
+expect presets.named.Last_Light_on_Earth 1
+focus 6
+tick 30
+down 718 495
+up 718 495
+tick 10
+down 144 536
+up 144 536
+tick 12
+expect filterCutoff 1280 0.1
+expect radius 0.11 0.001
+expect macro1 0
+note on
+down 148 776
+drag 148 686
+up 148 686
+tick 12
+expect macro1 0.5 0.03
+note off

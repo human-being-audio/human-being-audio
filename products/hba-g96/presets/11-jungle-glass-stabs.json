@@ -167,17 +167,22 @@
         {
             "source": "Macro 6",
             "dest": "stereoSpread",
-            "amount": 0.48
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 6",
+            "dest": "haloMix",
+            "amount": 0.35
         },
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.44
+            "amount": 0.3
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.06
+            "amount": -0.15
         },
         {
             "source": "Macro 8",

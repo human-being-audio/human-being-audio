@@ -2154,6 +2154,36 @@
   "hba-g96": {
     "categories": [
       {
+        "category": "After Hours",
+        "presets": [
+          "Arcade Choir",
+          "Basement Clav",
+          "Glasshouse Strings",
+          "Night Bus Organ",
+          "Pirate Radio Dub",
+          "Plastic Trumpets",
+          "Split Level Piano",
+          "Steel Drum Relay",
+          "Sugar Bell Skank",
+          "Warehouse Fanfare"
+        ]
+      },
+      {
+        "category": "Cathedrals",
+        "presets": [
+          "Ashen Hymn",
+          "Brass from Below",
+          "Choir of Satellites",
+          "Drowned Piano",
+          "Harp in the Rafters",
+          "Last Light on Earth",
+          "Mirror Lake",
+          "Ribbon of Lightning",
+          "Stone Orchestra",
+          "Weather Station"
+        ]
+      },
+      {
         "category": "Cinema",
         "presets": [
           "Abyssal Metal Drone",
@@ -2232,6 +2262,36 @@
         "presets": ["Init"]
       },
       {
+        "category": "Sound Systems",
+        "presets": [
+          "Bare Wire Bass",
+          "Black Rubber Dub",
+          "Circuit Breaker",
+          "Concrete Steam",
+          "Dockside Fog Horn",
+          "Jawbreaker",
+          "Railway Arcs",
+          "Rubber Lung",
+          "Subway Teeth",
+          "Tide Siren"
+        ]
+      },
+      {
+        "category": "Toy Box",
+        "presets": [
+          "Broken Film Reel",
+          "Copper Cricket",
+          "Doorbell Morse",
+          "Ghost Music Box",
+          "Glass Hexagons",
+          "Pinball Waltz",
+          "Pocket Gamelan",
+          "Rain Typewriter",
+          "Satellite Drip",
+          "Woodblock Robot"
+        ]
+      },
+      {
         "category": "Wave",
         "presets": [
           "Astral Rain Halo",
@@ -2247,7 +2307,7 @@
         ]
       }
     ],
-    "total": 60
+    "total": 100
   },
   "halide": {
     "categories": [
