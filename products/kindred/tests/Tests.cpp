@@ -1217,6 +1217,46 @@ TEST_CASE("A refreshed map and an earlier saved kit follow a renamed hit by cont
     CHECK(copy.renderedPad(0).source);
 }
 
+TEST_CASE("A reopened project plays its dropped files with no map open and the editor never opened", "[kit-maps]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder f;
+    const auto cache = f.root.getChildFile("cache");
+    juce::MemoryBlock saved;
+    {
+        kd::Processor p(cache);
+        p.prepareToPlay(48000, 256);
+        auto& b = p.browser();
+        ready(b);
+        const auto ticket = b.assignFile(0, f.dir.getChildFile("Clip 3.wav"));
+        REQUIRE(ticket);
+        REQUIRE(untilWorkers([&] { return b.readyDrop(ticket).has_value(); }));
+        REQUIRE(b.renderedPad(0).source);
+        REQUIRE(p.session().mapId.isEmpty());
+        REQUIRE(p.session().location.isEmpty());
+        p.getStateInformation(saved);
+    }
+    // A host recalls a project before it prepares its instruments, or after.
+    const auto plays = [&](bool prepareFirst) {
+        kd::Processor p(cache);
+        if (prepareFirst)
+            p.prepareToPlay(48000, 256);
+        p.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        if (!prepareFirst)
+            p.prepareToPlay(48000, 256);
+        p.setNonRealtime(true);
+        return untilWorkers([&] {
+            juce::AudioBuffer<float> audio(2, 256);
+            audio.clear();
+            juce::MidiBuffer midi;
+            midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[0], 1.f), 0);
+            p.processBlock(audio, midi);
+            return audio.getMagnitude(0, 256) > .01f;
+        });
+    };
+    CHECK(plays(false));
+    CHECK(plays(true));
+}
+
 TEST_CASE("What the browser shows is kept with the session, and only the pin and the map mark it changed") {
     const juce::ScopedJuceInitialiser_GUI gui;
     struct Listener final : juce::AudioProcessorListener {
