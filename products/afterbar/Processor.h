@@ -15,7 +15,9 @@ namespace afterbar {
 class Account;
 class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater {
     void monitorInput(juce::AudioBuffer<float>& audio, const juce::MidiBuffer& midi);
+    void addSent(juce::MidiBuffer& midi, int count);
     void handleAsyncUpdate() override;
+    juce::MidiBuffer passing;
 
   public:
     // The player's settings file, which createPluginFilter alone asks for. The tests answer with none.
@@ -32,6 +34,7 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     void prepareToPlay(double rate, int) override {
         if (standaloneApp())
             click.prepare(rate);
+        passing.ensureSize(MidiOut::reservedBytes);
         sampleRate.store(rate);
     }
     void releaseResources() override { sampleRate.store(0); }
