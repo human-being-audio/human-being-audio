@@ -87,7 +87,7 @@ TouchRouter::Aim TouchRouter::aim(visage::Point at) const {
                     std::clamp(at.y, origin.y + std::min(1.0f, child->height() * 0.5f),
                                origin.y + std::max(child->height() * 0.5f, child->height() - 1.0f))};
                 const bool near =
-                    !own && !onControl && d <= kReach &&
+                    !own && !onControl && d <= kReach && dynamic_cast<const KeepsToSquare*>(child) == nullptr &&
                     (std::abs(at.y - nearest.y) <= growY || dynamic_cast<const KeepsToRow*>(child) == nullptr);
                 if ((own || near) && receiver != nullptr && inside(root_.frameAtPoint(probe), receiver)) {
                     if (best == nullptr || inside(child, best) ||
@@ -253,6 +253,7 @@ void TouchRouter::down(long long id, visage::Point at) {
     auto* takes = dynamic_cast<TakesFingers*>(finger.frame);
     if (finger.frame != nullptr && takes == nullptr && pressed(finger.frame))
         finger.frame = nullptr;
+    finger.opens = dynamic_cast<const HasNoMenu*>(aimed.control) == nullptr;
     finger.mayPan = aimed.control == nullptr && aimed.frame != nullptr && scrolls && scrolls(*aimed.frame);
     if (finger.frame == nullptr) {
         fingers_.push_back(finger);
@@ -416,7 +417,8 @@ void TouchRouter::tick(double seconds) {
     now_ = seconds;
     std::vector<long long> due;
     for (const Finger& finger : fingers_)
-        if (finger.frame != nullptr && !finger.moved && !finger.opened && now_ - finger.downAt >= kHoldSeconds)
+        if (finger.frame != nullptr && finger.opens && !finger.moved && !finger.opened &&
+            now_ - finger.downAt >= kHoldSeconds)
             due.push_back(finger.id);
     for (long long id : due)
         if (Finger* finger = find(id); finger != nullptr && finger->frame != nullptr && !finger->opened)
