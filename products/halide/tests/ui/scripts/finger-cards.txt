@@ -1,0 +1,17 @@
+# The deck grown for fingers shortens the stage's cards, and each still shows whole: the shaper's Filter FM bar under
+# its label, and the bloom's voices clear of the correlation bar and the card's edge. An 11-inch iPad, then a mini.
+param driveAmt 1
+param filt1FmAmt 1
+touch on
+size 93.3
+tick 30
+# Between the FILT FM label and its value there is only the bar.
+expect contrast.825.288.30.10 180 75
+# Under the bloom's correlation bar there is only the card.
+expect contrast.1010.295.200.4 0 6
+size 88.5
+tick 30
+expect contrast.825.288.30.10 180 75
+expect contrast.1010.295.200.4 0 6
+touch off
+tick 4

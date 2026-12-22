@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/kit/controls.h>
+#include <hba/kit/finger_row.h>
 #include <hba/kit/hotspot.h>
 #include <hba/kit/learn.h>
 
@@ -142,15 +143,28 @@ void ParamFrame::mouseExit(const visage::MouseEvent&) {
     redraw();
 }
 
+std::optional<visage::MouseEvent> LiftedPress::lift(const visage::Frame& frame, const visage::MouseEvent& e) {
+    const auto press = std::exchange(press_, std::nullopt);
+    if (!press || e.isCancelled())
+        return std::nullopt;
+    const auto at = e.position;
+    const bool inside = at.x >= 0.0f && at.y >= 0.0f && at.x < frame.width() && at.y < frame.height();
+    const bool still = std::hypot(at.x - press->position.x, at.y - press->position.y) <= hba::ui::TouchRouter::kSlop;
+    return inside || still ? press : std::nullopt;
+}
+
 void ParamFrame::mouseDown(const visage::MouseEvent& e) {
     if (dragging_)
         return; // a second button mid-drag must not open the gesture twice
     if (e.shouldTriggerPopup())
         return showControlMenu(context_, *this, id_, e.position);
+    if (info_.kind == Kind::toggle) {
+        if (!press_.keep(context_, e))
+            flip(e);
+        return;
+    }
     if (e.repeatClickCount() >= 2)
         return commit(info_.def);
-    if (info_.kind == Kind::toggle)
-        return commit(value() >= 0.5f ? 0.0f : 1.0f);
     if (info_.kind == Kind::choice)
         return showMenu();
     dragging_ = true;
@@ -171,7 +185,13 @@ void ParamFrame::mouseDrag(const visage::MouseEvent& e) {
     redraw();
 }
 
+void ParamFrame::flip(const visage::MouseEvent& press) {
+    commit(press.repeatClickCount() >= 2 ? info_.def : (value() >= 0.5f ? 0.0f : 1.0f));
+}
+
 void ParamFrame::mouseUp(const visage::MouseEvent& e) {
+    if (const auto press = press_.lift(*this, e))
+        return flip(*press);
     if (!dragging_ || (e.button_id != button_ && !e.isCancelled()))
         return;
     dragging_ = false;
@@ -218,36 +238,81 @@ void ParamFrame::showMenu() {
     context_.showMenu(menu, *this);
 }
 
-void TokenStrip::layout(const Context& context, float width) {
-    if (!dirty_ && width == laidOutWidth_ && context.scale == laidOutScale_ &&
-        context.displayScale() == laidOutDisplay_)
+void TokenStrip::layout(const Context& context, float width, std::optional<float> room, std::optional<float> tall) {
+    const float across = room.value_or(width);
+    if (tall && context.touch && *tall != tall_)
+        dirty_ = true;
+    tall_ = tall.value_or(tall_);
+    if (!dirty_ && width == laidOutWidth_ && across == laidOutRoom_ && context.touch == laidOutTouch_ &&
+        context.scale == laidOutScale_ && context.displayScale() == laidOutDisplay_)
         return;
     dirty_ = false;
     laidOutWidth_ = width;
+    laidOutRoom_ = across;
+    laidOutTouch_ = context.touch;
+    rowPitch_ = context.touch ? std::max(context.px(pitch_), hba::ui::TouchRouter::kSquare) : context.px(pitch_);
     laidOutScale_ = context.scale;
     laidOutDisplay_ = context.displayScale();
     cells_.assign(items_.size(), Cell{});
     glow_.resize(items_.size());
     const float gap = context.px(gap_);
     float x = 0.0f, y = 0.0f;
+    int row = 0;
     for (std::size_t i = 0; i < items_.size(); ++i) {
         const float w = textWidth(context, items_[i], size_, Weight::medium);
         if (x > 0.0f && x + w > width + 0.5f) {
             x = 0.0f;
-            y += context.px(pitch_);
+            y += rowPitch_;
+            ++row;
         }
-        cells_[i] = {x, y, w};
+        cells_[i] = {.x = x, .y = y, .w = w, .row = row};
         x += w + gap;
+    }
+    if (context.touch) {
+        // A frame set for the pointer's rows keeps its last one inside.
+        if (row > 0 && tall_ > 0.0f)
+            rowPitch_ = std::clamp((tall_ - context.px(size_ + 10.0f)) / static_cast<float>(row), context.px(pitch_),
+                                   rowPitch_);
+        for (auto& c : cells_)
+            c.y = static_cast<float>(c.row) * rowPitch_;
+        spread(gap, across);
     }
     primed_ = false;
 }
 
+void TokenStrip::spread(float gap, float room) {
+    for (std::size_t first = 0; first < cells_.size();) {
+        std::vector<float> words;
+        for (std::size_t i = first; i < cells_.size() && cells_[i].row == cells_[first].row; ++i)
+            words.push_back(cells_[i].w);
+        for (const FingerCell& finger : FingerRow{.gap = gap}.fit(words, room)) {
+            auto& c = cells_[first++];
+            c.x = finger.x;
+            c.left = finger.left;
+            c.right = finger.right;
+        }
+    }
+}
+
 float TokenStrip::contentHeight(const Context& context) const {
-    const float last = cells_.empty() ? 0.0f : cells_.back().y;
+    float last = cells_.empty() ? 0.0f : cells_.back().y;
+    if (laidOutTouch_ && !cells_.empty())
+        last = static_cast<float>(cells_.back().row) * std::max(context.px(pitch_), hba::ui::TouchRouter::kSquare);
     return last + context.px(size_ + 10.0f);
 }
 
 int TokenStrip::hit(float x, float y) const {
+    if (laidOutTouch_) {
+        if (cells_.empty())
+            return -1;
+        const float line = laidOutScale_ * (size_ + 10.0f);
+        const int row =
+            std::clamp(static_cast<int>(std::floor((y - 0.5f * line) / rowPitch_ + 0.5f)), 0, cells_.back().row);
+        for (std::size_t i = 0; i < cells_.size(); ++i)
+            if (cells_[i].row == row && x < cells_[i].right) // left of the first word is the first word's
+                return static_cast<int>(i);
+        return -1;
+    }
     const float gapHalf = laidOutScale_ * gap_ * 0.5f;
     const float rowH = laidOutScale_ * pitch_;
     for (std::size_t i = 0; i < cells_.size(); ++i) {
@@ -270,6 +335,8 @@ visage::Bounds TokenStrip::cell(int index) const {
     if (index < 0 || static_cast<std::size_t>(index) >= cells_.size())
         return {};
     const auto& c = cells_[static_cast<std::size_t>(index)];
+    if (laidOutTouch_)
+        return {c.left, c.y + 0.5f * (laidOutScale_ * (size_ + 10.0f) - rowPitch_), c.right - c.left, rowPitch_};
     const float gapHalf = laidOutScale_ * gap_ * 0.5f, lift = laidOutScale_ * 3.0f;
     return {c.x - gapHalf, c.y - lift, c.w + 2.0f * gapHalf, laidOutScale_ * pitch_ + lift};
 }
@@ -1130,12 +1197,12 @@ float TokenRow::preferredHeight(float width) {
     return strip_.contentHeight(context_);
 }
 
-void TokenRow::resized() { strip_.layout(context_, width()); }
+void TokenRow::resized() { strip_.layout(context_, width(), {}, height()); }
 
 void TokenRow::tick() {
     if (!isDrawing())
         return;
-    strip_.layout(context_, width());
+    strip_.layout(context_, width(), {}, height());
     if (strip_.step(context_, static_cast<int>(std::lround(value()))) || relevant() != drawnRelevant_)
         redraw();
     ParamFrame::tick();
@@ -1144,7 +1211,17 @@ void TokenRow::tick() {
 void TokenRow::mouseDown(const visage::MouseEvent& e) {
     if (e.shouldTriggerPopup())
         return showControlMenu(context_, *this, id(), e.position);
-    const int idx = strip_.hit(e.position.x, e.position.y);
+    if (!press_.keep(context_, e))
+        pickAt(e.position);
+}
+
+void TokenRow::mouseUp(const visage::MouseEvent& e) {
+    if (const auto press = press_.lift(*this, e))
+        pickAt(press->position);
+}
+
+void TokenRow::pickAt(visage::Point at) {
+    const int idx = strip_.hit(at.x, at.y);
     if (idx >= 0 && idx != static_cast<int>(std::lround(value())))
         commit(static_cast<float>(idx));
 }
@@ -1223,8 +1300,11 @@ void ChoiceRow::refresh() {
 }
 
 void ChoiceRow::placeSpots() {
-    for (std::size_t i = 0; i < spots_.size(); ++i)
-        spots_[i]->setBounds(strip_.cell(static_cast<int>(i)));
+    for (std::size_t i = 0; i < spots_.size(); ++i) {
+        const auto cell = strip_.cell(static_cast<int>(i));
+        // A finger's cell reaches past the row, which takes the press: its place is the part over the row.
+        spots_[i]->setBounds(context_.touch ? cell.intersection(localBounds()) : cell);
+    }
 }
 
 float ChoiceRow::preferredHeight(float width) {
@@ -1234,7 +1314,7 @@ float ChoiceRow::preferredHeight(float width) {
 }
 
 void ChoiceRow::resized() {
-    strip_.layout(context_, width());
+    strip_.layout(context_, width(), {}, height());
     placeSpots();
 }
 
@@ -1242,7 +1322,7 @@ void ChoiceRow::tick() {
     if (!isDrawing())
         return;
     refresh();
-    strip_.layout(context_, width());
+    strip_.layout(context_, width(), {}, height());
     placeSpots();
     for (auto& spot : spots_)
         spot->sync();
@@ -1332,7 +1412,7 @@ TabRow::~TabRow() { std::erase(context_.live, static_cast<Live*>(this)); }
 void TabRow::tick() {
     if (!isDrawing())
         return;
-    strip_.layout(context_, across());
+    strip_.layout(context_, across(), width(), height());
     const int sel = selected_ ? selected_() : -1;
     if (strip_.step(context_, sel) || sel != drawn_)
         redraw();
@@ -1493,6 +1573,7 @@ void TextButton::mouseDown(const visage::MouseEvent& e) {
     // cancelled release a hold sends must leave the first undone.
     if (onRight_) {
         armed_ = true;
+        finger_.keep(context_, e);
         press_.snap(1.0f);
         redraw();
         return;
@@ -1502,8 +1583,10 @@ void TextButton::mouseDown(const visage::MouseEvent& e) {
 
 void TextButton::mouseUp(const visage::MouseEvent& e) {
     const bool armed = std::exchange(armed_, false);
-    if (armed && !e.isCancelled() && e.position.x >= 0.0f && e.position.y >= 0.0f && e.position.x < width() &&
-        e.position.y < height())
+    const bool lifted = context_.touch ? finger_.lift(*this, e).has_value()
+                                       : !e.isCancelled() && e.position.x >= 0.0f && e.position.y >= 0.0f &&
+                                             e.position.x < width() && e.position.y < height();
+    if (armed && lifted)
         activate();
 }
 

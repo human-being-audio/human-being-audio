@@ -33,6 +33,13 @@ class TakesFingers {
     virtual void fingerUp(int finger, const visage::MouseEvent& e) = 0;
 };
 
+// A control in a row under or over a surface the player drags: it is pressed from kReach along the row, but above and
+// below only in its own square, or the surface would lose its edge to it.
+class KeepsToRow {
+  public:
+    virtual ~KeepsToRow() = default;
+};
+
 class TouchRouter {
   public:
     // In the window's logical pixels, which on an iPad are points.
