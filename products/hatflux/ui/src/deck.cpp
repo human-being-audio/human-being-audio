@@ -76,18 +76,20 @@ std::unique_ptr<Page> matrixStationPage(Context& ctx) {
         h.name = "Metal BP Freq · Q";
         h.x = static_cast<int>(ParamId::metalBpFreq);
         h.y = static_cast<int>(ParamId::metalBpQ);
+        static constexpr const ParamSpec& kQ = spec(ParamId::metalBpQ);
         h.place = [&ctx](bool played) {
             const float f = played ? ctx.model.played(static_cast<int>(ParamId::metalBpFreq))
                                    : ctx.model.restParams()[ParamId::metalBpFreq];
             const float q = played ? ctx.model.played(static_cast<int>(ParamId::metalBpQ))
                                    : ctx.model.restParams()[ParamId::metalBpQ];
-            return visage::Point{logFreqToU(f, 180.0f, 19000.0f), std::clamp((q - 0.5f) / 7.5f, 0.0f, 1.0f)};
+            return visage::Point{logFreqToU(f, 180.0f, 19000.0f),
+                                 std::clamp((q - kQ.min) / (kQ.max - kQ.min), 0.0f, 1.0f)};
         };
         h.pick = [&ctx](visage::Point u) {
             const float hz = std::clamp(uToLogFreq(u.x, 180.0f, 19000.0f), 800.0f, 16000.0f);
             ctx.model.set(ParamId::metalBpFreq, ctx.model.throughRoutes(ParamId::metalBpFreq, hz));
-            ctx.model.set(ParamId::metalBpQ,
-                          ctx.model.throughRoutes(ParamId::metalBpQ, 0.5f + std::clamp(u.y, 0.0f, 1.0f) * 7.5f));
+            ctx.model.set(ParamId::metalBpQ, ctx.model.throughRoutes(
+                                                 ParamId::metalBpQ, lerp(kQ.min, kQ.max, std::clamp(u.y, 0.0f, 1.0f))));
         };
         g.addHandle(std::move(h));
     }
@@ -302,18 +304,19 @@ std::unique_ptr<Page> shakerStationPage(Context& ctx) {
         h.name = "Shaker Density · Tone";
         h.x = static_cast<int>(ParamId::shakerDensity);
         h.y = static_cast<int>(ParamId::shakerTone);
+        static constexpr const ParamSpec& kTone = spec(ParamId::shakerTone);
         h.place = [&ctx](bool played) {
             const float d = played ? ctx.model.played(static_cast<int>(ParamId::shakerDensity))
                                    : ctx.model.restParams()[ParamId::shakerDensity];
             const float tn = played ? ctx.model.played(static_cast<int>(ParamId::shakerTone))
                                     : ctx.model.restParams()[ParamId::shakerTone];
-            return visage::Point{std::clamp(d, 0.0f, 1.0f), logFreqToU(tn, 900.0f, 12000.0f)};
+            return visage::Point{std::clamp(d, 0.0f, 1.0f), logFreqToU(tn, kTone.min, kTone.max)};
         };
         h.pick = [&ctx](visage::Point u) {
             ctx.model.set(ParamId::shakerDensity,
                           ctx.model.throughRoutes(ParamId::shakerDensity, std::clamp(u.x, 0.0f, 1.0f)));
             ctx.model.set(ParamId::shakerTone,
-                          ctx.model.throughRoutes(ParamId::shakerTone, uToLogFreq(u.y, 900.0f, 12000.0f)));
+                          ctx.model.throughRoutes(ParamId::shakerTone, uToLogFreq(u.y, kTone.min, kTone.max)));
         };
         g.addHandle(std::move(h));
     }

@@ -111,7 +111,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Loosen",
+        "Lens",
         "Slide",
         "Spread",
         "Hollow",
@@ -133,18 +133,38 @@
         },
         {
             "source": "Macro 1",
-            "dest": "morph",
-            "amount": -1.0
+            "dest": "shift",
+            "amount": 0.292,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "reach",
-            "amount": -0.8
+            "amount": 0.714
         },
         {
             "source": "Macro 1",
-            "dest": "tilt",
-            "amount": -0.45
+            "dest": "odd",
+            "amount": 0.781
         },
         {
             "source": "Macro 2",
@@ -262,6 +282,11 @@
             "dest": "shift",
             "amount": 0.07,
             "via": "Macro 6"
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.042
         },
         {
             "source": "Macro 7",

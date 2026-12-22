@@ -88,6 +88,7 @@ struct CymbalPlate {
     double microLpR = 0.0;
     double shimmerLp = 0.0;
     double tankEnergy = 0.0;
+    double strikeEnergy = 0.0;
     double sloshEnv = 0.0;
     double rimChatterEnv = 0.0;
     double rivetEnv = 0.0;
@@ -109,6 +110,7 @@ struct CymbalPlate {
         double betaMul = 2.0;
         double betaAtkStep = 1.0;
         double betaDecMul = 0.9999;
+        double strikeDecMul = 0.9999;
         double microLpG = 0.4;
         double hpG = 0.025;
         double pingImpDecMul = 0.98;
@@ -184,6 +186,7 @@ struct CymbalPlate {
         microLpR = 0.0;
         shimmerLp = 0.0;
         tankEnergy = 0.0;
+        strikeEnergy = 0.0;
         sloshEnv = 0.0;
         rimChatterEnv = 0.0;
         rivetEnv = 0.0;
@@ -251,6 +254,7 @@ struct CymbalPlate {
 
         sloshEnv = std::max(sloshEnv, v * law::clutchSloshFactor(open01));
         tankEnergy = std::max(tankEnergy, v * 0.65);
+        strikeEnergy = std::max(strikeEnergy, v * 1.3);
     }
 
     // Precompute all 16 bronze band SVF filters, chaotic FM increments, impact ping & rivet coefficients ONCE per
@@ -266,6 +270,8 @@ struct CymbalPlate {
         const double choke = std::clamp(chokeGain, 0.012, 1.0);
         const double effDecaySec = std::max(0.004, baseDecaySec * choke);
         const double shimmerLevel = std::clamp(shimmerAmt, 0.0, 1.0);
+        // Slow enough to leave short plates alone, whose chatter dies by itself.
+        bc.strikeDecMul = std::exp(-invFs / std::max(0.8, 2.0 * effDecaySec));
         const double safePitch = std::clamp(basePitchHz, 120.0, 1600.0);
         const double nyqLimit = safeFs * 0.435;
         const double stretchPow = 1.0 + 0.30 * std::clamp(stretch, -0.35, 0.65);
@@ -456,7 +462,10 @@ struct CymbalPlate {
         pingRingEnv *= bc.pingRingDecMul;
         sloshEnv *= std::exp(-invFs / 0.14);
 
-        const double sloshBuzz = law::clutchSloshFactor(open01) * (sloshEnv + tankEnergy * 1.15);
+        // Chatter feeds the bands the tank follows, so what the strike put in bounds it, or it would sustain itself.
+        strikeEnergy *= bc.strikeDecMul;
+        const double sloshBuzz =
+            law::clutchSloshFactor(open01) * (sloshEnv + std::min(tankEnergy, strikeEnergy) * 1.15);
         if (sloshBuzz > 0.018) {
             const double chatterProb = std::clamp(sloshBuzz * (260.0 * invFs), 0.0, 0.05);
             if (0.5 * (nextWhite() + 1.0) < chatterProb) {

@@ -19,6 +19,7 @@
 #include <chrono>
 #include <cmath>
 #include <complex>
+#include <memory>
 #include <numbers>
 #include <vector>
 
@@ -743,5 +744,183 @@ TEST_CASE("Seq and arp notes follow their source MPE channel through transpositi
             CHECK((take(3, gesture) != neighbour));
             CHECK((take(4, gesture) == neighbour));
         }
+    }
+}
+
+TEST_CASE("The sequence keeps the song's tempo from 20 to 400 BPM, with the transport running or not",
+          "[engine][seq]") {
+    constexpr double kSr = 48000.0;
+    constexpr int kBlock = 64;
+    vr::Params p;
+    p[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::seq);
+    p[vr::ParamId::seqRate] = 0.0f; // a quarter note
+    p[vr::ParamId::seqGate] = 0.3f;
+    p[vr::ParamId::lpgMode] = static_cast<float>(vr::LpgMode::lp);
+    p[vr::ParamId::ampRelease] = 5.0f;
+    for (auto id : {vr::ParamId::delayMix, vr::ParamId::spaceMix, vr::ParamId::chorusMix})
+        p[id] = 0.0f;
+    vr::SeqPattern pattern{};
+    for (auto& step : pattern.steps)
+        step.active = true;
+
+    for (double bpm : {20.0, 25.0, 120.0, 350.0, 400.0}) {
+        for (bool playing : {true, false}) {
+            CAPTURE(bpm, playing);
+            auto engine = std::make_unique<vr::Engine>();
+            engine->prepare(kSr, kBlock);
+            engine->setOversamplingOverride(1);
+            engine->setSequence(pattern);
+            engine->syncParams(p);
+            engine->noteOn(48, 0.9f);
+            constexpr int kBeats = 8;
+            const double beat = 60.0 / bpm * kSr;
+            std::vector<float> audio;
+            std::array<float, kBlock> l{}, r{};
+            while (static_cast<double>(audio.size()) < kBeats * beat) {
+                const double ppq = static_cast<double>(audio.size()) / beat;
+                engine->process(p, {bpm, playing ? ppq : 0.0, playing}, {}, l.data(), r.data(), kBlock);
+                audio.insert(audio.end(), l.begin(), l.end());
+            }
+            const auto peak = [&](double fromBeat, double toBeat) {
+                float most = 0.0f;
+                for (auto i = static_cast<std::size_t>(fromBeat * beat); i < static_cast<std::size_t>(toBeat * beat);
+                     ++i)
+                    most = std::max(most, std::abs(audio[i]));
+                return most;
+            };
+            // Each beat sounds for its gate, 30 % of it, and is silent before the next.
+            for (int b = 0; b < kBeats; ++b) {
+                CAPTURE(b);
+                CHECK(peak(b + 0.05, b + 0.28) > 0.02f);
+                CHECK(peak(b + 0.7, b + 0.98) < 0.002f);
+            }
+        }
+    }
+}
+
+TEST_CASE("The delay's half note comes back two beats later from 20 to 400 BPM", "[engine][fx]") {
+    constexpr double kSr = 48000.0;
+    constexpr int kBlock = 64;
+    vr::Params p;
+    p[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::off);
+    p[vr::ParamId::lpgMode] = static_cast<float>(vr::LpgMode::lp);
+    p[vr::ParamId::ampRelease] = 5.0f;
+    p[vr::ParamId::spaceMix] = p[vr::ParamId::chorusMix] = 0.0f;
+    p[vr::ParamId::delayMix] = 1.0f;
+    p[vr::ParamId::delayTime] = 6.0f; // half notes
+    p[vr::ParamId::delayFb] = 0.0f;
+    for (double bpm : {20.0, 25.0, 120.0, 400.0}) {
+        CAPTURE(bpm);
+        auto engine = std::make_unique<vr::Engine>();
+        engine->prepare(kSr, kBlock);
+        engine->setOversamplingOverride(1);
+        engine->syncParams(p);
+        std::vector<float> audio;
+        std::array<float, kBlock> l{}, r{};
+        const auto play = [&](double seconds) {
+            const auto end = static_cast<std::size_t>(seconds * kSr);
+            while (audio.size() < end) {
+                engine->process(p, {bpm, 0.0, false}, {}, l.data(), r.data(), kBlock);
+                audio.insert(audio.end(), l.begin(), l.end());
+            }
+        };
+        const double echo = 0.5 + 120.0 / bpm; // the delay's time has settled by the note
+        play(0.5);
+        engine->noteOn(48, 0.9f);
+        play(0.54);
+        engine->allNotesOff();
+        play(echo + 0.1);
+        const auto peak = [&](double from, double to) {
+            float most = 0.0f;
+            for (auto i = static_cast<std::size_t>(from * kSr); i < static_cast<std::size_t>(to * kSr); ++i)
+                most = std::max(most, std::abs(audio[i]));
+            return most;
+        };
+        CHECK(peak(echo, echo + 0.04) > 0.02f);
+        CHECK(peak(0.7, echo - 0.005) < 0.002f);
+    }
+}
+
+TEST_CASE("The reported tail covers the release, the gate, the delay at the host's tempo and the chamber",
+          "[engine][tail]") {
+    constexpr double kSr = 48000.0;
+    constexpr int kBlock = 256;
+    // What is left of a chord once the tail the engine reported at its release has passed, against its peak.
+    const auto leftAfterTail = [](const vr::Params& params, const vr::ModRoutes& routes, const vr::Expression& hands,
+                                  double bpm) {
+        auto engine = std::make_unique<vr::Engine>();
+        engine->prepare(kSr, kBlock);
+        engine->setOversamplingOverride(1);
+        engine->setRoutes(routes);
+        engine->syncParams(params);
+        std::array<float, kBlock> l{}, r{};
+        const auto peakOver = [&](double seconds) {
+            float peak = 0.0f;
+            for (int n = 0; n < seconds * kSr; n += kBlock) {
+                engine->process(params, {bpm, 0.0, false}, hands, l.data(), r.data(), kBlock);
+                for (std::size_t i = 0; i < l.size(); ++i)
+                    peak = std::max({peak, std::abs(l[i]), std::abs(r[i])});
+            }
+            return peak;
+        };
+        engine->noteOn(48, 0.9f);
+        engine->noteOn(55, 0.9f);
+        const float held = peakOver(1.0);
+        engine->allNotesOff();
+        peakOver(engine->tailSeconds(params, routes));
+        return peakOver(2.0) / held;
+    };
+
+    vr::Params dry;
+    dry[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::off);
+    for (auto id : {vr::ParamId::delayMix, vr::ParamId::spaceMix, vr::ParamId::chorusMix})
+        dry[id] = 0.0f;
+
+    SECTION("a long delay at a slow tempo") {
+        auto p = dry;
+        p[vr::ParamId::delayMix] = 0.7f;
+        p[vr::ParamId::delayTime] = 6.0f; // half notes
+        p[vr::ParamId::delayFb] = 0.5f;
+        CHECK(leftAfterTail(p, {}, {}, 60.0) < 1.0e-3f);
+        CHECK(leftAfterTail(p, {}, {}, 180.0) < 1.0e-3f);
+    }
+    SECTION("the gate's slow trap in every mode") {
+        auto p = dry;
+        p[vr::ParamId::lpgDecay] = 900.0f;
+        p[vr::ParamId::lpgDamp] = 0.8f;
+        for (int mode = 0; mode < 4; ++mode) {
+            CAPTURE(mode);
+            p[vr::ParamId::lpgMode] = static_cast<float>(mode);
+            CHECK(leftAfterTail(p, {}, {}, 120.0) < 1.0e-3f);
+        }
+    }
+    SECTION("a mod envelope that lights the gate after the keys lift") {
+        auto p = dry;
+        p[vr::ParamId::modRelease] = 3000.0f;
+        p[vr::ParamId::modSustain] = 0.8f;
+        p[vr::ParamId::lpgEnvAmt] = 0.9f;
+        CHECK(leftAfterTail(p, {}, {}, 120.0) < 1.0e-3f);
+    }
+    SECTION("the chamber at its longest") {
+        auto p = dry;
+        p[vr::ParamId::spaceMix] = 1.0f;
+        p[vr::ParamId::spaceDecay] = 0.95f;
+        CHECK(leftAfterTail(p, {}, {}, 120.0) < 1.0e-3f);
+    }
+    SECTION("a release and a delay that routes lengthen") {
+        auto p = dry;
+        p[vr::ParamId::lpgMode] = static_cast<float>(vr::LpgMode::lp);
+        p[vr::ParamId::ampRelease] = 40.0f;
+        p[vr::ParamId::delayTime] = 2.0f;
+        p[vr::ParamId::delayFb] = 0.1f;
+        vr::ModRoutes routes{};
+        routes[0] = vr::Matrix::route(vr::ModSource::wheel, vr::ParamId::ampRelease, 0.8f);
+        routes[1] = vr::Matrix::route(vr::ModSource::wheel, vr::ParamId::delayMix, 0.8f);
+        routes[2] = vr::Matrix::route(vr::ModSource::wheel, vr::ParamId::delayFb, 0.5f);
+        vr::Expression wheel{};
+        wheel.modWheel = 1.0f;
+        CHECK(leftAfterTail(p, routes, wheel, 120.0) < 1.0e-3f);
+        const vr::Engine engine;
+        CHECK(engine.tailSeconds(p, {}) < 0.2);
     }
 }

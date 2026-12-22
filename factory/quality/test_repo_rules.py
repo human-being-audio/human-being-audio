@@ -2489,6 +2489,14 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "so presets and the macros table agree:\n" + "\n".join(failures)
             )
 
+    def test_preset_builders_write_the_shipped_bank(self):
+        failures = repo_rules.preset_builder_failures(("hatflux", "varactor"))
+        if failures:
+            self.fail(
+                "`tools/build_presets.py` replaces the whole bank, so it must hold every preset that ships. Put the "
+                "change in the builder, then run it:\n" + "\n".join(failures[:12])
+            )
+
     def test_no_unguarded_windows_crt_calls(self):
         hits = repo_rules.windows_crt_hits(repo_rules.tracked_files())
         if hits:

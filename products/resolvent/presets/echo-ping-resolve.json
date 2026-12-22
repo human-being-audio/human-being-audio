@@ -111,7 +111,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Loosen",
+        "Ricochet",
         "Shimmer",
         "Wander",
         "Climb",
@@ -133,23 +133,38 @@
         },
         {
             "source": "Macro 1",
-            "dest": "morph",
-            "amount": -1.0
+            "dest": "echo",
+            "amount": 0.823,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.75,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
-            "dest": "reach",
-            "amount": -0.8
+            "dest": "climb",
+            "amount": 0.584
         },
         {
             "source": "Macro 1",
-            "dest": "stretch",
-            "amount": -0.16
-        },
-        {
-            "source": "Macro 1",
-            "dest": "texture",
-            "amount": -0.78
+            "dest": "width",
+            "amount": -0.739
         },
         {
             "source": "Macro 2",
@@ -182,9 +197,59 @@
             "amount": -0.6
         },
         {
+            "source": "Macro 3",
+            "dest": "width",
+            "amount": -0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
             "source": "Macro 4",
             "dest": "climb",
             "amount": 0.583
+        },
+        {
+            "source": "Macro 4",
+            "dest": "width",
+            "amount": -0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 5",
@@ -223,8 +288,28 @@
         },
         {
             "source": "Macro 5",
-            "dest": "outputGain",
-            "amount": -0.062
+            "dest": "width",
+            "amount": -0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 6",

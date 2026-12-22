@@ -220,7 +220,6 @@ enum class ModField : std::uint8_t {
     speed,
     swing
 };
-inline constexpr int kModFieldCount = 14;
 inline constexpr int kModParamStride = 13;
 
 constexpr ParamId modParam(int mod, ModField field) noexcept {
@@ -297,9 +296,6 @@ inline constexpr std::array<double, 6> kGrooveRateQuarters{
     0.5, 1.0 / 3.0, 0.25, 0.375, 1.0 / 6.0, 0.125,
 };
 inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLengthQuarters;
-
-using ModMode = hba::dsp::LaneMode;
-using ModShape = hba::dsp::LaneWaveform;
 
 struct ParamSpec {
     ParamId id = ParamId::macro1;

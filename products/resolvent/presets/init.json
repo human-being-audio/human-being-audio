@@ -134,7 +134,27 @@
         {
             "source": "Macro 1",
             "dest": "morph",
-            "amount": -1.0
+            "amount": -1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
@@ -232,6 +252,11 @@
             "dest": "shift",
             "amount": 0.07,
             "via": "Macro 4"
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.063
         },
         {
             "source": "Macro 5",
