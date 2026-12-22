@@ -93,7 +93,7 @@ struct GrooveRuntime {
         wasRunning = true;
 
         const double safeFs = std::max(fs, 8000.0);
-        const double safeBpm = std::clamp(bpm, 30.0, 280.0);
+        const double safeBpm = std::clamp(bpm, kMinBpm, kMaxBpm);
         const double stepQuarters = kGrooveRateQuarters[static_cast<std::size_t>(std::clamp(rateIdx, 0, 5))];
         const double stepsPerSec = (safeBpm / 60.0) / stepQuarters;
         const double samplesPerStep = safeFs / std::max(0.1, stepsPerSec);

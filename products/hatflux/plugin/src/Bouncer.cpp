@@ -32,7 +32,7 @@ std::vector<float> Bouncer::renderAudio(const BounceRequest& req, const hba::hos
 
 std::vector<float> renderBounce(const BounceRequest& req, const std::function<bool()>& cancelled) {
     const double sr = std::clamp(req.sampleRate, 8000.0, 192000.0);
-    const double bpm = std::clamp(req.bpm, 20.0, 400.0);
+    const double bpm = std::clamp(req.bpm, kMinBpm, kMaxBpm);
     const auto gm = static_cast<GrooveMode>(req.params.choice(ParamId::grooveMode));
 
     Engine engine;

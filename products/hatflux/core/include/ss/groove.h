@@ -22,6 +22,9 @@ enum class GrooveLane : std::uint8_t { hat = 0, shk = 1, cym = 2, met = 3, count
 inline constexpr std::array<std::string_view, kGrooveLanes> kGrooveLaneNames{"HAT", "SHK", "CYM", "MET"};
 // Standard GM / Live Drum Rack MIDI output notes for each lane (HAT open uses 46, closed uses 42!)
 inline constexpr std::array<int, kGrooveLanes> kGrooveLaneMidiNotes{42, 70, 51, 56};
+// The tempos a host's transport can reach the engine with.
+inline constexpr double kMinBpm = 20.0;
+inline constexpr double kMaxBpm = 400.0;
 // How far full Swing moves an off-beat, in steps.
 inline constexpr double kGrooveSwingDepth = 0.36;
 // A hat step this open or more plays, and exports, as the open hat.
@@ -187,7 +190,7 @@ inline std::vector<std::uint8_t> buildGrooveMidiBytes(const GroovePattern& pat, 
     const double totalQ = std::max(1, bars) * 4.0;
     const int totalSteps = std::max(1, static_cast<int>(std::llround(totalQ / stepQ)));
     const double swingTicks = std::clamp(static_cast<double>(swing01), 0.0, 1.0) * stepTicks * kGrooveSwingDepth;
-    const double msToTicks = (std::clamp(bpm, 40.0, 260.0) / 60000.0) * static_cast<double>(kTpq);
+    const double msToTicks = (std::clamp(bpm, kMinBpm, kMaxBpm) / 60000.0) * static_cast<double>(kTpq);
 
     struct MidiEv {
         int tick = 0;

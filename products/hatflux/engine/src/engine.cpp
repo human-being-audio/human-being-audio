@@ -736,7 +736,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
 
     const double sr = d.sampleRate;
     const double invSr = 1.0 / sr;
-    const double safeBpm = std::clamp(transport.bpm, 30.0, 280.0);
+    const double safeBpm = std::clamp(transport.bpm, kMinBpm, kMaxBpm);
     const double ppqPerSample = (safeBpm / 60.0) * invSr;
 
     const int qIdx = params.choice(ParamId::quality);

@@ -747,6 +747,100 @@ TEST_CASE("Seq and arp notes follow their source MPE channel through transpositi
     }
 }
 
+TEST_CASE("The sequence keeps the song's tempo from 20 to 400 BPM, with the transport running or not",
+          "[engine][seq]") {
+    constexpr double kSr = 48000.0;
+    constexpr int kBlock = 64;
+    vr::Params p;
+    p[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::seq);
+    p[vr::ParamId::seqRate] = 0.0f; // a quarter note
+    p[vr::ParamId::seqGate] = 0.3f;
+    p[vr::ParamId::lpgMode] = static_cast<float>(vr::LpgMode::lp);
+    p[vr::ParamId::ampRelease] = 5.0f;
+    for (auto id : {vr::ParamId::delayMix, vr::ParamId::spaceMix, vr::ParamId::chorusMix})
+        p[id] = 0.0f;
+    vr::SeqPattern pattern{};
+    for (auto& step : pattern.steps)
+        step.active = true;
+
+    for (double bpm : {20.0, 25.0, 120.0, 350.0, 400.0}) {
+        for (bool playing : {true, false}) {
+            CAPTURE(bpm, playing);
+            auto engine = std::make_unique<vr::Engine>();
+            engine->prepare(kSr, kBlock);
+            engine->setOversamplingOverride(1);
+            engine->setSequence(pattern);
+            engine->syncParams(p);
+            engine->noteOn(48, 0.9f);
+            constexpr int kBeats = 8;
+            const double beat = 60.0 / bpm * kSr;
+            std::vector<float> audio;
+            std::array<float, kBlock> l{}, r{};
+            while (static_cast<double>(audio.size()) < kBeats * beat) {
+                const double ppq = static_cast<double>(audio.size()) / beat;
+                engine->process(p, {bpm, playing ? ppq : 0.0, playing}, {}, l.data(), r.data(), kBlock);
+                audio.insert(audio.end(), l.begin(), l.end());
+            }
+            const auto peak = [&](double fromBeat, double toBeat) {
+                float most = 0.0f;
+                for (auto i = static_cast<std::size_t>(fromBeat * beat); i < static_cast<std::size_t>(toBeat * beat);
+                     ++i)
+                    most = std::max(most, std::abs(audio[i]));
+                return most;
+            };
+            // Each beat sounds for its gate, 30 % of it, and is silent before the next.
+            for (int b = 0; b < kBeats; ++b) {
+                CAPTURE(b);
+                CHECK(peak(b + 0.05, b + 0.28) > 0.02f);
+                CHECK(peak(b + 0.7, b + 0.98) < 0.002f);
+            }
+        }
+    }
+}
+
+TEST_CASE("The delay's half note comes back two beats later from 20 to 400 BPM", "[engine][fx]") {
+    constexpr double kSr = 48000.0;
+    constexpr int kBlock = 64;
+    vr::Params p;
+    p[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::off);
+    p[vr::ParamId::lpgMode] = static_cast<float>(vr::LpgMode::lp);
+    p[vr::ParamId::ampRelease] = 5.0f;
+    p[vr::ParamId::spaceMix] = p[vr::ParamId::chorusMix] = 0.0f;
+    p[vr::ParamId::delayMix] = 1.0f;
+    p[vr::ParamId::delayTime] = 6.0f; // half notes
+    p[vr::ParamId::delayFb] = 0.0f;
+    for (double bpm : {20.0, 25.0, 120.0, 400.0}) {
+        CAPTURE(bpm);
+        auto engine = std::make_unique<vr::Engine>();
+        engine->prepare(kSr, kBlock);
+        engine->setOversamplingOverride(1);
+        engine->syncParams(p);
+        std::vector<float> audio;
+        std::array<float, kBlock> l{}, r{};
+        const auto play = [&](double seconds) {
+            const auto end = static_cast<std::size_t>(seconds * kSr);
+            while (audio.size() < end) {
+                engine->process(p, {bpm, 0.0, false}, {}, l.data(), r.data(), kBlock);
+                audio.insert(audio.end(), l.begin(), l.end());
+            }
+        };
+        const double echo = 0.5 + 120.0 / bpm; // the delay's time has settled by the note
+        play(0.5);
+        engine->noteOn(48, 0.9f);
+        play(0.54);
+        engine->allNotesOff();
+        play(echo + 0.1);
+        const auto peak = [&](double from, double to) {
+            float most = 0.0f;
+            for (auto i = static_cast<std::size_t>(from * kSr); i < static_cast<std::size_t>(to * kSr); ++i)
+                most = std::max(most, std::abs(audio[i]));
+            return most;
+        };
+        CHECK(peak(echo, echo + 0.04) > 0.02f);
+        CHECK(peak(0.7, echo - 0.005) < 0.002f);
+    }
+}
+
 TEST_CASE("The reported tail covers the release, the gate, the delay at the host's tempo and the chamber",
           "[engine][tail]") {
     constexpr double kSr = 48000.0;

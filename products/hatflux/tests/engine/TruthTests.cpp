@@ -63,7 +63,7 @@ template <typename ProcFn> double probeGainDb(ProcFn&& fn, double freqHz, double
 }
 
 // Every hit a groove plays over `steps` steps at 48 kHz, as {sample, hit}. `hostBpm` moves the song and `bpm` is what
-// the engine plays, which a host outside the engine's tempo range makes two different figures.
+// the engine was told at the block's start, two different figures while the tempo moves.
 template <typename SwingFn>
 std::vector<std::pair<int, ss::dsp::GrooveTrigger>> playGroove(const ss::GroovePattern& pattern, int steps, double bpm,
                                                                double hostBpm, SwingFn&& swing) {
@@ -162,6 +162,28 @@ TEST_CASE("The exported groove MIDI is the groove that plays", "[engine][groove]
     }
 }
 
+TEST_CASE("The groove's ratchets and micro-timing keep the song's tempo from 20 to 400 BPM", "[engine][groove]") {
+    ss::GroovePattern pattern{};
+    auto& first = pattern.lanes[0][0];
+    first.active = true;
+    first.ratchet = 2;
+    first.timing = 10;
+    for (double bpm : {20.0, 25.0, 120.0, 350.0, 400.0}) {
+        CAPTURE(bpm);
+        const double step = 15.0 / bpm; // seconds
+        const auto played = playGroove(pattern, 16, bpm, bpm, [](double) { return 0.0; });
+        REQUIRE(played.size() == 2);
+        CHECK(played[0].first / 48000.0 == Catch::Approx(0.010).margin(0.0001));
+        CHECK(played[1].first / 48000.0 == Catch::Approx(0.010 + 0.5 * step).margin(0.0001));
+
+        const auto file = noteOns(ss::buildGrooveMidiBytes(pattern, {16, 16, 16, 16}, 2, 0.0f, bpm, 1));
+        REQUIRE(file.size() == 2);
+        const double tick = 60.0 / bpm / 480.0;
+        for (std::size_t i = 0; i < file.size(); ++i)
+            CHECK(file[i].tick * tick == Catch::Approx(played[i].first / 48000.0).margin(0.6 * tick));
+    }
+}
+
 TEST_CASE("Each groove step plays once whatever moves the song position under it", "[engine][groove]") {
     ss::GroovePattern pattern{};
     for (int s = 0; s < 16; ++s)
@@ -173,7 +195,7 @@ TEST_CASE("Each groove step plays once whatever moves the song position under it
                   return 0.5 + 0.5 * std::sin(2.0 * std::numbers::pi_v<double> * 0.7 * t);
               }).size() == 128);
     }
-    SECTION("a host slower than the engine's slowest tempo, which each block overruns") {
+    SECTION("a host that slows inside every block, which each block overruns") {
         CHECK(playGroove(pattern, 100, 30.0, 26.0, steady).size() == 100);
     }
     SECTION("a host loop still plays its steps on every pass") {

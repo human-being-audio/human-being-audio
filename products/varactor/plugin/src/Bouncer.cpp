@@ -23,7 +23,7 @@ std::vector<float> Bouncer::renderAudio(const BounceRequest& req, const hba::hos
 
 std::vector<float> renderBounce(const BounceRequest& req, const std::function<bool()>& cancelled) {
     const double sr = std::clamp(req.sampleRate, 8000.0, 192000.0);
-    const double bpm = std::clamp(req.bpm, 20.0, 400.0);
+    const double bpm = std::clamp(req.bpm, kMinBpm, kMaxBpm);
     const auto sm = static_cast<SeqMode>(req.params.choice(ParamId::seqMode));
     const double holdSec = (sm != SeqMode::off) ? (8.0 * 60.0 / bpm) : std::clamp(4.0 * 60.0 / bpm, 1.5, 3.0);
     const int releaseFrame = static_cast<int>(std::llround(holdSec * sr));

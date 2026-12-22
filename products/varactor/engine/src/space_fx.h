@@ -117,9 +117,10 @@ struct SpaceFx {
         fs = std::max(sampleRate, 8000.0);
         computeRateCoefs();
 
-        // Allocate delay buffer for up to 4.1 s (supports 1/2 note at 30 BPM = 4.0 s).
+        // The longest synced delay at the slowest tempo, and its smoothing.
+        constexpr double kLongestDelay = std::ranges::max(kDelaySyncQuarters) * 60.0 / kMinBpm + 0.1;
         int dSize = 4096;
-        const int need = static_cast<int>(std::ceil(fs * 4.1)) + 64;
+        const int need = static_cast<int>(std::ceil(fs * kLongestDelay)) + 64;
         while (dSize < need)
             dSize <<= 1;
         delayBufL.assign(static_cast<std::size_t>(dSize), 0.0);
@@ -254,7 +255,8 @@ struct SpaceFx {
     static double delaySeconds(const Params& p, double bpm) noexcept HBA_NONBLOCKING {
         const int timeChoice = p.choice(ParamId::delayTime);
         if (timeChoice < 7)
-            return kDelaySyncQuarters[static_cast<std::size_t>(timeChoice)] * (60.0 / std::clamp(bpm, 30.0, 300.0));
+            return kDelaySyncQuarters[static_cast<std::size_t>(timeChoice)] *
+                   (60.0 / std::clamp(bpm, kMinBpm, kMaxBpm));
         return std::clamp(static_cast<double>(p[ParamId::delayFreeMs]), 20.0, 1200.0) * 0.001;
     }
 

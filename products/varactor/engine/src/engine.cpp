@@ -782,7 +782,7 @@ struct Engine::Impl {
             }
         }
 
-        const double bpm = std::clamp(transport.bpm > 1.0 ? transport.bpm : 120.0, 30.0, 300.0);
+        const double bpm = std::clamp(transport.bpm > 1.0 ? transport.bpm : 120.0, kMinBpm, kMaxBpm);
         lastBpm.store(bpm, std::memory_order_relaxed);
         const double bendStRange = kBendSemitones[static_cast<std::size_t>(params.choice(ParamId::bendRange))];
         const double masterBendSt = expression.hasMasterBendSt
