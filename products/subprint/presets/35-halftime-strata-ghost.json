@@ -190,17 +190,57 @@
         {
             "source": "Macro 1",
             "dest": "filt1Hz",
-            "amount": -0.84
+            "amount": 0.57,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "filt1Res",
-            "amount": -0.64
+            "amount": 0.39
         },
         {
             "source": "Macro 1",
             "dest": "postTone",
-            "amount": -0.82
+            "amount": 0.63,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.54,
+                    0.31,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
@@ -285,7 +325,12 @@
         {
             "source": "Macro 5",
             "dest": "mod1Depth",
-            "amount": 0.84,
+            "amount": 0.84
+        },
+        {
+            "source": "Macro 5",
+            "dest": "mod1Speed",
+            "amount": 0.68,
             "map": [
                 [
                     0.0,
@@ -309,13 +354,8 @@
         },
         {
             "source": "Macro 5",
-            "dest": "mod1Speed",
-            "amount": 0.65
-        },
-        {
-            "source": "Macro 5",
-            "dest": "motion",
-            "amount": 0.6
+            "dest": "detune",
+            "amount": 0.61
         },
         {
             "source": "Macro 6",

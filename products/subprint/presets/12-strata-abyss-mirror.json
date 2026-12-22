@@ -179,7 +179,57 @@
         {
             "source": "Macro 1",
             "dest": "tone",
-            "amount": 0.5
+            "amount": 0.61,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "genMix",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 1",
+            "dest": "postDrive",
+            "amount": 0.63,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.54,
+                    0.31,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
@@ -239,17 +289,47 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.5
+            "amount": 0.71
         },
         {
             "source": "Macro 7",
             "dest": "subWarmth",
-            "amount": 0.5
+            "amount": 0.86
+        },
+        {
+            "source": "Macro 7",
+            "dest": "filt1Hz",
+            "amount": -0.56,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 7",
+            "dest": "detune",
+            "amount": -0.51
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.06
+            "amount": -0.17
         },
         {
             "source": "Macro 8",

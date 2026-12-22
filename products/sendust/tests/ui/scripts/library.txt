@@ -18,12 +18,11 @@ up 363 728
 tick 5
 expect files.exported 0
 expect files.trashed 0
-expect presets.count 51
+expect presets.count 103
 
-# The Sirens tab, its first preset picked: the actions are on. The tabs are laid out from their names as the display
-# measures them: Sirens is under x 871 to 901 on every display from 1 to 2.
-down 886 497
-up 886 497
+# Choose Sirens after the factory banks and User.
+down 1023 497
+up 1023 497
 tick 10
 down 148 537
 up 148 537
@@ -52,7 +51,7 @@ key Delete
 tick 10
 expect files.trashed 1
 expect presets.in.Sirens 1
-expect presets.count 50
+expect presets.count 102
 
 # Export the one left, import a file, show the folder
 down 148 537
