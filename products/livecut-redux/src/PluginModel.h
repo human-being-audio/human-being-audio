@@ -10,6 +10,7 @@
 
 #include <hba/host/parameter_gestures.h>
 #include <hba/host/preset_save_dialog.h>
+#include <hba/host/studio_dialog.h>
 #include <hba/host/user_library.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -142,6 +143,7 @@ class PluginModel final
     std::uint64_t routesRevision_ = 0;
     hba::host::UserLibrary library_{"Livecut Redux"};
     hba::host::PresetSaveDialog saveDialog_;
+    hba::host::StudioDialogs dialogs_;
     int matrixEditDepth_ = 0;
     std::uint32_t reseedCount_ = 0;
     std::vector<int> seedHistory_;
