@@ -9,8 +9,9 @@ python3 .claude/skills/hba-touch-editor/scripts/ios_syntax.py <product>
 ```
 
 The script takes the dev build's own compile commands, points them at the iPhone SDK and at a scratch copy of Visage
-with the iOS patch, and checks the syntax of the sources that reach such code. It takes about 15 seconds. `--all` checks
-every kit and product UI source. It links nothing and runs nothing.
+with the iOS patch, and checks the syntax of the sources that reach such code, among them the files only an iOS build
+has (`IosSurface.mm`, the patch's `windowing_ios.mm`). It takes about 15 seconds. `--all` checks every kit and product
+UI source. It links nothing and runs nothing. A new iOS-only file needs its Mac counterpart named in the script.
 
 To find the iOS branches: `git grep -nE "JUCE_IOS|TARGET_OS_IOS" -- modules cmake products`.
 

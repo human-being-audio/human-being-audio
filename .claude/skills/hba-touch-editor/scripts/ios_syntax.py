@@ -6,7 +6,7 @@
 Nothing on main builds for iOS, so an error under `#if JUCE_IOS` or `TARGET_OS_IOS` passes every other check. This
 takes the product's dev build (configured, on a Mac with Xcode), points its own compile commands at the iPhone SDK and
 at a scratch copy of its Visage with the studio's iOS patch, and checks the syntax of each source that includes such
-code: the plug-in's editor, Visage's hosts in the kit. --all checks every kit, plug-in host and product UI source.
+code: the plug-in's editor, Visage's hosts in the kit, and the files only an iOS build has. --all checks every kit, plug-in host and product UI source.
 It links and runs nothing: a pass says the code compiles, not that it works under a finger.
 """
 
@@ -32,7 +32,12 @@ FEW = re.compile(
     r"plugin/src/PluginEditor\.(cpp|mm)$|ui/src/editor\.cpp$"
     r"|modules/visage-ui/src/(kit/(shell|editor|field|top_bar)|touch_router|menu)\.cpp$|modules/plugin-host/.*\.(cpp|mm)$"
 )
-MAC_ONLY = ("modules/plugin-host/src/MacSurface.mm",)
+# A Mac build lists no iOS-only file, so each is checked with the command of the Mac file it stands in for.
+IOS_FOR_MAC = {"modules/plugin-host/src/MacSurface.mm": "modules/plugin-host/src/IosSurface.mm"}
+VISAGE_IOS_FOR_MAC = {
+    "visage_windowing/macos/windowing_macos.mm": "visage_windowing/ios/windowing_ios.mm",
+    "visage_graphics/gpu/gpu_metal.mm": "visage_graphics/gpu/gpu_metal.mm",
+}
 DROPPED = ("-c", "-MD", "-MMD", "-mmacosx-version-min")
 DROPPED_WITH_VALUE = {"-o", "-arch", "-isysroot", "-MF", "-MT", "-MQ"}
 
@@ -48,7 +53,7 @@ def ios_command(command: str, moved: dict[str, str], sdk: str) -> list[str]:
             skip = False
         elif word in DROPPED_WITH_VALUE:
             skip = True
-        elif not word.startswith(DROPPED):
+        elif not word.startswith(DROPPED) and "/MacOSX.platform/" not in word:
             for old, new in moved.items():
                 word = word.replace(old, new)
             kept.append(word)
@@ -61,6 +66,7 @@ def ios_command(command: str, moved: dict[str, str], sdk: str) -> list[str]:
         sdk,
         "-fsyntax-only",
         "-DHBA_EDITOR_DOCK=1",
+        "-DVISAGE_IOS=1",
         *kept,
     ]
 
@@ -81,12 +87,21 @@ def main() -> int:
 
     own = (f"products/{args.product}/plugin/src/", f"products/{args.product}/ui/src/")
     chosen: dict[str, dict[str, str]] = {}
+    stand_ins = {**IOS_FOR_MAC, **VISAGE_IOS_FOR_MAC}
     for entry in json.loads(database.read_text()):
         path = os.path.relpath(os.path.realpath(entry["file"]), os.path.realpath(ROOT))
-        if not path.startswith((*SHARED, *own)) or path in MAC_ONLY or "/tests/" in path or "/testing/" in path:
+        mac = next((name for name in stand_ins if path.endswith(name)), None)
+        if mac is not None:
+            ios = stand_ins[mac]
+            chosen.setdefault(ios, {**entry, "command": entry["command"].replace(mac, ios)})
+            continue
+        if not path.startswith((*SHARED, *own)) or "/tests/" in path or "/testing/" in path:
             continue
         if args.all or FEW.search(path):
             chosen.setdefault(path, entry)
+    if missing := sorted(ios for ios in stand_ins.values() if ios not in chosen):
+        print(f"{database} has no Mac file to check {', '.join(missing)} by.", file=sys.stderr)
+        return 2
     if not any("plugin/src/" in path for path in chosen):
         print(
             f"{database} builds no plug-in editor for {args.product}: configure it whole, from this checkout.",
@@ -94,7 +109,8 @@ def main() -> int:
         )
         return 2
     visage = next(
-        (m.group(1) for e in chosen.values() if (m := re.search(r"(\S*/visage/1\.0\.0-[0-9a-f]+)", e["command"]))), None
+        (m.group(1) for e in chosen.values() if (m := re.search(r"(/\S*/visage/1\.0\.0-[0-9a-f]+)", e["command"]))),
+        None,
     )
     if visage is None:
         print("No Visage in the compile commands: is this a kit product?", file=sys.stderr)
