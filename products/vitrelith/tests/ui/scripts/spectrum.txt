@@ -1,0 +1,7 @@
+# The live spectrum's lowest band starts at 22 Hz: on the formant plot's 20 Hz axis its bar starts there too, and the
+# ground left of it stays empty.
+note on
+tick 60
+expect contrast.623.132.7.34 0 6
+expect contrast.634.132.7.34 60 40
+note off
