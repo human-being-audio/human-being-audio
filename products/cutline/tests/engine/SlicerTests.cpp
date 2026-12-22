@@ -576,6 +576,47 @@ TEST_CASE("Clip Slice keeps each captured length when a pitch repeats", "[engine
     CHECK(lengths[1] == Approx(0.25).margin(0.01));
 }
 
+TEST_CASE("Clip Slice keeps the last two bars it heard, wherever the transport goes", "[engine][slicer]") {
+    struct Route {
+        const char* name;
+        std::vector<double> bars; // the host position each bar heard starts at
+    };
+    const std::vector<Route> routes{{"forward", {0, 4, 8, 12, 16, 20}},
+                                    {"round a one-bar loop", std::vector<double>(12, 8.0)},
+                                    {"round a two-bar loop", {8, 12, 8, 12, 8, 12, 8, 12}},
+                                    {"back to the start", {40, 44, 48, 0, 4, 8}}};
+    for (const Route& route : routes) {
+        Engine eng;
+        eng.prepare(kSr, kBlock);
+        const Params p = slicerParams(SlicerStyle::clipSlice);
+        std::vector<float> l(kBlock), r(kBlock);
+        MidiEventBuffer midi;
+        // At 140 BPM no bar is a whole number of blocks, so each jump comes inside one, as a host's loop does.
+        const double block = 140.0 / 60.0 / kSr * kBlock;
+        double into = 0.0;
+        for (std::size_t bar = 0; bar < route.bars.size(); ++bar) {
+            // One new note a bar, on beat 1.
+            const int note = 40 + static_cast<int>(bar);
+            std::set<int> heard;
+            for (; into < 4.0; into += block) {
+                const double ppq = route.bars[bar] + into;
+                if (into <= 1.0 && into + block > 1.0) {
+                    eng.inputNoteOn(note, 100, route.bars[bar] + 1.0);
+                    eng.inputNoteOff(note, route.bars[bar] + 1.25);
+                }
+                eng.process(p, {140.0, ppq, true}, midi, l.data(), r.data(), kBlock);
+                for (int i = 0; i < midi.count; ++i)
+                    if (midi.events[static_cast<std::size_t>(i)].isNoteOn())
+                        heard.insert(midi.events[static_cast<std::size_t>(i)].noteNumber());
+            }
+            into -= 4.0;
+            INFO(route.name << ", bar " << bar + 1 << " heard");
+            CHECK(heard == (bar == 0 ? std::set<int>{note} : std::set<int>{note - 1, note}));
+            CHECK(eng.capturedClipCount() == (bar == 0 ? 1 : 2));
+        }
+    }
+}
+
 TEST_CASE("Pads in MIDI Slicer mode release every note", "[engine][slicer]") {
     for (int program = 0; program < kPerfPadCount; ++program) {
         Engine eng;

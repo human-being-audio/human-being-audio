@@ -51,8 +51,13 @@ TEST_CASE("The view resolves every bar of the scene with the engine's maps", "[g
     CHECK(grid::cellOf(view.bar[0].lanes[4][5]).look == grid::CellLook::empty);
     const grid::Cell ratcheted = grid::cellOf(view.bar[1].lanes[4][2]);
     CHECK(ratcheted.look == grid::CellLook::core);
-    CHECK(ratcheted.ratchet == 3);
-    CHECK(ratcheted.flam);
+    CHECK(ratcheted.velocity == 96);
+    // Its ratchet and flam are drawn as ticks: the grace hit, then three.
+    grid::BarTicks ticks;
+    grid::barTicks(groove.bank.scenes[1], view.bar[1], grid::tickTimingAtRate(0.0f, 120.0, 1.0), ticks);
+    REQUIRE(ticks[4][2].count == 4);
+    for (int i = 0; i < 4; ++i)
+        CHECK(ticks[4][2].ticks[static_cast<std::size_t>(i)].grace == (i == 0));
 
     const grid::View full = grid::resolveView(groove, 1, 1.0f, 0.5f, -1);
     CHECK(grid::cellOf(full.bar[0].lanes[4][3]).look == grid::CellLook::detail);
@@ -354,32 +359,25 @@ TEST_CASE("Ticks sit where forEachHit puts each note-on, relative to the cell st
         INFO("hit " << i);
         const double rel = (hits[i].beat - 5 * 0.25) / 0.25;
         CHECK(cell.ticks[i].grace == hits[i].grace);
-        if (rel < 0.0) {
-            CHECK(cell.ticks[i].outside == -1);
-            CHECK(cell.ticks[i].at == Approx(0.0f));
-        } else if (rel >= 1.0) {
-            CHECK(cell.ticks[i].outside == 1);
-            CHECK(cell.ticks[i].at == Approx(1.0f));
-        } else {
-            CHECK(cell.ticks[i].outside == 0);
-            CHECK(cell.ticks[i].at == Approx(rel).margin(1e-5));
-        }
+        CHECK(cell.ticks[i].beats / 0.25 == Approx(rel).margin(1e-9));
+        CHECK(cell.ticks[i].outside == (rel < 0.0 ? -1 : rel >= 1.0 ? 1 : 0));
     }
-    CHECK(cell.ticks[0].grace);                  // the flam's grace hit comes first
-    CHECK(cell.ticks[0].at <= cell.ticks[1].at); // before the main hit
-    CHECK(cell.ticks[1].at > 0.0f);              // swing, nudge and pocket push the first hit into the cell
-    CHECK(cell.ticks[2].at > cell.ticks[1].at);
-    CHECK(cell.ticks[3].at > cell.ticks[2].at);
+    CHECK(cell.ticks[0].grace);                       // the flam's grace hit comes first
+    CHECK(cell.ticks[0].beats < cell.ticks[1].beats); // before the main hit
+    CHECK(cell.ticks[1].beats > 0.0);                 // swing, nudge and pocket push the first hit into the cell
+    CHECK(cell.ticks[2].beats > cell.ticks[1].beats);
+    CHECK(cell.ticks[3].beats > cell.ticks[2].beats);
 
     CHECK(ticks[1][0].count == 1); // a plain hit sits on the cell's left edge
-    CHECK(ticks[1][0].ticks[0].at == Approx(0.0f));
+    CHECK(ticks[1][0].ticks[0].beats == Approx(0.0).margin(1e-9));
     CHECK(ticks[1][0].ticks[0].outside == 0);
     CHECK(ticks[1][8].ticks[0].outside == -1); // early
     CHECK(ticks[1][15].ticks[0].outside == 1); // late
     CHECK(ticks[2][0].count == 0);             // nothing written: no ticks
 
     CHECK(grid::tickAt(-0.01, false).outside == -1);
-    CHECK(grid::tickAt(0.125, false).at == Approx(0.5f));
+    CHECK(grid::tickAt(0.125, false).beats == Approx(0.125));
+    CHECK(grid::tickAt(0.125, false).outside == 0);
     CHECK(grid::tickAt(0.25, false).outside == 1);
 }
 
@@ -400,7 +398,7 @@ TEST_CASE("Outlines and silent steps have no ticks; slicer steps tick like drum 
     const grid::CellTicks odd = grid::slicerTicks(gate, 17, timing);
     REQUIRE(odd.count == 2);
     CHECK_FALSE(odd.ticks[0].grace);
-    CHECK(odd.ticks[0].at == Approx(swungStepBeats(1, 0.5) / 0.25 - 1.0).margin(1e-5)); // swung like step 1
+    CHECK(odd.ticks[0].beats == Approx(swungStepBeats(1, 0.5) - 0.25).margin(1e-9)); // swung like step 1
     gate.nudge = -12;
     const grid::CellTicks first = grid::slicerTicks(gate, 0, timing);
     CHECK(first.ticks[0].outside == 0); // the phrase starts no note before its first step
