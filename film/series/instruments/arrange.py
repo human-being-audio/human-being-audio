@@ -220,7 +220,7 @@ def parts_for(name, shots):
         "nitride": parts.nitride,
         "vernier": parts.vernier,
         "vitrelith": parts.vitrelith,
-        "hba-2x9": parts.hba-2x9,
+        "hba-2x9": parts.hba_2x9,
     }[name]()
 
 
