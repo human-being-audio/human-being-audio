@@ -1,0 +1,68 @@
+# A press on a card's title or axis changes nothing: only the plot is played. By pointer and by finger, once and twice
+# (a double-click in a plot resets it). A drag that starts in a plot still runs past its edges.
+param headSync 1
+param headBeats 8
+param feedback 0.74
+tick 12
+# ECHO FIELD, the room by the chips, the divisions under the plot and the room beside it.
+down 160 113
+expect gestures 0
+up 160 113
+dbl 160 113
+down 420 121
+expect gestures 0
+up 420 121
+dbl 420 121
+down 440 335
+expect gestures 0
+up 440 335
+dbl 440 335
+down 80 240
+expect gestures 0
+up 80 240
+dbl 80 240
+# A drag begun on a title and carried into its plot.
+down 160 113
+drag 400 240
+expect gestures 0
+up 400 240
+# By finger, then in the layout for fingers, whose taller deck covers the stage's foot.
+finger 1 down 160 113
+expect gestures 0
+finger 1 up 160 113
+finger 1 down 440 335
+expect gestures 0
+finger 1 up 440 335
+touch on
+tick 20
+finger 1 down 160 113
+expect gestures 0
+finger 1 up 160 113
+finger 1 down 440 335
+expect gestures 0
+finger 1 up 440 335
+touch off
+tick 30
+expect headSync 1 0.0005
+expect headBeats 8
+expect feedback 0.74 0.0005
+expect gestures 0
+# From the plot, over the title and past the left edge, then out below on the right.
+down 400 240
+expect gestures 2
+drag 90 100
+expect feedback 1.15 0.0005
+expect headBeats 0
+drag 755 350
+expect feedback 0
+up 755 350
+tick 12
+# The handle half over the plot's bottom edge, by the half outside it: Echo at 1/8. and no feedback.
+param headBeats 6
+param feedback 0
+tick 40
+down 502 330
+drag 502 235
+up 502 235
+expect feedback 0.575 0.01
+expect gestures 0
