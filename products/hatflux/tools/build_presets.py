@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Generate Hatflux's 100 commercial factory presets (00-init.json .. 99-*.json) and presets/programs.txt.
+"""Generate Hatflux's 102 factory presets (00-init.json .. 101-*.json) and presets/programs.txt.
 
-Covers all 10 studio categories:
+Covers all 11 studio categories:
   Init (1), Closed Hats (12), Open & Pedal (11), Cymbals & Rides (12), Shakers & Cabasa (12),
-  UKG Top-Loops (11), Techno Loops (11), DnB & Jungle (10), House Grooves (10), Industrial Metal (10).
+  UKG Top-Loops (11), Techno Loops (11), DnB & Jungle (10), House Grooves (10), Industrial Metal (10),
+  MPE Kits (2).
 
 Zero third-party trademarks. Every preset is tailored across all 4 engines (6-Osc Metallic Matrix,
 24-Mode Bronze Plate & Foot-Clutch, PhISEM Granular Shaker, Stick/Air/Console Drive/12-Bit Crunch/Room),
@@ -17,6 +18,8 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+
+from assign_macros import rewritten
 
 ROOT = Path(__file__).resolve().parent.parent
 PRESETS_DIR = ROOT / "presets"
@@ -267,6 +270,74 @@ GROOVE_INDUSTRIAL = build_groove(
     cym_pat="X... ..O. .... .X..",
     met_pat="x..X .x.g x.2. ..X.",
     pocket_ms=0,
+)
+
+
+def hit(v: int, o: int, t: int = 0) -> dict:
+    """One placed hit, its Open always written out."""
+    d: dict[str, object] = {"on": True, "v": v, "o": o}
+    if t != 0:
+        d["t"] = t
+    return d
+
+
+def placed_groove(**lanes: dict[int, dict]) -> dict[str, list[dict]]:
+    """A groove given hit by hit: each lane's by their place in its 32 steps."""
+    g = empty_groove()
+    for lane, hits in lanes.items():
+        for index, placed in hits.items():
+            g[lane][index] = placed
+    return g
+
+
+GROOVE_MPE_PALM_CATCH = placed_groove(
+    hat={
+        0: hit(87, 13),
+        2: hit(62, 10, 1),
+        4: hit(74, 7, -3),
+        7: hit(101, 72, 2),
+        8: hit(86, 11),
+        11: hit(65, 9, 3),
+        14: hit(80, 49, 1),
+    },
+    shk={
+        3: hit(72, 22, 4),
+        6: hit(69, 11, -1),
+        10: hit(76, 24, 1),
+        15: hit(63, 21, 3),
+    },
+    cym={
+        0: hit(94, 24),
+        6: hit(82, 64, 3),
+        12: hit(84, 33, 2),
+    },
+    met={
+        5: hit(69, 23, 3),
+        13: hit(76, 17, 4),
+    },
+)
+GROOVE_MPE_SKIPPING_WIRE = placed_groove(
+    hat={
+        0: hit(72, 9),
+        2: hit(84, 16, -2),
+        5: hit(58, 7, 3),
+        6: hit(77, 13),
+        8: hit(64, 10, -1),
+        10: hit(89, 12),
+        13: hit(52, 7, 3),
+        14: hit(74, 23),
+        15: hit(49, 4, 5),
+    },
+    shk={
+        1: hit(70, 18, 3),
+        3: hit(63, 15, 3),
+        7: hit(77, 21, -1),
+        9: hit(61, 17, 2),
+    },
+    met={
+        4: hit(72, 19, 2),
+        11: hit(56, 45, -1),
+    },
 )
 
 
@@ -3497,9 +3568,113 @@ def build_all() -> list[tuple[str, dict]]:
             GROOVE_INDUSTRIAL,
             [],
         ),
+        # ---- 100..101: MPE KITS (2) ----
+        (
+            "MPE Palm Catch",
+            "MPE Kits",
+            {
+                "metalBank": "Bell-6",
+                "metalLogic": "Sum",
+                "metalFreq": 302.0,
+                "metalSpread": 0.39,
+                "metalDetune": 0.08,
+                "metalBpFreq": 5360.0,
+                "metalBpQ": 1.35,
+                "metalLevel": 0.22,
+                "platePitch": 350.0,
+                "plateStrike": 0.41,
+                "plateStretch": 0.17,
+                "plateShimmer": 0.49,
+                "plateRivets": 0.14,
+                "plateDecay": 1620.0,
+                "clutchOpen": 0.29,
+                "plateLevel": 0.84,
+                "shakerModel": "Cabasa",
+                "shakerDensity": 0.52,
+                "shakerTone": 4600.0,
+                "shakerRes": 0.42,
+                "shakerFlick": 0.55,
+                "shakerDecay": 213.0,
+                "stickLevel": 0.58,
+                "stickHardness": 0.46,
+                "airLevel": 0.13,
+                "airColor": 0.35,
+                "hpCutoff": 295.0,
+                "hpRes": 0.09,
+                "toneTilt": -0.08,
+                "closedDecay": 65.0,
+                "openDecay": 870.0,
+                "attackMs": 0.55,
+                "chokeMs": 11.0,
+                "velToOpen": 0.31,
+                "velToBright": 0.64,
+                "drive": 0.06,
+                "roomMix": 0.095,
+                "roomSize": 0.32,
+                "stereoWidth": 0.75,
+                "outputGain": -1.0,
+                "panSpread": 0.75,
+            },
+            GROOVE_MPE_PALM_CATCH,
+            [{"source": "Wheel", "dest": "plateStrike", "amount": 0.52}],
+        ),
+        (
+            "MPE Skipping Wire",
+            "MPE Kits",
+            {
+                "metalBank": "Steel Grid",
+                "metalLogic": "Ring Pairs",
+                "metalFreq": 274.0,
+                "metalSpread": 0.37,
+                "metalDetune": 0.12,
+                "metalBpFreq": 6480.0,
+                "metalBpQ": 1.8,
+                "metalLevel": 0.44,
+                "plateAlloy": "B8 Sheet",
+                "platePitch": 436.0,
+                "plateStrike": 0.56,
+                "plateStretch": 0.29,
+                "plateShimmer": 0.34,
+                "plateRivets": 0.08,
+                "plateDecay": 828.0,
+                "plateLevel": 0.56,
+                "shakerDensity": 0.57,
+                "shakerTone": 3840.0,
+                "shakerRes": 0.43,
+                "shakerFlick": 0.37,
+                "shakerDecay": 146.0,
+                "shakerLevel": 0.23,
+                "stickType": "Rod Click",
+                "stickLevel": 0.43,
+                "stickHardness": 0.34,
+                "airLevel": 0.19,
+                "airColor": 0.41,
+                "hpCutoff": 368.0,
+                "hpRes": 0.16,
+                "toneTilt": -0.09,
+                "closedDecay": 51.0,
+                "openDecay": 680.0,
+                "attackMs": 0.33,
+                "velToOpen": 0.52,
+                "velToBright": 0.44,
+                "grooveMode": "Top-Loop",
+                "grooveSwing": 0.29,
+                "grooveHuman": 0.14,
+                "grooveShkLen": 12.0,
+                "drive": 0.11,
+                "transPunch": 0.18,
+                "roomMix": 0.115,
+                "roomSize": 0.36,
+                "stereoWidth": 0.85,
+                "outputGain": -1.5,
+                "panSpread": 0.8,
+            },
+            GROOVE_MPE_SKIPPING_WIRE,
+            [{"source": "Wheel", "dest": "plateStrike", "amount": 0.52}],
+        ),
     ]
 
-    assert len(specs) == 100, f"Expected 100 presets, got {len(specs)}"
+    assert len(specs) == 102, f"Expected 102 presets, got {len(specs)}"
     return [make_preset(i, name, cat, ov, grv, rts) for i, (name, cat, ov, grv, rts) in enumerate(specs)]
 
 
@@ -3510,7 +3685,9 @@ def main() -> None:
     presets = build_all()
     program_lines: list[str] = []
     for fname, doc in presets:
-        (PRESETS_DIR / fname).write_text(json.dumps(doc, indent=4) + "\n", encoding="utf-8")
+        (PRESETS_DIR / fname).write_text(
+            json.dumps(rewritten(fname, doc), indent=4, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
         program_lines.append(fname)
     (PRESETS_DIR / "programs.txt").write_text("\n".join(program_lines) + "\n", encoding="utf-8")
     print(f"Wrote {len(presets)} presets and programs.txt to {PRESETS_DIR}")

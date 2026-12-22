@@ -7,7 +7,7 @@
 
 namespace ss::ui {
 
-// Hatflux's circular lathed cymbal rings + twin vibrating hatflux crossbars & 3 rattle beads,
+// Hatflux's circular lathed cymbal rings + twin vibrating sistrum crossbars & 3 rattle beads,
 // drawn constant-for-constant with brand/build.py inside a 334-unit square rendered 20 * scale pixels across.
 inline void drawMark(visage::Canvas& canvas, float cx, float cy, float scale, unsigned ink, unsigned faded, float clipW,
                      float clipH) {
@@ -47,7 +47,7 @@ inline void drawMark(visage::Canvas& canvas, float cx, float cy, float scale, un
     drawCircle(outerR, inner);
     drawCircle(midR, inner * 0.72f);
 
-    // Central cymbal bell dome + twin hatflux crossbars & rattle beads in full ink
+    // Central cymbal bell dome + twin sistrum crossbars & rattle beads in full ink
     canvas.setColor(ink);
     drawCircle(bellR, stroke * 0.85f);
     canvas.segment(mx(c - barSpan), my(c - 44.0f), mx(c + barSpan), my(c - 44.0f), stroke * 0.76f, true);

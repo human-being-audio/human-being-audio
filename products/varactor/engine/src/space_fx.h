@@ -22,6 +22,10 @@ struct SpaceFx {
     static constexpr double kTwoPi = 2.0 * std::numbers::pi_v<double>;
     static constexpr int kFdnLines = 8;
     static constexpr int kDiffStages = 4; // 2 stereo input allpass diffusers (2 L + 2 R)
+    static constexpr std::array<double, kFdnLines> kFdnMs{23.3, 29.7, 36.1, 43.9, 52.3, 61.7, 71.9, 83.1};
+    // What the delay's and the chamber's saturators keep of a quiet sound, each time around.
+    static constexpr double kDelayLoopGain = 0.95;
+    static constexpr double kFdnLoopGain = 0.94;
 
     double fs = 48000.0;
 
@@ -113,9 +117,10 @@ struct SpaceFx {
         fs = std::max(sampleRate, 8000.0);
         computeRateCoefs();
 
-        // Allocate delay buffer for up to 4.1 s (supports 1/2 note at 30 BPM = 4.0 s).
+        // The longest synced delay at the slowest tempo, and its smoothing.
+        constexpr double kLongestDelay = std::ranges::max(kDelaySyncQuarters) * 60.0 / kMinBpm + 0.1;
         int dSize = 4096;
-        const int need = static_cast<int>(std::ceil(fs * 4.1)) + 64;
+        const int need = static_cast<int>(std::ceil(fs * kLongestDelay)) + 64;
         while (dSize < need)
             dSize <<= 1;
         delayBufL.assign(static_cast<std::size_t>(dSize), 0.0);
@@ -132,10 +137,9 @@ struct SpaceFx {
         }
 
         // Allocate 8-line unitary Hadamard modulated dark chamber FDN delay lines (with modulation headroom).
-        constexpr std::array<double, kFdnLines> kBaseMs{23.3, 29.7, 36.1, 43.9, 52.3, 61.7, 71.9, 83.1};
         const int modPad = std::max(16, static_cast<int>(std::ceil(0.0020 * fs)));
         for (int i = 0; i < kFdnLines; ++i) {
-            const double baseSamp = std::max(32.0, kBaseMs[static_cast<std::size_t>(i)] * 0.001 * fs);
+            const double baseSamp = std::max(32.0, kFdnMs[static_cast<std::size_t>(i)] * 0.001 * fs);
             const int sz = static_cast<int>(std::ceil(baseSamp)) + modPad + 8;
             fdnBaseDelay[static_cast<std::size_t>(i)] = baseSamp;
             fdnBufSize[static_cast<std::size_t>(i)] = sz;
@@ -248,6 +252,32 @@ struct SpaceFx {
         double ceilingLin = 0.944;
     };
 
+    static double delaySeconds(const Params& p, double bpm) noexcept HBA_NONBLOCKING {
+        const int timeChoice = p.choice(ParamId::delayTime);
+        if (timeChoice < 7)
+            return kDelaySyncQuarters[static_cast<std::size_t>(timeChoice)] *
+                   (60.0 / std::clamp(bpm, kMinBpm, kMaxBpm));
+        return std::clamp(static_cast<double>(p[ParamId::delayFreeMs]), 20.0, 1200.0) * 0.001;
+    }
+
+    static double fdnFeedback(double decay) noexcept HBA_NONBLOCKING { return 0.30 + 0.64 * decay; }
+
+    // How long the delay and the chamber hold a sound that stops, down to -60 dB.
+    static double tailSeconds(const Params& p, double bpm) noexcept HBA_NONBLOCKING {
+        const auto passes = [](double loopGain) noexcept HBA_NONBLOCKING {
+            return loopGain > 0.0 ? 1.0 + std::ceil(-3.0 / std::log10(loopGain)) : 1.0;
+        };
+        double seconds = 0.0;
+        if (p[ParamId::delayMix] > 0.0f)
+            seconds += delaySeconds(p, bpm) *
+                       passes(kDelayLoopGain * std::clamp(static_cast<double>(p[ParamId::delayFb]), 0.0, 0.92));
+        if (p[ParamId::spaceMix] > 0.0f) {
+            const double decay = std::clamp(static_cast<double>(p[ParamId::spaceDecay]), 0.0, 0.95);
+            seconds += kFdnMs.back() * 0.001 * passes(kFdnLoopGain * fdnFeedback(decay));
+        }
+        return seconds;
+    }
+
     ChunkCache prepareChunk(const Params& p, double bpm) noexcept HBA_NONBLOCKING {
         const double safeFs = std::max(fs, 8000.0);
         ChunkCache c{};
@@ -268,15 +298,7 @@ struct SpaceFx {
         c.ceilingLin = std::pow(10.0, ceilDb / 20.0);
 
         if (delayMask > 0) {
-            const int timeChoice = p.choice(ParamId::delayTime);
-            double targetSec = 0.28;
-            if (timeChoice < 7) {
-                const double safeBpm = std::clamp(bpm, 30.0, 300.0);
-                targetSec = kDelaySyncQuarters[static_cast<std::size_t>(timeChoice)] * (60.0 / safeBpm);
-            } else {
-                targetSec = std::clamp(static_cast<double>(p[ParamId::delayFreeMs]), 20.0, 1200.0) * 0.001;
-            }
-            c.delayTargetSamples = std::clamp(targetSec * safeFs, 16.0, static_cast<double>(delayMask - 16));
+            c.delayTargetSamples = std::clamp(delaySeconds(p, bpm) * safeFs, 16.0, static_cast<double>(delayMask - 16));
         }
 
         if (!smoothPrimed) {
@@ -350,8 +372,8 @@ struct SpaceFx {
             delayDampR += delayLpG * (tapR - delayDampR);
             delayHpL += delayHpG * (delayDampL - delayHpL);
             delayHpR += delayHpG * (delayDampR - delayHpR);
-            const double fbL = std::tanh((delayDampL - delayHpL) * 0.95) * c.delayFb;
-            const double fbR = std::tanh((delayDampR - delayHpR) * 0.95) * c.delayFb;
+            const double fbL = std::tanh((delayDampL - delayHpL) * kDelayLoopGain) * c.delayFb;
+            const double fbR = std::tanh((delayDampR - delayHpR) * kDelayLoopGain) * c.delayFb;
 
             if (c.pingPong) {
                 const double monoIn = 0.707 * (l + r);
@@ -385,7 +407,7 @@ struct SpaceFx {
             const double cB = std::cos(kTwoPi * fdnModPhaseB) * modAmp;
             const std::array<double, kFdnLines> modOff{sA, cA, -sA, -cA, sB, cB, -sB, -cB};
 
-            const double gFb = 0.30 + 0.64 * c.spaceDec;
+            const double gFb = fdnFeedback(c.spaceDec);
             std::array<double, kFdnLines> rd{};
             double stepE = 0.0;
             for (int i = 0; i < kFdnLines; ++i) {
@@ -423,7 +445,7 @@ struct SpaceFx {
                                                     dR * 0.7, -dL * 0.7, dL * 0.6,  -dR * 0.6};
             for (int i = 0; i < kFdnLines; ++i) {
                 const auto idx = static_cast<std::size_t>(i);
-                const double nxt = std::tanh((inj[idx] + gFb * h[idx]) * 0.94);
+                const double nxt = std::tanh((inj[idx] + gFb * h[idx]) * kFdnLoopGain);
                 fdnBufs[idx][static_cast<std::size_t>(fdnWrite[idx])] = nxt;
                 fdnWrite[idx] = (fdnWrite[idx] + 1) % fdnBufSize[idx];
             }

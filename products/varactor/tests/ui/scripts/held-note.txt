@@ -1,0 +1,23 @@
+# While a note sounds its envelopes sweep both filters: the curves move, and each handle stays where a drag puts it.
+# The L handle is out of the A handle's way at 1800 Hz and no bloom.
+param lpgCutoff 1800
+param lpgRes 0
+param acidCutoff 6000
+param acidRes 0.8
+note on
+tick 20
+down 1111 252
+drag 1000 200
+up 1000 200
+tick 8
+expect lpgCutoff 243 5
+expect acidCutoff 6000
+# Taking it again where it was put changes nothing.
+down 1000 200
+tick 8
+up 1000 200
+tick 8
+expect lpgCutoff 243 5
+expect acidCutoff 6000
+note off
+tick 30

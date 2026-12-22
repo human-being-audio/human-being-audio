@@ -5,9 +5,15 @@
 //   - ADAA1 Console Drive matches static transfer within <= 0.05 dB
 //   - Physical Hi-Hat Choke: Closed Hat & Pedal Chick damp Open Hat cleanly within chokeMs
 //   - 4-lane polymetric Micro-Groove Top-Loop, PhISEM stereo shaker, 0% CPU room sleep & real-time benchmark
+#include "groove_runtime.h"
+#include "tone_bus.h"
+
 #include "ss/dsp_law.h"
 #include "ss/engine.h"
+#include "ss/groove.h"
+#include "ss/preset.h"
 
+#include <hba/core/test/sweep.h>
 #include <hba/dsp/probe.h>
 
 #include <catch2/catch_approx.hpp>
@@ -18,7 +24,13 @@
 #include <chrono>
 #include <cmath>
 #include <complex>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <memory>
 #include <numbers>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -50,7 +62,153 @@ template <typename ProcFn> double probeGainDb(ProcFn&& fn, double freqHz, double
     return hba::dsp::probe::toDb(mag);
 }
 
+// Every hit a groove plays over `steps` steps at 48 kHz, as {sample, hit}. `hostBpm` moves the song and `bpm` is what
+// the engine was told at the block's start, two different figures while the tempo moves.
+template <typename SwingFn>
+std::vector<std::pair<int, ss::dsp::GrooveTrigger>> playGroove(const ss::GroovePattern& pattern, int steps, double bpm,
+                                                               double hostBpm, SwingFn&& swing) {
+    constexpr double kSr = 48000.0;
+    constexpr int kBlock = 512;
+    std::vector<std::pair<int, ss::dsp::GrooveTrigger>> hits;
+    hits.reserve(static_cast<std::size_t>(steps) * 16); // the groove calls back in real time: no growing there
+    ss::dsp::GrooveRuntime groove;
+    groove.reset();
+    const double songPerSample = hostBpm / 60.0 / kSr;
+    // To the middle of the last step, which the fullest swing has started and a late block has not left.
+    const int samples = static_cast<int>(std::lround((steps - 0.5) * 0.25 / songPerSample));
+    for (int n = 0; n < samples; ++n) {
+        const int blockStart = n - n % kBlock;
+        const double ppq = blockStart * songPerSample + (n - blockStart) * bpm / 60.0 / kSr;
+        groove.tickSample(kSr, bpm, ppq, true, true, pattern, 2, swing(blockStart / kSr), 0.0, {16, 16, 16, 16}, true,
+                          [&](const ss::dsp::GrooveTrigger& hit) { hits.emplace_back(n, hit); });
+    }
+    return hits;
+}
+
+struct NoteOn {
+    int tick;
+    int note;
+};
+
+// The note-ons of the file `hba::core::encodeSmf` writes: one track, every status byte written out.
+std::vector<NoteOn> noteOns(const std::vector<std::uint8_t>& smf) {
+    std::vector<NoteOn> notes;
+    std::size_t at = 22; // past the header and the track's own
+    int tick = 0;
+    const auto number = [&] {
+        int value = 0;
+        while (smf.at(at) & 0x80u)
+            value = (value << 7) | (smf.at(at++) & 0x7f);
+        return (value << 7) | smf.at(at++);
+    };
+    while (at < smf.size()) {
+        tick += number();
+        const int status = smf.at(at++);
+        if (status == 0xff) {
+            ++at;
+            const int length = number();
+            at += static_cast<std::size_t>(length);
+            continue;
+        }
+        if ((status & 0xf0) == 0x90)
+            notes.push_back({tick, smf.at(at)});
+        at += 2;
+    }
+    return notes;
+}
+
 } // namespace
+
+TEST_CASE("ADAA1 Console Drive matches its static transfer within 0.05 dB", "[engine][truth][drive]") {
+    for (double drive : {0.12, 0.45, 0.8, 1.0}) {
+        // The dry share, and the saturated one with the drive's gain taken back.
+        const double wet = drive * drive * 0.55 + drive * 0.45;
+        const auto transfer = [&](double x) {
+            return x * (1.0 - wet) +
+                   ss::law::consoleTransfer(x * ss::law::consoleDriveGain(drive)) * wet / (1.0 + 0.72 * drive);
+        };
+        for (double level : {0.02, 0.2, 0.5, 1.0, 1.6}) {
+            // A ramp slow enough to read as one level, and fast enough to go through the antiderivative.
+            std::array<double, 64> in{}, out{};
+            for (std::size_t i = 0; i < in.size(); ++i)
+                in[i] = level * (1.0 + 1.0e-3 * static_cast<double>(i));
+            ss::Engine::measureConsoleDriveBlock(drive, in.data(), out.data(), static_cast<int>(in.size()));
+            for (std::size_t i = 1; i < in.size(); ++i) {
+                CAPTURE(drive, level, i);
+                REQUIRE(std::abs(hba::dsp::probe::toDb(out[i] / transfer(in[i]))) <= 0.05);
+            }
+        }
+    }
+}
+
+TEST_CASE("The exported groove MIDI is the groove that plays", "[engine][groove]") {
+    ss::GroovePattern pattern{};
+    for (int s = 0; s < 16; ++s) {
+        auto& step = pattern.lanes[0][static_cast<std::size_t>(s)];
+        step.active = true;
+        step.open = static_cast<std::uint8_t>(36 + s); // across the open hat's threshold
+    }
+    for (double swing : {0.0, 0.4, 1.0}) {
+        const auto played = playGroove(pattern, 32, 120.0, 120.0, [&](double) { return swing; });
+        const auto file =
+            noteOns(ss::buildGrooveMidiBytes(pattern, {16, 16, 16, 16}, 2, static_cast<float>(swing), 120.0, 2));
+        REQUIRE(played.size() == 32);
+        REQUIRE(file.size() == played.size());
+        for (std::size_t i = 0; i < file.size(); ++i) {
+            CAPTURE(swing, i);
+            const double fileSeconds = file[i].tick * 0.5 / 480.0;
+            CHECK(fileSeconds == Catch::Approx(played[i].first / 48000.0).margin(0.0006)); // half a tick
+            CHECK((file[i].note == 46) == !played[i].second.chokeOpen);
+        }
+    }
+}
+
+TEST_CASE("The groove's ratchets and micro-timing keep the song's tempo from 20 to 400 BPM", "[engine][groove]") {
+    ss::GroovePattern pattern{};
+    auto& first = pattern.lanes[0][0];
+    first.active = true;
+    first.ratchet = 2;
+    first.timing = 10;
+    for (double bpm : {20.0, 25.0, 120.0, 350.0, 400.0}) {
+        CAPTURE(bpm);
+        const double step = 15.0 / bpm; // seconds
+        const auto played = playGroove(pattern, 16, bpm, bpm, [](double) { return 0.0; });
+        REQUIRE(played.size() == 2);
+        CHECK(played[0].first / 48000.0 == Catch::Approx(0.010).margin(0.0001));
+        CHECK(played[1].first / 48000.0 == Catch::Approx(0.010 + 0.5 * step).margin(0.0001));
+
+        const auto file = noteOns(ss::buildGrooveMidiBytes(pattern, {16, 16, 16, 16}, 2, 0.0f, bpm, 1));
+        REQUIRE(file.size() == 2);
+        const double tick = 60.0 / bpm / 480.0;
+        for (std::size_t i = 0; i < file.size(); ++i)
+            CHECK(file[i].tick * tick == Catch::Approx(played[i].first / 48000.0).margin(0.6 * tick));
+    }
+}
+
+TEST_CASE("Each groove step plays once whatever moves the song position under it", "[engine][groove]") {
+    ss::GroovePattern pattern{};
+    for (int s = 0; s < 16; ++s)
+        pattern.lanes[0][static_cast<std::size_t>(s)].active = true;
+    const auto steady = [](double) { return 0.3; };
+
+    SECTION("Swing swept while the loop runs") {
+        CHECK(playGroove(pattern, 128, 120.0, 120.0, [](double t) {
+                  return 0.5 + 0.5 * std::sin(2.0 * std::numbers::pi_v<double> * 0.7 * t);
+              }).size() == 128);
+    }
+    SECTION("a host that slows inside every block, which each block overruns") {
+        CHECK(playGroove(pattern, 100, 30.0, 26.0, steady).size() == 100);
+    }
+    SECTION("a host loop still plays its steps on every pass") {
+        ss::dsp::GrooveRuntime groove;
+        groove.reset();
+        int hits = 0;
+        for (int n = 0; n < 4 * 48000; ++n) // one beat at 120 BPM, eight times
+            groove.tickSample(48000.0, 120.0, (n % 24000) / 24000.0, true, true, pattern, 2, 0.3, 0.0, {16, 16, 16, 16},
+                              true, [&](const ss::dsp::GrooveTrigger&) { ++hits; });
+        CHECK(hits == 32);
+    }
+}
 
 TEST_CASE("Metal Matrix Bandpass matches ss::law::svfBandpassResponse within 0.05 dB", "[engine][truth][bp]") {
     constexpr double kSr = 48000.0;
@@ -225,6 +383,141 @@ TEST_CASE("Hatflux reported tail covers routed decay and reports infinity in Lat
 
     p[ss::ParamId::grooveMode] = static_cast<float>(ss::GrooveMode::latchLoop);
     REQUIRE(std::isinf(eng.tailSeconds(p, routes)));
+}
+
+TEST_CASE("Every factory hit is silent after its reported tail", "[engine][tail]") {
+    std::vector<std::filesystem::path> presets;
+    for (const auto& entry : std::filesystem::directory_iterator(SS_PRESET_DIR))
+        if (entry.path().extension() == ".json")
+            presets.push_back(entry.path());
+    std::sort(presets.begin(), presets.end());
+    REQUIRE(presets.size() > 100);
+
+    constexpr double kSr = 48000.0;
+    constexpr int kBlock = 256;
+    for (std::size_t at = 0; at < presets.size(); at += static_cast<std::size_t>(hba::core::test::sweepStep(17))) {
+        std::ifstream file(presets[at]);
+        const std::string json{std::istreambuf_iterator<char>(file), {}};
+        const auto preset = ss::parsePreset(json);
+        REQUIRE(preset);
+        auto params = preset->params;
+        params[ss::ParamId::grooveMode] = static_cast<float>(ss::GrooveMode::off);
+
+        // The closed hat and the cowbell ring half open, where the clutch chatters; the crash rings longest. A closed
+        // hat chokes an open one, so they are struck in that order.
+        auto engine = std::make_unique<ss::Engine>();
+        engine->prepare(kSr, kBlock);
+        engine->setOversamplingOverride(1);
+        engine->setModRoutes(preset->routes);
+        engine->setModCurves(preset->curves);
+        engine->syncParams(params);
+        for (int note : {42, 56, 70, 49})
+            engine->noteOn(note, 0.9f);
+
+        std::array<float, kBlock> l{}, r{};
+        const auto peakOver = [&](double seconds) {
+            float peak = 0.0f;
+            for (int n = 0; n < seconds * kSr; n += kBlock) {
+                engine->process(params, {}, {}, l.data(), r.data(), kBlock);
+                for (std::size_t i = 0; i < l.size(); ++i)
+                    peak = std::max({peak, std::abs(l[i]), std::abs(r[i])});
+            }
+            return peak;
+        };
+        const float struck = peakOver(engine->tailSeconds(params, preset->routes));
+        const float after = peakOver(0.5);
+        INFO(presets[at].filename().string());
+        REQUIRE(struck > 0.001f);
+        CHECK(after < 1.0e-3f * struck);
+    }
+}
+
+TEST_CASE("A hit frees its voice whichever of its layers are turned down", "[engine][tail]") {
+    for (auto muted : {ss::ParamId::plateLevel, ss::ParamId::shakerLevel, ss::ParamId::metalLevel}) {
+        ss::Engine engine;
+        engine.prepare(48000.0, 256);
+        ss::Params params;
+        params[muted] = 0.0f;
+        engine.syncParams(params);
+        for (int note : {42, 44, 46, 49, 51, 70, 56})
+            engine.noteOn(note, 0.9f);
+        std::array<float, 256> l{}, r{};
+        const double tail = engine.tailSeconds(params);
+        for (int n = 0; n < tail * 48000.0; n += 256)
+            engine.process(params, {}, {}, l.data(), r.data(), 256);
+        CAPTURE(muted);
+        CHECK(engine.telemetry().activeVoices == 0);
+    }
+}
+
+TEST_CASE("A hit's tone does not depend on how many others ring", "[engine][oversampling]") {
+    for (int factor : {1, 2, 4}) {
+        const auto take = [factor](bool company) {
+            ss::Engine engine;
+            engine.prepare(48000.0, 256);
+            engine.setOversamplingOverride(factor);
+            ss::Params params;
+            // Nothing after the voices may bend with level, so the second hit can only add itself.
+            for (auto id : {ss::ParamId::roomMix, ss::ParamId::drive, ss::ParamId::crunch, ss::ParamId::transPunch,
+                            ss::ParamId::limit, ss::ParamId::shakerLevel})
+                params[id] = 0.0f;
+            engine.syncParams(params);
+            engine.noteOn(49, 0.9f);
+            if (company)
+                engine.noteOn(51, 0.01f);
+            std::vector<float> audio;
+            std::array<float, 256> l{}, r{};
+            for (int b = 0; b < 60; ++b) {
+                engine.process(params, {}, {}, l.data(), r.data(), 256);
+                audio.insert(audio.end(), l.begin(), l.end());
+            }
+            return audio;
+        };
+        const auto alone = take(false), beside = take(true);
+        double power = 0.0, moved = 0.0;
+        for (std::size_t i = 0; i < alone.size(); ++i) {
+            power += alone[i] * alone[i];
+            moved += (beside[i] - alone[i]) * (beside[i] - alone[i]);
+        }
+        const double movedDb = 10.0 * std::log10(moved / power + 1.0e-20);
+        CAPTURE(factor, movedDb);
+        CHECK(movedDb < -26.0); // the soft hit itself
+    }
+}
+
+TEST_CASE("The Overhead Room decays the same at every sample rate and never stops short", "[engine][room]") {
+    // The level of a noise burst's room over each 100 ms after it.
+    const auto decay = [](double sr) {
+        auto room = std::make_unique<ss::dsp::OverheadRoom>();
+        room->prepare(sr);
+        room->reset();
+        std::vector<double> levels(12, 0.0);
+        std::uint32_t seed = 7;
+        double held = 0.0;
+        for (int n = 0; n < 1.2 * sr; ++n) {
+            const double t = n / sr;
+            // The same 48 kHz noise at every rate, held between its samples.
+            if (static_cast<int>(t * 48000.0) != static_cast<int>((n - 1) / sr * 48000.0) || n == 0) {
+                seed = seed * 1664525u + 1013904223u;
+                held = t < 0.01 ? static_cast<double>(seed >> 8) / 8388608.0 - 1.0 : 0.0;
+            }
+            double l = held, r = held;
+            room->process(l, r, 1.0, 1.0, sr);
+            levels[static_cast<std::size_t>(t * 10.0)] += (l * l + r * r) / sr;
+        }
+        for (auto& level : levels)
+            level = 10.0 * std::log10(level + 1.0e-30);
+        return levels;
+    };
+    const auto reference = decay(48000.0);
+    REQUIRE(reference.back() < reference.front() - 40.0);
+    for (double sr : {96000.0, 192000.0}) {
+        const auto levels = decay(sr);
+        for (std::size_t i = 0; i < levels.size(); ++i) {
+            CAPTURE(sr, i, levels[i], reference[i]);
+            CHECK(std::abs(levels[i] - reference[i]) < 3.0);
+        }
+    }
 }
 
 TEST_CASE("Hatflux 4-lane top-loop at 2x oversampling renders well faster than real time", "[engine][benchmark]") {

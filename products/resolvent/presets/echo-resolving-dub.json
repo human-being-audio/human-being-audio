@@ -111,7 +111,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Gravity",
+        "Return",
         "Shimmer",
         "Wander",
         "Climb",
@@ -133,23 +133,38 @@
         },
         {
             "source": "Macro 1",
-            "dest": "morph",
-            "amount": 1.0
-        },
-        {
-            "source": "Macro 1",
-            "dest": "reach",
-            "amount": 0.3
+            "dest": "echo",
+            "amount": 0.8,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.75,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "tilt",
-            "amount": -0.43
+            "amount": -0.497
         },
         {
             "source": "Macro 1",
-            "dest": "width",
-            "amount": -0.32
+            "dest": "reach",
+            "amount": 0.782
         },
         {
             "source": "Macro 2",
@@ -268,6 +283,11 @@
             "source": "Macro 7",
             "dest": "tilt",
             "amount": -0.33
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.083
         },
         {
             "source": "Macro 8",

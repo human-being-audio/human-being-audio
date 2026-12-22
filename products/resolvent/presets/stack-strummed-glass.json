@@ -111,7 +111,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Chord",
+        "Shatter",
         "Strum",
         "Bloom",
         "Shade",
@@ -144,7 +144,7 @@
                 ],
                 [
                     0.5,
-                    0.62,
+                    0.75,
                     0.0,
                     "smooth"
                 ],
@@ -155,6 +155,16 @@
                     "smooth"
                 ]
             ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "stretch",
+            "amount": 0.269
+        },
+        {
+            "source": "Macro 1",
+            "dest": "detune",
+            "amount": 0.756
         },
         {
             "source": "Macro 2",
@@ -221,6 +231,31 @@
             "source": "Macro 4",
             "dest": "shade",
             "amount": -0.889
+        },
+        {
+            "source": "Macro 4",
+            "dest": "width",
+            "amount": -0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 5",
