@@ -15,8 +15,8 @@ namespace livecut::engine::testing {
 // A drum break whose every strike is known by name, so a test can say what a slice really holds.
 struct LabelledBreak {
     enum class Kit { acoustic, machine, bright };
-    // Bars in 16ths: K kick, S snare, s a snare played ahead of its line, B a snare on a kick, g ghost snare, h hat, . nothing. A hat also
-    // plays with every kick and snare on an eighth.
+    // Bars in 16ths: K kick, S snare, s a snare played ahead of its line, B a snare on a kick, g ghost snare, h hat, .
+    // nothing. A hat also plays with every kick and snare on an eighth.
     struct Strike {
         std::int64_t at;
         char drum;
@@ -44,8 +44,8 @@ struct LabelledBreak {
         for (const auto& s : strikes)
             strike(kit, s);
         for (std::size_t i = 0; i < samples.size(); ++i)
-            samples[i] += static_cast<float>(
-                bassGain * std::sin(2 * std::numbers::pi * 43.65 * static_cast<double>(i) / rate));
+            samples[i] +=
+                static_cast<float>(bassGain * std::sin(2 * std::numbers::pi * 43.65 * static_cast<double>(i) / rate));
     }
 
     // What was struck at a frame the engine calls a hit, or a dot.
@@ -73,8 +73,7 @@ struct LabelledBreak {
         if (s.drum == 'K' || s.drum == 'B') {
             const double hz = kit == Kit::acoustic ? 62 : kit == Kit::machine ? 48 : 70;
             add(s.at, .3, [&](double t) {
-                return .8 * std::exp(-t / (.09 * ring)) *
-                           std::sin(turn * (hz * t + 2.6 * (1 - std::exp(-t / .022)))) +
+                return .8 * std::exp(-t / (.09 * ring)) * std::sin(turn * (hz * t + 2.6 * (1 - std::exp(-t / .022)))) +
                        .12 * std::exp(-t / .002) * noise();
             });
         }

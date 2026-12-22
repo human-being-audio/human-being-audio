@@ -207,8 +207,8 @@ void PhrasePads::choose(int index, std::int64_t frame) noexcept HBA_NONBLOCKING 
     if (action == 4 || action == 7 || action == 11 || action == 12) {
         // Shuffle and Answer keep the bar's kicks on one and three and its snares on two and four.
         const Drums wanted = action == 11 || (action != 12 && index % 8 == 4) ? only(Drum::snare) | only(Drum::layered)
-                             : action == 12 || index % 8 == 0 ? only(Drum::kick) | only(Drum::layered)
-                                                              : kEveryDrum;
+                             : action == 12 || index % 8 == 0                 ? only(Drum::kick) | only(Drum::layered)
+                                                                              : kEveryDrum;
         const int skip = action == 4   ? static_cast<int>(draw(seed) % 5u)
                          : action == 7 ? (cursor % 4 == 3 ? 0 : cursor % 3)
                                        : 0;

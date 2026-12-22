@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <cstdlib>
 #include <map>
 #include <string>
 #include <vector>
@@ -18,9 +19,7 @@ using livecut::engine::testing::LabelledBreak;
 namespace {
 using Kit = LabelledBreak::Kit;
 
-constexpr Drum truth(char drum) {
-    return drum == 'K' ? Drum::kick : drum == 'S' ? Drum::snare : Drum::other;
-}
+constexpr Drum truth(char drum) { return drum == 'K' ? Drum::kick : drum == 'S' ? Drum::snare : Drum::other; }
 
 constexpr char name(Drum drum) {
     return drum == Drum::kick || drum == Drum::layered ? 'K' : drum == Drum::snare ? 'S' : 'h';
@@ -80,6 +79,32 @@ PerformanceMove every(int beat, lc::FlipHits hits, bool end = false) {
     return m;
 }
 constexpr int everyBars = 62; // two to listen to, then sixty for five patterns, four reaches and three shuffles
+
+// The snares Flip put where the break has none and those it took away, from one beat on.
+struct SnaresMoved {
+    int stray = 0, lost = 0, laid = 0;
+};
+SnaresMoved snaresMoved(const LabelledBreak& drums, int n, lc::FlipHits hits, std::int64_t from) {
+    const auto snare = [](char drum) { return drum == 'S' || drum == 'B'; };
+    SnaresMoved out;
+    const auto beats = play(drums, n, [&](int beat) { return every(beat, hits); });
+    for (std::int64_t beat = from; beat < std::ssize(beats); ++beat) {
+        const auto& laid = beats[static_cast<std::size_t>(beat)];
+        CHECK(laid.liveHead);
+        out.laid += laid.at.empty() ? 0 : 1;
+        for (std::size_t i = 0; i < laid.at.size(); ++i)
+            out.stray += snare(laid.struck[i]) && !snare(drums.struckAt(laid.at[i])) ? 1 : 0;
+        for (const auto& s : drums.strikes) {
+            if (!snare(s.drum) || s.at < beat * n || s.at >= (beat + 1) * n)
+                continue;
+            bool kept = s.at < beat * n + n / 8;
+            for (std::size_t i = 0; i < laid.at.size(); ++i)
+                kept = kept || (snare(laid.struck[i]) && std::llabs(laid.at[i] - s.at) < LabelledBreak::rate / 200);
+            out.lost += kept ? 0 : 1;
+        }
+    }
+    return out;
+}
 } // namespace
 
 TEST_CASE("Kicks, snares and hats are told apart, with and without a bass line", "[drumhits]") {
@@ -134,6 +159,30 @@ TEST_CASE("A drum has no name until more than its stick has been heard", "[drumh
     }
 }
 
+TEST_CASE("A snare on a kick is told from the plain kicks around it", "[drumhits]") {
+    const auto kit = GENERATE(Kit::acoustic, Kit::machine, Kit::bright);
+    const auto bass = GENERATE(0., .12);
+    const LabelledBreak drums(kit, repeated({"K.h.B.h.K.h.B.h."}, 8), bass);
+    DrumHits hits;
+    hits.prepare(LabelledBreak::rate);
+    int plain = 0, layered = 0;
+    CAPTURE(static_cast<int>(kit), bass);
+    for (std::int64_t i = 0; i < std::ssize(drums.samples); ++i) {
+        const float x = drums.samples[static_cast<std::size_t>(i)];
+        hits.process({x, x}, i);
+        const auto& hit = hits.latest();
+        if (!hit.held() || i - hit.at != LabelledBreak::rate / 20 || hit.at < std::ssize(drums.samples) / 4)
+            continue;
+        const char struck = drums.struckAt(hit.at);
+        if (struck == 'K' || struck == 'B')
+            CHECK(hits.drum(hit) == (struck == 'B' ? Drum::layered : Drum::kick));
+        plain += struck == 'K' ? 1 : 0;
+        layered += struck == 'B' ? 1 : 0;
+    }
+    CHECK(plain == 12);
+    CHECK(layered == 12);
+}
+
 TEST_CASE("A steady bass note is not a drum", "[drumhits]") {
     DrumHits hits;
     hits.prepare(48000);
@@ -148,41 +197,38 @@ TEST_CASE("A steady bass note is not a drum", "[drumhits]") {
 
 TEST_CASE("Flip on Backbeat keeps every snare of the break where it was and adds none", "[drumhits][flip]") {
     const auto kit = GENERATE(Kit::acoustic, Kit::machine, Kit::bright);
-    // Two and four, bare, over a kick on every beat, then with the last one late, then three four and seven eight, whose snares fall inside a
-    // quarter of the bar.
+    // Two and four, bare, over a kick on every beat, then with the last one late, then three four and seven eight,
+    // whose snares fall inside a quarter of the bar.
     const std::string_view bar = GENERATE("K.h.S.hgKgK.S.h.", "K...S.....K.S...", "K.h.B.h.K.h.B.h.",
                                           "K.h.S.hgKgK.h.S.", "K.h.S.hgK.h.", "K.h.S.hgK.S.h.");
     const LabelledBreak drums(kit, repeated({bar}, everyBars));
     const int n = static_cast<int>(bar.size()) * drums.sixteenth / 4;
-    const auto snare = [](char drum) { return drum == 'S' || drum == 'B'; };
-    const auto count = [&](lc::FlipHits hits) {
-        struct {
-            int stray = 0, lost = 0, laid = 0;
-        } out;
-        const auto beats = play(drums, n, [&](int beat) { return every(beat, hits); });
-        for (std::int64_t beat = 8; beat < std::ssize(beats); ++beat) {
-            const auto& laid = beats[static_cast<std::size_t>(beat)];
-            CHECK(laid.liveHead);
-            out.laid += laid.at.empty() ? 0 : 1;
-            for (std::size_t i = 0; i < laid.at.size(); ++i)
-                out.stray += snare(laid.struck[i]) && !snare(drums.struckAt(laid.at[i])) ? 1 : 0;
-            for (const auto& s : drums.strikes) {
-                if (!snare(s.drum) || s.at < beat * n || s.at >= (beat + 1) * n)
-                    continue;
-                bool kept = s.at < beat * n + n / 8;
-                for (std::size_t i = 0; i < laid.at.size(); ++i)
-                    kept = kept || (snare(laid.struck[i]) && std::llabs(laid.at[i] - s.at) < LabelledBreak::rate / 200);
-                out.lost += kept ? 0 : 1;
-            }
-        }
-        return out;
-    };
-    const auto backbeat = count(lc::FlipHits::backbeat), any = count(lc::FlipHits::any);
+    const auto backbeat = snaresMoved(drums, n, lc::FlipHits::backbeat, 8);
+    const auto any = snaresMoved(drums, n, lc::FlipHits::any, 8);
     CAPTURE(static_cast<int>(kit), bar, any.stray, any.lost);
     CHECK(backbeat.stray == 0);
     CHECK(backbeat.lost == 0);
     CHECK(backbeat.laid == 4 * (everyBars - 2));
     CHECK(any.stray + any.lost > 40);
+}
+
+TEST_CASE("Flip on Backbeat learns a phrase whose bars differ", "[drumhits][flip]") {
+    const auto kit = GENERATE(Kit::acoustic, Kit::machine, Kit::bright);
+    struct Phrase {
+        std::vector<std::string_view> bars;
+        int learned; // the beat from which it has heard the phrase come round, and one bar more to be sure of it
+    };
+    const Phrase phrase =
+        GENERATE(Phrase{{"K.h.S.hgKgK.S.h.", "K.h.S.h.K.K.h.S."}, 12},
+                 Phrase{{"K.K.S.hghgK.S.h.", "K.K.S.hghgK.S.h.", "K.K.S.hghgK.h.S.", "h.K.h.S.hgK.h.S."}, 20});
+    std::vector<std::string_view> bars;
+    while (std::ssize(bars) < everyBars)
+        bars.insert(bars.end(), phrase.bars.begin(), phrase.bars.end());
+    const LabelledBreak drums(kit, bars);
+    const auto moved = snaresMoved(drums, 4 * drums.sixteenth, lc::FlipHits::backbeat, phrase.learned);
+    CAPTURE(static_cast<int>(kit), phrase.bars.size());
+    CHECK(moved.stray == 0);
+    CHECK(moved.lost == 0);
 }
 
 TEST_CASE("A snare played ahead of the beat keeps its attack through Flip on Backbeat", "[drumhits][flip]") {
@@ -209,15 +255,18 @@ TEST_CASE("A snare played ahead of the beat keeps its attack through Flip on Bac
 
 TEST_CASE("Flip on Backbeat gives a beat back the snare it lost", "[drumhits][flip]") {
     const auto kit = GENERATE(Kit::acoustic, Kit::machine, Kit::bright);
+    // Every sixth bar has no snares, which is no phrase of one, two or four bars.
+    const auto bare = [](int bar) { return bar % 6 == 5; };
     std::vector<std::string_view> bars;
-    for (int i = 0; i < everyBars / 2; ++i) {
-        bars.push_back("K.h.S.h.K.K.S.h.");
-        bars.push_back("K.h.h.h.K.K.h.h.");
+    int without = 0;
+    for (int i = 0; i < everyBars; ++i) {
+        bars.push_back(bare(i) ? "K.h.h.h.K.K.h.h." : "K.h.S.h.K.K.S.h.");
+        without += bare(i) ? 1 : 0;
     }
     const LabelledBreak drums(kit, bars);
-    const auto beats = play(drums, 4 * drums.sixteenth, [](int beat) {
+    const auto beats = play(drums, 4 * drums.sixteenth, [&](int beat) {
         auto m = every(beat, lc::FlipHits::backbeat);
-        m.active = m.active && beat / 4 % 2 == 1 && beat % 2 == 1;
+        m.active = m.active && bare(beat / 4) && beat % 2 == 1;
         return m;
     });
     int restored = 0, asked = 0;
@@ -228,14 +277,15 @@ TEST_CASE("Flip on Backbeat gives a beat back the snare it lost", "[drumhits][fl
         restored += beats[beat].struck.front() == 'S' && std::ranges::count(beats[beat].struck, 'S') == 1 ? 1 : 0;
     }
     CAPTURE(static_cast<int>(kit));
-    CHECK(asked == everyBars - 2);
+    CHECK(asked == 2 * without);
     CHECK(restored == asked);
 }
 
 TEST_CASE("The last beat of a phrase is a snare fill", "[drumhits][flip]") {
     const auto kit = GENERATE(Kit::acoustic, Kit::machine, Kit::bright);
     const LabelledBreak drums(kit, repeated({"K.h.S.hgKgK.S.h."}, everyBars));
-    for (const auto& beat : play(drums, 4 * drums.sixteenth, [](int b) { return every(b, lc::FlipHits::backbeat, true); }))
+    for (const auto& beat :
+         play(drums, 4 * drums.sixteenth, [](int b) { return every(b, lc::FlipHits::backbeat, true); }))
         if (!beat.struck.empty())
             CHECK(beat.struck.front() == 'S');
 }
@@ -251,7 +301,8 @@ TEST_CASE("Flip lays only the drums it is asked for, or leaves the beat alone", 
     const auto kit = GENERATE(Kit::acoustic, Kit::machine, Kit::bright);
     const LabelledBreak drums(kit, repeated({"K.h.S.hgKgK.S.h."}, everyBars));
     const LabelledBreak hats(kit, repeated({"h.h.h.h.h.h.h.h."}, 6));
-    for (const auto [hits, drum] : {std::pair{lc::FlipHits::kicks, Drum::kick}, {lc::FlipHits::snares, Drum::snare},
+    for (const auto [hits, drum] : {std::pair{lc::FlipHits::kicks, Drum::kick},
+                                    {lc::FlipHits::snares, Drum::snare},
                                     {lc::FlipHits::hats, Drum::other}}) {
         int laid = 0, wrong = 0;
         for (const auto& beat : play(drums, 4 * drums.sixteenth, [&](int b) { return every(b, hits); }))

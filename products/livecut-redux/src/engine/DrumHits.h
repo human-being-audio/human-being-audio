@@ -93,10 +93,10 @@ class DrumHits {
         full += rise * (level - full);
         fast += rise * (edge - fast);
         crest = std::max(fast, crest * hold);
-        const bool bright = fast > .16 * full && fast > 1.5625 * slow &&
-                            std::sqrt(fast) - std::sqrt(slow) > .14 * std::sqrt(crest);
-        const bool struck = level > 1.e-8 && (bright || level > peak * 3.5) &&
-                            (!latest().held() || frame - latest().at >= gap);
+        const bool bright =
+            fast > .16 * full && fast > 1.5625 * slow && std::sqrt(fast) - std::sqrt(slow) > .14 * std::sqrt(crest);
+        const bool struck =
+            level > 1.e-8 && (bright || level > peak * 3.5) && (!latest().held() || frame - latest().at >= gap);
         slow += (1 - decay) * (edge - slow);
         peak = std::max(level, peak * decay);
         if (struck) {
@@ -184,10 +184,11 @@ class DrumHits {
                 strongestSnare = std::max(strongestSnare, added[body]);
         }
         // Half the kicks of a four-to-the-floor groove carry its clap, so the plain ones are the quarter with the
-        // least top. A layer has several times theirs.
+        // least top. A snare on a kick has about three times theirs. Calling a plain kick a layer only leaves it out of
+        // the new rhythm. Calling a layer a kick puts a snare where the break has none.
         const auto quarter = tops.begin() + static_cast<std::ptrdiff_t>(kicks / 4);
         std::nth_element(tops.begin(), quarter, tops.begin() + static_cast<std::ptrdiff_t>(kicks));
-        plainKickTop = 3.5 * std::max(.001, *quarter);
+        plainKickTop = 2.5 * std::max(.001, *quarter);
     }
 
     int frames(double seconds) const noexcept HBA_NONBLOCKING {
