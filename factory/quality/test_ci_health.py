@@ -582,6 +582,65 @@ class CiHealthTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "attempts must be at least 1"):
             ci_health.gh("api", "repos/owner/repo", attempts=0)
 
+    def sweep(self, answers: dict[int, str], *flags: str) -> tuple[str, list[int], list[float], RuntimeError | None]:
+        """Sweep dead caches 1, 2 and 3, GitHub refusing to delete those in `answers`: what it printed, the
+        deletes it tried, its waits and the error it ended with."""
+        listed = "\n".join(json.dumps(cache(id_, f"npm-{id_}", ref="refs/pull/99/merge")) for id_ in (1, 2, 3))
+        tried: list[int] = []
+        waits: list[float] = []
+
+        def run(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+            stdout, stderr = "", ""
+            if "DELETE" in command:
+                tried.append(int(command[-1].rsplit("/", 1)[1]))
+                stderr = answers.get(tried[-1], "")
+            elif command[1:3] == ["pr", "list"]:
+                stdout = "[]"
+            elif "actions/caches" in command[2]:
+                stdout = listed
+            return subprocess.CompletedProcess(command, 1 if stderr else 0, stdout=stdout, stderr=stderr)
+
+        error: RuntimeError | None = None
+        with (
+            mock.patch.object(sys, "argv", ["ci_health.py", "--repo", "owner/repo", "--delete-dead-caches", *flags]),
+            mock.patch.object(subprocess, "run", side_effect=run),
+            mock.patch.object(ci_health.time, "sleep", side_effect=waits.append),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            try:
+                ci_health.main()
+            except RuntimeError as raised:
+                error = raised
+        return out.getvalue(), tried, waits, error
+
+    def test_a_cache_gone_before_its_delete_does_not_stop_the_sweep(self):
+        out, tried, waits, error = self.sweep({2: "gh: Not Found (HTTP 404)\n"}, "--caches-only")
+        self.assertIsNone(error)
+        self.assertEqual(tried, [1, 2, 3])
+        self.assertEqual(waits, [], "a cache that is gone stays gone: nothing to wait for")
+        self.assertIn("deleted: npm-1 ", out)
+        self.assertIn("already gone: npm-2 ", out)
+        self.assertNotIn("deleted: npm-2 ", out)
+        self.assertIn("deleted: npm-3 ", out)
+
+    def test_the_full_report_counts_only_the_caches_it_deleted(self):
+        out, tried, _, error = self.sweep({2: "gh: Not Found (HTTP 404)\n"})
+        self.assertIsNone(error)
+        self.assertEqual(tried, [1, 2, 3])
+        self.assertIn("Deleted: 2 dead entries.", out)
+
+    def test_any_other_refusal_to_delete_a_cache_fails_the_sweep(self):
+        for refusal in (
+            "gh: Resource not accessible by integration (HTTP 403)",
+            "gh: API rate limit exceeded for installation (HTTP 403)",
+            "gh: Bad Gateway (HTTP 502)",
+        ):
+            with self.subTest(refusal):
+                _, tried, waits, error = self.sweep({2: refusal}, "--caches-only")
+                self.assertIn(refusal, str(error))
+                self.assertEqual(tried, [1, 2, 2, 2, 2])
+                self.assertEqual(waits, [2, 4, 8])
+
     def test_gh_retries_transient_failures_and_collect_caches_and_main(self):
         fail = subprocess.CompletedProcess(["gh"], 1, stdout="", stderr="HTTP 502\n")
         ok = subprocess.CompletedProcess(["gh"], 0, stdout='{"id": 1}\n\n{"id": 2}\n', stderr="")
@@ -629,7 +688,7 @@ class CiHealthTests(unittest.TestCase):
 
         deleted: list[tuple[str, ...]] = []
 
-        def fake_main_gh(*args: str) -> str:
+        def fake_main_gh(*args: str, **_: bool) -> str:
             if "DELETE" in args:
                 deleted.append(args)
                 return ""
