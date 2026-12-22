@@ -129,9 +129,11 @@ To add it:
 
 A finger that lands on no control scrolls the column. A page packed with controls edge to edge can't be scrolled, so
 leave margins. The reverse catches a `Panel` that draws its own controls: the router sees none, so **a drag on one
-scrolls the page instead of moving it**, and `touchTargets` still reports 0. Lay a `RowHotspot` over each part a finger
-drags, and act on taps as they lift (`LiftedPress`), since any press may turn into a scroll. `MappingEditor` in
-`modules/visage-ui/src/kit/mapping.cpp` does both, and `narrow-responses.txt` in Nitride's scripts tests it.
+scrolls the page instead of moving it**, and `touchTargets` still reports 0. Lay a hotspot over each part a finger drags:
+a `BarHotspot` on a bar, whose slow drags no hold ends and which leaves taps beside it alone, and a `RowHotspot` on a
+part a held finger opens a menu on. Act on taps as they lift (`LiftedPress`), since any press may turn into a scroll.
+`mapping.cpp` and `matrix.cpp` in `modules/visage-ui/src/kit` do this, and `narrow-responses.txt` and `narrow-matrix.txt`
+in Nitride's scripts test it.
 
 An iPad window's own close and resize buttons sit over the editor's top-left corner. The kit's top bar keeps clear of
 them (`Context::cornerInset`). Anything else you put in that corner must too.
