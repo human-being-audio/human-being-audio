@@ -79,7 +79,7 @@ struct Contact {
     }
 };
 
-// Keep a member's oversampling history out of other fingers and the backing loop.
+// The half-band filters remember the samples before, so every voice needs its own.
 struct MetalDecimation {
     hba::dsp::Decimator dec2L{}, dec2R{}, dec4L{}, dec4R{};
     void prepare() {
@@ -104,7 +104,7 @@ struct Voice {
     int midiNote = 42;
     int channel = 1;
     Contact contact{};
-    MetalDecimation member{};
+    MetalDecimation decimation{};
     std::uint64_t age = 0;
 
     float velocity = 0.85f;
@@ -118,6 +118,7 @@ struct Voice {
     double attackRamp = 0.0;
     double chokeGain = 1.0;
     double chickEnv = 0.0;
+    double mutedSec = 0.0;
     double airLp = 0.0;
     double airPrev = 0.0;
     bool plateDirty = true;
@@ -140,7 +141,7 @@ struct Voice {
         airPrev = 0.0;
         plateDirty = true;
         rng = seed ? seed : 0x4129b7d3u;
-        member.reset();
+        decimation.reset();
         channel = 1;
         age = 0;
         metal.reset(seed ^ 0x1111u);
@@ -161,6 +162,7 @@ struct HighEndSpectrum {
     std::array<float, kWinSize> ring{};
     std::array<float, kTelemetrySpecBins> smoothed{};
     std::array<double, kTelemetrySpecBins> binCos{};
+    std::array<double, kWinSize> hann{};
     int writePos = 0;
     int hopCount = 0;
 
@@ -174,6 +176,8 @@ struct HighEndSpectrum {
             const double w = law::kTwoPi * hz / safeFs;
             binCos[static_cast<std::size_t>(b)] = 2.0 * std::cos(w);
         }
+        for (int i = 0; i < kWinSize; ++i)
+            hann[static_cast<std::size_t>(i)] = 0.5 - 0.5 * std::cos(law::kTwoPi * static_cast<double>(i) / kWinSize);
         reset();
     }
 
@@ -196,14 +200,17 @@ struct HighEndSpectrum {
     }
 
     void analyze() noexcept HBA_NONBLOCKING {
+        std::array<double, kWinSize> frame{};
+        for (int i = 0; i < kWinSize; ++i)
+            frame[static_cast<std::size_t>(i)] =
+                static_cast<double>(ring[static_cast<std::size_t>((writePos + i) & (kWinSize - 1))]) *
+                hann[static_cast<std::size_t>(i)];
         for (int b = 0; b < kTelemetrySpecBins; ++b) {
             const double coeff = binCos[static_cast<std::size_t>(b)];
             double s1 = 0.0;
             double s2 = 0.0;
-            for (int i = 0; i < kWinSize; ++i) {
-                const int idx = (writePos + i) & (kWinSize - 1);
-                const double win = 0.5 - 0.5 * std::cos(law::kTwoPi * static_cast<double>(i) / kWinSize);
-                const double s0 = static_cast<double>(ring[static_cast<std::size_t>(idx)]) * win + coeff * s1 - s2;
+            for (const double x : frame) {
+                const double s0 = x + coeff * s1 - s2;
                 s2 = s1;
                 s1 = s0;
             }
@@ -257,8 +264,6 @@ struct Engine::Impl {
     dsp::VintageClockCrunch crunch{};
     dsp::OverheadRoom room{};
 
-    MetalDecimation kit{};
-
     // Transient shaper & transparent stereo-linked peak limiter envelopes
     double transFast = 0.0;
     double transSlow = 0.0;
@@ -290,9 +295,9 @@ struct Engine::Impl {
     void prepare(double sr, int maxBlock) {
         sampleRate = std::max(sr, 8000.0);
         maxBlockSize = std::max(maxBlock, 64);
-        kit.prepare();
         for (auto& v : voices)
-            v.member.prepare();
+            v.decimation.prepare();
+        room.prepare(sampleRate);
         spec.prepare(sampleRate);
         reset();
     }
@@ -317,7 +322,6 @@ struct Engine::Impl {
         driveR.reset();
         crunch.reset();
         room.reset();
-        kit.reset();
         transFast = 0.0;
         transSlow = 0.0;
         limEnv = 0.0;
@@ -408,6 +412,7 @@ struct Engine::Impl {
         v.env = 1.0;
         v.attackRamp = 0.0;
         v.chokeGain = 1.0;
+        v.mutedSec = 0.0;
         v.chickEnv = (role == VoiceRole::pedalChick) ? static_cast<double>(v.velocity) : 0.0;
         v.airLp = 0.0;
         v.airPrev = 0.0;
@@ -553,7 +558,7 @@ struct Engine::Impl {
 
     void dispatchGrooveTrigger(const dsp::GrooveTrigger& t) noexcept HBA_NONBLOCKING {
         if (t.lane == 0) {
-            const VoiceRole role = (t.open >= 0.42f) ? VoiceRole::openHat : VoiceRole::closedHat;
+            const VoiceRole role = (t.open >= kGrooveOpenHat) ? VoiceRole::openHat : VoiceRole::closedHat;
             fireVoice(role, role == VoiceRole::openHat ? 46 : 42, t.vel, 1, t.open, 0.45f + 0.42f * t.open, t.chokeOpen,
                       1.0f, true);
         } else if (t.lane == 1) {
@@ -988,8 +993,17 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             v.chickEnv *= std::exp(-invSr / 0.011);
 
             const double amp = v.attackRamp * v.env * v.chokeGain * static_cast<double>(v.velocity);
-            if (hand.damping < 1.e-6 || (v.env * v.chokeGain < 1.0e-5 && !v.shaker.isActive() &&
-                                         v.plate.shimmerLp < 1.0e-4 && v.plate.tankEnergy < 1.0e-5)) {
+            bool ended = hand.damping < 1.e-6;
+            if (v.env * v.chokeGain < 1.0e-5) {
+                const bool plateRings = v.plate.shimmerLp >= 1.0e-4 || v.plate.tankEnergy >= 1.0e-5;
+                const bool shakerRings = v.shaker.isActive();
+                // A layer at zero level stands still and would hold the voice for good. The wait keeps one that a
+                // route is gating.
+                v.mutedSec =
+                    ((plateRings && wPlate > 0.002) || (shakerRings && wShaker > 0.002)) ? 0.0 : v.mutedSec + invSr;
+                ended = ended || v.mutedSec > ((plateRings || shakerRings) ? 0.25 : 0.0);
+            }
+            if (ended) {
                 v.active = false;
                 continue;
             }
@@ -1026,7 +1040,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                         osBufL[static_cast<std::size_t>(k)] = static_cast<float>(mOut.l);
                         osBufR[static_cast<std::size_t>(k)] = static_cast<float>(mOut.r);
                     }
-                    auto& down = v.channel > 1 ? v.member : d.kit;
+                    auto& down = v.decimation;
                     if (osFactor == 2) {
                         metL = static_cast<double>(down.dec2L.process(osBufL.data()));
                         metR = static_cast<double>(down.dec2R.process(osBufR.data()));
@@ -1233,12 +1247,13 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     const auto most = [&](ParamId id) noexcept {
         return std::max(static_cast<double>(low[id]), static_cast<double>(high[id]));
     };
-    const double decaySec =
-        std::max(most(ParamId::openDecay), std::max(most(ParamId::plateDecay), most(ParamId::shakerDecay) * 1.92)) *
-        0.001;
+    // Each layer's 60 dB drop with the clutch wide open, where it rings longest, in its own decay times.
+    const double decaySec = std::max(2.9 * most(ParamId::openDecay),
+                                     std::max(3.45 * most(ParamId::plateDecay), 1.92 * most(ParamId::shakerDecay))) *
+                            0.001;
     const double roomSec =
         (most(ParamId::roomMix) > 0.005) ? (0.4 + 2.4 * std::clamp(most(ParamId::roomSize), 0.0, 1.0)) : 0.0;
-    return std::clamp(decaySec + roomSec + 0.25, 0.25, 10.0);
+    return decaySec + roomSec + 0.25;
 }
 
 // ---------------------------------------------------------------------------

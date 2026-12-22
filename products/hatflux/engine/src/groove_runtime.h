@@ -31,7 +31,12 @@ struct GrooveRuntime {
         GrooveTrigger trig{};
     };
 
+    // A host that slows down inside a block starts the next one a little behind where this one ended.
+    static constexpr double kBlockOverrunBeats = 1.0 / 16.0;
+
     double freePhaseSteps = 0.0;
+    double lastBeats = 0.0;
+    double lastStepQuarters = 0.0;
     std::array<int, kGrooveLanes> lastStepIdx{-1, -1, -1, -1};
     std::array<int, kGrooveLanes> activeDisplayStep{-1, -1, -1, -1};
     std::array<Pending, kMaxPending> queue{};
@@ -39,6 +44,8 @@ struct GrooveRuntime {
 
     void reset() noexcept HBA_NONBLOCKING {
         freePhaseSteps = 0.0;
+        lastBeats = 0.0;
+        lastStepQuarters = 0.0;
         for (int l = 0; l < kGrooveLanes; ++l) {
             lastStepIdx[static_cast<std::size_t>(l)] = -1;
             activeDisplayStep[static_cast<std::size_t>(l)] = -1;
@@ -100,8 +107,13 @@ struct GrooveRuntime {
             freePhaseSteps += stepsPerSec / safeFs;
         }
 
+        const double beats = phaseSteps * stepQuarters;
+        const bool relocated = beats < lastBeats - kBlockOverrunBeats || stepQuarters != lastStepQuarters;
+        lastBeats = beats;
+        lastStepQuarters = stepQuarters;
+
         // Apply off-beat swing warping smoothly across odd steps (2-step period)
-        const double swingAmt = std::clamp(swing01, 0.0, 1.0) * 0.36;
+        const double swingAmt = std::clamp(swing01, 0.0, 1.0) * kGrooveSwingDepth;
         const double pairIdx = std::floor(phaseSteps * 0.5);
         const double inPair = phaseSteps - pairIdx * 2.0; // [0, 2)
         const double warpedStep = (inPair < 1.0 + swingAmt) ? (pairIdx * 2.0) : (pairIdx * 2.0 + 1.0);
@@ -114,7 +126,8 @@ struct GrooveRuntime {
             const int len = std::clamp(laneLens[ul], 1, kGrooveSteps);
             const int stepInLane = ((globalStep % len) + len) % len;
             activeDisplayStep[ul] = stepInLane;
-            if (globalStep == lastStepIdx[ul])
+            // More Swing can move the song position back under a step that has played.
+            if (globalStep == lastStepIdx[ul] || (globalStep < lastStepIdx[ul] && !relocated))
                 continue;
             lastStepIdx[ul] = globalStep;
 
@@ -146,8 +159,8 @@ struct GrooveRuntime {
                 const float rDrop = 1.0f - 0.14f * static_cast<float>(r);
                 const float v =
                     std::clamp(baseVel * rDrop * (1.0f + static_cast<float>(hVel01 * 0.14 * human01)), 0.08f, 1.0f);
-                const float op = static_cast<float>(st.open) * 0.01f;
-                const bool choke = autoChoke && lane == 0 && op < 0.42f;
+                const float op = st.openness();
+                const bool choke = autoChoke && lane == 0 && op < kGrooveOpenHat;
                 if (d == 0)
                     onTrigger({lane, v, op, choke});
                 else

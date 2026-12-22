@@ -239,8 +239,9 @@ struct StickExciter {
 // Modulated 4-Line Unitary Hadamard Studio Overhead Drum Room (with 2-stage input diffusion, 180 Hz HPF & 0% idle
 // sleep!)
 struct OverheadRoom {
-    static constexpr int kMaxDelay = 4096;
-    static constexpr int kMaxAp = 512;
+    // The longest line and diffuser at size 1 and 192 kHz.
+    static constexpr int kMaxDelay = 8640;
+    static constexpr int kMaxAp = 936;
 
     std::array<std::array<double, kMaxAp>, 2> apL{};
     std::array<std::array<double, kMaxAp>, 2> apR{};
@@ -254,6 +255,9 @@ struct OverheadRoom {
     double hpR = 0.0;
     double modPhase = 0.0;
     double activeEnergy = 0.0;
+    double energyHold = 0.9994;
+
+    void prepare(double fs) noexcept HBA_NONBLOCKING { energyHold = std::pow(0.9994, 48000.0 / fs); }
 
     void reset() noexcept HBA_NONBLOCKING {
         for (int s = 0; s < 2; ++s) {
@@ -292,7 +296,7 @@ struct OverheadRoom {
 
     void process(double& ioL, double& ioR, double mix, double size01, double fs) noexcept HBA_NONBLOCKING {
         const double inE = std::abs(ioL) + std::abs(ioR);
-        activeEnergy = std::max(activeEnergy * 0.9994, inE);
+        activeEnergy = std::max(activeEnergy * energyHold, inE);
         if (mix < 1.0e-4 || activeEnergy < 1.0e-7)
             return;
 
@@ -346,6 +350,8 @@ struct OverheadRoom {
             dampLp[uk] += dampG * (v - dampLp[uk]);
             r[uk] = dampLp[uk];
         }
+
+        activeEnergy = std::max(activeEnergy, std::abs(r[0]) + std::abs(r[1]) + std::abs(r[2]) + std::abs(r[3]));
 
         // Exact 4x4 unitary Sylvester-Hadamard mixing matrix (0.5 * H4)
         const double h0 = 0.5 * (r[0] + r[1] + r[2] + r[3]);
