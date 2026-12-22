@@ -634,11 +634,8 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
 
         visage::PopupMenu menu;
         menu.addOption(-1, std::string(kTitles[static_cast<std::size_t>(node)]) + "  \xc2\xb7  ENGINE").enable(false);
-        for (int i = 0; i < kNodeEngineCount; ++i) {
-            const std::string label =
-                std::string(choices::nodeEngine[static_cast<std::size_t>(i)]) + (i == curEng ? "  \xe2\x9c\x93" : "");
-            menu.addOption(100 + i, label);
-        }
+        for (int i = 0; i < kNodeEngineCount; ++i)
+            menu.addOption(100 + i, std::string(choices::nodeEngine[static_cast<std::size_t>(i)])).select(i == curEng);
         menu.addBreak();
         menu.addOption(200, muted ? "Unmute Node (Shift-click)" : "Mute Node (Shift-click)");
         menu.addOption(201, "Open Node Editor");

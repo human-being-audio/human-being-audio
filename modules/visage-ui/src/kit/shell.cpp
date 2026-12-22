@@ -331,6 +331,15 @@ const visage::PopupMenu* findOption(const visage::PopupMenu& menu, const std::st
     }
     return nullptr;
 }
+
+void collectMarked(const visage::PopupMenu& menu, std::vector<std::string>& names) {
+    for (const auto& option : menu.options()) {
+        if (option.hasOptions())
+            collectMarked(option, names);
+        else if (option.selected())
+            names.push_back(option.name().toUtf8());
+    }
+}
 } // namespace
 
 bool Shell::learnHoldsKeys() const { return learnOverlay_->acceptsKeystrokes(); }
@@ -351,6 +360,13 @@ std::optional<bool> Shell::offers(const std::string& label) const {
     if (findOption(*context_.shownMenu, label, false) != nullptr)
         return false;
     return std::nullopt;
+}
+
+std::vector<std::string> Shell::marked() const {
+    std::vector<std::string> names;
+    if (context_.shownMenu)
+        collectMarked(*context_.shownMenu, names);
+    return names;
 }
 
 bool Shell::choose(const std::string& label) {

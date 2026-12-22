@@ -1,0 +1,91 @@
+# A tap on a card's title changes nothing: only the graph under it is played. By finger and by pointer, once and twice
+# (a double-click resets an orb), at the design's size and in an 11-inch iPad held upright.
+param filt2Model 1
+param filt1Cutoff 800
+param filt1Res 0.5
+param filt2Cutoff 3000
+param filt2Res 0.6
+param oscAPos 0.4
+param oscAWarp 0.3
+param driveAmt 0.45
+param filt1FmAmt 0.35
+tick 12
+# F1's name, F2's name, the room beside them, SHAPER and the wavetable's name, by pointer.
+down 620 83
+up 620 83
+dbl 770 83
+down 930 83
+up 930 83
+down 616 303
+drag 700 303
+up 700 303
+down 60 85
+up 60 85
+tick 30
+expect filt1Cutoff 800
+expect filt1Res 0.5 0.0005
+expect filt2Cutoff 3000
+expect filt2Res 0.6 0.0005
+expect driveAmt 0.45 0.0005
+expect filt1FmAmt 0.35 0.0005
+expect oscAPos 0.4 0.0005
+expect oscAWarp 0.3 0.0005
+expect gestures 0
+# By finger, in landscape and upright.
+touch on
+tick 5
+finger 1 down 620 83
+finger 1 up 620 83
+finger 2 down 622 84
+finger 2 up 622 84
+finger 1 down 770 83
+expect gestures 0
+finger 1 drag 790 160
+finger 1 up 790 160
+finger 1 down 60 85
+finger 1 up 60 85
+tick 30
+window 834 521
+tick 10
+finger 1 down 620 83
+finger 1 up 620 83
+finger 1 down 770 83
+finger 1 up 770 83
+finger 1 down 60 85
+finger 1 up 60 85
+tick 30
+expect filt1Cutoff 800
+expect filt1Res 0.5 0.0005
+expect filt2Cutoff 3000
+expect filt2Res 0.6 0.0005
+expect oscAPos 0.4 0.0005
+expect oscAWarp 0.3 0.0005
+expect gestures 0
+# A finger held on a name opens that filter's menu.
+finger 1 hold 770 83
+choose Reset to default
+expect filt2Cutoff 7600
+expect filt1Cutoff 800
+finger 1 hold 620 83
+choose Reset to default
+expect filt1Cutoff 3800
+expect gestures 0
+param filt1Cutoff 800
+param filt2Cutoff 3000
+tick 12
+# The routing chips beside the names, and an orb at the top of the graph just under them, still answer.
+finger 1 down 1000 83
+finger 1 up 1000 83
+expect filtRouting 0
+param filt1Cutoff 400
+param filt1Res 1
+tick 12
+finger 1 down 891 108
+expect gestures 2
+finger 1 drag 850 170
+finger 1 up 850 170
+expect filt1Cutoff 255.15 0.5
+expect filt1Res 0.2777 0.005
+expect filt2Cutoff 3000
+expect filt2Res 0.6 0.0005
+tick 200

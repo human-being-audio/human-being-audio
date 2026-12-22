@@ -2,6 +2,7 @@
 // The plug-in as a host meets it: its buses, its pass-through and the session it saves and recalls.
 
 #include "Helpers.h"
+#include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include "Account.h"
 
@@ -122,4 +123,37 @@ TEST_CASE("A mono track reaches both sides of a stereo output", "[host]") {
     REQUIRE(take.finite);
     REQUIRE(take.rmsLeft > 0.25);
     REQUIRE(take.rmsRight == take.rmsLeft);
+}
+
+TEST_CASE("Bypass preserves each dry sample on both outputs of a mono track", "[host]") {
+    afterbar::Processor processor;
+    auto layout = processor.getBusesLayout();
+    layout.inputBuses.set(0, juce::AudioChannelSet::mono());
+    layout.outputBuses.set(0, juce::AudioChannelSet::stereo());
+    REQUIRE(processor.setBusesLayout(layout));
+    processor.prepareToPlay(48000, 64);
+    juce::AudioBuffer<float> audio(2, 64);
+    audio.clear();
+    audio.setSample(0, 17, -0.5f);
+    audio.setSample(1, 23, 0.25f);
+    juce::MidiBuffer midi;
+    processor.processBlockBypassed(audio, midi);
+    for (int i = 0; i < audio.getNumSamples(); ++i)
+        for (int ch : {0, 1})
+            REQUIRE(audio.getSample(ch, i) == (i == 17 ? -0.5f : 0.0f));
+    processor.releaseResources();
+}
+
+TEST_CASE("The print sheet follows the quieter input during host bypass", "[host]") {
+    afterbar::Processor processor;
+    processor.monitor.enabled = true;
+    const auto take = hba::host::meterBypassed(processor, [&](float) {
+        hba::host::MeterFrame frame;
+        frame.inLeftDb = juce::Decibels::gainToDecibels(processor.monitor.left.takePeak());
+        frame.inRightDb = juce::Decibels::gainToDecibels(processor.monitor.right.takePeak());
+        return frame;
+    });
+    REQUIRE(*take.played.inLeftDb > take.passingDb);
+    CHECK(std::abs(*take.bypassed.inLeftDb - take.passingDb) < 0.05f);
+    CHECK(std::abs(*take.bypassed.inRightDb - take.passingDb) < 0.05f);
 }

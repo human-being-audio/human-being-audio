@@ -1727,6 +1727,33 @@ def own_message_pump_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+_VISAGE_MENU = re.compile(r"\bvisage\s*::\s*PopupMenu\b\s*[&*]?\s*(\w+)\s*[;({=,)]")
+# However the menu is held: only a menu's show() is given the frame it opens on.
+_SHOWN_ON_A_FRAME = r"(?:\.|->)\s*show\s*\(\s*(?:this\b|&)"
+_JUCE_MENU_SHOWN = r"(?:\.|->)\s*showMenuAsync\s*\("
+STUDIO_MENU = ("modules/visage-ui/include/hba/ui/menu.h", "modules/visage-ui/src/menu.cpp")
+# The shared preset and size menus, which are the kit's on iOS, and Afterbar, whose editor has no Visage.
+JUCE_MENUS = ("modules/plugin-host/include/hba/host/plugin_editor.h", "products/afterbar/")
+
+
+def own_menu_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """A visage::PopupMenu shown by its own show(), or a juce::PopupMenu, neither of which a finger can play."""
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if path in STUDIO_MENU or "/tests/" in path or "/third_party/" in path or not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        patterns = [_SHOWN_ON_A_FRAME]
+        if not path.startswith(JUCE_MENUS):
+            patterns.append(_JUCE_MENU_SHOWN)
+        names = {match.group(1) for match in _VISAGE_MENU.finditer(code)}
+        if names:
+            patterns.append(rf"\b(?:{'|'.join(sorted(names))})\s*(?:\.|->)\s*show\s*\(")
+        lines = {code.count("\n", 0, match.end()) + 1 for p in patterns for match in re.finditer(p, code)}
+        hits.extend(f"{path}:{line}" for line in sorted(lines))
+    return hits
+
+
 _VISAGE_FONT = re.compile(r"\bvisage\s*::\s*Font\b(?!\s*::)")
 STUDIO_FONT = "modules/visage-ui/include/hba/ui/theme.h"
 STUDIO_TEXT = (STUDIO_FONT, "modules/visage-ui/include/hba/kit/text.h", "modules/visage-ui/src/kit/text.cpp")

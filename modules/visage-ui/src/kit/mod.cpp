@@ -51,10 +51,14 @@ constexpr int kOpenPage = 4000; // + source
 constexpr int kRemove = 0, kInvert = 1, kFirstDepth = 2, kResponse = 10;
 constexpr std::array<float, 8> kDepths{0.25f, 0.5f, 0.75f, 1.0f, -0.25f, -0.5f, -0.75f, -1.0f};
 
-void addRouteSubmenu(visage::PopupMenu& menu, const std::string& title, int slot, bool response) {
-    visage::PopupMenu sub(title);
-    for (std::size_t d = 0; d < kDepths.size(); ++d)
-        sub.addOption(kRouteBase + slot * 16 + kFirstDepth + static_cast<int>(d), percent(kDepths[d]));
+// `name` and the route's depth, over what may be done to the route.
+void addRouteSubmenu(visage::PopupMenu& menu, const std::string& name, int slot, float amount, bool response) {
+    const std::string now = percent(amount);
+    visage::PopupMenu sub(name + "   " + now);
+    for (std::size_t d = 0; d < kDepths.size(); ++d) {
+        const std::string depth = percent(kDepths[d]);
+        sub.addOption(kRouteBase + slot * 16 + kFirstDepth + static_cast<int>(d), depth).select(depth == now);
+    }
     sub.addBreak();
     if (response)
         sub.addOption(kRouteBase + slot * 16 + kResponse, "Response\xe2\x80\xa6");
@@ -105,12 +109,12 @@ void showControlMenu(Context& ctx, visage::Frame& anchor, int param, visage::Poi
     menu.addOption(-2, std::string(model.param(param).name)).enable(false);
 
     for (const RouteView& r : routes) {
-        const std::string title = tagOf(model, r.source) + "   " + percent(r.amount);
+        const std::string name = tagOf(model, r.source);
         if (r.slot < 0) { // wired in by the source's own page
-            menu.addOption(kOpenPage + r.source, title + "   on its page");
+            menu.addOption(kOpenPage + r.source, name + "   " + percent(r.amount) + "   on its page");
             continue;
         }
-        addRouteSubmenu(menu, title, r.slot, static_cast<bool>(ctx.openMapping));
+        addRouteSubmenu(menu, name, r.slot, r.amount, static_cast<bool>(ctx.openMapping));
     }
 
     if (isDest) {
@@ -185,8 +189,7 @@ void showMacroMenu(Context& ctx, visage::Frame& anchor, int macroSource, visage:
     visage::PopupMenu menu;
     menu.addOption(-2, std::string(model.source(macroSource).name)).enable(false);
     for (const Held& h : routes)
-        addRouteSubmenu(menu, model.destName(h.route.dest) + "   " + percent(h.route.amount), h.slot,
-                        static_cast<bool>(ctx.openMapping));
+        addRouteSubmenu(menu, model.destName(h.route.dest), h.slot, h.route.amount, static_cast<bool>(ctx.openMapping));
     menu.addOption(-3, routes.empty() ? "Drag the number onto a control to assign" : "Drag the number to add a target")
         .enable(false);
     menu.addBreak();

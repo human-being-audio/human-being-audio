@@ -43,7 +43,7 @@ line, coordinates in design pixels (1280×800):
 | `move/down/drag/up X Y`, `dbl X Y`, `wheel X Y D`, `hover X Y [MS]` | pointer events and timed hover (tooltips) |
 | `shift 0/1`, `alt 0/1`, `right 0/1` | modifiers / right button for the events that follow |
 | `key NAME` | key press (`F2`, `Delete`, `Backspace`, `Return`, `Escape`, `Tab`, `Space`, `Left`/`Right`/`Up`/`Down`) |
-| `choose OPTION`, `offers OPTION`, `greyed OPTION`, `lacks OPTION`, `dismiss` | inspect, pick from, or dismiss the open popup menu |
+| `choose OPTION`, `offers OPTION`, `greyed OPTION`, `lacks OPTION`, `marked OPTION`, `dismiss` | inspect, pick from, or dismiss the open popup menu; `marked` fails unless the menu ticks that option as the one chosen |
 | `type TEXT` | types into the open text field (or the first visible one) and presses Return |
 | `cc CC VALUE` | deliver a MIDI CC message (MIDI learn testing) |
 | `param KEY VALUE`, `print KEY` | set / print a parameter |

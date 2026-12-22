@@ -5,7 +5,8 @@
 //   finger N down|drag|up|cancel|hold X Y
 //   shift 0|1 | alt 0|1 | right 0|1 | type TEXT | key NAME | tick N | time N | still N | wait MS | size PERCENT
 //   param KEY VALUE | print KEY | expect KEY VALUE [TOLERANCE] | note on|off | shot FILE
-//   choose OPTION | offers OPTION | greyed OPTION | lacks OPTION | dismiss | cc CC VALUE | focused NAME | named
+//   choose OPTION | offers OPTION | greyed OPTION | lacks OPTION | marked OPTION | dismiss | cc CC VALUE
+//   focused NAME | named
 //   touch on|off | touchTargets SIDE | window W H | scroll DY
 // where KEY is gestures (the current gesture fault and open count), or a parameter's key or a matrix route's field:
 // route.SLOT.amount|source|dest|points, or route.SLOT.at.X (its response at X across the source's travel; SLOT counts
@@ -15,7 +16,8 @@
 // waiting holds the keyboard), learn.notice (1 while the editor says what came of it), learn.PARAM (the controller that
 // moves PARAM, -1 for none); or what the session keeps: render (the on-render Quality's step, -1 for As live), mpe (1
 // while on). `choose` picks the option starting OPTION on the menu last opened on a control (a right-click); `offers`
-// and `greyed` fail unless that menu has it enabled or greyed, `lacks` if it has it at all; `dismiss` closes it. A
+// and `greyed` fail unless that menu has it enabled or greyed, `lacks` if it has it at all, `marked` unless it marks
+// it as the one chosen; `dismiss` closes it. A
 // `key` pressed while a control waits for a controller goes to the waiting itself, as the window's keyboard focus
 // would take it: off screen there is no window to hand focus to. `cc` gives a MIDI controller to the
 // model's MIDI learn table, and a move it makes sets the parameter through the kit's own mapping: the plug-in's

@@ -153,7 +153,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         canvas.setColor(0xff0b0c11u);
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
 
-        const float topHud = ctx_.px(34.0f);
+        const float topHud = ctx_.px(kTitleH);
         const float botHud = ctx_.px(26.0f);
         const float padX = ctx_.px(14.0f);
         const float plotX = padX;
@@ -488,6 +488,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             return;
 
         ctx_.setFocus(Focus::oscA);
+        if (e.position.y < ctx_.px(kTitleH)) // the title's row, not the ribbon
+            return;
         if (e.repeat_click_count >= 2) {
             ctx_.model.beginPair(ParamId::oscAPos, ParamId::oscAWarp);
             ctx_.model.set(ParamId::oscAPos, spec(ParamId::oscAPos).def);
@@ -574,6 +576,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
     }
 
   private:
+    static constexpr float kTitleH = 34.0f;
     struct Chip {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         const char* label = "";
@@ -623,7 +626,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
 
     void applyDrag(float px, float py) {
         // Exact inverse of sliceGeometry so the glowing orb stays locked 1:1 under the mouse cursor.
-        const float topHud = ctx_.px(34.0f);
+        const float topHud = ctx_.px(kTitleH);
         const float botHud = ctx_.px(26.0f);
         const float padX = ctx_.px(14.0f);
         const float plotX = padX;
@@ -752,7 +755,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         canvas.setColor(0xff0b0c11u);
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
 
-        const float topHud = ctx_.px(30.0f);
+        const float topHud = ctx_.px(kNamesH);
         const float gx = ctx_.px(30.0f);
         const float gy = topHud + ctx_.px(8.0f);
         const float gw = std::max(32.0f, w - ctx_.px(42.0f));
@@ -876,10 +879,9 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         canvas.roundedRectangle(0.0f, 0.0f, w, topHud, r);
         hline(canvas, 0.0f, topHud, w, ctx_.px(1.0f), t.inkA(0.08f));
 
-        const std::string f1Name = "F1  " + upper(choices::filt1Model[static_cast<std::size_t>(f1Idx)]);
+        const std::string f1Name = filter1Name(f1Idx);
         const std::string f2Name = "F2  " + upper(choices::filt2Model[static_cast<std::size_t>(f2Idx)]);
-        const float f1W = textWidth(ctx_, f1Name, 9.5f, Weight::semibold);
-        const float f2X = std::max(ctx_.px(148.0f), ctx_.px(34.0f) + f1W * 1.32f);
+        const float f2X = filter2NameX(f1Name);
         // A name that would run under the routing pills (a narrow card) is left to the station tabs, which name both.
         layoutChips();
         const float room = chips_[0].x - ctx_.px(8.0f);
@@ -972,6 +974,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
     }
 
   private:
+    static constexpr float kNamesH = 30.0f;
     struct Chip {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         const char* label = "";
@@ -1009,7 +1012,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         const bool f2Active = (filt2ModelAt(choiceOf(ctx_, ParamId::filt2Model)) != FilterModel::bypass);
         if (!f2Active)
             return 0;
-        const float topHud = ctx_.px(30.0f);
+        const float topHud = ctx_.px(kNamesH);
         const float gx = ctx_.px(30.0f);
         const float gy = topHud + ctx_.px(8.0f);
         const float gw = std::max(32.0f, width() - ctx_.px(42.0f));
@@ -1024,6 +1027,17 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         return (d2 < d1) ? 1 : 0;
     }
 
+    static std::string filter1Name(int model) {
+        return "F1  " + upper(choices::filt1Model[static_cast<std::size_t>(model)]);
+    }
+    float filter2NameX(const std::string& filter1) const {
+        return std::max(ctx_.px(148.0f), ctx_.px(34.0f) + textWidth(ctx_, filter1, 9.5f, Weight::semibold) * 1.32f);
+    }
+    // The filter whose name a press in the names' row is on or after.
+    int namedFilter(float x) const {
+        return x >= filter2NameX(filter1Name(choiceOf(ctx_, ParamId::filt1Model))) ? 1 : 0;
+    }
+
     static ParamId cutoffOf(int orb) { return orb == 1 ? ParamId::filt2Cutoff : ParamId::filt1Cutoff; }
     static ParamId resonanceOf(int orb) { return orb == 1 ? ParamId::filt2Res : ParamId::filt1Res; }
     bool held(int orb) const { return orbFinger_[static_cast<std::size_t>(orb)] >= 0; }
@@ -1034,7 +1048,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         return -1;
     }
 
-    // Whether the press holds an orb: the nearest one no other finger holds.
+    // Whether the finger stays the graph's, holding the nearest orb no other finger holds.
     bool press(int finger, const visage::MouseEvent& e) {
         ctx_.hideTip();
         const int chip = chipAt(e.position.x, e.position.y);
@@ -1047,12 +1061,17 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
             return false;
         }
 
-        int orb = nearestOrb(e.position.x, e.position.y);
-        if (held(orb))
-            orb = 1 - orb;
-        const bool filter2 = filt2ModelAt(choiceOf(ctx_, ParamId::filt2Model)) != FilterModel::bypass;
-        if (held(orb) || (orb == 1 && !filter2))
-            return false;
+        // The row of the filters' names is not the graph: a press there opens the page of the filter named, on or off,
+        // or its menu, and holds no orb.
+        const bool named = e.position.y < ctx_.px(kNamesH);
+        int orb = named ? namedFilter(e.position.x) : nearestOrb(e.position.x, e.position.y);
+        if (!named) {
+            if (held(orb))
+                orb = 1 - orb;
+            const bool filter2 = filt2ModelAt(choiceOf(ctx_, ParamId::filt2Model)) != FilterModel::bypass;
+            if (held(orb) || (orb == 1 && !filter2))
+                return false;
+        }
         const ParamId cutId = cutoffOf(orb), resId = resonanceOf(orb);
 
         if (e.isRightButton()) {
@@ -1063,6 +1082,8 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
             return false;
 
         ctx_.setFocus(orb == 1 ? Focus::filter2 : Focus::filter1);
+        if (named)
+            return true; // so that a finger kept there opens the menu
         if (e.repeat_click_count >= 2) {
             ctx_.model.beginPair(cutId, resId);
             ctx_.model.set(cutId, spec(cutId).def);
@@ -1087,7 +1108,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
     }
 
     void applyDrag(int orb, float px, float py) {
-        const float topHud = ctx_.px(30.0f);
+        const float topHud = ctx_.px(kNamesH);
         const float gx = ctx_.px(30.0f);
         const float gy = topHud + ctx_.px(8.0f);
         const float gw = std::max(32.0f, width() - ctx_.px(42.0f));
@@ -1192,10 +1213,12 @@ class ShaperTransferCard final : public visage::Frame, public Live {
 
         const float topH = ctx_.px(kTopH);
         hline(canvas, 0.0f, topH, w, ctx_.px(1.0f), t.inkA(0.07f));
-        caps(canvas, ctx_, "SHAPER", ctx_.px(10.0f), ctx_.px(8.5f), ctx_.px(11.0f), 0.78f, 8.2f, visage::Font::kLeft,
-             0.0f, goldLight());
-
         layoutChips();
+        const bool titled = titleEnd() <= chips_.front().x + 1.0f; // a frame's width rounds to a pixel
+        if (titled)
+            caps(canvas, ctx_, kTitle, ctx_.px(kTitleX), ctx_.px(8.5f), ctx_.px(11.0f), 0.78f, kTitleSize,
+                 visage::Font::kLeft, 0.0f, goldLight());
+
         for (int i = 0; i < kShapers; ++i) {
             const auto& c = chips_[static_cast<std::size_t>(i)];
             const bool active = (modeIdx == i);
@@ -1243,10 +1266,10 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         // Right-side clean dual gauges for Drive Amt & Audio-Rate Filter FM
         const float rx = gaugeX();
         const float rw = gaugeW();
-        const auto drawMiniGauge = [&](float y, const char* lbl, float val, unsigned col) {
+        const auto drawMiniGauge = [&](float y, const char* lbl, float val, unsigned col, float lblX) {
             char vbuf[16];
             std::snprintf(vbuf, sizeof vbuf, "%.0f%%", static_cast<double>(val * 100.0f));
-            caps(canvas, ctx_, lbl, rx, y, ctx_.px(10.0f), 0.52f, 7.8f);
+            caps(canvas, ctx_, lbl, lblX, y, ctx_.px(10.0f), 0.52f, 7.8f);
             text(canvas, ctx_, vbuf, rx, y - ctx_.px(1.0f), rw, ctx_.px(12.0f), 9.5f, 0.90f, Weight::medium,
                  visage::Font::kRight);
             const float barY = y + ctx_.px(15.0f);
@@ -1255,8 +1278,15 @@ class ShaperTransferCard final : public visage::Frame, public Live {
             canvas.setColor(col);
             canvas.roundedRectangle(rx, barY, rw * std::clamp(val, 0.0f, 1.0f), ctx_.px(4.0f), ctx_.px(2.0f));
         };
-        drawMiniGauge(gaugeY(0), "DRIVE", drive, goldLight());
-        drawMiniGauge(gaugeY(1), "FILT FM", fFm, cyanLight());
+        // A title the buttons leave no room for heads the Drive gauge instead: SHAPER DRIVE.
+        float driveX = rx;
+        if (!titled) {
+            caps(canvas, ctx_, kTitle, rx, gaugeY(0), ctx_.px(10.0f), 0.78f, 7.8f, visage::Font::kLeft, 0.0f,
+                 goldLight());
+            driveX += capsWidth(ctx_, kTitle, 7.8f) + ctx_.px(kTitleGap);
+        }
+        drawMiniGauge(gaugeY(0), "DRIVE", drive, goldLight(), driveX);
+        drawMiniGauge(gaugeY(1), "FILT FM", fFm, cyanLight(), rx);
         if (h - ctx_.px(16.0f) >= gaugeY(1) + ctx_.px(kGaugeH + 9.0f)) // a card shortened for fingers has no room
             caps(canvas, ctx_, "DRAG X DRIVE · Y FM", rx, h - ctx_.px(16.0f), ctx_.px(10.0f), 0.34f, 7.2f);
 
@@ -1297,6 +1327,8 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         if (!e.isLeftButton())
             return;
         ctx_.setFocus(Focus::filter1);
+        if (e.position.y < ctx_.px(kTopH)) // the title's row, not the graph
+            return;
         if (e.repeat_click_count >= 2) {
             ctx_.model.beginPair(ParamId::driveAmt, ParamId::filt1FmAmt);
             ctx_.model.set(ParamId::driveAmt, spec(ParamId::driveAmt).def);
@@ -1336,8 +1368,20 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         return true;
     }
 
+    // How wide a card its buttons need, with its title before them or without.
+    float rowWidth(bool titled) const {
+        const float buttons = static_cast<float>(kShapers) * chipWidth() +
+                              static_cast<float>(kShapers - 1) * ctx_.px(kChipGap) + ctx_.px(kRowMargin);
+        return buttons + (titled ? titleEnd() : ctx_.px(kRowMargin));
+    }
+
   private:
     static constexpr int kShapers = static_cast<int>(DriveMode::count);
+    static constexpr const char* kTitle = "SHAPER";
+    static constexpr float kTitleX = 10.0f, kTitleSize = 8.2f, kTitleGap = 7.0f, kChipGap = 3.5f, kRowMargin = 8.0f;
+    float chipWidth() const { return ctx_.touchPx(34.0f); }
+    // Where the first button may start after the title.
+    float titleEnd() const { return ctx_.px(kTitleX) + capsWidth(ctx_, kTitle, kTitleSize) + ctx_.px(kTitleGap); }
     // The two gauges beside the transfer curve, Drive above Filter FM: a label and value line with its bar beneath.
     static constexpr float kTopH = 26.0f, kPlotX = 14.0f, kPlotGap = 8.0f, kPlotW = 144.0f;
     static constexpr float kGaugeH = 19.0f, kGaugePitch = 34.0f;
@@ -1358,9 +1402,9 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         static constexpr std::array<const char*, kShapers> kLbl{"CLN", "QRT", "CUB", "WRP", "SIN"};
         const float ch = ctx_.px(16.0f);
         const float cy = ctx_.px(5.0f);
-        const float cw = ctx_.touchPx(34.0f);
-        const float gap = ctx_.px(3.5f);
-        float rx = width() - ctx_.px(8.0f);
+        const float cw = chipWidth();
+        const float gap = ctx_.px(kChipGap);
+        float rx = width() - ctx_.px(kRowMargin);
         for (int i = kShapers - 1; i >= 0; --i) {
             rx -= cw;
             chips_[static_cast<std::size_t>(i)] = {rx, cy, cw, ch, kLbl[static_cast<std::size_t>(i)]};
@@ -1434,14 +1478,15 @@ class StereoBloomCard final : public visage::Frame, public Live {
 
         const float topH = ctx_.px(26.0f);
         hline(canvas, 0.0f, topH, w, ctx_.px(1.0f), t.inkA(0.07f));
-        caps(canvas, ctx_, "STEREO BLOOM", ctx_.px(10.0f), ctx_.px(8.5f), ctx_.px(11.0f), 0.78f, 8.2f,
-             visage::Font::kLeft, 0.0f, cyanLight());
+        caps(canvas, ctx_, kTitle, ctx_.px(10.0f), ctx_.px(8.5f), ctx_.px(11.0f), 0.78f, 8.2f, visage::Font::kLeft,
+             0.0f, cyanLight());
 
-        char vStr[32];
-        std::snprintf(vStr, sizeof vStr, "%d/%d V  ·  %s", snap.activeVoices, kMaxVoices,
-                      upper(choices::voiceMode[static_cast<std::size_t>(choiceOf(ctx_, ParamId::voiceMode))]).c_str());
-        caps(canvas, ctx_, vStr, w - ctx_.px(110.0f), ctx_.px(8.5f), ctx_.px(11.0f), 0.46f, 7.6f, visage::Font::kRight,
-             ctx_.px(100.0f));
+        // Where the two would meet (a narrow card) the voice mode is left to the ENV station's tab, which names it.
+        std::string voices = voicesText(snap.activeVoices, choiceOf(ctx_, ParamId::voiceMode));
+        if (headWidth(voices) > w)
+            voices = voicesText(snap.activeVoices);
+        caps(canvas, ctx_, voices, w - ctx_.px(110.0f), ctx_.px(8.5f), ctx_.px(11.0f), 0.46f, 7.6f,
+             visage::Font::kRight, ctx_.px(100.0f));
 
         // Left: Stereo Lissajous Phase Scope
         const float scSize = h - topH - ctx_.px(16.0f);
@@ -1529,7 +1574,26 @@ class StereoBloomCard final : public visage::Frame, public Live {
         ctx_.setFocus(Focus::space);
     }
 
+    // How wide a card its head needs, with every voice sounding in the voice mode of the longest name.
+    float headWidth() const {
+        float widest = 0.0f;
+        for (int mode = 0; mode < static_cast<int>(choices::voiceMode.size()); ++mode)
+            widest = std::max(widest, headWidth(voicesText(kMaxVoices, mode)));
+        return widest;
+    }
+
   private:
+    static constexpr const char* kTitle = "STEREO BLOOM";
+    static std::string voicesText(int active, int mode = -1) {
+        std::string s = std::to_string(active) + "/" + std::to_string(kMaxVoices) + " V";
+        if (mode >= 0)
+            s += "  ·  " + upper(choices::voiceMode[static_cast<std::size_t>(mode)]);
+        return s;
+    }
+    float headWidth(const std::string& voices) const {
+        return ctx_.px(28.0f) + capsWidth(ctx_, kTitle, 8.2f) + capsWidth(ctx_, voices, 7.6f);
+    }
+
     Context& ctx_;
     float drawnKey_ = -1.0f;
 };
@@ -1728,8 +1792,17 @@ class StagePanel final : public Panel {
         const float k = (346.0f - cut) / 346.0f;
         prism_.setBounds(px(24.0f), px(12.0f), px(550.0f), px(346.0f * k));
         filters_.setBounds(px(590.0f), px(12.0f), px(666.0f), px(212.0f * k));
-        shaper_.setBounds(px(590.0f), px(12.0f + 222.0f * k), px(326.0f), px(124.0f * k));
-        bloom_.setBounds(px(930.0f), px(12.0f + 222.0f * k), px(326.0f), px(124.0f * k));
+        // The shaper's buttons stay a finger wide however small the design is drawn: past half the row, its card takes
+        // the room from the bloom beside it, and its title's too while the bloom's head still fits.
+        constexpr float kPair = 652.0f;
+        float shaperW = 0.5f * kPair;
+        if (context_.touch) {
+            const float titled = shaper_.rowWidth(true);
+            const bool roomForTitle = px(kPair) - titled >= bloom_.headWidth();
+            shaperW = std::max(shaperW, (roomForTitle ? titled : shaper_.rowWidth(false)) / context_.scale);
+        }
+        shaper_.setBounds(px(590.0f), px(12.0f + 222.0f * k), px(shaperW), px(124.0f * k));
+        bloom_.setBounds(px(604.0f + shaperW), px(12.0f + 222.0f * k), px(kPair - shaperW), px(124.0f * k));
         strip_.setBounds(px(24.0f), px(366.0f - cut), px(628.0f), px(38.0f));
         const float sw = std::min(px(590.0f), sources_.contentWidth());
         sources_.setBounds(px(1256.0f) - sw, px(373.0f - cut), sw, px(26.0f));
