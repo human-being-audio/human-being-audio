@@ -666,7 +666,7 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 107 factory presets with eight level-compensated macros each, a 48-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
-  coriolis: {
+  "orbit-tension": {
     kind: "Cross-feedback modulation & morphing space FX",
     hue: 278,
     bpm: 135,
@@ -1021,7 +1021,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   diptych: "filters",
   aperture: "space",
   remanence: "space",
-  coriolis: "space",
+  "orbit-tension": "space",
   continuum: "spectral",
   bench: "spectral",
   conduit: "mix",

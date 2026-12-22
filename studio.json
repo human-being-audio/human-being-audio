@@ -364,12 +364,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "coriolis": {
+    "orbit-tension": {
       "name": "Orbit Tension",
-      "artifacts": "plugin/Coriolis_artefacts/Release",
-      "bundle": "com.humanbeingmusic.coriolis",
+      "artifacts": "plugin/OrbitTension_artefacts/Release",
+      "bundle": "com.humanbeingmusic.orbittension",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Crls",
+      "pluginCode": "Orbt",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,

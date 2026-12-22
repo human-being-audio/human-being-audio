@@ -42,6 +42,14 @@
       "pluginCode": "Sltn"
     }
   ],
+  "orbit-tension": [
+    {
+      "slug": "coriolis",
+      "name": "Coriolis",
+      "bundle": "com.humanbeingmusic.coriolis",
+      "pluginCode": "Crls"
+    }
+  ],
   "vitrelith": [
     {
       "slug": "catenary",

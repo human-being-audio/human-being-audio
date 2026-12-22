@@ -14,7 +14,7 @@ PRODUCTS = [
     "bench",
     "conduit",
     "continuum",
-    "coriolis",
+    "orbit-tension",
     "crestline",
     "diptych",
     "livecut-redux",

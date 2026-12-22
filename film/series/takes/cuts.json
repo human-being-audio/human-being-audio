@@ -69,14 +69,14 @@
       {"file": "continuum/v2/takes/stack.mov", "onset": 2.346504, "sha256": "fb5649e341b2a530dc0325ced1f70d28bcb11c0ce1a65c21812f849e83556b4f", "bar": 5}
     ]
   },
-  "coriolis": {
+  "orbit-tension": {
     "xy": [2480, 1118],
     "focus": [96, 174, 1728, 558],
     "detail": "05-orbital-morph-arena.webp",
     "shots": [
-      {"file": "coriolis/takes/phaser.mov", "onset": 1.512724, "sha256": "f85e4cbdcda47d94960a9ce804749f8adf858f8599a3574fc837a721e1dcc789", "bar": 5},
-      {"file": "coriolis/takes/cavity.mov", "onset": 1.532868, "sha256": "549ca4341c7149e489dbcd56ee38255e2dcbb0d76457e6f5857c9979005ee525", "bar": 5},
-      {"file": "coriolis/takes/halo.mov", "onset": 1.586327, "sha256": "d942d1cbacf0feca90432231b0dbdd368f8ffa926a375c7e72a9a359df41cd71", "bar": 5}
+      {"file": "orbit-tension/takes/phaser.mov", "onset": 1.512724, "sha256": "f85e4cbdcda47d94960a9ce804749f8adf858f8599a3574fc837a721e1dcc789", "bar": 5},
+      {"file": "orbit-tension/takes/cavity.mov", "onset": 1.532868, "sha256": "549ca4341c7149e489dbcd56ee38255e2dcbb0d76457e6f5857c9979005ee525", "bar": 5},
+      {"file": "orbit-tension/takes/halo.mov", "onset": 1.586327, "sha256": "d942d1cbacf0feca90432231b0dbdd368f8ffa926a375c7e72a9a359df41cd71", "bar": 5}
     ]
   },
   "crestline": {

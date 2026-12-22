@@ -293,7 +293,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
 - Focus at 1.0 takes 006's Parting from 92 % to about 0 (the route is −0.92): the readout passes 30 % at bar 7 and
   reads 1 % at bar 8. Caption the figure the shot rests on, not one it passes.
 
-## Coriolis — a four-node cross-feedback effect on dry stems; no QA set, the device is cloned from Pole Field
+## Orbit Tension — a four-node cross-feedback effect on dry stems; no QA set, the device is cloned from Pole Field
 - Four nodes (A-D), each any of eight engines, wired Serial / Dual / Quad / Cross, with Morph and Swirl as global
   inputs to every node (the stage's Orbital Morph Arena: X Morph, Y Swirl). Takes (172 BPM, 16 bars, two host
   parameters automated directly, not macros: the macros pile width and tilt routes onto every move; specs and
@@ -319,13 +319,13 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
 - `co-render` plays its own test signals; to measure a preset on a stem with host-parameter lanes, run `co::Engine`
   directly (the work dir's `tools/co_take`, which also prints per-bar peak, RMS, L/R correlation, tank headroom and
   limiter reduction). The three takes peak at -5.0, -4.4 and -0.7 dBFS offline with no limiting.
-- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-43726C73`, root `Coriolis`, `nameAttr`
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-4F726274`, root `Orbit Tension`, `nameAttr`
   `presetName`, lane offset 4 (a disabled sidechain input). State: root attributes `modMatrix` and `macroNames` (JSON)
-  and a `CoriolisModCurves` child with `lane1Curve..lane4Curve` (presets call them `mod1Curve..mod4Curve`), plus the
+  and a `OrbitTensionModCurves` child with `lane1Curve..lane4Curve` (presets call them `mod1Curve..mod4Curve`), plus the
   PARAMs (121; `setStateInformation` adds missing ones at their defaults). preset2state prints `@name`, `@modMatrix`,
   `@macroNames`, `@lane1Curve..@lane4Curve`. A set whose lane does not start at the preset's value sets the PARAM in
   the track's `state` too, so the editor reads the lane's first value before Play (the halo take's Contour).
-- Editor 1280x800 pt, title `Coriolis/<track>`; background 0x09090b, accent #909afe (OKLCH hue 278, sampled). It
+- Editor 1280x800 pt, title `Orbit Tension/<track>`; background 0x09090b, accent #909afe (OKLCH hue 278, sampled). It
   always opens on Node A. The seven stations are Hotspots (AX buttons named for the station and its value, e.g.
   "Node C Phaser-DDL  86%") at window y ≈ 428: x ≈ 139 Node A, 306 Node B, 473 Node C, 640 Node D, 807 Routing, 974
   Tone, 1141 Output. The Motion pages have no tab or station. Don't click the arena

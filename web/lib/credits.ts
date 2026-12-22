@@ -133,17 +133,17 @@ export const PRODUCT_CREDITS: Partial<Record<ProductSlug, readonly Credit[]>> =
         work: "Loudness metering",
       },
     ],
-    coriolis: [
+    "orbit-tension": [
       {
         by: "Van der Pol",
         cites: "`Van der Pol` — envelope-tracked bounded discrete relaxation",
-        source: "products/coriolis/README.md",
+        source: "products/orbit-tension/README.md",
         work: "The relaxation oscillator",
       },
       {
         by: "Schroeder and Griesinger",
         cites: "Schroeder/Griesinger allpass diffuser",
-        source: "products/coriolis/engine/src/engine.cpp",
+        source: "products/orbit-tension/engine/src/engine.cpp",
         work: "Allpass diffusion",
       },
     ],

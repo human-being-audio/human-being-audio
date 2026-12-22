@@ -2805,7 +2805,7 @@
           pill: "Half-Migrated",
           pillClass: "pill-ui",
           title: "PeakSinceLastRead feeds the meters of 11/26",
-          body: "bench and conduit publish peaks with PeakSinceLastRead directly, and the 9 effects on StereoAnalysisChannel (aperture, continuum, coriolis, crestline, drive-braid, diptych, pole-field, recoil, remanence) read their input and output meters through it; the other products' meters read TelemetryChannel snapshots.",
+          body: "bench and conduit publish peaks with PeakSinceLastRead directly, and the 9 effects on StereoAnalysisChannel (aperture, continuum, orbit-tension, crestline, drive-braid, diptych, pole-field, recoil, remanence) read their input and output meters through it; the other products' meters read TelemetryChannel snapshots.",
           files: "modules/plugin-host/core/include/hba/host/peak_meter.h, modules/plugin-host/include/hba/host/stereo_analysis_channel.h",
           count: 11, total: 26, color: "var(--ui)"
         },
@@ -3018,7 +3018,7 @@
           pill: "pill-build",
           title: "factory/macros_lib.py + hba/core/test_signals.h + shared host tests",
           saving: "assign_macros.py 11,265 L",
-          summary: "The 25 assign_macros.py scripts share their command line, preset I/O, macro rules and route builders through factory/macros_lib.py (358 L), and keep 11,265 L of their own macro tables and design code. Continuum, Drive Braid, Diptych and Pole Field play test_signals.h, while 5 tools/test_signal.h copies remain (aperture, coriolis, crestline, recoil, remanence). hba_program_tests runs 6 shared host test files in every product, HostFormatTests, StereoAnalysisTests and UndoTests among them.",
+          summary: "The 25 assign_macros.py scripts share their command line, preset I/O, macro rules and route builders through factory/macros_lib.py (358 L), and keep 11,265 L of their own macro tables and design code. Continuum, Drive Braid, Diptych and Pole Field play test_signals.h, while 5 tools/test_signal.h copies remain (aperture, orbit-tension, crestline, recoil, remanence). hba_program_tests runs 6 shared host test files in every product, HostFormatTests, StereoAnalysisTests and UndoTests among them.",
           seam: "factory/ + modules/core + modules/plugin-host/tests/",
           fixes: "A new plugin gets its macro tooling and host contract tests without copying them."
         },
@@ -3088,7 +3088,7 @@
         { slug:"halide", name:"Halide", family:"Instrument", tier:"paid", hue:278, kind:"Wavetable & thru-zero FM synth", loc:9793, params:143, presets:107, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
         { slug:"hba-3x12", name:"HBA-3X12", family:"Instrument", tier:"paid", hue:48, kind:"Additive harmonic-clock synth", loc:10113, params:163, presets:72, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
         { slug:"isotidal", name:"Isotidal", family:"Instrument", tier:"paid", hue:292, kind:"Spectral partial synth (in development)", loc:7590, params:128, presets:100, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
-        { slug:"coriolis", name:"Coriolis", family:"Effect", tier:"paid", hue:278, kind:"Cross-feedback morphing space FX", loc:8174, params:121, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:true, renderQ:false, mutate:true, mpe:false, analyzer:true },
+        { slug:"orbit-tension", name:"Orbit Tension", family:"Effect", tier:"paid", hue:278, kind:"Cross-feedback morphing space FX", loc:8174, params:121, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:true, renderQ:false, mutate:true, mpe:false, analyzer:true },
         { slug:"vernier", name:"Vernier", family:"Instrument", tier:"paid", hue:250, kind:"Vintage-converter sampler synth", loc:13679, params:165, presets:60, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
         { slug:"vitrelith", name:"Vitrelith", family:"Instrument", tier:"paid", hue:334, kind:"Physical-modeling & VPM synth", loc:11894, params:147, presets:74, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false }
       ],

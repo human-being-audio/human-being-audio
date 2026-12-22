@@ -41,7 +41,7 @@ CUTS = {
         ("echo-chord-echo", {"root": "F", "notes": "Min9", "macro2": 0.25, "macro6": 0.65}),
         ("stack-strummed-glass", {"root": "F", "macro2": 0.65, "macro1": 0.6}),
     ],
-    "coriolis": [
+    "orbit-tension": [
         ("02-phaser-ddl-neuro-split", {"morph": 0.75, "macro3": 0.34, "mix": 0.82}),
         ("04-cross-fb-acid-cavity", {"macro3": 0.55, "mix": 0.8}),
         ("35-slow-orbit-halo", {"macro3": 0.56, "macro4": 0.74, "mix": 0.81}),
@@ -266,7 +266,7 @@ SONGS = {
         "19-garage-thump",
         0.051,
     ),
-    "coriolis": Song(
+    "orbit-tension": Song(
         30,
         (0, 5, 0, 3),
         "16-heavy-detune-wall",
@@ -562,7 +562,7 @@ def render(slug):
         "aperture": (snips, mono, stabs),
         "bench": (drums, bass, stabs),
         "continuum": (held, stabs, mono),
-        "coriolis": (bass, fifths, stabs),
+        "orbit-tension": (bass, fifths, stabs),
         "crestline": (bass, drums, main),
         "diptych": (bass, fifths, held),
         "livecut-redux": (drums, drums, bed),
@@ -593,7 +593,7 @@ def render(slug):
         "bench": x * 1.7 + y * 1.37 + z + level(lead, -26),
         "conduit": x + y * 1.3 + z,
         "continuum": bed + x * 0.67 + y + z,
-        "coriolis": level(drums, -19) + x * 1.35 + y * 0.66 + z + level(lead, -26),
+        "orbit-tension": level(drums, -19) + x * 1.35 + y * 0.66 + z + level(lead, -26),
         "crestline": z,
         "diptych": level(drums, -19) + x * 1.45 + y * 0.64 + z * 0.89 + level(lead, -25),
         "livecut-redux": z + level(lead, -27),

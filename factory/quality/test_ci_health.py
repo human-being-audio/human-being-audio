@@ -520,19 +520,19 @@ class CiHealthTests(unittest.TestCase):
 
     def test_allowance_slack_flags_entries_at_three_times_their_measured_time_or_more(self):
         allowances: list[native.AllowanceRow] = [
-            {"product": "coriolis", "test": "Every factory sound decays", "seconds": 140, "reason": "measured"},
+            {"product": "orbit-tension", "test": "Every factory sound decays", "seconds": 140, "reason": "measured"},
             {"product": "strike-body", "test": "Anatomy measures", "seconds": 240, "reason": "measured"},
             {"product": "strike-body", "test": "Next hit", "seconds": 90, "reason": "measured"},
             {"product": "tract-form", "test": "Unseen test", "seconds": 120, "reason": "measured"},
         ]
         jobs: list[ci_health.AnnotatedJob] = [
             {
-                "name": "Windows x64 (coriolis strike-body)",
+                "name": "Windows x64 (orbit-tension strike-body)",
                 "annotations": [
                     {
                         "title": "tests",
                         "annotation_level": "notice",
-                        "message": "coriolis: tests=90 cpu=90 real=40 slowest=64.7 Every factory sound decays",
+                        "message": "orbit-tension: tests=90 cpu=90 real=40 slowest=64.7 Every factory sound decays",
                     },
                     {
                         "title": "tests",
@@ -543,12 +543,12 @@ class CiHealthTests(unittest.TestCase):
                 ],
             },
             {
-                "name": "RealtimeSanitizer (coriolis strike-body)",
+                "name": "RealtimeSanitizer (orbit-tension strike-body)",
                 "annotations": [
                     {
                         "title": "tests",
                         "annotation_level": "notice",
-                        "message": "coriolis: tests=30 cpu=50 real=45 slowest=43.0 Every factory sound decays\n"
+                        "message": "orbit-tension: tests=30 cpu=50 real=45 slowest=43.0 Every factory sound decays\n"
                         "strike-body: tests=30 cpu=90 real=80 slowest=80.0 Anatomy measures",
                     },
                 ],
@@ -556,9 +556,9 @@ class CiHealthTests(unittest.TestCase):
         ]
         rows = ci_health.allowance_slack(jobs, allowances)
         by_test = {(r["product"], r["test"]): r for r in rows}
-        self.assertEqual(by_test[("coriolis", "Every factory sound decays")]["measured"], 64.7)
-        self.assertEqual(by_test[("coriolis", "Every factory sound decays")]["lane"], "windows")
-        self.assertFalse(by_test[("coriolis", "Every factory sound decays")]["slack"])
+        self.assertEqual(by_test[("orbit-tension", "Every factory sound decays")]["measured"], 64.7)
+        self.assertEqual(by_test[("orbit-tension", "Every factory sound decays")]["lane"], "windows")
+        self.assertFalse(by_test[("orbit-tension", "Every factory sound decays")]["slack"])
         # 240 / 80.0 == 3.0 -> flagged at exact 3x threshold
         self.assertTrue(by_test[("strike-body", "Anatomy measures")]["slack"])
         self.assertEqual(by_test[("strike-body", "Anatomy measures")]["lane"], "rtsan")
@@ -573,7 +573,7 @@ class CiHealthTests(unittest.TestCase):
         )
         self.assertIn("| strike-body | 90 | 25.0 | windows | 3.6x **slack** | Next hit |", lines)
         self.assertEqual(
-            ci_health.allowance_lines([by_test[("coriolis", "Every factory sound decays")]])[0],
+            ci_health.allowance_lines([by_test[("orbit-tension", "Every factory sound decays")]])[0],
             "No allowance at or above 3x its measured time.",
         )
         self.assertEqual(ci_health.load_allowances(Path("/nonexistent/allowance.json")), [])

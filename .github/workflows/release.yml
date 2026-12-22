@@ -7,7 +7,7 @@ on:
       product:
         description: Product to package
         type: choice
-        options: [livecut-redux, tract-form, pole-field, cutline, torus-glide, strike-body, lineage, datum, prism-vein, valence, continuum, bench, conduit, diptych, aperture, remanence, crestline, recoil, hba-g96, halide, hba-3x12, isotidal, coriolis, vernier, vitrelith, varactor, hatflux, kindred, afterbar]
+        options: [livecut-redux, tract-form, pole-field, cutline, torus-glide, strike-body, lineage, datum, prism-vein, valence, continuum, bench, conduit, diptych, aperture, remanence, crestline, recoil, hba-g96, halide, hba-3x12, isotidal, orbit-tension, vernier, vitrelith, varactor, hatflux, kindred, afterbar]
         required: true
       publish:
         description: Publish the verified draft immediately
