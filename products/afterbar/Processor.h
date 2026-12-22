@@ -34,7 +34,7 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     void prepareToPlay(double rate, int) override {
         if (standaloneApp())
             click.prepare(rate);
-        passing.ensureSize(4096);
+        passing.ensureSize(MidiOut::reservedBytes);
         sampleRate.store(rate);
     }
     void releaseResources() override { sampleRate.store(0); }

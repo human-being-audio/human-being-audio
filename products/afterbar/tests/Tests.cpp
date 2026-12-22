@@ -195,6 +195,53 @@ TEST_CASE("Bypass releases the note and the bend Afterbar is sending, and passes
     p.setPlayHead(nullptr);
 }
 
+TEST_CASE("Bypass passes a dense MIDI block as it came and releases its notes in the next with room",
+          "[host][midi-out]") {
+    Processor p;
+    Transport head;
+    head.info.setBpm(120.);
+    head.info.setPpqPosition(0.);
+    head.info.setIsPlaying(true);
+    p.setPlayHead(&head);
+    p.prepareToPlay(48000, 256);
+    Song s;
+    s.lane().a = std::make_shared<Clip>(Clip{s.grid, 1, {{0, 57, 3000, 84}, {0, 64, 3000, 84}}});
+    s.lane().channel = 3;
+    p.output.publish(s, Send::focus);
+    juce::AudioBuffer<float> audio(2, 256);
+    audio.clear();
+    juce::MidiBuffer started;
+    p.processBlock(audio, started);
+    REQUIRE(started.getNumEvents() == 2);
+
+    // The two releases take 18 bytes: beside 226 controllers they no longer fit the 2048 the wrappers reserve.
+    juce::MidiBuffer dense;
+    for (int i = 0; i < 226; ++i)
+        dense.addEvent(juce::MidiMessage::controllerEvent(1, 74, i % 128), i);
+    auto passed = dense;
+    p.processBlockBypassed(audio, passed);
+    CHECK(passed.data == dense.data);
+
+    const juce::uint8 sysex[]{0xf0, 0x7d, 1, 2, 3, 4, 0xf7};
+    juce::MidiBuffer roomy;
+    roomy.addEvent(sysex, int(sizeof(sysex)), 0);
+    for (int i = 0; i < 224; ++i)
+        roomy.addEvent(juce::MidiMessage::controllerEvent(1, 74, i % 128), i);
+    const int incoming = roomy.data.size();
+    p.processBlockBypassed(audio, roomy);
+    CHECK(roomy.getNumEvents() == 2 + 1 + 224);
+    CHECK(roomy.data.size() == incoming + 18);
+    CHECK(roomy.data.size() <= 2048);
+    auto event = roomy.begin();
+    for (int key : {57, 64}) {
+        CHECK((*event).getMessage().isNoteOff());
+        CHECK((*event).getMessage().getNoteNumber() == key);
+        ++event;
+    }
+    CHECK((*event).getMessage().isSysEx());
+    p.setPlayHead(nullptr);
+}
+
 TEST_CASE("The print sheet follows the quieter input during host bypass", "[host]") {
     afterbar::Processor processor;
     processor.monitor.enabled = true;
