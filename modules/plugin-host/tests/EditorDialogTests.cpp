@@ -2,6 +2,7 @@
 // The dialogs an editor opens (hba/host/studio_dialog.h), built by hba_product_tests against each product's plug-in:
 // drawn in that product's colours, as its menus are, and closed with it. What a dialog does is StudioDialogTests.cpp's.
 #include <hba/host/component_shot.h>
+#include <hba/host/desktop_test.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/plugin_editor.h>
 
@@ -22,7 +23,7 @@ struct OpenEditor {
         REQUIRE(host->kitModel() != nullptr);
     }
 
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     std::unique_ptr<juce::AudioProcessor> processor{createPluginFilter()};
     std::unique_ptr<juce::AudioProcessorEditor> editor;
     hba::host::KitModelHost* host = nullptr;
