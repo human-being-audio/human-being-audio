@@ -115,7 +115,9 @@ def arrange_drums(name, shots):
         full += bass * duck[:, None]
         intro = solo[1][: BAR * 4] + bass[: BAR * 4] * duck[: BAR * 4, None]
     else:
-        for i, style in enumerate(["step", "broken", "shuffle"] if name == "kick-stencil" else ["jungle", "step", "half"]):
+        for i, style in enumerate(
+            ["step", "broken", "shuffle"] if name == "kick-stencil" else ["jungle", "step", "half"]
+        ):
             kick, snare, hats, duck = drums(style, shots)
             if name == "kick-stencil":
                 support = hats + snare * 0.61
@@ -322,5 +324,7 @@ def sections(name, shots):
 if __name__ == "__main__":
     shots = kit()
     for name in sys.argv[1:] or CHAPTERS:
-        score = arrange_drums(name, shots) if name in ("kick-stencil", "strike-body", "cutline") else sections(name, shots)
+        score = (
+            arrange_drums(name, shots) if name in ("kick-stencil", "strike-body", "cutline") else sections(name, shots)
+        )
         write(name, score)
