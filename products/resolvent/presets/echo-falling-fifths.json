@@ -111,7 +111,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Gravity",
+        "Tumble",
         "Repeats",
         "Wander",
         "Deeper",
@@ -133,23 +133,43 @@
         },
         {
             "source": "Macro 1",
-            "dest": "morph",
-            "amount": 1.0
-        },
-        {
-            "source": "Macro 1",
-            "dest": "reach",
-            "amount": 0.3
+            "dest": "climb",
+            "amount": 0.584,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "tilt",
-            "amount": -0.43
+            "amount": -0.54
         },
         {
             "source": "Macro 1",
-            "dest": "width",
-            "amount": -0.32
+            "dest": "texture",
+            "amount": -0.91
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.047
         },
         {
             "source": "Macro 2",
@@ -162,10 +182,29 @@
             "amount": 0.6
         },
         {
-            "source": "Mod 1",
-            "dest": "tilt",
-            "amount": 1.0,
-            "via": "Macro 2"
+            "source": "Macro 2",
+            "dest": "width",
+            "amount": -0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 3",
@@ -235,8 +274,28 @@
         },
         {
             "source": "Macro 5",
-            "dest": "outputGain",
-            "amount": -0.062
+            "dest": "width",
+            "amount": -0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 6",

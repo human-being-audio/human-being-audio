@@ -67,6 +67,7 @@ TEST_CASE("Every factory preset loads as its file says and plays finite, audible
     for (const auto& entry : std::filesystem::directory_iterator(CN_PRESETS_DIR))
         files += entry.path().extension() == ".json" ? 1 : 0;
     const auto factory = std::count_if(bank.begin(), bank.end(), [](const Preset& p) { return p.category != "User"; });
+    CHECK(files == 100);
     CHECK(factory == files);
     CHECK(proc->programs.factoryCount() == files);
 
