@@ -261,36 +261,57 @@ TEST_CASE("A dialog cannot be dragged off the screen", "[dialog]") {
     }
 }
 
-TEST_CASE("In an editor's own view, a screen reader is told of the dialog on top", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+// An editor with dialogs in its own view, as on iOS.
+struct EditorView {
+    EditorView() {
+        editor.setBounds(40, 40, 834, 600);
+        editor.addToDesktop(0);
+        editor.setVisible(true);
+    }
+    void* told() { return juce::AccessibilityHandler::getNativeChildForComponent(editor); }
+    static void* viewOf(const StudioDialog& dialog) { return dialog.getPeer()->getNativeHandle(); }
+
     juce::Component editor;
-    editor.setBounds(40, 40, 834, 600);
-    editor.addToDesktop(0);
-    editor.setVisible(true);
-    const auto told = [&] { return juce::AccessibilityHandler::getNativeChildForComponent(editor); };
-    const auto viewOf = [](const StudioDialog& dialog) { return dialog.getPeer()->getNativeHandle(); };
+};
+
+TEST_CASE("In an editor's own view, a dialog covers it and a screen reader is told of it", "[dialog]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    EditorView view;
+    {
+        StudioDialog dialog(nameQuestion(), kLime, hba::host::kTouchDialog);
+        dialog.ask(&view.editor, nullptr);
+        CHECK(dialog.getLocalBounds() == view.editor.getLocalBounds());
+        CHECK(view.told() == EditorView::viewOf(dialog));
+    }
+    CHECK(view.told() == nullptr);
+}
+
+// JUCE cannot stack two views of one X11 window: it restacks the window that holds them, against itself.
+#if !JUCE_LINUX
+TEST_CASE("Of the dialogs open in an editor's own view, a screen reader is told of the one on top", "[dialog]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    EditorView view;
     {
         StudioDialog rename(nameQuestion(), kLime, hba::host::kTouchDialog);
-        rename.ask(&editor, nullptr);
-        CHECK(rename.getLocalBounds() == editor.getLocalBounds());
-        CHECK(told() == viewOf(rename));
+        rename.ask(&view.editor, nullptr);
         {
             StudioDialog error(replaceQuestion(), kLime, hba::host::kTouchDialog);
-            error.ask(&editor, nullptr);
-            CHECK(told() == viewOf(error));
+            error.ask(&view.editor, nullptr);
+            CHECK(view.told() == EditorView::viewOf(error));
             error.exitModalState(0);
             error.close();
-            CHECK(told() == viewOf(rename)); // though the error is not deleted yet
+            CHECK(view.told() == EditorView::viewOf(rename)); // though the error is not deleted yet
         }
-        CHECK(told() == viewOf(rename));
+        CHECK(view.told() == EditorView::viewOf(rename));
         auto under = std::make_unique<StudioDialog>(replaceQuestion(), kLime, hba::host::kTouchDialog);
-        under->ask(&editor, nullptr);
+        under->ask(&view.editor, nullptr);
         rename.toFront(true);
         under.reset();
-        CHECK(told() == viewOf(rename));
+        CHECK(view.told() == EditorView::viewOf(rename));
     }
-    CHECK(told() == nullptr);
+    CHECK(view.told() == nullptr);
 }
+#endif
 
 TEST_CASE("Return's button stands at the right, Escape's beside it and any other apart", "[dialog]") {
     const juce::ScopedJuceInitialiser_GUI gui;
