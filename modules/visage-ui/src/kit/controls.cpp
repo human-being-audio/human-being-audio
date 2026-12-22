@@ -153,6 +153,30 @@ std::optional<visage::MouseEvent> LiftedPress::lift(const visage::Frame& frame, 
     return inside || still ? press : std::nullopt;
 }
 
+bool DraggedPress::keep(const Context& context, const visage::MouseEvent& e) {
+    if (!context.touch)
+        return false;
+    press_ = e;
+    from_ = e.position.y;
+    dragging_ = false;
+    return true;
+}
+
+std::optional<float> DraggedPress::drag(const visage::MouseEvent& e) {
+    if (!press_)
+        return std::nullopt;
+    dragging_ = dragging_ || std::hypot(e.position.x - press_->position.x, e.position.y - press_->position.y) >
+                                 hba::ui::TouchRouter::kSlop;
+    if (!dragging_)
+        return std::nullopt;
+    return e.position.y - std::exchange(from_, e.position.y);
+}
+
+std::optional<visage::MouseEvent> DraggedPress::lift(const visage::MouseEvent& e) {
+    const auto press = std::exchange(press_, std::nullopt);
+    return dragging_ || e.isCancelled() ? std::nullopt : press;
+}
+
 void ParamFrame::mouseDown(const visage::MouseEvent& e) {
     if (dragging_)
         return; // a second button mid-drag must not open the gesture twice

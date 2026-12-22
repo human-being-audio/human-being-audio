@@ -2,6 +2,7 @@
 #include "hba/kit/mapping.h"
 
 #include <hba/kit/anim.h>
+#include <hba/kit/controls.h>
 #include <hba/kit/page.h>
 #include <hba/kit/text.h>
 
@@ -104,7 +105,7 @@ class MappingEditor final : public Panel {
         const int visible = visibleRows();
         for (int k = 0; k < visible; ++k) {
             const int at = k + scroll_;
-            const float y = px(kRowsY + kRowH * static_cast<float>(k));
+            const float y = rowY(static_cast<float>(k)) + 0.5f * px(rowPitch() - kRowH);
             if (at >= static_cast<int>(routes.size())) {
                 if (at == static_cast<int>(routes.size())) { // the row after the last: add one
                     text(canvas, context_, "+  Add a destination", px(kListX), y, px(kListW), px(kRowH), 11.5f,
@@ -131,7 +132,7 @@ class MappingEditor final : public Panel {
         }
         if (static_cast<int>(routes.size()) + 1 > visible) { // a hint of more, either way
             const float total = static_cast<float>(routes.size() + 1), shown = static_cast<float>(visible);
-            const float trackY = px(kRowsY), trackH = px(kRowH * shown);
+            const float trackY = px(kRowsY), trackH = px(rowPitch() * shown);
             canvas.setColor(t.inkA(0.08f));
             canvas.rectangle(px(kListX + kListW + 8.0f), trackY, px(2.0f), trackH);
             canvas.setColor(t.inkA(0.4f));
@@ -283,9 +284,7 @@ class MappingEditor final : public Panel {
     bool mouseWheel(const visage::MouseEvent& e) override {
         if (e.position.x > px(kListX + kListW + 20.0f) || e.position.y < px(kRowsY) || e.wheel_delta_y == 0.0f)
             return false;
-        const int total = static_cast<int>(routesOf(context_.mapSource).size()) + 1;
-        scroll_ = std::clamp(scroll_ + (e.wheel_delta_y > 0.0f ? -1 : 1), 0, std::max(0, total - visibleRows()));
-        redraw();
+        scrollBy(e.wheel_delta_y > 0.0f ? -1 : 1);
         return true;
     }
 
@@ -299,19 +298,9 @@ class MappingEditor final : public Panel {
             chooseSource();
             return;
         }
-        if (h == kHoverAdd) {
-            addDestination();
-            return;
-        }
-        if (h >= kHoverRow0 && h < kHoverShape0) {
-            const auto routes = routesOf(context_.mapSource);
-            const int at = h - kHoverRow0;
-            if (at < static_cast<int>(routes.size())) {
-                context_.mapSlot = routes[static_cast<std::size_t>(at)].slot;
-                if (e.shouldTriggerPopup())
-                    routeMenu(context_.mapSlot);
-                redraw();
-            }
+        if (isList(h)) {
+            if (e.shouldTriggerPopup() || !finger_.keep(context_, e))
+                pressList(h, e);
             return;
         }
         const int slot = context_.mapSlot;
@@ -389,6 +378,13 @@ class MappingEditor final : public Panel {
     }
 
     void mouseDrag(const visage::MouseEvent& e) override {
+        if (const auto moved = finger_.drag(e)) {
+            dragged_ -= *moved / px(rowPitch());
+            const float rows = std::trunc(dragged_);
+            dragged_ -= rows;
+            scrollBy(static_cast<int>(rows));
+            return;
+        }
         Model& m = context_.model;
         if (drag_ == Drag::none)
             return;
@@ -412,6 +408,9 @@ class MappingEditor final : public Panel {
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
+        dragged_ = 0.0f;
+        if (const auto pressed = finger_.lift(e))
+            pressList(hoverAt(pressed->position.x, pressed->position.y), *pressed);
         if (drag_ == Drag::none || (e.button_id != button_ && !e.isCancelled()))
             return; // only the button that started it ends it
         // A line clicked (not dragged) gains a point on release; a cancelled release commits nothing.
@@ -434,6 +433,37 @@ class MappingEditor final : public Panel {
         int slot;
         Route route;
     };
+
+    // The list's rows in design pixels, a finger apart down to the page's foot where fingers press them.
+    float rowPitch() const {
+        return context_.touch ? std::max(kRowH, hba::ui::TouchRouter::kTarget / context_.scale) : kRowH;
+    }
+    float rowY(float row) const { return px(kRowsY + rowPitch() * row); }
+
+    // The source's name answers from a finger's square above the rows.
+    float sourceTop() const {
+        return std::min(px(kSourceY),
+                        context_.touch ? px(kSourceY + 24.0f) - hba::ui::TouchRouter::kTarget : px(kSourceY));
+    }
+
+    static bool isList(int hover) { return hover == kHoverAdd || (hover >= kHoverRow0 && hover < kHoverShape0); }
+    void pressList(int hover, const visage::MouseEvent& e) {
+        if (hover == kHoverAdd)
+            return addDestination();
+        const auto routes = routesOf(context_.mapSource);
+        const int at = hover - kHoverRow0;
+        if (at < 0 || at >= static_cast<int>(routes.size()))
+            return;
+        context_.mapSlot = routes[static_cast<std::size_t>(at)].slot;
+        if (e.shouldTriggerPopup())
+            routeMenu(context_.mapSlot);
+        redraw();
+    }
+    void scrollBy(int rows) {
+        const int total = static_cast<int>(routesOf(context_.mapSource).size()) + 1;
+        scroll_ = std::clamp(scroll_ + rows, 0, std::max(0, total - visibleRows()));
+        redraw();
+    }
 
     std::vector<Held> routesOf(int source) const {
         std::vector<Held> out;
@@ -567,7 +597,10 @@ class MappingEditor final : public Panel {
         return {a.x + pad, a.y + pad, a.width - 2.0f * pad, a.height - 2.0f * pad};
     }
 
-    int visibleRows() const { return std::max(1, static_cast<int>((kRowsBottom - kRowsY) / kRowH)); }
+    int visibleRows() const {
+        const float bottom = context_.touch ? std::max(kRowsBottom, height() / context_.scale) : kRowsBottom;
+        return std::max(1, static_cast<int>((bottom - kRowsY) / rowPitch()));
+    }
 
     edit::Area shapeCell(int i) const {
         const int col = i % kShapeCols, rowIndex = i / kShapeCols;
@@ -576,11 +609,11 @@ class MappingEditor final : public Panel {
     }
 
     int hoverAt(float x, float y) const {
-        if (x >= px(kListX) && x <= px(kListX + kListW) && y >= px(kSourceY) && y < px(kSourceY + 24.0f))
+        if (x >= px(kListX) && x <= px(kListX + kListW) && y >= sourceTop() && y < px(kSourceY + 24.0f))
             return kHoverSource;
         if (x >= px(kListX - 6.0f) && x <= px(kListX + kListW + 6.0f) && y >= px(kRowsY) &&
-            y < px(kRowsY + kRowH * static_cast<float>(visibleRows()))) {
-            const int at = static_cast<int>((y - px(kRowsY)) / px(kRowH)) + scroll_;
+            y < rowY(static_cast<float>(visibleRows()))) {
+            const int at = static_cast<int>((y - px(kRowsY)) / px(rowPitch())) + scroll_;
             const int count = static_cast<int>(routesOf(context_.mapSource).size());
             if (at < count)
                 return kHoverRow0 + at;
@@ -660,7 +693,7 @@ class MappingEditor final : public Panel {
             redraw();
         };
         const int row = std::min(static_cast<int>(routesOf(source).size()) - scroll_, visibleRows() - 1);
-        context_.showMenu(menu, *this, {px(kListX), px(kRowsY + kRowH * static_cast<float>(row + 1))});
+        context_.showMenu(menu, *this, {px(kListX), rowY(static_cast<float>(row + 1))});
     }
 
     // A point's segment (how it reaches the next point), or the point gone; on empty plot, the route's menu.
@@ -758,6 +791,8 @@ class MappingEditor final : public Panel {
     Drag drag_ = Drag::none;
     visage::MouseButton button_ = visage::kMouseButtonNone;
     int hover_ = kHoverNone, scroll_ = 0;
+    DraggedPress finger_;  // on the list
+    float dragged_ = 0.0f; // the part of a row a finger has dragged the list
     float lastX_ = 0.0f, drawnKey_ = -1.0f;
 };
 

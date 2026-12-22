@@ -1,0 +1,50 @@
+# The Responses page's list under a finger: its rows stand a finger apart, a drag scrolls it and chooses nothing, and a
+# tap chooses as it lifts. Macro 1 moves four things in Init, and two more run the list past its foot. Which response is
+# chosen is read from the route its Depth moves.
+touch on
+size 93.3
+tick 10
+focus 6 5
+tick 30
+expect route.29.source 0
+expect route.30.source 0
+finger 1 down 120 690
+finger 1 up 120 690
+choose Drive
+tick 30
+finger 1 down 120 700
+finger 1 drag 120 660
+finger 1 drag 120 560
+finger 1 up 120 560
+tick 30
+finger 1 down 120 718
+finger 1 up 120 718
+choose Osc B Level
+tick 30
+# Back to the top: the last one added is still the one chosen.
+finger 1 down 120 520
+finger 1 drag 120 600
+finger 1 drag 120 1100
+finger 1 up 120 1100
+tick 30
+expect route.30.amount 0.35 0.01
+finger 1 down 1090 404
+finger 1 drag 1060 404
+finger 1 drag 1040 404
+finger 1 up 1040 404
+tick 30
+expect route.30.amount -0.2 0.3
+expect route.1.amount -0.64 0.001
+# The first row, from its lower edge.
+finger 1 down 120 534
+finger 1 up 120 534
+tick 30
+finger 1 down 1090 404
+finger 1 drag 1120 404
+finger 1 drag 1140 404
+finger 1 up 1140 404
+tick 30
+expect route.1.amount 0 0.3
+expect gestures 0
+touch off
+tick 4

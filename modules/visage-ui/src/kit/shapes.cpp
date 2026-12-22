@@ -631,6 +631,27 @@ class ShapeBrowser final : public Panel {
             }
             return;
         }
+        // In a narrow column every row shows: there is nothing to drag.
+        if (context_.narrow || e.shouldTriggerPopup() || !finger_.keep(context_, e))
+            pressTile(e);
+    }
+
+    void mouseDrag(const visage::MouseEvent& e) override {
+        if (const auto moved = finger_.drag(e)) {
+            row_.snap(std::clamp(row_.value - *moved / px(kPitch), 0.0f, maxRow()));
+            scrolling_ = true;
+            lastWheel_ = context_.now;
+            redraw();
+        }
+    }
+
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (const auto pressed = finger_.lift(e))
+            pressTile(*pressed);
+    }
+
+    void pressTile(const visage::MouseEvent& e) {
+        const float mx = e.position.x, my = e.position.y;
         const int i = hitTile(mx, my);
         if (i < 0)
             return;
@@ -657,6 +678,7 @@ class ShapeBrowser final : public Panel {
     }
 
   private:
+    DraggedPress finger_;
     static constexpr int kCols = 6, kRows = 3;
     static constexpr float kTop = 44.0f, kGridW = 848.0f, kThumbH = 46.0f, kPitch = 74.0f, kGap = 12.0f;
 
