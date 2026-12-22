@@ -52,9 +52,12 @@ class MacroSlot final : public ParamFrame {
         hover_.target = active() || carrying_ ? 1.0f : 0.0f;
         bool moving = shown_.step(context_.dt, 0.24f, 0.9f);
         moving = hover_.step(context_.dt, 0.05f) || moving;
-        if (const auto* table = context_.model.midiLearn(); k_ == 0 && table && wheel_ != table->macroWheel()) {
-            wheel_ = table->macroWheel();
-            moving = true;
+        if (const auto* table = context_.model.midiLearn(); k_ == 0 && table) {
+            const float wheel = table->macroWheel();
+            const bool assigned = table->wheelOnMacro();
+            moving = moving || wheel_ != wheel || assigned != wheelAssigned_;
+            wheel_ = wheel;
+            wheelAssigned_ = assigned;
         }
         // What it moves, the control under the pointer, a carry: all change the picture.
         float key = static_cast<float>(context_.hoverParam) * 3.0f +
@@ -259,6 +262,7 @@ class MacroSlot final : public ParamFrame {
     Spring shown_;
     Smooth hover_;
     float wheel_ = 0.0f;
+    bool wheelAssigned_ = false;
     float key_ = -1.0f, downX_ = 0.0f, downY_ = 0.0f;
     std::string drawnName_;
     bool primed_ = false, carrying_ = false, onHandleDown_ = false, held_ = false;

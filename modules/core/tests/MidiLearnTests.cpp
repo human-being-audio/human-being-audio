@@ -23,7 +23,9 @@ struct Move {
 
 Move send(MidiLearn& learn, int cc, int value) {
     Move m;
-    m.moved = learn.onController(cc, value, m.param, m.value);
+    const auto input = learn.onController(cc, value);
+    m.param = input.param;
+    m.moved = input.resolve(0.0f, 128, m.value);
     return m;
 }
 
@@ -203,4 +205,59 @@ TEST_CASE("The session's text holds the table by key, and loads what it can", "[
     CHECK(other.save() == "5:cutoff 33:mode");
     other.load("");
     CHECK(other.save().empty());
+}
+
+TEST_CASE("Pickup waits for the controller to reach the value and follows it until an external move", "[midi-learn]") {
+    auto learn = table();
+    learn.arm(0);
+    CHECK(learn.onController(20, 5).param == MidiLearn::kNone);
+    learn.setMode(20, MidiLearn::Mode::pickup);
+    float next = 0;
+    CHECK_FALSE(learn.onController(20, 42).resolve(0.5f, 128, next));
+    CHECK(learn.onController(20, 78).resolve(0.5f, 128, next));
+    CHECK(next == Catch::Approx(78.0f / 127.0f));
+    CHECK(learn.onController(20, 80).resolve(next, 128, next));
+    CHECK(next == Catch::Approx(80.0f / 127.0f));
+    CHECK_FALSE(learn.onController(20, 79).resolve(0.1f, 128, next));
+    CHECK(learn.onController(20, 8).resolve(0.1f, 128, next));
+    CHECK(next == Catch::Approx(8.0f / 127.0f));
+    auto restored = table();
+    restored.load(learn.save());
+    CHECK(restored.modeOf(20) == MidiLearn::Mode::pickup);
+    CHECK_FALSE(restored.onController(20, 105).resolve(0.5f, 128, next));
+    CHECK(restored.onController(20, 64).resolve(0.5f, 128, next));
+}
+
+TEST_CASE("Relative encoders move either way from the current value, one choice per click", "[midi-learn]") {
+    using Mode = MidiLearn::Mode;
+    struct Messages {
+        Mode mode;
+        int down, up, neutral;
+    };
+    for (const auto& [mode, down, up, neutral] :
+         {Messages{Mode::twosComplement, 127, 1, 0}, Messages{Mode::binaryOffset, 63, 65, 64},
+          Messages{Mode::signedBit, 65, 1, 64}}) {
+        auto learn = table();
+        REQUIRE(learn.assign(20, 3, mode));
+        auto restored = table();
+        restored.load(learn.save());
+        REQUIRE(restored.modeOf(20) == mode);
+        float next = 0;
+        CHECK(restored.onController(20, down).resolve(0.5f, 5, next));
+        CHECK(next == 0.25f);
+        CHECK(restored.onController(20, up).resolve(next, 5, next));
+        CHECK(next == 0.5f);
+        CHECK_FALSE(restored.onController(20, neutral).resolve(next, 5, next));
+        CHECK(restored.onController(20, up).resolve(1.0f, 128, next));
+        CHECK(next == 1.0f);
+        CHECK(restored.onController(20, down).resolve(0.0f, 128, next));
+        CHECK(next == 0.0f);
+        restored.arm(0);
+        CHECK(restored.onController(20, 0).param == MidiLearn::kNone);
+        CHECK(restored.report().previous == 3);
+        CHECK(restored.modeOf(20) == Mode::absolute);
+        restored.setMode(20, mode);
+        restored.forget(0);
+        CHECK(restored.paramOf(20) == MidiLearn::kNone);
+    }
 }

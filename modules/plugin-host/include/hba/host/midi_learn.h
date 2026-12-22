@@ -64,7 +64,7 @@ class MidiLearn : private juce::Timer {
     class Wheel {
       public:
         Wheel(hba::core::MidiLearn& table, float& macro, bool routed, float held, bool mpe) noexcept
-            : table_(table), macro_(macro), base_(macro), mode_(table.wheelMode()), mpe_(mpe) {
+            : table_(table), macro_(macro), base_(macro), mode_(table.wheelMode()), mpe_(mpe), fallback_(!routed) {
             if (mode_ == WheelMode::automatic)
                 mode_ = routed ? WheelMode::patch : WheelMode::macro;
             play(held);
@@ -92,13 +92,13 @@ class MidiLearn : private juce::Timer {
             patch_ = mode_ == WheelMode::patch ? amount : 0.0f;
             const float travel = mode_ == WheelMode::macro ? amount : 0.0f;
             macro_ = base_ + (1.0f - base_) * travel;
-            table_.showMacroWheel(travel);
+            table_.showMacroWheel(travel, fallback_);
         }
         hba::core::MidiLearn& table_;
         float& macro_;
         const float base_;
         WheelMode mode_;
-        bool mpe_;
+        bool mpe_, fallback_;
         float patch_ = 0.0f;
     };
 
@@ -121,7 +121,7 @@ class MidiLearn : private juce::Timer {
 
     void resetWheel() noexcept {
         resetWheel_.store(true, std::memory_order_relaxed);
-        table_.showMacroWheel(0.0f);
+        table_.showMacroWheel(0.0f, false);
     }
 
     // Audio thread, before the block's parameters are read, and before any early return. Track the held
@@ -142,14 +142,20 @@ class MidiLearn : private juce::Timer {
                 else if (data[1] == 121)
                     heldWheel_ = 0.0f;
             }
-            int param = hba::core::MidiLearn::kNone;
-            float value = 0.0f;
-            if (!table_.onController(data[1] & 0x7f, data[2] & 0x7f, param, value) || param >= parameters_.size())
+            const auto move = table_.onController(data[1] & 0x7f, data[2] & 0x7f);
+            const int param = move.param;
+            if (param < 0 || param >= parameters_.size())
                 continue;
             const auto at = static_cast<std::size_t>(param);
             bool seen = false;
             for (int i = 0; i < touched; ++i)
                 seen = seen || touched_[static_cast<std::size_t>(i)] == param;
+            const auto* parameter = parameters_[param];
+            const float current = seen ? pending_[at] : parameter->getValue();
+            const int steps = parameter->isDiscrete() ? parameter->getNumSteps() : 128;
+            float value = 0.0f;
+            if (!move.resolve(current, steps, value))
+                continue;
             if (!seen && touched < static_cast<int>(touched_.size()))
                 touched_[static_cast<std::size_t>(touched++)] = param;
             pending_[at] = value;

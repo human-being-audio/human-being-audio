@@ -138,6 +138,8 @@ right 1
 down 106 770
 up 106 770
 right 0
+offers Wheel → Macro 1 only
+offers Wheel routes only
 choose Learn MIDI CC
 cc 23 127
 expect learn.macro1 23
@@ -146,6 +148,27 @@ cc 23 127
 expect macro1 1
 tick 4
 shot learn-macro.png
+# A fader needs to reach the automated base. An endless encoder moves from that base.
+right 1
+down 106 770
+up 106 770
+right 0
+offers Relative (binary offset)
+offers Relative (signed bit)
+choose Pickup
+param macro1 0.5
+cc 23 90
+expect macro1 0.5
+cc 23 60
+expect macro1 0.47244 0.001
+right 1
+down 106 770
+up 106 770
+right 0
+choose Relative (2's complement)
+cc 23 5
+cc 23 127
+expect macro1 0.50394 0.001
 tick 180
 expect learn.notice 0
 # Phase on the Motion page learns a controller just like a macro.

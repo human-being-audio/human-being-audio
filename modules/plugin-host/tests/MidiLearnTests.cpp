@@ -633,3 +633,32 @@ TEST_CASE("Route Depth holds its target across session recall and cannot jump to
     REQUIRE(loaded.pull(store, audio));
     CHECK(audio[0].amount == 0.25f);
 }
+
+TEST_CASE("Learned faders pick up after automation and encoders accumulate within one block", "[midi-learn]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    auto& learning = learnOf(*processor);
+    auto& table = learning.table();
+    const int macro = table.indexOf("macro1");
+    REQUIRE(macro >= 0);
+    auto& parameter = *processor->getParameters()[macro];
+    parameter.setValueNotifyingHost(0.5f);
+    const int cc = freeController(table);
+    REQUIRE(table.assign(cc, macro, MidiLearn::Mode::pickup));
+    play(*processor, {{cc, 0}, {cc, 30}});
+    CHECK(parameter.getValue() == Catch::Approx(0.5f));
+    play(*processor, {{cc, 70}, {cc, 80}});
+    CHECK(parameter.getValue() == Catch::Approx(landed(parameter, 80.0f / 127.0f)));
+    parameter.setValueNotifyingHost(0.25f);
+    play(*processor, {{cc, 75}});
+    CHECK(parameter.getValue() == Catch::Approx(0.25f));
+    table.setMode(cc, MidiLearn::Mode::twosComplement);
+    play(*processor, {{cc, 1}, {cc, 4}, {cc, 127}});
+    CHECK(parameter.getValue() == Catch::Approx(landed(parameter, 0.25f + 4.0f / 127.0f)).margin(0.00001f));
+    juce::MemoryBlock saved;
+    processor->getStateInformation(saved);
+    table.forget(macro);
+    processor->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(table.modeOf(cc) == MidiLearn::Mode::twosComplement);
+    CHECK(table.paramOf(cc) == macro);
+}

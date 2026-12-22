@@ -245,12 +245,17 @@ bool controller(Model& model, const ScriptHooks& hooks, int cc, int value) {
     auto* table = model.midiLearn();
     if (table == nullptr)
         return false;
-    int index = hba::core::MidiLearn::kNone;
-    float normalised = 0.0f;
-    if (!table->onController(cc, value, index, normalised))
+    const auto input = table->onController(cc, value);
+    const int index = input.param;
+    if (index < 0)
         return true;
     if (const auto id = findKey(model, std::string(table->key(index))); id && hooks.setParam) {
         const auto& p = model.param(*id);
+        const bool continuous = p.kind == Kind::continuous;
+        const float current = hba::core::toNormalisedLogSkew(model.get(*id), p.min, p.max, p.def, p.skew, continuous);
+        float normalised = 0.0f;
+        if (!input.resolve(current, continuous ? 128 : static_cast<int>(p.max - p.min) + 1, normalised))
+            return true;
         hooks.setParam(
             *id, hba::core::fromNormalisedLogSkew(normalised, p.min, p.max, p.def, p.skew, p.kind == Kind::continuous));
     }
