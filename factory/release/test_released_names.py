@@ -79,8 +79,7 @@ def unloadable_since_fixtures(root: Path = ROOT, fixtures: Path = released_names
             continue
         for tag in released_names.unpinned(released_names.load(slug, fixtures), found):
             problems += [
-                f"{problem} (shipped in {tag})"
-                for problem in unloadable(slug, released_names.shipped(slug, tag, root), root)
+                f"{problem} (shipped in {tag})" for problem in unloadable(slug, released_names.shipped(tag, root), root)
             ]
     return problems, len(tags)
 
@@ -209,6 +208,24 @@ class ReleasesInARepository(unittest.TestCase):
             ),
         )
         self.assertEqual(self.check(), ([], 1))
+
+    def test_a_release_under_a_former_slug_is_read_from_the_folder_it_had(self):
+        self.release("demo/v1.0.0", ["Saw"], ["Old Name"])
+        self.git("mv", "products/demo", "products/present")
+        self.product = self.root / "products/present"
+        former = self.root / released_names.catalog.FORMER_NAMES
+        former.parent.mkdir(parents=True)
+        former.write_text(json.dumps({"present": [{"slug": "demo", "name": "Demo"}]}), encoding="utf-8")
+        self.release("", ["Saw"], ["New Name"])
+        self.assertEqual(released_names.release_tags(self.root), {"present": ["demo/v1.0.0"]})
+        problems, _ = self.check()
+        self.assertEqual(
+            problems,
+            [
+                "present: preset 'Old Name' (shipped in demo/v1.0.0)",
+                "present: favourite 'Leads/Old Name' (shipped in demo/v1.0.0)",
+            ],
+        )
 
     def test_a_refresh_keeps_every_name_an_older_release_shipped(self):
         self.release("demo/v1.0.0", ["Saw", "Spice"], ["Old Name"])
