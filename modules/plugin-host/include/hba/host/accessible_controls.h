@@ -55,16 +55,20 @@ class AccessibleControl final : public juce::Component {
     }
 
   private:
+    hba::ui::ParameterControl& shown() const { return dynamic_cast<hba::ui::ParameterControl&>(frame_); }
+
     class Value final : public juce::AccessibilityValueInterface {
       public:
         explicit Value(AccessibleControl& control) : control_(control), parameter_(*control.parameter_) {}
         bool isReadOnly() const override { return control_.expired() || !control_.isEnabled(); }
-        double getCurrentValue() const override { return parameter_.convertFrom0to1(parameter_.getValue()); }
+        double getCurrentValue() const override {
+            const auto* shown = control_.expired() ? nullptr : &control_.shown();
+            return parameter_.convertFrom0to1(shown != nullptr ? shown->shownNormalised() : parameter_.getValue());
+        }
         juce::String getCurrentValueAsString() const override {
             if (control_.expired())
                 return {};
-            return juce::String::fromUTF8(
-                dynamic_cast<hba::ui::ParameterControl&>(control_.frame_).valueText().c_str());
+            return juce::String::fromUTF8(control_.shown().valueText().c_str());
         }
         void setValue(double v) override { setNormalised(parameter_.convertTo0to1(static_cast<float>(v))); }
         void setValueAsString(const juce::String& s) override { setNormalised(parameter_.getValueForText(s)); }
@@ -78,7 +82,7 @@ class AccessibleControl final : public juce::Component {
         void setNormalised(float value) {
             if (isReadOnly())
                 return;
-            dynamic_cast<hba::ui::ParameterControl&>(control_.frame_).setFromNormalised(value);
+            control_.shown().setFromNormalised(value);
             control_.getAccessibilityHandler()->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
         }
         AccessibleControl& control_;

@@ -6,8 +6,11 @@
 #include <hba/kit/controls.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/mod.h>
+#include <hba/kit/pads.h>
 #include <hba/kit/shell.h>
 
+#include <hba/ui/controls.h>
+#include <hba/ui/menu.h>
 #include <hba/ui/touch_router.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -464,4 +467,250 @@ TEST_CASE("A finger on no control scrolls a narrow column, and the top stays put
     shell.host().scrollBy(10000.0f);
     CHECK(shell.host().scrolled() == std::round(50.0f * s) + std::round(900.0f * s) + std::round(300.0f * s) - 600.0f);
     shell.release();
+}
+
+namespace {
+
+// A chooser of `options` models in a window of its own, with a button under where its menu opens.
+struct MenuEditor {
+    MenuEditor(int options, float width, float height, bool touch) : shell(context, width, height), count(options) {
+        context.touch = touch;
+        shell.place(&chooser, {40.0f, 10.0f, 160.0f, 44.0f});
+        shell.place(&under, {40.0f, 60.0f, 160.0f, 44.0f});
+        shell.place(&beside, {width - 60.0f, 10.0f, 50.0f, 44.0f});
+        shell.finish();
+        shell.openOffscreen(static_cast<int>(width), static_cast<int>(height));
+    }
+    ~MenuEditor() { shell.release(); }
+
+    void tap(visage::Point at) {
+        shell.finger(1, Pointer::down, at.x, at.y);
+        shell.finger(1, Pointer::up, at.x, at.y);
+    }
+    hba::ui::Menu* menu() { return hba::ui::Menu::over(*shell.rootFrame().topParentFrame()); }
+    // The middle of an option's row, in the window.
+    static visage::Point row(const visage::PopupList& list, int option) {
+        const auto y = static_cast<float>(list.yForIndex(option)) - list.yPosition() + rowHeight(list) * 0.5f;
+        return list.positionInWindow() + visage::Point(30.0f, y);
+    }
+    static float rowHeight(const visage::PopupList& list) {
+        return static_cast<float>(list.yForIndex(1) - list.yForIndex(0));
+    }
+
+    PairModel model;
+    Context context{model};
+    hba::kit::Shell shell;
+    int count = 0, picked = 0, pressed = 0;
+    hba::kit::SessionChooser chooser{context,
+                                     "Filter",
+                                     [this] { return count; },
+                                     [](int i) { return "Model " + std::to_string(i); },
+                                     [this] { return picked; },
+                                     [this](int i) { picked = i; },
+                                     ""};
+    hba::kit::TextButton under{context, "Under", [this] { ++pressed; }};
+    hba::kit::TextButton beside{context, "Beside", [this] { ++pressed; }};
+};
+
+} // namespace
+
+TEST_CASE("A finger picks an option from an open menu", "[kit][touch][menu]") {
+    MenuEditor editor(4, 800.0f, 400.0f, true);
+    editor.tap({100.0f, 30.0f});
+    REQUIRE(editor.menu() != nullptr);
+    const auto& list = *editor.menu()->lists().front();
+    CHECK(MenuEditor::rowHeight(list) >= hba::ui::TouchRouter::kTarget);
+
+    // The row under the finger lights, and the finger can slide to another before it lifts.
+    const auto first = MenuEditor::row(list, 1), second = MenuEditor::row(list, 2);
+    editor.shell.finger(1, Pointer::down, first.x, first.y);
+    CHECK(list.hoverIndex() == 1);
+    editor.shell.finger(1, Pointer::drag, second.x, second.y);
+    CHECK(list.hoverIndex() == 2);
+    CHECK(editor.picked == 0);
+    editor.shell.finger(1, Pointer::up, second.x, second.y);
+    CHECK(editor.picked == 2);
+    CHECK(editor.menu() == nullptr);
+    CHECK(editor.pressed == 0);
+
+    // The menu that closed is no longer in the way of what it covered.
+    editor.tap({100.0f, 82.0f});
+    CHECK(editor.pressed == 1);
+}
+
+TEST_CASE("A finger's press shows no focus ring", "[kit][touch]") {
+    struct Control : visage::Frame {
+        Control() { setAcceptsKeystrokes(true); }
+        void focusChanged(bool focused, bool clicked) override {
+            cue.changed(focused, clicked);
+            presses += focused ? 1 : 0;
+        }
+        hba::ui::FocusVisibility cue;
+        int presses = 0;
+    };
+    PairModel model;
+    Context context(model);
+    Control control;
+    hba::kit::Shell shell(context, 400.0f, 400.0f);
+    shell.place(&control, {100.0f, 100.0f, 60.0f, 60.0f});
+    shell.finish();
+    shell.openOffscreen(400, 400);
+    // The shell tells a control it asks for the focus, as an iPad's window does, and not that it was clicked.
+    shell.finger(1, Pointer::down, 130.0f, 130.0f);
+    shell.finger(1, Pointer::up, 130.0f, 130.0f);
+    REQUIRE(control.presses == 1);
+    CHECK_FALSE(control.cue.visible);
+
+    // Nor when a menu it opened gives the focus back.
+    control.processFocusChanged(false, false);
+    control.processFocusChanged(true, false);
+    CHECK_FALSE(control.cue.visible);
+    control.cue.keyboardUsed();
+    CHECK(control.cue.visible);
+    shell.release();
+}
+
+TEST_CASE("A mouse's menu keeps Visage's rows and places", "[kit][touch][menu]") {
+    MenuEditor editor(4, 320.0f, 400.0f, false);
+    visage::PopupMenu menu;
+    visage::PopupMenu sub("A category whose submenu has no room beside it");
+    sub.addOption(2, "Silver Tines and every other name as long");
+    menu.addSubMenu(std::move(sub));
+    editor.context.showMenu(menu, editor.chooser);
+    REQUIRE(editor.menu() != nullptr);
+    const auto& list = *editor.menu()->lists().front();
+    CHECK(MenuEditor::rowHeight(list) == 22.0f);
+
+    // Visage finds the row under a mouse's release in the first list that has it, so none may lie over another.
+    editor.menu()->pick(MenuEditor::row(list, 0));
+    REQUIRE(editor.menu()->lists().size() == 2);
+    CHECK(editor.menu()->lists().back()->right() <= list.x());
+}
+
+TEST_CASE("A finger outside a menu closes it and presses nothing", "[kit][touch][menu]") {
+    MenuEditor editor(4, 800.0f, 400.0f, true);
+    editor.tap({100.0f, 30.0f});
+    REQUIRE(editor.menu() != nullptr);
+    const visage::Point beside(765.0f, 30.0f);
+    editor.tap(beside);
+    CHECK(editor.menu() == nullptr);
+    CHECK(editor.pressed == 0);
+    CHECK(editor.picked == 0);
+    editor.tap(beside);
+    CHECK(editor.pressed == 1);
+}
+
+TEST_CASE("A cancelled finger picks nothing and leaves the menu open", "[kit][touch][menu]") {
+    MenuEditor editor(4, 800.0f, 400.0f, true);
+    editor.tap({100.0f, 30.0f});
+    REQUIRE(editor.menu() != nullptr);
+    const auto& list = *editor.menu()->lists().front();
+    const auto at = MenuEditor::row(list, 2);
+    editor.shell.finger(1, Pointer::down, at.x, at.y);
+    editor.shell.finger(1, Pointer::cancel, at.x, at.y);
+    CHECK(editor.picked == 0);
+    CHECK(list.hoverIndex() == -1);
+    CHECK(editor.menu() != nullptr);
+}
+
+TEST_CASE("A finger scrolls a menu longer than the window", "[kit][touch][menu]") {
+    MenuEditor editor(23, 800.0f, 400.0f, true);
+    editor.tap({100.0f, 30.0f});
+    REQUIRE(editor.menu() != nullptr);
+    auto& list = *editor.menu()->lists().front();
+    REQUIRE(hba::ui::Menu::scrolls(list));
+    const float x = list.positionInWindow().x + 30.0f;
+
+    // The list follows the finger, which then picks nothing.
+    editor.shell.finger(1, Pointer::down, x, 300.0f);
+    editor.shell.finger(1, Pointer::drag, x, 200.0f);
+    CHECK(list.yPosition() == 100.0f);
+    editor.shell.finger(1, Pointer::drag, x, 150.0f);
+    CHECK(list.yPosition() == 150.0f);
+    editor.shell.finger(1, Pointer::up, x, 150.0f);
+    CHECK(editor.picked == 0);
+    REQUIRE(editor.menu() != nullptr);
+
+    // It stops at its end, where the last option can be picked.
+    for (int i = 0; i < 4; ++i) {
+        editor.shell.finger(1, Pointer::down, x, 390.0f);
+        editor.shell.finger(1, Pointer::drag, x, 10.0f);
+        editor.shell.finger(1, Pointer::up, x, 10.0f);
+    }
+    CHECK(list.yPosition() == list.renderHeight() - list.height());
+    editor.tap(MenuEditor::row(list, 22));
+    CHECK(editor.picked == 22);
+}
+
+TEST_CASE("One finger at a time plays a menu", "[kit][touch][menu]") {
+    MenuEditor editor(23, 800.0f, 400.0f, true);
+    editor.tap({100.0f, 30.0f});
+    REQUIRE(editor.menu() != nullptr);
+    const auto& list = *editor.menu()->lists().front();
+    const auto rested = MenuEditor::row(list, 2);
+    const float x = rested.x;
+
+    // A second finger neither scrolls the list from under the first nor closes the menu.
+    editor.shell.finger(1, Pointer::down, rested.x, rested.y);
+    editor.shell.finger(2, Pointer::down, x, 300.0f);
+    editor.shell.finger(2, Pointer::drag, x, 100.0f);
+    CHECK(list.yPosition() == 0.0f);
+    editor.shell.finger(2, Pointer::up, x, 100.0f);
+    editor.shell.finger(2, Pointer::down, 765.0f, 30.0f);
+    editor.shell.finger(2, Pointer::up, 765.0f, 30.0f);
+    REQUIRE(editor.menu() != nullptr);
+    CHECK(editor.picked == 0);
+    editor.shell.finger(1, Pointer::up, rested.x, rested.y);
+    CHECK(editor.picked == 2);
+    CHECK(editor.pressed == 0);
+}
+
+TEST_CASE("The finger that opened a menu picks nothing as it lifts", "[kit][touch][menu]") {
+    MenuEditor editor(4, 800.0f, 400.0f, true);
+    editor.shell.finger(1, Pointer::down, 100.0f, 30.0f);
+    REQUIRE(editor.menu() != nullptr);
+    const auto at = MenuEditor::row(*editor.menu()->lists().front(), 2);
+    editor.shell.finger(1, Pointer::drag, at.x, at.y);
+    editor.shell.finger(1, Pointer::up, at.x, at.y);
+    CHECK(editor.picked == 0);
+    CHECK(editor.menu() != nullptr);
+}
+
+TEST_CASE("A menu that loses the keyboard takes no more fingers", "[kit][touch][menu]") {
+    MenuEditor editor(4, 800.0f, 400.0f, true);
+    editor.tap({100.0f, 30.0f});
+    REQUIRE(editor.menu() != nullptr);
+    const auto at = MenuEditor::row(*editor.menu()->lists().front(), 2);
+    editor.menu()->processFocusChanged(false, false); // as when the window goes behind another
+    CHECK(editor.menu() == nullptr);
+    editor.tap(at);
+    CHECK(editor.picked == 0);
+}
+
+TEST_CASE("A finger opens a submenu that stays in a narrow window", "[kit][touch][menu]") {
+    MenuEditor editor(4, 320.0f, 600.0f, true);
+    int chosen = 0;
+    visage::PopupMenu menu;
+    menu.addOption(1, "Heading").enable(false);
+    visage::PopupMenu sub("Keys");
+    sub.addOption(2, "Silver Tines");
+    sub.addOption(3, "Quartz Electric");
+    menu.addSubMenu(std::move(sub));
+    menu.onSelection() = [&](int option) { chosen = option; };
+    editor.context.showMenu(menu, editor.chooser);
+    REQUIRE(editor.menu() != nullptr);
+
+    editor.tap(MenuEditor::row(*editor.menu()->lists().front(), 0));
+    REQUIRE(editor.menu() != nullptr); // a greyed option is not a choice
+    CHECK(chosen == 0);
+
+    editor.tap(MenuEditor::row(*editor.menu()->lists().front(), 1));
+    REQUIRE(editor.menu() != nullptr);
+    REQUIRE(editor.menu()->lists().size() == 2);
+    const auto& opened = *editor.menu()->lists().back();
+    CHECK(opened.x() >= 0.0f);
+    CHECK(opened.right() <= 320.0f);
+    editor.tap(MenuEditor::row(opened, 1));
+    CHECK(chosen == 3);
+    CHECK(editor.menu() == nullptr);
 }

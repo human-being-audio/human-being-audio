@@ -6,11 +6,13 @@
 #include <hba/host/accessible_controls.h>
 #include <hba/host/editor_dock.h>
 #include <hba/host/editor_scale.h>
+#include <hba/host/kit_menu.h>
 #include <hba/host/preset_library.h>
 #include <hba/host/tuning.h>
 #include <hba/host/visage_surface.h>
 #include <hba/kit/model.h>
 #include <hba/ui/editor_size.h>
+#include <hba/ui/menu.h>
 #include <hba/ui/preset_menu.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -83,10 +85,12 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         };
         if constexpr (requires { model_.setDragSource(this); })
             model_.setDragSource(this);
+#if !JUCE_IOS // there the app's window or a host's view decides the size
         if constexpr (requires { model_.openEditorSizeMenu; }) {
             model_.editorScale = [this] { return scale(); };
             model_.openEditorSizeMenu = [this](visage::Frame& anchor) { openSizeMenu(anchor); };
         }
+#endif
         static_assert(
             !requires { owner.presets; } || requires { owner.programs.select(0); },
             "Declare a public `hba::host::HostPrograms programs{*this, presets};` right after the "
@@ -316,11 +320,14 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         juce::PopupMenu menu;
         const auto presets = model_.presets();
         const int count = static_cast<int>(presets.size());
+        const int loaded = model_.selectedPresetIndex();
         hba::ui::forEachPresetGroup(presets, [&](const auto& category, std::size_t first, std::size_t last) {
             juce::PopupMenu group;
             for (std::size_t i = first; i < last; ++i)
-                group.addItem(static_cast<int>(i) + 1, juce::String::fromUTF8(presets[i].name.c_str()));
-            menu.addSubMenu(juce::String::fromUTF8(category.c_str()), group);
+                group.addItem(static_cast<int>(i) + 1, juce::String::fromUTF8(presets[i].name.c_str()), true,
+                              static_cast<int>(i) == loaded);
+            menu.addSubMenu(juce::String::fromUTF8(category.c_str()), group, true, juce::Image(),
+                            loaded >= static_cast<int>(first) && loaded < static_cast<int>(last));
         });
         menu.addSeparator();
         const int mutateId = count + 3;
@@ -332,25 +339,31 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         menu.addSeparator(); // JUCE drops it when no action went in
         menu.addItem(count + 1, hba::ui::kSaveUserPresetLabel);
         menu.addItem(count + 2, hba::ui::copyABMenuLabel(model_.isSlotB()));
+        const auto choose = [editor = juce::Component::SafePointer<StudioPluginEditor>(this), count, mutateId,
+                             actionsAt](int selection) {
+            if (!editor || selection == 0)
+                return;
+            if (selection == count + 1)
+                editor->model_.savePreset();
+            else if (selection == count + 2)
+                editor->model_.copyAB();
+            else if (selection == mutateId) {
+                if constexpr (requires { editor->model_.mutate(); })
+                    editor->model_.mutate();
+            } else if (selection >= actionsAt)
+                editor->presetAction(selection - actionsAt);
+            else
+                editor->model_.loadPreset(selection - 1);
+        };
+#if JUCE_IOS
+        auto shown = kitMenu(menu);
+        shown.onSelection() = choose;
+        view_.showMenu(shown, anchor);
+#else
         const auto area = anchorArea(anchor);
         menu.showMenuAsync(
-            juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(area)),
-            [editor = juce::Component::SafePointer<StudioPluginEditor>(this), count, mutateId,
-             actionsAt](int selection) {
-                if (!editor || selection == 0)
-                    return;
-                if (selection == count + 1)
-                    editor->model_.savePreset();
-                else if (selection == count + 2)
-                    editor->model_.copyAB();
-                else if (selection == mutateId) {
-                    if constexpr (requires { editor->model_.mutate(); })
-                        editor->model_.mutate();
-                } else if (selection >= actionsAt)
-                    editor->presetAction(selection - actionsAt);
-                else
-                    editor->model_.loadPreset(selection - 1);
-            });
+            juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(area)), choose);
+#endif
     }
 
     void attachWhenOnScreen() {

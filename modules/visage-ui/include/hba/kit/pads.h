@@ -24,9 +24,6 @@ class Chooser final : public ParamFrame {
     template <ParamEnum E>
     Chooser(Context& context, E id, std::string caption) : Chooser(context, static_cast<int>(id), std::move(caption)) {}
 
-    // When this returns false the choice recedes: nothing is reading it right now.
-    void setRelevant(std::function<bool()> provider) { relevant_ = std::move(provider); }
-
     void tick() override {
         if (!isDrawing()) {
             primed_ = false;
@@ -35,18 +32,16 @@ class Chooser final : public ParamFrame {
         hover_.target = active() ? 1.0f : 0.0f;
         if (hover_.step(context_.dt, 0.05f))
             redraw();
-        if (relevant_) {
-            presence_.target = relevant_() || active() ? 1.0f : 0.3f;
-            if (!primed_)
-                presence_.value = presence_.target;
-            presence_.step(context_.dt, 0.07f);
-            if (!primed_ || std::abs(presence_.value - shownPresence_) > 0.004f) {
-                shownPresence_ = presence_.value > 0.996f ? 1.0f : presence_.value;
-                setAlphaTransparency(shownPresence_);
-                redraw();
-            }
-            primed_ = true;
+        presence_.target = relevant() || active() ? 1.0f : kOutOfPlay;
+        if (!primed_)
+            presence_.value = presence_.target;
+        presence_.step(context_.dt, 0.07f);
+        if (!primed_ || std::abs(presence_.value - shownPresence_) > 0.004f) {
+            shownPresence_ = presence_.value > 0.996f ? 1.0f : presence_.value;
+            setAlphaTransparency(shownPresence_);
+            redraw();
         }
+        primed_ = true;
         ParamFrame::tick();
     }
 
@@ -74,7 +69,6 @@ class Chooser final : public ParamFrame {
     }
 
     std::string caption_;
-    std::function<bool()> relevant_;
     Smooth hover_, presence_;
     float shownPresence_ = 1.0f;
     bool primed_ = false;

@@ -32,6 +32,7 @@
         "shiftRepeat": 600.0,
         "shiftMix": 0.0,
         "gesture": "Flip",
+        "flipHits": "Any",
         "transientOn": true,
         "transientAttack": 9.0,
         "transientMix": 0.0

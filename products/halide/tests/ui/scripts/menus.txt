@@ -1,0 +1,39 @@
+# A menu that picks a value marks the one chosen: a filter's model, a route's source and destination (inside its
+# section's submenu), and a route's depth where it is one the menu offers.
+tick 10
+focus 3
+tick 20
+param filt2Model 4
+tick 4
+down 180 616
+up 180 616
+tick 4
+marked Morph 12
+choose HP 24
+expect filt2Model 10
+tick 4
+down 180 616
+up 180 616
+tick 4
+marked HP 24
+dismiss
+# Route 1, Macro 1 to Filter 1 Cutoff.
+focus 6 4
+tick 20
+down 415 540
+up 415 540
+tick 4
+marked Macro 1
+dismiss
+down 530 540
+up 530 540
+tick 4
+marked Filter 1 Cutoff
+choose Filter 1 Res
+tick 4
+down 530 540
+up 530 540
+tick 4
+marked Filter 1 Res
+dismiss
+expect gestures 0

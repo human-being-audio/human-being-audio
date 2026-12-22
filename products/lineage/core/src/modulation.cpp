@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-#include "ln/modulation.h"
+#include "ln/modulators.h"
 
 namespace ln {
 
@@ -57,6 +57,27 @@ ModRoutes defaultRoutes() noexcept {
 
 MacroNames defaultMacroNames() noexcept {
     return {"Filter", "Drive", "Tone", "Notch", "Motion", "Disperse", "Warmth", "Width"};
+}
+
+ModulationState modulationAt(const Params& params, const ModRoutes& routes, const ModCurves& curves,
+                             const LaneClock& clock, double velocity, int note) noexcept {
+    ModulationState state;
+    ModSourceValues sources = restingSources(params, velocity, note);
+    for (int m = 0; m < kModCount; ++m) {
+        const auto i = static_cast<std::size_t>(m);
+        const double send = modSend(params, curves, m, clock);
+        sources[static_cast<std::size_t>(modulatorSource(m))] = send;
+        state.modValue[i] = static_cast<float>(send);
+        state.modPhase[i] = static_cast<float>(modPhase(params, m, clock));
+        state.modTime[i] = modTime(params, m);
+        state.modClock[i] = state.modTime[i].tempo() ? clock.hostPpq : clock.freeSec;
+    }
+    for (std::size_t s = 0; s < sources.size(); ++s)
+        state.source[s] = static_cast<float>(sources[s]);
+    for (std::size_t r = 0; r < routes.size(); ++r)
+        state.route[r] = static_cast<float>(routeSend(routes[r], sources));
+    state.effective = modulated(params, routes, sources).values;
+    return state;
 }
 
 } // namespace ln

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "engine/AudioHistory.h"
+#include "engine/DrumHits.h"
 #include "engine/Performance.h"
 #include "engine/RealtimeAssert.h"
 
@@ -9,7 +10,9 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <numbers>
+#include <span>
 #include <stdexcept>
 
 namespace livecut::engine {
@@ -26,11 +29,7 @@ class PerformanceReader {
             throw std::length_error("Performance needs five beats of stereo history");
         hop = frames(.012);
         release = frames(.004);
-        lowAlpha = 1 - std::exp(-2 * std::numbers::pi * 175 / rate);
-        highAlpha = 1 - std::exp(-2 * std::numbers::pi * 2800 / rate);
-        decay = std::exp(-1 / (.012 * rate));
-        rise = 1 - std::exp(-1 / (.001 * rate));
-        hold = std::exp(-1 / (.12 * rate));
+        drums.prepare(rate);
         reset();
     }
 
@@ -41,10 +40,10 @@ class PerformanceReader {
         clock = 0;
         previousAge = -1;
         join = {};
-        detector = {};
-        hits = {};
+        drums.reset();
         for (auto& beat : firstBeat)
             beat = -1;
+        backbeat = {};
         section = {};
     }
 
@@ -63,13 +62,14 @@ class PerformanceReader {
             for (std::size_t i = firstBeat.size() - 1; i > 0; --i)
                 firstBeat[i] = firstBeat[i - 1];
             firstBeat[0] = now - age;
+            rememberSnares();
             frontPeak = 0;
             patternLength = 0;
             picked = -1;
-            const auto& last = hits[detector.slot];
-            strike = last.level > 0 && now - last.start < hop ? now : -1;
+            const auto& last = drums.latest();
+            strike = last.held() && now - last.at < hop ? now : -1;
         }
-        if (detect(input, now)) {
+        if (drums.process(input, now)) {
             if (strike < 0)
                 strike = now;
             if (now - strike >= frames(.048))
@@ -87,6 +87,9 @@ class PerformanceReader {
             return input;
         if (patternLength != beatFrames || patternMove != move)
             plan(move, beatFrames);
+        // The beat's own first drum plays until the new rhythm begins, so Flip waits until then to hear what it was.
+        if (move.mode == Gesture::flip && !drumsLaid && age >= steps[0].start - closing(beatFrames))
+            layDrums();
         return (move.mode == Gesture::flip || move.mode == Gesture::tape) ? playSlices(input, age) : play(input, age);
     }
 
@@ -113,6 +116,19 @@ class PerformanceReader {
         return out;
     }
 
+    // A step of the new rhythm, in frames of its beat, and the earlier drum that plays there.
+    struct DrumSlice {
+        int start, stop, gate;
+        std::int64_t source;
+        Drum drum;
+    };
+    // Counts the beats Flip has laid drums over, so a caller can tell a new one.
+    unsigned flips() const noexcept HBA_NONBLOCKING { return flipCount; }
+    // What Flip has laid over the current beat: empty until its first step is due, and for every other gesture.
+    std::span<const DrumSlice> flipped() const noexcept HBA_NONBLOCKING {
+        return {drumSlices.data(), patternLength > 0 && drumsLaid ? count : 0};
+    }
+
   private:
     struct {
         StereoFrame previous{}, offset{};
@@ -127,74 +143,24 @@ class PerformanceReader {
     int hop = 576, release = 192, previousAge = -1;
 
     std::array<Frame, 5> firstBeat{};
-    double lowAlpha = 0, highAlpha = 0, decay = 0, rise = 0, hold = 0;
+    DrumHits drums;
 
-    // Score the first 44 ms of an attack, preferring a stick with both a
-    // midrange body and some top over a bare hat or a loud low thump.
-    struct Hit {
-        Frame start = 0;
-        double level = 0, bass = 0, body = 0, top = 0;
-        double score() const noexcept HBA_NONBLOCKING { return level * top * body / (.3 * body + bass + 1.e-5); }
-    };
-    std::array<Hit, 128> hits{};
-    struct {
-        std::size_t slot = 0;
-        double peak = 0, full = 0, fast = 0, slow = 0, crest = 0;
-        std::array<double, 2> low{}, high{}, last{};
-    } detector;
-
-    bool detect(StereoFrame input, Frame now) noexcept HBA_NONBLOCKING {
-        double level = 0, edge = 0, top = 0, bass = 0, body = 0;
-        const std::array<double, 2> data{input.left, input.right};
-        for (std::size_t i = 0; i < data.size(); ++i) {
-            const double x = data[i], delta = x - detector.last[i];
-            detector.last[i] = x;
-            level += x * x;
-            edge += 12 * delta * delta;
-            const auto lo = detector.low[i] += lowAlpha * (x - detector.low[i]);
-            const auto hi = detector.high[i] += highAlpha * (x - detector.high[i]);
-            bass += lo * lo;
-            body += (hi - lo) * (hi - lo);
-            top += (x - hi) * (x - hi);
-        }
-        // A peak catches the very first sample of a stick. A second path
-        // catches hats that rise through a loud snare without a sudden peak.
-        level += edge;
-        detector.full += rise * (level - detector.full);
-        detector.fast += rise * (edge - detector.fast);
-        detector.crest = std::max(detector.fast, detector.crest * hold);
-        const bool bright = detector.fast > .16 * detector.full && detector.fast > 1.5625 * detector.slow &&
-                            std::sqrt(detector.fast) - std::sqrt(detector.slow) > .14 * std::sqrt(detector.crest);
-        const auto& last = hits[detector.slot];
-        const bool onset = level > 1.e-8 && (bright || level > detector.peak * 3.5) &&
-                           (last.level == 0 || now - last.start >= frames(.034));
-        detector.slow += (1 - decay) * (edge - detector.slow);
-        detector.peak = std::max(level, detector.peak * decay);
-        if (onset) {
-            detector.slot = (detector.slot + 1) % hits.size();
-            hits[detector.slot] = {now, level};
-        }
-        auto& hit = hits[detector.slot];
-        if (hit.level > 0 && now - hit.start < frames(.044)) {
-            if (now - hit.start < frames(.004))
-                hit.level = std::max(hit.level, level);
-            hit.bass += bass;
-            hit.body += body;
-            hit.top += top;
-        }
-        return onset;
+    // Prefers a stick with both a midrange body and some top over a bare hat or a loud low thump.
+    static double accent(const DrumHits::Hit& hit) noexcept HBA_NONBLOCKING {
+        const auto& e = hit.energy;
+        return hit.level * e[DrumHits::top] * e[DrumHits::body] / (.3 * e[DrumHits::body] + e[DrumHits::bass] + 1.e-5);
     }
 
     Frame donor(Frame start, int length) const noexcept HBA_NONBLOCKING {
         Frame pos = start;
         double best = 0;
-        for (const auto& hit : hits) {
-            if (hit.start < start - length * 2LL - length / 10 || hit.start > start + length * 6LL / 100 ||
-                hit.start < history.retainedRegion().firstFrame)
+        for (const auto& hit : drums.hits()) {
+            if (hit.at < start - length * 2LL - length / 10 || hit.at > start + length * 6LL / 100 ||
+                hit.at < history.retainedRegion().firstFrame)
                 continue;
-            const double value = hit.score();
+            const double value = accent(hit);
             if (value > best) {
-                pos = hit.start;
+                pos = hit.at;
                 best = value;
             }
         }
@@ -213,59 +179,237 @@ class PerformanceReader {
     Frame picked = -1, strike = -1;
     float frontPeak = 0;
 
-    struct DrumSlice {
-        int start, stop, gate;
-        Frame source;
-    };
     std::array<DrumSlice, 4> drumSlices{};
 
-    // Flip keeps the first drum, then permutes distinct earlier attacks. The
-    // nearest unused hit in the requested beat wins. Sparse breaks can borrow
-    // from another completed beat, never from the incoming slice or an echo.
-    void planFlip(double x, double y, std::size_t variant, bool end, int length) noexcept HBA_NONBLOCKING {
-        constexpr int rhythms[][5] = {{5, 8}, {2, 6, 8}, {3, 5, 7, 8}, {2, 4, 7, 8}, {2, 3, 5, 7, 8}};
-        constexpr int cells[][4] = {{2, 0, 3, 1}, {1, 3, 0, 2}, {3, 1, 2, 0}};
-        const auto& grid = rhythms[std::min(4, static_cast<int>(5 * x) + static_cast<int>(end))];
-        const auto& order = cells[(variant + static_cast<std::size_t>(end)) % 3];
-        const auto reach = 1 + std::min(3, static_cast<int>(4 * y));
-        const auto oldest = history.retainedRegion().firstFrame;
-        for (int j = 0; grid[j] < 8; ++j) {
-            Frame source = -1;
-            double best = 10.;
-            for (const auto& hit : hits) {
-                if (hit.level == 0 || hit.start < oldest || hit.start >= firstBeat[0])
-                    continue;
-                bool used = false;
-                for (std::size_t k = 0; k < count; ++k)
-                    used = used || drumSlices[k].source == hit.start;
-                if (used)
-                    continue;
-                for (std::size_t back = 1; back < firstBeat.size(); ++back) {
-                    const auto start = firstBeat[back], stop = firstBeat[back - 1];
-                    if (start < 0 || hit.start < start || hit.start >= stop)
-                        continue;
-                    const double phase = static_cast<double>(hit.start - start) / static_cast<double>(stop - start);
-                    const double distance = std::abs(static_cast<int>(back) - reach) + std::abs(phase - .25 * order[j]);
-                    if (distance < best) {
-                        best = distance;
-                        source = hit.start;
-                    }
-                    break;
-                }
+    // Flip's rhythm for this beat: where each step starts and whether the break has a snare of its own there.
+    struct Step {
+        int start;
+        Drums keeps = 0; // the drum whose place it took
+        double at = 0;   // that place, in beats
+    };
+    std::array<Step, 4> steps{};
+    std::size_t stepCount = 0;
+    int stepsEnd = 0;
+    bool drumsLaid = false, opensOnSnare = false;
+    unsigned flipCount = 0;
+
+    static constexpr int kRhythms[][5] = {{5, 8}, {2, 6, 8}, {3, 5, 7, 8}, {2, 4, 7, 8}, {2, 3, 5, 7, 8}};
+    static const auto& rhythm(const PerformanceMove& move) noexcept HBA_NONBLOCKING {
+        const float x = std::clamp(move.x, 0.f, 1.f);
+        return kRhythms[std::min(4, static_cast<int>(5. * x) + static_cast<int>(move.end))];
+    }
+    static int step(int eighth, int length) noexcept HBA_NONBLOCKING {
+        return static_cast<int>(std::lround(length * (eighth / 8.)));
+    }
+    int closing(int length) const noexcept HBA_NONBLOCKING { return std::max(1, std::min(release / 3, length / 32)); }
+    // The drums a step of the new rhythm may hold, those of them it would rather, and those to take when the break has
+    // none. A layer may only be a kick under a loud hat, so a step takes one for a snare when it has heard no other.
+    struct Role {
+        Drums wanted, allowed, instead;
+    };
+    static constexpr Drums kWithSnare = only(Drum::snare) | only(Drum::layered);
+    static constexpr Role kSnare{only(Drum::snare), only(Drum::snare), only(Drum::layered)};
+
+    // Where the snares of a beat fall, in beats from its line, alone or on a kick. One played just ahead of a line
+    // belongs to that beat.
+    struct Place {
+        double at;
+        Drum drum;
+    };
+    struct Snares {
+        std::array<Place, 4> found{};
+        std::size_t count = 0;
+        bool heard = false;
+        std::span<const Place> places() const noexcept HBA_NONBLOCKING { return {found.data(), count}; }
+    };
+    static constexpr double kAhead = 1. / 16, kOpening = 1. / 8;
+    static constexpr std::size_t kBar = 4, kPhrase = 4 * kBar;
+    std::array<Snares, 2 * kPhrase + 1> backbeat{}; // by how many beats ago
+    std::size_t lastPass = kBar;                    // how many beats ago this one was last played
+
+    void rememberSnares() noexcept HBA_NONBLOCKING {
+        for (std::size_t i = backbeat.size() - 1; i > 0; --i)
+            backbeat[i] = backbeat[i - 1];
+        backbeat[0] = {};
+        const auto start = firstBeat[1];
+        if (start < 0)
+            return;
+        auto& beat = backbeat[1];
+        beat.heard = true;
+        const auto length = static_cast<double>(firstBeat[0] - start);
+        for (std::size_t n = 0; n < DrumHits::kHits && beat.count < beat.found.size(); ++n) {
+            const auto& hit = drums.recent(n);
+            const double at = static_cast<double>(hit.at - start) / length;
+            if (!hit.held() || at < -kAhead)
+                break;
+            if (const auto drum = drums.drum(hit); at < 1 - kAhead && (kWithSnare & only(drum)) != 0)
+                beat.found[beat.count++] = {at, drum};
+        }
+    }
+
+    static std::size_t unmatched(const Snares& a, const Snares& b) noexcept HBA_NONBLOCKING {
+        std::size_t alone = 0;
+        for (const auto& x : a.places())
+            alone += std::ranges::none_of(
+                b.places(), [&x](const Place& y) noexcept HBA_NONBLOCKING { return std::abs(x.at - y.at) < kAhead; });
+        return alone;
+    }
+
+    // How many beats back this one was last played. Breaks repeat after one, two or four bars, and the one that has
+    // been right lately is the shortest whose snares agree best over the last four bars.
+    std::size_t repeat() const noexcept HBA_NONBLOCKING {
+        std::size_t best = kBar;
+        for (const std::size_t back : {2 * kBar, kPhrase}) {
+            std::size_t compared = 0, missed = 0, bestMissed = 0;
+            for (std::size_t beat = 1; beat <= kPhrase && backbeat[beat + back].heard; ++beat, ++compared) {
+                const auto& now = backbeat[beat];
+                missed += unmatched(now, backbeat[beat + back]) + unmatched(backbeat[beat + back], now);
+                bestMissed += unmatched(now, backbeat[beat + best]) + unmatched(backbeat[beat + best], now);
             }
-            if (source < 0)
+            if (compared >= kBar && missed < bestMissed)
+                best = back;
+        }
+        return best;
+    }
+
+    bool opensOn(Drums any, Frame beat, int length) const noexcept HBA_NONBLOCKING {
+        return beat >= 0 && std::ranges::any_of(drums.hits(), [&](const DrumHits::Hit& hit) noexcept HBA_NONBLOCKING {
+                   return hit.held() && hit.at >= beat - length / 16 && hit.at < beat + length / 8 &&
+                          (any & only(drums.drum(hit))) != 0;
+               });
+    }
+
+    // Every bar is four of these beats whatever its meter, so in three or seven a snare falls inside one. Backbeat
+    // moves the nearest step onto each place a snare had when this beat last came round, and stops short of one that
+    // comes just ahead of the next beat.
+    void layRhythm(const PerformanceMove& move, int length) noexcept HBA_NONBLOCKING {
+        const auto& grid = rhythm(move);
+        for (stepCount = 0; grid[stepCount] < 8; ++stepCount)
+            steps[stepCount] = {step(grid[stepCount], length)};
+        stepsEnd = length;
+        drumsLaid = opensOnSnare = false;
+        if (move.hits != lc::FlipHits::backbeat)
+            return;
+        const auto back = lastPass = repeat();
+        const std::span rhythmSteps(steps.data(), stepCount);
+        for (const auto& [at, drum] : backbeat[back].places()) {
+            if (at < kOpening) {
+                opensOnSnare |= drum == Drum::snare;
+                continue;
+            }
+            const int place = static_cast<int>(std::lround(length * at));
+            Step* nearest = nullptr;
+            for (auto& s : rhythmSteps)
+                if (s.keeps == 0 &&
+                    (nearest == nullptr || std::abs(s.start - place) < std::abs(nearest->start - place)))
+                    nearest = &s;
+            if (nearest != nullptr)
+                *nearest = {place, only(drum), at};
+        }
+        for (const auto& next : backbeat[back - 1].places())
+            if (next.at < 0)
+                stepsEnd = std::min(stepsEnd, static_cast<int>(std::lround(length * (1 + next.at))) - frames(.004));
+        std::ranges::sort(rhythmSteps, {}, &Step::start);
+    }
+
+    // Backbeat leaves the snares where the break has them. A beat that last opened on one and has lost it gets
+    // it back on the first step, and the last beat of the phrase is a fill.
+    static Role role(const PerformanceMove& move, int step, bool owed) noexcept HBA_NONBLOCKING {
+        switch (move.hits) {
+        case lc::FlipHits::kicks:
+            return {only(Drum::kick), only(Drum::kick), only(Drum::layered)};
+        case lc::FlipHits::snares:
+            return kSnare;
+        case lc::FlipHits::hats:
+            return {only(Drum::other), only(Drum::other), 0};
+        case lc::FlipHits::backbeat:
+            if (owed || (move.end && step != 1))
+                return kSnare;
+            if (move.end)
+                return {only(Drum::kick), kEveryDrum, 0};
+            return {only((step + move.variant) % 2 == 0 ? Drum::kick : Drum::other), kEveryDrum & ~kWithSnare, 0};
+        case lc::FlipHits::any:
+            break;
+        }
+        return {kEveryDrum, kEveryDrum, 0};
+    }
+
+    // The nearest earlier hit to `back` beats and `phase` of a beat ago that is allowed. Any never plays a hit
+    // twice in a beat. The others may, as two bars can hold a single snare.
+    const DrumHits::Hit* pick(Drums wanted, Drums allowed, int back, double phase,
+                              bool repeats) const noexcept HBA_NONBLOCKING {
+        const auto oldest = history.retainedRegion().firstFrame;
+        const DrumHits::Hit* nearest = nullptr;
+        double best = std::numeric_limits<double>::max();
+        for (const auto& hit : drums.hits()) {
+            if (!hit.held() || hit.at < oldest || hit.at >= firstBeat[0])
+                continue;
+            const auto kind = only(drums.drum(hit));
+            const bool used =
+                std::ranges::any_of(std::span(drumSlices.data(), count),
+                                    [&](const DrumSlice& s) noexcept HBA_NONBLOCKING { return s.source == hit.at; });
+            if ((allowed & kind) == 0 || (used && !repeats))
+                continue;
+            for (std::size_t beat = 1; beat < firstBeat.size(); ++beat) {
+                const auto start = firstBeat[beat], stop = firstBeat[beat - 1];
+                if (start < 0 || hit.at < start || hit.at >= stop)
+                    continue;
+                const double at = static_cast<double>(hit.at - start) / static_cast<double>(stop - start);
+                // A drum of the wrong kind or one already placed is worse than the farthest of the right one.
+                const double distance = std::abs(static_cast<int>(beat) - back) + std::abs(at - phase) +
+                                        ((wanted & kind) == 0 ? 5. : 0.) + (used ? 5. : 0.);
+                if (distance < best) {
+                    best = distance;
+                    nearest = &hit;
+                }
+                break;
+            }
+        }
+        return nearest;
+    }
+
+    // Flip keeps the first drum, then lays earlier attacks on a new rhythm. The nearest hit in the requested beat
+    // that is the drum the step asks for wins. Sparse breaks can borrow from another completed beat, never from the
+    // incoming slice or an echo.
+    void layDrums() noexcept HBA_NONBLOCKING {
+        constexpr int cells[][4] = {{2, 0, 3, 1}, {1, 3, 0, 2}, {3, 1, 2, 0}};
+        const auto& move = patternMove;
+        drumsLaid = true;
+        ++flipCount;
+        const auto variant = static_cast<std::size_t>(std::clamp(move.variant, 0, 2));
+        const auto& order = cells[(variant + static_cast<std::size_t>(move.end)) % 3];
+        const auto reach = 1 + std::min(3, static_cast<int>(4. * std::clamp(move.y, 0.f, 1.f)));
+        const bool lost = opensOnSnare && !opensOn(kWithSnare, firstBeat[0], patternLength);
+        const bool repeats = move.hits != lc::FlipHits::any;
+        for (std::size_t j = 0; j < stepCount; ++j) {
+            const double phase = .25 * order[j];
+            const auto keeps = steps[j].keeps;
+            const bool owed = keeps == only(Drum::snare) || (lost && j == 0);
+            const auto part = role(move, static_cast<int>(j), owed);
+            // A kick with a loud stick can pass for a snare on a kick, so a place that had one gets the same hit back:
+            // whichever it was, the break had it there.
+            const auto* hit = keeps == only(Drum::layered)
+                                  ? pick(keeps, keeps, static_cast<int>(lastPass), steps[j].at, repeats)
+                                  : nullptr;
+            if (hit == nullptr)
+                hit = pick(part.wanted, part.allowed, reach, phase, repeats);
+            if (hit == nullptr)
+                hit = pick(part.instead, part.instead, reach, phase, repeats);
+            // A loop with nothing but snares in it has no backbeat to keep.
+            if (hit == nullptr && move.hits == lc::FlipHits::backbeat)
+                hit = pick(kEveryDrum, kEveryDrum, reach, phase, false);
+            if (hit == nullptr)
                 break;
             // Never smuggle a second strike into a longer slot. Silence
             // after the selected drum belongs to the rhythm.
             auto next = firstBeat[0];
-            for (const auto& hit : hits) {
-                if (hit.level > 0 && hit.start > source && hit.start < next)
-                    next = hit.start;
+            for (const auto& other : drums.hits()) {
+                if (other.held() && other.at > hit->at && other.at < next)
+                    next = other.at;
             }
-            const int start = static_cast<int>(std::lround(length * (grid[j] / 8.)));
-            const int stop = static_cast<int>(std::lround(length * (grid[j + 1] / 8.)));
-            drumSlices[count++] = {start, stop, start + static_cast<int>(std::min<Frame>(stop - start, next - source)),
-                                   source};
+            const int start = steps[j].start, stop = j + 1 < stepCount ? steps[j + 1].start : stepsEnd;
+            drumSlices[count++] = {start, stop, start + static_cast<int>(std::min<Frame>(stop - start, next - hit->at)),
+                                   hit->at, drums.drum(*hit)};
         }
     }
 
@@ -282,7 +426,7 @@ class PerformanceReader {
             tape && strike >= 0 && leadIn >= 0 && leadIn < std::min(frames(.024), drumSlices[0].start / 2);
         if (tape && !fromStrike && frontPeak < .0001f)
             return input;
-        const int lead = std::max(1, std::min(release / 3, patternLength / 32));
+        const int lead = closing(patternLength);
         const auto gate = [&](int end) { return fade(static_cast<double>(end - 1 - age) / lead); };
         if (age < drumSlices[0].start)
             return blend({}, input, gate(drumSlices[0].start));
@@ -343,7 +487,7 @@ class PerformanceReader {
         const double x = std::clamp(move.x, 0.f, 1.f), y = std::clamp(move.y, 0.f, 1.f);
         const auto mode = move.mode;
         if (mode == Gesture::flip) {
-            planFlip(x, y, r, move.end, length);
+            layRhythm(move, length);
         } else if (mode == Gesture::reply) {
             constexpr double offsets[][5] = {{.5, 1}, {.375, .75, 1}, {.25, .625, .875, 1}, {.25, .5, .75, .875, 1}};
             constexpr int notes[][4] = {{0, -5, 0, -12}, {0, 7, 0, -5}, {-5, 0, -12, 0}};
@@ -355,9 +499,8 @@ class PerformanceReader {
             constexpr int patterns[][4] = {{6, 8}, {4, 8}, {3, 6, 8}, {2, 4, 6, 8}};
             const auto& grid = patterns[std::min(3, static_cast<int>(4 * x) + static_cast<int>(move.end))];
             for (int j = 0; grid[j] < 8; ++j) {
-                const int start = static_cast<int>(std::lround(length * (grid[j] / 8.)));
-                const int stop = static_cast<int>(std::lround(length * (grid[j + 1] / 8.)));
-                drumSlices[count++] = {start, stop, stop, firstBeat[0]};
+                const int start = step(grid[j], length), stop = step(grid[j + 1], length);
+                drumSlices[count++] = {start, stop, stop, firstBeat[0], Drum::other};
             }
         } else if (mode == Gesture::rush || mode == Gesture::warpCut) {
             const bool rush = mode == Gesture::rush;

@@ -68,7 +68,8 @@ engine for each.
   level by up to 19 dB. Draw at playing level, or label the picture small-signal. Measure at the engine's real
   rate, not a fixed 96 kHz.
 - **Handles sit on their curve.** A cutoff handle sits on the response at the cutoff, not at a formula's guess
-  of the peak. A control the selected mode ignores is marked irrelevant (`setRelevant([&ctx] { return /* it plays */; })`: a function, read as it draws).
+  of the peak. A control the selected mode ignores is marked irrelevant (`setRelevant([&ctx] { return /* it plays */; })`: a function, read as it draws; `Model::inPlay`
+  says it of every control at once, handles and envelopes included, as Subprint does while a print is open).
 - **Reach bars go through the engine's own apply function.** A log destination with a power skew moves in
   octaves: drawing the reach linearly put Tract Form's bars 38–53% wrong.
 - **Tables where exactness is cheap.** A response map read at control rate goes through `mapSource`. A

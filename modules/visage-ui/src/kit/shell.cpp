@@ -36,9 +36,21 @@ Shell::Shell(Context& context, float designWidth, float designHeight)
     tipOverlay_ = makeTipOverlay(context_);
     learnOverlay_ = makeLearnOverlay(context_);
     host_.onKeyInput = [this] { context_.hideTip(); };
-    host_.onFocusUnheld = [this](visage::Frame& frame) { setFocus(&frame, false); };
     host_.touch().pressedElsewhere = [this](const visage::Frame* frame) { return frame == pressed_; };
-    host_.touch().focus = [this](visage::Frame* frame) { setFocus(frame, true); };
+    // Off screen no window gives the keyboard to the control that asks for it, so the shell does.
+    auto& window = host_.window();
+    auto& events = *window.eventHandler();
+    events.request_keyboard_focus = [this, &window, ask = events.request_keyboard_focus](visage::Frame* frame) {
+        if (window.window() != nullptr)
+            ask(frame);
+        else if (frame != focused_ || !showing(focused_))
+            setFocus(frame, false);
+    };
+    events.keyboard_focused_frame = [this, &window, held = events.keyboard_focused_frame]() -> visage::Frame* {
+        if (window.window() != nullptr)
+            return held();
+        return showing(focused_) ? focused_ : nullptr;
+    };
 }
 
 Shell::~Shell() { release(); }
@@ -48,6 +60,9 @@ void Shell::release() {
         field_.parent()->removeChild(&field_);
     context_.editText = nullptr;
     pressed_ = hovered_ = focused_ = nullptr;
+    auto& events = *host_.window().eventHandler(); // a control going away with the editor asks nothing more
+    events.request_keyboard_focus = nullptr;
+    events.keyboard_focused_frame = nullptr;
 }
 
 void Shell::finish() {
@@ -234,10 +249,6 @@ void Shell::finger(int finger, Pointer phase, float designX, float designY) {
 }
 
 bool Shell::key(visage::KeyCode code, int modifiers) {
-    // Off screen there is no window to hand the keyboard to the waiting overlay, so it is asked first while it would
-    // hold it.
-    if (learnOverlay_->acceptsKeystrokes())
-        return learnOverlay_->onKeyPress().callback(visage::KeyEvent(code, modifiers, true));
     if (!showing(focused_))
         focused_ = nullptr;
     for (visage::Frame* frame = focused_; frame != nullptr; frame = frame->parent()) {
@@ -261,8 +272,8 @@ void Shell::setFocus(visage::Frame* frame, bool clicked) {
 bool Shell::showing(const visage::Frame* frame) {
     if (frame == nullptr)
         return false;
-    visage::Frame& window = host_.window();
-    if (frame == &window)
+    const visage::Frame& top = *host_.window().topParentFrame(); // a menu opens beside the window's own frame
+    if (frame == &top)
         return true;
     const std::function<bool(const visage::Frame&)> holds = [&](const visage::Frame& f) {
         for (const auto* child : f.children())
@@ -270,7 +281,7 @@ bool Shell::showing(const visage::Frame* frame) {
                 return true;
         return false;
     };
-    return holds(window);
+    return holds(top);
 }
 
 std::string Shell::focusedName() {
@@ -331,15 +342,27 @@ const visage::PopupMenu* findOption(const visage::PopupMenu& menu, const std::st
     }
     return nullptr;
 }
+
+void collectMarked(const visage::PopupMenu& menu, std::vector<std::string>& names) {
+    for (const auto& option : menu.options()) {
+        if (option.hasOptions())
+            collectMarked(option, names);
+        else if (option.selected())
+            names.push_back(option.name().toUtf8());
+    }
+}
 } // namespace
 
 bool Shell::learnHoldsKeys() const { return learnOverlay_->acceptsKeystrokes(); }
 
 void Shell::dismiss() {
     context_.shownMenu.reset();
-    for (auto* child : host_.window().topParentFrame()->children()) {
-        if (dynamic_cast<visage::PopupMenuFrame*>(child) != nullptr)
-            child->setVisible(false);
+    const auto children = host_.window().topParentFrame()->children(); // a menu that closes leaves the window
+    for (auto* child : children) {
+        if (auto* menu = dynamic_cast<visage::PopupMenuFrame*>(child)) {
+            menu->exit();
+            menu->timerCallback(); // no event loop off screen: this gives the keyboard back to what had it
+        }
     }
 }
 
@@ -351,6 +374,13 @@ std::optional<bool> Shell::offers(const std::string& label) const {
     if (findOption(*context_.shownMenu, label, false) != nullptr)
         return false;
     return std::nullopt;
+}
+
+std::vector<std::string> Shell::marked() const {
+    std::vector<std::string> names;
+    if (context_.shownMenu)
+        collectMarked(*context_.shownMenu, names);
+    return names;
 }
 
 bool Shell::choose(const std::string& label) {

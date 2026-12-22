@@ -483,6 +483,21 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
                 std::cerr << cmd << " " << label << ": " << found << "\n";
                 ++failures;
             }
+        } else if (cmd == "marked") { // the menu last opened marks this option as the one chosen
+            if (done())
+                return invalid("expected a non-empty name");
+            std::string label;
+            std::getline(ls, label);
+            if (!label.empty() && label.front() == ' ')
+                label.erase(0, 1);
+            const auto names = shell.marked();
+            if (std::none_of(names.begin(), names.end(), [&](const auto& name) { return name.starts_with(label); })) {
+                std::cerr << "marked " << label << ": the menu marks";
+                for (const auto& name : names)
+                    std::cerr << " [" << name << "]";
+                std::cerr << (names.empty() ? " nothing\n" : "\n");
+                ++failures;
+            }
         } else if (cmd == "dismiss") { // closes the menu last opened without choosing
             if (!done())
                 return invalid("expected no operands");

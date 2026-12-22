@@ -41,6 +41,11 @@ float peakAndFinite(const juce::AudioBuffer<float>& buf, bool& allFinite) {
     }
     return peak;
 }
+
+void printNow(ln::PluginProcessor& proc, bool stack) {
+    proc.triggerPrint(stack);
+    REQUIRE(proc.printStore.waitForIdle(10000));
+}
 } // namespace
 
 TEST_CASE("Lineage 2.0 exposes 64 automatable parameters in exact banks of 8", "[plugin][host]") {
@@ -163,7 +168,7 @@ TEST_CASE("Lineage live PrintStore Gen-2 bake and Gen-3 stack publish lock-free"
     REQUIRE(proc.printStore.waitForIdle(10000));
     proc.printStore.clear();
 
-    proc.triggerPrintSync(false);
+    printNow(proc, false);
     REQUIRE(proc.printStore.generation() == 2);
     REQUIRE(proc.printStore.state() == ln::ui::PrintState::ready);
 
@@ -191,7 +196,7 @@ TEST_CASE("Lineage live PrintStore Gen-2 bake and Gen-3 stack publish lock-free"
     CHECK(model.visuals().generation == 2);
 
     // Stack Gen 3, then test non-destructive generation Step-Back!
-    proc.triggerPrintSync(true);
+    printNow(proc, true);
     CHECK(proc.printStore.generation() == 3);
     REQUIRE(proc.printStore.canStepBack());
 
@@ -254,15 +259,15 @@ TEST_CASE("Lineage state round-trip, matrix routes, MapCurves, Undo/Redo and A/B
     CHECK(restoredRoutes[31].map.count == 3);
 }
 
-TEST_CASE("Lineage host session retains exact stacked PCM and clears former step-back history", "[plugin][recall]") {
+TEST_CASE("Lineage host session retains exact stacked PCM and the prints below it", "[plugin][recall]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000, 64);
     REQUIRE(proc.printStore.waitForIdle(10000));
     proc.printStore.clear();
-    proc.triggerPrintSync(false);
-    proc.triggerPrintSync(true);
-    const auto expected = proc.printStore.copyBuffer();
+    printNow(proc, false);
+    printNow(proc, true);
+    const auto expected = *proc.printStore.playing();
     REQUIRE(expected.generation == 3);
     juce::MemoryBlock saved;
     proc.getStateInformation(saved);
@@ -270,7 +275,7 @@ TEST_CASE("Lineage host session retains exact stacked PCM and clears former step
     restored.prepareToPlay(44100, 256);
     restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     REQUIRE(restored.printStore.waitForIdle());
-    const auto actual = restored.printStore.copyBuffer();
+    const auto actual = *restored.printStore.playing();
     CHECK(actual.generation == expected.generation);
     CHECK(actual.length == expected.length);
     CHECK(actual.sampleRate == expected.sampleRate);
@@ -278,7 +283,7 @@ TEST_CASE("Lineage host session retains exact stacked PCM and clears former step
     CHECK(actual.label == expected.label);
     CHECK(bool(actual.left == expected.left));
     CHECK(bool(actual.right == expected.right));
-    CHECK_FALSE(restored.printStore.canStepBack());
+    CHECK(restored.printStore.canStepBack());
     ln::PluginModel model(proc);
     model.toggleAB();
     proc.printStore.clear();
@@ -322,18 +327,18 @@ TEST_CASE("Lineage migrates legacy host print metadata", "[plugin][recall][legac
         ln::PluginProcessor reference;
         REQUIRE(reference.printStore.waitForIdle(10000));
         REQUIRE(reference.printStore.loadAudioFile(wav.getFile(), 48000));
-        CHECK(reference.printStore.snapshot().audio->rootMidiNote == 36);
+        CHECK(reference.printStore.playing()->rootMidiNote == 36);
         legacy.setProperty("LineagePrintFile", wav.getFile().getFullPathName(), nullptr);
         open();
         REQUIRE(proc.printStore.hasPrint());
-        CHECK(bool(proc.printStore.snapshot().audio->left == reference.printStore.snapshot().audio->left));
-        CHECK(bool(proc.printStore.snapshot().audio->right == reference.printStore.snapshot().audio->right));
+        CHECK(bool(proc.printStore.playing()->left == reference.printStore.playing()->left));
+        CHECK(bool(proc.printStore.playing()->right == reference.printStore.playing()->right));
         REQUIRE(wav.getFile().deleteFile());
         legacy = savedTree();
         REQUIRE(legacy.getChildWithName("Print").isValid());
         CHECK_FALSE(legacy.hasProperty("LineagePrintFile"));
         open();
-        CHECK(bool(proc.printStore.snapshot().audio->left == reference.printStore.snapshot().audio->left));
+        CHECK(bool(proc.printStore.playing()->left == reference.printStore.playing()->left));
     }
     SECTION("a generation-two bake uses the previous reader's recipe") {
         const double bpm = GENERATE(123.0, 172.0);
@@ -341,10 +346,10 @@ TEST_CASE("Lineage migrates legacy host print metadata", "[plugin][recall][legac
             legacy.setProperty("LineagePrintBpm", bpm, nullptr);
         open();
         const auto expected =
-            ln::Engine::renderPrint(proc.currentParams(), proc.matrix.routes(), proc.curves.all(), 48000, bpm, 36);
+            ln::Engine::renderPrint({{proc.currentParams(), proc.matrix.routes(), proc.curves.all()}, 48000, bpm, 36});
         REQUIRE(proc.printStore.hasPrint());
-        CHECK(proc.printStore.snapshot().audio->rootMidiNote == 36);
-        CHECK(bool(proc.printStore.snapshot().audio->left == expected.left));
+        CHECK(proc.printStore.playing()->rootMidiNote == 36);
+        CHECK(bool(proc.printStore.playing()->left == expected.left));
         CHECK(savedTree().getChildWithName("Print").isValid());
     }
     SECTION("missing imports and unavailable stacked audio remain recoverable") {
@@ -389,7 +394,7 @@ TEST_CASE("Lineage imports a float file whose NaN reads as silence, at the host'
     samples[2u * 1000u] = std::numeric_limits<float>::quiet_NaN();
     REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 2, 44100));
     REQUIRE(proc.printStore.loadAudioFile(wav.getFile(), 48000));
-    const auto print = proc.printStore.copyBuffer();
+    const auto print = *proc.printStore.playing();
     CHECK(print.sampleRate == 48000.0);
     CHECK(print.length == 4800);
     for (int i = 0; i < print.length; ++i)
@@ -412,16 +417,17 @@ TEST_CASE("Lineage recalls imported stereo audio without the file and prints fou
     REQUIRE(wav.getFile().deleteFile());
     ln::PluginProcessor restored;
     restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
-    const auto actual = restored.printStore.copyBuffer();
-    const auto expected = source.printStore.copyBuffer();
+    const auto actual = *restored.printStore.playing();
+    const auto expected = *source.printStore.playing();
     CHECK(bool(actual.left == expected.left));
     CHECK(bool(actual.right == expected.right));
     CHECK(actual.label == expected.label);
 
     auto params = source.currentParams();
     params[ln::ParamId::printBars] = 2;
-    source.printStore.renderSync(params, source.matrix.routes(), source.curves.all(), 48000, 120, 29, false);
-    CHECK(source.printStore.copyBuffer().length == 384000);
+    source.printStore.print({{params, source.matrix.routes(), source.curves.all()}, 48000, 120, 29}, false);
+    REQUIRE(source.printStore.waitForIdle(20000));
+    CHECK(source.printStore.playing()->length == 384000);
 }
 
 TEST_CASE("lineage renders a mono host block beyond the prepared size", "[plugin][oversized]") {
@@ -573,8 +579,8 @@ TEST_CASE("Undo preserves Strata step-back history when print is unchanged, and 
     proc.prepareToPlay(48000.0, 256);
     REQUIRE(proc.printStore.waitForIdle(10000));
     proc.printStore.clear();
-    proc.triggerPrintSync(false);
-    proc.triggerPrintSync(true);
+    printNow(proc, false);
+    printNow(proc, true);
     REQUIRE(proc.printStore.generation() == 3);
     REQUIRE(proc.printStore.canStepBack());
 
@@ -819,6 +825,8 @@ TEST_CASE("Lineage bounces at its on-render Quality and plays live as before", "
     setup.note = 84; // the highest Lineage sounds
     setup.patch = [](juce::AudioProcessor& p) {
         using hba::host::setParameter;
+        // The opening preset's print would be ready for a bounce, which waits for it, and maybe not for the live take.
+        dynamic_cast<ln::PluginProcessor&>(p).printStore.clear();
         for (const auto* id : {"unison", "detune", "motion", "subLevel", "disperse", "density", "width", "mod1On",
                                "mod2On", "mod3On", "mod4On", "mod5On", "mod6On"})
             setParameter(p, id, 0.0f);

@@ -330,6 +330,15 @@ class TreeTests(unittest.TestCase):
                 "in factory/quality/repo_rules.py:\n" + "\n".join(hits)
             )
 
+    def test_no_file_is_named_like_a_command_line_option(self):
+        named = [path for path in repo_rules.tracked_files(vendored=True) if Path(path).name.startswith("-")]
+        self.assertEqual(
+            named,
+            [],
+            "a tool wrote its output under an option's name (`<ns>-ui-snapshot --help` once drew a picture called --help): "
+            "`git rm -- <path>`, and make the tool refuse an option it does not know",
+        )
+
     def test_agent_guides_cite_paths_that_exist(self):
         hits = repo_rules.dangling_citations(repo_rules.tracked_files(vendored=True))
         if hits:
@@ -1325,6 +1334,41 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "pump: a fixed pump returns before a timer's tick, and each copy drifts on its own:\n" + "\n".join(hits)
             )
 
+    def test_every_menu_opens_where_a_finger_can_play_it(self):
+        hits = repo_rules.own_menu_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Open the menu with `Context::showMenu(menu, anchor)` (hba/kit/context.h), not its own `show()`: only "
+                "the kit's menu has rows a finger can pick, scrolls under one and closes for one outside "
+                "(hba/ui/menu.h):\n" + "\n".join(hits)
+            )
+
+    def test_own_menu_hits_finds_a_menu_shown_by_itself(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sources = {
+                "products/a/ui/src/deck.cpp": "visage::PopupMenu options;\noptions.show(&anchor);\n",
+                "products/b/ui/src/deck.cpp": "void open(visage::PopupMenu& m) {\n    m.show(this, at);\n}\n",
+                "products/c/ui/src/deck.cpp": "visage::PopupMenu menu;\nctx.showMenu(menu, *this);\npage.show(1);\n",
+                "products/d/ui/tests/MenuTests.cpp": "visage::PopupMenu menu;\nmenu.show(&anchor);\n",
+                "products/e/ui/src/deck.cpp": "auto menu = options();\nmenu.show(this);\nmenu_->show(\n    &anchor);\n",
+                "products/f/plugin/src/Menu.cpp": "juce::PopupMenu menu;\nmenu.showMenuAsync({});\n",
+                "products/afterbar/Kit.h": "juce::PopupMenu menu;\nmenu.showMenuAsync({});\n",
+            }
+            for name, text in sources.items():
+                (root / name).parent.mkdir(parents=True)
+                (root / name).write_text(text)
+            self.assertEqual(
+                repo_rules.own_menu_hits(sources, root),
+                [
+                    "products/a/ui/src/deck.cpp:2",
+                    "products/b/ui/src/deck.cpp:2",
+                    "products/e/ui/src/deck.cpp:2",
+                    "products/e/ui/src/deck.cpp:4",
+                    "products/f/plugin/src/Menu.cpp:2",
+                ],
+            )
+
     def test_every_font_is_made_with_its_displays_scale(self):
         hits = repo_rules.unscaled_font_hits(repo_rules.tracked_files())
         if hits:
@@ -1418,7 +1462,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "`[[clang::nonblocking]]`, write the loop, not the algorithm: `for (auto& x : arr) x = v;` "
                 "for `arr.fill(v)` or `std::fill(arr.begin(), arr.end(), v)`, `for (int i = 0; i < n; ++i) "
                 "p[i] = v;` for `std::fill_n(p, n, v)`, and `std::max(a, std::max(b, c))` for "
-                "`std::max({a, b, c})` (likewise `std::min`). Microsoft's STL implements these through "
+                "`std::max({a, b, c})` (likewise `std::min`). `nth_element`, `minmax_element` and `ranges::minmax` "
+                "over a range (likewise `min` and `max`) go the same way. Microsoft's STL implements these through "
                 "helpers that `-Werror=function-effects` rejects, so the Windows build fails while macOS and "
                 "Linux pass:\n" + "\n".join(hits)
             )
@@ -2628,6 +2673,13 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                         "    void clear() noexcept HBA_NONBLOCKING { std::ranges::fill(data, 0); }\n"  # 20 hit
                         "    void load() { data.fill(0); }\n"  # 21 offline
                         "    void tick() [[clang::nonblocking]] { if (on) { data.fill(0); } }\n"  # 22 hit
+                        "    void range() noexcept HBA_NONBLOCKING {\n"
+                        "        const auto [low, high] = std::ranges::minmax(data);\n"  # 24 hit
+                        "        std::nth_element(a, b, c);\n"  # 25 hit
+                        "        const auto it = std::ranges::max_element(data);\n"  # 26 hit
+                        "        const auto [x, y] = std::minmax(a, b);\n"
+                        "        const float ok = std::ranges::max(x, y);\n"
+                        "    }\n"
                         "};\n"
                     ),
                     "products/a/core/src/tables.cpp": "void build() { table.fill(0); }\n",
@@ -2641,7 +2693,7 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             )
             self.assertEqual(
                 [":".join(hit.split(":")[:2]) for hit in repo_rules.realtime_stl_hits(files, root)],
-                [f"products/a/engine/src/engine.cpp:{line}" for line in (3, 9, 12, 13, 14, 16, 17, 20, 22)],
+                [f"products/a/engine/src/engine.cpp:{line}" for line in (3, 9, 12, 13, 14, 16, 17, 20, 22, 24, 25, 26)],
             )
 
     def test_wrapping_millisecond_counter_hits_spare_the_wide_clocks_and_comments(self):

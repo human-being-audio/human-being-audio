@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Lineage 2.0 preset representation (JSON with params, 32-slot matrix + MapCurves,
-// 6 custom curves, 8 macro names, and deterministic Strata autoPrint + printRoot).
+// 6 custom curves, 8 macro names, and the Strata prints it plays over).
 #pragma once
 
-#include "ln/modulation.h"
-#include "ln/modulators.h"
-#include "ln/params.h"
+#include "ln/print_recipe.h"
 
 #include <hba/core/preset_order.h>
 
@@ -13,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ln {
 
@@ -20,22 +19,28 @@ inline constexpr std::array<std::string_view, 6> kPresetCategories{"Strata",  "R
                                                                    "Digital", "Halftime", "Sub"};
 using FactoryOrder = hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byFile>;
 
-inline constexpr int kDefaultPrintRoot = 29; // F1 (43.65 Hz)
-
-struct Preset {
+struct Preset : Patch {
     std::string name;
     std::string category;
     bool autoPrint = false;
     int printRoot = kDefaultPrintRoot;
-    int printStacks = 0; // 0 = Gen 2, 1 = Gen 3, 2 = Gen 4 re-sculpted stack on autoPrint
-    Params params = Params::defaults();
-    ModRoutes routes = defaultRoutes();
-    ModCurves curves = defaultModCurves();
-    MacroNames macroNames = defaultMacroNames();
+    int printStacks = 0;       // 0 = Gen 2, 1 = Gen 3, 2 = Gen 4, each printed from the preset's own sound
+    std::vector<Patch> prints; // or each print's own sound, the first at the bottom
 };
+
+inline constexpr int kMaxPresetPrints = 32;
 
 std::optional<Preset> parsePreset(std::string_view json, std::string* error = nullptr);
 std::string serialisePreset(const Preset& preset);
+
+// The prints `preset` plays over, in the order they are made; none for a preset without any.
+std::vector<PrintRecipe> printRecipes(const Preset& preset, double sampleRate, double bpm);
+// Has `preset` make `prints` again: from its own sound where that makes the same ones, as every preset before 2.3 does,
+// else from each print's own.
+void keepPrints(Preset& preset, const std::vector<PrintRecipe>& prints);
+
+std::optional<Patch> parsePatch(std::string_view json);
+std::string serialisePatch(const Patch& patch);
 
 ModRoutes parseRoutes(std::string_view json);
 std::string serialiseRoutes(const ModRoutes& routes);

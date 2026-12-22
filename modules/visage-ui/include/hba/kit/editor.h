@@ -9,6 +9,7 @@
 
 namespace visage {
 class Frame;
+class PopupMenu;
 }
 
 namespace hba::kit {
@@ -46,6 +47,9 @@ class EditorBase {
     // How far the window's own controls reach in from the editor's top-left corner, in logical pixels (an iPad
     // window's close and resize buttons): the narrow column's top bar starts after them.
     void setCornerInset(float logicalPixels);
+
+    // A menu the plug-in opens on one of the editor's controls, as every other (hba::kit::Context::showMenu).
+    void showMenu(visage::PopupMenu& menu, visage::Frame& anchor);
 
     // The kit shell underneath, for the shared script runner (hba/kit/script.h).
     Shell& shell();

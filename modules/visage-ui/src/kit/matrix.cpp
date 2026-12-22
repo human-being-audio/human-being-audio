@@ -302,8 +302,11 @@ class MatrixEditor final : public Panel {
             for (const std::string& group : m.destGroupOrder()) {
                 visage::PopupMenu sub(group);
                 for (int p : dests) {
-                    if (m.destGroup(p) == group)
-                        sub.addOption(p, m.destName(p)).select(p == current.dest);
+                    if (m.destGroup(p) != group)
+                        continue;
+                    sub.addOption(p, m.destName(p)).select(p == current.dest);
+                    if (p == current.dest)
+                        sub.select(true);
                 }
                 menu.addSubMenu(std::move(sub));
             }

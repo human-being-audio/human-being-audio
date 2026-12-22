@@ -1381,6 +1381,19 @@ void Cutter::renderPerformance(float& left, float& right, std::int64_t bar, doub
         performanceReader->processShaped({left, right}, move, performanceAge++, performanceFrames, gain, declickFrames);
     left = played.left;
     right = played.right;
+    if (performanceReader->flips() != reportedFlips)
+        reportFlip();
+}
+
+void Cutter::reportFlip() noexcept HBA_NONBLOCKING {
+    reportedFlips = performanceReader->flips();
+    if (activePlan.reportPhrase != phraseIdentity || activePlan.reportBlock < 0)
+        return;
+    auto& block = phraseLog->blocks[static_cast<std::size_t>(activePlan.reportBlock)];
+    block.drumCount = 0;
+    for (const auto& slice : performanceReader->flipped())
+        block.drums[block.drumCount++] = {static_cast<float>(slice.start) / static_cast<float>(performanceFrames),
+                                          slice.drum};
 }
 
 void Cutter::renderSource(std::int64_t frame, float& left, float& right,
