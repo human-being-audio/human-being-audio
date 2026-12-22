@@ -2805,7 +2805,7 @@
           pill: "Half-Migrated",
           pillClass: "pill-ui",
           title: "PeakSinceLastRead feeds the meters of 11/26",
-          body: "backplane and conduit publish peaks with PeakSinceLastRead directly, and the 9 effects on StereoAnalysisChannel (lumenverb, resolvent, orbit-tension, crestline, drive-braid, diptych, pole-field, recoil, sendust) read their input and output meters through it; the other products' meters read TelemetryChannel snapshots.",
+          body: "backplane and conduit publish peaks with PeakSinceLastRead directly, and the 9 effects on StereoAnalysisChannel (lumenverb, resolvent, orbit-tension, peak-mantle, drive-braid, diptych, pole-field, recoil, sendust) read their input and output meters through it; the other products' meters read TelemetryChannel snapshots.",
           files: "modules/plugin-host/core/include/hba/host/peak_meter.h, modules/plugin-host/include/hba/host/stereo_analysis_channel.h",
           count: 11, total: 26, color: "var(--ui)"
         },
@@ -2998,7 +2998,7 @@
           pill: "pill-dsp",
           title: "hba::dsp::Adsr + chooseVoice landed; PeerBus stays per product",
           saving: "ADSR 7/9 · voices 9",
-          summary: "halide, subprint, isotidal, hba-3x12, hba-g96, hba-2x9 and vernier play adsr.h, and kick-stencil, halide, subprint, isotidal, hba-3x12, strike-body, hba-g96, hba-2x9 and vernier pick voices with chooseVoice beside NoteStack and Unison. Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes, and conduit's field_bus.h and crestline's peer_bus.h remain separate inter-instance buses.",
+          summary: "halide, subprint, isotidal, hba-3x12, hba-g96, hba-2x9 and vernier play adsr.h, and kick-stencil, halide, subprint, isotidal, hba-3x12, strike-body, hba-g96, hba-2x9 and vernier pick voices with chooseVoice beside NoteStack and Unison. Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes, and conduit's field_bus.h and peak-mantle's peer_bus.h remain separate inter-instance buses.",
           seam: "modules/dsp/include/hba/dsp/{adsr.h, voice_allocator.h}",
           fixes: "The synths on adsr.h share one RTSan-checked envelope and one voice-stealing contract."
         },
@@ -3018,7 +3018,7 @@
           pill: "pill-build",
           title: "factory/macros_lib.py + hba/core/test_signals.h + shared host tests",
           saving: "assign_macros.py 11,265 L",
-          summary: "The 25 assign_macros.py scripts share their command line, preset I/O, macro rules and route builders through factory/macros_lib.py (358 L), and keep 11,265 L of their own macro tables and design code. Resolvent, Drive Braid, Diptych and Pole Field play test_signals.h, while 5 tools/test_signal.h copies remain (lumenverb, orbit-tension, crestline, recoil, sendust). hba_program_tests runs 6 shared host test files in every product, HostFormatTests, StereoAnalysisTests and UndoTests among them.",
+          summary: "The 25 assign_macros.py scripts share their command line, preset I/O, macro rules and route builders through factory/macros_lib.py (358 L), and keep 11,265 L of their own macro tables and design code. Resolvent, Drive Braid, Diptych and Pole Field play test_signals.h, while 5 tools/test_signal.h copies remain (lumenverb, orbit-tension, peak-mantle, recoil, sendust). hba_program_tests runs 6 shared host test files in every product, HostFormatTests, StereoAnalysisTests and UndoTests among them.",
           seam: "factory/ + modules/core + modules/plugin-host/tests/",
           fixes: "A new plugin gets its macro tooling and host contract tests without copying them."
         },
@@ -3082,7 +3082,7 @@
         { slug:"drive-braid", name:"Drive Braid", family:"Effect", tier:"paid", hue:46, kind:"Three-band distortion (in development)", loc:7452, params:116, presets:41, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:true },
         { slug:"lumenverb", name:"Lumenverb", family:"Effect", tier:"paid", hue:225, kind:"Dark velvet & Kronecker reverb", loc:7481, params:109, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },
         { slug:"sendust", name:"Sendust", family:"Effect", tier:"free", hue:68, kind:"WDF tape & 4-head dub echo", loc:8954, params:119, presets:48, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },
-        { slug:"crestline", name:"Crestline", family:"Effect", tier:"paid", hue:54, kind:"Dispersive OTT & Bark clipper", loc:9233, params:117, presets:34, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:true },
+        { slug:"peak-mantle", name:"Peak Mantle", family:"Effect", tier:"paid", hue:54, kind:"Dispersive OTT & Bark clipper", loc:9233, params:117, presets:34, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:true },
         { slug:"recoil", name:"Recoil", family:"Effect", tier:"paid", hue:3, kind:"Ballistic rhythm-to-pitch FX", loc:10270, params:121, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },
         { slug:"hba-g96", name:"HBA-G96", family:"Instrument", tier:"paid", hue:180, kind:"Voronoi granular synthesizer", loc:10215, params:124, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
         { slug:"halide", name:"Halide", family:"Instrument", tier:"paid", hue:278, kind:"Wavetable & thru-zero FM synth", loc:9793, params:143, presets:107, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },

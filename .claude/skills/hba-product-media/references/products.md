@@ -124,7 +124,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   Mod 1 x 611, Mod 2 x 662, Matrix x 1218. The stations (Play, Voices, Tract, Fold, Filter, Sculpt, Sub, Output) are at
   y about 449, x 211, 333, 456, 579, 701, 824, 946, 1069.
 - Live's browser was open on its Plug-ins list (other makers' names): the wide and session crops start right of it,
-  as Crestline's: video `wide` [1146, 528, 3894, 2190], gallery `session` [1146, 466, 3894, 2190]. Closing Live's
+  as Peak Mantle's: video `wide` [1146, 528, 3894, 2190], gallery `session` [1146, 466, 3894, 2190]. Closing Live's
   browser before the takes avoids this crop (HBA-2X9 and Cutline were shot that way).
 - The wide shots' captions then sat over the deck's left column, cut off beside the box. The `tract` take (both wide
   shots) has its own `mask`, which repeats the badge boxes and paints the column out in the video's background:
@@ -353,7 +353,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   for less time than the caption takes to fade in, so the phaser and cavity captions quote only where the control
   arrives; the halo shot opens a bar before its lane moves and quotes both ends.
 
-## Crestline — a loudness chain on dry stems; no QA set, the device is cloned from Pole Field
+## Peak Mantle — a loudness chain on dry stems; no QA set, the device is cloned from Pole Field
 - Chirp → 3-band OTT → 24-band Bark clipper → limiter, in Precision (256 smp) or Direct (0 smp). Takes (172 BPM, 16
   bars, two parameters automated; specs and `gen_sets.py` in the work dir's `cfg/`): `ott` break + Neuro Snap on the
   Multiband page (OTT Depth 0.42 → 1.0 over bars 5–8, Drive `macro3` 0 → 0.8 over bars 10–12); `chirp` reese +
@@ -374,11 +374,11 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
 - CHIRP Δ (and the Chirp page's CREST) compares the chirp's smoothed input and output peaks: on a held reese it reads
   0.0 most of the time and dips to a few dB on transients. Caption a reese's chirp by its flat 0.00 dB and steady
   loudness, not by crest. Delta is not automatable (a setup parameter, session-only): click it or leave it out.
-- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-43727374`, root `Crestline`, `nameAttr`
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-506B6D74`, root `PeakMantle`, `nameAttr`
   `presetName`, lane offset 4 (sidechain bus). State: root attributes `modMatrix` and `macroNames` (JSON) and a
-  `CrestlineModCurves` child with `lane1Curve..lane4Curve`, plus the PARAMs (117; `setStateInformation` adds missing
+  `PeakMantleModCurves` child with `lane1Curve..lane4Curve`, plus the PARAMs (117; `setStateInformation` adds missing
   ones at their defaults). preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane4Curve`.
-- Editor 1280x800 pt, title `Crestline/<track>`; background 0x09090b, accent #f48221 (OKLCH hue 54). It opens on the
+- Editor 1280x800 pt, title `Peak Mantle/<track>`; background 0x09090b, accent #f48221 (OKLCH hue 54). It opens on the
   Chirp station; station plates sit at window y ≈ 451 (x ≈ 176 Chirp, 408 Multiband, 641 Clip, 873 Limit, 1106 Output),
   the Matrix tab at (1198, 97), the preset name (which opens the Library) at (640, 47); the Multiband page opens on its
   Xover tab ("257-TAP FIR CROSSOVER" in Precision), the Clip page on Transfer, with Bark 24 at about (823, 499).
@@ -507,7 +507,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
 - Cut (36.27 s): reese wide 1-3 (title), wide 3-5 (context), close 5-9, detail 9-11; fang close 5-9, detail 9-11;
   strata close 5-9, detail 11-13, close 13-15; reese wide 13-15 (end). Takes within 0.3 dB RMS, no `gainDb`; raw
   -22.3 LUFS, mastered -15.5 LUFS, peak -4.9 dBFS.
-- Live's browser was open on its Plug-ins list (other makers' names): crops as Crestline's, video `wide` [1146, 528,
+- Live's browser was open on its Plug-ins list (other makers' names): crops as Peak Mantle's, video `wide` [1146, 528,
   3894, 2190], gallery `session` [1146, 466, 3894, 2190]. Closing Live's browser before the takes avoids this crop
   (HBA-2X9 and Cutline were shot that way).
 - With that crop the title and context captions overlap the plug-in window's left edge by about 80 px, and "alog
@@ -823,7 +823,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   covers slot 3's cut name with `[640, 1520, 165, 75]`; gallery details are single stills, so pick one whose top rows
   are clear (`tools/topedge.py` in the work dir counts label pixels there per frame). Cover colours: 0x0c0b0e in `video.json` (the mov decodes the editor's
   black as that), 0x09090b in `gallery.json`.
-- Crops (plug-in window at (1240, 540), Live's browser open) are Crestline's: video `wide` [1146, 528, 3894, 2190],
+- Crops (plug-in window at (1240, 540), Live's browser open) are Peak Mantle's: video `wide` [1146, 528, 3894, 2190],
   gallery `session` [1146, 466, 3894, 2190]. Badge masks differ by take because the active window's title bar is
   lighter, so they sit in `takes.<n>.mask` (video) and each session item's `mask` (gallery): video choir
   [[2498, 1080, 106, 2, "0x373536"], [2492, 1082, 112, 36, "0x2b2929"]], roller the same boxes in 0x454344 and

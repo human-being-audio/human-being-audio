@@ -148,7 +148,7 @@ const SHORT_KIND: Partial<Record<ProductSlug, string>> = {
   conduit: "Sub phase-lock FX",
   resolvent: "Spectral echo FX",
   "orbit-tension": "Morphing space FX",
-  crestline: "Multiband limiter",
+  "peak-mantle": "Multiband limiter",
   cutline: "Drum machine & sequencer",
   diptych: "Dual filter & mod matrix",
   halide: "Wavetable & FM synth",

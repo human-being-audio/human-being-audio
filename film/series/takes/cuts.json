@@ -79,14 +79,14 @@
       {"file": "orbit-tension/takes/halo.mov", "onset": 1.586327, "sha256": "d942d1cbacf0feca90432231b0dbdd368f8ffa926a375c7e72a9a359df41cd71", "bar": 5}
     ]
   },
-  "crestline": {
+  "peak-mantle": {
     "xy": [2480, 1118],
     "focus": [110, 186, 1646, 534],
     "detail": "04-bark-masking-auto-gain.webp",
     "shots": [
-      {"file": "crestline/takes/chirp.mov", "onset": 3.881022, "sha256": "1980ac1f2e86197d04917cb43bb26f9ab69ff70d82ebac87dcf1823b766e4adc", "bar": 5},
-      {"file": "crestline/takes/ott.mov", "onset": 3.549697, "sha256": "2c20b50e234f803d4eec837fda60ca66b81f94822be92893caf49f4458a6adc8", "bar": 5},
-      {"file": "crestline/takes/master.mov", "onset": 3.498726, "sha256": "250ccaf90a1af0ab491a3c95c397daefab57b67014334cf17a705244b4ea688f", "bar": 3}
+      {"file": "peak-mantle/takes/chirp.mov", "onset": 3.881022, "sha256": "1980ac1f2e86197d04917cb43bb26f9ab69ff70d82ebac87dcf1823b766e4adc", "bar": 5},
+      {"file": "peak-mantle/takes/ott.mov", "onset": 3.549697, "sha256": "2c20b50e234f803d4eec837fda60ca66b81f94822be92893caf49f4458a6adc8", "bar": 5},
+      {"file": "peak-mantle/takes/master.mov", "onset": 3.498726, "sha256": "250ccaf90a1af0ab491a3c95c397daefab57b67014334cf17a705244b4ea688f", "bar": 3}
     ]
   },
   "cutline": {

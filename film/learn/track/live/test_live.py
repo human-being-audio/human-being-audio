@@ -30,7 +30,7 @@ def trial():
         for name, preset in [
             ("sendust", "berlin-chord-echo"),
             ("lumenverb", "breathing-vault"),
-            ("crestline", "master-transparent-ceiling"),
+            ("peak-mantle", "master-transparent-ceiling"),
         ]
     }
     tracks["reese"]["lanes"] = {"macro1": [[0, 0.2], [8, 0.6]], "macro2": [[0, 0.9], [16, 0.1]]}

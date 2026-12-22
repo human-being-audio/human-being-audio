@@ -7327,7 +7327,7 @@
       ]
     }
   ],
-  "crestline": [
+  "peak-mantle": [
     {
       "id": "01-club-loudness",
       "title": "Club Loudness",
@@ -7336,7 +7336,7 @@
       "key": "A Minor",
       "note": "12-order Dispersive Chirp, 24% FIR OTT and 24-band Bark perceptual clipping pushing a full master cleanly to a -0.3 dB ceiling",
       "duration": 5.58,
-      "src": "/audio/crestline/01-club-loudness.mp3",
+      "src": "/audio/peak-mantle/01-club-loudness.mp3",
       "peaks": [
         100,
         73,
@@ -7412,7 +7412,7 @@
       "key": "A Minor",
       "note": "Split-polarity allpass dispersion above a 115 Hz Sub Anchor tightens kick and snare transients into Bark-masked clipping",
       "duration": 5.58,
-      "src": "/audio/crestline/02-neuro-snap.mp3",
+      "src": "/audio/peak-mantle/02-neuro-snap.mp3",
       "peaks": [
         90,
         17,
@@ -7488,7 +7488,7 @@
       "key": "A Minor",
       "note": "257-tap Blackman-Harris FIR 3-band upward-downward OTT sculpting dense neuro bass harmonics over a phase-locked sub",
       "duration": 5.58,
-      "src": "/audio/crestline/03-sub-locked-ott.mp3",
+      "src": "/audio/peak-mantle/03-sub-locked-ott.mp3",
       "peaks": [
         97,
         79,
@@ -7564,7 +7564,7 @@
       "key": "A Minor",
       "note": "Extreme +10.5 dB drive allocated beneath the real-time 24-band Zwicker Bark masking floor preserves midrange clarity",
       "duration": 5.58,
-      "src": "/audio/crestline/04-bark-destroyer.mp3",
+      "src": "/audio/peak-mantle/04-bark-destroyer.mp3",
       "peaks": [
         98,
         93,
@@ -7640,7 +7640,7 @@
       "key": "A Minor",
       "note": "16-order Split allpass dispersion modulated by Mod 1 redistributes transient phase with 0.000 dB flat magnitude",
       "duration": 5.58,
-      "src": "/audio/crestline/05-laser-chirp.mp3",
+      "src": "/audio/peak-mantle/05-laser-chirp.mp3",
       "peaks": [
         100,
         71,
@@ -7716,7 +7716,7 @@
       "key": "C Major",
       "note": "Phase-coherent upward OTT air lift and C2 soft ADAA2 clipping bringing forward sustained formant phrases cleanly",
       "duration": 5.58,
-      "src": "/audio/crestline/06-vocal-air-ott.mp3",
+      "src": "/audio/peak-mantle/06-vocal-air-ott.mp3",
       "peaks": [
         59,
         67,

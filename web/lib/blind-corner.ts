@@ -215,7 +215,7 @@ export const course: Chapter[] = [
     clue: "Start at bar 85. Listen through the last four bars of the build, then hold your attention on the first snare after the drop. Does it jump out of the bass, or does the whole mix step back? Decide before you look at the settings.",
     options: ["Bypass", "Pushed chain", "Final pass"],
     pair: [0, 2],
-    products: ["crestline", "subprint", "lumenverb"],
+    products: ["peak-mantle", "subprint", "lumenverb"],
     steps: [
       [
         "Block out 128 bars",
@@ -244,7 +244,7 @@ export const course: Chapter[] = [
     finding:
       "The blind pair is bypass against the final pass. The latter uses +8.5 dB input, +2.2 dB clip drive and 20% OTT depth. The pushed pass uses +18 dB, +12 dB and 75%. Both ceilings are −1.2 dB. The three excerpts are level-matched independently of the full master.",
     source: [
-      "products/crestline/engine/src/engine.cpp",
+      "products/peak-mantle/engine/src/engine.cpp",
       322,
       "clipCfg.driveDb = evalParam(ParamId::clipDrive)",
     ],

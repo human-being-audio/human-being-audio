@@ -56,7 +56,7 @@ SNAPSHOTS = {
     "hba-2x9": ("v2", "Horizon"),
     "sendust": ("v3", "Stage"),
     "lumenverb": ("", "Inhale"),
-    "crestline": ("", "OTT Break"),
+    "peak-mantle": ("", "OTT Break"),
 }
 VOLUME = "DeviceChain/Mixer/Volume"
 DEVICES = "DeviceChain/DeviceChain/Devices"
@@ -399,7 +399,7 @@ def write_set(score, project):
             effect = score["effects"][slug]
             install(ret, slug, dict(effect, changes={**effect.get("changes", {}), "mix": 1.0}), ids, patches)
             high_pass(ret, slug, ids)
-        install(root.find("LiveSet/MainTrack"), "crestline", score["effects"]["crestline"], ids, patches)
+        install(root.find("LiveSet/MainTrack"), "peak-mantle", score["effects"]["peak-mantle"], ids, patches)
     return save(root, ids, project, "From Scratch")
 
 
@@ -426,8 +426,8 @@ def write_stems(score, project, stems):
         track.find("DeviceChain/MainSequencer/Sample/ArrangerAutomation/Events").append(region)
     dry = save(root, ids, project, "Audio Only")
     with tempfile.TemporaryDirectory(dir=project) as tmp:
-        install(root.find("LiveSet/MainTrack"), "crestline", score["effects"]["crestline"], ids, Path(tmp))
-    return dry, save(root, ids, project, "Stems + " + CATALOG["crestline"]["name"])
+        install(root.find("LiveSet/MainTrack"), "peak-mantle", score["effects"]["peak-mantle"], ids, Path(tmp))
+    return dry, save(root, ids, project, "Stems + " + CATALOG["peak-mantle"]["name"])
 
 
 def archive(project, files, destination):

@@ -102,7 +102,7 @@ TEST_CASE("Values print in their unit, and nothing that is not zero reads as zer
 
 TEST_CASE("A host's round-trip noise about zero reads as zero, and only that", "[core][value-text]") {
     using hba::core::withoutRoundTripNoise;
-    // Crestline's Output, -24..+12 dB, at 0 dB after a host's float 0..1 round trip.
+    // Peak Mantle's Output, -24..+12 dB, at 0 dB after a host's float 0..1 round trip.
     CHECK(formatValueText(withoutRoundTripNoise(7.2e-7, -24.0, 12.0), {Unit::dB, true}) == "+0.0 dB");
     CHECK(formatValueText(withoutRoundTripNoise(-7.2e-7, -24.0, 12.0), {Unit::dB, true}) == "+0.0 dB");
     CHECK(formatValueText(withoutRoundTripNoise(-1.0e-8, -1.0, 1.0), {Unit::percent, true}) == "+0.0%");
