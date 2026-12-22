@@ -16,6 +16,9 @@ public tag. Every subsequent release is checked against the new bank.
 Pole Field no longer opens what its releases before 1.3.0 saved, so it keeps no renames: its fixture holds the names
 1.3.0 to 1.3.3 shipped, folded from those tags alone.
 
+Vitrelith renamed three presets when it stopped being Catenary, whose sessions and favourites it cannot open, so its
+fixture holds only the names shipped as Vitrelith.
+
 A retired product (studio.json's archive) keeps its tags but no fixture: nothing loads its sessions any more.
 """
 
@@ -50,11 +53,13 @@ def version(tag: str) -> tuple[int, int, int]:
 
 
 def release_tags(root: Path = ROOT) -> dict[str, list[str]]:
-    """Each released product's tags, <slug>/vX.Y.Z, oldest first; empty where the tags were not fetched."""
+    """Each released product's tags, <slug>/vX.Y.Z, oldest first, those of a slug it had before included; empty where
+    the tags were not fetched."""
+    present = {record["slug"]: slug for slug, records in catalog.former(root).items() for record in records}
     tags: dict[str, list[str]] = {}
     for tag in _git(root, "tag", "--list", "*/v*").decode().split():
         if match := _TAG.fullmatch(tag):
-            tags.setdefault(match.group(1), []).append(tag)
+            tags.setdefault(present.get(match.group(1), match.group(1)), []).append(tag)
     return {slug: sorted(found, key=version) for slug, found in sorted(tags.items())}
 
 
@@ -97,8 +102,9 @@ def _read(root: Path, blobs: dict[str, str]) -> dict[str, str]:
     return files
 
 
-def shipped(slug: str, tag: str, root: Path = ROOT) -> dict:
+def shipped(tag: str, root: Path = ROOT) -> dict:
     """The names a release shipped, read from its tag in two git processes (four in a blob-less clone)."""
+    slug = tag.split("/", 1)[0]
     parameters_path = f"products/{slug}/docs/parameters.json"
     listed = _git(root, "ls-tree", "-r", "-z", tag, "--", parameters_path, f"products/{slug}/presets/")
     blobs = {
@@ -148,7 +154,7 @@ def refresh(slug: str, root: Path = ROOT, fixtures: Path = FIXTURES) -> list[str
     pinned = load(slug, fixtures)
     tags = unpinned(pinned, release_tags(root).get(slug, []))
     for tag in tags:
-        pinned = fold(pinned, shipped(slug, tag, root))
+        pinned = fold(pinned, shipped(tag, root))
     if tags:
         fixtures.mkdir(parents=True, exist_ok=True)
         (fixtures / f"{slug}.json").write_text(

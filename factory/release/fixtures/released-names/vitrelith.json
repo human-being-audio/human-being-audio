@@ -1,0 +1,650 @@
+{
+  "tag": "vitrelith/v1.1.0",
+  "choices": {
+    "excModel": [
+      "Mallet",
+      "Pick",
+      "Bow",
+      "Breath",
+      "Scrape",
+      "Click"
+    ],
+    "vpmMode": [
+      "VPM Fold",
+      "Feedback Osc",
+      "Ring Sync",
+      "Cross Phase"
+    ],
+    "wgModel": [
+      "Pluck String",
+      "Bowed String",
+      "Open Bore",
+      "Brass Lip",
+      "Single Reed",
+      "Metal Tube"
+    ],
+    "resRouting": [
+      "Series",
+      "Parallel",
+      "Coupled",
+      "Split"
+    ],
+    "bodyMaterial": [
+      "Glass Plate",
+      "Steel Sheet",
+      "Stretched Latex",
+      "Hollow Wood",
+      "Marimba Bar",
+      "Bowed Bell",
+      "Quartz Rod",
+      "Chladni Plate"
+    ],
+    "filtModel": [
+      "Clean LP 24",
+      "Warm LP 24",
+      "Scream LP 18",
+      "Morph 12",
+      "BP 24",
+      "HP 24",
+      "Notch",
+      "Bypass"
+    ],
+    "voiceMode": [
+      "Poly",
+      "Mono",
+      "Legato"
+    ],
+    "glideMode": [
+      "Always",
+      "Legato"
+    ],
+    "bendRange": [
+      "±2 st",
+      "±7 st",
+      "±12 st",
+      "±24 st",
+      "±48 st"
+    ],
+    "quality": [
+      "1×",
+      "2×",
+      "4×"
+    ],
+    "unisonVoices": [
+      "1",
+      "2",
+      "3",
+      "5"
+    ],
+    "vpmRatioLock": [
+      "Off",
+      "On"
+    ],
+    "subOctave": [
+      "-1 Oct",
+      "-2 Oct"
+    ],
+    "freeEgMode": [
+      "Off",
+      "One-Shot",
+      "Loop",
+      "Ping-Pong"
+    ],
+    "freeEgLength": [
+      "1/2 Bar",
+      "1 Bar",
+      "3/2 Bar",
+      "2 Bars",
+      "3 Bars",
+      "4 Bars",
+      "6 Bars",
+      "8 Bars"
+    ],
+    "limit": [
+      "Off",
+      "On"
+    ],
+    "touchPlay": [
+      "Off",
+      "On"
+    ],
+    "mod1On": [
+      "Off",
+      "On"
+    ],
+    "mod1Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod1Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod1Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod1Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod1Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod1Loop": [
+      "Off",
+      "On"
+    ],
+    "mod1Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod2On": [
+      "Off",
+      "On"
+    ],
+    "mod2Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod2Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod2Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod2Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod2Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod2Loop": [
+      "Off",
+      "On"
+    ],
+    "mod2Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod3On": [
+      "Off",
+      "On"
+    ],
+    "mod3Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod3Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod3Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod3Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod3Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod3Loop": [
+      "Off",
+      "On"
+    ],
+    "mod3Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ],
+    "mod4On": [
+      "Off",
+      "On"
+    ],
+    "mod4Rate": [
+      "32 bars",
+      "16 bars",
+      "8 bars",
+      "4 bars",
+      "2 bars",
+      "1 bar",
+      "1/2",
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+    ],
+    "mod4Shape": [
+      "Sine",
+      "Triangle",
+      "Ramp Up",
+      "Ramp Down",
+      "Square",
+      "Steps",
+      "Custom",
+      "Drift",
+      "ADSR"
+    ],
+    "mod4Follow": [
+      "Own",
+      "Mod 1",
+      "Mod 2",
+      "Mod 3",
+      "Mod 4"
+    ],
+    "mod4Ratio": [
+      "÷4",
+      "÷3",
+      "÷2",
+      "×1",
+      "×2",
+      "×3",
+      "×4"
+    ],
+    "mod4Mode": [
+      "Sync",
+      "Retrig",
+      "Envelope",
+      "Free",
+      "Free R"
+    ],
+    "mod4Loop": [
+      "Off",
+      "On"
+    ],
+    "mod4Feel": [
+      "Straight",
+      "Dotted",
+      "Triplet"
+    ]
+  },
+  "presets": [
+    {
+      "name": "Bow Snarl Growl",
+      "category": "Bass"
+    },
+    {
+      "name": "Chrome Neuro Roller",
+      "category": "Bass"
+    },
+    {
+      "name": "Dispersed Comb Reese",
+      "category": "Bass"
+    },
+    {
+      "name": "Grit Throat Morph",
+      "category": "Bass"
+    },
+    {
+      "name": "Halftime Latex Weight",
+      "category": "Bass"
+    },
+    {
+      "name": "Hollow Bridge Sub",
+      "category": "Bass"
+    },
+    {
+      "name": "Neuro Wire Stinger",
+      "category": "Bass"
+    },
+    {
+      "name": "Reed Foghorn Sub",
+      "category": "Bass"
+    },
+    {
+      "name": "Sub Vitrelith Reese",
+      "category": "Bass"
+    },
+    {
+      "name": "Talking Formant Bass",
+      "category": "Bass"
+    },
+    {
+      "name": "Init",
+      "category": "Init"
+    },
+    {
+      "name": "Electric Tine Wire",
+      "category": "Keys"
+    },
+    {
+      "name": "Garage Organ Bore",
+      "category": "Keys"
+    },
+    {
+      "name": "Glass Bell Keys",
+      "category": "Keys"
+    },
+    {
+      "name": "Glossy VPM Clav",
+      "category": "Keys"
+    },
+    {
+      "name": "Koto Dispersion Harp",
+      "category": "Keys"
+    },
+    {
+      "name": "Latex House Stab",
+      "category": "Keys"
+    },
+    {
+      "name": "Liquid Steel Chords",
+      "category": "Keys"
+    },
+    {
+      "name": "Quartz Marimba Keys",
+      "category": "Keys"
+    },
+    {
+      "name": "Rose Crystal EP",
+      "category": "Keys"
+    },
+    {
+      "name": "Velvet Kalimba Pluck",
+      "category": "Keys"
+    },
+    {
+      "name": "Breath Reed Solo",
+      "category": "Leads"
+    },
+    {
+      "name": "Cyber Cello MPE",
+      "category": "Leads"
+    },
+    {
+      "name": "Flute Glass Lead",
+      "category": "Leads"
+    },
+    {
+      "name": "Formant Talk Lead",
+      "category": "Leads"
+    },
+    {
+      "name": "Metallic Bow Siren",
+      "category": "Leads"
+    },
+    {
+      "name": "Muted Brass Flare",
+      "category": "Leads"
+    },
+    {
+      "name": "Sync VPM Screamer",
+      "category": "Leads"
+    },
+    {
+      "name": "Vitrelith Anthem Lead",
+      "category": "Leads"
+    },
+    {
+      "name": "Bowed Crystal Cathedral",
+      "category": "Pads"
+    },
+    {
+      "name": "Breath Formant Choir",
+      "category": "Pads"
+    },
+    {
+      "name": "Cerise Glass Choir",
+      "category": "Pads"
+    },
+    {
+      "name": "Chladni Harmonic Cloud",
+      "category": "Pads"
+    },
+    {
+      "name": "Hollow Wood Atmosphere",
+      "category": "Pads"
+    },
+    {
+      "name": "Obsidian Sub Chamber",
+      "category": "Pads"
+    },
+    {
+      "name": "Quartz Aurora Swell",
+      "category": "Pads"
+    },
+    {
+      "name": "Shimmer Tank Strings",
+      "category": "Pads"
+    },
+    {
+      "name": "Velvet Bell Horizon",
+      "category": "Pads"
+    },
+    {
+      "name": "Alien Chladni Perc",
+      "category": "Percussion"
+    },
+    {
+      "name": "Bowed Glass Fracture",
+      "category": "Percussion"
+    },
+    {
+      "name": "Chrome Shatter Hit",
+      "category": "Percussion"
+    },
+    {
+      "name": "Coupled Plate Clang",
+      "category": "Percussion"
+    },
+    {
+      "name": "Hollow Bamboo Glitch",
+      "category": "Percussion"
+    },
+    {
+      "name": "Liquid Mercury Drop",
+      "category": "Percussion"
+    },
+    {
+      "name": "Micro Pitch Rain",
+      "category": "Percussion"
+    },
+    {
+      "name": "Stick Slip Swarm",
+      "category": "Percussion"
+    },
+    {
+      "name": "Stretched Latex Snap",
+      "category": "Percussion"
+    },
+    {
+      "name": "Sub Membrane Thwack",
+      "category": "Percussion"
+    },
+    {
+      "name": "Acid 1-Bar Squelch",
+      "category": "Sequences"
+    },
+    {
+      "name": "Berlin 1-Bar Pulse",
+      "category": "Sequences"
+    },
+    {
+      "name": "Berlin 4-Bar Morph Seq",
+      "category": "Sequences"
+    },
+    {
+      "name": "Broken 2-Bar IDM Scatter",
+      "category": "Sequences"
+    },
+    {
+      "name": "Cathedral 4-Bar Choir Pulse",
+      "category": "Sequences"
+    },
+    {
+      "name": "Chladni 4-Bar Bell Canon",
+      "category": "Sequences"
+    },
+    {
+      "name": "Chrome 2-Bar Polyrhythm",
+      "category": "Sequences"
+    },
+    {
+      "name": "Dub 2-Bar Chord Skank",
+      "category": "Sequences"
+    },
+    {
+      "name": "Electro 2-Bar Reed Line",
+      "category": "Sequences"
+    },
+    {
+      "name": "Euclidean 1-Bar Latex",
+      "category": "Sequences"
+    },
+    {
+      "name": "Glass 2-Bar Marimba Run",
+      "category": "Sequences"
+    },
+    {
+      "name": "Hypnotic 4-Bar Tunnel",
+      "category": "Sequences"
+    },
+    {
+      "name": "Koto 1-Bar Arp",
+      "category": "Sequences"
+    },
+    {
+      "name": "Neuro 2-Bar Talk Step",
+      "category": "Sequences"
+    },
+    {
+      "name": "Neuro 4-Bar Reese Phrase",
+      "category": "Sequences"
+    },
+    {
+      "name": "Vitrelith 2-Bar Shimmer Arp",
+      "category": "Sequences"
+    },
+    {
+      "name": "Acid Lip Sequence",
+      "category": "Techno"
+    },
+    {
+      "name": "Berlin Pipe Stab",
+      "category": "Techno"
+    },
+    {
+      "name": "Chrome Modular Pluck",
+      "category": "Techno"
+    },
+    {
+      "name": "Concrete Chord Pulse",
+      "category": "Techno"
+    },
+    {
+      "name": "Hollow Sub Knock",
+      "category": "Techno"
+    },
+    {
+      "name": "Phase Reed Acid",
+      "category": "Techno"
+    },
+    {
+      "name": "Polyrhythm Free EG",
+      "category": "Techno"
+    },
+    {
+      "name": "Rubber Tube Hook",
+      "category": "Techno"
+    },
+    {
+      "name": "Steel Tension Arp",
+      "category": "Techno"
+    },
+    {
+      "name": "Warehouse Dub Cavity",
+      "category": "Techno"
+    }
+  ]
+}
