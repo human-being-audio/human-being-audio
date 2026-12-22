@@ -24,7 +24,7 @@ TEST_CASE("Kick Stencil plugin exposes canonical parameter count, sidechain bus,
     dt::PluginProcessor proc;
 
     CHECK(proc.getParameters().size() == static_cast<int>(dt::kParamCount));
-    CHECK(proc.presets.all().size() == 36);
+    CHECK(proc.presets.all().size() == 100);
 
     auto* vst3Ext = proc.getVST3ClientExtensions();
     REQUIRE(vst3Ext != nullptr);
@@ -53,12 +53,12 @@ TEST_CASE("Kick Stencil's reported tail covers its longest hit", "[plugin]") {
     CHECK(proc.getTailLengthSeconds() >= longestSec + kZeroCrossSnapSec);
 }
 
-TEST_CASE("Kick Stencil plugin loads all 36 presets and recalls full state including splines & pattern", "[plugin]") {
+TEST_CASE("Kick Stencil plugin loads all 100 presets and recalls full state including splines & pattern", "[plugin]") {
     dt::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
     const int nPresets = static_cast<int>(proc.presets.all().size());
-    REQUIRE(nPresets == 36);
+    REQUIRE(nPresets == 100);
 
     for (int i = 0; i < nPresets; ++i) {
         proc.presets.load(i);
