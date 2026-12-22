@@ -98,7 +98,7 @@ void test("a What's new link's fragment is compared with the newest published re
 });
 
 void test("analytics events never carry a URL fragment or sensitive query parameters", () => {
-  const url = "https://humanbeingaudio.com/plugins/datum/changelog";
+  const url = "https://humanbeingaudio.com/plugins/kick-stencil/changelog";
   assert.deepEqual(withoutFragment({ type: "pageview", url: `${url}#1.1.0` }), {
     type: "pageview",
     url,
@@ -117,9 +117,12 @@ void test("analytics events never carry a URL fragment or sensitive query parame
   assert.deepEqual(
     withoutFragment({
       type: "event",
-      url: "https://humanbeingaudio.com/thanks?checkout_id=chk_123&item=datum#top",
+      url: "https://humanbeingaudio.com/thanks?checkout_id=chk_123&item=kick-stencil#top",
     }),
-    { type: "event", url: "https://humanbeingaudio.com/thanks?item=datum" }
+    {
+      type: "event",
+      url: "https://humanbeingaudio.com/thanks?item=kick-stencil",
+    }
   );
 });
 

@@ -230,14 +230,14 @@ class VerdictTests(unittest.TestCase):
                     1: [
                         job("plan"),
                         job("Studio PR checks", conclusion="failure"),
-                        job("datum · Ubuntu x64", conclusion="failure"),
+                        job("kick-stencil · Ubuntu x64", conclusion="failure"),
                     ]
                 },
             )
         )
         self.assertEqual(verdict.kind, "failing")
         self.assertIn("#270", verdict.reason)
-        self.assertIn("failed at datum · Ubuntu x64", verdict.reason)
+        self.assertIn("failed at kick-stencil · Ubuntu x64", verdict.reason)
         self.assertEqual(queue_status.EXIT[verdict.kind], 1)
 
     def test_an_entrys_run_from_before_it_was_queued_is_an_earlier_attempt(self):
@@ -317,7 +317,7 @@ class VerdictTests(unittest.TestCase):
                     main_runs=[build(9, created=90), build(10, conclusion, created=40)],
                     jobs={
                         10: [
-                            job("datum · macOS", conclusion=conclusion, label="macos-26"),
+                            job("kick-stencil · macOS", conclusion=conclusion, label="macos-26"),
                             job("Studio PR checks", conclusion="failure"),
                         ]
                     },
@@ -325,7 +325,7 @@ class VerdictTests(unittest.TestCase):
                 verdict = queue_status.assess(case)
                 self.assertEqual(verdict.kind, "main is red")
                 self.assertIn("c30858c9 (Web: press page)", verdict.reason)
-                self.assertIn("failed at datum · macOS, Studio PR checks", verdict.reason)
+                self.assertIn("failed at kick-stencil · macOS, Studio PR checks", verdict.reason)
                 self.assertIn("fixes forward or reverts c30858c9", verdict.action)
                 self.assertEqual(queue_status.EXIT[verdict.kind], 1)
                 self.assertIn("Main: red since c30858c9", queue_status.screen(case, verdict))
@@ -361,7 +361,7 @@ class VerdictTests(unittest.TestCase):
         # it (a timeout) still owes one, alone or beside jobs that found none.
         timed_out = job("cutline · macOS", conclusion="cancelled")
         for jobs in (
-            [*starved, job("datum · Ubuntu x64", conclusion="failure")],
+            [*starved, job("kick-stencil · Ubuntu x64", conclusion="failure")],
             [*starved, timed_out],
             [timed_out, job("Studio PR checks", conclusion="failure")],
         ):
@@ -838,7 +838,7 @@ class ReadTests(unittest.TestCase):
         ]
         broke = [
             {
-                "name": "datum · Ubuntu x64",
+                "name": "kick-stencil · Ubuntu x64",
                 "status": "completed",
                 "conclusion": "failure",
                 "labels": ["ubuntu-26.04"],
@@ -861,7 +861,7 @@ class ReadTests(unittest.TestCase):
         verdict = queue_status.assess(data)
         self.assertEqual(verdict.kind, "main is red")
         self.assertIn("bbbbbbbb", verdict.reason)
-        self.assertIn("failed at datum · Ubuntu x64, Studio PR checks", verdict.reason)
+        self.assertIn("failed at kick-stencil · Ubuntu x64, Studio PR checks", verdict.reason)
 
     def test_a_gh_failure_is_named_and_the_verdict_is_unreadable(self):
         data = queue_status.read("o/r", NOW, self.answers(failing={"api graphql"}))
@@ -1110,7 +1110,9 @@ class GoesFirstTests(unittest.TestCase):
 
     def test_a_file_one_changes_where_the_other_changes_a_directory_is_tried_and_a_common_folder_isnt(self):
         self.assertEqual(queue_status.overlapping({1: {"docs/notes"}, 2: {"docs/notes/today.md"}}), [(1, 2)])
-        self.assertEqual(queue_status.overlapping({1: {"products/datum/a.h"}, 2: {"products/datum/b.h"}}), [])
+        self.assertEqual(
+            queue_status.overlapping({1: {"products/kick-stencil/a.h"}, 2: {"products/kick-stencil/b.h"}}), []
+        )
 
 
 def conflicts(*pairs, checked=None, with_main=(), unread=None):

@@ -5,7 +5,7 @@ from its parameter table and value text, so this builds the product's engine pre
 HBA_WRITE_PARAMETER_REFERENCE set, then runs it again to check the file. Name the products whose tables
 changed: each is a full engine build, run one at a time on two cores by default so it leaves the machine usable.
 
-    python3 factory/manuals/parameters.py tract-form datum
+    python3 factory/manuals/parameters.py tract-form kick-stencil
 """
 
 from __future__ import annotations

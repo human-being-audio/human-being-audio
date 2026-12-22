@@ -14,8 +14,8 @@
 //       static constexpr auto writeNames = &product::serialiseMacroNames;        // std::string(const Names&)
 //       static constexpr auto readNames = &product::parseMacroNames;             // optional<Names>(std::string_view)
 //       // Optional: override the APVTS property names ("modMatrix" and "macroNames" by default):
-//       // static constexpr const char* routesProperty = "DatumRoutesJson";
-//       // static constexpr const char* namesProperty = "DatumMacroNamesJson";
+//       // static constexpr const char* routesProperty = "KickStencilRoutesJson";
+//       // static constexpr const char* namesProperty = "KickStencilMacroNamesJson";
 //   };
 #pragma once
 

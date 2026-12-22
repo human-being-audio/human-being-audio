@@ -193,12 +193,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "datum": {
+    "kick-stencil": {
       "name": "Kick Stencil",
-      "artifacts": "plugin/Datum_artefacts/Release",
-      "bundle": "com.humanbeingmusic.datum",
+      "artifacts": "plugin/KickStencil_artefacts/Release",
+      "bundle": "com.humanbeingmusic.kickstencil",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Dtm1",
+      "pluginCode": "Kcks",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "free"
     },

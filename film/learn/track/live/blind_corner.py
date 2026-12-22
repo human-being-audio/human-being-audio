@@ -49,7 +49,7 @@ HIGH_PASS = {
 }
 PAN = {"hat": 0.18, "open": -0.22, "ghost": -0.12}
 SNAPSHOTS = {
-    "datum": ("", "Neuro"),
+    "kick-stencil": ("", "Neuro"),
     "strike-body": ("v2", "Snare"),
     "tract-form": ("v2", "Tract"),
     "subprint": ("v2", "Strata"),

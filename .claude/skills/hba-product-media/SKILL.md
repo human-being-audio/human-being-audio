@@ -68,14 +68,14 @@ Choose the length, tempo and examples to suit the plug-in. The timings below des
   (the Pole Field video dropped its harsh "Neuro Chew" preset for this). Synths that generate their own motion:
   use the internal generator, not MIDI notes that fight it (Torus Glide uses Drone Hold, see products.md).
 - The instrument must be audible. No breakbeats or extra voices under a tonal effect; keep the source up front
-  (Prism Vein: Color ~0.5, its mix of the colour). No drones the captions don't explain (Datum's Ref Sub).
+  (Prism Vein: Color ~0.5, its mix of the colour). No drones the captions don't explain (Kick Stencil's Ref Sub).
 - Every caption claim must be checkable in the source or on screen ("12-voice", not "16-voice").
 - Keep replies short and progress visible; the founder judges by what they can see and play.
 
 ## Ableton capture pipeline
 
 Run the commands below from the skill directory (`cd .claude/skills/hba-product-media`); the scripts find the
-repo themselves. The worked configs in `examples/datum` (instrument) and `examples/prism-vein`
+repo themselves. The worked configs in `examples/kick-stencil` (instrument) and `examples/prism-vein`
 (effect on stems) are the real ones behind the shipped videos. Keep work files under
 `~/.cache/hba-media/work/<slug>/` (takes/, stills/, edit/), not the session scratchpad: a reboot wipes /tmp.
 
@@ -98,7 +98,7 @@ exists, ask the user to `sudo mv` it aside (never run sudo yourself).
 
 ### 1. Plan the takes
 
-Audition the presets and plan the comparison before recording. The older Datum and Prism Vein
+Audition the presets and plan the comparison before recording. The older Kick Stencil and Prism Vein
 `video.json` edits use three 16-bar takes at 172 BPM for a 26-bar cut. Use their wide session views,
 close-ups and 1:1 details as framing examples. Choose the tempo and number of takes for the music.
 

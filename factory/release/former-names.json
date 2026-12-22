@@ -50,6 +50,14 @@
       "pluginCode": "Sltn"
     }
   ],
+  "kick-stencil": [
+    {
+      "slug": "datum",
+      "name": "Datum",
+      "bundle": "com.humanbeingmusic.datum",
+      "pluginCode": "Dtm1"
+    }
+  ],
   "lumenverb": [
     {
       "slug": "aperture",

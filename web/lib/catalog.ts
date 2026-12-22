@@ -317,7 +317,7 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 100 factory presets, eight macros, a visual 32-slot Mod Matrix, Undo/Redo and A/B compare.",
   },
-  datum: {
+  "kick-stencil": {
     kind: "Neuro kick synth",
     hue: 130,
     bpm: 172,
@@ -1015,7 +1015,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   "tract-form": "bass",
   subprint: "bass",
   "strike-body": "drums",
-  datum: "drums",
+  "kick-stencil": "drums",
   "pole-field": "filters",
   "prism-vein": "filters",
   diptych: "filters",
@@ -1158,7 +1158,7 @@ const LISTED_BY_URL_SLUG = new Map<string, ProductSlug>(
 export const productUrlSlug = (slug: ProductSlug): string =>
   PRODUCTS_BY_SLUG[slug].urlSlug;
 
-// Resolves a public brand URL slug (e.g. "kick-stencil") to the listed internal ProductSlug ("datum").
+// Resolves a public brand URL slug (e.g. "backplane") to the listed internal ProductSlug ("bench").
 export const resolveProductSlug = (param: string): ProductSlug | undefined =>
   LISTED_BY_URL_SLUG.get(param);
 

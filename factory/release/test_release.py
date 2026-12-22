@@ -98,7 +98,7 @@ class StoreTierTests(unittest.TestCase):
         item = release.from_record(release.product(slug), metadata)
         self.assertEqual(release.store_files(item), ["Old.pkg", "Old.exe", "Old.tar.gz"])
         with self.assertRaises(ValueError):
-            release.from_record(release.product("datum"), metadata)
+            release.from_record(release.product("kick-stencil"), metadata)
 
     def test_store_files_command_reads_the_drafts_record(self):
         slug = SOLD[0]
@@ -118,12 +118,12 @@ class StoreTierTests(unittest.TestCase):
                 release.main(["store-files", slug, "--record", str(record)])
             self.assertEqual(out.getvalue().split(), ["Old.pkg", "Old.exe", "Old.tar.gz"])
             with self.assertRaises(ValueError):
-                release.main(["store-files", "datum", "--record", str(record)])
+                release.main(["store-files", "kick-stencil", "--record", str(record)])
             with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 release.main(["notes", slug, "--record", str(record)])
 
     def test_unknown_tier_is_refused(self):
-        item: release.ProductItem = {**release.product("datum"), "tier": "donationware"}
+        item: release.ProductItem = {**release.product("kick-stencil"), "tier": "donationware"}
         with self.assertRaises(ValueError):
             release.store_files(item)
 
@@ -206,7 +206,7 @@ class ProductIdentityTests(unittest.TestCase):
             "torus-glide": ("ABCDEF019182FAEB48626D755472676C", "ABCDEF011234ABCD48626D755472676C"),
             "strike-body": ("ABCDEF019182FAEB48626D7553746264", "ABCDEF011234ABCD48626D7553746264"),
             "subprint": ("ABCDEF019182FAEB48626D7553627072", "ABCDEF011234ABCD48626D7553627072"),
-            "datum": ("ABCDEF019182FAEB48626D7544746D31", "ABCDEF011234ABCD48626D7544746D31"),
+            "kick-stencil": ("ABCDEF019182FAEB48626D754B636B73", "ABCDEF011234ABCD48626D754B636B73"),
             "prism-vein": ("ABCDEF019182FAEB48626D755072766E", "ABCDEF011234ABCD48626D755072766E"),
             "hba-2x9": ("ABCDEF019182FAEB48626D7548327839", "ABCDEF011234ABCD48626D7548327839"),
             "continuum": ("ABCDEF019182FAEB48626D75436E746D", "ABCDEF011234ABCD48626D75436E746D"),

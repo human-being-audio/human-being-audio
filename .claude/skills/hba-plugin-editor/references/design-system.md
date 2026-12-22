@@ -56,9 +56,9 @@ Every product has actions of its own; put them where the same kind of action sit
 | Kind | Place | Examples |
 |---|---|---|
 | An action on the signature picture | on the stage, beside the picture it changes, one undo step | Strike Body's Auto-Align, a scope's freeze |
-| Export and drag-out (WAV, MIDI) | the stage's bottom-right corner, a drag handle plus a click to bounce | Strike Body's and Datum's hit export, Cutline's MIDI |
+| Export and drag-out (WAV, MIDI) | the stage's bottom-right corner, a drag handle plus a click to bounce | Strike Body's and Kick Stencil's hit export, Cutline's MIDI |
 | Preset-level (replaces the whole patch) | the preset menu in the top bar, one undo step | Randomise, Init |
-| Mutate (a variation of the sound you have) | the kit's: the top bar's Mutate and amount, and the preset menu, from the `mutate` share beside each parameter the product marks safe in its own table (never the output, mixes, bypass, voice counts, Quality, out-of-key tuning or latency); the product measures each variation (`Model::mutateLevel`) so it plays within `kMutateMaxRiseDb`, and runs `hba::host::probeMutate` in its plug-in tests | Datum, Strike Body, HBA-2X9, Tract Form, Subprint, Torus Glide |
+| Mutate (a variation of the sound you have) | the kit's: the top bar's Mutate and amount, and the preset menu, from the `mutate` share beside each parameter the product marks safe in its own table (never the output, mixes, bypass, voice counts, Quality, out-of-key tuning or latency); the product measures each variation (`Model::mutateLevel`) so it plays within `kMutateMaxRiseDb`, and runs `hba::host::probeMutate` in its plug-in tests | Kick Stencil, Strike Body, HBA-2X9, Tract Form, Subprint, Torus Glide |
 | Starting points | a tab in the library, beside the categories | Strike Body's archetypes |
 | Audition | pads on the Play page (clicks, never unmodified keys) | articulations, kit slots |
 | Layer mute and solo | on each station's plate | Strike Body's body, shell, wire |
@@ -74,7 +74,7 @@ Depth (a route's amount; a modulator's own depth), Length, Feel (Straight, Dotte
 Swing, Phase, Shape (a modulator's drawn or built-in cycle), Sync, Retrig, Envelope, Free, Free R, Response (a route's map), Macro, Matrix, Library, Mono below (a crossover under
 which the output is mono). Sentence case in menus, small capitals for captions. Quality choices name the
 factor they run ("2×", "4×", "8×"), never "Live" or "HQ". A product's own feature never takes one of these
-words (a drum product's built-in "macros" are performance parameters; Datum's "Kit Matrix" is a kit map).
+words (a drum product's built-in "macros" are performance parameters; Kick Stencil's "Kit Matrix" is a kit map).
 
 ## Modulation, end to end
 

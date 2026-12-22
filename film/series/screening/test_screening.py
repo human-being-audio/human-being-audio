@@ -15,7 +15,7 @@ class Review(unittest.TestCase):
             new = dest / "Sessions"
             new.mkdir()
             for suffix in ["mp4", "jpg", "srt", "vtt"]:
-                (new / f"datum.{suffix}").write_text("WEBVTT\n\n")
+                (new / f"kick-stencil.{suffix}").write_text("WEBVTT\n\n")
             items = screening.playlist(dest, preview=True)
             expected = json.loads((screening.ROOT / "studio.json").read_text())["products"]
             separate = {"afterbar", *json.loads((screening.HERE.parent / "listening.json").read_text())}
@@ -25,7 +25,7 @@ class Review(unittest.TestCase):
                 {s for s, p in expected.items() if not p.get("stage")},
             )
             self.assertNotIn("afterbar", {p["slug"] for p in items})
-            self.assertEqual([i["slug"] for i in items if i["ready"]], ["datum"])
+            self.assertEqual([i["slug"] for i in items if i["ready"]], ["kick-stencil"])
             self.assertTrue(all(len(i["chapters"]) == 4 for i in items))
             self.assertTrue(all(i["name"] == expected[i["slug"]]["name"] for i in items))
             with self.assertRaisesRegex(ValueError, "strike-body"):
@@ -59,7 +59,7 @@ class ComparisonArchive(unittest.TestCase):
         self.originals.rename(current)
         new = self.dest / "Sessions"
         new.mkdir()
-        marker = new / "datum.mp4"
+        marker = new / "kick-stencil.mp4"
         marker.write_text("new cut")
         screening.build(self.dest, preview=True)
         self.assertEqual(marker.read_text(), "new cut")
@@ -83,17 +83,17 @@ class ComparisonArchive(unittest.TestCase):
             screening.build(self.dest, preview=True, originals=self.originals)
 
     def test_incomplete_archive_never_gets_filled_from_the_site(self):
-        (self.originals / "datum.webp").write_bytes(b"")
-        with self.assertRaisesRegex(ValueError, "datum.webp"):
+        (self.originals / "kick-stencil.webp").write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "kick-stencil.webp"):
             screening.build(self.dest, preview=True, originals=self.originals)
         self.assertFalse((self.dest / "Current").exists())
         self.dest.mkdir(exist_ok=True)
         current = self.dest / "Current"
         self.originals.rename(current)
-        (current / "datum.mp4").unlink()
-        with self.assertRaisesRegex(ValueError, "datum.mp4"):
+        (current / "kick-stencil.mp4").unlink()
+        with self.assertRaisesRegex(ValueError, "kick-stencil.mp4"):
             screening.build(self.dest, preview=True)
-        self.assertFalse((current / "datum.mp4").exists())
+        self.assertFalse((current / "kick-stencil.mp4").exists())
         self.assertFalse((self.dest / "index.html").exists())
 
     def test_interrupted_copy_keeps_destination_uninitialised(self):

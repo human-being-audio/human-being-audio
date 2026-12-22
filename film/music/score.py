@@ -17,7 +17,7 @@ SR, BEAT, BAR = 48000, 16800, 67200
 LENGTH = 52 * BAR
 METER = pyln.Meter(SR)
 PALETTE = {
-    "kick": ("datum", "01-neuro-core-52"),
+    "kick": ("kick-stencil", "01-neuro-core-52"),
     "crack": ("strike-body", "01 Neuro Crack 185Hz"),
     "clap": ("strike-body", "12 Layered Neuro Clap"),
     "hat": ("strike-body", "22 Razor Neuro Hat"),
@@ -208,7 +208,7 @@ def put(bus, beat, audio, db=0, pan=0):
 
 
 def percussion(takes, stems):
-    kick, kit = stems["datum"], stems["strike-body"]
+    kick, kit = stems["kick-stencil"], stems["strike-body"]
     duck = np.ones((LENGTH, 1))
     kit_colour = {
         # Peak level, time before decay, e-folding time, low cut
@@ -328,7 +328,7 @@ def mix(takes):
     stems = {
         k: blanks(52)
         for k in (
-            "datum",
+            "kick-stencil",
             "strike-body",
             "tract-form",
             "subprint",
@@ -397,7 +397,7 @@ def mix(takes):
     put(air, 0, peak(verb, -12.2) * duck)
 
     # Loop one drum phrase for the comparison. Give the cutter a bar of history.
-    clean = (stems["datum"] + stems["strike-body"])[28 * BAR : 29 * BAR]
+    clean = (stems["kick-stencil"] + stems["strike-body"])[28 * BAR : 29 * BAR]
     loop = np.tile(edge(clean.copy(), end=160), (4, 1))
     chopped = play("break", 16, source=loop)
     repeats = play(

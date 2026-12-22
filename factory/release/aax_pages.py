@@ -17,7 +17,7 @@ import catalog
 def layouts(slug: str, synth: bool) -> tuple[str, ...]:
     if not synth:
         return ("jcbb", "jcbc", "jccc", "jybb", "jybc", "jycc")
-    if slug in ("tract-form", "datum"):
+    if slug in ("tract-form", "kick-stencil"):
         return ("jcbb", "jcbc", "jccb", "jccc")
     if slug == "kindred":
         return ("jcac",)

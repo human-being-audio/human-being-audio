@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Grab lossless stills while a take plays: every ~0.3 s a still of the plug-in window (p-<time>.png),
 # and every third pass a composite of all of Live's windows (f-<time>.png). Writes DONE when finished.
-# Usage: snaploop.sh <out-dir> <seconds> <plug-in window title prefix, e.g. "Datum/"> [bundle-id]
+# Usage: snaploop.sh <out-dir> <seconds> <plug-in window title prefix, e.g. "Kick Stencil/"> [bundle-id]
 set -u
 out=$1; secs=$2; title=$3; bundle=${4:-com.ableton.live}
 bin=${HBA_MEDIA_BIN:-${HBA_MEDIA_HOME:-$HOME/.cache/hba-media}/bin}

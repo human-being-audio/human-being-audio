@@ -14,8 +14,8 @@ class FootageTests(unittest.TestCase):
             patch.object(footage, "validate") as validate,
         ):
             footage.main()
-        validate.assert_any_call(footage.OUT / "datum.webp")
-        validate.assert_any_call(footage.OUT / "datum.mp4")
+        validate.assert_any_call(footage.OUT / "kick-stencil.webp")
+        validate.assert_any_call(footage.OUT / "kick-stencil.mp4")
 
     def test_cut_list_tracks_edit_and_release_status(self):
         shots = footage.shots()

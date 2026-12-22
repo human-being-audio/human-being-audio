@@ -177,7 +177,7 @@ def budget_files(tmp, budget=60, allowance=()):
 class JunitTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.junit = Path(self.tmp.name) / "products" / "datum" / "build" / "ci" / "junit.xml"
+        self.junit = Path(self.tmp.name) / "products" / "kick-stencil" / "build" / "ci" / "junit.xml"
         self.junit.parent.mkdir(parents=True)
         self.junit.write_text(JUNIT)
 
@@ -197,39 +197,43 @@ class JunitTests(unittest.TestCase):
 
     def test_a_passing_suite_reports_its_count_times_and_slowest_tests_as_a_notice(self):
         self.junit.write_text(JUNIT.replace('status="fail"', 'status="run"').replace("<failure", "<properties"))
-        markdown, lines = self.report(allowance=[("datum", "ui.script.timeout", 120)])
-        self.assertIn("### Tests: datum\n\n3 tests ran for 60.3 s between them, in 2 s.", markdown)
+        markdown, lines = self.report(allowance=[("kick-stencil", "ui.script.timeout", 120)])
+        self.assertIn("### Tests: kick-stencil\n\n3 tests ran for 60.3 s between them, in 2 s.", markdown)
         self.assertIn(
             "| 60.0 | 120 | ui.script.timeout |\n| 0.2 | 60 | Tail &lt;covers&gt; the decay |\n"
             "| 0.1 | 60 | engine renders |",
             markdown,
         )
         self.assertNotIn("Failed tests", markdown)
-        self.assertEqual(lines, ["::notice title=tests::datum: tests=3 cpu=60.3 real=2 slowest=60.0 ui.script.timeout"])
+        self.assertEqual(
+            lines, ["::notice title=tests::kick-stencil: tests=3 cpu=60.3 real=2 slowest=60.0 ui.script.timeout"]
+        )
         title, _message = lines[0].removeprefix("::notice title=").split("::", 1)
         self.assertEqual(title, ci_summary.TESTS_TITLE)
         # An allowed test that is not the suite's slowest is still printed as an allowance line in the same notice.
-        _, multi = self.report(allowance=[("datum", "ui.script.timeout", 120), ("datum", "engine renders", 90)])
+        _, multi = self.report(
+            allowance=[("kick-stencil", "ui.script.timeout", 120), ("kick-stencil", "engine renders", 90)]
+        )
         self.assertEqual(
             multi,
             [
                 (
-                    "::notice title=tests::datum: tests=3 cpu=60.3 real=2 slowest=60.0 ui.script.timeout"
-                    "%0Adatum: allowance=0.1 engine renders"
+                    "::notice title=tests::kick-stencil: tests=3 cpu=60.3 real=2 slowest=60.0 ui.script.timeout"
+                    "%0Akick-stencil: allowance=0.1 engine renders"
                 )
             ],
         )
 
     def test_a_test_that_passed_on_a_second_try_is_a_warning(self):
         said = (
-            "Recovered: Datum painted its editor on launch 2 of 2. Launch 1 did not paint its editor in 15.0 s. "
-            "Threads: Datum in futex_wait_queue"
+            "Recovered: Kick Stencil painted its editor on launch 2 of 2. Launch 1 did not paint its editor in 15.0 s. "
+            "Threads: Kick Stencil in futex_wait_queue"
         )
         self.junit.write_text(JUNIT.replace("<system-out>ok</system-out>", f"<system-out>launch\n{said}</system-out>"))
         markdown, lines = self.report()
-        self.assertIn(f"::warning title=recovered test::datum: engine renders: {said}", lines)
+        self.assertIn(f"::warning title=recovered test::kick-stencil: engine renders: {said}", lines)
         self.assertIn(
-            "### Recovered tests\n\nThese passed on a second try:\n\n- **engine renders**: Datum painted its "
+            "### Recovered tests\n\nThese passed on a second try:\n\n- **engine renders**: Kick Stencil painted its "
             "editor on launch 2 of 2.",
             markdown,
         )
@@ -247,15 +251,15 @@ class JunitTests(unittest.TestCase):
         _, lines = self.report()
         self.assertEqual(
             lines[0],
-            "::error title=test budget::datum: “ui.script.timeout” ran past the 60 s every test has "
+            "::error title=test budget::kick-stencil: “ui.script.timeout” ran past the 60 s every test has "
             "(cmake/native-presets.json) and was stopped after 60 s. Make it cheaper (sample its sweep with "
             "hba/core/test/sweep.h, render less), split it into tests that each fit, or add it to "
             "cmake/test-budget/allowance.json with the reason it needs longer.",
         )
-        _, allowed = self.report(allowance=[("datum", "ui.script.timeout", 120)])
+        _, allowed = self.report(allowance=[("kick-stencil", "ui.script.timeout", 120)])
         self.assertIn("ran past its allowance of 120 s in cmake/test-budget/allowance.json", allowed[0])
         self.assertIn("or raise its allowance with the reason it needs longer.", allowed[0])
-        self.assertTrue(lines[1].startswith("::notice title=tests::datum: tests=3"), lines)
+        self.assertTrue(lines[1].startswith("::notice title=tests::kick-stencil: tests=3"), lines)
 
     def test_the_budget_is_read_from_the_test_presets_and_the_allowance(self):
         budget, allowed = ci_summary.test_budget()
@@ -265,7 +269,7 @@ class JunitTests(unittest.TestCase):
         self.assertEqual(ci_summary.test_budget(Path(self.tmp.name) / "none", Path(self.tmp.name) / "none"), (None, {}))
 
     def test_each_suite_is_named_by_its_product_or_modules_build(self):
-        self.assertEqual(ci_summary.suite_label(str(self.junit)), "datum")
+        self.assertEqual(ci_summary.suite_label(str(self.junit)), "kick-stencil")
         self.assertEqual(
             ci_summary.suite_label("D:/a/r/r/products/tract-form/build/windows-editor/junit.xml"), "tract-form"
         )
@@ -300,7 +304,7 @@ class JunitTests(unittest.TestCase):
                     ),
                     0,
                 )
-            self.assertIn("::notice title=tests::datum: tests=3", "".join(str(c) for c in stdout.mock_calls))
+            self.assertIn("::notice title=tests::kick-stencil: tests=3", "".join(str(c) for c in stdout.mock_calls))
             with (
                 unittest.mock.patch("ci_summary.junit_report", side_effect=RuntimeError("boom")),
                 unittest.mock.patch("sys.stderr") as stderr,
@@ -324,7 +328,7 @@ class JunitTests(unittest.TestCase):
         self.assertEqual(len(gathered.read_text().splitlines()), 2)
         notice = ci_summary.gathered_notice(str(gathered))
         assert notice is not None
-        self.assertTrue(notice.startswith("::notice title=tests::datum: tests=3"))
+        self.assertTrue(notice.startswith("::notice title=tests::kick-stencil: tests=3"))
         self.assertEqual(notice.count("%0A"), 1, "one notice, a line each")
         self.assertIsNone(ci_summary.gathered_notice(str(Path(self.tmp.name) / "none.txt")))
         self.assertIsNone(ci_summary.gathered_notice(None))

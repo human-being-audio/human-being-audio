@@ -4,7 +4,7 @@
 #   set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 #   project(<Name> VERSION <x.y.z> LANGUAGES C CXX)
 #   include("${PROJECT_SOURCE_DIR}/../../cmake/StudioProject.cmake")
-#   hba_product_setup(<NS>)            # NS: the product's namespace prefix, e.g. DT for Datum
+#   hba_product_setup(<NS>)            # NS: the product's namespace prefix, e.g. DT for Kick Stencil
 #   add_subdirectory(core)             # the product's own JUCE-free targets
 #   add_subdirectory(engine)
 #   hba_product_plugin(<NS> ui plugin) # only when <NS>_BUILD_PLUGIN
