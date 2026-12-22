@@ -1,0 +1,30 @@
+# Every depth in the narrow matrix has a finger's square and drags: a third of an 11-inch iPad's screen, Slide Over
+# (whose drags are narrow-matrix.txt's), and half.
+touch on
+window 320 700
+tick 10
+focus 6 4
+tick 30
+touchTargets 44
+scroll 400
+tick 4
+finger 1 down 296 359
+finger 1 drag 281 359
+finger 1 up 281 359
+tick 10
+expect route.2.amount -0.16 0.05
+window 375 667
+tick 10
+touchTargets 44
+window 590 820
+tick 10
+touchTargets 44
+scroll -2000
+scroll 400
+tick 4
+finger 1 down 312 454
+finger 1 drag 289 454
+finger 1 up 289 454
+tick 10
+expect route.3.amount -0.72 0.05
+expect gestures 0

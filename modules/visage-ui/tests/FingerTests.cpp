@@ -6,6 +6,7 @@
 #include <hba/kit/controls.h>
 #include <hba/kit/finger_row.h>
 #include <hba/kit/graph.h>
+#include <hba/kit/hotspot.h>
 #include <hba/kit/library.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/motion.h>
@@ -21,6 +22,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -460,6 +462,74 @@ TEST_CASE("A control that keeps to its row leaves a surface beside it its edge",
     shell.finger(1, Pointer::down, 240.0f, 106.0f); // 14 along the row
     shell.finger(1, Pointer::up, 240.0f, 106.0f);
     CHECK(word.presses == 2);
+    shell.release();
+}
+
+TEST_CASE("A place that keeps to its square leaves a tap beside it to the surface", "[kit][touch]") {
+    struct Surface final : visage::Frame {
+        void mouseDown(const visage::MouseEvent& e) override { at = e.position; }
+        visage::Point at{};
+    };
+    PairModel model;
+    Context context(model);
+    hba::kit::Shell shell(context, 800.0f, 200.0f);
+    Surface surface;
+    hba::kit::BarHotspot wide(context, [] { return std::string("Depth"); }, [] {});
+    hba::kit::BarHotspot small(context, [] { return std::string("Dot"); }, [] {});
+    surface.addChild(&wide);
+    surface.addChild(&small);
+    shell.place(&surface, {100.0f, 20.0f, 600.0f, 160.0f});
+    shell.finish();
+    shell.openOffscreen(800, 200);
+    wide.setBounds(100.0f, 40.0f, 60.0f, 60.0f);
+    small.setBounds(400.0f, 60.0f, 10.0f, 10.0f);
+    shell.setTouch(true);
+
+    const auto tap = [&](float x, float y) { // where the surface was told of it
+        shell.advance(frames(1.0));
+        shell.finger(1, Pointer::down, 100.0f + x, 20.0f + y);
+        shell.finger(1, Pointer::up, 100.0f + x, 20.0f + y);
+        return surface.at.x;
+    };
+    CHECK(std::abs(tap(98.0f, 70.0f) - 98.0f) < 0.01f); // 2 to the left: not pulled in
+    CHECK(std::abs(tap(162.0f, 70.0f) - 162.0f) < 0.01f);
+    CHECK(std::abs(tap(130.0f, 70.0f) - 130.0f) < 0.01f);
+    CHECK(std::abs(tap(384.0f, 65.0f) - 400.5f) < 0.01f); // in the small one's square of 46
+    CHECK(std::abs(tap(380.0f, 65.0f) - 380.0f) < 0.01f); // beside that square
+    shell.release();
+}
+
+TEST_CASE("A finger that rests on a bar with no menu keeps its press, and beside the bar opens the menu",
+          "[kit][touch]") {
+    struct Surface final : visage::Frame {
+        void mouseDown(const visage::MouseEvent& e) override { ++(e.isRightButton() ? menus : presses); }
+        void mouseUp(const visage::MouseEvent& e) override { cancels += e.isCancelled() ? 1 : 0; }
+        int presses = 0, menus = 0, cancels = 0;
+    };
+    PairModel model;
+    Context context(model);
+    hba::kit::Shell shell(context, 800.0f, 200.0f);
+    Surface surface;
+    hba::kit::BarHotspot bar(context, [] { return std::string("Depth"); }, [] {});
+    surface.addChild(&bar);
+    shell.place(&surface, {100.0f, 20.0f, 600.0f, 160.0f});
+    shell.finish();
+    shell.openOffscreen(800, 200);
+    bar.setBounds(100.0f, 40.0f, 60.0f, 60.0f);
+    shell.setTouch(true);
+
+    shell.finger(1, Pointer::down, 230.0f, 90.0f);
+    shell.advance(frames(2.0));
+    CHECK(surface.presses == 1);
+    CHECK(surface.menus == 0);
+    CHECK(surface.cancels == 0);
+    shell.finger(1, Pointer::up, 230.0f, 90.0f);
+    shell.advance(frames(1.0));
+    shell.finger(1, Pointer::down, 500.0f, 90.0f);
+    shell.advance(frames(2.0));
+    CHECK(surface.menus == 1);
+    CHECK(surface.cancels == 1);
+    shell.finger(1, Pointer::up, 500.0f, 90.0f);
     shell.release();
 }
 
