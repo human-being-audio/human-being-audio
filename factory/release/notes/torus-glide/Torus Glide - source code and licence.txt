@@ -4,8 +4,8 @@ Download the official signed installers for macOS, Windows or Ubuntu 26.04 here.
 
 Your purchase includes a perpetual license to use these official builds in commercial and non-commercial audio production (music, film, TV, games and client work) on as many computers as you own (https://humanbeingaudio.com/terms#license).
 
-The source for Torus Glide 2.3.0 is available under the PolyForm Noncommercial License 1.0.0 at
+The source for Torus Glide 2.4.0 is available under the PolyForm Noncommercial License 1.0.0 at
 
-  https://github.com/human-being-audio/human-being-audio/tree/torus-glide/v2.3.0/products/torus-glide
+  https://github.com/human-being-audio/human-being-audio/tree/torus-glide/v2.4.0/products/torus-glide
 
 https://humanbeingaudio.com

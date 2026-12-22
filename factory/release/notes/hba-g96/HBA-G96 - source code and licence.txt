@@ -4,8 +4,8 @@ Download the official signed installers for macOS, Windows or Ubuntu 26.04 here.
 
 Your purchase includes a perpetual license to use these official builds in commercial and non-commercial audio production (music, film, TV, games and client work) on as many computers as you own (https://humanbeingaudio.com/terms#license).
 
-The source for HBA-G96 1.1.2 is available under the PolyForm Noncommercial License 1.0.0 at
+The source for HBA-G96 1.2.0 is available under the PolyForm Noncommercial License 1.0.0 at
 
-  https://github.com/human-being-audio/human-being-audio/tree/hba-g96/v1.1.2/products/hba-g96
+  https://github.com/human-being-audio/human-being-audio/tree/hba-g96/v1.2.0/products/hba-g96
 
 https://humanbeingaudio.com
