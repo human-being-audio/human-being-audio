@@ -268,12 +268,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "crossdrive": {
+    "drive-braid": {
       "name": "Drive Braid",
-      "artifacts": "plugin/Crossdrive_artefacts/Release",
-      "bundle": "com.humanbeingmusic.crossdrive",
+      "artifacts": "plugin/DriveBraid_artefacts/Release",
+      "bundle": "com.humanbeingmusic.drivebraid",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Xdrv",
+      "pluginCode": "Dvbr",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "stage": "development"
