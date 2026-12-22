@@ -121,8 +121,9 @@ public:
         ResonatorParameters resonator;
         TransformParameters transform; // Studio's attack align and reverse
         float accent = 0.0f;           // the accent its cuts take
-        double humanise = 0.0;         // and how much softer they may be
         double swing = 50.0;           // a phrase's swing, in percent, read at its start
+        double groove = 0.0;           // a bar's, read at its start
+        double humanise = 0.0;         // a bar's for its timing, a block's for its level
     };
     // Where a block of cuts is planned.
     struct BlockPlanPoint {
@@ -301,7 +302,10 @@ public:
                      const Timing& timing, std::int64_t renderedExclusiveEnd) noexcept HBA_NONBLOCKING;
     // Quarter notes from `bar` and `beats` to the host's loop end; infinite while it isn't looping toward one.
     double beatsToLoopEnd(std::int64_t bar, double beats) const noexcept HBA_NONBLOCKING;
-    // Lays the grid out for this bar, from the swing, groove, humanise and seed in force.
+    // Where a block `startUnits` into this phrase is planned.
+    BlockPlanPoint planPoint(double startUnits, const Timing& timing) const noexcept HBA_NONBLOCKING;
+    // Lays the grid out for this bar of the phrase, from the swing and seed in force and the groove and humanise at
+    // its start.
     void layGrid(std::int64_t bar, double beats, const Timing& timing) noexcept HBA_NONBLOCKING;
     // Tells the reader where Flip may lay its drums in the beat about to play, from Groove and Humanise.
     void feelBeat() noexcept HBA_NONBLOCKING;
@@ -346,6 +350,7 @@ public:
         std::uint64_t firstCutOrdinal = 0;
         std::uint32_t transformSeed = 1;
         std::uint32_t impactSeed = 1;
+        double humanise = 0;
         bool rush = false;  // the pad's Rush: counts elapsed time exactly, and plays the input once its cuts run out
         bool loops = false; // the pad's Loops: the same, and its replays read the phrase's loop
         double loopIntoPass = -1.0;     // a Loops track block: units into its pass; -1 for any other block

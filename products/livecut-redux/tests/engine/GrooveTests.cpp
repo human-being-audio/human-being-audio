@@ -54,6 +54,11 @@ struct Settings {
     double groove = 0, humanise = 0, swing = 50;
     std::uint32_t seed = 5;
     std::size_t block = 64;
+    bool routed = false; // by the matrix, which answers for each bar and block, and not by the setters
+};
+struct Routed final : Cutter::BlockSettingsSource {
+    Cutter::CutSideSettings side;
+    Cutter::CutSideSettings at(const Cutter::BlockPlanPoint&) noexcept HBA_NONBLOCKING override { return side; }
 };
 struct Played {
     std::vector<Cutter::PlayedCut> cuts;
@@ -67,11 +72,20 @@ Played play(const Break& drums, const Settings& s) {
     cutter->setUnitsPerBar(16);
     cutter->setSeed(s.seed);
     cutter->setSwing(s.swing);
-    cutter->setGroove(s.groove);
-    cutter->setHumanise(s.humanise);
     CutParameters cut;
     cut.minPhraseBars = cut.maxPhraseBars = 2;
     cutter->setParameters(cut);
+    Routed matrix;
+    if (s.routed) {
+        matrix.side.cut = cut;
+        matrix.side.swing = s.swing;
+        matrix.side.groove = s.groove;
+        matrix.side.humanise = s.humanise;
+        cutter->setBlockSettingsSource(&matrix);
+    } else {
+        cutter->setGroove(s.groove);
+        cutter->setHumanise(s.humanise);
+    }
     Played played;
     played.out = drums.samples;
     auto right = played.out;
@@ -198,6 +212,16 @@ TEST_CASE("Humanise loosens each cut's timing and level, never its pattern, the 
     CHECK(latest > 10);
     CHECK(softer > std::ssize(tight.cuts) / 2);
     CHECK(quietest >= 1 - Humanise::kLevel - 1e-6);
+}
+
+TEST_CASE("Groove and Humanise moved by the matrix play as they do set there", "[groove]") {
+    const Break drums(kDrummer, 12);
+    const Settings set{.groove = .7, .humanise = 1, .swing = 60};
+    auto routed = set;
+    routed.routed = true;
+    const auto expected = play(drums, set), heard = play(drums, routed);
+    CHECK(heard.out == expected.out);
+    CHECK(heard.out != play(drums, {.groove = .7, .swing = 60}).out);
 }
 
 TEST_CASE("Groove and Humanise need no allocation and keep the plan queue short", "[groove][allocations]") {

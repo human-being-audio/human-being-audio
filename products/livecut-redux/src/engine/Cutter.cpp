@@ -581,7 +581,8 @@ void Cutter::beginRenderContext(const Timing& timing, const Position& position, 
     if (meterChanged) {
         const auto warped = grid.warps(previousBeatsPerBar);
         breakFeel.forget();
-        layGrid(bar, beats, timing);
+        if (cutting)
+            layGrid(bar, beats, timing);
         if (warped || grid.warps(timing.beatsPerBar))
             resetRendering();
     }
@@ -1069,12 +1070,31 @@ void Cutter::applyStructuralChanges(bool allowGridChange) noexcept HBA_NONBLOCKI
     }
 }
 
+Cutter::BlockPlanPoint Cutter::planPoint(double startUnits, const Timing& timing) const noexcept HBA_NONBLOCKING {
+    BlockPlanPoint point;
+    point.phraseBar = phraseBar;
+    point.startUnits = startUnits;
+    point.phraseStartUnits = phraseStartUnits;
+    point.phraseBars = phraseBars;
+    point.unitsPerBar = unitsPerBar;
+    point.beatsPerBar = timing.beatsPerBar;
+    point.bpm = timing.bpm;
+    point.frame = planningSource.firstFrame;
+    return point;
+}
+
 void Cutter::layGrid(std::int64_t bar, double beats, const Timing& timing) noexcept HBA_NONBLOCKING {
     const auto wasWarped = grid.warps(timing.beatsPerBar);
+    auto bend = groove, loose = humaniseAmount;
+    if (blockSettings != nullptr) {
+        const auto start = std::max<double>(static_cast<double>(bar - phraseBar) * unitsPerBar, phraseStartUnits);
+        planSide = blockSettings->at(planPoint(start, timing));
+        bend = planSide.groove;
+        loose = planSide.humanise;
+    }
     // Phrase Player cuts on the beat, where a late start would leave its first drum to the beat before.
-    const Humanise humanise{performing ? 0 : humaniseAmount, seed};
-    grid.set({swing, groove, humanise, grooveLeadSeconds * timing.bpm / 60}, breakFeel.timing(), timing.beatsPerBar,
-             bar);
+    grid.set({swing, bend, {performing ? 0 : loose, seed}, grooveLeadSeconds * timing.bpm / 60}, breakFeel.timing(),
+             timing.beatsPerBar, bar);
     // The straight grid counts samples, from where the warped one has got to.
     if (cutting && wasWarped && !grid.warps(timing.beatsPerBar))
         retimeBlock(bar, beats, timing);
@@ -1115,7 +1135,6 @@ void Cutter::startPhrase(std::int64_t bar, int unitsIntoBar, const Timing& timin
         // And its swing, read at its start as well, whatever the processing block size.
         swing = pendingSwing = planSide.swing;
     }
-    layGrid(bar, renderBeats, timing);
     carry.fractureOrdinal = planner.nextFractureOrdinal();
     carry.loopHeard = true;
     phraseBar = bar;
@@ -1123,10 +1142,11 @@ void Cutter::startPhrase(std::int64_t bar, int unitsIntoBar, const Timing& timin
     loop = {}; // a new phrase captures a new loop
     hold = {};
     LC_ASSERT(phraseBars >= 1);
+    phraseStartUnits = unitsIntoBar;
+    layGrid(bar, renderBeats, timing);
 
     cutting = true;
     phraseCompletionNotified = false;
-    phraseStartUnits = unitsIntoBar;
     loopSourceUnits = 0.0;
     ++phraseIdentity;
     startPhraseReport(*phraseLog, bar, phraseBars, unitsPerBar, timing.beatsPerBar, unitsIntoBar, procedure,
@@ -1154,16 +1174,7 @@ void Cutter::planBlock(const Timing& timing) noexcept HBA_NONBLOCKING {
     // The settings this block plays: the setters', or block-time modulation's at the block's own position.
     const CutSideSettings* side = nullptr;
     if (blockSettings != nullptr) {
-        BlockPlanPoint point;
-        point.phraseBar = phraseBar;
-        point.startUnits = blockStart;
-        point.phraseStartUnits = phraseStartUnits;
-        point.phraseBars = phraseBars;
-        point.unitsPerBar = unitsPerBar;
-        point.beatsPerBar = timing.beatsPerBar;
-        point.bpm = timing.bpm;
-        point.frame = planningSource.firstFrame;
-        planSide = blockSettings->at(point);
+        planSide = blockSettings->at(planPoint(blockStart, timing));
         side = &planSide;
     }
     const auto& cutParams = side != nullptr ? side->cut : params;
@@ -1228,9 +1239,10 @@ void Cutter::planBlock(const Timing& timing) noexcept HBA_NONBLOCKING {
     plan.beatsPerBar = timing.beatsPerBar;
     plan.activationBeat = grid.playedAt(intoBar * timing.beatsPerBar / unitsPerBar, plan.activationBar);
     const auto& comb = side != nullptr ? side->comb : combParams;
+    plan.humanise = side != nullptr ? side->humanise : humaniseAmount;
     const auto committed =
         planner.commit({plan.cuts.data(), plan.cuts.size()}, fractureProcedure, side != nullptr ? side->accent : accent,
-                       side != nullptr ? side->humanise : humaniseAmount, cutParams.repeatDecay, seamless(plan) || planned.usesInput(), seed, phraseBar,
+                       plan.humanise, cutParams.repeatDecay, seamless(plan) || planned.usesInput(), seed, phraseBar,
                        side != nullptr ? side->crusher : crusherParams, comb);
     plan.firstCutOrdinal = committed.firstOrdinal;
     plan.effects = committed.effects;
@@ -1373,7 +1385,7 @@ void Cutter::startFractureCut(std::int64_t frame) noexcept HBA_NONBLOCKING {
 
 void Cutter::feelBeat() noexcept HBA_NONBLOCKING {
     PerformanceReader::Feel feel;
-    const Humanise humanise{humaniseAmount, seed};
+    const Humanise humanise{activePlan.humanise, seed};
     if (!grid.bent() && humanise.amount <= 0) {
         performanceReader->follow(feel);
         return;

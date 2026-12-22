@@ -25,6 +25,7 @@ using livecut::engine::SwingGrid;
 
 // Beats after the straight place: what the break may play early, up to the most Swing and Humanise can add.
 constexpr Axis kLate{-.115f, .3f};
+constexpr float kLabels = .1f;    // the plot's left end, for the scale
 constexpr std::size_t kSwung = 2; // the first off-beat eighth, where Swing's handle sits
 
 struct Feel {
@@ -68,13 +69,13 @@ Feel feelOf(const Context& ctx) {
     return f;
 }
 
-// The step where the break is furthest from Swing, later rather than earlier, so that Groove's handle climbs as it is
-// turned up.
+// The step where the break is furthest from Swing, for Groove's handle: a later one first, so that it climbs as it is
+// turned up. 0: the break plays everything too near Swing to drag between them.
 std::size_t telling(const Feel& f) {
     std::size_t best = 0;
-    double furthest = 0;
+    double furthest = .02;
     for (std::size_t i = 1; i < f.steps; ++i) {
-        if (const auto late = f.played(i)) {
+        if (const auto late = f.played(i); late && i != kSwung) {
             const double apart = *late - f.swung(i), weight = apart > 0 ? 2 * apart : -apart;
             if (weight > furthest) {
                 furthest = weight;
@@ -99,7 +100,7 @@ std::string place(std::size_t step) {
 }
 
 float columnUnit(const Feel& f, std::size_t step) {
-    return (static_cast<float>(step) + .5f) / static_cast<float>(f.steps);
+    return kLabels + (1 - kLabels) * (static_cast<float>(step) + .5f) / static_cast<float>(f.steps);
 }
 
 } // namespace
@@ -113,13 +114,11 @@ std::unique_ptr<Page> feelPage(Context& ctx, bool player) {
     });
     Page& p = *page;
     cutTabs(p, ctx, !player);
-    p.setRole(player ? "Groove moves each beat, and the drums Flip lays, onto the timing the break plays with. "
-                       "Humanise loosens Flip’s drums."
-                     : "Groove moves the cuts onto the timing the break plays with. Humanise starts each a little late "
-                       "and a little softer.");
+    p.setRole(player ? "Groove lines the beats and Flip’s drums up with the break. Humanise loosens Flip’s drums."
+                     : "Groove lines the cuts up with how the break is played. Humanise loosens them.");
 
     auto& g = p.display();
-    g.setInsets(44.0f, 20.0f, 10.0f, 18.0f);
+    g.setInsets(10.0f, 20.0f, 10.0f, 18.0f);
     g.watch = [&ctx] {
         const Feel f = feelOf(ctx);
         Key k;
@@ -132,29 +131,31 @@ std::unique_ptr<Page> feelPage(Context& ctx, bool player) {
         return k.asFloat();
     };
     g.animate = [] { return false; };
-    g.onPaint = [&ctx, player](visage::Canvas& canvas, Graph& graph) {
+    g.onPaint = [&ctx](visage::Canvas& canvas, Graph& graph) {
         const Feel f = feelOf(ctx);
         std::vector<hba::kit::GridLine> ms;
-        for (const double at : {-25., 0., 25., 50., 75., 100., 125.})
-            if (const double beats = at * f.bpm / 60000; beats >= kLate.min && beats <= kLate.max)
-                ms.push_back({static_cast<float>(beats),
-                              at == 0 ? "0 ms" : (at > 0 ? "+" : "\xe2\x88\x92") + std::to_string(std::abs(std::lround(at))),
-                              at == 0});
+        // Lines far enough apart to read at any tempo.
+        constexpr std::array spacings{10, 25, 50, 100, 200, 500};
+        const auto wide = std::ranges::find_if(spacings, [&](int gap) { return gap * f.bpm / 60000 >= .06; });
+        const int gap = wide != spacings.end() ? *wide : spacings.back();
+        for (int at = -10 * gap; at <= 10 * gap; at += gap)
+            if (const auto late = static_cast<float>(at * f.bpm / 60000); late >= kLate.min && late <= kLate.max)
+                ms.push_back(
+                    {late, at == 0 ? "0 ms" : (at > 0 ? "+" : "\xe2\x88\x92") + std::to_string(std::abs(at)), at == 0});
         std::vector<hba::kit::GridLine> beats;
         for (std::size_t i = 0; i < f.steps; i += 4)
-            beats.push_back({static_cast<float>(i) / static_cast<float>(f.steps), std::to_string(i / 4 + 1)});
+            beats.push_back({columnUnit(f, i), std::to_string(i / 4 + 1)});
         hba::kit::drawGrid(canvas, graph, {0.f, 1.f}, beats, kLate, ms);
         hba::kit::drawCaption(canvas, graph, "HOW LATE EACH SIXTEENTH PLAYS");
 
         const auto& t = ctx.theme;
-        const float one = std::max(1.f, graph.px(1.f)), half = .31f * graph.plotW() / static_cast<float>(f.steps);
+        const float one = std::max(1.f, graph.px(1.f)), half = .29f * graph.plotW() / static_cast<float>(f.steps);
         const auto y = [&](double late) { return graph.toY(kLate.unit(static_cast<float>(late))); };
         const float zero = y(0);
         for (std::size_t i = 0; i < f.steps; ++i) {
             const float x = graph.toX(columnUnit(f, i));
-            if (!player)
-                if (const double late = f.swung(i); late > 0)
-                    hba::kit::hline(canvas, x - half, y(late), 2 * half, one, t.inkA(.34f));
+            if (const double late = f.swung(i); late > 0)
+                hba::kit::hline(canvas, x - half, y(late), 2 * half, one, t.inkA(.34f));
             const float at = y(f.cut(i));
             canvas.setColor(t.accentA(.22f));
             canvas.rectangle(x - half, std::min(at, zero), 2 * half, std::abs(at - zero));
@@ -177,18 +178,20 @@ std::unique_ptr<Page> feelPage(Context& ctx, bool player) {
         };
         key("Cuts", t.accent);
         key("The break", tint(Family::repeat));
-        if (!player && f.swing > 50)
+        if (f.swing > 50)
             key("Swing", t.inkA(.45f));
     };
     g.describe = [&ctx](visage::Point u) -> std::string {
         const Feel f = feelOf(ctx);
-        const auto step = std::min(f.steps - 1, static_cast<std::size_t>(std::max(0.f, u.x) * static_cast<float>(f.steps)));
+        const float along = std::max(0.f, (u.x - kLabels) / (1 - kLabels));
+        const auto step = std::min(f.steps - 1, static_cast<std::size_t>(along * static_cast<float>(f.steps)));
         const auto late = f.played(step);
         return place(step) + "  \xc2\xb7  the break " + (late ? milliseconds(f.ms(*late)) : "plays nothing here") +
                ", cuts " + milliseconds(f.ms(f.cut(step)));
     };
 
-    const auto handle = [&](ParamId id, const char* label, std::function<std::pair<std::size_t, double>(const Feel&)> at) {
+    const auto handle = [&](ParamId id, const char* label,
+                            std::function<std::pair<std::size_t, double>(const Feel&)> at) {
         Graph::Handle h;
         h.name = label;
         h.y = static_cast<int>(id);
@@ -200,22 +203,31 @@ std::unique_ptr<Page> feelPage(Context& ctx, bool player) {
         h.grabOnly = true;
         return h;
     };
-    if (!player) {
-        auto swing = handle(ParamId::swing, "Swing", [](const Feel& f) { return std::pair{kSwung, f.swung(kSwung)}; });
-        swing.shown = [&ctx] { return FeelGrid::stepsIn(ctx.model.visuals().beatsPerBar) > kSwung; };
-        g.addHandle(std::move(swing));
-    }
+    auto swing = handle(ParamId::swing, "Swing", [](const Feel& f) { return std::pair{kSwung, f.swung(kSwung)}; });
+    swing.pick = [&ctx](visage::Point u) {
+        ctx.model.set(ParamId::swing, .5f + std::clamp(kLate.value(u.y), 0.f, .25f));
+    };
+    swing.shown = [&ctx] { return FeelGrid::stepsIn(ctx.model.visuals().beatsPerBar) > kSwung; };
+    g.addHandle(std::move(swing));
     auto groove = handle(ParamId::cutGroove, "Groove", [](const Feel& f) {
         const auto step = telling(f);
         return std::pair{step, f.swung(step) + f.groove * (f.played(step).value_or(0) - f.swung(step))};
     });
+    groove.pick = [&ctx](visage::Point u) {
+        const Feel f = feelOf(ctx);
+        if (const auto step = telling(f); step != 0) {
+            const double apart = *f.played(step) - f.swung(step);
+            ctx.model.set(ParamId::cutGroove,
+                          static_cast<float>(
+                              std::clamp((static_cast<double>(kLate.value(u.y)) - f.swung(step)) / apart, 0., 1.)));
+        }
+    };
     groove.shown = [&ctx] { return telling(feelOf(ctx)) != 0; };
     g.addHandle(std::move(groove));
 
-    if (!player)
-        p.valueAt(ParamId::swing, "SWING", 0, 0);
-    p.valueAt(ParamId::cutGroove, "GROOVE", player ? 0 : 1, 0);
-    p.valueAt(ParamId::humanise, "HUMANISE", player ? 1 : 0, player ? 0 : 1);
+    p.valueAt(ParamId::swing, "SWING", 0, 0);
+    p.valueAt(ParamId::cutGroove, "GROOVE", 1, 0);
+    p.valueAt(ParamId::humanise, "HUMANISE", 0, 1);
     if (!player)
         p.valueAt(ParamId::accent, "ACCENT", 1, 1);
     return page;

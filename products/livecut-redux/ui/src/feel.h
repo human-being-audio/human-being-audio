@@ -11,7 +11,7 @@ namespace lc::ui {
 // which is a millisecond after the cut that holds it opens.
 livecut::engine::FeelGrid feelGrid(const Context& ctx);
 
-// `player`: for the four-bar player, which has no Swing.
+// `player`: for the four-bar player, whose cuts take no accent.
 std::unique_ptr<Page> feelPage(Context& ctx, bool player);
 
 } // namespace lc::ui

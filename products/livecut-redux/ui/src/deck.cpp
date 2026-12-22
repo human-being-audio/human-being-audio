@@ -503,8 +503,8 @@ class Deck final : public hba::kit::DeckPages<Panel> {
     }
 
     std::size_t pads_ = 0, performance_ = 0, local_ = 0, splice_ = 0, cutBase_ = 0, phrase_ = 0, feel_ = 0,
-                playerFeel_ = 0, sliceBase_ = 0,
-                impactBase_ = 0, glitchBase_ = 0, resonanceBase_ = 0, output_ = 0, motionBase_ = 0, library_ = 0;
+                playerFeel_ = 0, sliceBase_ = 0, impactBase_ = 0, glitchBase_ = 0, resonanceBase_ = 0, output_ = 0,
+                motionBase_ = 0, library_ = 0;
 };
 
 } // namespace

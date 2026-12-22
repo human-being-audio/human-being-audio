@@ -1,0 +1,40 @@
+# Cut -> Feel (focus 0, tab 2). Swing's handle is where the first off-beat eighth plays, .1 of a beat late at 60 %.
+focus 0 2
+param swing 0.6
+tick 300
+down 494 606
+drag 494 580
+drag 494 554
+up 494 554
+expect swing 0.7 0.01
+# Groove's travels from Swing to where the break has that hit, on the grid here: halfway is 50 %.
+tick 5
+down 705 554
+drag 705 580
+drag 705 606
+up 705 606
+expect cutGroove 0.5 0.03
+expect swing 0.7 0.01
+shot feel.png
+# The four-bar player has the page too, behind its own tab.
+param gesture 1
+focus 0 0
+tick 10
+down 113 495
+up 113 495
+tick 10
+down 1117 527
+up 1117 527
+expect cutGroove 0.25 0.02
+down 494 554
+drag 494 606
+up 494 606
+expect swing 0.6 0.01
+shot feel-player.png
+# Humanise redraws the picture bar by bar, and nothing once the transport stops.
+param gesture 0
+param humanise 1
+tick 60
+note off
+tick 120
+still 120
