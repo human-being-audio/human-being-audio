@@ -11,7 +11,7 @@ const manual: ProductManual = {
   ],
   quickStart: [
     "Insert Subprint on an instrument track and play a bass line. No keyboard to hand? Hold the note readout at the stage’s top left to hear the Drone Key, or click DRONE to hold it.",
-    "Open the library from the preset name and pick one of the 40 factory presets. Move its eight macros.",
+    "Open the library from the preset name and pick one of the 100 factory presets. Try Pirate Signal. Hold a low note and turn Rewind to open the first filter as the second sweeps down. In Ghost Prints, pick Ghost Train and move Haunt to bend the reversed print against the live bass.",
     "Pick an XY world from the tabs above the stage’s canvas, Sculpt, Reese, Strata, Disperse or Abyss, and drag on the canvas. The centre adds nothing; each direction moves that world’s pair of controls, named on the canvas.",
     "Open the Core page from its station, choose an engine, and set Unison and Detune. Then shape it on Filter 1, Drive and Filter 2.",
     "On the Strata card, click PRINT to capture the live sound as a generation, then drag GEN MIX to blend it in. STACK +1 sends the print through the chain again.",

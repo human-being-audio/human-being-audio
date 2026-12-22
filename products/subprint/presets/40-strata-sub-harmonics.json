@@ -151,7 +151,7 @@
     "mod6Speed": 1.0,
     "mod6Swing": 0.5,
     "macroNames": [
-        "Open",
+        "Glint",
         "Halo",
         "Warmth",
         "Fold",
@@ -178,8 +178,58 @@
         },
         {
             "source": "Macro 1",
+            "dest": "genMix",
+            "amount": 0.46,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
             "dest": "filt1Hz",
-            "amount": 0.9
+            "amount": 0.57
+        },
+        {
+            "source": "Macro 1",
+            "dest": "subWarmth",
+            "amount": 0.76,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.54,
+                    0.31,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
@@ -199,7 +249,42 @@
         {
             "source": "Macro 4",
             "dest": "tone",
+            "amount": 0.71,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 4",
+            "dest": "drive",
+            "amount": 0.51
+        },
+        {
+            "source": "Macro 4",
+            "dest": "detune",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.21
         },
         {
             "source": "Macro 5",

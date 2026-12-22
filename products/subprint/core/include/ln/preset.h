@@ -15,8 +15,9 @@
 
 namespace ln {
 
-inline constexpr std::array<std::string_view, 6> kPresetCategories{"Strata",  "Reese",    "Neuro",
-                                                                   "Digital", "Halftime", "Sub"};
+inline constexpr std::array<std::string_view, 12> kPresetCategories{
+    "Strata",       "Reese",      "Neuro",     "Digital",      "Halftime",  "Sub",
+    "Pirate Radio", "Steel Mill", "Night Bus", "Sound System", "Call Back", "Ghost Prints"};
 using FactoryOrder = hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byFile>;
 
 struct Preset : Patch {
