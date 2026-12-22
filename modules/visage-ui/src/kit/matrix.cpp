@@ -3,6 +3,8 @@
 // dot while it sounds and a glyph that opens its response. Where the product's routes can be scaled by a second
 // source (Model::routesVia), each row also names it ("x Whl"): click to choose one, right-click to clear it.
 #include <hba/kit/anim.h>
+#include <hba/kit/finger_row.h>
+#include <hba/kit/hotspot.h>
 #include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/text.h>
@@ -14,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -27,14 +30,34 @@ class MatrixEditor final : public Panel {
     explicit MatrixEditor(Context& ctx)
         : Panel(ctx), slots_(ctx.model.routeSlots()), shown_(static_cast<std::size_t>(slots_)),
           glow_(static_cast<std::size_t>(slots_)), drawn_(static_cast<std::size_t>(slots_)),
-          via_(ctx.model.routesVia()) {}
+          via_(ctx.model.routesVia()) {
+        for (int pg = 0; pages() > 1 && pg < pages(); ++pg) {
+            auto spot = std::make_unique<RowHotspot>(
+                ctx,
+                [this, pg] {
+                    return "Routes " + std::to_string(pg * kMatrixPageSlots + 1) + " to " +
+                           std::to_string(std::min(slots_, (pg + 1) * kMatrixPageSlots)) +
+                           (pg == page_ ? ", shown" : "");
+                },
+                [this, pg] { showPage(pg); });
+            spot->setVisible(false);
+            spot->setRow(&spotRow_);
+            addChild(spot.get());
+            spotRow_.push_back(spot.get());
+            spots_.push_back(std::move(spot));
+        }
+    }
 
     ~MatrixEditor() override {
         if (dragSlot_ >= 0)
             context_.model.endMatrixEdit();
     }
 
+    void resized() override { placeSpots(); }
+
     void tick() override {
+        if (!spots_.empty() && spots_.front()->isVisible() != context_.touch)
+            placeSpots();
         if (!isDrawing()) {
             if (dragSlot_ >= 0) {
                 dragSlot_ = -1;
@@ -73,18 +96,14 @@ class MatrixEditor final : public Panel {
         for (int i = 0; i < slots_; ++i) // every slot, shown or not: tick compares them all
             drawn_[static_cast<std::size_t>(i)] = m.route(i);
         if (pages() > 1) { // more slots than fit: pages of sixteen
-            float x = width();
-            for (int pg = pages() - 1; pg >= 0; --pg) {
-                const std::string label = pageLabel(pg);
-                const float lw = textWidth(context_, label, 10.5f, Weight::medium);
-                x -= lw;
-                text(canvas, context_, label, x, 0.0f, lw + px(4.0f), px(14.0f), 10.5f, pg == page_ ? 1.0f : 0.4f,
-                     pg == page_ ? Weight::medium : Weight::regular);
-                if (pg == page_) {
+            const float y = context_.touch ? (pagerHeight() - px(14.0f)) * 0.5f : 0.0f;
+            for (const PageTab& tab : pageTabs()) {
+                text(canvas, context_, pageLabel(tab.page), tab.x, y, tab.w + px(4.0f), px(14.0f), 10.5f,
+                     tab.page == page_ ? 1.0f : 0.4f, tab.page == page_ ? Weight::medium : Weight::regular);
+                if (tab.page == page_) {
                     canvas.setColor(t.accent);
-                    canvas.rectangle(x, px(16.0f), lw, std::max(1.0f, px(1.2f)));
+                    canvas.rectangle(tab.x, y + px(16.0f), tab.w, std::max(1.0f, px(1.2f)));
                 }
-                x -= px(16.0f);
             }
         }
         for (int i = first(); i < last(); ++i) {
@@ -175,18 +194,10 @@ class MatrixEditor final : public Panel {
     void mouseDown(const visage::MouseEvent& e) override {
         if (dragSlot_ >= 0)
             return; // a second button mid-drag must not nest or overwrite an open matrix edit
-        if (pages() > 1 && e.position.y < px(kPager)) {
-            float x = width();
-            for (int pg = pages() - 1; pg >= 0; --pg) {
-                const float lw = textWidth(context_, pageLabel(pg), 10.5f, Weight::medium);
-                x -= lw;
-                if (e.position.x >= x - px(8.0f) && e.position.x <= x + lw + px(8.0f) && pg != page_) {
-                    page_ = pg;
-                    hover_ = {};
-                    redraw();
-                }
-                x -= px(16.0f);
-            }
+        if (e.position.y < pagerHeight()) {
+            for (const PageTab& tab : pageTabs())
+                if (e.position.x >= tab.left && e.position.x <= tab.right)
+                    showPage(tab.page);
             return;
         }
         const Hit h = hit(e.position.x, e.position.y);
@@ -385,31 +396,75 @@ class MatrixEditor final : public Panel {
         int zone = 0; // 0 source, 1 destination, 2 amount, 3 response, 4 what scales it (via)
     };
 
-    static constexpr int kPageSlots = 16;
     static constexpr float kPager = 22.0f; // design px reserved for the page switch
-    int pages() const { return (slots_ + kPageSlots - 1) / kPageSlots; }
-    int first() const { return page_ * kPageSlots; }
-    int last() const { return std::min(slots_, first() + kPageSlots); }
+    int pages() const { return (slots_ + kMatrixPageSlots - 1) / kMatrixPageSlots; }
+    int first() const { return page_ * kMatrixPageSlots; }
+    int last() const { return std::min(slots_, first() + kMatrixPageSlots); }
     std::string pageLabel(int pg) const {
-        return std::to_string(pg * kPageSlots + 1) + "\xe2\x80\x93" +
-               std::to_string(std::min(slots_, (pg + 1) * kPageSlots));
+        return std::to_string(pg * kMatrixPageSlots + 1) + "\xe2\x80\x93" +
+               std::to_string(std::min(slots_, (pg + 1) * kMatrixPageSlots));
+    }
+    void showPage(int pg) {
+        if (pg == page_)
+            return;
+        page_ = pg;
+        hover_ = {};
+        for (auto& spot : spots_)
+            spot->sync();
+        redraw();
+    }
+
+    // The page switch's row: a finger's square tall with fingers, none where one page holds every route.
+    float pagerHeight() const {
+        if (pages() <= 1)
+            return 0.0f;
+        return context_.touch ? std::max(px(kPager), hba::ui::TouchRouter::kSquare) : px(kPager);
+    }
+    // The page switch at the right end: where each page's word stands, and what answers for it.
+    struct PageTab {
+        int page;
+        float x, w, left, right;
+    };
+    std::vector<PageTab> pageTabs() const {
+        std::vector<float> words;
+        for (int pg = 0; pg < pages(); ++pg)
+            words.push_back(textWidth(context_, pageLabel(pg), 10.5f, Weight::medium));
+        const float gap = px(16.0f);
+        const auto cells = FingerRow{.gap = gap}.cells(words, context_.touch ? hba::ui::TouchRouter::kSquare : 0.0f);
+        // A pointer's last word ends at the edge; a finger's keeps its square inside it.
+        const float shift = width() - (context_.touch ? cells.back().right : cells.back().x + words.back());
+        std::vector<PageTab> tabs;
+        for (std::size_t i = 0; i < cells.size(); ++i)
+            tabs.push_back(
+                {static_cast<int>(i), cells[i].x + shift, words[i], cells[i].left + shift, cells[i].right + shift});
+        return tabs;
+    }
+    // With fingers each page's square is a control of its own, which the router aims at and touchTargets counts.
+    void placeSpots() {
+        if (spots_.empty())
+            return;
+        const auto tabs = pageTabs();
+        for (std::size_t i = 0; i < spots_.size(); ++i) {
+            if (spots_[i]->isVisible() != context_.touch)
+                spots_[i]->setVisible(context_.touch);
+            spots_[i]->setBounds(tabs[i].left, 0.0f, tabs[i].right - tabs[i].left, pagerHeight());
+        }
     }
 
     // In a narrow column, one route a row, a finger apart with fingers: as tall as a page of them.
     float narrowHeight(float) const override {
-        return (pages() > 1 ? kPager : 0.0f) +
-               static_cast<float>(std::min(slots_, kPageSlots)) * rowPitch() / context_.scale;
+        return (pagerHeight() + static_cast<float>(std::min(slots_, kMatrixPageSlots)) * rowPitch()) / context_.scale;
     }
 
     // A row and the room under it, where the page has it.
     float rowPitch() const { return context_.touch ? std::max(px(40.0f), hba::ui::TouchRouter::kSquare) : px(40.0f); }
 
     Row row(int i) const {
-        const int shownSlots = std::min(slots_, kPageSlots);
+        const int shownSlots = std::min(slots_, kMatrixPageSlots);
         const int columns = context_.narrow ? 1 : 2;
         const int kPerColumn = std::max(1, (shownSlots + columns - 1) / columns);
         const int local = i - first();
-        const float top = pages() > 1 ? px(kPager) : 0.0f;
+        const float top = pagerHeight();
         const float gap = px(56.0f);
         const float w = columns == 1 ? width() : (width() - gap) * 0.5f;
         const float h = std::min(rowPitch(), (height() - top) / static_cast<float>(kPerColumn));
@@ -455,6 +510,8 @@ class MatrixEditor final : public Panel {
     visage::MouseButton button_ = visage::kMouseButtonNone;
     Route dragRoute_{}; // the route being dragged, to notice if the matrix changes underneath
     int page_ = 0;
+    std::vector<std::unique_ptr<Hotspot>> spots_; // one a page
+    std::vector<Hotspot*> spotRow_;
     float lastX_ = 0.0f;
     bool primed_ = false, wasLive_ = false;
     bool via_ = false; // the product's routes can be scaled by a second source
