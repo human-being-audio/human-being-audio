@@ -162,7 +162,7 @@ inline constexpr std::array<hba::core::ParamHelp, 176> kParamHelp{{
     {"cutGroove", "Moves the cuts from Swing’s grid to the timing the break plays with, measured over its last bars."},
     {"humanise", "Starts each cut a little late and a little softer, differently each time but the same for a seed."},
     {"pitchMode",
-     "Tape moves a cut's pitch and speed together; Stretch moves each alone, so repeats keep their length."},
+     "Tape moves a cut's pitch and speed together; Stretch moves each alone, so a repeat still plays its whole slice."},
     {"samplerMix", "Blends in the 12-bit sampler after the cuts, bypassing it at zero."},
     {"samplerClock", "Sets the sampler clock in Hz, with lower rates folding high frequencies down."},
     {"grainMix", "Blends granulated tails into the cuts, bypassing the grain effect at zero."},

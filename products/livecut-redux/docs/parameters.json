@@ -226,6 +226,6 @@
     {"id": "flipHits", "name": "Flip Hits", "section": "Cut", "kind": "choice", "choices": ["Any", "Backbeat", "Kicks", "Snares", "Hats"], "default": "Backbeat", "automatable": false, "description": "Picks the drums Flip may use, with Backbeat keeping the break’s snares in place and ending on a snare fill."},
     {"id": "cutGroove", "name": "Cut Groove", "section": "Cut", "kind": "continuous", "unit": "%", "min": "0.0%", "max": "100%", "default": "0.0%", "automatable": false, "description": "Moves the cuts from Swing’s grid to the timing the break plays with, measured over its last bars."},
     {"id": "humanise", "name": "Humanise", "section": "Cut", "kind": "continuous", "unit": "%", "min": "0.0%", "max": "100%", "default": "0.0%", "automatable": false, "description": "Starts each cut a little late and a little softer, differently each time but the same for a seed."},
-    {"id": "pitchMode", "name": "Pitch Mode", "section": "Slice", "kind": "choice", "choices": ["Tape", "Stretch"], "default": "Tape", "automatable": false, "description": "Tape moves a cut's pitch and speed together; Stretch moves each alone, so repeats keep their length."}
+    {"id": "pitchMode", "name": "Pitch Mode", "section": "Slice", "kind": "choice", "choices": ["Tape", "Stretch"], "default": "Tape", "automatable": false, "description": "Tape moves a cut's pitch and speed together; Stretch moves each alone, so a repeat still plays its whole slice."}
   ]
 }
