@@ -8,11 +8,7 @@
 // unless its `mod` says none, with its scale and reach; the engine reads every destination once per control
 // tick (ModTiming::block).
 //
-// Host order: the eight macros are parameters 0..7 (Push and Live's device bank map a plug-in's first eight to
-// their first bank), then a whole bank of eight for each filter (the same eight, in the same order), one for
-// the circuit and the output and one for Motion and the follower (40 in all: Live shows an empty device panel
-// above 64), then the setup choices and the four Motion modulators' settings, which hosts cannot automate (a
-// macro or a route moves them).
+// The eight macro IDs come first. Featured rows guide controller layouts. hostTable decides automation.
 #pragma once
 
 #include <hba/core/automation.h>
@@ -161,11 +157,11 @@ enum class ParamId : std::uint8_t {
 };
 
 inline constexpr int kParamCount = static_cast<int>(ParamId::count);
-// The parameters a host may automate: the first 40, in five banks of eight.
+// The featured parameters: the first 40, in five banks of eight.
 inline constexpr int kFeaturedCount = 40;
 
 // A Motion modulator's settings, in the order their parameters follow modNOn (Speed sits in the featured bank
-// 5, so a host can perform it).
+// 5).
 enum class ModField : std::uint8_t {
     on,
     rate, // the length (a note value)

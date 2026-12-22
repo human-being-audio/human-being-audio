@@ -6,10 +6,7 @@
 // they start above zero and power-tapered where zero is a setting. Every continuous parameter is a modulation
 // destination unless its `mod` says none (the macros, which are sources, and the tempo).
 //
-// Host order: the eight macros are parameters 0..7 (Push and Live map a plug-in's first eight to their first bank),
-// then each pad's six live values, then the output level and the swing: 64 in all, eight banks of eight (Live opens
-// an empty device panel past 64). After them, which hosts cannot automate (a macro route reaches them): each pad's
-// envelope, pan and fade and its choices, the kit's own values, and the four Motion modulators.
+// The eight macro IDs come first. Featured rows guide controller layouts. hostTable decides automation.
 #pragma once
 
 #include <hba/core/automation.h>
@@ -386,7 +383,7 @@ constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view nam
 
 using PadText = std::array<std::string_view, kPadOwnFieldCount>;
 
-// A pad's six live rows: what the host automates and what the engine reads while the pad sounds (Classic takes Start
+// A pad's six live rows: what the engine reads while the pad sounds (Classic takes Start
 // at each hit; the other engines scrub with it).
 constexpr std::array<ParamSpec, kPadLiveFieldCount> padLiveRows(int pad, const PadText& keys, const PadText& names) {
     const auto id = [pad](PadField f) { return padParam(pad, f); };

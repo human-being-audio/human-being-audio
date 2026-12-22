@@ -19,7 +19,7 @@ Start with **Carbon Arc** on a moving bass or **Glass Elevator** on chords. Rais
 - The 32 bars on Curve show what happens to a −12 dBFS peak sine through Drive and the selected shape alone, before compensation. Hover for individual harmonic levels, down to −72 dB. This static test leaves out the crossover, band feeds, links and final output stage.
 - **Follow** lets the input or a sidechain move a link. For example, drag Env onto Low + Mid and choose a negative depth to keep the low end clean on loud hits.
 - **Output** sets the wet input, dry/wet Mix, stereo output, peak ceiling and Quality. The studio's shared limiter has lookahead. The Mix control blends the sum of the actual crossover bands with the distorted sound so both share the crossover phase. Host bypass uses the latency-matched input.
-- **Motion** opens four tempo-aware modulators. Each of 32 matrix slots can carry a response curve and a second source to scale its depth. The first eight of 60 automatable parameters are performance macros.
+- **Motion** opens four tempo-aware modulators. Each of 32 matrix slots can carry a response curve and a second source to scale its depth. The first eight host parameters are performance macros.
 
 ## Signal path
 

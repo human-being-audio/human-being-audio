@@ -21,7 +21,7 @@
 
 using Catch::Approx;
 
-TEST_CASE("HBAG96 parameter table fits Live 64-param budget and round-trips text & normalization", "[core]") {
+TEST_CASE("HBA-G96 checks its featured banks and round-trips text and normalization", "[core]") {
     REQUIRE(ts::kFeaturedCount <= 64);
     std::set<std::string> keys;
     for (std::size_t i = 0; i < ts::kParamCount; ++i) {

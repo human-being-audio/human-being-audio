@@ -45,7 +45,8 @@ class Pages(unittest.TestCase):
         self.assertEqual(aax_pages.controls("diptych")[:8], [f"macro{i}" for i in range(1, 9)])
         self.assertEqual(aax_pages.controls("afterbar"), ["audition", "MasterBypassID"])
         self.assertEqual(aax_pages.controls("torus-glide").count("MasterBypassID"), 1)
-        self.assertNotIn("MasterBypassID", aax_pages.controls("strike-body"))
+        self.assertEqual(aax_pages.controls("strike-body").count("MasterBypassID"), 1)
+        self.assertNotIn("bypass", aax_pages.controls("strike-body"))
 
     def test_layout_exceptions(self):
         self.assertEqual(aax_pages.layouts("kindred", True), ("jcac",))

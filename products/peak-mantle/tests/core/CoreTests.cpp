@@ -9,7 +9,7 @@
 
 #include <cmath>
 
-TEST_CASE("Parameter table stays within Ableton's 64-parameter featured limit with macros first", "[core]") {
+TEST_CASE("The featured banks start with the eight macros", "[core]") {
     CHECK(cr::kFeaturedCount <= 64);
     CHECK(cr::kFeaturedCount % 8 == 0);
     for (int i = 0; i < 8; ++i) {

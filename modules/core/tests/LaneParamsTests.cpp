@@ -33,7 +33,7 @@ TEST_CASE("A lane's keys and names come from its number and the product's words"
     STATIC_CHECK(kTexts[0].key(LaneField::on) == "mod1On");
     STATIC_CHECK(kTexts[1].key(LaneField::swing) == "mod2Swing");
     STATIC_CHECK(kTexts[0].name(LaneField::rate) == "Mod 1 Length");
-    STATIC_CHECK(kTexts[1].name(LaneField::hz) == "Mod 2 Rate");
+    STATIC_CHECK(kTexts[1].name(LaneField::hz) == "Mod 2 Rate (Hz)");
     STATIC_CHECK(kQuietText.name(LaneField::on) == "Motion 2");
     STATIC_CHECK(kQuietText.name(LaneField::rate) == "Motion 2 length");
 }

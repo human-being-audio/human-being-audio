@@ -8,10 +8,7 @@
 // destination unless its `mod` says none, with its scale, reach and when the engine reads it (all of Torus
 // Glide's are read once per 32-sample control tick: ModTiming::block).
 //
-// Host order: the eight macros are parameters 0..7 (Push and Live's device bank map a plug-in's first eight
-// to their first bank), then six more whole banks of eight featured parameters (56 in all: Live shows an
-// empty device panel above 64), then the setup choices and the four Motion modulators' settings, which hosts
-// cannot automate (a macro or a route moves them).
+// The eight macro IDs come first. Featured rows guide controller layouts. hostTable decides automation.
 #pragma once
 
 #include <hba/core/automation.h>
@@ -240,7 +237,7 @@ inline constexpr std::size_t kParamCount = static_cast<std::size_t>(ParamId::cou
 inline constexpr int kFeaturedCount = 56;
 
 // A Motion modulator's settings, in the order their parameters follow modNOn (Speed sits in the featured
-// bank 7, so a host can perform it).
+// bank 7).
 enum class ModField : std::uint8_t {
     on,
     rate, // the length (a note value)

@@ -114,7 +114,7 @@ const manual: ProductManual = {
       title: "Motion modulators",
       body: [
         "Mod 1 to Mod 4 each have a page. On turns the modulator on: Mod 1 and 2 are on in a new Pole Field, a half note and a bar long, and Mod 3 and 4 are off. The shapes are Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom (the drawn curve), Drift and ADSR. MODE is Sync, Retrig, Envelope, Free or Free R. In Envelope mode, Loop to sustain plays the shape from its start to the sustain point and round again while the note is held. FOLLOW locks the modulator to another at RATIO.",
-        "Their values are Length (from 32 bars to 1/32), Rate in Hz for the Free modes, Feel, Speed, Phase, Swing, Sustain and Depth. Speed is the one a host can automate. Motion, on the Morph and Follower pages and beside the matrix, scales all four modulators’ routes together. In Retrig and Envelope modes, a modulator restarts on each MIDI note.",
+        "Their values are Length (from 32 bars to 1/32), Rate in Hz for the Free modes, Feel, Speed, Phase, Swing, Sustain and Depth. Each value can have its own automation lane. Motion, on the Morph and Follower pages and beside the matrix, scales all four modulators’ routes together. In Retrig and Envelope modes, a modulator restarts on each MIDI note.",
       ],
       sections: ["Mod 1", "Mod 2", "Mod 3", "Mod 4"],
     },
@@ -143,7 +143,7 @@ const manual: ProductManual = {
     fit: "Accurate from 20 to 400 Hz.",
     limit: "Off, a hard cap at +12 dBFS stays as well.",
     motion: "It does not scale the other sources.",
-    "mod{n}Speed": "The one modulator setting a host can automate.",
+    "mod{n}Speed": "Multiplies the clock speed of Motion lane {n}.",
     fmSource: "With no sidechain connected, Sidechain hears the input.",
     envSource: "With no sidechain connected, Sidechain hears the input.",
     "mod{n}Shape":

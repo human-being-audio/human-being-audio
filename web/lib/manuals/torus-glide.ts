@@ -173,7 +173,7 @@ const manual: ProductManual = {
     padTouch: "Not saved in presets.",
     padHold: "DRONE on the stage. Not saved in presets.",
     touchPlay: "Starts off. Not saved in presets, and Undo leaves it alone.",
-    "mod{n}Speed": "The one modulator value a host can automate.",
+    "mod{n}Speed": "Multiplies the clock speed of Motion lane {n}.",
     quality:
       "Presets don’t change it, and undo skips it. A bounce always renders at 8×.",
     mpeOut: "Incoming MIDI is not passed through.",

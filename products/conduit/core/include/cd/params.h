@@ -316,10 +316,7 @@ constexpr ParamSpec mutates(float share, ParamSpec s) {
 } // namespace detail
 
 namespace detail {
-inline constexpr hba::core::LaneDesign kLaneDesign{.words = {"On", "Length", "Phase", "Depth", "Shape", "Follow",
-                                                             "Ratio", "Mode", "Hz", "Sustain", "Loop", "Feel", "Speed",
-                                                             "Swing"},
-                                                   .hzFloor = hba::dsp::kLaneFloorHz};
+inline constexpr hba::core::LaneDesign kLaneDesign{.hzFloor = hba::dsp::kLaneFloorHz};
 inline constexpr auto kLaneText = hba::core::laneTexts<kModCount>(kLaneDesign);
 inline constexpr std::array<hba::core::LaneField, 14> kLaneOrder{
     hba::core::LaneField::on,     hba::core::LaneField::mode,    hba::core::LaneField::rate,

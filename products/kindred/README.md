@@ -19,7 +19,7 @@ In Live 12.4.17 on macOS, a clip drag gives the VST3 the original audio file, ev
 
 ## Everything moves
 
-- Each pad's Level, Tune, Speed, Start, End and Loop, the eight macros, the output and the swing are the 64 parameters a host automates. Every continuous parameter, 318 of them, is a destination of the matrix: loop points, Speed (time stretch in Granular, Additive and Spectral, a tape in Classic), every engine's controls, the envelopes, pan, the bus levels and the kit's Tune and Speed. The sources are the four Motion lanes, each pad's velocity, a random value per hit and its envelope, and the eight macros.
+- Automate each pad, engine, bus and Motion lane directly, or move several controls together with a macro. Every continuous parameter, 318 of them, is a destination of the matrix: loop points, Speed (time stretch in Granular, Additive and Spectral, a tape in Classic), every engine's controls, the envelopes, pan, the bus levels and the kit's Tune and Speed. The sources are the four Motion lanes, each pad's velocity, a random value per hit and its envelope, the mod wheel and the eight macros.
 - A pad's mode, engine, choke group, bus, reverse, mute and solo are choices a kit sets and the session keeps.
 
 ## MIDI

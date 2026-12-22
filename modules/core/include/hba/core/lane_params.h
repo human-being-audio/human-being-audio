@@ -86,8 +86,8 @@ inline constexpr std::array<std::string_view, kLaneFieldCount> kLaneKeySuffixes{
 
 // Each field's word after "Mod 1" in its display name; an empty word names the row "Mod 1" alone.
 using LaneWords = std::array<std::string_view, kLaneFieldCount>;
-inline constexpr LaneWords kLaneWords{"On",   "Length", "Phase",   "Depth", "Shape", "Follow", "Ratio",
-                                      "Mode", "Rate",   "Sustain", "Loop",  "Feel",  "Speed",  "Swing"};
+inline constexpr LaneWords kLaneWords{"On",   "Length",    "Phase",   "Depth", "Shape", "Follow", "Ratio",
+                                      "Mode", "Rate (Hz)", "Sustain", "Loop",  "Feel",  "Speed",  "Swing"};
 
 // A lane's defaults; a toggle's and a choice's are their index.
 struct LaneDefaults {

@@ -184,7 +184,7 @@ const manual: ProductManual = {
     grit: "It runs oversampled at Quality.",
     limitOn:
       "Off, the soft guard is bounded at +12 dBFS. The Output page labels it Ceiling.",
-    "mod{n}Speed": "The one modulator setting a host can automate.",
+    "mod{n}Speed": "Multiplies the clock speed of Motion lane {n}.",
     hold: "The Chords page labels it MIDI hold.",
     chordSource: "MIDI colours nothing until a chord is held.",
     latencyMode: "Zero leaves only the grit’s delay.",

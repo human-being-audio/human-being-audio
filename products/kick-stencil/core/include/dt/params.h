@@ -426,14 +426,14 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
             detail::ranged(P::env2Time, "env2Time", "Env 2 time", 5.0f, 2000.0f, 60.0f, Unit::ms, 0.0f, S::modulators)),
         detail::unrouted(detail::bipolar(P::env2Depth, "env2Depth", "Env 2 depth", 1.0f, S::modulators)),
         // The LFO (an hba::dsp lane): a tempo-synced rate, or Hz in the Free modes.
-        detail::setup(detail::choice(P::lfoRate, "lfoRate", "LFO rate", choices::lfoRate, 9, S::modulators)),
-        detail::setup(detail::ranged(P::lfoHz, "lfoHz", "LFO Hz", hba::dsp::kLaneMinHz, hba::dsp::kLaneMaxHz, 4.0f,
-                                     Unit::hz, 0.0f, S::modulators)),
-        detail::setup(detail::choice(P::lfoMode, "lfoMode", "LFO mode", choices::lfoMode, 1, S::modulators)),
-        detail::setup(detail::choice(P::lfoShape, "lfoShape", "LFO shape", choices::lfoShape, 0, S::modulators)),
-        detail::setup(detail::ranged(P::lfoPhase, "lfoPhase", "LFO phase", 0.0f, 360.0f, 0.0f, Unit::degrees, 1.0f,
+        detail::setup(detail::choice(P::lfoRate, "lfoRate", "LFO Length", choices::lfoRate, 9, S::modulators)),
+        detail::setup(detail::ranged(P::lfoHz, "lfoHz", "LFO Rate (Hz)", hba::dsp::kLaneMinHz, hba::dsp::kLaneMaxHz,
+                                     4.0f, Unit::hz, 0.0f, S::modulators)),
+        detail::setup(detail::choice(P::lfoMode, "lfoMode", "LFO Mode", choices::lfoMode, 1, S::modulators)),
+        detail::setup(detail::choice(P::lfoShape, "lfoShape", "LFO Shape", choices::lfoShape, 0, S::modulators)),
+        detail::setup(detail::ranged(P::lfoPhase, "lfoPhase", "LFO Phase", 0.0f, 360.0f, 0.0f, Unit::degrees, 1.0f,
                                      S::modulators)),
-        detail::unrouted(detail::bipolar(P::lfoDepth, "lfoDepth", "LFO depth", 1.0f, S::modulators)),
+        detail::unrouted(detail::bipolar(P::lfoDepth, "lfoDepth", "LFO Depth", 1.0f, S::modulators)),
     }};
 }
 } // namespace detail

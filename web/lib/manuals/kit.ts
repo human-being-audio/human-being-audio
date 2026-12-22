@@ -20,7 +20,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   isotidal: [1, 64, 74],
   varactor: [1, 64, 74],
   hatflux: [1, 4, 64, 74],
-  kindred: [64, 74],
+  kindred: [1, 64, 74],
   afterbar: [],
   lumenverb: [1, 74],
   backplane: [1],
@@ -30,7 +30,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   "orbit-tension": [1, 74],
   "peak-mantle": [1, 74],
   cutline: [1, 64],
-  "kick-stencil": [],
+  "kick-stencil": [1],
   diptych: [1, 74],
   halide: [1, 64, 74],
   subprint: [1, 64, 74],
@@ -39,7 +39,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   "prism-vein": [1, 64, 74],
   recoil: [1, 74],
   sendust: [1, 74],
-  "strike-body": [],
+  "strike-body": [1],
   "hba-g96": [1, 64, 74],
   "torus-glide": [1, 64, 74],
   "tract-form": [1, 64, 74],
@@ -161,9 +161,10 @@ export const kitSections = (
     {
       body: [
         "A route connects a source to a control by an amount from −100% to +100%. How far a full-depth route reaches depends on the control. Controls on a logarithmic scale, such as frequencies, move in octaves (two at full depth, unless the product sets its own reach). Angles wrap around, and everything else moves in a straight line.",
-        "There are three ways to make a route, and each is one undo step. Right-click any control and pick a source under Modulate with. Or drag a chip from the source strip onto a control: the control under the pointer shows that it can take the route, and releasing over a choice or empty space does nothing. Or Alt-drag (Option-drag on macOS) a control to set how far the selected source moves it. Click a source’s chip (the selected chip is underlined) or a macro’s disc to select it. Alt-drag creates the route if it does not exist; drag right or up for more and left or down for less, and release at zero to remove the route. A route made from a menu or by dragging a chip starts at +35%.",
+        "Right-click a modulation target and choose Assign to Macro or Modulate with. Or drag a chip from the source strip onto a control: the control under the pointer shows that it can take the route, and releasing over a choice or empty space does nothing. Or Alt-drag (Option-drag on macOS) a control to set how far the selected source moves it. Click a source’s chip (the selected chip is underlined) or a macro’s disc to select it. Alt-drag creates the route if it does not exist; drag right or up for more and left or down for less, and release at zero to remove the route. A route made from a menu or by dragging a chip starts at +35%.",
         "Every control shows what moves it. The tags of its sources are listed beside it (+N when there are more), the rail under it shows where its value sits and how far each source can reach, and a live span shows where modulation has it right now. Right-click a control to change a route’s depth, invert it, remove it, open its response, reset the control to its default or show the matrix. A choice is not a modulation target.",
         "The matrix page shows sixteen routes at a time; its caption says whether the plug-in holds sixteen, thirty-two or forty-eight, and when it holds more than sixteen a switch flips between pages of sixteen (1–16, 17–32, 33–48). Click a route’s source or destination to choose from a list; right-click or Shift-click steps back one. Drag the amount bar left or right (Shift for fine moves), and double-click it for 0. A live dot shows when a route is sounding, and its glyph opens the route’s response. Routes are saved with your session, and every edit is one undo step.",
+        "To automate the amount of a route, right-click its amount bar in the matrix and choose Assign to Route Depth 1 or another free slot. Move the bar to record that slot. The eight assignments stay with this instance. If a different sound uses the row for another source, destination or via, the lane waits until its original route returns. Remove the assignment to hear the sound’s own amount again.",
         "A response bends a route’s source before its amount is applied, and each destination of a source has its own curve. On the Responses page, choose a Source, then one of its destinations, or add one. Click to add a point, drag a point to move it, double-click it to remove it, and drag a line to bend it. Points snap to sixteenths across and eighths up; hold Shift to place them freely. Right-click a point for Line, Smooth, Hold or Delete point, or empty space for Straight response, Copy response, Paste response, Invert depth and Remove route. Shapes offers starting curves: Straight, Ease in, Ease out, S-curve, Late, Early, Peak, Steps and Invert.",
         "Each Motion modulator has its own page. The modes a plug-in offers are among these. Sync follows the host’s position. Retrig restarts on each note. Envelope plays once from the note, holds at its sustain point while the note is held, and plays on to the end when it is released. Free runs in Hz on its own clock, and Free R runs in Hz but restarts on each note. Lengths are set in bars and note values. Where a modulator has them, Feel makes the length dotted (×1.5) or triplet (×2/3), and Speed reads the cycle faster or slower in musical steps from ÷4 to ×4. Swing delays every second sixteenth, in Sync and Retrig only: 50% is straight, two-thirds a triplet shuffle, and 75% the most. Follow locks a modulator to another at a ratio.",
         `Draw a shape in the curve editor, on the modulator’s own grid of bars, beats and sixteenths. POINT adds, moves and removes points; DRAW is a pencil; LINE draws a straight line; Shift draws off the grid. GRID sets the grid, which starts at 1/16. INVERT, REVERSE, MIRROR, ×2 (repeat), ‹ › (nudge a step) and RANDOM change the whole shape. Editing a built-in wave turns it into a drawn curve. The SHAPE strip steps through a bank with ‹ ›, stars a shape, saves yours and opens the browser. Its factory banks are Basics, Pumps, Gates, Rhythms, Wobbles, Risers, Bounces, Stutters, Euclidean and Random. Your own shapes and starred ones are in Yours and Favourites, kept in Music/Human Being Audio/${name}/Curves/Shapes.json.`,
@@ -190,13 +191,16 @@ export const kitSections = (
     },
     {
       body: [
+        "In Ableton Live 12, insert the VST3 with its Human Being Audio default installed or load its Rack. The first bank holds Macro 1–8. The next starts with Length and Phase. For another control, unfold the device, enable Configure, move the control in the plug-in, then turn Configure off. Right-click Live’s panel to save your own default configuration. Where your host supplies extra commands, right-click a control and choose Host menu.",
+        "The mod wheel (CC 1) plays the sound’s Wheel routes. When there are none, it raises Macro 1 from its current value toward maximum. Lower the wheel to return to the recorded value. Right-click Macro 1 and open Mod Wheel (CC 1) to choose Auto, Wheel routes only, Wheel → Macro 1 only or Off. For an effect, route MIDI to the plug-in first.",
         "Right-click a control or macro, pick Learn MIDI CC, and move a knob, fader or pedal on your MIDI controller. The control takes that controller without moving, and from then on the controller moves it on any MIDI channel: the control follows, the sound takes each move as it takes automation, and your host is told the new value. Across the controller’s travel from 0 to 127 a value covers its whole range, a control with named steps goes through them in order, and a switch turns on at 64. A setting your host does not automate can’t be learned, and its menu says so instead. A learned control’s menu names its controller, as Forget MIDI CC 20, and sliders with room for it, switches and macros also show it in small type.",
+        "After learning, right-click again to choose a MIDI CC mode. Absolute follows the knob position. Pickup waits until the knob reaches the current value. For an endless encoder, choose the matching relative format (two’s complement, binary offset or signed bit).",
         "While a control waits for a controller it is outlined and shows MIDI. Press Escape or click anywhere to stop waiting, and only one control waits at a time. Each controller moves one control and each control answers to one controller, so learning a controller that already moves something takes it from there, and the editor says from what. To let a controller go, right-click its control and pick Forget MIDI CC.",
         `Some controllers are never learned, and the editor says why when you move one: bank select (CC 0 and 32), data entry (CC 6 and 38), the RPN and NRPN numbers (CC 96 to 101) and the channel-mode messages (CC 120 to 127).${playedText(name, PLAYED_CCS[slug])}`,
         `What you learn is saved with your session and belongs to this one instance of ${name}: ${name}’s own presets, switching between A and B, and Undo leave learned controllers alone, while a preset saved by your host carries the controllers it was saved with. In the standalone app, turn your controller on first: click Options, choose Audio/MIDI Settings…, and tick it under Active MIDI inputs.`,
       ],
       id: "midi",
-      title: "MIDI learn",
+      title: "Automation, mod wheel and MIDI learn",
     },
   ];
 };

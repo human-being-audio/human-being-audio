@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Resolvent's parameter table: the one source of truth for the engine, the host's parameters, the editor, the
 // modulation destinations and the preset JSON. Host parameters 0..7 are Macro 1..8; the featured parameters
-// come first, in six banks of eight (48 <= Live's 64).
+// come first, in six banks of eight.
 #pragma once
 
 #include <hba/core/automation.h>
@@ -295,7 +295,7 @@ constexpr ParamSpec mutates(float share, ParamSpec s) {
 }
 
 namespace detail {
-inline constexpr hba::core::LaneDesign kLaneDesign{.words = hba::core::kLaneKeySuffixes};
+inline constexpr hba::core::LaneDesign kLaneDesign{};
 inline constexpr auto kLaneText = hba::core::laneTexts<kModCount>(kLaneDesign);
 // Every lane field in LaneField's order, Speed among them: Resolvent keeps a lane's Speed with its lane, off the
 // host's list, so the five banks of eight stay whole.

@@ -35,9 +35,7 @@ TEST_CASE("HBA-2X9 parameter table is complete, unique, and round-trips normaliz
     }
 }
 
-TEST_CASE("Live sees the macros first and no more than 64 featured parameters", "[core]") {
-    // Live opens an empty device panel when a plug-in has more than 64 featured parameters; Push and the
-    // panel show the first bank of eight first.
+TEST_CASE("The eight macros lead the featured parameters", "[core]") {
     std::size_t featured = 0;
     for (const auto& s : vl::kParams)
         featured += s.featured ? 1u : 0u;

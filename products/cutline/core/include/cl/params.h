@@ -396,19 +396,19 @@ constexpr ParamSpec logarithmic(ParamSpec s) {
 } // namespace detail
 
 #define CL_MOTION(n, group)                                                                                            \
-    detail::logarithmic(detail::ranged("motion" #n "Speed", "Motion " #n " speed", hba::dsp::kLaneSpeedMin,            \
+    detail::logarithmic(detail::ranged("motion" #n "Speed", "Motion " #n " Speed", hba::dsp::kLaneSpeedMin,            \
                                        hba::dsp::kLaneSpeedMax, 1.0f, Unit::ratio, group, ModScale::octaves, 2.0f)),   \
-        detail::ranged("motion" #n "Phase", "Motion " #n " phase", 0.0f, 360.0f, 0.0f, Unit::degrees, group,           \
+        detail::ranged("motion" #n "Phase", "Motion " #n " Phase", 0.0f, 360.0f, 0.0f, Unit::degrees, group,           \
                        ModScale::wrap, 180.0f),                                                                        \
-        detail::ranged("motion" #n "Swing", "Motion " #n " swing", hba::dsp::kLaneSwingMin, hba::dsp::kLaneSwingMax,   \
+        detail::ranged("motion" #n "Swing", "Motion " #n " Swing", hba::dsp::kLaneSwingMin, hba::dsp::kLaneSwingMax,   \
                        0.5f, Unit::percent, group, ModScale::linear, 0.25f),                                           \
-        detail::ranged("motion" #n "Depth", "Motion " #n " depth", -1.0f, 1.0f, 1.0f, Unit::percent, group,            \
+        detail::ranged("motion" #n "Depth", "Motion " #n " Depth", -1.0f, 1.0f, 1.0f, Unit::percent, group,            \
                        ModScale::linear, 1.0f),                                                                        \
-        detail::choice("motion" #n "Shape", "Motion " #n " shape", choices::motionShape, 0, group, false),             \
-        detail::choice("motion" #n "Length", "Motion " #n " length", choices::motionLength, kMotionDefaultLength,      \
+        detail::choice("motion" #n "Shape", "Motion " #n " Shape", choices::motionShape, 0, group, false),             \
+        detail::choice("motion" #n "Length", "Motion " #n " Length", choices::motionLength, kMotionDefaultLength,      \
                        group, false),                                                                                  \
-        detail::choice("motion" #n "Feel", "Motion " #n " feel", choices::motionFeel, 0, group, false),                \
-        detail::choice("motion" #n "Send", "Motion " #n " send", choices::motionSend, 0, group, false)
+        detail::choice("motion" #n "Feel", "Motion " #n " Feel", choices::motionFeel, 0, group, false),                \
+        detail::choice("motion" #n "Send", "Motion " #n " Send", choices::motionSend, 0, group, false)
 
 inline constexpr std::array<ParamSpec, static_cast<std::size_t>(ParamId::voice1Engine)> kBaseRows{{
     detail::macro("macro1", "Macro 1"),
@@ -473,7 +473,7 @@ constexpr ParamSpec noted(ParamSpec s) {
 }
 using VoiceText = std::array<std::string_view, kit::kFieldCount>;
 // One lane's voice: its engine, then what the engine plays with, each read when the lane is struck. Pitch, Decay and
-// Level are the host's to automate; the rest are the editor's and the matrix's.
+// Level are the featured controls.
 constexpr std::array<ParamSpec, kit::kFieldCount> voiceRows(int lane, const VoiceText& keys, const VoiceText& names) {
     const kit::Voice& d = kit::kDefaultKit[static_cast<std::size_t>(lane)];
     const ParamGroup g = voiceGroup(lane);

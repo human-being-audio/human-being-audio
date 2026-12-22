@@ -99,7 +99,7 @@ const manual: ProductManual = {
     {
       title: "Motion and the matrix",
       body: [
-        "Four Motion modulators, Mod 1 to Mod 4, each have their own page with Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom, Drift and ADSR shapes, plus Sync, Retrig, Envelope, Free and Free R modes. FOLLOW links a modulator to another’s shape at RATIO. Retrig, Envelope and Free R restart on incoming MIDI notes. A host can automate each modulator’s Speed and the global Motion depth; macros and routes can modulate Phase, Depth, Rate, Sustain, Speed and Swing.",
+        "Four Motion modulators, Mod 1 to Mod 4, each have their own page with Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom, Drift and ADSR shapes, plus Sync, Retrig, Envelope, Free and Free R modes. FOLLOW links a modulator to another’s shape at RATIO. Retrig, Envelope and Free R restart on incoming MIDI notes. Automate each lane directly or use Motion to scale all four together.",
         "The matrix holds thirty-two routes with a response curve and optional via scaling source on every slot. Sources are Mod 1 to Mod 4, Env (the follower), Key (last MIDI note glided by Glide, centred at middle C), Bend, Wheel (CC1), Slide (CC74), Pressure (channel or polyphonic aftertouch) and the eight macros. Continuous parameters across Envelope, Space, Shimmer, Tone, Output and Motion are destinations; macros, toggles, choices and Glide are not.",
         "Init opens with Velvet, Suction, Chamber, Shimmer, Tail, Drive, Duck and Space. On the 64 presets in Drum Rooms, Pickups, Overtones and Transitions, the fourth macro also brings in Mod 2. Look for Macro 4 in the Via column. Wheel moves Shape or Decay. Pressure changes Shimmer or Spread. Every factory sound leaves at least four slots free.",
       ],
@@ -136,7 +136,7 @@ const manual: ProductManual = {
     limit:
       "Its look-ahead is the latency Lumenverb reports to your host, on or off.",
     glide: "Not a modulation destination.",
-    "mod{n}Speed": "The only one of a modulator’s values a host can automate.",
+    "mod{n}Speed": "Multiplies the clock speed of Motion lane {n}.",
     "mod{n}Shape":
       "Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
     "mod{n}Mode":

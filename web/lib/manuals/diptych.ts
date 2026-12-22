@@ -96,7 +96,7 @@ const manual: ProductManual = {
     {
       title: "Motion and the matrix",
       body: [
-        "Four modulators, Mod 1 to Mod 4, each with its own page. Mod 1 is on in a new Diptych and the others are off. Each has a shape (Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom, Drift or ADSR), a MODE, a LENGTH or a RATE, SPEED, FEEL, PHASE, SWING or SUSTAIN, and DEPTH. FOLLOW makes a modulator play another’s shape at RATIO. Retrig, Envelope and Free R start from a MIDI note, so they need MIDI sent to Diptych. What a modulator sends is its shape times its Depth times Motion. A host can automate a modulator’s Speed and Motion; a macro or a route can move its Phase, Depth, Rate, Sustain, Speed and Swing.",
+        "Four modulators, Mod 1 to Mod 4, each with its own page. Mod 1 is on in a new Diptych and the others are off. Each has a shape (Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom, Drift or ADSR), a MODE, a LENGTH or a RATE, SPEED, FEEL, PHASE, SWING or SUSTAIN, and DEPTH. FOLLOW makes a modulator play another’s shape at RATIO. Retrig, Envelope and Free R start from a MIDI note, so they need MIDI sent to Diptych. What a modulator sends is its shape times its Depth times Motion. Automate Length, Phase, Speed or any other lane control directly. Automate Motion to scale all four together.",
         "The matrix holds thirty-two routes. Its sources are the four modulators, Env (the follower), Key, Bend, Wheel (CC1), Slide (CC74, 0 at 64), Pressure (channel or polyphonic aftertouch) and the eight macros. Key is the last note held, glided by Glide: 0 at middle C, so a Key route to a cutoff at +100% tracks the note one semitone per semitone, and the cutoff as set is the cutoff at middle C. Key stays on the last note after you let go. Bend is the pitch wheel in semitones, ±2 unless your controller sets another range with RPN 0, so a Bend route to a cutoff at +100% bends it by the same interval. A full-depth route moves a cutoff eight octaves.",
         "Each route can be scaled by a second source. Click the × at the end of a row and pick Scaled by and a source; right-click it to clear it. A source that runs from 0 to 1 lets the route through by its value, and one that runs either way by its value brought into 0 to 1. Destinations are grouped as Filter 1, Filter 2, Circuit, Follower, Output and Motion; models, switches, Quality, Glide and the macros are not destinations.",
         "Init’s routes are a start: Mod 1 sweeps Filter 1’s cutoff an octave and a half each way (at full Motion), the wheel opens it by up to two octaves, pressure adds up to 30% resonance, slide moves Filter 2’s cutoff up to two octaves either way, and Bend moves both cutoffs. Its macros are Open, Reso, Drive, Second, Edge, Balance, Motion and Dry.",
@@ -130,7 +130,7 @@ const manual: ProductManual = {
       "While the host’s sidechain input is off, Sidechain hears the input.",
     quality: "Presets, undo and A/B leave it alone.",
     glide: "Not a modulation destination.",
-    "mod{n}Speed": "The only one of a modulator’s values a host can automate.",
+    "mod{n}Speed": "Multiplies the clock speed of Motion lane {n}.",
     "mod{n}Shape":
       "Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
     "mod{n}Mode":

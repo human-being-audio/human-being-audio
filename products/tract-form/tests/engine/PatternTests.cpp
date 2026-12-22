@@ -40,7 +40,7 @@ struct Player {
     }
 };
 
-TEST_CASE("Pattern steps are stable preset parameters outside Live's automation bank") {
+TEST_CASE("Pattern steps are directly automatable outside the featured banks") {
     CHECK(Params{}.choice(ParamId::patternMode) == 0);
     CHECK(formatValue(spec(ParamId::patternLength), 16.f) == "16");
     CHECK(formatValue(spec(stepPitch(10)), 3.f) == "+3 st");
@@ -48,10 +48,12 @@ TEST_CASE("Pattern steps are stable preset parameters outside Live's automation 
     CHECK(formatValue(spec(stepPitch(0)), 0.f) == "0 st");
     for (int i = 0; i < kPatternSteps; ++i) {
         const auto& pitch = spec(stepPitch(i));
-        CHECK_FALSE(pitch.automatable);
+        CHECK(pitch.automatable);
+        CHECK_FALSE(pitch.featured);
         CHECK(clampValue(pitch, -3.8f) == -4.f);
         CHECK(findParam("step" + std::to_string(i + 1) + "Velocity") == stepVelocity(i));
-        CHECK_FALSE(spec(stepVelocity(i)).automatable);
+        CHECK(spec(stepVelocity(i)).automatable);
+        CHECK_FALSE(spec(stepVelocity(i)).featured);
     }
 }
 

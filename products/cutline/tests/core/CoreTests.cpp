@@ -32,7 +32,7 @@ TEST_CASE("The parameter contract has unique keys that round-trip", "[core]") {
     }
 }
 
-TEST_CASE("Bank 1 is the eight macros; the groove follows; Live sees at most 64", "[core]") {
+TEST_CASE("Eight macros lead the featured banks, followed by the groove", "[core]") {
     for (int k = 0; k < kMacroCount; ++k) {
         CHECK(kParams[static_cast<std::size_t>(k)].key == "macro" + std::to_string(k + 1));
         CHECK(kParams[static_cast<std::size_t>(k)].featured);

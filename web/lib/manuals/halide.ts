@@ -130,7 +130,7 @@ const manual: ProductManual = {
     quality:
       "Per-voice HIIR polyphase oversampling (1×, 2×, or 4×); presets, Undo, and A/B leave it untouched.",
     "mod{n}Speed":
-      "Tempo multiplier on each Motion lane (Mod 1–2 Speed are host-automatable; Mod 3–4 Speed stay inside the plug-in).",
+      "Tempo multiplier on each Motion lane. You can automate Speed on all four lanes.",
   },
 };
 

@@ -172,7 +172,7 @@ const manual: ProductManual = {
     mixLock: "Presets, undo and A/B leave Mix Lock itself alone.",
     quality:
       "Presets, undo and A/B leave Quality alone; reported latency matches the active oversampling factor.",
-    "mod{n}Speed": "The only one of a modulator’s values a host can automate.",
+    "mod{n}Speed": "Multiplies the clock speed of Motion lane {n}.",
     "mod{n}Shape":
       "Custom plays the drawn curve, Drift is a smooth random walk, and ADSR a rise, fall, plateau and release.",
     "mod{n}Mode":

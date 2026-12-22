@@ -149,6 +149,13 @@ def assets(stem: str) -> dict[str, str]:
     return {"macos": stem + ".pkg", "windows": stem + "-windows-x64.exe", "linux": stem + "-ubuntu-26.04-x86_64.tar.gz"}
 
 
+def instrument(slug: str) -> bool:
+    directory = Path(PRODUCTS[slug]["artifacts"]).parent.parent
+    cmake = ROOT / "products" / slug / directory / "CMakeLists.txt"
+    (value,) = re.findall(r"^\s*IS_SYNTH\s+(TRUE|FALSE)\b", cmake.read_text(encoding="utf-8"), re.MULTILINE)
+    return str(value) == "TRUE"
+
+
 def product(slug: str) -> ProductItem:
     settings = PRODUCTS[slug]
     source = ROOT / "products" / slug

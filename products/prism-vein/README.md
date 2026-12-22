@@ -71,7 +71,7 @@ played partials. Sub Lock and Shield stay on the input.
 
 Four Motion modulators, the input, sidechain and transient levels, velocity, key, wheel, pressure, a Random drawn at
 every chord change and eight macros (host parameters 1–8) drive a 32-route matrix, each route with its own response
-curve. Every factory preset ships its own eight macros. 56 parameters are automatable (under Live's 64).
+curve. Every factory preset ships its own eight macros. The host can automate all four Motion lanes directly.
 
 ## Editor
 

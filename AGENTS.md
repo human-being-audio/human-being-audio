@@ -70,7 +70,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `freq_shift.h`
     - `gain.h`
     - `harmonic_phase.h`
-    - `lane_math.h`
+    - `lane_math.h` (shared Motion clocks, phase integration and edit transitions)
     - `limiter.h`
     - `nonblocking.h`
     - `nonlinear_mod.h` (asymmetric ESP bus saturator, 12-stage ZDF phaser, 3-band tunable cavity, bounded Van der Pol relaxation oscillator-filter, 3D binaural Doppler orbit, and cubic Hermite delay)
@@ -121,7 +121,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `smf.h`
       - `drum_map.h` (Cutline and Afterbar kit layouts, pad names, GM output assignments and the way back in: `origin`, each kit key's GM hit, and `Map::input`)
       - `depth_controls.h` (matrix route identities and assignable depth controls)
-      - `automation.h` (host automation eligibility, independent of the featured controller banks)
+      - `automation.h` (host automation eligibility, independent of the featured controller banks) and `depth_controls.h` (instance assignments for matrix amounts)
       - `param_math.h`
       - `param_help.h`
       - `note_name.h`
@@ -295,6 +295,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `kindred` — Nine-pad MPE sample instrument on a 48 kHz timbre map of the player's own sounds, with four pad engines, a step pattern and factory kits as recipes drawn from the map (JUCE 9 + Visage 1.0)
   - `afterbar` — Experimental audio-to-MIDI transcription and composition tool (JUCE 9)
 - `factory/`:
+  - `factory/release/live_layouts.py` builds the optional Live VST3 defaults and Racks from the parameter references. See [Host Automation](docs/Host-Automation.md).
   - Python release packaging (`factory/release/`: VST3, AU, CLAP and the app; the pinned `pluginval.sh` and `clap-validator.sh` that CI and releases run; `linux-install.sh`, the `install.sh` of the Ubuntu archives, which installs for the user and uninstalls only what it installed)
   - verification (`verify_product.py`, `verify_recall.py`)
   - CI/quality tooling (`factory/quality/`)

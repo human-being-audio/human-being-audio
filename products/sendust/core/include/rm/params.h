@@ -320,7 +320,7 @@ constexpr ParamSpec mutates(ParamSpec s, float share) {
 }
 
 namespace detail {
-inline constexpr hba::core::LaneDesign kLaneDesign{.words = hba::core::kLaneKeySuffixes};
+inline constexpr hba::core::LaneDesign kLaneDesign{};
 inline constexpr auto kLaneText = hba::core::laneTexts<kModCount>(kLaneDesign);
 
 constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {

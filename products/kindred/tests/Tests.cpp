@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <memory>
 #include <regex>
 #include <thread>
@@ -132,6 +133,46 @@ TEST_CASE("Every host parameter is the table's: the macros first, musical contro
         CAPTURE(text);
         CHECK(std::abs(level.convertFrom0to1(level.getValueForText(text)) - db) < .001f);
     }
+}
+
+TEST_CASE("Kindred plays an unrouted wheel like Macro 1 and leaves the recorded knob alone", "[wheel]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    std::vector<float> wave(4800);
+    for (std::size_t i = 0; i < wave.size(); ++i)
+        wave[i] = 0.35f * static_cast<float>(std::sin(0.04 * static_cast<double>(i)));
+    const auto render = [&](float base, int cc) {
+        kd::Processor p;
+        p.prepareToPlay(48000, 256);
+        p.setNonRealtime(true);
+        std::array<kd::Audition, kd::kPads> sources{};
+        sources[0] = {wave, {}, 48000, 1};
+        REQUIRE(p.sampler.publish(p.sampler.request(), sources, kd::defaultLabels()));
+        auto* macro = p.state.getParameter("macro1");
+        REQUIRE(macro != nullptr);
+        macro->setValueNotifyingHost(base);
+        juce::AudioBuffer<float> block(2, 256);
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, cc), 32);
+        p.processBlock(block, midi);
+        midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[0], 1.0f), 0);
+        std::vector<float> samples;
+        for (int i = 0; i < 8; ++i) {
+            p.processBlock(block, midi);
+            samples.insert(samples.end(), block.getReadPointer(0), block.getReadPointer(0) + block.getNumSamples());
+        }
+        CHECK(macro->getValue() == base);
+        return samples;
+    };
+    const auto wheel = render(0.25f, 127);
+    const auto full = render(1.0f, 0);
+    const auto rest = render(0.25f, 0);
+    float error = 0, change = 0;
+    for (std::size_t i = 0; i < wheel.size(); ++i) {
+        error = std::max(error, std::abs(wheel[i] - full[i]));
+        change = std::max(change, std::abs(wheel[i] - rest[i]));
+    }
+    CHECK(error < 0.00001f);
+    CHECK(change > 0.01f);
 }
 
 TEST_CASE("A MIDI note on a pad's key plays it from the event's frame, and the processor clears the incoming notes") {

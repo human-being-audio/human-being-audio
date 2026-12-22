@@ -15,9 +15,7 @@
 //   them the same way, so the phrase it draws is the phrase that plays.
 // - `block`: read once per processing block (the output's mix and level, the spectral mix, the fade, the swing).
 //
-// Host order: the eight macros are parameters 0..7 (Push and Live's first bank), then seven more whole banks of
-// eight featured parameters (64 in all: Live shows an empty device panel above 64), then the rest, which hosts
-// cannot automate (a macro or a route moves them).
+// The eight macro IDs come first. Featured rows guide controller layouts. hostTable decides automation.
 #pragma once
 
 #include <hba/core/automation.h>
@@ -254,7 +252,7 @@ enum class ParamId : std::uint8_t {
     smear,
     spectralMix,
 
-    // The two Motion modulators (their Speed sits in bank 8, so a host can perform it).
+    // The two Motion modulators (their Speed sits in bank 8).
     mod1On,
     mod1Rate,
     mod1Phase,
@@ -350,7 +348,7 @@ enum class ParamId : std::uint8_t {
 };
 
 inline constexpr std::size_t kParamCount = static_cast<std::size_t>(ParamId::count);
-// The parameters a host may automate: the first 64, in eight banks of eight, the macros first.
+// The featured parameters: the first 64, in eight banks of eight, the macros first.
 inline constexpr int kFeaturedCount = 64;
 
 // A Motion modulator's settings, in the order their parameters follow modNOn (Speed sits in bank 8).

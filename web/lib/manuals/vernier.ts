@@ -97,7 +97,7 @@ const manual: ProductManual = {
         "Granular scatters small pieces of the sound around the head. Drag Size to change their length. Choose two or more Taps and drag Spacing to hear several moments at once. Increase Jitter for less regular starts and Spread for a wider image. The moving marks show the grains that actually play.",
         "Additive rebuilds the pitched part of the sound from tracked tones. Drag Partials down to keep fewer of them, then move Shift to offset their frequencies together in Hz. Turn Noise down to uncover the tones, or raise it to bring back breath and attacks.",
         "Spectral draws the recording and the levels coming out of the engine. Drag Low and High to isolate a band. Raise Sift to leave the strongest peaks, then turn Blur up to let them linger. Comb follows the pitch of the note. Spectral and Additive share Formant.",
-        "Every engine control, including Taps and Taper, is a matrix destination. Route a macro to the control and automate the macro in your DAW. The engine choice is saved with the sound.",
+        "Every engine control, including Taps and Taper, is a matrix destination. Automate the control directly or assign several to a macro and automate it. The engine choice is saved with the sound.",
       ],
       sections: ["Engine"],
     },
@@ -146,7 +146,7 @@ const manual: ProductManual = {
       title: "Motion and the matrix",
       body: [
         "Six modulators run beside the voices: four LFOs (L1 to L4), one for the whole instrument, and two function generators (F1 and F2), one per voice and restarted by its note. Each plays Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, a Custom curve you draw, Drift or an ADSR, in Sync, Retrig, Envelope, Free or Free R mode, and can follow another modulator's clock at a ratio. F1 starts as a drawn strike that loops while the note is held, F2 as four held steps.",
-        "The 32-slot matrix routes L1 to L4, F1, F2, the amp and filter envelopes, Key, Velocity, Bend, Wheel, Slide, Pressure, Voice Rnd and the eight macros to any continuous control, each route with its own response curve and an optional via source that scales it. Motion scales everything the LFOs and function generators send at once, and LFO 1 and LFO 2 Speed are automatable.",
+        "The 32-slot matrix routes L1 to L4, F1, F2, the amp and filter envelopes, Key, Velocity, Bend, Wheel, Slide, Pressure, Voice Rnd and the eight macros to any continuous control, each route with its own response curve and an optional via source that scales it. Motion scales everything the LFOs and function generators send at once, and you can automate all six lanes independently.",
       ],
       sections: [
         "Motion",
@@ -186,7 +186,7 @@ const manual: ProductManual = {
     quality: "Presets leave it as it is.",
     touchPlay: "Presets leave it as it is.",
     "mod{n}Speed":
-      "LFO 1 and LFO 2 Speed are host-automatable; LFO 3, LFO 4, Func 1 and Func 2 Speed stay inside the plug-in, where the matrix and macros still move them.",
+      "Automate Speed independently on all four LFOs and both function generators.",
   },
 };
 

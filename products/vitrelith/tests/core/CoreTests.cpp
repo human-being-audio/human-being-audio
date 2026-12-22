@@ -9,7 +9,7 @@
 
 #include <cmath>
 
-TEST_CASE("Parameter table respects Live 64-parameter limit and Push bank layout", "[core]") {
+TEST_CASE("The parameter table has eight featured banks with macros first", "[core]") {
     int featured = 0;
     for (std::size_t i = 0; i < vt::kParamCount; ++i) {
         const auto& spec = vt::kParams[i];

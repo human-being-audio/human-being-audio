@@ -69,7 +69,7 @@ TEST_CASE("Parameter table maps, formats and parses every value back", "[core]")
     CHECK(dp::formatValue(dp::spec(dp::ParamId::mod1Speed), 1.5f) == std::string("\xc3\x97") + "1.5");
 }
 
-TEST_CASE("Host order: eight macros first, a bank for each filter, 40 featured, the rest setup", "[core]") {
+TEST_CASE("Host order: eight macros first, a bank for each filter, 40 featured", "[core]") {
     int featured = 0;
     for (const auto& s : dp::kParams)
         featured += s.featured ? 1 : 0;

@@ -56,8 +56,7 @@ TEST_CASE("All parameter specs round-trip normalised values and typed text", "[c
     CHECK(tg::parseValueText(tg::spec(tg::ParamId::space), "40") == Approx(0.4f));
 }
 
-TEST_CASE("Hosts see the macros first, seven banks of featured parameters, and the setup after them",
-          "[core][params][host]") {
+TEST_CASE("Seven banks of featured parameters begin with the eight macros", "[core][params][host]") {
     int featured = 0;
     for (std::size_t i = 0; i < tg::kParamCount; ++i) {
         const auto& s = tg::kParamSpecs[i];
