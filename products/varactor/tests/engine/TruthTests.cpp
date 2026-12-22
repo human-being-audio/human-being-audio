@@ -19,6 +19,7 @@
 #include <chrono>
 #include <cmath>
 #include <complex>
+#include <memory>
 #include <numbers>
 #include <vector>
 
@@ -743,5 +744,89 @@ TEST_CASE("Seq and arp notes follow their source MPE channel through transpositi
             CHECK((take(3, gesture) != neighbour));
             CHECK((take(4, gesture) == neighbour));
         }
+    }
+}
+
+TEST_CASE("The reported tail covers the release, the gate, the delay at the host's tempo and the chamber",
+          "[engine][tail]") {
+    constexpr double kSr = 48000.0;
+    constexpr int kBlock = 256;
+    // What is left of a chord once the tail the engine reported at its release has passed, against its peak.
+    const auto leftAfterTail = [](const vr::Params& params, const vr::ModRoutes& routes, const vr::Expression& hands,
+                                  double bpm) {
+        auto engine = std::make_unique<vr::Engine>();
+        engine->prepare(kSr, kBlock);
+        engine->setOversamplingOverride(1);
+        engine->setRoutes(routes);
+        engine->syncParams(params);
+        std::array<float, kBlock> l{}, r{};
+        const auto peakOver = [&](double seconds) {
+            float peak = 0.0f;
+            for (int n = 0; n < seconds * kSr; n += kBlock) {
+                engine->process(params, {bpm, 0.0, false}, hands, l.data(), r.data(), kBlock);
+                for (std::size_t i = 0; i < l.size(); ++i)
+                    peak = std::max({peak, std::abs(l[i]), std::abs(r[i])});
+            }
+            return peak;
+        };
+        engine->noteOn(48, 0.9f);
+        engine->noteOn(55, 0.9f);
+        const float held = peakOver(1.0);
+        engine->allNotesOff();
+        peakOver(engine->tailSeconds(params, routes));
+        return peakOver(2.0) / held;
+    };
+
+    vr::Params dry;
+    dry[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::off);
+    for (auto id : {vr::ParamId::delayMix, vr::ParamId::spaceMix, vr::ParamId::chorusMix})
+        dry[id] = 0.0f;
+
+    SECTION("a long delay at a slow tempo") {
+        auto p = dry;
+        p[vr::ParamId::delayMix] = 0.7f;
+        p[vr::ParamId::delayTime] = 6.0f; // half notes
+        p[vr::ParamId::delayFb] = 0.5f;
+        CHECK(leftAfterTail(p, {}, {}, 60.0) < 1.0e-3f);
+        CHECK(leftAfterTail(p, {}, {}, 180.0) < 1.0e-3f);
+    }
+    SECTION("the gate's slow trap in every mode") {
+        auto p = dry;
+        p[vr::ParamId::lpgDecay] = 900.0f;
+        p[vr::ParamId::lpgDamp] = 0.8f;
+        for (int mode = 0; mode < 4; ++mode) {
+            CAPTURE(mode);
+            p[vr::ParamId::lpgMode] = static_cast<float>(mode);
+            CHECK(leftAfterTail(p, {}, {}, 120.0) < 1.0e-3f);
+        }
+    }
+    SECTION("a mod envelope that lights the gate after the keys lift") {
+        auto p = dry;
+        p[vr::ParamId::modRelease] = 3000.0f;
+        p[vr::ParamId::modSustain] = 0.8f;
+        p[vr::ParamId::lpgEnvAmt] = 0.9f;
+        CHECK(leftAfterTail(p, {}, {}, 120.0) < 1.0e-3f);
+    }
+    SECTION("the chamber at its longest") {
+        auto p = dry;
+        p[vr::ParamId::spaceMix] = 1.0f;
+        p[vr::ParamId::spaceDecay] = 0.95f;
+        CHECK(leftAfterTail(p, {}, {}, 120.0) < 1.0e-3f);
+    }
+    SECTION("a release and a delay that routes lengthen") {
+        auto p = dry;
+        p[vr::ParamId::lpgMode] = static_cast<float>(vr::LpgMode::lp);
+        p[vr::ParamId::ampRelease] = 40.0f;
+        p[vr::ParamId::delayTime] = 2.0f;
+        p[vr::ParamId::delayFb] = 0.1f;
+        vr::ModRoutes routes{};
+        routes[0] = vr::Matrix::route(vr::ModSource::wheel, vr::ParamId::ampRelease, 0.8f);
+        routes[1] = vr::Matrix::route(vr::ModSource::wheel, vr::ParamId::delayMix, 0.8f);
+        routes[2] = vr::Matrix::route(vr::ModSource::wheel, vr::ParamId::delayFb, 0.5f);
+        vr::Expression wheel{};
+        wheel.modWheel = 1.0f;
+        CHECK(leftAfterTail(p, routes, wheel, 120.0) < 1.0e-3f);
+        const vr::Engine engine;
+        CHECK(engine.tailSeconds(p, {}) < 0.2);
     }
 }

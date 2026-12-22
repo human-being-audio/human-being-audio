@@ -217,6 +217,7 @@ struct Engine::Impl {
     double sampleRate = 48000.0;
     int maxBlockSize = 512;
     std::atomic<int> osOverride{0};
+    std::atomic<double> lastBpm{120.0};
     int activeOs = 2;
 
     hba::dsp::Decimator decim2L{};
@@ -782,6 +783,7 @@ struct Engine::Impl {
         }
 
         const double bpm = std::clamp(transport.bpm > 1.0 ? transport.bpm : 120.0, 30.0, 300.0);
+        lastBpm.store(bpm, std::memory_order_relaxed);
         const double bendStRange = kBendSemitones[static_cast<std::size_t>(params.choice(ParamId::bendRange))];
         const double masterBendSt = expression.hasMasterBendSt
                                         ? static_cast<double>(expression.masterBendSt)
@@ -1697,15 +1699,19 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     impl_->process(params, transport, expression, outL, outR, numSamples);
 }
 
-double Engine::tailSeconds(const Params& params, const ModRoutes& /*routes*/) const noexcept HBA_NONBLOCKING {
-    const double relSec = static_cast<double>(params[ParamId::ampRelease]) * 0.001;
-    const double lpgStretch = 1.0 + 3.2 * static_cast<double>(params[ParamId::lpgDamp]);
-    const double lpgSec = static_cast<double>(params[ParamId::lpgDecay]) * 0.004 * lpgStretch;
-    const double delSec =
-        (params[ParamId::delayMix] > 0.01f) ? (1.2 + 4.0 * static_cast<double>(params[ParamId::delayFb])) : 0.0;
-    const double spSec =
-        (params[ParamId::spaceMix] > 0.01f) ? (0.8 + 5.0 * static_cast<double>(params[ParamId::spaceDecay])) : 0.0;
-    return std::clamp(std::max(relSec, lpgSec) + delSec + spSec, 0.25, 16.0);
+double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept HBA_NONBLOCKING {
+    const Params high = Matrix::ends(params, routes).second;
+    const auto mode = static_cast<LpgMode>(params.choice(ParamId::lpgMode));
+    double release = high[ParamId::ampRelease];
+    double gate = 0.0;
+    if (mode != LpgMode::lp) {
+        // The gate stays open while its slow trap empties, and the mod envelope can go on lighting it.
+        if (mode != LpgMode::ping && high[ParamId::lpgEnvAmt] > 0.0f)
+            release = std::max(release, static_cast<double>(high[ParamId::modRelease]));
+        gate = 3.6 * dsp::VactrolLpg::slowSeconds(high[ParamId::lpgDecay], high[ParamId::lpgDamp]);
+    }
+    return release * 0.001 * (4.0 / 3.0) + 0.05 + gate +
+           dsp::SpaceFx::tailSeconds(high, impl_->lastBpm.load(std::memory_order_relaxed));
 }
 
 const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->snap; }
