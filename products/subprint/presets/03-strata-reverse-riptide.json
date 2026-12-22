@@ -184,17 +184,62 @@
         {
             "source": "Macro 1",
             "dest": "filt1Hz",
-            "amount": 0.4
+            "amount": 0.57,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "filt1Res",
-            "amount": 0.2
+            "amount": 0.39
         },
         {
             "source": "Macro 1",
-            "dest": "outputGain",
-            "amount": -0.1
+            "dest": "tone",
+            "amount": -0.58,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.54,
+                    0.31,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "genMix",
+            "amount": 0.46
         },
         {
             "source": "Macro 2",

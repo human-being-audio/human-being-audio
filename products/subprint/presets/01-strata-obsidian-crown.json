@@ -151,7 +151,7 @@
     "mod6Speed": 1.0,
     "mod6Swing": 0.5,
     "macroNames": [
-        "Open",
+        "Crown",
         "Print",
         "Growl",
         "Detune",
@@ -189,12 +189,57 @@
         {
             "source": "Macro 1",
             "dest": "filt1Hz",
-            "amount": 0.45
+            "amount": 0.57,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
-            "dest": "outputGain",
-            "amount": -0.1
+            "dest": "detune",
+            "amount": 0.43
+        },
+        {
+            "source": "Macro 1",
+            "dest": "genMix",
+            "amount": 0.46,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.54,
+                    0.31,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
@@ -209,17 +254,67 @@
         {
             "source": "Macro 3",
             "dest": "drive",
-            "amount": 0.5
+            "amount": 0.74,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 3",
             "dest": "asym",
-            "amount": 0.3
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 3",
+            "dest": "tone",
+            "amount": 0.62,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.54,
+                    0.31,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 3",
+            "dest": "detune",
+            "amount": 0.37
         },
         {
             "source": "Macro 3",
             "dest": "outputGain",
-            "amount": -0.15
+            "amount": -0.16
         },
         {
             "source": "Macro 4",

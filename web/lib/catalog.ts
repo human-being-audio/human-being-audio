@@ -314,7 +314,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 40 factory presets, eight macros, a visual 32-slot Mod Matrix, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets, eight macros, a visual 32-slot Mod Matrix, Undo/Redo and A/B compare.",
   },
   "kick-stencil": {
     kind: "Neuro kick synth",
@@ -559,7 +559,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 48 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets with eight shaped macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
   "peak-mantle": {
     kind: "Dispersive OTT, Bark clipper & safety limiter",
