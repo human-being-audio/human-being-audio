@@ -31,6 +31,8 @@ tick 30
 finger 1 down 1009 640
 finger 1 up 1009 640
 tick 12
+# It covers the foot of the page's left column.
+expect contrast.60.680.100.60 0 2
 touchTargets 44
 touch off
 tick 4

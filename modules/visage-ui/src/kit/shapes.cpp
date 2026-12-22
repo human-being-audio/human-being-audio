@@ -451,7 +451,11 @@ class ShapeBrowser final : public Panel {
     }
     void setClose(std::function<void()> close) { close_ = std::move(close); }
 
-    void resized() override { placeSpots(); }
+    void resized() override {
+        placeSpots();
+        if (row_.target > maxRow()) // a window of another shape shows more rows at once
+            row_.snap(maxRow());
+    }
 
     void tick() override {
         if (buttonSpots_.front()->isVisible() != spotted())
@@ -632,7 +636,9 @@ class ShapeBrowser final : public Panel {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        if (e.shouldTriggerPopup() || !finger_.keep(context_, e))
+        if (context_.touch && e.shouldTriggerPopup())
+            pressTile(e); // a finger held opens a shape's menu, and presses no word
+        else if (e.shouldTriggerPopup() || !finger_.keep(context_, e))
             press(e);
     }
 
@@ -975,7 +981,9 @@ class ShapeStrip final : public Panel {
         }
     }
 
-    // How tall its two rows are, in design pixels: with fingers, each a finger's square.
+    // The height its page has for it, in design pixels.
+    void setRoom(float room) { room_ = room; }
+    // How tall its two rows are, in design pixels: with fingers, each a finger's square where the page has the room.
     float tall() const { return context_.touch ? lowerY() + fingerSquare() : 72.0f; }
     float narrowHeight(float) const override { return tall(); }
 
@@ -993,7 +1001,7 @@ class ShapeStrip final : public Panel {
         }
         const std::uint64_t k = state_->key();
         bool moving = false;
-        if (k != drawnKey_ || spots_.front()->isVisible() != context_.touch) {
+        if (k != drawnKey_ || spots_.front()->isVisible() != spotted()) {
             drawnKey_ = k;
             placeSpots();
             moving = true;
@@ -1039,6 +1047,8 @@ class ShapeStrip final : public Panel {
         };
         arrow(kPrev, "\xe2\x80\xb9");
         arrow(kNext, "\xe2\x80\xba");
+        if (context_.touch)
+            name = fitText(context_, name, nameZone.w, 15.0f, Weight::medium);
         text(canvas, context_, name, nameZone.x, rowY, nameZone.w, rowH, 15.0f, 0.9f + 0.1f * glow(kName),
              Weight::medium, visage::Font::kCenter);
         hline(canvas, nameZone.x, rowY + rowH + px(1.0f), nameZone.w, std::max(1.0f, px(0.8f)),
@@ -1046,7 +1056,7 @@ class ShapeStrip final : public Panel {
         if (!key.empty()) {
             const auto s = zone(kStar);
             const bool fav = state_->isFavourite(key);
-            drawStar(canvas, s.x + s.w * 0.5f, rowY + rowH * 0.5f, px(5.5f),
+            drawStar(canvas, s.x + s.w * 0.5f, s.y + s.h * 0.5f, px(5.5f),
                      fav ? t.accent : t.inkA(0.3f + 0.5f * glow(kStar)), fav, std::max(1.0f, px(0.9f)));
         }
         for (int b : {kSave, kBrowse}) {
@@ -1060,11 +1070,14 @@ class ShapeStrip final : public Panel {
     void mouseExit(const visage::MouseEvent&) override { setHover(-1); }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        if (context_.touch && e.shouldTriggerPopup())
+            return; // a finger held: the strip has no menu
         if (!finger_.keep(context_, e))
             pressZone(hit(e.position.x, e.position.y));
     }
+    void mouseDrag(const visage::MouseEvent& e) override { finger_.drag(e); }
     void mouseUp(const visage::MouseEvent& e) override {
-        if (const auto pressed = finger_.lift(*this, e))
+        if (const auto pressed = finger_.lift(e))
             pressZone(hit(pressed->position.x, pressed->position.y));
     }
 
@@ -1123,12 +1136,14 @@ class ShapeStrip final : public Panel {
             return "Browse shapes";
         }
     }
+    // In a narrow column a finger that lands on a word may be scrolling it, as over the browser.
+    bool spotted() const { return context_.touch && !context_.narrow; }
     // A shape of no bank has no star.
     bool shows(int z) const { return z != kStar || state_->playing().has_value(); }
     void placeSpots() {
         for (int z = 0; z < kZones; ++z) {
             auto& spot = *spots_[static_cast<std::size_t>(z)];
-            const bool shown = context_.touch && shows(z);
+            const bool shown = spotted() && shows(z);
             if (shown) {
                 const Rect r = zone(z);
                 spot.setBounds(r.x, r.y, r.w, r.h);
@@ -1139,9 +1154,16 @@ class ShapeStrip final : public Panel {
         }
     }
 
-    // With fingers the arrows, the name and the star share a row a finger's square tall, SAVE and BROWSE the next.
-    float fingerSquare() const { return hba::ui::TouchRouter::kSquare / context_.scale; }
-    float upperY() const { return std::max(0.0f, 29.0f - 0.5f * fingerSquare()); }
+    // With fingers the arrows and the name share a row a finger's square tall, SAVE, BROWSE and the star the next. In a
+    // window too small for that, the squares shrink until three stand across the strip and two rows in its page.
+    float fingerSquare() const {
+        const float square = hba::ui::TouchRouter::kSquare / context_.scale;
+        if (context_.narrow)
+            return square;
+        const float rows = room_ >= 4.0f * kRowMiddle ? room_ * 0.5f : (room_ - kRowMiddle) / 1.5f;
+        return std::max(1.0f, std::min({square, width() / context_.scale / 3.0f, rows}));
+    }
+    float upperY() const { return std::max(0.0f, kRowMiddle - 0.5f * fingerSquare()); }
     float lowerY() const { return upperY() + fingerSquare(); }
     Rect touchZone(int z) const {
         const float w = width(), s = px(fingerSquare()), upper = px(upperY()), lower = px(lowerY());
@@ -1150,11 +1172,11 @@ class ShapeStrip final : public Panel {
         case kPrev:
             return {0.0f, upper, s, s};
         case kName:
-            return {s, upper, w - 3.0f * s, s};
+            return {s, upper, w - 2.0f * s, s};
         case kNext:
-            return {w - 2.0f * s, upper, s, s};
-        case kStar:
             return {w - s, upper, s, s};
+        case kStar:
+            return {w - s, lower, s, s};
         case kSave:
             return {0.0f, lower, word, s};
         case kBrowse:
@@ -1231,7 +1253,9 @@ class ShapeStrip final : public Panel {
     std::shared_ptr<ShapeState> state_;
     std::function<void()> browse_;
     std::array<std::unique_ptr<RowHotspot>, kZones> spots_;
-    LiftedPress finger_;
+    DraggedPress finger_;
+    static constexpr float kRowMiddle = 29.0f; // the arrows' row, from the strip's top
+    float room_ = 1.0e6f;
     std::array<Smooth, kZones> glow_{};
     int hover_ = -1;
     bool shown_ = false;
@@ -1382,6 +1406,7 @@ MotionParts addMotion(Page& page, int curve, int valueSteps) {
             before();
         if (!ctx.touch)
             return;
+        strip->setRoom((page.height() - strip->y()) / ctx.scale);
         strip->setBounds(strip->x(), strip->y(), strip->width(), page.px(strip->tall()));
         browser->setBounds(0.0f, 0.0f, page.width(), page.height());
     };
