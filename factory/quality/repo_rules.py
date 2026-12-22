@@ -706,7 +706,7 @@ DESCRIBED_PRODUCTS = (
     "conduit",
     "resolvent",
     "orbit-tension",
-    "crestline",
+    "peak-mantle",
     "drive-braid",
     "cutline",
     "kick-stencil",

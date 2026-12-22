@@ -163,7 +163,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Physical WDF magnetic tape saturator and 4-head dub echo with Mono Sub Anchor and Kronecker feedback.",
       },
       {
-        slug: "crestline",
+        slug: "peak-mantle",
         why: "Mastering and bus loudness chain combining dispersive peak reduction, phase-coherent OTT, Bark masking clipping and 4× safety limiting.",
       },
       {

@@ -46,7 +46,7 @@ CUTS = {
         ("04-cross-fb-acid-cavity", {"macro3": 0.55, "mix": 0.8}),
         ("35-slow-orbit-halo", {"macro3": 0.56, "macro4": 0.74, "mix": 0.81}),
     ],
-    "crestline": [
+    "peak-mantle": [
         ("bass-dispersive-weight", {"dispersion": 0.94}),
         ("drums-neuro-snap", {"ottDepth": 0.92, "inputGain": 3.0}),
         ("master-streaming-glue", {"inputGain": 6.0, "macro3": 0.22}),
@@ -294,7 +294,7 @@ SONGS = {
         "08-techstep-anvil",
         0.009,
     ),
-    "crestline": Song(
+    "peak-mantle": Song(
         34,
         (0, -2, 0, -4),
         "18-reese-stab-snap",
@@ -563,7 +563,7 @@ def render(slug):
         "backplane": (drums, bass, stabs),
         "resolvent": (held, stabs, mono),
         "orbit-tension": (bass, fifths, stabs),
-        "crestline": (bass, drums, main),
+        "peak-mantle": (bass, drums, main),
         "diptych": (bass, fifths, held),
         "livecut-redux": (drums, drums, bed),
         "pole-field": (bass, held, fifths),
@@ -594,7 +594,7 @@ def render(slug):
         "conduit": x + y * 1.3 + z,
         "resolvent": bed + x * 0.67 + y + z,
         "orbit-tension": level(drums, -19) + x * 1.35 + y * 0.66 + z + level(lead, -26),
-        "crestline": z,
+        "peak-mantle": z,
         "diptych": level(drums, -19) + x * 1.45 + y * 0.64 + z * 0.89 + level(lead, -25),
         "livecut-redux": z + level(lead, -27),
         "pole-field": level(drums, -19) + x * 1.45 + y * 0.84 + z * 0.69 + level(lead, -25),
@@ -604,8 +604,8 @@ def render(slug):
     hook[BAR:] *= np.linspace(0.98, 0.63, len(hook) - BAR)[:, None]
     edge(hook, end=BEAT)
     put(mix, 0, level(hook, -14.7))
-    crestline_voicing = None
-    if slug == "crestline":
+    peak_mantle_voicing = None
+    if slug == "peak-mantle":
         # Change the voicing under the same mastering chain after the A/B.
         reply = keys(
             "51-comb-resin-pluck",
@@ -619,12 +619,12 @@ def render(slug):
         )
         drop = x * 1.46 + y * 1.6 + level(held, -26) + level(reply, -25)
         name, changes = CUTS[slug][2]
-        crestline_voicing = (reply, name, changes)
+        peak_mantle_voicing = (reply, name, changes)
         scored = clip(play(slug, name, src=drop, **changes))
     put(mix, 112, level(scored, -14.8))
     second = scored + level(hats, -29)
-    if crestline_voicing is not None:
-        reply, name, changes = crestline_voicing
+    if peak_mantle_voicing is not None:
+        reply, name, changes = peak_mantle_voicing
         drop = y * 1.67 + x * 1.34 + level(stabs, -25) + level(lead, -24)
         put(drop, 0.75, level(reply, -28), pan=-0.44)
         put(drop, 1.5, level(reply, -32), pan=0.44)

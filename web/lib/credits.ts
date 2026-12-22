@@ -119,17 +119,17 @@ export const PRODUCT_CREDITS: Partial<Record<ProductSlug, readonly Credit[]>> =
         work: "The spring reverb",
       },
     ],
-    crestline: [
+    "peak-mantle": [
       {
         by: "Giannoulis, Massberg and Reiss, JAES 2012",
         cites: "Giannoulis/Massberg/Reiss JAES 2012",
-        source: "products/crestline/engine/src/ott_stage.h",
+        source: "products/peak-mantle/engine/src/ott_stage.h",
         work: "Compressor gain ballistics",
       },
       {
         by: "ITU-R BS.1770-4",
         cites: "ITU-R BS.1770-4",
-        source: "products/crestline/README.md",
+        source: "products/peak-mantle/README.md",
         work: "Loudness metering",
       },
     ],
