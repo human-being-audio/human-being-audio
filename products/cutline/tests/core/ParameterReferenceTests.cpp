@@ -9,7 +9,7 @@ namespace {
 
 // The station or page each parameter is on (ui/src/stage.cpp, ui/src/deck.cpp): the table's group, with the fill
 // on the Fill page, the pad's CC rate on Output, each Motion modulator on its own page, the voices on the Kit page
-// and the bus on Mix.
+// and the bus on its Bus tab.
 std::string sectionOf(const cl::ParamSpec& spec, std::size_t) {
     using cl::ParamGroup;
     switch (spec.group) {

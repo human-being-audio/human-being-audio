@@ -9,6 +9,7 @@
 #include <hba/dsp/lane_math.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 
 namespace vt {
@@ -17,11 +18,16 @@ inline constexpr int kTelemetryStringPts = 64;
 inline constexpr int kTelemetryWavePts = 128;
 inline constexpr int kTelemetrySpecBins = 48;
 
+// Where the output spectrum's band `band` is centred: 24 Hz to 18 kHz in equal steps of pitch, so a band runs from
+// band - 0.5 to band + 0.5.
+inline double spectrumBandHz(double band) noexcept {
+    return 24.0 * std::pow(750.0, band / static_cast<double>(kTelemetrySpecBins - 1));
+}
+
 struct VoiceTelemetry {
     bool active = false;
     int midiNote = 60;
     float ampEnv = 0.0f;
-    float excActivity = 0.0f;
 };
 
 struct TelemetrySnapshot {

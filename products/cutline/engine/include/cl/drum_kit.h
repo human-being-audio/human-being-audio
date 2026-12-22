@@ -426,10 +426,7 @@ constexpr hba::dsp::FilterModel busFilterModel(kit::BusFilter f) noexcept {
     return hba::dsp::FilterModel::ladder24;
 }
 
-// A quiet sine's gain through the bus at `hz`, Drive and Pump at rest and under Glue's threshold: the filter when
-// `filtered` (a voice with Filter on), Glue's make-up, then the two shelves; from the coefficients the bus runs. The
-// Bus page draws it.
-// What Glue's and Drive's make-up add to a quiet sine at every frequency (dB).
+// What Glue's make-up and Drive add to a quiet sine at every frequency (dB).
 inline double busLiftDb(const BusSettings& bus) {
     double lift = bus.glue > 0.0 ? kit::glueMakeupDb(bus.glue) : 0.0;
     if (bus.drive > 0.0) // a quiet sine meets tanh where it is straight: the drive's gain times its make-up
@@ -437,6 +434,8 @@ inline double busLiftDb(const BusSettings& bus) {
     return lift;
 }
 
+// A quiet sine's gain through the bus at `hz`, Pump at rest and under Glue's threshold: the filter when `filtered` (a
+// voice with Filter on), busLiftDb, then the two shelves; from the coefficients the bus runs. The Bus page draws it.
 inline double busGainDb(const BusSettings& bus, double hz, double sampleRate, bool filtered) {
     std::complex<double> h{1.0, 0.0};
     if (filtered) {

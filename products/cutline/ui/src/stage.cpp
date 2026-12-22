@@ -692,8 +692,8 @@ void Grid::drawSlicer(visage::Canvas& canvas) {
         static_cast<SlicerStyle>(std::clamp(static_cast<int>(ctx_.model.get(ParamId::slicerStyle) + 0.5f), 0, 4));
     if (slicerStyle == SlicerStyle::clipSlice) {
         const std::string line = v.capturedClipCount > 0
-                                     ? std::to_string(v.capturedClipCount) + " notes captured from the last bar"
-                                     : "Play a clip into Cutline: it slices the last bar it heard";
+                                     ? std::to_string(v.capturedClipCount) + " notes captured from the last two bars"
+                                     : "Play a clip into Cutline: it slices the last two bars it heard";
         text(canvas, ctx_, line, cellsX(), ry + rh * 0.5f - px(10.0f), cellsW(), px(20.0f), 12.0f, 0.5f,
              Weight::regular, visage::Font::kCenter);
         return;

@@ -44,10 +44,10 @@ inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
      "Keeps the Slicer playing the last notes you held after you let go; the next notes you play replace them."},
     {"padProgram", "Chooses what the PLAY pad does: loop a slice, roll a drum, set Density, change speed, drop lanes "
                    "or play the fill."},
-    {"padX",
-     "Left to right: Repeat's loop length, Roll's rate, Density, Rate's speed, or which lanes Drop lets through."},
-    {"padY",
-     "Bottom to top: Repeat's note length, Roll's drum, Dynamics on the Density pad, or which lanes Rate keeps."},
+    {"padX", "Left to right: Repeat's loop length, Roll's rate, Density, Rate's speed, the lanes Drop keeps, or Fill's "
+             "ratchets."},
+    {"padY", "Bottom to top: Repeat's fall or rise, Roll's drum, Dynamics, the lanes Rate keeps, Drop's filter, or "
+             "Fill's crescendo."},
     {"padTouch", "Engages the pad's program, on the next 16th while playing, and lets go of it at once when off unless "
                  "Hold is on."},
     {"padHold",
@@ -94,8 +94,8 @@ inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
     {"busFilter", "Picks the kit filter's type: low-pass 24 or 12 dB, high-pass 24 or 12, band-pass, comb or vowel."},
     {"busCutoff", "Sets the kit filter's cutoff, from 20 Hz to 20 kHz, for the drums whose Filter is on."},
     {"busResonance", "Raises the kit filter's resonance at its cutoff, up to self-oscillation in the ladder types."},
-    {"busDrive", "Pushes the whole kit into a tanh saturator, with up to 24 dB of gain and its small-signal level made "
-                 "up."},
+    {"busDrive", "Pushes the kit into a tanh curve by up to 24 dB: hits near -15 dB keep their level, softer ones "
+                 "rise, louder are held."},
     {"busGlue", "Compresses the whole kit: the threshold falls from -6 to -24 dB and the ratio rises from 1.5 to 4."},
     {"busPump", "Ducks every drum but the kick whenever the kick plays, by up to 100%, recovering over 40 to 240 ms."},
     {"eqLowHz", "Sets the low shelf's corner, 30 to 400 Hz."},

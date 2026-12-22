@@ -22,8 +22,8 @@ class Editor : public hba::kit::EditorBase {
     explicit Editor(Model& model, std::function<void()> showAbout = {});
     ~Editor();
 
-    // Selects what the deck shows: a station (0 groove, 1 fill, 2 lanes, 3 play, 4 slicer, 5 output), 6 motion
-    // (tab 0 Motion 1, 1 Motion 2, 2 the matrix, 3 the responses) or 7 the library. On the Groove page the tab
+    // Selects what the deck shows: a station (0 groove, 1 fill, 2 lanes, 3 kit, 4 play, 5 slicer, 6 output), 7 motion
+    // (tab 0 Motion 1, 1 Motion 2, 2 the matrix, 3 the responses) or 8 the library. On the Groove page the tab
     // picks Density, Swing or Dynamics.
     void setFocus(int focus, int tab = 0);
     // The grid shows the fill bar instead of the pattern.

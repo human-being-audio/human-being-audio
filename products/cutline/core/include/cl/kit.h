@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Cutline's kit: eight synthesised drums, one per lane, and the bus they play through. What each voice's controls
 // mean, and the formulas its sound follows (the pitch over the hit, the envelope, each engine's colour), live here
-// once: the engine plays them (engine/src/drum_kit.h) and the editor's hit picture draws them.
+// once: the engine plays them (engine/include/cl/drum_kit.h) and the editor's hit picture draws them.
 //
 // Every voice has the same eleven controls; three of them (Character, Tone A and Tone B) mean what its engine says:
 //   Oscillator an oscillator swept down in pitch: Wave (sine to driven square), FM (a 2:1 modulator), Click.

@@ -42,7 +42,7 @@ Params PluginProcessor::currentParams() const { return values_.snapshot(); }
 // The MIDI ends with its note-offs; only the kit rings on.
 double PluginProcessor::getTailLengthSeconds() const {
     const Params params = currentParams();
-    return params.on(ParamId::audition) ? Engine::auditionTailSeconds(params) : 0.0;
+    return params.on(ParamId::audition) ? Engine::auditionTailSeconds(params, matrix.routes()) : 0.0;
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {

@@ -102,6 +102,35 @@ TEST_CASE("A wheel route wraps the envelope start on the first sample of the not
     play(0, -0.5f, 0.75);
 }
 
+TEST_CASE("A note already let go in the block it starts in plays its envelope on from Sustain", "[engine][motion]") {
+    auto p = bn::Params::defaults();
+    p[bn::ParamId::mod1On] = 1;
+    p[bn::ParamId::mod1Mode] = static_cast<float>(hba::dsp::LaneMode::oneShot);
+    p[bn::ParamId::mod1Rate] = 7; // a quarter note
+    p[bn::ParamId::mod1Sustain] = 0.5f;
+    bn::Engine engine;
+    engine.prepare(48000.);
+    engine.setParams(p);
+    std::vector<float> in(480), left(480), right(480);
+    // 10 ms a block at 120 BPM: 0.02 of the quarter note.
+    const auto play = [&](bool noteOn, bool gate) {
+        bn::MidiState midi{};
+        midi.noteOn = noteOn;
+        midi.gate = gate;
+        engine.process(in.data(), in.data(), left.data(), right.data(), 480, {.bpm = 120.0}, midi);
+        return static_cast<double>(engine.telemetry().modPhases[0]);
+    };
+    const auto after = [&](int blocks) {
+        double phase = 0.0;
+        for (int i = 0; i < blocks; ++i)
+            phase = play(false, false);
+        return phase;
+    };
+    CHECK(play(true, false) == Approx(0.52).margin(0.002));
+    CHECK(after(10) == Approx(0.72).margin(0.002));
+    CHECK(after(40) > 0.99);
+}
+
 TEST_CASE("3-Way Fuzzy STN reconstructs broadband sines + impulses + noise to < -105 dB", "[engine]") {
     constexpr double sr = 48000.0;
     constexpr int total = 24576;

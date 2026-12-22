@@ -27,7 +27,6 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void refreshVisuals() override;
     const ui::Visuals& visuals() override { return visuals_; }
 
-    ModRoute modRoute(int slot) const override;
     void setModRoute(int slot, const ModRoute& route) override;
     void setModCurve(int mod, const Curve& curve) override;
 
@@ -36,9 +35,6 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void beginLutEdit() override { recordUndoBoundary(); }
     void endLutEdit() override { dropIfUnchanged(); }
     std::uint64_t lutRevision() const override { return processor_.matrix.lutRevision(); }
-
-    std::string macroName(int k) const override;
-    void setMacroName(int k, const std::string& name) override;
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 
