@@ -182,8 +182,10 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
 
     mpeConfigured_ = false;
     mpeThrottleCounter_ = 0;
+    // A note sent is still owed its note-off, which the next block that sends any sends.
     for (auto& mv : mpeVoices_)
-        mv = {};
+        mv = {.active = mv.active, .baseNote = mv.baseNote};
+    mpeOffsOwed_ = true;
     telemetry_ = {};
 }
 
@@ -241,6 +243,10 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         }
         flushBypass(mpeOut);
         return;
+    }
+    if (mpeOffsOwed_ && mpeOut != nullptr) {
+        emitMpeAllNotesOff(*mpeOut, 0);
+        mpeOffsOwed_ = false;
     }
     if (!controlPrimed_)
         primeControl(params);

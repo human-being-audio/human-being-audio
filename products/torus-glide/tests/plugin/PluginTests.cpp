@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -574,6 +575,53 @@ TEST_CASE("torus-glide keeps its MPE output flowing through a large host block",
     }
     CHECK(noteOns == tg::kVoiceCount);
     CHECK(lateBends >= tg::kVoiceCount);
+}
+
+TEST_CASE("Every note torus-glide sent by MPE Out gets its note-off, however the host cuts it short", "[plugin][mpe]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    constexpr int block = 256;
+    auto procOwned = makeProcessor();
+    auto& proc = *procOwned;
+    proc.prepareToPlay(48000.0, block);
+    proc.state.getParameter("mpeOut")->setValueNotifyingHost(1.0f);
+    juce::AudioBuffer<float> audio(2, block);
+    juce::MidiBuffer midi;
+    using Notes = std::set<std::pair<int, int>>;
+    const auto take = [&midi](bool on) {
+        Notes notes;
+        for (const auto event : midi)
+            if (const auto message = event.getMessage(); on ? message.isNoteOn() : message.isNoteOff())
+                notes.emplace(message.getChannel(), message.getNoteNumber());
+        midi.clear();
+        return notes;
+    };
+    midi.addEvent(juce::MidiMessage::noteOn(1, 41, 0.9f), 0);
+    proc.processBlock(audio, midi);
+    const auto sent = take(true);
+    REQUIRE(sent.size() == static_cast<std::size_t>(tg::kVoiceCount));
+
+    SECTION("a reset") {
+        proc.reset();
+        proc.processBlock(audio, midi);
+    }
+    SECTION("prepared again") {
+        proc.releaseResources();
+        proc.prepareToPlay(44100.0, block);
+        proc.processBlock(audio, midi);
+    }
+    SECTION("a new Quality") {
+        auto* quality = proc.state.getParameter("quality");
+        quality->setValueNotifyingHost(quality->getValue() < 0.5f ? 1.0f : 0.0f);
+        proc.processBlock(audio, midi);
+    }
+    SECTION("reset while bypassed") {
+        proc.reset();
+        proc.processBlockBypassed(audio, midi);
+    }
+    SECTION("bypassed") { proc.processBlockBypassed(audio, midi); }
+    CHECK(take(false) == sent);
+    proc.processBlock(audio, midi);
+    CHECK(take(false).empty()); // once only
 }
 
 TEST_CASE("The macros move the sound through their routes, from the host", "[plugin][macros]") {

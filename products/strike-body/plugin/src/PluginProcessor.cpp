@@ -143,13 +143,6 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message, const Params&
     }
 }
 
-// A learned controller moves its parameter while bypassed too; the rest is JUCE's own bypass.
-void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
-    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
-    learn_.process(midi);
-    juce::AudioProcessor::processBlockBypassed(buffer, midi);
-}
-
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
@@ -197,8 +190,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         [&](const juce::MidiMessage& message) { handleMidi(message, params); });
 
     midi.clear();
-    if (engine_.telemetry().triggerCount > 0u)
-        telemetry.publish(engine_.telemetry());
+    auto report = engine_.telemetry();
+    if (bypassed()) // the hits as they play on, the meter as it is heard
+        report.peakL = report.peakR = report.gainReductionDb = 0.0f;
+    if (report.triggerCount > 0u)
+        telemetry.publish(report);
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }

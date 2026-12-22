@@ -16,6 +16,7 @@
 #include <cmath>
 #include <memory>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -463,4 +464,54 @@ TEST_CASE("The Varactor app plays no latched sequence until a key is held", "[pl
     };
     CHECK(hba::host::playUntouched(*hba::host::makeApp(make)).peak < 1.0e-4f);
     CHECK(hba::host::playUntouched(*make(), true).peak > 0.01f);
+}
+
+TEST_CASE("Varactor comes back from a bypass in time with the host, its wheel where it was moved", "[plugin][bypass]") {
+    struct Host final : juce::AudioPlayHead {
+        juce::Optional<PositionInfo> getPosition() const override {
+            PositionInfo info;
+            info.setIsPlaying(true);
+            info.setBpm(172.0);
+            info.setPpqPosition(ppq);
+            return info;
+        }
+        double ppq = 0.0;
+    } host;
+    GuiSession bypassed, played;
+    for (auto* session : {&bypassed, &played}) {
+        auto* mode = dynamic_cast<juce::RangedAudioParameter*>(session->proc->state.getParameter("seqMode"));
+        REQUIRE(mode != nullptr);
+        mode->setValueNotifyingHost(mode->convertTo0to1(1.0f));
+        session->proc->setPlayHead(&host);
+    }
+    float apart = 0.0f, loudest = 0.0f;
+    for (int block = 0; block < 300; ++block) {
+        const bool bypass = block >= 100 && block < 200;
+        juce::AudioBuffer<float> heard(2, 256), expected(2, 256);
+        for (auto [session, audio] : {std::pair{&bypassed, &heard}, std::pair{&played, &expected}}) {
+            juce::MidiBuffer midi;
+            if (block == 0)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(100)), 0);
+            if (block == 150)
+                midi.addEvent(juce::MidiMessage::pitchWheel(1, 14000), 0);
+            if (session == &bypassed && bypass)
+                session->proc->processBlockBypassed(*audio, midi);
+            else
+                session->proc->processBlock(*audio, midi);
+        }
+        host.ppq += 256.0 / 48000.0 * 172.0 / 60.0;
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < 256; ++i) {
+                if (bypass)
+                    REQUIRE(heard.getSample(ch, i) == 0.0f);
+                else
+                    apart = std::max(apart, std::abs(heard.getSample(ch, i) - expected.getSample(ch, i)));
+                if (block >= 200)
+                    loudest = std::max(loudest, std::abs(expected.getSample(ch, i)));
+            }
+    }
+    CHECK(loudest > 0.01f);
+    CHECK(apart == 0.0f);
+    for (auto* session : {&bypassed, &played})
+        session->proc->setPlayHead(nullptr);
 }

@@ -30,17 +30,4 @@ inline float portableSignal (std::int64_t frame, int channel)
     return static_cast<float> (.5 * triangle (331, 97) + .0625 * noise);
 }
 
-// The engine's own maths still differs in its last bits between toolchains:
-// libm's sin and cos (pan), exp (fades) and pow (pitch), and Apple Clang's fused
-// multiply-adds. The Ubuntu x86_64 Clang renders match the published Windows
-// reference hashes bit for bit. Both use the same reference column.
-constexpr std::uint64_t pinnedHash ([[maybe_unused]] std::uint64_t appleClang, [[maybe_unused]] std::uint64_t windowsOrLinuxX64)
-{
-#if defined (_MSC_VER) || (defined (__linux__) && defined (__x86_64__))
-    return windowsOrLinuxX64;
-#else
-    return appleClang;
-#endif
-}
-
 } // namespace livecut::engine::testing

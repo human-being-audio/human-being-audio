@@ -1041,3 +1041,28 @@ TEST_CASE("Subprint MPE switch persists in session state and isolates member cha
 TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
     hba::host::test::probeMemberIsolation<ln::PluginProcessor>();
 }
+
+TEST_CASE("Subprint's meter falls while the host bypasses it", "[plugin][bypass]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto owned = std::make_unique<ln::PluginProcessor>();
+    auto& proc = *owned;
+    proc.prepareToPlay(48000.0, 256);
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 36, static_cast<juce::uint8>(110)), 0);
+    for (int block = 0; block < 32; ++block)
+        proc.processBlock(audio, midi);
+    ln::ui::Visuals heard;
+    proc.analysis.update(heard, 0.0f);
+    REQUIRE(heard.peakDbLeft > -40.0f);
+    REQUIRE(heard.rms > 0.01f);
+
+    proc.processBlockBypassed(audio, midi);
+    ln::ui::Visuals passed;
+    proc.analysis.update(passed, 5.0f); // 5 s of the meter's fall, past its floor
+    CHECK(passed.peakDbLeft == ln::ui::Visuals{}.peakDbLeft);
+    CHECK(passed.peakDbRight == ln::ui::Visuals{}.peakDbRight);
+    CHECK(passed.rms == 0.0f);
+    CHECK(passed.subPeak == 0.0f);
+    CHECK(passed.gainReductionDb == 0.0f);
+}
