@@ -5495,7 +5495,7 @@
       ]
     }
   ],
-  "conduit": [
+  "phase-weld": [
     {
       "id": "01-stereo-parting-halo",
       "title": "Stereo Parting Halo",
@@ -5504,7 +5504,7 @@
       "key": "A min",
       "note": "Center-Out quadrature parting opens a lush wide stereo halo around a centered formant vocal without hollowing or volume dip",
       "duration": 7.74,
-      "src": "/audio/conduit/01-stereo-parting-halo.mp3",
+      "src": "/audio/phase-weld/01-stereo-parting-halo.mp3",
       "peaks": [
         79,
         71,
@@ -5580,7 +5580,7 @@
       "key": "A min",
       "note": "Zero-ripple 4+4 elliptic Hilbert servo locks a +135° out-of-phase 55 Hz neuro sub to 0° constructive summation with a club kick",
       "duration": 7.06,
-      "src": "/audio/conduit/02-zero-deg-kick-sub-lock.mp3",
+      "src": "/audio/phase-weld/02-zero-deg-kick-sub-lock.mp3",
       "peaks": [
         94,
         87,
@@ -5656,7 +5656,7 @@
       "key": "A min",
       "note": "Positive Attract (+72%) lifts shared Bark bands and injects phase-coherent sympathetic overtone sheen so pad and lead lock together",
       "duration": 8.0,
-      "src": "/audio/conduit/03-sympathetic-harmonic-weld.mp3",
+      "src": "/audio/phase-weld/03-sympathetic-harmonic-weld.mp3",
       "peaks": [
         82,
         72,
@@ -5732,7 +5732,7 @@
       "key": "D min",
       "note": "3-Way Fuzzy STN weights force-field carving onto tonal synth body while sharp transients crack cleanly through with Transient Punch",
       "duration": 7.27,
-      "src": "/audio/conduit/04-snare-transient-shield.mp3",
+      "src": "/audio/phase-weld/04-snare-transient-shield.mp3",
       "peaks": [
         80,
         93,
@@ -5808,7 +5808,7 @@
       "key": "F min",
       "note": "172 BPM rolling neuro Reese phase-locked below 108 Hz to a chopped drum break while upper mids part smoothly around the snare",
       "duration": 5.58,
-      "src": "/audio/conduit/05-dnb-reese-kick-anchor.mp3",
+      "src": "/audio/phase-weld/05-dnb-reese-kick-anchor.mp3",
       "peaks": [
         84,
         79,
@@ -5884,7 +5884,7 @@
       "key": "F min",
       "note": "Self-keyed dynamic spectral unmasking paired with HIIR 2x ADAA2 saturation glue and exact bilinear 1 kHz tilt polish",
       "duration": 6.86,
-      "src": "/audio/conduit/06-master-self-de-mask.mp3",
+      "src": "/audio/phase-weld/06-master-self-de-mask.mp3",
       "peaks": [
         100,
         86,

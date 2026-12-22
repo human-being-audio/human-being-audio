@@ -31,7 +31,7 @@ CUTS = {
         ("07-reese-zplane-furnace", {"macro2": 0.58, "macro4": 0.48}),
         ("30-west-coast-fold-bench", {"macro2": 0.48, "macro4": 0.61}),
     ],
-    "conduit": [
+    "phase-weld": [
         ("07-zero-deg-kick-sub-lock", {"macro6": 0.68, "macro3": 0.35}),
         ("26-neuro-break-carve", {"force": -0.94, "macro8": 0.42}),
         ("06-chord-curtain-part", {"parting": 1.0, "partWidth": 1.78}),
@@ -211,7 +211,7 @@ SONGS = {
         "05-roller-piston",
         0.018,
     ),
-    "conduit": Song(
+    "phase-weld": Song(
         32,
         (0, -2, -4, -2),
         "13-velvet-analog-reese",
@@ -571,7 +571,7 @@ def render(slug):
     }
     c = []
     peers = (None,) * 3
-    if slug == "conduit":
+    if slug == "phase-weld":
         sub = play(
             "tract-form", "05-black-satin", [(4 * i, 3.8, s.root + step, 0.93) for i, step in enumerate(s.scale)]
         )
@@ -591,7 +591,7 @@ def render(slug):
     scored = {
         "lumenverb": level(kick + hats, -19) + level(bass, -20) + x * 1.4 + y + z * 0.82,
         "backplane": x * 1.7 + y * 1.37 + z + level(lead, -26),
-        "conduit": x + y * 1.3 + z,
+        "phase-weld": x + y * 1.3 + z,
         "resolvent": bed + x * 0.67 + y + z,
         "orbit-tension": level(drums, -19) + x * 1.35 + y * 0.66 + z + level(lead, -26),
         "peak-mantle": z,

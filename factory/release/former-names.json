@@ -90,6 +90,14 @@
       "pluginCode": "Crst"
     }
   ],
+  "phase-weld": [
+    {
+      "slug": "conduit",
+      "name": "Conduit",
+      "bundle": "com.humanbeingmusic.conduit",
+      "pluginCode": "Cndt"
+    }
+  ],
   "resolvent": [
     {
       "slug": "continuum",

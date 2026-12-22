@@ -2787,7 +2787,7 @@
           pill: "Landed",
           pillClass: "pill-ok",
           title: "value_text.h formats and parses the values of 26/26 products",
-          body: "backplane, conduit, resolvent, subprint, tract-form and hba-2x9 read and type their values through hba::core::value_text like the other 20; no product keeps its own unit formatter or parser.",
+          body: "backplane, phase-weld, resolvent, subprint, tract-form and hba-2x9 read and type their values through hba::core::value_text like the other 20; no product keeps its own unit formatter or parser.",
           files: "modules/core/include/hba/core/value_text.h",
           count: 26, total: 26, color: "var(--ok)"
         },
@@ -2805,7 +2805,7 @@
           pill: "Half-Migrated",
           pillClass: "pill-ui",
           title: "PeakSinceLastRead feeds the meters of 11/26",
-          body: "backplane and conduit publish peaks with PeakSinceLastRead directly, and the 9 effects on StereoAnalysisChannel (lumenverb, resolvent, orbit-tension, peak-mantle, drive-braid, diptych, pole-field, recoil, sendust) read their input and output meters through it; the other products' meters read TelemetryChannel snapshots.",
+          body: "backplane and phase-weld publish peaks with PeakSinceLastRead directly, and the 9 effects on StereoAnalysisChannel (lumenverb, resolvent, orbit-tension, peak-mantle, drive-braid, diptych, pole-field, recoil, sendust) read their input and output meters through it; the other products' meters read TelemetryChannel snapshots.",
           files: "modules/plugin-host/core/include/hba/host/peak_meter.h, modules/plugin-host/include/hba/host/stereo_analysis_channel.h",
           count: 11, total: 26, color: "var(--ui)"
         },
@@ -2887,7 +2887,7 @@
           pillClass: "pill-ok",
           title: "RouteStore (19/26) vs legacy Matrix.{h,cpp} (6/26) — session recall safety",
           body: "6 older products keep Matrix.{h,cpp} because they serialise macro names as newline-joined text and recall default routes when a legacy session omits routes; folding them in would alter existing user sessions.",
-          files: "backplane, conduit, cutline, subprint, strike-body, tract-form",
+          files: "backplane, phase-weld, cutline, subprint, strike-body, tract-form",
           count: null, total: null, color: "var(--ok)"
         },
         {
@@ -2928,7 +2928,7 @@
           pill: "pill-ok",
           title: "value_text.h (26/26), ModMatrix (25/26) & motion.h (19/26)",
           saving: "value_text 26/26",
-          summary: "backplane, conduit, resolvent, subprint, tract-form and hba-2x9 format and parse values with value_text.h, and the six-modulator products run ModMatrix and motion.h. HBA-2X9 keeps its own matrix slot array; 7 products still run their Motion lanes without motion.h.",
+          summary: "backplane, phase-weld, resolvent, subprint, tract-form and hba-2x9 format and parse values with value_text.h, and the six-modulator products run ModMatrix and motion.h. HBA-2X9 keeps its own matrix slot array; 7 products still run their Motion lanes without motion.h.",
           seam: "core/src/params.cpp & core/include/<ns>/modulation.h",
           fixes: "Uniform typed-value parsing across all 26 plugins (dB, Hz, ms, %, note names) and single-place modulation math for 25."
         },
@@ -2998,7 +2998,7 @@
           pill: "pill-dsp",
           title: "hba::dsp::Adsr + chooseVoice landed; PeerBus stays per product",
           saving: "ADSR 7/9 · voices 9",
-          summary: "halide, subprint, isotidal, hba-3x12, hba-g96, hba-2x9 and vernier play adsr.h, and kick-stencil, halide, subprint, isotidal, hba-3x12, strike-body, hba-g96, hba-2x9 and vernier pick voices with chooseVoice beside NoteStack and Unison. Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes, and conduit's field_bus.h and peak-mantle's peer_bus.h remain separate inter-instance buses.",
+          summary: "halide, subprint, isotidal, hba-3x12, hba-g96, hba-2x9 and vernier play adsr.h, and kick-stencil, halide, subprint, isotidal, hba-3x12, strike-body, hba-g96, hba-2x9 and vernier pick voices with chooseVoice beside NoteStack and Unison. Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes, and phase-weld's field_bus.h and peak-mantle's peer_bus.h remain separate inter-instance buses.",
           seam: "modules/dsp/include/hba/dsp/{adsr.h, voice_allocator.h}",
           fixes: "The synths on adsr.h share one RTSan-checked envelope and one voice-stealing contract."
         },
@@ -3077,7 +3077,7 @@
         { slug:"hba-2x9", name:"HBA-2X9", family:"Instrument", tier:"paid", hue:12, kind:"VA & wavetable synth", loc:16363, params:88, presets:72, gesture:true, fill:true, modMatrix:false, motion:false, valueText:true, routes:"Custom", filter:true, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
         { slug:"resolvent", name:"Resolvent", family:"Effect", tier:"paid", hue:82, kind:"Phase-locked partial mover", loc:10181, params:107, presets:45, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },
         { slug:"backplane", name:"Backplane", family:"Effect", tier:"paid", hue:238, kind:"3-way STN modular FX", loc:9845, params:150, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"Matrix", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:false },
-        { slug:"conduit", name:"Conduit", family:"Effect", tier:"paid", hue:148, kind:"Acoustic force-field & sub lock", loc:9591, params:151, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"Matrix", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:false },
+        { slug:"phase-weld", name:"Phase Weld", family:"Effect", tier:"paid", hue:148, kind:"Acoustic force-field & sub lock", loc:9591, params:151, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"Matrix", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:false },
         { slug:"diptych", name:"Diptych", family:"Effect", tier:"paid", hue:106, kind:"Dual filter with mod matrix", loc:9388, params:97, presets:33, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:true },
         { slug:"drive-braid", name:"Drive Braid", family:"Effect", tier:"paid", hue:46, kind:"Three-band distortion (in development)", loc:7452, params:116, presets:41, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:true },
         { slug:"lumenverb", name:"Lumenverb", family:"Effect", tier:"paid", hue:225, kind:"Dark velvet & Kronecker reverb", loc:7481, params:109, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },

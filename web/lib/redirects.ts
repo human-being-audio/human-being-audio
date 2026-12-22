@@ -9,8 +9,8 @@ export interface PageRedirect {
 const PAGES = ["", "/manual", "/changelog"];
 const CODENAME_PAGES = ["", "/manual", "/changelog", "/share-card.png"];
 
-// Permanent redirects from internal engineering codenames (e.g. /plugins/conduit)
-// to their canonical brand-name URLs (/plugins/phase-weld). Preserves shipped
+// Permanent redirects from internal engineering codenames (e.g. /plugins/recoil)
+// to their canonical brand-name URLs (/plugins/hitglide). Preserves shipped
 // binaries' About-screen manual/changelog links (cmake/Product.h.in) and existing backlinks.
 export const codenameRedirects = (
   products: readonly Pick<Product, "slug" | "urlSlug">[]

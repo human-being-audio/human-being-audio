@@ -50,7 +50,7 @@ const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
   afterbar: "2026-12-13T06:41:53Z",
   lumenverb: "2026-12-08T09:48:34Z",
   backplane: "2026-12-08T05:29:57Z",
-  conduit: "2026-12-08T05:48:59Z",
+  "phase-weld": "2026-12-08T05:48:59Z",
   resolvent: "2026-12-03T00:42:06Z",
   "orbit-tension": "2026-12-08T22:54:43Z",
   "peak-mantle": "2026-12-08T10:17:12Z",
@@ -1047,44 +1047,44 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
-  conduit: {
+  "phase-weld": {
     video: session(
-      "conduit",
+      "phase-weld",
       "Watch it carve",
       "cross-track mixing effect with a spiral of green fins",
       "Hear three pairs of tracks before and after processing. The sub lines up with the kick, the bass makes room for the drums and competing mids move out to the sides."
     ),
     gallery: [
       {
-        src: "/media/conduit/gallery/01-live-session-lock.webp",
+        src: "/media/phase-weld/gallery/01-live-session-lock.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Lock",
         alt: "Phase Weld in Ableton Live 12 on the Sub track, keyed by the Kick track, with the automation lanes for Macro 3 (SubCarve) and Macro 6 (Punch) beside the editor on the Sub Phase page, its radar reading LOCKED 0°",
       },
       {
-        src: "/media/conduit/gallery/02-zero-deg-kick-sub-lock-sub-phase.webp",
+        src: "/media/phase-weld/gallery/02-zero-deg-kick-sub-lock-sub-phase.webp",
         width: 2560,
         height: 1596,
         label: "0-Deg Kick-Sub Lock",
         alt: "0-Deg Kick-Sub Lock on the Sub Phase page: the 0° sub phase radar at Lock 100 % reading LOCKED 0°, the LR4 sub split at 115 Hz, and the Sub Lock, Phase Trim, Coherence and Sub Duck values, with Punch at 80 on the macro bar",
       },
       {
-        src: "/media/conduit/gallery/03-neuro-break-carve-field.webp",
+        src: "/media/phase-weld/gallery/03-neuro-break-carve-field.webp",
         width: 2560,
         height: 1596,
         label: "Neuro Break Carve",
         alt: "Neuro Break Carve on the Field page at Repel −72 %: the green force-field line dips below 0 dB against the amber key trace of the break, above the Repel Carve detector curve and its Force, Attack, Release and Carve Floor values",
       },
       {
-        src: "/media/conduit/gallery/04-chord-curtain-part-parting.webp",
+        src: "/media/phase-weld/gallery/04-chord-curtain-part-parting.webp",
         width: 2560,
         height: 1596,
         label: "Chord Curtain Part",
         alt: "Chord Curtain Part on the Parting page in Center Out at 92 %: the green curve of the parting applied band by band, beside the Parting, Part Width, Part Floor and Part Slope values",
       },
       {
-        src: "/media/conduit/gallery/05-sub-phase-radar-locked.webp",
+        src: "/media/phase-weld/gallery/05-sub-phase-radar-locked.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -1092,7 +1092,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Sub Phase page up close: the 0° sub phase radar at Lock 100 % reading LOCKED 0°, the Peer Field Bus panel and the station plates, above the Sub Lock and Sub Split values",
       },
       {
-        src: "/media/conduit/gallery/06-force-field-attract.webp",
+        src: "/media/phase-weld/gallery/06-force-field-attract.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -1100,7 +1100,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Field page up close with the Magnet macro raised: the force-field header reads Attract +22 % and the green line runs above 0 dB, with the key set to Sidechain",
       },
       {
-        src: "/media/conduit/gallery/07-stereo-parting-curve.webp",
+        src: "/media/phase-weld/gallery/07-stereo-parting-curve.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -1108,7 +1108,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Parting page up close: Parting 92 %, Floor 250 Hz and Width 185 % over the curve of parting applied per band, beside the Parting, Part Width, Part Floor, Part Slope, Stereo Link and Focus Low values",
       },
       {
-        src: "/media/conduit/gallery/08-live-session-carve.webp",
+        src: "/media/phase-weld/gallery/08-live-session-carve.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Carve",

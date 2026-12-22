@@ -145,7 +145,7 @@ const SHORT_KIND: Partial<Record<ProductSlug, string>> = {
   afterbar: "AI MIDI composer",
   lumenverb: "Velvet & shimmer reverb",
   backplane: "Multiband modular FX",
-  conduit: "Sub phase-lock FX",
+  "phase-weld": "Sub phase-lock FX",
   resolvent: "Spectral echo FX",
   "orbit-tension": "Morphing space FX",
   "peak-mantle": "Multiband limiter",
