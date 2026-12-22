@@ -11,6 +11,7 @@ import json
 import os
 import posixpath
 import re
+import struct
 import subprocess
 import sys
 import tokenize
@@ -1776,6 +1777,88 @@ def unscaled_font_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
         code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
         hits.extend(f"{path}:{code.count(chr(10), 0, match.start()) + 1}" for match in _VISAGE_FONT.finditer(code))
     return hits
+
+
+STUDIO_FONTS = "modules/visage-ui/fonts"
+_UNSHIPPED = ("/tests/", "/testing/", "/tools/", "/studies/", "/third_party/")
+_PAST_ASCII = re.compile(r"[^\x00-\x7f]|\\[xuU0-7]")
+_C_ESCAPE = re.compile(
+    r"\\(?:x(?P<hex>[0-9a-fA-F]+)|(?P<octal>[0-7]{1,3})|u(?P<short>[0-9a-fA-F]{4})|U(?P<long>[0-9a-fA-F]{8})|.)", re.S
+)
+
+
+def font_glyphs(font: bytes) -> set[int]:
+    """The code points a TrueType font has a glyph for, read from its cmap's full Unicode table (format 12)."""
+    tables = {
+        tag: offset
+        for tag, _, offset, _ in struct.iter_unpack(">4sLLL", font[12 : 12 + 16 * struct.unpack_from(">H", font, 4)[0]])
+    }
+    cmap = tables[b"cmap"]
+    for index in range(struct.unpack_from(">H", font, cmap + 2)[0]):
+        table = cmap + struct.unpack_from(">L", font, cmap + 8 + 8 * index)[0]
+        if struct.unpack_from(">H", font, table)[0] != 12:
+            continue
+        groups = struct.unpack_from(">L", font, table + 12)[0]
+        return {
+            code
+            for first, last, glyph in struct.iter_unpack(">LLL", font[table + 16 : table + 16 + 12 * groups])
+            for code in range(first, last + 1)
+            if glyph + code - first
+        }
+    raise ValueError("the font's cmap has no format 12 table; export it with one, as Inter's own releases have")
+
+
+def studio_glyphs(root: Path = ROOT) -> set[int]:
+    """The code points every weight of the studio font has a glyph for."""
+    fonts = [font_glyphs(path.read_bytes()) for path in sorted((root / STUDIO_FONTS).glob("*.ttf"))]
+    if not fonts:
+        raise ValueError(f"no fonts in {STUDIO_FONTS}")
+    return fonts[0].intersection(*fonts[1:])
+
+
+def _c_literal_text(literal: str) -> str:
+    """What a C++ string or character literal says, its escaped UTF-8 bytes and code points read."""
+
+    def said(match: re.Match[str]) -> bytes:
+        point = match["short"] or match["long"] or (match["hex"] if len(match["hex"] or "") > 2 else None)
+        if point:
+            return chr(int(point, 16)).encode("utf-8", "ignore")
+        if match["hex"]:
+            return bytes([int(match["hex"], 16)])
+        return bytes([int(match["octal"], 8) & 0xFF]) if match["octal"] else b""
+
+    out, last = b"", 0
+    for match in _C_ESCAPE.finditer(literal):
+        out += literal[last : match.start()].encode() + said(match)
+        last = match.end()
+    return (out + literal[last:].encode()).decode("utf-8", "ignore")
+
+
+def missing_glyph_hits(files: Iterable[str], glyphs: Collection[int], root: Path = ROOT) -> list[str]:
+    """Characters outside `glyphs` in what a shipped product or module can draw: its C++ literals and its presets."""
+    hits: list[str] = []
+    for path in sorted(files):
+        preset = path.startswith("products/") and "/presets/" in path and path.endswith(".json")
+        if not preset and not _c_files([path], ("products/", "modules/")):
+            continue
+        if any(part in path for part in _UNSHIPPED) or not (root / path).is_file():
+            continue
+        text = (root / path).read_text(encoding="utf-8", errors="ignore")
+        if not _PAST_ASCII.search(text):
+            continue
+        for match in (_C_STRING if preset else _C_TOKENS).finditer(text):
+            literal = match.group()
+            if match.lastgroup in ("line", "block") or not _PAST_ASCII.search(literal):
+                continue
+            raw = match.lastgroup == "delim"
+            drawn = json.loads(literal) if preset else literal if raw else _c_literal_text(literal)
+            line = text.count("\n", 0, match.start()) + 1
+            hits.extend(
+                f"{path}:{line}: {char} (U+{ord(char):04X})"
+                for char in dict.fromkeys(drawn)
+                if ord(char) > 0x7F and ord(char) not in glyphs
+            )
+    return list(dict.fromkeys(hits))
 
 
 _PROCESSOR_ASYNC_UPDATER = re.compile(r"\bjuce\s*::\s*AsyncUpdater\b")
