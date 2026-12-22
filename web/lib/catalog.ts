@@ -528,7 +528,7 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 100 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
-  remanence: {
+  sendust: {
     kind: "Physical WDF tape & 4-head dub echo",
     hue: 68,
     bpm: 128,
@@ -1020,7 +1020,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   "prism-vein": "filters",
   diptych: "filters",
   lumenverb: "space",
-  remanence: "space",
+  sendust: "space",
   "orbit-tension": "space",
   continuum: "spectral",
   bench: "spectral",

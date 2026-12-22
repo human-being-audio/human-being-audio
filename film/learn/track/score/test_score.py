@@ -37,7 +37,7 @@ class TestScore(unittest.TestCase):
     def test_tape_return_uses_the_tracks_tempo(self):
         hit = np.zeros((4 * score.BEAT, 2))
         hit[0] = 0.6
-        tape = render.play(self.song["effects"]["remanence"], source=hit)
+        tape = render.play(self.song["effects"]["sendust"], source=hit)
         # Spring Dub Chamber's first dotted tap is 3/4 of a dotted quarter.
         self.assertAlmostEqual(np.argmax(abs(tape[:, 0])) / score.BEAT, 1.125, delta=0.02)
 

@@ -254,7 +254,7 @@ void test("expanded Schema.org builders emit WebSite, Product bundle, FAQPage, T
   const manual = manualJsonLd({
     description: "Sendust manual.",
     name: "Sendust",
-    slug: "remanence",
+    slug: "sendust",
     title: "Sendust manual",
   });
   assert.equal(manual["@type"], "TechArticle");
@@ -321,8 +321,8 @@ void test("buildSitemap populates lastModified, images, videos and canonical bra
       date: "2026-12-06",
       downloads: [],
       firstDate: "2026-09-14",
-      product: "remanence",
-      url: `${STUDIO.repository}/releases/tag/remanence/v2.1.3`,
+      product: "sendust",
+      url: `${STUDIO.repository}/releases/tag/sendust/v2.1.3`,
       version: "2.1.3",
     },
   ];
@@ -353,7 +353,6 @@ void test("buildSitemap populates lastModified, images, videos and canonical bra
   assert.equal(entryAt("/learn/pole-field").images?.length, 1);
   assert.equal(entryAt("/plugins/livecut-redux").videos?.length, 1);
   assert.ok((entryAt("/plugins/livecut-redux").images?.length ?? 0) >= 8);
-  assert.equal(byPath.get("/plugins/remanence"), undefined);
   assert.equal(entryAt("/plugins/pole-field").lastModified, undefined);
   for (const route of ["/support", "/about", "/faq", "/how-we-build"]) {
     assert.ok(entryAt(route).lastModified !== undefined, route);

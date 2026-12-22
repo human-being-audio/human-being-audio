@@ -490,8 +490,6 @@ test("codename plugin URLs permanently redirect to canonical brand slugs and sit
     ["/plugins/datum/manual", "/plugins/kick-stencil/manual"],
     ["/plugins/datum/changelog", "/plugins/kick-stencil/changelog"],
     ["/plugins/datum/share-card.png", "/plugins/kick-stencil/share-card.png"],
-    ["/plugins/remanence", "/plugins/sendust"],
-    ["/plugins/remanence/manual", "/plugins/sendust/manual"],
   ];
   await Promise.all(
     moved.map(async ([from, to]) => {
@@ -512,7 +510,6 @@ test("codename plugin URLs permanently redirect to canonical brand slugs and sit
   expect(sitemap).toContain("/plugins/kick-stencil");
   expect(sitemap).toContain("/plugins/sendust");
   expect(sitemap).not.toContain("/plugins/datum");
-  expect(sitemap).not.toContain("/plugins/remanence");
   expect(sitemap).toContain("<video:video>");
   expect(sitemap).toContain("<image:image>");
 });

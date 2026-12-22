@@ -63,7 +63,7 @@ const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
   "pole-field": "2026-11-28T02:43:09Z",
   "prism-vein": "2026-11-28T04:35:28Z",
   recoil: "2026-12-08T22:54:43Z",
-  remanence: "2026-12-08T22:21:39Z",
+  sendust: "2026-12-08T22:21:39Z",
   "strike-body": "2026-11-28T03:39:26Z",
   "hba-g96": "2026-12-20T21:52:00Z",
   "torus-glide": "2026-11-28T03:28:26Z",
@@ -343,9 +343,9 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       height: 2050,
     })),
   },
-  remanence: {
+  sendust: {
     video: session(
-      "remanence",
+      "sendust",
       "Watch it echo",
       "tape echo with a spiral of gold fins",
       "Compare dry rim clicks and offbeat guitar with a single tape echo. Watch the Throw pad light up on beat three and hear the snare repeat in the gaps between bass notes.",
@@ -353,28 +353,28 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     ),
     gallery: [
       {
-        src: "/media/remanence/gallery/01-live-session-loop.webp",
+        src: "/media/sendust/gallery/01-live-session-loop.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Dub Loop",
         alt: "Sendust in Ableton Live 12 on the Hits track: a clip of snare and rim hits with the automation lanes for Feedback and Dub Cutoff, and the editor on Spring Dub Chamber's Dub Loop page with Feedback at 95 %, its handle in the Echo Field's bloom band and the tape loop reading blooms",
       },
       {
-        src: "/media/remanence/gallery/02-spring-dub-chamber-dub-loop.webp",
+        src: "/media/sendust/gallery/02-spring-dub-chamber-dub-loop.webp",
         width: 2560,
         height: 1596,
         label: "Spring Dub Chamber",
         alt: "Spring Dub Chamber on the Dub Loop page with Feedback at 105 %: the Echo Field's handle in the bloom band, which starts at 74 % with Resonance at 30 %, and the tape loop reading blooms, over the dub loop filter's response with its tank bar and Dub Cutoff at 1.00 kHz",
       },
       {
-        src: "/media/remanence/gallery/03-motor-dive-echo-throw.webp",
+        src: "/media/sendust/gallery/03-motor-dive-echo-throw.webp",
         width: 2560,
         height: 1596,
         label: "Motor Dive Echo",
         alt: "Motor Dive Echo on the Tape page with the Throw pad lit: Ferric 15 IPS, Dotted 1/8 and Ping-Pong routing at 58 % Feedback on the stage, over the B–H loop of what the tape records beside Drive, Bias, Head Bump, Gap Loss, Wow and Flutter",
       },
       {
-        src: "/media/remanence/gallery/04-dub-loop-filter-tank.webp",
+        src: "/media/sendust/gallery/04-dub-loop-filter-tank.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -382,14 +382,14 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Dub Loop page up close: the dub loop filter's response, its low-pass over the loop high-pass, with the tank bar across it, beside Feedback at 108 %, Dub Cutoff at 1.49 kHz, Loop HPF at 180 Hz, Cross-Feed and Resonance",
       },
       {
-        src: "/media/remanence/gallery/05-reverse-spring-swell-space.webp",
+        src: "/media/sendust/gallery/05-reverse-spring-swell-space.webp",
         width: 2560,
         height: 1596,
         label: "Reverse Spring Swell",
         alt: "Reverse Spring Swell on the Space page with Reverse heads on: the Reverse pad lit and the tape loop reading Reverse, over the spring tank's decay line beside Spring at 100 % and Spring Decay at 7.00 s",
       },
       {
-        src: "/media/remanence/gallery/06-spring-tank-decay.webp",
+        src: "/media/sendust/gallery/06-spring-tank-decay.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -397,7 +397,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Space page up close: the spring tank's decay measured at 700 Hz, its line falling to -60 dB at 7 s with the Return bar above it, beside Spring at 100 %, Spring Decay at 7.00 s, Smear, Loop Shift, Varispeed and Motor",
       },
       {
-        src: "/media/remanence/gallery/07-tape-loop-brake.webp",
+        src: "/media/sendust/gallery/07-tape-loop-brake.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -405,7 +405,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The stage up close mid-brake: the Brake pad lit, the tape loop reading Brake 60 % with the echoes' pitch at -8.6 st, and the Echo Field drawing the pitch drag, above the Dub Loop station reading Braked",
       },
       {
-        src: "/media/remanence/gallery/08-live-session-space.webp",
+        src: "/media/sendust/gallery/08-live-session-space.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Space",

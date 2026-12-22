@@ -44,7 +44,7 @@ ROLES = {
         "diptych",
         "drive-braid",
         "lumenverb",
-        "remanence",
+        "sendust",
         "crestline",
         "orbit-tension",
     ),

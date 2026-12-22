@@ -19,7 +19,7 @@ import orbitTension from "../../products/orbit-tension/docs/parameters.json" wit
 import poleField from "../../products/pole-field/docs/parameters.json" with { type: "json" };
 import prismVein from "../../products/prism-vein/docs/parameters.json" with { type: "json" };
 import recoil from "../../products/recoil/docs/parameters.json" with { type: "json" };
-import remanence from "../../products/remanence/docs/parameters.json" with { type: "json" };
+import sendust from "../../products/sendust/docs/parameters.json" with { type: "json" };
 import strikeBody from "../../products/strike-body/docs/parameters.json" with { type: "json" };
 import torusGlide from "../../products/torus-glide/docs/parameters.json" with { type: "json" };
 import tractForm from "../../products/tract-form/docs/parameters.json" with { type: "json" };
@@ -50,7 +50,7 @@ import orbitTensionManual from "./manuals/orbit-tension.ts";
 import poleFieldManual from "./manuals/pole-field.ts";
 import prismVeinManual from "./manuals/prism-vein.ts";
 import recoilManual from "./manuals/recoil.ts";
-import remanenceManual from "./manuals/remanence.ts";
+import sendustManual from "./manuals/sendust.ts";
 import strikeBodyManual from "./manuals/strike-body.ts";
 import torusGlideManual from "./manuals/torus-glide.ts";
 import tractFormManual from "./manuals/tract-form.ts";
@@ -203,7 +203,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   "pole-field": normalizeReference(poleField),
   "prism-vein": normalizeReference(prismVein),
   recoil: normalizeReference(recoil),
-  remanence: normalizeReference(remanence),
+  sendust: normalizeReference(sendust),
   "strike-body": normalizeReference(strikeBody),
   "hba-g96": normalizeReference(hbaG96),
   "torus-glide": normalizeReference(torusGlide),
@@ -236,7 +236,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   "pole-field": poleFieldManual,
   "prism-vein": prismVeinManual,
   recoil: recoilManual,
-  remanence: remanenceManual,
+  sendust: sendustManual,
   "strike-body": strikeBodyManual,
   "hba-g96": hbaG96Manual,
   "torus-glide": torusGlideManual,

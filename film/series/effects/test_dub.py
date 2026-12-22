@@ -11,7 +11,7 @@ import soundfile as sf
 class Dub(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.song, cls.rate = sf.read(Path(__file__).resolve().parents[2] / "public/sessions/remanence/music.wav")
+        cls.song, cls.rate = sf.read(Path(__file__).resolve().parents[2] / "public/sessions/sendust/music.wav")
 
     def energy(self, t):
         start = round(t * self.rate)

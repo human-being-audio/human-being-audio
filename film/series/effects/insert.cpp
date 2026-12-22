@@ -157,7 +157,7 @@ Bus insert(const Json& request) {
         return process<pf::Engine>(request, pf::parsePreset(patch));
     if (product == "prism-vein")
         return process<pv::Engine>(request, pv::parsePresetJson(patch));
-    if (product == "remanence")
+    if (product == "sendust")
         return process<rm::Engine>(request, rm::parsePreset(patch));
     throw std::runtime_error("No insert registered for this product");
 }

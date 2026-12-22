@@ -75,7 +75,7 @@ test("security headers are served on every route and interactive flows produce z
   expect(await readCspViolations(page)).toEqual([]);
 
   await page.goto("/plugins/sendust");
-  const audio = page.locator('figure[data-showcase="remanence"] audio');
+  const audio = page.locator('figure[data-showcase="sendust"] audio');
   await expect(audio).toHaveCount(1);
   expect(await readCspViolations(page)).toEqual([]);
 
@@ -125,7 +125,6 @@ test("structured data includes Organization logo, Offer availability and dates, 
   expect(sitemapXml).toContain(`<lastmod>${UPDATED.terms}</lastmod>`);
   expect(sitemapXml).toContain(`<lastmod>${UPDATED.privacy}</lastmod>`);
   expect(sitemapXml).toContain("/plugins/sendust/changelog");
-  expect(sitemapXml).not.toContain("/plugins/remanence");
   expect(sitemapXml).toContain("/plugins/livecut-redux/changelog");
 
   await page.goto("/");

@@ -164,7 +164,7 @@ export const course: Chapter[] = [
     clue: "Sing the three dry notes. Switch from sending every note to sending the ending. Follow the empty beat before the next stab. Can you hear where the tape stops following the player and starts answering?",
     options: ["No tape", "Send every stab", "Last note + reverse"],
     pair: [1, 2],
-    products: ["remanence", "valence", "lumenverb"],
+    products: ["sendust", "valence", "lumenverb"],
     steps: [
       [
         "Leave room in the hook",
@@ -193,7 +193,7 @@ export const course: Chapter[] = [
     finding:
       "The blind pair compares a continuous send with selected throws plus a reversed print. Two things changed. Mute the reverse lane in Live to decide how much the send automation did on its own.",
     source: [
-      "products/remanence/core/include/rm/tape.h",
+      "products/sendust/core/include/rm/tape.h",
       85,
       "{0.750, 1.500, 2.250, 3.000}",
     ],

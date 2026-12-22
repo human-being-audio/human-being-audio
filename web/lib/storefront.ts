@@ -19,7 +19,7 @@ export const FEATURED: readonly ProductSlug[] = [
   "cutline",
   "lumenverb",
   "halide",
-  "remanence",
+  "sendust",
 ];
 
 export interface StockedShelf {

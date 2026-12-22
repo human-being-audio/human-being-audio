@@ -58,6 +58,14 @@
       "pluginCode": "Crls"
     }
   ],
+  "sendust": [
+    {
+      "slug": "remanence",
+      "name": "Remanence",
+      "bundle": "com.humanbeingmusic.remanence",
+      "pluginCode": "Rmnn"
+    }
+  ],
   "vitrelith": [
     {
       "slug": "catenary",

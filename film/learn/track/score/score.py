@@ -239,7 +239,7 @@ def compose():
         ),
     }
     effects = {
-        "remanence": voice("remanence", "spring-dub-chamber", "return", mix=1.0, feedback=0.52, spring=0.24),
+        "sendust": voice("sendust", "spring-dub-chamber", "return", mix=1.0, feedback=0.52, spring=0.24),
         "lumenverb": voice("lumenverb", "breathing-vault", "fx", mix=1.0, decay=3250.0, lowCut=230.0),
         "crestline": voice("crestline", "master-streaming-glue", "master", inputGain=8.5, ceiling=-1.2),
     }

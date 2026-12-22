@@ -37,7 +37,7 @@ class Sessions(unittest.TestCase):
                     self.assertGreater(takes.start(shot), 0)
 
     def test_dub_reprises_the_last_bar_of_the_snare_take(self):
-        edit = takes.sessions()["remanence"]
+        edit = takes.sessions()["sendust"]
         self.assertTrue(edit.get("native"), "Match the editor to the dub score")
         self.assertEqual(edit["detail"], {"shot": 3, "trim": takes.FRAMES - 84})
 

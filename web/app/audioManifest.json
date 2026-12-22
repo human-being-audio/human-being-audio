@@ -6869,7 +6869,7 @@
       ]
     }
   ],
-  "remanence": [
+  "sendust": [
     {
       "id": "01-spring-dub-chamber-stabs",
       "title": "Spring Dub Chamber",
@@ -6878,7 +6878,7 @@
       "key": "F Minor",
       "note": "Sparse minor-seventh stabs into a tape loop with a spring on its repeats: Feedback rises past 100 % and the repeats build on themselves, then it falls back and the tail rings out",
       "duration": 13.71,
-      "src": "/audio/remanence/01-spring-dub-chamber-stabs.mp3",
+      "src": "/audio/sendust/01-spring-dub-chamber-stabs.mp3",
       "peaks": [
         8,
         96,
@@ -6954,7 +6954,7 @@
       "key": "F Minor",
       "note": "A stepper break into a ping-pong dotted-eighth echo: Throw pushes the last beat of every other bar into the loop, the break drops out, and Kick knocks the spring in the gap",
       "duration": 11.16,
-      "src": "/audio/remanence/02-spring-kick-throw-break.mp3",
+      "src": "/audio/sendust/02-spring-kick-throw-break.mp3",
       "peaks": [
         98,
         55,
@@ -7030,7 +7030,7 @@
       "key": "F Minor",
       "note": "A saw lead into a ping-pong tape echo: Brake spins the motor down for two beats in bar 4 and again as the lead ends, dragging the repeats' pitch down before the motor spins back up",
       "duration": 10.12,
-      "src": "/audio/remanence/03-motor-dive-echo-lead.mp3",
+      "src": "/audio/sendust/03-motor-dive-echo-lead.mp3",
       "peaks": [
         55,
         75,
@@ -7106,7 +7106,7 @@
       "key": "F Minor",
       "note": "Held chords through heads that play the tape backwards, so every repeat swells in, while Spring rises from 50 % to 95 %",
       "duration": 11.16,
-      "src": "/audio/remanence/04-reverse-spring-swell-chords.mp3",
+      "src": "/audio/sendust/04-reverse-spring-swell-chords.mp3",
       "peaks": [
         65,
         89,
@@ -7182,7 +7182,7 @@
       "key": "F Minor",
       "note": "Sparse plucks into a loop that pitches every pass up a fifth, so each repeat climbs above the last, and more of them survive as Feedback rises from 62 % to 80 %",
       "duration": 11.16,
-      "src": "/audio/remanence/05-fifth-ladder-plucks.mp3",
+      "src": "/audio/sendust/05-fifth-ladder-plucks.mp3",
       "peaks": [
         89,
         59,
@@ -7258,7 +7258,7 @@
       "key": "F Minor",
       "note": "Short stabs into four heads on golden-ratio times, all feeding back across both sides: Smear rises from 30 % to 95 % and blurs every repeat further toward a hall",
       "duration": 9.77,
-      "src": "/audio/remanence/06-tape-hall-smear-stabs.mp3",
+      "src": "/audio/sendust/06-tape-hall-smear-stabs.mp3",
       "peaks": [
         99,
         64,

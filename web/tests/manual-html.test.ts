@@ -107,12 +107,10 @@ void test("an installer's manual holds every word and link of the website's, and
       );
     }
   }
-  const site = manualDocument("remanence");
+  const site = manualDocument("sendust");
   assert.equal(site.packaged, undefined);
   assert.ok(
-    JSON.stringify(site.install.closing).includes(
-      `tree/main/products/remanence`
-    )
+    JSON.stringify(site.install.closing).includes(`tree/main/products/sendust`)
   );
 });
 
@@ -287,22 +285,22 @@ void test("the manual script runs on plain Node and writes the packaged manual",
   const folder = mkdtempSync(path.join(tmpdir(), "manual-"));
   try {
     const out = path.join(folder, "Sendust manual.html");
-    execFileSync(process.execPath, [script, "remanence", VERSION, out]);
-    assert.equal(readFileSync(out, "utf-8"), manualHtml("remanence", OWN));
+    execFileSync(process.execPath, [script, "sendust", VERSION, out]);
+    assert.equal(readFileSync(out, "utf-8"), manualHtml("sendust", OWN));
     execFileSync(process.execPath, [
       script,
-      "remanence",
+      "sendust",
       VERSION,
       out,
       "--newest",
     ]);
-    assert.equal(readFileSync(out, "utf-8"), manualHtml("remanence", NEWEST));
+    assert.equal(readFileSync(out, "utf-8"), manualHtml("sendust", NEWEST));
     const other = path.join(folder, "other.html");
     for (const args of [
       ["not-a-plug-in", VERSION, other],
-      ["remanence", "v1", other],
-      ["remanence", VERSION],
-      ["remanence", VERSION, other, "--latest"],
+      ["sendust", "v1", other],
+      ["sendust", VERSION],
+      ["sendust", VERSION, other, "--latest"],
     ]) {
       assert.throws(
         () =>

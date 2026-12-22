@@ -111,11 +111,11 @@ export const PRODUCT_CREDITS: Partial<Record<ProductSlug, readonly Credit[]>> =
         work: "Allpass diffusion",
       },
     ],
-    remanence: [
+    sendust: [
       {
         by: "Välimäki, Parker and Abel, 2010",
         cites: "A spring tank after Valimaki, Parker and Abel (2010)",
-        source: "products/remanence/engine/src/space.h",
+        source: "products/sendust/engine/src/space.h",
         work: "The spring reverb",
       },
     ],

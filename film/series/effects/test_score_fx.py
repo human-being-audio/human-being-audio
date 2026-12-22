@@ -20,7 +20,7 @@ PRODUCTS = [
     "livecut-redux",
     "pole-field",
     "prism-vein",
-    "remanence",
+    "sendust",
 ]
 BAR = 67200
 

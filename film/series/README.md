@@ -32,7 +32,7 @@ Pick `Session-datum` or any other `Session-<slug>` composition. Use the Node ver
 
 ### Sendust
 
-The catalogue archive includes the dub cut in `film/public/sessions/remanence/`. Use the new intro, mix, waveform and three editor takes together. Render with `.venv/bin/python series/deliver_sessions.py "$dest" remanence`.
+The catalogue archive includes the dub cut in `film/public/sessions/sendust/`. Use the new intro, mix, waveform and three editor takes together. Render with `.venv/bin/python series/deliver_sessions.py "$dest" sendust`.
 
 The 56-second edit runs at half the usual tempo. Each comparison plays two bars dry and two through the tape. The full mix uses the exact solo performances, including the snare send on beat three. The final close-up follows that send. See [the score](effects/README.md) for automation and [the takes](takes/README.md) for capture.
 

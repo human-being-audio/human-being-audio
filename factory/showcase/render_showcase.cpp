@@ -27,7 +27,7 @@ constexpr ShowcaseProduct kProducts[] = {
     {"torus-glide", renderTorusGlideClips}, {"strike-body", renderStrikeBodyClips},
     {"prism-vein", renderPrismVeinClips},   {"lineage", renderLineageClips},
     {"diptych", renderDiptychClips},        {"continuum", renderContinuumClips},
-    {"remanence", renderRemanenceClips},
+    {"sendust", renderSendustClips},
 };
 
 } // namespace
