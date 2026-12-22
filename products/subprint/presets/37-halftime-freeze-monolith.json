@@ -159,7 +159,7 @@
     "mod6Speed": 1.0,
     "mod6Swing": 0.5,
     "macroNames": [
-        "Comb",
+        "Ring",
         "Freeze",
         "Heat",
         "Grit",
@@ -192,7 +192,57 @@
         {
             "source": "Macro 1",
             "dest": "filt1Hz",
-            "amount": 0.4
+            "amount": 0.57,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "genMix",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filt1Res",
+            "amount": 0.39,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.54,
+                    0.31,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
@@ -257,7 +307,7 @@
         {
             "source": "Macro 6",
             "dest": "filt1Res",
-            "amount": 1.0,
+            "amount": 0.86,
             "map": [
                 [
                     0.0,
@@ -278,6 +328,16 @@
                     "line"
                 ]
             ]
+        },
+        {
+            "source": "Macro 6",
+            "dest": "filt2Hz",
+            "amount": 0.68
+        },
+        {
+            "source": "Macro 6",
+            "dest": "detune",
+            "amount": 0.44
         },
         {
             "source": "Macro 7",

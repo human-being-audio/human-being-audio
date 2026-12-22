@@ -803,6 +803,21 @@
   "subprint": {
     "categories": [
       {
+        "category": "Call Back",
+        "presets": [
+          "Acid Answer",
+          "Aftershock",
+          "Bass Trombone",
+          "Blackout Bounce",
+          "Brass Monkey",
+          "Bubble Trouble",
+          "Glitch Dial",
+          "Laser Tag",
+          "Reply All",
+          "Vacuum Tube"
+        ]
+      },
+      {
         "category": "Digital",
         "presets": [
           "Grain Choir Poly",
@@ -811,6 +826,21 @@
           "Saw Stack Fuzz",
           "Soft Sync Velvet",
           "TZFM Mercury Whip"
+        ]
+      },
+      {
+        "category": "Ghost Prints",
+        "presets": [
+          "Distant Thunder",
+          "Final Transmission",
+          "Ghost Train",
+          "Glass Elevator",
+          "Kingston Ice",
+          "Magnetic Tape",
+          "Mirror Maze",
+          "Stack Overflow",
+          "Submerged Choir",
+          "Velour Rain"
         ]
       },
       {
@@ -835,6 +865,36 @@
         ]
       },
       {
+        "category": "Night Bus",
+        "presets": [
+          "Club Whistle",
+          "Croydon Pluck",
+          "Elastic Band",
+          "Late Checkout",
+          "Milk Crate",
+          "Pocket Organ",
+          "Stairwell Stab",
+          "Sugar Glass",
+          "Two Step Rubber",
+          "Velvet Skipper"
+        ]
+      },
+      {
+        "category": "Pirate Radio",
+        "presets": [
+          "Backroom Tape",
+          "Concrete Viaduct",
+          "Dubplate Fever",
+          "Jungle Telegraph",
+          "Last Bus South",
+          "Pirate Signal",
+          "Pylon Choir",
+          "Razor Wire",
+          "Rinse Cycle",
+          "Static Whistle"
+        ]
+      },
+      {
         "category": "Reese",
         "presets": [
           "Bristol Chest Roller",
@@ -844,6 +904,36 @@
           "Poly Reese Horizon",
           "Reese Stab Snap",
           "Velvet Analog Reese"
+        ]
+      },
+      {
+        "category": "Sound System",
+        "presets": [
+          "Bass Bin Blues",
+          "Boot Pull",
+          "Concrete Floor",
+          "Junction Box",
+          "Pressure Test",
+          "Room Tone",
+          "Seismic Dub",
+          "Silent Alarm",
+          "Soundcheck Siren",
+          "Ten Inch Dub"
+        ]
+      },
+      {
+        "category": "Steel Mill",
+        "presets": [
+          "Alloy Scream",
+          "Arc Furnace",
+          "Broken Servo",
+          "Chrome Wasp",
+          "Diesel Swarm",
+          "Drop Hammer",
+          "Pneumatic Jaw",
+          "Signal Guillotine",
+          "Steel Mandible",
+          "Subway Vents"
         ]
       },
       {
@@ -873,7 +963,7 @@
         ]
       }
     ],
-    "total": 40
+    "total": 100
   },
   "kick-stencil": {
     "categories": [
@@ -1898,6 +1988,24 @@
   "sendust": {
     "categories": [
       {
+        "category": "Choir",
+        "presets": [
+          "Alleyway Opera",
+          "Cathedral of Ice",
+          "Chime Orchard",
+          "Minor Miracle",
+          "Octave Undertow",
+          "Paper Angels",
+          "Rewind Hymn",
+          "Satellite Canon",
+          "Sleepwalking Bells",
+          "Spectral Postcard",
+          "Stairwell Duet",
+          "Unlit Staircase",
+          "Whales at Midnight"
+        ]
+      },
+      {
         "category": "Dub Echo",
         "presets": [
           "Berlin Chord Echo",
@@ -1944,6 +2052,24 @@
         ]
       },
       {
+        "category": "Motor",
+        "presets": [
+          "Banked Curve",
+          "Bottle Cap Clatter",
+          "Crankcase Jungle",
+          "Double Tracking Club",
+          "Flange on Film",
+          "Loose Belt Piano",
+          "Mascara Run",
+          "Neon Flywheel",
+          "Oil Slick Shuffle",
+          "Railway Waltz",
+          "Reel to Ruin",
+          "Thumb on the Hub",
+          "Turntable Funeral"
+        ]
+      },
+      {
         "category": "Multi-Tap",
         "presets": [
           "Dotted Synth Ribbon",
@@ -1968,6 +2094,42 @@
         ]
       },
       {
+        "category": "Spring",
+        "presets": [
+          "Bowling Alley",
+          "Brushes on Tin",
+          "Chapel Exit",
+          "China Cup Roll",
+          "Cistern Kick",
+          "Dawn in Reverse",
+          "Dented Water Tower",
+          "Hammock Reggae",
+          "Silver Stairwell",
+          "Snare Under Glass",
+          "Spaghetti Moon",
+          "Surf Rifle",
+          "Thunder Sheet"
+        ]
+      },
+      {
+        "category": "Steppers",
+        "presets": [
+          "Bassbin SOS",
+          "Copper Wire Siren",
+          "Cross Town Skank",
+          "Empty Carriage",
+          "Kick and Answer",
+          "Last Dance at Five",
+          "Night Bus to Mile End",
+          "Nine Lives Dub",
+          "Pocket Transistor",
+          "Red Light Return",
+          "Rimshot Telegram",
+          "Salt on the Pins",
+          "Valve Radio Choir"
+        ]
+      },
+      {
         "category": "Tape Bus",
         "presets": [
           "Cassette 7.5 Print",
@@ -1979,7 +2141,7 @@
         ]
       }
     ],
-    "total": 48
+    "total": 100
   },
   "crestline": {
     "categories": [

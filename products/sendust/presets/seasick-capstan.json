@@ -123,7 +123,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Oxide",
+        "Ballast",
         "Dub",
         "Open",
         "Steady",
@@ -135,23 +135,83 @@
     "modMatrix": [
         {
             "source": "Macro 1",
-            "dest": "drive",
-            "amount": 0.72
+            "dest": "headBump",
+            "amount": 0.6
         },
         {
             "source": "Macro 1",
-            "dest": "tilt",
-            "amount": -0.92
+            "dest": "width",
+            "amount": -0.84,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
-            "dest": "outputGain",
-            "amount": -0.05
+            "dest": "spring",
+            "amount": 0.72,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.37,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
             "dest": "feedback",
-            "amount": 0.36
+            "amount": 0.36,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
@@ -166,7 +226,27 @@
         {
             "source": "Macro 3",
             "dest": "dubCutoff",
-            "amount": 0.32
+            "amount": 0.32,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 3",
@@ -181,7 +261,27 @@
         {
             "source": "Macro 4",
             "dest": "wow",
-            "amount": -0.92
+            "amount": -0.92,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 4",
@@ -194,9 +294,34 @@
             "amount": 0.82
         },
         {
+            "source": "Macro 4",
+            "dest": "width",
+            "amount": -0.97
+        },
+        {
             "source": "Macro 5",
             "dest": "smear",
-            "amount": 1.0
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 5",
@@ -221,7 +346,32 @@
         {
             "source": "Macro 6",
             "dest": "head1Time",
-            "amount": 1.0
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 6",
+            "dest": "wow",
+            "amount": 0.29
         },
         {
             "source": "Macro 6",
@@ -231,7 +381,27 @@
         {
             "source": "Macro 7",
             "dest": "duck",
-            "amount": 0.88
+            "amount": 0.88,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 7",
@@ -246,7 +416,27 @@
         {
             "source": "Macro 8",
             "dest": "mix",
-            "amount": 0.42
+            "amount": 0.42,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 8",
