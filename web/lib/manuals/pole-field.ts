@@ -11,7 +11,7 @@ const manual: ProductManual = {
   ],
   quickStart: [
     "Insert Pole Field on an audio track or bus and play a bass, a break or a pad through it.",
-    "Open the library from the preset name and pick one of the 50 factory presets, then move its eight macros.",
+    "Open the library from the preset name to explore 100 factory presets. Try Answering Machine on a bass note and turn Reply to move the vowel. For a pitched drum effect, load Bell Factory, send in MIDI notes and push the wheel to deepen the Motion curve.",
     "Drag the puck on the stage’s cube: across and up and down moves Morph X and Y on the slice you are on, and the handle on the cube’s receding edge moves Morph Z through its depth. The response beside it and the poles and zeros on the z-plane move with you.",
     "Drag the response’s handle sideways to move Freq: it sits on the curve at the centre of the poles, and every pole slides with it. Pick another cube from CUBE at the top left.",
     "Open the Drive page from its station and choose a shaper. Then open Sub to set where the low end stays clean and mono.",

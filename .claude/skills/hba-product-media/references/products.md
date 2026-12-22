@@ -140,20 +140,20 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   [640, 1505, 175, 65, bg], [2500, 1560, 60, 40, bg]. Video colours: stage 0x0c0e10, axis 0x252628, bg 0x0c0b0e;
   gallery: stage 0x0a0c0e, axis 0x2a2b2c, bg 0x09090b.
 
-## Bench (2026-12-08) — effect on dry stems; no QA set, the device is cloned from Livecut Redux
+## Backplane (2026-12-08) — effect on dry stems; no QA set, the device is cloned from Livecut Redux
 - STN / 3-Band / M/S + Sub / Parallel split into three lanes of two module slots, then master and limiter. Editor
-  1280x800 pt (window 1280x819 at (1240, 540), captured at 2560x1638), title `Bench/<track>`; background 0x09090b,
+  1280x800 pt (window 1280x819 at (1240, 540), captured at 2560x1638), title `Backplane/<track>`; background 0x09090b,
   accent #1eb0f8 (OKLCH hue 238 through `oklchArgb`). It always opens on the Split page. The station plates are raw
   clicks (no AX node, confirmed in Live) at window y 453: Split 109, Lane A 286, Lane B 463, Lane C 640, LUT Lab 817,
   Master 994, Motion 1171; the stage's lane rows also open a lane page.
-- Takes (172 BPM, 16 bars, one Bench on an audio track, two macros automated; set specs in the work dir's `cfg/`):
+- Takes (172 BPM, 16 bars, one Backplane on an audio track, two macros automated; set specs in the work dir's `cfg/`):
   `stn` break + 13 Drum Bus Snap Bench on the Split page (Balance `macro5`: sines down, transients and noise up;
   Chirp `macro2`, the transient lane's Trans Chirp), `lane` reese + 07 Reese Z-Plane Furnace on the Lane B page
   (Formant `macro2`, Morph `macro4`), `lut` chords + 30 West-Coast Fold Bench on the LUT Lab page (Pedal `macro2`,
   capped at 0.6 because it turns fizzy above; Morph `macro4`). Macros are host parameters `macro1`..`macro8`, resting
   at 0. Rejected: Chirp macros on pads (no change), Bode Shift and SAV presets on the chords (chroma r under 0.3).
-- profiles.json: `cloneFrom` Livecut Redux, `cid` `ABCDEF01-9182FAEB-48626D75-426E6368`, root `Bench`, `nameAttr`
-  `BenchPresetName`, lane offset 1. State: root attributes `modMatrix`, `macroNames` (one per line), `lutCurve`,
+- profiles.json: `cloneFrom` Livecut Redux, `cid` `ABCDEF01-9182FAEB-48626D75-426B706C`, root `Backplane`, `nameAttr`
+  `BackplanePresetName`, lane offset 1. State: root attributes `modMatrix`, `macroNames` (one per line), `lutCurve`,
   `lane1Curve..lane6Curve` (no child node, no version). preset2state prints Quality and Audition at their defaults
   (applyPreset skips them; a non-zero Audition plays the built-in loop instead of the track).
 - bn-render only plays built-in loops; to measure a preset on a stem, run `bn::Engine` directly (the work dir's
@@ -449,7 +449,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
 - The catalog said "Five timbres"; it has seven (flagged, not fixed).
 
 ## Strike Body (PR #107; re-shot 2026-12-08 on main cebd13f9, HBA-208, version 1.2.0)
-- Strike Body is snares, claps, rims, toms and metals now; kicks are Datum's, so no take has a kick. The sets use no
+- Strike Body is snares, claps, rims, toms and metals now; kicks are Kick Stencil's, so no take has a kick. The sets use no
   kick at all (the Anvil take puts the Kirchhoff Anvil Hit on the downbeat where a kick would sit).
 - One instance per drum voice: each take is three MIDI tracks, each with its own preset (spec `tracks` list), the
   featured one FIRST so its device is the one Live shows. Kit mode keys by pitch class: 36 Main, 37 Ghost, 38 Rim,
@@ -536,24 +536,24 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   after a few seconds: read its real rect from each take log (it stayed at (1240, 540) in this round).
 - Don't claim "16-grain": only the commit title says it. The Freeze plays the print as overlapping grains (Overlap tape).
 
-## Datum (PR #109; re-shot on the studio kit 2026-12-02) — examples/datum
+## Kick Stencil (PR #109; re-shot on the studio kit 2026-12-02) — examples/kick-stencil
 - The kicks come from a MIDI clip, not from the sequencer. Since the kit port `seqRun` is a setup parameter
   (`automatable = false`), so Live has no lane for it: a gate automation on it never reaches the plug-in (the Neuro take
   recorded digital silence). Setting `seqRun` 1 in the state is no fix either: with the transport stopped the sequencer
-  runs on its own clock, so kicks sound before Play. Keep `seqRun` "0" and `refBassMode` "0" in `state` (neither lives in `DatumStateJson` / `bundle`).
+  runs on its own clock, so kicks sound before Play. Keep `seqRun` "0" and `refBassMode` "0" in `state` (neither lives in `KickStencilStateJson` / `bundle`).
 - Kit mode (`keyTrack` Kit, the factory default): note 36 + n strikes slot n (A..D), played at the preset's Tune plus
   the slot's own offset (`engine.cpp`, pending triggers), velocity from the note; noteOff does nothing. So the clip uses
   notes 36 (A Main) and 37 (B Ghost), never a pitch of its own. `gen_sets.py` (`dt_notes`) writes the clip from the
   preset's own pattern: only steps before `seqSteps` (16 by default; steps 16-31 are inert), ratchets as sub-hits
   (velocity x 0.82 - 0.08 k), swing delaying odd steps, tiled over 16 bars. 01/06/28 give A on 1 and 2.5, B on 3
   (beats 0, 2, 2.5 of each bar).
-- State: `DatumRoutesJson`, `DatumModCurvesJson` and `DatumMacroNamesJson` come from preset2state (`@routes`,
-  `@modCurves`, `@macroNames`; profiles.json). Without `DatumRoutesJson` the plug-in migrates the session as a Datum 1.x
-  one. `DatumStateJson` holds the curves, kit and pattern. Each factory preset has its own eight macros (host parameters
+- State: `KickStencilRoutesJson`, `KickStencilModCurvesJson` and `KickStencilMacroNamesJson` come from preset2state (`@routes`,
+  `@modCurves`, `@macroNames`; profiles.json). Without `KickStencilRoutesJson` the plug-in migrates the session as a Kick Stencil 1.x
+  one. `KickStencilStateJson` holds the curves, kit and pattern. Each factory preset has its own eight macros (host parameters
   `macro1`..`macro8`, rest 0): automate those. Lane offset 4. Turn the Reference Sub off (`refBassMode` "0" / "Off").
 - Takes: neuro 01 Neuro Core 52 (recorded on the Core page, Sweep tab, the stage's hit picture; Click `macro1`, Boom `macro4`), bitten 06 Asym
   Bitten (Shape page, Shaper tab; Bite `macro5`, Drive `macro6`), birch 28 Birch 22 Studio (Compose page; Click `macro1`,
-  Boom `macro4`; the first neuro take, kept in `stills/neuro-old`, was silent from the seqRun gate). Editor 1280x819 at (1240, 540), title `Datum/Datum`, accent hue 130; stations at window y about 448
+  Boom `macro4`; the first neuro take, kept in `stills/neuro-old`, was silent from the seqRun gate). Editor 1280x819 at (1240, 540), title `Kick Stencil/Kick Stencil`, accent hue 130; stations at window y about 448
   (Play x 130, Core 269, Impact 410, Shape 549, Master 690, Compose 829; Shape tabs y 514: Balance 83, Shaper 143,
   Box cut 200).
 

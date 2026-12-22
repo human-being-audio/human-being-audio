@@ -84,7 +84,7 @@ def comparisons(rim, wire, chords):
 
 
 def groove(rim, chords, guitar_echo, snare_throw):
-    kick = shot("datum", "07-liquid-velvet", 30, 0.099)
+    kick = shot("kick-stencil", "07-liquid-velvet", 30, 0.099)
     hat = shot("strike-body", "50 Tight Closed Hat", 4700, 0.024)
     shake = shot("strike-body", "52 Grain Shaker", 5200, 0.033)
     drum, skank, snare = np.zeros((3, 32 * BEAT, 2))

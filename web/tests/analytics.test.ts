@@ -74,9 +74,9 @@ const typedCounts = (analytics: Analytics["Service"]) => [
   // @ts-expect-error checkout_started carries its product
   analytics.count("checkout_started"),
   // @ts-expect-error a download carries its platform as well as its product
-  analytics.count("download", { product: "datum" }),
+  analytics.count("download", { product: "kick-stencil" }),
   analytics.count("checkout_started", { product: "bundle" }),
-  analytics.count("download", { os: "macos", product: "datum" }),
+  analytics.count("download", { os: "macos", product: "kick-stencil" }),
   analytics.count("signup"),
   analytics.count("subscribed"),
 ];
@@ -131,13 +131,13 @@ void test("every event the site counts is on the list in lib/analytics-events.ts
 });
 
 void test("a download from a tagged visit is counted again as download_source, to carry where the visit came from", () => {
-  const link = { os: "windows", product: "datum", track: "download" };
+  const link = { os: "windows", product: "kick-stencil", track: "download" };
   assert.deepEqual(clickEvents(link, "youtube"), [
-    ["download", { os: "windows", product: "datum" }],
-    ["download_source", { product: "datum", source: "youtube" }],
+    ["download", { os: "windows", product: "kick-stencil" }],
+    ["download_source", { product: "kick-stencil", source: "youtube" }],
   ]);
   assert.deepEqual(clickEvents(link, undefined), [
-    ["download", { os: "windows", product: "datum" }],
+    ["download", { os: "windows", product: "kick-stencil" }],
   ]);
 });
 
@@ -154,7 +154,10 @@ void test("a Buy press carries its product, and the visit's source in the same e
 void test("a data-track value that is not a click event in the catalogue, or a link missing what its event carries, sends nothing", () => {
   for (const track of CLICK_EVENTS) {
     assert.equal(
-      clickEvents({ os: "macos", product: "datum", track }, undefined)[0]?.[0],
+      clickEvents(
+        { os: "macos", product: "kick-stencil", track },
+        undefined
+      )[0]?.[0],
       track,
       "clickEvents in lib/analytics-events.ts drops this click event: say what a press of its link sends"
     );
@@ -169,7 +172,7 @@ void test("a data-track value that is not a click event in the catalogue, or a l
     "toString",
   ]) {
     assert.deepEqual(
-      clickEvents({ os: "macos", product: "datum", track }, "youtube"),
+      clickEvents({ os: "macos", product: "kick-stencil", track }, "youtube"),
       [],
       String(track)
     );
@@ -180,7 +183,10 @@ void test("a data-track value that is not a click event in the catalogue, or a l
   );
   assert.deepEqual(clickEvents({ product: "", track: "buy" }, undefined), []);
   assert.deepEqual(
-    clickEvents({ os: "", product: "datum", track: "download" }, undefined),
+    clickEvents(
+      { os: "", product: "kick-stencil", track: "download" },
+      undefined
+    ),
     []
   );
 });

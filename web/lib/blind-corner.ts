@@ -1,30 +1,6 @@
 import { isProductSlug } from "./catalog.ts";
 import type { ProductSlug } from "./catalog.ts";
 
-export const stems = [
-  ["kick", "Kick"],
-  ["snare", "Snare"],
-  ["tops", "Tops"],
-  ["sub", "Sub"],
-  ["reese", "Reese"],
-  ["keys", "Keys"],
-  ["return", "Tape"],
-  ["fx", "Room + lifts"],
-] as const;
-
-export const locations = [
-  [1, "DJ intro"],
-  [17, "Hook"],
-  [25, "Build A"],
-  [33, "Drop A"],
-  [49, "Switch"],
-  [65, "Break"],
-  [81, "Build B"],
-  [89, "Drop B"],
-  [105, "Turn"],
-  [113, "Outro"],
-] as const;
-
 export interface Chapter {
   id: string;
   slug: string;
@@ -62,7 +38,7 @@ export const course: Chapter[] = [
     clue: "Tap on beats two and four. Follow the quiet click just before beat three. Does the gap close? Now play the same comparison with the bass in. That’s the reference you lose when you solo the kit.",
     options: ["Straight sixteenths", "Late hats and ghosts", "Whole kit late"],
     pair: [0, 1],
-    products: ["datum", "strike-body"],
+    products: ["kick-stencil", "strike-body"],
     steps: [
       [
         "Start at the drop",
@@ -91,7 +67,7 @@ export const course: Chapter[] = [
     finding:
       "The blind pair compares straight timing with delayed weak strokes. The third take slides the whole straight kit by 30 ms. In isolation you can hear the jump when switching, but the internal rhythm stays the same.",
     source: [
-      "products/datum/engine/src/engine.cpp",
+      "products/kick-stencil/engine/src/engine.cpp",
       369,
       "lengthSec = kick::hitLengthSec",
     ],

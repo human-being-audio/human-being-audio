@@ -28,7 +28,7 @@
     "filter_1": 0.68,
     "drive": 0.54
   },
-  "datum": {
+  "kick-stencil": {
     "punch": 0.74,
     "drive": 0.52
   },
@@ -44,7 +44,7 @@
     "morph": 0.73,
     "echo": 0.62
   },
-  "bench": {
+  "backplane": {
     "split_focus": 0.72,
     "lut_drive": 0.68
   },

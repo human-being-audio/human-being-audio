@@ -9,7 +9,7 @@
 
 namespace sb {
 
-// Starting points. Kicks are Datum's: Strike Body starts snares, claps, metals, toms and percussion.
+// Starting points. Kicks are Kick Stencil's: Strike Body starts snares, claps, metals, toms and percussion.
 enum class Archetype : std::uint8_t { snare = 0, clap = 1, metal = 2, tom = 3, perc = 4 };
 inline constexpr std::array<Archetype, 5> kArchetypes{Archetype::snare, Archetype::clap, Archetype::metal,
                                                       Archetype::tom, Archetype::perc};

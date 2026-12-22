@@ -9,7 +9,7 @@ class WebEncode(unittest.TestCase):
     def test_streams(self):
         for kind in ("mp4", "webm"):
             with self.subTest(kind=kind):
-                video = enc.video_args(kind, "datum")
+                video = enc.video_args(kind, "kick-stencil")
                 self.assertIn("bt709", video)
                 self.assertIn("yuv420p", video)
                 if kind == "mp4":
@@ -18,15 +18,17 @@ class WebEncode(unittest.TestCase):
                     self.assertIn("libvpx-vp9", video)
 
     def test_realtime_vp9_is_opt_in_and_leaves_mp4_alone(self):
-        webm = enc.video_args("webm", "datum", realtime_vp9=True)
+        webm = enc.video_args("webm", "kick-stencil", realtime_vp9=True)
         self.assertIn("realtime", webm)
         self.assertEqual(webm[webm.index("-cpu-used") + 1], "5")
         self.assertEqual(webm[webm.index("-b:v") + 1], "1490k")
-        self.assertIn("good", enc.video_args("webm", "datum"))
-        self.assertEqual(enc.video_args("mp4", "datum", realtime_vp9=True), enc.video_args("mp4", "datum"))
+        self.assertIn("good", enc.video_args("webm", "kick-stencil"))
+        self.assertEqual(
+            enc.video_args("mp4", "kick-stencil", realtime_vp9=True), enc.video_args("mp4", "kick-stencil")
+        )
 
     def test_mp4_budget_without_reencoding_audio(self):
-        for slug, rate in [("subprint", "1250k"), ("bench", "1380k"), ("datum", "1410k")]:
+        for slug, rate in [("subprint", "1250k"), ("backplane", "1380k"), ("kick-stencil", "1410k")]:
             with self.subTest(slug=slug):
                 args = enc.video_args("mp4", slug)
                 self.assertEqual(args[args.index("-b:v") + 1], rate)

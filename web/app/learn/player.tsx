@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { preload } from "react-dom";
 
-import { stems } from "../../lib/blind-corner.ts";
+import { stems } from "../../lib/arrangement.ts";
 import type { Takes } from "../../lib/lessons.ts";
 import { dispatchPlay, onPlay } from "../../lib/play-event.ts";
 import type { Practice, GuideSlug } from "../../lib/practice.ts";

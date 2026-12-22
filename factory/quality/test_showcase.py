@@ -31,7 +31,7 @@ def _make_manifest() -> dict:
                 "peaks": [4] * 64,
             }
         ],
-        "datum": [
+        "kick-stencil": [
             {
                 "id": "01-control",
                 "title": "Control",
@@ -40,7 +40,7 @@ def _make_manifest() -> dict:
                 "key": "F min",
                 "note": "Untouched.",
                 "duration": 5.58,
-                "src": "/audio/datum/01-control.mp3",
+                "src": "/audio/kick-stencil/01-control.mp3",
                 "peaks": [50] * 64,
             }
         ],
@@ -53,7 +53,7 @@ class TestBuildShowcaseMeasureAndCheck(unittest.TestCase):
         self.root = Path(self._tmp.name)
         self.audio_dir = self.root / "audio"
         self.manifest_path = self.root / "audioManifest.json"
-        for slug, clip_id in (("lumenverb", "01-test"), ("datum", "01-control")):
+        for slug, clip_id in (("lumenverb", "01-test"), ("kick-stencil", "01-control")):
             mp3 = self.audio_dir / slug / f"{clip_id}.mp3"
             mp3.parent.mkdir(parents=True, exist_ok=True)
             mp3.write_bytes(b"fake-mp3")
@@ -82,7 +82,7 @@ class TestBuildShowcaseMeasureAndCheck(unittest.TestCase):
         self.assertEqual(code, 0)
         measure.assert_called_once_with(self.audio_dir / "lumenverb" / "01-test.mp3", build_showcase.PEAK_BARS)
         after = json.loads(self.manifest_path.read_text())
-        self.assertEqual(list(after.keys()), ["lumenverb", "datum"])
+        self.assertEqual(list(after.keys()), ["lumenverb", "kick-stencil"])
         self.assertEqual(
             after["lumenverb"][0],
             {
@@ -97,7 +97,7 @@ class TestBuildShowcaseMeasureAndCheck(unittest.TestCase):
                 "peaks": expected_peaks,
             },
         )
-        self.assertEqual(after["datum"], _make_manifest()["datum"])
+        self.assertEqual(after["kick-stencil"], _make_manifest()["kick-stencil"])
 
     def test_check_fails_and_names_measure_command_on_mismatch(self) -> None:
         stderr = io.StringIO()
@@ -125,7 +125,7 @@ class TestBuildShowcaseMeasureAndCheck(unittest.TestCase):
         self.assertEqual(code, 1)
         out = stderr.getvalue()
         self.assertIn("lumenverb/01-test", out)
-        self.assertIn("datum/01-control", out)
+        self.assertIn("kick-stencil/01-control", out)
         self.assertIn("Fix with: python3 factory/showcase/build_showcase.py --measure", out)
 
     def test_check_passes_when_duration_and_peaks_match(self) -> None:

@@ -1,6 +1,6 @@
 {
-  "datum": {
-    "file": "datum/takes/neuro.mov", "bar": 3, "onset": 1.547757,
+  "kick-stencil": {
+    "file": "kick-stencil/takes/neuro.mov", "bar": 3, "onset": 1.547757,
     "sha256": "20a4297b7274f7501fcb8b26d2ba3e8baba15f89bb9cf9426e22c2555f1624bc"
   },
   "strike-body": {

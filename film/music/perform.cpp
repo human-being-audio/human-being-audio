@@ -163,7 +163,7 @@ Audio slice(const lc::PresetData& preset, int frames) {
 Audio render(const Json& request) {
     const auto& product = request.at("product");
     const auto text = request.at("preset").dump();
-    if (product == "datum")
+    if (product == "kick-stencil")
         return play<dt::Engine>(request, dt::parsePreset(text));
     if (product == "strike-body")
         return play<sb::Engine>(request, sb::parsePresetJson(text));

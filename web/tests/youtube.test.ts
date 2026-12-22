@@ -210,10 +210,10 @@ void test("youtubeProblems names a long title, a description over its bytes, ang
 
 void test("parseSessions keeps the film's order and leaves out what the catalogue doesn't list", () => {
   const parsed = parseSessions(
-    { "pole-field": {}, retired: {}, datum: {} },
-    { datum: [{ title: "a" }, { title: "b" }] },
+    { "pole-field": {}, retired: {}, "kick-stencil": {} },
+    { "kick-stencil": [{ title: "a" }, { title: "b" }] },
     { retired: [{ title: "c" }] }
   );
-  assert.deepEqual(parsed.order, ["pole-field", "datum"]);
-  assert.deepEqual([...parsed.titles], [["datum", ["a", "b"]]]);
+  assert.deepEqual(parsed.order, ["pole-field", "kick-stencil"]);
+  assert.deepEqual([...parsed.titles], [["kick-stencil", ["a", "b"]]]);
 });

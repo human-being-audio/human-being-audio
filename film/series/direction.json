@@ -1,5 +1,5 @@
 {
-  "datum": {
+  "kick-stencil": {
     "role": "Kick synth",
     "tint": "#bdee72",
     "metal": "pulse",
@@ -78,7 +78,7 @@
     "metal": "bloom",
     "say": "Listen to the room after the chord stops."
   },
-  "bench": {
+  "backplane": {
     "role": "Modular effects",
     "tint": "#82d7ff",
     "metal": "fold",

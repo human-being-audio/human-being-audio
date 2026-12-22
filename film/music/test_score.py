@@ -25,7 +25,7 @@ class Score(unittest.TestCase):
         self.assertLess(np.max(np.abs(mix[-240:])), 0.001, "Fade out the logo tail")
         reconstructed = np.zeros_like(mix)
         for name, bar in [
-            ("datum", 4),
+            ("kick-stencil", 4),
             ("strike-body", 8),
             ("tract-form", 12),
             ("subprint", 16),

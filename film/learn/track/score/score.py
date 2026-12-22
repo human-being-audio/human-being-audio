@@ -192,7 +192,7 @@ def hook(bar, tracks, throws):
 
 def compose():
     tracks = {
-        "kick": voice("datum", "01-neuro-core-52", "kick", tuneHz=49.0, lengthMs=124.0),
+        "kick": voice("kick-stencil", "01-neuro-core-52", "kick", tuneHz=49.0, lengthMs=124.0),
         "snare": voice("strike-body", "01 Neuro Crack 185Hz", "snare"),
         "hat": voice("strike-body", "22 Razor Neuro Hat", "tops"),
         "open": voice("strike-body", "51 Open Trash Hat", "tops"),

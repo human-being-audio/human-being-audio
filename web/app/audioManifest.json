@@ -3205,7 +3205,7 @@
       ]
     }
   ],
-  "datum": [
+  "kick-stencil": [
     {
       "id": "01-neuro-core-stepper",
       "title": "Neuro Core 172 Stepper",
@@ -3214,7 +3214,7 @@
       "key": "G#1 · 52 Hz",
       "note": "Harmonic Peak-Min kick core driving a 4-bar 172 BPM two-step groove with Ghost & Double kit slots and Ref Sub-Bass",
       "duration": 5.58,
-      "src": "/audio/datum/01-neuro-core-stepper.mp3",
+      "src": "/audio/kick-stencil/01-neuro-core-stepper.mp3",
       "peaks": [
         97,
         42,
@@ -3290,7 +3290,7 @@
       "key": "F1 · 43.7 Hz",
       "note": "Discrete bridged-T 808 core with warm tape saturation and zero-crossing snapped sub tail over a 140 BPM halftime pocket",
       "duration": 6.86,
-      "src": "/audio/datum/02-twin-t-808-halftime.mp3",
+      "src": "/audio/kick-stencil/02-twin-t-808-halftime.mp3",
       "peaks": [
         100,
         87,
@@ -3366,7 +3366,7 @@
       "key": "G1 · 49 Hz",
       "note": "Berger tension-modulated membrane with Helmholtz cavity and 8× ADAA2 hard drive locking a 132 BPM warehouse pulse",
       "duration": 7.27,
-      "src": "/audio/datum/03-membrane-warehouse.mp3",
+      "src": "/audio/kick-stencil/03-membrane-warehouse.mp3",
       "peaks": [
         100,
         82,
@@ -3442,7 +3442,7 @@
       "key": "A#1 · 58.3 Hz",
       "note": "Swung leather-beater harmonic kick kit with syncopated ghost hits and phase-native transient sculpting",
       "duration": 7.16,
-      "src": "/audio/datum/04-ukg-skipper-swing.mp3",
+      "src": "/audio/kick-stencil/04-ukg-skipper-swing.mp3",
       "peaks": [
         100,
         8,
@@ -3518,7 +3518,7 @@
       "key": "A1 · 55 Hz",
       "note": "Bridged-T 909 club kick pushed into 8× ADAA2 tube saturation with crisp zero-phase Box-Cut clarity",
       "duration": 7.38,
-      "src": "/audio/datum/05-analog-909-drive.mp3",
+      "src": "/audio/kick-stencil/05-analog-909-drive.mp3",
       "peaks": [
         97,
         42,
@@ -3594,7 +3594,7 @@
       "key": "F1 · 43.7 Hz",
       "note": "Tight 118 ms F1 neuro scalpel with metal beater, 2-op transient FM, 3× turnaround ratchets, and locked 172 DnB sub",
       "duration": 5.58,
-      "src": "/audio/datum/06-scalpel-f1-neuro.mp3",
+      "src": "/audio/kick-stencil/06-scalpel-f1-neuro.mp3",
       "peaks": [
         97,
         38,
@@ -5037,7 +5037,7 @@
       ]
     }
   ],
-  "bench": [
+  "backplane": [
     {
       "id": "01-stn-surgical-sculpt",
       "title": "STN Surgical Sculpt",
@@ -5046,7 +5046,7 @@
       "key": "F min",
       "note": "3-way fuzzy STN splits a 172 BPM breakbeat into harmonic Sines through Drawable LUT-ADAA2 + 14-Pole Z-Plane, punchy Transients through 16-stage Dispersion Chirp, and wide Noise through Bode Shift + 12-Pole Phaser",
       "duration": 5.58,
-      "src": "/audio/bench/01-stn-surgical-sculpt.mp3",
+      "src": "/audio/backplane/01-stn-surgical-sculpt.mp3",
       "peaks": [
         92,
         36,
@@ -5122,7 +5122,7 @@
       "key": "F min",
       "note": "Phase-coherent 3-Band LR4 bass rack: tight mono LUT-ADAA2 fold sub below 135 Hz, snarling 14-Pole Z-Plane + Pedal Drive mid growl, and wide Bode-shifted + phased high air",
       "duration": 5.58,
-      "src": "/audio/bench/02-reese-zplane-furnace.mp3",
+      "src": "/audio/backplane/02-reese-zplane-furnace.mp3",
       "peaks": [
         86,
         85,
@@ -5198,7 +5198,7 @@
       "key": "F min",
       "note": "STN transient and noise lanes feeding energy-stable SAV Nonlinear Modal Collision resonators to synthesize live metallic snare wires and spring snap over a clean harmonic kick body",
       "duration": 5.58,
-      "src": "/audio/bench/03-snare-wire-rattle.mp3",
+      "src": "/audio/backplane/03-snare-wire-rattle.mp3",
       "peaks": [
         100,
         49,
@@ -5274,7 +5274,7 @@
       "key": "F min",
       "note": "Audio-rate Catmull-Rom Loopback Self-Phase-Modulation across STN Sine and Noise lanes with cross-lane ring feedback turning a clean pluck arpeggio into gleaming metallic FM sidebands",
       "duration": 7.27,
-      "src": "/audio/bench/04-loopback-fm-reactor.mp3",
+      "src": "/audio/backplane/04-loopback-fm-reactor.mp3",
       "peaks": [
         97,
         90,
@@ -5350,7 +5350,7 @@
       "key": "F min",
       "note": "Custom multi-lobe SineFold curve compiled to exact closed-form piecewise-linear ADAA2 antiderivatives, driving STN Sines into lush alias-free West-Coast choir harmonics",
       "duration": 7.5,
-      "src": "/audio/bench/05-sinefold-harmonic-prism.mp3",
+      "src": "/audio/backplane/05-sinefold-harmonic-prism.mp3",
       "peaks": [
         98,
         87,
@@ -5426,7 +5426,7 @@
       "key": "F min",
       "note": "Phase-matched bilinear 3-Band LR4 mastering chain with warm S-curve LUT-ADAA2 low/mid cohesion, gentle Pedal Drive air sheen, LR4 Mono Sub Shield at 88 Hz, and 4x true-peak limiting",
       "duration": 5.58,
-      "src": "/audio/bench/06-master-glue-lr4.mp3",
+      "src": "/audio/backplane/06-master-glue-lr4.mp3",
       "peaks": [
         98,
         66,

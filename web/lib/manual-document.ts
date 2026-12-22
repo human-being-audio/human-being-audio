@@ -23,7 +23,7 @@ import type { TrackExample } from "./manuals.ts";
 import type { KitSection } from "./manuals/kit.ts";
 import { kitSections, quickStartFor } from "./manuals/kit.ts";
 import { FACTORY_PRESETS } from "./presets.ts";
-import { REQUIREMENTS } from "./requirements.ts";
+import { requirementsFor } from "./requirements.ts";
 import { pluginPath } from "./structured-data.ts";
 
 // A plug-in's manual as one document holding every word of it. The website's page renders it
@@ -369,7 +369,7 @@ export const manualDocument = (
     ],
     id: "install",
     notes: installNotes(product).filter(({ id }) => INSTALLED_NOTES.has(id)),
-    requirements: REQUIREMENTS.map(({ system, details }) => ({
+    requirements: requirementsFor(product).map(({ system, details }) => ({
       details,
       system,
     })),

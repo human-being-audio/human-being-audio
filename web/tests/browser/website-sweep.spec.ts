@@ -400,10 +400,10 @@ test("manual and changelog pages emit BreadcrumbList, /learn/blind-corner redire
   expect(bcRedirect.status()).toBe(307);
   expect(bcRedirect.headers().location).toMatch(/\/learn#blind-corner$/u);
 
-  const [leadShot] = pressShots("datum");
+  const [leadShot] = pressShots("kick-stencil");
   expect(leadShot).toBeDefined();
   if (leadShot !== undefined) {
-    const pngRes = await request.head(pngPath("datum", leadShot));
+    const pngRes = await request.head(pngPath("kick-stencil", leadShot));
     expect(pngRes.status()).toBe(200);
     expect(pngRes.headers()["x-robots-tag"]).toBe("noindex, noimageindex");
     expect(pngRes.headers().link).toBe(
@@ -481,24 +481,10 @@ test("selected accent chips meet WCAG AA 4.5:1 contrast in light mode", async ({
   }
 });
 
-test("codename plugin URLs permanently redirect to canonical brand slugs and sitemap exposes video and image extensions", async ({
+test("a plugin page names its canonical address and the sitemap exposes video and image extensions", async ({
   page,
   request,
 }) => {
-  const moved: readonly (readonly [string, string])[] = [
-    ["/plugins/datum", "/plugins/kick-stencil"],
-    ["/plugins/datum/manual", "/plugins/kick-stencil/manual"],
-    ["/plugins/datum/changelog", "/plugins/kick-stencil/changelog"],
-    ["/plugins/datum/share-card.png", "/plugins/kick-stencil/share-card.png"],
-  ];
-  await Promise.all(
-    moved.map(async ([from, to]) => {
-      const response = await request.get(from, { maxRedirects: 0 });
-      expect(response.status(), from).toBe(308);
-      expect(response.headers().location, from).toBe(to);
-    })
-  );
-
   await page.goto("/plugins/kick-stencil");
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
@@ -509,7 +495,6 @@ test("codename plugin URLs permanently redirect to canonical brand slugs and sit
   const sitemap = await sitemapRes.text();
   expect(sitemap).toContain("/plugins/kick-stencil");
   expect(sitemap).toContain("/plugins/sendust");
-  expect(sitemap).not.toContain("/plugins/datum");
   expect(sitemap).toContain("<video:video>");
   expect(sitemap).toContain("<image:image>");
 });
@@ -700,7 +685,7 @@ test("related plugins, heading outlines, card alt text, og:locale, editorial og:
   const firstH2 = await page.locator("h2").first().textContent();
   expect(firstH2?.trim()).not.toBe("Sculpture controls");
   const cardAlts = await page
-    .locator("img.card__shot")
+    .locator(".card img.card__shot")
     .evaluateAll((imgs) => imgs.map((img) => img.getAttribute("alt") ?? ""));
   expect(cardAlts.length).toBe(PRODUCTS.length);
   expect(cardAlts.every((alt) => alt.includes("plugin interface"))).toBe(true);

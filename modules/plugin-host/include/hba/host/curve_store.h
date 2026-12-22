@@ -23,7 +23,8 @@ template <int LaneCount> class CurveStore {
   public:
     using LaneCurves = std::array<hba::dsp::Curve, static_cast<std::size_t>(LaneCount)>;
 
-    // Single-property JSON object layout (all lanes kept under one APVTS property, e.g. Datum's "DatumModCurvesJson").
+    // Single-property JSON object layout (all lanes kept under one APVTS property, e.g. Kick Stencil's
+    // "KickStencilModCurvesJson").
     struct Packed {
         juce::Identifier property;
         std::string (*write)(const LaneCurves&) = nullptr;

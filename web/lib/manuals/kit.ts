@@ -23,14 +23,14 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   kindred: [64, 74],
   afterbar: [],
   lumenverb: [1, 74],
-  bench: [1],
+  backplane: [1],
   vitrelith: [1, 64, 74],
   conduit: [1],
   continuum: [1, 64, 74],
   "orbit-tension": [1, 74],
   crestline: [1, 74],
   cutline: [1, 64],
-  datum: [],
+  "kick-stencil": [],
   diptych: [1, 74],
   halide: [1, 64, 74],
   subprint: [1, 64, 74],
@@ -50,7 +50,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
 // The products whose parameter table marks what Mutate may vary, so the top bar shows it.
 export const MUTATES: readonly ProductSlug[] = [
   "lumenverb",
-  "bench",
+  "backplane",
   "hba-3x12",
   "isotidal",
   "varactor",
@@ -61,7 +61,7 @@ export const MUTATES: readonly ProductSlug[] = [
   "orbit-tension",
   "crestline",
   "cutline",
-  "datum",
+  "kick-stencil",
   "diptych",
   "halide",
   "subprint",
@@ -106,7 +106,7 @@ const playedText = (name: string, ccs: readonly number[]): string =>
 
 // What a drum does once a variation is made: its PluginModel::finishMutation and mutated().
 const MUTATE_AFTER: Partial<Record<ProductSlug, string>> = {
-  datum: " Kick Stencil then plays the kick so you hear it.",
+  "kick-stencil": " Kick Stencil then plays the kick so you hear it.",
   "strike-body":
     " Strike Body then lines the shell and wire up with the body again, as Auto-Align does, adds (Mut) to the preset’s name and strikes the hit so you hear it.",
 };

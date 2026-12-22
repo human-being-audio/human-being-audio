@@ -1,12 +1,12 @@
 {
-  "datum": {
+  "kick-stencil": {
     "xy": [2480, 1118],
     "focus": [154, 196, 1624, 616],
     "detail": "05-harmonic-core-sweep.webp",
     "shots": [
-      {"file": "datum/takes/neuro.mov", "onset": 1.547757, "sha256": "20a4297b7274f7501fcb8b26d2ba3e8baba15f89bb9cf9426e22c2555f1624bc", "bar": 5},
-      {"file": "datum/takes/bitten.mov", "onset": 1.527735, "sha256": "39c26bfaa519ae9ddae5481c32f9ce642fbf62afed4dd9fbde5a56685c54c183", "bar": 3},
-      {"file": "datum/takes/birch.mov", "onset": 1.520033, "sha256": "6ae2e214e99444732f4b6238cb0003a6b341edeefd590028df0f630bffb02b07", "bar": 5}
+      {"file": "kick-stencil/takes/neuro.mov", "onset": 1.547757, "sha256": "20a4297b7274f7501fcb8b26d2ba3e8baba15f89bb9cf9426e22c2555f1624bc", "bar": 5},
+      {"file": "kick-stencil/takes/bitten.mov", "onset": 1.527735, "sha256": "39c26bfaa519ae9ddae5481c32f9ce642fbf62afed4dd9fbde5a56685c54c183", "bar": 3},
+      {"file": "kick-stencil/takes/birch.mov", "onset": 1.520033, "sha256": "6ae2e214e99444732f4b6238cb0003a6b341edeefd590028df0f630bffb02b07", "bar": 5}
     ]
   },
   "lumenverb": {
@@ -29,14 +29,14 @@
       {"file": "tract-form/4.1.1/3.mp4", "sha256": "f4ff1a6ce672abc4cba3b33c6acc211c54894b5911758cf9b686e9600e80f550", "focus": [1770, 136, 741, 688]}
     ]
   },
-  "bench": {
+  "backplane": {
     "xy": [2480, 1118],
     "focus": [48, 202, 2464, 616],
     "detail": "05-stn-masks-and-lanes.webp",
     "shots": [
-      {"file": "bench/takes/stn.mov", "onset": 4.033496, "sha256": "69b0fb9ec5a6d90668070a5efe9011a1ac8c72c3fa5d7516d1cb5474f2c2edad", "bar": 5},
-      {"file": "bench/takes/lane.mov", "onset": 4.027185, "sha256": "7c487e2c89859962b18584a2a4848dd76aeadff5879b7c223b2bad7b3741fccb", "bar": 5},
-      {"file": "bench/takes/lut.mov", "onset": 4.285671, "sha256": "653304a2e3a3fced3969a3b1cb6498604fd43753399d28c15f023f7d5f3a1291", "bar": 5}
+      {"file": "backplane/takes/stn.mov", "onset": 4.033496, "sha256": "69b0fb9ec5a6d90668070a5efe9011a1ac8c72c3fa5d7516d1cb5474f2c2edad", "bar": 5},
+      {"file": "backplane/takes/lane.mov", "onset": 4.027185, "sha256": "7c487e2c89859962b18584a2a4848dd76aeadff5879b7c223b2bad7b3741fccb", "bar": 5},
+      {"file": "backplane/takes/lut.mov", "onset": 4.285671, "sha256": "653304a2e3a3fced3969a3b1cb6498604fd43753399d28c15f023f7d5f3a1291", "bar": 5}
     ]
   },
   "vitrelith": {

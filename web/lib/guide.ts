@@ -51,7 +51,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Find related sounds in your folders and turn them into a nine-pad kit.",
       },
       {
-        slug: "datum",
+        slug: "kick-stencil",
         why: "Free kick synth from tight 808s to club thump, phase-aligned to sit cleanly with your bass.",
       },
       {
@@ -147,7 +147,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
     id: "mixing",
     picks: [
       {
-        slug: "bench",
+        slug: "backplane",
         why: "Splits any sound into transient, tonal and noise layers with drawable saturation and multiband control.",
       },
       {

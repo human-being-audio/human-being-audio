@@ -326,6 +326,21 @@
         ]
       },
       {
+        "category": "Dub",
+        "presets": [
+          "Air Horn Service",
+          "Bass Trap",
+          "Cassette Skank",
+          "Dub Siren",
+          "Echo Chamber",
+          "Organ Grinder",
+          "Pirate Band",
+          "Rimshot Spring",
+          "Sound Clash",
+          "Tape Rewind"
+        ]
+      },
+      {
         "category": "Env & FM",
         "presets": [
           "Audio FM Shredder",
@@ -335,6 +350,21 @@
           "Pitch FM Vowels",
           "Sidechain FM Grit",
           "Sidechain Pump Jaw"
+        ]
+      },
+      {
+        "category": "Foundry",
+        "presets": [
+          "Bell Factory",
+          "Bottle Organ",
+          "Broken Mainspring",
+          "Copper Piston",
+          "Dentist Mirror",
+          "Empty Oil Tank",
+          "Gamelan Switch",
+          "Iron Staircase",
+          "Steel Pan Alley",
+          "Train Brakes"
         ]
       },
       {
@@ -377,6 +407,36 @@
         ]
       },
       {
+        "category": "Rave",
+        "presets": [
+          "Acid Flashback",
+          "Basement Hoist",
+          "Circuit Breaker",
+          "Downstairs Jungle",
+          "Elastic Warehouse",
+          "Foghorn Alley",
+          "Hoover Damper",
+          "Laser Dentist",
+          "Rave Stab",
+          "Speed Garage"
+        ]
+      },
+      {
+        "category": "Speech",
+        "presets": [
+          "Answering Machine",
+          "Baby Robot",
+          "Choir of Wires",
+          "Clipped Consonant",
+          "Distant Director",
+          "Ghost Operator",
+          "Jaw Harp Jury",
+          "Open Wide",
+          "Rubber Syllables",
+          "Talking Drum"
+        ]
+      },
+      {
         "category": "Talk",
         "presets": [
           "Cyber Throat",
@@ -388,9 +448,24 @@
           "Vowel Stalker",
           "Whisper Formant"
         ]
+      },
+      {
+        "category": "Tides",
+        "presets": [
+          "Aurora Drift",
+          "Blue Hour",
+          "Cloud Inversion",
+          "Deep Current",
+          "Glass Bottom",
+          "High Water",
+          "Kelp Forest",
+          "Moon Pool",
+          "Pressure Front",
+          "Sonar Return"
+        ]
       }
     ],
-    "total": 50
+    "total": 100
   },
   "cutline": {
     "categories": [
@@ -965,7 +1040,7 @@
     ],
     "total": 100
   },
-  "datum": {
+  "kick-stencil": {
     "categories": [
       {
         "category": "Acoustic & Reference",
@@ -1389,7 +1464,7 @@
     ],
     "total": 48
   },
-  "bench": {
+  "backplane": {
     "categories": [
       {
         "category": "Breakbeat & Drums",
@@ -3278,6 +3353,29 @@
         ]
       },
       {
+        "category": "Bowed",
+        "presets": [
+          "Bow Of The Keel",
+          "Cello In The Wall",
+          "Frozen Rosin",
+          "Pressure Arc",
+          "Red Neon Viols",
+          "Rusted Halo"
+        ]
+      },
+      {
+        "category": "Glass",
+        "presets": [
+          "Bottleneck Light",
+          "Dead Pixel Harp",
+          "Dust On Sapphire",
+          "Half Remembered",
+          "Phantom Tines",
+          "Stairway To Ice",
+          "Taxi Through Rain"
+        ]
+      },
+      {
         "category": "Init",
         "presets": ["Init"]
       },
@@ -3307,6 +3405,17 @@
           "Muted Brass Flare",
           "Sync VPM Screamer",
           "Vitrelith Anthem Lead"
+        ]
+      },
+      {
+        "category": "Machines",
+        "presets": [
+          "Coin Return",
+          "Diving Bell",
+          "Last Shift",
+          "Metro Ratchet",
+          "Piston Gospel",
+          "Rubber Turbine"
         ]
       },
       {
@@ -3373,9 +3482,21 @@
           "Steel Tension Arp",
           "Warehouse Dub Cavity"
         ]
+      },
+      {
+        "category": "Voices",
+        "presets": [
+          "Blue Hour Alto",
+          "Cicada Mouth",
+          "Noon Train",
+          "Paper Cathedral",
+          "Porcelain Choir",
+          "Tell Me Twice",
+          "Velvet Fog Horn"
+        ]
       }
     ],
-    "total": 74
+    "total": 100
   },
   "varactor": {
     "categories": [
