@@ -165,6 +165,8 @@ The Windows installer also compiles on macOS or Linux with NSIS 3.13 (`brew inst
 
 In the pull request that renames `products/<slug>/`, add the old slug, name, bundle ID and plug-in code to `former-names.json` under the new slug. The site reads it to keep offering the releases tagged with the old slug, and a repo rule keeps any other product from taking an old identifier.
 
+Release a renamed paid product soon after. The bundle can't rebuild a release tagged with the old slug, so no All Plugins bundle is delivered until every paid product has a release under its present one: the nightly run says which it waits for, and the last bundle stays in the store.
+
 ## After a paid product changes name
 
 Once its new release is published, record the signed filenames’ version range in `installer-history.json` and commit the new `<Product> - source code and licence.txt` in `factory/release/notes/<slug>/`. Run `gh workflow run note.yml --ref main -f benefit=<slug> -f rename=true` only to retire the former name. This checks the current installers in the product and all its editions before replacing the product note and archiving the former name’s installers. It reads back the full file lists and archive flags. A retry can finish an interrupted run.
