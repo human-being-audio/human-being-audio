@@ -46,16 +46,17 @@ Reading a failure:
 **A 0 is not proof that everything can be reached.** The count covers what the router calls a control, and takes each as
 one whatever it holds. It misses:
 
-- **The parts of a row or list drawn as one control**: the words of a `TokenRow`, matrix rows and page tabs, the
-  routes on the Responses page. The whole measures 44 while a part may answer in less. The kit gives its words a
-  finger's height, but a crowded row has no width to spare, and matrix rows stay under 44 so that sixteen show.
-- **A list that scrolls by wheel only.** A finger can't reach what is below its last row.
+- **The parts of a row or list drawn as one control**: the words of a `TokenRow`, matrix rows and page tabs. The
+  whole measures 44 while a part may answer in less. The kit gives its words a finger's height, but a crowded row has
+  no width to spare, and matrix rows stay under 44 so that sixteen show.
+- **A list that scrolls by wheel only.** A finger can't reach what is below its last row. The kit's own lists drag;
+  one a product draws needs `DraggedPress` (`fingers.md`, "Holding").
 - **What a press does**: a held switch that flips, or a drag that chooses.
 
 So for every word on screen that does something, tap its middle and 17 points above and below it, and check what opened.
 Drag every list and check that it moved and chose nothing. Hold every switch and button that has a menu and check that
-the value stayed. When you give the count, name the rows it can't see. `finger-sources.txt`, `finger-presets.txt` and
-`finger-hold.txt` in Nitride's scripts are the patterns.
+the value stayed. When you give the count, name the rows it can't see. `finger-sources.txt`, `finger-presets.txt`,
+`finger-responses.txt` and `finger-hold.txt` in Nitride's scripts are the patterns.
 
 ## The stage gets shorter
 
