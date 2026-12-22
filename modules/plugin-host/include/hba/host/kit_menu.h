@@ -17,7 +17,7 @@ inline visage::PopupMenu kitMenu(const juce::PopupMenu& menu, const juce::String
         if (item.isSeparator)
             kit.addBreak();
         else if (item.subMenu != nullptr)
-            kit.addSubMenu(kitMenu(*item.subMenu, item.text));
+            kit.addSubMenu(std::move(kitMenu(*item.subMenu, item.text).select(item.isTicked)));
         else
             kit.addOption(item.itemID, item.text.toStdString()).enable(item.isEnabled).select(item.isTicked);
     }

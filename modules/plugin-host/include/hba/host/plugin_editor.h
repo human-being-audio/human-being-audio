@@ -320,11 +320,14 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         juce::PopupMenu menu;
         const auto presets = model_.presets();
         const int count = static_cast<int>(presets.size());
+        const int loaded = model_.selectedPresetIndex();
         hba::ui::forEachPresetGroup(presets, [&](const auto& category, std::size_t first, std::size_t last) {
             juce::PopupMenu group;
             for (std::size_t i = first; i < last; ++i)
-                group.addItem(static_cast<int>(i) + 1, juce::String::fromUTF8(presets[i].name.c_str()));
-            menu.addSubMenu(juce::String::fromUTF8(category.c_str()), group);
+                group.addItem(static_cast<int>(i) + 1, juce::String::fromUTF8(presets[i].name.c_str()), true,
+                              static_cast<int>(i) == loaded);
+            menu.addSubMenu(juce::String::fromUTF8(category.c_str()), group, true, juce::Image(),
+                            loaded >= static_cast<int>(first) && loaded < static_cast<int>(last));
         });
         menu.addSeparator();
         const int mutateId = count + 3;
@@ -355,7 +358,7 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
 #if JUCE_IOS
         auto shown = kitMenu(menu);
         shown.onSelection() = choose;
-        hba::ui::Menu::show(shown, anchor, true);
+        view_.showMenu(shown, anchor);
 #else
         const auto area = anchorArea(anchor);
         menu.showMenuAsync(

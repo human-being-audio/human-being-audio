@@ -28,6 +28,7 @@ bool EditorBase::narrowAt(int width) const {
 }
 void EditorBase::setCornerInset(float logicalPixels) { shell_->setCornerInset(logicalPixels); }
 int EditorBase::heightWithoutDeck() const { return static_cast<int>(std::lround(shell_->heightWithoutDeck())); }
+void EditorBase::showMenu(visage::PopupMenu& menu, visage::Frame& anchor) { shell_->showMenu(menu, anchor); }
 Shell& EditorBase::shell() { return *shell_; }
 
 } // namespace hba::kit
