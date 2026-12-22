@@ -189,6 +189,26 @@ TEST_CASE("A screen reader is told what a dialog asks and what each part is", "[
     CHECK(partsOf<juce::Button>(dialog).size() == 3);
     StudioDialog naming(nameQuestion(), kLime);
     CHECK(field(naming).getName() == "name");
+    CHECK(partsOf<juce::Label>(naming).front()->getText() == "Save preset");
+}
+
+TEST_CASE("Tab goes round the dialog's controls and stays in it", "[dialog]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    hba::host::StudioDialogs dialogs;
+    dialogs.ask(nameQuestion(), nullptr, {});
+    REQUIRE(showing("Save preset"));
+    auto& dialog = *shown();
+    // A display may not have given the window its focus yet; the first Tab then goes to the first control.
+    if (!dialog.hasKeyboardFocus(true))
+        CHECK(press(juce::KeyPress::tabKey, '\t'));
+    if (dialog.hasKeyboardFocus(true))
+        for (juce::Component* next : std::initializer_list<juce::Component*>{
+                 &button(dialog, "Cancel"), &button(dialog, "Save"), &field(dialog), &button(dialog, "Cancel")}) {
+            CHECK(press(juce::KeyPress::tabKey, '\t'));
+            CHECK(juce::Component::getCurrentlyFocusedComponent() == next);
+        }
+    CHECK(press(juce::KeyPress::escapeKey));
+    CHECK(nothingShown());
 }
 
 TEST_CASE("Return's button stands at the right, Escape's beside it and any other apart", "[dialog]") {

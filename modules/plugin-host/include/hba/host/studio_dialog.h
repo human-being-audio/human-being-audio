@@ -86,7 +86,7 @@ class StudioDialog final : public juce::TopLevelWindow, private juce::ComponentL
         : TopLevelWindow(question.title, false), question_(std::move(question)), look_(look), measures_(measures),
           drawnIn_(look), words_(*this) {
         // Read to a screen reader with the box, and again as the text in it.
-        const auto spoken = question_.title + ". " + question_.message;
+        const auto spoken = question_.message.isEmpty() ? question_.title : question_.title + ". " + question_.message;
         setDescription(spoken);
         words_.setText(spoken, juce::dontSendNotification);
         words_.setInterceptsMouseClicks(false, false);
@@ -117,8 +117,7 @@ class StudioDialog final : public juce::TopLevelWindow, private juce::ComponentL
     }
 
     ~StudioDialog() override {
-        if (host_ != nullptr)
-            host_->removeComponentListener(this);
+        leaveHost();
         giveAwayKeyboardFocus();
         setLookAndFeel(nullptr);
     }
@@ -133,6 +132,8 @@ class StudioDialog final : public juce::TopLevelWindow, private juce::ComponentL
         if (peer != nullptr) {
             Component::addToDesktop(getDesktopWindowStyleFlags(), peer->getNativeHandle());
             standOver(peer->getComponent());
+            // The editor's view tells a screen reader only of its own component's children, and of this one.
+            juce::AccessibilityHandler::setNativeChildForComponent(*host_, getPeer()->getNativeHandle());
             parentSizeChanged(); // the keyboard may be open from the question before
         } else {
             TopLevelWindow::addToDesktop();
@@ -198,11 +199,16 @@ class StudioDialog final : public juce::TopLevelWindow, private juce::ComponentL
             dragger_.dragComponent(this, e, nullptr);
     }
 
-    // Every key ends here, used or not, so none goes on to the host; Tab is JUCE's to move the focus with.
+    // Every key ends here, used or not, so none goes on to the host. JUCE moves the focus for a Tab left to it only
+    // while something has the focus.
     bool keyPressed(const juce::KeyPress& key) override {
-        if (key.isKeyCode(juce::KeyPress::tabKey))
-            return false;
-        if (key.isKeyCode(juce::KeyPress::returnKey))
+        if (key.isKeyCode(juce::KeyPress::tabKey)) {
+            auto* const focused = getCurrentlyFocusedComponent();
+            if (focused != nullptr && isParentOf(focused))
+                focused->moveKeyboardFocusToSibling(!key.getModifiers().isShiftDown());
+            else
+                firstControl().grabKeyboardFocus();
+        } else if (key.isKeyCode(juce::KeyPress::returnKey))
             exitModalState(question_.onReturn);
         else if (key.isKeyCode(juce::KeyPress::escapeKey))
             exitModalState(question_.onEscape);
@@ -374,7 +380,14 @@ class StudioDialog final : public juce::TopLevelWindow, private juce::ComponentL
         if (wasResized)
             setBounds(host.getLocalBounds());
     }
-    void componentBeingDeleted(juce::Component&) override { host_ = nullptr; }
+    void componentBeingDeleted(juce::Component&) override { leaveHost(); }
+    void leaveHost() {
+        if (host_ == nullptr)
+            return;
+        host_->removeComponentListener(this);
+        juce::AccessibilityHandler::setNativeChildForComponent(*host_, nullptr);
+        host_ = nullptr;
+    }
 
     static constexpr float kLeading = 3.0f;
 
