@@ -72,7 +72,7 @@
     "metal": "flare",
     "say": "Run that chord through both filters."
   },
-  "aperture": {
+  "lumenverb": {
     "role": "Reverb",
     "tint": "#71e6fc",
     "metal": "bloom",

@@ -97,17 +97,17 @@ export const PRODUCT_CREDITS: Partial<Record<ProductSlug, readonly Credit[]>> =
         work: "The Hilbert network of the kick and sub phase lock",
       },
     ],
-    aperture: [
+    lumenverb: [
       {
         by: "Jot",
         cites: "Jot multiband FDN absorption shelf",
-        source: "products/aperture/engine/src/tone_stage.h",
+        source: "products/lumenverb/engine/src/tone_stage.h",
         work: "Frequency-dependent absorption in a feedback delay network",
       },
       {
         by: "Schroeder",
         cites: "stereo Schroeder micro-diffuser",
-        source: "products/aperture/README.md",
+        source: "products/lumenverb/README.md",
         work: "Allpass diffusion",
       },
     ],

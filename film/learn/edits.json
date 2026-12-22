@@ -35,7 +35,7 @@
       ["Leave a gap before one","Take the final hit out and listen again","Try deleting the last hit. Does the kick land harder?"]
     ]
   },
-  "aperture": {
+  "lumenverb": {
     "name":"Lumenverb", "preset":"Breathing Vault", "accent":"#77d6ff", "screen":"03-breathing-vault-decay-eq.webp", "focus":[0.81,0.76],
     "cards":[
       ["Make room for a chord","Listen between the notes","When the chord stops, how much sound stays behind?"],

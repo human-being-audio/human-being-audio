@@ -278,12 +278,12 @@
       "tier": "paid",
       "stage": "development"
     },
-    "aperture": {
+    "lumenverb": {
       "name": "Lumenverb",
-      "artifacts": "plugin/Aperture_artefacts/Release",
-      "bundle": "com.humanbeingmusic.aperture",
+      "artifacts": "plugin/Lumenverb_artefacts/Release",
+      "bundle": "com.humanbeingmusic.lumenverb",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Aprt",
+      "pluginCode": "Lmnv",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,

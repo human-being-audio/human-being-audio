@@ -143,7 +143,7 @@ export const priceTag = (product: Product): string =>
 // (or free-prefixed) title would exceed 60 characters and be cut off in search results.
 const SHORT_KIND: Partial<Record<ProductSlug, string>> = {
   afterbar: "AI MIDI composer",
-  aperture: "Velvet & shimmer reverb",
+  lumenverb: "Velvet & shimmer reverb",
   bench: "Multiband modular FX",
   conduit: "Sub phase-lock FX",
   continuum: "Spectral echo FX",

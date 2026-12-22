@@ -45,7 +45,7 @@ HIGH_PASS = {
     "keys": 265,
     "pad": 260,
     "remanence": 280,
-    "aperture": 330,
+    "lumenverb": 330,
 }
 PAN = {"hat": 0.18, "open": -0.22, "ghost": -0.12}
 SNAPSHOTS = {
@@ -55,7 +55,7 @@ SNAPSHOTS = {
     "lineage": ("v2", "Strata"),
     "valence": ("v2", "Horizon"),
     "remanence": ("v3", "Stage"),
-    "aperture": ("", "Inhale"),
+    "lumenverb": ("", "Inhale"),
     "crestline": ("", "OTT Break"),
 }
 VOLUME = "DeviceChain/Mixer/Volume"
@@ -392,7 +392,7 @@ def write_set(score, project):
             high_pass(track, key, ids)
             mix(track, key, score)
             midi_regions(track, clip, data, *PARTS[key])
-        for idx, slug in enumerate(("remanence", "aperture")):
+        for idx, slug in enumerate(("remanence", "lumenverb")):
             ret = tracks.findall("ReturnTrack")[idx]
             name_track(ret, CATALOG[slug]["name"], 11 + idx)
             setv(ret, VOLUME + "/Manual", (0.82, 0.48)[idx])
@@ -405,7 +405,7 @@ def write_set(score, project):
 
 def write_stems(score, project, stems):
     root, ids = template(score, project, midi=False)
-    clip = cached("aperture").find(".//AudioClip")
+    clip = cached("lumenverb").find(".//AudioClip")
     for track, key in zip(root.findall("LiveSet/Tracks/AudioTrack"), STEMS, strict=True):
         wav = stems / f"{key}.wav"
         with wave.open(str(wav)) as source:

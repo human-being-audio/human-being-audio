@@ -42,6 +42,14 @@
       "pluginCode": "Sltn"
     }
   ],
+  "lumenverb": [
+    {
+      "slug": "aperture",
+      "name": "Aperture",
+      "bundle": "com.humanbeingmusic.aperture",
+      "pluginCode": "Aprt"
+    }
+  ],
   "orbit-tension": [
     {
       "slug": "coriolis",

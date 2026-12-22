@@ -3,7 +3,7 @@
     "pole-field": "products/pole-field/engine/src/engine.cpp",
     "tract-form": "products/tract-form/engine/src/engine.cpp",
     "cutline": "products/cutline/engine/src/engine.cpp",
-    "aperture": "products/aperture/engine/src/engine.cpp"
+    "lumenverb": "products/lumenverb/engine/src/engine.cpp"
   },
   "testMacros": [
     "modules/core/testing/include/hba/core/test/parameter_reference.h",

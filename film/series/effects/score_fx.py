@@ -21,7 +21,7 @@ BIN = FILM / "build/effects"
 
 FOUR = BAR * 4
 CUTS = {
-    "aperture": [
+    "lumenverb": [
         ("half-bar-inhale", {"shape": 0.97, "mix": 0.66, "balance": -0.82, "darkness": 0.32}),
         ("breathing-vault", {"mix": 0.60, "decay": 4800, "width": 1.7}),
         ("nonlinear-cathedral", {"mix": 0.56, "shimmer": 0.79, "decay": 5200}),
@@ -113,7 +113,7 @@ def bounce(product, patch, midi=(), beats=16, src=None, key=None, chords=(), *, 
         if pcm is not None:
             assert pcm.shape == (n, 2)
             payload += pcm.astype("f4").tobytes()
-    exe = "music/perform" if src is None or product in ("aperture", "livecut-redux") else "insert"
+    exe = "music/perform" if src is None or product in ("lumenverb", "livecut-redux") else "insert"
     raw = subprocess.check_output([BIN / exe], input=payload)
     audio = np.frombuffer(raw, "f4").reshape(n, 2).astype(float)
     if not np.isfinite(audio).all() or abs(audio).max() < 1e-6:
@@ -156,7 +156,7 @@ class Song:
 
 
 SONGS = {
-    "aperture": Song(
+    "lumenverb": Song(
         31,
         (0, -4, 3, -2),
         "15-liquid-silk-drift",
@@ -559,7 +559,7 @@ def render(slug):
     bed = level(drums, -20) + level(bass, -21)
     main = bed + level(stabs, -24) + level(lead, -26)
     sources = {
-        "aperture": (snips, mono, stabs),
+        "lumenverb": (snips, mono, stabs),
         "bench": (drums, bass, stabs),
         "continuum": (held, stabs, mono),
         "orbit-tension": (bass, fifths, stabs),
@@ -589,7 +589,7 @@ def render(slug):
             put(mix, 16 + 32 * i + 16 * j, level(audio, -17.5))
     x, y, z = c
     scored = {
-        "aperture": level(kick + hats, -19) + level(bass, -20) + x * 1.4 + y + z * 0.82,
+        "lumenverb": level(kick + hats, -19) + level(bass, -20) + x * 1.4 + y + z * 0.82,
         "bench": x * 1.7 + y * 1.37 + z + level(lead, -26),
         "conduit": x + y * 1.3 + z,
         "continuum": bed + x * 0.67 + y + z,
@@ -642,7 +642,7 @@ def render(slug):
     put(cadence, 0, edge(scored[: int(BEAT * 1.4)].copy(), end=BEAT))
     for i in range(7):
         put(cadence, 0.75 * (i + 1), eq(cadence[: int(0.7 * BEAT)], 370, "highpass"), -5 - 3 * i, 0.62 * (-1) ** i)
-    tail = play("aperture", "breathing-vault", src=cadence, mix=0.62, decay=4900.0)
+    tail = play("lumenverb", "breathing-vault", src=cadence, mix=0.62, decay=4900.0)
     put(mix, 144, level(tail, -20))
     return master(mix)
 

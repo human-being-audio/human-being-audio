@@ -707,7 +707,7 @@ TABLE = {
         "Openwork: parting 0.68, width 0.87, partSlope -0.46 late",
     ],
     "70-backbeat-window": [
-        "Aperture: parting -0.68, releaseMs 0.69 late, width -0.84, focusHighHz -0.62",
+        "Lumenverb: parting -0.68, releaseMs 0.69 late, width -0.84, focusHighHz -0.62",
         "Unmask: force 0.97, sensitivity -0.63, width -0.78 late",
         "Stone: subFreq 0.62, keyTilt -0.72, toneTilt -0.42, noiseGain -0.43 early",
         "Flow: mod1Depth 0.66, mod1Speed 0.55 late, width -0.78",

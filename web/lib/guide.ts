@@ -155,7 +155,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Carves space automatically between competing tracks — kick vs bass, vocals vs synths — across a mix.",
       },
       {
-        slug: "aperture",
+        slug: "lumenverb",
         why: "Playable reverb for tight rooms, sweeping reverse swells and lush, sub-safe shimmer tails.",
       },
       {

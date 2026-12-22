@@ -10,7 +10,7 @@ from scipy import signal
 
 HERE = Path(__file__).resolve().parent
 PRODUCTS = [
-    "aperture",
+    "lumenverb",
     "bench",
     "conduit",
     "continuum",

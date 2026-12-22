@@ -54,7 +54,7 @@ dest="$HOME/Movies/HBA - Product Sessions - Next"
 .venv/bin/python series/reel.py "$dest"
 ```
 
-For one film replace `all` with e.g. `aperture` and use `--preview` on the screening command while other films are pending. To refresh only the Studio audio and waveform, use `.venv/bin/python series/sessions.py mix aperture`. Use delivery’s `--mux-only` only if the cached picture and prepared mix already match the edit. A change to music requires a fresh picture. Check the contact sheets and measurements in `Checks/`. Use the draft render script for internal review only.
+For one film replace `all` with e.g. `lumenverb` and use `--preview` on the screening command while other films are pending. To refresh only the Studio audio and waveform, use `.venv/bin/python series/sessions.py mix lumenverb`. Use delivery’s `--mux-only` only if the cached picture and prepared mix already match the edit. A change to music requires a fresh picture. Check the contact sheets and measurements in `Checks/`. Use the draft render script for internal review only.
 
 ## Encode for product pages
 

@@ -34,7 +34,7 @@ class Practice(unittest.TestCase):
         self.assertGreater(data["room"][1][-1], data["room"][2][-1] + 30)
 
     def test_all_playback_modes(self):
-        for slug in ("pole-field", "tract-form", "cutline", "aperture"):
+        for slug in ("pole-field", "tract-form", "cutline", "lumenverb"):
             backing = read(slug, "backing")
             for take in "xyz":
                 with self.subTest(slug=slug, take=take):
@@ -82,7 +82,7 @@ class Practice(unittest.TestCase):
         self.assertLess(rms(z[-BEAT // 2 :]), 0.01)
 
     def test_late_tail_vs_attack(self):
-        x, y, z = [read("aperture", k) for k in "xyz"]
+        x, y, z = [read("lumenverb", k) for k in "xyz"]
         self.assertGreater(rms(x[-BEAT:]), 2 * rms(y[-BEAT:]))
         self.assertGreater(rms(y[-BEAT:]), 5 * rms(z[-BEAT:]))
         self.assertGreater(rms(y[:550]), rms(x[:550]))

@@ -19,8 +19,8 @@
     "file": "valence/v2/takes/cathedral.mov", "bar": 5, "onset": 1.311233,
     "sha256": "1e95fa19c290d6e11cad066b09ea5d8da2dd19ad398234a098c84a72aabe6790"
   },
-  "aperture": {
-    "file": "aperture/takes/hall.mov", "bar": 1, "onset": 4.259783, "editorLagFrames": 1,
+  "lumenverb": {
+    "file": "lumenverb/takes/hall.mov", "bar": 1, "onset": 4.259783, "editorLagFrames": 1,
     "sha256": "d087da6af6255e3be95060262939e2dbda51585b50c8abc7885ba62644856b9d"
   },
   "livecut-redux": {

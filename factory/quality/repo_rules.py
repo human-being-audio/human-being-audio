@@ -668,7 +668,7 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
 # first list keeps every sentence; every other product is on the second, still to do, so a new product joins one of
 # them and a product leaves the first only by an edit here.
 DESCRIBED_PRODUCTS = (
-    "aperture",
+    "lumenverb",
     "bench",
     "vitrelith",
     "conduit",

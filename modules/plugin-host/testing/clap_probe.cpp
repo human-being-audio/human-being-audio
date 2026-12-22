@@ -296,7 +296,7 @@ void requireTailSetting(std::string_view id, const std::vector<Setting>& setting
                          [&](const Setting& setting) { return setting.name == name && setting.value == 1.0; }))
             fail(std::string(id) + ": set HBA_CLAP_INFINITE_TAIL " + std::string(name) + "=1 on the plug-in target");
     };
-    if (id == "com.humanbeingmusic.aperture")
+    if (id == "com.humanbeingmusic.lumenverb")
         require("Freeze");
     if (id == "com.humanbeingmusic.livecutredux")
         require("Hold");

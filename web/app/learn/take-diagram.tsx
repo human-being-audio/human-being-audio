@@ -58,7 +58,7 @@ const chart = (slug: GuideSlug, take: number) => {
         </g>
       ));
     }
-    case "aperture": {
+    case "lumenverb": {
       return steps.map((i) => {
         const height = (110 + room[take][i]) * 0.54;
         return (

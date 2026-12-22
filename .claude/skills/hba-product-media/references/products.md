@@ -331,7 +331,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   Tone, 1141 Output. The Motion pages have no tab or station. Don't click the arena
   (dragging the orb writes Morph and Swirl, and presets with Spring armed spring them back), the Latch / Sync /
   Freeze pads, the topology or engine tokens, Mutate or the preset arrows: each changes the sound.
-- Capture: plug-in window (1240, 540, 1280, 819) in every take, Live's browser open, so the crops are Aperture's:
+- Capture: plug-in window (1240, 540, 1280, 819) in every take, Live's browser open, so the crops are Lumenverb's:
   video `wide` [1136, 481, 3984, 2241], gallery `session` [1136, 419, 3984, 2241]. Masks sampled on these takes:
   video [[2494, 1080, 136, 38, "0x2a2829"], [5040, 2096, 63, 128, "0x303030"]]; gallery [[2494, 1018, 136, 38,
   "0x302e2d"], [2494, 1056, 136, 1, "0x000000"], [2494, 1057, 136, 1, "0x070708"], [5040, 2034, 63, 130,
@@ -620,7 +620,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
 - Details at (580, 520) show the station row and the deck's picture and values with whole words, once the take's
   `cover` paints out the top graph's foot (`[580, 520, 1920, 180]`), the description's line ends (`[580, 1108, 120,
   66]`) and, on the Trajectory page, the Cycle and Release menus (`[580, 1390, 60, 72]`).
-- Capture: plug-in window (1240, 540, 1280, 819); Aperture's video `wide`, gallery `session` and badge and Post masks
+- Capture: plug-in window (1240, 540, 1280, 819); Lumenverb's video `wide`, gallery `session` and badge and Post masks
   fit these frames unchanged.
 
 ## Valence (re-shot 2026-12-08 on main cebd13f9, HBA-208) — no QA set; the device is cloned from Tract Form
@@ -677,12 +677,12 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
 - `cn-render` plays a preset over a WAV without automation; for automated candidates write a small renderer on
   `cn::Engine` that sets parameters per block. cn-render treats any bare argument as the output path.
 
-## Aperture (2026-12-08) — a reverb on dry stems; no QA set, the device is cloned from Pole Field
+## Lumenverb (2026-12-08) — a reverb on dry stems; no QA set, the device is cloned from Pole Field
 - A reverb reads only where the source leaves space: on the break every room preset measured L/R correlation 0.95+
   and the tail sat under the hits. So `build_stems.sh` gained two sparse, room-free stems: `hits` (mono snare on beat 3
   and rim on beat 1 of every bar) and `stabs` (one-beat chord stabs on beat 1 of every bar, the chords stem's chords,
   cutoff 1.5 kHz so an octave shimmer above them is new). The other stems carry the showcase synths' small room.
-- Takes (172 BPM, 16 bars, one Aperture on an audio track; `cfg/gen_sets.py` in the work dir): `inhale` hits + Half-Bar
+- Takes (172 BPM, 16 bars, one Lumenverb on an audio track; `cfg/gen_sets.py` in the work dir): `inhale` hits + Half-Bar
   Inhale (velvet window synced to 1/2; `shape` -70 % for bars 1-4, 0 by bar 9, +100 % by bar 12) on the Envelope page;
   `hall` the mono lead + Breathing Vault (Cathedral; Tail `macro5`, Darken `macro1`) on the Space page's Decay EQ view;
   `halo` stabs + Nonlinear Cathedral (+12 st; `shimmer` 10 % -> 100 % over bars 2-7, `freeze` on at beat 33, off at 48)
@@ -692,9 +692,9 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
 - Measure presets on a stem with the work dir's `tools/ap_take` (ap::Engine, a stem, host-parameter lanes as the set
   writes them); `ap-render` plays only its own test signals. Octave shimmer on bright saws barely moves the spectrum
   (their harmonics already hold the octaves); a sine stab showed it (880 Hz +27 dB at Shimmer 100 %).
-- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-41707274`, root `Aperture`, `nameAttr`
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-4C6D6E76`, root `Lumenverb`, `nameAttr`
   `presetName`, lane offset 4 (a disabled sidechain input). State: root attributes `modMatrix` and `macroNames` (JSON
-  array) and an `ApertureModCurves` child with `lane1Curve..lane4Curve`; preset2state prints `@name`, `@modMatrix`,
+  array) and an `LumenverbModCurves` child with `lane1Curve..lane4Curve`; preset2state prints `@name`, `@modMatrix`,
   `@macroNames`, `@lane1Curve..@lane4Curve`. Choices are indices (`dvnBeats` 6 = 1/2), toggles 0/1. Mix Lock is a
   session setting presets never carry.
 - Editor 1280x800 pt; accent #1db5e2 (OKLCH hue 225, sampled), FDN teal hue 188, shimmer violet hue 282. The stage's

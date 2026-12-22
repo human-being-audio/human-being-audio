@@ -160,7 +160,7 @@ export const practice = {
       ],
     ],
   },
-  aperture: {
+  lumenverb: {
     target: 1,
     title: "Keep the space, rescue the attack",
     brief:
@@ -191,13 +191,13 @@ export const practice = {
       "Ask an agent to isolate the long chamber, feed it one short hit and compare the level lost over half a second. At a 1.5-second decay, expect roughly 20 dB of loss per half second. Repeat at two sample rates. Restore the chamber blend before judging the preset.",
     sources: [
       [
-        "products/aperture/engine/src/engine.cpp",
+        "products/lumenverb/engine/src/engine.cpp",
         988,
         "d.smDryG * dryL + d.smWetG * wetL",
         "Direct and wet signals",
       ],
       [
-        "products/aperture/tests/engine/TruthTests.cpp",
+        "products/lumenverb/tests/engine/TruthTests.cpp",
         102,
         "FDN RT60 decay",
         "Decay measurement test",

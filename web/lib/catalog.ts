@@ -501,7 +501,7 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 100 factory presets with eight performance macros each, Undo/Redo and A/B compare.",
   },
-  aperture: {
+  lumenverb: {
     learnHref: "/learn/lumenverb",
     kind: "Playable velvet & shimmer reverb",
     hue: 225,
@@ -1019,7 +1019,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   "pole-field": "filters",
   "prism-vein": "filters",
   diptych: "filters",
-  aperture: "space",
+  lumenverb: "space",
   remanence: "space",
   "orbit-tension": "space",
   continuum: "spectral",

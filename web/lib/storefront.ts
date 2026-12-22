@@ -17,7 +17,7 @@ export const FEATURED: readonly ProductSlug[] = [
   "valence",
   "tract-form",
   "cutline",
-  "aperture",
+  "lumenverb",
   "halide",
   "remanence",
 ];

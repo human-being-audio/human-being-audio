@@ -28,7 +28,7 @@ PALETTE = {
     "voice": ("tract-form", "00-mouthprint"),
     "reese": ("lineage", "14-bristol-chest-roller"),
     "saw": ("valence", "43-saw-stack-cathedral"),
-    "vault": ("aperture", "breathing-vault"),
+    "vault": ("lumenverb", "breathing-vault"),
     "break": ("livecut-redux", "jungle-break-chopper"),
     "drill": ("livecut-redux", "glitch-warpcut-drill"),
 }
@@ -333,14 +333,14 @@ def mix(takes):
             "tract-form",
             "lineage",
             "valence",
-            "aperture",
+            "lumenverb",
             "livecut-redux",
             "transitions",
         )
     }
     duck, shots = percussion(takes, stems)
     tract, lineage, saw = stems["tract-form"], stems["lineage"], stems["valence"]
-    cuts, fx, air = stems["livecut-redux"], stems["transitions"], stems["aperture"]
+    cuts, fx, air = stems["livecut-redux"], stems["transitions"], stems["lumenverb"]
 
     def bass(a, db):
         bright = a + 0.68 * eq(a, 940, "highpass")

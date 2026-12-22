@@ -63,4 +63,4 @@ if __name__ == "__main__":
     write("pole-field", "Pole Field - Subprint G1", melody("pole-field", "bass"))
     write("tract-form", "Tract Form - X bass", bass())
     write("cutline", "Cutline - Y GM drum reference", drums(), channel=10)
-    write("aperture", "Lumenverb - HBA-2X9 chords only", melody("aperture", "keys"))
+    write("lumenverb", "Lumenverb - HBA-2X9 chords only", melody("lumenverb", "keys"))

@@ -14,14 +14,14 @@ class VisageClassTests(unittest.TestCase):
             script.write_text(
                 "cmake_minimum_required(VERSION 3.25)\n"
                 f'include("{check.as_posix()}")\n'
-                'hba_check_visage_classes(Aperture "${classes}")\n',
+                'hba_check_visage_classes(Lumenverb "${classes}")\n',
                 encoding="utf-8",
             )
-            view = "0000000000c94b59  HBA_Aperture_VisageAppView\n"
+            view = "0000000000c94b59  HBA_Lumenverb_VisageAppView\n"
             for name, accepted in (
                 ("NSWindowDelegate", True),
-                ("HBA_Aperture_VisageDisplayLinkTarget", True),
-                ("HBA_Aperture_PopupMenuTarget", True),
+                ("HBA_Lumenverb_VisageDisplayLinkTarget", True),
+                ("HBA_Lumenverb_PopupMenuTarget", True),
                 ("HBA_Livecut_VisageDisplayLinkTarget", False),
                 ("HBA_Livecut_PopupMenuTarget", False),
                 ("VisageAppViewDelegate", False),

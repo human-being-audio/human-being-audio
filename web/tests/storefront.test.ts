@@ -101,7 +101,7 @@ void test("New is the latest launches inside the window, newest first, and never
     launched("halide", 20),
     launched("vitrelith", 3),
     launched("vernier", 3),
-    launched("aperture", NEW_DAYS),
+    launched("lumenverb", NEW_DAYS),
     launched("datum", 400, 1),
     { ...launched("bench", 0), firstDate: "" },
   ];
@@ -117,8 +117,8 @@ void test("New is the latest launches inside the window, newest first, and never
     [],
     "a launch past the window is not new, however recently it was updated"
   );
-  assert.deepEqual(slugs(newLaunches([launched("aperture", NEW_DAYS)], NOW)), [
-    "aperture",
+  assert.deepEqual(slugs(newLaunches([launched("lumenverb", NEW_DAYS)], NOW)), [
+    "lumenverb",
   ]);
 });
 

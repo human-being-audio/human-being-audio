@@ -8,7 +8,7 @@ set(STUDIO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 include("${STUDIO_ROOT}/cmake/StudioHelpers.cmake")
 hba_enable_ccache()
 
-foreach(product datum strike-body tract-form lineage valence aperture livecut-redux)
+foreach(product datum strike-body tract-form lineage valence lumenverb livecut-redux)
     add_subdirectory("${STUDIO_ROOT}/products/${product}" ${product} EXCLUDE_FROM_ALL)
 endforeach()
 add_executable(perform perform.cpp)
