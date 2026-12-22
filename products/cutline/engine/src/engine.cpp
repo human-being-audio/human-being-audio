@@ -142,6 +142,7 @@ void Engine::Impl::reset() noexcept HBA_NONBLOCKING {
     for (auto& strike : strikes)
         strike = {};
     lastMotion = {};
+    motionPlayback = {};
     mod = {};
     slicerKey = {};
     slicerPlanData.noteCount = 0;
@@ -309,7 +310,8 @@ void Engine::Impl::emitContinuousAt(const Params& params, double tickBeat, int o
     // The modulators as the block plays them (their routes applied at its start), read at this tick.
     std::array<double, kMotionCount> sends{};
     for (int m = 0; m < kMotionCount; ++m)
-        sends[static_cast<std::size_t>(m)] = motionSendAt(mod, params, curves, m, tickBeat);
+        sends[static_cast<std::size_t>(m)] =
+            motionSendAt(mod, params, curves, m, tickBeat, &motionPlayback, static_cast<double>(offset) / sampleRate);
 
     auto targetOn = [&](MotionSend t) noexcept HBA_NONBLOCKING {
         for (int m = 0; m < kMotionCount; ++m) {
@@ -798,7 +800,8 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
         return;
 
     // The routes, read at the block's start: everything below plays the parameters as they move them.
-    readModulation(input, routes, curves, transport.ppq, lastMotion, mod, controls);
+    motionPlayback.startBlock(static_cast<double>(numSamples) / sampleRate);
+    readModulation(input, routes, curves, transport.ppq, lastMotion, mod, controls, &motionPlayback);
     asSet = input;
     lastMotion = mod.motion;
     const Params& params = mod.played;

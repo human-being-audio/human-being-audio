@@ -223,13 +223,28 @@ struct ModReading {
     std::array<double, kMotionCount> motion{}; // what each sends at the block's start
 };
 
+struct MotionPlayback {
+    std::array<hba::dsp::LaneTransition, kMotionCount> transitions{};
+    double seconds = 0.0;
+    double next = 0.0;
+
+    void startBlock(double duration) noexcept HBA_NONBLOCKING {
+        seconds = next;
+        next += duration;
+    }
+};
+
 // What modulator `motion` sends at `ppq` within the block `reading` was read for: its time and depth as the block
 // plays them, its shape (a setting no route moves) from `params`.
 inline double motionSendAt(const ModReading& reading, const Params& params, const MotionCurves& curves, int motion,
-                           double ppq) noexcept HBA_NONBLOCKING {
+                           double ppq, MotionPlayback* playback = nullptr,
+                           double offsetSeconds = 0.0) noexcept HBA_NONBLOCKING {
     const auto i = static_cast<std::size_t>(motion);
-    return std::clamp(motionShapeValue(params, curves, motion, motionPhase(reading.time[i], ppq)) * reading.depth[i],
-                      -1.0, 1.0);
+    const auto& time = reading.time[i];
+    const double target = motionShapeValue(params, curves, motion, motionPhase(time, ppq));
+    const double value =
+        playback ? playback->transitions[i].play(time, playback->seconds + offsetSeconds, target) : target;
+    return std::clamp(value * reading.depth[i], -1.0, 1.0);
 }
 
 // What a controller plays in: the mod wheel (0..1) and the pitch bend (-1..1).
@@ -240,7 +255,8 @@ struct PlayedControls {
 
 inline void readModulation(const Params& params, const ModRoutes& routes, const MotionCurves& curves, double ppq,
                            const std::array<double, kMotionCount>& previousMotion, ModReading& out,
-                           const PlayedControls& controls = {}) noexcept HBA_NONBLOCKING {
+                           const PlayedControls& controls = {},
+                           MotionPlayback* playback = nullptr) noexcept HBA_NONBLOCKING {
     for (auto& x : out.sources)
         x = 0.0;
     out.sources[static_cast<std::size_t>(ModSource::modWheel)] = std::clamp(controls.modWheel, 0.0, 1.0);
@@ -257,7 +273,7 @@ inline void readModulation(const Params& params, const ModRoutes& routes, const 
         const auto i = static_cast<std::size_t>(m);
         out.time[i] = motionTime(first, m);
         out.depth[i] = static_cast<double>(first[motionParam(m, MotionField::depth)]);
-        out.motion[i] = motionSendAt(out, first, curves, m, ppq);
+        out.motion[i] = motionSendAt(out, first, curves, m, ppq, playback);
         out.sources[static_cast<std::size_t>(motionSource(m))] = out.motion[i];
     }
     applyRoutes(params, routes, out.sources, out.played, &out.sends);
