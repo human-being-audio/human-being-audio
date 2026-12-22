@@ -62,6 +62,7 @@ add_executable(LivecutEngineTests
     engine/PhraseSeedTests.cpp
     engine/RandomTests.cpp
     engine/SQPusherTests.cpp
+    engine/StretchTests.cpp
     engine/StraightTests.cpp
     engine/RushTests.cpp
     engine/TapeTests.cpp

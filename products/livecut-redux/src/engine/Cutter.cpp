@@ -63,7 +63,7 @@ void Cutter::prepare (double newSampleRate, std::int64_t latencyFrames)
                           static_cast<std::size_t>(latencyFrames) +
                           static_cast<std::size_t>(std::ceil(.020 * sampleRate)) +
                           static_cast<std::size_t>(std::ceil(.002 * sampleRate)) + 2;
-    livePlayer.prepare (static_cast<int> (std::ceil (maxBarSeconds * sampleRate)), retained);
+    livePlayer.prepare(static_cast<int>(std::ceil(maxBarSeconds * sampleRate)), retained, sampleRate);
     livePlayer.setCrossfadeBoundaries(true);
     bitCrusher.prepare (sampleRate);
     combFilter.prepare (sampleRate);
@@ -641,6 +641,7 @@ void Cutter::renderOne(std::int64_t frame, float& left, float& right, int sample
     const auto dryLeft = left;
     const auto dryRight = right;
     planningSource = livePlayer.sourceAtFrame (frame);
+    livePlayer.renderingFrame(frame);
 
     const auto tie = cutting && hasActivePlan && seamless (activePlan) ? rushTieBeats : 0.0;
 
@@ -1926,7 +1927,7 @@ void Cutter::noteCutStart(std::int64_t frame) noexcept HBA_NONBLOCKING {
     const auto followsTrack = motion || family == FractureProcedure::grainCut;
     played.sourceFrame = transformed ? transformedSource : followsTrack ? frame : activePlan.source.firstFrame;
     played.rate = family == FractureProcedure::classic
-                      ? (cut.pitched ? cut.rate : 1.0)
+                      ? cut.rate
                       : cutRate(cut.requested, cut.index, family, activePlan.fracture.tape,
                                 activePlan.firstCutOrdinal + cut.index);
     played.reversed = transformed && transformedReversed;

@@ -11,7 +11,7 @@
 
 namespace lc {
 
-inline constexpr std::array<hba::core::ParamHelp, 175> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 176> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"padMode", "Enables the eight performance keys on MIDI notes 36 to 43."},
     {"padClock", "Locks steps to the grid, follows the incoming groove or uses Swing and Scatter."},
@@ -72,7 +72,8 @@ inline constexpr std::array<hba::core::ParamHelp, 175> kParamHelp{{
     {"bounce", "Sets the chance each Bounce beat plays a bounce: triplets, or with Straight a gallop or dotted pair."},
     {"ratchet", "Sets the chance a Bounce phrase ends in a ratchet over its last two beats, doubling its speed twice."},
     {"climb", "Sets how many semitones a Bounce ratchet rises by its last step, half as far on its middle step."},
-    {"halftime", "Sets the chance a Bounce bar plays as one cut at half speed, an octave down."},
+    {"halftime",
+     "Sets the chance a Bounce bar plays at half speed: an octave down in Tape pitch mode, in its own key in Stretch."},
     {"rollBeats", "Sets how many beats before each bar line Rush's roll starts, at most a bar."},
     {"rollCurve", "Shapes Rush's roll: 0 is even 16ths, positive speeds up into the bar line, negative slows down."},
     {"rollPitch", "Bends Rush's roll in pitch, from its first cut to this many cents up or down by its last."},
@@ -80,9 +81,10 @@ inline constexpr std::array<hba::core::ParamHelp, 175> kParamHelp{{
     {"ampMax", "Sets the loudest a cut's random gain may be drawn, up to unity; Rush and Loops cuts keep their own."},
     {"panMin", "Sets the left bound of the random pan of stutters, WarpCut rolls, ratchets, SQPusher, and Tape cuts."},
     {"panMax", "Sets the right bound of the random pan of stutters, WarpCut rolls, ratchets, SQPusher, and Tape cuts."},
-    {"pitchMin", "Sets the low bound, by playback speed, of the random pitch of stutters, WarpCut rolls and SQPusher."},
+    {"pitchMin",
+     "Sets the low bound of the random pitch of stutters, WarpCut rolls and SQPusher; Pitch Mode picks how it plays."},
     {"pitchMax",
-     "Sets the high bound, by playback speed, of the random pitch of stutters, WarpCut rolls and SQPusher."},
+     "Sets the high bound of the random pitch of stutters, WarpCut rolls and SQPusher; Pitch Mode picks how it plays."},
     {"loopLength", "Sets the length of the loop Loops captures and replays; a phrase is four passes of it."},
     {"loopDepth",
      "Sets how far Loops' last passes fold into the loop's first half, quarter and eighth; 0 replays it whole."},
@@ -159,6 +161,8 @@ inline constexpr std::array<hba::core::ParamHelp, 175> kParamHelp{{
      "Picks the drums Flip may use, with Backbeat keeping the break’s snares in place and ending on a snare fill."},
     {"cutGroove", "Moves the cuts from Swing’s grid to the timing the break plays with, measured over its last bars."},
     {"humanise", "Starts each cut a little late and a little softer, differently each time but the same for a seed."},
+    {"pitchMode",
+     "Tape moves a cut's pitch and speed together; Stretch moves each alone, so a repeat still plays its whole slice."},
     {"samplerMix", "Blends in the 12-bit sampler after the cuts, bypassing it at zero."},
     {"samplerClock", "Sets the sampler clock in Hz, with lower rates folding high frequencies down."},
     {"grainMix", "Blends granulated tails into the cuts, bypassing the grain effect at zero."},

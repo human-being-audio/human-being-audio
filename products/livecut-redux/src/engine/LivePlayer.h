@@ -4,11 +4,13 @@
 
 #include "engine/Cut.h"
 #include "engine/AudioHistory.h"
+#include "engine/StretchVoice.h"
 
 #include <lc/slice_envelope.h>
 
 #include <array>
 #include <span>
+#include <memory>
 #include <optional>
 
 namespace livecut::engine
@@ -42,8 +44,10 @@ public:
         double units = 0.0;
         double logicalStart = 0.0;
         double gate = 1.0;
-        bool pitched = false;
-        double rate = 1.0;
+        bool pitched = false;    // read faster or slower for its pitch
+        double rate = 1.0;       // source frames an output frame
+        bool stretched = false;  // a StretchVoice plays it at `rate` and `pitchRatio`
+        double pitchRatio = 1.0; // a stretched cut's own
         float leftToLeft = 1.0f, leftToRight = 0.0f, rightToLeft = 0.0f, rightToRight = 1.0f;
         Cut requested;
         std::size_t index = 0; // its place in the block's cuts as planned (a cut too short for a sample is left out)
@@ -51,7 +55,7 @@ public:
 
     // Declares the classic source extent and retains retainedFrames of history
     // (the Cutter's 24 s budget); 0 retains eight such extents plus two guards.
-    void prepare (int capacity, std::size_t retainedFrames = 0);
+    void prepare(int capacity, std::size_t retainedFrames = 0, double sampleRate = 48000.0);
 
     void setFadeSamples(int samples) noexcept HBA_NONBLOCKING;
     void setSliceEnvelope(int declickSamples, int attackSamples, int releaseSamples,
@@ -73,6 +77,9 @@ public:
     SourceRegion sourceAtFrame(std::int64_t frame) const noexcept HBA_NONBLOCKING;
     SourceRegion sourceForNextFrame() const noexcept HBA_NONBLOCKING;
     bool ingestFrame(float left, float right) noexcept HBA_NONBLOCKING;
+    // Rendering goes no further than `frame`. A stretched cut reads ahead of its place, and in Studio the frames after
+    // the one being rendered are already here: without this it would play differently from Live.
+    void renderingFrame(std::int64_t frame) noexcept HBA_NONBLOCKING { rendering = frame; }
     void renderFrame(float& left, float& right, bool advanceBySamples = true) noexcept HBA_NONBLOCKING;
     void advanceFrame(bool advanceBySamples = true) noexcept HBA_NONBLOCKING;
     struct Envelope {
@@ -139,8 +146,9 @@ public:
         SourceRegion source {};
         double position = 0.0, rate = 1.0;
         float ll = 1, lr = 0, rl = 0, rr = 1;
+        std::uint64_t stretched = 0; // the stretched cut it goes on playing, by its serial
         // Renders the next frame; false once its source is gone.
-        bool next(const LivePlayer&, float& left, float& right) noexcept HBA_NONBLOCKING;
+        bool next(LivePlayer&, float& left, float& right) noexcept HBA_NONBLOCKING;
     };
     // Empty once the block has run out, its cut has gone silent, or under a transform.
     std::optional<Tail> tail() const noexcept HBA_NONBLOCKING;
@@ -156,6 +164,12 @@ public:
     int playableFor(const PlayingCut& cut, int soundingLength) const noexcept HBA_NONBLOCKING;
     void skipFinishedCuts() noexcept HBA_NONBLOCKING;
     void relayout(double newSamplesPerUnit, std::optional<double> unitsIntoBlock) noexcept HBA_NONBLOCKING;
+    std::uint64_t serialOf(std::size_t index) const noexcept HBA_NONBLOCKING {
+        return blocks * maxCutsPerBlock + index;
+    }
+    StretchVoice* voicePlaying(std::uint64_t serial) noexcept HBA_NONBLOCKING;
+    std::optional<StereoFrame> readStretched() noexcept HBA_NONBLOCKING;
+    std::int64_t recordedEnd() const noexcept HBA_NONBLOCKING;
 
     struct Transform
     {
@@ -168,6 +182,12 @@ public:
 
     AudioHistory history;
     SourceRegion source {};
+    // The cut playing and the one fading out under it.
+    std::unique_ptr<std::array<StretchVoice, 2>> voices = std::make_unique<std::array<StretchVoice, 2>>();
+    std::array<std::uint64_t, 2> voiceCut{};
+    std::size_t lastVoice = 0;
+    std::uint64_t blocks = 0; // started so far: from 1, so no cut's serial is 0
+    std::optional<std::int64_t> rendering;
     bool sourceError = false;
     std::array<PlayingCut, maxCutsPerBlock> playing{};
     std::size_t playingCount = 0;

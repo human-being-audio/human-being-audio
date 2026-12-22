@@ -1512,6 +1512,57 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             ["a: no products/a/tests/ui/scripts/idle.txt", "products/b/tests/ui/scripts/idle.txt: no `still N` line"],
         )
 
+    def test_every_script_page_exists(self):
+        gaps = repo_rules.script_page_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
+        if gaps:
+            self.fail(
+                "An editor asked for a page it does not have shows the nearest one, so the script checks that page "
+                "again, passes, and leaves the page it meant unchecked. Give each `focus PAGE [TAB]` the number of a "
+                "page in the product's `enum class Focus` (products/<product>/ui/src/theme.h) and, on Motion, a tab "
+                "up to Responses:\n" + "\n".join(gaps)
+            )
+
+    def test_script_page_gaps_name_each_line(self):
+        deck = "enum class Focus { browse, pad = 1, motion, library };\n"
+        shows = "void Editor::setFocus(int focus, int tab) { impl_->context.show(focus, tab); }\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "products/a/core/include/a/params.h": "inline constexpr int kModCount = 4; // was = 9;\n",
+                    "products/a/ui/src/theme.h": deck
+                    + "inline constexpr int kMatrixTab = kModCount;\nContext c{.matrixTab = kMatrixTab, .voicing = v};",
+                    "products/a/ui/src/editor.cpp": shows,
+                    "products/a/tests/ui/scripts/names.txt": "# focus 9\nfocus 0\nfocus 2 5\nfocus 2 6\n"
+                    "  focus 3 0\nfocus 4\nfocus -1\nfocus 1 2\nfocused Search presets\n",
+                    "products/b/core/include/b/modulation.h": "enum class Curve : std::uint8_t { env, lfo, count };\n"
+                    "inline constexpr int kCurves = static_cast<int>(Curve::count);\n",
+                    "products/b/ui/src/theme.h": deck,
+                    "products/b/ui/src/editor.cpp": "Context c{.matrixTab = kCurves};\n" + shows,
+                    "products/b/tests/ui/scripts/motion.txt": "focus 2 3\nfocus 2 4\n",
+                    "products/c/ui/src/theme.h": deck + "enum class MotionTab { lfo, matrix, responses };\n",
+                    "products/c/ui/src/editor.cpp": "void Editor::setFocus(int focus, int tab) { stationTab = tab; }",
+                    "products/c/tests/ui/sessions/tabs.txt": "focus 0 2\nfocus 2 2\nfocus 2 3\n",
+                    "products/d/ui/src/theme.h": deck + "Context c{.matrixTab = tabs()};",
+                    "products/d/tests/ui/scripts/idle.txt": "focus 0\n",
+                    "products/e/tests/ui/scripts/idle.txt": "still 120\n",
+                },
+            )
+            gaps = repo_rules.script_page_gaps(["a", "b", "c", "d", "e"], files, root)
+        self.assertEqual(
+            gaps,
+            [
+                "products/a/tests/ui/scripts/names.txt:4: focus 2 6: Motion's tabs are 0 to 5",
+                "products/a/tests/ui/scripts/names.txt:6: focus 4: the pages are 0 to 3",
+                "products/a/tests/ui/scripts/names.txt:7: focus -1: the pages are 0 to 3",
+                "products/a/tests/ui/scripts/names.txt:8: focus 1 2: page 1 has no tabs",
+                "products/b/tests/ui/scripts/motion.txt:2: focus 2 4: Motion's tabs are 0 to 3",
+                "products/c/tests/ui/sessions/tabs.txt:3: focus 2 3: Motion's tabs are 0 to 2",
+                "d: no `enum class Focus` with a motion page, or no `.matrixTab`, read in products/d/ui/src",
+            ],
+        )
+
     def test_platform_requirements_match_the_build(self):
         gaps = repo_rules.platform_requirement_gaps(repo_rules.tracked_files())
         if gaps:

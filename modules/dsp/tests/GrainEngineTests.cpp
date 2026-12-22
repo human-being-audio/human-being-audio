@@ -441,6 +441,45 @@ TEST_CASE("Granular holds the pitch at every speed, and at a standstill", "[dsp]
     }
 }
 
+TEST_CASE("With low tones lined up, a bass note keeps its pitch and its purity slowed or pitched",
+          "[dsp][sample][grain]") {
+    // How far a take's tone is from the note asked for, in cents, and what it plays besides that tone, in dB under it.
+    struct Heard {
+        double cents, rest;
+    };
+    const auto hear = [](double hz, double step, double pitch, bool lowTones) {
+        const auto tone = sine(hz, kRate, 6.0);
+        Rig<GrainEngine> rig;
+        rig.params.size = 30.0;
+        rig.params.jitter = 0.0;
+        rig.params.lowTones = lowTones;
+        rig.pitch = pitch;
+        const Take t = rig.play(monoView(tone, kRate), {kRate * (step < 0.0 ? 3.5 : 0.5), step}, frames(2.2));
+        // One sample in 16 holds these tones, and costs a sixteenth to measure.
+        std::vector<float> y;
+        for (std::size_t i = frames(0.1); i < t.left.size(); i += 16)
+            y.push_back(t.left[i]);
+        const double heard = strongest(y, 0, y.size(), hz * pitch, kRate / 16.0);
+        const double level = toneLevel(y, 0, y.size(), heard, kRate / 16.0);
+        double all = 0.0;
+        for (const float v : y)
+            all += static_cast<double>(v) * static_cast<double>(v);
+        const double rest = std::max(1.0e-12, all / static_cast<double>(y.size()) - 0.5 * level * level);
+        return Heard{1200.0 * std::log2(heard / (hz * pitch)), 10.0 * std::log10(rest / (0.5 * level * level))};
+    };
+    constexpr std::array<std::pair<double, double>, 4> kReads{
+        {{0.5, 1.0}, {1.0, 1.4983}, {1.0, 0.6674}, {-1.0, 1.4983}}};
+    for (const double hz : {41.2, 55.0, 82.4, 110.0, 220.0})
+        for (const auto& [step, pitch] : kReads) {
+            const auto low = hear(hz, step, pitch, true);
+            CAPTURE(hz, step, pitch, low.cents, low.rest);
+            CHECK(std::abs(low.cents) < 5.0);
+            CHECK(low.rest < (hz < 50.0 ? -10.0 : -20.0));
+        }
+    // What it is for: the same note without it.
+    CHECK(hear(55.0, 0.5, 1.0, false).rest > hear(55.0, 0.5, 1.0, true).rest + 15.0);
+}
+
 TEST_CASE("Granular's grain fades sum to one at Smooth 1, every Taper", "[dsp][sample][grain]") {
     const auto tone = sine(220.0, kRate, 6.0);
     const SampleView v = monoView(tone, kRate);

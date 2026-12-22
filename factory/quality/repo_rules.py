@@ -769,6 +769,77 @@ def idle_repaint_gaps(slugs: Iterable[str], files: Collection[str], root: Path =
     return gaps
 
 
+_SCRIPT_FOCUS = re.compile(r"^[ \t]*(focus[ \t]+(-?\d+)(?:[ \t]+(-?\d+))?)", re.M)
+
+
+def _enum_values(code: str, name: str) -> dict[str, int]:
+    """The members of a C++ `enum class`, each with its number; empty when the code has no such enum."""
+    found = re.search(rf"\benum class {re.escape(name)}\b[^{{;]*\{{([^}}]*)\}}", code)
+    values: dict[str, int] = {}
+    for entry in found[1].split(",") if found else []:
+        member, _, given = entry.partition("=")
+        if member.strip():
+            values[member.strip()] = int(given, 0) if given.strip() else max(values.values(), default=-1) + 1
+    return values
+
+
+def _int_constant(code: str, value: str) -> int | None:
+    """What a C++ integer expression comes to: a number, a `constexpr int` by name or an enum member cast to int."""
+    value = value.strip()
+    if value.isdigit():
+        return int(value)
+    if cast := re.fullmatch(r"static_cast<int>\((\w+)::(\w+)\)", value):
+        return _enum_values(code, cast[1]).get(cast[2])
+    defined = re.search(rf"\bconstexpr int {re.escape(value)}\s*=\s*([^;]+);", code)
+    return _int_constant(code, defined[1]) if defined else None
+
+
+def script_page_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
+    """`focus PAGE [TAB]` lines in products/<slug>/tests/ui naming a page the product's Focus does not have, a tab past
+    Motion's last (Responses, one after the matrix) or a tab on a page that takes none. The editor shows the nearest
+    page it has, so the script checks that one again and passes. Where an editor's own setFocus gives its stations
+    tabs, those are not read."""
+    gaps: list[str] = []
+    for slug in slugs:
+        prefix = f"products/{slug}/"
+        asked = [
+            (f"{path}:{text.count(chr(10), 0, line.start(1)) + 1}: {line[1]}", int(line[2]), int(line[3] or 0))
+            for path in sorted(files)
+            if path.startswith(f"{prefix}tests/ui/") and path.endswith(".txt") and (root / path).is_file()
+            for text in [(root / path).read_text(encoding="utf-8")]
+            for line in _SCRIPT_FOCUS.finditer(text)
+        ]
+        if not asked:
+            continue
+        code = "\n".join(
+            strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+            for path in sorted(files)
+            if path.startswith((f"{prefix}ui/src/", f"{prefix}core/include/"))
+            and path.endswith((".h", ".cpp"))
+            and (root / path).is_file()
+        )
+        pages = _enum_values(code, "Focus")
+        matrix = re.search(r"\.matrixTab\s*=\s*([^,}]+)", code)
+        if matrix:
+            tab = _int_constant(code, matrix[1])
+            last_tab = None if tab is None else tab + 1
+        else:
+            last_tab = max(_enum_values(code, "MotionTab").values(), default=None)
+        if "motion" not in pages or last_tab is None:
+            gaps.append(f"{slug}: no `enum class Focus` with a motion page, or no `.matrixTab`, read in {prefix}ui/src")
+            continue
+        last_page = max(pages.values())
+        only_motion_has_tabs = re.search(r"::setFocus\(int focus, int tab\)\s*\{\s*impl_->context\.show\(", code)
+        for where, page, tab in asked:
+            if not 0 <= page <= last_page:
+                gaps.append(f"{where}: the pages are 0 to {last_page}")
+            elif page == pages["motion"] and not 0 <= tab <= last_tab:
+                gaps.append(f"{where}: Motion's tabs are 0 to {last_tab}")
+            elif page != pages["motion"] and tab and only_motion_has_tabs:
+                gaps.append(f"{where}: page {page} has no tabs")
+    return gaps
+
+
 def mono_to_stereo_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """Effects (built as an AU MusicEffect) with no test under products/<slug>/tests playing a mono track onto a
     stereo output through hba::host::playMonoToStereo."""

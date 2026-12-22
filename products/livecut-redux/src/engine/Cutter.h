@@ -436,7 +436,6 @@ public:
   bool transformedReversed = false;
   std::uint64_t notedActivation = 0;
   std::size_t notedCut = static_cast<std::size_t>(-1);
-  // On the heap, as the phrase log is: a Cutter stays small enough for a test's stack.
   std::unique_ptr<std::array<PlayedCut, playedCutCapacity>> playedCuts;
   std::uint64_t playedTotal = 0;
   double logicalPhrasePosition = 0.0;
@@ -553,5 +552,8 @@ public:
     double blockEnd = 0.0;
     double phrasePosition = 0.0;
 };
+
+static_assert(sizeof(Cutter) <= 256 * 1024,
+              "A test holds three Cutters on its stack, and Windows gives a thread 1 MB: put large state on the heap.");
 
 } // namespace livecut::engine
