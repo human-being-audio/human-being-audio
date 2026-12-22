@@ -1650,6 +1650,8 @@ def two_order_compare_exchange_hits(files: Iterable[str], root: Path = ROOT) -> 
 _REALTIME_STL_CALL = re.compile(
     r"\bstd::(?:ranges::)?fill(?:_n)?\s*\(|(?:\.|->)\s*fill\s*\("
     r"|\bstd::(?:ranges::)?(?:max|min|minmax)\s*(?:<[^<>(){};]*>)?\s*\(\s*\{"
+    r"|\bstd::(?:ranges::)?(?:nth|min|max|minmax)_element\s*\("
+    r"|\bstd::ranges::(?:max|min|minmax)\s*\([^(),]*\)"
 )
 _NONBLOCKING_MARK = re.compile(r"\b[A-Z]+_NONBLOCKING\b|\bclang::nonblocking\b")
 _SCOPE_HEAD = re.compile(r"\b(?:namespace|class|struct|union|enum)\b[^;{}()]*$")

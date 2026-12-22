@@ -1462,7 +1462,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "`[[clang::nonblocking]]`, write the loop, not the algorithm: `for (auto& x : arr) x = v;` "
                 "for `arr.fill(v)` or `std::fill(arr.begin(), arr.end(), v)`, `for (int i = 0; i < n; ++i) "
                 "p[i] = v;` for `std::fill_n(p, n, v)`, and `std::max(a, std::max(b, c))` for "
-                "`std::max({a, b, c})` (likewise `std::min`). Microsoft's STL implements these through "
+                "`std::max({a, b, c})` (likewise `std::min`). `nth_element`, `minmax_element` and `ranges::minmax` "
+                "over a range (likewise `min` and `max`) go the same way. Microsoft's STL implements these through "
                 "helpers that `-Werror=function-effects` rejects, so the Windows build fails while macOS and "
                 "Linux pass:\n" + "\n".join(hits)
             )
@@ -2672,6 +2673,13 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                         "    void clear() noexcept HBA_NONBLOCKING { std::ranges::fill(data, 0); }\n"  # 20 hit
                         "    void load() { data.fill(0); }\n"  # 21 offline
                         "    void tick() [[clang::nonblocking]] { if (on) { data.fill(0); } }\n"  # 22 hit
+                        "    void range() noexcept HBA_NONBLOCKING {\n"
+                        "        const auto [low, high] = std::ranges::minmax(data);\n"  # 24 hit
+                        "        std::nth_element(a, b, c);\n"  # 25 hit
+                        "        const auto it = std::ranges::max_element(data);\n"  # 26 hit
+                        "        const auto [x, y] = std::minmax(a, b);\n"
+                        "        const float ok = std::ranges::max(x, y);\n"
+                        "    }\n"
                         "};\n"
                     ),
                     "products/a/core/src/tables.cpp": "void build() { table.fill(0); }\n",
@@ -2685,7 +2693,7 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             )
             self.assertEqual(
                 [":".join(hit.split(":")[:2]) for hit in repo_rules.realtime_stl_hits(files, root)],
-                [f"products/a/engine/src/engine.cpp:{line}" for line in (3, 9, 12, 13, 14, 16, 17, 20, 22)],
+                [f"products/a/engine/src/engine.cpp:{line}" for line in (3, 9, 12, 13, 14, 16, 17, 20, 22, 24, 25, 26)],
             )
 
     def test_wrapping_millisecond_counter_hits_spare_the_wide_clocks_and_comments(self):

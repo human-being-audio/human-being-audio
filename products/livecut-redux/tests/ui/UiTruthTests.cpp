@@ -10,10 +10,12 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cmath>
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -225,6 +227,75 @@ TEST_CASE("Slice follows different audible beats at 172 BPM and clears its curso
     h->setPlaying(false);
     h->refreshVisuals();
     CHECK(h->visuals().slice.cursor.frames == 0);
+}
+
+TEST_CASE("The strip names the drums Flip laid, once it has laid them", "[ui][truth]") {
+    using P = lc::ParamId;
+    auto h = std::make_unique<lc::ui::Harness>();
+    REQUIRE(h->loadFile(presetPath("jungle-break-chopper.json")));
+    lc::ui::Context ctx(*h);
+    lc::ui::switchPlayer(ctx, true);
+    lc::ui::selectGesture(ctx, 9);
+    h->setParamLive(P::playerChance, 1);
+    h->setParamLive(P::playerEnd, 0);
+    const std::array<std::string, 3> drums{" kick", " snare", " hat"};
+    for (const auto& [hits, asked] :
+         {std::pair{lc::FlipHits::kicks, 0}, {lc::FlipHits::snares, 1}, {lc::FlipHits::hats, 2}}) {
+        h->setParamLive(P::flipHits, static_cast<float>(hits));
+        for (int frame = 0; frame < 60 * 6; ++frame) // over a phrase of four bars at 172 BPM
+            h->refreshVisuals();
+        int named = 0, ahead = 0;
+        for (int frame = 0; frame < 60 * 6; ++frame) {
+            h->refreshVisuals();
+            const auto& phrase = h->visuals().phrase;
+            for (int beat = 0; beat < 16; ++beat) {
+                auto name = lc::ui::beatName(ctx, beat);
+                const bool laid =
+                    beat < phrase.blockCount && phrase.blocks[static_cast<std::size_t>(beat)].drumCount > 0;
+                // A kick with a snare on it may stand in for either.
+                const std::string both = " kick with a snare";
+                for (auto at = name.find(both); at != std::string::npos; at = name.find(both))
+                    name.replace(at, both.size(), drums[static_cast<std::size_t>(asked)]);
+                CAPTURE(beat, name);
+                CHECK((name.find(drums[static_cast<std::size_t>(asked)]) != std::string::npos) == laid);
+                for (int other = 0; other < 3; ++other)
+                    if (other != asked)
+                        CHECK(name.find(drums[static_cast<std::size_t>(other)]) == std::string::npos);
+                named += laid ? 1 : 0;
+                ahead += !laid && name.find("Flip") != std::string::npos ? 1 : 0;
+            }
+        }
+        CHECK(named > 0);
+        CHECK(ahead > 0);
+    }
+}
+
+TEST_CASE("The strip names Flip's drums in a phrase Flip joined partway", "[ui][truth]") {
+    using P = lc::ParamId;
+    auto h = std::make_unique<lc::ui::Harness>();
+    REQUIRE(h->loadFile(presetPath("jungle-break-chopper.json")));
+    for (int frame = 0; frame < 60; ++frame) // into the phrase, which is four bars at 172 BPM
+        h->refreshVisuals();
+    lc::ui::Context ctx(*h);
+    lc::ui::switchPlayer(ctx, true);
+    lc::ui::selectGesture(ctx, 9);
+    h->setParamLive(P::playerChance, 1);
+    h->setParamLive(P::flipHits, static_cast<float>(lc::FlipHits::snares));
+    int named = 0;
+    for (int frame = 0; frame < 60 * 6; ++frame) {
+        h->refreshVisuals();
+        const auto& phrase = h->visuals().phrase;
+        if (phrase.blockCount == 0 || phrase.blocks[0].performanceBeat <= 0)
+            continue;
+        for (int i = 0; i < phrase.blockCount; ++i) {
+            const auto& block = phrase.blocks[static_cast<std::size_t>(i)];
+            const auto name = lc::ui::beatName(ctx, block.performanceBeat);
+            CAPTURE(frame, i, name);
+            CHECK((name.find(" snare") != std::string::npos) == (block.drumCount > 0));
+            named += block.drumCount > 0 ? 1 : 0;
+        }
+    }
+    CHECK(named > 0);
 }
 
 TEST_CASE("Independent pads forecast and pin the values played through the matrix", "[ui][player]") {

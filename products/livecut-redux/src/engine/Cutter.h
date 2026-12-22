@@ -300,6 +300,7 @@ public:
     void renderSource(std::int64_t frame, float& left, float& right, bool advanceBySamples) noexcept HBA_NONBLOCKING;
     void selectTransform(std::int64_t renderFrame) noexcept HBA_NONBLOCKING;
     void renderPerformance(float& left, float& right, std::int64_t bar, double beats) noexcept HBA_NONBLOCKING;
+    void reportFlip() noexcept HBA_NONBLOCKING;
     void noteCutStart(std::int64_t frame) noexcept HBA_NONBLOCKING;
     void applyStructuralChanges(bool allowGridChange = true) noexcept HBA_NONBLOCKING;
     void drop(int sampleOffset, Observer* observer) noexcept HBA_NONBLOCKING;
@@ -382,6 +383,7 @@ public:
   std::unique_ptr<PerformanceReader> performanceReader;
   Performance performanceParams;
   int performanceAge = 0, performanceFrames = 0, performanceGate = 0;
+  unsigned reportedFlips = 0;
   lc::SliceCursor cursor;
   int closedGate = -1;
   LivePlayer::Envelope fractureEnvelope;
