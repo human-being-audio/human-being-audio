@@ -1,0 +1,106 @@
+# A press on a card's title or caption changes nothing: only the plot is played. By pointer and by finger, once and
+# twice (a double-click in a plot resets it). A drag that starts in a plot still runs past its edges.
+param springMode 0
+param morph 0.5
+param swirl 0.6
+tick 12
+# ORBITAL MORPH ARENA, the hint across from it, MORPH A and MORPH B.
+down 90 114
+expect gestures 0
+up 90 114
+dbl 90 114
+down 850 114
+expect gestures 0
+up 850 114
+dbl 850 114
+down 90 340
+expect gestures 0
+up 90 340
+dbl 90 340
+down 880 340
+expect gestures 0
+up 880 340
+dbl 880 340
+# The room beside the arena.
+down 75 226
+expect gestures 0
+up 75 226
+dbl 75 226
+# A drag begun on a title and carried into its plot.
+down 90 114
+drag 420 200
+expect gestures 0
+up 420 200
+# With Spring armed, a caption sets nothing springing.
+param springMode 1
+tick 5
+down 90 114
+expect gestures 0
+up 90 114
+param springMode 0
+tick 5
+# By finger, then in the layout for fingers, whose taller deck covers the stage's foot.
+finger 1 down 90 114
+expect gestures 0
+finger 1 up 90 114
+finger 1 down 850 114
+expect gestures 0
+finger 1 up 850 114
+finger 1 down 90 340
+expect gestures 0
+finger 1 up 90 340
+finger 1 down 880 340
+expect gestures 0
+finger 1 up 880 340
+touch on
+tick 20
+finger 1 down 90 114
+expect gestures 0
+finger 1 up 90 114
+finger 1 down 850 114
+expect gestures 0
+finger 1 up 850 114
+finger 1 down 90 340
+expect gestures 0
+finger 1 up 90 340
+finger 1 down 880 340
+expect gestures 0
+finger 1 up 880 340
+touch off
+tick 30
+expect springMode 0 0.0005
+expect morph 0.5 0.0005
+expect swirl 0.6 0.0005
+expect gestures 0
+# From the arena, over its title and out of the card.
+down 484 260
+expect gestures 2
+drag 70 90
+expect morph 0
+expect swirl 1
+drag 900 345
+expect morph 1
+expect swirl 0
+up 900 345
+# The orb half over the arena's corners, by the part outside: beside the title and over MORPH B.
+param morph 0
+param swirl 1
+tick 12
+down 92 121
+expect gestures 2
+up 92 121
+expect morph 0
+expect swirl 1
+param morph 1
+param swirl 0
+tick 12
+down 876 330
+expect gestures 2
+up 876 330
+expect morph 1
+expect swirl 0
+# A double-click in the arena still resets it.
+dbl 484 260
+expect morph 0.25 0.0005
+expect swirl 0.3 0.0005
+expect gestures 0

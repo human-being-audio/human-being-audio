@@ -1,0 +1,69 @@
+# A press on Fusion Core's readout changes nothing: only the plot is played. By pointer and by finger, once and twice
+# (a double-click in a plot resets it). A drag that starts in a plot still runs past its edges.
+param filterCutoff 950
+param fusionDrive 0.74
+param captureStart 20
+tick 12
+# Fusion Core's readout, along its whole length, and the room beside the pad.
+down 912 337
+expect gestures 0
+up 912 337
+dbl 912 337
+down 1040 337
+expect gestures 0
+up 1040 337
+dbl 1040 337
+down 1180 337
+expect gestures 0
+up 1180 337
+dbl 1180 337
+down 866 270
+expect gestures 0
+up 866 270
+dbl 866 270
+# A drag begun on a title and carried into its plot.
+down 912 337
+drag 1000 280
+expect gestures 0
+up 1000 280
+# By finger, then in the layout for fingers, whose taller deck covers the stage's foot.
+finger 1 down 912 337
+expect gestures 0
+finger 1 up 912 337
+finger 1 down 1040 337
+expect gestures 0
+finger 1 up 1040 337
+touch on
+tick 20
+finger 1 down 912 337
+expect gestures 0
+finger 1 up 912 337
+finger 1 down 1040 337
+expect gestures 0
+finger 1 up 1040 337
+touch off
+tick 30
+expect filterCutoff 950
+expect fusionDrive 0.74 0.0005
+expect captureStart 20
+expect gestures 0
+# From the pad, out over the readout and past its left edge, then up over the waveform.
+down 1040 280
+expect gestures 2
+drag 860 345
+expect fusionDrive 0
+expect filterCutoff 20
+drag 1040 110
+expect fusionDrive 1
+up 1040 110
+# The dot half over the pad's bottom edge, by the half on the readout's side.
+param filterCutoff 950
+param fusionDrive 0
+tick 12
+down 1060 330
+expect gestures 2
+drag 1060 269
+up 1060 269
+expect fusionDrive 0.5 0.01
+expect filterCutoff 950 15
+expect gestures 0

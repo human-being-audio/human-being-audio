@@ -1,4 +1,4 @@
-# A tap on a card's title changes nothing: only the graph under it is played. By finger and by pointer, once and twice
+# A tap on a card's title or readout changes nothing: only the graph is played. By finger and by pointer, once and twice
 # (a double-click resets an orb), at the design's size and in an 11-inch iPad held upright.
 param filt2Model 1
 param filt1Cutoff 800
@@ -21,6 +21,28 @@ drag 700 303
 up 700 303
 down 60 85
 up 60 85
+# The wavetable's readout under the ribbon and the room beside it: a click, a double-click, Shift for FM, a drag into
+# the ribbon.
+down 60 401
+expect gestures 0
+up 60 401
+dbl 60 401
+down 320 401
+expect gestures 0
+up 320 401
+dbl 320 401
+down 30 240
+expect gestures 0
+up 30 240
+shift 1
+down 60 401
+expect gestures 0
+up 60 401
+shift 0
+down 60 401
+drag 300 260
+expect gestures 0
+up 300 260
 tick 30
 expect filt1Cutoff 800
 expect filt1Res 0.5 0.0005
@@ -34,6 +56,9 @@ expect gestures 0
 # By finger, in landscape and upright.
 touch on
 tick 5
+finger 1 down 60 291
+expect gestures 0
+finger 1 up 60 291
 finger 1 down 620 83
 finger 1 up 620 83
 finger 2 down 622 84
@@ -88,4 +113,21 @@ expect filt1Cutoff 255.15 0.5
 expect filt1Res 0.2777 0.005
 expect filt2Cutoff 3000
 expect filt2Res 0.6 0.0005
+touch off
+window 1280 800
+tick 200
+# A drag from the ribbon still runs past it: over the readout and the left edge, then over the title and out.
+down 300 260
+expect gestures 2
+drag 20 405
+expect oscAPos 0
+expect oscAWarp -1
+drag 600 70
+expect oscAPos 1
+expect oscAWarp 1
+up 600 70
+dbl 300 260
+expect oscAPos 0.32 0.0005
+expect oscAWarp 0.16 0.0005
+expect gestures 0
 tick 200

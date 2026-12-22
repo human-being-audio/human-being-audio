@@ -535,6 +535,9 @@ class CymbalDiscStage final : public visage::Frame, public Live {
             return;
         }
 
+        if (!plot().contains(e.position))
+            return;
+
         if (e.isAltDown()) {
             if (depthDrag_.begin(ctx_, ParamId::clutchOpen, e.position.y)) {
                 redraw();
@@ -673,12 +676,16 @@ class CymbalDiscStage final : public visage::Frame, public Live {
         redraw();
     }
 
+    // Strike across and Clutch up: the plate and its strike point stay inside it.
+    visage::Bounds plot() const {
+        const float x = ctx_.px(46.0f), y = ctx_.px(44.0f);
+        return {x, y, std::max(1.0f, width() - 2.0f * x), std::max(1.0f, height() - y - ctx_.px(46.0f))};
+    }
+
     void applySurfacePos(float mx, float my) {
-        const float padX = ctx_.px(46.0f);
-        const float padTop = ctx_.px(44.0f);
-        const float padBot = ctx_.px(46.0f);
-        const float u = std::clamp((mx - padX) / std::max(1.0f, width() - 2.0f * padX), 0.0f, 1.0f);
-        const float v = std::clamp(1.0f - (my - padTop) / std::max(1.0f, height() - padTop - padBot), 0.0f, 1.0f);
+        const visage::Bounds plate = plot();
+        const float u = std::clamp((mx - plate.x()) / plate.width(), 0.0f, 1.0f);
+        const float v = std::clamp(1.0f - (my - plate.y()) / plate.height(), 0.0f, 1.0f);
         ctx_.model.set(ParamId::plateStrike, ctx_.model.throughRoutes(ParamId::plateStrike, u));
         ctx_.model.set(ParamId::clutchOpen, ctx_.model.throughRoutes(ParamId::clutchOpen, v));
     }
@@ -776,10 +783,8 @@ class ClutchShakerCard final : public visage::Frame, public Live {
 
         // Left Sub-Zone: Vertical Foot-Clutch Pedestal Gauge
         const float clutch = std::clamp(clutchSmooth_.value, 0.0f, 1.0f);
-        const float lx = ctx_.px(12.0f);
-        const float ly = ctx_.px(34.0f);
-        const float lw = ctx_.px(62.0f);
-        const float lh = h - ctx_.px(62.0f);
+        const visage::Bounds pedal = pedalPlot();
+        const float lx = pedal.x(), ly = pedal.y(), lw = pedal.width(), lh = pedal.height();
         const float lcx = lx + lw * 0.5f;
 
         canvas.setColor(hba::ui::colour::withAlpha(t.bg, 0.72f));
@@ -814,10 +819,8 @@ class ClutchShakerCard final : public visage::Frame, public Live {
                 visage::Font::kCenter, lw);
 
         // Right Sub-Zone: Live PhISEM 24-Particle Shaker Chamber
-        const float rx = lx + lw + ctx_.px(8.0f);
-        const float rw = w - rx - ctx_.px(10.0f);
-        const float ry = ly;
-        const float rh = lh;
+        const visage::Bounds chamber = shakerPlot();
+        const float rx = chamber.x(), ry = chamber.y(), rw = chamber.width(), rh = chamber.height();
         canvas.setColor(hba::ui::colour::withAlpha(t.bg, 0.80f));
         canvas.roundedRectangle(rx, ry, rw, rh, ctx_.px(6.0f));
         const float shkE = shakerGlow_.value;
@@ -870,12 +873,12 @@ class ClutchShakerCard final : public visage::Frame, public Live {
             redraw();
             return;
         }
-        if (e.position.x < ctx_.px(80.0f)) {
+        if (pedalPlot().contains(e.position)) {
             dragMode_ = 1;
             ctx_.model.begin(ParamId::clutchOpen);
             applyClutchY(e.position.y);
             ctx_.model.triggerHit(0, 0.82f, ctx_.model.get(ParamId::clutchOpen));
-        } else {
+        } else if (shakerPlot().contains(e.position)) {
             dragMode_ = 2;
             ctx_.model.begin(ParamId::shakerDensity);
             ctx_.model.begin(ParamId::shakerTone);
@@ -924,20 +927,26 @@ class ClutchShakerCard final : public visage::Frame, public Live {
         return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
     }
 
+    visage::Bounds pedalPlot() const {
+        return {ctx_.px(12.0f), ctx_.px(34.0f), ctx_.px(62.0f), std::max(1.0f, height() - ctx_.px(62.0f))};
+    }
+
+    visage::Bounds shakerPlot() const {
+        const visage::Bounds pedal = pedalPlot();
+        const float x = pedal.right() + ctx_.px(8.0f);
+        return {x, pedal.y(), std::max(1.0f, width() - x - ctx_.px(10.0f)), pedal.height()};
+    }
+
     void applyClutchY(float py) {
-        const float ly = ctx_.px(34.0f);
-        const float lh = height() - ctx_.px(62.0f);
-        const float u = std::clamp(1.0f - (py - ly) / std::max(1.0f, lh), 0.0f, 1.0f);
+        const visage::Bounds pedal = pedalPlot();
+        const float u = std::clamp(1.0f - (py - pedal.y()) / pedal.height(), 0.0f, 1.0f);
         ctx_.model.set(ParamId::clutchOpen, ctx_.model.throughRoutes(ParamId::clutchOpen, u));
     }
 
     void applyShakerXY(float px, float py) {
-        const float rx = ctx_.px(82.0f);
-        const float rw = std::max(1.0f, width() - rx - ctx_.px(10.0f));
-        const float ry = ctx_.px(34.0f);
-        const float rh = std::max(1.0f, height() - ctx_.px(62.0f));
-        const float u = std::clamp((px - rx) / rw, 0.0f, 1.0f);
-        const float v = std::clamp(1.0f - (py - ry) / rh, 0.0f, 1.0f);
+        const visage::Bounds chamber = shakerPlot();
+        const float u = std::clamp((px - chamber.x()) / chamber.width(), 0.0f, 1.0f);
+        const float v = std::clamp(1.0f - (py - chamber.y()) / chamber.height(), 0.0f, 1.0f);
         ctx_.model.set(ParamId::shakerDensity, ctx_.model.throughRoutes(ParamId::shakerDensity, u));
         const float tone = 900.0f * std::pow(12000.0f / 900.0f, v);
         ctx_.model.set(ParamId::shakerTone, ctx_.model.throughRoutes(ParamId::shakerTone, tone));
@@ -1042,10 +1051,8 @@ class MetalSpectrumCard final : public visage::Frame, public Live {
         drawPill(logicRect_, upper(choices::metalLogic[static_cast<std::size_t>(logic)]), brassLight(),
                  hoverPill_ == 2);
 
-        const float gx = ctx_.px(14.0f);
-        const float gy = ctx_.px(34.0f);
-        const float gw = w - ctx_.px(28.0f);
-        const float gh = h - ctx_.px(54.0f);
+        const visage::Bounds graph = plot();
+        const float gx = graph.x(), gy = graph.y(), gw = graph.width(), gh = graph.height();
 
         hline(canvas, gx, dbToY(0.0f, gy, gh), gw, ctx_.px(1.0f), t.inkA(0.11f));
         hline(canvas, gx, dbToY(-12.0f, gy, gh), gw, ctx_.px(1.0f), t.inkA(0.05f));
@@ -1113,10 +1120,10 @@ class MetalSpectrumCard final : public visage::Frame, public Live {
         }
 
         // Draggable Orbs: M (Metal BP Freq x Q) & H (HP Cutoff x Res)
-        const auto mPt = orbPoint(0, played, gx, gy, gw, gh);
-        const auto hPt = orbPoint(1, played, gx, gy, gw, gh);
+        const auto mPt = orbPoint(0, played);
+        const auto hPt = orbPoint(1, played);
         auto drawOrb = [&](visage::Point pt, const char* tag, unsigned col, bool active) {
-            const float rad = ctx_.px(active ? 8.5f : 7.0f);
+            const float rad = ctx_.px(active ? 8.5f : kOrbR);
             canvas.setColor(hba::ui::colour::withAlpha(col, 0.25f));
             canvas.circle(pt.x - rad - ctx_.px(3.0f), pt.y - rad - ctx_.px(3.0f), 2.0f * (rad + ctx_.px(3.0f)));
             canvas.setColor(col);
@@ -1161,16 +1168,15 @@ class MetalSpectrumCard final : public visage::Frame, public Live {
             return;
         }
 
-        const float gx = ctx_.px(14.0f);
-        const float gy = ctx_.px(34.0f);
-        const float gw = width() - ctx_.px(28.0f);
-        const float gh = height() - ctx_.px(54.0f);
         const Params played = ctx_.model.playedParams();
-        const auto mPt = orbPoint(0, played, gx, gy, gw, gh);
-        const auto hPt = orbPoint(1, played, gx, gy, gw, gh);
+        const auto mPt = orbPoint(0, played);
+        const auto hPt = orbPoint(1, played);
         const float dM = std::hypot(e.position.x - mPt.x, e.position.y - mPt.y);
         const float dH = std::hypot(e.position.x - hPt.x, e.position.y - hPt.y);
         const int picked = (dM <= dH) ? 0 : 1;
+        // In the plot, or on the part of an orb drawn past its edge.
+        if (!plot().contains(e.position) && std::min(dM, dH) > ctx_.px(kOrbR))
+            return;
 
         if (e.isAltDown()) {
             if (depthDrag_.begin(ctx_, picked == 0 ? ParamId::metalBpFreq : ParamId::hpCutoff, e.position.y)) {
@@ -1250,7 +1256,16 @@ class MetalSpectrumCard final : public visage::Frame, public Live {
         redraw();
     }
 
-    visage::Point orbPoint(int idx, const Params& p, float gx, float gy, float gw, float gh) const {
+    static constexpr float kOrbR = 7.0f;
+
+    visage::Bounds plot() const {
+        return {ctx_.px(14.0f), ctx_.px(34.0f), std::max(1.0f, width() - ctx_.px(28.0f)),
+                std::max(1.0f, height() - ctx_.px(54.0f))};
+    }
+
+    visage::Point orbPoint(int idx, const Params& p) const {
+        const visage::Bounds graph = plot();
+        const float gx = graph.x(), gy = graph.y(), gw = graph.width(), gh = graph.height();
         if (idx == 0) {
             const float x = gx + freqToUnit(p[ParamId::metalBpFreq]) * gw;
             const float qNorm = std::clamp((p[ParamId::metalBpQ] - 0.5f) / 7.5f, 0.0f, 1.0f);
@@ -1262,12 +1277,9 @@ class MetalSpectrumCard final : public visage::Frame, public Live {
     }
 
     void applyOrb(float mx, float my) {
-        const float gx = ctx_.px(14.0f);
-        const float gy = ctx_.px(34.0f);
-        const float gw = std::max(1.0f, width() - ctx_.px(28.0f));
-        const float gh = std::max(1.0f, height() - ctx_.px(54.0f));
-        const float u = std::clamp((mx - gx) / gw, 0.0f, 1.0f);
-        const float v = std::clamp(1.0f - (my - gy) / gh, 0.0f, 1.0f);
+        const visage::Bounds graph = plot();
+        const float u = std::clamp((mx - graph.x()) / graph.width(), 0.0f, 1.0f);
+        const float v = std::clamp(1.0f - (my - graph.y()) / graph.height(), 0.0f, 1.0f);
         if (dragOrb_ == 0) {
             const float hz = std::clamp(unitToFreq(u), 600.0f, 18000.0f);
             ctx_.model.set(ParamId::metalBpFreq, ctx_.model.throughRoutes(ParamId::metalBpFreq, hz));

@@ -198,14 +198,11 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         canvas.setColor(0xff0b0d10u);
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
 
-        const float padX = ctx_.px(10.0f);
-        const float topHud = ctx_.px(34.0f);
-        const float stripH = ctx_.px(16.0f);
-        const float botHud = ctx_.px(22.0f);
-        const float mapX = padX;
-        const float mapY = topHud;
-        const float mapW = std::max(16.0f, w - 2.0f * padX);
-        const float mapH = std::max(16.0f, h - topHud - stripH - botHud);
+        const float topHud = ctx_.px(kTopH);
+        const float stripH = ctx_.px(kStripH);
+        const float botHud = ctx_.px(kFootH);
+        const visage::Bounds map = plot();
+        const float mapX = map.x(), mapY = map.y(), mapW = map.width(), mapH = map.height();
         const float stripY = mapY + mapH;
 
         const auto toPxX = [&](float u) { return mapX + std::clamp(u, 0.0f, 1.0f) * mapW; };
@@ -411,7 +408,7 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         // Primary cursor orb (rest position ring + live modulated core).
         const float restPxX = toPxX(restX);
         const float restPxY = toPxY(restY);
-        const float ringR = ctx_.px(8.5f);
+        const float ringR = ctx_.px(kCursorR);
         canvas.setColor(hba::ui::colour::withAlpha(frozen ? warmLight() : t.accent, 0.22f));
         canvas.circle(curPxX - ctx_.px(15.0f), curPxY - ctx_.px(15.0f), ctx_.px(30.0f));
         canvas.setColor(hba::ui::colour::withAlpha(t.ink, 0.90f));
@@ -637,6 +634,12 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             return;
         }
 
+        if (!takesPress(e.position)) {
+            if (e.isLeftButton())
+                ctx_.setFocus(Focus::terrain);
+            return;
+        }
+
         // Right-click on any Voronoi tile toggles Freeze cleanly at that tile!
         if (e.isRightButton()) {
             const auto [u, v] = pixelToMap(e.position.x, e.position.y);
@@ -810,15 +813,27 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         return -1;
     }
 
+    static constexpr float kPadX = 10.0f, kTopH = 34.0f, kStripH = 16.0f, kFootH = 22.0f, kCursorR = 8.5f;
+
+    visage::Bounds plot() const {
+        const float x = ctx_.px(kPadX), y = ctx_.px(kTopH);
+        return {x, y, std::max(16.0f, width() - 2.0f * x),
+                std::max(16.0f, height() - y - ctx_.px(kStripH) - ctx_.px(kFootH))};
+    }
+
+    // On the terrain, or on the part of the cursor's ring drawn past its edge.
+    bool takesPress(visage::Point at) const {
+        const visage::Bounds map = plot();
+        const Params& rest = ctx_.model.restParams();
+        const float x = map.x() + std::clamp(rest[ParamId::cursorX], 0.0f, 1.0f) * map.width();
+        const float y = map.y() + (1.0f - std::clamp(rest[ParamId::cursorY], 0.0f, 1.0f)) * map.height();
+        return map.contains(at) || std::hypot(at.x - x, at.y - y) <= ctx_.px(kCursorR);
+    }
+
     std::pair<float, float> pixelToMap(float px, float py) const {
-        const float padX = ctx_.px(10.0f);
-        const float topHud = ctx_.px(34.0f);
-        const float stripH = ctx_.px(16.0f);
-        const float botHud = ctx_.px(22.0f);
-        const float mapW = std::max(16.0f, width() - 2.0f * padX);
-        const float mapH = std::max(16.0f, height() - topHud - stripH - botHud);
-        const float u = std::clamp((px - padX) / mapW, 0.01f, 0.99f);
-        const float v = std::clamp(1.0f - (py - topHud) / mapH, 0.01f, 0.99f);
+        const visage::Bounds map = plot();
+        const float u = std::clamp((px - map.x()) / map.width(), 0.01f, 0.99f);
+        const float v = std::clamp(1.0f - (py - map.y()) / map.height(), 0.01f, 0.99f);
         return {u, v};
     }
 
@@ -1006,10 +1021,8 @@ class GrainPrismCard final : public visage::Frame, public Live {
         }
 
         // Waveform & C^2 Adaptive Grain Window plot.
-        const float gx = ctx_.px(12.0f);
-        const float gy = ctx_.px(34.0f);
-        const float gw = std::max(16.0f, w - ctx_.px(24.0f));
-        const float gh = std::max(16.0f, h - ctx_.px(58.0f));
+        const visage::Bounds graph = plot();
+        const float gx = graph.x(), gy = graph.y(), gw = graph.width(), gh = graph.height();
         const float midY = gy + gh * 0.54f;
 
         hline(canvas, gx, midY, gw, ctx_.px(1.0f), t.inkA(0.08f));
@@ -1073,14 +1086,11 @@ class GrainPrismCard final : public visage::Frame, public Live {
 
         // Luminous interactive window-sculpt handle (X = Grain Size, Y = Smoothness).
         {
-            const float sizeU =
-                std::clamp(std::log(std::clamp(sizeMs, 18.0f, 360.0f) / 18.0f) / std::log(20.0f), 0.0f, 1.0f);
-            const float hx = gx + sizeU * gw;
-            const float hy = gy + (1.0f - std::clamp(smooth, 0.0f, 1.0f)) * gh * 0.86f + gh * 0.06f;
+            const auto [hx, hy] = handleAt(sizeMs, smooth);
             canvas.setColor(hba::ui::colour::withAlpha(iceLight(), dragging_ ? 0.30f : 0.16f));
             canvas.circle(hx - ctx_.px(10.0f), hy - ctx_.px(10.0f), ctx_.px(20.0f));
             canvas.setColor(t.inkA(0.88f));
-            canvas.ring(hx - ctx_.px(5.0f), hy - ctx_.px(5.0f), ctx_.px(10.0f), ctx_.px(1.35f));
+            canvas.ring(hx - ctx_.px(kHandleR), hy - ctx_.px(kHandleR), ctx_.px(2.0f * kHandleR), ctx_.px(1.35f));
             canvas.setColor(iceLight());
             canvas.circle(hx - ctx_.px(2.2f), hy - ctx_.px(2.2f), ctx_.px(4.4f));
         }
@@ -1121,6 +1131,8 @@ class GrainPrismCard final : public visage::Frame, public Live {
             return;
         }
         ctx_.setFocus(Focus::grain);
+        if (!takesPress(e.position))
+            return;
         if (e.repeat_click_count >= 2) {
             ctx_.model.beginPair(ParamId::grainSizeMs, ParamId::smoothness);
             ctx_.model.set(ParamId::grainSizeMs, spec(ParamId::grainSizeMs).def);
@@ -1160,13 +1172,32 @@ class GrainPrismCard final : public visage::Frame, public Live {
     }
 
   private:
+    static constexpr float kHandleR = 5.0f;
+
+    visage::Bounds plot() const {
+        return {ctx_.px(12.0f), ctx_.px(34.0f), std::max(16.0f, width() - ctx_.px(24.0f)),
+                std::max(16.0f, height() - ctx_.px(58.0f))};
+    }
+
+    visage::Point handleAt(float sizeMs, float smooth) const {
+        const visage::Bounds graph = plot();
+        const float sizeU =
+            std::clamp(std::log(std::clamp(sizeMs, 18.0f, 360.0f) / 18.0f) / std::log(20.0f), 0.0f, 1.0f);
+        return {graph.x() + sizeU * graph.width(),
+                graph.y() + (1.0f - std::clamp(smooth, 0.0f, 1.0f)) * graph.height() * 0.86f + graph.height() * 0.06f};
+    }
+
+    // On the plot, or on the part of the handle drawn past its edge.
+    bool takesPress(visage::Point at) const {
+        const auto [x, y] = handleAt(ctx_.model.played(static_cast<int>(ParamId::grainSizeMs)),
+                                     ctx_.model.played(static_cast<int>(ParamId::smoothness)));
+        return plot().contains(at) || std::hypot(at.x - x, at.y - y) <= ctx_.px(kHandleR);
+    }
+
     void applyPrismAt(float px, float py) {
-        const float gx = ctx_.px(12.0f);
-        const float gy = ctx_.px(34.0f);
-        const float gw = std::max(16.0f, width() - ctx_.px(24.0f));
-        const float gh = std::max(16.0f, height() - ctx_.px(58.0f));
-        const float u = std::clamp((px - gx) / gw, 0.0f, 1.0f);
-        const float v = std::clamp(1.0f - (py - gy) / gh, 0.0f, 1.0f);
+        const visage::Bounds graph = plot();
+        const float u = std::clamp((px - graph.x()) / graph.width(), 0.0f, 1.0f);
+        const float v = std::clamp(1.0f - (py - graph.y()) / graph.height(), 0.0f, 1.0f);
         ctx_.model.set(ParamId::grainSizeMs, 18.0f * std::pow(20.0f, u));
         ctx_.model.set(ParamId::smoothness, v);
         redraw();
@@ -1258,10 +1289,8 @@ class SculptPadCard final : public visage::Frame, public Live {
         caps(canvas, ctx_, subBuf, ctx_.px(12.0f), ctx_.px(11.0f), ctx_.px(11.0f), subOn ? 0.90f : 0.44f, 8.2f,
              visage::Font::kRight, w - ctx_.px(24.0f), subOn ? t.accent : t.ink);
 
-        const float gx = ctx_.px(12.0f);
-        const float gy = ctx_.px(30.0f);
-        const float gw = std::max(16.0f, w - ctx_.px(24.0f));
-        const float gh = std::max(16.0f, h - ctx_.px(56.0f));
+        const visage::Bounds graph = plot();
+        const float gx = graph.x(), gy = graph.y(), gw = graph.width(), gh = graph.height();
         const float zeroY = gy + gh * 0.42f;
 
         // Subtle dB reference grid.
@@ -1301,14 +1330,13 @@ class SculptPadCard final : public visage::Frame, public Live {
         // 3. Draggable 2D CUTOFF (X) x WARMTH (Y) performance handle!
         const float cutHz = p[ParamId::filterCutoff];
         const float warmth = std::clamp(p[ParamId::warmth], 0.0f, 1.0f);
-        const float hx = gx + freqToUnit(cutHz) * gw;
-        const float hy = gy + (1.0f - warmth) * gh;
+        const auto [hx, hy] = handleAt(p);
 
         const unsigned hCol = hba::ui::colour::lerpArgb(iceLight(), warmLight(), warmth);
         canvas.setColor(hba::ui::colour::withAlpha(hCol, 0.22f));
         canvas.circle(hx - ctx_.px(12.0f), hy - ctx_.px(12.0f), ctx_.px(24.0f));
         canvas.setColor(t.inkA(0.92f));
-        canvas.ring(hx - ctx_.px(6.5f), hy - ctx_.px(6.5f), ctx_.px(13.0f), ctx_.px(1.5f));
+        canvas.ring(hx - ctx_.px(kHandleR), hy - ctx_.px(kHandleR), ctx_.px(2.0f * kHandleR), ctx_.px(1.5f));
         canvas.setColor(hCol);
         canvas.circle(hx - ctx_.px(2.8f), hy - ctx_.px(2.8f), ctx_.px(5.6f));
 
@@ -1336,6 +1364,8 @@ class SculptPadCard final : public visage::Frame, public Live {
             return;
         ctx_.hideTip();
         ctx_.setFocus(Focus::filter);
+        if (!takesPress(e.position))
+            return;
         dragging_ = true;
         shiftDrag_ = e.isShiftDown();
         const ParamId yParam = shiftDrag_ ? ParamId::filterRes : ParamId::warmth;
@@ -1369,13 +1399,29 @@ class SculptPadCard final : public visage::Frame, public Live {
     }
 
   private:
+    static constexpr float kHandleR = 6.5f;
+
+    visage::Bounds plot() const {
+        return {ctx_.px(12.0f), ctx_.px(30.0f), std::max(16.0f, width() - ctx_.px(24.0f)),
+                std::max(16.0f, height() - ctx_.px(56.0f))};
+    }
+
+    visage::Point handleAt(const Params& p) const {
+        const visage::Bounds graph = plot();
+        return {graph.x() + freqToUnit(p[ParamId::filterCutoff]) * graph.width(),
+                graph.y() + (1.0f - std::clamp(p[ParamId::warmth], 0.0f, 1.0f)) * graph.height()};
+    }
+
+    // On the plot, or on the part of the handle drawn past its edge.
+    bool takesPress(visage::Point at) const {
+        const auto [x, y] = handleAt(ctx_.model.playedParams());
+        return plot().contains(at) || std::hypot(at.x - x, at.y - y) <= ctx_.px(kHandleR);
+    }
+
     void applyAt(float px, float py) {
-        const float gx = ctx_.px(12.0f);
-        const float gy = ctx_.px(30.0f);
-        const float gw = std::max(16.0f, width() - ctx_.px(24.0f));
-        const float gh = std::max(16.0f, height() - ctx_.px(56.0f));
-        const float u = std::clamp((px - gx) / gw, 0.0f, 1.0f);
-        const float v = std::clamp(1.0f - (py - gy) / gh, 0.0f, 1.0f);
+        const visage::Bounds graph = plot();
+        const float u = std::clamp((px - graph.x()) / graph.width(), 0.0f, 1.0f);
+        const float v = std::clamp(1.0f - (py - graph.y()) / graph.height(), 0.0f, 1.0f);
         ctx_.model.set(ParamId::filterCutoff, unitToFreq(u));
         ctx_.model.set(shiftDrag_ ? ParamId::filterRes : ParamId::warmth, v);
         redraw();

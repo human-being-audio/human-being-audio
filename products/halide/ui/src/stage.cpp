@@ -154,12 +154,9 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
 
         const float topHud = ctx_.px(kTitleH);
-        const float botHud = ctx_.px(26.0f);
-        const float padX = ctx_.px(14.0f);
-        const float plotX = padX;
-        const float plotY = topHud + ctx_.px(8.0f);
-        const float plotW = std::max(32.0f, w - 2.0f * padX);
-        const float plotH = std::max(32.0f, h - topHud - botHud - ctx_.px(16.0f));
+        const float botHud = ctx_.px(kReadoutH);
+        const visage::Bounds ribbon = plot();
+        const float plotX = ribbon.x(), plotY = ribbon.y(), plotW = ribbon.width(), plotH = ribbon.height();
 
         const int tableIdx = ctx_.model.restParams().wavetableIndex();
         const auto modMode = static_cast<OscModMode>(choiceOf(ctx_, ParamId::oscAModMode));
@@ -488,7 +485,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             return;
 
         ctx_.setFocus(Focus::oscA);
-        if (e.position.y < ctx_.px(kTitleH)) // the title's row, not the ribbon
+        if (!plot().contains(e.position)) // the title or the readout, not the ribbon
             return;
         if (e.repeat_click_count >= 2) {
             ctx_.model.beginPair(ParamId::oscAPos, ParamId::oscAWarp);
@@ -576,7 +573,14 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
     }
 
   private:
-    static constexpr float kTitleH = 34.0f;
+    static constexpr float kTitleH = 34.0f, kReadoutH = 26.0f;
+
+    // The ribbon's room: its handle never reaches the edge.
+    visage::Bounds plot() const {
+        const float x = ctx_.px(14.0f), y = ctx_.px(kTitleH) + ctx_.px(8.0f);
+        return {x, y, std::max(32.0f, width() - 2.0f * x),
+                std::max(32.0f, height() - ctx_.px(kTitleH) - ctx_.px(kReadoutH) - ctx_.px(16.0f))};
+    }
     struct Chip {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         const char* label = "";
@@ -626,13 +630,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
 
     void applyDrag(float px, float py) {
         // Exact inverse of sliceGeometry so the glowing orb stays locked 1:1 under the mouse cursor.
-        const float topHud = ctx_.px(kTitleH);
-        const float botHud = ctx_.px(26.0f);
-        const float padX = ctx_.px(14.0f);
-        const float plotX = padX;
-        const float plotY = topHud + ctx_.px(8.0f);
-        const float plotW = std::max(32.0f, width() - 2.0f * padX);
-        const float plotH = std::max(32.0f, height() - topHud - botHud - ctx_.px(16.0f));
+        const visage::Bounds ribbon = plot();
+        const float plotX = ribbon.x(), plotY = ribbon.y(), plotW = ribbon.width(), plotH = ribbon.height();
         const float frontY = plotY + 0.82f * plotH;
         const float backY = plotY + 0.22f * plotH;
         const float pos = std::clamp((frontY - py) / std::max(16.0f, frontY - backY), 0.0f, 1.0f);

@@ -255,13 +255,7 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
                 lastSpringM_ = nextM;
                 lastSpringS_ = nextS;
                 if (!settled) {
-                    const auto& eng = ctx_.model.visuals().engine;
-                    const float liveM = ctx_.model.sounding()
-                                            ? std::clamp(eng.effectiveMorph, 0.0f, 1.0f)
-                                            : std::clamp(ctx_.model.restParams()[ParamId::morph], 0.0f, 1.0f);
-                    const float liveS = ctx_.model.sounding()
-                                            ? std::clamp(eng.effectiveSwirl, 0.0f, 1.0f)
-                                            : std::clamp(ctx_.model.restParams()[ParamId::swirl], 0.0f, 1.0f);
+                    const auto [liveM, liveS] = playedUnit();
                     pushTrail(liveM, liveS);
                 }
                 if (!springing_)
@@ -288,10 +282,8 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
 
         panelBackground(canvas, ctx_, 0.0f, 0.0f, width(), height());
 
-        const float padX = ctx_.px(38.0f);
-        const float padY = ctx_.px(28.0f);
-        const float innerW = std::max(1.0f, width() - padX * 2.0f);
-        const float innerH = std::max(1.0f, height() - padY * 2.0f);
+        const visage::Bounds arena = plot();
+        const float padX = arena.x(), padY = arena.y(), innerW = arena.width(), innerH = arena.height();
         const float cx = width() * 0.5f;
         const float cy = height() * 0.5f;
 
@@ -432,8 +424,7 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
         // Draw THE MORPH ORB (live playable X = Morph, Y = Swirl centerpiece!).
         const float restM = std::clamp(ctx_.model.restParams()[ParamId::morph], 0.0f, 1.0f);
         const float restS = std::clamp(ctx_.model.restParams()[ParamId::swirl], 0.0f, 1.0f);
-        const float liveM = sounding ? std::clamp(eng.effectiveMorph, 0.0f, 1.0f) : restM;
-        const float liveS = sounding ? std::clamp(eng.effectiveSwirl, 0.0f, 1.0f) : restS;
+        const auto [liveM, liveS] = playedUnit();
 
         const float restX = padX + restM * innerW;
         const float restY = padY + (1.0f - restS) * innerH;
@@ -500,7 +491,7 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
         canvas.setColor(hba::ui::colour::withAlpha(orbCol, dragging_ ? 0.26f : 0.16f));
         canvas.circle(orbX - outerGlowR, orbY - outerGlowR, outerGlowR * 2.0f);
 
-        const float midR = ctx_.px(13.5f);
+        const float midR = ctx_.px(kOrbR);
         canvas.setColor(hba::ui::colour::withAlpha(orbCol, 0.35f));
         canvas.circle(orbX - midR, orbY - midR, midR * 2.0f);
         canvas.setColor(hba::ui::colour::withAlpha(orbCol, 0.96f));
@@ -559,6 +550,9 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
             redraw();
             return;
         }
+
+        if (!takesPress(e.position))
+            return;
 
         if (e.repeatClickCount() >= 2) {
             ctx_.settle(ParamId::morph);
@@ -663,13 +657,34 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
             gestureOpen_ = false;
         }
     }
+    static constexpr float kOrbR = 13.5f;
+
+    visage::Bounds plot() const {
+        const float padX = ctx_.px(38.0f), padY = ctx_.px(28.0f);
+        return {padX, padY, std::max(1.0f, width() - padX * 2.0f), std::max(1.0f, height() - padY * 2.0f)};
+    }
+
+    // Morph and Swirl as they play: what the orb shows.
+    visage::Point playedUnit() const {
+        const auto& eng = ctx_.model.visuals().engine;
+        const auto& rest = ctx_.model.restParams();
+        const bool sounding = ctx_.model.sounding();
+        return {std::clamp(sounding ? eng.effectiveMorph : rest[ParamId::morph], 0.0f, 1.0f),
+                std::clamp(sounding ? eng.effectiveSwirl : rest[ParamId::swirl], 0.0f, 1.0f)};
+    }
+
+    // In the arena, or on the part of the orb drawn past its edge.
+    bool takesPress(visage::Point at) const {
+        const visage::Bounds arena = plot();
+        const visage::Point unit = playedUnit();
+        const float x = arena.x() + unit.x * arena.width(), y = arena.y() + (1.0f - unit.y) * arena.height();
+        return arena.contains(at) || std::hypot(at.x - x, at.y - y) <= ctx_.px(kOrbR);
+    }
+
     visage::Point arenaToUnit(visage::Point p) const {
-        const float padX = ctx_.px(38.0f);
-        const float padY = ctx_.px(28.0f);
-        const float innerW = std::max(1.0f, width() - padX * 2.0f);
-        const float innerH = std::max(1.0f, height() - padY * 2.0f);
-        const float ux = std::clamp((p.x - padX) / innerW, 0.0f, 1.0f);
-        const float uy = std::clamp(1.0f - (p.y - padY) / innerH, 0.0f, 1.0f);
+        const visage::Bounds arena = plot();
+        const float ux = std::clamp((p.x - arena.x()) / arena.width(), 0.0f, 1.0f);
+        const float uy = std::clamp(1.0f - (p.y - arena.y()) / arena.height(), 0.0f, 1.0f);
         return {ux, uy};
     }
 
@@ -692,10 +707,8 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
     }
 
     int nodeAt(visage::Point p) const {
-        const float padX = ctx_.px(38.0f);
-        const float padY = ctx_.px(28.0f);
-        const float innerW = std::max(1.0f, width() - padX * 2.0f);
-        const float innerH = std::max(1.0f, height() - padY * 2.0f);
+        const visage::Bounds arena = plot();
+        const float padX = arena.x(), padY = arena.y(), innerW = arena.width(), innerH = arena.height();
         const float hitR = ctx_.px(28.0f);
         for (int n = 0; n < kNodeCount; ++n) {
             const auto un = static_cast<std::size_t>(n);
@@ -724,10 +737,8 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
     }
 
     void syncHotspots() {
-        const float padX = ctx_.px(38.0f);
-        const float padY = ctx_.px(28.0f);
-        const float innerW = std::max(1.0f, width() - padX * 2.0f);
-        const float innerH = std::max(1.0f, height() - padY * 2.0f);
+        const visage::Bounds arena = plot();
+        const float padX = arena.x(), padY = arena.y(), innerW = arena.width(), innerH = arena.height();
         const float r = ctx_.px(26.0f);
         for (int n = 0; n < kNodeCount; ++n) {
             const auto un = static_cast<std::size_t>(n);
