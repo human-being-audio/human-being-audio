@@ -124,9 +124,9 @@
     "focus": [108, 202, 1640, 504],
     "detail": "07-freeze-grains.webp",
     "shots": [
-      {"file": "lineage/v2/takes/reese.mov", "onset": 1.37666, "sha256": "cae4fbd7d97b6a28e8fc35c8a0d03c6c17a117e61c410aef92e3c77251b09597", "bar": 5},
-      {"file": "lineage/v2/takes/strata.mov", "onset": 1.356592, "sha256": "0db8e7e3bbcbe1735b5c8253764656bd0f0bd111ccd4e9d4d9926c979bf623f4", "bar": 5},
-      {"file": "lineage/v2/takes/fang.mov", "onset": 1.369751, "sha256": "0ac9fa0b40d751ffce0f6b2cadcfe88fcf93c8f03e53fe0cae2bcef12e45610d", "bar": 5}
+      {"file": "subprint/v2/takes/reese.mov", "onset": 1.37666, "sha256": "cae4fbd7d97b6a28e8fc35c8a0d03c6c17a117e61c410aef92e3c77251b09597", "bar": 5},
+      {"file": "subprint/v2/takes/strata.mov", "onset": 1.356592, "sha256": "0db8e7e3bbcbe1735b5c8253764656bd0f0bd111ccd4e9d4d9926c979bf623f4", "bar": 5},
+      {"file": "subprint/v2/takes/fang.mov", "onset": 1.369751, "sha256": "0ac9fa0b40d751ffce0f6b2cadcfe88fcf93c8f03e53fe0cae2bcef12e45610d", "bar": 5}
     ]
   },
   "livecut-redux": {
@@ -214,9 +214,9 @@
     "focus": [42, 126, 2468, 662],
     "detail": "05-filter1-ladder.webp",
     "shots": [
-      {"file": "valence/v2/takes/cathedral.mov", "onset": 1.311233, "sha256": "1e95fa19c290d6e11cad066b09ea5d8da2dd19ad398234a098c84a72aabe6790", "bar": 5},
-      {"file": "valence/v2/takes/choir.mov", "onset": 1.342296, "sha256": "afdff62b0ca551638f06af430544e957da2b10db085359d2ee6376642961ae9d", "bar": 5},
-      {"file": "valence/v2/takes/horizon.mov", "onset": 1.336058, "sha256": "2a87f3426f239060db16bdbe63e302d857887da66626b960d774cd4e5482213d", "bar": 5}
+      {"file": "hba-2x9/v2/takes/cathedral.mov", "onset": 1.311233, "sha256": "1e95fa19c290d6e11cad066b09ea5d8da2dd19ad398234a098c84a72aabe6790", "bar": 5},
+      {"file": "hba-2x9/v2/takes/choir.mov", "onset": 1.342296, "sha256": "afdff62b0ca551638f06af430544e957da2b10db085359d2ee6376642961ae9d", "bar": 5},
+      {"file": "hba-2x9/v2/takes/horizon.mov", "onset": 1.336058, "sha256": "2a87f3426f239060db16bdbe63e302d857887da66626b960d774cd4e5482213d", "bar": 5}
     ]
   },
   "vernier": {
