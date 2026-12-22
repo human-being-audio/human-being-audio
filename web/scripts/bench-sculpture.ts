@@ -87,6 +87,9 @@ const quantile = (xs: readonly number[], q: number): number => {
   return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
 };
 
+const figure = (x: number, digits = 2): string =>
+  Number.isNaN(x) ? "–" : x.toFixed(digits);
+
 // macOS keeps the GPU's own busy figure in the IOAccelerator registry; readable without sudo.
 const gpuUtilisation = async (): Promise<number | null> => {
   if (process.platform !== "darwin") {
@@ -112,13 +115,15 @@ const gpuUtilisation = async (): Promise<number | null> => {
   return util === undefined ? null : Number(util);
 };
 
-// The stage as ?bench hands it over (stage3d.ts).
+// The stage as ?bench hands it over (stage3d.ts). What is optional is missing from builds up to
+// three r187, which hold every form from the start: they are timed too, as the old side of a
+// comparison, once a form has printed in, and leave their GPU column empty.
 interface StageBench {
   readonly cpuMs: number[];
-  readonly entries: ReadonlyMap<string, { s: number; w: number }>;
+  readonly entries?: ReadonlyMap<string, { s: number; w: number }>;
   readonly forms: readonly string[];
-  readonly gpuMs: number[];
-  readonly load: (form: string) => Promise<void>;
+  readonly gpuMs?: number[];
+  readonly load?: (form: string) => Promise<void>;
   readonly renderer: {
     readonly info: {
       readonly render: {
@@ -135,14 +140,18 @@ declare global {
   var stalls: string[];
 }
 
-// Stands a form on the page's stage, finished rather than printing in.
+// What a build that holds every form needs: a form's print-in, and all their shaders compiled.
+const PRINT_IN_MS = 2600;
+const COMPILE_ALL_MS = 6000;
+
+// Stands a form on the page's stage, finished rather than printing in where the build can.
 const showForm = async (page: Page, form: string): Promise<void> => {
   await page.evaluate(async (name) => {
     const { entries, load, stage } = globalThis.stageBench;
     stage.form = name;
     stage.frozen = false;
-    await load(name);
-    for (const [each, entry] of entries) {
+    await load?.(name);
+    for (const [each, entry] of entries ?? []) {
       entry.w = each === name ? 1 : 0;
       entry.s = entry.w;
     }
@@ -164,7 +173,9 @@ const sampleFrames = async (page: Page, count: number): Promise<Sample> =>
   await page.evaluate(async (target) => {
     const { cpuMs, gpuMs, renderer } = globalThis.stageBench;
     cpuMs.length = 0;
-    gpuMs.length = 0;
+    if (gpuMs !== undefined) {
+      gpuMs.length = 0;
+    }
     const t0 = performance.now();
     while (cpuMs.length < target) {
       // oxlint-disable-next-line no-await-in-loop, promise/avoid-new -- frames come one at a time, and requestAnimationFrame has no promise form
@@ -176,7 +187,7 @@ const sampleFrames = async (page: Page, count: number): Promise<Sample> =>
     return {
       cpu: [...cpuMs],
       drawCalls,
-      gpu: [...gpuMs],
+      gpu: [...(gpuMs ?? [])],
       seconds: (performance.now() - t0) / 1000,
       triangles,
     };
@@ -185,7 +196,7 @@ const sampleFrames = async (page: Page, count: number): Promise<Sample> =>
 const openSite = async (
   browser: Browser,
   url: string
-): Promise<{ page: Page; forms: string[] }> => {
+): Promise<{ page: Page; forms: string[]; loads: boolean }> => {
   const context = await browser.newContext({
     deviceScaleFactor: Number(dpr),
     viewport: { height: Number(vh), width: Number(vw) },
@@ -235,8 +246,11 @@ const openSite = async (
       { cause: error }
     );
   }
-  const forms = await page.evaluate(() => [...globalThis.stageBench.forms]);
-  return { forms, page };
+  const { forms, loads } = await page.evaluate(() => ({
+    forms: [...globalThis.stageBench.forms],
+    loads: globalThis.stageBench.load !== undefined,
+  }));
+  return { forms, loads, page };
 };
 
 const browser = await chromium.launch({
@@ -249,17 +263,22 @@ const browser = await chromium.launch({
   channel: "chrome",
   headless: true,
 });
-const opened: { label: string; url: string; forms: string[]; page: Page }[] =
-  [];
+const opened: {
+  label: string;
+  url: string;
+  forms: string[];
+  loads: boolean;
+  page: Page;
+}[] = [];
 for (const site of sites) {
   // oxlint-disable-next-line no-await-in-loop -- sites load one at a time so their compiles don't overlap
-  const { page, forms } = await openSite(browser, site.url);
+  const { page, forms, loads } = await openSite(browser, site.url);
   // oxlint-disable-next-line no-await-in-loop -- see above
   await pause(page);
-  opened.push({ ...site, forms, page });
+  opened.push({ ...site, forms, loads, page });
 }
 // Let every page finish what it loads after its first frame before anything is timed.
-await sleep(2000);
+await sleep(opened.every((site) => site.loads) ? 2000 : COMPILE_ALL_MS);
 await Promise.all(
   opened.map(async ({ page }) => {
     await page.evaluate(() => {
@@ -286,7 +305,7 @@ for (let round = 0; round < rounds; round += 1) {
       // oxlint-disable-next-line no-await-in-loop -- one site draws at a time, by design
       await showForm(site.page, form);
       // oxlint-disable-next-line no-await-in-loop -- let the settled frame's pipelines land
-      await sleep(settleMs);
+      await sleep(site.loads ? settleMs : Math.max(settleMs, PRINT_IN_MS));
       const util: number[] = [];
       const sampling = new AbortController();
       const poll = (async () => {
@@ -342,7 +361,7 @@ for (let round = 0; round < rounds; round += 1) {
       });
       results.set(form, perSite);
       console.log(
-        `${form.padEnd(11)} ${site.label.padEnd(8)} ${((sample.seconds * 1000) / sample.cpu.length).toFixed(2)} ms a frame  gpu ${quantile(sample.gpu, 0.5).toFixed(2)} ms  cpu ${quantile(sample.cpu, 0.5).toFixed(2)} ms`
+        `${form.padEnd(11)} ${site.label.padEnd(8)} ${figure((sample.seconds * 1000) / sample.cpu.length)} ms a frame  gpu ${figure(quantile(sample.gpu, 0.5))} ms  cpu ${figure(quantile(sample.cpu, 0.5))} ms`
       );
     }
   }
@@ -380,13 +399,12 @@ const labels = opened.map((s) => s.label);
 // Δ: the first site against the last (--url new=… --url old=… reads as new against old).
 const change = (v: readonly number[]): string =>
   labels.length > 1
-    ? ` ${((v[0] / (v.at(-1) ?? Number.NaN) - 1) * 100).toFixed(0)}% |`
+    ? ` ${figure((v[0] / (v.at(-1) ?? Number.NaN) - 1) * 100, 0)}% |`
     : "";
 const metric = (
   key: "cpuMedianMs" | "frameMs" | "gpuMedianMs" | "triangles"
 ): string => {
-  const cell = (x: number): string =>
-    key === "triangles" ? x.toFixed(0) : x.toFixed(2);
+  const cell = (x: number): string => figure(x, key === "triangles" ? 0 : 2);
   const head = `| form | ${labels.join(" | ")} |${labels.length > 1 ? ` Δ ${labels[0]} vs ${labels.at(-1) ?? ""} |` : ""}`;
   const rule = `|---|${labels.map(() => "---:").join("|")}|${labels.length > 1 ? "---:|" : ""}`;
   const rows = summary.map(({ form, sites: s }) => {
