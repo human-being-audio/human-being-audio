@@ -134,23 +134,6 @@ inline std::array<double, kHeadCount> headDelayTimesMs(const Params& p, double b
     return out;
 }
 
-// Seconds for a repeat every loopMs at loop gain `feedback` to fall 60 dB; infinite at and above unity.
-inline double echoT60Seconds(double loopMs, double feedback) noexcept HBA_NONBLOCKING {
-    const double fb = std::isfinite(feedback) ? feedback : 0.0;
-    if (fb >= 1.0)
-        return std::numeric_limits<double>::infinity();
-    if (fb <= 1.0e-6)
-        return std::max(loopMs, 0.0) * 0.001;
-    return std::max(loopMs, 0.0) * 0.001 * 3.0 / -std::log10(fb);
-}
-
-// The feedback at which a repeat every loopMs rings for t60 seconds: the inverse of echoT60Seconds.
-inline double feedbackForT60(double loopMs, double t60Seconds) noexcept HBA_NONBLOCKING {
-    if (!(t60Seconds > 0.0))
-        return 0.0;
-    return std::pow(10.0, -3.0 * std::max(loopMs, 0.0) * 0.001 / t60Seconds);
-}
-
 // The dub loop's strongest mode: the stereo mode (centred or side-only) and frequency at which the heads' repeats
 // add most in what the loop writes back. `gain` is that sum at feedback 1, and the engine divides the loop by it,
 // so the strongest mode returns at exactly Feedback in every routing, times the dub filter's peak (dubPeakGain).
