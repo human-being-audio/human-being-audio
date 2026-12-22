@@ -107,7 +107,7 @@
         "Phase",
         "Edge",
         "Fuzz",
-        "Dry",
+        "Fade",
         "Width"
     ],
     "modMatrix": [
@@ -149,7 +149,7 @@
         {
             "source": "Macro 1",
             "dest": "morphX",
-            "amount": 1.0,
+            "amount": 0.99,
             "map": [
                 [
                     0.0,
@@ -174,7 +174,7 @@
         {
             "source": "Macro 1",
             "dest": "morphY",
-            "amount": 1.0,
+            "amount": 0.96,
             "map": [
                 [
                     0.0,
@@ -199,7 +199,7 @@
         {
             "source": "Macro 1",
             "dest": "morphZ",
-            "amount": 1.0,
+            "amount": 0.99,
             "map": [
                 [
                     0.0,
@@ -210,6 +210,31 @@
                 [
                     0.45,
                     0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "freq",
+            "amount": -0.067,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
                     0.0,
                     "smooth"
                 ],
@@ -309,17 +334,117 @@
         {
             "source": "Macro 7",
             "dest": "mix",
-            "amount": -1.0
+            "amount": -0.85,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 7",
+            "dest": "freq",
+            "amount": -0.161,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 7",
+            "dest": "transform",
+            "amount": 0.47
         },
         {
             "source": "Macro 8",
             "dest": "spread",
-            "amount": 1.0
+            "amount": 0.97,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 8",
-            "dest": "mix",
-            "amount": -0.5
+            "dest": "morphY",
+            "amount": -0.83
+        },
+        {
+            "source": "Macro 8",
+            "dest": "morphZ",
+            "amount": -0.77,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 8",
+            "dest": "transform",
+            "amount": -0.61
         }
     ]
 }

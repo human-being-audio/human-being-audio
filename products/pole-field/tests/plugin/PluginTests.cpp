@@ -47,7 +47,8 @@ TEST_CASE("Pole Field processes every factory preset and round-trips its state: 
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();
     proc->prepareToPlay(48000.0, 256);
-    REQUIRE(proc->presets.all().size() >= 50);
+    REQUIRE(proc->presets.all().size() >= 100);
+    CHECK(proc->getNumPrograms() == 100);
 
     juce::AudioBuffer<float> audio(2, 256);
     juce::MidiBuffer midi;
