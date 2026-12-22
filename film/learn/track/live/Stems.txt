@@ -14,7 +14,7 @@ Stems + Peak Mantle
     The same arrangement through Peak Mantle VST3 on Main. Start quietly
     and match levels when you bypass the device. This lets you work
     through the final stage before the recording's last peak trim.
-    https://humanbeingaudio.com/plugins/crestline
+    https://humanbeingaudio.com/plugins/peak-mantle
 
 Try looping bars 85–92. Mute the returns for the build and bring them
 back for the drop. Next, try the reverse. Which entrance feels larger?

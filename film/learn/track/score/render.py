@@ -222,7 +222,7 @@ def print_mix(song, stems, folder):
         sf.write(folder / "stems" / f"{k}.wav", audio, RATE, subtype="PCM_24")
         pre += audio
     sf.write(folder / "premaster.wav", pre, RATE, subtype="PCM_24")
-    master = play(song["effects"]["crestline"], source=pre)
+    master = play(song["effects"]["peak-mantle"], source=pre)
     peak = tp(master)
     master *= min(1, 0.862 / peak)
     sf.write(folder / "master.wav", master, RATE, subtype="PCM_24")
@@ -315,7 +315,7 @@ def comparisons(song, pre, uncut, lead, trim):
     direct = dry - stem("return")
     tape = hp(play(song["effects"]["sendust"], source=lead[a]), 280) * (0.82 * trim)
     heavy = {"inputGain": 18.0, "clipDrive": 12.0, "ottDepth": 0.75}
-    crushed = play(song["effects"]["crestline"], source=pre[b], **heavy)
+    crushed = play(song["effects"]["peak-mantle"], source=pre[b], **heavy)
     variants = {
         "05": [bed + straight, dry, bed + np.roll(straight, 1440, axis=0)],
         "06": [music + x for x in bass],

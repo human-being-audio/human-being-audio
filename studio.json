@@ -298,12 +298,12 @@
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "free"
     },
-    "crestline": {
+    "peak-mantle": {
       "name": "Peak Mantle",
-      "artifacts": "plugin/Crestline_artefacts/Release",
-      "bundle": "com.humanbeingmusic.crestline",
+      "artifacts": "plugin/PeakMantle_artefacts/Release",
+      "bundle": "com.humanbeingmusic.peakmantle",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Crst",
+      "pluginCode": "Pkmt",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,

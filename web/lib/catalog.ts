@@ -562,7 +562,7 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 100 factory presets with eight shaped macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
-  crestline: {
+  "peak-mantle": {
     kind: "Dispersive OTT, Bark clipper & safety limiter",
     hue: 54,
     bpm: 172,
@@ -1024,7 +1024,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   resolvent: "spectral",
   backplane: "spectral",
   conduit: "mix",
-  crestline: "mix",
+  "peak-mantle": "mix",
   "livecut-redux": "breaks",
   recoil: "breaks",
   cutline: "midi",
@@ -1157,7 +1157,7 @@ const LISTED_BY_URL_SLUG = new Map<string, ProductSlug>(
 export const productUrlSlug = (slug: ProductSlug): string =>
   PRODUCTS_BY_SLUG[slug].urlSlug;
 
-// Resolves a public brand URL slug (e.g. "peak-mantle") to the listed internal ProductSlug ("crestline").
+// Resolves a public brand URL slug (e.g. "phase-weld") to the listed internal ProductSlug ("conduit").
 export const resolveProductSlug = (param: string): ProductSlug | undefined =>
   LISTED_BY_URL_SLUG.get(param);
 

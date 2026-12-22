@@ -187,7 +187,7 @@ inline std::optional<double> noteHz(const std::string& t) {
 } // namespace value_text_detail
 
 // Within this share of a range's span, a value of a range that runs through zero is zero. A host keeps a value
-// as a float 0..1, where zero inside a range rarely falls exactly (Crestline's Output, -24..+12 dB, has it at 2/3),
+// as a float 0..1, where zero inside a range rarely falls exactly (Peak Mantle's Output, -24..+12 dB, has it at 2/3),
 // so it comes back as about span x 1e-7 (+0.00000072 dB): float noise, which no control can set apart from zero.
 inline constexpr double kRoundTripNoise = 1.0e-6;
 

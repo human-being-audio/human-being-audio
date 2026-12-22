@@ -112,12 +112,12 @@
                          ["ResolventModCurves", "lane3Curve", "lane3Curve"], ["ResolventModCurves", "lane4Curve", "lane4Curve"]],
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-52736C76"
     },
-    "crestline": {
-      "vst3": "Crestline", "root": "Crestline", "nameAttr": "presetName", "laneOffset": 4,
+    "peak-mantle": {
+      "vst3": "Peak Mantle", "root": "PeakMantle", "nameAttr": "presetName", "laneOffset": 4,
       "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
-      "metaChildAttrs": [["CrestlineModCurves", "lane1Curve", "lane1Curve"], ["CrestlineModCurves", "lane2Curve", "lane2Curve"],
-                         ["CrestlineModCurves", "lane3Curve", "lane3Curve"], ["CrestlineModCurves", "lane4Curve", "lane4Curve"]],
-      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-43727374"
+      "metaChildAttrs": [["PeakMantleModCurves", "lane1Curve", "lane1Curve"], ["PeakMantleModCurves", "lane2Curve", "lane2Curve"],
+                         ["PeakMantleModCurves", "lane3Curve", "lane3Curve"], ["PeakMantleModCurves", "lane4Curve", "lane4Curve"]],
+      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-506B6D74"
     },
     "halide": {
       "vst3": "Halide", "root": "Halide", "nameAttr": "HalidePresetName", "laneOffset": 1,

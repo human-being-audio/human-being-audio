@@ -82,6 +82,14 @@
       "pluginCode": "Crls"
     }
   ],
+  "peak-mantle": [
+    {
+      "slug": "crestline",
+      "name": "Crestline",
+      "bundle": "com.humanbeingmusic.crestline",
+      "pluginCode": "Crst"
+    }
+  ],
   "resolvent": [
     {
       "slug": "continuum",

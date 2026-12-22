@@ -15,7 +15,7 @@ PRODUCTS = [
     "conduit",
     "resolvent",
     "orbit-tension",
-    "crestline",
+    "peak-mantle",
     "diptych",
     "livecut-redux",
     "pole-field",

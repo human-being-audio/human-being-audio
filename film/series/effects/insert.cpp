@@ -149,7 +149,7 @@ Bus insert(const Json& request) {
         return process<cn::Engine>(request, cn::parsePreset(patch));
     if (product == "orbit-tension")
         return process<co::Engine>(request, co::parsePreset(patch));
-    if (product == "crestline")
+    if (product == "peak-mantle")
         return process<cr::Engine>(request, cr::parsePreset(patch));
     if (product == "diptych")
         return process<dp::Engine>(request, dp::parsePreset(patch));
