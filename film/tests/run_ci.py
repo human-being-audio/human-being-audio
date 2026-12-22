@@ -16,6 +16,7 @@ FILM_ROOT = Path(__file__).resolve().parents[1]
 CI_TESTS: tuple[str, ...] = (
     "tests/test_delivery.py",
     "tests/test_edit.py",
+    "tests/test_restore.py",
     "tests/test_review.py",
     "blender/test_shots.py",
     "footage/test_footage.py",

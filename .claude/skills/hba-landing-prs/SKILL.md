@@ -46,8 +46,10 @@ the founder in a line what happened and what you did.
 2. Look for an open `Merge queue: main is red` issue (`gh issue list --search "Merge queue"`). A red main with no
    fix PR open is yours to fix before anything else queues.
 3. If a PR ahead of yours in the queue changes shared code or repo rules, test against it too.
-4. Ordinary PRs run the Linux checks. The queue uses main's plan, including full sweeps and lint on the
-   selected products. Shared changes can select every product on Linux, Windows and macOS.
+4. Ordinary PRs run the Linux checks. A C++ change also builds on Windows, but runs no tests or validators there: the
+   changed products, a sample of the rest for shared code, Livecut Redux and the modules. The queue uses main's plan,
+   including full sweeps and lint on the selected products. Shared changes can select every product on Linux,
+   Windows and macOS.
    For JUCE-side or module code, syntax-check with clang 22 first (the
    `hba-shared-platform` skill has the command), and build what the change touches on Windows and Ubuntu while the PR's
    checks run (the `hba-side-machines` skill).

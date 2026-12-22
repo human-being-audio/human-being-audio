@@ -5037,7 +5037,7 @@
       ]
     }
   ],
-  "bench": [
+  "backplane": [
     {
       "id": "01-stn-surgical-sculpt",
       "title": "STN Surgical Sculpt",
@@ -5046,7 +5046,7 @@
       "key": "F min",
       "note": "3-way fuzzy STN splits a 172 BPM breakbeat into harmonic Sines through Drawable LUT-ADAA2 + 14-Pole Z-Plane, punchy Transients through 16-stage Dispersion Chirp, and wide Noise through Bode Shift + 12-Pole Phaser",
       "duration": 5.58,
-      "src": "/audio/bench/01-stn-surgical-sculpt.mp3",
+      "src": "/audio/backplane/01-stn-surgical-sculpt.mp3",
       "peaks": [
         92,
         36,
@@ -5122,7 +5122,7 @@
       "key": "F min",
       "note": "Phase-coherent 3-Band LR4 bass rack: tight mono LUT-ADAA2 fold sub below 135 Hz, snarling 14-Pole Z-Plane + Pedal Drive mid growl, and wide Bode-shifted + phased high air",
       "duration": 5.58,
-      "src": "/audio/bench/02-reese-zplane-furnace.mp3",
+      "src": "/audio/backplane/02-reese-zplane-furnace.mp3",
       "peaks": [
         86,
         85,
@@ -5198,7 +5198,7 @@
       "key": "F min",
       "note": "STN transient and noise lanes feeding energy-stable SAV Nonlinear Modal Collision resonators to synthesize live metallic snare wires and spring snap over a clean harmonic kick body",
       "duration": 5.58,
-      "src": "/audio/bench/03-snare-wire-rattle.mp3",
+      "src": "/audio/backplane/03-snare-wire-rattle.mp3",
       "peaks": [
         100,
         49,
@@ -5274,7 +5274,7 @@
       "key": "F min",
       "note": "Audio-rate Catmull-Rom Loopback Self-Phase-Modulation across STN Sine and Noise lanes with cross-lane ring feedback turning a clean pluck arpeggio into gleaming metallic FM sidebands",
       "duration": 7.27,
-      "src": "/audio/bench/04-loopback-fm-reactor.mp3",
+      "src": "/audio/backplane/04-loopback-fm-reactor.mp3",
       "peaks": [
         97,
         90,
@@ -5350,7 +5350,7 @@
       "key": "F min",
       "note": "Custom multi-lobe SineFold curve compiled to exact closed-form piecewise-linear ADAA2 antiderivatives, driving STN Sines into lush alias-free West-Coast choir harmonics",
       "duration": 7.5,
-      "src": "/audio/bench/05-sinefold-harmonic-prism.mp3",
+      "src": "/audio/backplane/05-sinefold-harmonic-prism.mp3",
       "peaks": [
         98,
         87,
@@ -5426,7 +5426,7 @@
       "key": "F min",
       "note": "Phase-matched bilinear 3-Band LR4 mastering chain with warm S-curve LUT-ADAA2 low/mid cohesion, gentle Pedal Drive air sheen, LR4 Mono Sub Shield at 88 Hz, and 4x true-peak limiting",
       "duration": 5.58,
-      "src": "/audio/bench/06-master-glue-lr4.mp3",
+      "src": "/audio/backplane/06-master-glue-lr4.mp3",
       "peaks": [
         98,
         66,

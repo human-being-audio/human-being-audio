@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useSyncExternalStore } from "react";
 
-import { installedVersion, versionAnchor } from "../../../../lib/changelog.ts";
+import { installedVersion, versionAnchor } from "../../../../lib/versions.ts";
 
 interface InstalledVersionNoteProps {
   name: string;

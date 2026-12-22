@@ -265,6 +265,37 @@ def product_list_gaps(root: Path = ROOT) -> list[str]:
     ]
 
 
+README = "README.md"
+_IN_DEVELOPMENT = re.compile(r"^  - `([^`]+)` — .*\bin development\b", re.M)
+
+
+def catalogue_fact_gaps(root: Path = ROOT) -> list[str]:
+    """What README.md (how many products are released, a link to each, which are free) and AGENTS.md's `products/` list
+    (which are in development) say otherwise than studio.json."""
+    products = catalog.products(root)
+    released = {slug: item for slug, item in products.items() if catalog.stage(item) == catalog.RELEASED}
+    readme = (root / README).read_text(encoding="utf-8")
+    facts = [f"The studio makes {len(released)} plugins."]
+    free = [item["name"] for item in released.values() if item.get("tier") == "free"]
+    if len(free) > 1:
+        facts.append(f"{', '.join(free[:-1])} and {free[-1]} are free to download")
+    gaps = [f'{README}: say "{fact}"' for fact in facts if fact not in readme]
+    gaps += [
+        f"{README}: name {item['name']} beside the others, linked to products/{slug}, and what it does"
+        for slug, item in released.items()
+        if f"](products/{slug})" not in readme
+    ]
+    found = _PRODUCTS_LIST.search((root / AGENTS_GUIDE).read_text(encoding="utf-8"))
+    said = set(_IN_DEVELOPMENT.findall(found.group(1))) if found else set()
+    for slug, item in products.items():
+        developing = catalog.stage(item) == catalog.DEVELOPMENT
+        if developing and slug not in said:
+            gaps.append(f'{AGENTS_GUIDE}: say "in development" in the bullet of {slug}')
+        elif slug in said and not developing:
+            gaps.append(f'{AGENTS_GUIDE}: drop "in development" from the bullet of {slug}')
+    return gaps
+
+
 # Git merges line by line: two pull requests that touch one line conflict even when their words don't overlap, so a
 # line naming a whole module's headers conflicts whenever two pull requests each add a header to it. One header's
 # sub-bullet, or one rule, fits well under the cap.
@@ -669,7 +700,7 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
 # them and a product leaves the first only by an edit here.
 DESCRIBED_PRODUCTS = (
     "lumenverb",
-    "bench",
+    "backplane",
     "vitrelith",
     "conduit",
     "continuum",
@@ -2609,9 +2640,9 @@ _CLAIM_WORDS = re.compile(r"\b(?:analog|zero[- ]latency|true[- ]peak|linear[- ]p
 # Measured claims and established model names allowed in product README, UI and About text. Every entry must
 # stay live (stale_measured_claims fails if one disappears).
 MEASURED_CLAIMS: tuple[tuple[str, str], ...] = (
-    ("products/bench/README.md", "4× true-peak limiter"),
-    ("products/bench/README.md", "4× oversampled true-peak lookahead limiter"),
-    ("products/bench/ui/src/deck.cpp", "True-Peak Limiter"),
+    ("products/backplane/README.md", "4× true-peak limiter"),
+    ("products/backplane/README.md", "4× oversampled true-peak lookahead limiter"),
+    ("products/backplane/ui/src/deck.cpp", "True-Peak Limiter"),
     ("products/conduit/README.md", "4× true-peak lookahead limiter"),
     ("products/conduit/ui/src/deck.cpp", "4x true-peak limiter"),
     ("products/conduit/ui/src/deck.cpp", "4x True-Peak Limiter"),
@@ -3083,11 +3114,11 @@ _NOT_FUNCTIONS = {"if", "for", "while", "switch", "catch"}
 _MOTION_EYEBROW = re.compile(r'"MOTION\s+(?:\\xc2\\xb7|·)')
 
 # Station pages (outside the Motion tab) that go without a role line, as (path, function): Subprint's Strata
-# page has no room left in its column, Bench's lane and master pages have none written. Every entry must stay
+# page has no room left in its column, Backplane's lane and master pages have none written. Every entry must stay
 # live (role_line_gaps reports one that has a role line or is gone).
 ROLE_LINE_EXEMPT: tuple[tuple[str, str], ...] = (
-    ("products/bench/ui/src/deck.cpp", "lanePage"),
-    ("products/bench/ui/src/deck.cpp", "masterPage"),
+    ("products/backplane/ui/src/deck.cpp", "lanePage"),
+    ("products/backplane/ui/src/deck.cpp", "masterPage"),
     ("products/halide/ui/src/deck.cpp", "envelopesPage"),
     ("products/subprint/ui/src/deck.cpp", "strataPage"),
     ("products/varactor/ui/src/deck.cpp", "voicingPage"),
@@ -3520,6 +3551,27 @@ def ctest_parallel_hits(
             continue
         for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
             if _CTEST_PARALLEL.search(line) and not line.lstrip().startswith("#"):
+                hits.append(f"{path}:{number}: {line.strip()}")
+    return hits
+
+
+# release.yml is edited by the owner only, so its two loops wait for them.
+PROCESS_SUBSTITUTION_ALLOWED = {".github/workflows/release.yml"}
+_LOOP_FROM_PROCESS = re.compile(r"\bdone\b[^#]*<\s*<\(")
+
+
+def hidden_list_failure_hits(
+    files: Iterable[str], root: Path = ROOT, allowed: Collection[str] = PROCESS_SUBSTITUTION_ALLOWED
+) -> list[str]:
+    """Shell loops fed by `< <(command)`, whose failure neither `set -e` nor `pipefail` sees."""
+    hits: list[str] = []
+    for path in sorted(files):
+        if not path.startswith((".github/", "factory/", "cmake/")) or not path.endswith((".yml", ".yaml", ".sh")):
+            continue
+        if path in allowed or not (root / path).is_file():
+            continue
+        for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
+            if _LOOP_FROM_PROCESS.search(line) and not line.lstrip().startswith("#"):
                 hits.append(f"{path}:{number}: {line.strip()}")
     return hits
 

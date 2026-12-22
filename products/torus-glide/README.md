@@ -1,6 +1,6 @@
 # Torus Glide
 
-**Playable continuous pitch-manifold synthesizer (`VST3` / `AU` / `Standalone`)** by Human Being Audio.
+**Playable continuous pitch-manifold synthesizer (`VST3` / `AU` / `CLAP` / `Standalone`)** by Human Being Audio.
 
 Torus Glide unifies bar-locked Shepard-Risset bass & chord spirals, programmable non-pop polyphonic chord bending, and hybrid Möbius endless chord glides inside a zero-allocation, real-time-safe C++20 + Visage GPU instrument featuring a tactile **2D X/Y Pitch-Manifold Performance Surface**.
 
@@ -45,7 +45,7 @@ cmake --preset engine -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build --preset engine
 ctest --preset engine
 
-# Full plugin (VST3, AU, Standalone):
+# Full plugin (VST3, AU, CLAP, Standalone):
 cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM" -DTG_INSTALL_PLUGIN=ON
 cmake --build --preset dev
 ctest --preset dev

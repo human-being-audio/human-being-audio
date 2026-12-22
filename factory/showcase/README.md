@@ -1,6 +1,6 @@
 # Showcase Audio Clips
 
-The website plays 144 clips: six composed, automated musical examples for each of the 24 products. Every clip is rendered offline from the product's C++20 DSP engine at 48 kHz stereo, encoded to stripped VBR MP3 (`libmp3lame -q:a 2`) in `web/public/audio/<product>/`, and listed with a precomputed 64-bar peak envelope (floored at `PEAK_FLOOR = 8`) measured from that encoded MP3 in `web/app/audioManifest.json`.
+The website plays 174 clips: six composed, automated musical examples for each of the 29 products. Every clip is rendered offline from the product's C++20 DSP engine at 48 kHz stereo, encoded to stripped VBR MP3 (`libmp3lame -q:a 2`) in `web/public/audio/<product>/`, and listed with a precomputed 64-bar peak envelope (floored at `PEAK_FLOOR = 8`) measured from that encoded MP3 in `web/app/audioManifest.json`.
 
 `build_showcase.py` regenerates the 66 clips of the eleven products that have composition recipes here (`clips_*.cpp`):
 
@@ -16,11 +16,11 @@ The website plays 144 clips: six composed, automated musical examples for each o
 - `continuum/` — 6 clips processed by `cn_engine`, one factory preset from each of six categories over a source written in its key, the engine's latency taken off (`Chord Snap` over a reese, `Liquid Fifths` over held chords, `Chord Echo` over stabs, `Strummed Glass` over a mono lead, `Harmonic Lens` over a pad following held bass notes, and `Borrowed Chord` over a drone with chords on the sidechain).
 - `sendust/` — 6 clips processed by `rm_engine` with the transport playing and the engine's latency taken off, each source stopping so the repeats ring out (`Spring Dub Chamber` stabs with Feedback past 100 %, `Spring Kick Throw` on a stepper break with Throw and Kick, `Motor Dive Echo` on a lead with Brake, `Reverse Spring Swell` on chords with Spring rising, `Fifth Ladder` plucks climbing the loop, and `Tape Hall Smear` on short stabs with Smear rising).
 
-The other 78 clips come from the remaining 13 products' own renderers. This tool does not rebuild their MP3s and keeps their metadata as it is; `--measure` updates only `duration` and `peaks` from those MP3s:
+The other 108 clips come from the remaining 18 products' own renderers. This tool does not rebuild their MP3s and keeps their metadata as it is; `--measure` updates only `duration` and `peaks` from those MP3s:
 
 - `kick-stencil/` — 6 clips rendered by `dt-render` from `dt_engine` (`Neuro Core 172 Stepper`, `Twin-T 808 Halftime`, `Membrane Warehouse Piston`, `UKG Skipper Swing`, `Analog 909 Club Drive`, and `Scalpel F1 Context Groove`).
 - `hba-2x9/` — 6 clips rendered from `vl_engine` (`Bode Alien Neuro`, `Uni 4x LFO Swarm`, `Key-Track Riddim Crush`, `Fuzz Stomp Reese`, `Tape Doppler Dub Pad`, and `Mid Drive Acid`).
-- `bench/` — 6 clips rendered by `bn-render` from `bn_engine` (`STN Surgical Sculpt`, `Reese Z-Plane Furnace`, `Snare Wire Rattle`, `Loopback FM Reactor`, `SineFold Harmonic Prism`, and `Master Glue LR4`).
+- `backplane/` — 6 clips rendered by `bn-render` from `bn_engine` (`STN Surgical Sculpt`, `Reese Z-Plane Furnace`, `Snare Wire Rattle`, `Loopback FM Reactor`, `SineFold Harmonic Prism`, and `Master Glue LR4`).
 - `conduit/` — 6 clips rendered by `cd-render` from `cd_engine` (`Stereo Parting Halo`, `0° Kick–Sub Phase Lock`, `Sympathetic Harmonic Weld`, `Snare Transient Shield`, `DnB Reese Kick Anchor`, and `Master Self De-Mask`).
 - `lumenverb/` — 6 clips rendered by `ap-render` from `ap_engine` (`Autonomic Suction`, `Harmonic Halo`, `Club Plate`, `Nonlinear Cathedral`, `Warp Tunnel`, and `Sub-Safe Hall`).
 - `crestline/` — 6 clips rendered by `cr-render` from `cr_engine` (`Club Loudness`, `Neuro Snap`, `Sub-Locked OTT`, `Bark Destroyer`, `Laser Chirp`, and `Vocal Air OTT`).
@@ -30,6 +30,11 @@ The other 78 clips come from the remaining 13 products' own renderers. This tool
 - `halide/` — 6 clips rendered by `hl-render` from `hl_engine` (`Ultraviolet Veil`, `Silver Tines`, `Comb Marimba`, `Liquid Sine Lead`, `Quartic Reese`, and `Dub Quartz Stab`).
 - `vernier/` — 6 clips rendered by `vn-render` from `vn_engine`, each a factory preset with one of its macros moving across the clip (`Jungle Rinse`, `Midnight Reese`, `Garage Chop`, `Juke Stutter`, `Warehouse Stab`, and `Metal Bloom`), levelled to about −14.5 LUFS under a −1.5 dBTP ceiling.
 - `vitrelith/` — 6 clips rendered by `vt-render` from `vt_engine` (`Berlin Pipe Stab`, `Sub Vitrelith Reese`, `Rose Crystal EP`, `Stretched Latex Snap`, `Bowed Crystal Cathedral`, and `Cyber Cello MPE`).
+- `hba-3x12/` — 6 clips rendered from its engine (`Night Ferry`, `Triptych`, `Glass Orchard`, `Satin Sub`, `Catapult`, and `Kingfisher`).
+- `isotidal/` — 6 clips rendered from its engine (`Tidal Glass`, `Pressure Hull`, `Felt and Wire`, `Humming Wires`, `Meteor Shower`, and `Snarling Dog`).
+- `varactor/` — 6 clips rendered from its engine (`Berlin Warehouse 16`, `Vactrol Bongo Poly`, `Acid 303 Squelch`, `Rubber Vactrol Funk`, `JP Feedback Shredder`, and `Velvet Dub Chord Seq`).
+- `hatflux/` — 6 clips rendered from its engine (`MPE Palm Catch`, `Tight Club Ticker`, `Dry Studio B20`, `MPE Skipping Wire`, `Acid Bandpass Needle`, and `Brushed Vinyl Velvet`).
+- `kindred/` — 6 clips rendered from its engine (`Pressure Breaks`, `Glass Current`, `Dusty Bap`, `Grain Cloud`, `Spectral Metal`, and `Additive Bells`).
 - `afterbar/` — 6 clips rendered outside this tool (`Night Relay`, `One key`, `Lift`, `Leave space`, `Push the beat`, and `Into threes`).
 
 ## Regenerating
@@ -65,4 +70,4 @@ Each rendered clip is mastered to a −2 dBTP ceiling before encoding (`masterCl
 | `clips_<product>.cpp` | The six composition recipes for one product. |
 | `showcase_common.h`, `showcase_sources.cpp` | Shared sources (drum kit, synth voices), mastering and WAV output. |
 
-CI compiles `studio-showcase` in the factory job but does not render, and no CI job installs `ffmpeg`, so `--check` is run locally (and as a step of the `hba-product-media` skill) rather than in CI. `SHOWCASE_PRODUCTS` in `build_showcase.py` and in `factory/quality/native.py` must name the same products as `CMakeLists.txt`; `factory/quality/test_native.py` checks this.
+CI compiles `studio-showcase` in the factory job but does not render, and no CI job installs `ffmpeg`, so `--check` is run locally (and as a step of the `hba-product-media` skill) rather than in CI. `SHOWCASE_PRODUCTS` in `factory/quality/native.py`, which `build_showcase.py` reads, must name the same products as `CMakeLists.txt`; `factory/quality/test_native.py` checks this.

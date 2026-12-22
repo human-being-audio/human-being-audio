@@ -90,7 +90,7 @@ class Ableton(unittest.TestCase):
             self.assertEqual(len(root.findall("LiveSet/Tracks//AutomationEnvelope")), 6)
             self.assertEqual(len(root.findall(".//PluginFloatParameter")), 2)
             state = live.processor(root.find(".//PluginDevice"))
-            self.assertEqual(state.tag, "Kick Stencil")
+            self.assertEqual(state.tag, "KickStencil")
             self.assertEqual(float(state.find("PARAM[@id='tuneHz']").get("value")), 49.0)
             sub = live.processor(root.findall("LiveSet/Tracks/MidiTrack")[2].find(".//PluginDevice"))
             self.assertEqual(sub.tag, "TractForm4")

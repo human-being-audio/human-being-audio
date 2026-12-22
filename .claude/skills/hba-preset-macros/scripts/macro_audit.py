@@ -12,10 +12,11 @@ what an engine change does to the bank).
 Product-agnostic: you give it the product's offline renderer as a command template.
 
   uv run macro_audit.py --render 'products/tract-form/build/engine/tools/tf-render --preset {preset} \\
-      --out {wav} --bars 2 --os 4' --slots 32 --free 4 products/tract-form/presets/*.json
+      --out {wav} --seconds 3 --os 4' --slots 48 --free 4 --params-key params \\
+      products/tract-form/presets/*.json
 
   uv run macro_audit.py --render 'products/hba-2x9/build/engine/tools/vl-render {wav} --preset {preset} \\
-      --phrase {phrase}' --phrase 'Leads,Plucks=lead;Pads,Keys=chord;*=bass' --slots 16 --free 3 \\
+      --phrase {phrase}' --phrase 'Leads,Plucks=lead;Pads,Keys=chord;*=bass' --slots 32 --free 4 \\
       products/hba-2x9/presets/*.json
 
 Placeholders in --render: {preset} (a temporary preset file), {wav} (where to write), {phrase} (from the

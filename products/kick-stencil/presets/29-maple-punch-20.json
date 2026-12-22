@@ -82,7 +82,7 @@
     "lfoPhase": 0.0,
     "lfoDepth": 1.0,
     "macroNames": [
-        "Click",
+        "Oak",
         "Pitch",
         "Punch",
         "Boom",
@@ -151,8 +151,8 @@
         },
         {
             "source": "Macro 1",
-            "dest": "clickAmt",
-            "amount": 1.0,
+            "dest": "tension",
+            "amount": 0.76,
             "map": [
                 [
                     0,
@@ -176,8 +176,8 @@
         },
         {
             "source": "Macro 1",
-            "dest": "noiseLevel",
-            "amount": 1.0,
+            "dest": "bodyLevel",
+            "amount": 0.612,
             "map": [
                 [
                     0,
@@ -186,8 +186,8 @@
                     "smooth"
                 ],
                 [
-                    0.45,
-                    0.64,
+                    0.55,
+                    0.32,
                     0,
                     "smooth"
                 ],
@@ -201,8 +201,8 @@
         },
         {
             "source": "Macro 1",
-            "dest": "noiseDecayMs",
-            "amount": 0.5
+            "dest": "fmDepth",
+            "amount": 0.94
         },
         {
             "source": "Macro 2",
