@@ -954,6 +954,8 @@ struct Sampler::Impl {
     // host, it plays on its own clock because Play started it so.
     bool following = false, locked = false, free = false;
     double nextPpq = 0;
+    // A step this share of a frame or less from a frame is on it: rounding set the two apart.
+    static constexpr double kSameFrame = 1e-6;
     std::size_t tick{};
 
     // The matrix. Every kTick frames (counted from the first hit out of silence, so a print meets the same ticks as
@@ -1195,16 +1197,17 @@ struct Sampler::Impl {
                 trigger(beatClock, i, static_cast<float>(velocity) / 127.f);
     }
     // The first step at or after `at` on the host's clock, sixteen to a bar of four quarter notes counted from its
-    // zero, becomes the next to sound. One already under way when the host starts or jumps is not played.
+    // zero, becomes the next to sound. This frame is the first after a step less than a frame behind it. One already
+    // under way when the host starts or jumps is not played.
     void align(double at) noexcept HBA_NONBLOCKING {
-        constexpr double same = 1e-9;
+        const double behind = (1 - kSameFrame) * bpm / (ms * 60000.);
         const double pair = std::floor(at / .5), first = pair * .5, second = first + stepBeats(0, swing);
         auto index = static_cast<std::int64_t>(pair) * 2;
         nextPpq = first;
-        if (at > second + same) {
+        if (at >= second + behind) {
             index += 2;
             nextPpq = first + .5;
-        } else if (at > first + same) {
+        } else if (at >= first + behind) {
             index += 1;
             nextPpq = second;
         }
@@ -1212,15 +1215,14 @@ struct Sampler::Impl {
         tick = static_cast<std::size_t>((index % steps + steps) % steps);
         stepLength = 0;
     }
-    // Locked to the host, the frames until the next step from where the host is now. A host that jumped (a loop, a
-    // locate) places the beat again.
-    void follow(double at) noexcept HBA_NONBLOCKING {
-        constexpr double slack = 1e-6;
-        const double ahead = nextPpq - at;
-        if (!locked || ahead < -slack || ahead > .5)
+    // Locked to the host, the frames until the next step from where the host is now, below zero for a step the host
+    // passed after the last block's last frame, which sounds at once. A host outside `from` to `reach`, all it can have
+    // played since that block, jumped (a loop, a locate) and places the beat again.
+    void follow(double at, double from, double reach) noexcept HBA_NONBLOCKING {
+        if (!locked || at < from || at > reach)
             align(at);
-        double frames = std::max(0.0, (nextPpq - at) * ms * 60000. / bpm);
-        if (const double whole = std::round(frames); std::abs(frames - whole) < 1e-6)
+        double frames = (nextPpq - at) * ms * 60000. / bpm;
+        if (const double whole = std::round(frames); std::abs(frames - whole) < kSameFrame)
             frames = whole;
         until = frames;
     }
@@ -1563,6 +1565,7 @@ void Sampler::begin(const Params& set, bool offline, const HostClock& host) noex
         a.restartHits();
     a.hostPlaying = host.playing;
     a.hostBpm = host.bpm;
+    const double from = a.hostPpq, played = a.now - a.hostStart, before = a.bpm;
     if (host.playing) {
         a.hostStart = a.now;
         a.hostPpq = a.ppq = host.ppq;
@@ -1612,8 +1615,9 @@ void Sampler::begin(const Params& set, bool offline, const HostClock& host) noex
         if (!a.hostPlaying)
             a.ppq = 0;
     }
+    // Its tempo may have moved anywhere in the last block, and its position may be rounded to a frame.
     if (lock)
-        a.follow(host.ppq);
+        a.follow(host.ppq, from, from + (played + 1) * std::max(before, a.bpm) / (a.ms * 60000.));
     a.locked = lock;
 }
 void Sampler::noteOn(std::size_t i, float velocity, int channel) noexcept HBA_NONBLOCKING {
