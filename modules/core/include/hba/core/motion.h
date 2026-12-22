@@ -27,6 +27,7 @@
 namespace hba::core {
 
 template <typename M> using ModConfigs = std::array<hba::dsp::LaneConfig, static_cast<std::size_t>(M::count)>;
+template <typename M> using ModPlayback = std::array<hba::dsp::LanePlayback, static_cast<std::size_t>(M::count)>;
 template <typename M> using ModCurves = std::array<hba::dsp::Curve, static_cast<std::size_t>(M::count)>;
 
 // The modulators as shared lanes, from the parameters (as set, or as the routes move them).
@@ -73,7 +74,8 @@ inline ModConfigs<M> liveModConfigs(const Params& params, const typename M::Matr
 template <typename M, typename Params>
 inline ModConfigs<M> runModulators(const Params& params, const typename M::Matrix::Routes& routes,
                                    const ModCurves<M>& curves, const hba::dsp::LaneClock& clock,
-                                   typename M::Matrix::SourceValues& sources, double& motion) noexcept HBA_NONBLOCKING {
+                                   typename M::Matrix::SourceValues& sources, double& motion,
+                                   ModPlayback<M>* playback = nullptr) noexcept HBA_NONBLOCKING {
     using Matrix = typename M::Matrix;
     const auto sums = Matrix::sums(routes, sources);
     ModConfigs<M> live = moveModulators<M>(params, sums);
@@ -83,16 +85,18 @@ inline ModConfigs<M> runModulators(const Params& params, const typename M::Matri
         motion = 1.0;
     for (int m = 0; m < M::count; ++m)
         sources[static_cast<std::size_t>(M::source(m))] =
-            live[static_cast<std::size_t>(m)].on ? hba::dsp::evaluateLaneSend(live, curves, m, clock, motion) : 0.0;
+            playback ? (*playback)[static_cast<std::size_t>(m)].send(live, curves, m, clock, motion)
+                     : hba::dsp::evaluateLaneSend(live, curves, m, clock, motion);
     return live;
 }
 
 template <typename M, typename Params>
 inline ModConfigs<M> runModulators(const Params& params, const typename M::Matrix::Routes& routes,
                                    const ModCurves<M>& curves, const hba::dsp::LaneClock& clock,
-                                   typename M::Matrix::SourceValues& sources) noexcept HBA_NONBLOCKING {
+                                   typename M::Matrix::SourceValues& sources,
+                                   ModPlayback<M>* playback = nullptr) noexcept HBA_NONBLOCKING {
     double motion = 1.0;
-    return runModulators<M>(params, routes, curves, clock, sources, motion);
+    return runModulators<M>(params, routes, curves, clock, sources, motion, playback);
 }
 
 } // namespace hba::core

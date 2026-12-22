@@ -210,6 +210,7 @@ struct Engine::Impl {
     double freePpq = 0.0;
     std::uint64_t freeSamples = 0;
     std::uint64_t noteSamples = 0;
+    double noteAgeQuarters = 0.0;
     double releaseNotePpq = -1.0; // the note time at which the last key was let go (-1 while held)
     double quartersPerSample = 172.0 / 60.0 / 48000.0;
     std::uint32_t noteSeed = 0;
@@ -222,6 +223,7 @@ struct Engine::Impl {
     std::array<double, kFilterCount> targetOctave{};
     ModConfigs liveMods{};
     hba::dsp::LaneClock tickClock{};
+    hba::core::ModPlayback<Motion> modPlayback{};
     double envAtkCoef = 0.01, envRelCoef = 0.001;
     double targetEnvSensGain = 1.0, targetCeilingGain = 1.0;
 
@@ -283,7 +285,9 @@ struct Engine::Impl {
         pressure = 0.0;
         freePpq = 0.0;
         freeSamples = 0;
+        modPlayback = {};
         noteSamples = 0;
+        noteAgeQuarters = 0.0;
         releaseNotePpq = -1.0;
         noteSeed = 0;
         sources = {};
@@ -299,6 +303,7 @@ struct Engine::Impl {
             noteStack[kMaxHeldNotes - 1] = note;
         activeNote = note;
         noteSamples = 0;
+        noteAgeQuarters = 0.0;
         releaseNotePpq = -1.0;
         ++noteSeed;
     }
@@ -338,7 +343,7 @@ struct Engine::Impl {
         for (int k = 0; k < kMacroCount; ++k)
             at(macroSource(k)) = std::clamp(static_cast<double>(params[macroParam(k)]), 0.0, 1.0);
         double motionPlayed = 0.0;
-        liveMods = runModulators(params, routes, curves, clock, sources, motionPlayed);
+        liveMods = runModulators(params, routes, curves, clock, sources, motionPlayed, modPlayback);
         played = playedParams(params, modSums(routes, sources, sends));
         played[ParamId::motion] = static_cast<float>(motionPlayed);
         tickClock = clock;
@@ -402,7 +407,8 @@ struct Engine::Impl {
                 freePpq = ppq;
             const double freeSec = static_cast<double>(freeSamples) / sampleRate;
             const double noteSec = static_cast<double>(noteSamples) / sampleRate;
-            const double notePpq = static_cast<double>(noteSamples) * quartersPerSample;
+            const double notePpq = noteAgeQuarters;
+            noteAgeQuarters += quartersPerSample;
             ++freeSamples;
             ++noteSamples;
 
@@ -586,9 +592,7 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOn(midiNote); }
-void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
-    impl_->noteOff(midiNote, static_cast<double>(impl_->noteSamples) * impl_->quartersPerSample);
-}
+void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOff(midiNote, impl_->noteAgeQuarters); }
 void Engine::pitchBend(float semitones) noexcept HBA_NONBLOCKING { impl_->pitchBendSt = semitones; }
 void Engine::setModWheel(float norm01) noexcept HBA_NONBLOCKING {
     impl_->modWheel = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
@@ -601,7 +605,7 @@ void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING {
 }
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     if (impl_->noteCount > 0)
-        impl_->releaseNotePpq = static_cast<double>(impl_->noteSamples) * impl_->quartersPerSample;
+        impl_->releaseNotePpq = impl_->noteAgeQuarters;
     impl_->noteCount = 0;
     // As when the last key is let go: Key stays on the last note (a host's all-notes-off at stop must not drop a
     // tracking preset's cutoff back to middle C).

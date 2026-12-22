@@ -909,6 +909,7 @@ struct PadMod {
     ModSourceValues sources{};
     ModConfigs live{};
     hba::dsp::LaneClock clock{};
+    hba::core::ModPlayback<MotionTraits> modPlayback{};
     double velocity = 0, random = 0;
     std::uint32_t hits = 0;
     // The source whose voice holds its newest hit, -1 before any.
@@ -1027,7 +1028,7 @@ struct Sampler::Impl {
         src[static_cast<std::size_t>(ModSource::env)] = env;
         m.clock.hostPpq = ppq;
         m.clock.freeSec = freeSec;
-        m.live = hba::core::runModulators<MotionTraits>(set, routes, curves, m.clock, src);
+        m.live = hba::core::runModulators<MotionTraits>(set, routes, curves, m.clock, src, &m.modPlayback);
         return sent ? Matrix::sums(routes, src, *sent) : Matrix::sums(routes, src);
     }
     // The values the pad hit last plays, the kit's own included: the routes summed for its view of the sources.
@@ -1148,6 +1149,8 @@ struct Sampler::Impl {
             untilTick = 0;
         advance();
         auto& m = mods[i];
+        if (last != static_cast<int>(i) && (quiet || !eachPad()))
+            m.modPlayback = view().modPlayback;
         const auto hit = m.hits++;
         m.velocity = velocity;
         m.random = static_cast<double>(hitHash(i, hit, 2)) / 2147483647.5 - 1;
