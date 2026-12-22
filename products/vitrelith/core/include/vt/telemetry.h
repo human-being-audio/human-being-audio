@@ -21,7 +21,6 @@ struct VoiceTelemetry {
     bool active = false;
     int midiNote = 60;
     float ampEnv = 0.0f;
-    float excActivity = 0.0f;
 };
 
 struct TelemetrySnapshot {

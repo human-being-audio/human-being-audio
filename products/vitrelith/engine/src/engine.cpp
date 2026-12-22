@@ -647,7 +647,6 @@ struct Engine::Impl {
     hba::dsp::LaneClock laneClock{};
     double internalPpq = 0.0;
     double freeClockSec = 0.0;
-    std::atomic<double> lastBpm{120.0};
 
     hba::dsp::Decimator decim2L, decim2R;
     hba::dsp::Decimator decim4L, decim4R;
@@ -1054,7 +1053,6 @@ struct Engine::Impl {
         const double osSr = sampleRate * static_cast<double>(os);
         const double bpm =
             (transport.bpm > 20.0 && transport.bpm < 400.0 && std::isfinite(transport.bpm)) ? transport.bpm : 120.0;
-        lastBpm.store(bpm, std::memory_order_relaxed);
         const double beatsPerSample = bpm / (60.0 * sampleRate);
 
         // Pre-populate block-constant modulation sources
@@ -1779,8 +1777,7 @@ struct Engine::Impl {
         for (int i = 0; i < kMaxVoices; ++i) {
             const auto iu = static_cast<std::size_t>(i);
             const auto& v = voices[iu];
-            telemetry.voices[iu] = {v.active, v.midiNote, static_cast<float>(v.ampEnv.value),
-                                    static_cast<float>(v.exciterA.activity)};
+            telemetry.voices[iu] = {v.active, v.midiNote, static_cast<float>(v.ampEnv.value)};
             if (v.active)
                 ++activeCount;
         }
