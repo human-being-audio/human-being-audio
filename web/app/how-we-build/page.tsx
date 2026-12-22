@@ -302,9 +302,10 @@ const HowWeBuildPage = () => {
           <p>
             Buying a plugin gets you every update we release for it, for good,
             in <a href={PORTAL}>your downloads ↗</a>, and a full refund within{" "}
-            {REFUND_DAYS} days. The plugins never go online: each one’s About
-            page has a What’s new link that opens its changelog on this site at
-            the version you have.
+            {REFUND_DAYS} days. The plugins never go online, except Afterbar,
+            which sends the music you choose to OpenAI. Each one’s About page
+            has a What’s new link that opens its changelog on this site at the
+            version you have.
           </p>
           <p>
             To report a bug, email{" "}
