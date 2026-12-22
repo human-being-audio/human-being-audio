@@ -706,7 +706,11 @@ def summarize_caches(
     }
 
 
-def gh(*args: str, attempts: int = 4) -> str:
+class NotFoundError(RuntimeError):
+    """GitHub answered 404 to a call that takes that as final."""
+
+
+def gh(*args: str, attempts: int = 4, retry_not_found: bool = True) -> str:
     """Run gh, retrying GitHub's intermittent 5xx and rate-limit failures with backoff."""
     if attempts < 1:
         raise ValueError(f"attempts must be at least 1, got {attempts}")
@@ -716,6 +720,8 @@ def gh(*args: str, attempts: int = 4) -> str:
         if result.returncode == 0:
             return result.stdout
         last_stderr = result.stderr.strip()
+        if not retry_not_found and last_stderr.endswith("(HTTP 404)"):
+            raise NotFoundError(f"gh {' '.join(args)} failed: {last_stderr}")
         if attempt + 1 < attempts:
             time.sleep(2 ** (attempt + 1))
     raise RuntimeError(f"gh {' '.join(args)} failed: {last_stderr}")
@@ -912,6 +918,15 @@ def collect_caches(repo: str) -> tuple[list[CacheRecord], set[int], set[str] | N
     return caches, open_prs, queue_refs
 
 
+def delete_cache(repo: str, cache: CacheRecord) -> bool:
+    """Delete a cache; False when it was already gone, as GitHub or another sweep can remove it after it was listed."""
+    try:
+        gh("api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cache['id']}", retry_not_found=False)
+    except NotFoundError:
+        return False
+    return True
+
+
 def markdown(report: HealthReport) -> str:
     out = [f"# Studio checks health: last {report['days']} days ({report['generated']})", ""]
     runs = report["runs"]
@@ -1011,9 +1026,10 @@ def main() -> None:
         caches, open_prs, queue_refs = collect_caches(repo)
         dead = dead_caches(caches, open_prs)
         for cache, why in dead:
+            outcome = "dead"
             if args.delete_dead_caches:
-                gh("api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cache['id']}")
-            print(f"{'deleted' if args.delete_dead_caches else 'dead'}: {safe(cache['key'])} ({why})")
+                outcome = "deleted" if delete_cache(repo, cache) else "already gone"
+            print(f"{outcome}: {safe(cache['key'])} ({why})")
         print(f"{len(dead)} dead entries, {round(sum(c['size_in_bytes'] for c, _ in dead) / 1024**2)} MB.")
         print(gone_line(summarize_caches(caches, dead, gone_queue_caches(caches, queue_refs, dead))["queue_gone"]))
         return
@@ -1034,9 +1050,7 @@ def main() -> None:
         "caches": summarize_caches(caches, dead, gone_queue_caches(caches, queue_refs, dead)),
     }
     if args.delete_dead_caches:
-        for cache, _ in dead:
-            gh("api", "-X", "DELETE", f"repos/{repo}/actions/caches/{cache['id']}")
-        report["deleted"] = len(dead)
+        report["deleted"] = sum(delete_cache(repo, cache) for cache, _ in dead)
     if args.json_out:
         args.json_out.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2) if args.json else markdown(report), end="")

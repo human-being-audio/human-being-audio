@@ -210,7 +210,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 50 factory presets with eight macros each, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets with eight macros each, Undo/Redo and A/B compare.",
   },
   cutline: {
     learnHref: "/learn/cutline",
