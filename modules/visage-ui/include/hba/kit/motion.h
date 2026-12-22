@@ -24,6 +24,7 @@ class Page;
 
 std::unique_ptr<Panel> makeCurveEditor(Context& context, int curve, int valueSteps = 8);
 std::unique_ptr<Panel> makeMatrixEditor(Context& context);
+inline constexpr int kMatrixPageSlots = 16; // the routes it shows at once: more of them make pages
 
 // A bank of factory shapes.
 struct ShapeBank {
