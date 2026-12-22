@@ -43,6 +43,12 @@ inline Now nowOf(const Context& ctx) {
     return n;
 }
 
+// A handle's value: what plays now for its dot, and for its ring where the routes play it at rest, which is what
+// dragging it stores through.
+inline float handleValue(const Context& ctx, ParamId id, bool played) {
+    return played ? ctx.model.played(static_cast<int>(id)) : ctx.model.restParams()[id];
+}
+
 inline ModeTable modesOf(const Now& n) {
     ModeTable t;
     buildModes(n.voices, latticeShape(n.played, n.spinCycles), n.fs, t);

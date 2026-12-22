@@ -133,9 +133,11 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
     demoHatDecay_ = std::exp(-invSr_ / 0.018);
 
     smCoef_ = hba::dsp::onePoleCoef(0.008, invSr_);
+    switchSamples_ = static_cast<int>(std::lround(0.005 * sampleRate_));
     weightCoef_ = hba::dsp::onePoleCoef(0.012, invSr_);
     gateCoef_ = hba::dsp::onePoleCoef(0.020, invSr_);
     matchCoef_ = hba::dsp::onePoleCoef(0.05, invSr_);
+    matchFallCoef_ = hba::dsp::onePoleCoef(kMatchStartSeconds, invSr_);
     powCoef_ = hba::dsp::onePoleCoef(kMatchSeconds, invSr_);
     fastCoef_ = hba::dsp::onePoleCoef(kMatchFastSeconds, invSr_);
     rmsAttack_ = hba::dsp::onePoleCoef(0.005, invSr_);
@@ -159,8 +161,8 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING {
     for (auto& x : b.latticeTameDb)
         x = 0.0f;
     b.stft.reset();
-    for (auto* a :
-         {&b.tailReL, &b.tailImL, &b.tailReR, &b.tailImR, &b.cloudL, &b.cloudR, &b.mask, &b.inMag, &b.preTame})
+    clearTail();
+    for (auto* a : {&b.cloudL, &b.cloudR, &b.mask, &b.inMag, &b.preTame})
         for (auto& x : *a)
             x = 0.0f;
     for (auto& x : b.tameSmooth)
@@ -195,7 +197,7 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING {
         for (auto& s : side)
             s.reset();
 
-    stftRunning_ = true;
+    stftRunning_ = false; // the first spectral sample starts it as an engine change does
     latticeRunning_ = combRunning_ = false;
     freezeFade_ = 0.0f;
     frozenFade_ = 0.0;
@@ -206,7 +208,7 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING {
     engineWeight_[static_cast<std::size_t>(activeEngine())] = 1.0;
 
     inputRms_ = sidechainRms_ = 0.0;
-    dryPow_ = wetPow_ = dryFast_ = 0.0;
+    dryPow_ = matchPow_ = wetPow_ = dryFast_ = 0.0;
     prevTransient_ = 0.0;
 
     for (auto* os : {&osL_, &osR_, &alignOsL_, &alignOsR_})
@@ -222,6 +224,14 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING {
     controlCountdown_ = 0;
 }
 
+// The Vocoder's spectral tail: emptied when the Vocoder stops sounding, so a later Freeze takes in only what sounds.
+void Engine::clearTail() noexcept HBA_NONBLOCKING {
+    auto& b = *buf_;
+    for (auto* a : {&b.tailReL, &b.tailImL, &b.tailReR, &b.tailImR})
+        for (auto& x : *a)
+            x = 0.0f;
+}
+
 void Engine::reset() noexcept HBA_NONBLOCKING {
     clearAudio();
     auto& b = *buf_;
@@ -234,7 +244,12 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     for (auto* s : {&smInput_, &smOutput_, &smSub_, &smColor_, &smShield_, &smGrit_, &smSplit_, &smTalk_, &smMidiGate_,
                     &smMatch_})
         s->reset();
+    subMono_.snap(params_.flag(ParamId::subMono) ? 1.0 : 0.0);
+    shaperFrom_ = shaperTo_ = mapGritType(params_.choice(ParamId::gritType));
+    shaperMix_.snap(1.0);
     smMatch_.snap(1.0);
+    matchEngine_.reset();
+    matchWindow_ = kMatchSeconds;
     smMidiGate_.snap(1.0);
     smInput_.snap(hba::dsp::dbToGain(static_cast<double>(params_[ParamId::inputDb])));
     smOutput_.snap(hba::dsp::dbToGain(static_cast<double>(params_[ParamId::outputDb])));
@@ -821,14 +836,27 @@ void Engine::updateControl(bool hasSidechain) noexcept HBA_NONBLOCKING {
 
     // The matcher's target: the wet at the dry body's loudness, learnt while the dry plays; held while the input is
     // quiet or falling away (a tail rings for its Decay) and while Freeze holds the ring (pv/resonator.h).
+    if (matchEngine_ != active) {
+        if (matchEngine_) {
+            matchWindow_ = kMatchStartSeconds;
+            matchCeiling_ = c.matchTarget;
+        }
+        matchEngine_ = active;
+    }
     const double gate = std::pow(10.0, kMatchGateDb / 10.0);
     const bool playing = dryPow_ > gate && dryFast_ > dryPow_ * std::pow(10.0, kMatchFallDb / 10.0);
     if (holdMatch_) {
         c.matchTarget = 1.0;
     } else if (playing && !c.frozen && wetPow_ > 1.0e-14) {
         const double range = std::pow(10.0, kMatchRangeDb / 20.0);
-        c.matchTarget = std::clamp(std::sqrt(dryPow_ / wetPow_), 1.0 / range, range);
+        c.matchTarget = std::clamp(std::sqrt(matchPow_ / wetPow_), 1.0 / range, range);
+        if (matchWindow_ < kMatchHeardSeconds)
+            c.matchTarget = std::min(c.matchTarget, matchCeiling_);
+        matchWindow_ =
+            std::min(matchWindow_ + kMatchGrowth * static_cast<double>(kControlStride) * invSr_, kMatchSeconds);
     }
+    c.matchPowCoef = matchWindow_ < kMatchSeconds ? hba::dsp::onePoleCoef(matchWindow_, invSr_) : powCoef_;
+    c.matchCoef = matchWindow_ < kMatchHeardSeconds && c.matchTarget < smMatch_.value() ? matchFallCoef_ : matchCoef_;
 
     spinCycles_ += static_cast<double>(p[ParamId::spinRate]) * static_cast<double>(kControlStride) * invSr_;
     if (spinCycles_ > 1.0e6)
@@ -848,6 +876,8 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
     const bool cloudEngine =
         (mode == EngineMode::freeze) || (mode != EngineMode::vocoder && engineWeight_[3] >= engineWeight_[2]);
     const bool wantFrozen = freezeToggle || cloudEngine;
+    stftFrames_ = std::min(stftFrames_ + 1, fb.fftSize / fb.hopSize);
+    const bool windowFull = stftFrames_ == fb.fftSize / fb.hopSize;
     const float shimmer = static_cast<float>(p[ParamId::shimmer]);
     const double decayMs = static_cast<double>(p[ParamId::decay]);
     const double damp = static_cast<double>(p[ParamId::damp]);
@@ -907,12 +937,16 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
     const bool latchedNow = freezeToggle && !prevFreeze_;
     if (wantFrozen) {
         if (latchedNow || !freezeCaptured_) {
+            const bool cloudRings = cloudEngine && freezeCaptured_;
             for (int k = 0; k < bins; ++k) {
                 const auto u = static_cast<std::size_t>(k);
-                b.cloudL[u] = std::max(std::hypot(fb.reL[k], fb.imL[k]), std::hypot(b.tailReL[u], b.tailImL[u]));
-                b.cloudR[u] = std::max(std::hypot(fb.reR[k], fb.imR[k]), std::hypot(b.tailReR[u], b.tailImR[u]));
+                const float ringL = cloudRings ? b.cloudL[u] : std::hypot(b.tailReL[u], b.tailImL[u]);
+                const float ringR = cloudRings ? b.cloudR[u] : std::hypot(b.tailReR[u], b.tailImR[u]);
+                b.cloudL[u] = std::max(std::hypot(fb.reL[k], fb.imL[k]), ringL);
+                b.cloudR[u] = std::max(std::hypot(fb.reR[k], fb.imR[k]), ringR);
             }
-            freezeCaptured_ = true;
+            // Just after a restart the window is part empty: a latch goes on taking frames until it is full.
+            freezeCaptured_ = !freezeToggle || windowFull;
         } else if (cloudEngine && !freezeToggle) {
             for (int k = 0; k < bins; ++k) {
                 const auto u = static_cast<std::size_t>(k);
@@ -928,6 +962,8 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
 
     // The Vocoder: the body's band envelopes laid on the carrier, with a spectral tail of the decay's length.
     const bool vocoded = freezeFade_ < 0.998f && fb.hasSidechain;
+    if (!vocoded && cloudEngine)
+        clearTail();
     if (vocoded) {
         const int bands = std::clamp(static_cast<int>(std::lround(p[ParamId::bands])), 8, kMaxVocoderBands);
         if (bands != vocoderBands_) {
@@ -1315,10 +1351,12 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
     const Params& set = params_;
     const bool zeroLatency = zeroLatency_;
     const EngineMode active = activeEngine();
-    const bool subMono = set.flag(ParamId::subMono);
+    const double subMono = set.flag(ParamId::subMono) ? 1.0 : 0.0;
+    if (subMono != subMono_.target)
+        subMono_.to(subMono, switchSamples_);
     const bool demoOn = set.flag(ParamId::demo);
     const bool limitOn = set.flag(ParamId::limitOn);
-    const auto shaperModel = mapGritType(set.choice(ParamId::gritType));
+    const auto gritShaper = mapGritType(set.choice(ParamId::gritType));
     const auto carrier = static_cast<Carrier>(set.choice(ParamId::carrier));
     const bool hasSc = sidechainL != nullptr && sidechainR != nullptr;
 
@@ -1330,7 +1368,6 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
     const double smCoef = smCoef_;
     const double weightCoef = weightCoef_;
     const double gateCoef = gateCoef_;
-    const double matchCoef = matchCoef_;
     const double powCoef = powCoef_;
     const double fastCoef = fastCoef_;
     const double rmsAttack = rmsAttack_;
@@ -1371,7 +1408,8 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
         const double grit = smGrit_.step(ctl.targetGrit, smCoef);
         const double splitHz = smSplit_.step(static_cast<double>(p[ParamId::subLockHz]), smCoef);
         const double talk = smTalk_.step(ctl.targetTalk, smCoef);
-        const double match = smMatch_.step(ctl.matchTarget, matchCoef);
+        const double mono = subMono_.next();
+        const double match = smMatch_.step(ctl.matchTarget, ctl.matchCoef);
         for (int e = 0; e < kEngineCount; ++e) {
             auto& w = engineWeight_[static_cast<std::size_t>(e)];
             w += weightCoef * ((e == static_cast<int>(active) ? 1.0 : 0.0) - w);
@@ -1411,9 +1449,10 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
         double subL = 0.0, highL = 0.0, subR = 0.0, highR = 0.0;
         splitL_.process(splitCoefs_, xL, subL, highL);
         splitR_.process(splitCoefs_, xR, subR, highR);
-        if (subMono) {
+        if (mono > 0.0) {
             const double m = 0.5 * (subL + subR);
-            subL = subR = m;
+            subL = mono * m + (1.0 - mono) * subL;
+            subR = mono * m + (1.0 - mono) * subR;
         }
         subL *= subGain;
         subR *= subGain;
@@ -1477,14 +1516,8 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
             if (runStft && !stftRunning_) {
                 // Back from the time-domain engines: the STFT's buffers and tails are stale.
                 b.stft.reset();
-                for (auto& z : b.tailReL)
-                    z = 0.0f;
-                for (auto& z : b.tailImL)
-                    z = 0.0f;
-                for (auto& z : b.tailReR)
-                    z = 0.0f;
-                for (auto& z : b.tailImR)
-                    z = 0.0f;
+                stftFrames_ = 0;
+                clearTail();
                 if (!ctl.frozen)
                     freezeCaptured_ = false;
                 freezeFade_ = (active == EngineMode::freeze || ctl.frozen) ? 1.0f : 0.0f;
@@ -1506,6 +1539,8 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
                     [this](hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noexcept { processFrame(fb); });
                 wetL += wSpectral * static_cast<double>(sL);
                 wetR += wSpectral * static_cast<double>(sR);
+            } else if (!ctl.frozen) {
+                freezeCaptured_ = prevFreeze_ = false; // let go on another engine: the next latch takes a new cloud
             }
         } else {
             stftRunning_ = false;
@@ -1526,7 +1561,8 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
         const double dryNow = 0.5 * (dryL * dryL + dryR * dryR);
         dryPow_ += powCoef * (dryNow - dryPow_);
         dryFast_ += fastCoef * (dryNow - dryFast_);
-        wetPow_ += powCoef * (0.5 * (wetL * wetL + wetR * wetR) - wetPow_);
+        matchPow_ += ctl.matchPowCoef * (dryNow - matchPow_);
+        wetPow_ += ctl.matchPowCoef * (0.5 * (wetL * wetL + wetR * wetR) - wetPow_);
         wetL *= match;
         wetR *= match;
 
@@ -1535,13 +1571,19 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
 
         // 5. Grit on the coloured body (oversampled ADAA2); the sub and hits take the same trip so they stay aligned.
         const bool shapeOn = grit > 1.0e-4;
+        if (gritShaper != shaperTo_ && (shaperMix_.remaining == 0 || !shapeOn)) { // one during a fade waits for its end
+            shaperFrom_ = std::exchange(shaperTo_, gritShaper);
+            shaperMix_.snap(shapeOn ? 0.0 : 1.0);
+            shaperMix_.to(1.0, switchSamples_);
+        }
+        const double shaperMix = shaperMix_.next();
         const double driveGain = 1.0 + grit * 5.2;
         const double invComp = 1.0 / (1.0 + grit * 1.15);
         const auto gritSample = [&](hba::dsp::MultiShaperAdaa2& shaper, double x) noexcept {
             if (!shapeOn)
                 return shaper.bypass(x);
             double dry = 0.0;
-            const double s = shaper.process(x, driveGain, 0.06 * grit, shaperModel, shaperModel, 1.0, dry);
+            const double s = shaper.process(x, driveGain, 0.06 * grit, shaperFrom_, shaperTo_, shaperMix, dry);
             return dry * (1.0 - grit) + s * invComp * grit;
         };
         if (preparedOsFactor_ <= 1) {

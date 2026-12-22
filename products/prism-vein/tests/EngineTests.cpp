@@ -440,6 +440,209 @@ TEST_CASE("The level matcher holds the colour at the dry body's loudness across 
     CHECK(held >= 9); // of 12
 }
 
+namespace {
+
+// A sine at `hz` (white noise at 0 Hz), its right side `balance` of the left.
+struct Sine {
+    double hz = 220.0, amplitude = 0.2, balance = 1.0;
+    double phase = 0.0;
+    hba::dsp::XorShift32 rng{7u};
+};
+
+// Plays `seconds` of it and returns every output sample, the two sides interleaved.
+std::vector<float> play(Engine& e, double seconds, Sine& in) {
+    std::vector<float> out;
+    const int total = static_cast<int>(std::lround(seconds * kFs));
+    std::array<float, 64> inL{}, inR{}, l{}, r{};
+    for (int done = 0; done < total;) {
+        const int n = std::min(static_cast<int>(inL.size()), total - done);
+        for (std::size_t i = 0; i < static_cast<std::size_t>(n); ++i) {
+            const double x = in.hz > 0.0 ? std::sin(2.0 * std::numbers::pi * in.phase) : in.rng.nextBipolar();
+            in.phase += in.hz / kFs;
+            in.phase -= std::floor(in.phase);
+            inL[i] = static_cast<float>(in.amplitude * x);
+            inR[i] = static_cast<float>(in.amplitude * in.balance * x);
+        }
+        e.process(inL.data(), inR.data(), nullptr, nullptr, l.data(), r.data(), n);
+        for (std::size_t i = 0; i < static_cast<std::size_t>(n); ++i) {
+            out.push_back(l[i]);
+            out.push_back(r[i]);
+        }
+        done += n;
+    }
+    return out;
+}
+
+std::vector<float> play(Engine& e, double seconds, double hz, double amplitude) {
+    Sine in{hz, amplitude};
+    return play(e, seconds, in);
+}
+
+double playDb(Engine& e, double seconds, double hz, double amplitude) { return rmsDb(play(e, seconds, hz, amplitude)); }
+
+// The left side's largest second difference: a step in the waveform stands out in it.
+double steepest(const std::vector<float>& x) {
+    double most = 0.0;
+    for (std::size_t i = 2; i + 2 < x.size(); i += 2)
+        most = std::max(most, std::abs(static_cast<double>(x[i + 2]) - 2.0 * x[i] + static_cast<double>(x[i - 2])));
+    return most;
+}
+
+void setEngine(Engine& e, Params& p, EngineMode mode) {
+    p.set(ParamId::engine, static_cast<float>(mode));
+    e.setParams(p);
+}
+
+void setFreeze(Engine& e, Params& p, bool on) {
+    p.set(ParamId::freeze, on ? 1.0f : 0.0f);
+    e.setParams(p);
+}
+
+Params colourAlone() {
+    Params p = Params::defaults();
+    p.set(ParamId::color, 1.0f);
+    p.set(ParamId::shield, 0.0f);
+    p.set(ParamId::subLevelDb, -24.0f);
+    p.set(ParamId::limitOn, 0.0f);
+    return p;
+}
+
+} // namespace
+
+TEST_CASE("Freeze on the Freeze engine holds the sound it is playing, at its level", "[engine][freeze]") {
+    for (double hz : {0.0, 220.0})
+        for (float decayMs : {300.0f, 1500.0f, 6000.0f}) {
+            Params p = colourAlone();
+            p.set(ParamId::engine, static_cast<float>(EngineMode::freeze));
+            p.set(ParamId::decay, decayMs);
+            auto e = makeEngine(p);
+            (void)play(*e, 4.0, hz, 0.2);
+            const double playing = playDb(*e, 0.5, hz, 0.2);
+            setFreeze(*e, p, true);
+            (void)play(*e, 0.2, hz, 0.2);
+            (void)play(*e, 0.3, 0.0, 0.0);
+            const double held = playDb(*e, 0.5, 0.0, 0.0);
+            INFO((hz > 0.0 ? "a 220 Hz sine" : "noise")
+                 << ", decay " << decayMs << " ms: playing " << playing << " dB, held " << held << " dB");
+            CHECK(std::abs(held - playing) < 2.5);
+        }
+}
+
+TEST_CASE("Freeze pressed in silence holds silence, whatever played before", "[engine][freeze]") {
+    Params p = colourAlone();
+    p.set(ParamId::decay, 300.0f);
+    std::unique_ptr<Engine> e;
+    SECTION("the Vocoder, then the Freeze engine") {
+        p.set(ParamId::engine, static_cast<float>(EngineMode::vocoder));
+        e = makeEngine(p);
+        (void)play(*e, 1.0, 0.0, 0.2);
+        setEngine(*e, p, EngineMode::freeze);
+        (void)play(*e, 1.0, 0.0, 0.2);
+    }
+    SECTION("a new instance on the Freeze engine, heard for a moment") {
+        p.set(ParamId::engine, static_cast<float>(EngineMode::freeze));
+        e = makeEngine(p);
+        (void)play(*e, 0.1, 0.0, 0.2);
+    }
+    SECTION("a cloud held on the Freeze engine and let go on the Lattice") {
+        p.set(ParamId::engine, static_cast<float>(EngineMode::freeze));
+        e = makeEngine(p);
+        (void)play(*e, 1.0, 0.0, 0.2);
+        setFreeze(*e, p, true);
+        (void)play(*e, 0.5, 0.0, 0.2);
+        setEngine(*e, p, EngineMode::lattice);
+        (void)play(*e, 0.5, 0.0, 0.0);
+        setFreeze(*e, p, false);
+    }
+    (void)play(*e, 5.0, 0.0, 0.0);
+    REQUIRE(playDb(*e, 0.5, 0.0, 0.0) < -120.0);
+    setFreeze(*e, p, true);
+    (void)play(*e, 0.2, 0.0, 0.0);
+    setEngine(*e, p, EngineMode::freeze);
+    (void)play(*e, 0.2, 0.0, 0.0);
+    CHECK(playDb(*e, 0.5, 0.0, 0.0) < -120.0);
+}
+
+TEST_CASE("The Freeze engine picked while Freeze is on holds the input as loud as pressing Freeze on it",
+          "[engine][freeze]") {
+    std::array<double, 2> held{};
+    for (bool latchedFirst : {false, true}) {
+        Params p = colourAlone();
+        auto e = makeEngine(p);
+        e->holdLevelMatch(true);
+        (void)play(*e, 1.0, 220.0, 0.2);
+        for (int step = 0; step < 2; ++step) {
+            if ((step == 0) == latchedFirst)
+                setFreeze(*e, p, true);
+            else
+                setEngine(*e, p, EngineMode::freeze);
+            (void)play(*e, 0.5, 220.0, 0.2);
+        }
+        held[latchedFirst ? 1u : 0u] = playDb(*e, 0.5, 0.0, 0.0);
+    }
+    INFO("Freeze pressed on the engine " << held[0] << " dB, the engine picked while frozen " << held[1] << " dB");
+    CHECK(std::abs(held[1] - held[0]) < 1.0);
+}
+
+TEST_CASE("A change of engine arrives near the level it settles at", "[engine]") {
+    for (int from = 0; from < kEngineCount; ++from)
+        for (int to = 0; to < kEngineCount; ++to) {
+            if (from == to)
+                continue;
+            Params p = colourAlone();
+            p.set(ParamId::engine, static_cast<float>(from));
+            auto e = makeEngine(p);
+            (void)play(*e, 3.0, 0.0, 0.2);
+            setEngine(*e, p, static_cast<EngineMode>(to));
+            const auto loudest = [](const std::vector<float>& x) { // the loudest 50 ms, every 10 ms
+                constexpr std::size_t kWindow = 2 * 2400;
+                double most = -300.0;
+                for (std::size_t at = 0; at + kWindow <= x.size(); at += kWindow / 5)
+                    most = std::max(
+                        most, rmsDb({x.begin() + static_cast<long>(at), x.begin() + static_cast<long>(at + kWindow)}));
+                return most;
+            };
+            const double arriving = loudest(play(*e, 1.0, 0.0, 0.2));
+            (void)play(*e, 3.0, 0.0, 0.2);
+            const double settled = loudest(play(*e, 1.0, 0.0, 0.2));
+            INFO("engine " << from << " to " << to << ": loudest 50 ms " << arriving << " dB, settled " << settled);
+            CHECK(arriving < settled + 6.0);
+        }
+}
+
+TEST_CASE("Sub Mono and Grit's shaper change without a click", "[engine]") {
+    // How far the output steps at the change: the second difference there against the most either setting has settled,
+    // the change landing at eight places of a cycle.
+    const auto clickOf = [](Params p, ParamId id, float to, double hz, double balance) {
+        double most = 0.0;
+        for (int place = 0; place < 8; ++place) {
+            const double cycle = 1.0 / hz;
+            auto e = makeEngine(p);
+            Sine sine{hz, 0.4, balance};
+            (void)play(*e, 1.0 + 0.125 * place * cycle, sine);
+            const double before = steepest(play(*e, 0.1, sine));
+            Params q = p;
+            q.set(id, to);
+            e->setParams(q);
+            const double during = steepest(play(*e, 0.05, sine));
+            const double after = steepest(play(*e, 0.1, sine));
+            most = std::max(most, during - std::max(before, after));
+        }
+        return most;
+    };
+    Params p = Params::defaults();
+    for (float to : {0.0f, 1.0f}) {
+        p.set(ParamId::subMono, 1.0f - to);
+        INFO("Sub Mono to " << to);
+        CHECK(clickOf(p, ParamId::subMono, to, 50.0, 0.2) < 0.002);
+    }
+    p.set(ParamId::grit, 0.6f);
+    for (std::size_t type = 1; type < spec(ParamId::gritType).choices.size(); ++type) {
+        INFO("Tube to " << spec(ParamId::gritType).choices[type]);
+        CHECK(clickOf(p, ParamId::gritType, static_cast<float>(type), 220.0, 1.0) < 0.01);
+    }
+}
+
 TEST_CASE("The engine's CPU at the worst case (twelve voices, sixteen partials)", "[engine][timing]") {
     for (int mode = 0; mode < kEngineCount; ++mode) {
         Params p = Params::defaults();

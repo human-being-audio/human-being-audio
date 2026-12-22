@@ -152,15 +152,15 @@ void decayStrip(Page& p, Context& ctx, float y, float h, bool comb) {
     };
     auto decay = hba::kit::handle(ctx.model, "Decay", -1, static_cast<int>(ParamId::decay));
     decay.place = [&ctx, freq, secs, anchor](bool played) {
-        const float d = played ? ctx.model.played(static_cast<int>(ParamId::decay)) : ctx.model.get(ParamId::decay);
-        const float dm = played ? ctx.model.played(static_cast<int>(ParamId::damp)) : ctx.model.get(ParamId::damp);
+        const float d = handleValue(ctx, ParamId::decay, played);
+        const float dm = handleValue(ctx, ParamId::damp, played);
         const double hz = anchor(played);
         return visage::Point{freq.unit(static_cast<float>(hz)),
                              secs.unit(static_cast<float>(modeT60Seconds(hz, d, dm)))};
     };
     decay.pick = [&ctx, secs, anchor](visage::Point u) {
         const double hz = anchor(false);
-        const double damp = ctx.model.played(static_cast<int>(ParamId::damp));
+        const double damp = handleValue(ctx, ParamId::damp, false);
         const double shorten = std::exp2(-damp * std::log2(std::max(hz, kDampRefHz) / kDampRefHz));
         ctx.model.set(ParamId::decay,
                       ctx.model.throughRoutes(ParamId::decay, secs.value(u.y) * 1000.0 / std::max(shorten, 1.0e-6)));
@@ -176,18 +176,18 @@ void decayStrip(Page& p, Context& ctx, float y, float h, bool comb) {
     };
     auto damp = hba::kit::handle(ctx.model, "Damp", -1, static_cast<int>(ParamId::damp));
     damp.place = [&ctx, freq, secs, ringAt](bool played) {
-        const float d = played ? ctx.model.played(static_cast<int>(ParamId::decay)) : ctx.model.get(ParamId::decay);
-        const float dm = played ? ctx.model.played(static_cast<int>(ParamId::damp)) : ctx.model.get(ParamId::damp);
+        const float d = handleValue(ctx, ParamId::decay, played);
+        const float dm = handleValue(ctx, ParamId::damp, played);
         return visage::Point{freq.unit(static_cast<float>(kDampHz)),
                              secs.unit(static_cast<float>(ringAt(played, d, dm)))};
     };
     damp.pick = [&ctx, secs, ringAt](visage::Point u) {
         const double target = secs.value(u.y);
-        const double decay = ctx.model.played(static_cast<int>(ParamId::decay));
+        const double decay = handleValue(ctx, ParamId::decay, false);
         double lo = 0.0, hi = 1.0; // the ring at 3.2 kHz falls as Damp rises
         for (int i = 0; i < 40; ++i) {
             const double mid = 0.5 * (lo + hi);
-            (ringAt(true, decay, mid) > target ? lo : hi) = mid;
+            (ringAt(false, decay, mid) > target ? lo : hi) = mid;
         }
         ctx.model.set(ParamId::damp, ctx.model.throughRoutes(ParamId::damp, 0.5 * (lo + hi)));
     };
@@ -354,7 +354,7 @@ std::unique_ptr<Page> combPage(Context& ctx) {
     auto drive = hba::kit::handle(ctx.model, "Drive", -1, static_cast<int>(ParamId::drive));
     drive.follow = false;
     drive.place = [&ctx, db](bool played) {
-        const float d = played ? ctx.model.played(static_cast<int>(ParamId::drive)) : ctx.model.get(ParamId::drive);
+        const float d = handleValue(ctx, ParamId::drive, played);
         return visage::Point{0.96f, db.unit(-40.0f + 40.0f * d)};
     };
     g.addHandle(std::move(drive));
@@ -440,7 +440,7 @@ std::unique_ptr<Page> vocoderPage(Context& ctx) {
     bands.follow = false;
     bands.place = [&ctx](bool played) {
         const float b = ctx.model.get(ParamId::bands);
-        const float m = played ? ctx.model.played(static_cast<int>(ParamId::morph)) : ctx.model.get(ParamId::morph);
+        const float m = handleValue(ctx, ParamId::morph, played);
         return visage::Point{(b - 8.0f) / 32.0f * 0.8f + 0.1f, 0.35f + 0.5f * m};
     };
     g.addHandle(std::move(bands));
@@ -736,8 +736,8 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         hba::kit::handle(ctx.model, "Width, Spin", static_cast<int>(ParamId::width), static_cast<int>(ParamId::spin));
     width.follow = false;
     width.place = [&ctx, panAxis](bool played) {
-        const float w = played ? ctx.model.played(static_cast<int>(ParamId::width)) : ctx.model.get(ParamId::width);
-        const float s = played ? ctx.model.played(static_cast<int>(ParamId::spin)) : ctx.model.get(ParamId::spin);
+        const float w = handleValue(ctx, ParamId::width, played);
+        const float s = handleValue(ctx, ParamId::spin, played);
         return visage::Point{panAxis.unit(std::min(1.0f, 2.0f * w)), 0.08f + 0.84f * s};
     };
     g.addHandle(std::move(width));
@@ -846,8 +846,7 @@ std::unique_ptr<Page> shieldPage(Context& ctx) {
     // Sensitivity: where the curve leaves the floor (the onset threshold, 0.36 .. 0.12).
     auto sens = hba::kit::handle(ctx.model, "Sensitivity", static_cast<int>(ParamId::shieldSens), -1);
     sens.place = [&ctx](bool played) {
-        const float s =
-            played ? ctx.model.played(static_cast<int>(ParamId::shieldSens)) : ctx.model.get(ParamId::shieldSens);
+        const float s = handleValue(ctx, ParamId::shieldSens, played);
         return visage::Point{0.36f - 0.24f * s, 0.0f};
     };
     sens.pick = [&ctx](visage::Point u) {
@@ -857,7 +856,7 @@ std::unique_ptr<Page> shieldPage(Context& ctx) {
     g.addHandle(std::move(sens));
     auto amount = hba::kit::handle(ctx.model, "Shield", -1, static_cast<int>(ParamId::shield));
     amount.place = [&ctx](bool played) {
-        const float a = played ? ctx.model.played(static_cast<int>(ParamId::shield)) : ctx.model.get(ParamId::shield);
+        const float a = handleValue(ctx, ParamId::shield, played);
         return visage::Point{0.96f, a};
     };
     amount.pick = [&ctx](visage::Point u) {
@@ -908,8 +907,7 @@ std::unique_ptr<Page> subPage(Context& ctx) {
     // The crossover's handle sits at -6 dB on the split (both bands of an LR4 are -6 dB there).
     auto split = hba::kit::handle(ctx.model, "Sub Lock", static_cast<int>(ParamId::subLockHz), -1);
     split.place = [&ctx, freq, db](bool played) {
-        const float hz =
-            played ? ctx.model.played(static_cast<int>(ParamId::subLockHz)) : ctx.model.get(ParamId::subLockHz);
+        const float hz = handleValue(ctx, ParamId::subLockHz, played);
         return visage::Point{freq.unit(hz), db.unit(-6.0f)};
     };
     split.pick = [&ctx, freq](visage::Point u) {
@@ -985,9 +983,8 @@ std::unique_ptr<Page> tamePage(Context& ctx) {
     auto focus = hba::kit::handle(ctx.model, "Focus, Tame", static_cast<int>(ParamId::tameFocusHz),
                                   static_cast<int>(ParamId::tame));
     focus.place = [&ctx, freq, db](bool played) {
-        const float f =
-            played ? ctx.model.played(static_cast<int>(ParamId::tameFocusHz)) : ctx.model.get(ParamId::tameFocusHz);
-        const float t = played ? ctx.model.played(static_cast<int>(ParamId::tame)) : ctx.model.get(ParamId::tame);
+        const float f = handleValue(ctx, ParamId::tameFocusHz, played);
+        const float t = handleValue(ctx, ParamId::tame, played);
         return visage::Point{freq.unit(f), db.unit(toDb(std::max(1.0e-3, 1.0 - 0.86 * std::min(1.0, t * 1.15))))};
     };
     focus.pick = [&ctx, freq, db](visage::Point u) {
@@ -1047,8 +1044,7 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     };
     auto ceilingHandle = hba::kit::handle(ctx.model, "Ceiling", -1, static_cast<int>(ParamId::ceilingDb));
     ceilingHandle.place = [&ctx, out](bool played) {
-        const float c =
-            played ? ctx.model.played(static_cast<int>(ParamId::ceilingDb)) : ctx.model.get(ParamId::ceilingDb);
+        const float c = handleValue(ctx, ParamId::ceilingDb, played);
         return visage::Point{0.96f, out.unit(c)};
     };
     ceilingHandle.pick = [&ctx, out](visage::Point u) {
