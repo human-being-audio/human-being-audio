@@ -29,7 +29,6 @@ template <int NumChannels, int QueueSize, int HistorySize, int FftOrder, int Spe
     static_assert(SpectrumBands >= 1, "SpectrumBands must be >= 1");
 
   public:
-    static constexpr int kNumChannels = NumChannels;
     static constexpr int kQueueSize = QueueSize;
     static constexpr int kHistorySize = HistorySize;
     static constexpr int kFftOrder = FftOrder;

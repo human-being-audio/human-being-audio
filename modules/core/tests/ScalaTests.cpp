@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <string>
+#include <utility>
 
 using Catch::Approx;
 
@@ -269,13 +270,56 @@ TEST_CASE("Scala .kbm honors formal octave greater than or less than the scale l
     CHECK(t7.noteToHz(84) / t7.noteToHz(60) == Approx(std::exp2(14.0 / 12.0)).margin(1e-9));
 }
 
+TEST_CASE("Scala parser reads every pitch line the format lists as valid", "[core][scala]") {
+    // https://www.huygens-fokker.org/scala/scl_format.html
+    const std::pair<const char*, double> lines[] = {
+        {"81/64", 81.0 / 64.0},
+        {"408.0", std::exp2(408.0 / 1200.0)},
+        {"408.", std::exp2(408.0 / 1200.0)},
+        {"5", 5.0},
+        {"-5.0", std::exp2(-5.0 / 1200.0)},
+        {"10/20", 0.5},
+        {"100.0 cents", std::exp2(100.0 / 1200.0)},
+        {"100.0 C#", std::exp2(100.0 / 1200.0)},
+        {" 5/4   E\\", 1.25},
+    };
+    for (const auto& [line, ratio] : lines) {
+        CAPTURE(line);
+        const auto parsed = hba::core::parseScl("one pitch and its octave\n2\n" + std::string(line) + "\n2/1\n");
+        REQUIRE(parsed.ok());
+        REQUIRE(parsed.value->noteCount() == 2);
+        CHECK(parsed.value->ratios[1] == Approx(ratio).epsilon(1e-12));
+        const auto table = hba::core::buildTuningTable(*parsed.value);
+        CHECK(table.noteToHz(61) / table.noteToHz(60) == Approx(ratio).epsilon(1e-9));
+        CHECK(table.noteToHz(62) / table.noteToHz(60) == Approx(2.0).epsilon(1e-9));
+    }
+}
+
+TEST_CASE("A long tuning name or description is never cut inside a character", "[core][scala]") {
+    const std::string ascii(26, 'a');
+    const hba::core::ScalaScale unnamed;
+    CHECK(hba::core::displayNameFromScl(ascii + "bcd", unnamed) == ascii + "b\xe2\x80\xa6");
+    // The limit falls after the first byte of a two-byte, a three-byte and a four-byte character.
+    for (const char* character : {"\xc3\xa9", "\xe2\x99\xad", "\xf0\x9d\x84\xab"}) {
+        CAPTURE(character);
+        CHECK(hba::core::displayNameFromScl(ascii + character + " tuning", unnamed) == ascii + "\xe2\x80\xa6");
+
+        const std::string line = std::string(127, 'a');
+        const auto parsed = hba::core::parseScl(line + character + "\n0\n");
+        REQUIRE(parsed.ok());
+        CHECK(parsed.value->description == line);
+    }
+}
+
 TEST_CASE("Scala parsers reject malformed, zero-denominator, negative, and oversized inputs cleanly", "[core][scala]") {
     CHECK_FALSE(hba::core::parseScl("").ok());
     CHECK_FALSE(hba::core::parseScl("only one line\n").ok());
     CHECK_FALSE(hba::core::parseScl("bad count\nnot-a-number\n").ok());
     CHECK_FALSE(hba::core::parseScl("truncated\n3\n100.0\n200.0\n").ok());
     CHECK_FALSE(hba::core::parseScl("zero den\n1\n3/0\n").ok());
-    CHECK_FALSE(hba::core::parseScl("negative cents\n1\n-100.0\n").ok());
+    CHECK_FALSE(hba::core::parseScl("negative ratio\n2\n-3/2\n2/1\n").ok());
+    CHECK_FALSE(hba::core::parseScl("negative period\n1\n-100.0\n").ok());
+    CHECK_FALSE(hba::core::parseScl("cents out of range\n2\n-120001.0\n2/1\n").ok());
     CHECK_FALSE(hba::core::parseScl(std::string(hba::core::kMaxScalaBytes + 1u, 'a')).ok());
 
     CHECK_FALSE(hba::core::parseKbm("").ok());
