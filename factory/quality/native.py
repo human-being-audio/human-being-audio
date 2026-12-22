@@ -157,7 +157,7 @@ SHOWCASE_PRODUCTS = (
     "lineage",
     "diptych",
     "continuum",
-    "remanence",
+    "sendust",
 )
 ENGINE_PARTS = {"livecut-redux": ("src/engine/",)}
 SHOWCASE_SOURCES = (
@@ -192,7 +192,7 @@ MACOS_LONGEST_FIRST = (
     "hatflux",
     "vitrelith",
     "strike-body",
-    "remanence",
+    "sendust",
     "vernier",
     "diptych",
     "drive-braid",
@@ -225,7 +225,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "kindred": 605,
         "diptych": 470,
         "tract-form": 368,
-        "remanence": 368,
+        "sendust": 368,
         "hba-g96": 366,
         "strike-body": 366,
         "cutline": 358,
@@ -255,7 +255,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
     "macos": {
         "kindred": 437,
         "hba-g96": 376,
-        "remanence": 272,
+        "sendust": 272,
         "vernier": 256,
         "tract-form": 252,
         "cutline": 212,
@@ -288,7 +288,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "hba-g96": 258,
         "tract-form": 250,
         "strike-body": 226,
-        "remanence": 189,
+        "sendust": 189,
         "cutline": 184,
         "diptych": 180,
         "orbit-tension": 180,
@@ -318,7 +318,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "livecut-redux": 157,
         "cutline": 68,
         "kindred": 62,
-        "remanence": 52,
+        "sendust": 52,
         "orbit-tension": 42,
         "datum": 35,
         "diptych": 34,

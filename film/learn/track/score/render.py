@@ -200,7 +200,7 @@ def mix(song, raw, start):
         * 0.65
     )
     with ThreadPoolExecutor(2) as pool:
-        tape = pool.submit(play, effects["remanence"], source=send)
+        tape = pool.submit(play, effects["sendust"], source=send)
         stems["fx"] = hp(play(effects["lumenverb"], source=room), 330) * 0.48
         stems["return"] = hp(tape.result(), 280) * 0.82
     fx_edits(stems["fx"], stems["return"], stems["snare"], start)
@@ -313,7 +313,7 @@ def comparisons(song, pre, uncut, lead, trim):
     bass = [uncut[a] * trim, stem("reese"), hp(uncut[a], 360, 4) * trim]
     music = dry - stem("reese")
     direct = dry - stem("return")
-    tape = hp(play(song["effects"]["remanence"], source=lead[a]), 280) * (0.82 * trim)
+    tape = hp(play(song["effects"]["sendust"], source=lead[a]), 280) * (0.82 * trim)
     heavy = {"inputGain": 18.0, "clipDrive": 12.0, "ottDepth": 0.75}
     crushed = play(song["effects"]["crestline"], source=pre[b], **heavy)
     variants = {

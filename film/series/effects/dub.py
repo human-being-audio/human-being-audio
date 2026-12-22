@@ -14,9 +14,9 @@ TWO_BARS = 16 * BEAT
 
 
 def tape(i, dry, throws=(), compare=False):
-    name, settings = CUTS["remanence"][i]
+    name, settings = CUTS["sendust"][i]
     patch = preset(
-        "remanence",
+        "sendust",
         "quarter-note-dub-send",
         routing="Single",
         head1Level=1.0,
@@ -52,7 +52,7 @@ def tape(i, dry, throws=(), compare=False):
         (STEMS / f"{take}.json").write_text(json.dumps(patch, indent=2))
         (STEMS / f"{take}-auto.json").write_text(json.dumps(events))
         sf.write(STEMS / f"{take}.wav", dry, SR, subtype="FLOAT")
-    return bounce("remanence", patch, beats=len(dry) // BEAT, src=dry, beat_samples=2 * BEAT, automation=events)
+    return bounce("sendust", patch, beats=len(dry) // BEAT, src=dry, beat_samples=2 * BEAT, automation=events)
 
 
 def kit():

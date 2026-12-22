@@ -20,7 +20,7 @@ Pass one or more slugs to `score_fx.py` to replace only those tracks, e.g. `scor
 
 ## Sendust
 
-Run `.venv/bin/python series/effects/score_fx.py remanence` after building the two hosts, then `.venv/bin/python -m unittest discover -s series/effects -p test_dub.py`. The test measures the repeats and the gaps in the finished music.
+Run `.venv/bin/python series/effects/score_fx.py sendust` after building the two hosts, then `.venv/bin/python -m unittest discover -s series/effects -p test_dub.py`. The test measures the repeats and the gaps in the finished music.
 
 In [dub.py](dub.py) each grid step is an eighth note at 600/7 BPM. The insert host reads `beatSamples` as the length of a quarter note. This score sends 33,600 samples. Blind Corner and the other sessions send 16,800. Strike Body plays the side stick, snare and hats, Kick Stencil the kick and Subprint the bass. [upstroke.py](upstroke.py) models four picked strings and a clean amp for the D minor and C chords. The three `CUTS` entries name custom variations on Quarter Dub Send. Keep the unsynced tap time equal to the selected division at this tempo so both readouts agree.
 

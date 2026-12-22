@@ -28,7 +28,7 @@ def trial():
     effects = {
         name: {"preset": preset}
         for name, preset in [
-            ("remanence", "berlin-chord-echo"),
+            ("sendust", "berlin-chord-echo"),
             ("lumenverb", "breathing-vault"),
             ("crestline", "master-transparent-ceiling"),
         ]

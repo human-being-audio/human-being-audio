@@ -44,7 +44,7 @@ HIGH_PASS = {
     "reese": 125,
     "keys": 265,
     "pad": 260,
-    "remanence": 280,
+    "sendust": 280,
     "lumenverb": 330,
 }
 PAN = {"hat": 0.18, "open": -0.22, "ghost": -0.12}
@@ -54,7 +54,7 @@ SNAPSHOTS = {
     "tract-form": ("v2", "Tract"),
     "lineage": ("v2", "Strata"),
     "valence": ("v2", "Horizon"),
-    "remanence": ("v3", "Stage"),
+    "sendust": ("v3", "Stage"),
     "lumenverb": ("", "Inhale"),
     "crestline": ("", "OTT Break"),
 }
@@ -392,7 +392,7 @@ def write_set(score, project):
             high_pass(track, key, ids)
             mix(track, key, score)
             midi_regions(track, clip, data, *PARTS[key])
-        for idx, slug in enumerate(("remanence", "lumenverb")):
+        for idx, slug in enumerate(("sendust", "lumenverb")):
             ret = tracks.findall("ReturnTrack")[idx]
             name_track(ret, CATALOG[slug]["name"], 11 + idx)
             setv(ret, VOLUME + "/Manual", (0.82, 0.48)[idx])

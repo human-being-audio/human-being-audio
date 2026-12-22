@@ -289,12 +289,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "remanence": {
+    "sendust": {
       "name": "Sendust",
-      "artifacts": "plugin/Remanence_artefacts/Release",
-      "bundle": "com.humanbeingmusic.remanence",
+      "artifacts": "plugin/Sendust_artefacts/Release",
+      "bundle": "com.humanbeingmusic.sendust",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Rmnn",
+      "pluginCode": "Sndt",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "free"
     },

@@ -24,7 +24,7 @@ add_subdirectory("${STUDIO_ROOT}/products/prism-vein" prismvein EXCLUDE_FROM_ALL
 add_subdirectory("${STUDIO_ROOT}/products/lineage" lineage EXCLUDE_FROM_ALL)
 add_subdirectory("${STUDIO_ROOT}/products/diptych" diptych EXCLUDE_FROM_ALL)
 add_subdirectory("${STUDIO_ROOT}/products/continuum" continuum EXCLUDE_FROM_ALL)
-add_subdirectory("${STUDIO_ROOT}/products/remanence" remanence EXCLUDE_FROM_ALL)
+add_subdirectory("${STUDIO_ROOT}/products/sendust" sendust EXCLUDE_FROM_ALL)
 
 add_executable(studio-showcase
     showcase_common.h
@@ -39,7 +39,7 @@ add_executable(studio-showcase
     clips_lineage.cpp
     clips_diptych.cpp
     clips_continuum.cpp
-    clips_remanence.cpp
+    clips_sendust.cpp
     render_showcase.cpp)
 target_link_libraries(studio-showcase PRIVATE
     LivecutEngine

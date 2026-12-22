@@ -686,7 +686,7 @@ DESCRIBED_PRODUCTS = (
     "pole-field",
     "prism-vein",
     "recoil",
-    "remanence",
+    "sendust",
     "hatflux",
     "isotidal",
     "hba-3x12",

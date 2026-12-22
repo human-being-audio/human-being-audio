@@ -719,7 +719,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   gallery takes hall at `at` 0.89. The Decay EQ plot tops out at 24 s while the RT60 runs to 30 s: a curve above
   the 24 s line is longer than 24 s, not 24 s.
 
-## Remanence — a tape echo on dry stems; no QA set, the device is cloned from Pole Field
+## Sendust — a tape echo on dry stems; no QA set, the device is cloned from Pole Field
 - An echo shows only where the source leaves room, and its tail outlasts the source. Every take plays a stock stem
   silenced from bar 15 with an 80 ms fade (the work dir's `tools/trim_stems.py`, `stems/to14/stem-*-to14.wav`), so bars
   15-16 are the repeats alone and a cut can end on the tail decaying rather than mid-repeat.
@@ -737,17 +737,17 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   2.4 dB over at Feedback 108 % with the tank's gain at 1.00 throughout (2.0's Feedback is the loop's strongest mode,
   so the tank does not act there: don't caption it as acting). Pitch-shifted presets (Fifth Ladder, Abyss Fall) and
   Kronecker routing barely bloom past 100 %; Single routing blooms most.
-- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-526D6E6E`, root `Remanence`, `nameAttr`
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-536E6474`, root `Sendust`, `nameAttr`
   `presetName`, lane offset 4 (a disabled sidechain input). State: root attributes `modMatrix`, `macroNames` (JSON)
   and `hostProgram` (the preset's 0-based line in `presets/programs.txt`; without it Live puts the device on program 0
-  and then sees the change, and every automated parameter shows as overridden), and a `RemanenceModCurves` child with
+  and then sees the change, and every automated parameter shows as overridden), and a `SendustModCurves` child with
   `lane1Curve..lane4Curve`; preset2state prints `@name`, `@hostProgram`, `@modMatrix`, `@macroNames`,
   `@lane1Curve..@lane4Curve`. Choices are indices, toggles 0/1; `setStateInformation` adds missing PARAMs at their
   defaults. Mix Lock is a session setting presets never carry. A preset's display name can differ from its file
   (`polyrhythmic-triplets.json` is "Triplet Polyrhythm"). The work dir's `tools/rm-state-tool check <state.bin>
-  <preset.json>` feeds a set's decoded ProcessorState (`tools/extract_state.py`) to Remanence's own
+  <preset.json>` feeds a set's decoded ProcessorState (`tools/extract_state.py`) to Sendust's own
   `setStateInformation` and compares program, parameters, routes, macro names and curves.
-- Editor 1280x800 pt, title `Remanence/<track>`; background 0x09090b, accent #e28f15 (OKLCH hue 68, sampled). It opens
+- Editor 1280x800 pt, title `Sendust/<track>`; background 0x09090b, accent #e28f15 (OKLCH hue 68, sampled). It opens
   on the Tape station every time the window opens. The stage (Echo Field with its BLOOM band from the lowest Feedback
   the dub loop can grow at, 74 % with Spring Dub Chamber's 30 % Resonance; the tape loop; the five pads THROW, BRAKE,
   FREEZE, REVERSE, KICK) is always above the deck. The six stations are kit hotspots, not AX buttons: click their
@@ -779,7 +779,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   masked: gallery `[250, 2262, 208, 56, 0x363636]`, video `[250, 2322, 208, 56, 0x303030]`.
 - In a recording the editor shows a ramp's value up to a frame or two late, so start and end captioned shots half a
   bar clear of a ramp, and cut between takes on beat 3 so the bar phase carries across.
-- Site clips: `factory/showcase/clips_remanence.cpp` (2.0 presets, each source stopping a bar or two before the end so
+- Site clips: `factory/showcase/clips_sendust.cpp` (2.0 presets, each source stopping a bar or two before the end so
   the repeats ring out). On a continuous break the presets' Duck keeps the echo 13-15 dB under the source above
   250 Hz, so a drum clip needs room: drop the break out after a throw (`withDropouts`), or use stabs.
 

@@ -169,14 +169,14 @@
       {"file": "recoil/takes/capture.mov", "onset": 1.559143, "sha256": "a2589f2a28d93c494996b5c1a512d95502a35b47c88cc903821b47e8067542b2", "bar": 5}
     ]
   },
-  "remanence": {
+  "sendust": {
     "native": true,
     "focus": [765, 920, 1710, 558],
     "detail": {"shot": 3, "trim": 252},
     "shots": [
-      {"file": "remanence/dub/1.mp4", "sha256": "e0d4274ee84437c4de3b6206c5cdcd9d8e4c5833ba5bff65b35531dd41dccf0e"},
-      {"file": "remanence/dub/2.mp4", "sha256": "1c41f1722a1f00d85d30b178b3f8e63e7bbec743f5cc192a1e96addb5c293abd", "focus": [760, 923, 1710, 552]},
-      {"file": "remanence/dub/3.mp4", "sha256": "fe2720973a3bd207b58bc2fa7f1e66b8834a6383b23a2f31f99641eb5e982a49", "focus": [1524, 190, 944, 528]}
+      {"file": "sendust/dub/1.mp4", "sha256": "e0d4274ee84437c4de3b6206c5cdcd9d8e4c5833ba5bff65b35531dd41dccf0e"},
+      {"file": "sendust/dub/2.mp4", "sha256": "1c41f1722a1f00d85d30b178b3f8e63e7bbec743f5cc192a1e96addb5c293abd", "focus": [760, 923, 1710, 552]},
+      {"file": "sendust/dub/3.mp4", "sha256": "fe2720973a3bd207b58bc2fa7f1e66b8834a6383b23a2f31f99641eb5e982a49", "focus": [1524, 190, 944, 528]}
     ]
   },
   "strike-body": {

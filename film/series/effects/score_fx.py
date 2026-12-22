@@ -71,7 +71,7 @@ CUTS = {
         ("23-endless-cloud", {"color": 0.68, "macro1": 0.21}),
         ("12-talking-reese", {"color": 0.66, "macro1": 0.54, "macro2": 0.35}),
     ],
-    "remanence": [
+    "sendust": [
         ("Single rim echo", {"headBeats": "1/4", "head1Time": 700.0, "feedback": 0.0, "mix": 0.29}),
         ("Offbeat guitar", {"headBeats": "1/8.", "head1Time": 525.0, "feedback": 0.0, "mix": 0.29}),
         ("Backbeat throw", {"headBeats": "1/8", "head1Time": 350.0, "feedback": 0.24, "mix": 0.37, "sendThrow": True}),
@@ -545,7 +545,7 @@ def master(mix):
 
 
 def render(slug):
-    if slug == "remanence":
+    if slug == "sendust":
         from dub import render_dub
 
         return render_dub()
