@@ -32,21 +32,56 @@ up 262 300
 expect morphZ 0.18 0.001
 expect morphX 0.905 0.02
 expect morphY 0.822 0.02
+# At halfway Comb opens X early (+0.324) and closes Y late (-0.156). The drag must land on the
+# pointer while storing the unmodulated coordinates, so releasing Comb later removes just those offsets.
+param morphX 0.36
+param morphY 0.28
+param morphZ 0.18
+param macro1 0
+focus 0
+tick 10
+shot stage-rest.png
+# The cube (plot x 80..376, y 136..334; X across 0.62, Y down 0.66, Z back 0.30 up 0.30). The puck at X 36% Y 28%
+# Z 18% sits at (162.0, 229.2); dropped at (240, 200) on the slice at Z 18%: X 0.785, Y 0.056.
+down 162 229.2
+drag 200 215
+drag 240 200
+up 240 200
+expect morphX 0.785 0.02
+expect morphY 0.056 0.02
+# Z along the receding edge through X 1 Y 1: its ring at (279.5, 323.3), dropped at (330, 280): Z 0.846.
+down 279.5 323.3
+drag 300 300
+drag 330 280
+up 330 280
+expect morphZ 0.846 0.02
+# Double-click resets it (Z's default 18%).
+dbl 330 280
+up 330 280
+expect morphZ 0.18 0.005
+# A press on the cube away from every handle brings the puck, never Z, which only a press on its ring moves: at
+# (262, 300), nearer Z's ring than the puck, X and Y come to the pointer and Z stays at 18%.
+down 262 300
+up 262 300
+expect morphZ 0.18 0.001
+expect morphX 0.905 0.02
+expect morphY 0.822 0.02
 # Through the routes: Macro 1 at 50% moves Morph X +0.25 and Morph Y -0.25 at rest, so the puck sits at X 61% Y 3%
 # (207.9, 196.5). Dropped at (240, 230) it plays X 0.785, Y 0.286 there and stores X 0.535, Y 0.536.
 param morphX 0.36
 param morphY 0.28
 param macro1 0.5
 tick 3
-expect rest.morphX 0.61 0.002
-down 207.9 196.5
-drag 220 210
+expect rest.morphX 0.684 0.002
+expect rest.morphY 0.124 0.002
+down 221.4 208.7
+drag 230 220
 drag 240 230
 up 240 230
 expect rest.morphX 0.785 0.02
 expect rest.morphY 0.286 0.02
-expect morphX 0.535 0.02
-expect morphY 0.536 0.02
+expect morphX 0.461 0.02
+expect morphY 0.442 0.02
 param macro1 0
 param morphX 0.36
 param morphY 0.28
