@@ -15,7 +15,9 @@ This skill is how to stay clear of both.
 
 - **The catalogue** is `AGENTS.md`'s `modules/` section: every shared header and what it does.
 - **The measured map** is `docs/architecture.html`: per layer, what is shared, what each product still writes for
-  itself, the roadmap, and in its header the method that measured it.
+  itself, the roadmap, and in its header the method that measured it. It dates from 2026-12-12 and 26 products:
+  Afterbar, Varactor, Hatflux and Kindred came later, so count again (`git grep`, `git ls-files`) before you rely on
+  a figure or on which products still have their own copy.
 - **Each base explains itself**: its header opens with what a product supplies. Read that comment before copying
   another product's use of it.
 
@@ -59,17 +61,17 @@ or session bytes, host parameter order (saved automation), preset keys, its soun
 lacks. Leave these as they are unless the ticket is a format change the founder has decided:
 
 - HBA-2X9: its own modulation system, editor model, codec and editor frame.
-- Livecut Redux: its own state reading (it checks a format attribute), parameter layout, plug-in model and
-  preset bank.
+- Livecut Redux: its own state reading (it checks a format attribute), plug-in model and preset bank.
 - Cutline: its own Motion rows (its `Length` and `Send` keys) and a host order that mixes setup parameters in.
 - Kick Stencil and Strike Body: two one-shot hit envelopes and a single LFO on `hba/dsp/lane_math.h`
   rather than Motion lanes.
-- Backplane (`bench`), Phase Weld (`conduit`), Resolvent (`continuum`), Cutline, Subprint, Strike Body
-  and Tract Form: the older `Matrix.{h,cpp}` instead of `RouteStore`, because they save the macros' names as
-  newline-joined text and recall default routes when an old session has none.
+- Backplane (`bench`), Phase Weld (`conduit`), Cutline, Subprint and Strike Body: the older `Matrix.{h,cpp}` instead of
+  `RouteStore`, because they save the macros' names as newline-joined text and recall default routes when an old
+  session has none.
 
 Two clip curves in `modules/dsp`, `softS1Limit` (`svf.h`) and `softClip` (`limiter.h`), sound different: they are
-two functions, not one function twice. `docs/architecture.html` lists the rest of what each product still writes, with the reason.
+two functions, not one function twice. `docs/architecture.html` lists the rest of what each product still
+wrote on 2026-12-12, with the reason.
 
 ## Moving code onto the platform
 
@@ -123,8 +125,9 @@ Each step ends when its condition holds.
   - `factory/showcase` and `research/`, which compile engines, when an engine API changes;
   - `npm test` in `web/`, when presets, `parameters.json` or quoted code move;
   - the repo rules.
-- Ordinary pull requests run Linux checks. The merge queue and main build and test every affected product on
-  Linux, Windows and macOS. A shared header can select every product on all three platforms.
+- Ordinary pull requests run Linux checks, and for C++ build the changed products, a sample of the rest, Livecut Redux
+  and the modules on Windows without running their tests. The merge queue and main build and test every affected
+  product on Linux, Windows and macOS. A shared header can select every product on all three platforms.
   Before pushing module or JUCE-side code, syntax-check with clang 22 a translation unit that includes the changed
   header, in a product you touched and in one you did not: `$(brew --prefix llvm@22)/bin/clang++ -fsyntax-only`
   with the flags from the build's `compile_commands.json`.
