@@ -144,7 +144,7 @@ export const priceTag = (product: Product): string =>
 const SHORT_KIND: Partial<Record<ProductSlug, string>> = {
   afterbar: "AI MIDI composer",
   lumenverb: "Velvet & shimmer reverb",
-  bench: "Multiband modular FX",
+  backplane: "Multiband modular FX",
   conduit: "Sub phase-lock FX",
   continuum: "Spectral echo FX",
   "orbit-tension": "Morphing space FX",

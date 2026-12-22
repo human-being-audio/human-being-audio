@@ -669,7 +669,7 @@ def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root:
 # them and a product leaves the first only by an edit here.
 DESCRIBED_PRODUCTS = (
     "lumenverb",
-    "bench",
+    "backplane",
     "vitrelith",
     "conduit",
     "continuum",
@@ -2586,9 +2586,9 @@ _CLAIM_WORDS = re.compile(r"\b(?:analog|zero[- ]latency|true[- ]peak|linear[- ]p
 # Measured claims and established model names allowed in product README, UI and About text. Every entry must
 # stay live (stale_measured_claims fails if one disappears).
 MEASURED_CLAIMS: tuple[tuple[str, str], ...] = (
-    ("products/bench/README.md", "4× true-peak limiter"),
-    ("products/bench/README.md", "4× oversampled true-peak lookahead limiter"),
-    ("products/bench/ui/src/deck.cpp", "True-Peak Limiter"),
+    ("products/backplane/README.md", "4× true-peak limiter"),
+    ("products/backplane/README.md", "4× oversampled true-peak lookahead limiter"),
+    ("products/backplane/ui/src/deck.cpp", "True-Peak Limiter"),
     ("products/conduit/README.md", "4× true-peak lookahead limiter"),
     ("products/conduit/ui/src/deck.cpp", "4x true-peak limiter"),
     ("products/conduit/ui/src/deck.cpp", "4x True-Peak Limiter"),
@@ -3060,11 +3060,11 @@ _NOT_FUNCTIONS = {"if", "for", "while", "switch", "catch"}
 _MOTION_EYEBROW = re.compile(r'"MOTION\s+(?:\\xc2\\xb7|·)')
 
 # Station pages (outside the Motion tab) that go without a role line, as (path, function): Subprint's Strata
-# page has no room left in its column, Bench's lane and master pages have none written. Every entry must stay
+# page has no room left in its column, Backplane's lane and master pages have none written. Every entry must stay
 # live (role_line_gaps reports one that has a role line or is gone).
 ROLE_LINE_EXEMPT: tuple[tuple[str, str], ...] = (
-    ("products/bench/ui/src/deck.cpp", "lanePage"),
-    ("products/bench/ui/src/deck.cpp", "masterPage"),
+    ("products/backplane/ui/src/deck.cpp", "lanePage"),
+    ("products/backplane/ui/src/deck.cpp", "masterPage"),
     ("products/halide/ui/src/deck.cpp", "envelopesPage"),
     ("products/subprint/ui/src/deck.cpp", "strataPage"),
     ("products/varactor/ui/src/deck.cpp", "voicingPage"),

@@ -424,7 +424,7 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 48 factory presets, eight bespoke macros per preset, four built-in audition loops, Undo/Redo and A/B compare.",
   },
-  bench: {
+  backplane: {
     kind: "3-way STN & multiband modular FX workstation",
     hue: 238,
     bpm: 172,
@@ -1023,7 +1023,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   sendust: "space",
   "orbit-tension": "space",
   continuum: "spectral",
-  bench: "spectral",
+  backplane: "spectral",
   conduit: "mix",
   crestline: "mix",
   "livecut-redux": "breaks",
@@ -1158,7 +1158,7 @@ const LISTED_BY_URL_SLUG = new Map<string, ProductSlug>(
 export const productUrlSlug = (slug: ProductSlug): string =>
   PRODUCTS_BY_SLUG[slug].urlSlug;
 
-// Resolves a public brand URL slug (e.g. "backplane") to the listed internal ProductSlug ("bench").
+// Resolves a public brand URL slug (e.g. "resolvent") to the listed internal ProductSlug ("continuum").
 export const resolveProductSlug = (param: string): ProductSlug | undefined =>
   LISTED_BY_URL_SLUG.get(param);
 
