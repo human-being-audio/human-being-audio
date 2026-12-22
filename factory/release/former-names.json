@@ -1,10 +1,5 @@
 {
-  "diptych": [
-    {
-      "slug": "pairwise",
-      "name": "Pairwise"
-    }
-  ],
+  "diptych": [{ "slug": "pairwise", "name": "Pairwise" }],
   "drive-braid": [
     {
       "slug": "crossdrive",
@@ -20,10 +15,7 @@
       "bundle": "com.humanbeingmusic.strand",
       "pluginCode": "Strd"
     },
-    {
-      "slug": "shearline",
-      "name": "Shearline"
-    }
+    { "slug": "shearline", "name": "Shearline" }
   ],
   "hba-g96": [
     {
@@ -32,10 +24,7 @@
       "bundle": "com.humanbeingmusic.tessera",
       "pluginCode": "Tsra"
     },
-    {
-      "slug": "delaunay",
-      "name": "Delaunay"
-    }
+    { "slug": "delaunay", "name": "Delaunay" }
   ],
   "vitrelith": [
     {
