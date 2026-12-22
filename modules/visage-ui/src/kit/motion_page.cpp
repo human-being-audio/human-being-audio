@@ -95,6 +95,14 @@ MatrixParts addMatrix(Page& page, float responsesY) {
     auto* editor = static_cast<Panel*>(page.adopt(makeMatrixEditor(ctx)));
     // The caption sits above the matrix, never on its first row.
     page.place(*editor, kCentreX, 40.0f, kRightX + kRightW - kCentreX, 232.0f);
+    // The deck grown for fingers gives its rows the room: sixteen still show.
+    page.onLayout = [&page, &ctx, editor, before = std::move(page.onLayout)] {
+        if (before)
+            before();
+        if (ctx.touch)
+            editor->setBounds(editor->x(), editor->y(), editor->width(),
+                              std::max(editor->height(), page.height() - editor->y() - page.px(12.0f)));
+    };
     const int slots = ctx.model.routeSlots();
     const std::string caption = slots == 16   ? std::string("SIXTEEN ROUTES")
                                 : slots == 32 ? std::string("THIRTY-TWO ROUTES")

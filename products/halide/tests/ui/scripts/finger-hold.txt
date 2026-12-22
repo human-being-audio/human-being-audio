@@ -1,0 +1,51 @@
+# A finger held on a switch or a word opens its menu and changes nothing; a tap changes it as the finger lifts.
+touch on
+size 93.3
+tick 10
+focus 6 1
+tick 20
+expect mod2On 0
+finger 1 hold 70 456
+expect mod2On 0
+offers Reset to default
+dismiss
+tick 30
+finger 1 down 70 456
+expect mod2On 0
+finger 1 up 70 456
+expect mod2On 1
+tick 30
+# Beside the switch, within a finger's square of it.
+finger 1 down 70 440
+finger 1 up 70 440
+expect mod2On 0
+tick 30
+# A press the system takes away, and one that slides off, leave it alone.
+finger 1 down 70 456
+finger 1 cancel 70 456
+expect mod2On 0
+tick 30
+finger 1 down 70 456
+finger 1 drag 70 560
+finger 1 up 70 560
+expect mod2On 0
+tick 30
+# The shaper's words: held, then tapped above the word and below it.
+focus 2
+param driveMode 1
+tick 20
+finger 1 hold 172 503
+expect driveMode 1
+offers Reset to default
+dismiss
+tick 30
+finger 1 down 172 485
+finger 1 up 172 485
+expect driveMode 2
+tick 30
+finger 1 down 70 520
+finger 1 up 70 520
+expect driveMode 0
+expect gestures 0
+touch off
+tick 4

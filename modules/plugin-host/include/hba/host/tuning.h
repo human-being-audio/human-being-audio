@@ -16,6 +16,7 @@
 #include <hba/dsp/tuning.h>
 #include <hba/host/realtime_updater.h>
 #include <hba/host/state_mailbox.h>
+#include <hba/host/studio_dialog.h>
 #include <hba/kit/model.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_data_structures/juce_data_structures.h>
@@ -528,13 +529,13 @@ class TuningFiles {
     }
 
     void tell(const char* title, const std::string& message) {
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, title,
-                                               juce::String::fromUTF8(message.c_str()), "OK", &over_);
+        dialogs_.tell(title, juce::String::fromUTF8(message.c_str()), &over_);
     }
 
     TuningHost& host_;
     hba::kit::Model& model_;
     juce::Component& over_;
+    StudioDialogs dialogs_;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
     std::unique_ptr<juce::FileChooser> chooser_;
     juce::File lastFolder_;

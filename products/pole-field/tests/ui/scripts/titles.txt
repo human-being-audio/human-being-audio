@@ -1,0 +1,106 @@
+# A press on a card's title, axis or legend changes nothing: only the plot is played. By pointer and by finger, once
+# and twice (a double-click in a plot resets it). A drag that starts in a plot still runs past its edges.
+param morphX 0.42
+param morphY 0.35
+param morphZ 0.18
+param macro1 0
+param freq -2
+param subSplit 110
+tick 12
+# MORPH, the corner named under the cube, and the room beside it.
+down 100 113
+expect gestures 0
+up 100 113
+dbl 100 113
+down 100 345
+expect gestures 0
+up 100 345
+dbl 100 345
+down 66 300
+expect gestures 0
+up 66 300
+dbl 66 300
+# RESPONSE, L R, the frequencies under it and the room beside it.
+down 486 113
+expect gestures 0
+up 486 113
+dbl 486 113
+down 868 121
+expect gestures 0
+up 868 121
+dbl 868 121
+down 640 342
+expect gestures 0
+up 640 342
+dbl 640 342
+down 428 240
+expect gestures 0
+up 428 240
+dbl 428 240
+# A drag begun on a title and carried into its plot.
+down 100 113
+drag 200 230
+expect gestures 0
+up 200 230
+down 486 113
+drag 600 240
+expect gestures 0
+up 600 240
+# By finger, then in the layout for fingers, whose taller deck covers the stage's foot.
+finger 1 down 100 113
+expect gestures 0
+finger 1 up 100 113
+finger 1 down 486 113
+expect gestures 0
+finger 1 up 486 113
+finger 1 down 868 121
+expect gestures 0
+finger 1 up 868 121
+touch on
+tick 20
+finger 1 down 100 113
+expect gestures 0
+finger 1 up 100 113
+finger 1 down 486 113
+expect gestures 0
+finger 1 up 486 113
+finger 1 down 868 121
+expect gestures 0
+finger 1 up 868 121
+touch off
+tick 30
+expect morphX 0.42 0.0005
+expect morphY 0.35 0.0005
+expect morphZ 0.18 0.0005
+expect macro1 0 0.0005
+expect freq -2
+expect subSplit 110
+expect gestures 0
+# From the cube's plot, up over MORPH and out below it.
+down 262 300
+expect gestures 2
+drag 60 100
+expect morphX 0
+expect morphY 0
+drag 390 350
+expect morphX 1
+expect morphY 1
+up 390 350
+# The puck half over the plot's left edge, by the half outside it.
+param morphX 0
+param morphY 0
+param morphZ 0
+tick 12
+down 76 203.3
+drag 168 203.3
+up 168 203.3
+expect morphX 0.5 0.02
+# From the response, over its title and past both ends.
+down 600 240
+expect gestures 1
+drag 890 100
+expect freq 48
+drag 420 100
+expect freq -48
+up 420 100
+expect gestures 0

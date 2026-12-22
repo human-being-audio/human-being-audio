@@ -5,6 +5,8 @@
 #pragma once
 
 #include "anim.h"
+#include "finger_row.h"
+#include "hotspot.h"
 #include "text.h"
 
 #include <functional>
@@ -33,13 +35,16 @@ bool carryDrop(Context& ctx);
 void carryCancel(Context& ctx);
 
 // A row of sources. Hover one to see what it moves, click to open its page, drag it onto a control to
-// route it there. kNoSource in the list is the matrix itself.
+// route it there. kNoSource in the list is the matrix itself. With fingers each source is a place of its own
+// (Hotspot), a finger's square across where the row is as wide as touchWidth().
 class SourceStrip final : public visage::Frame, public Live {
   public:
     SourceStrip(Context& context, std::vector<int> sources);
     ~SourceStrip() override;
 
     float contentWidth();
+    // The width that gives every source a finger's square, one row of them: what a stage laid out for fingers offers.
+    float touchWidth();
     // How many rows the sources take in `width` (the window's pixels): one where they fit, else as many as they wrap
     // onto. The strip shares its height among them.
     int rowsIn(float width);
@@ -59,9 +64,16 @@ class SourceStrip final : public visage::Frame, public Live {
         float x = 0.0f, w = 0.0f;
         int row = 0;
         Smooth glow;
+        float left = 0.0f, right = 0.0f; // what answers for it with fingers
+        std::unique_ptr<Hotspot> spot;
     };
     void layout();
     int flow(float width);
+    int flowForFingers(float width);
+    FingerRow fingerRow() const;
+    std::vector<float> measured();
+    void placeSpots();
+    void open(int source);
     float rowHeight() const;
     int hit(visage::Point at) const;
     bool selected(const Chip& chip) const;
@@ -70,7 +82,8 @@ class SourceStrip final : public visage::Frame, public Live {
     Context& context_;
     std::vector<Chip> chips_;
     Spring lineX_, lineW_;
-    bool laidOut_ = false, primed_ = false, carrying_ = false;
+    std::vector<Hotspot*> row_;
+    bool laidOut_ = false, laidOutTouch_ = false, primed_ = false, carrying_ = false;
     int hover_ = -1, pressed_ = -1, rows_ = 1;
     visage::MouseButton button_ = visage::kMouseButtonNone;
     float downX_ = 0.0f, downY_ = 0.0f, key_ = -1.0f;

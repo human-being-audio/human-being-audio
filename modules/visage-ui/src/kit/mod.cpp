@@ -275,11 +275,33 @@ void carryCancel(Context& ctx) {
     ctx.dropTarget = -1;
 }
 
+namespace {
+constexpr float kSourceGap = 17.0f;    // design px between two sources
+constexpr float kColumnMargin = 16.0f; // what a narrow column keeps at its edge, where a finger can still land
+// The cards above a strip are dragged to their lower edge.
+class SourceSpot final : public Hotspot, public hba::ui::KeepsToRow {
+  public:
+    using Hotspot::Hotspot;
+};
+} // namespace
+
 SourceStrip::SourceStrip(Context& context, std::vector<int> sources) : context_(context) {
     for (int source : sources) {
         Chip chip;
         chip.source = source;
         chip.label = tagOf(context_.model, source);
+        chip.spot = std::make_unique<SourceSpot>(
+            context_,
+            [this, source] {
+                const std::string name = source == kNoSource ? std::string("Modulation matrix")
+                                                             : std::string(context_.model.source(source).name);
+                return context_.isSourceOpen && context_.isSourceOpen(source) ? name + ", open" : name;
+            },
+            [this, source] { open(source); });
+        chip.spot->setVisible(false);
+        chip.spot->setRow(&row_);
+        addChild(chip.spot.get());
+        row_.push_back(chip.spot.get());
         chips_.push_back(std::move(chip));
     }
     setName("Modulation sources");
@@ -294,7 +316,9 @@ SourceStrip::~SourceStrip() {
 // The chips in rows `width` across in a narrow column (one row elsewhere), each row's from the left, and how many
 // rows: one row stands at the right end.
 int SourceStrip::flow(float width) {
-    const float gap = context_.px(17.0f);
+    if (context_.touch)
+        return flowForFingers(width);
+    const float gap = context_.px(kSourceGap);
     float x = 0.0f;
     int row = 0;
     for (auto& chip : chips_) {
@@ -315,9 +339,63 @@ int SourceStrip::flow(float width) {
     return row + 1;
 }
 
+// As flow(), each source in a finger's square: a narrow column wraps them for it, its first at the column's edge; the
+// one row elsewhere gives them what `width` lets it.
+int SourceStrip::flowForFingers(float width) {
+    const auto words = measured();
+    const FingerRow fingers = fingerRow();
+    int row = 0;
+    for (std::size_t first = 0; first < chips_.size(); ++row) {
+        std::vector<float> across;
+        for (std::size_t i = first; i < chips_.size(); ++i) {
+            across.push_back(words[i]);
+            if (context_.narrow && across.size() > 1 && fingers.extent(across) > width) {
+                across.pop_back();
+                break;
+            }
+        }
+        const auto cells = fingers.fit(across, width);
+        const float shift = context_.narrow ? 0.0f : width - cells.back().x - across.back();
+        for (const FingerCell& cell : cells) {
+            auto& chip = chips_[first];
+            chip.w = words[first++];
+            chip.x = cell.x + shift;
+            chip.left = cell.left + shift;
+            chip.right = cell.right + shift;
+            chip.row = row;
+        }
+    }
+    return std::max(1, row);
+}
+
+FingerRow SourceStrip::fingerRow() const {
+    return {.gap = context_.px(kSourceGap),
+            .lead = context_.narrow ? context_.px(kColumnMargin) : hba::ui::TouchRouter::kSquare,
+            .leadInside = !context_.narrow};
+}
+
+std::vector<float> SourceStrip::measured() {
+    std::vector<float> words;
+    for (const auto& chip : chips_)
+        words.push_back(textWidth(context_, chip.label, 11.5f, Weight::regular) + context_.px(2.0f));
+    return words;
+}
+
 void SourceStrip::layout() {
     rows_ = flow(width());
     laidOut_ = true;
+    laidOutTouch_ = context_.touch;
+    placeSpots();
+}
+
+void SourceStrip::placeSpots() {
+    const float h = rowHeight();
+    for (auto& chip : chips_) {
+        if (chip.spot->isVisible() != context_.touch)
+            chip.spot->setVisible(context_.touch);
+        const float left = std::max(0.0f, chip.left), right = std::min(width(), chip.right);
+        chip.spot->setBounds(left, static_cast<float>(chip.row) * h, std::max(0.0f, right - left), h);
+    }
 }
 
 int SourceStrip::rowsIn(float width) {
@@ -332,16 +410,25 @@ float SourceStrip::contentWidth() {
     // Asked by whatever is placing the strip, before the strip itself is resized: the scale may have changed since
     // the last layout, so the labels are measured again.
     const bool narrow = std::exchange(context_.narrow, false);
+    const bool touch = std::exchange(context_.touch, false);
     flow(width());
     context_.narrow = narrow;
+    context_.touch = touch;
     laidOut_ = false;
     return chips_.empty() ? 0.0f : chips_.back().x + chips_.back().w - chips_.front().x;
 }
+
+float SourceStrip::touchWidth() { return fingerRow().extent(measured()); }
 
 int SourceStrip::hit(visage::Point at) const {
     const float pad = context_.px(8.0f);
     const int row = std::clamp(static_cast<int>(at.y / std::max(1.0f, rowHeight())), 0, rows_ - 1);
     for (std::size_t i = 0; i < chips_.size(); ++i) {
+        if (laidOutTouch_) {
+            if (chips_[i].row == row && at.x >= chips_[i].left && at.x < chips_[i].right)
+                return static_cast<int>(i);
+            continue;
+        }
         if (chips_[i].row == row && at.x >= chips_[i].x - pad && at.x <= chips_[i].x + chips_[i].w + pad)
             return static_cast<int>(i);
     }
@@ -353,8 +440,11 @@ bool SourceStrip::selected(const Chip& chip) const {
 }
 
 void SourceStrip::tick() {
-    if (!laidOut_)
+    if (!laidOut_ || laidOutTouch_ != context_.touch)
         layout();
+    if (context_.touch)
+        for (auto& chip : chips_)
+            chip.spot->sync();
     Model& model = context_.model;
     bool moving = !primed_;
     // Whether anything is sounding is part of the picture: the dots return to full when it stops.
@@ -472,7 +562,9 @@ void SourceStrip::mouseDrag(const visage::MouseEvent& e) {
     if (chip.source == kNoSource)
         return;
     if (!carrying_) {
-        if (std::hypot(e.position.x - downX_, e.position.y - downY_) < context_.px(5.0f))
+        // A finger wanders further than a pointer and still taps.
+        const float still = context_.touch ? hba::ui::TouchRouter::kSlop : context_.px(5.0f);
+        if (std::hypot(e.position.x - downX_, e.position.y - downY_) < still)
             return;
         carrying_ = carryStart(context_, chip.source,
                                positionInWindow() + visage::Point(chip.x + chip.w * 0.5f, height() * 0.5f));
@@ -501,6 +593,10 @@ void SourceStrip::mouseUp(const visage::MouseEvent& e) {
             context_.hoverSource = kNoSource;
         return;
     }
+    open(source);
+}
+
+void SourceStrip::open(int source) {
     if (source != kNoSource)
         context_.selectedSource = source;
     if (context_.openSource)

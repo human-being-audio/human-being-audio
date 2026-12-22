@@ -18,7 +18,7 @@
 
 namespace hba::kit {
 
-class Hotspot final : public visage::Frame, public hba::ui::ActionControl {
+class Hotspot : public visage::Frame, public hba::ui::ActionControl {
   public:
     Hotspot(Context& ctx, std::function<std::string()> name, std::function<void()> press)
         : ctx_(ctx), name_(std::move(name)), press_(std::move(press)) {
