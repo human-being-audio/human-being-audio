@@ -4,9 +4,11 @@
 // rows, with the shape strip under them. Which of a pair is showing follows the modulator's mode.
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
+#include <hba/ui/touch_router.h>
 
 #include <hba/dsp/lane_math.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -93,17 +95,23 @@ MatrixParts addMatrix(Page& page, float responsesY) {
     responses.setJustification(visage::Font::kLeft); // flush with the left column, not centred in its box
     page.place(responses, kLeftX, responsesY, 120.0f, 28.0f);
     auto* editor = static_cast<Panel*>(page.adopt(makeMatrixEditor(ctx)));
+    const int slots = ctx.model.routeSlots();
+    constexpr float kCaptionMiddle = 30.0f;
     // The caption sits above the matrix, never on its first row.
     page.place(*editor, kCentreX, 40.0f, kRightX + kRightW - kCentreX, 232.0f);
     // The deck grown for fingers gives its rows the room: sixteen still show.
-    page.onLayout = [&page, &ctx, editor, before = std::move(page.onLayout)] {
+    page.onLayout = [&page, &ctx, editor, slots, before = std::move(page.onLayout)] {
         if (before)
             before();
-        if (ctx.touch)
-            editor->setBounds(editor->x(), editor->y(), editor->width(),
-                              std::max(editor->height(), page.height() - editor->y() - page.px(12.0f)));
+        if (!ctx.touch)
+            return;
+        // A page switch a finger's square tall shares the caption's line, so the rows give up little or nothing for it.
+        const float top = slots > kMatrixPageSlots
+                              ? std::max(0.0f, page.px(kCaptionMiddle) - 0.5f * hba::ui::TouchRouter::kSquare)
+                              : editor->y();
+        editor->setBounds(editor->x(), top, editor->width(),
+                          std::max(editor->height(), page.height() - top - page.px(12.0f)));
     };
-    const int slots = ctx.model.routeSlots();
     const std::string caption = slots == 16   ? std::string("SIXTEEN ROUTES")
                                 : slots == 32 ? std::string("THIRTY-TWO ROUTES")
                                               : std::to_string(slots) + " ROUTES";
@@ -111,7 +119,7 @@ MatrixParts addMatrix(Page& page, float responsesY) {
         if (before)
             before(canvas);
         const float x = ctx.narrow ? editor->x() : page.px(kCentreX);
-        const float y = ctx.narrow ? editor->y() - page.px(16.0f) : page.px(24.0f);
+        const float y = ctx.narrow ? editor->y() - page.px(16.0f) : page.px(kCaptionMiddle - 6.0f);
         caps(canvas, ctx, caption, x, y, page.px(12.0f), 0.5f);
     };
     return {editor, &responses};

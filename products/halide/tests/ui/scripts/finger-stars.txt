@@ -1,0 +1,28 @@
+# A finger cannot hover, so every preset and every shape shows its star to it, and a tap in the square round a star loads
+# nothing. What a star keeps is modules/visage-ui/tests/FingerTests.cpp's. An 11-inch iPad.
+param filt1Cutoff 1234
+touch on
+size 93.3
+tick 10
+focus 7
+tick 40
+expect contrast.262.429.12.12 90 45
+expect contrast.558.478.12.12 90 45
+# Silver Tines, from the lower left of its star's square, then by its name.
+finger 1 down 543 450
+finger 1 up 543 450
+tick 20
+expect filt1Cutoff 1234
+finger 1 down 400 435
+finger 1 up 400 435
+tick 20
+expect filt1Cutoff 3200
+focus 6 0
+tick 30
+finger 1 down 1009 607
+finger 1 up 1009 607
+tick 30
+expect contrast.486.404.12.12 90 45
+expect gestures 0
+touch off
+tick 4
