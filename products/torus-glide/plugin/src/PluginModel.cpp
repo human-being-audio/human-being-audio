@@ -250,9 +250,8 @@ void PluginModel::dragExportedMidi() {
                                                   processor_.curves.all(), processor_.matrix.get(), perf.note, perf.bpm,
                                                   sr, juce::String(processor_.presets.currentName()));
     if (!file.existsAsFile()) {
-        juce::AlertWindow::showMessageBoxAsync(
-            juce::MessageBoxIconType::WarningIcon, "MIDI export failed",
-            "Could not write the MIDI file. Check that the temporary folder is writable, then try the export again.");
+        tell("MIDI export failed",
+             "Could not write the MIDI file. Check that the temporary folder is writable, then try the export again.");
         return;
     }
     hba::host::dragExternalFile(file, dragSource_);

@@ -13,6 +13,7 @@
 #include <hba/host/preset_bank.h>
 #include <hba/host/preset_files.h>
 #include <hba/host/preset_save_dialog.h>
+#include <hba/host/studio_dialog.h>
 #include <hba/host/system_trash.h>
 #include <hba/kit/model.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -49,8 +50,6 @@ class PresetLibrary {
     ~PresetLibrary() {
         model_.presetFiles = {};
         *alive_ = false;
-        if (window_ != nullptr)
-            window_->exitModalState(0);
         pool_.removeAllJobs(true, 4000);
     }
 
@@ -188,7 +187,8 @@ class PresetLibrary {
         const auto title = juce::String("Move to ") + trashName() + "?";
         const auto message = "\"" + text(chosen->category) + "/" + text(chosen->name) + "\" goes to the " +
                              trashName() + ", where it can be put back from.";
-        ask(title, message, {juce::String("Move to ") + trashName(), "Cancel"}, [this, preset = *chosen](int choice) {
+        StudioQuestion question{title, message, {}, {{juce::String("Move to ") + trashName(), 1}, {"Cancel", 0}}, 0, 0};
+        dialogs_.ask(std::move(question), &over_, [this, preset = *chosen](int choice, const juce::String&) {
             if (choice != 1)
                 return;
             inBackground(
@@ -319,70 +319,15 @@ class PresetLibrary {
     }
 
     void tell(const juce::String& title, const std::string& message, std::function<void()> then = {}) {
-        ask(title, text(message), {"OK"}, [then = std::move(then)](int) {
-            if (then)
-                then();
-        });
-    }
-
-    // A question in a window this owns, so closing the editor closes it. Buttons answer 1, 2, ... in order; Escape
-    // and closing answer 0. One window at a time: a question asked while another is open waits for it, so every
-    // answer is given (an import goes on after its error is read); one already open or waiting is not asked twice
-    // (a held Delete key repeats).
-    void ask(const juce::String& title, const juce::String& message, std::vector<juce::String> buttons,
-             std::function<void(int)> answer) {
-        const auto same = [&](const Question& q) { return q.title == title && q.message == message; };
-        if ((window_ != nullptr && same(showing_)) || std::any_of(questions_.begin(), questions_.end(), same))
-            return;
-        questions_.push_back({title, message, std::move(buttons), std::move(answer)});
-        if (window_ == nullptr)
-            askNext();
-    }
-
-    void askNext() {
-        if (questions_.empty())
-            return;
-        showing_ = std::move(questions_.front());
-        questions_.pop_front();
-        const auto& buttons = showing_.buttons;
-        window_ = std::make_unique<juce::AlertWindow>(showing_.title, showing_.message,
-                                                      buttons.size() > 1 ? juce::MessageBoxIconType::QuestionIcon
-                                                                         : juce::MessageBoxIconType::WarningIcon,
-                                                      &over_);
-        for (std::size_t i = 0; i < buttons.size(); ++i) {
-            const bool last = i + 1 == buttons.size();
-            window_->addButton(buttons[i], last && buttons.size() > 1 ? 0 : static_cast<int>(i) + 1,
-                               last ? juce::KeyPress(juce::KeyPress::escapeKey) : juce::KeyPress{},
-                               last ? juce::KeyPress(juce::KeyPress::returnKey) : juce::KeyPress{});
-        }
-        window_->enterModalState(
-            true, juce::ModalCallbackFunction::create([this, guard = std::weak_ptr<bool>(alive_)](int choice) {
-                const auto alive = guard.lock();
-                if (!alive || !*alive || window_ == nullptr)
-                    return;
-                window_->setVisible(false);    // a dismissed AlertWindow stays on screen
-                retired_ = std::move(window_); // kept while its own callback runs
-                const auto answer = std::move(showing_.answer);
-                if (answer)
-                    answer(choice);
-                if (window_ == nullptr)
-                    askNext();
-            }));
+        dialogs_.tell(title, text(message), &over_, std::move(then));
     }
 
     HostPrograms& programs_;
     hba::kit::Model& model_;
     juce::Component& over_;
     PresetSaveDialog dialog_;
+    StudioDialogs dialogs_;
     std::unique_ptr<juce::FileChooser> chooser_;
-    struct Question {
-        juce::String title, message;
-        std::vector<juce::String> buttons;
-        std::function<void(int)> answer;
-    };
-    std::unique_ptr<juce::AlertWindow> window_, retired_;
-    Question showing_;
-    std::deque<Question> questions_;
     std::deque<PresetImport> imports_;
     bool busy_ = false;
     juce::File importFolder_, exportFolder_;

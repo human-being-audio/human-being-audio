@@ -4,6 +4,7 @@
 // It draws names, breaks, submenus, chosen and greyed options; an icon, a shortcut or a section header it does not.
 #pragma once
 
+#include <hba/host/studio_text.h>
 #include <hba/ui/menu_look.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -17,13 +18,10 @@
 
 namespace hba::host {
 
-class JuceMenuLook final : public juce::LookAndFeel_V4 {
+class JuceMenuLook : public juce::LookAndFeel_V4 {
   public:
     explicit JuceMenuLook(const hba::ui::MenuLook& look)
-        : look_(look), font_(juce::FontOptions(juce::Typeface::createSystemTypefaceFor(
-                                                   hba::ui::fonts::Inter_Regular_ttf.data,
-                                                   static_cast<std::size_t>(hba::ui::fonts::Inter_Regular_ttf.size)))
-                                 .withPointHeight(kMenu.font)) {
+        : look_(look), font_(studioFont(hba::ui::fonts::Inter_Regular_ttf, kMenu.font)) {
         // JUCE makes the menu's window see-through, for its round corners, only where this is.
         setColour(juce::PopupMenu::backgroundColourId, juce::Colours::transparentBlack);
     }
@@ -109,30 +107,21 @@ class JuceMenuLook final : public juce::LookAndFeel_V4 {
     // shape itself.
     std::unique_ptr<juce::DropShadower> createDropShadowerForComponent(juce::Component&) override { return nullptr; }
 
+    static constexpr float kPanelCorner = 8.0f; // Visage's own (visage::PopupList::draw), as are those below
+
   private:
     static constexpr const hba::ui::MenuMeasures& kMenu = hba::ui::kPointerMenu;
-    // Visage's own (visage::PopupList::draw): the panel's corners, a highlight's, and a submenu's arrow, as wide as
-    // this and twice as tall.
-    static constexpr float kPanelCorner = 8.0f, kRowCorner = 4.0f, kArrow = 3.0f;
+    // A highlight's corners, and a submenu's arrow, as wide as this and twice as tall.
+    static constexpr float kRowCorner = 4.0f, kArrow = 3.0f;
 
     // Square where the desktop cannot show a see-through window (Linux without a compositor).
     static float corners() { return juce::Desktop::canUseSemiTransparentWindows() ? kPanelCorner : 0.0f; }
 
-    // Filled as outlines, as Visage draws them: macOS thickens light text on dark. A player's preset name with a
-    // character Inter has not (an emoji) is JUCE's to draw, which has the system's fonts and their colours.
     void drawName(juce::Graphics& g, const juce::String& name, const juce::Rectangle<float>& area) const {
         juce::GlyphArrangement glyphs;
         glyphs.addFittedText(font_, name, area.getX(), area.getY(), area.getWidth(), area.getHeight(),
                              juce::Justification::centredLeft, 1);
-        const auto inter = font_.getTypefacePtr();
-        for (const auto character : name)
-            if (!inter->getNominalGlyphForCodepoint(character)) {
-                glyphs.draw(g);
-                return;
-            }
-        juce::Path outlines;
-        glyphs.createPath(outlines);
-        g.fillPath(outlines);
+        drawStudioText(g, glyphs, font_, name);
     }
 
     static void drawMark(juce::Graphics& g, juce::Point<float> at, bool dot) {

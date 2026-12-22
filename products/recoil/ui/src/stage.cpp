@@ -801,7 +801,7 @@ class BallisticHero final : public Panel {
     }
 
     void mouseMove(const visage::MouseEvent& e) override {
-        const int h = hitTestHandle(e.position);
+        const int h = takesPress(e.position) ? hitTestHandle(e.position) : 0;
         if (h != hoverHandle_) {
             hoverHandle_ = h;
             redraw();
@@ -820,6 +820,8 @@ class BallisticHero final : public Panel {
         if (!e.isLeftButton())
             return;
         endActiveDrag();
+        if (!takesPress(e.position))
+            return;
 
         const int hit = hitTestHandle(e.position);
         if (hit == 1) {
@@ -904,10 +906,19 @@ class BallisticHero final : public Panel {
         return {pr.l + ax * pr.w, pr.b - uY * pr.h};
     }
 
-    int hitTestHandle(visage::Point p) const {
+    static constexpr float kHandleR = 6.5f;
+
+    // In the plot, or on the part of a handle drawn past its edge.
+    bool takesPress(visage::Point at) const {
+        const PlotRect pr = plotRect();
+        return (at.x >= pr.l && at.x <= pr.r && at.y >= pr.t && at.y <= pr.b) || handleWithin(at, px(kHandleR)) != 0;
+    }
+
+    int hitTestHandle(visage::Point p) const { return handleWithin(p, px(18.0f)); }
+
+    int handleWithin(visage::Point p, float rad) const {
         const PlotRect pr = plotRect();
         const Pictures& now = pictured_->now();
-        const float rad = px(18.0f);
         const auto dist2 = [](visage::Point a, visage::Point b) {
             const float dx = a.x - b.x, dy = a.y - b.y;
             return dx * dx + dy * dy;
@@ -922,7 +933,7 @@ class BallisticHero final : public Panel {
     }
 
     void drawHandle(visage::Canvas& canvas, visage::Point p, const char* tag, unsigned col, bool active) const {
-        const float rad = px(active ? 6.5f : 5.0f);
+        const float rad = px(active ? kHandleR : 5.0f);
         if (active) {
             canvas.setColor(hba::ui::colour::withAlpha(col, 0.25f));
             canvas.circle(p.x - rad * 1.9f, p.y - rad * 1.9f, rad * 3.8f);
@@ -1152,13 +1163,12 @@ class FusionCoreHero final : public Panel {
             canvas.text("LOAD", hba::kit::font(context_, 7.6f, Weight::semibold), visage::Font::kCenter, loadR.x,
                         loadR.y, loadR.w, loadR.h);
 
-            const float msW = px(40.0f);
-            const float msX = loadR.x - msW - px(4.0f);
+            const Rect offsetR = offsetReadoutRect(waveR);
             canvas.setColor(t.bgA(0.76f));
-            canvas.roundedRectangle(msX, loadR.y, msW, loadR.h, px(3.0f));
+            canvas.roundedRectangle(offsetR.x, offsetR.y, offsetR.w, offsetR.h, px(3.0f));
             canvas.setColor(t.inkA(0.68f));
             canvas.text(msText(now.captureStartMs), hba::kit::font(context_, 7.8f, Weight::regular),
-                        visage::Font::kCenter, msX, loadR.y, msW, loadR.h);
+                        visage::Font::kCenter, offsetR.x, offsetR.y, offsetR.w, offsetR.h);
 
             // Bottom-left Last-4 Hit History chips + PIN button when Live/Auto source has captured hits
             const bool showLiveHistory =
@@ -1205,10 +1215,7 @@ class FusionCoreHero final : public Panel {
         vline(canvas, padR.x + padR.w * 0.5f, padR.y, padR.h, 1.0f, t.inkA(0.055f));
 
         // Soft glowing radial energy halo + tightening harmonic phase-lock ring at Cutoff x Fusion
-        const float cxU = kFreqAxis.unit(static_cast<float>(now.filterCutoffHz));
-        const float cyU = std::clamp(static_cast<float>(now.fusionDrive), 0.0f, 1.0f);
-        const float pxDot = padR.x + cxU * padR.w;
-        const float pyDot = padR.y + (1.0f - cyU) * padR.h;
+        const auto [pxDot, pyDot] = dotAt(now);
 
         hline(canvas, padR.x, pyDot, padR.w, 1.0f, hba::ui::colour::withAlpha(crimsonColour(), 0.22f));
         vline(canvas, pxDot, padR.y, padR.h, 1.0f, hba::ui::colour::withAlpha(crimsonColour(), 0.22f));
@@ -1223,7 +1230,7 @@ class FusionCoreHero final : public Panel {
         canvas.setColor(hba::ui::colour::withAlpha(fusionColour(), 0.18f + 0.62f * liveFus));
         canvas.ring(pxDot - lockRad, pyDot - lockRad, lockRad * 2.0f, px(1.2f + 0.7f * liveFus));
 
-        const float dotR = px(5.5f);
+        const float dotR = px(kDotR);
         canvas.setColor(t.bg);
         canvas.circle(pxDot - dotR, pyDot - dotR, dotR * 2.0f);
         canvas.setColor(crimsonColour());
@@ -1265,7 +1272,6 @@ class FusionCoreHero final : public Panel {
         if (e.position.y < px(36.0f))
             return;
         const Rect wr = waveRect();
-        const Rect pr = padRect();
         if (e.isRightButton()) {
             const ParamId pid = (e.position.y <= wr.y + wr.h) ? ParamId::captureStart : ParamId::fusionDrive;
             hba::kit::showControlMenu(context_, *this, static_cast<int>(pid), e.position);
@@ -1274,7 +1280,7 @@ class FusionCoreHero final : public Panel {
         if (!e.isLeftButton())
             return;
         endDrag();
-        if (e.position.y <= wr.y + wr.h + px(4.0f)) {
+        if (contains(wr, e.position)) {
             // Check compact action badges inside waveform strip first
             if (contains(auditionBadgeRect(wr), e.position)) {
                 context_.model.auditionHit();
@@ -1284,6 +1290,8 @@ class FusionCoreHero final : public Panel {
                 context_.model.browseUserSample();
                 return;
             }
+            if (contains(offsetReadoutRect(wr), e.position))
+                return;
             const auto& eng = context_.model.visuals().engine;
             const auto srcMode = static_cast<SourceMode>(choiceOf(context_, ParamId::source));
             if (eng.hitSlotCount > 0 && (srcMode == SourceMode::automatic || srcMode == SourceMode::live)) {
@@ -1305,7 +1313,7 @@ class FusionCoreHero final : public Panel {
             drag_ = Drag::offset;
             context_.model.begin(ParamId::captureStart);
             applyOffset(e.position);
-        } else if (e.position.y >= pr.y - px(4.0f)) {
+        } else if (padTakesPress(e.position)) {
             if (e.repeatClickCount() >= 2 && !flagOf(context_, ParamId::touchPlay)) {
                 auto& m = context_.model;
                 m.beginPair(ParamId::filterCutoff, ParamId::fusionDrive);
@@ -1362,9 +1370,30 @@ class FusionCoreHero final : public Panel {
 
     Rect waveRect() const { return {px(12.0f), px(42.0f), width() - px(24.0f), px(56.0f)}; }
     Rect padRect() const { return {px(12.0f), px(106.0f), width() - px(24.0f), height() - px(128.0f)}; }
+
+    static constexpr float kDotR = 5.5f;
+
+    visage::Point dotAt(const Pictures& now) const {
+        const Rect pad = padRect();
+        const float cxU = kFreqAxis.unit(static_cast<float>(now.filterCutoffHz));
+        const float cyU = std::clamp(static_cast<float>(now.fusionDrive), 0.0f, 1.0f);
+        return {pad.x + cxU * pad.w, pad.y + (1.0f - cyU) * pad.h};
+    }
+
+    // On the pad, or on the part of the dot drawn past its edge.
+    bool padTakesPress(visage::Point at) const {
+        const auto [x, y] = dotAt(pictured_->now());
+        return contains(padRect(), at) || std::hypot(at.x - x, at.y - y) <= px(kDotR);
+    }
+
     Rect auditionBadgeRect(const Rect& wr) const { return {wr.x + px(4.0f), wr.y + px(3.0f), px(54.0f), px(13.0f)}; }
     Rect loadBadgeRect(const Rect& wr) const {
         return {wr.x + wr.w - px(40.0f), wr.y + px(3.0f), px(36.0f), px(13.0f)};
+    }
+    Rect offsetReadoutRect(const Rect& wr) const {
+        const Rect load = loadBadgeRect(wr);
+        const float w = px(40.0f);
+        return {load.x - w - px(4.0f), load.y, w, load.h};
     }
     Rect hitSlotRect(const Rect& wr, int idx) const {
         const float w = px(15.0f);

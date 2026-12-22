@@ -856,6 +856,7 @@ class Stage final : public Panel {
     void buildField() {
         auto& g = field_;
         g.setInsets(40.0f, 30.0f, 14.0f, 22.0f);
+        g.plotOnly = true;
         const auto yUnit = [](float v) { return std::clamp(v / kFeedbackMax, 0.0f, 1.0f); };
         const auto yValue = [](float u) { return std::clamp(u, 0.0f, 1.0f) * kFeedbackMax; };
         {

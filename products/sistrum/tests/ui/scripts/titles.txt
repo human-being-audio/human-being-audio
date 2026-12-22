@@ -1,0 +1,180 @@
+# A press on a card's title or readout changes nothing: only the plot is played. By pointer and by finger, once and
+# twice (a double-click in a plot resets it). A drag that starts in a plot still runs past its edges.
+param plateStrike 0.58
+param clutchOpen 0.18
+param platePitch 420
+param shakerDensity 0.4
+param shakerTone 4000
+param hpCutoff 460
+param hpRes 0.15
+param metalBpFreq 7000
+param metalBpQ 2.5
+tick 12
+# BRONZE PLATE and the readout under the plate.
+down 104 87
+expect gestures 0
+up 104 87
+dbl 104 87
+down 332 389
+expect gestures 0
+up 332 389
+dbl 332 389
+# CLUTCH, its percentage, the shaker's name and the room between the two.
+down 684 86
+expect gestures 0
+up 684 86
+dbl 684 86
+down 697 254
+expect gestures 0
+up 697 254
+dbl 697 254
+down 783 254
+expect gestures 0
+up 783 254
+dbl 783 254
+down 732 180
+expect gestures 0
+up 732 180
+dbl 732 180
+# SPECTRUM and the frequencies under it.
+down 910 86
+expect gestures 0
+up 910 86
+dbl 910 86
+down 940 259
+expect gestures 0
+up 940 259
+dbl 940 259
+# A drag begun on a title and carried into its plot.
+down 104 87
+drag 300 220
+expect gestures 0
+up 300 220
+down 684 86
+drag 696 180
+expect gestures 0
+up 696 180
+down 910 86
+drag 1000 180
+expect gestures 0
+up 1000 180
+# Shift and Alt from the plate's title leave its pitch and the picked source's depth alone.
+shift 1
+down 104 87
+expect gestures 0
+drag 104 140
+up 104 140
+shift 0
+alt 1
+down 104 87
+expect gestures 0
+drag 104 140
+up 104 140
+down 910 86
+expect gestures 0
+drag 910 140
+up 910 140
+alt 0
+# By finger, then in the layout for fingers, whose taller deck covers the stage's foot.
+finger 1 down 104 87
+expect gestures 0
+finger 1 up 104 87
+finger 1 down 332 389
+expect gestures 0
+finger 1 up 332 389
+finger 1 down 684 86
+expect gestures 0
+finger 1 up 684 86
+finger 1 down 697 254
+expect gestures 0
+finger 1 up 697 254
+finger 1 down 783 254
+expect gestures 0
+finger 1 up 783 254
+finger 1 down 910 86
+expect gestures 0
+finger 1 up 910 86
+finger 1 down 940 259
+expect gestures 0
+finger 1 up 940 259
+touch on
+tick 20
+finger 1 down 104 87
+expect gestures 0
+finger 1 up 104 87
+finger 1 down 684 86
+expect gestures 0
+finger 1 up 684 86
+finger 1 down 697 254
+expect gestures 0
+finger 1 up 697 254
+finger 1 down 783 254
+expect gestures 0
+finger 1 up 783 254
+finger 1 down 910 86
+expect gestures 0
+finger 1 up 910 86
+finger 1 down 940 259
+expect gestures 0
+finger 1 up 940 259
+touch off
+tick 30
+expect plateStrike 0.58 0.0005
+expect clutchOpen 0.18 0.0005
+expect platePitch 420
+expect shakerDensity 0.4 0.0005
+expect shakerTone 4000
+expect hpCutoff 460
+expect hpRes 0.15 0.0005
+expect metalBpFreq 7000
+expect metalBpQ 2.5 0.0005
+expect gestures 0
+# From the plate, over its title and out below its readout.
+down 332 240
+expect gestures 2
+drag 40 75
+expect plateStrike 0
+expect clutchOpen 1
+drag 632 400
+expect plateStrike 1
+expect clutchOpen 0
+up 632 400
+# Shift from the plate still turns its pitch.
+shift 1
+down 332 240
+expect gestures 1
+drag 332 220
+up 332 220
+shift 0
+expect platePitch 470 0.5
+# From the pedal, over CLUTCH and over the percentage; from the shaker, over its name.
+down 696 180
+expect gestures 1
+drag 696 80
+expect clutchOpen 1
+drag 696 258
+expect clutchOpen 0
+up 696 258
+down 783 180
+expect gestures 2
+drag 836 80
+expect shakerDensity 1
+expect shakerTone 12000 1
+up 836 80
+# From the spectrum by H, over its title and past the left edge.
+down 932 218
+expect gestures 2
+drag 855 80
+expect hpCutoff 120
+expect hpRes 0.85 0.0005
+up 855 80
+# H half over the spectrum's left edge, by the half outside it.
+param hpCutoff 120
+param hpRes 0.5
+tick 12
+down 859 163
+expect gestures 2
+drag 1000 163
+up 1000 163
+expect hpCutoff 211.2 1
+expect gestures 0

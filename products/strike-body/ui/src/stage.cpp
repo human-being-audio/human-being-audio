@@ -432,6 +432,7 @@ class Stage final : public Panel {
         auto& g = anatomy_;
         auto& ctx = context_;
         g.setInsets(40.0f, 22.0f, 6.0f, 18.0f);
+        g.plotOnly = true;
         g.animate = [this] { return context_.model.sounding(); };
         g.watch = [this] {
             float key = static_cast<float>(focusLayer()) * 13.0f;

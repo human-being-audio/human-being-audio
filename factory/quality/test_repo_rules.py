@@ -1374,6 +1374,31 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 ],
             )
 
+    def test_every_dialog_is_drawn_as_the_editor_it_opens_over(self):
+        hits = repo_rules.stock_dialog_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Ask or tell the player with an `hba::host::StudioDialogs` member (hba/host/studio_dialog.h), or "
+                "`tell(title, message)` in a model on `StudioPluginModel`: JUCE's box has its own colours, targets "
+                "too small for a finger and lets keys through to the host:\n" + "\n".join(hits)
+            )
+
+    def test_stock_dialog_hits_finds_juces_box_and_the_systems(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "products/a/plugin/src/PluginModel.cpp": "\njuce::AlertWindow::showMessageBoxAsync(icon, t, m);\n",
+                    "products/b/plugin/src/PluginModel.cpp": "tell(title, message); // not an AlertWindow\n",
+                    "modules/plugin-host/include/hba/host/a.h": "juce::NativeMessageBox::showAsync(options, {});\n",
+                },
+            )
+            self.assertEqual(
+                repo_rules.stock_dialog_hits(files, root),
+                ["modules/plugin-host/include/hba/host/a.h:1", "products/a/plugin/src/PluginModel.cpp:2"],
+            )
+
     def test_every_font_is_made_with_its_displays_scale(self):
         hits = repo_rules.unscaled_font_hits(repo_rules.tracked_files())
         if hits:
@@ -1412,6 +1437,62 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 repo_rules.unscaled_font_hits(files, root),
                 [f"products/a/ui/src/stage.cpp:{line}" for line in (4, 5, 6, 7)],
             )
+
+    def test_every_character_an_editor_draws_is_in_the_studio_font(self):
+        hits = repo_rules.missing_glyph_hits(repo_rules.tracked_files(), repo_rules.studio_glyphs())
+        if hits:
+            self.fail(
+                f"Write these with characters Inter has ({repo_rules.STUDIO_FONTS}), such as \u25bc for \u25be, or draw "
+                "the shape. Visage hands a character its font lacks to the system's emoji rasterizer, which looks "
+                "different on every system; on Windows, Cutline's \u25be raised an error as the plug-in unloaded:\n"
+                + "\n".join(hits)
+            )
+
+    def test_missing_glyph_hits_reads_a_character_however_it_is_written(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "products/a/ui/src/stage.cpp": (
+                        "// a comment may draw \u25be\n"
+                        'text("Fills \\u25BE");\n'
+                        'text("Fills \\xE2\\x96\\xBE" "Bars");\n'
+                        'text("Fills \\342\\226\\276");\n'
+                        'text("Fills \u25be");\n'
+                        "glyph(U'\\U000025BE');\n"
+                        'text(R"(Fills \u25be)");\n'
+                        'text("\\xE2\\x96\\xBC 90\\u00B0 \\xC3\\x97 \u2192 \\n\\0");\n'
+                        'text(R"(C:\\u25BE)");\n'
+                        'const char magic[] = "\\x89PNG\\xFF";\n'
+                    ),
+                    "modules/visage-ui/src/kit/graph.cpp": 'text("\u25be");\n',
+                    "products/a/presets/one.json": (
+                        '{\n  "name": "Sub \u25be",\n  "category": "\\ud83d\\ude00",\n  "about": "4\u00d7 \u2014 wide"\n}\n'
+                    ),
+                    "products/a/tests/UiTests.cpp": 'type("\u65e5\u672c");\n',
+                    "products/a/tools/render.cpp": 'print("\u25be");\n',
+                    "modules/core/testing/include/x.h": 'type("\u25be");\n',
+                    "products/a/ui/third_party/x.cpp": 'text("\u25be");\n',
+                },
+            )
+            self.assertEqual(
+                repo_rules.missing_glyph_hits(files, repo_rules.studio_glyphs(), root),
+                [
+                    "modules/visage-ui/src/kit/graph.cpp:1: \u25be (U+25BE)",
+                    "products/a/presets/one.json:2: \u25be (U+25BE)",
+                    "products/a/presets/one.json:3: \U0001f600 (U+1F600)",
+                    *(f"products/a/ui/src/stage.cpp:{line}: \u25be (U+25BE)" for line in range(2, 8)),
+                ],
+            )
+
+    def test_studio_glyphs_are_those_every_weight_of_the_font_has(self):
+        glyphs = repo_rules.studio_glyphs()
+        self.assertLessEqual({ord(c) for c in "Az09 \u00b0\u00d7\u2212\u221e\u25b2\u25bc"}, glyphs)
+        self.assertFalse({0x25BE, 0x65E5, 0x1F600} & glyphs)
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "no fonts"):
+                repo_rules.studio_glyphs(Path(tmp))
 
     def test_every_realtime_updater_stops_before_its_processor_is_destroyed(self):
         hits = repo_rules.updater_without_stop_hits(repo_rules.tracked_files())
