@@ -1,36 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The two menus a desktop editor opens in windows of their own, its presets and its size (hba/host/plugin_editor.h),
 // built by hba_product_tests against each product's plug-in: drawn in that product's colours, as the kit's menus are.
+#include <hba/host/component_shot.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/plugin_editor.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include <cmath>
-#include <cstdlib>
 #include <functional>
 #include <memory>
 
-namespace {
-
-int pixelsOf(const juce::Image& shot, unsigned argb) {
-    const juce::Image::BitmapData pixels(shot, juce::Image::BitmapData::readOnly);
-    const juce::Colour wanted(argb);
-    const auto alike = [](juce::uint8 a, juce::uint8 b) { return std::abs(int(a) - int(b)) <= 3; };
-    int found = 0;
-    for (int y = 0; y < pixels.height; ++y)
-        for (int x = 0; x < pixels.width; ++x) {
-            const auto p = pixels.getPixelColour(x, y);
-            found += p.getAlpha() == 255 && alike(p.getRed(), wanted.getRed()) &&
-                             alike(p.getGreen(), wanted.getGreen()) && alike(p.getBlue(), wanted.getBlue())
-                         ? 1
-                         : 0;
-        }
-    return found;
-}
-
-} // namespace
+using hba::host::pixelsOf;
 
 TEST_CASE("The preset and size menus open in the product's own colours", "[menu]") {
     const juce::ScopedJuceInitialiser_GUI gui;
@@ -66,15 +47,8 @@ TEST_CASE("The preset and size menus open in the product's own colours", "[menu]
             const int row = static_cast<int>(lit.getWidth() * lit.getHeight());
             CHECK(pixelsOf(shot, look.accent) > row / 2);
             CHECK(pixelsOf(shot, look.ground) > row);
-            // Set HBA_MENU_PNG to a folder to look at them.
-            if (const auto folder = juce::SystemStats::getEnvironmentVariable("HBA_MENU_PNG", {});
-                folder.isNotEmpty()) {
-                const auto name = juce::String(presets ? "presets" : "size") + "@" + juce::String(int(scale)) + "x.png";
-                juce::FileOutputStream out{juce::File(folder).getChildFile(name)};
-                out.setPosition(0);
-                out.truncate();
-                juce::PNGImageFormat().writeImageToStream(shot, out);
-            }
+            hba::host::keepShot(shot,
+                                juce::String(presets ? "presets" : "size") + "@" + juce::String(int(scale)) + "x");
         }
 
         menu->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));

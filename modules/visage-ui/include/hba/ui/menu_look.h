@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// How an editor's menus look, read by both that draw them: the kit's own (hba/ui/menu.h), inside the editor, and the
-// JUCE menus a desktop plug-in opens in windows of their own (hba/host/juce_menu.h).
+// How an editor's menus and dialogs look, read by all that draw them: the kit's own menus (hba/ui/menu.h), inside the
+// editor, the JUCE menus a desktop plug-in opens in windows of their own (hba/host/juce_menu.h) and the dialogs
+// (hba/host/studio_dialog.h).
 #pragma once
 
 #include <hba/ui/theme.h>
 
 namespace hba::ui {
 
-// The editor's colours (hba::kit::Context::menuLook). Each menu keeps its own: one process can hold the editors of
-// several products.
+// The editor's colours (hba::kit::Context::menuLook). Each menu and dialog keeps its own: one process can hold the
+// editors of several products.
 struct MenuLook {
     unsigned ground = 0;   // the menu's own
     unsigned ink = 0;      // its names, and fainter, its border and breaks
@@ -19,6 +20,7 @@ struct MenuLook {
     unsigned name() const { return colour::withAlpha(ink, 0.88f); }
     unsigned disabledName() const { return colour::withAlpha(ink, 0.42f); }
     unsigned rule() const { return colour::lerpArgb(ground, ink, 0.14f); }
+    unsigned field() const { return colour::scaleRgb(ground, 0.5f); } // where a name is typed
 };
 
 // In logical pixels, whatever size the editor is shown at.
