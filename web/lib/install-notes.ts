@@ -1,5 +1,5 @@
 import type { Product, ProductFamily } from "./catalog.ts";
-import { isProductSlug, PRODUCTS, STUDIO } from "./catalog.ts";
+import { isComposer, isProductSlug, PRODUCTS, STUDIO } from "./catalog.ts";
 import type { Paragraph } from "./inline.ts";
 import { LINUX_DISTRIBUTION } from "./requirements.ts";
 
@@ -41,16 +41,24 @@ const SPELLED = [
 
 export const spell = (n: number): string => SPELLED[n] ?? String(n);
 
-const names = (family: ProductFamily): string =>
-  new Intl.ListFormat("en").format(
-    PRODUCTS.filter((p) => p.family === family).map((p) => p.name)
-  );
-
 const AU_TYPE: Record<ProductFamily, string> = {
-  effect: "Audio Unit Music Effect",
-  instrument: "Audio Unit instrument",
-  midi: "Audio Unit MIDI FX",
+  effect: "Music Effect",
+  instrument: "instrument",
+  midi: "MIDI FX",
 };
+
+// What macOS hosts list the Audio Unit as, its AU_MAIN_TYPE (tests/requirements.test.ts). A composer
+// is on the MIDI shelf for what it writes, and hears audio as an effect does.
+export const auType = ({
+  family,
+  slug,
+}: Pick<Product, "family" | "slug">): string =>
+  AU_TYPE[isComposer(slug) ? "effect" : family];
+
+const names = (type: string): string =>
+  new Intl.ListFormat("en").format(
+    PRODUCTS.filter((p) => auType(p) === type).map((p) => p.name)
+  );
 
 const macosUninstall = (product: InstallProduct | undefined): Paragraph => {
   if (product === undefined) {
@@ -85,17 +93,17 @@ const macosUninstall = (product: InstallProduct | undefined): Paragraph => {
 };
 
 const macosNotes = (product: InstallProduct | undefined): Paragraph[] => {
-  const auType =
+  const audioUnit =
     product === undefined
-      ? `Audio Unit (Music Effect for ${names("effect")}, MIDI FX for ${names("midi")})`
-      : AU_TYPE[product.family];
+      ? `Audio Unit (Music Effect for ${names(AU_TYPE.effect)}, MIDI FX for ${names(AU_TYPE.midi)})`
+      : `Audio Unit ${auType(product)}`;
   const requires =
     product === undefined
       ? `All ${spell(PRODUCTS.length)} plugins require ${MACOS} and contain`
       : `${product.name} requires ${MACOS} and contains`;
   const notes: Paragraph[] = [
     [
-      `Close your host and open the signed, notarized PKG. It installs the ${auType}, the VST3 and the CLAP in the system Audio Plug-Ins folder and the standalone in Applications — click Customize on the Installation Type screen to pick formats. ${requires} universal Apple Silicon and Intel binaries.`,
+      `Close your host and open the signed, notarized PKG. It installs the ${audioUnit}, the VST3 and the CLAP in the system Audio Plug-Ins folder and the standalone in Applications — click Customize on the Installation Type screen to pick formats. ${requires} universal Apple Silicon and Intel binaries.`,
     ],
     macosUninstall(product),
   ];

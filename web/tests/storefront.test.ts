@@ -103,7 +103,7 @@ void test("New is the latest launches inside the window, newest first, and never
     launched("vernier", 3),
     launched("lumenverb", NEW_DAYS),
     launched("kick-stencil", 400, 1),
-    { ...launched("bench", 0), firstDate: "" },
+    { ...launched("backplane", 0), firstDate: "" },
   ];
   // Vitrelith and Kymogram launched the same day: the later in the catalogue leads.
   assert.deepEqual(slugs(newLaunches(releases, NOW)), [
@@ -136,13 +136,13 @@ void test("the spotlight lists the new launches, and the latest updates once non
       launched("hba-2x9", 300, 9),
       launched("halide", 200, 2),
       launched("kick-stencil", 400, 30),
-      launched("bench", 500, 4),
+      launched("backplane", 500, 4),
     ],
     NOW
   );
   assert.equal(settled.kind, "updated");
   assert.equal(settled.title, "Just updated");
-  assert.deepEqual(slugs(settled.releases), ["halide", "bench", "hba-2x9"]);
+  assert.deepEqual(slugs(settled.releases), ["halide", "backplane", "hba-2x9"]);
 
   // A release GitHub gave no date for is never listed: the list prints each row's date.
   assert.deepEqual(

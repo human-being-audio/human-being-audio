@@ -147,7 +147,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
     id: "mixing",
     picks: [
       {
-        slug: "bench",
+        slug: "backplane",
         why: "Splits any sound into transient, tonal and noise layers with drawable saturation and multiband control.",
       },
       {

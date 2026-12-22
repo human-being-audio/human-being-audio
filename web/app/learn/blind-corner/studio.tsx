@@ -3,7 +3,7 @@
 import type { CSSProperties } from "react";
 import { useEffect, useRef, useState } from "react";
 
-import { locations, stems } from "../../../lib/blind-corner.ts";
+import { locations, stems } from "../../../lib/arrangement.ts";
 import type { Chapter } from "../../../lib/blind-corner.ts";
 import { onPlay } from "../../../lib/play-event.ts";
 import { useLoop, claim } from "../player.tsx";

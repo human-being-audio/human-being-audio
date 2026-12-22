@@ -165,7 +165,7 @@
         ]
     },
     "macroNames": [
-        "Filter",
+        "Clash",
         "Mutate",
         "Fold",
         "Spire",
@@ -213,11 +213,56 @@
         {
             "amount": 0.24,
             "dest": "filtDrive",
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.43,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ],
             "source": "Macro 1"
         },
         {
             "amount": -0.26,
             "dest": "filtCutoff",
+            "source": "Macro 1"
+        },
+        {
+            "amount": 0.34,
+            "dest": "bodyMorph",
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.54,
+                    0.39,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ],
             "source": "Macro 1"
         },
         {
@@ -228,6 +273,20 @@
         {
             "amount": 0.84,
             "dest": "morph",
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ],
             "source": "Macro 2"
         },
         {
@@ -243,6 +302,20 @@
         {
             "amount": 0.72,
             "dest": "vpmIndex",
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ],
             "source": "Macro 3"
         },
         {
@@ -258,6 +331,26 @@
         {
             "amount": 0.86,
             "dest": "wgDispersion",
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.43,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ],
             "source": "Macro 4"
         },
         {
@@ -271,8 +364,47 @@
             "source": "Macro 4"
         },
         {
+            "amount": 0.26,
+            "dest": "bodyTune",
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.54,
+                    0.39,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ],
+            "source": "Macro 4"
+        },
+        {
             "amount": -0.76,
             "dest": "wgLevel",
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ],
             "source": "Macro 5"
         },
         {
@@ -286,23 +418,77 @@
             "source": "Macro 5"
         },
         {
-            "amount": -0.84,
+            "amount": -0.81,
             "dest": "formantVowel",
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.43,
+                    0.57,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ],
             "source": "Macro 6"
         },
         {
-            "amount": -0.68,
+            "amount": -0.59,
             "dest": "formantShift",
             "source": "Macro 6"
         },
         {
-            "amount": 0.68,
+            "amount": 0.44,
             "dest": "formantMix",
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.54,
+                    0.39,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ],
             "source": "Macro 6"
         },
         {
             "amount": -0.76,
             "dest": "ampSustain",
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ],
             "source": "Macro 7"
         },
         {
@@ -318,6 +504,20 @@
         {
             "amount": 0.74,
             "dest": "tankMix",
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ],
             "source": "Macro 8"
         },
         {
