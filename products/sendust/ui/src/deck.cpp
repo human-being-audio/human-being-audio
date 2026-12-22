@@ -208,11 +208,12 @@ std::unique_ptr<Page> headsPage(Context& ctx, std::shared_ptr<Pictured> pictured
 
     auto& g = p.display();
     g.setInsets(36.0f, 24.0f, 12.0f, 20.0f);
-    const Axis timeAxis{20.0f, 2000.0f, true};
+    const Axis timeAxis{static_cast<float>(kHeadMinMs), static_cast<float>(kHeadMaxMs), true};
+    const Axis levelAxis{0.0f, 1.08f};
     const auto setHeadTiming = [&ctx](double desiredHeadMs, int hd) {
         const auto pat = static_cast<HeadPattern>(choiceOf(ctx, ParamId::headPattern));
         const double ratio = std::max(0.1, headRatios(pat)[static_cast<std::size_t>(hd)]);
-        const double baseMs = std::clamp(desiredHeadMs / ratio, 20.0, 2000.0);
+        const double baseMs = std::clamp(desiredHeadMs * tapeSpeedRatio(ctx.model.restParams()) / ratio, 20.0, 2000.0);
         if (flagOf(ctx, ParamId::headSync)) {
             const double bpm = std::max(20.0, static_cast<double>(ctx.model.visuals().engine.bpm));
             const double targetLog = std::log(baseMs);
@@ -239,17 +240,21 @@ std::unique_ptr<Page> headsPage(Context& ctx, std::shared_ptr<Pictured> pictured
                 hba::kit::handle(ctx.model, headLabels[static_cast<std::size_t>(hd)], timeParam, headLevelParam(hd));
             h.follow = true;
             h.shown = [&ctx, synced] { return flagOf(ctx, ParamId::headSync) == synced; };
-            h.place = [pictured, timeAxis, hd](bool played) {
-                const Pictures& now = played ? pictured->now() : pictured->rest();
-                return visage::Point{
-                    timeAxis.unit(static_cast<float>(now.headMs[static_cast<std::size_t>(hd)])),
-                    std::clamp(static_cast<float>(now.headLvl[static_cast<std::size_t>(hd)]) / 1.08f, 0.0f, 1.0f)};
+            const auto xOf = [timeAxis, hd](const Pictures& p) {
+                return timeAxis.unit(static_cast<float>(p.headMs[static_cast<std::size_t>(hd)]));
             };
-            h.pick = [&ctx, timeAxis, setHeadTiming, hd](visage::Point u) {
-                setHeadTiming(timeAxis.value(u.x), hd);
+            h.place = [pictured, levelAxis, xOf, hd](bool played) {
+                const Pictures& now = played ? pictured->now() : pictured->rest();
+                return visage::Point{xOf(now),
+                                     levelAxis.unit(static_cast<float>(now.headLvl[static_cast<std::size_t>(hd)]))};
+            };
+            h.pick = [&ctx, pictured, timeAxis, levelAxis, setHeadTiming, xOf, hd](visage::Point u) {
+                // A head moved only up or down keeps its time: one drawn at the end of the tape can stand for many.
+                if (std::abs(u.x - xOf(pictured->rest())) > 1.0e-4f)
+                    setHeadTiming(timeAxis.value(u.x), hd);
                 const ParamId lvlId = headLevelParam(hd);
-                ctx.model.set(lvlId,
-                              ctx.model.throughRoutes(lvlId, std::clamp(static_cast<double>(u.y) * 1.08, 0.0, 1.0)));
+                const double level = std::clamp(static_cast<double>(levelAxis.value(u.y)), 0.0, 1.0);
+                ctx.model.set(lvlId, ctx.model.throughRoutes(lvlId, level));
             };
             g.addHandle(std::move(h));
         };
@@ -258,20 +263,20 @@ std::unique_ptr<Page> headsPage(Context& ctx, std::shared_ptr<Pictured> pictured
     }
 
     g.watch = [&ctx, pictured] { return ctx.model.wiredKey() + pictured->key(); };
-    g.onPaint = [&ctx, pictured, timeAxis](visage::Canvas& canvas, Graph& graph) {
+    g.onPaint = [&ctx, pictured, timeAxis, levelAxis](visage::Canvas& canvas, Graph& graph) {
         const Pictures& now = pictured->now();
-        const std::vector<hba::kit::GridLine> xs{{20.0f, "20m", true},    {100.0f, "100m", false},
-                                                 {250.0f, "250m", false}, {500.0f, "500m", false},
-                                                 {1000.0f, "1s", false},  {2000.0f, "2s", true}};
+        const std::vector<hba::kit::GridLine> xs{
+            {10.0f, "10m", true},    {50.0f, "50m", false},  {100.0f, "100m", false}, {250.0f, "250m", false},
+            {500.0f, "500m", false}, {1000.0f, "1s", false}, {2000.0f, "2s", false},  {4000.0f, "4s", true}};
         const std::vector<hba::kit::GridLine> ys{{0.0f, "0%", true}, {0.5f, "50%", false}, {1.0f, "100%", true}};
-        hba::kit::drawGrid(canvas, graph, timeAxis, xs, Axis{0.0f, 1.08f}, ys);
+        hba::kit::drawGrid(canvas, graph, timeAxis, xs, levelAxis, ys);
         hba::kit::drawCaption(canvas, graph, "PLAYBACK HEADS  \xc2\xb7  TAP TIME & LEVEL");
 
         const float yZero = graph.toY(0.0f);
         const std::array<const char*, kHeadCount> tags{"H1", "H2", "H3", "H4"};
         for (std::size_t hd = 0; hd < kHeadCount; ++hd) {
             const float x = graph.toX(timeAxis.unit(static_cast<float>(now.headMs[hd])));
-            const float yTop = graph.toY(std::clamp(static_cast<float>(now.headLvl[hd]) / 1.08f, 0.0f, 1.0f));
+            const float yTop = graph.toY(levelAxis.unit(static_cast<float>(now.headLvl[hd])));
             const unsigned col =
                 hd == 0 ? oxideColour()
                         : hba::ui::colour::lerpArgb(oxideColour(), dubColour(), static_cast<float>(hd) / 3.0f);
@@ -289,10 +294,10 @@ std::unique_ptr<Page> headsPage(Context& ctx, std::shared_ptr<Pictured> pictured
                  0.82f, 8.0f, visage::Font::kRight, graph.px(92.0f), oxideColour());
         }
     };
-    g.describe = [timeAxis](visage::Point u) {
+    g.describe = [timeAxis, levelAxis](visage::Point u) {
         char buf[48];
         std::snprintf(buf, sizeof buf, "%s  \xc2\xb7  level %d%%", msText(timeAxis.value(u.x)).c_str(),
-                      static_cast<int>(std::lround(u.y * 100.0f)));
+                      static_cast<int>(std::lround(levelAxis.value(u.y) * 100.0f)));
         return std::string(buf);
     };
 
@@ -649,11 +654,22 @@ class LevelPicture final : public visage::Frame, public Live {
     float drawnKey_ = -1.0f;
 };
 
+// GLIDE at the right of the follower's choice: under the column's last row there is no room for a value. Called before
+// anything else is placed on the page, as its onLayout comes first.
+void glideBeside(Page& p, hba::kit::TokenRow& source) {
+    constexpr float kX = kLeftX + 160.0f, kW = kLeftX + hba::kit::kLeftW - kX;
+    auto& glide = p.value(ParamId::glide, "GLIDE", kX, 0.0f, kW);
+    p.onLayout = [&p, &source, &glide] {
+        source.setBounds(source.x(), source.y(), p.px(kX - kLeftX - 12.0f), source.height());
+        glide.setBounds(p.px(kX), source.y() - p.px(17.0f), p.px(kW), p.px(46.0f));
+    };
+}
+
 std::unique_ptr<Page> outputPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "OUTPUT  \xc2\xb7  DUCKING", [] { return std::string("Output"); });
     Page& p = *page;
     p.setRole("Wet/dry mix, sidechain ducking, look-ahead peak limiter, and Key glide.");
-    p.tokens(ParamId::envSource, "FOLLOWER LISTENS TO", 11.2f, 12.0f);
+    glideBeside(p, p.tokens(ParamId::envSource, "FOLLOWER LISTENS TO", 11.2f, 12.0f));
     p.toggle(ParamId::mixLock, "Lock Mix (Send mode)");
     p.toggle(ParamId::limit, "Limit");
     hba::kit::voicingColumn(p, voicing());

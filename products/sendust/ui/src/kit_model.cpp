@@ -70,7 +70,7 @@ std::string_view Model::destGroup(int param) const {
 }
 
 std::vector<std::string> Model::destGroupOrder() const {
-    return {"Tape", "Heads", "Dub Loop", "Tone", "Output", "Motion"};
+    return {"Tape", "Heads", "Dub Loop", "Tone", "Space", "Output", "Motion"};
 }
 
 } // namespace rm::ui
