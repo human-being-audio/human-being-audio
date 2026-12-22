@@ -159,14 +159,14 @@
       {"file": "prism-vein/takes/comb.mov", "onset": 1.536224, "sha256": "6439b7bdf4823f6e2e6d732f65ed7d3be0a563a76db18852b720f0a2388a4e69", "bar": 5}
     ]
   },
-  "recoil": {
+  "hitglide": {
     "xy": [2480, 1118],
     "focus": [108, 202, 1570, 506],
     "detail": "05-rate-trajectory-dynamics.webp",
     "shots": [
-      {"file": "recoil/takes/drop.mov", "onset": 1.516507, "sha256": "563893e8c03b12f65bb1c6786f22f73bd4b6ec89cf66408eb275bf91efcaa700", "bar": 5},
-      {"file": "recoil/takes/break.mov", "onset": 1.519999, "sha256": "1768c6ac6350e806a24553596b50a36d0ad5229eb857c908f53914f15dcd8a66", "bar": 3},
-      {"file": "recoil/takes/capture.mov", "onset": 1.559143, "sha256": "a2589f2a28d93c494996b5c1a512d95502a35b47c88cc903821b47e8067542b2", "bar": 5}
+      {"file": "hitglide/takes/drop.mov", "onset": 1.516507, "sha256": "563893e8c03b12f65bb1c6786f22f73bd4b6ec89cf66408eb275bf91efcaa700", "bar": 5},
+      {"file": "hitglide/takes/break.mov", "onset": 1.519999, "sha256": "1768c6ac6350e806a24553596b50a36d0ad5229eb857c908f53914f15dcd8a66", "bar": 3},
+      {"file": "hitglide/takes/capture.mov", "onset": 1.559143, "sha256": "a2589f2a28d93c494996b5c1a512d95502a35b47c88cc903821b47e8067542b2", "bar": 5}
     ]
   },
   "sendust": {

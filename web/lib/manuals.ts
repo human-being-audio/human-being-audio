@@ -7,6 +7,7 @@ import hatflux from "../../products/hatflux/docs/parameters.json" with { type: "
 import hba2x9 from "../../products/hba-2x9/docs/parameters.json" with { type: "json" };
 import hba3x12 from "../../products/hba-3x12/docs/parameters.json" with { type: "json" };
 import hbaG96 from "../../products/hba-g96/docs/parameters.json" with { type: "json" };
+import hitglide from "../../products/hitglide/docs/parameters.json" with { type: "json" };
 import isotidal from "../../products/isotidal/docs/parameters.json" with { type: "json" };
 import kickStencil from "../../products/kick-stencil/docs/parameters.json" with { type: "json" };
 import kindred from "../../products/kindred/docs/parameters.json" with { type: "json" };
@@ -17,7 +18,6 @@ import peakMantle from "../../products/peak-mantle/docs/parameters.json" with { 
 import phaseWeld from "../../products/phase-weld/docs/parameters.json" with { type: "json" };
 import poleField from "../../products/pole-field/docs/parameters.json" with { type: "json" };
 import prismVein from "../../products/prism-vein/docs/parameters.json" with { type: "json" };
-import recoil from "../../products/recoil/docs/parameters.json" with { type: "json" };
 import resolvent from "../../products/resolvent/docs/parameters.json" with { type: "json" };
 import sendust from "../../products/sendust/docs/parameters.json" with { type: "json" };
 import strikeBody from "../../products/strike-body/docs/parameters.json" with { type: "json" };
@@ -38,6 +38,7 @@ import hatfluxManual from "./manuals/hatflux.ts";
 import hba2x9Manual from "./manuals/hba-2x9.ts";
 import hba3x12Manual from "./manuals/hba-3x12.ts";
 import hbaG96Manual from "./manuals/hba-g96.ts";
+import hitglideManual from "./manuals/hitglide.ts";
 import isotidalManual from "./manuals/isotidal.ts";
 import kickStencilManual from "./manuals/kick-stencil.ts";
 import kindredManual from "./manuals/kindred.ts";
@@ -48,7 +49,6 @@ import peakMantleManual from "./manuals/peak-mantle.ts";
 import phaseWeldManual from "./manuals/phase-weld.ts";
 import poleFieldManual from "./manuals/pole-field.ts";
 import prismVeinManual from "./manuals/prism-vein.ts";
-import recoilManual from "./manuals/recoil.ts";
 import resolventManual from "./manuals/resolvent.ts";
 import sendustManual from "./manuals/sendust.ts";
 import strikeBodyManual from "./manuals/strike-body.ts";
@@ -202,7 +202,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   "livecut-redux": normalizeReference(livecutRedux),
   "pole-field": normalizeReference(poleField),
   "prism-vein": normalizeReference(prismVein),
-  recoil: normalizeReference(recoil),
+  hitglide: normalizeReference(hitglide),
   sendust: normalizeReference(sendust),
   "strike-body": normalizeReference(strikeBody),
   "hba-g96": normalizeReference(hbaG96),
@@ -235,7 +235,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   "livecut-redux": livecutReduxManual,
   "pole-field": poleFieldManual,
   "prism-vein": prismVeinManual,
-  recoil: recoilManual,
+  hitglide: hitglideManual,
   sendust: sendustManual,
   "strike-body": strikeBodyManual,
   "hba-g96": hbaG96Manual,

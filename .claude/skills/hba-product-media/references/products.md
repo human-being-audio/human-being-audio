@@ -588,16 +588,16 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   description's last line show at the left edge).
 - Not shown: Vocoder (the Lattice on the reese, Freeze and Comb were the three takes) and the Motion Matrix page.
 
-## Recoil — an effect on dry drum stems; no QA set, the device is cloned from Pole Field
+## Hitglide — an effect on dry drum stems; no QA set, the device is cloned from Pole Field
 - An audio effect (stereo in and out, a disabled sidechain, not a synth): with Source Auto it captures the input's
   latest hit and ratchets it past 30 Hz into a tuned tone that lands on beat 1, so the takes play drum stems.
-- Takes (172 BPM, 16 bars, one Recoil on an audio track; `cfg/gen_sets.py` in the work dir): `break` break + Break
+- Takes (172 BPM, 16 bars, one Hitglide on an audio track; `cfg/gen_sets.py` in the work dir): `break` break + Break
   Fusion on the Trajectory page (Whip `macro2` 0 → 1 over bar 5, `dynamics` 0.66 → 0.25, +32 % → −50 %, over bar 9);
   `drop` hits + Neuro F2 Drop on the Fusion page (`targetNote` stepped F2, G#2, D#2, F2, C#2, D#2, F2, two bars each
   from bar 5, each change half a beat after the barline; normalised (note − 24) / 60); `capture` break + Liquid Rise on
   the Capture page (`captureStart` 0 → 0.4, 0 → 34.6 ms, over bars 5–7; `grainWidth` 0.675 → 0.2, 185 % → 90 %, over
   bars 10–12). Break Fusion ratchets in the second bar of each two-bar cycle; Neuro F2 Drop on beats 3–4 of every bar.
-- Trigger Auto Bar also runs on Recoil's own clock while Live is stopped, so every set gates it: the `trigger` lane is
+- Trigger Auto Bar also runs on Hitglide's own clock while Live is stopped, so every set gates it: the `trigger` lane is
   Perform (0) at beat 0 and Auto Bar (0.35) from beat 0.02, and the track's `state` sets `trigger` to 0. Before Play
   the editor reads Perform; that is the gate, not a missed lane. Auto Bar keeps firing while Live's transport runs past
   the clip, so every take sounds past bar 16: cut inside bars 1–16.
@@ -608,9 +608,9 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   phrases. Presets whose fused pitch measured clean and loud on the break: Break Fusion, Neuro F2 Drop, Liquid Rise,
   Peak Sub Lift, Snare To 808. Arc-shaped presets (Lo-Fi Stutter, Velvet Horizon) and the Growl and Metal rebounds
   carry no clean pitch; Bucephalus Ball sits about 10 dB under the break.
-- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-5263696C`, root `Recoil`, `nameAttr`
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-4874676C`, root `Hitglide`, `nameAttr`
   `presetName`, lane offset 4 (the sidechain bus). State: root attributes `modMatrix` and `macroNames` and a
-  `RecoilModCurves` child with `lane1Curve..lane4Curve`, plus the PARAMs (`setStateInformation` adds missing ones at
+  `HitglideModCurves` child with `lane1Curve..lane4Curve`, plus the PARAMs (`setStateInformation` adds missing ones at
   their defaults). preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane4Curve`; Fire, Touch
   Play and Mix Lock are session settings and print off. Macros are host parameters `macro1`..`macro8`, resting at 0.
 - Editor 1280x800 pt; accent #f8719a (sampled), fusion cyan, apex gold. It opens on the Trajectory page. The five

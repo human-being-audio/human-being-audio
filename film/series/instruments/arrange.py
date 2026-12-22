@@ -154,7 +154,7 @@ def arrange_drums(name, shots):
     return mix
 
 
-def recoil(shots):
+def hitglide(shots):
     kick, snare, hats, _ = drums("jungle", shots)
     loop = peak(kick + snare + hats, -5)
     source = np.concatenate((loop[-2 * BAR :], loop))
@@ -163,7 +163,7 @@ def recoil(shots):
         lane = [(0, (notes[-1] - 24) / 60)]
         for i, n in enumerate(notes):
             lane.extend([(8 + i * 4 - 0.02, lane[-1][1]), (8 + i * 4, (n - 24) / 60)])
-        a = play("recoil", index, lanes={"targetNote": lane, **shape}, source=source, bars=10)
+        a = play("hitglide", index, lanes={"targetNote": lane, **shape}, source=source, bars=10)
         return a[2 * BAR :]
 
     return [
@@ -210,8 +210,8 @@ def floor(name):
 
 
 def parts_for(name, shots):
-    if name == "recoil":
-        return recoil(shots)
+    if name == "hitglide":
+        return hitglide(shots)
     return {
         "tract-form": parts.tract,
         "subprint": parts.subprint,
@@ -243,14 +243,14 @@ def sections(name, shots):
         "vernier": ("jungle", "half", "step", "jungle"),
         "vitrelith": ("triplet", "triplet", "half", "triplet"),
         "hba-2x9": ("half", "shuffle", "step", "step"),
-        "recoil": ("half", "broken", "jungle", "jungle"),
+        "hitglide": ("half", "broken", "jungle", "jungle"),
     }[name]
     solo = [level(filt(a, 30), -15.5) for a in parts_for(name, shots)]
     mix = zero()
     for i, part in enumerate(solo):
         kick, snare, hats, duck = drums(styles[i], shots)
         support = kick + snare + hats
-        if name == "recoil":
+        if name == "hitglide":
             support = hats + snare * 0.46
         if name == "vernier" and i == 0:
             support[:] = 0
@@ -283,7 +283,7 @@ def sections(name, shots):
         answer = signal.resample_poly(filt(a, 540), 2, 1)
         place(layers, 0.5, answer[: len(layers)], -11, 0.35)
         tail = a
-    elif name == "recoil":
+    elif name == "hitglide":
         layers = switch(solo, [0, 1, 2, 0])
         layers += filt(b, 860) * 0.27
         tail = c

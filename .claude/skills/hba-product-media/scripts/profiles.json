@@ -164,12 +164,12 @@
                          ["VernierCurves", "lane5Curve", "lane5Curve"], ["VernierCurves", "lane6Curve", "lane6Curve"]],
       "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-56726E72"
     },
-    "recoil": {
-      "vst3": "Recoil", "root": "Recoil", "nameAttr": "presetName", "laneOffset": 4,
+    "hitglide": {
+      "vst3": "Hitglide", "root": "Hitglide", "nameAttr": "presetName", "laneOffset": 4,
       "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
-      "metaChildAttrs": [["RecoilModCurves", "lane1Curve", "lane1Curve"], ["RecoilModCurves", "lane2Curve", "lane2Curve"],
-                         ["RecoilModCurves", "lane3Curve", "lane3Curve"], ["RecoilModCurves", "lane4Curve", "lane4Curve"]],
-      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-5263696C"
+      "metaChildAttrs": [["HitglideModCurves", "lane1Curve", "lane1Curve"], ["HitglideModCurves", "lane2Curve", "lane2Curve"],
+                         ["HitglideModCurves", "lane3Curve", "lane3Curve"], ["HitglideModCurves", "lane4Curve", "lane4Curve"]],
+      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-4874676C"
     }
   }
 }

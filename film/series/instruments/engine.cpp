@@ -221,7 +221,7 @@ Audio render(const Json& r) {
         });
     if (slug == "cutline")
         return play<cl::Engine>(r, cl::parsePreset(text), cl::findParam);
-    if (slug == "recoil")
+    if (slug == "hitglide")
         return play<rc::Engine>(r, rc::parsePreset(text), rc::findParam);
     if (slug == "tract-form")
         return play<tf::Engine>(r, tf::parsePreset(text), tf::findParam);

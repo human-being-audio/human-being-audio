@@ -34,7 +34,7 @@ ROLES = {
     "snare": ("strike-body",),
     "audition": ("kindred",),
     "sequence": ("cutline", "hatflux"),
-    "midi-fx": ("prism-vein", "recoil", "afterbar"),
+    "midi-fx": ("prism-vein", "hitglide", "afterbar"),
     "sidechain": ("phase-weld",),
     "mix": (
         "livecut-redux",

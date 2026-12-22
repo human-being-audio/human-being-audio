@@ -309,12 +309,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "recoil": {
+    "hitglide": {
       "name": "Hitglide",
-      "artifacts": "plugin/Recoil_artefacts/Release",
-      "bundle": "com.humanbeingmusic.recoil",
+      "artifacts": "plugin/Hitglide_artefacts/Release",
+      "bundle": "com.humanbeingmusic.hitglide",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Rcil",
+      "pluginCode": "Htgl",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
