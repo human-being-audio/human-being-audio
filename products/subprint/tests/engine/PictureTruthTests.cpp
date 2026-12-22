@@ -280,6 +280,20 @@ TEST_CASE("LR4 Sub Split, Strata Split, and 6-stage Dispersion phase match DSP p
     }
 }
 
+TEST_CASE("Retrig keeps the beats a held note played before a tempo change", "[engine][motion]") {
+    ln::Engine eng;
+    eng.prepare(48000.0, 256, 1);
+    auto p = ln::Params::defaults();
+    p[ln::ParamId::mod1On] = 1.0f;
+    p[ln::ParamId::mod1Mode] = static_cast<float>(ln::ModMode::retrig);
+    eng.noteOn(29, 0.95f);
+    std::array<float, 256> left{}, right{};
+    eng.process(p, {120.0, 0.0, true}, left.data(), right.data(), 256);
+    eng.process(p, {90.0, 256.0 / 24000.0, true}, left.data(), right.data(), 256);
+    const double expected = (256 * 2.0 + 255 * 1.5) / 48000.0;
+    CHECK(eng.telemetry().mod.modClock[0] == Catch::Approx(expected).margin(1e-8));
+}
+
 TEST_CASE("Modulator telemetry modTime and modClock match laneTimePhase to 1e-6", "[engine]") {
     constexpr double sr = 48000.0;
     ln::Engine eng;
