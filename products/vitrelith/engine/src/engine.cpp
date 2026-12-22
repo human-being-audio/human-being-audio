@@ -493,7 +493,7 @@ struct Voice {
     }
 };
 
-// Lightweight log-spaced 48-bin DFT spectrum analyzer (20 Hz .. 18 kHz) updated every 256 samples.
+// Lightweight log-spaced 48-bin DFT spectrum analyzer (24 Hz .. 18 kHz) updated every 256 samples.
 struct LogSpectrum {
     std::array<float, kSpecFftSize> ring{};
     std::array<float, kTelemetrySpecBins> smoothed{};
@@ -511,8 +511,7 @@ struct LogSpectrum {
                 static_cast<float>(0.5 - 0.5 * std::cos(kTwoPi * static_cast<double>(n) / (kSpecFftSize - 1)));
         }
         for (int b = 0; b < kTelemetrySpecBins; ++b) {
-            const double t = static_cast<double>(b) / static_cast<double>(kTelemetrySpecBins - 1);
-            const double hz = 24.0 * std::pow(18000.0 / 24.0, t);
+            const double hz = spectrumBandHz(static_cast<double>(b));
             const double w = kTwoPi * std::min(hz, 0.46 * fs) / fs;
             cosStep[static_cast<std::size_t>(b)] = std::cos(w);
             sinStep[static_cast<std::size_t>(b)] = std::sin(w);
@@ -1052,7 +1051,7 @@ struct Engine::Impl {
 
         const double osSr = sampleRate * static_cast<double>(os);
         const double bpm =
-            (transport.bpm > 20.0 && transport.bpm < 400.0 && std::isfinite(transport.bpm)) ? transport.bpm : 120.0;
+            (transport.bpm >= 20.0 && transport.bpm <= 400.0 && std::isfinite(transport.bpm)) ? transport.bpm : 120.0;
         const double beatsPerSample = bpm / (60.0 * sampleRate);
 
         // Pre-populate block-constant modulation sources
