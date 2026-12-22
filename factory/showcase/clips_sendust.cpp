@@ -49,7 +49,7 @@ std::vector<float> withDropouts(std::vector<float> audio, double bpm,
 // latency is taken off the front, so the clip stays in time with its source. `automate` sets parameters (the pads
 // among them) by the beat. The last quarter second fades, so a tail still ringing never ends on a cut.
 std::vector<float> processWithSendust(const fs::path& presetPath, double bpm, std::vector<float> audio,
-                                        const std::function<void(rm::Params&, double beat)>& automate) {
+                                      const std::function<void(rm::Params&, double beat)>& automate) {
     const auto parsed = rm::parsePreset(readTextFile(presetPath));
     if (!parsed)
         throw std::runtime_error("Bad Sendust preset: " + presetPath.string());
@@ -120,11 +120,11 @@ void renderSendustClips(const fs::path& repoRoot, const fs::path& outDir) {
         };
         auto stem =
             withTail(renderHeldNotes(140.0, 6, stabs, {3, 7, 10}, 3200.0, 0.1, kStabAttack, kStabRelease), 140.0, 2.0);
-        auto wet = processWithSendust(
-            rmDir / "spring-dub-chamber.json", 140.0, std::move(stem), [](rm::Params& p, double beat) {
-                p[rm::ParamId::feedback] =
-                    beat < 16.0 ? ramp(beat, 6.0, 14.0, 0.66f, 1.04f) : ramp(beat, 18.0, 24.0, 1.04f, 0.55f);
-            });
+        auto wet = processWithSendust(rmDir / "spring-dub-chamber.json", 140.0, std::move(stem),
+                                      [](rm::Params& p, double beat) {
+                                          p[rm::ParamId::feedback] = beat < 16.0 ? ramp(beat, 6.0, 14.0, 0.66f, 1.04f)
+                                                                                 : ramp(beat, 18.0, 24.0, 1.04f, 0.55f);
+                                      });
         emitClip(outDir, "sendust", "01-spring-dub-chamber-stabs", "Spring Dub Chamber", "Dub Feedback", 140.0,
                  "F Minor",
                  "Sparse minor-seventh stabs into a tape loop with a spring on its repeats: Feedback rises past "
@@ -140,8 +140,7 @@ void renderSendustClips(const fs::path& repoRoot, const fs::path& outDir) {
                 p[rm::ParamId::dubThrow] = held(beat, 7.0, 8.0) + held(beat, 15.0, 16.0) + held(beat, 23.0, 24.0);
                 p[rm::ParamId::kick] = held(beat, 8.0, 8.5) + held(beat, 16.0, 16.5);
             });
-        emitClip(outDir, "sendust", "02-spring-kick-throw-break", "Spring Kick Throw", "Throw & Kick", 172.0,
-                 "F Minor",
+        emitClip(outDir, "sendust", "02-spring-kick-throw-break", "Spring Kick Throw", "Throw & Kick", 172.0, "F Minor",
                  "A stepper break into a ping-pong dotted-eighth echo: Throw pushes the last beat of every other bar "
                  "into the loop, the break drops out, and Kick knocks the spring in the gap",
                  std::move(wet), -13.0);
@@ -155,10 +154,10 @@ void renderSendustClips(const fs::path& repoRoot, const fs::path& outDir) {
             {20.0, 2.9, 65, 0.9f},
         };
         auto stem = withTail(renderHeldNotes(172.0, 6, lead, {12}, 4200.0, 0.12), 172.0, 1.25);
-        auto wet = processWithSendust(rmDir / "motor-dive-echo.json", 172.0, std::move(stem),
-                                        [](rm::Params& p, double beat) {
-                                            p[rm::ParamId::brake] = held(beat, 12.0, 14.0) + held(beat, 23.0, 25.0);
-                                        });
+        auto wet =
+            processWithSendust(rmDir / "motor-dive-echo.json", 172.0, std::move(stem), [](rm::Params& p, double beat) {
+                p[rm::ParamId::brake] = held(beat, 12.0, 14.0) + held(beat, 23.0, 25.0);
+            });
         emitClip(outDir, "sendust", "03-motor-dive-echo-lead", "Motor Dive Echo", "Tape Brake", 172.0, "F Minor",
                  "A saw lead into a ping-pong tape echo: Brake spins the motor down for two beats in bar 4 and "
                  "again as the lead ends, dragging the repeats' pitch down before the motor spins back up",
@@ -207,9 +206,10 @@ void renderSendustClips(const fs::path& repoRoot, const fs::path& outDir) {
         };
         auto stem =
             withTail(renderHeldNotes(172.0, 6, stabs, {7, 15}, 5200.0, 0.1, kStabAttack, kStabRelease), 172.0, 1.0);
-        auto wet = processWithSendust(
-            rmDir / "tape-hall-smear.json", 172.0, std::move(stem),
-            [](rm::Params& p, double beat) { p[rm::ParamId::smear] = ramp(beat, 0.0, 20.0, 0.3f, 0.95f); });
+        auto wet =
+            processWithSendust(rmDir / "tape-hall-smear.json", 172.0, std::move(stem), [](rm::Params& p, double beat) {
+                p[rm::ParamId::smear] = ramp(beat, 0.0, 20.0, 0.3f, 0.95f);
+            });
         emitClip(outDir, "sendust", "06-tape-hall-smear-stabs", "Tape Hall Smear", "Smear", 172.0, "F Minor",
                  "Short stabs into four heads on golden-ratio times, all feeding back across both sides: Smear "
                  "rises from 30 % to 95 % and blurs every repeat further toward a hall",

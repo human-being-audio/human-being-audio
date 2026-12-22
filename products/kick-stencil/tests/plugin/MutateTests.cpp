@@ -73,8 +73,9 @@ TEST_CASE("Kick Stencil's Mutate never varies a macro or a control it must leave
     CHECK(marked >= 8);
 }
 
-TEST_CASE("Kick Stencil's Mutate is one undo step in the slot it was pressed in, and its amount comes back with the session",
-          "[plugin][mutate]") {
+TEST_CASE(
+    "Kick Stencil's Mutate is one undo step in the slot it was pressed in, and its amount comes back with the session",
+    "[plugin][mutate]") {
     Session s;
     auto& model = *s.model;
     model.setMutateAmount(0.75f);
