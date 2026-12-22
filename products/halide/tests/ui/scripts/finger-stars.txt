@@ -22,7 +22,7 @@ tick 30
 finger 1 down 1009 607
 finger 1 up 1009 607
 tick 30
-expect contrast.486.404.12.12 90 45
+expect contrast.486.424.12.12 90 45
 expect gestures 0
 touch off
 tick 4
