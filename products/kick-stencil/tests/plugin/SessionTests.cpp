@@ -249,7 +249,7 @@ TEST_CASE("A Kick Stencil 1.x session plays as it did: its velocity laws become 
           "[plugin][recall]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     // A 1.x session: parameters in their 1.x meaning, no routes, no macros or new parameters.
-    juce::ValueTree session("Kick Stencil");
+    juce::ValueTree session("KickStencil");
     const auto param = [&](const char* id, float value) {
         juce::ValueTree node("PARAM");
         node.setProperty("id", id, nullptr);
