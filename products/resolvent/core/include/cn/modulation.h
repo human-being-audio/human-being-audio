@@ -100,7 +100,6 @@ using ModRoute = Matrix::Route;
 using ModRoutes = Matrix::Routes;
 using MacroNames = std::array<std::string, kMacroCount>;
 using ModSourceValues = Matrix::SourceValues;
-using ModSums = Matrix::Sums;
 
 inline constexpr double kKeyRootMidi = 60.0;
 inline constexpr double kKeySpanSemitones = 48.0;

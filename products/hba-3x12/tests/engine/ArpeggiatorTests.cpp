@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "hx/engine.h"
 
+#include <hba/core/test/sweep.h>
+
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -28,6 +31,16 @@ struct Player {
             frames -= n;
         }
         return synth.telemetry().arp.note;
+    }
+};
+
+// A host whose tempo ramps from one value to another: it gives each block its true position and the tempo at its start.
+struct TempoRamp {
+    double from, to, start, seconds;
+    double bpm(double t) const { return from + (to - from) * std::clamp((t - start) / seconds, 0., 1.); }
+    double ppq(double t) const {
+        const double in = std::clamp((t - start) / seconds, 0., 1.);
+        return (from * t + (to - from) * (.5 * in * in * seconds + std::max(0., t - start - seconds))) / 60.;
     }
 };
 } // namespace
@@ -160,6 +173,53 @@ TEST_CASE("The sixteen displayed notes predict non-integer triplet attacks throu
         p.host.bpm = 240.;
         CHECK(p.play(2000, block) == 48);
         CHECK(p.play(1) == 55);
+    }
+}
+
+TEST_CASE("Every arp step sounds once and on the host's beat while the tempo moves inside its blocks",
+          "[engine][arpeggiator]") {
+    constexpr int slice = 32, frames = 24 * 4096; // two seconds, in whole blocks of every size
+    for (const TempoRamp host :
+         hba::core::test::sweep<TempoRamp>({{120., 160., 0., 2.}, {160., 120., 0., 2.}, {120., 121., .537, 1.e-6}}))
+        for (const int block : {64, 512, 2048, 4096}) {
+            CAPTURE(host.from, host.to, block);
+            Player p;
+            p.params[ParamId::arpOctaves] = 3.f;
+            p.synth.noteOn(48, .9f);
+            p.synth.noteOn(55, .8f);
+            const auto& arp = p.synth.telemetry().arp;
+            constexpr std::array notes{48, 55, 60, 67, 72, 79, 84, 91};
+            int sounded = 0;
+            double late = 0.;
+            for (int start = 0; start < frames; start += block) {
+                const double at = host.ppq(start / 48000.), bpm = host.bpm(start / 48000.);
+                for (int n = 0; n < block; n += slice) {
+                    p.host = {bpm, at + bpm * n / (60. * 48000.), true};
+                    const int note = p.play(slice);
+                    CHECK(arp.phase >= 0.f);
+                    if (sounded && arp.step == (sounded - 1) % 8)
+                        continue;
+                    REQUIRE(arp.step == sounded % 8);
+                    CHECK(note == notes[static_cast<std::size_t>(sounded % 8)]);
+                    late = std::max(late, std::abs(host.ppq((start + n) / 48000.) - .25 * sounded));
+                    ++sounded;
+                }
+            }
+            CHECK(sounded == static_cast<int>(std::ceil(4. * host.ppq(frames / 48000.))));
+            CHECK(late < .004);
+        }
+}
+
+TEST_CASE("A loop back and a jump ahead of a sixteenth restart the arp", "[engine][arpeggiator]") {
+    for (const double jump : {-.25, .25}) {
+        CAPTURE(jump);
+        Player p;
+        for (const int note : {60, 64, 67, 71})
+            p.synth.noteOn(note, .8f);
+        CHECK(p.play(6 * 6000 + 1) == 67);
+        p.host.ppq += jump;
+        CHECK(p.play(1) == 60);
+        CHECK(p.play(6000) == 64);
     }
 }
 

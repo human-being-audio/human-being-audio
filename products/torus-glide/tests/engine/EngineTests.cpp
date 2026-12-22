@@ -784,6 +784,47 @@ TEST_CASE("A tempo change moves the note's modulators on at the new tempo, never
     }
 }
 
+TEST_CASE("Note Retrig's loop goes on from the note when the host loops back, jumps or starts",
+          "[engine][motion][tempo]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 512;
+    constexpr double beats = 120.0 / 60.0 * block / sr; // in one block
+    auto p = tg::Params::defaults();
+    p.set(tg::ParamId::retrig, 1.0f);
+    struct Move {
+        const char* name;
+        bool playing;
+        double from, to;
+    };
+    for (const auto& move : {Move{"loops back", true, 14.0, 0.0}, Move{"jumps ahead", true, 3.0, 37.0},
+                             Move{"starts after a stopped audition", false, 0.0, 0.0}}) {
+        for (const bool heldOver : {true, false}) {
+            CAPTURE(move.name, heldOver);
+            auto engine = std::make_unique<tg::Engine>();
+            engine->prepare(sr, block, 2);
+            std::vector<float> L(block), R(block);
+            tg::Transport host{120.0, move.from, move.playing};
+            const auto run = [&](int blocks) {
+                for (int b = 0; b < blocks; ++b) {
+                    engine->process(p, host, L.data(), R.data(), block);
+                    if (host.playing)
+                        host.ppq += beats;
+                }
+            };
+            run(200);
+            if (heldOver)
+                engine->noteOn(41, 0.9f);
+            run(50);
+            host = {120.0, move.to, true};
+            if (!heldOver)
+                engine->noteOn(41, 0.9f);
+            run(100);
+            CHECK(static_cast<double>(engine->telemetry().barPhase) ==
+                  Approx((heldOver ? 150 : 100) * beats / tg::manifold::loopBeats(p)).margin(1.0e-4));
+        }
+    }
+}
+
 TEST_CASE("Key Glide is the time a new key's pitch takes to come 90% of the way", "[engine][glide]") {
     constexpr double sr = 48000.0;
     auto p = tg::Params::defaults();
