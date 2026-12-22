@@ -150,7 +150,7 @@
     "mod6Speed": 1.0,
     "mod6Swing": 0.5,
     "macroNames": [
-        "Open",
+        "Vapour",
         "Phase",
         "Heat",
         "Sweep",
@@ -183,12 +183,62 @@
         {
             "source": "Macro 1",
             "dest": "filt1Hz",
-            "amount": 0.45
+            "amount": 0.57,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
-            "dest": "outputGain",
-            "amount": -0.1
+            "dest": "disperse",
+            "amount": 0.64
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filt2Hz",
+            "amount": -0.67,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.54,
+                    0.31,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filt2Res",
+            "amount": 0.49
         },
         {
             "source": "Macro 2",
@@ -238,12 +288,47 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.5
+            "amount": 0.82
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subWarmth",
+            "amount": 0.92
+        },
+        {
+            "source": "Macro 7",
+            "dest": "filt1Hz",
+            "amount": -0.57,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 7",
+            "dest": "detune",
+            "amount": -0.5
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.05
+            "amount": -0.21
         },
         {
             "source": "Macro 8",
