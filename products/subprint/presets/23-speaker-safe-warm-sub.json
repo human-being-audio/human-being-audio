@@ -150,7 +150,7 @@
     "mod6Speed": 1.0,
     "mod6Swing": 0.5,
     "macroNames": [
-        "Open",
+        "Ember",
         "Glow",
         "Fold",
         "Heat",
@@ -178,12 +178,47 @@
         {
             "source": "Macro 1",
             "dest": "filt1Hz",
-            "amount": 0.5
+            "amount": 0.57,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "subWarmth",
+            "amount": 0.76
         },
         {
             "source": "Macro 2",
             "dest": "subWarmth",
-            "amount": 1.0,
+            "amount": 0.91
+        },
+        {
+            "source": "Macro 2",
+            "dest": "subSplit",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tone",
+            "amount": 0.74,
             "map": [
                 [
                     0.0,
@@ -207,8 +242,13 @@
         },
         {
             "source": "Macro 2",
-            "dest": "subSplit",
-            "amount": 0.8
+            "dest": "detune",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": -0.32
         },
         {
             "source": "Macro 3",
@@ -228,12 +268,37 @@
         {
             "source": "Macro 5",
             "dest": "sustain",
-            "amount": -0.7
+            "amount": -0.9
         },
         {
             "source": "Macro 5",
             "dest": "decay",
-            "amount": -0.25
+            "amount": -0.23
+        },
+        {
+            "source": "Macro 5",
+            "dest": "attack",
+            "amount": 0.16,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 6",
