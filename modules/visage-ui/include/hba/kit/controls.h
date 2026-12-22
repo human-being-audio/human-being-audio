@@ -14,12 +14,31 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace hba::kit {
 
 class Hotspot;
+
+// A finger's press, acted on as it lifts: a finger held on a control opens its menu, and the cancelled release a hold
+// sends must leave the control as it was.
+class LiftedPress {
+  public:
+    // Keeps `e` until its lift where fingers play; false for a pointer, whose press acts at once.
+    bool keep(const Context& context, const visage::MouseEvent& e) {
+        if (context.touch)
+            press_ = e;
+        return context.touch;
+    }
+    // The press to act on as `e` lifts it: none for one cancelled or slid off `frame`. One that stayed where it landed
+    // counts beside the frame too, where a small control still answers (TouchRouter::kSquare).
+    std::optional<visage::MouseEvent> lift(const visage::Frame& frame, const visage::MouseEvent& e);
+
+  private:
+    std::optional<visage::MouseEvent> press_;
+};
 
 // A parameter control: keyboard, wheel, double-click reset, focus cue and accessibility.
 class ParamFrame : public visage::Frame, public Live, public hba::ui::ParameterControl {
@@ -66,8 +85,10 @@ class ParamFrame : public visage::Frame, public Live, public hba::ui::ParameterC
     void keyboardUsed();
 
     Context& context_;
+    LiftedPress press_; // of a switch or a row of words: a drag's control acts as it moves
 
   private:
+    void flip(const visage::MouseEvent& press);
     int id_;
     const ParamInfo& info_;
     float drawn_ = -1.0e30f;
@@ -81,7 +102,9 @@ class ParamFrame : public visage::Frame, public Live, public hba::ui::ParameterC
     hba::ui::FocusVisibility focusCue_;
 };
 
-// A row (or wrapped rows) of text tokens with one selected. Shared by parameter rows and tabs.
+// A row (or wrapped rows) of text tokens with one selected. Shared by parameter rows and tabs. With fingers a row
+// answers as far above and below its words as the finger's square reaches, its short words spread towards a square
+// each where the row has room (finger_row.h), and wrapped rows stand a square apart.
 class TokenStrip {
   public:
     void setItems(std::vector<std::string> items) {
@@ -96,7 +119,10 @@ class TokenStrip {
         dirty_ = true;
     }
 
-    void layout(const Context& context, float width);
+    // Wraps past `width`; with fingers the words spread across `room`, `width` unless given, and rows stand a
+    // finger's square apart as far as `tall` holds them, the last given unless given.
+    void layout(const Context& context, float width, std::optional<float> room = {}, std::optional<float> tall = {});
+    // All of it, whatever `tall` was.
     float contentHeight(const Context& context) const;
     int hit(float x, float y) const;
     // Where item `index` is pressed (what hit() finds there), in the frame's pixels.
@@ -112,13 +138,18 @@ class TokenStrip {
   private:
     struct Cell {
         float x = 0.0f, y = 0.0f, w = 0.0f;
+        int row = 0;
+        float left = 0.0f, right = 0.0f; // what answers for it with fingers
     };
+    // The cells of each row spread for fingers across `room`.
+    void spread(float gap, float room);
     std::vector<std::string> items_;
     std::vector<Cell> cells_;
     std::vector<Smooth> glow_;
     float size_ = 12.0f, gap_ = 14.0f, pitch_ = 24.0f;
-    float laidOutWidth_ = -1.0f, laidOutScale_ = -1.0f, laidOutDisplay_ = -1.0f;
-    bool dirty_ = true;
+    float laidOutWidth_ = -1.0f, laidOutRoom_ = -1.0f, laidOutScale_ = -1.0f, laidOutDisplay_ = -1.0f;
+    float rowPitch_ = 0.0f, tall_ = 0.0f; // the window's pixels
+    bool laidOutTouch_ = false, dirty_ = true;
     int hover_ = -1;
     Spring lineX_, lineW_, lineY_;
     bool primed_ = false;
@@ -253,11 +284,13 @@ class TokenRow final : public ParamFrame {
     void tick() override;
     void resized() override;
     void mouseDown(const visage::MouseEvent& e) override;
+    void mouseUp(const visage::MouseEvent& e) override;
     void mouseMove(const visage::MouseEvent& e) override;
     void mouseExit(const visage::MouseEvent& e) override;
 
   private:
     void paint(visage::Canvas& canvas) override;
+    void pickAt(visage::Point at);
     TokenStrip strip_;
     bool drawnRelevant_ = true;
 };
@@ -334,7 +367,7 @@ class TabRow final : public visage::Frame, public Live {
     }
     void tick() override;
     void draw(visage::Canvas& canvas) override;
-    void resized() override { strip_.layout(context_, across()); }
+    void resized() override { strip_.layout(context_, across(), width(), height()); }
     void mouseDown(const visage::MouseEvent& e) override;
     void mouseMove(const visage::MouseEvent& e) override;
     void mouseExit(const visage::MouseEvent& e) override;
@@ -400,6 +433,7 @@ class TextButton final : public visage::Frame, public Live, public hba::ui::Acti
     Look look_ = Look::text;
     Smooth hover_;
     Smooth press_;
+    LiftedPress finger_;
     bool enabled_ = true, active_ = false, hovered_ = false, menu_ = false, armed_ = false;
     hba::ui::FocusVisibility focusCue_;
 };

@@ -653,6 +653,14 @@ TEST_CASE(
     "[engine][sweep]") {
     sweepPad<kd::PadEngine::granular, kd::PadMode::loop>();
 }
+TEST_CASE("End moved back to just ahead of a sounding Granular pad's head, or past it, fades the pad out or round",
+          "[engine]") {
+    // Blocks at which End lands there: the end's fade has a sample or two before End, or a hit is found late.
+    static SweptKit kit(kd::PadEngine::granular);
+    const auto mode = GENERATE(kd::PadMode::gate, kd::PadMode::loop);
+    const int block = GENERATE(48, 52, 64, 84);
+    sweepEveryBlock(kit, mode, kd::PadEngine::granular, false, block, kSwept[0]);
+}
 TEST_CASE("Every live value swept every block on Granular in One Shot stays finite and never steps further than the "
           "sound moves",
           "[engine][sweep]") {

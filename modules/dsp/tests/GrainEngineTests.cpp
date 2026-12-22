@@ -441,18 +441,16 @@ TEST_CASE("Granular holds the pitch at every speed, and at a standstill", "[dsp]
     }
 }
 
-TEST_CASE("With low tones lined up, a bass note keeps its pitch and its purity slowed or pitched",
-          "[dsp][sample][grain]") {
+TEST_CASE("Granular keeps a bass note's pitch and purity slowed, pitched or at a standstill", "[dsp][sample][grain]") {
     // How far a take's tone is from the note asked for, in cents, and what it plays besides that tone, in dB under it.
     struct Heard {
         double cents, rest;
     };
-    const auto hear = [](double hz, double step, double pitch, bool lowTones) {
+    const auto hear = [](double hz, double step, double pitch, double size, double jitter) {
         const auto tone = sine(hz, kRate, 6.0);
         Rig<GrainEngine> rig;
-        rig.params.size = 30.0;
-        rig.params.jitter = 0.0;
-        rig.params.lowTones = lowTones;
+        rig.params.size = size;
+        rig.params.jitter = jitter;
         rig.pitch = pitch;
         const Take t = rig.play(monoView(tone, kRate), {kRate * (step < 0.0 ? 3.5 : 0.5), step}, frames(2.2));
         // One sample in 16 holds these tones, and costs a sixteenth to measure.
@@ -471,13 +469,90 @@ TEST_CASE("With low tones lined up, a bass note keeps its pitch and its purity s
         {{0.5, 1.0}, {1.0, 1.4983}, {1.0, 0.6674}, {-1.0, 1.4983}}};
     for (const double hz : {41.2, 55.0, 82.4, 110.0, 220.0})
         for (const auto& [step, pitch] : kReads) {
-            const auto low = hear(hz, step, pitch, true);
+            const auto low = hear(hz, step, pitch, 30.0, 0.0);
             CAPTURE(hz, step, pitch, low.cents, low.rest);
             CHECK(std::abs(low.cents) < 5.0);
             CHECK(low.rest < (hz < 50.0 ? -10.0 : -20.0));
         }
-    // What it is for: the same note without it.
-    CHECK(hear(55.0, 0.5, 1.0, false).rest > hear(55.0, 0.5, 1.0, true).rest + 15.0);
+    // A head that stays has half the search, as no grain starts before where it began: a cycle fits from 71 Hz up. At
+    // the Size and Jitter the instruments open with, too.
+    for (const double hz : {82.4, 110.0, 146.8, 220.0})
+        for (const double pitch : {1.0, 1.4983, 0.6674})
+            for (const auto& [size, jitter] : {std::pair{30.0, 0.0}, std::pair{40.0, 0.03}}) {
+                const auto still = hear(hz, 0.0, pitch, size, jitter);
+                CAPTURE(hz, pitch, size, still.cents, still.rest);
+                CHECK(std::abs(still.cents) < 5.0);
+                CHECK(still.rest < -20.0);
+            }
+}
+
+TEST_CASE("Granular lines up a treble tone at every multiple of its template's and its grid's rate",
+          "[dsp][sample][grain]") {
+    // Evenly spaced, a template matches a tone at a multiple of half its rate at any start, and the search's grid sees
+    // one at a multiple of its own rate as a slope with its best start at the edge.
+    const double search = kGrainSearchSeconds * kRate;
+    // `far` puts the grain playing on out of the search's reach, where nothing but a peak it finds lines up.
+    const auto worst = [search](double hz, double spacing, bool far) {
+        const auto tone = sine(hz, kRate, 1.0);
+        const SampleView v = monoView(tone, kRate);
+        Noise drawn{7};
+        double out = 0.0;
+        for (int i = 0; i < 40; ++i) {
+            const double ref = 22000.0 + 8000.0 * drawn.next();
+            const double away = 600.0 * drawn.next();
+            const double target = ref + away + (far ? std::copysign(search, away) : 0.0);
+            double score = 0.0;
+            const double start = grainAlignedStart(v, 1, ref, target, search, 1.0, 0.0, 46000.0, 0.0, 1.0, score,
+                                                   nullptr, spacing, search);
+            const double cycles = (start - ref) * hz / kRate;
+            out = std::max(out, 360.0 * std::abs(cycles - std::round(cycles)));
+        }
+        return out;
+    };
+    for (const double spacing : {4.5, 9.0, 18.0})
+        for (double hz = 0.5 * kRate / spacing; hz < 12000.0; hz += 0.5 * kRate / spacing) {
+            const double degrees = worst(hz, spacing, false);
+            CAPTURE(spacing, hz, degrees);
+            CHECK(degrees < 20.0);
+        }
+    for (const double near : {1.003, 1.01, 1.015})
+        for (int k = 2; k < 13; ++k) {
+            const double hz = near * k * 24.0 / (2.0 * kGrainSearchSeconds), degrees = worst(hz, 9.0, true);
+            CAPTURE(hz, degrees);
+            CHECK(degrees < 30.0);
+        }
+    // And what is heard of it at the Size and Jitter the instruments open with.
+    for (const double hz : {2600.0, 8000.0 / 3.0, 16000.0 / 3.0, 8000.0}) {
+        const auto tone = sine(hz, kRate, 4.0);
+        Rig<GrainEngine> rig;
+        const Take t = rig.play(monoView(tone, kRate), {kRate, 0.5}, frames(1.5));
+        const double level = toneLevel(t.left, frames(0.1), frames(1.4), hz, kRate);
+        CAPTURE(hz, level);
+        CHECK(level == Approx(0.5).margin(0.005));
+    }
+}
+
+TEST_CASE("Smooth leaves the jitter the player asks for", "[dsp][sample][grain]") {
+    // Noise, which nothing but the grain playing on lines up with: were that taken wherever the widened search reaches
+    // it, the grains would follow each other and not their jitter.
+    std::vector<float> noise(frames(9.0));
+    Noise n{5}, drawn{9};
+    for (auto& s : noise)
+        s = static_cast<float>(0.4 * n.next());
+    const SampleView v = monoView(noise, kRate);
+    constexpr double kLen = 0.12 * kRate, kHop = 0.5 * kLen;
+    const double search = kGrainSearchSeconds * kRate;
+    double ref = 60000.0, both = 0.0, asked = 0.0, got = 0.0;
+    for (double head = ref + 0.5 * kHop; head < 350000.0; head += 0.5 * kHop) {
+        const double jitter = 0.5 * kLen * drawn.next();
+        double score = 0.0;
+        ref = grainAlignedStart(v, 1, ref + kHop, head + jitter, std::max(search, 2.0 * std::abs(jitter)), 1.0, 0.0,
+                                420000.0, 0.0, std::abs(jitter) + 1.0, score, nullptr, 9.0, search);
+        both += (ref - head) * jitter;
+        asked += jitter * jitter;
+        got += (ref - head) * (ref - head);
+    }
+    CHECK(both / std::sqrt(asked * got) > 0.7);
 }
 
 TEST_CASE("Granular's grain fades sum to one at Smooth 1, every Taper", "[dsp][sample][grain]") {

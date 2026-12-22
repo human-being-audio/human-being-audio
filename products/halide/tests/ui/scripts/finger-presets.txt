@@ -1,0 +1,64 @@
+# A finger dragged up the preset list scrolls it and loads nothing, and a tap then loads the preset now under it, so
+# every preset can be reached from All. At an 11-inch iPad's size, four presets across.
+param filt1Cutoff 1234
+touch on
+size 93.3
+tick 10
+focus 7
+tick 40
+finger 1 down 420 700
+tick 2
+finger 1 drag 420 600
+finger 1 drag 420 420
+expect filt1Cutoff 1234
+finger 1 up 420 420
+tick 30
+expect filt1Cutoff 1234
+# Sideways is no pick either.
+finger 1 down 420 600
+finger 1 drag 700 600
+finger 1 up 700 600
+tick 30
+expect filt1Cutoff 1234
+# Down to the end, where the last of the 107 presets is Garage Stairs, and back to the top, where the first is Init.
+finger 1 down 420 700
+finger 1 drag 420 440
+finger 1 up 420 440
+finger 1 down 420 700
+finger 1 drag 420 440
+finger 1 up 420 440
+finger 1 down 420 700
+finger 1 drag 420 440
+finger 1 up 420 440
+finger 1 down 420 700
+finger 1 drag 420 440
+finger 1 up 420 440
+finger 1 down 420 700
+finger 1 drag 420 440
+finger 1 up 420 440
+finger 1 down 420 700
+finger 1 drag 420 440
+finger 1 up 420 440
+finger 1 down 420 700
+finger 1 drag 420 440
+finger 1 up 420 440
+finger 1 down 420 700
+finger 1 drag 420 440
+finger 1 up 420 440
+tick 30
+expect filt1Cutoff 1234
+finger 1 down 733 682
+finger 1 up 733 682
+tick 30
+expect filt1Cutoff 2400
+finger 1 down 420 460
+finger 1 drag 420 2400
+finger 1 up 420 2400
+tick 30
+finger 1 down 120 435
+finger 1 up 120 435
+tick 30
+expect filt1Cutoff 3800
+expect gestures 0
+touch off
+tick 4

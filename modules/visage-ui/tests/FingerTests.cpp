@@ -4,6 +4,7 @@
 // control already pressed does nothing; a finger lands on a control within reach; held still it opens the control's
 // menu; two quick taps from any fingers are a double-click; a control that takes many fingers takes each.
 #include <hba/kit/controls.h>
+#include <hba/kit/finger_row.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/pads.h>
@@ -15,7 +16,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -396,6 +399,117 @@ TEST_CASE("A button with a second action does neither when a held finger opens t
     shell.pointer(Pointer::up, 400.0f, 60.0f);
     CHECK(clicks == 2);
     shell.release();
+}
+
+TEST_CASE("A tap beside a small button with a second action presses it", "[kit][touch]") {
+    PairModel model;
+    Context context(model);
+    hba::kit::Shell shell(context, 800.0f, 200.0f);
+    int clicks = 0;
+    hba::kit::TextButton button(context, "A", [&] { ++clicks; });
+    button.setOnRightClick([] {});
+    shell.place(&button, {100.0f, 80.0f, 20.0f, 20.0f});
+    shell.finish();
+    shell.openOffscreen(800, 200);
+    shell.setTouch(true);
+
+    shell.finger(1, Pointer::down, 110.0f, 70.0f);
+    shell.finger(1, Pointer::up, 111.0f, 70.0f);
+    CHECK(clicks == 1);
+    shell.advance(frames(1.0));
+    shell.finger(1, Pointer::down, 110.0f, 90.0f);
+    shell.finger(1, Pointer::drag, 110.0f, 150.0f);
+    shell.finger(1, Pointer::up, 110.0f, 150.0f);
+    CHECK(clicks == 1);
+    shell.release();
+}
+
+TEST_CASE("A control that keeps to its row leaves a surface beside it its edge", "[kit][touch]") {
+    struct Word final : visage::Frame, hba::ui::KeepsToRow {
+        Word() { setAcceptsKeystrokes(true); }
+        void mouseDown(const visage::MouseEvent&) override { ++presses; }
+        int presses = 0;
+    };
+    struct Card final : visage::Frame {
+        void mouseDown(const visage::MouseEvent&) override { ++presses; }
+        int presses = 0;
+    };
+    PairModel model;
+    Context context(model);
+    hba::kit::Shell shell(context, 800.0f, 200.0f);
+    Card card;
+    Word word;
+    shell.place(&card, {100.0f, 20.0f, 200.0f, 60.0f});
+    shell.place(&word, {180.0f, 94.0f, 46.0f, 24.0f}); // 14 below the card
+    shell.finish();
+    shell.openOffscreen(800, 200);
+    shell.setTouch(true);
+
+    shell.finger(1, Pointer::down, 200.0f, 78.0f); // 16 from the word, inside the card
+    shell.finger(1, Pointer::up, 200.0f, 78.0f);
+    CHECK(card.presses == 1);
+    CHECK(word.presses == 0);
+    shell.advance(frames(1.0));
+    shell.finger(1, Pointer::down, 200.0f, 85.0f); // in the word's square
+    shell.finger(1, Pointer::up, 200.0f, 85.0f);
+    CHECK(word.presses == 1);
+    shell.advance(frames(1.0));
+    shell.finger(1, Pointer::down, 240.0f, 106.0f); // 14 along the row
+    shell.finger(1, Pointer::up, 240.0f, 106.0f);
+    CHECK(word.presses == 2);
+    shell.release();
+}
+
+TEST_CASE("Tokens that wrap in a frame set for the pointer's rows all stay in it", "[kit][touch]") {
+    PairModel model;
+    Context context(model);
+    hba::kit::Shell shell(context, 800.0f, 200.0f);
+    int picked = -1;
+    hba::kit::ChoiceRow row(
+        context, [] { return std::vector<std::string>{"First", "Second", "Third", "Fourth"}; }, [&] { return picked; },
+        [&](int index) { picked = index; }, 12.0f, 18.0f, 24.0f);
+    shell.place(&row, {100.0f, 60.0f, 110.0f, 54.0f}); // two lines
+    shell.finish();
+    shell.openOffscreen(800, 200);
+    shell.setTouch(true);
+    shell.advance(2);
+
+    REQUIRE(row.preferredHeight(110.0f) > 54.0f); // what it asks for with fingers, a square apart
+    shell.advance(2);
+    shell.finger(1, Pointer::down, 110.0f, 105.0f);
+    shell.finger(1, Pointer::up, 110.0f, 105.0f);
+    CHECK(picked >= 2);
+    for (const auto* child : row.children())
+        CHECK(child->y() + child->height() <= row.height() + 0.01f);
+    shell.advance(frames(1.0));
+    shell.finger(1, Pointer::down, 110.0f, 66.0f);
+    shell.finger(1, Pointer::up, 110.0f, 66.0f);
+    CHECK(picked == 0);
+    shell.release();
+}
+
+TEST_CASE("Words on a row meet, each a finger's square where the row has the width", "[kit][touch]") {
+    constexpr float kSquare = hba::ui::TouchRouter::kSquare;
+    const std::vector<float> words{14.0f, 15.0f, 80.0f, 12.0f};
+    const hba::kit::FingerRow row{.gap = 10.0f};
+    const auto across = [](const hba::kit::FingerCell& cell) { return cell.right - cell.left; };
+    const float roomy = row.extent(words), tight = row.extent(words, 0.0f);
+
+    for (const float width : {roomy, 0.5f * (roomy + tight), tight}) {
+        const auto cells = row.fit(words, width);
+        REQUIRE(cells.size() == words.size());
+        CHECK(cells.front().x == 0.0f);
+        CHECK(cells.back().x + words.back() <= width + 0.01f);
+        for (std::size_t i = 0; i < cells.size(); ++i) {
+            CHECK(across(cells[i]) >= words[i] + row.gap - 0.01f);
+            CHECK(across(cells[i]) <= std::max(kSquare, words[i] + row.gap) + 0.01f);
+            if (i > 0)
+                CHECK(cells[i].left == cells[i - 1].right);
+        }
+        if (width == roomy)
+            CHECK(across(cells.front()) == kSquare);
+    }
+    CHECK(row.fit({}, 100.0f).empty());
 }
 
 namespace {

@@ -41,6 +41,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/deck_editor.h
         include/hba/kit/editor.h
         include/hba/kit/field.h
+        include/hba/kit/finger_row.h
         include/hba/kit/graph.h
         include/hba/kit/hit.h
         include/hba/kit/hotspot.h

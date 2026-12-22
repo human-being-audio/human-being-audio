@@ -1,0 +1,135 @@
+# A press on the manifold's or Diode-Acid's title or readout changes nothing: only the plot is played. By pointer and
+# by finger, once and twice (a double-click in a plot resets it). A drag that starts in a plot still runs past its
+# edges.
+param foldAmount 0.32
+param fmIndex 0.24
+param foldSym 0.1
+param acidCutoff 3200
+param acidRes 0.32
+param lpgCutoff 1800
+param lpgRes 0.2
+tick 12
+# The manifold's name and its readout.
+down 84 85
+expect gestures 0
+up 84 85
+dbl 84 85
+down 84 398
+expect gestures 0
+up 84 398
+dbl 84 398
+down 500 398
+expect gestures 0
+up 500 398
+dbl 500 398
+# DIODE-ACID and its readout.
+down 890 82
+expect gestures 0
+up 890 82
+dbl 890 82
+down 910 262
+expect gestures 0
+up 910 262
+dbl 910 262
+down 1040 262
+expect gestures 0
+up 1040 262
+dbl 1040 262
+# A drag begun on a title and carried into its plot.
+down 84 398
+drag 300 260
+expect gestures 0
+up 300 260
+down 910 262
+drag 1000 180
+expect gestures 0
+up 1000 180
+# Shift and Alt from the manifold's readout leave Bias and the picked source's depth alone.
+shift 1
+down 84 398
+expect gestures 0
+up 84 398
+shift 0
+alt 1
+down 84 398
+expect gestures 0
+drag 84 300
+up 84 300
+alt 0
+# By finger, then in the layout for fingers, whose taller deck covers the stage's foot.
+finger 1 down 84 85
+expect gestures 0
+finger 1 up 84 85
+finger 1 down 84 390
+expect gestures 0
+finger 1 up 84 390
+finger 1 down 890 82
+expect gestures 0
+finger 1 up 890 82
+finger 1 down 910 262
+expect gestures 0
+finger 1 up 910 262
+touch on
+tick 20
+finger 1 down 84 85
+expect gestures 0
+finger 1 up 84 85
+finger 1 down 890 82
+expect gestures 0
+finger 1 up 890 82
+finger 1 down 910 262
+expect gestures 0
+finger 1 up 910 262
+touch off
+tick 30
+expect foldAmount 0.32 0.0005
+expect fmIndex 0.24 0.0005
+expect foldSym 0.1 0.0005
+expect acidCutoff 3200
+expect acidRes 0.32 0.0005
+expect lpgCutoff 1800
+expect lpgRes 0.2 0.0005
+expect gestures 0
+# From the manifold, over its readout and out of the card, then over its name.
+down 300 260
+expect gestures 2
+drag 20 405
+expect foldAmount 0
+expect fmIndex 0
+drag 650 70
+expect foldAmount 1
+expect fmIndex 1
+up 650 70
+# Shift from the manifold still sets Bias.
+shift 1
+down 332 260
+expect gestures 1
+up 332 260
+shift 0
+expect foldSym 0 0.0005
+# Its handle half over the manifold's left edge, by the half outside it.
+param foldAmount 0
+param fmIndex 0.5
+tick 12
+down 34 244
+expect gestures 2
+drag 332 244
+up 332 244
+expect foldAmount 0.5 0.01
+# From the acid plot, over its readout and past the left edge.
+down 1142 208
+expect gestures 2
+drag 855 265
+expect acidRes 0
+drag 1250 80
+expect acidRes 1
+up 1250 80
+# A half above the acid plot, by the half outside it.
+param acidCutoff 3200
+param acidRes 1
+tick 12
+down 1142 99
+expect gestures 2
+up 1142 99
+expect acidRes 1
+expect gestures 0
