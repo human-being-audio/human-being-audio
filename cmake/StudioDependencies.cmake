@@ -92,9 +92,11 @@ function(hba_add_visage)
         include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/windows/visage.cmake")
     elseif(APPLE)
         # Keys the editor does not use reach the host (a DAW's computer keyboard), and macOS text
-        # input (the press-and-hold accent picker) runs only while a text field has focus.
+        # input (the press-and-hold accent picker) runs only while a text field has focus. A character the
+        # embedded fonts lack is drawn in the text's colour and an emoji in its own, on iOS by the same code.
         set(visage_platform_patch PATCHES
-            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/macos/visage-1.0.0-macos-key-passthrough.patch")
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/macos/visage-1.0.0-macos-key-passthrough.patch"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/macos/visage-1.0.0-macos-fallback-glyph-mask.patch")
         if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
             # Visage 1.0.0 has no iOS backend. This one is the studio's: a Metal view inside the host's UIView whose
             # fingers go to the studio's touch rules (hba/ui/touch_router.h), the system keyboard while a text field

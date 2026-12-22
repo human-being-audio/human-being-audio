@@ -1,0 +1,26 @@
+--- a/visage_graphics/macos/emoji_macos.cpp
++++ b/visage_graphics/macos/emoji_macos.cpp
+@@ -41,6 +41,12 @@
+ 
+       CGContextSetRGBFillColor(context, 1, 1, 1, 0);
+       CGContextFillRect(context, CGRectMake(0, 0, write_width, write_width));
++
++      // The text shader multiplies the text's color by these pixels, so a glyph that is no emoji is a
++      // white mask: CoreText's own color for one is black. Smoothing would thicken it past its outline,
++      // which FreeType draws the main font's glyphs to.
++      CGContextSetRGBFillColor(context, 1, 1, 1, 1);
++      CGContextSetShouldSmoothFonts(context, false);
+       CGContextSetTextMatrix(context, CGAffineTransformIdentity);
+       CGContextTranslateCTM(context, 0, write_width);
+       CGContextScaleCTM(context, 1.0, 1.0);
+@@ -51,8 +57,8 @@
+ 
+       CTFontRef font = CTFontCreateWithName(CFSTR("Apple Color Emoji"), font_size, NULL);
+ 
+-      CFStringRef keys[] = { kCTFontAttributeName };
+-      CFTypeRef values[] = { font };
++      CFStringRef keys[] = { kCTFontAttributeName, kCTForegroundColorFromContextAttributeName };
++      CFTypeRef values[] = { font, kCFBooleanTrue };
+       CFDictionaryRef attributes = CFDictionaryCreate(NULL, (const void**)keys, (const void**)values,
+                                                       sizeof(keys) / sizeof(keys[0]),
+                                                       &kCFTypeDictionaryKeyCallBacks,

@@ -50,6 +50,7 @@ if(TARGET dp_ui)
     add_executable(dp-ui-tests ui/UiTests.cpp ui/MacroGestureTests.cpp "${PROJECT_SOURCE_DIR}/ui/tools/fake_model.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/DeckAwayTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/DisplayScaleTests.cpp"
+        "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/FallbackGlyphTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/FingerTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/MenuTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/TipTests.cpp")
