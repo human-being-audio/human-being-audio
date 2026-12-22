@@ -173,22 +173,25 @@ class DrumHits {
 
     void weigh() noexcept HBA_NONBLOCKING {
         strongestKick = strongestSnare = 0;
-        std::array<double, kRecent> tops{};
+        std::array<double, kRecent> tops{}; // in order
         std::size_t kicks = 0;
         for (std::size_t i = 0; i < kRecent; ++i) {
             const auto added = gain(recent(i));
             if (lowDrum(added)) {
                 strongestKick = std::max(strongestKick, added[bass]);
-                tops[kicks++] = added[top] / added[bass];
+                // MSVC's sorting algorithms are not known to be nonblocking.
+                const double share = added[top] / added[bass];
+                std::size_t place = kicks++;
+                for (; place > 0 && tops[place - 1] > share; --place)
+                    tops[place] = tops[place - 1];
+                tops[place] = share;
             } else if (snareLike(added))
                 strongestSnare = std::max(strongestSnare, added[body]);
         }
         // Half the kicks of a four-to-the-floor groove carry its clap, so the plain ones are the quarter with the
         // least top. A snare on a kick has about three times theirs. Calling a plain kick a layer only leaves it out of
         // the new rhythm. Calling a layer a kick puts a snare where the break has none.
-        const auto quarter = tops.begin() + static_cast<std::ptrdiff_t>(kicks / 4);
-        std::nth_element(tops.begin(), quarter, tops.begin() + static_cast<std::ptrdiff_t>(kicks));
-        plainKickTop = 2.5 * std::max(.001, *quarter);
+        plainKickTop = 2.5 * std::max(.001, tops[kicks / 4]);
     }
 
     int frames(double seconds) const noexcept HBA_NONBLOCKING {
