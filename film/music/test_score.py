@@ -29,7 +29,7 @@ class Score(unittest.TestCase):
             ("strike-body", 8),
             ("tract-form", 12),
             ("lineage", 16),
-            ("valence", 20),
+            ("hba-2x9", 20),
             ("lumenverb", 26),
             ("livecut-redux", 29),
             ("transitions", 35),
@@ -41,9 +41,9 @@ class Score(unittest.TestCase):
 
     def test_listening_windows(self):
         mix = self.read("music.wav")
-        valence = self.read("stems/valence.wav")
+        hba_2x9 = self.read("stems/hba-2x9.wav")
         room = self.read("stems/lumenverb.wav")
-        self.assertTrue(np.array_equal(mix[24 * BAR : 26 * BAR], valence[24 * BAR : 26 * BAR]))
+        self.assertTrue(np.array_equal(mix[24 * BAR : 26 * BAR], hba_2x9[24 * BAR : 26 * BAR]))
         self.assertFalse(np.any(room[24 * BAR : 26 * BAR]), "Keep the dry example free of reverb")
         self.assertTrue(np.any(room[27 * BAR : 28 * BAR]), "Let the chamber ring")
         self.assertFalse(

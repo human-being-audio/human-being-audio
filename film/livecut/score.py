@@ -50,10 +50,10 @@ def synth():
         )
     for name, slug, preset, events in [
         ("bass", "lineage", "14-bristol-chest-roller", bass),
-        ("keys", "valence", "43-saw-stack-cathedral", keys),
+        ("keys", "hba-2x9", "43-saw-stack-cathedral", keys),
         (
             "pluck",
-            "valence",
+            "hba-2x9",
             "51-comb-resin-pluck",
             [
                 (0.5, 0.2, 72, 0.9),

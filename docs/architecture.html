@@ -2464,7 +2464,7 @@
           thread: "Audio-safe math/routing + message/offline JSON codecs",
           files: "params.h/cpp, param_help.h, modulation.h, modulators.h, preset.h/cpp, telemetry.h",
           connects: ["prod-engine", "mod-core"],
-          note: "21 products read and write presets through hba::core::PresetCodec, each file layout declared in its traits, and 22 write their Motion lane rows with hba::core::laneRows; Vitrelith, Halide, HBAG96 and Vernier write presets on preset_json.h and read only their routes through PresetCodec, and Valence writes on preset_json.h directly."
+          note: "21 products read and write presets through hba::core::PresetCodec, each file layout declared in its traits, and 22 write their Motion lane rows with hba::core::laneRows; Vitrelith, Halide, HBAG96 and Vernier write presets on preset_json.h and read only their routes through PresetCodec, and HBA-2X9 writes on preset_json.h directly."
         },
         "prod-ui": {
           title: "products/<slug>/ui/ — GPU User Interface",
@@ -2484,7 +2484,7 @@
           thread: "process()/step() strictly nonblocking; prepare()/probe/hit_grid off audio thread",
           files: "modules/dsp/include/hba/dsp/*.h + vendored third_party/hiir/",
           connects: ["prod-engine", "dep-hiir"],
-          note: "7 single-product headers (analytic_bank, ballistic, bark_masking, envelope_curve, harmonic_phase, triangular_shaper, wdf) make up 21.3% (2,693 L) of hba_dsp. Halide, Lineage, Isotidal, HBA-3X12, HBAG96, Valence and Vernier play adsr.h; Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes."
+          note: "7 single-product headers (analytic_bank, ballistic, bark_masking, envelope_curve, harmonic_phase, triangular_shaper, wdf) make up 21.3% (2,693 L) of hba_dsp. Halide, Lineage, Isotidal, HBA-3X12, HBAG96, HBA-2X9 and Vernier play adsr.h; Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes."
         },
         "mod-core": {
           title: "modules/core (hba_core) — Shared Models, Modulation & Codecs",
@@ -2787,7 +2787,7 @@
           pill: "Landed",
           pillClass: "pill-ok",
           title: "value_text.h formats and parses the values of 26/26 products",
-          body: "bench, conduit, continuum, lineage, tract-form and valence read and type their values through hba::core::value_text like the other 20; no product keeps its own unit formatter or parser.",
+          body: "bench, conduit, continuum, lineage, tract-form and hba-2x9 read and type their values through hba::core::value_text like the other 20; no product keeps its own unit formatter or parser.",
           files: "modules/core/include/hba/core/value_text.h",
           count: 26, total: 26, color: "var(--ok)"
         },
@@ -2796,7 +2796,7 @@
           pill: "Half-Migrated",
           pillClass: "pill-core",
           title: "ModMatrix (25/26) and motion.h (19/26) leave older modulation glue in a few products",
-          body: "Valence keeps its own vl::ModMatrix slot array; cutline, datum, livecut-redux, prism-vein, strike-body, torus-glide and valence run their Motion lanes without motion.h.",
+          body: "HBA-2X9 keeps its own vl::ModMatrix slot array; cutline, datum, livecut-redux, prism-vein, strike-body, torus-glide and hba-2x9 run their Motion lanes without motion.h.",
           files: "modules/core/include/hba/core/{matrix.h, motion.h}",
           count: 25, total: 26, color: "var(--core)"
         },
@@ -2868,7 +2868,7 @@
           pill: "Intra-DSP Overlap",
           pillClass: "pill-dsp",
           title: "Shared ADSR in 7 synths + 7 single-product headers (21.3% of hba_dsp)",
-          body: "halide, lineage, isotidal, hba-3x12, hba-g96, valence and vernier play adsr.h, while Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes; chooseVoice picks voices in 9 products; 8 products decode dropped files with loadAudioFile; 7 specialised single-product headers occupy 2,693 lines of hba_dsp.",
+          body: "halide, lineage, isotidal, hba-3x12, hba-g96, hba-2x9 and vernier play adsr.h, while Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes; chooseVoice picks voices in 9 products; 8 products decode dropped files with loadAudioFile; 7 specialised single-product headers occupy 2,693 lines of hba_dsp.",
           files: "dsp/{adsr.h, voice_allocator.h, analytic_bank.h, ballistic.h, bark_masking.h, wdf.h, harmonic_phase.h, envelope_curve.h, triangular_shaper.h}, host/audio_file_loader.h",
           count: null, total: null, color: "var(--dsp)"
         },
@@ -2928,7 +2928,7 @@
           pill: "pill-ok",
           title: "value_text.h (26/26), ModMatrix (25/26) & motion.h (19/26)",
           saving: "value_text 26/26",
-          summary: "bench, conduit, continuum, lineage, tract-form and valence format and parse values with value_text.h, and the six-modulator products run ModMatrix and motion.h. Valence keeps its own matrix slot array; 7 products still run their Motion lanes without motion.h.",
+          summary: "bench, conduit, continuum, lineage, tract-form and hba-2x9 format and parse values with value_text.h, and the six-modulator products run ModMatrix and motion.h. HBA-2X9 keeps its own matrix slot array; 7 products still run their Motion lanes without motion.h.",
           seam: "core/src/params.cpp & core/include/<ns>/modulation.h",
           fixes: "Uniform typed-value parsing across all 26 plugins (dB, Hz, ms, %, note names) and single-place modulation math for 25."
         },
@@ -2948,7 +2948,7 @@
           pill: "pill-ok",
           title: "hba::kit::TypedModel<Model, Kit> — ui/model.h + kit_model.cpp written once",
           saving: "25/26 · 666 L shared",
-          summary: "A template adapter projects a product's typed ParamId/ModMatrix/Motion tables onto hba::kit::Model: kindOf, paramTable, reach, moved, route/setRoute, shapeOwner, curve*/stock*, cached restParams/wiredKey, and the throughRoutes() bisection, which lives only in typed_model.h. Valence keeps its own model.",
+          summary: "A template adapter projects a product's typed ParamId/ModMatrix/Motion tables onto hba::kit::Model: kindOf, paramTable, reach, moved, route/setRoute, shapeOwner, curve*/stock*, cached restParams/wiredKey, and the throughRoutes() bisection, which lives only in typed_model.h. HBA-2X9 keeps its own model.",
           seam: "Zero-JUCE seam between ui/ and hba_studio_kit",
           fixes: "ui/model.h + kit_model.cpp measure 5,838 L across 26 products (53.8% of lines in 3 or more); each product keeps only what is its own."
         },
@@ -2968,7 +2968,7 @@
           pill: "pill-ok",
           title: "hba::core::PresetCodec<Traits> + laneRows",
           saving: "21/26 · 702 L shared",
-          summary: "PresetCodec reads and writes 21 products' presets and session state on preset_json.h, each file layout declared in its traits with the one cleanFloat; laneRows writes the Motion lane rows of 22 parameter tables, so no *_MOD_SPECS macro remains. Vitrelith, Halide, HBAG96 and Vernier write presets on preset_json.h and read only their routes through PresetCodec, and Valence writes on preset_json.h directly.",
+          summary: "PresetCodec reads and writes 21 products' presets and session state on preset_json.h, each file layout declared in its traits with the one cleanFloat; laneRows writes the Motion lane rows of 22 parameter tables, so no *_MOD_SPECS macro remains. Vitrelith, Halide, HBAG96 and Vernier write presets on preset_json.h and read only their routes through PresetCodec, and HBA-2X9 writes on preset_json.h directly.",
           seam: "core/ serialization & parameter declaration layer",
           fixes: "core/preset.{h,cpp} measure 4,372 L across 26 products (72.5% of lines in 3 or more); each product's serialisePreset is a thin call into the codec."
         },
@@ -2978,7 +2978,7 @@
           pill: "pill-ok",
           title: "hba::kit::DeckEditor + runSnapshotMain + StudioContext",
           saving: "25/26 · 353 L shared",
-          summary: "A shared TopBar/Stage/Deck/MacroBar editor shell, one command line for the ui/tools/snapshot.cpp harnesses, and the shared deck context: stations, Motion, library and where a modulation source opens. Valence keeps its own editor.",
+          summary: "A shared TopBar/Stage/Deck/MacroBar editor shell, one command line for the ui/tools/snapshot.cpp harnesses, and the shared deck context: stations, Motion, library and where a modulation source opens. HBA-2X9 keeps its own editor.",
           seam: "ui/src/editor.{h,cpp} & ui/tools/snapshot.cpp",
           fixes: "editor + snapshot + theme measure 5,275 L across 26 products (72.1% of lines in 3 or more); new script runner hooks reach every product at once."
         },
@@ -2998,7 +2998,7 @@
           pill: "pill-dsp",
           title: "hba::dsp::Adsr + chooseVoice landed; PeerBus stays per product",
           saving: "ADSR 7/9 · voices 9",
-          summary: "halide, lineage, isotidal, hba-3x12, hba-g96, valence and vernier play adsr.h, and datum, halide, lineage, isotidal, hba-3x12, strike-body, hba-g96, valence and vernier pick voices with chooseVoice beside NoteStack and Unison. Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes, and conduit's field_bus.h and crestline's peer_bus.h remain separate inter-instance buses.",
+          summary: "halide, lineage, isotidal, hba-3x12, hba-g96, hba-2x9 and vernier play adsr.h, and datum, halide, lineage, isotidal, hba-3x12, strike-body, hba-g96, hba-2x9 and vernier pick voices with chooseVoice beside NoteStack and Unison. Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes, and conduit's field_bus.h and crestline's peer_bus.h remain separate inter-instance buses.",
           seam: "modules/dsp/include/hba/dsp/{adsr.h, voice_allocator.h}",
           fixes: "The synths on adsr.h share one RTSan-checked envelope and one voice-stealing contract."
         },
@@ -3008,7 +3008,7 @@
           pill: "pill-ok",
           title: "hba::host::loadAudioFile",
           saving: "8/26 · 110 L shared",
-          summary: "datum, lineage, pole-field, recoil, isotidal, hba-g96, valence and vernier decode a dropped or imported file with loadAudioFile; no product's plug-in code opens its own AudioFormatManager.",
+          summary: "datum, lineage, pole-field, recoil, isotidal, hba-g96, hba-2x9 and vernier decode a dropped or imported file with loadAudioFile; no product's plug-in code opens its own AudioFormatManager.",
           seam: "modules/plugin-host/include/hba/host/audio_file_loader.h",
           fixes: "One place for stereo/mono folding, length caps, NaN samples and the reason a file did not load."
         },
@@ -3074,7 +3074,7 @@
         { slug:"lineage", name:"Lineage", family:"Instrument", tier:"paid", hue:166, kind:"Resampling bass synth", loc:14900, params:157, presets:40, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"Matrix", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:true },
         { slug:"datum", name:"Datum", family:"Instrument", tier:"free", hue:130, kind:"Neuro kick synth", loc:15141, params:80, presets:36, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:false },
         { slug:"prism-vein", name:"Prism Vein", family:"Effect", tier:"paid", hue:212, kind:"Chord resonator & spectral FX", loc:11020, params:112, presets:50, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:false, mpe:false, analyzer:false },
-        { slug:"valence", name:"Valence", family:"Instrument", tier:"paid", hue:12, kind:"VA & wavetable synth", loc:16363, params:88, presets:72, gesture:true, fill:true, modMatrix:false, motion:false, valueText:true, routes:"Custom", filter:true, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
+        { slug:"hba-2x9", name:"HBA-2X9", family:"Instrument", tier:"paid", hue:12, kind:"VA & wavetable synth", loc:16363, params:88, presets:72, gesture:true, fill:true, modMatrix:false, motion:false, valueText:true, routes:"Custom", filter:true, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
         { slug:"continuum", name:"Continuum", family:"Effect", tier:"paid", hue:82, kind:"Phase-locked partial mover", loc:10181, params:107, presets:45, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },
         { slug:"bench", name:"Bench", family:"Effect", tier:"paid", hue:238, kind:"3-way STN modular FX", loc:9845, params:150, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"Matrix", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:false },
         { slug:"conduit", name:"Conduit", family:"Effect", tier:"paid", hue:148, kind:"Acoustic force-field & sub lock", loc:9591, params:151, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"Matrix", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:false },

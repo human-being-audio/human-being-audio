@@ -368,7 +368,7 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 100 factory presets with eight macros each, a built-in audition loop, Undo/Redo and A/B compare.",
   },
-  valence: {
+  "hba-2x9": {
     kind: "Virtual-analog & wavetable synth",
     hue: 12,
     bpm: 128,
@@ -1002,7 +1002,7 @@ export type ShelfId = Shelf["id"];
 // The shelf each plug-in stands on. Its family is its shelf's, so a new product needs only this.
 const SHELF: Record<ProductSlug, ShelfId> = {
   "torus-glide": "synths",
-  valence: "synths",
+  "hba-2x9": "synths",
   "hba-g96": "synths",
   halide: "synths",
   vernier: "synths",

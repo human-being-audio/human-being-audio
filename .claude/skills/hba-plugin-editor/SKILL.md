@@ -1,6 +1,6 @@
 ---
 name: hba-plugin-editor
-description: Build, redesign, port or review the editor (UI/UX) of a Human Being Audio plug-in so it holds up next to Serum, Massive X and Omnisphere and matches the studio's design system — the frame and page grammar, displays that are controls (filter responses, shaper transfers, waveforms, stereo fields drawn from the engine's formulas), every control's behaviour, modulation (matrix, per-route response curves, macros, drag-to-assign, depth shown on controls), the standard voicing section, typed values and snapping, preset browser, LFO shapes, the meter, precision (every picture, meter, value and label measured true against the DSP, with truth tests), and how it behaves inside a DAW (keys, focus, gestures, undo, state, Live's parameter limit). Covers the Visage + JUCE editors of every studio product (Tract Form, Valence, Strike Body, Datum, Cutline, Pole Field, Torus Glide, Livecut Redux, Lineage, Prism Vein, Continuum, Bench, Conduit, Diptych, Lumenverb, Sendust, Crestline, Recoil, HBA-G96, Halide, Orbit Tension or a new one), including bringing a product onto the studio kit. Use it whenever the work touches a plug-in's editor, controls, pages, visuals, modulation UI, About page or keyboard/mouse behaviour, or when reviewing such a change or checking that what an editor draws matches the sound — even for "just one control" or "make it look better", and even if the user doesn't say "UI". For designing the macros of factory presets, use the hba-preset-macros skill.
+description: Build, redesign, port or review the editor (UI/UX) of a Human Being Audio plug-in so it holds up next to Serum, Massive X and Omnisphere and matches the studio's design system — the frame and page grammar, displays that are controls (filter responses, shaper transfers, waveforms, stereo fields drawn from the engine's formulas), every control's behaviour, modulation (matrix, per-route response curves, macros, drag-to-assign, depth shown on controls), the standard voicing section, typed values and snapping, preset browser, LFO shapes, the meter, precision (every picture, meter, value and label measured true against the DSP, with truth tests), and how it behaves inside a DAW (keys, focus, gestures, undo, state, Live's parameter limit). Covers the Visage + JUCE editors of every studio product (Tract Form, HBA-2X9, Strike Body, Datum, Cutline, Pole Field, Torus Glide, Livecut Redux, Lineage, Prism Vein, Continuum, Bench, Conduit, Diptych, Lumenverb, Sendust, Crestline, Recoil, HBA-G96, Halide, Orbit Tension or a new one), including bringing a product onto the studio kit. Use it whenever the work touches a plug-in's editor, controls, pages, visuals, modulation UI, About page or keyboard/mouse behaviour, or when reviewing such a change or checking that what an editor draws matches the sound — even for "just one control" or "make it look better", and even if the user doesn't say "UI". For designing the macros of factory presets, use the hba-preset-macros skill.
 ---
 
 # HBA plug-in editors
@@ -8,11 +8,11 @@ description: Build, redesign, port or review the editor (UI/UX) of a Human Being
 The founder judges a plug-in by what they can see and play in Ableton Live, and they compare it with Serum,
 Massive X and Omnisphere. A beautiful picture is not enough: the first time they reach for a familiar pro gesture
 (right-click a control, drag an LFO onto a knob, type "2.4k") and it isn't there, the product reads as unfinished.
-Everything below was learned redesigning Valence (PR #130).
+Everything below was learned redesigning HBA-2X9 (PR #130).
 Most of it is now the **studio kit** (`modules/visage-ui`, `hba_studio_kit`, `include/hba/kit/`): derive the
 product's model from `hba::kit::TypedModel`, its context from `StudioContext` and its editor from `DeckEditor`
 (`products/diptych/ui/` is the plainest whole example), and the controls, menus, macros, matrix, shapes, library,
-top bar and harness come with it. Build a product's own stage and deck pages (`kit::PageOf<Context>`) on top. Valence
+top bar and harness come with it. Build a product's own stage and deck pages (`kit::PageOf<Context>`) on top. HBA-2X9
 keeps its own model and frame for its own modulation system, and remains the design example. Every studio
 product is now on the kit; `references/porting.md` records the path Tract Form took and the checklist to follow
 for new products. Start every editor task with `references/design-system.md`: where each standard feature lives and what it is called,
@@ -29,7 +29,7 @@ append-only. Only an unreleased product may freely change, reorder or rename par
 
 ## The look
 
-- Expensive, modern, restrained. One novel *functional* hero visual (Valence's bench: the signal as light whose
+- Expensive, modern, restrained. One novel *functional* hero visual (HBA-2X9's bench: the signal as light whose
   height is frequency) — it shows routing and what the sound is doing, it does not decorate.
 - Monochrome chrome (ink on near-black), one accent for "the selected thing", real lighting and depth.
 - Rejected, in the founder's words: "too toy like", "like a website dashboard" (cards, label/value rows, thin
@@ -40,7 +40,7 @@ append-only. Only an unreleased product may freely change, reorder or rename par
 
 ## Table stakes (what a pro reaches for first)
 
-Treat each as required, not polish. Details, edge cases and the Valence code for each: `references/controls.md`.
+Treat each as required, not polish. Details, edge cases and the HBA-2X9 code for each: `references/controls.md`.
 
 1. **Right-click any control** → what moves it, add a source, depth presets, invert, remove, reset to default.
 2. **Modulation you can see**: each control names its sources and draws their reach on itself; hovering a source
@@ -97,12 +97,12 @@ Most of the bugs the reviews caught were here. Read `references/host.md` before 
 
 - **One table, two readers.** When the engine and the editor both need a fact (a modulation destination's reach,
   a sync division, the oscillator mix law), put it in the product's core and have both read it — the picture can
-  then never disagree with the sound. Valence: `modDestInfo()` in `core/include/vl/params.h`.
+  then never disagree with the sound. HBA-2X9: `modDestInfo()` in `core/include/vl/params.h`.
 - **Canonical over bespoke.** Before writing a widget or a workaround, check the vendor's own API in the CPM cache
   (`~/.cache/CPM/visage/<hash>/`, `~/.cache/CPM/juce/<hash>/`): Visage's `TextEditor`, `PopupMenu`, palette;
   JUCE parameter attributes. Fix a vendor bug with a patch in `cmake/patches/<os>/`, not a fork.
 - **Shared modules change for everyone.** `modules/visage-ui`, `modules/plugin-host` and `modules/core` are used
-  by every product. Make behaviour changes there opt-in (Valence turns on curve height snapping with
+  by every product. Make behaviour changes there opt-in (HBA-2X9 turns on curve height snapping with
   `Gesture::setValueDivisions`), and say which products a shared fix touches.
 - Real-time rules still apply to anything on the audio path (`[[clang::nonblocking]]`, no allocation).
 - **Draw what the engine does, not what you assume — and prove it.** Read the DSP before drawing a curve: the
@@ -144,7 +144,7 @@ renders byte for byte — before building on it.
   page grammar with drawn controls, the tests, and the traps this took.
 - `references/motion.md` — modulators: the shared musical time (lengths, feel, speed, swing), the page, the
   editor's tools, the shape banks and the user's library, and the truth tests that hold them.
-- `references/controls.md` — the control contract: each table-stakes behaviour, its edge cases, where it lives in Valence.
+- `references/controls.md` — the control contract: each table-stakes behaviour, its edge cases, where it lives in HBA-2X9.
 - `references/host.md` — gestures, undo, keys and focus, idle repaint, state compatibility, host-typed values.
 - `references/precision.md` — the accuracy bar: pictures, meters, values, labels and level measured true, the
   truth tests that hold them, and the review that checks them.

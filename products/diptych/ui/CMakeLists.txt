@@ -1,6 +1,6 @@
 # The logotype, the mark and the icon's tile for the About page.
 set(dp_marks "")
-foreach(source valence tract-form halide vernier)
+foreach(source hba-2x9 tract-form halide vernier)
     list(APPEND dp_marks "${PROJECT_SOURCE_DIR}/../${source}/brand/logo/${source}-mark-on-dark.svg")
 endforeach()
 add_embedded_resources(dp_ui_brand "dp_brand.h" "dp::ui::brand"

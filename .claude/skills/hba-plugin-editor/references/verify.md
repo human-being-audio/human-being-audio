@@ -1,6 +1,6 @@
 # Build, drive, look, review
 
-Commands run from `products/<product>` unless noted. Valence names are used; other products have the same presets
+Commands run from `products/<product>` unless noted. HBA-2X9 names are used; other products have the same presets
 and their own namespace (`TF_`, `PV_`, `CL_`… — the `hba_product_setup(<NS>)` argument in each product's
 `CMakeLists.txt`).
 
@@ -39,7 +39,7 @@ line, coordinates in design pixels (1280×800):
 
 | command | does |
 |---|---|
-| `focus F [TAB]` | show a deck page. Valence: 0 source, 1 filter 1, 2 saturate, 3 filter 2, 4 space, 5 output, 6 motion (tab 0–5: env A, env F, LFO 1, LFO 2, matrix, responses), 7 library. Tract Form: 0–7 the stations, 8 motion (tab 0–5 modulators, 6 matrix, 7 responses), 9 library. |
+| `focus F [TAB]` | show a deck page. HBA-2X9: 0 source, 1 filter 1, 2 saturate, 3 filter 2, 4 space, 5 output, 6 motion (tab 0–5: env A, env F, LFO 1, LFO 2, matrix, responses), 7 library. Tract Form: 0–7 the stations, 8 motion (tab 0–5 modulators, 6 matrix, 7 responses), 9 library. |
 | `move/down/drag/up X Y`, `dbl X Y`, `wheel X Y D`, `hover X Y [MS]` | pointer events and timed hover (tooltips) |
 | `shift 0/1`, `alt 0/1`, `right 0/1` | modifiers / right button for the events that follow |
 | `key NAME` | key press (`F2`, `Delete`, `Backspace`, `Return`, `Escape`, `Tab`, `Space`, `Left`/`Right`/`Up`/`Down`) |
@@ -66,7 +66,7 @@ Checks worth a script each:
 - **Frozen pictures**: `note on`, `tick 5`, `shot a`, `tick 23`, `shot b`; crop the picture from both and
   compare bytes — a display that draws modulated values must differ.
 - **Idle cost**: `note off`, `tick 30`, `time 120` — milliseconds per frame with nothing sounding (Tract Form
-  ~0.05 ms, Valence ~0.3 ms). Hidden pages must cost nothing (`isDrawing()`).
+  ~0.05 ms, HBA-2X9 ~0.3 ms). Hidden pages must cost nothing (`isDrawing()`).
 
 ## Look at the result
 
@@ -83,7 +83,7 @@ narrow layouts). For a real window, launch the standalone and capture it with `s
 
 - Tract Form: `tools/scripts/install.sh build/dev` (copies, re-signs ad hoc, makes the system forget the old
   Audio Unit). Every product can install itself on build when configured with `-D<NS>_INSTALL_PLUGIN=ON`
-  (`cmake/StudioProject.cmake`; Valence `VL_`, Strike Body `SB_` — the namespace is the `hba_product_setup(<NS>)`
+  (`cmake/StudioProject.cmake`; HBA-2X9 `VL_`, Strike Body `SB_` — the namespace is the `hba_product_setup(<NS>)`
   argument in the product's `CMakeLists.txt`).
 - Install only what passes the tests and pluginval (`/Applications/pluginval.app/Contents/MacOS/pluginval
   --strictness-level 10 --validate-in-process --validate "<path>.vst3"`).

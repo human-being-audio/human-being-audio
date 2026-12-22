@@ -68,7 +68,7 @@ const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
   "hba-g96": "2026-12-20T21:52:00Z",
   "torus-glide": "2026-11-28T03:28:26Z",
   "tract-form": "2026-11-28T00:37:44Z",
-  valence: "2026-12-03T00:38:29Z",
+  "hba-2x9": "2026-12-03T00:38:29Z",
   vernier: "2026-12-11T20:51:12Z",
   vitrelith: "2026-12-19T16:09:09Z",
 };
@@ -1806,44 +1806,44 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
-  valence: {
+  "hba-2x9": {
     video: session(
-      "valence",
+      "hba-2x9",
       "Watch it bloom",
       "polyphonic synth with a red wave of metal fins",
       "Spread a stack of saws across a chord, shift the vowel of a drifting choir and change the balance between two filters. The lead rises above the wide chords."
     ),
     gallery: [
       {
-        src: "/media/valence/gallery/01-live-session-cathedral.webp",
+        src: "/media/hba-2x9/gallery/01-live-session-cathedral.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Cathedral",
         alt: "HBA-2X9 in Ableton Live 12 on the Saw Stack Cathedral track: its clip of F minor chords, one per bar, with the automation lanes for its Swarm and Motion macros drawn across it, and the plug-in window on its Filter 1 page",
       },
       {
-        src: "/media/valence/gallery/02-bench-saw-stack-cathedral.webp",
+        src: "/media/hba-2x9/gallery/02-bench-saw-stack-cathedral.webp",
         width: 2560,
         height: 1596,
         label: "Bench · Saw Stack Cathedral",
         alt: "Saw Stack Cathedral on the Serial 4 route: the Saw Stack, second oscillator, sub and noise emitters feeding Filter 1, Saturate, Filter 2 and Space as drawn light, with the Filter 1 page, a Ladder 24, below",
       },
       {
-        src: "/media/valence/gallery/03-motion-formant-choir-drift.webp",
+        src: "/media/hba-2x9/gallery/03-motion-formant-choir-drift.webp",
         width: 2560,
         height: 1596,
         label: "Motion · Formant Choir Drift",
         alt: "Formant Choir Drift on the Parallel route with the Motion LFO 1 page: a sine at 0.28 Hz that moves Wave Morph, above the macro bar with the Vowel and Drift macros",
       },
       {
-        src: "/media/valence/gallery/04-matrix-split-horizon-lead.webp",
+        src: "/media/hba-2x9/gallery/04-matrix-split-horizon-lead.webp",
         width: 2560,
         height: 1596,
         label: "Matrix · Split Horizon Lead",
         alt: "Split Horizon Lead on the Split route with the Motion Matrix page: sixteen route slots, thirteen in use, sending the macros to Cutoff 2, filter balance, FM amount, wavetable morph, LFO depth and rate and more",
       },
       {
-        src: "/media/valence/gallery/05-filter1-ladder.webp",
+        src: "/media/hba-2x9/gallery/05-filter1-ladder.webp",
         detail: true,
         width: 1920,
         height: 1080,
@@ -1851,7 +1851,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Filter 1 page up close for Saw Stack Cathedral: the Ladder 24 response drawn over the spectrum, the cutoff, resonance, envelope and key track tapes, and the filter envelope",
       },
       {
-        src: "/media/valence/gallery/06-lfo1-sine.webp",
+        src: "/media/hba-2x9/gallery/06-lfo1-sine.webp",
         detail: true,
         width: 1920,
         height: 1080,
@@ -1859,7 +1859,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The LFO 1 page up close for Formant Choir Drift: a sine drawn on the curve editor, with rate 0.28 Hz, speed ×1, straight feel, phase 0° and depth +52 %",
       },
       {
-        src: "/media/valence/gallery/07-matrix-routes.webp",
+        src: "/media/hba-2x9/gallery/07-matrix-routes.webp",
         detail: true,
         width: 1920,
         height: 1080,
@@ -1867,7 +1867,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Matrix page up close for Split Horizon Lead: sixteen route slots, with macros routed to Cutoff 2, filter balance, FM amount, wavetable morph, LFO 1 depth and rate, detune, density, glide, amp release, delay and reverb, and three slots off",
       },
       {
-        src: "/media/valence/gallery/08-live-session-horizon.webp",
+        src: "/media/hba-2x9/gallery/08-live-session-horizon.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Horizon",

@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 
 ROLES = {
-    "bass": ("tract-form", "lineage", "torus-glide", "valence", "vernier", "hba-3x12", "varactor"),
+    "bass": ("tract-form", "lineage", "torus-glide", "hba-2x9", "vernier", "hba-3x12", "varactor"),
     "chord": ("vitrelith", "halide", "isotidal", "hba-g96"),
     "kick": ("datum",),
     "snare": ("strike-body",),

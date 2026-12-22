@@ -219,7 +219,7 @@ def compose():
             subLevel=0.57,
         ),
         "keys": voice(
-            "valence",
+            "hba-2x9",
             "51-comb-resin-pluck",
             "keys",
             ampDecay=0.36,
@@ -229,7 +229,7 @@ def compose():
             noiseLevel=0.04,
         ),
         "pad": voice(
-            "valence",
+            "hba-2x9",
             "46-velvet-analog-pad",
             "keys",
             ampRelease=1.35,

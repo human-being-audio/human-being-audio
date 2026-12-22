@@ -15,7 +15,7 @@ namespace hba::kit {
 
 namespace detail {
 // A deck on the kit's Panel is as tall in a narrow column as its page showing; one on a product's own panel
-// (Valence's) has no narrow column.
+// (HBA-2X9's) has no narrow column.
 template <class ProductPanel, class Pages> class PagesPanel : public ProductPanel {
   public:
     using ProductPanel::ProductPanel;

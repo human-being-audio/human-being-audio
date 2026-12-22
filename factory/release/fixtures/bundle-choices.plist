@@ -546,9 +546,9 @@
 						<key>childItems</key>
 						<array/>
 						<key>choiceDescription</key>
-						<string>Valence 2.0.4 Audio Unit plug-in.</string>
+						<string>HBA-2X9 2.0.4 Audio Unit plug-in.</string>
 						<key>choiceIdentifier</key>
-						<string>valence-au</string>
+						<string>hba-2x9-au</string>
 						<key>choiceIsEnabled</key>
 						<true/>
 						<key>choiceIsSelected</key>
@@ -561,16 +561,16 @@
 						<string>Audio Unit (AU)</string>
 						<key>pathsOfActivePackagesInChoice</key>
 						<array>
-							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#valence-au.pkg</string>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#hba-2x9-au.pkg</string>
 						</array>
 					</dict>
 					<dict>
 						<key>childItems</key>
 						<array/>
 						<key>choiceDescription</key>
-						<string>Valence 2.0.4 VST3 plug-in.</string>
+						<string>HBA-2X9 2.0.4 VST3 plug-in.</string>
 						<key>choiceIdentifier</key>
-						<string>valence-vst3</string>
+						<string>hba-2x9-vst3</string>
 						<key>choiceIsEnabled</key>
 						<true/>
 						<key>choiceIsSelected</key>
@@ -583,16 +583,16 @@
 						<string>VST3 Plug-in</string>
 						<key>pathsOfActivePackagesInChoice</key>
 						<array>
-							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#valence-vst3.pkg</string>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#hba-2x9-vst3.pkg</string>
 						</array>
 					</dict>
 					<dict>
 						<key>childItems</key>
 						<array/>
 						<key>choiceDescription</key>
-						<string>Valence 2.0.4 standalone app.</string>
+						<string>HBA-2X9 2.0.4 standalone app.</string>
 						<key>choiceIdentifier</key>
-						<string>valence-app</string>
+						<string>hba-2x9-app</string>
 						<key>choiceIsEnabled</key>
 						<true/>
 						<key>choiceIsSelected</key>
@@ -605,14 +605,14 @@
 						<string>Standalone App</string>
 						<key>pathsOfActivePackagesInChoice</key>
 						<array>
-							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#valence-app.pkg</string>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#hba-2x9-app.pkg</string>
 						</array>
 					</dict>
 				</array>
 				<key>choiceDescription</key>
-				<string>Valence 2.0.4: the VST3 and Audio Unit plug-ins and the standalone app.</string>
+				<string>HBA-2X9 2.0.4: the VST3 and Audio Unit plug-ins and the standalone app.</string>
 				<key>choiceIdentifier</key>
-				<string>valence</string>
+				<string>hba-2x9</string>
 				<key>choiceIsEnabled</key>
 				<true/>
 				<key>choiceIsSelected</key>
@@ -622,10 +622,10 @@
 				<key>choiceSizeInKilobytes</key>
 				<integer>1</integer>
 				<key>choiceTitle</key>
-				<string>Valence</string>
+				<string>HBA-2X9</string>
 				<key>pathsOfActivePackagesInChoice</key>
 				<array>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#valence-notices.pkg</string>
+					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#hba-2x9-notices.pkg</string>
 				</array>
 			</dict>
 			<dict>

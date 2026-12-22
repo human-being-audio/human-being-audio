@@ -168,7 +168,7 @@ SHOWCASE_SOURCES = (
 )
 # Diptych embeds these marks in its editor. Only its filter headers reach studio-showcase.
 DIPTYCH_MARKS = {
-    f"products/{p}/brand/logo/{p}-mark-on-dark.svg" for p in ("halide", "vernier", "tract-form", "valence")
+    f"products/{p}/brand/logo/{p}-mark-on-dark.svg" for p in ("halide", "vernier", "tract-form", "hba-2x9")
 }
 # What research/gain compiles and calls directly: Livecut's Cutter and pad programs with its test drum loop, and
 # Tract Form's engine. The factory job builds its render-gain target when one of these changes.
@@ -202,7 +202,7 @@ MACOS_LONGEST_FIRST = (
     "lineage",
     "hba-3x12",
     "isotidal",
-    "valence",
+    "hba-2x9",
     "crestline",
     "torus-glide",
     "varactor",
@@ -244,7 +244,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "prism-vein": 218,
         "drive-braid": 214,
         "halide": 213,
-        "valence": 204,
+        "hba-2x9": 204,
         "hba-3x12": 204,
         "crestline": 203,
         "continuum": 200,
@@ -277,7 +277,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "varactor": 174,
         "crestline": 170,
         "bench": 164,
-        "valence": 162,
+        "hba-2x9": 162,
         "continuum": 162,
         "hba-3x12": 160,
         "halide": 154,
@@ -302,7 +302,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "hba-3x12": 148,
         "lumenverb": 144,
         "crestline": 143,
-        "valence": 141,
+        "hba-2x9": 141,
         "recoil": 138,
         "vitrelith": 138,
         "conduit": 137,
@@ -329,7 +329,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "tract-form": 29,
         "prism-vein": 26,
         "hba-3x12": 24,
-        "valence": 20,
+        "hba-2x9": 20,
         "vitrelith": 18,
         "lineage": 16,
         "torus-glide": 16,
@@ -365,7 +365,7 @@ BATCHED: dict[Lane, ProductListKey] = {
 }
 # Platform tooling PRs sample Windows. Leave the five macOS runners to the queue and main, which both
 # build every affected product. The sample covers a MIDI effect, an instrument and a sidechain effect.
-PR_SAMPLE = ("cutline", "valence", "pole-field")
+PR_SAMPLE = ("cutline", "hba-2x9", "pole-field")
 EVENTS: tuple[Event, ...] = ("pull_request", "merge_group", "main")
 # What only the macOS, Windows, Livecut and RealtimeSanitizer jobs read: the workflows that define them, their
 # toolchains and patches, pluginval's and clap-validator's fetch, and plugin-host's macOS- and Windows-only tests. A

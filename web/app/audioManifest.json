@@ -4121,7 +4121,7 @@
       ]
     }
   ],
-  "valence": [
+  "hba-2x9": [
     {
       "id": "01-bode-alien-neuro",
       "title": "Bode Alien Neuro",
@@ -4130,7 +4130,7 @@
       "key": "F min",
       "note": "Elliptic Hilbert Bode frequency shifter sculpting a Saw Stack neuro bass above a phase-locked sub",
       "duration": 5.3,
-      "src": "/audio/valence/01-bode-alien-neuro.mp3",
+      "src": "/audio/hba-2x9/01-bode-alien-neuro.mp3",
       "peaks": [
         100,
         88,
@@ -4206,7 +4206,7 @@
       "key": "F min",
       "note": "Full-voice 4x stereo unison with quadrature LFO phase spread and dual Post-P1 + VariSlope filters",
       "duration": 5.3,
-      "src": "/audio/valence/02-uni-4x-lfo-swarm.mp3",
+      "src": "/audio/hba-2x9/02-uni-4x-lfo-swarm.mp3",
       "peaks": [
         99,
         91,
@@ -4282,7 +4282,7 @@
       "key": "F min",
       "note": "Note-tracking Key Crush sample-rate reducer feeding resonant dual-filter growl movement",
       "duration": 5.3,
-      "src": "/audio/valence/03-keytrack-riddim-crush.mp3",
+      "src": "/audio/hba-2x9/03-keytrack-riddim-crush.mp3",
       "peaks": [
         94,
         95,
@@ -4358,7 +4358,7 @@
       "key": "F min",
       "note": "Cascaded Metal Fuzz stompbox overdrive locked cleanly above an LR4 mono sub anchor",
       "duration": 5.3,
-      "src": "/audio/valence/04-fuzz-stomp-reese.mp3",
+      "src": "/audio/hba-2x9/04-fuzz-stomp-reese.mp3",
       "peaks": [
         84,
         78,
@@ -4434,7 +4434,7 @@
       "key": "F min",
       "note": "Polyphonic 16-voice chord shimmer through 12-pole Phaser, Tape Doppler delay and Hadamard FDN reverb",
       "duration": 5.25,
-      "src": "/audio/valence/05-tape-doppler-dub-pad.mp3",
+      "src": "/audio/hba-2x9/05-tape-doppler-dub-pad.mp3",
       "peaks": [
         53,
         92,
@@ -4510,7 +4510,7 @@
       "key": "F min",
       "note": "Mid Drive's mid-humped tube-style overdrive pushing dual resonant VariSlope + Post-P1 acid squelch",
       "duration": 5.3,
-      "src": "/audio/valence/06-mid-drive-acid.mp3",
+      "src": "/audio/hba-2x9/06-mid-drive-acid.mp3",
       "peaks": [
         97,
         90,

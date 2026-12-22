@@ -27,7 +27,7 @@ PALETTE = {
     "rim": ("strike-body", "35 Side Stick Click"),
     "voice": ("tract-form", "00-mouthprint"),
     "reese": ("lineage", "14-bristol-chest-roller"),
-    "saw": ("valence", "43-saw-stack-cathedral"),
+    "saw": ("hba-2x9", "43-saw-stack-cathedral"),
     "vault": ("lumenverb", "breathing-vault"),
     "break": ("livecut-redux", "jungle-break-chopper"),
     "drill": ("livecut-redux", "glitch-warpcut-drill"),
@@ -332,14 +332,14 @@ def mix(takes):
             "strike-body",
             "tract-form",
             "lineage",
-            "valence",
+            "hba-2x9",
             "lumenverb",
             "livecut-redux",
             "transitions",
         )
     }
     duck, shots = percussion(takes, stems)
-    tract, lineage, saw = stems["tract-form"], stems["lineage"], stems["valence"]
+    tract, lineage, saw = stems["tract-form"], stems["lineage"], stems["hba-2x9"]
     cuts, fx, air = stems["livecut-redux"], stems["transitions"], stems["lumenverb"]
 
     def bass(a, db):

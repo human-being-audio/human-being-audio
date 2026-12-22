@@ -292,7 +292,7 @@ const Take = ({ slug, i, trace }: Props & Wave & { i: number }) => {
           }}
         />
         {!tight && <Wordmark title={title(slug)} gain={gain} />}
-        {!tight && slug === "valence" && i === 2 && (
+        {!tight && slug === "hba-2x9" && i === 2 && (
           <svg
             style={{ ...pad(114 * gain, 1143 * gain), background: "#0b0b0d" }}
             width={612 * gain}

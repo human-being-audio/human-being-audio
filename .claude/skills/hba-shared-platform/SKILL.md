@@ -58,7 +58,7 @@ A product keeps its own copy where the shared one would change something it has 
 or session bytes, host parameter order (saved automation), preset keys, its sound, or a document model the base
 lacks. Leave these as they are unless the ticket is a format change the founder has decided:
 
-- Valence (HBA-2X9): its own modulation system, editor model, codec and editor frame.
+- HBA-2X9: its own modulation system, editor model, codec and editor frame.
 - Livecut Redux: its own state reading (it checks a format attribute), parameter layout, plug-in model and
   preset bank.
 - Cutline: its own Motion rows (its `Length` and `Send` keys) and a host order that mixes setup parameters in.

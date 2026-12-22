@@ -286,10 +286,10 @@ TEST_CASE("An import is read and checked before anything is written", "[preset-f
     CHECK(readPresetImport(scratch.root / "list.json", 2, ours).result.status == PresetFileStatus::notPreset);
     const auto notes = readPresetImport(scratch.root / "notes.json", 2, ours).result;
     CHECK(notes.status == PresetFileStatus::notPreset);
-    CHECK(describePresetFile(notes, "Valence", "be imported") == "\"notes.json\" isn't a Valence preset.");
+    CHECK(describePresetFile(notes, "HBA-2X9", "be imported") == "\"notes.json\" isn't a HBA-2X9 preset.");
     const auto future = readPresetImport(scratch.root / "future.json", 2, ours).result;
     CHECK(future.status == PresetFileStatus::newer);
-    CHECK(describePresetFile(future, "Valence", "be imported").find("newer version of Valence") != std::string::npos);
+    CHECK(describePresetFile(future, "HBA-2X9", "be imported").find("newer version of HBA-2X9") != std::string::npos);
     CHECK(readPresetImport(scratch.root / "future.json", 0, ours).result.ok()); // a product whose presets carry none
     CHECK(readPresetImport(scratch.root / "big.json", 2, ours).result.status == PresetFileStatus::tooLarge);
     CHECK(readPresetImport(scratch.root / "absent.json", 2, ours).result.status == PresetFileStatus::missing);
@@ -438,7 +438,7 @@ TEST_CASE("Exporting copies the preset exactly where the player chose", "[preset
     const auto blocked = exportPresetFile(source, scratch.root / "Desktop" / "Taken.json");
     CHECK(blocked.status == PresetFileStatus::failed);
     CHECK_FALSE(blocked.reason.empty());
-    CHECK(describePresetFile(blocked, "Valence", "be exported").find("couldn't be exported") != std::string::npos);
+    CHECK(describePresetFile(blocked, "HBA-2X9", "be exported").find("couldn't be exported") != std::string::npos);
 
     // A file no one was asked about stays as it was.
     writeText(out, "the player's own file");

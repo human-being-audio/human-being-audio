@@ -18,22 +18,22 @@ cycle. The modes are the shared lane modes: Sync (the host's position), Retrig (
 
 - The engine and the editor call the same functions: `resolveLaneTime` → `LaneTime` (what the editor draws its
   grid, timeline and labels from) and `laneTimePhase(time, clock)` (what both play). A product puts one
-  function in its core that builds its lanes from its parameters (Tract Form `tf::modTime`, Valence
+  function in its core that builds its lanes from its parameters (Tract Form `tf::modTime`, HBA-2X9
   `vl::lfoTime`); the engine reports the `LaneTime` it played (modulation included), the clock it read and what
   it sent, and the kit model forwards them (`curveTime`, `curveClock`, `curveSend`, `curveDepth`).
-- Free modes may integrate their phase (Valence does, so a rate route never jumps); the editor then draws from
+- Free modes may integrate their phase (HBA-2X9 does, so a rate route never jumps); the editor then draws from
   the reported phase forward, not from a formula.
 - Defaults (`feel` 0, `speed` 1, `swing` 0.5) leave any lane without explicit feel/speed/swing modulation
   bit-identical to a straight cycle. `modules/dsp/tests/MotionTests.cpp` holds that, the steps, the swing and
   `laneTimePhase == resolveLanePhase` to the bit.
-- Live's 64-automatable limit: Speed is host-automatable where the budget allows (Valence), and a modulation
+- Live's 64-automatable limit: Speed is host-automatable where the budget allows (HBA-2X9), and a modulation
   destination everywhere, so a macro (host parameters 0–7) performs it. Phase and swing are destinations.
 
 ## The page (kit `addMotionValues` + `addMotion`)
 
 | Place | What |
 |---|---|
-| Left | shape tokens (the nine lane shapes), mode tokens, Loop to sustain, the product's own (Valence: MOVES; Tract Form: On, FOLLOW, RATIO) |
+| Left | shape tokens (the nine lane shapes), mode tokens, Loop to sustain, the product's own (HBA-2X9: MOVES; Tract Form: On, FOLLOW, RATIO) |
 | Centre | the curve editor: tool bar (POINT, DRAW, LINE, GRID; INVERT, REVERSE, MIRROR, ×2, ‹ ›, RANDOM), the shape on its own grid (bars, beats, the snap grid), the playhead and the value it is at, OUT (depth bracket and what it sends now), and the timeline under it: the next bars as played, speed, swing (its swung sixteenths ticked) and phase included |
 | Right, rows 0–2 | LENGTH (RATE in Hz when free) · SPEED; FEEL · PHASE; SWING (SUSTAIN for an envelope) · DEPTH |
 | Right, row 3 | the shape strip: ‹ name › (step through its bank, one click each), ★, SAVE, BROWSE |

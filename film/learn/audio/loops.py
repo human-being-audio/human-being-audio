@@ -256,7 +256,7 @@ def room(dry, mix, decay):
 
 def lumenverb():
     keys, snare = [[ev for ev in TIMING["lumenverb"] if ev["lane"] == name] for name in ("keys", "snare")]
-    chord = play("valence", "53-sine-fold-keys", keys, ampRelease=0.07, delayMix=0.0, reverbMix=0.0)
+    chord = play("hba-2x9", "53-sine-fold-keys", keys, ampRelease=0.07, delayMix=0.0, reverbMix=0.0)
     rim = play("strike-body", "03 Liquid Rim Snare", snare, bodyDecay=165.0, shellDecay=190.0, wireDecay=210.0)
     dry = peak(chord, 0.45) + peak(rim, 0.52)
     return [dry, room(dry, MIX, 500.0), room(dry, MIX, 4600.0)]

@@ -237,7 +237,7 @@ Audio render(const Json& r) {
         return play<vn::Engine>(r, vn::parsePreset(text), vn::findParam);
     if (slug == "vitrelith")
         return play<vt::Engine>(r, vt::parsePreset(text), vt::findParam);
-    if (slug == "valence")
+    if (slug == "hba-2x9")
         return play<vl::Engine>(r, vl::parsePreset(text), vl::findParam);
     throw std::runtime_error("Register the instrument in engine.cpp");
 }

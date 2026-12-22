@@ -53,7 +53,7 @@ SNAPSHOTS = {
     "strike-body": ("v2", "Snare"),
     "tract-form": ("v2", "Tract"),
     "lineage": ("v2", "Strata"),
-    "valence": ("v2", "Horizon"),
+    "hba-2x9": ("v2", "Horizon"),
     "sendust": ("v3", "Stage"),
     "lumenverb": ("", "Inhale"),
     "crestline": ("", "OTT Break"),

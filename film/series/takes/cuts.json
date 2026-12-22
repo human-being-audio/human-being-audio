@@ -209,14 +209,14 @@
       {"file": "torus-glide/takes/motion.mov", "onset": 1.551512, "sha256": "8b3975ad68b778a4b2f7a371f70350f192c729a18c304b55560af277620d8323", "bar": 5}
     ]
   },
-  "valence": {
+  "hba-2x9": {
     "xy": [2480, 1118],
     "focus": [42, 126, 2468, 662],
     "detail": "05-filter1-ladder.webp",
     "shots": [
-      {"file": "valence/v2/takes/cathedral.mov", "onset": 1.311233, "sha256": "1e95fa19c290d6e11cad066b09ea5d8da2dd19ad398234a098c84a72aabe6790", "bar": 5},
-      {"file": "valence/v2/takes/choir.mov", "onset": 1.342296, "sha256": "afdff62b0ca551638f06af430544e957da2b10db085359d2ee6376642961ae9d", "bar": 5},
-      {"file": "valence/v2/takes/horizon.mov", "onset": 1.336058, "sha256": "2a87f3426f239060db16bdbe63e302d857887da66626b960d774cd4e5482213d", "bar": 5}
+      {"file": "hba-2x9/v2/takes/cathedral.mov", "onset": 1.311233, "sha256": "1e95fa19c290d6e11cad066b09ea5d8da2dd19ad398234a098c84a72aabe6790", "bar": 5},
+      {"file": "hba-2x9/v2/takes/choir.mov", "onset": 1.342296, "sha256": "afdff62b0ca551638f06af430544e957da2b10db085359d2ee6376642961ae9d", "bar": 5},
+      {"file": "hba-2x9/v2/takes/horizon.mov", "onset": 1.336058, "sha256": "2a87f3426f239060db16bdbe63e302d857887da66626b960d774cd4e5482213d", "bar": 5}
     ]
   },
   "vernier": {

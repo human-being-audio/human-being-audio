@@ -97,7 +97,7 @@ void test("every plug-in stands on one shelf of its own family, the newest in th
 
 void test("New is the latest launches inside the window, newest first, and never more than the limit", () => {
   const releases = [
-    launched("valence", NEW_DAYS + 1),
+    launched("hba-2x9", NEW_DAYS + 1),
     launched("halide", 20),
     launched("vitrelith", 3),
     launched("vernier", 3),
@@ -124,7 +124,7 @@ void test("New is the latest launches inside the window, newest first, and never
 
 void test("the spotlight lists the new launches, and the latest updates once none is new", () => {
   const fresh = spotlightList(
-    [launched("valence", 300, 2), launched("halide", 5)],
+    [launched("hba-2x9", 300, 2), launched("halide", 5)],
     NOW
   );
   assert.equal(fresh.kind, "new");
@@ -133,7 +133,7 @@ void test("the spotlight lists the new launches, and the latest updates once non
 
   const settled = spotlightList(
     [
-      launched("valence", 300, 9),
+      launched("hba-2x9", 300, 9),
       launched("halide", 200, 2),
       launched("datum", 400, 30),
       launched("bench", 500, 4),
@@ -142,11 +142,11 @@ void test("the spotlight lists the new launches, and the latest updates once non
   );
   assert.equal(settled.kind, "updated");
   assert.equal(settled.title, "Just updated");
-  assert.deepEqual(slugs(settled.releases), ["halide", "bench", "valence"]);
+  assert.deepEqual(slugs(settled.releases), ["halide", "bench", "hba-2x9"]);
 
   // A release GitHub gave no date for is never listed: the list prints each row's date.
   assert.deepEqual(
-    spotlightList([{ ...launched("valence", 300), date: "" }], NOW).releases,
+    spotlightList([{ ...launched("hba-2x9", 300), date: "" }], NOW).releases,
     []
   );
   assert.deepEqual(spotlightList([], NOW).releases, []);

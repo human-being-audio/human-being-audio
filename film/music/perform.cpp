@@ -171,7 +171,7 @@ Audio render(const Json& request) {
         return play<tf::Engine>(request, tf::parsePreset(text));
     if (product == "lineage")
         return play<ln::Engine>(request, ln::parsePreset(text));
-    if (product == "valence")
+    if (product == "hba-2x9")
         return play<vl::Engine>(request, vl::parsePreset(text));
     if (product == "lumenverb")
         return play<ap::Engine>(request, ap::parsePreset(text), input(request.at("frames")));

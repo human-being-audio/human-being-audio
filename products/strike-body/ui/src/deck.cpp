@@ -779,7 +779,7 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  MATRIX", [] { return std::string("Matrix"); });
     Page& p = *page;
     auto* editor = p.adopt(hba::kit::makeMatrixEditor(ctx));
-    p.place(*editor, kCentreX, 40.0f, kRightX + kRightW - kCentreX, 232.0f); // under its caption, as Valence's
+    p.place(*editor, kCentreX, 40.0f, kRightX + kRightW - kCentreX, 232.0f); // under its caption, as HBA-2X9's
     auto& responses = p.own<hba::kit::TextButton>(ctx, "Responses", [&ctx] {
         if (ctx.openMapping)
             ctx.openMapping(hba::kit::kNoSource, -1);

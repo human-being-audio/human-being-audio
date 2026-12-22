@@ -8,6 +8,7 @@ import datum from "../../products/datum/docs/parameters.json" with { type: "json
 import diptych from "../../products/diptych/docs/parameters.json" with { type: "json" };
 import halide from "../../products/halide/docs/parameters.json" with { type: "json" };
 import hatflux from "../../products/hatflux/docs/parameters.json" with { type: "json" };
+import hba2x9 from "../../products/hba-2x9/docs/parameters.json" with { type: "json" };
 import hba3x12 from "../../products/hba-3x12/docs/parameters.json" with { type: "json" };
 import hbaG96 from "../../products/hba-g96/docs/parameters.json" with { type: "json" };
 import isotidal from "../../products/isotidal/docs/parameters.json" with { type: "json" };
@@ -23,7 +24,6 @@ import sendust from "../../products/sendust/docs/parameters.json" with { type: "
 import strikeBody from "../../products/strike-body/docs/parameters.json" with { type: "json" };
 import torusGlide from "../../products/torus-glide/docs/parameters.json" with { type: "json" };
 import tractForm from "../../products/tract-form/docs/parameters.json" with { type: "json" };
-import valence from "../../products/valence/docs/parameters.json" with { type: "json" };
 import varactor from "../../products/varactor/docs/parameters.json" with { type: "json" };
 import vernier from "../../products/vernier/docs/parameters.json" with { type: "json" };
 import vitrelith from "../../products/vitrelith/docs/parameters.json" with { type: "json" };
@@ -39,6 +39,7 @@ import datumManual from "./manuals/datum.ts";
 import diptychManual from "./manuals/diptych.ts";
 import halideManual from "./manuals/halide.ts";
 import hatfluxManual from "./manuals/hatflux.ts";
+import hba2x9Manual from "./manuals/hba-2x9.ts";
 import hba3x12Manual from "./manuals/hba-3x12.ts";
 import hbaG96Manual from "./manuals/hba-g96.ts";
 import isotidalManual from "./manuals/isotidal.ts";
@@ -54,7 +55,6 @@ import sendustManual from "./manuals/sendust.ts";
 import strikeBodyManual from "./manuals/strike-body.ts";
 import torusGlideManual from "./manuals/torus-glide.ts";
 import tractFormManual from "./manuals/tract-form.ts";
-import valenceManual from "./manuals/valence.ts";
 import varactorManual from "./manuals/varactor.ts";
 import vernierManual from "./manuals/vernier.ts";
 import vitrelithManual from "./manuals/vitrelith.ts";
@@ -208,7 +208,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   "hba-g96": normalizeReference(hbaG96),
   "torus-glide": normalizeReference(torusGlide),
   "tract-form": normalizeReference(tractForm),
-  valence: normalizeReference(valence),
+  "hba-2x9": normalizeReference(hba2x9),
   vernier: normalizeReference(vernier),
 };
 
@@ -241,7 +241,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   "hba-g96": hbaG96Manual,
   "torus-glide": torusGlideManual,
   "tract-form": tractFormManual,
-  valence: valenceManual,
+  "hba-2x9": hba2x9Manual,
   vernier: vernierManual,
 };
 
