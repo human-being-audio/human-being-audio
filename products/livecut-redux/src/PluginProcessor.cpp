@@ -140,6 +140,7 @@ void LivecutAudioProcessor::resetPlayState(lc::Play play, double sampleRate) {
 }
 
 void LivecutAudioProcessor::prepareToPlay(double sampleRate, int) {
+    learn_.resetWheel();
     std::unique_ptr<livecut::StreamResources> retired;
     std::uint64_t operation;
     enterReplacementLock();
@@ -193,7 +194,7 @@ void LivecutAudioProcessor::prepareToPlay(double sampleRate, int) {
             retiredAudition = audition.installPrepared(std::move(preparedAudition));
             barCaptureWasRunning = false;
             mixer.prepare(sampleRate, settings.wet, settings.outputTrimDb, settings.subAnchorHz, settings.limiter);
-            midiWheel = midiPressure = midiSlide = 0.0f;
+            midiPressure = midiSlide = 0.0f;
             spectralMix.reset(sampleRate, 0.002);
             spectralMix.setCurrentAndTargetValue(settings.spectralMix);
             processingRunning = false;
@@ -483,12 +484,10 @@ void LivecutAudioProcessor::handleMidiInput(juce::MidiMessageMetadata meta) {
     } else if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
         keys.clear();
     } else if (msg.isResetAllControllers()) {
-        midiWheel = midiPressure = midiSlide = 0.0f;
+        midiPressure = midiSlide = 0.0f;
     } else if (msg.isController()) {
         const auto value = static_cast<float>(msg.getControllerValue());
-        if (msg.getControllerNumber() == 1)
-            midiWheel = value / 127.0f;
-        else if (msg.getControllerNumber() == 74)
+        if (msg.getControllerNumber() == 74)
             midiSlide = std::clamp((value - 64.0f) / 63.0f, -1.0f, 1.0f);
     } else if (msg.isChannelPressure()) {
         midiPressure = static_cast<float>(msg.getChannelPressureValue()) / 127.0f;
@@ -654,17 +653,18 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, const juce
     input.inputs.params = reader.read();
     // Motion has always read controller values once per block. Pad expression
     // follows the original event offsets independently of that snapshot.
-    const auto wheelAtStart = midiWheel, slideAtStart = midiSlide, pressureAtStart = midiPressure;
+    const auto slideAtStart = midiSlide, pressureAtStart = midiPressure;
     for (auto it = event; it != midi.end(); ++it) {
         const auto msg = *it;
         if (msg.numBytes > 0 && msg.numBytes <= 3 && (msg.data[0] & 0xf0) != 0x90 && (msg.data[0] & 0xf0) != 0x80 &&
             !msg.getMessage().isAllNotesOff() && !msg.getMessage().isAllSoundOff())
             handleMidiInput(msg);
     }
-    input.inputs.wheel = midiWheel;
+    const auto wheel = learn_.wheel(input.inputs.params[lc::macroParam(0)], audioRoutes, lc::ModSource::wheel,
+                                    hba::host::MidiLearn::WheelTiming::block);
+    input.inputs.wheel = wheel.patch();
     input.inputs.pressure = midiPressure;
     input.inputs.slide = midiSlide;
-    midiWheel = wheelAtStart;
     midiSlide = slideAtStart;
     midiPressure = pressureAtStart;
     input.inputs.cutHeld = editorCutHeld.load(std::memory_order_relaxed);

@@ -85,6 +85,7 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     freeSamples_ = 0;
     sinceHit_ = 0;
     lfoValue_ = 0.0;
+    setModWheel(0.0f);
     lfoPhase_ = 0.0;
     delBodyL_.reset();
     delBodyR_.reset();
@@ -134,6 +135,10 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     lockLpBody_ = 0.0;
     lockLpOther_ = 0.0;
     telemetry_ = {};
+}
+
+void Engine::setModWheel(float value) noexcept HBA_NONBLOCKING {
+    macroValues_[src(ModSource::wheel)] = std::clamp(value, 0.0f, 1.0f);
 }
 
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING {

@@ -56,6 +56,7 @@ class Engine {
     int oversamplingFactor() const noexcept HBA_NONBLOCKING { return oversamplingFactor_; }
 
     // The matrix and the drawn curves (audio thread, or before processing).
+    void setModWheel(float value) noexcept HBA_NONBLOCKING;
     void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
     void setCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
     const ModRoutes& routes() const noexcept HBA_NONBLOCKING { return routes_; }

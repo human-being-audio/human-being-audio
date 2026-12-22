@@ -108,7 +108,9 @@ TEST_CASE("Time parameters are what their text says", "[core]") {
 }
 
 TEST_CASE("Modulation: sources, destinations and their timing come from the tables", "[core][modulation]") {
-    CHECK(sb::kModSourceCount == 15);
+    CHECK(sb::kModSourceCount == 16);
+    CHECK(sb::findModSource("Wheel") == sb::ModSource::wheel);
+    CHECK_FALSE(sb::modSourceInfo(sb::ModSource::wheel).bipolar);
     CHECK(!sb::modSourceInfo(sb::ModSource::env1).bipolar);
     CHECK(sb::modSourceInfo(sb::ModSource::lfo).bipolar);
     CHECK(sb::modSourceInfo(sb::ModSource::note).bipolar);

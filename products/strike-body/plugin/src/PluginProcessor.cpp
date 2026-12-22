@@ -67,6 +67,7 @@ PluginProcessor::~PluginProcessor() {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    learn_.resetWheel();
     sampleRate_.store(sampleRate > 8000.0 ? sampleRate : 48000.0, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
     cpuLoad.prepare(sampleRate_.load(std::memory_order_relaxed));
@@ -163,9 +164,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         return;
     }
 
-    const Params params = values_.snapshot();
+    Params params = values_.snapshot();
     if (matrix.pull(audioRoutes_))
         engine_.setRoutes(audioRoutes_);
+    auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
+    engine_.setModWheel(wheel.patch());
     if (curves.pull(audioCurves_))
         engine_.setCurves(audioCurves_);
     const Transport blockStart = readTransport();
@@ -194,7 +197,13 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             transport.ppq += quartersPerSample * offset;
             engine_.process(params, transport, left, right, count);
         },
-        [&](const juce::MidiMessage& message) { handleMidi(message, params); });
+        [&](const juce::MidiMessage& message) {
+            wheel.consume(message);
+            if (message.isControllerOfType(1) || message.isControllerOfType(121))
+                engine_.setModWheel(wheel.patch());
+            else
+                handleMidi(message, params);
+        });
 
     midi.clear();
     if (engine_.telemetry().triggerCount > 0u)

@@ -2039,9 +2039,11 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     "products/f/core/src/Midi.cpp": "void onSustain(bool on) override { held = on; }",
                     "products/g/plugin/src/PluginProcessor.h": "hba::host::MidiLearn learn_{*this, {}};",
                     "products/g/plugin/src/PluginProcessor.cpp": "else if (msg.isControllerOfType(1)) wheel(v);",
+                    "products/h/plugin/src/PluginProcessor.h": "hba::host::MidiLearn learn_{*this, {}};",
+                    "products/h/plugin/src/PluginProcessor.cpp": "auto block = learn_.wheel(macro, routes, wheel);",
                 },
             )
-            gaps = repo_rules.played_controller_gaps(["a", "b", "c", "d", "e", "f", "g"], set(files), root)
+            gaps = repo_rules.played_controller_gaps(["a", "b", "c", "d", "e", "f", "g", "h"], set(files), root)
         self.assertEqual(
             gaps,
             [
@@ -2057,6 +2059,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     "g: plays CC 1 (products/g/plugin/src/PluginProcessor.cpp isControllerOfType(1)) but learn_ does not "
                     "reserve it"
                 ),
+                "h: plays CC 1 (products/h/plugin/src/PluginProcessor.cpp learn_.wheel) but learn_ does not reserve it",
             ],
         )
 

@@ -36,6 +36,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     ~PluginProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void reset() override { learn_.resetWheel(); }
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     juce::VST3ClientExtensions* getVST3ClientExtensions() override { return &auxSidechainExt_; }
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
@@ -126,7 +127,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     std::atomic<float> pendingAuditionVel_{kFullVelocity};
 
     // After `state`, whose parameters it moves.
-    hba::host::MidiLearn learn_{*this, {}};
+    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

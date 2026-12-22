@@ -859,7 +859,7 @@ class Stage final : public Panel {
             std::vector<int> list;
             for (int m = 0; m < kModCount; ++m)
                 list.push_back(static_cast<int>(modulatorSource(m)));
-            for (const auto s : {ModSource::vel, ModSource::rnd, ModSource::env})
+            for (const auto s : {ModSource::vel, ModSource::rnd, ModSource::env, ModSource::wheel})
                 list.push_back(static_cast<int>(s));
             list.push_back(hba::kit::kNoSource);
             sources_ = &add<hba::kit::SourceStrip>(ctx, std::move(list));

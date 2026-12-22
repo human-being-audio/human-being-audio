@@ -99,12 +99,21 @@ class MidiLearn : private juce::Timer {
         float patch_ = 0.0f;
     };
 
+    // Engines which read all controllers once per block take the last position. Those which render
+    // between MIDI messages start at the preceding block's position and call consume at each offset.
+    enum class WheelTiming { event, block };
     template <typename Routes, typename Source>
-    Wheel wheel(float& macro, const Routes& routes, Source source) noexcept {
-        for (const auto& route : routes)
-            if (route.active() && (route.source == source || route.via == source))
-                return {table_, macro, true, startWheel_, mpe_};
-        return {table_, macro, false, startWheel_, mpe_};
+    Wheel wheel(float& macro, const Routes& routes, Source source, WheelTiming timing = WheelTiming::event) noexcept {
+        const float position = timing == WheelTiming::block ? heldWheel_ : startWheel_;
+        for (const auto& route : routes) {
+            if constexpr (requires { route.via; }) {
+                if (route.active() && (route.source == source || route.via == source))
+                    return {table_, macro, true, position, mpe_};
+            } else if (route.source == source && route.amount != 0.0f) {
+                return {table_, macro, true, position, mpe_};
+            }
+        }
+        return {table_, macro, false, position, mpe_};
     }
 
     void resetWheel() noexcept {

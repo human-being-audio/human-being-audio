@@ -70,6 +70,7 @@ void PluginProcessor::handleAsyncUpdate() {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    learn_.resetWheel();
     const double sr = (sampleRate > 8000.0 && std::isfinite(sampleRate)) ? sampleRate : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
@@ -88,6 +89,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 }
 
 void PluginProcessor::reset() {
+    learn_.resetWheel();
     expression_ = {};
     midiParser_.reset(static_cast<float>(kBendSemitones[static_cast<std::size_t>(lastBendChoice_)]));
     midiParser_.setMpe(lastMpe_);
@@ -189,14 +191,14 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
-    learn_.process(midi);
+    learn_.process(midi, mpe.on());
     juce::AudioProcessor::processBlockBypassed(buffer, midi);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
-    learn_.process(midi);
+    learn_.process(midi, mpe.on());
 
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
@@ -206,13 +208,15 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         return;
     }
 
-    const Params params = values_.snapshot();
+    Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);
     if (freeCurves.pull(audioFreeCurves_))
         engine_.setFreeCurves(audioFreeCurves_);
     if (modulation.pull(audioRoutes_))
         engine_.setRoutes(audioRoutes_);
+    auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
+    expression_.modWheel = wheel.patch();
 
     const int qStep =
         renderQuality.played(params.choice(ParamId::quality), preparedOffline_.load(std::memory_order_relaxed));
@@ -249,7 +253,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             engine_.process(params, seg, expression_, left, right, count);
             processed = true;
         },
-        [&](const juce::MidiMessage& message) { handleMidi(message); });
+        [&](const juce::MidiMessage& message) {
+            if (!wheel.consume(message))
+                handleMidi(message);
+        });
 
     midi.clear();
     if (processed)

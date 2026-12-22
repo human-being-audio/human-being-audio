@@ -105,6 +105,7 @@ double PluginProcessor::getTailLengthSeconds() const {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    learn_.resetWheel();
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
     // Room for a full OutMidiBuffer (events take up to 9 bytes in a MidiBuffer) from
@@ -261,7 +262,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message, bool allowKey
 // A learned controller moves its parameter while bypassed too; emit MPE all-notes-off and clear meters.
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
-    learn_.process(midi);
+    learn_.process(midi, mpe.on());
     juce::AudioProcessor::processBlockBypassed(buffer, midi);
     if (midiParser_.mpe()) {
         engine_.allNotesOff();
@@ -280,7 +281,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
-    learn_.process(midi);
+    learn_.process(midi, mpe.on());
 
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
@@ -290,7 +291,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         return;
     }
 
-    const Params params = values_.snapshot();
+    Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);
     if (modulation.pull(audioRoutes_))
@@ -311,6 +312,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         midiParser_.setMpe(on);
         auditionPlaying_ = false;
     }
+    auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
+    engine_.setModWheel(wheel.patch());
     const bool wantAudition = auditionWanted_.load(std::memory_order_relaxed);
     const int desiredAudNote = 36 + params.choice(ParamId::rootKey); // Octave 2 (e.g., F2 = 41)
     if (wantAudition != auditionPlaying_) {
@@ -364,7 +367,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
                     generatedMidi_.addEvent(ev.data, ev.size, offset + std::clamp(ev.sampleOffset, 0, count - 1));
             }
         },
-        [&](const juce::MidiMessage& message) { handleMidi(message, allowKeySwitch); });
+        [&](const juce::MidiMessage& message) {
+            if (!wheel.consume(message))
+                handleMidi(message, allowKeySwitch);
+        });
 
     midi.clear();
     if (!generatedMidi_.isEmpty())

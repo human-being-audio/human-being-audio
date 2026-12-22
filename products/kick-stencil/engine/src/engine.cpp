@@ -179,6 +179,7 @@ struct HitContext {
     const ComposePattern* pattern = nullptr;
     const Modulation* mod = nullptr;
     const ModCurves* curves = nullptr;
+    double wheel = 0.0;
     double lfo = 0.0;                                        // the LFO's send at the hit
     const std::array<double, kMacroCount>* macros = nullptr; // the macros' values at the hit
 };
@@ -331,6 +332,7 @@ struct Voice {
                                                    static_cast<std::uint32_t>(note))) /
                 2147483647.5 -
             1.0;
+        src[static_cast<std::size_t>(ModSource::wheel)] = ctx.wheel;
         src[static_cast<std::size_t>(ModSource::lfo)] = ctx.lfo;
         for (int k = 0; k < kMacroCount; ++k)
             src[static_cast<std::size_t>(macroSource(k))] = (*ctx.macros)[static_cast<std::size_t>(k)];
@@ -757,6 +759,7 @@ struct Engine::Impl {
     long long freeSamples = 0;
     std::array<double, kMacroCount> macros{};
     double macroCoef = 1.0;
+    double wheel = 0.0;
     double lfoNow = 0.0;
     double lfoPhaseNow = 0.0;
     // The sources the bus follows: the newest voice's (held once it ends).
@@ -816,6 +819,7 @@ struct Engine::Impl {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
+        wheel = 0.0;
         for (auto& v : voices)
             v.reset(fs);
         shaper.reset();
@@ -896,6 +900,7 @@ struct Engine::Impl {
         ctx.pattern = &pattern;
         ctx.mod = &mod;
         ctx.curves = &modCurves;
+        ctx.wheel = wheel;
         ctx.lfo = lfoNow;
         ctx.macros = &macros;
         auto& voice = voices[chosen];
@@ -1031,6 +1036,7 @@ struct Engine::Impl {
             src[static_cast<std::size_t>(ModSource::env1)] = envSend(p, modCurves, 0, t);
             src[static_cast<std::size_t>(ModSource::env2)] = envSend(p, modCurves, 1, t);
         }
+        src[static_cast<std::size_t>(ModSource::wheel)] = wheel;
         src[static_cast<std::size_t>(ModSource::lfo)] = lfoNow;
         for (int k = 0; k < kMacroCount; ++k)
             src[static_cast<std::size_t>(macroSource(k))] = macros[static_cast<std::size_t>(k)];
@@ -1185,6 +1191,7 @@ struct Engine::Impl {
                 if (!v.active)
                     continue;
                 if (perSample) {
+                    v.src[static_cast<std::size_t>(ModSource::wheel)] = wheel;
                     v.src[static_cast<std::size_t>(ModSource::lfo)] = lfoNow;
                     for (int k = 0; k < kMacroCount; ++k)
                         v.src[static_cast<std::size_t>(macroSource(k))] = macros[static_cast<std::size_t>(k)];
@@ -1208,6 +1215,7 @@ struct Engine::Impl {
                 if (newest >= 0) {
                     auto& v = voices[static_cast<std::size_t>(newest)];
                     if (!perSample) {
+                        v.src[static_cast<std::size_t>(ModSource::wheel)] = wheel;
                         v.src[static_cast<std::size_t>(ModSource::lfo)] = lfoNow;
                         for (int k = 0; k < kMacroCount; ++k)
                             v.src[static_cast<std::size_t>(macroSource(k))] = macros[static_cast<std::size_t>(k)];
@@ -1219,6 +1227,7 @@ struct Engine::Impl {
                         busSrc[static_cast<std::size_t>(ModSource::env1)] = envSend(p, modCurves, 0, 1.0e9);
                     if (mod.usesEnv2)
                         busSrc[static_cast<std::size_t>(ModSource::env2)] = envSend(p, modCurves, 1, 1.0e9);
+                    busSrc[static_cast<std::size_t>(ModSource::wheel)] = wheel;
                     busSrc[static_cast<std::size_t>(ModSource::lfo)] = lfoNow;
                     for (int k = 0; k < kMacroCount; ++k)
                         busSrc[static_cast<std::size_t>(macroSource(k))] = macros[static_cast<std::size_t>(k)];
@@ -1443,6 +1452,8 @@ void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     for (auto& v : impl_->voices)
         v.beginChoke(impl_->fs, 2.0);
 }
+
+void Engine::setModWheel(float value) noexcept HBA_NONBLOCKING { impl_->wheel = std::clamp(value, 0.0f, 1.0f); }
 
 void Engine::setPatch(const Patch& patch) noexcept HBA_NONBLOCKING {
     setCurves(patch.pitchCurve, patch.ampCurve);

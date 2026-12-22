@@ -38,6 +38,7 @@ double PluginProcessor::getTailLengthSeconds() const {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    learn_.resetWheel();
     const double sr = std::isfinite(sampleRate) ? std::clamp(sampleRate, 8000.0, 384000.0) : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
@@ -50,6 +51,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 }
 
 void PluginProcessor::reset() {
+    learn_.resetWheel();
     engine_.reset();
     notes_.clear();
     midiState_ = {};
@@ -193,7 +195,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (input.advance(dryDelay_))
         engine_.clearAudio();
 
-    const Params params = values_.snapshot();
+    Params params = values_.snapshot();
+    auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
+    midiState_.wheel = wheel.patch();
     engine_.setParams(params);
 
     const double sr = sampleRate_.load(std::memory_order_relaxed);
@@ -233,7 +237,13 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
                 static_cast<double>(chunkTel.rms) * static_cast<double>(chunkTel.rms) * static_cast<double>(count);
             hostSounding = hostSounding || chunkTel.sounding;
         },
-        [&](const juce::MidiMessage& message) { handleMidi(message); });
+        [&](const juce::MidiMessage& message) {
+            const float previous = params[macroParam(0)];
+            if (!wheel.consume(message))
+                handleMidi(message);
+            if (previous != params[macroParam(0)])
+                engine_.setParams(params);
+        });
     midi.clear();
 
     auto snap = engine_.telemetry();
