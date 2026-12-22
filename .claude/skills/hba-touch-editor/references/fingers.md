@@ -47,18 +47,22 @@ background.
 - A small control on top of a large one (a mute dot on a filter's plate) gets no larger square of its own, because the
   large one is already under every point around it. Make the small one a child of the large one's frame and it does.
   Check that what is left of the large one still gives a finger 44 points.
+- A small control in a row just under a surface the player drags takes the surface's edge from it, because a finger
+  within 22 points of the control presses it. Derive it from `hba::ui::KeepsToRow`: it then answers above and below
+  only in its own square. The source strip's words do.
 
 ## Holding
 
 A finger held for half a second opens the control's menu, as a right-click does. The router cancels the press first.
 
-- **A button that has a menu acts on release**, and only if the release was not cancelled. Otherwise a player who holds
-  Mutate for its amounts has already changed the sound. `TextButton` does this once it has `setOnRightClick`. A button
-  you draw yourself must check `e.isCancelled()` in `mouseUp`.
+- **Whatever has a menu acts on release**, and only if the release was not cancelled. Otherwise a player who holds
+  Mutate for its amounts has already changed the sound. The kit's switches and `TokenRow` do this with fingers, and so
+  does `TextButton` once it has `setOnRightClick`. In a control you draw yourself, use `hba::kit::LiftedPress`
+  (`controls.h`): `keep` in `mouseDown`, `lift` in `mouseUp`. For a pointer `keep` answers false: act at once.
 - **Every press can end cancelled**: a system gesture, a call, another app. End the gesture, stop the note and leave the
   action undone.
-- **A list a finger can drag chooses as the finger lifts**, and only if it never moved. `library.cpp` does this for a
-  narrow column. A list that chooses on press can't be scrolled without choosing.
+- **A list a finger can drag chooses as the finger lifts**, and only if it never moved past `TouchRouter::kSlop`. The
+  preset list (`library.cpp`) is the pattern. A list that chooses on press can't be scrolled without choosing.
 
 ## Two fingers
 

@@ -44,17 +44,18 @@ Reading a failure:
 - **`is not laid out inside the narrow column`**: the page never placed it there.
 
 **A 0 is not proof that everything can be reached.** The count covers what the router calls a control, and takes each as
-one whatever it holds. Three things pass it and still fail a player:
+one whatever it holds. It misses:
 
-- **A row or list drawn as one control**: the words of a `TokenRow`, matrix rows, preset rows. The row measures 44
-  while each part answers in a strip of about 22.
-- **A strip that is no control at all**, such as the modulation sources. It isn't counted, and a control beside it takes
-  the tap: on a stage with the strip under the top bar, tapping just above the middle of M1 loaded the next preset.
-- **A list that scrolls by wheel only.** Dragging it with a finger loads the row it landed on.
+- **The parts of a row or list drawn as one control**: the words of a `TokenRow`, matrix rows and page tabs, the
+  routes on the Responses page. The whole measures 44 while a part may answer in less. The kit gives its words a
+  finger's height, but a crowded row has no width to spare, and matrix rows stay under 44 so that sixteen show.
+- **A list that scrolls by wheel only.** A finger can't reach what is below its last row.
+- **What a press does**: a held switch that flips, or a drag that chooses.
 
 So for every word on screen that does something, tap its middle and 17 points above and below it, and check what opened.
 Drag every list and check that it moved and chose nothing. Hold every switch and button that has a menu and check that
-the value stayed. When you give the count, name the rows it can't see.
+the value stayed. When you give the count, name the rows it can't see. `finger-sources.txt`, `finger-presets.txt` and
+`finger-hold.txt` in Nitride's scripts are the patterns.
 
 ## The stage gets shorter
 
@@ -71,7 +72,9 @@ the wrong place. Put the positions in one function that `resized`, `draw` and th
 
 Then look at every card at its new height, cropped and enlarged. A card that draws at fixed offsets inside itself (rows of
 dots, a caption over a bar) runs its own parts together when it is cut, and `touchTargets` can't see that. Fewer rows of
-more columns usually reads better than the same rows squeezed.
+more columns usually reads better than the same rows squeezed. Hold it with `expect contrast.X.Y.W.H VALUE TOLERANCE`,
+how far the brightest pixel in a box stands above the darkest: near 0 where the card should be empty
+(`finger-cards.txt`).
 
 ## Rows a finger apart
 
@@ -79,6 +82,10 @@ more columns usually reads better than the same rows squeezed.
 - 44 points stay 44 however small the design is drawn. At 65% they are 68 design pixels. **A row at fixed positions that
   fits at 93% overlaps at 65%.** Lay it out from measured widths, one control after another, and decide what goes when
   there is no room.
+- **Give the source strip `touchWidth()`, not `contentWidth()`, when `ctx.touch`**, as far as the stage has room. At its
+  desktop width each source is a control narrower than 44 points, and `touchTargets` names it. Only Nitride does this so
+  far (`git grep touchWidth -- products`).
+- For a row of words of your own, `hba/kit/finger_row.h` works out the cells.
 - Where a control must be exactly a square, use `TouchRouter::kSquare` (46). Two neighbours at 44 measure 42 once their
   edges round.
 - On a deck page, `rowAfter(height)` places a row under the left column at a finger's distance. `Tape`, `TokenRow` and

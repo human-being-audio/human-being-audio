@@ -25,6 +25,8 @@ name before you call a rename done.
 - `StudioPluginEditor` (`hba/host/plugin_editor.h`) gives the editor whatever area the app or host offers and shows the
   design whole inside it, or its narrow column. There is no size menu: a fixed 100% pushed the rest off the screen.
 - The preset menu is `kitMenu` (`hba/host/kit_menu.h`), the JUCE menu's options in the kit's.
+- Questions and errors are `StudioDialogs` (`hba/host/studio_dialog.h`): on iOS a box in the editor's own view,
+  sized for fingers and clear of the keyboard. Never open a window: an Audio Unit extension has nowhere to put one.
 - `VisageSurface::cornerInset` reads how far the window's own controls reach. It can change while the bounds stay the
   same, and JUCE then never calls `resized()`. `relayoutAll` exists for that.
 

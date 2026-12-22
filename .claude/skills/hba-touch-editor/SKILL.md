@@ -28,7 +28,7 @@ follows.
 | A small control is hard to hit, or its neighbour answers | It has less than a 44-point square, or two squares overlap | `references/layout.md`, "Rows a finger apart" |
 | Something drawn on a picture ignores fingers near it | It is drawn but is no control: the router sees only frames | `references/fingers.md`, "What counts as a control" |
 | Tapping a title or an empty edge changes a value | The picture takes presses across its whole frame | `references/fingers.md`, "What counts as a control" |
-| A word in a row, or a source such as M1, answers only on a thin strip, or its neighbour answers | The row is one control, or none: `touchTargets` passes it | `references/layout.md`, "Measure" |
+| A word in a row, or a source such as M1, answers only on a thin strip, or its neighbour answers | The product draws the row itself, or gives the kit's row less width or height than its fingers need | `references/layout.md`, "Rows a finger apart" |
 | Dragging a list loads something instead of scrolling | The list chooses on press | `references/fingers.md`, "Holding" |
 | A menu closes and nothing is chosen | The option was never pressed in a test | `references/fingers.md`, "Menus" |
 | Holding a button or switch does its action and opens the menu | It acts on press | `references/fingers.md`, "Holding" |
@@ -56,8 +56,8 @@ repository names.
 ## Proof
 
 - **`touchTargets 44` reports 0** on every page and tab, at each size you claim. Say which sizes you did not claim.
-- **Every word that does something was tapped, every list dragged, every switch held**, by script. `touchTargets` sees
-  none of these (`references/layout.md`, "Measure").
+- **Every word that does something was tapped, every list dragged, every switch held**, by script. `touchTargets`
+  measures a control's place, never what a press there does (`references/layout.md`, "Measure").
 - **A script in the product's `tests/ui/scripts`** holds each fault you fixed, and fails without the fix. Try it.
 - **Look at a picture** at each size, with the finger layout on. `touchTargets` measures reach. It does not see a label
   drawn over another, or text cut short.
