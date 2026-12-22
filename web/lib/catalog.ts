@@ -340,7 +340,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 36 factory presets, 4-slot Kit Composer, Sub-Link sidechain alignment, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets with eight macros per kick, 4-slot Kit Composer, Sub-Link sidechain alignment, Undo/Redo and A/B compare.",
   },
   "prism-vein": {
     kind: "Chord resonator & spectral colour",
