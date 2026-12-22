@@ -4,6 +4,8 @@
 // lighting, then dying away, the higher partials quicker; a tap on the prism rings them all, low to
 // high, and the prism glows with what still rings.
 
+import type { Node } from "three/webgpu";
+
 import { acrossEyeSq, followHand, handInGroup } from "./hand.ts";
 import type { FormBuilder } from "./index.ts";
 
@@ -12,7 +14,8 @@ const VEINS = 9;
 const VEIN_FROM = 0.58;
 const VEIN_LENGTH = 0.8;
 // The swing bends a vein along its length, so the vein needs vertices along it, not only at its ends.
-const VEIN_SEGMENTS = 24;
+const VEIN_SEGMENTS = 64;
+const DROP = 0.038;
 // How close across the eye's line the hand must pass a vein to strum it.
 const STRUM_REACH = 0.11;
 // A struck vein: how fast it swings (the lowest; each partial up swings faster), how far, and how
@@ -35,72 +38,73 @@ const lattice: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
-  accent,
   helpers,
+  solids,
 }) => {
   const {
-    Fn,
     float,
     vec3,
     mix,
     smoothstep,
     clamp,
+    cos,
     sin,
     uniform,
     instanceIndex,
     instancedDynamicBufferAttribute,
     positionLocal,
     positionGeometry,
-    normalLocal,
     TWO_PI,
   } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
-    helpers;
+  const { deform, displace, glassMaterial, lightPipe } = helpers;
   const cyan = vec3(0.22, 0.91, 1);
   const violet = vec3(0.66, 0.34, 0.97);
   const amber = vec3(0.98, 0.72, 0.25);
   // How much of the chord still rings, lighting the prism.
   const chord = uniform(0);
-  const refract = Fn(() => {
-    const { y } = positionGeometry;
-    const twist = sin(
-      y.mul(mix(float(2.4), float(7), U.formant)).sub(U.bars.mul(TWO_PI))
-    )
-      .mul(0.055)
-      .mul(U.open.add(0.35));
-    const pulse = U.hit.mul(0.14);
-    return vec3(
-      normalLocal.x.mul(twist.add(pulse)),
-      sin(U.time.mul(1.4).add(y.mul(2))).mul(0.03),
-      normalLocal.z.mul(twist.add(pulse))
+  // Each level of the prism turns against the one below it, and a hit swells it.
+  const refract = (p: Node<"vec3">): Node<"vec3"> => {
+    const turn = p.y.mul(0.3).add(
+      sin(
+        p.y.mul(mix(float(1.4), float(3.6), U.formant)).sub(U.bars.mul(TWO_PI))
+      )
+        .mul(0.16)
+        .mul(U.open.add(0.35))
     );
-  })();
-  const prismPos = deform(positionLocal.add(refract));
+    const swell = U.hit.mul(0.2).add(1);
+    const c = cos(turn).mul(swell);
+    const sn = sin(turn).mul(swell);
+    return vec3(
+      p.x.mul(c).add(p.z.mul(sn)),
+      p.y.add(sin(U.time.mul(1.4).add(p.y.mul(2))).mul(0.03)),
+      p.z.mul(c).sub(p.x.mul(sn))
+    ).sub(p);
+  };
   const prismMat = glassMaterial({
+    film: [180, 920],
     color: 0xdf_e6_f6,
-    flatShading: true,
-    roughness: 0.08,
+    metalness: 1,
+    roughness: 0.13,
   });
-  prismMat.positionNode = prismPos;
-  prismMat.iridescenceThicknessNode = filmThickness(180, 920);
-  prismMat.emissiveNode = mix(
+  prismMat.positionNode = displace(refract);
+  const dye = mix(
     cyan,
     violet,
     smoothstep(float(-0.6), float(0.6), positionGeometry.y)
-  )
-    .mul(float(0.1).add(U.hit.mul(0.7)).add(chord.mul(0.3)))
-    .add(accent.mul(printIn(prismMat, solid).mul(1.6)));
+  );
+  prismMat.colorNode = mix(vec3(0.95), dye, 0.4);
+  prismMat.emissiveNode = dye.mul(
+    float(0.09).add(U.hit.mul(0.7)).add(chord.mul(0.3))
+  );
   const prism = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.56, 0.56, 1.55, 3, 64),
+    solids.prism(solids.polygon(3, 0.66), 1.62, {
+      across: 16,
+      bevel: 7,
+      radius: 0.07,
+      rows: 64,
+    }),
     prismMat
   );
-  const prismWire = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.56, 0.56, 1.55, 3, 8),
-    wireMaterial(cyan, wireOpacity)
-  );
-  prismWire.material.positionNode = prismPos;
 
   const veinCount = VEINS;
   // Per vein: how hard it rings, and where its swing is now (the ring times its swing's sine).
@@ -119,33 +123,29 @@ const lattice: FormBuilder = ({
   )
     .mul(mix(float(0.05), float(0.18), U.slice))
     .add(U.hit.mul(0.22));
-  const veinMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x09_10_1a,
-    metalness: 0.5,
-    roughness: 0.2,
-  });
+  const lowCol = mix(cyan, violet, clamp(normV.mul(1.6), float(0), float(1)));
+  const veinMat = lightPipe(
+    mix(lowCol, amber, smoothstep(float(0.55), float(1), normV)).mul(
+      float(0.62).add(U.hit.mul(0.8)).add(vein.x.mul(4))
+    )
+  );
   veinMat.positionNode = deform(
     positionLocal.add(vec3(0, shimmer.add(swing), 0))
   );
-  const veinSeam = printIn(veinMat, solid);
-  const lowCol = mix(cyan, violet, clamp(normV.mul(1.6), float(0), float(1)));
-  veinMat.emissiveNode = mix(
-    lowCol,
-    amber,
-    smoothstep(float(0.55), float(1), normV)
-  )
-    .mul(float(0.75).add(U.hit.mul(0.8)).add(vein.x.mul(4)))
-    .add(accent.mul(veinSeam));
   // The partials leave the prism in a rising spiral, the lowest cool at the bottom, the top warm.
-  const veinGeo = new THREE.CylinderGeometry(
-    0.02,
-    0.02,
-    VEIN_LENGTH,
-    16,
-    VEIN_SEGMENTS
-  )
-    .rotateX(Math.PI / 2)
-    .translate(0, 0, VEIN_FROM + VEIN_LENGTH / 2);
+  // Each runs thin out of the glass and ends in a drop.
+  const veinGeo = new THREE.LatheGeometry(
+    Array.from({ length: VEIN_SEGMENTS + 1 }, (_, i) => {
+      const t = i / VEIN_SEGMENTS;
+      const fromTip = VEIN_LENGTH * (1 - t);
+      const drop = Math.max(0, DROP ** 2 - (fromTip - DROP) ** 2);
+      return new THREE.Vector2(
+        Math.max(Math.sqrt(drop), fromTip > DROP ? 0.013 + 0.007 * t : 0),
+        VEIN_FROM + VEIN_LENGTH * t
+      );
+    }),
+    16
+  ).rotateX(Math.PI / 2);
   const veins = new THREE.InstancedMesh(veinGeo, veinMat, veinCount);
   // Their shader swings them, so their bounds would lie.
   veins.frustumCulled = false;
@@ -173,7 +173,7 @@ const lattice: FormBuilder = ({
       )
     );
   }
-  group.add(prism, prismWire, veins);
+  group.add(prism, veins);
   group.rotation.x = 0.32;
 
   const follower = followHand(hand, stage, id);

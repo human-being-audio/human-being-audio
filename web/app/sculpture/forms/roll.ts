@@ -42,11 +42,9 @@ const roll: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
   accent,
   helpers,
-  addons,
+  solids,
 }) => {
   const {
     Fn,
@@ -68,8 +66,7 @@ const roll: FormBuilder = ({
     positionLocal,
     TWO_PI,
   } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
-    helpers;
+  const { deform, glassMaterial } = helpers;
 
   // Where the drum has turned to (turns: the bar clock and the hand's share), and which way the
   // playhead last swept, so notes light as they pass it either way.
@@ -115,24 +112,19 @@ const roll: FormBuilder = ({
     const p = sized.add(radial.mul(spread.add(flutter)));
     return deform(rotate(p, vec3(0, turn.mul(TWO_PI), 0)));
   })();
-  const mat = glassMaterial({ roughness: 0.15 });
+  const mat = glassMaterial({
+    film: [220, 820],
+    roughness: 0.15,
+  });
   mat.positionNode = position;
-  mat.iridescenceThicknessNode = filmThickness(220, 820);
-  const seam = printIn(mat, solid);
   mat.emissiveNode = accent
-    .mul(lit.mul(0.72).add(seam.mul(1.6)).add(U.hit.mul(0.15)))
+    .mul(lit.mul(0.72).add(U.hit.mul(0.15)))
     .add(mix(accent, vec3(1), 0.5).mul(note.y.mul(1.2)));
   const mesh = new THREE.InstancedMesh(
-    new addons.RoundedBoxGeometry(1, 1, 1, 2, 0.17),
+    solids.slab(1, 1, 1, { radius: 0.17 }),
     mat,
     COUNT
   );
-  const wire = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 1, 1),
-    wireMaterial(accent, wireOpacity),
-    COUNT
-  );
-  wire.material.positionNode = position;
   const matrix = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const axis = new THREE.Vector3(0, 1, 0);
@@ -154,8 +146,7 @@ const roll: FormBuilder = ({
       angles.push(angle);
     }
   }
-  wire.instanceMatrix = mesh.instanceMatrix;
-  group.add(mesh, wire);
+  group.add(mesh);
   group.rotation.x = 0.36;
   group.rotation.z = -0.24;
 
