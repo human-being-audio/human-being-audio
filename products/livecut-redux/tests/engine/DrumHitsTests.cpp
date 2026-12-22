@@ -212,6 +212,17 @@ TEST_CASE("Flip on Backbeat keeps every snare of the break where it was and adds
     CHECK(any.stray + any.lost > 40);
 }
 
+TEST_CASE("Flip on Backbeat keeps a late snare that lands on a kick", "[drumhits][flip]") {
+    const auto kit = GENERATE(Kit::acoustic, Kit::machine, Kit::bright);
+    const LabelledBreak drums(kit, repeated({"K.h.B.hgKgK.h.B."}, everyBars));
+    const auto moved = snaresMoved(drums, 4 * drums.sixteenth, lc::FlipHits::backbeat, 8);
+    // Its snare is soft enough under its kick to pass for the kick alone about once in twenty-five.
+    const int misheard = kit == Kit::acoustic ? 2 * (everyBars - 2) / 10 : 0;
+    CAPTURE(static_cast<int>(kit));
+    CHECK(moved.lost <= misheard / 4);
+    CHECK(moved.stray <= misheard);
+}
+
 TEST_CASE("Flip on Backbeat learns a phrase whose bars differ", "[drumhits][flip]") {
     const auto kit = GENERATE(Kit::acoustic, Kit::machine, Kit::bright);
     struct Phrase {

@@ -184,7 +184,8 @@ class PerformanceReader {
     // Flip's rhythm for this beat: where each step starts and whether the break has a snare of its own there.
     struct Step {
         int start;
-        bool snare;
+        Drums keeps = 0; // the drum whose place it took
+        double at = 0;   // that place, in beats
     };
     std::array<Step, 4> steps{};
     std::size_t stepCount = 0;
@@ -209,16 +210,22 @@ class PerformanceReader {
     static constexpr Drums kWithSnare = only(Drum::snare) | only(Drum::layered);
     static constexpr Role kSnare{only(Drum::snare), only(Drum::snare), only(Drum::layered)};
 
-    // Where the snares of a beat fall, in beats from its line. One played just ahead of a line belongs to that beat.
+    // Where the snares of a beat fall, in beats from its line, alone or on a kick. One played just ahead of a line
+    // belongs to that beat.
+    struct Place {
+        double at;
+        Drum drum;
+    };
     struct Snares {
-        std::array<double, 4> at{};
+        std::array<Place, 4> found{};
         std::size_t count = 0;
         bool heard = false;
-        std::span<const double> places() const noexcept HBA_NONBLOCKING { return {at.data(), count}; }
+        std::span<const Place> places() const noexcept HBA_NONBLOCKING { return {found.data(), count}; }
     };
     static constexpr double kAhead = 1. / 16, kOpening = 1. / 8;
     static constexpr std::size_t kBar = 4, kPhrase = 4 * kBar;
     std::array<Snares, 2 * kPhrase + 1> backbeat{}; // by how many beats ago
+    std::size_t lastPass = kBar;                    // how many beats ago this one was last played
 
     void rememberSnares() noexcept HBA_NONBLOCKING {
         for (std::size_t i = backbeat.size() - 1; i > 0; --i)
@@ -230,21 +237,21 @@ class PerformanceReader {
         auto& beat = backbeat[1];
         beat.heard = true;
         const auto length = static_cast<double>(firstBeat[0] - start);
-        for (std::size_t n = 0; n < DrumHits::kHits && beat.count < beat.at.size(); ++n) {
+        for (std::size_t n = 0; n < DrumHits::kHits && beat.count < beat.found.size(); ++n) {
             const auto& hit = drums.recent(n);
             const double at = static_cast<double>(hit.at - start) / length;
             if (!hit.held() || at < -kAhead)
                 break;
-            if (at < 1 - kAhead && drums.drum(hit) == Drum::snare)
-                beat.at[beat.count++] = at;
+            if (const auto drum = drums.drum(hit); at < 1 - kAhead && (kWithSnare & only(drum)) != 0)
+                beat.found[beat.count++] = {at, drum};
         }
     }
 
     static std::size_t unmatched(const Snares& a, const Snares& b) noexcept HBA_NONBLOCKING {
         std::size_t alone = 0;
-        for (const double x : a.places())
-            alone += std::ranges::none_of(b.places(),
-                                          [x](double y) noexcept HBA_NONBLOCKING { return std::abs(x - y) < kAhead; });
+        for (const auto& x : a.places())
+            alone += std::ranges::none_of(
+                b.places(), [&x](const Place& y) noexcept HBA_NONBLOCKING { return std::abs(x.at - y.at) < kAhead; });
         return alone;
     }
 
@@ -278,29 +285,30 @@ class PerformanceReader {
     void layRhythm(const PerformanceMove& move, int length) noexcept HBA_NONBLOCKING {
         const auto& grid = rhythm(move);
         for (stepCount = 0; grid[stepCount] < 8; ++stepCount)
-            steps[stepCount] = {step(grid[stepCount], length), false};
+            steps[stepCount] = {step(grid[stepCount], length)};
         stepsEnd = length;
         drumsLaid = opensOnSnare = false;
         if (move.hits != lc::FlipHits::backbeat)
             return;
-        const auto back = repeat();
+        const auto back = lastPass = repeat();
         const std::span rhythmSteps(steps.data(), stepCount);
-        for (const double at : backbeat[back].places()) {
+        for (const auto& [at, drum] : backbeat[back].places()) {
             if (at < kOpening) {
-                opensOnSnare = true;
+                opensOnSnare |= drum == Drum::snare;
                 continue;
             }
             const int place = static_cast<int>(std::lround(length * at));
             Step* nearest = nullptr;
             for (auto& s : rhythmSteps)
-                if (!s.snare && (nearest == nullptr || std::abs(s.start - place) < std::abs(nearest->start - place)))
+                if (s.keeps == 0 &&
+                    (nearest == nullptr || std::abs(s.start - place) < std::abs(nearest->start - place)))
                     nearest = &s;
             if (nearest != nullptr)
-                *nearest = {place, true};
+                *nearest = {place, only(drum), at};
         }
-        for (const double at : backbeat[back - 1].places())
-            if (at < 0)
-                stepsEnd = std::min(stepsEnd, static_cast<int>(std::lround(length * (1 + at))) - frames(.004));
+        for (const auto& next : backbeat[back - 1].places())
+            if (next.at < 0)
+                stepsEnd = std::min(stepsEnd, static_cast<int>(std::lround(length * (1 + next.at))) - frames(.004));
         std::ranges::sort(rhythmSteps, {}, &Step::start);
     }
 
@@ -375,9 +383,16 @@ class PerformanceReader {
         const bool repeats = move.hits != lc::FlipHits::any;
         for (std::size_t j = 0; j < stepCount; ++j) {
             const double phase = .25 * order[j];
-            const bool owed = steps[j].snare || (lost && j == 0);
+            const auto keeps = steps[j].keeps;
+            const bool owed = keeps == only(Drum::snare) || (lost && j == 0);
             const auto part = role(move, static_cast<int>(j), owed);
-            const auto* hit = pick(part.wanted, part.allowed, reach, phase, repeats);
+            // A kick with a loud stick can pass for a snare on a kick, so a place that had one gets the same hit back:
+            // whichever it was, the break had it there.
+            const auto* hit = keeps == only(Drum::layered)
+                                  ? pick(keeps, keeps, static_cast<int>(lastPass), steps[j].at, repeats)
+                                  : nullptr;
+            if (hit == nullptr)
+                hit = pick(part.wanted, part.allowed, reach, phase, repeats);
             if (hit == nullptr)
                 hit = pick(part.instead, part.instead, reach, phase, repeats);
             // A loop with nothing but snares in it has no backbeat to keep.
