@@ -16,7 +16,7 @@ cmake --build --preset engine && ctest --preset engine   # engine with -Wfunctio
 
 A new source file goes in `ui/CMakeLists.txt` (the build reconfigures itself); presets are globbed with
 `CONFIGURE_DEPENDS`, so a new or edited preset JSON is picked up by the next build. The realtime-sanitizer preset
-runs in CI only. Live keeps the plug-in binary it loaded — after an
+runs on Linux: in CI, or on the Ubuntu side machine (the `hba-side-machines` skill). Live keeps the plug-in binary it loaded — after an
 install, ask the founder to restart Live. Validators: `auval -strict -v <type> <pluginCode> <manufacturerCode>` (codes in
 `studio.json`; the type is `aumu` for an instrument, `aumf` for an effect and `aumi` for a MIDI
 effect such as Cutline, or read it from the built component as `release.yml` does:
@@ -39,7 +39,7 @@ line, coordinates in design pixels (1280×800):
 
 | command | does |
 |---|---|
-| `focus F [TAB]` | show a deck page. HBA-2X9: 0 source, 1 filter 1, 2 saturate, 3 filter 2, 4 space, 5 output, 6 motion (tab 0–5: env A, env F, LFO 1, LFO 2, matrix, responses), 7 library. Tract Form: 0–7 the stations, 8 motion (tab 0–5 modulators, 6 matrix, 7 responses), 9 library. |
+| `focus F [TAB]` | show a deck page: its place, from 0, in the product's `enum class Focus` (`ui/src/theme.h`). The Motion page takes a tab: the modulators, then the matrix, then the responses. |
 | `move/down/drag/up X Y`, `dbl X Y`, `wheel X Y D`, `hover X Y [MS]` | pointer events and timed hover (tooltips) |
 | `shift 0/1`, `alt 0/1`, `right 0/1` | modifiers / right button for the events that follow |
 | `key NAME` | key press (`F2`, `Delete`, `Backspace`, `Return`, `Escape`, `Tab`, `Space`, `Left`/`Right`/`Up`/`Down`) |
@@ -109,7 +109,7 @@ python3 $LLVM/git-clang-format --binary $LLVM/clang-format --diff HEAD -- produc
 
 Other products' tests exercise the shared modules — run a search for their tests of anything shared you touched
 (`grep -rn <symbol> products/*/tests`). A product's engine and presets are also read by
-`factory/showcase/clips_<product>.cpp` (CI builds it against the nine `SHOWCASE_PRODUCTS` engines: `cmake -S factory/showcase -B
+`factory/showcase/clips_<product>.cpp` (CI builds it against the `SHOWCASE_PRODUCTS` engines: `cmake -S factory/showcase -B
 factory/showcase/build -G Ninja -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"`) and by the website's `npm test` in `web/`.
 Transient CI failures (a dependency download returning HTTP 618) are not code problems; the next push re-runs them.
 

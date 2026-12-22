@@ -484,9 +484,8 @@ class CatalogueNameTests(unittest.TestCase):
             self.fail(
                 f"{repo_rules.AGENTS_GUIDE}'s `products/` list names every product in studio.json, one "
                 'bullet each: "  - `<slug>` — <what it is, from the product\'s README> (JUCE 9 + Visage 1.0)". '
-                "Add a bullet for each missing product at the end of the list, remove any for a product "
-                "studio.json no longer has, and name the product in the studio kit paragraph's list of "
-                "products built on it:\n" + "\n".join(gaps)
+                "Add a bullet for each missing product at the end of the list, and remove any for a product "
+                "studio.json no longer has:\n" + "\n".join(gaps)
             )
 
     def test_product_list_gaps_name_each_product_left_out(self):
@@ -503,6 +502,59 @@ class CatalogueNameTests(unittest.TestCase):
             )
             (root / repo_rules.AGENTS_GUIDE).write_text(guide.replace("`products/`", "`items/`"), encoding="utf-8")
             self.assertEqual(repo_rules.product_list_gaps(root), ["AGENTS.md: no '- `products/`:' list"])
+
+    def test_the_guides_say_what_the_catalogue_says(self):
+        gaps = repo_rules.catalogue_fact_gaps()
+        if gaps:
+            self.fail(
+                f"{repo_rules.README} and {repo_rules.AGENTS_GUIDE} say which products are released, free or in "
+                "development as studio.json does. Correct each of these:\n" + "\n".join(gaps)
+            )
+
+    def test_catalogue_fact_gaps_name_each_statement_studio_json_contradicts(self):
+        studio = {
+            "products": {
+                "ab": {"name": "Ab", "tier": "free"},
+                "cd": {"name": "Cd", "tier": "free"},
+                "ef": {"name": "Ef", "tier": "paid"},
+                "gh": {"name": "Gh", "tier": "free", "stage": "development"},
+                "ij": {"name": "Ij", "tier": "free", "stage": "development"},
+            }
+        }
+        readme = (
+            "Ab and Cd are free to download.\n\n"
+            "The studio makes 3 plugins. [Ab](products/ab), [Cd](products/cd) and [Ef](products/ef).\n"
+        )
+        guide = (
+            "- `products/`:\n  - `ab` — A kick\n  - `cd` — A snare\n  - `ef` — A hat\n"
+            "  - `gh` — A clap, in development (JUCE)\n  - `ij` — A tom, in development (JUCE)\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(
+                root,
+                {
+                    "studio.json": json.dumps(studio),
+                    repo_rules.README: readme,
+                    repo_rules.AGENTS_GUIDE: guide,
+                },
+            )
+            self.assertEqual(repo_rules.catalogue_fact_gaps(root), [])
+            del studio["products"]["gh"]["stage"]
+            studio["products"]["ef"]["stage"] = "development"
+            studio["products"]["kl"] = {"name": "Kl", "tier": "paid"}
+            (root / "studio.json").write_text(json.dumps(studio), encoding="utf-8")
+            self.assertEqual(
+                repo_rules.catalogue_fact_gaps(root),
+                [
+                    'README.md: say "The studio makes 4 plugins."',
+                    'README.md: say "Ab, Cd and Gh are free to download"',
+                    "README.md: name Gh beside the others, linked to products/gh, and what it does",
+                    "README.md: name Kl beside the others, linked to products/kl, and what it does",
+                    'AGENTS.md: say "in development" in the bullet of ef',
+                    'AGENTS.md: drop "in development" from the bullet of gh',
+                ],
+            )
 
     def test_agents_guide_keeps_each_line_short(self):
         long_lines = repo_rules.long_guide_lines()
