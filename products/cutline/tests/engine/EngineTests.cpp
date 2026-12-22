@@ -607,6 +607,58 @@ TEST_CASE("Two lanes sharing a note at the same sample give one note-on, at the 
     stopAndCheckReleased(eng, run, bpm, static_cast<std::int64_t>(blocksFor(2.0, bpm)) * kBlock);
 }
 
+TEST_CASE("Every lane's drum sounds the same on every kit map, whichever lanes share a note", "[engine][audio]") {
+    // Lane, step and velocity: every pair of lanes some map gives one note, struck together.
+    constexpr int kTogether[][3]{{0, 0, 118}, {1, 0, 70}, {1, 4, 110},  {2, 4, 80},
+                                 {2, 8, 60},  {4, 8, 96}, {3, 12, 100}, {5, 12, 90}};
+    for (std::uint32_t seed = 0; seed <= 3; ++seed) {
+        TestRng rng{seed * 2166136261u};
+        GrooveBank bank;
+        bank.scenes[0] = seed == 0 ? Pattern{} : randomPattern(rng);
+        if (seed == 0)
+            for (const auto& [lane, step, velocity] : kTogether)
+                putStep(bank.scenes[0], lane, step, velocity);
+        ModRoutes routes{};
+        routes[0] = {ModSource::velocity, destOf(voiceParam(1, kit::Field::pitch)), 0.5f, {}};
+        routes[1] = {ModSource::random, destOf(voiceParam(4, kit::Field::decay)), 0.5f, {}};
+        const double bpm = 172.0;
+        const auto render = [&](NoteMap map, int& noteOns) {
+            Params p;
+            p[ParamId::noteMap] = static_cast<float>(map);
+            p[ParamId::density] = 1.0f;
+            Engine eng;
+            eng.prepare(kSr, kBlock);
+            eng.setGroove(GrooveState(bank));
+            eng.setRoutes(routes);
+            std::vector<float> audio;
+            std::array<float, kBlock> l{}, r{};
+            MidiEventBuffer midi;
+            for (int blk = 0; blk < blocksFor(2.0, bpm); ++blk) {
+                const double ppq = static_cast<double>(blk) * kBlock * bpm / 60.0 / kSr;
+                eng.process(p, {bpm, ppq, true}, midi, l.data(), r.data(), kBlock);
+                audio.insert(audio.end(), l.begin(), l.end());
+                audio.insert(audio.end(), r.begin(), r.end());
+                for (int i = 0; i < midi.count; ++i)
+                    noteOns += midi.events[static_cast<std::size_t>(i)].isNoteOn() ? 1 : 0;
+            }
+            return audio;
+        };
+        int ownNotes = 0;
+        const std::vector<float> own = render(NoteMap::chromatic, ownNotes);
+        for (int map = 0; map < kNoteMapCount; ++map) {
+            int sharedNotes = 0;
+            const std::vector<float> heard = render(static_cast<NoteMap>(map), sharedNotes);
+            INFO("seed " << seed << ", kit map " << map << ": " << sharedNotes << " note-ons, " << ownNotes
+                         << " on the map that gives every lane its own note");
+            const bool same = heard == own;
+            CHECK(same);
+            CHECK(sharedNotes <= ownNotes);
+            if (seed == 0 && static_cast<NoteMap>(map) == NoteMap::strikeBody)
+                CHECK(sharedNotes < ownNotes); // still one note where lanes share it
+        }
+    }
+}
+
 TEST_CASE("A very large block keeps room for its note-offs", "[engine]") {
     GrooveBank bank;
     bank.scenes[0] = Pattern{};

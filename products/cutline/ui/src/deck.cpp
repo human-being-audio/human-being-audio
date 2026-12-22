@@ -280,7 +280,7 @@ Graph& dynamicsGraph(Page& p, Context& ctx) {
     };
     g.addHandle(std::move(level));
     // Dynamics: the line's height at a written velocity it can reach over Dynamics' whole travel at this Velocity
-    // (anchorOf), set against set and played against played, so a drag lands where it is drawn.
+    // (dynamicsAnchor), set against set and played against played, so a drag lands where it is drawn.
     auto contrast = hba::kit::handleY(ctx.model, "Dynamics", ParamId::dynamics);
     contrast.place = [&ctx, vel](bool live) {
         const float d = live ? ctx.model.played(static_cast<int>(ParamId::dynamics)) : ctx.model.get(ParamId::dynamics);
@@ -726,7 +726,7 @@ std::unique_ptr<Page> motionPage(Context& ctx, int m) {
 std::unique_ptr<Page> matrixPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  MATRIX", [] { return std::string("Matrix"); });
     Page& p = *page;
-    p.setRole("Every route from a macro or a Motion shape to what the drums play with, read at every block.");
+    p.setRole("Moves the drums, pattern and bus from the macros, Motion, velocity, chance and the wheels.");
     hba::kit::addMatrix(p, 150.0f);
     return page;
 }
@@ -774,8 +774,6 @@ class Deck final : public hba::kit::DeckPages<Panel> {
             return at + (context_.focus > Focus::kit ? kKitPages - 1 : 0);
         }
     }
-
-    // The incoming page rises a few pixels as it fades in.
 };
 
 } // namespace
