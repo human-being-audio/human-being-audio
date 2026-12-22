@@ -197,17 +197,17 @@ TEST_CASE("Subprint 2.0 shared motion timing resolves Free-Hz followers, feel, s
     p[ln::ParamId::mod2Ratio] = 4.0f;  // x2
     p[ln::ParamId::mod2Mode] = static_cast<float>(ln::ModMode::sync);
 
-    CHECK(ln::modUsesFreeClock(p, 0));
-    CHECK(ln::modUsesFreeClock(p, 1));
-    CHECK(ln::modRateHz(p, 0) == Catch::Approx(1.60).margin(1e-6));
-    CHECK(ln::modRateHz(p, 1) == Catch::Approx(3.20).margin(1e-6));
+    CHECK(hba::dsp::resolveLaneUsesFreeClock(ln::modConfigs(p), 0));
+    CHECK(hba::dsp::resolveLaneUsesFreeClock(ln::modConfigs(p), 1));
+    CHECK(hba::dsp::resolveLaneRateHz(ln::modConfigs(p), 0) == Catch::Approx(1.60).margin(1e-6));
+    CHECK(hba::dsp::resolveLaneRateHz(ln::modConfigs(p), 1) == Catch::Approx(3.20).margin(1e-6));
 
     // Musical time: dotted 1 bar (4 * 1.5 = 6 quarters) at speed x1.5 -> 4 quarters
     p[ln::ParamId::mod3Mode] = static_cast<float>(ln::ModMode::sync);
     p[ln::ParamId::mod3Rate] = 5.0f;  // "1 bar" = 4 quarters
     p[ln::ParamId::mod3Feel] = 1.0f;  // Dotted = x1.5
     p[ln::ParamId::mod3Speed] = 1.5f; // x1.5
-    CHECK(ln::modLengthQuarters(p, 2) == Catch::Approx(4.0).margin(1e-6));
+    CHECK(hba::dsp::resolveLaneLengthQuarters(ln::modConfigs(p), 2) == Catch::Approx(4.0).margin(1e-6));
 
     // Swing delays every second sixteenth (e.g. ppq = 0.25) relative to straight (0.50)
     p[ln::ParamId::mod3Feel] = 0.0f;

@@ -782,7 +782,6 @@ struct Engine::Impl {
     };
     std::array<MemberExpression, 17> memberExpr{};
     hba::dsp::KeyPressures notePressure{};
-    double memberBendRangeSt = 48.0;
     double noteRandom = 0.0;
     std::uint32_t noteCounter = 0;
     bool padNoteActive = false;
@@ -3693,9 +3692,6 @@ void Engine::setNotePressure(int midiNote, float norm01, int member) noexcept HB
     impl_->notePressure.set(midiNote, std::isfinite(norm01) ? std::clamp(norm01, 0.f, 1.f) : 0.f, member);
 }
 void Engine::clearNotePressures(int member) noexcept HBA_NONBLOCKING { impl_->notePressure.clear(member); }
-void Engine::setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING {
-    impl_->memberBendRangeSt = std::isfinite(semitones) ? std::clamp(static_cast<double>(semitones), 1.0, 48.0) : 48.0;
-}
 void Engine::releaseChannel(int channel) noexcept HBA_NONBLOCKING { impl_->releaseChannel(channel); }
 void Engine::resetChannels() noexcept HBA_NONBLOCKING { impl_->resetChannels(); }
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING { impl_->allNotesOff(); }
