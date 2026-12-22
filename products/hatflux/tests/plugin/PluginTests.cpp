@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 
 #include <hba/host/render_quality_probe.h>
+#include <hba/host/standalone_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -332,4 +333,15 @@ TEST_CASE("Hatflux routes member gestures, lift, pedal and panic without retunin
     CHECK((take(true, idle, 1.f, 1, true) == free));
     CHECK((take(true, Midi::controllerEvent(3, 121, 0), 1.f, 2, true) == free));
     CHECK((take(true, Midi::controllerEvent(2, 121, 0), 1.f, 2, true) != free));
+}
+
+TEST_CASE("The Hatflux app plays no Top-Loop groove until a key is held", "[plugin][standalone]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto make = [] {
+        auto processor = std::make_unique<ss::PluginProcessor>();
+        hba::host::setParameter(*processor, "grooveMode", 1.0f); // Top-Loop
+        return processor;
+    };
+    CHECK(hba::host::playUntouched(*hba::host::makeApp(make)).peak < 1.0e-4f);
+    CHECK(hba::host::playUntouched(*make(), true).peak > 0.02f);
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/host/host_transport.h>
+#include <hba/host/standalone_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -122,4 +123,38 @@ TEST_CASE("StandaloneClock advances in standalone when no host plays and yields 
     CHECK(tr.ppq == Approx(16.25));
     CHECK(tr.hasPpq);
     CHECK_FALSE(tr.playing);
+}
+
+TEST_CASE("A position with no tempo, no PPQ and not playing is no host transport", "[host][transport]") {
+    const auto timeOnly = *hba::host::UntouchedHead{}.getPosition(); // JUCE's player, in an app
+    FakeHead head;
+    head.pos = timeOnly;
+    AnchoredTransport tr;
+    tr.ppq = 3.0;
+    CHECK_FALSE(hba::host::readHostTransport(&head, tr));
+    CHECK_FALSE(hba::host::readClockTransport(&head, tr));
+    CHECK(tr.bpm == 128.0);
+    CHECK(tr.ppq == 3.0);
+
+    // So an app's own clock runs, and a plug-in's stays out of it.
+    hba::host::StandaloneClock clock{120.0};
+    CHECK_FALSE(clock.readOrAdvance(&head, false, tr, 48000.0, 24000));
+    REQUIRE(clock.readOrAdvance(&head, true, tr, 48000.0, 24000));
+    REQUIRE(clock.readOrAdvance(&head, true, tr, 48000.0, 24000));
+    CHECK(tr.bpm == 120.0);
+    CHECK(tr.ppq == Approx(1.0));
+    CHECK(tr.playing);
+
+    // Any one of the three is a host's transport.
+    const auto reads = [&](auto set) {
+        auto info = timeOnly;
+        set(info);
+        head.pos = info;
+        AnchoredTransport read;
+        return hba::host::readHostTransport(&head, read);
+    };
+    CHECK(reads([](auto& info) { info.setIsPlaying(true); }));
+    CHECK(reads([](auto& info) { info.setBpm(174.0); }));
+    CHECK(reads([](auto& info) { info.setPpqPosition(0.0); }));
+    CHECK_FALSE(reads([](auto& info) { info.setBpm(0.0); }));
 }
