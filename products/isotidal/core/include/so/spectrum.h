@@ -198,11 +198,6 @@ inline PartialFrame render(const Lattice& lattice, const Params& p, float fundam
 }
 } // namespace spectral
 
-inline float spectralMask(const Params& p, float hz, float effectiveCutoffHz,
-                          float phaserPhase) noexcept HBA_NONBLOCKING {
-    return spectral::Mask(p, effectiveCutoffHz, phaserPhase).gain(hz);
-}
-
 inline PartialFrame partialFrame(const Params& p, float fundamentalHz, float sampleRate,
                                  const SpectralImage* image = nullptr, float envelope = 0.f, float scanPhase = 0.f,
                                  float phaserPhase = 0.f) noexcept {
