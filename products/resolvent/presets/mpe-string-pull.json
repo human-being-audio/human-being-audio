@@ -111,7 +111,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Chord",
+        "Pull",
         "Loosen",
         "Bloom",
         "Spread",
@@ -134,7 +134,7 @@
         {
             "source": "Macro 1",
             "dest": "stack",
-            "amount": 1.0,
+            "amount": 0.883,
             "map": [
                 [
                     0.0,
@@ -144,7 +144,7 @@
                 ],
                 [
                     0.5,
-                    0.62,
+                    0.75,
                     0.0,
                     "smooth"
                 ],
@@ -158,13 +158,33 @@
         },
         {
             "source": "Macro 1",
-            "dest": "guardHz",
-            "amount": -0.64
+            "dest": "glide",
+            "amount": 0.754,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.2,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
-            "dest": "shift",
-            "amount": 0.5
+            "dest": "stretch",
+            "amount": 0.294
         },
         {
             "source": "Macro 2",
@@ -267,6 +287,11 @@
             "dest": "shift",
             "amount": 0.07,
             "via": "Macro 5"
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.081
         },
         {
             "source": "Macro 6",

@@ -111,7 +111,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Gravity",
+        "Swim",
         "Tighten",
         "Bells",
         "Rise",
@@ -138,23 +138,38 @@
         },
         {
             "source": "Macro 1",
-            "dest": "morph",
-            "amount": 1.0
-        },
-        {
-            "source": "Macro 1",
-            "dest": "reach",
-            "amount": 0.3
-        },
-        {
-            "source": "Macro 1",
-            "dest": "tilt",
-            "amount": -0.43
+            "dest": "detune",
+            "amount": 0.9,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "width",
-            "amount": -0.32
+            "amount": -0.88
+        },
+        {
+            "source": "Macro 1",
+            "dest": "texture",
+            "amount": -0.91
         },
         {
             "source": "Macro 2",
@@ -286,6 +301,31 @@
             "source": "Macro 8",
             "dest": "echoFeedback",
             "amount": 0.556
+        },
+        {
+            "source": "Macro 8",
+            "dest": "width",
+            "amount": -0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         }
     ],
     "mod4Curve": [

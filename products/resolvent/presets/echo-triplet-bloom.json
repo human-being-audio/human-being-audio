@@ -111,7 +111,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Gravity",
+        "Petals",
         "Repeats",
         "Wander",
         "Steeper",
@@ -133,23 +133,58 @@
         },
         {
             "source": "Macro 1",
-            "dest": "morph",
-            "amount": 1.0
+            "dest": "bloom",
+            "amount": 0.589,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.2,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
-            "dest": "reach",
-            "amount": 0.3
+            "dest": "echo",
+            "amount": 0.902,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.75,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
-            "dest": "tilt",
-            "amount": -0.42
-        },
-        {
-            "source": "Macro 1",
-            "dest": "guardHz",
-            "amount": -0.65
+            "dest": "climb",
+            "amount": 0.417
         },
         {
             "source": "Macro 2",
@@ -166,6 +201,11 @@
             "dest": "tilt",
             "amount": 1.0,
             "via": "Macro 2"
+        },
+        {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": -0.04
         },
         {
             "source": "Macro 3",

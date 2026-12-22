@@ -49,7 +49,6 @@ class Engine {
     void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
     void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
     void setSequence(const SeqPattern& seq) noexcept HBA_NONBLOCKING;
-    void setVoicing(VoiceMode voiceMode, GlideMode glideMode) noexcept HBA_NONBLOCKING;
     // Synchronize current block parameters (seqMode, seqLatch, voiceMode) before sample-0 MIDI dispatch.
     void syncParams(const Params& params) noexcept HBA_NONBLOCKING;
     void resetExpression() noexcept HBA_NONBLOCKING;

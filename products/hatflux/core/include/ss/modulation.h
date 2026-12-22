@@ -79,9 +79,7 @@ using Matrix = hba::core::ModMatrix<ParamId, ModSource, kParams, kModSources, kM
 using ModDest = Matrix::Dest;
 using ModRoute = Matrix::Route;
 using ModRoutes = Matrix::Routes;
-using ModSends = Matrix::Sends;
 using ModSourceValues = Matrix::SourceValues;
-using ModSums = Matrix::Sums;
 using MacroNames = std::array<std::string, kMacroCount>;
 
 struct MotionTraits {
