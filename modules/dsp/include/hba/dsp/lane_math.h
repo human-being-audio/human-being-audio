@@ -536,75 +536,6 @@ inline double evaluateLaneSend(const std::array<LaneConfig, N>& lanes, const std
     return evaluateLaneOutput(lanes, curves, lane, clock) * cfg.depth * motion;
 }
 
-class LanePlayback {
-  public:
-    template <std::size_t N>
-    double play(std::array<LaneConfig, N>& lanes, const std::array<Curve, N>& curves, int lane,
-                const LaneClock& clock) noexcept HBA_NONBLOCKING {
-        if (lane < 0 || lane >= static_cast<int>(N))
-            return 0.0;
-        auto& cfg = lanes[static_cast<std::size_t>(lane)];
-        const auto mode = resolveLaneMode(lanes, lane);
-        const bool free = laneModeIsFree(mode);
-        const double rate = free ? resolveLaneRateHz(lanes, lane) : resolveLaneLengthQuarters(lanes, lane);
-        const bool restart = lastSec_ < 0.0 || clock.freeSec < lastSec_ ||
-                             (laneModeRetriggers(mode) && (clock.seed != seed_ || clock.noteSec < lastNoteSec_));
-        if (restart || mode != mode_) {
-            origin_ = {};
-        } else if (free && rate != rate_) {
-            const double now = mode == LaneMode::freeRetrig ? clock.noteSec : clock.freeSec;
-            origin_ = {now, origin_.position(now, rate_)};
-        }
-        cfg.origin = origin_;
-
-        const double elapsed = clock.freeSec - lastSec_;
-        if (restart)
-            remaining_ = 0.0;
-        else if (mode != mode_ || cfg.phaseDeg != phase_ || (!free && (rate != rate_ || cfg.swing != swing_)))
-            remaining_ = kTransitionSeconds + elapsed;
-
-        lastSec_ = clock.freeSec;
-        lastNoteSec_ = clock.noteSec;
-        seed_ = clock.seed;
-        mode_ = mode;
-        rate_ = rate;
-        phase_ = cfg.phaseDeg;
-        swing_ = cfg.swing;
-
-        const double target = evaluateLaneOutput(lanes, curves, lane, clock);
-        if (remaining_ > elapsed && !restart) {
-            value_ += (target - value_) * (elapsed / remaining_);
-            remaining_ -= elapsed;
-        } else {
-            value_ = target;
-            remaining_ = 0.0;
-        }
-        return value_;
-    }
-
-    template <std::size_t N>
-    double send(std::array<LaneConfig, N>& lanes, const std::array<Curve, N>& curves, int lane, const LaneClock& clock,
-                double motion) noexcept HBA_NONBLOCKING {
-        if (lane < 0 || lane >= static_cast<int>(N))
-            return 0.0;
-        auto& cfg = lanes[static_cast<std::size_t>(lane)];
-        if (!cfg.on) {
-            lastSec_ = -1.0;
-            cfg.origin = {};
-            return 0.0;
-        }
-        return play(lanes, curves, lane, clock) * cfg.depth * motion;
-    }
-
-  private:
-    static constexpr double kTransitionSeconds = 0.003;
-    FreeLaneOrigin origin_{};
-    double lastSec_ = -1.0, lastNoteSec_ = 0.0, rate_ = 0.0, phase_ = 0.0, swing_ = 0.5;
-    double value_ = 0.0, remaining_ = 0.0;
-    std::uint32_t seed_ = 0;
-    LaneMode mode_ = LaneMode::sync;
-};
-
 // Everything about when a lane plays, in one value: what an editor draws its grid, playhead and timeline
 // from. laneTimePhase(resolveLaneTime(lanes, l), clock) is resolveLanePhase(lanes, l, clock), exactly.
 struct LaneTime {
@@ -618,11 +549,107 @@ struct LaneTime {
     double phaseDeg = 0.0;
     double sustain = 1.0; // 1-Shot
     bool loop = false;
-
     FreeLaneOrigin origin{};
 
     bool tempo() const noexcept HBA_NONBLOCKING { return !laneModeIsFree(mode); }
     bool restarts() const noexcept HBA_NONBLOCKING { return laneModeRetriggers(mode); }
+};
+
+class LaneTransition {
+  public:
+    void reset() noexcept HBA_NONBLOCKING { lastSec_ = -1.0; }
+
+    bool startsAt(double seconds) const noexcept HBA_NONBLOCKING { return lastSec_ < 0.0 || seconds < lastSec_; }
+
+    double play(const LaneTime& time, double seconds, double target, bool retrigger = false) noexcept HBA_NONBLOCKING {
+        const double elapsed = seconds - lastSec_;
+        const bool restart = retrigger || startsAt(seconds);
+        const bool gridChanged = time.tempo() && (time.quarters != quarters_ || time.swing != swing_);
+        if (restart)
+            remaining_ = 0.0;
+        else if (time.mode != mode_ || time.phaseDeg != phase_ || gridChanged)
+            remaining_ = kTransitionSeconds + elapsed;
+
+        mode_ = time.mode;
+        phase_ = time.phaseDeg;
+        quarters_ = time.quarters;
+        swing_ = time.swing;
+        lastSec_ = seconds;
+        if (!restart && remaining_ > elapsed) {
+            mix_ = elapsed / remaining_;
+            remaining_ -= elapsed;
+        } else {
+            mix_ = 1.0;
+            remaining_ = 0.0;
+        }
+        value_ = blend(value_, target);
+        return value_;
+    }
+
+    double blend(double previous, double target) const noexcept HBA_NONBLOCKING {
+        return mix_ == 1.0 ? target : previous + (target - previous) * mix_;
+    }
+
+  private:
+    static constexpr double kTransitionSeconds = 0.003;
+    double lastSec_ = -1.0, quarters_ = 0.0, phase_ = 0.0, swing_ = 0.5;
+    double value_ = 0.0, remaining_ = 0.0, mix_ = 1.0;
+    LaneMode mode_ = LaneMode::sync;
+};
+
+class LanePlayback {
+  public:
+    template <std::size_t N>
+    double play(std::array<LaneConfig, N>& lanes, const std::array<Curve, N>& curves, int lane,
+                const LaneClock& clock) noexcept HBA_NONBLOCKING {
+        if (lane < 0 || lane >= static_cast<int>(N))
+            return 0.0;
+        auto& cfg = lanes[static_cast<std::size_t>(lane)];
+        LaneTime time;
+        time.mode = resolveLaneMode(lanes, lane);
+        time.phaseDeg = cfg.phaseDeg;
+        time.swing = cfg.swing;
+        const bool retrigger = time.restarts() && (clock.seed != seed_ || clock.noteSec < lastNoteSec_);
+        if (time.tempo()) {
+            time.quarters = resolveLaneLengthQuarters(lanes, lane);
+            origin_ = {};
+        } else {
+            time.hz = resolveLaneRateHz(lanes, lane);
+            if (transition_.startsAt(clock.freeSec) || retrigger || time.mode != mode_) {
+                origin_ = {};
+            } else if (time.hz != hz_) {
+                const double now = time.restarts() ? clock.noteSec : clock.freeSec;
+                origin_ = {now, origin_.position(now, hz_)};
+            }
+            hz_ = time.hz;
+        }
+        cfg.origin = origin_;
+        lastNoteSec_ = clock.noteSec;
+        seed_ = clock.seed;
+        mode_ = time.mode;
+        return transition_.play(time, clock.freeSec, evaluateLaneOutput(lanes, curves, lane, clock), retrigger);
+    }
+
+    template <std::size_t N>
+    double send(std::array<LaneConfig, N>& lanes, const std::array<Curve, N>& curves, int lane, const LaneClock& clock,
+                double motion) noexcept HBA_NONBLOCKING {
+        if (lane < 0 || lane >= static_cast<int>(N))
+            return 0.0;
+        auto& cfg = lanes[static_cast<std::size_t>(lane)];
+        if (!cfg.on) {
+            transition_.reset();
+            cfg.origin = {};
+            return 0.0;
+        }
+        return play(lanes, curves, lane, clock) * cfg.depth * motion;
+    }
+
+  private:
+    FreeLaneOrigin origin_{};
+    LaneTransition transition_{};
+    double lastNoteSec_ = 0.0, hz_ = 0.0;
+    std::uint32_t seed_ = 0;
+    LaneMode mode_ = LaneMode::sync;
 };
 
 template <std::size_t N>
