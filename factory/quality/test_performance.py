@@ -169,7 +169,7 @@ class ProtocolTests(unittest.TestCase):
     def plugin(self, **changes):
         raw = dict(
             self.sample(),
-            name=catalog.products()["lineage"]["name"],
+            name=catalog.products()["subprint"]["name"],
             program=1,
             role="bass",
             vendor=catalog.studio()["publisher"],
@@ -185,7 +185,7 @@ class ProtocolTests(unittest.TestCase):
             return directory, dict(name=item["name"], program=program, sha256=directory)
 
         args = SimpleNamespace(
-            products=["lineage"],
+            products=["subprint"],
             blocks=[48],
             repeats=repeats,
             seed=2027,
@@ -247,7 +247,7 @@ class ProtocolTests(unittest.TestCase):
         validate(dict(raw, prime_blocks=3, program=0), expected, 240, 48, 1)
 
     def test_a_plugin_records_how_long_it_took_to_go_idle_and_the_empty_host_records_nothing(self):
-        expected = dict(name=catalog.products()["lineage"]["name"])
+        expected = dict(name=catalog.products()["subprint"]["name"])
         validate(self.plugin(settle_ms=0), expected, 240, 48, 1)
         for settle in (None, -1, 0.5, True, "240"):
             raw = self.plugin(settle_ms=settle)
@@ -277,7 +277,7 @@ class ProtocolTests(unittest.TestCase):
                 if varying is None:
                     self.simulate_run(Path(td) / "run", simulate, repeats=2)
                     continue
-                name = "lineage" + (CANDIDATE if varying == "candidate" else "")
+                name = "subprint" + (CANDIDATE if varying == "candidate" else "")
                 with self.assertRaisesRegex(SystemExit, f"repetitions: {name} at 48 frames\\. "):
                     self.simulate_run(Path(td) / "run", simulate, repeats=2)
 
@@ -298,7 +298,7 @@ class ProtocolTests(unittest.TestCase):
                 self.simulate_run(directory, simulate, tag=tag)
                 cases = json.loads((directory / "manifest.json").read_text())["cases"]
                 self.assertNotIn("state_child", cases[CONTROL])
-                for key in ("lineage", "lineage" + CANDIDATE):
+                for key in ("subprint", "subprint" + CANDIDATE):
                     self.assertEqual(cases[key].get("state_child"), tag)
                 for mode in ("trials", "summary", "pairs"):
                     with redirect_stdout(io.StringIO()) as stream:

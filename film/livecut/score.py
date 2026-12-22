@@ -49,7 +49,7 @@ def synth():
             (time + j * 0.011, 1.35 if time == 0 or time == 8 else 0.42, key, 0.59) for j, key in enumerate(notes)
         )
     for name, slug, preset, events in [
-        ("bass", "lineage", "14-bristol-chest-roller", bass),
+        ("bass", "subprint", "14-bristol-chest-roller", bass),
         ("keys", "hba-2x9", "43-saw-stack-cathedral", keys),
         (
             "pluck",

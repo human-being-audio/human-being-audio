@@ -2747,7 +2747,7 @@
       ]
     }
   ],
-  "lineage": [
+  "subprint": [
     {
       "id": "01-strata-obsidian-crown",
       "title": "Obsidian Crown · Strata",
@@ -2756,7 +2756,7 @@
       "key": "F min",
       "note": "Saw Stack reese with its Gen 2 Strata print ping-ponging above 380 Hz over a phase-locked mono sub, with live Open, Growl and Scrub macros",
       "duration": 5.58,
-      "src": "/audio/lineage/01-strata-obsidian-crown.mp3",
+      "src": "/audio/subprint/01-strata-obsidian-crown.mp3",
       "peaks": [
         82,
         85,
@@ -2832,7 +2832,7 @@
       "key": "A min",
       "note": "Four-voice Saw Stack chords with a Strata print above 500 Hz and a mono sub locked to each chord’s lowest note, with live Open, Choir and Breathe macros",
       "duration": 5.58,
-      "src": "/audio/lineage/02-strata-poly-choir.mp3",
+      "src": "/audio/subprint/02-strata-poly-choir.mp3",
       "peaks": [
         72,
         79,
@@ -2908,7 +2908,7 @@
       "key": "G min",
       "note": "Formant Grain core through an open-vowel formant, its Strata print frozen into grains and re-sculpted, scanned live with the Stretch and Vowel macros",
       "duration": 5.58,
-      "src": "/audio/lineage/03-strata-glass-freeze.mp3",
+      "src": "/audio/subprint/03-strata-glass-freeze.mp3",
       "peaks": [
         69,
         75,
@@ -2984,7 +2984,7 @@
       "key": "F min",
       "note": "Wide seven-voice Saw Stack through the Post-P1 filter, Metal Fuzz drive and a slowly swept stereo Dual Notch, with live Open, Notch and Sweep macros",
       "duration": 5.58,
-      "src": "/audio/lineage/04-digital-saw-stack-fuzz.mp3",
+      "src": "/audio/subprint/04-digital-saw-stack-fuzz.mp3",
       "peaks": [
         88,
         88,
@@ -3060,7 +3060,7 @@
       "key": "F min",
       "note": "TZFM reese through a slow Bode frequency shift (1.4 Hz at rest), Bounce shaper and allpass dispersion, its Strata print above 320 Hz, with live Warp and Metal macros",
       "duration": 5.58,
-      "src": "/audio/lineage/05-bode-strata-warp.mp3",
+      "src": "/audio/subprint/05-bode-strata-warp.mp3",
       "peaks": [
         86,
         88,
@@ -3136,7 +3136,7 @@
       "key": "F min",
       "note": "Reversed Gen-3 Strata loop gliding through a 12-pole stereo Phaser at 140 BPM over a phase-locked sub floor",
       "duration": 6.86,
-      "src": "/audio/lineage/06-halftime-strata-ghost.mp3",
+      "src": "/audio/subprint/06-halftime-strata-ghost.mp3",
       "peaks": [
         92,
         89,

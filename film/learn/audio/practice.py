@@ -45,7 +45,7 @@ def diagrams():
 
 def pole_field():
     reese = loops.play(
-        "lineage",
+        "subprint",
         "13-velvet-analog-reese",
         loops.notes("bass", [(0, 20, [loops.G1])]),
         frames=20 * loops.BEAT,

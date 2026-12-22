@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Mutate in Subprint: how loud a variation plays, what a press may move, one undo step, A/B and the session.
+#include "PluginModel.h"
+#include "PluginProcessor.h"
+
+#include <hba/host/mutate_probe.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <array>
+#include <cstdint>
+#include <memory>
+
+namespace {
+constexpr int kPresses = 8;
+
+// Never varied: the output, the limiter and ceiling, the sub's level and the print's mix, the print's pitch and length,
+// the drone's note, the voicing and Quality.
+constexpr std::array kLeftAlone{
+    ln::ParamId::outputGain, ln::ParamId::limit,       ln::ParamId::ceiling,    ln::ParamId::subLevel,
+    ln::ParamId::genMix,     ln::ParamId::strataPitch, ln::ParamId::strataFine, ln::ParamId::printBars,
+    ln::ParamId::droneNote,  ln::ParamId::ampVelocity, ln::ParamId::playMode,   ln::ParamId::glide,
+    ln::ParamId::glideMode,  ln::ParamId::bendRange,   ln::ParamId::octave,     ln::ParamId::quality,
+};
+
+struct Session {
+    juce::ScopedJuceInitialiser_GUI gui;
+    std::unique_ptr<ln::PluginProcessor> processor = std::make_unique<ln::PluginProcessor>();
+    std::unique_ptr<ln::PluginModel> model;
+    Session() {
+        processor->prepareToPlay(48000.0, 256);
+        model = std::make_unique<ln::PluginModel>(*processor);
+    }
+};
+
+// One sound's presses: what every case below checks.
+void pressesHold(hba::host::MutateStart start) {
+    Session s;
+    auto& model = *s.model;
+    REQUIRE(model.mutates());
+    REQUIRE(hba::host::startMutateFrom(model, start));
+    // A preset bakes its print on a worker as it loads; Mutate measures the print as it is.
+    REQUIRE(s.processor->printStore.waitForIdle(10000));
+    const auto take =
+        hba::host::probeMutate(model, kPresses, 1.0f, [&] { return model.noteLevel(s.processor->currentParams()); });
+    INFO(model.presetName() << ": " << take.made << " made, " << take.refused << " refused, loudest rise "
+                            << take.loudestRiseDb << " dB, deepest fall " << take.deepestFallDb << " dB");
+    CHECK(take.made >= kPresses / 2);
+    CHECK(take.overLimit == 0);
+    CHECK(take.silent == 0);
+    CHECK(take.unmarkedMoved == 0);
+    CHECK(take.notOneStep == 0);
+    CHECK(take.continuousMoved > 0);
+}
+} // namespace
+
+HBA_MUTATE_TESTS(
+    "Subprint's Mutate at full amount stays within the level limit and never falls silent, moves only what its "
+    "table marks and undoes in one step",
+    "[plugin][mutate]", pressesHold)
+
+TEST_CASE("Subprint's Mutate never varies a macro or a control it must leave alone", "[plugin][mutate]") {
+    Session s;
+    const auto& model = *s.model;
+    for (const auto id : kLeftAlone)
+        CHECK(model.param(static_cast<int>(id)).mutate == 0.0f);
+    for (int k = 0; k < model.macroCount(); ++k)
+        CHECK(model.param(model.macroParam(k)).mutate == 0.0f);
+    int marked = 0;
+    for (int p = 0; p < model.paramCount(); ++p)
+        if (const float share = model.param(p).mutate; share > 0.0f) {
+            ++marked;
+            CHECK(share <= 0.5f);
+        }
+    CHECK(marked >= 8);
+}
+
+TEST_CASE(
+    "Subprint's Mutate is one undo step in the slot it was pressed in, and its amount comes back with the session",
+    "[plugin][mutate]") {
+    Session s;
+    auto& model = *s.model;
+    model.setMutateAmount(0.75f);
+    const auto a = hba::host::modelValues(model);
+    model.toggleAB();
+    REQUIRE(model.isSlotB());
+    const auto b = hba::host::modelValues(model);
+    // A press: the first seed the level limit lets through.
+    bool made = false;
+    for (std::uint32_t seed = 1; !made && seed <= 8; ++seed)
+        made = model.mutate(seed);
+    REQUIRE(made);
+    const auto varied = hba::host::modelValues(model);
+    CHECK_FALSE(hba::host::sameValues(model, varied, b));
+    model.toggleAB();
+    CHECK(hba::host::sameValues(model, hba::host::modelValues(model), a));
+    model.toggleAB();
+    CHECK(hba::host::sameValues(model, hba::host::modelValues(model), varied));
+    model.undo();
+    CHECK(hba::host::sameValues(model, hba::host::modelValues(model), b));
+    model.loadPreset(0);
+    CHECK(model.mutateAmount() == 0.75f);
+
+    juce::MemoryBlock blob;
+    s.processor->getStateInformation(blob);
+    auto restored = std::make_unique<ln::PluginProcessor>();
+    restored->prepareToPlay(48000.0, 256);
+    restored->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    CHECK(ln::PluginModel(*restored).mutateAmount() == 0.75f);
+    auto fresh = std::make_unique<ln::PluginProcessor>();
+    fresh->prepareToPlay(48000.0, 256);
+    CHECK(ln::PluginModel(*fresh).mutateAmount() == hba::core::kMutateDefaultAmount);
+}

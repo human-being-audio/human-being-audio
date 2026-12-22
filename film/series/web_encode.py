@@ -50,7 +50,7 @@ def video_args(kind, slug, realtime_vp9=False):
             "-level:v",
             "4.1",
             "-b:v",
-            {"lineage": "1250k", "bench": "1380k"}.get(slug, "1410k"),
+            {"subprint": "1250k", "bench": "1380k"}.get(slug, "1410k"),
         ]
     return [
         *args,

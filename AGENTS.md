@@ -261,7 +261,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `strike-body` — Phase-locked neuro snare, clap, rim, tom & nonlinear modal percussion synthesizer; kicks are Kick Stencil's (JUCE 9 + Visage 1.0)
   - `livecut-redux` — Breakbeat & spectral live slicer (JUCE 9 + Visage 1.0)
   - `datum` — Kick synthesizer with transient import and sidechain alignment (JUCE 9 + Visage 1.0)
-  - `lineage` — Reese synthesizer with stereo print generation and stacking (JUCE 9 + Visage 1.0)
+  - `subprint` — Reese synthesizer with stereo print generation and stacking (JUCE 9 + Visage 1.0)
   - `prism-vein` — Chord resonator & spectral colour FX: Lattice, Comb, Vocoder & Freeze engines over a mono sub, with Bark auto-tame and per-string MPE (JUCE 9 + Visage 1.0)
   - `hba-2x9` — Dual-filter saw-stack & wavetable polyphonic synthesizer with inter-filter ADAA2 saturation (JUCE 9 + Visage 1.0)
   - `continuum` — Phase-locked partial mover: every partial glides into the harmony you choose, with per-finger MPE targets and echoes that resolve into it (JUCE 9 + Visage 1.0)

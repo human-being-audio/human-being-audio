@@ -43,7 +43,7 @@ class RouteTests(unittest.TestCase):
     def test_factory_finger_routes_keep_the_macro_design_and_room_to_patch(self):
         expected = {
             "hba-2x9": 32,
-            "lineage": 32,
+            "subprint": 32,
             "halide": 48,
             "vernier": 32,
             "varactor": 48,

@@ -128,7 +128,7 @@ def groove(rim, chords, guitar_echo, snare_throw):
         (32, 2.45, 38),
     ]
     bass = play(
-        "lineage",
+        "subprint",
         "23-speaker-safe-warm-sub",
         [(a, b, p, 0.87) for a, b, p in notes],
         beats=36,

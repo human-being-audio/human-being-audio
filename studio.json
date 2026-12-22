@@ -182,12 +182,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "lineage": {
+    "subprint": {
       "name": "Subprint",
-      "artifacts": "plugin/Lineage_artefacts/Release",
-      "bundle": "com.humanbeingmusic.lineage",
+      "artifacts": "plugin/Subprint_artefacts/Release",
+      "bundle": "com.humanbeingmusic.subprint",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Lng1",
+      "pluginCode": "Sbpr",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,

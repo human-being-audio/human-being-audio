@@ -78,14 +78,14 @@ const parsePolarFixture = (value: unknown): PolarFixtureAnswer => {
 
 const rawAnswer = readFixtureJson("polar-products.json");
 const answer = parsePolarFixture(rawAnswer);
-const [cutline, lineage, edition] = answer.items.map(({ id }) => id);
-const KEYS = ["cutline", "lineage", "tract-form", "edition-2027"] as const;
+const [cutline, subprint, edition] = answer.items.map(({ id }) => id);
+const KEYS = ["cutline", "subprint", "tract-form", "edition-2027"] as const;
 const ENV = {
   POLAR_ACCESS_TOKEN: "polar_oat_test",
   POLAR_PRODUCT_IDS: JSON.stringify({
     cutline,
     "edition-2027": edition,
-    lineage,
+    subprint,
   }),
   POLAR_SERVER: "production",
 } as const;
@@ -186,7 +186,7 @@ void test("the site reads every configured product from Polar in one versioned r
     `${url.origin}${url.pathname}`,
     "https://api.polar.sh/v1/products/"
   );
-  assert.deepEqual(url.searchParams.getAll("id"), [cutline, lineage, edition]);
+  assert.deepEqual(url.searchParams.getAll("id"), [cutline, subprint, edition]);
   assert.equal(url.searchParams.get("limit"), "100");
   const { headers } = firstCall.request;
   assert.equal(headers.get("Authorization"), "Bearer polar_oat_test");

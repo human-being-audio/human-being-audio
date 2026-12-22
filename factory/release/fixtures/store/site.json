@@ -29,7 +29,7 @@
         ]
       }
     },
-    "lineage": {
+    "subprint": {
       "configured": true,
       "product": {
         "name": "Lineage",

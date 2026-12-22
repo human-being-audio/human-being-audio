@@ -13,7 +13,6 @@ import hba3x12 from "../../products/hba-3x12/docs/parameters.json" with { type: 
 import hbaG96 from "../../products/hba-g96/docs/parameters.json" with { type: "json" };
 import isotidal from "../../products/isotidal/docs/parameters.json" with { type: "json" };
 import kindred from "../../products/kindred/docs/parameters.json" with { type: "json" };
-import lineage from "../../products/lineage/docs/parameters.json" with { type: "json" };
 import livecutRedux from "../../products/livecut-redux/docs/parameters.json" with { type: "json" };
 import lumenverb from "../../products/lumenverb/docs/parameters.json" with { type: "json" };
 import orbitTension from "../../products/orbit-tension/docs/parameters.json" with { type: "json" };
@@ -22,6 +21,7 @@ import prismVein from "../../products/prism-vein/docs/parameters.json" with { ty
 import recoil from "../../products/recoil/docs/parameters.json" with { type: "json" };
 import sendust from "../../products/sendust/docs/parameters.json" with { type: "json" };
 import strikeBody from "../../products/strike-body/docs/parameters.json" with { type: "json" };
+import subprint from "../../products/subprint/docs/parameters.json" with { type: "json" };
 import torusGlide from "../../products/torus-glide/docs/parameters.json" with { type: "json" };
 import tractForm from "../../products/tract-form/docs/parameters.json" with { type: "json" };
 import varactor from "../../products/varactor/docs/parameters.json" with { type: "json" };
@@ -44,7 +44,6 @@ import hba3x12Manual from "./manuals/hba-3x12.ts";
 import hbaG96Manual from "./manuals/hba-g96.ts";
 import isotidalManual from "./manuals/isotidal.ts";
 import kindredManual from "./manuals/kindred.ts";
-import lineageManual from "./manuals/lineage.ts";
 import livecutReduxManual from "./manuals/livecut-redux.ts";
 import lumenverbManual from "./manuals/lumenverb.ts";
 import orbitTensionManual from "./manuals/orbit-tension.ts";
@@ -53,6 +52,7 @@ import prismVeinManual from "./manuals/prism-vein.ts";
 import recoilManual from "./manuals/recoil.ts";
 import sendustManual from "./manuals/sendust.ts";
 import strikeBodyManual from "./manuals/strike-body.ts";
+import subprintManual from "./manuals/subprint.ts";
 import torusGlideManual from "./manuals/torus-glide.ts";
 import tractFormManual from "./manuals/tract-form.ts";
 import varactorManual from "./manuals/varactor.ts";
@@ -198,7 +198,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   datum: normalizeReference(datum),
   diptych: normalizeReference(diptych),
   halide: normalizeReference(halide),
-  lineage: normalizeReference(lineage),
+  subprint: normalizeReference(subprint),
   "livecut-redux": normalizeReference(livecutRedux),
   "pole-field": normalizeReference(poleField),
   "prism-vein": normalizeReference(prismVein),
@@ -231,7 +231,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   datum: datumManual,
   diptych: diptychManual,
   halide: halideManual,
-  lineage: lineageManual,
+  subprint: subprintManual,
   "livecut-redux": livecutReduxManual,
   "pole-field": poleFieldManual,
   "prism-vein": prismVeinManual,

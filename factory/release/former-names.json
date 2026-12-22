@@ -74,6 +74,14 @@
       "pluginCode": "Rmnn"
     }
   ],
+  "subprint": [
+    {
+      "slug": "lineage",
+      "name": "Lineage",
+      "bundle": "com.humanbeingmusic.lineage",
+      "pluginCode": "Lng1"
+    }
+  ],
   "vitrelith": [
     {
       "slug": "catenary",

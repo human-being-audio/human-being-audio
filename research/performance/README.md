@@ -64,23 +64,23 @@ Probe a particular sound with `--program` (index in `presets/programs.txt`). Use
 
 ### Waiting until the plug-in is idle
 
-A program can start work on another thread. Lineage renders its print on a worker when a program asks for one, and its engine plays the print from whichever block comes after it lands. Protocol 1 started playback 50 ms after the program change, so the render raced the worker: three launches of Lineage's Lo-Strata Cavern gave three different fingerprints, with RMS from 0.239 to 0.260, and its CPU figures partly measured an engine without a print.
+A program can start work on another thread. Subprint renders its print on a worker when a program asks for one, and its engine plays the print from whichever block comes after it lands. Protocol 1 started playback 50 ms after the program change, so the render raced the worker: three launches of Subprint's Lo-Strata Cavern gave three different fingerprints, with RMS from 0.239 to 0.260, and its CPU figures partly measured an engine without a print.
 
 Protocol 2 waits until the process is idle. After selecting the program the host pumps messages in 20 ms slices. A slice is quiet when the process used under 2 ms of CPU and no other thread was runnable at all five samples, 5 ms apart. macOS reports a thread waiting for a core as running, so a worker starved on a loaded machine still counts. An idle thread woken for a moment does not stay runnable for a whole slice. After ten quiet slices in a row, whatever the worker published is waiting for the first warm-up block. The host knows nothing of the product: it reads only process CPU time and Mach thread states. If the plug-in is still working after 12 s the trial fails.
 
-Measured on the M4 Mac Studio on 12 December 2026, while other sessions compiled (load average 100–240). With protocol 1, 14 of Lineage's 40 factory presets rendered differently on a second launch. With protocol 2 none did, and every product rendered its program 1 identically on both launches. Their median wait was 0.25 s, the 200 ms of quiet plus the first slices, and none took longer than 0.47 s. Lineage's presets without a print took 0.24–0.31 s, and those with one took 0.36–1.7 s. Protocol 1 spent 0.05 s here, so the 156 plug-in trials of a default screen take about half a minute longer.
+Measured on the M4 Mac Studio on 12 December 2026, while other sessions compiled (load average 100–240). With protocol 1, 14 of Subprint's 40 factory presets rendered differently on a second launch. With protocol 2 none did, and every product rendered its program 1 identically on both launches. Their median wait was 0.25 s, the 200 ms of quiet plus the first slices, and none took longer than 0.47 s. Subprint's presets without a print took 0.24–0.31 s, and those with one took 0.36–1.7 s. Protocol 1 spent 0.05 s here, so the 156 plug-in trials of a default screen take about half a minute longer.
 
 Each plug-in trace records `settle_ms`, the time from the end of program selection until playback could start. `run.py` stops after its last trial when a build's renders differ across repetitions, naming the product and block size. The traces stay for diagnosis. Keep at least two repetitions so the check has something to compare. Work that starts only after playback begins, or after 200 ms of silence, is outside the wait. The repetition check catches it when it changes the sound.
 
 ### Waiting for a generated asset
 
-The idle wait already lets a render started by the program finish. To also require that asset and record its fingerprint, choose a unique, stable top-level XML child in the plug-in's session. For Lineage's Velvet Horizon, use `Print`.
+The idle wait already lets a render started by the program finish. To also require that asset and record its fingerprint, choose a unique, stable top-level XML child in the plug-in's session. For Subprint's Velvet Horizon, use `Print`.
 
 ```sh
-"$probe" "$plugins/Lineage.vst3" bass 48000 64 1 --check --wait-for-state-child Print
-python3 research/performance/run.py lineage --probe "$probe" --vst3-dir "$plugins" \
-  --output build/lineage-ready --wait-for-state-child Print --repeats 6
-python3 research/performance/report.py build/lineage-ready --view trials
+"$probe" "$plugins/Subprint.vst3" bass 48000 64 1 --check --wait-for-state-child Print
+python3 research/performance/run.py subprint --probe "$probe" --vst3-dir "$plugins" \
+  --output build/subprint-ready --wait-for-state-child Print --repeats 6
+python3 research/performance/report.py build/subprint-ready --view trials
 ```
 
 The option applies to every selected plug-in and both builds with `--candidate-dir`. The empty host stays unchanged. After program selection, the host polls the session on the message thread with transport stopped, allowing 20 ms of dispatch between reads for up to 12 seconds. It requires exactly one direct child with the case-sensitive tag, then processes one extra silent stopped block before warm-up. A timeout, duplicate, disappearance or change by the final session read invalidates the run.

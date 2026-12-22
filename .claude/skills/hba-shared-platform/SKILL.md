@@ -64,7 +64,7 @@ lacks. Leave these as they are unless the ticket is a format change the founder 
 - Cutline: its own Motion rows (its `Length` and `Send` keys) and a host order that mixes setup parameters in.
 - Kick Stencil (`datum`) and Strike Body: two one-shot hit envelopes and a single LFO on `hba/dsp/lane_math.h`
   rather than Motion lanes.
-- Backplane (`bench`), Phase Weld (`conduit`), Resolvent (`continuum`), Cutline, Subprint (`lineage`), Strike Body
+- Backplane (`bench`), Phase Weld (`conduit`), Resolvent (`continuum`), Cutline, Subprint, Strike Body
   and Tract Form: the older `Matrix.{h,cpp}` instead of `RouteStore`, because they save the macros' names as
   newline-joined text and recall default routes when an old session has none.
 

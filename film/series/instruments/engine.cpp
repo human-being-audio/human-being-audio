@@ -225,7 +225,7 @@ Audio render(const Json& r) {
         return play<rc::Engine>(r, rc::parsePreset(text), rc::findParam);
     if (slug == "tract-form")
         return play<tf::Engine>(r, tf::parsePreset(text), tf::findParam);
-    if (slug == "lineage")
+    if (slug == "subprint")
         return play<ln::Engine>(r, ln::parsePreset(text), ln::findParam);
     if (slug == "torus-glide")
         return play<tg::Engine>(r, tg::parsePresetJson(text), tg::findParam);

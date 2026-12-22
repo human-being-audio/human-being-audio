@@ -62,7 +62,7 @@ instance per drum voice (several MIDI tracks), Tract Form a bass track over a dr
 (`@name`, plus `@bank`, `@matrix`, `@laneNCurve`, `@bundle`, `@mask` depending on the product) and then
 `key<TAB>value<TAB>display name` for every parameter. For a new product, copy the closest file and use that
 product's own preset parser and param spec table; the build script finds the namespace from `core/include/<ns>`.
-If a product's API changes (Lineage's curve serialiser moved to `hba::core::serialiseCurveJson`), fix the .cpp.
+If a product's API changes (Subprint's curve serialiser moved to `hba::core::serialiseCurveJson`), fix the .cpp.
 
 ## A product with no QA set
 
@@ -84,7 +84,7 @@ instrument, clone an instrument (Tract Form) so the device lands on a MIDI track
 - Torus Glide: `TorusGlideMatrix@json`, `TorusGlideModCurves@lane1Curve..lane4Curve` (the Motion modulators), and
   the routes and macro names as the root's `modMatrix` and `macroNames` attributes; strip the old `TorusGlideCurves`.
 - Strike Body: the root may be self-closing; missing PARAMs are added.
-- Lineage: strip `<Print>` (an old print buffer); `LineageCurves@laneNCurve`.
+- Subprint: strip `<Print>` (an old print buffer); `SubprintCurves@laneNCurve`.
 - Datum: strip `<ClickSample>` (its namespaced attributes break the XML parser); `DatumStateJson` holds the kick's
   curves, the kit and the pattern (not the parameters: `state` overrides those on its own).
 - Prism Vein: synthesised root `PrismVein` with `PrismVeinState="2"`, `PrismVeinPresetName`, `chords`, `modMatrix`,

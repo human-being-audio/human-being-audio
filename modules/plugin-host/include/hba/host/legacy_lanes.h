@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-// Sessions the studio's lanes saved before Motion: Tract Form 2 and Lineage 1 kept four `lane{n}` rows, each
+// Sessions the studio's lanes saved before Motion: Tract Form 2 and Subprint 1 kept four `lane{n}` rows, each
 // with a Target choice where Motion has routes. migrateLegacyLanes opens one as Motion: each lane as Mod n, what
 // its Target moved as routes from Mod n.
 

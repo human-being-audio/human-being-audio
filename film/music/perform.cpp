@@ -169,7 +169,7 @@ Audio render(const Json& request) {
         return play<sb::Engine>(request, sb::parsePresetJson(text));
     if (product == "tract-form")
         return play<tf::Engine>(request, tf::parsePreset(text));
-    if (product == "lineage")
+    if (product == "subprint")
         return play<ln::Engine>(request, ln::parsePreset(text));
     if (product == "hba-2x9")
         return play<vl::Engine>(request, vl::parsePreset(text));

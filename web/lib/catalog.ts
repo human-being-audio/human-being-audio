@@ -292,7 +292,7 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 100 factory presets, five Starting Points, Mutate, Undo/Redo and A/B compare.",
   },
-  lineage: {
+  subprint: {
     kind: "Resampling bass synth",
     hue: 166,
     bpm: 172,
@@ -1013,7 +1013,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   kindred: "drums",
   vitrelith: "synths",
   "tract-form": "bass",
-  lineage: "bass",
+  subprint: "bass",
   "strike-body": "drums",
   datum: "drums",
   "pole-field": "filters",
