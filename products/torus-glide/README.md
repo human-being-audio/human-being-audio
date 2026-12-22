@@ -4,6 +4,14 @@
 
 Torus Glide unifies bar-locked Shepard-Risset bass & chord spirals, programmable non-pop polyphonic chord bending, and hybrid Möbius endless chord glides inside a zero-allocation, real-time-safe C++20 + Visage GPU instrument featuring a tactile **2D X/Y Pitch-Manifold Performance Surface**.
 
+## Playing the factory bank
+
+The first 60 of the 100 host programs keep their numbers and their sound with the macros down. Loading a factory sound again gives you its new mappings, so check any automation before replacing a sound in a session. Each preset leaves at least four of the 32 matrix slots free.
+
+- **Lift Off** has 14 Spirals. Hold a low note on **Turbine Alley** and turn **Spool** over two bars. The filter opens first, then the drive catches up as the gate starts to pulse.
+- **Bent Keys** has 13 Copedent sounds. In **Pale Blue Steel**, turn **Bend** slowly through a chord change to hear the five voices arrive at different times.
+- **Night Loops** has 13 Möbius loops. Let **Endless Encore** go round once, then bring up **Encore** to lift the bell and open the gate rhythm into a halo. Turn **Dusk** to soften the top.
+
 ## The Editor
 
 - **Stage:** the note readout (held, it plays), **Drone**, the six XY worlds — **Spiral** (velocity, freeze and reverse × bell), **Möbius** (flow × gravity and halo), **Copedent** (chord morph × stagger), **Abyss** (sub dive × drive), **Risset** (pulse gate × filter focus) and **Void** (interference halo × detune and width) — and the Motion source strip. The world is the manifold as it plays: Spiral's partials rising across log frequency under the bell, Copedent's five voices as ribbons through the chords, Möbius' wrapped copies, with the playhead at the bar. Drag on it to move what you play; with **Touch play** on (the Play page), a press with no key held plays the drone by itself.

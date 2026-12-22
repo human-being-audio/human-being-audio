@@ -114,7 +114,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Shift",
+        "Mirror",
         "Pull",
         "Turn",
         "Snarl",
@@ -152,7 +152,7 @@
         {
             "source": "Macro 1",
             "dest": "filterHz",
-            "amount": 0.6,
+            "amount": 0.31,
             "map": [
                 [
                     0.0,
@@ -173,6 +173,41 @@
                     "line"
                 ]
             ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "morph",
+            "amount": 0.28,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "detune",
+            "amount": 0.49
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputDb",
+            "amount": -0.13
         },
         {
             "source": "Macro 2",
