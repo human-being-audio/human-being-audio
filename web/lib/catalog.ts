@@ -770,7 +770,7 @@ const PRODUCT_DETAILS = {
     credits:
       "72 factory presets with eight macros each. Includes per-note MPE control and four Motion lanes.",
   },
-  soliton: {
+  isotidal: {
     kind: "Spectral synthesizer",
     hue: 292,
     bpm: 104,
@@ -1007,7 +1007,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   halide: "synths",
   vernier: "synths",
   "hba-3x12": "synths",
-  soliton: "synths",
+  isotidal: "synths",
   varactor: "synths",
   sistrum: "drums",
   kindred: "drums",

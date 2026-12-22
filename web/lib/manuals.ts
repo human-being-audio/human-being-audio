@@ -19,7 +19,7 @@ import prismVein from "../../products/prism-vein/docs/parameters.json" with { ty
 import recoil from "../../products/recoil/docs/parameters.json" with { type: "json" };
 import remanence from "../../products/remanence/docs/parameters.json" with { type: "json" };
 import sistrum from "../../products/sistrum/docs/parameters.json" with { type: "json" };
-import soliton from "../../products/soliton/docs/parameters.json" with { type: "json" };
+import isotidal from "../../products/isotidal/docs/parameters.json" with { type: "json" };
 import strikeBody from "../../products/strike-body/docs/parameters.json" with { type: "json" };
 import torusGlide from "../../products/torus-glide/docs/parameters.json" with { type: "json" };
 import tractForm from "../../products/tract-form/docs/parameters.json" with { type: "json" };
@@ -50,7 +50,7 @@ import prismVeinManual from "./manuals/prism-vein.ts";
 import recoilManual from "./manuals/recoil.ts";
 import remanenceManual from "./manuals/remanence.ts";
 import sistrumManual from "./manuals/sistrum.ts";
-import solitonManual from "./manuals/soliton.ts";
+import isotidalManual from "./manuals/isotidal.ts";
 import strikeBodyManual from "./manuals/strike-body.ts";
 import torusGlideManual from "./manuals/torus-glide.ts";
 import tractFormManual from "./manuals/tract-form.ts";
@@ -185,7 +185,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   aperture: normalizeReference(aperture),
   bench: normalizeReference(bench),
   "hba-3x12": normalizeReference(hba3x12),
-  soliton: normalizeReference(soliton),
+  isotidal: normalizeReference(isotidal),
   varactor: normalizeReference(varactor),
   sistrum: normalizeReference(sistrum),
   kindred: normalizeReference(kindred),
@@ -218,7 +218,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   aperture: apertureManual,
   bench: benchManual,
   "hba-3x12": hba3x12Manual,
-  soliton: solitonManual,
+  isotidal: isotidalManual,
   varactor: varactorManual,
   sistrum: sistrumManual,
   kindred: kindredManual,

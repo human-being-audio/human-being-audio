@@ -99,7 +99,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Pull three bands of harmonics apart and hear them meet at the bar line.",
       },
       {
-        slug: "soliton",
+        slug: "isotidal",
         why: "Move the overtones of a chord while its fundamental stays centred.",
       },
       {

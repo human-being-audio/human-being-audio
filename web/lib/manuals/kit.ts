@@ -17,7 +17,7 @@ export const HISTORY_DEPTH = 64;
 // `learn_` member of the product's PluginProcessor.h.
 export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   "hba-3x12": [1, 64, 74],
-  soliton: [1, 64, 74],
+  isotidal: [1, 64, 74],
   varactor: [1, 64, 74],
   sistrum: [1, 4, 64, 74],
   kindred: [64, 74],
@@ -52,7 +52,7 @@ export const MUTATES: readonly ProductSlug[] = [
   "aperture",
   "bench",
   "hba-3x12",
-  "soliton",
+  "isotidal",
   "varactor",
   "sistrum",
   "vitrelith",

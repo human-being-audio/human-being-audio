@@ -688,7 +688,7 @@ DESCRIBED_PRODUCTS = (
     "recoil",
     "remanence",
     "sistrum",
-    "soliton",
+    "isotidal",
     "hba-3x12",
     "strike-body",
     "hba-g96",

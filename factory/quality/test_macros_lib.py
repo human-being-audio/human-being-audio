@@ -49,7 +49,7 @@ class RouteTests(unittest.TestCase):
             "varactor": 48,
             "vitrelith": 48,
             "hba-3x12": 32,
-            "soliton": 32,
+            "isotidal": 32,
             "tract-form": 48,
             "hba-g96": 32,
         }

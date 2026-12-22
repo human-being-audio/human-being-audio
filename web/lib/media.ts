@@ -44,7 +44,7 @@ export interface ProductMediaEntry {
 const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
   kindred: "2026-12-20T01:47:09Z",
   sistrum: "2026-12-20T01:47:09Z",
-  soliton: "2026-12-20T01:47:09Z",
+  isotidal: "2026-12-20T01:47:09Z",
   "hba-3x12": "2026-12-20T13:40:00Z",
   varactor: "2026-12-20T01:47:09Z",
   afterbar: "2026-12-13T06:41:53Z",
@@ -204,8 +204,8 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       [33, "Acid Bandpass Needle / Brushed Vinyl Velvet"],
     ]
   ),
-  soliton: listeningSession(
-    "soliton",
+  isotidal: listeningSession(
+    "isotidal",
     "with a ribbed metal wave",
     "Listen to the upper partials shift over a steady root in chords, bass and plucked notes.",
     [
