@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// What the studio kit reads of Kick Stencil beyond its tables: the scales with ticks of their own, the matrix's groups and
-// its own modulators, the envelopes and the LFO, each a drawn curve.
+// What the studio kit reads of Kick Stencil beyond its tables: the scales with ticks of their own, the matrix's groups
+// and its own modulators, the envelopes and the LFO, each a drawn curve.
 #include "dt/ui/model.h"
 
 #include <algorithm>

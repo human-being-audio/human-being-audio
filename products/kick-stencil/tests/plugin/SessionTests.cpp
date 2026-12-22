@@ -90,7 +90,8 @@ TEST_CASE("Kick Stencil reads values typed into the host the way it shows them",
     CHECK(tune->getText(tune->convertTo0to1(55.0f), 64) == "55.0 Hz A1");
 }
 
-TEST_CASE("A Kick Stencil session keeps its routes with their maps, macro names, curves and macros", "[plugin][recall]") {
+TEST_CASE("A Kick Stencil session keeps its routes with their maps, macro names, curves and macros",
+          "[plugin][recall]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     dt::PluginProcessor source;
     dt::PluginModel model(source);
@@ -198,7 +199,7 @@ TEST_CASE("A starting point and a Mutate are one undo step each, with balanced g
     model.applyArchetype(1);
     CHECK(gestures.balanced());
     CHECK(gestures.begins > 0);
-    CHECK(gestures.unbracketed == 0); // every value it changed, inside a gesture the host sees
+    CHECK(gestures.unbracketed == 0);                  // every value it changed, inside a gesture the host sees
     CHECK(proc.presets.currentName() == "Twin-T 808"); // the name the menu's "Start from" lists
     REQUIRE(model.canUndo());
     model.undo();

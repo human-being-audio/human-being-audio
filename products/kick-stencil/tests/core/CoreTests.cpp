@@ -245,7 +245,8 @@ TEST_CASE("Kick Stencil preset JSON round-trips params, macros, routes with maps
     CHECK_FALSE(dt::parseEnvelopesAndPattern("{\"steps\": ").has_value());
 }
 
-TEST_CASE("A Kick Stencil 1.x preset loads with its velocity laws as routes and its decays as times", "[core][presets]") {
+TEST_CASE("A Kick Stencil 1.x preset loads with its velocity laws as routes and its decays as times",
+          "[core][presets]") {
     const auto old = dt::parsePreset(R"({
         "name": "Old", "tuneHz": 50.0, "beaterTone": 3000.0, "noiseHz": 4000.0, "fmDecayMs": 10.0,
         "noiseDecayMs": 15.0, "velToPunch": 0.4, "shaperType": "Tape", "quality": "4×", "keyTrack": "Kit"
