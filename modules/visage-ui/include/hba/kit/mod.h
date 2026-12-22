@@ -22,6 +22,7 @@ std::string percent(float amount);
 // The menu every control opens on a right-click: what moves it (depth presets, invert, remove), add a
 // source, reset to default, show the matrix.
 void showControlMenu(Context& ctx, visage::Frame& anchor, int param, visage::Point at);
+void showAxesMenu(Context& ctx, visage::Frame& anchor, int x, int y, visage::Point at);
 // A macro's own menu: what it moves, with depth, invert and remove for each; rename; set to zero.
 void showMacroMenu(Context& ctx, visage::Frame& anchor, int macroSource, visage::Point at,
                    std::function<void()> rename);

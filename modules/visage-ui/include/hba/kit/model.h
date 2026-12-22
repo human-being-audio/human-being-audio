@@ -325,6 +325,8 @@ class Model {
     std::function<void(visage::Frame& anchor)> openEditorSizeMenu;
     // Set by the plug-in's editor: the host's preset menu, which a right-click on the preset's name opens.
     std::function<void(visage::Frame& anchor)> openHostPresetMenu;
+    using HostMenu = std::function<void()>;
+    std::function<HostMenu(std::string_view key)> hostParameterMenu;
 
     // Set by the plug-in's editor before it builds the editor, where the processor keeps them: the step of the
     // voicing's Quality the host's offline renders play at (hba/core/render_quality.h; kRenderAsLive for the live
