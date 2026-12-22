@@ -342,6 +342,7 @@ enum class ParamId : std::uint8_t {
     flipHits,
     cutGroove,
     humanise,
+    pitchMode,
 
     count
 };
@@ -425,6 +426,7 @@ constexpr std::string_view captureName(std::size_t code) noexcept {
 inline constexpr std::array<std::string_view, 7> grid{"6", "8", "12", "16", "18", "24", "32"};
 inline constexpr std::array<std::string_view, 2> play{"Always", "Held"};
 inline constexpr std::array<std::string_view, 2> quantize{"Beat", "Bar"};
+inline constexpr std::array<std::string_view, 2> pitchMode{"Tape", "Stretch"};
 inline constexpr std::array<std::string_view, 3> sliceCurve{"Smooth", "Tight", "Linear"};
 inline constexpr std::array<std::string_view, 3> loopLength{"1 bar", "1/2 bar", "1/4 bar"};
 inline constexpr std::array<std::string_view, 2> mode{"Live", "Studio"};
@@ -969,6 +971,7 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::setup(detail::choice(P::flipHits, "flipHits", "Flip Hits", choices::flipHits, 1, S::phrase)),
         detail::setup(detail::amount(P::cutGroove, "cutGroove", "Cut Groove", 0.0f, S::phrase, 1.f)),
         detail::setup(detail::amount(P::humanise, "humanise", "Humanise", 0.0f, S::phrase, 1.f)),
+        detail::setup(detail::choice(P::pitchMode, "pitchMode", "Pitch Mode", choices::pitchMode, 0, S::slice)),
     };
     return hba::core::joinRows(
         std::to_array(fixed),

@@ -1,0 +1,35 @@
+# Pitch, Tape or Stretch, on the pages that pitch a cut: Bounce and Rush (Cut -> Mode) and Slice -> Scatter.
+param procedure 3
+param halftime 1
+focus 0 0
+tick 300
+expect pitchMode 0
+down 117 627
+up 117 627
+expect pitchMode 1
+# A halftime bar and a climbing ratchet, stretched.
+tick 300
+shot pitch-bounce.png
+param rollPitch 700
+param procedure 4
+tick 10
+down 73 627
+up 73 627
+expect pitchMode 0
+down 117 627
+up 117 627
+expect pitchMode 1
+tick 120
+shot pitch-rush.png
+param pitchMin -700
+param pitchMax 700
+param procedure 1
+focus 1 1
+tick 60
+down 73 627
+up 73 627
+expect pitchMode 0
+down 117 627
+up 117 627
+expect pitchMode 1
+shot pitch-scatter.png

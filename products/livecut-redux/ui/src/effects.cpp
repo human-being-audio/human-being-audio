@@ -304,6 +304,7 @@ std::unique_ptr<Page> slicePage(Context& ctx, int tab) {
     }
 
     p.setRole("Each cut's gain, pan and pitch, drawn between these bounds. A block's first cut keeps its pitch.");
+    p.tokens(ParamId::pitchMode, "PITCH", 11.0f, 12.0f);
     const Axis pan{-1.0f, 1.0f}, pitch{-2400.0f, 2400.0f};
     auto& g = p.display();
     g.setInsets(34.0f, 22.0f, 12.0f, 18.0f);

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -24,6 +25,10 @@ namespace livecut::engine
 // next without a seam: play runs at speed 1 (the input itself), stop brakes from
 // the track to silence, and spinUp winds from silence back onto the track.
 enum class TapeMotion : std::uint8_t { cycle, play, stop, spinUp };
+
+// How a Classic cut reads its block. Tape moves pitch and speed together. Keep plays at the recorded speed, so a repeat
+// fills its whole length at its pitch, and half at half that speed, for a halftime bar in the break's own key.
+enum class CutRead : std::uint8_t { tape, keep, half };
 
 // One slice of the incoming audio, replayed from the start of its block.
 // Durations are in subdivision units, so cutting is independent of tempo and
@@ -43,10 +48,18 @@ struct Cut
     // replays the phrase's loop whole, 2 its first half, 3 its first quarter and 4
     // its first eighth. A block's cuts are all replays or none are.
     std::uint8_t loopLevel = 0;
+    CutRead read = CutRead::tape;
 };
 
-// The motion, the fade and the loop level fit in the tail padding, so a cut, and every block plan, stays four doubles.
+// The motion, the fade, the loop level and the read fit in the tail padding, so a cut, and every block plan, stays four
+// doubles.
 static_assert (sizeof (Cut) == 4 * sizeof (double));
+
+// Whether a cut read as tape plays off the recorded speed: a block's first cut plays the input as it arrives, so it can
+// only fall behind it.
+inline bool tapePitched(const Cut& cut, std::size_t index) noexcept HBA_NONBLOCKING {
+    return std::abs(cut.cents) > 1.0e-3f && (index > 0 || cut.cents < 0.0f);
+}
 
 // The largest block is a CutProc11 stutter: under a bar of units, at up to 8 cuts per unit.
 inline constexpr std::size_t maxCutsPerBlock = 256;
@@ -114,6 +127,7 @@ struct CutParameters
     double dutyCycle = 1.0;     // gate of regular cuts
     double fillDutyCycle = 1.0; // gate of stutters, rolls and fills
     float repeatDecay = 0.0f;   // 0..1: gain drop per consecutive repeat in a block (up to -6 dB/step)
+    bool stretch = false;       // a cut's pitch leaves its speed alone, and halftime its pitch
     bool straight = false;      // Every cut on even divisions of the beat; unrelated to WarpCut's straightChance
 
     // CutProc11

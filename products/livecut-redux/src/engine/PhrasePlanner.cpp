@@ -20,6 +20,21 @@ namespace livecut::engine {
 
 static_assert(lc::BlockKind{} == lc::BlockKind::plain, "a block is plain until its procedure says otherwise");
 
+namespace {
+// The modes set a cut's pitch as a tape would. Here a repeat keeps its pitch and gives up the change of speed, and a
+// halftime bar the other way round. A block's first cut plays the input as it arrives, so only halftime moves it.
+void keepTime(std::span<Cut> cuts, lc::BlockKind kind) noexcept HBA_NONBLOCKING {
+    if (kind == lc::BlockKind::halftime) {
+        cuts.front().cents = 0.0f;
+        cuts.front().read = CutRead::half;
+        return;
+    }
+    for (std::size_t i = 1; i < cuts.size(); ++i)
+        if (tapePitched(cuts[i], i))
+            cuts[i].read = CutRead::keep;
+}
+} // namespace
+
 CutProcedure& PhrasePlanner::procedureFor(Procedure p) noexcept HBA_NONBLOCKING {
     switch (p) {
     case Procedure::cutProc11:
@@ -87,6 +102,8 @@ PlannedBlock PhrasePlanner::choose(const BlockContext& context, Procedure proced
         tapeSpinUpNext = false;
         procedureFor(procedure).chooseBlock(random, params, context, list);
         planned.kind = list.kind;
+        if (params.stretch)
+            keepTime(list, list.kind);
     } else
         planned = chooseFracture(context, family, params, fracture, phraseBar, afterSilence);
     const auto blockStart = context.unitsDone;
@@ -205,8 +222,9 @@ double cutRate(const Cut& cut, std::size_t index, FractureProcedure family, cons
         break;
     }
     // As LivePlayer::startBlock plays it.
-    const auto pitched = std::abs(cut.cents) > 1.0e-3f && (index > 0 || cut.cents < 0.0f);
-    return pitched ? std::pow(2.0, cut.cents / 1200.0) : 1.0;
+    if (cut.read != CutRead::tape)
+        return cut.read == CutRead::half ? 0.5 : 1.0;
+    return tapePitched(cut, index) ? std::pow(2.0, cut.cents / 1200.0) : 1.0;
 }
 
 std::uint8_t captureProcedure(Procedure procedure, FractureProcedure family,
