@@ -235,12 +235,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "bench": {
+    "backplane": {
       "name": "Backplane",
-      "artifacts": "plugin/Bench_artefacts/Release",
-      "bundle": "com.humanbeingmusic.bench",
+      "artifacts": "plugin/Backplane_artefacts/Release",
+      "bundle": "com.humanbeingmusic.backplane",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Bnch",
+      "pluginCode": "Bkpl",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,

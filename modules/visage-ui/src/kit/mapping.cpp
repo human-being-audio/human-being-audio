@@ -87,7 +87,7 @@ class MappingEditor final : public Panel {
         : Panel(ctx),
           plotSpot_(add<RowHotspot>(
               ctx, [this] { return "Response of " + selectedName(); }, [this] { openRouteMenu(plotSpot_); })),
-          depthSpot_(add<RowHotspot>(
+          depthSpot_(add<BarHotspot>(
               ctx, [this] { return "Depth of " + selectedName() + ", " + selectedDepth(); },
               [this] { openRouteMenu(depthSpot_); })) {
         gesture_.setValueDivisions(8);

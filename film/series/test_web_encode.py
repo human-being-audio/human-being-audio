@@ -28,7 +28,7 @@ class WebEncode(unittest.TestCase):
         )
 
     def test_mp4_budget_without_reencoding_audio(self):
-        for slug, rate in [("subprint", "1250k"), ("bench", "1380k"), ("kick-stencil", "1410k")]:
+        for slug, rate in [("subprint", "1250k"), ("backplane", "1380k"), ("kick-stencil", "1410k")]:
             with self.subTest(slug=slug):
                 args = enc.video_args("mp4", slug)
                 self.assertEqual(args[args.index("-b:v") + 1], rate)

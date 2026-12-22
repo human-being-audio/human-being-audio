@@ -8,15 +8,17 @@ import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
 import { readProductChangelog } from "../lib/changelog-fs.ts";
 import {
   changelogPath,
-  compareVersionsDesc,
   headingSlug,
-  installedVersion,
   parseReleaseNote,
   rewriteReleaseHref,
   scopedHeadingId,
-  versionAnchor,
 } from "../lib/changelog.ts";
 import { buildSitemap } from "../lib/sitemap.ts";
+import {
+  compareVersionsDesc,
+  installedVersion,
+  versionAnchor,
+} from "../lib/versions.ts";
 
 const RELEASE_NOTE_FILE = /^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?\.md$/u;
 

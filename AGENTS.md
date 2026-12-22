@@ -146,6 +146,8 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - the shared Visage window/timer host `StudioEditorWindow` (`editor_window.h`, with the Tab order a product may rank through `orderFocus`, and `setNarrow`, the column a window narrower than `kNarrowBelow` with fingers shows: each panel at its own `narrowHeight`, the top bar staying put while the rest scrolls under a finger or a wheel)
     - a touch screen's fingers on an editor, the rules an iPad plays by and the desktop tests drive (`touch_router.h`: `TouchRouter`, each finger its own control, a control drawn smaller than 44 points answering in a 44-point square, nearest first, one within 22 points pressed, a held finger opening the control's menu, a double-tap from any fingers, `TakesFingers`, a control that takes several at once, and `smallTargets`, the controls a finger cannot press in a square of a given side; its tests are `modules/visage-ui/tests/FingerTests.cpp`)
       - `KeepsToRow`: a control in a row beside a surface the player drags, pressed above and below only in its own square
+      - `KeepsToSquare`: a control beside places a finger taps on the surface they share, pressed only in its own square
+      - `HasNoMenu`: a control with nothing to hold for, so a finger that rests on it or drags it slowly keeps its press
       - `scrolls` and `pan`: a finger that lands on no control in a narrow column scrolls it once it moves
     - the menu every editor opens, through `Context::showMenu` (`menu.h`: `Menu`, Visage's popup menu; for fingers its rows are 44 points tall, a finger picks as it lifts, one that moves scrolls a list longer than the window, and one outside closes it and presses nothing)
       - drawn in the editor's type, near-black and accent, with a tick beside each option an editor selects (`visage::PopupMenu::select`, the value chosen now) and a dot beside a submenu selected for holding it (its tests are `modules/visage-ui/tests/MenuTests.cpp`, which Diptych's UI tests build)
@@ -265,7 +267,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `prism-vein` — Chord resonator & spectral colour FX: Lattice, Comb, Vocoder & Freeze engines over a mono sub, with Bark auto-tame and per-string MPE (JUCE 9 + Visage 1.0)
   - `hba-2x9` — Dual-filter saw-stack & wavetable polyphonic synthesizer with inter-filter ADAA2 saturation (JUCE 9 + Visage 1.0)
   - `continuum` — Phase-locked partial mover: every partial glides into the harmony you choose, with per-finger MPE targets and echoes that resolve into it (JUCE 9 + Visage 1.0)
-  - `bench` — Phase-coherent 3-way STN & multiband modular FX workstation with drawable Poly-ADAA2 LUTs (JUCE 9 + Visage 1.0)
+  - `backplane` — Phase-coherent 3-way STN & multiband modular FX workstation with drawable Poly-ADAA2 LUTs (JUCE 9 + Visage 1.0)
   - `conduit` — Cross-track acoustic force-field stereo FX with 24-band Bark carving, stereo-azimuth spectral parting, 0° kick-sub phase lock & lock-free Peer Field Bus
   - `diptych` — Dual filter: any two of the shared filter models in series, parallel, left/right or mid/side, with the modulation matrix (JUCE 9 + Visage 1.0)
   - `drive-braid` — Three-band distortion with independent pair and three-way interactions, in development (JUCE 9 + Visage 1.0)

@@ -2,7 +2,7 @@
 // juce::AsyncUpdater for a processor whose update the audio thread asks for: a parameter listener hears automation
 // there, and a session can load there, and JUCE's triggerAsyncUpdate posts to the system queue, which "may block
 // (and in general will do on most OSes)" (juce_AsyncUpdater.h). Here a request only sets an atomic; a timer on the
-// message thread runs handleAsyncUpdate within a tick of it, as Bench's Quality change does.
+// message thread runs handleAsyncUpdate within a tick of it, as Backplane's Quality change does.
 #pragma once
 
 #include <hba/dsp/nonblocking.h>

@@ -149,17 +149,57 @@
         {
             "source": "Macro 1",
             "dest": "morphX",
-            "amount": 1.0
+            "amount": 0.83,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "morphY",
-            "amount": 1.0
+            "amount": 0.78
         },
         {
             "source": "Macro 1",
             "dest": "morphZ",
-            "amount": 0.5
+            "amount": 0.91,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
