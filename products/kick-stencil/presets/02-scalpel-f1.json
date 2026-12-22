@@ -82,7 +82,7 @@
     "lfoPhase": 0.0,
     "lfoDepth": 1.0,
     "macroNames": [
-        "Click",
+        "Needle",
         "Deep",
         "Knock",
         "Short",
@@ -152,7 +152,7 @@
         {
             "source": "Macro 1",
             "dest": "clickAmt",
-            "amount": 1.0,
+            "amount": 0.51,
             "map": [
                 [
                     0,
@@ -176,8 +176,8 @@
         },
         {
             "source": "Macro 1",
-            "dest": "noiseLevel",
-            "amount": 1.0,
+            "dest": "fmDepth",
+            "amount": 0.94,
             "map": [
                 [
                     0,
@@ -186,8 +186,8 @@
                     "smooth"
                 ],
                 [
-                    0.45,
-                    0.64,
+                    0.55,
+                    0.32,
                     0,
                     "smooth"
                 ],
@@ -201,8 +201,8 @@
         },
         {
             "source": "Macro 1",
-            "dest": "noiseDecayMs",
-            "amount": 0.5
+            "dest": "pitchDepth",
+            "amount": 0.686
         },
         {
             "source": "Macro 2",
@@ -237,7 +237,27 @@
         {
             "source": "Macro 8",
             "dest": "envTail",
-            "amount": 0.6
+            "amount": 0.93,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         }
     ],
     "env1Curve": [
