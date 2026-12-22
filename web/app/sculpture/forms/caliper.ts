@@ -7,7 +7,7 @@
 // glide; a tap plays the loop, a playhead running from jaw to jaw and wrapping at the seam, pass
 // after pass, as the voice dies away. A short loop goes round faster than a long one.
 
-import type { Node } from "three/webgpu";
+import type { BufferGeometry, Node } from "three/webgpu";
 
 import { followHand, handInGroup } from "./hand.ts";
 import type { FormBuilder } from "./index.ts";
@@ -31,7 +31,9 @@ const TICK_PITCH = 0.08;
 const VERNIER_TICKS = 11;
 const VERNIER_PITCH = TICK_PITCH * 0.9;
 const VERNIER_ZERO = SLIDE_JAW_X + 0.04;
-const WAVE_SEGMENTS = 96;
+const WAVE_SEGMENTS = 224;
+const WAVE_RADIUS = 0.0125;
+const WHEEL_R = 0.075;
 const STAIR_STEPS = 16;
 const WAVE_Y = -0.15;
 const TWO_PI_RAD = Math.PI * 2;
@@ -51,24 +53,6 @@ const PLAY_LIFT = 0.6;
 const CURSOR_H = 0.34;
 const REST = 1e-3;
 
-// [x, y, z, width, height, depth]
-type Block = readonly [number, number, number, number, number, number];
-
-// Beam, slider and the two jaws: odd ones ride the slider.
-const BODY: readonly Block[] = [
-  [0, BEAM_Y, 0, BEAM_LENGTH, BEAM_H, 0.07],
-  [SLIDE_JAW_X + 0.4, EDGE_Y - SLIDER_H / 2, 0.005, 0.86, SLIDER_H, 0.08],
-  [FIXED_JAW_X, (BEAM_Y + JAW_BOTTOM) / 2, 0, JAW_W, BEAM_Y - JAW_BOTTOM, 0.07],
-  [
-    SLIDE_JAW_X,
-    (EDGE_Y - SLIDER_H / 2 + JAW_BOTTOM) / 2,
-    0.005,
-    JAW_W,
-    EDGE_Y - SLIDER_H / 2 - JAW_BOTTOM,
-    0.08,
-  ],
-];
-
 const gapOf = (slide: number): number =>
   slide + SLIDE_JAW_X - JAW_W / 2 - (FIXED_JAW_X + JAW_W / 2);
 
@@ -80,10 +64,8 @@ const caliper: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
-  accent,
   helpers,
+  solids,
 }) => {
   const {
     Fn,
@@ -102,8 +84,7 @@ const caliper: FormBuilder = ({
     positionLocal,
     TWO_PI,
   } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
-    helpers;
+  const { deform, glassMaterial, lightPipe, strand, strandAt } = helpers;
 
   const sapphire = vec3(0.24, 0.42, 1);
   const ice = vec3(0.84, 0.92, 1);
@@ -138,42 +119,100 @@ const caliper: FormBuilder = ({
     return shape.mul(taper).mul(height);
   });
 
-  const bodyPos = deform(
-    positionLocal.add(vec3(slide.mul(fract(idx.mul(0.5)).mul(2)), 0, 0))
-  );
   const bodyMat = glassMaterial({
+    film: [220, 760],
     color: 0xdc_e6_ff,
-    flatShading: true,
-    roughness: 0.1,
+    metalness: 1,
+    roughness: 0.16,
   });
-  bodyMat.positionNode = bodyPos;
-  bodyMat.iridescenceThicknessNode = filmThickness(220, 760);
-  const bodySeam = printIn(bodyMat, solid);
-  bodyMat.emissiveNode = sapphire
-    .mul(float(0.08).add(U.hit.mul(0.3)))
-    .add(accent.mul(bodySeam.mul(1.6)));
-  const body = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 1, 1, 2, 2, 1),
-    bodyMat,
-    BODY.length
+  bodyMat.positionNode = deform(positionLocal);
+  bodyMat.emissiveNode = sapphire.mul(float(0.03).add(U.hit.mul(0.3)));
+  const part = (geometry: BufferGeometry, x: number, y: number) => {
+    const mesh = new THREE.Mesh(geometry, bodyMat);
+    mesh.position.set(x, y, 0);
+    return mesh;
+  };
+  // A jaw hangs from `top` and tapers to its tip, its measuring face, on `side`, staying upright.
+  const jaw = (top: number, depth: number, side: 1 | -1) => {
+    const length = top - JAW_BOTTOM;
+    const geometry = solids.slab(JAW_W, length, depth, {
+      radius: 0.012,
+      segments: [1, 12, 1],
+    });
+    const position = geometry.getAttribute("position");
+    const face = (side * JAW_W) / 2;
+    for (let i = 0; i < position.count; i += 1) {
+      const down = THREE.MathUtils.smoothstep(
+        0.5 - position.getY(i) / length,
+        0.35,
+        1
+      );
+      position.setX(i, face + (position.getX(i) - face) * (1 - 0.62 * down));
+    }
+    return geometry;
+  };
+  const beam = part(
+    solids.slab(BEAM_LENGTH, BEAM_H, 0.07, {
+      radius: 0.016,
+      segments: [24, 1, 1],
+    }),
+    0,
+    BEAM_Y
   );
-  const bodyWire = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 1, 1, 1, 1, 1),
-    wireMaterial(sapphire, wireOpacity),
-    BODY.length
+  const fixedJaw = part(
+    jaw(BEAM_Y, 0.07, 1),
+    FIXED_JAW_X,
+    (BEAM_Y + JAW_BOTTOM) / 2
   );
-  bodyWire.material.positionNode = bodyPos;
+  // The slider: its body, its jaw and the thumb wheel that rolls it along the beam.
+  const carriage = new THREE.Group();
+  const wheelGeo = solids.turned(
+    [
+      [0, -0.045],
+      [WHEEL_R * 0.36, -0.045],
+      [WHEEL_R * 0.42, -0.018],
+      [WHEEL_R * 0.72, -0.018],
+      [WHEEL_R * 0.78, -0.036],
+      [WHEEL_R, -0.036],
+      [WHEEL_R, 0.036],
+      [WHEEL_R * 0.78, 0.036],
+      [WHEEL_R * 0.72, 0.018],
+      [WHEEL_R * 0.42, 0.018],
+      [WHEEL_R * 0.36, 0.045],
+      [0, 0.045],
+    ],
+    { chamfer: 0.005, turns: 288 }
+  );
+  const rim = wheelGeo.getAttribute("position");
+  for (let i = 0; i < rim.count; i += 1) {
+    const x = rim.getX(i);
+    const z = rim.getZ(i);
+    const knurl =
+      Math.hypot(x, z) > WHEEL_R * 0.9
+        ? 1 + 0.045 * Math.cos(Math.atan2(z, x) * 36)
+        : 1;
+    rim.setXYZ(i, x * knurl, rim.getY(i), z * knurl);
+  }
+  wheelGeo.rotateX(Math.PI / 2).computeVertexNormals();
+  const wheel = part(wheelGeo, SLIDE_JAW_X + 0.66, EDGE_Y - SLIDER_H - 0.02);
+  carriage.add(
+    part(
+      solids.slab(0.86, SLIDER_H, 0.09, { radius: 0.02, segments: [12, 1, 1] }),
+      SLIDE_JAW_X + 0.4,
+      EDGE_Y - SLIDER_H / 2
+    ),
+    part(
+      jaw(EDGE_Y - SLIDER_H / 2, 0.08, -1),
+      SLIDE_JAW_X,
+      (EDGE_Y - SLIDER_H / 2 + JAW_BOTTOM) / 2
+    ),
+    wheel
+  );
 
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const s = new THREE.Vector3();
   const v = new THREE.Vector3();
-  for (const [i, [x, y, z, w, h, d]] of BODY.entries()) {
-    m.compose(v.set(x, y, z), q, s.set(w, h, d));
-    body.setMatrixAt(i, m);
-  }
-  bodyWire.instanceMatrix = body.instanceMatrix;
-
   // The engraved ticks: the main scale's rising from the beam's lower edge, the vernier's hanging
   // from the slider's upper edge. The vernier tick that lines up with a main tick is the
   // reading, and lights.
@@ -196,8 +235,7 @@ const caliper: FormBuilder = ({
   const reading = exp(offGrid.div(0.005).pow(2).negate()).mul(sliding);
   tickMat.emissiveNode = mix(ice.mul(0.75), sapphire.mul(1.1), sliding)
     .mul(float(0.55).add(U.hit.mul(0.5)))
-    .add(ice.mul(reading.mul(1.6)))
-    .add(accent.mul(printIn(tickMat, solid).mul(1.4)));
+    .add(ice.mul(reading.mul(1.6)));
   const ticks = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.008, 1, 0.012),
     tickMat,
@@ -216,37 +254,25 @@ const caliper: FormBuilder = ({
     ticks.setMatrixAt(MAIN_TICKS + j, m);
   }
 
-  // The captured loop: a ribbon of light across the gap between the jaws, one segment per
-  // instance laid from one point of the wave to the next.
-  const loopAt = (t: Node<"float">): Node<"vec3"> =>
-    vec3(
-      mix(gapA, gapB, t),
-      waveAt(t).mul(playheadAt(t).mul(PLAY_LIFT).add(1)).add(WAVE_Y),
-      0.03
-    );
-  const from = loopAt(idx.div(WAVE_SEGMENTS));
-  const to = loopAt(idx.add(1).div(WAVE_SEGMENTS));
-  const along = to.sub(from);
-  const across = vec3(along.y.negate(), along.x, 0).normalize();
-  const loopMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x05_07_10,
-    metalness: 0,
-    roughness: 0.6,
-  });
-  loopMat.positionNode = deform(
-    mix(from, to, positionLocal.x.add(0.5))
-      .add(across.mul(positionLocal.y))
-      .add(vec3(0, 0, positionLocal.z))
+  // The captured loop: a thread of light across the gap between the jaws.
+  const wire = lightPipe(
+    mix(sapphire, ice, abs(waveAt(strandAt)).div(height).clamp(0, 1))
+      .mul(float(1.25).add(U.hit.mul(1.2)))
+      .add(ice.mul(playheadAt(strandAt).mul(6)))
   );
-  const crest = abs(from.y.sub(WAVE_Y)).div(height).clamp(0, 1);
-  loopMat.emissiveNode = mix(sapphire, ice, crest)
-    .mul(float(1.5).add(U.hit.mul(1.2)))
-    .add(ice.mul(playheadAt(idx.add(0.5).div(WAVE_SEGMENTS)).mul(6)))
-    .add(accent.mul(printIn(loopMat, solid).mul(1.4)));
-  const loop = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 0.016, 0.016),
-    loopMat,
-    WAVE_SEGMENTS
+  wire.positionNode = strand(
+    (t) =>
+      vec3(
+        mix(gapA, gapB, t),
+        waveAt(t).mul(playheadAt(t).mul(PLAY_LIFT).add(1)).add(WAVE_Y),
+        0.03
+      ),
+    (t) => playheadAt(t).mul(0.9).add(1).mul(WAVE_RADIUS),
+    [0, 0, 1]
+  );
+  const loop = new THREE.Mesh(
+    solids.strand({ reach: 1, segments: WAVE_SEGMENTS, sides: 10 }),
+    wire
   );
 
   // The converter's sample-and-hold of the same loop: held, quantised treads behind it, coarser
@@ -266,45 +292,34 @@ const caliper: FormBuilder = ({
     vec3(
       positionLocal.x.mul(tread).add(mix(gapA, gapB, stepT)),
       positionLocal.y.add(held).add(WAVE_Y),
-      positionLocal.z.sub(0.05)
+      positionLocal.z.sub(0.09)
     )
   );
   stairMat.emissiveNode = sapphire
-    .mul(float(0.42).add(U.hit.mul(0.4)))
-    .add(ice.mul(playheadAt(stepT).mul(1.6)))
-    .add(accent.mul(printIn(stairMat, solid)));
+    .mul(float(0.2).add(U.hit.mul(0.4)))
+    .add(ice.mul(playheadAt(stepT).mul(1.6)));
   const stairs = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 0.014, 0.03),
+    solids.slab(1, 0.014, 0.03, { bevel: 2, radius: 0.006 }),
     stairMat,
     STAIR_STEPS
   );
 
   // The playhead's cursor, a line of light across the wave.
-  const cursorMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x05_07_10,
-    metalness: 0,
-    roughness: 0.6,
-  });
-  cursorMat.emissiveNode = ice.mul(voice.mul(4).add(0.5));
   const cursor = new THREE.Mesh(
-    new THREE.BoxGeometry(0.012, CURSOR_H, 0.012),
-    cursorMat
+    new THREE.CapsuleGeometry(0.008, CURSOR_H, 6, 12),
+    lightPipe(ice.mul(voice.mul(4).add(0.5)))
   );
   cursor.position.set(0, WAVE_Y, 0.045);
   cursor.visible = false;
 
-  // Their shaders move them, so their bounds would lie.
-  for (const mesh of [body, bodyWire, ticks, loop, stairs]) {
-    mesh.frustumCulled = false;
-  }
-  group.add(body, bodyWire, ticks, stairs, loop, cursor);
+  group.add(beam, fixedJaw, carriage, ticks, stairs, loop, cursor);
   group.rotation.set(0.18, -0.3, 0);
 
   // A caliper is flat, and the stage's camera orbits without end: seen edge-on it would vanish to
   // a line. So the caliper turns after the camera, lagging it, and is always seen face-on or at
   // three-quarters; the lag and a slow sway keep it turning.
   let cameraAz = 0;
-  body.onBeforeRender = (_renderer, _scene, camera) => {
+  beam.onBeforeRender = (_renderer, _scene, camera) => {
     cameraAz = Math.atan2(camera.position.x, camera.position.z);
   };
   let facing = Number.NaN;
@@ -372,6 +387,8 @@ const caliper: FormBuilder = ({
         voice.value = 0;
       }
     }
+    carriage.position.x = slider.value + U.hit.value * 0.04;
+    wheel.rotation.z = -slider.value / WHEEL_R;
     const left = FIXED_JAW_X + JAW_W / 2;
     cursor.visible = voice.value > 0;
     cursor.position.x = left + gapOf(slider.value) * play.value;

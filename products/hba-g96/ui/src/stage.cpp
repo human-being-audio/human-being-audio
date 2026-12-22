@@ -3,7 +3,7 @@
 //   Left/Centre (x=24..852, y=14..358): Interactive 2D Voronoi Timbre-Terrain canvas (96 inset translucent facets,
 //     smooth MapMode vertex morphing, live Orbit trajectory, Spatial Radius ring, firing cell tendrils, mouse Touch
 //     play, right-click Freeze lock, wheel Grain Size, Shift+wheel Radius, Load Sample & WAV drag-out).
-//   Right Top (x=872..1256, y=14..158): Live zoomed Extrema-Locked Grain & adaptive C^2 Window Prism.
+//   Right Top (x=872..1256, y=14..158): Live zoomed Extrema-Locked Grain & adaptive Window Prism.
 //   Right Bottom (x=872..1256, y=170..358): 2D CUTOFF x WARMTH Performance Sculpt Pad over live 32-band spectrum,
 //     exact 23-model FilterResponse curve, and SUB MONO correlation meter.
 //   Bottom Strip (x=24..1256, y=368..404): Clickable Station tabs with live summaries.
@@ -645,8 +645,7 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             const auto [u, v] = pixelToMap(e.position.x, e.position.y);
             ctx_.model.beginPair(ParamId::cursorX, ParamId::cursorY);
             ctx_.model.beginJoined(ParamId::freeze);
-            ctx_.model.set(ParamId::cursorX, u);
-            ctx_.model.set(ParamId::cursorY, v);
+            setCursor(u, v);
             ctx_.model.set(ParamId::freeze, flagOf(ctx_, ParamId::freeze) ? 0.0f : 1.0f);
             ctx_.model.end(ParamId::freeze);
             ctx_.model.endPair(ParamId::cursorX, ParamId::cursorY);
@@ -844,9 +843,14 @@ class VoronoiCanvas final : public visage::Frame, public Live {
 
     void applyDragAt(float px, float py) {
         const auto [u, v] = pixelToMap(px, py);
-        ctx_.model.set(ParamId::cursorX, u);
-        ctx_.model.set(ParamId::cursorY, v);
+        setCursor(u, v);
         redraw();
+    }
+
+    // Puts the cursor's ring at (u, v), whatever the routes add to it at rest.
+    void setCursor(float u, float v) {
+        ctx_.model.set(ParamId::cursorX, ctx_.model.throughRoutes(ParamId::cursorX, u));
+        ctx_.model.set(ParamId::cursorY, ctx_.model.throughRoutes(ParamId::cursorY, v));
     }
 
     void addChipHotspots() {
@@ -1020,7 +1024,7 @@ class GrainPrismCard final : public visage::Frame, public Live {
                  visage::Font::kCenter, pillW, act ? t.accent : t.ink);
         }
 
-        // Waveform & C^2 Adaptive Grain Window plot.
+        // Waveform & Adaptive Grain Window plot.
         const visage::Bounds graph = plot();
         const float gx = graph.x(), gy = graph.y(), gw = graph.width(), gh = graph.height();
         const float midY = gy + gh * 0.54f;
@@ -1067,7 +1071,7 @@ class GrainPrismCard final : public visage::Frame, public Live {
             }
         }
 
-        // Draw primary glowing C^2 adaptive window envelope!
+        // Draw primary glowing adaptive window envelope!
         {
             float prevX = 0.0f, prevY = 0.0f;
             canvas.setColor(iceLight());
@@ -1198,8 +1202,9 @@ class GrainPrismCard final : public visage::Frame, public Live {
         const visage::Bounds graph = plot();
         const float u = std::clamp((px - graph.x()) / graph.width(), 0.0f, 1.0f);
         const float v = std::clamp(1.0f - (py - graph.y()) / graph.height(), 0.0f, 1.0f);
-        ctx_.model.set(ParamId::grainSizeMs, 18.0f * std::pow(20.0f, u));
-        ctx_.model.set(ParamId::smoothness, v);
+        const float ms = 18.0f * std::pow(20.0f, u);
+        ctx_.model.set(ParamId::grainSizeMs, ctx_.model.throughRoutes(ParamId::grainSizeMs, ms));
+        ctx_.model.set(ParamId::smoothness, ctx_.model.throughRoutes(ParamId::smoothness, v));
         redraw();
     }
 
@@ -1298,12 +1303,13 @@ class SculptPadCard final : public visage::Frame, public Live {
 
         // 1. Live 32-band logarithmic output spectrum softly behind the filter curve.
         if (snap.active) {
-            const float barW = gw / static_cast<float>(kTelemetrySpecBins);
             for (int b = 0; b < kTelemetrySpecBins; ++b) {
+                const float x0 = gx + freqToUnit(static_cast<float>(spectrumBandHz(b - 0.5))) * gw;
+                const float x1 = gx + freqToUnit(static_cast<float>(spectrumBandHz(b + 0.5))) * gw;
                 const float lvl = std::clamp(snap.spectrum[static_cast<std::size_t>(b)], 0.0f, 1.0f);
                 const float bh = lvl * gh * 0.82f;
                 canvas.setColor(hba::ui::colour::withAlpha(t.accent, 0.14f + 0.18f * lvl));
-                canvas.rectangle(gx + static_cast<float>(b) * barW, gy + gh - bh, std::max(1.0f, barW - 1.5f), bh);
+                canvas.rectangle(x0, gy + gh - bh, std::max(1.0f, x1 - x0 - 1.5f), bh);
             }
         }
 
@@ -1422,8 +1428,9 @@ class SculptPadCard final : public visage::Frame, public Live {
         const visage::Bounds graph = plot();
         const float u = std::clamp((px - graph.x()) / graph.width(), 0.0f, 1.0f);
         const float v = std::clamp(1.0f - (py - graph.y()) / graph.height(), 0.0f, 1.0f);
-        ctx_.model.set(ParamId::filterCutoff, unitToFreq(u));
-        ctx_.model.set(shiftDrag_ ? ParamId::filterRes : ParamId::warmth, v);
+        const ParamId yParam = shiftDrag_ ? ParamId::filterRes : ParamId::warmth;
+        ctx_.model.set(ParamId::filterCutoff, ctx_.model.throughRoutes(ParamId::filterCutoff, unitToFreq(u)));
+        ctx_.model.set(yParam, ctx_.model.throughRoutes(yParam, v));
         redraw();
     }
 

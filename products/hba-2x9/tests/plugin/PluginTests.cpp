@@ -11,6 +11,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <hba/core/wav.h>
+#include <hba/kit/library.h>
 
 #include <algorithm>
 #include <cmath>
@@ -365,6 +366,54 @@ TEST_CASE("HBA-2X9: a dropped WAV switches to its bank inside host gestures, as 
     model.undo();
     CHECK_FALSE(model.canUndo());
     CHECK(model.get(vl::ParamId::osc1Wave) == Catch::Approx(3.0f));
+}
+
+TEST_CASE("HBA-2X9's library prints each preset as it plays", "[plugin][presets][truth]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    vl::PluginProcessor proc;
+    vl::PluginModel model(proc);
+    const auto& all = proc.presets.all();
+    REQUIRE(all.size() >= 72);
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        const auto& preset = all[i];
+        INFO(preset.name);
+        std::uint64_t key = 0;
+        std::function<std::array<float, 24>()> job;
+        REQUIRE(model.presetPrint(static_cast<int>(i), key, job));
+
+        vl::Engine engine;
+        engine.prepare(48000.0, 256, 1);
+        engine.setModMatrix(preset.modMatrix);
+        engine.setCustomLfoCurves(preset.curves);
+        engine.setPlayMode(static_cast<vl::PlayMode>(preset.params.choice(vl::ParamId::playMode)));
+        engine.noteOn(45, 0.88f);
+        vl::Transport transport{};
+        transport.bpm = 128.0;
+        transport.playing = true;
+        std::vector<float> left(14400), right(14400);
+        for (std::size_t at = 0; at < left.size(); at += 256) {
+            const int n = static_cast<int>(std::min<std::size_t>(256, left.size() - at));
+            engine.process(preset.params, transport, left.data() + at, right.data() + at, n);
+            transport.ppq += transport.bpm / 60.0 / 48000.0 * n;
+        }
+        const auto played = hba::kit::measurePrint(left, right, 48000.0), printed = job();
+        float apart = 0.0f;
+        for (std::size_t band = 0; band < played.size(); ++band)
+            apart = std::max(apart, std::abs(played[band] - printed[band]));
+        CHECK(apart < 0.01f);
+    }
+
+    // A preset saved again with another route or LFO shape is drawn again.
+    vl::Preset preset = all[0];
+    std::uint64_t before = 0, routed = 0, shaped = 0;
+    std::function<std::array<float, 24>()> job;
+    vl::ui::printPreset(preset, before, job);
+    preset.modMatrix[31] = {vl::ModSource::velocity, vl::ModDest::drive, 0.5f};
+    vl::ui::printPreset(preset, routed, job);
+    CHECK(routed != before);
+    preset.curves[1] = hba::dsp::Curve{};
+    vl::ui::printPreset(preset, shaped, job);
+    CHECK(shaped != routed);
 }
 
 TEST_CASE("HBA-2X9 saves no preset under an empty name and keeps the current one", "[plugin][presets]") {

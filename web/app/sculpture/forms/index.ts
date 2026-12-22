@@ -1,76 +1,48 @@
-// One sculpture per plug-in (lib/catalog.ts `form`). Each module's default export builds its form
-// into `kit.group` and may return update(dt, moving), called every frame the form is on screen, or
-// a FormPlay when it plays its own gesture (../gestures.ts).
+// One sculpture per plug-in (lib/catalog.ts `form`). Each module's default export builds its form,
+// finished, into `kit.group` and may return update(dt, moving), called every frame the form is on
+// screen, or a FormPlay when it plays its own gesture (../gestures.ts). The stage prints it in and
+// out (../materials.ts), so a form never handles its own arrival.
 //
-// kit: { THREE, TSL, U, stage, hand, id, group, solid, wire, wireOpacity, accent, helpers, addons }
+// kit: { THREE, TSL, U, stage, hand, id, group, accent, helpers, solids }
 //   U        shared uniforms: time, bars (the plug-in's tempo), slice, formant, open, chaos (the
 //            console's macros, 0–1), twist, squash (drag springs), hit, swell, seed
 //   hand     the pointer on the grab zone (StageHand); the twist and squash springs stay at rest
 //            for a form that plays its own gesture
 //   id       the form's own id, to tell its own presses (hand.form) from the next form's while it
 //            fades out
-//   solid    0 → 1 while the form prints in; wire is its blueprint, shown first
 //   accent   the plug-in's colour, linear sRGB
-//   helpers  deform(p) (twist and squash), displace(field) → a displaced surface's position and
-//            its position with its true normal (for smooth shading without flatShading),
-//            printIn(material, solid) → seam glow, glassMaterial(),
-//            wireMaterial(glow, opacity), filmThickness(lo, hi), spectrum(t), fresnel(), seedInt
-//   addons   three's example geometries the forms use (RoundedBoxGeometry)
-// Forms import nothing at runtime (three arrives in the kit), so Node tests can load this registry.
+//   helpers  deform(p) (twist and squash), displace(field) → a displaced surface with its true
+//            normal, strand(curve, radius, across) → a round tube along a curve, glassMaterial(),
+//            lightPipe(light), spectrum(t), fresnel(), seedInt
+//   solids   slab() (a box with rounded edges), prism() (a rounded n-sided
+//            bar), turned() (lathe work), gem() (a cut octahedron) and strand() (the rod
+//            helpers.strand bends)
+// Forms import nothing at runtime (three arrives in the kit), and each is its own chunk: a page
+// loads the sculptures it shows.
 
-import type { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type * as TslModule from "three/tsl";
 import type * as ThreeWebGpu from "three/webgpu";
 import type {
   Group,
   MeshPhysicalNodeMaterial,
   MeshPhysicalNodeMaterialParameters,
-  MeshStandardNodeMaterial,
   Node,
-  NodeMaterial,
   UniformNode,
   Vector3,
 } from "three/webgpu";
 
-import caliper from "./caliper.ts";
-import chladni from "./chladni.ts";
-import clusters from "./clusters.ts";
-import clutch from "./clutch.ts";
-import dipole from "./dipole.ts";
-import fold from "./fold.ts";
-import geodesic from "./geodesic.ts";
-import helix from "./helix.ts";
-import horizon from "./horizon.ts";
-import iris from "./iris.ts";
-import lattice from "./lattice.ts";
-import membrane from "./membrane.ts";
-import monoliths from "./monoliths.ts";
-import octahedron from "./octahedron.ts";
-import panels from "./panels.ts";
-import pendulum from "./pendulum.ts";
-import piston from "./piston.ts";
-import prisms from "./prisms.ts";
-import ribbons from "./ribbons.ts";
-import rings from "./rings.ts";
-import roll from "./roll.ts";
-import spools from "./spools.ts";
-import strata from "./strata.ts";
-import tide from "./tide.ts";
-import triad from "./triad.ts";
-import tube from "./tube.ts";
-import voronoi from "./voronoi.ts";
-import vortex from "./vortex.ts";
-import wavetable from "./wavetable.ts";
+import type { Solids } from "../solids.ts";
 
 export type ThreeWebGpuModule = typeof ThreeWebGpu;
 export type ThreeTslModule = typeof TslModule;
-export type RoundedBoxGeometryCtor = typeof RoundedBoxGeometry;
 
 export type MacroName = "chaos" | "formant" | "open" | "slice";
 export type StageMacros = Record<MacroName, number>;
 
 export interface SculptureStageState {
   form: string | null;
+  // The form the page will ask for next, loaded ahead while this one is on show.
+  next: string | null;
   pluginId: string | null;
   hue: number;
   bpm: number;
@@ -132,23 +104,25 @@ export interface StageHelpers {
   readonly deform: (p: Node<"vec3">) => Node<"vec3">;
   readonly displace: (
     field: (p: Node<"vec3">, n: Node<"vec3">) => Node<"vec3">
-  ) => { readonly position: Node<"vec3">; readonly shaded: Node<"vec3"> };
-  readonly printIn: (
-    material: NodeMaterial,
-    presence: Node<"float">
-  ) => Node<"float">;
-  readonly filmThickness: (lo: number, hi: number) => Node<"float">;
-  readonly glassMaterial: (
+  ) => Node<"vec3">;
+  readonly strand: (
+    curve: (t: Node<"float">) => Node<"vec3">,
+    radius: (t: Node<"float">) => Node<"float">,
+    across: readonly [number, number, number]
+  ) => Node<"vec3">;
+  // How far along its strand a point is, 0 to 1.
+  readonly strandAt: Node<"float">;
+  readonly glassMaterial: (opts?: GlassOptions) => MeshPhysicalNodeMaterial;
+  // A frosted tube lit from inside by `light`, already bent by deform().
+  readonly lightPipe: (
+    light: Node<"vec3"> | Node<"color" | "vec3">,
     opts?: MeshPhysicalNodeMaterialParameters
   ) => MeshPhysicalNodeMaterial;
-  readonly wireMaterial: (
-    glow: Node<"color"> | Node<"vec3">,
-    opacity: Node<"float">
-  ) => MeshStandardNodeMaterial;
 }
 
-export interface StageAddons {
-  readonly RoundedBoxGeometry: RoundedBoxGeometryCtor;
+export interface GlassOptions extends MeshPhysicalNodeMaterialParameters {
+  // The thin film's thickness range in nanometres, where it has one (iridescence).
+  readonly film?: readonly [number, number];
 }
 
 export interface FormKit {
@@ -159,11 +133,8 @@ export interface FormKit {
   readonly hand: StageHand;
   readonly id: string;
   readonly group: Group;
-  readonly solid: UniformNode<"float">;
-  readonly wire: UniformNode<"float">;
-  readonly wireOpacity: Node<"float">;
   readonly accent: UniformNode<"color">;
-  readonly addons: StageAddons;
+  readonly solids: Solids;
   readonly helpers: StageHelpers;
 }
 
@@ -176,34 +147,36 @@ export interface FormPlay {
 }
 export type FormBuilder = (kit: FormKit) => FormPlay | FormUpdate | undefined;
 
-export const FORM_BUILDERS: Record<string, FormBuilder> = {
-  caliper,
-  chladni,
-  dipole,
-  geodesic,
-  helix,
-  horizon,
-  ribbons,
-  tide,
-  fold,
-  clutch,
-  clusters,
-  iris,
-  lattice,
-  pendulum,
-  membrane,
-  monoliths,
-  octahedron,
-  panels,
-  piston,
-  prisms,
-  rings,
-  roll,
-  spools,
-  strata,
-  triad,
-  tube,
-  voronoi,
-  vortex,
-  wavetable,
+export type FormLoader = () => Promise<{ readonly default: FormBuilder }>;
+
+export const FORM_BUILDERS: Readonly<Record<string, FormLoader>> = {
+  caliper: async () => await import("./caliper.ts"),
+  chladni: async () => await import("./chladni.ts"),
+  clusters: async () => await import("./clusters.ts"),
+  clutch: async () => await import("./clutch.ts"),
+  dipole: async () => await import("./dipole.ts"),
+  fold: async () => await import("./fold.ts"),
+  geodesic: async () => await import("./geodesic.ts"),
+  helix: async () => await import("./helix.ts"),
+  horizon: async () => await import("./horizon.ts"),
+  iris: async () => await import("./iris.ts"),
+  lattice: async () => await import("./lattice.ts"),
+  membrane: async () => await import("./membrane.ts"),
+  monoliths: async () => await import("./monoliths.ts"),
+  octahedron: async () => await import("./octahedron.ts"),
+  panels: async () => await import("./panels.ts"),
+  pendulum: async () => await import("./pendulum.ts"),
+  piston: async () => await import("./piston.ts"),
+  prisms: async () => await import("./prisms.ts"),
+  ribbons: async () => await import("./ribbons.ts"),
+  rings: async () => await import("./rings.ts"),
+  roll: async () => await import("./roll.ts"),
+  spools: async () => await import("./spools.ts"),
+  strata: async () => await import("./strata.ts"),
+  tide: async () => await import("./tide.ts"),
+  triad: async () => await import("./triad.ts"),
+  tube: async () => await import("./tube.ts"),
+  voronoi: async () => await import("./voronoi.ts"),
+  vortex: async () => await import("./vortex.ts"),
+  wavetable: async () => await import("./wavetable.ts"),
 };

@@ -7,6 +7,8 @@
 #include <hba/host/studio_plugin_model.h>
 
 #include <array>
+#include <cstdint>
+#include <functional>
 #include <memory>
 
 namespace vl {
@@ -30,7 +32,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     }
     void setModSlot(int index, const ModSlot& slot) override { processor_.setModSlot(index, slot); }
     std::string userWavName() const override { return processor_.userWavName(); }
-    // A dropped WAV, as one undo step.
+    // A dropped WAV, as one undo step. One that does not load says why in a dialog.
     bool importUserWav(const juce::File& file);
 
     const StageScope* stageScope() const override { return &processor_.engine().stageScope(); }
@@ -42,7 +44,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void refreshVisuals() override { visuals_ = processor_.telemetry.read(); }
     const TelemetrySnapshot& visuals() override { return visuals_; }
 
-    bool presetParams(int index, Params& out) const override;
+    bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
     void savePreset() override { savePresetAs("Custom HBA-2X9"); }
 
     // A variation is measured as a held note plays.

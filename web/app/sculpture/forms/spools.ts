@@ -70,6 +70,7 @@ const ribbon = (
 ) => {
   const points: number[] = [];
   const along: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
   const normal = new THREE.Vector3();
   const across = new THREE.Vector3();
@@ -91,6 +92,7 @@ const ribbon = (
         .addScaledVector(across, 0.145 * Math.sin(a));
       points.push(vertex.x, vertex.y, vertex.z);
       along.push(t);
+      uvs.push(i / steps, j / sides);
       const k = i * sides + j;
       const l = i * sides + ((j + 1) % sides);
       const next = ((i + 1) % steps) * sides;
@@ -102,6 +104,7 @@ const ribbon = (
     "position",
     new THREE.Float32BufferAttribute(points, 3)
   );
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setAttribute("along", new THREE.Float32BufferAttribute(along, 1));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
@@ -149,11 +152,9 @@ const spools: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
   accent,
   helpers,
-  addons,
+  solids,
 }) => {
   const {
     vec3,
@@ -170,8 +171,7 @@ const spools: FormBuilder = ({
     uniform,
     uniformArray,
   } = TSL;
-  const { printIn, wireMaterial, displace, glassMaterial, filmThickness } =
-    helpers;
+  const { displace, glassMaterial } = helpers;
 
   const path = loopPath(THREE);
   const loopLength = path.getLength();
@@ -205,7 +205,7 @@ const spools: FormBuilder = ({
     );
   }
   // Howling, the tape warps in a wave that runs along it.
-  const { position, shaded } = displace((p) =>
+  const shaded = displace((p) =>
     vec3(0, 1, 0.35).mul(
       sin(p.x.mul(7.3).add(p.y.mul(5.1)).sub(U.time.mul(13)))
         .mul(0.03)
@@ -214,27 +214,23 @@ const spools: FormBuilder = ({
   );
 
   const tape = glassMaterial({
+    film: [240, 740],
     color: 0xff_dd_ab,
-    roughness: 0.19,
     iridescence: 0.58,
+    metalness: 1,
+    roughness: 0.19,
   });
   tape.positionNode = shaded;
-  tape.iridescenceThicknessNode = filmThickness(240, 740);
   const pass = fract(U.bars).div(TAP).sub(2.5).mul(PITCH);
   const light = exp(abs(positionGeometry.x.sub(pass)).mul(-12)).mul(
     float(1).sub(smooth(BASE, BASE + 0.18, positionGeometry.y))
   );
   const hot = vec3(1, 0.48, 0.13);
   tape.emissiveNode = accent
-    .mul(float(0.128).add(light.mul(3)).add(U.hit).add(printIn(tape, solid)))
+    .mul(float(0.128).add(light.mul(3)).add(U.hit))
     .add(mix(vec3(1, 0.92, 0.8), hot, howl).mul(pulseGlow.mul(3.4)))
     .add(hot.mul(howl.mul(0.35)));
-  const loop = new THREE.Mesh(ribbon(THREE, path, 112, 14, seam), tape);
-  const wire = new THREE.Mesh(
-    ribbon(THREE, path, 48, 4, seam),
-    wireMaterial(accent, wireOpacity)
-  );
-  wire.material.positionNode = position;
+  const loop = new THREE.Mesh(ribbon(THREE, path, 224, 24, seam), tape);
 
   const i = instanceIndex.toFloat();
   // Howling, the heads shake.
@@ -247,22 +243,23 @@ const spools: FormBuilder = ({
       .mul(0.007)
       .mul(howl)
   );
-  const glass = glassMaterial({ color: 0xff_f6_f0, roughness: 0.16 });
-  glass.positionNode = shake.shaded;
-  glass.iridescenceThicknessNode = filmThickness(300, 760);
+  const glass = glassMaterial({
+    film: [300, 760],
+    color: 0xff_f6_f0,
+    roughness: 0.16,
+  });
+  glass.positionNode = shake;
   const age = fract(U.bars.sub(i.add(1).mul(TAP)));
   const echo = exp(age.mul(-19)).mul(float(1).sub(i.mul(0.18)));
   const warmth = mix(vec3(1, 0.48, 0.13), vec3(0.31, 0.83, 0.98), i.div(3));
-  glass.emissiveNode = warmth
-    .mul(
-      float(0.23)
-        .add(echo.mul(2.4))
-        .add(U.hit)
-        .add(headFlashNode.element(instanceIndex.toUint()).mul(3.2))
-    )
-    .add(accent.mul(printIn(glass, solid)));
+  glass.emissiveNode = warmth.mul(
+    float(0.23)
+      .add(echo.mul(2.4))
+      .add(U.hit)
+      .add(headFlashNode.element(instanceIndex.toUint()).mul(3.2))
+  );
   const heads = new THREE.InstancedMesh(
-    new addons.RoundedBoxGeometry(0.164, 1, 0.33, 2, 0.045),
+    solids.slab(0.164, 1, 0.33, { radius: 0.045, segments: [1, 6, 1] }),
     glass,
     4
   );
@@ -274,7 +271,7 @@ const spools: FormBuilder = ({
     m.setPosition((n - 1.5) * PITCH, 0.054 - 0.065 * n, 0);
     heads.setMatrixAt(n, m);
   }
-  group.add(loop, heads, wire);
+  group.add(loop, heads);
   let azimuth = 0;
   loop.onBeforeRender = (_renderer, _scene, camera) => {
     azimuth = Math.atan2(camera.position.x, camera.position.z);
