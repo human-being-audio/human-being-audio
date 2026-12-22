@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "ap/ui/editor.h"
 #include "fake_model.h"
 #include "pictures.h"
+
+#include <hba/kit/shell.h>
+#include <hba/ui/accessible_controls.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
 #include <memory>
+#include <set>
+#include <string_view>
 
 namespace {
 constexpr int kFreeSlot = 26;
@@ -79,4 +85,24 @@ TEST_CASE("UI Pictures match ap/space.h exact engine formulas", "[ui]") {
     for (int i = 0; i < 60; ++i)
         model.refreshVisuals();
     CHECK_FALSE(model.sounding());
+}
+
+TEST_CASE("Every parameter has a control in the editor", "[ui]") {
+    ap::ui::FakeModel model;
+    ap::ui::Editor editor(model);
+    editor.shell().openOffscreen(ap::ui::kDefaultWidth, ap::ui::kDefaultHeight);
+    editor.shell().advance(2);
+    std::set<std::string_view> controlled;
+    const auto collect = [&controlled](const auto& self, const visage::Frame& parent) -> void {
+        for (const visage::Frame* child : parent.children()) {
+            if (const auto* control = dynamic_cast<const hba::ui::ParameterControl*>(child))
+                controlled.insert(control->parameterKey());
+            self(self, *child);
+        }
+    };
+    collect(collect, editor.rootFrame());
+    for (const auto& spec : ap::kParams) {
+        CAPTURE(spec.key);
+        CHECK(controlled.contains(spec.key));
+    }
 }

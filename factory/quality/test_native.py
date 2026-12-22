@@ -918,7 +918,7 @@ class NativeQualityTests(unittest.TestCase):
     def test_a_shared_change_builds_every_product_on_windows_and_macos_in_the_queue(self):
         plugins = [p for p in CATALOGUE if p != "livecut-redux"]
         visage_plugins = [p for p in plugins if p != "afterbar"]
-        engines = ["conduit", "continuum", "lumenverb", "sendust", "crestline"]
+        engines = ["conduit", "resolvent", "lumenverb", "sendust", "crestline"]
         shared = "modules/plugin-host/include/hba/host/plugin_editor.h"
         for changes, expected_plugins, expects_realtime in (
             (["modules/dsp/include/hba/dsp/gain.h"], plugins, True),
@@ -1015,7 +1015,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertIn("fromJSON(inputs.windows_only &&", workflow)
 
     def test_the_queue_keeps_product_changes_scoped_to_their_consumers(self):
-        for own in (["kick-stencil"], ["torus-glide"], ["conduit", "continuum", "backplane", "cutline", "tract-form"]):
+        for own in (["kick-stencil"], ["torus-glide"], ["conduit", "resolvent", "backplane", "cutline", "tract-form"]):
             with self.subTest(own=own):
                 changes = [f"products/{p}/engine/a.cpp" for p in own]
                 plan = native.plan_checks(CATALOGUE, changes, event="merge_group")
@@ -1130,7 +1130,7 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertTrue(plan["windows_editor_only"] and plan["livecut_windows_only"])
                 self.assertFalse(plan["windows_skip_tests"] or plan["livecut_build_only"])
 
-        own = ["conduit", "continuum", "lumenverb", "sendust", "crestline", "torus-glide"]
+        own = ["conduit", "resolvent", "lumenverb", "sendust", "crestline", "torus-glide"]
         mixed = self.pull_request([workflow, *(f"products/{p}/engine/a.cpp" for p in own)])
         self.assertCountEqual(mixed["windows"], sample.union(own))
         self.assertFalse(mixed["windows_editor_only"], "A full Torus Glide build carries the shared editor tests")

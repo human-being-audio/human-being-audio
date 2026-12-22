@@ -65,10 +65,8 @@ const chladni: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
-  accent,
   helpers,
+  solids,
 }) => {
   const {
     Fn,
@@ -78,13 +76,12 @@ const chladni: FormBuilder = ({
     sin,
     cos,
     abs,
-    clamp,
     uniform,
     instanceIndex,
     positionLocal,
     TWO_PI,
   } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
+  const { deform, displace, glassMaterial, lightPipe, strand, strandAt } =
     helpers;
 
   const cerise = vec3(0.96, 0.24, 0.58);
@@ -105,9 +102,9 @@ const chladni: FormBuilder = ({
   const plateN = uniform(2);
 
   // 2D Chladni standing-wave nodal plate: cos(m*pi*x)*cos(n*pi*z) - cos(n*pi*x)*cos(m*pi*z)
-  const plateDisplace = Fn(() => {
-    const px = positionLocal.x.mul(3.2);
-    const pz = positionLocal.z.mul(3.2);
+  const ripple = (p: Node<"vec3">): Node<"vec3"> => {
+    const px = p.x.mul(3.2);
+    const pz = p.z.mul(3.2);
     const phase = U.time.mul(1.6).add(U.bars.mul(TWO_PI.div(4)));
     const modeA = cos(px.mul(2).add(U.formant.mul(1.5)))
       .mul(cos(pz.mul(3)))
@@ -119,92 +116,101 @@ const chladni: FormBuilder = ({
       .add(U.hit.mul(0.1))
       .mul(float(1).sub(quiet.mul(0.6)));
     // The figure a pluck rings, across the plate's own width.
-    const kx = positionLocal.x.mul(Math.PI / 1.88);
-    const kz = positionLocal.z.mul(Math.PI / 1.88);
+    const kx = p.x.mul(Math.PI / 1.88);
+    const kz = p.z.mul(Math.PI / 1.88);
     const figure = cos(kx.mul(plateM))
       .mul(cos(kz.mul(plateN)))
       .sub(cos(kx.mul(plateN)).mul(cos(kz.mul(plateM))));
     const yOff = mix(modeA, modeB, U.chaos).mul(amp).add(figure.mul(plateRing));
-    return vec3(float(0), yOff, float(0));
-  })();
+    return vec3(0, yOff.mul(0.62), 0);
+  };
 
-  const platePos = deform(positionLocal.add(plateDisplace));
   const plateMat = glassMaterial({
+    film: [220, 780],
     color: 0xd4_f8_f6,
-    flatShading: true,
-    roughness: 0.1,
-    side: THREE.DoubleSide,
+    metalness: 1,
+    roughness: 0.12,
   });
-  plateMat.positionNode = platePos;
-  plateMat.iridescenceThicknessNode = filmThickness(220, 780);
-  const plateSeam = printIn(plateMat, solid);
+  plateMat.positionNode = displace(ripple);
   plateMat.emissiveNode = mix(teal, cerise, U.formant)
-    .mul(abs(plateDisplace.y).mul(3.6).add(0.12))
-    .add(accent.mul(plateSeam.mul(1.6)))
+    .mul(abs(ripple(positionLocal).y).mul(1.6).add(0.03))
     .add(amber.mul(U.hit.mul(0.38)));
 
-  const plateGeo = new THREE.PlaneGeometry(1.88, 1.88, 36, 36);
-  plateGeo.rotateX(-Math.PI * 0.5);
-  plateGeo.translate(0, -0.34, 0);
-  const plate = new THREE.Mesh(plateGeo, plateMat);
-
-  const plateWireGeo = new THREE.PlaneGeometry(1.9, 1.9, 18, 18);
-  plateWireGeo.rotateX(-Math.PI * 0.5);
-  plateWireGeo.translate(0, -0.33, 0);
-  const plateWire = new THREE.Mesh(
-    plateWireGeo,
-    wireMaterial(teal, wireOpacity)
+  const plate = new THREE.Mesh(
+    solids
+      .slab(1.88, 0.04, 1.88, {
+        bevel: 4,
+        radius: 0.018,
+        segments: [72, 1, 72],
+      })
+      .translate(0, -0.34, 0),
+    plateMat
   );
-  plateWire.material.positionNode = platePos;
 
   // Suspended incandescent cerise hyperbolic string ribbon above the plate
-  const curvePts: InstanceType<typeof THREE.Vector3>[] = [];
-  for (let i = 0; i <= 48; i += 1) {
-    const x = ((i / 48) * 2 - 1) * SPAN;
-    curvePts.push(new THREE.Vector3(x, restHeight(x), 0));
-  }
-  const catCurve = new THREE.CatmullRomCurve3(curvePts);
-  const stringGeo = new THREE.TubeGeometry(catCurve, 96, 0.036, 12, false);
-
-  const along = clamp(positionLocal.x.add(SPAN).div(2 * SPAN), 0, 1);
-  const pluck = Fn(() => {
+  const pluckAt = (along: Node<"float">): Node<"float"> => {
     let sum: Node<"float"> = float(0);
     for (const harmonic of harmonics) {
       sum = sum.add(sin(along.mul(harmonic.n * Math.PI)).mul(harmonic.amp));
     }
     return sum;
-  })();
-  const stringDisplace = Fn(() => {
-    const env = float(1).sub(positionLocal.x.mul(positionLocal.x).mul(0.84));
-    const idle = float(1).sub(quiet.mul(0.85));
-    const vib = sin(
-      positionLocal.x.mul(7.5).add(U.time.mul(6.4)).add(U.slice.mul(TWO_PI))
-    )
+  };
+  const hang = (t: Node<"float">): Node<"vec3"> => {
+    const x = t.mul(2).sub(1).mul(SPAN);
+    const bend = x.mul(1.15 / SPAN);
+    const rest = bend
+      .exp()
+      .add(bend.negate().exp())
+      .mul(0.27 / Math.cosh(1.15))
+      .sub(0.02);
+    const env = float(1)
+      .sub(x.mul(x).mul(0.857))
+      .mul(quiet.mul(0.85).oneMinus());
+    const vib = sin(x.mul(7.5).add(U.time.mul(6.4)).add(U.slice.mul(TWO_PI)))
       .mul(mix(float(0.05), float(0.19), U.open).add(U.hit.mul(0.14)))
-      .mul(env)
-      .mul(idle);
-    const lateral = cos(positionLocal.x.mul(5.2).sub(U.time.mul(4.2)))
+      .mul(env);
+    const lateral = cos(x.mul(5.2).sub(U.time.mul(4.2)))
       .mul(mix(float(0.02), float(0.1), U.chaos))
-      .mul(env)
-      .mul(idle);
-    return vec3(float(0), vib.add(pluck), lateral);
-  })();
-
-  const stringMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x1a_0c_14,
-    metalness: 0.55,
-    roughness: 0.14,
-  });
-  stringMat.positionNode = deform(positionLocal.add(stringDisplace));
-  stringMat.emissiveNode = cerise
-    .mul(
-      float(0.85)
-        .add(U.hit.mul(0.85))
-        .add(abs(pluck).mul(6))
-        .add(printIn(stringMat, solid))
+      .mul(env);
+    return vec3(x, rest.add(vib).add(pluckAt(t)), lateral);
+  };
+  const stringMat = lightPipe(
+    cerise
+      .mul(
+        float(0.8)
+          .add(U.hit.mul(0.85))
+          .add(abs(pluckAt(strandAt)).mul(6))
+      )
+      .add(amber.mul(U.formant.mul(0.25)))
+  );
+  stringMat.positionNode = strand(hang, () => float(0.034), [0, 0, 1]);
+  // The pegs it is tied to.
+  const peg = glassMaterial({ color: 0xf6_d9_a8, film: [260, 520] });
+  peg.positionNode = deform(positionLocal);
+  const pegGeo = solids
+    .turned(
+      [
+        [0, -0.06],
+        [0.075, -0.06],
+        [0.075, -0.035],
+        [0.045, -0.015],
+        [0.045, 0.015],
+        [0.075, 0.035],
+        [0.075, 0.06],
+        [0, 0.06],
+      ],
+      { chamfer: 0.009, turns: 48 }
     )
-    .add(amber.mul(U.formant.mul(0.32)));
-  const stringMesh = new THREE.Mesh(stringGeo, stringMat);
+    .rotateZ(Math.PI / 2);
+  const pegs = [-1, 1].map((side) => {
+    const mesh = new THREE.Mesh(pegGeo, peg);
+    mesh.position.set(side * SPAN, restHeight(SPAN), 0);
+    return mesh;
+  });
+  const stringMesh = new THREE.Mesh(
+    solids.strand({ reach: 1.2, segments: 160 }),
+    stringMat
+  );
 
   // Coupled modal resonator columns rising beneath the hanging arc
   const idx = instanceIndex.toFloat();
@@ -220,15 +226,14 @@ const chladni: FormBuilder = ({
 
   const colMat = glassMaterial({
     color: 0xf8_d8_ea,
-    flatShading: true,
     roughness: 0.16,
   });
   colMat.positionNode = deform(positionLocal.add(colDisplace));
-  colMat.emissiveNode = mix(cerise, teal, norm)
-    .mul(float(0.24).add(abs(colDisplace.y).mul(2.2)))
-    .add(accent.mul(printIn(colMat, solid).mul(1.1)));
+  colMat.emissiveNode = mix(cerise, teal, norm).mul(
+    float(0.1).add(abs(colDisplace.y).mul(1.6))
+  );
 
-  const colGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.42, 8, 1);
+  const colGeo = new THREE.CapsuleGeometry(0.03, 0.36, 8, 24);
   const columns = new THREE.InstancedMesh(colGeo, colMat, PLATE_MODES);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -245,22 +250,14 @@ const chladni: FormBuilder = ({
   }
 
   // Orbiting liquid-amber bridge resonance halo
-  const haloMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x1a_14_0c,
-    metalness: 0.68,
-    roughness: 0.14,
-  });
-  haloMat.emissiveNode = amber.mul(
-    float(0.55).add(U.open.mul(0.55)).add(printIn(haloMat, solid))
-  );
   const halo = new THREE.Mesh(
-    new THREE.TorusGeometry(1.16, 0.014, 10, 192),
-    haloMat
+    new THREE.TorusGeometry(1.16, 0.02, 16, 192),
+    lightPipe(amber.mul(float(0.5).add(U.open.mul(0.45))))
   );
   halo.rotation.order = "YXZ";
   halo.rotation.set(Math.PI * 0.46, 0.18, 0);
 
-  group.add(plate, plateWire, stringMesh, columns, halo);
+  group.add(plate, stringMesh, ...pegs, columns, halo);
   let azimuth = 0;
   stringMesh.onBeforeRender = (_renderer, _scene, camera) => {
     azimuth = Math.atan2(camera.position.x, camera.position.z);

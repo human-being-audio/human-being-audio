@@ -225,7 +225,7 @@ hba::core::Level PluginModel::hitLevel(const Params& params) const {
     engine->setGroove(processor_.groove.get());
     engine->setOversamplingOverride(1);
     engine->syncParams(eval);
-    const int hitNote = (eval[ParamId::clutchOpen] >= 0.42f) ? 46 : 42;
+    const int hitNote = (eval[ParamId::clutchOpen] >= kGrooveOpenHat) ? 46 : 42;
     engine->noteOn(hitNote, 0.90f, 1);
     if (eval[ParamId::shakerLevel] > 0.35f)
         engine->triggerHit(1, 0.85f);

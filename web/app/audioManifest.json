@@ -4579,7 +4579,7 @@
       ]
     }
   ],
-  "continuum": [
+  "resolvent": [
     {
       "id": "01-chord-snap-reese",
       "title": "Chord Snap",
@@ -4588,7 +4588,7 @@
       "key": "F Major",
       "note": "A reese walking F, D, A and C: Morph rises over bars 2 and 3 and every overtone above Low Guard's 110 Hz moves onto F major 7, while the sub stays on the played note",
       "duration": 11.16,
-      "src": "/audio/continuum/01-chord-snap-reese.mp3",
+      "src": "/audio/resolvent/01-chord-snap-reese.mp3",
       "peaks": [
         72,
         62,
@@ -4664,7 +4664,7 @@
       "key": "G Minor",
       "note": "Held chords in G minor: each new chord is heard, then its partials slide into G and D with a 600 ms Glide; Quick shortens the slide over the last four bars",
       "duration": 11.16,
-      "src": "/audio/continuum/02-liquid-fifths-chords.mp3",
+      "src": "/audio/resolvent/02-liquid-fifths-chords.mp3",
       "peaks": [
         77,
         82,
@@ -4740,7 +4740,7 @@
       "key": "C Major",
       "note": "Dry stabs of Am7, Fmaj7, Dm9 and G7 pass unmoved; every dotted-quarter repeat goes back through the mover and settles into C major 9, while Repeats lengthens the trail and Bounce throws it side to side",
       "duration": 11.16,
-      "src": "/audio/continuum/03-chord-echo-stabs.mp3",
+      "src": "/audio/resolvent/03-chord-echo-stabs.mp3",
       "peaks": [
         92,
         93,
@@ -4816,7 +4816,7 @@
       "key": "E Minor",
       "note": "A mono saw lead on E minor 7's tones: each partial is also sung at a seventh chord's tones an octave up, the voices strummed further apart as Strum rises",
       "duration": 11.16,
-      "src": "/audio/continuum/04-strummed-glass-lead.mp3",
+      "src": "/audio/resolvent/04-strummed-glass-lead.mp3",
       "peaks": [
         79,
         76,
@@ -4892,7 +4892,7 @@
       "key": "A Minor",
       "note": "A saw pad with the target on MIDI Notes and A, F, D and E held: its partials gather on each note's harmonic series, from further away as Spread widens Reach, and Hollow fades the even harmonics down over the last bars",
       "duration": 11.16,
-      "src": "/audio/continuum/05-harmonic-lens-pad.mp3",
+      "src": "/audio/resolvent/05-harmonic-lens-pad.mp3",
       "peaks": [
         52,
         69,
@@ -4968,7 +4968,7 @@
       "key": "F Minor",
       "note": "A saw drone of F and C, with Fm7, Dbmaj7, Bbm7 and C7 played only on the sidechain: the drone's partials move toward the sidechain's, so it takes on the chords' Db, Bb and E",
       "duration": 11.16,
-      "src": "/audio/continuum/06-borrowed-chord-drone.mp3",
+      "src": "/audio/resolvent/06-borrowed-chord-drone.mp3",
       "peaks": [
         60,
         76,

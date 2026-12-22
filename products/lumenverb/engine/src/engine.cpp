@@ -23,6 +23,7 @@ namespace ap {
 namespace {
 constexpr double kActiveThreshold = 1.0e-4; // -80 dBFS
 constexpr double kActiveHoldSeconds = 0.35;
+constexpr double kVelvetToFdn = 0.25; // How much of the velvet window also feeds the FDN.
 
 // Precomputed active DVN pulse sorted by delay offset for streaming L2 cache locality.
 struct ActivePulse {
@@ -698,7 +699,11 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     const auto [rtLoB, rtHiB] = fdnBandRt60(maxDecaySec, hiTilt);
     const double maxBandRt60 = std::max(std::max(rtLoA, rtHiA), std::max(rtLoB, rtHiB));
     const double maxShim = std::clamp(reach(ParamId::shimmer, true), 0.0, 1.0);
-    const double fdnRingSec = maxBandRt60 * (1.0 + 0.18 * maxShim) * (90.0 + totalLiftDb) / 60.0 + 0.25;
+    const auto fdnRingSec = [&](double feedDb) {
+        return maxBandRt60 * (1.0 + 0.18 * maxShim) * (90.0 + totalLiftDb + feedDb) / 60.0 + 0.25;
+    };
+    // The FDN rings from the input itself, and from the velvet window's last pulses.
+    const double chamberSec = std::max(fdnRingSec(0.0), dvnLenSec + fdnRingSec(20.0 * std::log10(kVelvetToFdn)));
 
     // Post-chamber filter tails: LR4 lowCut crossover + 8 Hz DC blocker.
     const double minLowCut = std::max(20.0, reach(ParamId::lowCut, false));
@@ -707,7 +712,7 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     const double dcTau = 1.0 / (hba::dsp::kTwoPi * 8.0);
     const double filterRing = (splitTau + dcTau) * (nepers + 3.0);
 
-    return latencySec + preDelaySec + std::max(dvnLenSec, fdnRingSec) + filterRing + 0.15;
+    return latencySec + preDelaySec + chamberSec + filterRing + 0.15;
 }
 
 const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }
@@ -933,8 +938,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         // Passive energy-tank regulation keeps nonlinear shimmer + drive strictly bounded.
         const double tankG = d.energyTank.regulate(scattered, freeze ? 0.32 : 0.65);
 
-        const double fdnInL = preL + 0.25 * dvnL;
-        const double fdnInR = preR + 0.25 * dvnR;
+        const double fdnInL = preL + kVelvetToFdn * dvnL;
+        const double fdnInR = preR + kVelvetToFdn * dvnR;
         const double shim = d.smShimmer;
         const double dryLoop = freeze ? 1.0 : std::sqrt(std::max(0.70, 1.0 - 0.30 * shim * shim));
         const double shimLoop = (freeze ? 0.35 : 0.74) * shim;

@@ -1,4 +1,4 @@
-// Subprint: stacked obsidian slabs, one per printed generation, shearing against each other on the
+// Subprint: stacked slabs of tinted glass, one per printed generation, shearing against each other on the
 // bar with resonance veins rippling across them. A hand detunes the stack as the plug-in spreads a
 // Reese: dragging across shears the layers, the top one way and the bottom the other; let go and
 // each sways back at its own slightly different rate, so they drift in and out of line and beat
@@ -34,10 +34,8 @@ const strata: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
-  accent,
   helpers,
+  solids,
 }) => {
   const {
     Fn,
@@ -54,8 +52,7 @@ const strata: FormBuilder = ({
     positionGeometry,
     TWO_PI,
   } = TSL;
-  const { displace, printIn, filmThickness, glassMaterial, wireMaterial } =
-    helpers;
+  const { displace, glassMaterial, lightPipe } = helpers;
   const emerald = vec3(0.08, 0.92, 0.68);
   const amber = vec3(0.98, 0.68, 0.22);
   const layers = LAYERS;
@@ -96,31 +93,29 @@ const strata: FormBuilder = ({
     );
   };
   const wave = waveAt(positionGeometry);
-  const { position, shaded } = displace((p) => waveAt(toSlab(p)));
   const mat = glassMaterial({
+    film: [240, 880],
     color: 0xd6_e8_e2,
+    metalness: 1,
     roughness: 0.15,
   });
-  mat.positionNode = shaded;
-  mat.iridescenceThicknessNode = filmThickness(240, 880);
-  const seam = printIn(mat, solid);
+  mat.positionNode = displace((p) => waveAt(toSlab(p)));
   const veinMix = smoothstep(float(-0.4), float(0.4), normIdx);
-  mat.emissiveNode = mix(emerald, amber, veinMix)
-    .mul(abs(wave.y).mul(2.6).add(0.05))
-    .add(accent.mul(seam.mul(1.6)))
+  const vein = mix(emerald, amber, veinMix);
+  mat.colorNode = mix(vec3(0.95), vein, 0.4);
+  mat.emissiveNode = vein
+    .mul(abs(wave.y).mul(1.1).add(0.03))
     .add(emerald.mul(U.hit.mul(0.5)))
     .add(amber.mul(abs(swayOf).mul(GLOW)));
   const slabs = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1.95, 0.11, 1.4, 64, 1, 46),
+    solids.slab(1.95, 0.11, 1.4, {
+      bevel: 4,
+      radius: 0.036,
+      segments: [56, 1, 40],
+    }),
     mat,
     layers
   );
-  const wire = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1.95, 0.11, 1.4, 16, 1, 10),
-    wireMaterial(emerald, wireOpacity),
-    layers
-  );
-  wire.material.positionNode = position;
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const s = new THREE.Vector3();
@@ -135,24 +130,14 @@ const strata: FormBuilder = ({
     m.compose(v, q, s);
     slabs.setMatrixAt(j, m);
   }
-  wire.instanceMatrix = slabs.instanceMatrix;
 
-  const spineMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x09_13_16,
-    metalness: 0.4,
-    roughness: 0.25,
-  });
-  spineMat.emissiveNode = emerald
-    .mul(float(0.8).add(U.hit.mul(0.8)))
-    .add(accent.mul(printIn(spineMat, solid)));
   const spine = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.035, 0.035, 2.1, 24, 1),
-    spineMat
+    new THREE.CapsuleGeometry(0.038, 2.1, 8, 24),
+    lightPipe(emerald.mul(float(0.7).add(U.hit.mul(0.8))))
   );
   // Their shader moves them across, so their bounds would lie.
   slabs.frustumCulled = false;
-  wire.frustumCulled = false;
-  group.add(slabs, wire, spine);
+  group.add(slabs, spine);
   group.rotation.x = 0.34;
 
   const follower = followHand(hand, stage, id);

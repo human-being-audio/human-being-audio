@@ -10,7 +10,7 @@ namespace ap::ui {
 
 // Lumenverb's mark, drawn constant for constant with brand/build.py:
 // outer chamber ring (r=153, stroke=28) in full ink, offset inner shutter iris (dx=+24, dy=-12, r=82,
-// stroke=23.8) in faded ink, and crisp focal lumenverb blade ((-72,+58) -> (+18,-54), stroke=22.96) in full ink.
+// stroke=23.8) in faded ink, and crisp focal aperture blade ((-72,+58) -> (+18,-54), stroke=22.96) in full ink.
 // Centred at (cx, cy); the 334-unit square is 20 * scale pixels across.
 inline void drawMark(visage::Canvas& canvas, float cx, float cy, float scale, unsigned ink, unsigned faded, float clipW,
                      float clipH) {

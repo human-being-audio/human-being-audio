@@ -222,7 +222,7 @@ std::vector<std::uint8_t> buildSeqMidiBytes(const SeqPattern& pattern, int pitch
         }
     }
     return hba::core::encodeSmf(std::array{hba::core::SmfTrack{"Varactor Pattern", std::move(events)}}, kPpq,
-                                std::clamp(bpm, 30.0, 300.0), endTick);
+                                std::clamp(bpm, kMinBpm, kMaxBpm), endTick);
 }
 
 } // namespace vr

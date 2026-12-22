@@ -1,5 +1,5 @@
 // Policy for skipping automatic loading of the Three.js WebGPU 3D stage where the ~1.2 MB raw
-// (~328 KB gzipped) bundle hurts more than it helps: Save-Data, 2G connections, reduced-data
+// (~353 KB gzipped) bundle hurts more than it helps: Save-Data, 2G connections, reduced-data
 // preferences, and compact phone viewports. Visitors can always opt in via the "Enable 3D" button.
 
 export type StageSkipReason =

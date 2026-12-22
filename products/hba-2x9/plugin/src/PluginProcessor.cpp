@@ -311,10 +311,18 @@ void PluginProcessor::reloadMatrixFromState() {
     matrixMailbox_.set(matrixState_);
 }
 
-bool PluginProcessor::importUserWavFile(const juce::File& file) {
+bool PluginProcessor::importUserWavFile(const juce::File& file, std::string* error) {
     auto loaded = hba::host::loadAudioFile(file, {.maxSeconds = kMaxImportSeconds, .mono = true});
-    if (!loaded.ok() || loaded.audio.sampleRate > kMaxImportSampleRate || loaded.audio.frames() < kMinStoredWavSamples)
+    const auto name = file.getFileName().toStdString();
+    if (loaded.ok() && loaded.audio.sampleRate > kMaxImportSampleRate)
+        loaded.error = name + " has a sample rate above 384 kHz; HBA-2X9 loads files from 8 kHz to 384 kHz.";
+    else if (loaded.ok() && loaded.audio.frames() < kMinStoredWavSamples)
+        loaded.error = name + " is too short to load.";
+    if (!loaded.ok()) {
+        if (error != nullptr)
+            *error = loaded.error;
         return false;
+    }
     auto& mono = loaded.audio.channels[0];
 
     // Down-sample evenly to at most 16,384 samples so DAW state stays compact

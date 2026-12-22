@@ -123,10 +123,10 @@ class SnapshotModel final : public hba::kit::SnapshotGestures<vl::ui::Model, vl:
             out.push_back({name_, "Leads"});
         return out;
     }
-    bool presetParams(int index, vl::Params& out) const override {
+    bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override {
         if (index < 0 || index >= static_cast<int>(bank_.size()))
             return false;
-        out = bank_[static_cast<std::size_t>(index)].params;
+        vl::ui::printPreset(bank_[static_cast<std::size_t>(index)], key, job);
         return true;
     }
     // Loads every preset beside the given one, so the library has a real bank to show.

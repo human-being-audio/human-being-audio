@@ -59,6 +59,44 @@ struct NodeControl {
     double level = 0.8;
 };
 
+constexpr double kSwitchSeconds = 0.012;
+
+// The smoothstep of a linear ramp: a fade with no corner to hear.
+inline double eased(double ramp01) noexcept HBA_NONBLOCKING { return ramp01 * ramp01 * (3.0 - 2.0 * ramp01); }
+
+// A choice that changes without a click: what the old one plays fades out, the new one takes over at silence and
+// fades in.
+template <typename T> class FadedChoice {
+  public:
+    void reset() noexcept HBA_NONBLOCKING { primed_ = false; }
+    T active() const noexcept HBA_NONBLOCKING { return active_; }
+    double gain() const noexcept HBA_NONBLOCKING { return eased(ramp_); }
+
+    // True on the sample `wanted` takes over, which is at once where nothing is heard.
+    bool step(T wanted, double dt, bool heard) noexcept HBA_NONBLOCKING {
+        if (!primed_) {
+            active_ = wanted;
+            ramp_ = 1.0;
+            primed_ = true;
+            return false;
+        }
+        if (active_ == wanted) {
+            ramp_ = std::min(1.0, ramp_ + dt / kSwitchSeconds);
+            return false;
+        }
+        ramp_ = heard ? std::max(0.0, ramp_ - dt / kSwitchSeconds) : 0.0;
+        if (ramp_ > 0.0)
+            return false;
+        active_ = wanted;
+        return true;
+    }
+
+  private:
+    T active_{};
+    double ramp_ = 1.0;
+    bool primed_ = false;
+};
+
 // Unity-magnitude Schroeder/Griesinger allpass diffuser for silky early reflections.
 struct AllpassDelay {
     void prepare(std::size_t maxSamples) { line_.prepare(maxSamples); }
@@ -126,6 +164,7 @@ class NodeProcessor {
             haloFdn_[i].prepare(static_cast<std::size_t>(std::ceil(0.32 * sr_ * scale)));
             haloBaseMs_[i] = fdnMs[i] * scale;
         }
+        lineSamples_ = static_cast<int>(vortexL_.maxDelaySamples());
 
         vdpGateAtk_ = hba::dsp::onePoleCoef(0.002, dt_);
         vdpGateRel_ = hba::dsp::onePoleCoef(0.160, dt_);
@@ -244,9 +283,10 @@ class NodeProcessor {
         rmsSq_ = 0.0;
         stateX_ = 0.0;
         stateY_ = 0.0;
-        activeEngine_ = NodeEngine::phaserDdl;
-        primed_ = false;
-        engineFade_ = 1.0;
+        engine_.reset();
+        feed_ = 1.0;
+        mutedFor_ = 0;
+        quietFor_ = lineSamples_;
         rateSmooth_.reset();
         depthSmooth_.reset();
         spreadSmooth_.reset();
@@ -255,21 +295,10 @@ class NodeProcessor {
         lastLvl_ = 0.0;
     }
 
+    // `inputGate` closes what the node is fed, but not what passes it by, while the rack around it changes.
     StereoPair process(StereoPair in, const NodeControl& rawCtrl, double morph01, double swirl01, double freeze01,
-                       double drive01, bool tempoSync, double bpm, double envLevel,
-                       double inputPeak) noexcept HBA_NONBLOCKING {
-        if (!primed_) {
-            activeEngine_ = rawCtrl.engine;
-            engineFade_ = 1.0;
-            primed_ = true;
-        } else if (rawCtrl.engine != activeEngine_) {
-            resetEngineState(rawCtrl.engine);
-            activeEngine_ = rawCtrl.engine;
-            engineFade_ = 0.0;
-        }
-        if (engineFade_ < 1.0)
-            engineFade_ = std::min(1.0, engineFade_ + dt_ / 0.012);
-
+                       double drive01, bool tempoSync, double bpm, double envLevel, double inputPeak,
+                       double inputGate) noexcept HBA_NONBLOCKING {
         NodeControl ctrl = rawCtrl;
         ctrl.rate = rateSmooth_.step(rawCtrl.rate, ctrlCoef_);
         ctrl.depth = depthSmooth_.step(rawCtrl.depth, ctrlCoef_);
@@ -278,17 +307,77 @@ class NodeProcessor {
         ctrl.level = lvlSmooth_.step(std::clamp(rawCtrl.level, 0.0, 1.0), ctrlCoef_);
 
         const double lvl = ctrl.level;
-        if (lvl <= 1.0e-4) {
+        const bool muted = lvl <= 1.0e-4;
+        if (engine_.step(rawCtrl.engine, dt_, !muted)) {
+            resetEngineState(engine_.active());
+            feed_ = 0.0;
+            quietFor_ = lineSamples_;
+        }
+
+        if (muted) {
             rmsSq_ *= (1.0 - meterCoef_);
             if (rmsSq_ < 1.0e-12)
                 rmsSq_ = 0.0;
             lastLvl_ = 0.0;
+            if (quietFor_ >= lineSamples_) {
+                feed_ = 0.0;
+                return in;
+            }
+            mutedFor_ = std::min(mutedFor_ + 1, lineSamples_);
+        } else {
+            mutedFor_ = 0;
+            quietFor_ = 0;
+            lastLvl_ = lvl * engine_.gain();
+        }
+
+        // A node at Level 0 goes on unheard: as before for its longest line, so a Level that only dips there leaves no
+        // hole in its echoes, then with its input closed until what it holds has died away. Then it rests.
+        const bool fed = engine_.active() == rawCtrl.engine && mutedFor_ < lineSamples_;
+        const double feedStep = dt_ / kSwitchSeconds;
+        feed_ = fed ? std::min(1.0, feed_ + feedStep) : std::max(0.0, feed_ - feedStep);
+        const double gate = eased(feed_) * inputGate;
+        const StereoPair wet = runEngine({in.l * gate, in.r * gate}, ctrl, morph01, swirl01, freeze01, drive01,
+                                         tempoSync, bpm, envLevel, inputPeak * gate);
+        if (muted) {
+            const double fedPeak = std::max(std::abs(in.l * gate), std::abs(in.r * gate));
+            const double peak = std::max(fedPeak, std::max(std::abs(wet.l), std::abs(wet.r)));
+            quietFor_ = peak <= kRestLevel ? std::min(quietFor_ + 1, lineSamples_) : 0;
             return in;
         }
-        lastLvl_ = lvl * engineFade_;
 
+        const double mix = lastLvl_;
+        const double wl = mix * wet.l;
+        const double wr = mix * wet.r;
+        const StereoPair out{in.l + mix * (wet.l - in.l), in.r + mix * (wet.r - in.r)};
+        const double instSq = 0.5 * (wl * wl + wr * wr);
+        rmsSq_ += meterCoef_ * (instSq - rmsSq_);
+        return out;
+    }
+
+    double smoothedLevel() const noexcept HBA_NONBLOCKING { return lastLvl_; }
+
+    float levelRms() const noexcept HBA_NONBLOCKING {
+        return static_cast<float>(std::min(1.0, std::sqrt(std::max(0.0, rmsSq_))));
+    }
+    float phase01() const noexcept HBA_NONBLOCKING { return static_cast<float>(hba::dsp::frac(lfoPhase_)); }
+    float stateX() const noexcept HBA_NONBLOCKING {
+        const double x = engine_.active() == NodeEngine::vanDerPol ? std::tanh(0.5 * vdpL_.stateX()) : stateX_;
+        return static_cast<float>(std::clamp(x, -1.0, 1.0));
+    }
+    float stateY() const noexcept HBA_NONBLOCKING {
+        const double y = engine_.active() == NodeEngine::vanDerPol ? std::tanh(0.5 * vdpL_.stateY()) : stateY_;
+        return static_cast<float>(std::clamp(y, -1.0, 1.0));
+    }
+
+  private:
+    // -120 dBFS: a node that has taken in and played less than this for its longest line holds only silence.
+    static constexpr double kRestLevel = 1.0e-6;
+
+    StereoPair runEngine(StereoPair in, const NodeControl& ctrl, double morph01, double swirl01, double freeze01,
+                         double drive01, bool tempoSync, double bpm, double envLevel,
+                         double inputPeak) noexcept HBA_NONBLOCKING {
         StereoPair wet = in;
-        switch (ctrl.engine) {
+        switch (engine_.active()) {
         case NodeEngine::phaserDdl:
             wet = processPhaserDdl(in, ctrl, morph01, swirl01, freeze01, drive01, tempoSync, bpm);
             break;
@@ -316,32 +405,9 @@ class NodeProcessor {
         case NodeEngine::count:
             break;
         }
-
-        const double mix = lastLvl_;
-        const double wl = mix * wet.l;
-        const double wr = mix * wet.r;
-        const StereoPair out{in.l + mix * (wet.l - in.l), in.r + mix * (wet.r - in.r)};
-        const double instSq = 0.5 * (wl * wl + wr * wr);
-        rmsSq_ += meterCoef_ * (instSq - rmsSq_);
-        return out;
+        return wet;
     }
 
-    double smoothedLevel() const noexcept HBA_NONBLOCKING { return lastLvl_; }
-
-    float levelRms() const noexcept HBA_NONBLOCKING {
-        return static_cast<float>(std::min(1.0, std::sqrt(std::max(0.0, rmsSq_))));
-    }
-    float phase01() const noexcept HBA_NONBLOCKING { return static_cast<float>(hba::dsp::frac(lfoPhase_)); }
-    float stateX() const noexcept HBA_NONBLOCKING {
-        const double x = activeEngine_ == NodeEngine::vanDerPol ? std::tanh(0.5 * vdpL_.stateX()) : stateX_;
-        return static_cast<float>(std::clamp(x, -1.0, 1.0));
-    }
-    float stateY() const noexcept HBA_NONBLOCKING {
-        const double y = activeEngine_ == NodeEngine::vanDerPol ? std::tanh(0.5 * vdpL_.stateY()) : stateY_;
-        return static_cast<float>(std::clamp(y, -1.0, 1.0));
-    }
-
-  private:
     StereoPair processPhaserDdl(StereoPair in, const NodeControl& c, double morph01, double swirl01, double freeze01,
                                 double drive01, bool tempoSync, double bpm) noexcept HBA_NONBLOCKING {
         const auto law = PhaserDdlLaw::make(c.rate, c.depth, c.spread, c.feedback, morph01, swirl01, tempoSync, bpm);
@@ -940,9 +1006,11 @@ class NodeProcessor {
     double ctrlCoef_ = 0.004;
     double stateX_ = 0.0;
     double stateY_ = 0.0;
-    NodeEngine activeEngine_ = NodeEngine::phaserDdl;
-    bool primed_ = false;
-    double engineFade_ = 1.0;
+    FadedChoice<NodeEngine> engine_;
+    double feed_ = 1.0;
+    int lineSamples_ = 1;
+    int mutedFor_ = 0;
+    int quietFor_ = 1;
     double lastLvl_ = 0.0;
     hba::dsp::Smoother rateSmooth_;
     hba::dsp::Smoother depthSmooth_;
@@ -972,6 +1040,7 @@ struct Engine::Impl {
     std::atomic<double> lastBpm{120.0};
 
     std::array<NodeProcessor, kNodeCount> nodes;
+    FadedChoice<Topology> topology;
     std::array<StereoPair, kNodeCount> prevNode{};
     std::array<hba::dsp::EspBusSaturator, kNodeCount * 2> fbSat;
     hba::dsp::EspBusSaturator wetDriveL;
@@ -1061,6 +1130,7 @@ struct Engine::Impl {
     void clearAudio() noexcept HBA_NONBLOCKING {
         for (auto& n : nodes)
             n.reset();
+        topology.reset();
         for (auto& p : prevNode)
             p = {};
         for (auto& s : fbSat)
@@ -1336,7 +1406,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     const bool useSidechain = (params.choice(ParamId::envSource) == static_cast<int>(EnvSource::sidechain)) &&
                               (scLeft != nullptr || scRight != nullptr);
     const double targetSubLock = params.on(ParamId::subLock) ? 1.0 : 0.0;
-    const auto topology = static_cast<Topology>(params.choice(ParamId::topology));
+    const auto wantedTopology = static_cast<Topology>(params.choice(ParamId::topology));
     const auto filterModel = static_cast<hba::dsp::FilterModel>(params.choice(ParamId::filterModel));
 
     const double targetFreeze = params.on(ParamId::freeze) ? 1.0 : 0.0;
@@ -1567,13 +1637,15 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         const StereoPair xIn{feedL, feedR};
         const double inputPeak = std::max(std::abs(feedL), std::abs(feedR));
+        d.topology.step(wantedTopology, d.dt, true);
+        const double topologyGain = d.topology.gain();
         const auto processNode = [&](std::size_t index, StereoPair input) noexcept HBA_NONBLOCKING {
             return d.nodes[index].process(input, nodeCtrl[index], effMorph, effSwirl, freezeNow, drive01, tempoSync,
-                                          bpm, d.envLevel, inputPeak);
+                                          bpm, d.envLevel, inputPeak, topologyGain);
         };
         StereoPair outA{}, outB{}, outC{}, outD{}, wet{};
 
-        switch (topology) {
+        switch (d.topology.active()) {
         case Topology::serial: {
             const StereoPair inA{xIn.l + fbBtoA * fbB.l + fbSpiral * fbD.l, xIn.r + fbBtoA * fbB.r + fbSpiral * fbD.r};
             outA = processNode(0, inA);
@@ -1646,6 +1718,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         case Topology::count:
             break;
         }
+
+        // A change of topology passes through the input, which every topology plays when its nodes are at Level 0.
+        if (topologyGain < 1.0)
+            wet = {xIn.l + topologyGain * (wet.l - xIn.l), xIn.r + topologyGain * (wet.r - xIn.r)};
 
         d.prevNode[0] = outA;
         d.prevNode[1] = outB;

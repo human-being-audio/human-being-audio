@@ -1479,8 +1479,34 @@
     ],
     "total": 72
   },
-  "continuum": {
+  "resolvent": {
     "categories": [
+      {
+        "category": "Broken",
+        "presets": [
+          "Bottle Tops",
+          "Broken Escalator",
+          "Brush Machine",
+          "Metal Teeth",
+          "Rimshot Bass",
+          "Static Cling",
+          "Tin Foil Break",
+          "Trapdoor"
+        ]
+      },
+      {
+        "category": "Choir",
+        "presets": [
+          "Black Robes",
+          "Choir Behind Glass",
+          "Choir of Wires",
+          "Paper Saints",
+          "Six Empty Chairs",
+          "Skylight",
+          "Sunday Fog",
+          "Velvet Curtain"
+        ]
+      },
       {
         "category": "Colour",
         "presets": [
@@ -1491,6 +1517,19 @@
           "Tonal Skeleton",
           "Upper Partials",
           "Vowel Keeper"
+        ]
+      },
+      {
+        "category": "Dub",
+        "presets": [
+          "Brass Offbeat",
+          "Echo Chamber Nine",
+          "Moon Bounce",
+          "Reservoir Steps",
+          "Rusty Tank",
+          "Siren on the Wire",
+          "Sunken Organ",
+          "Vinyl Runout"
         ]
       },
       {
@@ -1519,6 +1558,15 @@
         ]
       },
       {
+        "category": "Hands",
+        "presets": [
+          "Call and Response",
+          "Cello Pedal",
+          "Finger Choir",
+          "Thumb Piano"
+        ]
+      },
+      {
         "category": "Harmonics",
         "presets": [
           "Bright Series",
@@ -1533,8 +1581,41 @@
         "presets": ["Init"]
       },
       {
+        "category": "Mirage",
+        "presets": [
+          "Cracked Mirror",
+          "Dali Clock",
+          "Fata Morgana",
+          "Glass Elevator",
+          "Gravity Well",
+          "Heat Haze",
+          "Long Exposure",
+          "Neon Rain"
+        ]
+      },
+      {
         "category": "MPE",
         "presets": ["MPE Glass Keys", "MPE Reese Choir", "MPE String Pull"]
+      },
+      {
+        "category": "Reeds",
+        "presets": [
+          "Bent Cornet",
+          "Cedar Pipe",
+          "Mouth Harp",
+          "Radio Monk",
+          "Reed Cabinet",
+          "Tea Kettle"
+        ]
+      },
+      {
+        "category": "Relay",
+        "presets": [
+          "Carrier Pigeon",
+          "Keyhole Rhythm",
+          "Phantom Orchestra",
+          "Stolen Progression"
+        ]
       },
       {
         "category": "Sidechain",
@@ -1554,6 +1635,17 @@
         ]
       },
       {
+        "category": "Strings",
+        "presets": [
+          "Bass Viol",
+          "Bowed Piano",
+          "Copper Harp",
+          "Falling Dulcimer",
+          "Harpsichord Dust",
+          "Music Box Motor"
+        ]
+      },
+      {
         "category": "Tune",
         "presets": [
           "Chord Snap",
@@ -1566,7 +1658,7 @@
         ]
       }
     ],
-    "total": 48
+    "total": 100
   },
   "backplane": {
     "categories": [

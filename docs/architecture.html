@@ -2787,7 +2787,7 @@
           pill: "Landed",
           pillClass: "pill-ok",
           title: "value_text.h formats and parses the values of 26/26 products",
-          body: "backplane, conduit, continuum, subprint, tract-form and hba-2x9 read and type their values through hba::core::value_text like the other 20; no product keeps its own unit formatter or parser.",
+          body: "backplane, conduit, resolvent, subprint, tract-form and hba-2x9 read and type their values through hba::core::value_text like the other 20; no product keeps its own unit formatter or parser.",
           files: "modules/core/include/hba/core/value_text.h",
           count: 26, total: 26, color: "var(--ok)"
         },
@@ -2805,7 +2805,7 @@
           pill: "Half-Migrated",
           pillClass: "pill-ui",
           title: "PeakSinceLastRead feeds the meters of 11/26",
-          body: "backplane and conduit publish peaks with PeakSinceLastRead directly, and the 9 effects on StereoAnalysisChannel (lumenverb, continuum, orbit-tension, crestline, drive-braid, diptych, pole-field, recoil, sendust) read their input and output meters through it; the other products' meters read TelemetryChannel snapshots.",
+          body: "backplane and conduit publish peaks with PeakSinceLastRead directly, and the 9 effects on StereoAnalysisChannel (lumenverb, resolvent, orbit-tension, crestline, drive-braid, diptych, pole-field, recoil, sendust) read their input and output meters through it; the other products' meters read TelemetryChannel snapshots.",
           files: "modules/plugin-host/core/include/hba/host/peak_meter.h, modules/plugin-host/include/hba/host/stereo_analysis_channel.h",
           count: 11, total: 26, color: "var(--ui)"
         },
@@ -2928,7 +2928,7 @@
           pill: "pill-ok",
           title: "value_text.h (26/26), ModMatrix (25/26) & motion.h (19/26)",
           saving: "value_text 26/26",
-          summary: "backplane, conduit, continuum, subprint, tract-form and hba-2x9 format and parse values with value_text.h, and the six-modulator products run ModMatrix and motion.h. HBA-2X9 keeps its own matrix slot array; 7 products still run their Motion lanes without motion.h.",
+          summary: "backplane, conduit, resolvent, subprint, tract-form and hba-2x9 format and parse values with value_text.h, and the six-modulator products run ModMatrix and motion.h. HBA-2X9 keeps its own matrix slot array; 7 products still run their Motion lanes without motion.h.",
           seam: "core/src/params.cpp & core/include/<ns>/modulation.h",
           fixes: "Uniform typed-value parsing across all 26 plugins (dB, Hz, ms, %, note names) and single-place modulation math for 25."
         },
@@ -3018,7 +3018,7 @@
           pill: "pill-build",
           title: "factory/macros_lib.py + hba/core/test_signals.h + shared host tests",
           saving: "assign_macros.py 11,265 L",
-          summary: "The 25 assign_macros.py scripts share their command line, preset I/O, macro rules and route builders through factory/macros_lib.py (358 L), and keep 11,265 L of their own macro tables and design code. Continuum, Drive Braid, Diptych and Pole Field play test_signals.h, while 5 tools/test_signal.h copies remain (lumenverb, orbit-tension, crestline, recoil, sendust). hba_program_tests runs 6 shared host test files in every product, HostFormatTests, StereoAnalysisTests and UndoTests among them.",
+          summary: "The 25 assign_macros.py scripts share their command line, preset I/O, macro rules and route builders through factory/macros_lib.py (358 L), and keep 11,265 L of their own macro tables and design code. Resolvent, Drive Braid, Diptych and Pole Field play test_signals.h, while 5 tools/test_signal.h copies remain (lumenverb, orbit-tension, crestline, recoil, sendust). hba_program_tests runs 6 shared host test files in every product, HostFormatTests, StereoAnalysisTests and UndoTests among them.",
           seam: "factory/ + modules/core + modules/plugin-host/tests/",
           fixes: "A new plugin gets its macro tooling and host contract tests without copying them."
         },
@@ -3075,7 +3075,7 @@
         { slug:"kick-stencil", name:"Kick Stencil", family:"Instrument", tier:"free", hue:130, kind:"Neuro kick synth", loc:15141, params:80, presets:36, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:false },
         { slug:"prism-vein", name:"Prism Vein", family:"Effect", tier:"paid", hue:212, kind:"Chord resonator & spectral FX", loc:11020, params:112, presets:50, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:false, mpe:false, analyzer:false },
         { slug:"hba-2x9", name:"HBA-2X9", family:"Instrument", tier:"paid", hue:12, kind:"VA & wavetable synth", loc:16363, params:88, presets:72, gesture:true, fill:true, modMatrix:false, motion:false, valueText:true, routes:"Custom", filter:true, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
-        { slug:"continuum", name:"Continuum", family:"Effect", tier:"paid", hue:82, kind:"Phase-locked partial mover", loc:10181, params:107, presets:45, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },
+        { slug:"resolvent", name:"Resolvent", family:"Effect", tier:"paid", hue:82, kind:"Phase-locked partial mover", loc:10181, params:107, presets:45, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },
         { slug:"backplane", name:"Backplane", family:"Effect", tier:"paid", hue:238, kind:"3-way STN modular FX", loc:9845, params:150, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"Matrix", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:false },
         { slug:"conduit", name:"Conduit", family:"Effect", tier:"paid", hue:148, kind:"Acoustic force-field & sub lock", loc:9591, params:151, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"Matrix", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:false },
         { slug:"diptych", name:"Diptych", family:"Effect", tier:"paid", hue:106, kind:"Dual filter with mod matrix", loc:9388, params:97, presets:33, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:true },

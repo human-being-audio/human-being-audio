@@ -1672,7 +1672,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "A host may stop processing once the reported tail has passed, cutting what still rings. Test "
                 "each product's getTailLengthSeconds() against its engine: render the longest-ringing settings, "
                 "measure where the output stays below -90 dBFS and check the tail covers it (see "
-                "products/continuum/tests/engine/EngineTests.cpp):\n" + "\n".join(gaps)
+                "products/resolvent/tests/engine/EngineTests.cpp):\n" + "\n".join(gaps)
             )
 
     def test_every_editor_is_checked_idle(self):
@@ -2472,6 +2472,14 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail(
                 "Run `python3 products/<slug>/tools/assign_macros.py --rewrite` after changing factory presets "
                 "so presets and the macros table agree:\n" + "\n".join(failures)
+            )
+
+    def test_preset_builders_write_the_shipped_bank(self):
+        failures = repo_rules.preset_builder_failures(("hatflux", "varactor"))
+        if failures:
+            self.fail(
+                "`tools/build_presets.py` replaces the whole bank, so it must hold every preset that ships. Put the "
+                "change in the builder, then run it:\n" + "\n".join(failures[:12])
             )
 
     def test_no_unguarded_windows_crt_calls(self):

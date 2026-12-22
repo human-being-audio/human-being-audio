@@ -22,6 +22,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -655,4 +656,127 @@ TEST_CASE("HBA-G96's meter rests while the host bypasses it", "[plugin][bypass]"
     CHECK(passed.peakL == 0.0f);
     CHECK(passed.peakR == 0.0f);
     CHECK(passed.limiterGrDb == 0.0f);
+}
+
+TEST_CASE("A dragged-out WAV plays the sound's own tail and ends at zero", "[plugin][bounce]") {
+    const auto frames = [](const std::vector<float>& audio) { return static_cast<int>(audio.size() / 2u); };
+    const auto peakOver = [](const std::vector<float>& audio, int firstFrame, int lastFrame) {
+        float peak = 0.0f;
+        for (int f = firstFrame; f < lastFrame; ++f)
+            peak = std::max({peak, std::abs(audio[static_cast<std::size_t>(f) * 2u]),
+                             std::abs(audio[static_cast<std::size_t>(f) * 2u + 1u])});
+        return peak;
+    };
+    const auto never = [] { return false; };
+    constexpr int kHoldFrames = 96000; // a bar at 120 bpm
+
+    ts::BounceRequest req;
+    req.oversampling = 1;
+
+    SECTION("a macro can stretch a 100 ms release") {
+        CHECK(ts::renderBounce(req, [] { return true; }).empty());
+        req.params[ts::ParamId::haloMix] = 0.0f;
+        req.params[ts::ParamId::ampRelease] = 100.0f;
+        req.params[ts::ParamId::macro1] = 1.0f;
+        const int plain = frames(ts::renderBounce(req, never));
+        req.routes[0] = {ts::ModSource::macro1, *ts::Matrix::destFor(ts::ParamId::ampRelease), 1.0f};
+        const auto audio = ts::renderBounce(req, never);
+        CHECK(plain == kHoldFrames + 26880); // 4.8 releases and 80 ms
+        CHECK(frames(audio) > plain + 48000);
+        CHECK(peakOver(audio, plain, plain + 2400) > 1.0e-3f);
+        CHECK(audio.back() == 0.0f);
+    }
+
+    SECTION("a long Halo is kept for eight seconds and faded, not chopped") {
+        req.params[ts::ParamId::haloMix] = 1.0f;
+        req.params[ts::ParamId::haloDecay] = 6000.0f;
+        const auto audio = ts::renderBounce(req, never);
+        const int n = frames(audio);
+        REQUIRE(n == kHoldFrames + 8 * 48000);
+        const float before = peakOver(audio, n - 48000, n - 24000);
+        REQUIRE(before > 1.0e-5f);
+        CHECK(peakOver(audio, n - 256, n) < 0.01f * before);
+        CHECK(audio[audio.size() - 2u] == 0.0f);
+        CHECK(audio[audio.size() - 1u] == 0.0f);
+    }
+
+    SECTION("the factory's longest sounds die away before their files end") {
+        for (const std::string stem :
+             {"04-frozen-cathedral", "95-weather-station", "98-mirror-lake", "99-last-light-on-earth"}) {
+            std::string error;
+            const auto file = juce::File(TS_PRESET_DIR).getChildFile(juce::String(stem) + ".json");
+            const auto preset = ts::parsePreset(file.loadFileAsString().toStdString(), &error);
+            INFO(stem << " " << error);
+            REQUIRE(preset.has_value());
+            req.params = preset->params;
+            req.routes = preset->routes;
+            req.curves = preset->curves;
+            const auto audio = ts::renderBounce(req, never);
+            const int n = frames(audio);
+            CHECK(peakOver(audio, n - 480, n) < 0.01f * peakOver(audio, 0, n));
+            CHECK(audio.back() == 0.0f);
+        }
+    }
+}
+
+TEST_CASE("A dragged-out WAV plays at the song's tempo, slow or fast", "[plugin][bounce]") {
+    ts::BounceRequest req;
+    req.oversampling = 1;
+    req.params[ts::ParamId::haloMix] = 0.0f;
+    req.params[ts::ParamId::mod1On] = 1.0f;
+    req.params[ts::ParamId::mod1Depth] = 1.0f;
+    req.routes[0] = {ts::ModSource::mod1, *ts::Matrix::destFor(ts::ParamId::filterCutoff), 1.0f};
+    for (const double bpm : {25.0, 50.0, 120.0, 250.0}) {
+        INFO(bpm << " bpm");
+        req.bpm = bpm;
+        const auto file = ts::renderBounce(req, [] { return false; });
+
+        ts::Engine song;
+        song.prepare(req.sampleRate, 256);
+        song.setRoutes(req.routes);
+        song.setOversamplingOverride(1);
+        song.noteOn(48, 0.86f);
+        song.noteOn(55, 0.78f);
+        song.noteOn(58, 0.76f);
+        song.noteOn(62, 0.78f);
+        std::array<float, 256> l{}, r{};
+        float apart = 0.0f;
+        for (int pos = 0; pos + 256 <= 72000; pos += 256) {
+            song.process(req.params, {bpm, pos * bpm / 60.0 / req.sampleRate, true}, {}, l.data(), r.data(), 256);
+            for (std::size_t i = 0; i < 256u; ++i)
+                apart = std::max(apart, std::abs(l[i] - file[(static_cast<std::size_t>(pos) + i) * 2u]));
+        }
+        CHECK(apart < 1.0e-6f);
+    }
+}
+
+TEST_CASE("A finished WAV is dropped once the host changes the sound, and made again if its file is gone",
+          "[plugin][bounce]") {
+    GuiSession s;
+    ts::PluginModel model(*s.proc);
+    hba::host::setParameter(*s.proc, "haloMix", 0.0f);
+    const auto finish = [&model] {
+        for (int tries = 0; tries < 400 && model.bounceState() == ts::ui::BounceState::rendering; ++tries)
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        return model.bounceState() == ts::ui::BounceState::ready;
+    };
+    model.prepareWavBounce(true);
+    REQUIRE(finish());
+    const auto first = s.proc->bouncer.file();
+    hba::host::setParameter(*s.proc, "filterCutoff", 900.0f);
+    CHECK(model.bounceState() == ts::ui::BounceState::idle);
+
+    model.prepareWavBounce(false);
+    REQUIRE(finish());
+    const auto second = s.proc->bouncer.file();
+    CHECK(second != first);
+    model.prepareWavBounce(false);
+    CHECK(s.proc->bouncer.file() == second);
+
+    REQUIRE(second.deleteFile());
+    model.prepareWavBounce(false);
+    REQUIRE(finish());
+    CHECK(s.proc->bouncer.file().existsAsFile());
+    s.proc->bouncer.file().deleteFile();
+    first.deleteFile();
 }

@@ -14,6 +14,7 @@ import re
 import struct
 import subprocess
 import sys
+import tempfile
 import tokenize
 from collections.abc import Collection, Iterable, Iterator
 from pathlib import Path
@@ -703,7 +704,7 @@ DESCRIBED_PRODUCTS = (
     "backplane",
     "vitrelith",
     "conduit",
-    "continuum",
+    "resolvent",
     "orbit-tension",
     "crestline",
     "drive-braid",
@@ -2270,6 +2271,35 @@ def assign_macros_failures(slugs: Iterable[str], files: Collection[str], root: P
         return [failure for failure in pool.map(check_one, targets) if failure is not None]
 
 
+def preset_builder_failures(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Builds each product's bank into an empty folder and compares it with the presets that ship."""
+    build = (
+        "import pathlib, sys; sys.path.insert(0, sys.argv[1]); import build_presets; "
+        "build_presets.PRESETS_DIR = pathlib.Path(sys.argv[2]); build_presets.main()"
+    )
+    failures: list[str] = []
+    for slug in slugs:
+        shipped = root / f"products/{slug}/presets"
+        with tempfile.TemporaryDirectory() as scratch:
+            result = subprocess.run(
+                [sys.executable, "-B", "-c", build, str(root / f"products/{slug}/tools"), scratch],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode != 0:
+                failures.append(f"{slug}: {(result.stderr or result.stdout).strip().splitlines()[-1]}")
+                continue
+            built = {path.name: path.read_bytes() for path in Path(scratch).iterdir()}
+        ships = {path.name: path.read_bytes() for path in shipped.iterdir()}
+        failures += [
+            f"products/{slug}/presets/{name}: {'not built' if name not in built else 'built differently'}"
+            for name in sorted(ships.keys() | built.keys())
+            if ships.get(name) != built.get(name)
+        ]
+    return failures
+
+
 def windows_crt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     """Flag getenv/sscanf calls in C/C++ unless guarded off Windows (_WIN32)."""
     hits: list[str] = []
@@ -2646,7 +2676,7 @@ MEASURED_CLAIMS: tuple[tuple[str, str], ...] = (
     ("products/conduit/README.md", "4× true-peak lookahead limiter"),
     ("products/conduit/ui/src/deck.cpp", "4x true-peak limiter"),
     ("products/conduit/ui/src/deck.cpp", "4x True-Peak Limiter"),
-    ("products/continuum/README.md", "4× true-peak limiter"),
+    ("products/resolvent/README.md", "4× true-peak limiter"),
     ("products/kick-stencil/README.md", "bridged-T analog drum resonator"),
     ("products/kick-stencil/ui/src/deck.cpp", "True peak out"),
     ("products/subprint/README.md", "7-voice analog Reese"),

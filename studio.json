@@ -224,12 +224,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "continuum": {
+    "resolvent": {
       "name": "Resolvent",
-      "artifacts": "plugin/Continuum_artefacts/Release",
-      "bundle": "com.humanbeingmusic.continuum",
+      "artifacts": "plugin/Resolvent_artefacts/Release",
+      "bundle": "com.humanbeingmusic.resolvent",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Cntm",
+      "pluginCode": "Rslv",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,

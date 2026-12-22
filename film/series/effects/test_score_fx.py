@@ -13,7 +13,7 @@ PRODUCTS = [
     "lumenverb",
     "backplane",
     "conduit",
-    "continuum",
+    "resolvent",
     "orbit-tension",
     "crestline",
     "diptych",
