@@ -13,7 +13,7 @@ namespace ln::ui {
 namespace {
 constexpr float kTwoPi = 6.2831853f;
 constexpr int kRenderFrames = 24; // about as long as a print takes
-}
+} // namespace
 
 FakeModel::FakeModel(double time) : time_(time) {
     // What the processor keeps: an on-render step and MPE in the session, and a steady CPU figure.
