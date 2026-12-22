@@ -5,11 +5,7 @@ import { test } from "node:test";
 
 import studio from "../../studio.json" with { type: "json" };
 import robots from "../app/robots.ts";
-import {
-  ARCHIVE,
-  EXPERIMENTS,
-  isProductSlug,
-} from "../lib/catalog.ts";
+import { ARCHIVE, EXPERIMENTS, isProductSlug } from "../lib/catalog.ts";
 import { LAB_NOTES } from "../lib/lab.ts";
 import { unlistedRedirects } from "../lib/redirects.ts";
 import { buildSitemap } from "../lib/sitemap.ts";
