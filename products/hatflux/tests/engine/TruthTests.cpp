@@ -70,6 +70,7 @@ std::vector<std::pair<int, ss::dsp::GrooveTrigger>> playGroove(const ss::GrooveP
     constexpr double kSr = 48000.0;
     constexpr int kBlock = 512;
     std::vector<std::pair<int, ss::dsp::GrooveTrigger>> hits;
+    hits.reserve(static_cast<std::size_t>(steps) * 16); // the groove calls back in real time: no growing there
     ss::dsp::GrooveRuntime groove;
     groove.reset();
     const double songPerSample = hostBpm / 60.0 / kSr;
