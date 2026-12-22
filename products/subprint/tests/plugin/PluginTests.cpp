@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include <memory>
+#include <set>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -84,13 +85,16 @@ TEST_CASE("Subprint JUCE parameter text round-trips for every parameter", "[plug
     }
 }
 
-TEST_CASE("Subprint processor loads all 40 factory presets cleanly with finite bounded audio", "[plugin]") {
+TEST_CASE("Subprint processor loads all 100 factory presets cleanly with finite bounded audio", "[plugin]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
     const auto& entries = proc.presets.all();
-    REQUIRE(entries.size() == 40);
+    REQUIRE(entries.size() == 100);
+    CHECK(proc.getNumPrograms() == 100);
+    std::set<std::string> firstNames;
+    std::set<std::set<ln::ModDest>> gestures;
 
     // Preset #1 (Obsidian Crown) auto-bakes a Gen 2 Strata showcase on load!
     REQUIRE(proc.printStore.waitForIdle(10000));
@@ -113,9 +117,30 @@ TEST_CASE("Subprint processor loads all 40 factory presets cleanly with finite b
         // Verify at least 4 free matrix slots in every factory preset
         const auto routes = proc.matrix.routes();
         int activeRoutes = 0;
-        for (const auto& r : routes)
-            if (r.active())
-                ++activeRoutes;
+        const auto names = proc.matrix.macroNames();
+        CAPTURE(i, names);
+        CHECK(firstNames.insert(names.front()).second);
+        const std::set<std::string> labels(names.begin(), names.end());
+        CHECK(labels.size() == ln::kMacroCount);
+        CHECK_FALSE(labels.contains(""));
+        std::set<ln::ModSource> sources;
+        std::set<ln::ModDest> targets;
+        bool shaped = false;
+        for (const auto& r : routes) {
+            if (!r.active())
+                continue;
+            ++activeRoutes;
+            sources.insert(r.source);
+            if (r.source == ln::macroSource(0) && r.dest != ln::modDestFor(ln::ParamId::outputGain)) {
+                targets.insert(r.dest);
+                shaped |= !r.map.empty();
+            }
+        }
+        CHECK(shaped);
+        CHECK(targets.size() >= 2);
+        CHECK(gestures.insert(targets).second);
+        for (int k = 0; k < ln::kMacroCount; ++k)
+            CHECK(sources.contains(ln::macroSource(k)));
         INFO("Preset " << i << ": " << entries[static_cast<std::size_t>(i)].name << " routes=" << activeRoutes);
         CHECK(activeRoutes <= ln::kModSlotCount - 4);
 

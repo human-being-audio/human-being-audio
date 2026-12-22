@@ -178,7 +178,32 @@
         {
             "source": "Macro 1",
             "dest": "filt1Hz",
-            "amount": -0.5
+            "amount": -0.53,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "disperse",
+            "amount": 0.64
         },
         {
             "source": "Macro 2",

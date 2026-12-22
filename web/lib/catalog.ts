@@ -315,7 +315,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 40 factory presets, eight macros, a visual 32-slot Mod Matrix, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets, eight macros, a visual 32-slot Mod Matrix, Undo/Redo and A/B compare.",
   },
   datum: {
     kind: "Neuro kick synth",

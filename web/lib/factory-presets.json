@@ -803,6 +803,21 @@
   "subprint": {
     "categories": [
       {
+        "category": "Call Back",
+        "presets": [
+          "Acid Answer",
+          "Aftershock",
+          "Bass Trombone",
+          "Blackout Bounce",
+          "Brass Monkey",
+          "Bubble Trouble",
+          "Glitch Dial",
+          "Laser Tag",
+          "Reply All",
+          "Vacuum Tube"
+        ]
+      },
+      {
         "category": "Digital",
         "presets": [
           "Grain Choir Poly",
@@ -811,6 +826,21 @@
           "Saw Stack Fuzz",
           "Soft Sync Velvet",
           "TZFM Mercury Whip"
+        ]
+      },
+      {
+        "category": "Ghost Prints",
+        "presets": [
+          "Distant Thunder",
+          "Final Transmission",
+          "Ghost Train",
+          "Glass Elevator",
+          "Kingston Ice",
+          "Magnetic Tape",
+          "Mirror Maze",
+          "Stack Overflow",
+          "Submerged Choir",
+          "Velour Rain"
         ]
       },
       {
@@ -835,6 +865,36 @@
         ]
       },
       {
+        "category": "Night Bus",
+        "presets": [
+          "Club Whistle",
+          "Croydon Pluck",
+          "Elastic Band",
+          "Late Checkout",
+          "Milk Crate",
+          "Pocket Organ",
+          "Stairwell Stab",
+          "Sugar Glass",
+          "Two Step Rubber",
+          "Velvet Skipper"
+        ]
+      },
+      {
+        "category": "Pirate Radio",
+        "presets": [
+          "Backroom Tape",
+          "Concrete Viaduct",
+          "Dubplate Fever",
+          "Jungle Telegraph",
+          "Last Bus South",
+          "Pirate Signal",
+          "Pylon Choir",
+          "Razor Wire",
+          "Rinse Cycle",
+          "Static Whistle"
+        ]
+      },
+      {
         "category": "Reese",
         "presets": [
           "Bristol Chest Roller",
@@ -844,6 +904,36 @@
           "Poly Reese Horizon",
           "Reese Stab Snap",
           "Velvet Analog Reese"
+        ]
+      },
+      {
+        "category": "Sound System",
+        "presets": [
+          "Bass Bin Blues",
+          "Boot Pull",
+          "Concrete Floor",
+          "Junction Box",
+          "Pressure Test",
+          "Room Tone",
+          "Seismic Dub",
+          "Silent Alarm",
+          "Soundcheck Siren",
+          "Ten Inch Dub"
+        ]
+      },
+      {
+        "category": "Steel Mill",
+        "presets": [
+          "Alloy Scream",
+          "Arc Furnace",
+          "Broken Servo",
+          "Chrome Wasp",
+          "Diesel Swarm",
+          "Drop Hammer",
+          "Pneumatic Jaw",
+          "Signal Guillotine",
+          "Steel Mandible",
+          "Subway Vents"
         ]
       },
       {
@@ -873,7 +963,7 @@
         ]
       }
     ],
-    "total": 40
+    "total": 100
   },
   "datum": {
     "categories": [

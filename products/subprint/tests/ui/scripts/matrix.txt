@@ -8,10 +8,10 @@ tick 10
 down 1158 514
 up 1158 514
 tick 10
-# Open Responses page (focus 8 7, settles on Macro 1 -> slot 6 filt1Hz at 0.45).
+# Open Responses page (focus 8 7, settles on Macro 1 -> slot 6 filt1Hz at 0.57).
 focus 8 7
 tick 10
-expect route.6.amount 0.45 0.01
+expect route.6.amount 0.57 0.01
 # Click S-curve shape button in Responses palette (Row 1 Col 0: x=1016..1080, y=619..673).
 down 1048 645
 up 1048 645
@@ -23,4 +23,4 @@ down 1120 515
 drag 1083 515
 up 1083 515
 tick 10
-expect route.6.amount -0.05 0.05
+expect route.6.amount 0.07 0.05
