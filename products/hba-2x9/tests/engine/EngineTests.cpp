@@ -2020,6 +2020,27 @@ TEST_CASE("A route to an LFO's speed plays the step it lands nearest", "[engine]
     CHECK(tel.lfoSend[0] == Catch::Approx(tel.lfo1Value * -0.4f).margin(1.0e-6));
 }
 
+TEST_CASE("A Sync LFO fades into a new length on the host grid", "[engine][lfo]") {
+    vl::Params p;
+    setLfo(p, 0, vl::LfoMode::sync, 5, 0, 1.0f, 0.5f, 0.0f);
+    p[vl::ParamId::lfo1Shape] = static_cast<float>(vl::LfoShape::sine);
+    vl::Engine engine;
+    engine.prepare(kLfoFs, kLfoBlock, 1);
+    engine.noteOn(48, 0.9f);
+    std::array<float, kLfoBlock> l{}, r{};
+    const vl::Transport transport{120.0, 3.0, true};
+    engine.process(p, transport, l.data(), r.data(), 1);
+    CHECK(engine.telemetry().lfo1Value == Catch::Approx(-1.0));
+    setLfo(p, 0, vl::LfoMode::sync, 6, 0, 1.0f, 0.5f, 0.0f);
+    engine.process(p, transport, l.data(), r.data(), 1);
+    CHECK(engine.telemetry().lfo1Value < -0.98f);
+    CHECK(engine.telemetry().lfo1Phase == Catch::Approx(0.5));
+    engine.process(p, transport, l.data(), r.data(), kLfoBlock);
+    const auto tel = engine.telemetry();
+    const auto phase = hba::dsp::laneTimePhaseAt(tel.lfoTime[0], tel.lfoClock[0]);
+    CHECK(tel.lfo1Value == Catch::Approx(std::sin(hba::dsp::kTwoPi * phase)).margin(1e-6));
+}
+
 TEST_CASE("A free LFO under rate and speed routes never jumps its phase", "[engine][lfo]") {
     // LFO 1 free at 2 Hz with a rate route and a speed route that jump on and off; LFO 2 free-retriggered.
     vl::Params p;
@@ -2047,6 +2068,11 @@ TEST_CASE("A free LFO under rate and speed routes never jumps its phase", "[engi
         engine.process(p, transport, l.data(), r.data(), 1);
         const auto tel = engine.telemetry();
         const double now = static_cast<double>(tel.lfo1Phase);
+        if (n % 1000 == 0) {
+            hba::dsp::LaneClock clock;
+            clock.freeSec = tel.lfoClock[0];
+            CHECK(phaseDistance(now, hba::dsp::laneTimePhase(tel.lfoTime[0], clock)) <= kPhaseTol);
+        }
         double step = now - prev;
         if (step < -0.5)
             step += 1.0;
