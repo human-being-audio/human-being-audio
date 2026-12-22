@@ -1,0 +1,52 @@
+# The shape browser under a finger: the strip's BROWSE opens it, a bank shows, and Save shape and Done answer, each from
+# the edge of a finger's square round its word. The bank is read from the curve its first shape plays, and whether the
+# browser covers the page from the foot of the page's left column. An 11-inch iPad, then a mini.
+touch on
+size 93.3
+tick 10
+focus 6 0
+tick 30
+expect contrast.60.680.100.60 200 40
+finger 1 down 1048 646
+finger 1 up 1048 646
+tick 12
+expect contrast.60.680.100.60 0 2
+touchTargets 44
+# Gates, from the lower left of its square, then its first shape; Random, from the upper right.
+finger 1 down 64 584
+finger 1 up 64 584
+tick 30
+finger 1 down 430 445
+finger 1 up 430 445
+tick 30
+expect curve.1.points 22
+finger 1 down 328 494
+finger 1 up 328 494
+tick 30
+finger 1 down 430 445
+finger 1 up 430 445
+tick 30
+expect curve.1.points 8
+# Save shape asks for a name: `type` fails with no field to take one.
+finger 1 down 1064 402
+finger 1 up 1064 402
+tick 10
+type Mine
+tick 10
+finger 1 down 1164 402
+finger 1 up 1164 402
+tick 12
+expect contrast.60.680.100.60 200 40
+size 88.5
+tick 20
+finger 1 down 1048 646
+finger 1 up 1048 646
+tick 12
+touchTargets 44
+finger 1 down 1164 402
+finger 1 up 1164 402
+tick 12
+expect contrast.60.680.100.60 200 40
+expect gestures 0
+touch off
+tick 4

@@ -96,4 +96,10 @@ class RowHotspot final : public Hotspot, public hba::ui::KeepsToRow {
     using Hotspot::Hotspot;
 };
 
+// A bar a finger drags on a surface whose other places it taps right beside it.
+class BarHotspot final : public Hotspot, public hba::ui::KeepsToSquare, public hba::ui::HasNoMenu {
+  public:
+    using Hotspot::Hotspot;
+};
+
 } // namespace hba::kit
