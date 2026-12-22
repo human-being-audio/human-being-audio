@@ -100,6 +100,24 @@ class Handles final : public visage::Frame, public hba::ui::TakesFingers {
     std::vector<std::string> log;
 };
 
+// A panel as tall in a narrow column as it says, with the cutoff tape across it where it has one.
+class ColumnPanel final : public hba::kit::Panel {
+  public:
+    ColumnPanel(Context& context, float narrowHeight, bool withTape)
+        : Panel(context), height_(narrowHeight),
+          tape_(withTape ? &add<hba::kit::Tape>(context, 1, "Cutoff") : nullptr) {}
+    float narrowHeight(float) const override { return height_; }
+    void resized() override {
+        if (tape_ != nullptr)
+            tape_->setBounds(px(20.0f), px(300.0f), width() - px(40.0f), px(60.0f));
+    }
+    const hba::kit::Tape& tape() const { return *tape_; }
+
+  private:
+    float height_;
+    hba::kit::Tape* tape_;
+};
+
 } // namespace
 
 TEST_CASE("Two fingers move two controls at once, each in its own gesture", "[kit][touch]") {
@@ -491,16 +509,16 @@ TEST_CASE("Tokens that wrap in a frame set for the pointer's rows all stay in it
     shell.release();
 }
 
-// One modulator and 24 saved shapes: four rows in the browser, which shows three.
+// One modulator and 36 saved shapes: six rows in the browser, which shows a finger four.
 class ShapeModel final : public PairModel {
   public:
     ShapeModel() {
-        for (int i = 0; i < 24; ++i) {
+        for (int i = 0; i < 36; ++i) {
             hba::kit::Shape shape;
             shape.name = "Saved " + std::to_string(i);
             shape.curve.count = 2;
             shape.curve.points[0] = {.x = 0.0f, .y = 0.0f};
-            shape.curve.points[1] = {.x = 1.0f, .y = 0.04f * static_cast<float>(i)};
+            shape.curve.points[1] = {.x = 1.0f, .y = 0.025f * static_cast<float>(i)};
             saved.push_back(shape);
         }
     }
@@ -528,6 +546,7 @@ TEST_CASE("A finger scrolls the shape browser to a saved shape below its last ro
           "[kit][touch]") {
     ShapeModel model;
     Context context(model);
+    context.touch = true;
     hba::kit::Shell shell(context, 1280.0f, 400.0f);
     hba::kit::Page page(context, "Motion", [] { return std::string("One"); });
     const auto parts = hba::kit::addMotion(page, 0);
@@ -546,16 +565,16 @@ TEST_CASE("A finger scrolls the shape browser to a saved shape below its last ro
     tap(270.0f, 240.0f); // the player's own shapes, the last bank
     REQUIRE(model.picks == 0);
 
-    shell.finger(1, Pointer::down, 440.0f, 220.0f);
-    for (float y = 200.0f; y >= 100.0f; y -= 20.0f)
+    shell.finger(1, Pointer::down, 440.0f, 340.0f);
+    for (float y = 320.0f; y >= 100.0f; y -= 20.0f)
         shell.finger(1, Pointer::drag, 440.0f, y);
     shell.finger(1, Pointer::up, 440.0f, 100.0f);
     shell.advance(frames(1.0));
     CHECK(model.picks == 0);
 
-    shell.finger(1, Pointer::down, 1150.0f, 220.0f); // the last of the fourth row, now the third shown
+    shell.finger(1, Pointer::down, 1150.0f, 300.0f); // the last of the sixth row, now the fourth shown
     CHECK(model.picks == 0);
-    shell.finger(1, Pointer::up, 1150.0f, 220.0f);
+    shell.finger(1, Pointer::up, 1150.0f, 300.0f);
     CHECK(model.picks == 1);
     CHECK(model.played == model.saved.back().curve);
     shell.release();
@@ -565,6 +584,7 @@ TEST_CASE("A finger stars a shape from anywhere in a square round its star, and 
           "[kit][touch]") {
     ShapeModel model;
     Context context(model);
+    context.touch = true;
     hba::kit::Shell shell(context, 1280.0f, 400.0f);
     hba::kit::Page page(context, "Motion", [] { return std::string("One"); });
     const auto parts = hba::kit::addMotion(page, 0);
@@ -582,8 +602,8 @@ TEST_CASE("A finger stars a shape from anywhere in a square round its star, and 
     };
     const std::string first =
         std::string(hba::kit::factoryBanks()[0].name) + "/" + hba::kit::factoryBanks()[0].shapes[0].name;
-    // The first tile stands from 372 to 503 across and from 44 down: its star's middle is at 493, 54.
-    constexpr float kStarX = 493.0f, kStarY = 54.0f, kReach = 21.0f;
+    // The first tile stands from 372 to 503 across and from 60 down: its star's middle is at 493, 70.
+    constexpr float kStarX = 493.0f, kStarY = 70.0f, kReach = 21.0f;
     for (const auto& [x, y] : {std::pair{kStarX - kReach, kStarY + kReach}, std::pair{kStarX + kReach, kStarY},
                                std::pair{kStarX, kStarY + kReach}, std::pair{kStarX, kStarY - kReach}}) {
         INFO("at " << x << ", " << y);
@@ -598,19 +618,167 @@ TEST_CASE("A finger stars a shape from anywhere in a square round its star, and 
     CHECK(model.stars.empty());
     CHECK(model.picks == 1);
 
-    // A pointer's star is only the tile's own corner: beside it the next tile plays.
+    // A pointer's star is only the tile's own corner, and its tiles start at 44: beside it the next tile plays.
     shell.setTouch(false);
     shell.advance(2);
     const std::string second =
         std::string(hba::kit::factoryBanks()[0].name) + "/" + std::string(hba::kit::factoryBanks()[0].shapes[1].name);
-    constexpr float kNextStarX = kStarX + 143.0f;
+    constexpr float kNextStarX = kStarX + 143.0f, kPointerStarY = 54.0f;
     for (const float x : {kNextStarX - kReach, kNextStarX}) {
-        shell.pointer(Pointer::down, x, kStarY);
-        shell.pointer(Pointer::up, x, kStarY);
+        shell.pointer(Pointer::down, x, kPointerStarY);
+        shell.pointer(Pointer::up, x, kPointerStarY);
         shell.advance(frames(1.0));
     }
     CHECK(model.picks == 2);
     CHECK(model.stars == std::vector<std::string>{second});
+    shell.release();
+}
+
+namespace {
+
+// The Motion page's shape strip and its browser in a deck as tall as fingers get, the browser open or shut.
+struct ShapePage {
+    explicit ShapePage(bool open, bool touch = true) {
+        context.touch = touch;
+        shell.place(&page, {0.0f, 0.0f, 1280.0f, 391.0f});
+        shell.finish();
+        shell.openOffscreen(1280, 391);
+        parts.browser->setVisible(open);
+        shell.advance(2);
+        context.editText = [this](visage::Frame&, float, float, float, float, const std::string& text, float,
+                                  const std::function<void(const std::string&)>& done, bool) {
+            ++asked;
+            done(text);
+        };
+    }
+    ~ShapePage() { shell.release(); }
+
+    void tap(float x, float y) {
+        shell.finger(1, Pointer::down, x, y);
+        shell.finger(1, Pointer::up, x, y);
+        shell.advance(frames(1.0));
+    }
+
+    ShapeModel model;
+    Context context{model};
+    hba::kit::Shell shell{context, 1280.0f, 391.0f};
+    hba::kit::Page page{context, "Motion", [] { return std::string("One"); }};
+    hba::kit::MotionParts parts = hba::kit::addMotion(page, 0);
+    int asked = 0; // how often a shape's name was asked for
+};
+
+} // namespace
+
+TEST_CASE("A finger opens each shape bank from anywhere in a square round its name", "[kit][touch]") {
+    ShapePage editor(true);
+    const auto& banks = hba::kit::factoryBanks();
+    // Three columns 90 apart from 60, four rows 46 apart from 84: the last two banks are the player's.
+    const auto n = static_cast<int>(banks.size());
+    REQUIRE(n == 10);
+    for (int b = 0; b < n; ++b) {
+        const float x = 60.0f + 90.0f * static_cast<float>(b / 4), y = 84.0f + 46.0f * static_cast<float>(b % 4);
+        for (const auto& [dx, dy] : {std::pair{10.0f, 2.0f}, std::pair{80.0f, 44.0f}}) {
+            INFO(banks[static_cast<std::size_t>(b)].name << " at " << dx << ", " << dy);
+            editor.tap(100.0f, b == 0 ? 145.0f : 100.0f); // another bank first
+            editor.tap(x + dx, y + dy);
+            editor.tap(430.0f, 90.0f); // the first shape shown
+            CHECK(editor.model.played == banks[static_cast<std::size_t>(b)].shapes.front().curve);
+        }
+    }
+    // A shape's own left edge is the shape's, not the nearest bank's.
+    editor.tap(100.0f, 100.0f);
+    const int picks = editor.model.picks;
+    editor.tap(374.0f, 100.0f);
+    CHECK(editor.model.picks == picks + 1);
+    CHECK(editor.model.played == banks.front().shapes.front().curve);
+}
+
+TEST_CASE("A finger saves a shape and closes the browser from anywhere in a square round the word", "[kit][touch]") {
+    ShapePage editor(true);
+    const auto saved = editor.model.saved.size();
+    editor.tap(1070.0f, 3.0f);
+    CHECK(editor.asked == 1);
+    editor.tap(1130.0f, 45.0f);
+    CHECK(editor.asked == 2);
+    CHECK(editor.model.saved.size() == saved + 2);
+
+    // One that slides off the word does nothing.
+    editor.shell.finger(1, Pointer::down, 1190.0f, 24.0f);
+    CHECK(editor.parts.browser->isVisible());
+    editor.shell.finger(1, Pointer::drag, 1190.0f, 200.0f);
+    editor.shell.finger(1, Pointer::up, 1190.0f, 200.0f);
+    CHECK(editor.parts.browser->isVisible());
+
+    for (const float y : {3.0f, 45.0f}) {
+        editor.parts.browser->setVisible(true);
+        editor.shell.advance(2);
+        editor.tap(1165.0f, y);
+        CHECK_FALSE(editor.parts.browser->isVisible());
+    }
+    CHECK(editor.model.picks == 0);
+}
+
+TEST_CASE("The shape browser covers the whole of a page grown for fingers", "[kit][touch]") {
+    CHECK(ShapePage(true).parts.browser->height() == 391.0f);
+    CHECK(ShapePage(true, false).parts.browser->height() == 281.0f);
+}
+
+TEST_CASE("A finger steps, stars, saves and browses shapes from squares on the strip", "[kit][touch]") {
+    ShapePage editor(false);
+    // The strip stands at 924, 191, 296 across: its arrows' row from 197 down, SAVE's and BROWSE's from 243, each 46.
+    const auto& basics = hba::kit::factoryBanks().front();
+    editor.tap(1130.0f, 199.0f); // next, from the top left of its square
+    CHECK(editor.model.played == basics.shapes[0].curve);
+    editor.tap(1172.0f, 241.0f);
+    CHECK(editor.model.played == basics.shapes[1].curve);
+    editor.tap(926.0f, 241.0f); // previous
+    CHECK(editor.model.played == basics.shapes[0].curve);
+    editor.tap(1176.0f, 199.0f); // the star
+    CHECK(editor.model.stars.size() == 1);
+    editor.tap(1218.0f, 241.0f);
+    CHECK(editor.model.stars.empty());
+
+    editor.tap(926.0f, 287.0f); // SAVE
+    CHECK(editor.asked == 1);
+    CHECK_FALSE(editor.parts.browser->isVisible());
+    for (const auto& [x, y] : {std::pair{990.0f, 245.0f}, std::pair{1050.0f, 287.0f}, std::pair{1050.0f, 220.0f}}) {
+        INFO("browse at " << x << ", " << y);
+        editor.tap(x, y);
+        CHECK(editor.parts.browser->isVisible());
+        editor.parts.browser->setVisible(false);
+        editor.shell.advance(2);
+    }
+}
+
+TEST_CASE("A finger that scrolls a narrow column over the shape browser chooses nothing in it", "[kit][touch]") {
+    ShapeModel model;
+    Context context(model);
+    hba::kit::Shell shell(context, 1280.0f, 400.0f);
+    hba::kit::Page page(context, "Motion", [] { return std::string("One"); });
+    const auto parts = hba::kit::addMotion(page, 0);
+    ColumnPanel top(context, 50.0f, false);
+    shell.place(&top, {0.0f, 0.0f, 1280.0f, 50.0f});
+    shell.place(&page, {0.0f, 50.0f, 1280.0f, 350.0f});
+    shell.host().setNarrow(
+        {{&top, [&](float w) { return top.narrowHeight(w); }}, {&page, [&](float w) { return page.narrowHeight(w); }}});
+    shell.finish();
+    shell.setTouch(true);
+    shell.openOffscreen(400, 600);
+    REQUIRE(context.narrow);
+    context.relayout = [&] { shell.host().relayoutAll(); };
+    parts.browser->setVisible(true);
+    shell.advance(2);
+
+    const float s = context.scale;
+    // Up the column from the middle of a shape.
+    const float before = shell.host().scrolled();
+    shell.finger(1, Pointer::down, 100.0f / s, 520.0f / s);
+    for (float y = 500.0f; y >= 420.0f; y -= 20.0f)
+        shell.finger(1, Pointer::drag, 100.0f / s, y / s);
+    shell.finger(1, Pointer::up, 100.0f / s, 420.0f / s);
+    shell.advance(frames(1.0));
+    CHECK(shell.host().scrolled() > before);
+    CHECK(model.picks == 0);
     shell.release();
 }
 
@@ -728,28 +896,6 @@ TEST_CASE("Words on a row meet, each a finger's square where the row has the wid
     }
     CHECK(row.fit({}, 100.0f).empty());
 }
-
-namespace {
-
-// A panel as tall in a narrow column as it says, with the cutoff tape across it where it has one.
-class ColumnPanel final : public hba::kit::Panel {
-  public:
-    ColumnPanel(Context& context, float narrowHeight, bool withTape)
-        : Panel(context), height_(narrowHeight),
-          tape_(withTape ? &add<hba::kit::Tape>(context, 1, "Cutoff") : nullptr) {}
-    float narrowHeight(float) const override { return height_; }
-    void resized() override {
-        if (tape_ != nullptr)
-            tape_->setBounds(px(20.0f), px(300.0f), width() - px(40.0f), px(60.0f));
-    }
-    const hba::kit::Tape& tape() const { return *tape_; }
-
-  private:
-    float height_;
-    hba::kit::Tape* tape_;
-};
-
-} // namespace
 
 TEST_CASE("A finger on no control scrolls a narrow column, and the top stays put", "[kit][touch]") {
     PairModel model;

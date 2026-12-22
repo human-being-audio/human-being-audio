@@ -4,9 +4,11 @@
 // favourites live in the user library (one file per product), edited against its latest contents.
 #include <hba/core/hash.h>
 #include <hba/kit/anim.h>
+#include <hba/kit/hotspot.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
 #include <hba/kit/text.h>
+#include <hba/ui/editor_size.h>
 #include <hba/ui/touch_router.h>
 
 #include <hba/dsp/curve.h>
@@ -435,10 +437,25 @@ class ShapeBrowser final : public Panel {
     ShapeBrowser(Context& ctx, std::shared_ptr<ShapeState> state, std::function<void()> close)
         : Panel(ctx), state_(std::move(state)), close_(std::move(close)) {
         setName(ctx.model.curveName(state_->lane()) + " shape browser");
+        for (int b = 0; b < state_->bankCount(); ++b)
+            bankSpots_.push_back(
+                addSpot([this, b] { return state_->bankName(b) + " shapes" + (b == state_->bank ? ", shown" : ""); },
+                        [this, b] { showBank(b); }));
+        for (int b = 0; b < 2; ++b)
+            buttonSpots_.push_back(
+                addSpot([b] { return std::string(b == 0 ? "Save shape" : "Done"); }, [this, b] { pressButton(b); }));
+        for (auto& spot : bankSpots_)
+            spotRow_.push_back(spot.get());
+        for (auto& spot : bankSpots_)
+            spot->setRow(&spotRow_);
     }
     void setClose(std::function<void()> close) { close_ = std::move(close); }
 
+    void resized() override { placeSpots(); }
+
     void tick() override {
+        if (buttonSpots_.front()->isVisible() != spotted())
+            placeSpots();
         if (!isDrawing()) {
             shown_ = false;
             return;
@@ -462,6 +479,8 @@ class ShapeBrowser final : public Panel {
         }
         for (auto& g : glow_)
             moving = g.step(context_.dt, 0.05f) || moving;
+        for (auto& spot : bankSpots_)
+            spot->sync();
         const std::uint64_t k = state_->key() ^ static_cast<std::uint64_t>(
                                                     std::llround(context_.model.curvePhase(state_->lane()) * 1.0e6f));
         if (k != drawnKey_) {
@@ -499,7 +518,7 @@ class ShapeBrowser final : public Panel {
                  9.5f, 0.3f);
             if (on) {
                 canvas.setColor(t.accent);
-                canvas.rectangle(r.x, r.y + r.h - px(2.0f), nameW, std::max(1.0f, px(1.2f)));
+                canvas.rectangle(r.x, r.y + r.h * 0.5f + px(8.0f), nameW, std::max(1.0f, px(1.2f)));
             }
         }
 
@@ -559,13 +578,14 @@ class ShapeBrowser final : public Panel {
         }
         // Where the view sits among the rows, when there are more than fit.
         const float rows = static_cast<float>((count + kCols - 1) / kCols);
-        if (!narrow && rows > static_cast<float>(kRows)) {
-            const float trackH = static_cast<float>(kRows) * px(kPitch) - px(10.0f);
-            const float barH = trackH * static_cast<float>(kRows) / rows;
-            const float barY = px(kTop) + (trackH - barH) * (row_.value / std::max(1.0f, maxRow()));
+        const auto shownRows = static_cast<float>(visibleRows());
+        if (!narrow && rows > shownRows) {
+            const float trackH = shownRows * px(kPitch) - px(10.0f);
+            const float barH = trackH * shownRows / rows;
+            const float barY = px(gridTop()) + (trackH - barH) * (row_.value / std::max(1.0f, maxRow()));
             const float bx = px(kCentreX + kGridW) + px(6.0f);
             canvas.setColor(t.inkA(0.08f));
-            canvas.rectangle(bx, px(kTop), px(2.0f), trackH);
+            canvas.rectangle(bx, px(gridTop()), px(2.0f), trackH);
             canvas.setColor(t.inkA(0.5f));
             canvas.rectangle(bx, barY, px(2.0f), barH);
         }
@@ -612,28 +632,8 @@ class ShapeBrowser final : public Panel {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        const float mx = e.position.x, my = e.position.y;
-        if (const int b = hitButton(mx, my); b >= 0) {
-            if (b == 0)
-                saveNew();
-            else if (close_)
-                close_();
-            return;
-        }
-        if (const int b = hitBank(mx, my); b >= 0) {
-            if (b != state_->bank) {
-                state_->bank = b;
-                row_.snap(0.0f);
-                glow_.clear();
-                hoverTile_ = -1;
-                grown();
-                redraw();
-            }
-            return;
-        }
-        // In a narrow column every row shows: there is nothing to drag.
-        if (context_.narrow || e.shouldTriggerPopup() || !finger_.keep(context_, e))
-            pressTile(e);
+        if (e.shouldTriggerPopup() || !finger_.keep(context_, e))
+            press(e);
     }
 
     void mouseDrag(const visage::MouseEvent& e) override {
@@ -647,7 +647,34 @@ class ShapeBrowser final : public Panel {
 
     void mouseUp(const visage::MouseEvent& e) override {
         if (const auto pressed = finger_.lift(e))
-            pressTile(*pressed);
+            press(*pressed);
+    }
+
+  private:
+    void press(const visage::MouseEvent& e) {
+        const float mx = e.position.x, my = e.position.y;
+        if (const int b = hitButton(mx, my); b >= 0)
+            pressButton(b);
+        else if (const int bank = hitBank(mx, my); bank >= 0)
+            showBank(bank);
+        else
+            pressTile(e);
+    }
+    void pressButton(int b) {
+        if (b == 0)
+            saveNew();
+        else if (close_)
+            close_();
+    }
+    void showBank(int b) {
+        if (b == state_->bank)
+            return;
+        state_->bank = b;
+        row_.snap(0.0f);
+        glow_.clear();
+        hoverTile_ = -1;
+        grown();
+        redraw();
     }
 
     void pressTile(const visage::MouseEvent& e) {
@@ -678,10 +705,10 @@ class ShapeBrowser final : public Panel {
         redraw();
     }
 
-  private:
     DraggedPress finger_;
     static constexpr int kCols = 6, kRows = 3;
     static constexpr float kTop = 44.0f, kGridW = 848.0f, kThumbH = 46.0f, kPitch = 74.0f, kGap = 12.0f;
+    static constexpr float kButtonH = 20.0f;
     static constexpr float kStarInset = 10.0f; // the star's middle, from its tile's top right corner
 
     struct Rect {
@@ -694,10 +721,19 @@ class ShapeBrowser final : public Panel {
     static constexpr float kNarrowMargin = 16.0f, kNarrowTitleY = 38.0f, kNarrowBankTop = 80.0f;
     static constexpr float kNarrowTileW = 104.0f;
 
+    // Over the deck, fingers get the banks in three columns of rows a finger apart.
+    static constexpr int kTouchBankCols = 3;
+    static constexpr float kTouchBankTop = 84.0f, kTouchBankW = 90.0f;
+    static_assert(kLeftX + static_cast<float>(kTouchBankCols) * kTouchBankW +
+                          hba::ui::TouchRouter::kReach * 1280.0f / hba::ui::kNarrowBelow <=
+                      kCentreX,
+                  "A finger on a shape's left edge would press the bank beside it: narrow the columns of banks.");
+
     float designWidth() const { return width() / context_.scale; }
-    // A drawn place a finger presses is a finger's square tall, in design pixels.
-    float fingerRow(float designHeight) const {
-        return context_.touch ? std::max(designHeight, hba::ui::TouchRouter::kTarget / context_.scale) : designHeight;
+    float designHeight() const { return height() / context_.scale; }
+    // How far a drawn place reaches, in design pixels: with fingers, a finger's square at least.
+    float fingerRow(float designSize) const {
+        return context_.touch ? std::max(designSize, hba::ui::TouchRouter::kSquare / context_.scale) : designSize;
     }
     int columnsAt(float designW) const {
         if (!context_.narrow)
@@ -709,14 +745,20 @@ class ShapeBrowser final : public Panel {
     float gridX() const { return context_.narrow ? kNarrowMargin : kCentreX; }
     float gridW() const { return context_.narrow ? designWidth() - 2.0f * kNarrowMargin : kGridW; }
     float bankPitch() const { return fingerRow(26.0f); }
+    float buttonsY() const { return std::max(0.0f, (context_.narrow ? 30.0f : 24.0f) - 0.5f * fingerRow(kButtonH)); }
     float gridTop() const {
+        // With fingers the first row's stars keep their squares clear of Save shape's and Done's.
         if (!context_.narrow)
-            return kTop;
+            return context_.touch ? std::max(kTop, buttonsY() + 1.5f * fingerRow(kButtonH) - kStarInset) : kTop;
         const auto bankRows = static_cast<float>((state_->bankCount() + 1) / 2);
         return kNarrowBankTop + bankRows * bankPitch() + 20.0f;
     }
     int rowsOf(int columns) const { return std::max(1, (state_->bankSize(state_->bank) + columns - 1) / columns); }
-    int visibleRows() const { return context_.narrow ? rowsOf(columns()) : kRows; }
+    int visibleRows() const {
+        if (context_.narrow)
+            return rowsOf(columns());
+        return context_.touch ? std::max(1, static_cast<int>((designHeight() - gridTop() + kGap) / kPitch)) : kRows;
+    }
 
   public:
     float narrowHeight(float width) const override {
@@ -742,19 +784,21 @@ class ShapeBrowser final : public Panel {
             const float h = bankPitch() - 6.0f;
             return {px(x), px(kNarrowBankTop + static_cast<float>(b / 2) * bankPitch()), px(w), px(h)};
         }
+        if (context_.touch) {
+            const int rows = (state_->bankCount() + kTouchBankCols - 1) / kTouchBankCols;
+            const float pitch = std::min(bankPitch(), (designHeight() - kTouchBankTop) / static_cast<float>(rows));
+            return {px(kLeftX + static_cast<float>(b / rows) * kTouchBankW),
+                    px(kTouchBankTop + static_cast<float>(b % rows) * pitch), px(kTouchBankW), px(pitch)};
+        }
         const int col = b / 6, row = b % 6;
         return {px(kLeftX + static_cast<float>(col) * 142.0f), px(100.0f + static_cast<float>(row) * 26.0f), px(136.0f),
                 px(20.0f)};
     }
     Rect buttonRect(int b) const { // 0 Save shape, 1 Done (right-aligned, Done last)
-        if (context_.narrow) {
-            const float h = fingerRow(20.0f), y = 24.0f + 6.0f - h * 0.5f;
-            const float right = designWidth() - kNarrowMargin;
-            return b == 1 ? Rect{px(right - 60.0f), px(y), px(60.0f), px(h)}
-                          : Rect{px(right - 160.0f), px(y), px(84.0f), px(h)};
-        }
-        return b == 1 ? Rect{px(kRightX + kRightW - 60.0f), px(14.0f), px(60.0f), px(20.0f)}
-                      : Rect{px(kRightX + kRightW - 160.0f), px(14.0f), px(84.0f), px(20.0f)};
+        const float right = context_.narrow ? designWidth() - kNarrowMargin : kRightX + kRightW;
+        const float doneX = right - fingerRow(60.0f), saveW = fingerRow(84.0f);
+        return b == 1 ? Rect{px(doneX), px(buttonsY()), px(right - doneX), px(fingerRow(kButtonH))}
+                      : Rect{px(doneX - 16.0f - saveW), px(buttonsY()), px(saveW), px(fingerRow(kButtonH))};
     }
     Rect tileRect(int i) const {
         const int cols = columns();
@@ -766,21 +810,24 @@ class ShapeBrowser final : public Panel {
     float maxRow() const {
         if (context_.narrow)
             return 0.0f;
-        const int rows = (state_->bankSize(state_->bank) + kCols - 1) / kCols;
-        return static_cast<float>(std::max(0, rows - kRows));
+        return static_cast<float>(std::max(0, rowsOf(kCols) - visibleRows()));
     }
+    // How far beside its row a pointer still presses a word; a finger's rows already meet.
+    float pointerSlop() const { return context_.touch ? 0.0f : px(4.0f); }
     int hitBank(float mx, float my) const {
+        const float slop = pointerSlop();
         for (int b = 0; b < state_->bankCount(); ++b) {
             const auto r = bankRect(b);
-            if (mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h + px(4.0f))
+            if (mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h + slop)
                 return b;
         }
         return -1;
     }
     int hitButton(float mx, float my) const {
+        const float slop = pointerSlop();
         for (int b = 0; b < 2; ++b) {
             const auto r = buttonRect(b);
-            if (mx >= r.x && mx < r.x + r.w && my >= r.y - px(4.0f) && my < r.y + r.h + px(4.0f))
+            if (mx >= r.x && mx < r.x + r.w && my >= r.y - slop && my < r.y + r.h + slop)
                 return b;
         }
         return -1;
@@ -836,7 +883,8 @@ class ShapeBrowser final : public Panel {
         }
         const auto r = buttonRect(0);
         const float fieldX = context_.narrow ? px(kNarrowMargin) : r.x - px(120.0f);
-        context_.editText(*this, fieldX, r.y - px(2.0f), px(200.0f), px(24.0f), suggestion, 12.0f, commit, true);
+        context_.editText(*this, fieldX, r.y + r.h * 0.5f - px(12.0f), px(200.0f), px(24.0f), suggestion, 12.0f, commit,
+                          true);
     }
 
     void showMenu(int i, visage::Point at) {
@@ -878,8 +926,32 @@ class ShapeBrowser final : public Panel {
         context_.showMenu(menu, *this, at);
     }
 
+    // The banks and buttons as places a finger finds over the deck. In a narrow column a finger that lands on them may
+    // be scrolling it, so they stay the surface's own.
+    using Spots = std::vector<std::unique_ptr<RowHotspot>>;
+    bool spotted() const { return context_.touch && !context_.narrow; }
+    std::unique_ptr<RowHotspot> addSpot(std::function<std::string()> name, std::function<void()> press) {
+        auto spot = std::make_unique<RowHotspot>(context_, std::move(name), std::move(press));
+        spot->setVisible(false);
+        addChild(spot.get());
+        return spot;
+    }
+    void placeSpots() {
+        const auto place = [this](const Spots& spots, auto rect) {
+            for (std::size_t i = 0; i < spots.size(); ++i) {
+                const Rect r = rect(static_cast<int>(i));
+                spots[i]->setBounds(r.x, r.y, r.w, r.h);
+                spots[i]->setVisible(spotted());
+            }
+        };
+        place(bankSpots_, [this](int b) { return bankRect(b); });
+        place(buttonSpots_, [this](int b) { return buttonRect(b); });
+    }
+
     std::shared_ptr<ShapeState> state_;
     std::function<void()> close_;
+    Spots bankSpots_, buttonSpots_;
+    std::vector<Hotspot*> spotRow_;
     std::vector<Smooth> glow_;
     Spring row_;
     int hoverTile_ = -1, hoverStar_ = -1, hoverBank_ = -1, hoverButton_ = -1;
@@ -894,7 +966,20 @@ class ShapeStrip final : public Panel {
     ShapeStrip(Context& ctx, std::shared_ptr<ShapeState> state, std::function<void()> browse)
         : Panel(ctx), state_(std::move(state)), browse_(std::move(browse)) {
         setName(ctx.model.curveName(state_->lane()) + " shape");
+        for (int z = 0; z < kZones; ++z) {
+            auto spot =
+                std::make_unique<RowHotspot>(ctx, [this, z] { return zoneName(z); }, [this, z] { pressZone(z); });
+            spot->setVisible(false);
+            addChild(spot.get());
+            spots_[static_cast<std::size_t>(z)] = std::move(spot);
+        }
     }
+
+    // How tall its two rows are, in design pixels: with fingers, each a finger's square.
+    float tall() const { return context_.touch ? lowerY() + fingerSquare() : 72.0f; }
+    float narrowHeight(float) const override { return tall(); }
+
+    void resized() override { placeSpots(); }
 
     void tick() override {
         if (!isDrawing()) {
@@ -908,8 +993,9 @@ class ShapeStrip final : public Panel {
         }
         const std::uint64_t k = state_->key();
         bool moving = false;
-        if (k != drawnKey_) {
+        if (k != drawnKey_ || spots_.front()->isVisible() != context_.touch) {
             drawnKey_ = k;
+            placeSpots();
             moving = true;
         }
         for (auto& g : glow_)
@@ -944,7 +1030,8 @@ class ShapeStrip final : public Panel {
         caps(canvas, context_, "SHAPE", 0.0f, 0.0f, px(12.0f), 0.42f, 8.5f);
         caps(canvas, context_, where, 0.0f, 0.0f, px(12.0f), 0.35f, 8.0f, visage::Font::kRight, width());
 
-        const float rowY = px(16.0f), rowH = px(26.0f);
+        const auto nameZone = zone(kName);
+        const float rowH = px(26.0f), rowY = nameZone.y + (nameZone.h - rowH) * 0.5f;
         const auto arrow = [&](int which, const char* glyph) {
             const auto r = zone(which);
             text(canvas, context_, glyph, r.x, rowY, r.w, rowH, 15.0f, 0.4f + 0.55f * glow(which), Weight::regular,
@@ -952,7 +1039,6 @@ class ShapeStrip final : public Panel {
         };
         arrow(kPrev, "\xe2\x80\xb9");
         arrow(kNext, "\xe2\x80\xba");
-        const auto nameZone = zone(kName);
         text(canvas, context_, name, nameZone.x, rowY, nameZone.w, rowH, 15.0f, 0.9f + 0.1f * glow(kName),
              Weight::medium, visage::Font::kCenter);
         hline(canvas, nameZone.x, rowY + rowH + px(1.0f), nameZone.w, std::max(1.0f, px(0.8f)),
@@ -974,7 +1060,21 @@ class ShapeStrip final : public Panel {
     void mouseExit(const visage::MouseEvent&) override { setHover(-1); }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        const int z = hit(e.position.x, e.position.y);
+        if (!finger_.keep(context_, e))
+            pressZone(hit(e.position.x, e.position.y));
+    }
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (const auto pressed = finger_.lift(*this, e))
+            pressZone(hit(pressed->position.x, pressed->position.y));
+    }
+
+  private:
+    enum Zone { kPrev, kName, kNext, kStar, kSave, kBrowse, kZones };
+    struct Rect {
+        float x, y, w, h;
+    };
+
+    void pressZone(int z) {
         if (z < 0)
             return;
         if (z == kPrev || z == kNext) {
@@ -996,21 +1096,76 @@ class ShapeStrip final : public Panel {
                 redraw();
             };
             if (context_.editText)
-                context_.editText(*this, zone(kName).x, px(16.0f), zone(kName).w, px(26.0f), suggestion, 13.0f, commit,
-                                  true);
+                context_.editText(*this, zone(kName).x, zone(kName).y + zone(kName).h * 0.5f - px(13.0f), zone(kName).w,
+                                  px(26.0f), suggestion, 13.0f, commit, true);
             else
                 commit(suggestion);
         }
         redraw();
     }
 
-  private:
-    enum Zone { kPrev, kName, kNext, kStar, kSave, kBrowse, kZones };
-    struct Rect {
-        float x, y, w, h;
-    };
+    std::string zoneName(int z) const {
+        switch (z) {
+        case kPrev:
+            return "Previous shape";
+        case kName:
+            return "Shape, browse";
+        case kNext:
+            return "Next shape";
+        case kStar: {
+            const auto f = state_->playing();
+            const bool fav = f && state_->isFavourite(state_->at(f->bank, f->index).key);
+            return fav ? "Remove shape from favourites" : "Add shape to favourites";
+        }
+        case kSave:
+            return "Save shape";
+        default:
+            return "Browse shapes";
+        }
+    }
+    // A shape of no bank has no star.
+    bool shows(int z) const { return z != kStar || state_->playing().has_value(); }
+    void placeSpots() {
+        for (int z = 0; z < kZones; ++z) {
+            auto& spot = *spots_[static_cast<std::size_t>(z)];
+            const bool shown = context_.touch && shows(z);
+            if (shown) {
+                const Rect r = zone(z);
+                spot.setBounds(r.x, r.y, r.w, r.h);
+                spot.sync();
+            }
+            if (spot.isVisible() != shown)
+                spot.setVisible(shown);
+        }
+    }
 
+    // With fingers the arrows, the name and the star share a row a finger's square tall, SAVE and BROWSE the next.
+    float fingerSquare() const { return hba::ui::TouchRouter::kSquare / context_.scale; }
+    float upperY() const { return std::max(0.0f, 29.0f - 0.5f * fingerSquare()); }
+    float lowerY() const { return upperY() + fingerSquare(); }
+    Rect touchZone(int z) const {
+        const float w = width(), s = px(fingerSquare()), upper = px(upperY()), lower = px(lowerY());
+        const float word = std::max(s, px(64.0f));
+        switch (z) {
+        case kPrev:
+            return {0.0f, upper, s, s};
+        case kName:
+            return {s, upper, w - 3.0f * s, s};
+        case kNext:
+            return {w - 2.0f * s, upper, s, s};
+        case kStar:
+            return {w - s, upper, s, s};
+        case kSave:
+            return {0.0f, lower, word, s};
+        case kBrowse:
+            return {word, lower, word, s};
+        default:
+            return {};
+        }
+    }
     Rect zone(int z) const {
+        if (context_.touch)
+            return touchZone(z);
         const float w = width();
         switch (z) {
         case kPrev:
@@ -1030,9 +1185,10 @@ class ShapeStrip final : public Panel {
         }
     }
     int hit(float mx, float my) const {
+        const float slop = context_.touch ? 0.0f : px(3.0f); // a finger's rows already meet
         for (int z = 0; z < kZones; ++z) {
             const auto r = zone(z);
-            if (mx >= r.x && mx < r.x + r.w && my >= r.y - px(3.0f) && my < r.y + r.h + px(3.0f))
+            if (mx >= r.x && mx < r.x + r.w && my >= r.y - slop && my < r.y + r.h + slop)
                 return z;
         }
         return -1;
@@ -1074,6 +1230,8 @@ class ShapeStrip final : public Panel {
 
     std::shared_ptr<ShapeState> state_;
     std::function<void()> browse_;
+    std::array<std::unique_ptr<RowHotspot>, kZones> spots_;
+    LiftedPress finger_;
     std::array<Smooth, kZones> glow_{};
     int hover_ = -1;
     bool shown_ = false;
@@ -1218,6 +1376,15 @@ MotionParts addMotion(Page& page, int curve, int valueSteps) {
     page.place(*parts.editor, kCentreX, kPlotTop, kCentreW, kPlotH);
     page.place(*parts.strip, kRightX, kValueTop + 3.0f * kValuePitch, kRightW, 72.0f);
     page.cover(*parts.browser, 0.0f, 0.0f, 1280.0f, 281.0f);
+    // The deck grown for fingers: the strip takes the room its rows need, and the browser covers the whole page.
+    page.onLayout = [&page, &ctx, strip, browser, before = std::move(page.onLayout)] {
+        if (before)
+            before();
+        if (!ctx.touch)
+            return;
+        strip->setBounds(strip->x(), strip->y(), strip->width(), page.px(strip->tall()));
+        browser->setBounds(0.0f, 0.0f, page.width(), page.height());
+    };
     return parts;
 }
 
