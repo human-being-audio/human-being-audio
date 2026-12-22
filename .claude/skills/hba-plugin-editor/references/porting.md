@@ -167,7 +167,7 @@ that is not a `Graph` explains itself with `kit::drawDescription`.
 - The kit is shared: after a kit change, run every kit product's ctest (`ctest --preset dev` in each; the
   `ui.*` cases are their scripts) and look at a shot of each page that changed.
 - A product's engine and presets have other readers: `factory/showcase/clips_<product>.cpp` (CI builds it
-  against the nine `SHOWCASE_PRODUCTS` engines) and the website's `npm test` in `web/` (preset counts, quoted code).
+  against the `SHOWCASE_PRODUCTS` engines) and the website's `npm test` in `web/` (preset counts, quoted code).
 - Root-owned copies in `/Library/Audio/Plug-Ins` shadow a user install of the same plug-in; `auval -a` shows
   which one is registered (see `verify.md`).
 - `hba::host::makeParameterLayout` hands each format and parse lambda its own *copy* of the spec: find the parameter

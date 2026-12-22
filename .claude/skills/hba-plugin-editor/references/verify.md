@@ -109,7 +109,7 @@ python3 $LLVM/git-clang-format --binary $LLVM/clang-format --diff HEAD -- produc
 
 Other products' tests exercise the shared modules — run a search for their tests of anything shared you touched
 (`grep -rn <symbol> products/*/tests`). A product's engine and presets are also read by
-`factory/showcase/clips_<product>.cpp` (CI builds it against the nine `SHOWCASE_PRODUCTS` engines: `cmake -S factory/showcase -B
+`factory/showcase/clips_<product>.cpp` (CI builds it against the `SHOWCASE_PRODUCTS` engines: `cmake -S factory/showcase -B
 factory/showcase/build -G Ninja -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"`) and by the website's `npm test` in `web/`.
 Transient CI failures (a dependency download returning HTTP 618) are not code problems; the next push re-runs them.
 

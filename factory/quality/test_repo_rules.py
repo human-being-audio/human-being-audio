@@ -3886,6 +3886,37 @@ class UnzipTests(unittest.TestCase):
             )
 
 
+class HiddenListFailureTests(unittest.TestCase):
+    def test_no_loop_reads_a_command_whose_failure_it_hides(self):
+        hits = repo_rules.hidden_list_failure_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Take the list first (`list=$(command)`, which `set -e` sees fail), then loop with "
+                '`done <<< "$list"`. When the command in `done < <(command)` fails, the loop runs zero times and '
+                "the step passes with nothing checked:\n" + "\n".join(hits)
+            )
+
+    def test_the_rule_finds_loops_and_spares_comments_and_taken_lists(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "factory/release/a.sh": "while read -r x; do echo; done 3< <(list)\n# done < <(list)\n",
+                    "factory/release/b.sh": 'list=$(cmd)\nwhile read -r x; do echo; done <<< "$list"\ndiff <(a) <(b)\n',
+                    ".github/workflows/c.yml": "          done < <(python3 list.py)\n",
+                    "web/scripts/d.sh": "done < <(list)\n",
+                },
+            )
+            self.assertEqual(
+                repo_rules.hidden_list_failure_hits(files, root),
+                [
+                    ".github/workflows/c.yml:1: done < <(python3 list.py)",
+                    "factory/release/a.sh:1: while read -r x; do echo; done 3< <(list)",
+                ],
+            )
+
+
 class TestParallelismTests(unittest.TestCase):
     def test_workflows_leave_test_parallelism_to_the_presets(self):
         hits = repo_rules.ctest_parallel_hits(repo_rules.tracked_files())
