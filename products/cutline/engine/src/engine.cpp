@@ -172,8 +172,8 @@ void Engine::Impl::flushAllActive(MidiEventBuffer& outMidi, int sampleOffset) no
 }
 
 // Returns whether the note-on was sent.
-bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, int laneHint, double absEndBeat, int offset,
-                               MidiEventBuffer& outMidi, bool isDrum, double semitones) noexcept HBA_NONBLOCKING {
+bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, double absEndBeat, int offset,
+                               MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING {
     const std::uint8_t ch = 1;
     for (auto& slot : active) {
         if (slot.active && slot.channel == ch && slot.note == noteNum) {
@@ -213,18 +213,20 @@ bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, int laneHint, 
     slot.channel = ch;
     slot.note = noteNum;
     slot.absEndBeat = absEndBeat;
-
-    if (laneHint >= 0 && laneHint < kDrumLaneCount) {
-        const float f = static_cast<float>(clampedVel) / 127.0f;
-        laneFlashes[static_cast<std::size_t>(laneHint)] = std::max(laneFlashes[static_cast<std::size_t>(laneHint)], f);
-    }
-    if (auditionEnabled) {
-        if (isDrum)
-            strikeKit(laneHint >= 0 ? laneHint : 0, clampedVel, offset, semitones);
-        else
-            stabs.noteOn(noteNum, clampedVel);
-    }
     return true;
+}
+
+// Lights a hit's lane and sounds it on the onboard kit, or on the stab synth in MIDI Slicer mode.
+void Engine::Impl::soundHit(const BlockHit& hit, int velocity, int offset) noexcept HBA_NONBLOCKING {
+    const int clampedVel = std::clamp(velocity, 1, 127);
+    float& flash = laneFlashes[static_cast<std::size_t>(hit.lane)];
+    flash = std::max(flash, static_cast<float>(clampedVel) / 127.0f);
+    if (!auditionEnabled)
+        return;
+    if (hit.drum)
+        strikeKit(hit.lane, clampedVel, offset, static_cast<double>(hit.semitones));
+    else
+        stabs.noteOn(hit.note, clampedVel);
 }
 
 // Lists a note-on that was sent, where it sounds on the pattern's clock, for the PLAY surface.
@@ -450,7 +452,9 @@ void Engine::Impl::pushDrumHit(const Block& b, const Pattern& pat, int lane, dou
     hit.rate = b.rate;
     hit.note = effectiveLaneMidiNote(b.noteMap, lane, pat.lanes[static_cast<std::size_t>(lane)].midiNote);
     hit.lane = static_cast<std::int8_t>(lane);
-    hit.velocity = static_cast<std::uint8_t>(std::clamp(velocity, 1, 127));
+    hit.velocity = hit.strike = static_cast<std::uint8_t>(std::clamp(velocity, 1, 127));
+    hit.mergedInto = -1;
+    hit.sent = false;
     hit.drum = true;
     hit.padOn = b.padOn;
     hit.semitones = static_cast<float>(semitones);
@@ -544,7 +548,9 @@ void Engine::Impl::pushNoteHit(const Block& b, int note, int voice, double hostB
     hit.rate = b.rate;
     hit.note = static_cast<std::int8_t>(std::clamp(note, 0, 127));
     hit.lane = static_cast<std::int8_t>(std::clamp(voice, 0, 7));
-    hit.velocity = static_cast<std::uint8_t>(std::clamp(velocity, 1, 127));
+    hit.velocity = hit.strike = static_cast<std::uint8_t>(std::clamp(velocity, 1, 127));
+    hit.mergedInto = -1;
+    hit.sent = false;
     hit.drum = false;
     hit.padOn = b.padOn;
     hit.semitones = 0.0f;
@@ -716,8 +722,9 @@ void Engine::Impl::emitBlockHits(const Block& b, double silenceAt, MidiEventBuff
         }
         blockHits[static_cast<std::size_t>(j + 1)] = key;
     }
-    // Two hits of one MIDI note at one sample (lanes can share a note) become one hit: the louder velocity and the
-    // longer note. Otherwise the host would see note-on, note-off, note-on at the same sample.
+    // Two hits of one MIDI note at one sample (lanes can share a note) become one note: the louder velocity and the
+    // longer length. Otherwise the host would see note-on, note-off, note-on at the same sample. The onboard kit plays
+    // by lane, so each lane's drum still sounds, at its own velocity.
     const auto offsetOf = [&](const BlockHit& h) noexcept HBA_NONBLOCKING {
         return sampleOffsetOf(h.beat, b.rawStart, b.beatsPerSample, b.numSamples);
     };
@@ -728,29 +735,42 @@ void Engine::Impl::emitBlockHits(const Block& b, double silenceAt, MidiEventBuff
             BlockHit& kept = blockHits[static_cast<std::size_t>(j)];
             if (offsetOf(kept) != offset)
                 break;
-            if (kept.velocity == 0 || kept.note != hit.note)
+            if (kept.note != hit.note)
+                continue;
+            if (hit.strike > 0 && kept.strike > 0 && (!hit.drum || kept.lane == hit.lane)) {
+                kept.strike = std::max(kept.strike, hit.strike);
+                hit.strike = 0; // one sound: a lane's own two hits, or a chord's note doubled
+            }
+            if (kept.velocity == 0)
                 continue;
             kept.velocity = std::max(kept.velocity, hit.velocity);
             kept.durBeats = std::max(kept.beat + kept.durBeats, hit.beat + hit.durBeats) - kept.beat;
-            hit.velocity = 0; // merged
+            hit.velocity = 0;
+            hit.mergedInto = j;
             break;
         }
     }
     for (int i = 0; i < blockHitCount; ++i) {
-        const BlockHit& hit = blockHits[static_cast<std::size_t>(i)];
-        if (hit.velocity == 0)
-            continue;
+        BlockHit& hit = blockHits[static_cast<std::size_t>(i)];
         const int offset = offsetOf(hit);
+        const int bias = evalVelBias(*b.params, hit.beat, hit.padOn, b.padY);
+        if (hit.velocity == 0) {
+            if (hit.strike > 0 && blockHits[static_cast<std::size_t>(hit.mergedInto)].sent)
+                soundHit(hit, static_cast<int>(hit.strike) + bias, offset);
+            continue;
+        }
         if (silencePending && hit.beat >= silenceAt - kBeatEps)
             silenceNow();
         else if (silencePending && offset >= silenceOffset)
             continue; // it would start on the sample the silence lands on, and be cut there
         releaseEndingBy(b, hit.beat, false, outMidi);
-        const int velocity = static_cast<int>(hit.velocity) + evalVelBias(*b.params, hit.beat, hit.padOn, b.padY);
+        const int velocity = static_cast<int>(hit.velocity) + bias;
         const double onBeat = std::max(hit.beat, b.rawStart);
-        if (triggerNote(hit.note, velocity, hit.lane, onBeat + std::max(0.03, hit.durBeats), offset, outMidi, hit.drum,
-                        static_cast<double>(hit.semitones)))
+        hit.sent = triggerNote(hit.note, velocity, onBeat + std::max(0.03, hit.durBeats), offset, outMidi);
+        if (hit.sent) {
+            soundHit(hit, static_cast<int>(hit.strike) + bias, offset);
             recordSent(b, hit, offset, velocity);
+        }
     }
     if (silencePending)
         silenceNow();

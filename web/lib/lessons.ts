@@ -155,7 +155,7 @@ export const lessons = [
     catch:
       "If the fill feels rushed, leave the kick lane blank in the fill. An untouched lane keeps its regular pattern, so the kick can carry the pulse.",
     screenshot: 1,
-    line: 513,
+    line: 517,
     code: "const bool fill = fillActiveFor(pat, bar, b.fillNow, everyBars, scaledEnd, b.beatsPerMs);",
     translation:
       "Cutline asks “is this a fill bar?” The answer is a yes or no, called a bool. The sequencer uses it to pick the hits for this bar. That’s why you can change how often the fill plays without redrawing a single note.",

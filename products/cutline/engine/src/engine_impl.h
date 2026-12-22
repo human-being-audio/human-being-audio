@@ -58,7 +58,10 @@ struct Engine::Impl {
         double rate = 1.0; // the pattern's clock where it plays: beat * rate is its pattern beat
         std::int8_t note = 0;
         std::int8_t lane = 0; // drum lane, or the chord voice in MIDI Slicer mode
-        std::uint8_t velocity = 0;
+        std::uint8_t velocity = 0; // its note-on's, or 0 when it is merged into another hit's note
+        std::uint8_t strike = 0;   // the onboard sound's, or 0 when another hit of its lane sounds for it
+        int mergedInto = -1;       // the hit whose note it is merged into, in blockHits
+        bool sent = false;         // its note-on went out
         bool drum = true;
         bool padOn = false;     // played while the pad is engaged (its Y can bias velocity)
         float semitones = 0.0f; // the onboard kit plays it this far from the lane's pitch (Repeat's Fall and Rise)
@@ -255,8 +258,9 @@ struct Engine::Impl {
     const Pattern& pattern() const noexcept HBA_NONBLOCKING;
     const DensityMap& densityMap() const noexcept HBA_NONBLOCKING;
     void flushAllActive(MidiEventBuffer& outMidi, int sampleOffset) noexcept HBA_NONBLOCKING;
-    bool triggerNote(std::int8_t noteNum, int velocity, int laneHint, double absEndBeat, int offset,
-                     MidiEventBuffer& outMidi, bool isDrum, double semitones = 0.0) noexcept HBA_NONBLOCKING;
+    bool triggerNote(std::int8_t noteNum, int velocity, double absEndBeat, int offset,
+                     MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
+    void soundHit(const BlockHit& hit, int velocity, int offset) noexcept HBA_NONBLOCKING;
     void recordSent(const Block& b, const BlockHit& hit, int offset, int velocity) noexcept HBA_NONBLOCKING;
     void recordClipNoteOn(int midiNote, int vel, double ppq) noexcept HBA_NONBLOCKING;
     void recordClipNoteOff(int midiNote, double ppq) noexcept HBA_NONBLOCKING;
