@@ -168,7 +168,7 @@ void playsEveryProgramAt(double rate) {
 
 // The plug-ins that still leave a note, a pedal or a wheel, by name. One that no longer does fails until it is off this
 // list.
-constexpr std::array<std::string_view, 4> kStillHang{"Hitglide", "Kymogram", "Nitride", "Vitrelith"};
+constexpr std::array<std::string_view, 3> kStillHang{"Hitglide", "Kymogram", "Nitride"};
 
 // Below this nothing is heard: -60 dBFS.
 constexpr float kSilence = 1.0e-3f;
