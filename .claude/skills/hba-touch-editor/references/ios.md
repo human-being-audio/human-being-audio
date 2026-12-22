@@ -36,7 +36,7 @@ An instrument whose own editor plays it needs, in its processor:
 
 - `hba::host::PlayedMidi played;`, drained at the start of `processBlock` into the same handler as its MIDI input.
 - `hba::host::MpeSwitch mpe;`, because a playing surface gives each finger a channel of its own. `git grep -l MpeSwitch
-  -- 'products/*/plugin'` lists the instruments that have one. An instrument without MPE needs that first.
+  -- 'products/*/plugin/*'` lists the instruments that have one. An instrument without MPE needs that first.
 
 Copy Nitride's `processBlock` and `processBlockBypassed` (`products/halide/plugin/src/PluginProcessor.cpp`), and its
 test ("plays what its editor plays"). Two parts are easy to leave out:

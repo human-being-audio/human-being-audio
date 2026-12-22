@@ -31,9 +31,8 @@ npm ci
 uv venv --python 3.12
 uv pip install -r music/requirements.txt
 saved="$HOME/Movies/HBA - Field Guides/Source/film"
-mkdir -p public build/learn
-cp -R "$saved/public/" public/
-cp -R "$saved/build/learn/audio" build/learn/
+python3 restore.py "$saved/public" public
+python3 restore.py "$saved/build/learn/audio" build/learn/audio
 for slug in pole-field tract-form cutline lumenverb; do
   mkdir -p "build/learn/blender/$slug"
   cp "public/learn/$slug/"*.mp4 "build/learn/blender/$slug/"

@@ -29,8 +29,10 @@ class MidiOut {
     struct Message {
         int sample, channel, pitch, velocity;
     };
-    // JUCE's VST3 wrapper reserves 2048 bytes. Each three-byte message takes nine.
+    // What JUCE's plug-in wrappers reserve for a block's MIDI at the least, and what a three-byte message takes of it.
+    static constexpr int reservedBytes = 2048, messageBytes = 9;
     std::array<Message, 224> messages{};
+    static_assert(224 * messageBytes <= reservedBytes);
     std::atomic<int> position{-1};
     std::atomic<bool> overflow{false}, missingClock{false};
     void publish(const Song& s, Send mode, bool deviceClock = false) {
@@ -112,6 +114,8 @@ class MidiOut {
         exchange.writable() = std::move(seq);
         exchange.publish();
     }
+    // The notes and bent wheels a stopped clock would release, one message each.
+    int sounding() const noexcept HBA_NONBLOCKING { return held; }
     int render(Clock c, double rate, int frames, BeatWindow* beats = nullptr) noexcept HBA_NONBLOCKING {
         if (frames <= 0)
             return 0;

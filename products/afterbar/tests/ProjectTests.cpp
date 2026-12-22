@@ -134,6 +134,47 @@ TEST_CASE("Four WAVs enter the grid atomically, and a band file can be dropped b
     CHECK(p.book.get() == song);
 }
 
+TEST_CASE("Files dropped together on the first screen each name their own part when one MIDI file holds two",
+          "[welcome][import]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Processor p;
+    Window editor(p.createEditor());
+    juce::TemporaryFile beat(".mid"), bass(".wav"), keys(".wav");
+    juce::MidiMessageSequence track;
+    for (int channel : {1, 2}) {
+        track.addEvent(juce::MidiMessage::noteOn(channel, 48 + channel, juce::uint8(90)), 0);
+        track.addEvent(juce::MidiMessage::noteOff(channel, 48 + channel), 960);
+    }
+    track.addEvent(juce::MidiMessage::endOfTrack(), 3840);
+    track.updateMatchedPairs();
+    juce::MidiFile midi;
+    midi.setTicksPerQuarterNote(960);
+    midi.addTrack(track);
+    juce::MemoryOutputStream bytes;
+    REQUIRE(midi.writeTo(bytes));
+    REQUIRE(beat.getFile().replaceWithData(bytes.getData(), bytes.getDataSize()));
+    for (auto* wave : {&bass, &keys}) {
+        auto wav = waveUrl({{120, 4, 4}, 1, {}, std::vector<float>(48000, .1f), 24000});
+        juce::MemoryOutputStream pcm;
+        REQUIRE(juce::Base64::convertFromBase64(pcm, wav.substr(wav.find(',') + 1)));
+        REQUIRE(wave->getFile().replaceWithData(pcm.getData(), pcm.getDataSize()));
+    }
+    juce::StringArray paths;
+    for (auto* file : {&beat, &bass, &keys})
+        paths.add(file->getFile().getFullPathName());
+    dynamic_cast<juce::FileDragAndDropTarget&>(*editor).filesDropped(paths, 0, 0);
+    auto named = [](const juce::TemporaryFile& file) {
+        return file.getFile().getFileNameWithoutExtension().substring(0, 24).toStdString();
+    };
+    std::vector<std::string> names;
+    const auto song = p.book.get();
+    for (int i = 0; i < song.count(); ++i)
+        names.push_back(song.lanes[size_t(i)].name);
+    CHECK(names == std::vector{named(beat), std::string("Part 2"), named(bass), named(keys)});
+    CHECK(song.lanes[1].a->notes.front().pitch == 50);
+    CHECK_FALSE(song.lanes[2].a->audio.empty());
+}
+
 TEST_CASE("A file on the welcome page ignores grid coordinates and a bad second import cannot replace the phrase",
           "[welcome][import]") {
     juce::ScopedJuceInitialiser_GUI gui;
