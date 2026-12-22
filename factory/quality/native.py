@@ -76,7 +76,6 @@ PYTHON_CONFIG_INPUTS = {
     "film/pyproject.toml",
     "film/uv.lock",
     "film/music/requirements.txt",
-    ".git-blame-ignore-revs",
 }
 JOB_ORDER = (
     "ubuntu",
@@ -1177,22 +1176,14 @@ def _selected_checks(
         or linux_apt
         or "studio.json" in paths
         or any(
-            p.startswith(("factory/", "design/studio/"))
+            p.startswith(("factory/", "design/studio/", ".github/workflows/"))
             or "/docs/releases/" in p
             or RELEASED_NAME_INPUTS.match(p)
-            or (p.startswith("products/") and len(Path(p).parts) == 3 and (p.endswith(("/CMakeLists.txt", "/LICENSE"))))
-            or p
-            in {
-                ".github/workflows/factory.yml",
-                ".github/workflows/release.yml",
-                ".github/workflows/bundle.yml",
-                ".github/workflows/publish.yml",
-                ".github/workflows/edition.yml",
-                ".github/workflows/note.yml",
-                ".github/workflows/archive-backfill.yml",
-                ".github/workflows/store-watch.yml",
-                ".github/workflows/retire.yml",
-            }
+            or (
+                p.startswith("products/")
+                and (p.endswith("/CMakeLists.txt") or (p.endswith("/LICENSE") and len(Path(p).parts) == 3))
+            )
+            or p == "THIRD-PARTY-NOTICES.txt"
             for p in paths
         )
         or any(p.startswith(SHOWCASE_SOURCES) or diptych_filter_header(p) for p in cross_platform - shared_tests)
