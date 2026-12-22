@@ -694,9 +694,7 @@ class CatalogueNameTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write_tree(root, {"studio.json": json.dumps(studio), repo_rules.catalog.FORMER_NAMES: json.dumps(former)})
-            reused = (
-                "which new had before it was renamed: its old releases and sessions still name it; choose another"
-            )
+            reused = "which new had before it was renamed: its old releases and sessions still name it; choose another"
             self.assertEqual(
                 repo_rules.former_name_gaps(root),
                 [
