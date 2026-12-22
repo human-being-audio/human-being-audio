@@ -361,8 +361,6 @@ struct Browser::Work {
             };
             if (job.map.id.isNotEmpty() && job.mode == ScanMode::recall)
                 out->library = pool.get(maps, job.map.id, cancel);
-            else if (job.mode == ScanMode::qualify)
-                out->library = maps.qualify(job.map.id, cancel, progress);
             else if (!job.map.roots.empty() || job.map.id.isNotEmpty())
                 out->library = maps.build(job.map, cancel, progress,
                                           job.mode == ScanMode::rebuild ? Update::rebuild
@@ -1076,10 +1074,8 @@ void Browser::start(const Path& root, Session target, ScanMode mode, MapInfo map
     work->headline.clear();
     {
         const std::lock_guard lock(work->progressLock);
-        work->status = {mode == ScanMode::qualify                         ? Stage::qualify
-                        : map.id.isNotEmpty() && mode == ScanMode::recall ? Stage::opening
-                                                                          : Stage::discover,
-                        0, 0, map.name.isNotEmpty() ? map.name : root.getFileName(), map.id};
+        work->status = {map.id.isNotEmpty() && mode == ScanMode::recall ? Stage::opening : Stage::discover, 0, 0,
+                        map.name.isNotEmpty() ? map.name : root.getFileName(), map.id};
     }
     work->loader.request({id, root, mode, std::move(map)});
     startTimerHz(mode == ScanMode::recall ? 200 : 60);
@@ -1727,9 +1723,6 @@ void Browser::clearNotice() {
         ++changed;
     } else
         warn({});
-}
-bool Browser::canCheckShots() const {
-    return data && !scanning() && data->mapId.isNotEmpty() && data->notice.isNotEmpty() && notice() == data->notice;
 }
 bool Browser::canRebuild() const { return work->rebuild && host.error().isEmpty(); }
 void Browser::rebuild() {
