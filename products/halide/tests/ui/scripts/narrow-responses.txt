@@ -95,6 +95,14 @@ finger 1 drag 265 735
 finger 1 up 265 735
 tick 10
 expect route.5.amount 0.43 0.12
+# A slow drag: resting past the half-second a hold takes, before it has gone the 10 points a hold allows, then on.
+finger 1 down 265 735
+finger 1 drag 270 735
+tick 40
+finger 1 drag 290 735
+finger 1 up 290 735
+tick 10
+expect route.5.amount 0.58 0.05
 expect route.5.points 0
 expect gestures 0
 touchTargets 44
