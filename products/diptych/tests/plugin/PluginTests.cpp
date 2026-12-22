@@ -302,7 +302,7 @@ TEST_CASE("A new instance plays the preset it shows, and a host restore replaces
     CHECK(proc->macroNames() == dp::defaultMacroNames());
 }
 
-TEST_CASE("Host parameters: the table's order, its automatable ones first in banks of eight", "[plugin]") {
+TEST_CASE("Host parameters: the table's order, each musical control recordable", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();
     const auto& all = proc->getParameters();
@@ -314,10 +314,10 @@ TEST_CASE("Host parameters: the table's order, its automatable ones first in ban
         CHECK(p->getParameterID().toStdString() == std::string(dp::kParams[static_cast<std::size_t>(i)].key));
         CHECK(p->getVersionHint() == (i < static_cast<int>(dp::ParamId::f1Instrument) ? 1 : 2));
         automatable += p->isAutomatable() ? 1 : 0;
-        CHECK(p->isAutomatable() == (i < dp::kAutomatableCount));
+        CHECK(p->isAutomatable() == dp::kParams[static_cast<std::size_t>(i)].automatable);
     }
     CHECK(automatable == dp::kAutomatableCount);
-    CHECK(automatable % 8 == 0);
+    CHECK(automatable == 96);
 }
 
 TEST_CASE("Recorded model automation still selects the shipped Studio filters", "[plugin]") {

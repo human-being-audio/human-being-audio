@@ -44,7 +44,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `patches/windows/` for the Visage Win32 fixes
   - `patches/macos/` for the Visage macOS key pass-through, and for characters the embedded fonts lack, drawn in the text's colour (iOS's too)
   - `patches/ios/` for the studio's iOS backend for Visage, which has none: a Metal view inside the host's UIView that hands its fingers to the studio's touch rules and shows the system keyboard while a text field takes typing, keeping the field above it, applied on iOS only, where `hba_add_visage` also builds Visage's shader compiler for the Mac that is building
-  - `patches/juce/` (every platform: CMake scripts run as a patch step, as Windows' `patch` cannot apply a hunk to its CRLF sources) for JUCE's VST3 Program parameter, kept non-automatable so Live's 64-parameter count holds, JUCE's AUv3 reset, which resets the processor so a host's transport stop silences it, and for clap-juce-extensions, which reads a host's typed value as UTF-8, plays each block under JUCE's callback lock as the VST3 and AU wrappers do, and reports an infinite tail as CLAP's `INT32_MAX`
+  - `patches/juce/` (every platform: CMake scripts run as a patch step, as Windows' `patch` cannot apply a hunk to its CRLF sources) for JUCE's VST3 Program parameter, kept non-automatable so preset selection stays separate from automation, JUCE's AUv3 reset, which resets the processor so a host's transport stop silences it, and for clap-juce-extensions, which reads a host's typed value as UTF-8, plays each block under JUCE's callback lock as the VST3 and AU wrappers do, and reports an infinite tail as CLAP's `INT32_MAX`
 - `modules/`: shared studio C++ libraries consumed by products:
   - `modules/dsp` (`hba_dsp`): header-only real-time DSP primitives:
     - `adaa.h`
@@ -120,6 +120,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `wav.h`
       - `smf.h`
       - `drum_map.h` (Cutline and Afterbar kit layouts, pad names, GM output assignments and the way back in: `origin`, each kit key's GM hit, and `Map::input`)
+      - `automation.h` (host automation eligibility, independent of the featured controller banks)
       - `param_math.h`
       - `param_help.h`
       - `note_name.h`

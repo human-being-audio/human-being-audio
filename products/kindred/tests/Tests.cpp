@@ -109,7 +109,7 @@ void ready(kd::Browser& browser) {
 }
 } // namespace
 
-TEST_CASE("Every host parameter is the table's: the macros first, 64 automated, each typed value read back") {
+TEST_CASE("Every host parameter is the table's: the macros first, musical controls, each typed value read back") {
     const juce::ScopedJuceInitialiser_GUI gui;
     kd::Processor player;
     const auto& parameters = player.getParameters();
@@ -124,7 +124,7 @@ TEST_CASE("Every host parameter is the table's: the macros first, 64 automated, 
         if (i < kd::kMacroCount)
             CHECK(parameter->isAutomatable());
     }
-    CHECK(automated == 64);
+    CHECK(automated == kd::kParamCount);
     const auto& level = *player.state.getParameter("level");
     for (int tenth = -600; tenth <= 0; ++tenth) {
         const float db = static_cast<float>(tenth) * .1f;

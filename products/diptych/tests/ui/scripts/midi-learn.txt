@@ -2,7 +2,7 @@
 # itself is refused with its reason, the next one is learned without moving the control, later ones move it through
 # the kit's own mapping (the plug-in's JUCE range is the shared processor test's), its mark names it, and Forget lets
 # it go. Shift-Return opens the same menu from the keyboard. Escape, or a click anywhere, stops the waiting; Tab does
-# not. A control the host does not automate offers no learning, only a greyed line saying why. Run with
+# not. Motion phase accepts MIDI Learn on its page. Run with
 # presets/init.json.
 focus 0
 tick 15
@@ -148,22 +148,21 @@ tick 4
 shot learn-macro.png
 tick 180
 expect learn.notice 0
-# Mod 1's Phase (Motion page) is a setting the host does not automate: its menu says so, greyed, and offers no Learn.
+# Phase on the Motion page learns a controller just like a macro.
 focus 5 0
 tick 15
 right 1
 down 1094 570
 up 1094 570
 right 0
-greyed No MIDI learn: your host does not automate it
-lacks Learn MIDI CC
-# With the menu open on its greyed line, the editor does not redraw once the menu has opened.
-tick 60
-still 120
-dismiss
-tick 2
+choose Learn MIDI CC
+cc 25 0
+expect learn.mod1Phase 25
+cc 25 127
+expect mod1Phase 360
+tick 180
 expect learn.waiting 0
-shot learn-not-automated.png
+shot learn-phase.png
 # Closed, nothing redraws.
 tick 60
 still 120

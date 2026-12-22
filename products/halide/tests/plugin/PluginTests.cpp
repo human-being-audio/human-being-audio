@@ -26,7 +26,7 @@ struct GuiSession {
 };
 } // namespace
 
-TEST_CASE("Halide exposes <= 64 automatable parameters, honest latency, and stereo/mono synth buses", "[plugin]") {
+TEST_CASE("Halide exposes musical controls, honest latency, and stereo/mono synth buses", "[plugin]") {
     GuiSession s;
     auto& p = *s.proc;
     int automatable = 0;
