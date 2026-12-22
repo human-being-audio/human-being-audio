@@ -234,9 +234,10 @@ const PrivacyPage = async () => {
               Recording, editing and auditioning stay local. When you request
               analysis or generation, Afterbar sends the musical context for
               that request directly to OpenAI. This can include recordings,
-              MIDI, tempo, track names and your written instructions. Review can
-              send a second request. Only use material you have permission to
-              share.
+              MIDI, tempo, track names and your written instructions. If you
+              tick “Retry once if no take is usable”, it can send a second
+              request with the same material, the draft that failed and why it
+              failed. Only use material you have permission to share.
             </p>
             <p>
               You supply your own OpenAI API key. You can keep it for the
