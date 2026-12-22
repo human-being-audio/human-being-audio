@@ -6,7 +6,7 @@
 namespace rm {
 
 hba::host::StudioAboutConfig aboutConfig() {
-    // brand/logo/sendust-logotype-on-dark.svg is 1856.64 x 334 (brand/build.py).
+    // The width over the height of brand/logo/sendust-logotype-on-dark.svg (brand/build.py).
     auto cfg = hba::host::kitAboutConfig(1458.0f / 334.0f);
     cfg.wordmarkData = ui::brand::sendust_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::sendust_logotype_on_dark_svg.size);

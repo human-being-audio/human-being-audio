@@ -7,6 +7,7 @@
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
+#include <hba/dsp/random.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_template_test_macros.hpp>
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <functional>
 #include <limits>
 #include <vector>
 
@@ -33,6 +35,79 @@ void processBlocks(co::Engine& engine, const co::Params& params, std::vector<flo
         engine.process(params, tr, l.data() + done, r.data() + done, chunk, sl, srp);
     }
 }
+
+// One node, fully wet, played a block at a time so a test can change it while it sounds.
+struct NodeRig {
+    static constexpr double kSr = 48000.0;
+    static constexpr int kBlock = 64;
+    enum class Input { silence, sine, noise };
+
+    co::Engine engine;
+    co::Params params = co::Params::defaults();
+    hba::dsp::XorShift32 noise{7u};
+    double phase = 0.0;
+    std::vector<float> out;
+
+    explicit NodeRig(co::NodeEngine nodeEngine) {
+        engine.prepare(kSr, kBlock);
+        engine.setRoutes({});
+        params.set(co::ParamId::mix, 1.0f);
+        params.set(co::ParamId::limit, 0.0f);
+        params.set(co::ParamId::subLock, 0.0f);
+        params.set(co::ParamId::topology, static_cast<float>(co::Topology::serial));
+        for (int n = 0; n < co::kNodeCount; ++n)
+            params.set(co::nodeParam(n, co::NodeField::level), n == 0 ? 0.9f : 0.0f);
+        params.set(co::ParamId::nodeAEngine, static_cast<float>(nodeEngine));
+        params.set(co::ParamId::nodeAFeedback, 0.5f);
+    }
+
+    // Plays into `out` and returns its peak.
+    float play(double seconds, Input input) {
+        out.clear();
+        std::vector<float> l(kBlock), r(kBlock);
+        float peak = 0.0f;
+        for (int block = static_cast<int>(seconds * kSr) / kBlock; block > 0; --block) {
+            for (int i = 0; i < kBlock; ++i) {
+                const double x = input == Input::sine    ? std::sin(hba::dsp::kTwoPi * phase)
+                                 : input == Input::noise ? noise.nextBipolar()
+                                                         : 0.0;
+                phase = hba::dsp::frac(phase + 200.0 / kSr);
+                l[static_cast<std::size_t>(i)] = r[static_cast<std::size_t>(i)] = static_cast<float>(0.5 * x);
+            }
+            engine.process(params, co::Transport{}, l.data(), r.data(), kBlock);
+            for (const float x : l)
+                peak = std::max(peak, std::abs(x));
+            for (const float x : r)
+                peak = std::max(peak, std::abs(x));
+            out.insert(out.end(), l.begin(), l.end());
+        }
+        return peak;
+    }
+
+    // The largest second difference of what `play` left in `out`: a step in a smooth sound stands far above it.
+    double roughness() const {
+        double worst = 0.0;
+        for (std::size_t i = 2; i < out.size(); ++i)
+            worst = std::max(worst, std::abs(static_cast<double>(out[i]) - 2.0 * static_cast<double>(out[i - 1]) +
+                                             static_cast<double>(out[i - 2])));
+        return worst;
+    }
+
+    // The roughness of the second and a half around `change`, over the roughest of the input, which plays through a
+    // change of topology, and the sounds before and after it.
+    double click(const std::function<void(co::Params&)>& change) {
+        play(3.0, Input::sine);
+        const double before = roughness();
+        const std::vector<float> lead(out.end() - 2, out.end());
+        change(params);
+        play(1.5, Input::sine);
+        out.insert(out.begin(), lead.begin(), lead.end());
+        const double around = roughness();
+        play(1.0, Input::sine);
+        const double input = 0.5 * std::pow(hba::dsp::kTwoPi * 200.0 / kSr, 2.0);
+        return around / std::max({input, before, roughness()});
+    }
+};
 
 } // namespace
 
@@ -681,6 +756,90 @@ TEST_CASE("Freeze tailSeconds is infinite, muted nodes decay and bypass cleanly,
     for (int i = 0; i < 256; ++i) {
         REQUIRE(std::isfinite(badL[static_cast<std::size_t>(i)]));
         REQUIRE(std::isfinite(badR[static_cast<std::size_t>(i)]));
+    }
+}
+
+TEST_CASE("A node brought back from Level 0 plays nothing from before it was turned down", "[engine]") {
+    for (int e = 0; e < co::kNodeEngineCount; ++e) {
+        NodeRig rig(static_cast<co::NodeEngine>(e));
+        rig.play(2.0, NodeRig::Input::noise);
+        rig.params.set(co::ParamId::nodeALevel, 0.0f);
+        rig.play(20.0, NodeRig::Input::silence);
+        rig.params.set(co::ParamId::nodeALevel, 0.9f);
+        CAPTURE(co::choices::nodeEngine[static_cast<std::size_t>(e)]);
+        CHECK(rig.play(1.0, NodeRig::Input::silence) < 1.0e-5f);
+    }
+}
+
+TEST_CASE("A node's Level that dips to 0 leaves no hole in its echoes", "[engine]") {
+    // Level at 0 against a Level just too high to count as 0: half a second under noise, then four of silence, longer
+    // than any of the node's lines, over an echo that still rings.
+    for (int e = 0; e < co::kNodeEngineCount; ++e) {
+        std::vector<float> back[2];
+        for (const bool toZero : {false, true}) {
+            NodeRig rig(static_cast<co::NodeEngine>(e));
+            rig.params.set(co::ParamId::nodeAFeedback, 1.0f);
+            rig.params.set(co::ParamId::nodeADepth, 1.0f);
+            for (const double seconds : {0.5, 4.0}) {
+                rig.params.set(co::ParamId::nodeALevel, 0.9f);
+                rig.play(2.0, NodeRig::Input::noise);
+                rig.params.set(co::ParamId::nodeALevel, toZero ? 0.0f : 2.0e-4f);
+                rig.play(seconds, seconds < 1.0 ? NodeRig::Input::noise : NodeRig::Input::silence);
+                rig.params.set(co::ParamId::nodeALevel, 0.9f);
+                rig.play(0.5, NodeRig::Input::silence);
+                back[toZero].insert(back[toZero].end(), rig.out.begin(), rig.out.end());
+            }
+        }
+        double worst = 0.0;
+        for (std::size_t i = 0; i < back[0].size(); ++i)
+            worst = std::max(worst, std::abs(static_cast<double>(back[1][i]) - static_cast<double>(back[0][i])));
+        CAPTURE(co::choices::nodeEngine[static_cast<std::size_t>(e)]);
+        CHECK(worst < 1.0e-3);
+    }
+}
+
+TEST_CASE("A node at Level 0 comes to rest under playing audio, holding nothing", "[engine]") {
+    for (int e = 0; e < co::kNodeEngineCount; ++e) {
+        const auto nodeEngine = static_cast<co::NodeEngine>(e);
+        if (nodeEngine == co::NodeEngine::cavity)
+            continue; // Has no moving part to watch stop.
+        NodeRig rig(nodeEngine);
+        rig.play(2.0, NodeRig::Input::noise);
+        rig.params.set(co::ParamId::nodeALevel, 0.0f);
+        rig.play(20.0, NodeRig::Input::noise);
+        const float stopped = rig.engine.telemetry().nodePhase[0];
+        rig.play(0.25, NodeRig::Input::noise);
+        CAPTURE(co::choices::nodeEngine[static_cast<std::size_t>(e)]);
+        CHECK(rig.engine.telemetry().nodePhase[0] == stopped);
+
+        rig.play(0.05, NodeRig::Input::silence); // The noise still in the limiter's look-ahead.
+        rig.params.set(co::ParamId::nodeALevel, 0.9f);
+        CHECK(rig.play(0.5, NodeRig::Input::silence) < 1.0e-5f);
+    }
+}
+
+TEST_CASE("Changing a node's engine or the topology while audio plays does not click", "[engine]") {
+    for (int e = 0; e < co::kNodeEngineCount; ++e) {
+        const int next = (e + 1) % co::kNodeEngineCount;
+        NodeRig rig(static_cast<co::NodeEngine>(e));
+        CAPTURE(co::choices::nodeEngine[static_cast<std::size_t>(e)],
+                co::choices::nodeEngine[static_cast<std::size_t>(next)]);
+        CHECK(rig.click([&](co::Params& p) { p.set(co::ParamId::nodeAEngine, static_cast<float>(next)); }) < 2.0);
+    }
+    for (int from = 0; from < static_cast<int>(co::Topology::count); ++from) {
+        for (int to = 0; to < static_cast<int>(co::Topology::count); ++to) {
+            if (from == to)
+                continue;
+            // Vortex, whose echoes would repeat a step that its input took at the change.
+            NodeRig rig(co::NodeEngine::vortex);
+            for (int n = 0; n < co::kNodeCount; ++n) {
+                rig.params.set(co::nodeParam(n, co::NodeField::engine), static_cast<float>(co::NodeEngine::vortex));
+                rig.params.set(co::nodeParam(n, co::NodeField::level), 0.7f);
+            }
+            rig.params.set(co::ParamId::topology, static_cast<float>(from));
+            CAPTURE(from, to);
+            CHECK(rig.click([&](co::Params& p) { p.set(co::ParamId::topology, static_cast<float>(to)); }) < 2.0);
+        }
     }
 }
 

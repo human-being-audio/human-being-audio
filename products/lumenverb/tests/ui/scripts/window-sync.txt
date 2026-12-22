@@ -1,0 +1,58 @@
+# With Window Sync on, a drag up or down on the window's handle, on the Envelope page and on the stage, changes Shape
+# alone, and a drag across picks the Window Beats it reaches. Window keeps its own value for when Sync goes off.
+param shape 0
+param preDelay 20
+param dvnLength 480
+param dvnSync 1
+param dvnBeats 4
+focus 0
+tick 30
+
+# 1. The Envelope page: a beat at 172 BPM, 349 ms (629, 611)
+down 629 611
+drag 629 591
+drag 629 564
+up 629 564
+tick 20
+expect dvnLength 480 0.01
+expect dvnBeats 4
+expect shape 0.50 0.03
+# Across to the half note, 698 ms (716)
+down 629 564
+drag 680 564
+drag 716 564
+up 716 564
+tick 20
+expect dvnBeats 6
+expect dvnLength 480 0.01
+expect shape 0.50 0.03
+
+# 2. The stage: the half note 20 ms after the hit (471, 191), down to an even contour
+down 471 191
+drag 471 210
+drag 471 234
+up 471 234
+tick 20
+expect dvnBeats 6
+expect dvnLength 480 0.01
+expect shape 0 0.03
+# And back to the quarter note (365)
+down 471 234
+drag 410 234
+drag 365 234
+up 365 234
+tick 20
+expect dvnBeats 4
+expect dvnLength 480 0.01
+
+# 3. Sync off: the handle is Window's again, 480 ms (669, 611)
+param dvnSync 0
+tick 30
+down 669 611
+drag 690 611
+drag 716 611
+up 716 611
+tick 20
+expect dvnLength 698 8
+expect dvnBeats 4
+expect gestures 0
