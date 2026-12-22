@@ -93,7 +93,7 @@ class Engine {
     // How long the kit (and the slicer's stabs) sound after the last strike or note-off, with the kit as set.
     static double auditionTailSeconds(const Params& params) noexcept;
 
-    // Bypass: writes a note-off for every note Cutline has sounding into `outMidi` (cleared first), at sample 0, and
+    // Bypass: ends every note Cutline has sounding and the bend it left, in `outMidi` (cleared first), at sample 0, and
     // forgets the transport, so the next process() starts afresh instead of catching up on the bypassed time.
     void releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
 

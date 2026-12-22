@@ -88,7 +88,14 @@ void Engine::Impl::queueKit(int lane, const kit::Voice& voice, double velocity, 
 
 void Engine::Impl::clearDedupe() noexcept HBA_NONBLOCKING {
     lastCc74 = lastCc1 = lastCc11 = lastCc71 = lastPressure = -1;
-    lastBend = 8192;
+    if (lastBend != kBendCentre)
+        lastBend = -1;
+}
+
+// Brings the instrument Cutline bent back to pitch, once.
+void Engine::Impl::centreBend(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING {
+    if (lastBend != kBendCentre && outMidi.push(MidiEvent::pitchBend(0, 1, kBendCentre)))
+        lastBend = kBendCentre;
 }
 
 void Engine::Impl::reset() noexcept HBA_NONBLOCKING {
@@ -965,6 +972,7 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
         if (wasPlaying)
             flushAllActive(outMidi, 0);
         wasPlaying = false;
+        centreBend(outMidi);
         updatePosition(makeBlock(engaged, activeProg, windowStart, windowEnd), false);
         endStrikes(numSamples, outMidi);
         outMidi.sort();
@@ -1046,6 +1054,12 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
                               fillActiveFor(pattern(), absBar, b.fillNow, everyBars, windowEnd * b.rate, b.beatsPerMs));
     }
     emitBlockHits(b, silenceAt, outMidi);
+
+    bool bends = false;
+    for (int m = 0; m < kMotionCount; ++m)
+        bends = bends || motionSendOf(params, m) == MotionSend::pitchBend;
+    if (!bends || windowEnd <= kTimelineStart)
+        centreBend(outMidi);
 
     // Continuous CC, expression lanes and XY -> CC, from beat 0 on.
     const auto thinIdx = static_cast<std::size_t>(std::clamp(params.choice(ParamId::ccThinMs), 0, 3));
@@ -1137,6 +1151,7 @@ void Engine::Impl::releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING
     sentCount = 0;
     blockHitCount = 0;
     flushAllActive(outMidi, 0);
+    centreBend(outMidi);
     for (auto& strike : strikes) { // a struck pad's note ends here too
         if (strike.samplesLeft >= 0)
             outMidi.pushCritical(MidiEvent::noteOff(0, 1, strike.note));

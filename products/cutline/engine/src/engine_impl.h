@@ -28,6 +28,7 @@ inline constexpr int kMaxKitHits = 128;  // onboard hits waiting for their sampl
 inline constexpr int kMaxKeyEvents = 64; // notes played in during one block
 inline constexpr int kMaxRollKeys = 4;   // Roll keys held at once
 inline constexpr double kBeatEps = 1.0e-9;
+inline constexpr int kBendCentre = 8192; // pitch bend at rest
 // Beat 0 on the window clock, where the pattern's bar 0 starts. The engine is silent before it (host pre-roll and
 // count-in): no hit of a bar before bar 0, no slicer, clip, pad or CC. Only bar 0's own early hits (a flam's grace,
 // a negative nudge or lane offset on its first steps) may start just before it.
@@ -219,7 +220,7 @@ struct Engine::Impl {
     int lastCc11 = -1;
     int lastCc71 = -1;
     int lastPressure = -1;
-    int lastBend = 8192;
+    int lastBend = kBendCentre; // -1: off centre since before a jump or a reset, so the next bend always goes out
 
     PlayPosition pos{};
     double lastLanePpq = 0.0;
@@ -253,6 +254,7 @@ struct Engine::Impl {
     // The block's notes played in, as the Keys mode plays them, and the Roll keys held.
     void playKeys(const Params& params, const Transport& transport, int numSamples) noexcept HBA_NONBLOCKING;
     void clearDedupe() noexcept HBA_NONBLOCKING;
+    void centreBend(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
     void reset() noexcept HBA_NONBLOCKING;
     const HeldNotes& effectiveHeld(const Params& params) const noexcept HBA_NONBLOCKING;
     const Pattern& pattern() const noexcept HBA_NONBLOCKING;
