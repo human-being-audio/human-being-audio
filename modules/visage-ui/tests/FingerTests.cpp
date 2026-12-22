@@ -7,7 +7,9 @@
 #include <hba/kit/finger_row.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/mod.h>
+#include <hba/kit/motion.h>
 #include <hba/kit/pads.h>
+#include <hba/kit/page.h>
 #include <hba/kit/shell.h>
 
 #include <hba/ui/controls.h>
@@ -31,7 +33,7 @@ using hba::kit::Context;
 using Pointer = hba::kit::Shell::Pointer;
 
 // Two parameters, and how many gestures each has open.
-class PairModel final : public hba::kit::Model {
+class PairModel : public hba::kit::Model {
   public:
     int paramCount() const override { return 2; }
     const hba::kit::ParamInfo& param(int id) const override { return infos_[static_cast<std::size_t>(id)]; }
@@ -485,6 +487,107 @@ TEST_CASE("Tokens that wrap in a frame set for the pointer's rows all stay in it
     shell.finger(1, Pointer::down, 110.0f, 66.0f);
     shell.finger(1, Pointer::up, 110.0f, 66.0f);
     CHECK(picked == 0);
+    shell.release();
+}
+
+// One modulator and 24 saved shapes: four rows in the browser, which shows three.
+class ShapeModel final : public PairModel {
+  public:
+    ShapeModel() {
+        for (int i = 0; i < 24; ++i) {
+            hba::kit::Shape shape;
+            shape.name = "Saved " + std::to_string(i);
+            shape.curve.count = 2;
+            shape.curve.points[0] = {.x = 0.0f, .y = 0.0f};
+            shape.curve.points[1] = {.x = 1.0f, .y = 0.04f * static_cast<float>(i)};
+            saved.push_back(shape);
+        }
+    }
+    int curveCount() const override { return 1; }
+    hba::dsp::Curve curve(int) const override { return played; }
+    void setCurve(int, const hba::dsp::Curve& curve) override {
+        played = curve;
+        ++picks;
+    }
+    std::vector<hba::kit::Shape> userShapes() const override { return saved; }
+
+    std::vector<hba::kit::Shape> saved;
+    hba::dsp::Curve played{};
+    int picks = 0;
+};
+
+TEST_CASE("A finger scrolls the shape browser to a saved shape below its last row, and picks as it lifts",
+          "[kit][touch]") {
+    ShapeModel model;
+    Context context(model);
+    hba::kit::Shell shell(context, 1280.0f, 400.0f);
+    hba::kit::Page page(context, "Motion", [] { return std::string("One"); });
+    const auto parts = hba::kit::addMotion(page, 0);
+    shell.place(&page, {0.0f, 0.0f, 1280.0f, 400.0f});
+    shell.finish();
+    shell.openOffscreen(1280, 400);
+    shell.setTouch(true);
+    parts.browser->setVisible(true);
+    shell.advance(2);
+
+    const auto tap = [&](float x, float y) {
+        shell.finger(1, Pointer::down, x, y);
+        shell.finger(1, Pointer::up, x, y);
+        shell.advance(frames(1.0));
+    };
+    tap(270.0f, 240.0f); // the player's own shapes, the last bank
+    REQUIRE(model.picks == 0);
+
+    shell.finger(1, Pointer::down, 440.0f, 220.0f);
+    for (float y = 200.0f; y >= 100.0f; y -= 20.0f)
+        shell.finger(1, Pointer::drag, 440.0f, y);
+    shell.finger(1, Pointer::up, 440.0f, 100.0f);
+    shell.advance(frames(1.0));
+    CHECK(model.picks == 0);
+
+    shell.finger(1, Pointer::down, 1150.0f, 220.0f); // the last of the fourth row, now the third shown
+    CHECK(model.picks == 0);
+    shell.finger(1, Pointer::up, 1150.0f, 220.0f);
+    CHECK(model.picks == 1);
+    CHECK(model.played == model.saved.back().curve);
+    shell.release();
+}
+
+TEST_CASE("A finger scrolls the shape shelf to its last shape, and only the rows it shows answer", "[kit][touch]") {
+    ShapeModel model;
+    Context context(model);
+    hba::kit::Shell shell(context, 800.0f, 200.0f);
+    const auto shelf = hba::kit::makeShapeShelf(context, 0);
+    shell.place(shelf.get(), {0.0f, 0.0f, 800.0f, 152.0f});
+    shell.finish();
+    shell.openOffscreen(800, 200);
+    shell.setTouch(true);
+    shell.advance(2);
+
+    const float column = 800.0f / 8.0f;
+    const auto tap = [&](float x, float y) {
+        shell.finger(1, Pointer::down, x, y);
+        shell.finger(1, Pointer::up, x, y);
+        shell.advance(2);
+    };
+    tap(0.5f * column, 130.0f); // under the second row
+    CHECK(model.picks == 0);
+
+    for (int drag = 0; drag < 12; ++drag) {
+        shell.finger(1, Pointer::down, 0.5f * column, 100.0f);
+        for (float y = 80.0f; y >= -40.0f; y -= 20.0f)
+            shell.finger(1, Pointer::drag, 0.5f * column, y);
+        shell.finger(1, Pointer::up, 0.5f * column, -40.0f);
+        shell.advance(2);
+    }
+    CHECK(model.picks == 0);
+
+    // The + that saves a shape stands last, so the last shape stands before it.
+    const auto last = hba::kit::factoryShapes().size() + model.saved.size() - 1;
+    const bool lastRow = last % 8 != 7;
+    tap((static_cast<float>(last % 8) + 0.5f) * column, lastRow ? 84.0f : 38.0f);
+    CHECK(model.picks == 1);
+    CHECK(model.played == model.saved.back().curve);
     shell.release();
 }
 
