@@ -5,7 +5,6 @@
 | **Product** | Tract Form |
 | **Maker** | Human Being Audio |
 | **What it is** | A twelve-voice formant synthesizer |
-| **Version** | 4.1.1 |
 | **Formats** | VST3, Audio Unit, CLAP, Standalone |
 | **Platform** | macOS 12 or later (universal), Windows x64, Ubuntu 26.04 x86_64 |
 | **Licence** | Source-available, PolyForm-Noncommercial-1.0.0 |

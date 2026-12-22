@@ -5,7 +5,12 @@ import hashlib
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+
+import restore
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -40,11 +45,24 @@ def probe(path):
     return stream
 
 
+def is_full_editor(info):
+    width, height = info["width"], info["height"]
+    return (width, height) == (2980, 2050) or (width == 2560 and 1596 <= height <= 1600)
+
+
+def still(slug):
+    """The first full editor after the gallery's opening shot."""
+    shots = sorted((ROOT / "web/public/media" / slug / "gallery").glob("*.webp"))
+    for path in shots[1:]:
+        if is_full_editor(probe(path)):
+            return path
+    raise ValueError(f"{slug}: add a full Retina editor to the gallery")
+
+
 def validate(path):
     info = probe(path)
     if path.suffix == ".webp":
-        size = info["width"], info["height"]
-        if size != (2980, 2050) and not (info["width"] == 2560 and 1596 <= info["height"] <= 1600):
+        if not is_full_editor(info):
             raise ValueError(f"{path}: select a full Retina editor from the gallery")
         return
     expected = dict(
@@ -81,7 +99,7 @@ def conform(work, slug, dry):
     inputs, graph = [], []
     plan = sections(shots()[slug], dry)
     for i, (cue, pre, frames) in enumerate(plan):
-        src = work / cue["file"]
+        src = restore.take(work, cue["file"])
         if hashlib.sha256(src.read_bytes()).hexdigest() != cue["sha256"]:
             raise ValueError(f"{src}: verify the crop and onset before updating cuts.json")
         inputs += ["-ss", f"{source_start(cue, pre):.6f}", "-threads", "2", "-i", src]
@@ -147,8 +165,7 @@ def main():
     for slug in images:
         dest = OUT / f"{slug}.webp"
         if not args.check:
-            (path,) = (ROOT / "web/public/media" / slug / "gallery").glob("02*.webp")
-            shutil.copyfile(path, dest)
+            shutil.copyfile(still(slug), dest)
         validate(dest)
     print(f"{len(images)} full editors", flush=True)
     if args.stills_only:

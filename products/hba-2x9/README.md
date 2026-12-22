@@ -1,6 +1,6 @@
 # HBA-2X9
 
-Dual-filter saw-stack, bandlimited mipmapped wavetable, and inter-filter ADAA2 saturation polyphonic synthesizer (VST3, AU, Standalone) by Human Being Audio.
+Dual-filter saw-stack, bandlimited mipmapped wavetable, and inter-filter ADAA2 saturation polyphonic synthesizer (VST3, AU, CLAP, Standalone) by Human Being Audio.
 
 ## Highlights
 - **Seven Voice Modes** (`Poly 16`, `Mono`, `Legato`, `Mono Punch`, `Unison 2x`, `Unison 4x`, `Uni 4x LFO`) with zero-allocation `[[clang::nonblocking]]` real-time DSP and selectable 1× / 2× / 4× HIIR oversampling.

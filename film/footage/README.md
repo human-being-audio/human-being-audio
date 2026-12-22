@@ -1,6 +1,6 @@
 # Editor footage
 
-The seven silent plates in `public/ui/` come from the studio’s original Ableton Live 12 product sessions. The 24 WebPs are the full Retina editors from shot 02 of each released product’s web gallery. The silent recordings retain their original headers. `src/Wordmark.tsx` sets the editor name from the current catalog while the performance plays. The recordings and stills live in the local production archive. The film can be cut and rendered from those assets without running Live, touching a session or opening the raw screen recordings.
+The seven silent plates in `public/ui/` come from the studio’s original Ableton Live 12 product sessions. Each released product has one WebP, the first full Retina editor after the opening shot of its web gallery. The silent recordings retain their original headers. `src/Wordmark.tsx` sets the editor name from the current catalog while the performance plays. The recordings and stills live in the local production archive. The film can be cut and rendered from those assets without running Live, touching a session or opening the raw screen recordings.
 
 From `film/`, with Python 3, FFmpeg with libx264, and ffprobe installed, use these commands.
 

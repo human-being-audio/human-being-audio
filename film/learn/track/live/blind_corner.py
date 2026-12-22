@@ -7,12 +7,18 @@ import gzip
 import importlib.util
 import itertools
 import json
+import re
 import shutil
+import sys
 import tempfile
 import wave
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[3]))
+
+import restore
 
 FILM = Path(__file__).resolve().parents[3]
 ROOT = FILM.parent
@@ -93,20 +99,35 @@ def setv(parent, path, value):
 
 
 def cached(slug):
-    """Read only the studio's generated device snapshots, never an artist's own sets."""
+    """The studio's generated device snapshot, never an artist's own set, and the product's name when it was saved."""
     version, take = SNAPSHOTS[slug]
-    product = als.PROFILES["products"][slug]["vst3"]
-    folder = als.BIN.parent / "work" / slug / version / f"{product} Demo Project"
-    return als.load_als(folder / f"{product} Demo - {take}.als")
+    names = [(slug, als.PROFILES["products"][slug]["vst3"])]
+    names += [(old["slug"], old["name"]) for old in restore.renamed().get(slug, [])]
+    sets = [
+        (als.BIN.parent / "work" / folder / version / f"{name} Demo Project" / f"{name} Demo - {take}.als", name)
+        for folder, name in names
+    ]
+    path, name = next((saved for saved in sets if saved[0].exists()), sets[0])
+    return als.load_als(path), name
+
+
+def state_tag(snapshot, name):
+    """The root of a saved device's state, which a later version of the plug-in can have renamed."""
+    info = next(info for info in snapshot.iter("Vst3PluginInfo") if info.find("Name").get("Value") == name)
+    _, _, state = bytes.fromhex(info.find(".//ProcessorState").text).partition(b"?>")
+    root = re.match(rb"\s*<([\w-]+)", state)
+    if root is None:
+        raise ValueError(f"No state saved for {name}")
+    return root[1].decode()
 
 
 def device(slug, data, ids, directory):
     if not (als.BIN / f"preset2state-{slug}").exists():
         raise FileNotFoundError(f"Build the media skill's preset2state-{slug} tool first")
     profile = als.PROFILES["products"][slug]
-    # The media template already contains the final VST3 class, including for cloned profiles.
+    snapshot, saved = cached(slug)
     if "cloneFrom" in profile:
-        profile["cloneFrom"] = {**{k: profile[k] for k in ("vst3", "root")}, "qa": slug}
+        profile["cloneFrom"] = {"qa": slug, "vst3": saved, "root": state_tag(snapshot, saved)}
     patch = ROOT / f"products/{slug}/presets" / (data["preset"] + ".json")
     payload = json.loads(patch.read_text())
     params = payload.get("params", payload)
@@ -122,7 +143,7 @@ def device(slug, data, ids, directory):
     patch_file = directory / f"{slug}.json"
     patch_file.write_text(json.dumps(payload))
     track = {"preset": str(patch_file), "params": {k: points[0][1] for k, points in lanes.items()}}
-    pd, targets, preset = als.build_device(slug, track, {"window": [100, 100]}, ids, {slug: cached(slug)})
+    pd, targets, preset = als.build_device(slug, track, {"window": [100, 100]}, ids, {slug: snapshot})
     pd.find("SourceContext/Value").clear()
     pd.set("Id", "0")
     state = processor(pd)
@@ -377,7 +398,7 @@ def save(root, ids, project, name):
 def write_set(score, project):
     root, ids = template(score, project, midi=True)
     tracks = root.find("LiveSet/Tracks")
-    clip = cached("tract-form").find(".//MidiClip")
+    clip = cached("tract-form")[0].find(".//MidiClip")
     with tempfile.TemporaryDirectory(dir=project) as tmp:
         patches = Path(tmp)
         for track, (key, data) in zip(tracks.findall("MidiTrack"), score["tracks"].items(), strict=True):
@@ -405,7 +426,7 @@ def write_set(score, project):
 
 def write_stems(score, project, stems):
     root, ids = template(score, project, midi=False)
-    clip = cached("lumenverb").find(".//AudioClip")
+    clip = cached("lumenverb")[0].find(".//AudioClip")
     for track, key in zip(root.findall("LiveSet/Tracks/AudioTrack"), STEMS, strict=True):
         wav = stems / f"{key}.wav"
         with wave.open(str(wav)) as source:
