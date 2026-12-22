@@ -2,6 +2,7 @@
 // The two menus a desktop editor opens in windows of their own, its presets and its size (hba/host/plugin_editor.h),
 // built by hba_product_tests against each product's plug-in: drawn in that product's colours, as the kit's menus are.
 #include <hba/host/component_shot.h>
+#include <hba/host/desktop_test.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/plugin_editor.h>
 
@@ -14,7 +15,7 @@
 using hba::host::pixelsOf;
 
 TEST_CASE("The preset and size menus open in the product's own colours", "[menu]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
     REQUIRE(processor != nullptr);
     processor->prepareToPlay(48000.0, 512);
@@ -58,7 +59,7 @@ TEST_CASE("The preset and size menus open in the product's own colours", "[menu]
 }
 
 TEST_CASE("A preset menu still open when its editor closes keeps its look until it closes too", "[menu]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
     REQUIRE(processor != nullptr);
     processor->prepareToPlay(48000.0, 512);
