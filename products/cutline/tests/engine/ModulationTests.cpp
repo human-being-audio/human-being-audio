@@ -243,18 +243,101 @@ TEST_CASE("A Motion modulator sends a CC only when it is told to, and it ends at
     engine.prepare(kSr, kBlock);
     Params p;
     MidiEventBuffer midi;
-    const auto ccs = [&](const Params& params) {
-        int n = 0;
-        for (double ppq = 0.0; ppq < 4.0; ppq += 0.25) {
+    double ppq = 0.0;
+    // The CC values of the next `beats` beats, on one transport that keeps rolling.
+    const auto next = [&](const Params& params, double beats) {
+        std::vector<int> values;
+        for (const double end = ppq + beats; ppq < end; ppq += 120.0 / 60.0 / kSr * kBlock) {
             engine.process(params, {120.0, ppq, true}, midi, nullptr, nullptr, kBlock);
-            for (int i = 0; i < midi.count; ++i)
-                n += (midi.events[static_cast<std::size_t>(i)].data[0] & 0xF0u) == 0xB0u ? 1 : 0;
+            for (int i = 0; i < midi.count; ++i) {
+                const auto& ev = midi.events[static_cast<std::size_t>(i)];
+                if ((ev.data[0] & 0xF0u) != 0xB0u)
+                    continue;
+                CHECK(ev.data[1] == 74);
+                values.push_back(ev.data[2]);
+            }
         }
-        return n;
+        return values;
     };
-    CHECK(ccs(p) == 0); // Send: Off
+    CHECK(next(p, 4.0).empty()); // Send: Off
     p[motionParam(0, MotionField::send)] = static_cast<float>(MotionSend::cc74);
-    CHECK(ccs(p) > 0);
+    p[motionParam(0, MotionField::shape)] = 2.0f; // Ramp up over a bar: at 95 on beat 3
+    p[motionParam(0, MotionField::depth)] = 1.0f;
+    const auto moving = next(p, 3.0);
+    REQUIRE(moving.size() > 32);
+    REQUIRE(moving.back() > 90);
+    // Depth 0 is the middle of the CC: one message takes the instrument there, then the modulator is silent.
+    p[motionParam(0, MotionField::depth)] = 0.0f;
+    CHECK(next(p, 4.0) == std::vector<int>{64});
+    CHECK(next(p, 4.0).empty());
+}
+
+TEST_CASE("The pitch bend a Motion modulator sent goes back to centre, once, when it stops", "[engine][mod]") {
+    Engine engine;
+    engine.prepare(kSr, kBlock);
+    MidiEventBuffer midi;
+    const auto bends = [&midi] {
+        std::vector<int> values;
+        for (int i = 0; i < midi.count; ++i) {
+            const auto& ev = midi.events[static_cast<std::size_t>(i)];
+            if ((ev.data[0] & 0xF0u) == 0xE0u)
+                values.push_back(ev.data[1] | (ev.data[2] << 7));
+        }
+        return values;
+    };
+    const auto run = [&](const Params& params, double from, bool playing) {
+        std::vector<int> all;
+        for (int block = 0; block < 16; ++block) {
+            const double ppq = playing ? from + static_cast<double>(block) * 120.0 / 60.0 / kSr * kBlock : from;
+            engine.process(params, {120.0, ppq, playing}, midi, nullptr, nullptr, kBlock);
+            const auto now = bends();
+            all.insert(all.end(), now.begin(), now.end());
+        }
+        return all;
+    };
+    Params bent;
+    bent[motionParam(0, MotionField::send)] = static_cast<float>(MotionSend::pitchBend);
+    bent[motionParam(0, MotionField::shape)] = 2.0f; // Ramp up over a bar: at rest on beat 2, up from there
+    bent[motionParam(0, MotionField::depth)] = 1.0f;
+    const std::vector<int> centredOnce{8192};
+
+    // Nothing bent: nothing to bring back.
+    CHECK(run(Params{}, 0.0, true).empty());
+    CHECK(run(Params{}, 0.2, false).empty());
+    engine.releaseAll(midi);
+    CHECK(bends().empty());
+
+    const auto bending = run(bent, 3.0, true);
+    REQUIRE_FALSE(bending.empty());
+    REQUIRE(bending.back() > 8192 + 600);
+    const double next = 3.0 + 16.0 * 120.0 / 60.0 / kSr * kBlock;
+
+    SECTION("The transport stops") {
+        CHECK(run(bent, next, false) == centredOnce);
+        CHECK(run(bent, next, true).front() > 8192 + 600); // and bends again when it plays
+    }
+    SECTION("Send goes off") {
+        Params off = bent;
+        off[motionParam(0, MotionField::send)] = static_cast<float>(MotionSend::off);
+        CHECK(run(off, next, true) == centredOnce);
+        CHECK(run(off, next, false).empty());
+    }
+    SECTION("Cutline is bypassed") {
+        engine.releaseAll(midi);
+        CHECK(bends() == centredOnce);
+        engine.releaseAll(midi);
+        CHECK(bends().empty());
+    }
+    SECTION("The transport goes back before beat 0") { CHECK(run(bent, -2.0, true) == centredOnce); }
+    SECTION("The transport jumps to where the modulator is at rest") {
+        const auto after = run(bent, 2.0, true);
+        REQUIRE_FALSE(after.empty());
+        CHECK(std::abs(after.front() - 8192) < 16);
+    }
+    SECTION("The engine is reset") {
+        engine.reset();
+        CHECK(run(bent, 0.0, false) == centredOnce);
+    }
 }
 
 TEST_CASE("A struck lane sends its note at once and lets go 120 ms later, transport stopped", "[engine][mod]") {

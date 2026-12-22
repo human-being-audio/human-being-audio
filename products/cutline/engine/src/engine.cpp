@@ -88,7 +88,14 @@ void Engine::Impl::queueKit(int lane, const kit::Voice& voice, double velocity, 
 
 void Engine::Impl::clearDedupe() noexcept HBA_NONBLOCKING {
     lastCc74 = lastCc1 = lastCc11 = lastCc71 = lastPressure = -1;
-    lastBend = 8192;
+    if (lastBend != kBendCentre)
+        lastBend = -1;
+}
+
+// Brings the instrument Cutline bent back to pitch, once.
+void Engine::Impl::centreBend(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING {
+    if (lastBend != kBendCentre && outMidi.push(MidiEvent::pitchBend(0, 1, kBendCentre)))
+        lastBend = kBendCentre;
 }
 
 void Engine::Impl::reset() noexcept HBA_NONBLOCKING {
@@ -115,7 +122,8 @@ void Engine::Impl::reset() noexcept HBA_NONBLOCKING {
         c.active = false;
     capturedCount = 0;
     capturedWrite = 0;
-    lastCaptureBar = -1;
+    barsHeard = 0;
+    heardPpq = 0.0;
     currentScene = 0;
     pendingSceneIdx = -1;
     sceneSwitchBeat = 0.0;
@@ -172,8 +180,8 @@ void Engine::Impl::flushAllActive(MidiEventBuffer& outMidi, int sampleOffset) no
 }
 
 // Returns whether the note-on was sent.
-bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, int laneHint, double absEndBeat, int offset,
-                               MidiEventBuffer& outMidi, bool isDrum, double semitones) noexcept HBA_NONBLOCKING {
+bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, double absEndBeat, int offset,
+                               MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING {
     const std::uint8_t ch = 1;
     for (auto& slot : active) {
         if (slot.active && slot.channel == ch && slot.note == noteNum) {
@@ -213,18 +221,20 @@ bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, int laneHint, 
     slot.channel = ch;
     slot.note = noteNum;
     slot.absEndBeat = absEndBeat;
-
-    if (laneHint >= 0 && laneHint < kDrumLaneCount) {
-        const float f = static_cast<float>(clampedVel) / 127.0f;
-        laneFlashes[static_cast<std::size_t>(laneHint)] = std::max(laneFlashes[static_cast<std::size_t>(laneHint)], f);
-    }
-    if (auditionEnabled) {
-        if (isDrum)
-            strikeKit(laneHint >= 0 ? laneHint : 0, clampedVel, offset, semitones);
-        else
-            stabs.noteOn(noteNum, clampedVel);
-    }
     return true;
+}
+
+// Lights a hit's lane and sounds it on the onboard kit, or on the stab synth in MIDI Slicer mode.
+void Engine::Impl::soundHit(const BlockHit& hit, int velocity, int offset) noexcept HBA_NONBLOCKING {
+    const int clampedVel = std::clamp(velocity, 1, 127);
+    float& flash = laneFlashes[static_cast<std::size_t>(hit.lane)];
+    flash = std::max(flash, static_cast<float>(clampedVel) / 127.0f);
+    if (!auditionEnabled)
+        return;
+    if (hit.drum)
+        strikeKit(hit.lane, clampedVel, offset, static_cast<double>(hit.semitones));
+    else
+        stabs.noteOn(hit.note, clampedVel);
 }
 
 // Lists a note-on that was sent, where it sounds on the pattern's clock, for the PLAY surface.
@@ -244,23 +254,26 @@ void Engine::Impl::recordSent(const Block& b, const BlockHit& hit, int offset, i
     s.velocity = static_cast<std::uint8_t>(std::clamp(velocity, 1, 127));
 }
 
+// Whether host position `ppq` is in another bar than the one heard last: over a bar line, or back round a loop.
+bool Engine::Impl::startsBar(double ppq) const noexcept HBA_NONBLOCKING {
+    return ppq < heardPpq - kJumpBackBeats || std::floor(ppq / 4.0) > std::floor(heardPpq / 4.0);
+}
+
 void Engine::Impl::recordClipNoteOn(int midiNote, int vel, double ppq) noexcept HBA_NONBLOCKING {
     const double safePpq = ppq >= 0.0 ? ppq : lastTransportPpq;
-    const std::int64_t bar = static_cast<std::int64_t>(std::floor(safePpq / 4.0));
-    const double barBeat = safePpq - static_cast<double>(bar) * 4.0;
-    if (bar != lastCaptureBar) {
-        for (auto& c : captured) {
-            if (c.active && (bar - c.barIndex) >= 2)
-                c.active = false;
-        }
-        lastCaptureBar = bar;
+    const double barBeat = safePpq - std::floor(safePpq / 4.0) * 4.0;
+    // The block this note belongs to has not been played yet: a bar that starts in it counts already.
+    const std::int64_t bar = barsHeard + (startsBar(safePpq) ? 1 : 0);
+    for (auto& c : captured) {
+        if (c.active && bar - c.bar >= 2)
+            c.active = false;
     }
     auto& slot = captured[static_cast<std::size_t>(capturedWrite)];
     slot.barBeat = std::clamp(barBeat, 0.0, 3.99);
     slot.durBeats = 0.25;
     slot.note = static_cast<std::int8_t>(std::clamp(midiNote, 0, 127));
     slot.vel = static_cast<std::uint8_t>(std::clamp(vel, 1, 127));
-    slot.barIndex = bar;
+    slot.bar = bar;
     slot.active = true;
     slot.open = true;
     capturedWrite = (capturedWrite + 1) % kMaxCapturedEvents;
@@ -450,7 +463,9 @@ void Engine::Impl::pushDrumHit(const Block& b, const Pattern& pat, int lane, dou
     hit.rate = b.rate;
     hit.note = effectiveLaneMidiNote(b.noteMap, lane, pat.lanes[static_cast<std::size_t>(lane)].midiNote);
     hit.lane = static_cast<std::int8_t>(lane);
-    hit.velocity = static_cast<std::uint8_t>(std::clamp(velocity, 1, 127));
+    hit.velocity = hit.strike = static_cast<std::uint8_t>(std::clamp(velocity, 1, 127));
+    hit.mergedInto = -1;
+    hit.sent = false;
     hit.drum = true;
     hit.padOn = b.padOn;
     hit.semitones = static_cast<float>(semitones);
@@ -544,7 +559,9 @@ void Engine::Impl::pushNoteHit(const Block& b, int note, int voice, double hostB
     hit.rate = b.rate;
     hit.note = static_cast<std::int8_t>(std::clamp(note, 0, 127));
     hit.lane = static_cast<std::int8_t>(std::clamp(voice, 0, 7));
-    hit.velocity = static_cast<std::uint8_t>(std::clamp(velocity, 1, 127));
+    hit.velocity = hit.strike = static_cast<std::uint8_t>(std::clamp(velocity, 1, 127));
+    hit.mergedInto = -1;
+    hit.sent = false;
     hit.drum = false;
     hit.padOn = b.padOn;
     hit.semitones = 0.0f;
@@ -716,8 +733,9 @@ void Engine::Impl::emitBlockHits(const Block& b, double silenceAt, MidiEventBuff
         }
         blockHits[static_cast<std::size_t>(j + 1)] = key;
     }
-    // Two hits of one MIDI note at one sample (lanes can share a note) become one hit: the louder velocity and the
-    // longer note. Otherwise the host would see note-on, note-off, note-on at the same sample.
+    // Two hits of one MIDI note at one sample (lanes can share a note) become one note: the louder velocity and the
+    // longer length. Otherwise the host would see note-on, note-off, note-on at the same sample. The onboard kit plays
+    // by lane, so each lane's drum still sounds, at its own velocity.
     const auto offsetOf = [&](const BlockHit& h) noexcept HBA_NONBLOCKING {
         return sampleOffsetOf(h.beat, b.rawStart, b.beatsPerSample, b.numSamples);
     };
@@ -728,29 +746,42 @@ void Engine::Impl::emitBlockHits(const Block& b, double silenceAt, MidiEventBuff
             BlockHit& kept = blockHits[static_cast<std::size_t>(j)];
             if (offsetOf(kept) != offset)
                 break;
-            if (kept.velocity == 0 || kept.note != hit.note)
+            if (kept.note != hit.note)
+                continue;
+            if (hit.strike > 0 && kept.strike > 0 && (!hit.drum || kept.lane == hit.lane)) {
+                kept.strike = std::max(kept.strike, hit.strike);
+                hit.strike = 0; // one sound: a lane's own two hits, or a chord's note doubled
+            }
+            if (kept.velocity == 0)
                 continue;
             kept.velocity = std::max(kept.velocity, hit.velocity);
             kept.durBeats = std::max(kept.beat + kept.durBeats, hit.beat + hit.durBeats) - kept.beat;
-            hit.velocity = 0; // merged
+            hit.velocity = 0;
+            hit.mergedInto = j;
             break;
         }
     }
     for (int i = 0; i < blockHitCount; ++i) {
-        const BlockHit& hit = blockHits[static_cast<std::size_t>(i)];
-        if (hit.velocity == 0)
-            continue;
+        BlockHit& hit = blockHits[static_cast<std::size_t>(i)];
         const int offset = offsetOf(hit);
+        const int bias = evalVelBias(*b.params, hit.beat, hit.padOn, b.padY);
+        if (hit.velocity == 0) {
+            if (hit.strike > 0 && blockHits[static_cast<std::size_t>(hit.mergedInto)].sent)
+                soundHit(hit, static_cast<int>(hit.strike) + bias, offset);
+            continue;
+        }
         if (silencePending && hit.beat >= silenceAt - kBeatEps)
             silenceNow();
         else if (silencePending && offset >= silenceOffset)
             continue; // it would start on the sample the silence lands on, and be cut there
         releaseEndingBy(b, hit.beat, false, outMidi);
-        const int velocity = static_cast<int>(hit.velocity) + evalVelBias(*b.params, hit.beat, hit.padOn, b.padY);
+        const int velocity = static_cast<int>(hit.velocity) + bias;
         const double onBeat = std::max(hit.beat, b.rawStart);
-        if (triggerNote(hit.note, velocity, hit.lane, onBeat + std::max(0.03, hit.durBeats), offset, outMidi, hit.drum,
-                        static_cast<double>(hit.semitones)))
+        hit.sent = triggerNote(hit.note, velocity, onBeat + std::max(0.03, hit.durBeats), offset, outMidi);
+        if (hit.sent) {
+            soundHit(hit, static_cast<int>(hit.strike) + bias, offset);
             recordSent(b, hit, offset, velocity);
+        }
     }
     if (silencePending)
         silenceNow();
@@ -945,6 +976,7 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
         if (wasPlaying)
             flushAllActive(outMidi, 0);
         wasPlaying = false;
+        centreBend(outMidi);
         updatePosition(makeBlock(engaged, activeProg, windowStart, windowEnd), false);
         endStrikes(numSamples, outMidi);
         outMidi.sort();
@@ -968,6 +1000,12 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
             sceneSwitchBeat = std::ceil((windowStart - 1e-6) / qStep) * qStep;
         if (pendingEngage)
             padSwitchBeat = std::ceil((windowStart - 1e-6) / pads::kPadQuantizeBeats) * pads::kPadQuantizeBeats;
+    }
+    if (startsBar(transport.ppq)) {
+        ++barsHeard;
+        heardPpq = transport.ppq;
+    } else {
+        heardPpq = std::max(heardPpq, transport.ppq);
     }
     wasPlaying = true;
     expectedNextPpq = transport.ppq + static_cast<double>(numSamples) * beatsPerSample;
@@ -1026,6 +1064,12 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
                               fillActiveFor(pattern(), absBar, b.fillNow, everyBars, windowEnd * b.rate, b.beatsPerMs));
     }
     emitBlockHits(b, silenceAt, outMidi);
+
+    bool bends = false;
+    for (int m = 0; m < kMotionCount; ++m)
+        bends = bends || motionSendOf(params, m) == MotionSend::pitchBend;
+    if (!bends || windowEnd <= kTimelineStart)
+        centreBend(outMidi);
 
     // Continuous CC, expression lanes and XY -> CC, from beat 0 on.
     const auto thinIdx = static_cast<std::size_t>(std::clamp(params.choice(ParamId::ccThinMs), 0, 3));
@@ -1117,6 +1161,7 @@ void Engine::Impl::releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING
     sentCount = 0;
     blockHitCount = 0;
     flushAllActive(outMidi, 0);
+    centreBend(outMidi);
     for (auto& strike : strikes) { // a struck pad's note ends here too
         if (strike.samplesLeft >= 0)
             outMidi.pushCritical(MidiEvent::noteOff(0, 1, strike.note));
@@ -1325,10 +1370,12 @@ Engine::Engine() : impl_(std::make_unique<Impl>()) { impl_->prepare(48000.0); }
 Engine::~Engine() = default;
 
 void Engine::prepare(double sampleRate, int /*maxBlockSize*/) { impl_->prepare(sampleRate); }
-double Engine::auditionTailSeconds(const Params& params) noexcept {
+double Engine::auditionTailSeconds(const Params& params, const ModRoutes& routes) noexcept {
+    const auto [low, high] = ModMatrix::ends(params, routes);
     double longest = StabSynth::tailSeconds();
     for (int lane = 0; lane < kit::kVoiceCount; ++lane)
-        longest = std::max(longest, kit::tailSeconds(readVoice(params, lane)));
+        for (const Params* end : {&low, &high})
+            longest = std::max(longest, kit::tailSeconds(readVoice(*end, lane)));
     return longest + DrumKit::kBusRingSeconds;
 }
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }

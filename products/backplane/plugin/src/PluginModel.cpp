@@ -47,17 +47,8 @@ void PluginModel::setModCurve(int mod, const Curve& curve) {
     processor_.exporter.invalidate();
 }
 
-ModRoute PluginModel::modRoute(int slot) const {
-    const auto all = processor_.matrix.routes();
-    return (slot >= 0 && slot < kModSlotCount) ? all[static_cast<std::size_t>(slot)] : ModRoute{};
-}
-
 void PluginModel::setModRoute(int slot, const ModRoute& route) {
-    if (slot < 0 || slot >= kModSlotCount)
-        return;
-    auto all = processor_.matrix.routes();
-    all[static_cast<std::size_t>(slot)] = route;
-    processor_.matrix.setRoutes(all);
+    StudioPluginModel::setModRoute(slot, route);
     processor_.exporter.invalidate();
 }
 
@@ -179,21 +170,6 @@ hba::core::Level PluginModel::signalLevel(const Params& params) const {
         ppq += 172.0 / 60.0 * kBlock / kRate;
     }
     return hba::core::measureLevel(outL, outR, kRate);
-}
-
-std::string PluginModel::macroName(int k) const {
-    const auto names = processor_.matrix.macroNames();
-    return names[static_cast<std::size_t>(std::clamp(k, 0, kMacroCount - 1))];
-}
-
-void PluginModel::setMacroName(int k, const std::string& name) {
-    const auto idx = static_cast<std::size_t>(std::clamp(k, 0, kMacroCount - 1));
-    auto names = processor_.matrix.macroNames();
-    if (names[idx] == name)
-        return;
-    recordUndoBoundary();
-    names[idx] = name;
-    processor_.matrix.setMacroNames(names);
 }
 
 void PluginModel::bounceExport() {

@@ -99,7 +99,7 @@ inline constexpr std::array<hba::core::ParamHelp, 148> kParamHelp{{
 
     // Setup, Unison, Calibration & Free EG
     {"unisonVoices", "Stacks one, two, three, or five detuned excitation layers per voice."},
-    {"unisonDetune", "Spreads pitch detuning and stereo dispersion across stacked unison layers."},
+    {"unisonDetune", "Tunes the stacked layers of the VPM oscillator apart, by up to 32 cents either way."},
     {"excBurstMs", "Controls impulse burst duration for mallet, pick, scrape, and click exciters."},
     {"excNoiseKeyTrk", "Scales how closely the unvoiced noise formant center follows played note pitch."},
     {"vpmRatioLock", "Snaps VPM tuning to musical harmonic and metallic frequency ratios."},
@@ -108,7 +108,7 @@ inline constexpr std::array<hba::core::ParamHelp, 148> kParamHelp{{
     {"subWarmth", "Morphs the clean sub anchor from pure sine toward warm soft-clipped triangle."},
     {"filtKeyTrack", "Scales how closely the sculpt filter cutoff tracks played MIDI note pitch."},
     {"modEnvRelease", "Sets the release time of the modulation envelope after note release."},
-    {"velToExc", "Controls how strongly note velocity scales excitation force and attack brightness."},
+    {"velToExc", "Controls how strongly note velocity scales the level of Exciter A."},
     {"velToAmp", "Controls how strongly note velocity scales polyphonic voice loudness."},
     {"tankDamp", "Softens high frequencies circulating inside the spatial diffusion tank."},
     {"tankSpin", "Sets modulation speed of the stereo diffusers inside the acoustic chamber."},

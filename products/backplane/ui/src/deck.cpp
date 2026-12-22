@@ -250,8 +250,8 @@ std::unique_ptr<Page> lanePage(Context& ctx, int lane) {
     const Axis freqAxis{35.0f, 16000.0f, true};
     const Axis dbAxis{-24.0f, 24.0f};
 
-    g.onPaint = [&ctx, lane, mod1, amt1, tone1, char1, mod2, amt2, tone2, char2, trace1, trace2, lutCache, unitAxis,
-                 freqAxis, dbAxis](visage::Canvas& canvas, Graph& graph) {
+    g.onPaint = [&ctx, lane, mod1, amt1, tone1, char1, mod2, amt2, tone2, char2, trace1, trace2, lutCache, freqAxis,
+                 dbAxis](visage::Canvas& canvas, Graph& graph) {
         const auto& v = ctx.model.visuals();
         const auto k1 = static_cast<ModuleKind>(std::clamp(choiceIndex(ctx, mod1), 0, 11));
         const auto k2 = static_cast<ModuleKind>(std::clamp(choiceIndex(ctx, mod2), 0, 11));
@@ -357,15 +357,16 @@ std::unique_ptr<Page> lanePage(Context& ctx, int lane) {
         }
 
         // Honest live lane spectrum display for time-domain / nonlinear processors (no decorative mock curves).
-        hba::kit::drawGrid(canvas, graph, freqAxis, hba::kit::frequencyLines(35.0f, 16000.0f), unitAxis,
-                           {{0.25f, "25%", false}, {0.5f, "50%", true}, {0.75f, "75%", false}});
+        const Axis specAxis{static_cast<float>(law::kSpectrumLowHz),
+                            static_cast<float>(law::spectrumHighHz(v.sampleRate)), true};
+        hba::kit::drawGrid(canvas, graph, specAxis, hba::kit::frequencyLines(specAxis.min, specAxis.max),
+                           {law::kSpectrumFloorDb, 0.0f},
+                           {{-60.0f, "-60", false}, {-40.0f, "-40 dB", true}, {-20.0f, "-20", false}});
         const auto& laneSpec = (lane == 0) ? v.specA : (lane == 1 ? v.specB : v.specC);
         std::array<float, kCurvePts> specPts{};
         for (int i = 0; i < kCurvePts; ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(kCurvePts - 1);
-            const int idx =
-                std::clamp(static_cast<int>(u * static_cast<float>(kSpectrumBins - 1)), 0, kSpectrumBins - 1);
-            specPts[static_cast<std::size_t>(i)] = laneSpec[static_cast<std::size_t>(idx)];
+            specPts[static_cast<std::size_t>(i)] = law::spectrumAt(laneSpec, u);
         }
         trace1->set(specPts, 0.0f, 1.0f);
         trace1->draw(canvas, graph, Look::light, 0.0f);
