@@ -2588,13 +2588,13 @@
         },
         "dep-visage": {
           title: "Visage 1.0.0 — Cross-Platform GPU Vector UI",
-          badge: "Pinned + 3 OS Patches",
+          badge: "Pinned + Patches",
           pillClass: "pill-ui",
           summary: "Modern C++ GPU UI engine rendering anti-aliased signed-distance-field shapes and text directly on Metal (macOS), Direct3D 11 (Windows), and Vulkan (Linux). Replaces JUCE's CPU software renderer for smooth 60 fps graphs and spectrograms.",
           thread: "UI / GPU thread",
-          files: "cmake/patches/macos/visage-*, cmake/patches/windows/visage*",
+          files: "cmake/patches/{visage,macos,windows,ios}/visage*",
           connects: ["mod-ui"],
-          note: "Studio maintains 3 surgical patches: macOS DAW key pass-through (preventing accent-picker hijack), Windows DXGI monitor enumeration safety, and Windows WIC glyph DLL-unload lifetime fix."
+          note: "Studio patches: emoji keep their own colours in text of any colour (every platform), macOS DAW key pass-through (preventing accent-picker hijack), characters Inter lacks drawn in the text's colour (macOS and iOS), Windows DXGI monitor enumeration safety, Windows WIC glyph DLL-unload lifetime fix, and the studio's own iOS backend."
         },
         "dep-juce": {
           title: "JUCE 9.0.7 — Cross-Platform Audio Plugin Framework",
