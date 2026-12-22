@@ -742,7 +742,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 74 factory presets with eight level-compensated macros each, a 48-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets with eight shaped performance macros each, a 48-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
   "hba-3x12": {
     kind: "Additive synthesizer",
