@@ -41,7 +41,8 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
-    double getTailLengthSeconds() const override { return engine_.tailSeconds(currentParams(), modMatrix()); }
+    // From the mailbox, not modMatrix(): a host may ask on a thread of its own while the message thread edits a route.
+    double getTailLengthSeconds() const override { return engine_.tailSeconds(currentParams(), matrixMailbox_.get()); }
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int size) override;
@@ -68,7 +69,8 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void setModMatrix(const ModMatrix& matrix);
     void setModSlot(int index, const ModSlot& slot);
 
-    bool importUserWavFile(const juce::File& file);
+    // False when `file` did not load, with `error` saying why in words for the player.
+    bool importUserWavFile(const juce::File& file, std::string* error = nullptr);
     std::string userWavName() const { return userWavName_; }
     const std::vector<float>& userWavPcm() const noexcept { return userWavPcm_; }
 

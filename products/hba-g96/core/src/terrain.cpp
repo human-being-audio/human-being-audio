@@ -294,7 +294,7 @@ void analyzeTerrain(Terrain& terrain, std::uint64_t generation) {
         terrain.waveOverview[b] = pk;
     }
 
-    const double sr = std::clamp(terrain.sampleRate, 8000.0, 192000.0);
+    const double sr = std::clamp(terrain.sampleRate, kMinSourceRate, kMaxSourceRate);
     // Active-region auto-trim for user audio drops: skip leading/trailing dead silence (< -54 dBFS rel. peak)
     // so every Voronoi tile holds playable sound even on uncropped DAW clips.
     std::size_t activeStart = 0u;

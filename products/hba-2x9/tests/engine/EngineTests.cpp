@@ -2501,3 +2501,192 @@ TEST_CASE("Touch Play auditions a chord in poly, its root in mono, and releases 
     CHECK_FALSE(play.engine.telemetry().sounding);
     CHECK(play.engine.telemetry().activeVoices == 0);
 }
+
+TEST_CASE("Changing between Mono and Poly with keys held leaves no note sounding once they are let go", "[engine]") {
+    const auto silentAfterRelease = [](Played& play) {
+        play.run(48000);
+        const auto tail = play.run(4096);
+        CHECK(rmsOf(tail, tail, 0u, tail.size()) == 0.0);
+        CHECK(play.engine.telemetry().activeVoices == 0);
+    };
+    const auto setMode = [](Played& play, vl::PlayMode mode) {
+        play.params[vl::ParamId::ampRelease] = 0.05f;
+        play.params[vl::ParamId::playMode] = static_cast<float>(mode);
+        play.engine.setPlayMode(mode);
+        play.run(2048);
+    };
+    constexpr std::array kPoly{vl::PlayMode::poly16, vl::PlayMode::unison4};
+    constexpr std::array kMono{vl::PlayMode::mono, vl::PlayMode::legato, vl::PlayMode::monoPunch};
+    for (const auto poly : kPoly) {
+        for (const auto mono : kMono) {
+            CAPTURE(static_cast<int>(poly), static_cast<int>(mono));
+            {
+                Played play(vl::ModMatrix{});
+                setMode(play, poly);
+                for (int note : {48, 52, 55})
+                    play.engine.noteOn(note, 0.9f);
+                play.run(4096);
+                setMode(play, mono);
+                for (int note : {48, 52, 55})
+                    play.engine.noteOff(note);
+                silentAfterRelease(play);
+            }
+            {
+                // A key let go in Poly is not one Mono goes back to.
+                Played play(vl::ModMatrix{});
+                setMode(play, mono);
+                play.engine.noteOn(48, 0.9f);
+                play.run(4096);
+                setMode(play, poly);
+                play.engine.noteOff(48);
+                play.run(2048);
+                setMode(play, mono);
+                play.engine.noteOn(60, 0.9f);
+                play.run(4096);
+                play.engine.noteOff(60);
+                silentAfterRelease(play);
+            }
+        }
+    }
+
+    // The pedal is still down after the change, and holds the next note until it is let go.
+    Played play(vl::ModMatrix{});
+    play.engine.sustain(true);
+    setMode(play, vl::PlayMode::mono);
+    play.engine.noteOn(48, 0.9f);
+    play.run(4096);
+    play.engine.noteOff(48);
+    play.run(24000);
+    CHECK(play.engine.telemetry().activeVoices == 1);
+    play.engine.sustain(false);
+    silentAfterRelease(play);
+}
+
+TEST_CASE("A route to the phaser's sweep moves it as far for a chord as for one note", "[engine][matrix]") {
+    constexpr float kOffset = 0.1f;
+    constexpr int kFrames = 24000, kSettled = 4800;
+    // The reference moves the sweep with no route: LFO 2 on the phaser, a square held in its lower half.
+    const auto play = [](int notes, bool routed, vl::ModSource source, float amount) {
+        vl::Params p = dryCleanBase();
+        p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::classicVa);
+        p[vl::ParamId::phaserMix] = 1.0f;
+        p[vl::ParamId::phaserRate] = 0.02f;
+        p[vl::ParamId::macro1] = 1.0f;
+        vl::ModMatrix matrix{};
+        if (routed) {
+            matrix[0] = {source, vl::ModDest::phaserFreq, amount};
+        } else {
+            p[vl::ParamId::lfo2Dest] = static_cast<float>(vl::Lfo2Dest::phaserFreq);
+            p[vl::ParamId::lfo2Shape] = static_cast<float>(vl::LfoShape::square);
+            p[vl::ParamId::lfo2Mode] = static_cast<float>(vl::LfoMode::freeRun);
+            p[vl::ParamId::lfo2Rate] = 0.01f;
+            p[vl::ParamId::lfo2Amt] = -amount;
+        }
+        Played rig(matrix);
+        rig.params = p;
+        // The newest note is the loudest.
+        for (int i = 0; i < notes; ++i)
+            rig.engine.noteOn(36 + 5 * i, i + 1 == notes ? 0.8f : 0.4f);
+        return rig.run(kFrames);
+    };
+    const auto apartDb = [](const std::vector<float>& a, const std::vector<float>& b) {
+        double difference = 0.0, whole = 0.0;
+        for (std::size_t i = kSettled; i < a.size(); ++i) {
+            const double x = static_cast<double>(a[i]), y = static_cast<double>(b[i]);
+            difference += (x - y) * (x - y);
+            whole += x * x;
+        }
+        return 10.0 * std::log10(difference / whole + 1.0e-30);
+    };
+    for (int notes : {1, 2, 4, 8}) {
+        CAPTURE(notes);
+        CHECK(apartDb(play(notes, true, vl::ModSource::macro1, kOffset),
+                      play(notes, false, vl::ModSource::off, kOffset)) < -100.0);
+        // A voice's own source: the newest note's.
+        CHECK(apartDb(play(notes, true, vl::ModSource::velocity, kOffset / 0.8f),
+                      play(notes, false, vl::ModSource::off, kOffset)) < -100.0);
+    }
+}
+
+namespace {
+
+// One cycle of Osc 1 alone as the engine plays it, `points` across the period, once the note has settled. At full
+// Spread, TZ-FM's left channel is one of its two carriers, which is what the picture draws; the other modes are
+// drawn with no Spread.
+std::vector<double> playedCycle(vl::OscMode mode, int wave, float morph, float shape, float detune, int note,
+                                std::size_t points) {
+    constexpr double kRate = 192000.0;
+    vl::Params p = dryCleanBase();
+    p[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::poly16);
+    p[vl::ParamId::osc1Mode] = static_cast<float>(mode);
+    p[vl::ParamId::osc1Wave] = static_cast<float>(wave);
+    p[vl::ParamId::wtMorph] = morph;
+    p[vl::ParamId::osc1Shape] = shape;
+    p[vl::ParamId::hyperDetune] = detune;
+    p[vl::ParamId::hyperDensity] = 1.0f;
+    p[vl::ParamId::hyperSpread] = mode == vl::OscMode::tzfm ? 1.0f : 0.0f;
+    p[vl::ParamId::keyTrack] = 0.0f;
+    std::vector<float> l, r;
+    vl::Engine::renderChord(p, kRate, {note}, 0.4, 0.01, 1, l, r);
+    const double period = kRate / hzOf(note), from = 0.3 * kRate;
+    std::vector<double> cycle(points);
+    for (std::size_t k = 0; k < points; ++k) {
+        const double at = from + period * static_cast<double>(k) / static_cast<double>(points);
+        const auto i = static_cast<std::size_t>(at);
+        const double f = at - static_cast<double>(i);
+        cycle[k] = (1.0 - f) * static_cast<double>(l[i]) + f * static_cast<double>(l[i + 1]);
+    }
+    return cycle;
+}
+
+// The best correlation of two cycles at any shift, each about its own mean.
+double alikeness(std::vector<double> a, std::vector<double> b) {
+    for (auto* x : {&a, &b}) {
+        double mean = 0.0, power = 0.0;
+        for (double v : *x)
+            mean += v / static_cast<double>(x->size());
+        for (double& v : *x) {
+            v -= mean;
+            power += v * v;
+        }
+        for (double& v : *x)
+            v /= std::sqrt(power);
+    }
+    double best = -1.0;
+    for (std::size_t shift = 0; shift < a.size(); ++shift) {
+        double sum = 0.0;
+        for (std::size_t k = 0; k < a.size(); ++k)
+            sum += a[k] * b[(k + shift) % b.size()];
+        best = std::max(best, sum);
+    }
+    return best;
+}
+
+} // namespace
+
+TEST_CASE("The cycle the editor draws of an oscillator is the one it plays", "[engine][ui][truth]") {
+    constexpr std::size_t kPoints = 1024;
+    const auto check = [](vl::OscMode mode, int wave, float morph, float shape, int note) {
+        std::vector<float> drawn(kPoints);
+        constexpr float kDetune = 0.0f;
+        vl::Engine::oscillatorCycle(mode, wave, morph, shape, kDetune, 0.0f, drawn.data(), static_cast<int>(kPoints));
+        const double alike = alikeness(playedCycle(mode, wave, morph, shape, kDetune, note, kPoints),
+                                       std::vector<double>(drawn.begin(), drawn.end()));
+        CAPTURE(static_cast<int>(mode), wave, morph, shape, alike);
+        CHECK(alike > 0.98);
+    };
+    // Classic VA's triangle leans at low notes, where its integrator leaks; the picture has no pitch, so it is
+    // compared on an A4.
+    for (int wave = 0; wave < 4; ++wave)
+        for (float morph : {0.0f, 0.5f, 1.0f})
+            for (float shape : {0.25f, 0.5f, 0.75f})
+                check(vl::OscMode::classicVa, wave, morph, shape, 69);
+    // Whole ratios of modulator to carrier: 1, 2 and 7.
+    for (float morph : {0.0f, 1.0f / 3.0f, 1.0f})
+        for (float shape : {0.0f, 0.25f, 0.5f, 1.0f})
+            check(vl::OscMode::tzfm, 8, morph, shape, 33);
+    for (const auto mode : {vl::OscMode::hyperSaw, vl::OscMode::wavetable, vl::OscMode::wavePwm, vl::OscMode::formant,
+                            vl::OscMode::hyperPulse, vl::OscMode::grainComplex})
+        for (float shape : {0.25f, 0.5f, 0.75f})
+            check(mode, 0, 0.5f, shape, 33);
+}

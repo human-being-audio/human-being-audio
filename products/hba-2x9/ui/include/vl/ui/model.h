@@ -7,6 +7,9 @@
 #include "vl/params.h"
 #include "vl/preset.h"
 
+#include <array>
+#include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -114,8 +117,14 @@ class Model : public hba::kit::Model {
 
     virtual const TelemetrySnapshot& visuals() = 0;
 
-    // The parameter values a preset would load, for previews. False if unavailable.
-    virtual bool presetParams(int /*index*/, Params& /*out*/) const { return false; }
+    // The work that measures a preset's print in the library, and the key it is kept under. False if unavailable.
+    virtual bool presetPrint(int /*index*/, std::uint64_t& /*key*/,
+                             std::function<std::array<float, 24>()>& /*job*/) const {
+        return false;
+    }
 };
+
+// A print of `preset`: one low note as the preset plays it, its matrix and drawn LFO shapes included.
+void printPreset(const Preset& preset, std::uint64_t& key, std::function<std::array<float, 24>()>& job);
 
 } // namespace vl::ui
