@@ -92,6 +92,7 @@ Settings settingsFrom(const lc::Params& p) noexcept HBA_NONBLOCKING {
     cut.fillDutyCycle = decimal(p.real(P::fillGate));
     cut.repeatDecay = p.real(P::repeatDecay);
     cut.straight = p.flag(P::straight);
+    cut.stretch = p.choice(P::pitchMode) == 1;
     cut.stutterChance = decimal(p.real(P::stutter));
     cut.stutterArea = decimal(p.real(P::stutterArea));
     cut.minRepeats = p.whole(P::repeatsMin);

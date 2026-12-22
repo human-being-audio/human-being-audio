@@ -33,6 +33,11 @@ inline constexpr double kGrainTapDecay = 0.7;
 // How far either side of where a grain would start Smooth 1 looks for a start that lines up, in file seconds: more
 // than half the period of anything above 42 Hz.
 inline constexpr double kGrainSearchSeconds = 0.012;
+// The same for a voice that lines up low tones (GrainEngine::Params::lowTones): more than half the period of anything
+// above 36 Hz, and the span its template is spread over, about half a cycle there, as 64 frames side by side at 48 kHz
+// are a fourteenth of a cycle at 55 Hz and match almost anywhere.
+inline constexpr double kGrainLowSearchSeconds = 0.014;
+inline constexpr double kGrainLowMatchSeconds = 0.012;
 // How long a jump of the head crosses over, and how long the template that lines grains up is.
 inline constexpr double kGrainCrossSeconds = kSampleCrossSeconds;
 inline constexpr int kGrainTemplate = 64;
@@ -325,16 +330,19 @@ inline constexpr double kGrainAlignPull = 0.25;
 // speed plays the file through unbroken; elsewhere starts within half a template of it are passed over, as matching
 // itself would let the grains run ahead of the head. `score` is the chosen start's correlation (1 where the template
 // is silent). Reads only [view.first, view.frames). Adds to `compared`, where given, how many samples it compared: what
-// it cost.
+// it cost. The template's samples lie `spacing` output samples apart. With `onward` the continuation is a start like
+// any other wherever the search reaches it, pulled as they are: a tone longer than the search plays on until a cycle
+// fits.
 inline double grainAlignedStart(const SampleView& view, int dir, double ref, double target, double radius, double rate,
                                 double lo, double hi, double offset, double keep, double& score,
-                                int* compared = nullptr) noexcept HBA_NONBLOCKING {
+                                int* compared = nullptr, double spacing = 1.0,
+                                bool onward = false) noexcept HBA_NONBLOCKING {
     const auto at = [&view](double p) noexcept HBA_NONBLOCKING { return grainProbe(view, p); };
     const double stride = dir * std::max(rate, 0.25);
     std::array<double, kGrainTemplate> wave{};
     double energy = 0.0;
     for (int k = 0; k < kGrainTemplate; ++k) {
-        const double y = at(ref + stride * (offset + k));
+        const double y = at(ref + stride * (offset + spacing * k));
         wave[static_cast<std::size_t>(k)] = y;
         energy += y * y;
     }
@@ -357,7 +365,8 @@ inline double grainAlignedStart(const SampleView& view, int dir, double ref, dou
         std::array<double, kBatch> dot{}, e{};
         bool clear = view.channels >= 1 && view.channels <= 2;
         for (int j = 0; j < n && clear; ++j)
-            clear = inside(starts[j] + stride * offset) && inside(starts[j] + stride * (offset + (kGrainTemplate - 1)));
+            clear = inside(starts[j] + stride * offset) &&
+                    inside(starts[j] + stride * (offset + spacing * (kGrainTemplate - 1)));
         if (compared != nullptr)
             *compared += n * kGrainTemplate;
         const float* x0 = view.channel[0];
@@ -366,7 +375,7 @@ inline double grainAlignedStart(const SampleView& view, int dir, double ref, dou
             for (int k = 0; k < kGrainTemplate; ++k) {
                 const double w = wave[static_cast<std::size_t>(k)];
                 for (int j = 0; j < n; ++j) {
-                    const double p = starts[j] + stride * (offset + k);
+                    const double p = starts[j] + stride * (offset + spacing * k);
                     const double f = std::floor(p);
                     const auto i = static_cast<std::size_t>(f);
                     const double t = p - f;
@@ -380,7 +389,7 @@ inline double grainAlignedStart(const SampleView& view, int dir, double ref, dou
             for (int k = 0; k < kGrainTemplate; ++k) {
                 const double w = wave[static_cast<std::size_t>(k)];
                 for (int j = 0; j < n; ++j) {
-                    const double p = starts[j] + stride * (offset + k);
+                    const double p = starts[j] + stride * (offset + spacing * k);
                     const double f = std::floor(p);
                     const auto i = static_cast<std::size_t>(f);
                     const double t = p - f;
@@ -395,7 +404,7 @@ inline double grainAlignedStart(const SampleView& view, int dir, double ref, dou
             for (int k = 0; k < kGrainTemplate; ++k) {
                 const double w = wave[static_cast<std::size_t>(k)];
                 for (int j = 0; j < n; ++j) {
-                    const double y = at(starts[j] + stride * (offset + k));
+                    const double y = at(starts[j] + stride * (offset + spacing * k));
                     dot[static_cast<std::size_t>(j)] += w * y;
                     e[static_cast<std::size_t>(j)] += y * y;
                 }
@@ -459,6 +468,11 @@ inline double grainAlignedStart(const SampleView& view, int dir, double ref, dou
     }
     double best = target, bestValue = -1.0e300;
     score = 0.0;
+    if (onward && ref >= from && ref <= to) {
+        best = ref;
+        score = 1.0;
+        bestValue = pulled(ref, score);
+    }
     for (int j = 0; j < kKeep; ++j) {
         if (peakValue[static_cast<std::size_t>(j)] < -1.0e299)
             continue;
