@@ -43,7 +43,7 @@ inline unsigned filterColour(int filter) {
 // frame redraws when one of them moved and not otherwise.
 // What the deck shows: a station, a Motion page, or the library.
 enum class Focus { filter1, filter2, circuit, follow, output, motion, library };
-enum class Source { hba2x9, tract, diptych, nitride, vernier };
+enum class Source { hba2x9, tract, diptych, nitride, kymogram };
 inline constexpr int kStationCount = 5;
 static_assert(static_cast<int>(Focus::motion) == kStationCount, "the stations are the foci before Motion");
 // Motion tabs: the four modulators, then the matrix and the responses.

@@ -692,7 +692,7 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 100 factory presets with eight loudness-compensated macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
-  vernier: {
+  kymogram: {
     kind: "Sampler with converter grit & morphing z-plane filter",
     hue: 250,
     bpm: 172,
@@ -1005,7 +1005,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   "hba-2x9": "synths",
   "hba-g96": "synths",
   nitride: "synths",
-  vernier: "synths",
+  kymogram: "synths",
   "hba-3x12": "synths",
   isotidal: "synths",
   varactor: "synths",
@@ -1158,7 +1158,7 @@ const LISTED_BY_URL_SLUG = new Map<string, ProductSlug>(
 export const productUrlSlug = (slug: ProductSlug): string =>
   PRODUCTS_BY_SLUG[slug].urlSlug;
 
-// Resolves a public brand URL slug (e.g. "kymogram") to the listed internal ProductSlug ("vernier").
+// Resolves a public brand URL slug (e.g. "kymogram") to the listed internal ProductSlug ("kymogram").
 export const resolveProductSlug = (param: string): ProductSlug | undefined =>
   LISTED_BY_URL_SLUG.get(param);
 

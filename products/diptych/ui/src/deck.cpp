@@ -82,7 +82,7 @@ std::unique_ptr<Page> filterPage(Context& ctx, int filter, std::shared_ptr<Pictu
     Page& p = *page;
     const auto description = [](FilterChoice choice) {
         const auto& v = voice(choice);
-        if (v.source == Source::vernier) {
+        if (v.source == Source::kymogram) {
             constexpr std::array<const char*, vn::kZModelCount> guide{
                 "Turn Morph to trade a low peak for a dip while the upper bands rise.",
                 "Sweep Morph from an open Ah to a bright Ee. Set the vocal register with Frequency.",
@@ -100,7 +100,7 @@ std::unique_ptr<Page> filterPage(Context& ctx, int filter, std::shared_ptr<Pictu
                 "Sweep Morph to raise the growl. Lower Transform to broaden the resonances.",
                 "Raise Morph for a fuller low end and softer highs. Set the roll-off with Frequency.",
                 "Blend with the dry signal to hear four allpasses sweep through cancellation."};
-            return std::string(guide[static_cast<std::size_t>(choice.instrument() - kFirstVernier)]);
+            return std::string(guide[static_cast<std::size_t>(choice.instrument() - kFirstKymogram)]);
         }
         if (v.source == Source::nitride) {
             constexpr std::array<const char*, 6> guide{

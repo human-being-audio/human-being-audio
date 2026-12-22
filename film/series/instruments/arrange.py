@@ -218,7 +218,7 @@ def parts_for(name, shots):
         "torus-glide": parts.torus,
         "hba-g96": parts.hba_g96,
         "nitride": parts.nitride,
-        "vernier": parts.vernier,
+        "kymogram": parts.kymogram,
         "vitrelith": parts.vitrelith,
         "hba-2x9": parts.hba-2x9,
     }[name]()
@@ -240,7 +240,7 @@ def sections(name, shots):
         "torus-glide": ("half", "broken", "triplet", "pulse"),
         "hba-g96": ("half", "step", "broken", "shuffle"),
         "nitride": ("half", "shuffle", "pulse", "broken"),
-        "vernier": ("jungle", "half", "step", "jungle"),
+        "kymogram": ("jungle", "half", "step", "jungle"),
         "vitrelith": ("triplet", "triplet", "half", "triplet"),
         "hba-2x9": ("half", "shuffle", "step", "step"),
         "hitglide": ("half", "broken", "jungle", "jungle"),
@@ -252,7 +252,7 @@ def sections(name, shots):
         support = kick + snare + hats
         if name == "hitglide":
             support = hats + snare * 0.46
-        if name == "vernier" and i == 0:
+        if name == "kymogram" and i == 0:
             support[:] = 0
         if name == "torus-glide":
             support = kick + snare * 0.58 + hats * 0.69
@@ -293,7 +293,7 @@ def sections(name, shots):
     elif name == "nitride":
         layers = 0.45 * filt(a, 220) + 0.78 * echo(filt(b, 320), 0.75, -10, 4) + c * 0.88
         tail = b
-    elif name == "vernier":
+    elif name == "kymogram":
         layers = 0.72 * filt(b, 190) + c
         rhythm = 0.93 * a + 0.39 * kick + 0.32 * snare
         tail = c

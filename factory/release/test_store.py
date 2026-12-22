@@ -796,7 +796,7 @@ class NoteTests(unittest.TestCase):
             self.assertFalse([url for method, url, *_ in fake.requests if method != "GET"])
 
     def test_licence_note_recognises_only_this_products_previous_name(self):
-        key = "vernier"
+        key = "kymogram"
         name = release.PRODUCTS[key]["name"]
         suffix = " - source code and licence.txt"
         self.records["note"]["name"] = release.INSTALLER_HISTORY[name]["name"] + suffix

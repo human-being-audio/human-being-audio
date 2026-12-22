@@ -375,12 +375,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "vernier": {
+    "kymogram": {
       "name": "Kymogram",
-      "artifacts": "plugin/Vernier_artefacts/Release",
-      "bundle": "com.humanbeingmusic.vernier",
+      "artifacts": "plugin/Kymogram_artefacts/Release",
+      "bundle": "com.humanbeingmusic.kymogram",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Vrnr",
+      "pluginCode": "Kymg",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,

@@ -18,16 +18,16 @@ float gridHz(int i, int points) {
 namespace {
 float dbOf(std::complex<double> h) { return static_cast<float>(20.0 * std::log10(std::max(std::abs(h), 1.0e-9))); }
 
-// Sample a Vernier resonance at least twice across its bandwidth. Morph interpolates frequency and
+// Sample a Kymogram resonance at least twice across its bandwidth. Morph interpolates frequency and
 // bandwidth logarithmically, so the highest Q is at an endpoint. Size the grid once per model rather
 // than resizing and resampling at a different spacing every frame while Transform or Morph moves.
 int curvePoints(const Circuit& circuit) {
     float q = 0.0f;
     for (const auto& filter : circuit.filter) {
         const int id = filter.model.instrument();
-        if (id < kFirstVernier)
+        if (id < kFirstKymogram)
             continue;
-        for (const auto& s : vn::zplane::model(id - kFirstVernier).sections)
+        for (const auto& s : vn::zplane::model(id - kFirstKymogram).sections)
             q = std::max({q, s.f0 / s.bw0, s.f1 / s.bw1});
     }
     const double sharpest = q / vn::zplane::transformFactor(1.0);
@@ -161,7 +161,7 @@ hba::dsp::FilterInfo modelInfo(const Context& ctx, int filter) {
     hba::dsp::FilterInfo info;
     info.name = choices::instrument[static_cast<std::size_t>(id)];
     info.nonlinear = true;
-    if (id >= kFirstVernier) {
+    if (id >= kFirstKymogram) {
         info.cutoff = "Frequency";
         info.res = "Transform";
         info.shape = "Morph";

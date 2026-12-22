@@ -100,7 +100,7 @@ void test("New is the latest launches inside the window, newest first, and never
     launched("hba-2x9", NEW_DAYS + 1),
     launched("nitride", 20),
     launched("vitrelith", 3),
-    launched("vernier", 3),
+    launched("kymogram", 3),
     launched("lumenverb", NEW_DAYS),
     launched("kick-stencil", 400, 1),
     { ...launched("backplane", 0), firstDate: "" },
@@ -108,7 +108,7 @@ void test("New is the latest launches inside the window, newest first, and never
   // Vitrelith and Kymogram launched the same day: the later in the catalogue leads.
   assert.deepEqual(slugs(newLaunches(releases, NOW)), [
     "vitrelith",
-    "vernier",
+    "kymogram",
     "nitride",
   ]);
   assert.equal(NEW_LIMIT, 3);

@@ -25,7 +25,7 @@ import subprint from "../../products/subprint/docs/parameters.json" with { type:
 import torusGlide from "../../products/torus-glide/docs/parameters.json" with { type: "json" };
 import tractForm from "../../products/tract-form/docs/parameters.json" with { type: "json" };
 import varactor from "../../products/varactor/docs/parameters.json" with { type: "json" };
-import vernier from "../../products/vernier/docs/parameters.json" with { type: "json" };
+import kymogram from "../../products/kymogram/docs/parameters.json" with { type: "json" };
 import vitrelith from "../../products/vitrelith/docs/parameters.json" with { type: "json" };
 import type { ProductSlug } from "./catalog.ts";
 import type { Paragraph } from "./inline.ts";
@@ -56,7 +56,7 @@ import subprintManual from "./manuals/subprint.ts";
 import torusGlideManual from "./manuals/torus-glide.ts";
 import tractFormManual from "./manuals/tract-form.ts";
 import varactorManual from "./manuals/varactor.ts";
-import vernierManual from "./manuals/vernier.ts";
+import kymogramManual from "./manuals/kymogram.ts";
 import vitrelithManual from "./manuals/vitrelith.ts";
 import { pluginPath } from "./structured-data.ts";
 
@@ -209,7 +209,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   "torus-glide": normalizeReference(torusGlide),
   "tract-form": normalizeReference(tractForm),
   "hba-2x9": normalizeReference(hba2x9),
-  vernier: normalizeReference(vernier),
+  kymogram: normalizeReference(kymogram),
 };
 
 // Every plug-in's written manual: a quick start, each page explained and every parameter described.
@@ -242,7 +242,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   "torus-glide": torusGlideManual,
   "tract-form": tractFormManual,
   "hba-2x9": hba2x9Manual,
-  vernier: vernierManual,
+  kymogram: kymogramManual,
 };
 
 export const manualPath = (slug: string): string =>

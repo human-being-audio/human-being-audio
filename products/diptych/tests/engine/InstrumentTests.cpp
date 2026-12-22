@@ -25,7 +25,7 @@ TEST_CASE("Diptych maps each instrument choice and its three controls to the nat
     }
     for (int id = 7; id < 7 + vn::kZModelCount; ++id) {
         for (double position : {0.0, 0.5, 1.0}) {
-            const auto spec = dp::InstrumentSpec{id, 20.0 * std::pow(1000.0, position), 0.4, 0.6}.vernier();
+            const auto spec = dp::InstrumentSpec{id, 20.0 * std::pow(1000.0, position), 0.4, 0.6}.kymogram();
             CHECK(spec.model == id - 7);
             CHECK(spec.freq == Catch::Approx(position));
             CHECK(spec.transform == 0.4);
@@ -35,9 +35,9 @@ TEST_CASE("Diptych maps each instrument choice and its three controls to the nat
     }
 }
 
-TEST_CASE("Every Nitride and Vernier response matches the sound in gain and phase within 0.05 dB and 1/3 degree",
+TEST_CASE("Every Nitride and Kymogram response matches the sound in gain and phase within 0.05 dB and 1/3 degree",
           "[truth]") {
-    for (int id = 1; id < dp::kFirstVernier + vn::kZModelCount; ++id) {
+    for (int id = 1; id < dp::kFirstKymogram + vn::kZModelCount; ++id) {
         for (double rate : {48000.0, 192000.0}) {
             const dp::InstrumentSpec spec{id, 1250.0, 0.56, rate == 48000.0 ? 0.2 : 0.88};
             dp::InstrumentFilter audio;
@@ -58,13 +58,13 @@ TEST_CASE("Every Nitride and Vernier response matches the sound in gain and phas
     }
 }
 
-TEST_CASE("At a fixed setting each driven Vernier matches its native cascade", "[engine]") {
+TEST_CASE("At a fixed setting each driven Kymogram matches its native cascade", "[engine]") {
     constexpr double rate = 96000.0;
-    for (int id = dp::kFirstVernier; id < dp::kInstrumentCount; ++id) {
+    for (int id = dp::kFirstKymogram; id < dp::kInstrumentCount; ++id) {
         const dp::InstrumentSpec spec{id, 940.0, 0.76, 0.83};
         dp::InstrumentFilter filter;
         filter.set(spec, rate);
-        const auto design = vn::zplane::design(spec.vernier(), rate);
+        const auto design = vn::zplane::design(spec.kymogram(), rate);
         std::array<vn::BiquadState, vn::zplane::kMaxSections> state{};
         double error = 0.0;
         for (int i = 0; i < 8192; ++i) {
@@ -77,7 +77,7 @@ TEST_CASE("At a fixed setting each driven Vernier matches its native cascade", "
             }
             const double out = filter.process(input);
             if (!std::isfinite(out))
-                FAIL("Vernier must remain finite under drive");
+                FAIL("Kymogram must remain finite under drive");
             error = std::max(error, std::abs(out - native));
         }
         CAPTURE(id);
@@ -85,7 +85,7 @@ TEST_CASE("At a fixed setting each driven Vernier matches its native cascade", "
     }
 }
 
-TEST_CASE("A moving Vernier settles at the new design and resetting it clears both the ramp and ringing", "[engine]") {
+TEST_CASE("A moving Kymogram settles at the new design and resetting it clears both the ramp and ringing", "[engine]") {
     constexpr double rate = 96000.0;
     const dp::InstrumentSpec end{20, 3200.0, 0.84, 0.9};
     dp::InstrumentFilter moving, still;
@@ -123,7 +123,7 @@ TEST_CASE("Allpass Warp cannot pump its own ringing under full-range cutoff modu
         for (int j = 0; j < 4; ++j) {
             const double out = filter.process(input);
             if (!std::isfinite(out))
-                FAIL("Moving Vernier poles must keep their state finite");
+                FAIL("Moving Kymogram poles must keep their state finite");
             peak = std::max(peak, std::abs(out));
         }
     }

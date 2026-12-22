@@ -9,7 +9,7 @@ export interface PageRedirect {
 const PAGES = ["", "/manual", "/changelog"];
 const CODENAME_PAGES = ["", "/manual", "/changelog", "/share-card.png"];
 
-// Permanent redirects from internal engineering codenames (e.g. /plugins/vernier)
+// Permanent redirects from internal engineering codenames (e.g. /plugins/kymogram)
 // to their canonical brand-name URLs (/plugins/kymogram). Preserves shipped
 // binaries' About-screen manual/changelog links (cmake/Product.h.in) and existing backlinks.
 export const codenameRedirects = (

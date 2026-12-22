@@ -54,7 +54,7 @@
     "metal": "flare",
     "say": "Listen for the shimmer at the edge of the note."
   },
-  "vernier": {
+  "kymogram": {
     "role": "Sampler synth",
     "tint": "#8fc4ff",
     "metal": "fold",
