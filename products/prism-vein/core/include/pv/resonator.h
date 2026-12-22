@@ -304,7 +304,13 @@ inline constexpr float kSpectrumFloorDb = -120.0f;
 // +/-24 dB, learning only while the dry plays. It keeps its gain while the input is quieter than -60 dBFS, or falling
 // away (its last ~15 ms 6 dB under the 0.4 s average: the input stopped), so a tail rings out for its Decay rather
 // than following the dry's average down; and while Freeze holds the ring, at the level it had.
+// The engines' own levels differ by up to 20 dB, so another engine is learnt afresh: the averages start at 3 ms and
+// grow by a third of the time heard, back to 0.4 s. Until they reach 45 ms (its first ~0.1 s past the latency) the gain
+// falls as fast as they start, and rises no higher than it was.
 inline constexpr double kMatchSeconds = 0.4;
+inline constexpr double kMatchStartSeconds = 0.003;
+inline constexpr double kMatchHeardSeconds = 0.045;
+inline constexpr double kMatchGrowth = 1.0 / 3.0;
 inline constexpr double kMatchRangeDb = 24.0;
 inline constexpr double kMatchGateDb = -60.0;
 inline constexpr double kMatchFastSeconds = 0.015;

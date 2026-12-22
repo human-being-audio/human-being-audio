@@ -27,7 +27,8 @@ void hashParams(Key& k, const Params& p) {
 }
 void hashRoutes(Key& k, const ModRoutes& routes) {
     for (const auto& r : routes) {
-        k(static_cast<double>(r.source))(static_cast<double>(r.dest))(static_cast<double>(r.amount));
+        k(static_cast<double>(r.source))(static_cast<double>(r.dest))(static_cast<double>(r.amount))(
+            static_cast<double>(r.via));
         k(static_cast<double>(r.map.count));
         for (int i = 0; i < r.map.count; ++i) {
             const auto& pt = r.map.points[static_cast<std::size_t>(i)];

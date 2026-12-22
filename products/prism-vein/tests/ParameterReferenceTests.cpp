@@ -1,9 +1,7 @@
 #include "pv/param_help.h"
 #include "pv/params.h"
 
-#include <hba/core/param_reference.h>
-
-#include <catch2/catch_test_macros.hpp>
+#include <hba/core/test/parameter_reference.h>
 
 #include <cstddef>
 #include <string>
@@ -52,28 +50,18 @@ std::string sectionOf(const pv::ParamSpec& spec, std::size_t) {
     return {};
 }
 
+const hba::core::test::ParameterTable<pv::ParamSpec> kTable{
+    .slug = "prism-vein",
+    .reference = PV_PARAMETER_REFERENCE,
+    .specs = pv::kParamSpecs,
+    .help = pv::kParamHelp,
+    .format = pv::formatValue,
+    .parse = pv::parseValueText,
+    .toNormalised = pv::toNormalised,
+    .fromNormalised = pv::fromNormalised,
+    .section = sectionOf,
+};
+
 } // namespace
 
-TEST_CASE("The parameter reference matches the table", "[reference]") {
-    const std::string json = hba::core::parameterReferenceJson(
-        "prism-vein", pv::kParamSpecs,
-        [](const pv::ParamSpec& spec, float value) { return pv::formatValue(spec, value); }, sectionOf,
-        [](const pv::ParamSpec& spec) { return hba::core::describe(pv::kParamHelp, spec.key); });
-    const std::string problem = hba::core::checkParameterReference(PV_PARAMETER_REFERENCE, "prism-vein", json);
-    INFO(problem);
-    CHECK(problem.empty());
-}
-
-TEST_CASE("A host's float round trip leaves every parameter's text as it was", "[reference]") {
-    for (const auto& problem : hba::core::roundTripTextProblems(
-             pv::kParamSpecs, [](const pv::ParamSpec& s, float v) { return pv::toNormalised(s, v); },
-             [](const pv::ParamSpec& s, float n) { return pv::fromNormalised(s, n); },
-             [](const pv::ParamSpec& s, float v) { return pv::formatValue(s, v); },
-             [](const pv::ParamSpec& s, const std::string& text) { return pv::parseValueText(s, text); }))
-        FAIL_CHECK(problem);
-}
-
-TEST_CASE("Every parameter's sentence describes a parameter in the table, once", "[reference]") {
-    for (const auto& problem : hba::core::helpProblems(pv::kParamSpecs, pv::kParamHelp))
-        FAIL_CHECK("pv/param_help.h: " << problem);
-}
+HBA_PARAMETER_REFERENCE_TESTS(kTable)
