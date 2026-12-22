@@ -146,7 +146,7 @@ const SHORT_KIND: Partial<Record<ProductSlug, string>> = {
   lumenverb: "Velvet & shimmer reverb",
   backplane: "Multiband modular FX",
   conduit: "Sub phase-lock FX",
-  continuum: "Spectral echo FX",
+  resolvent: "Spectral echo FX",
   "orbit-tension": "Morphing space FX",
   crestline: "Multiband limiter",
   cutline: "Drum machine & sequencer",

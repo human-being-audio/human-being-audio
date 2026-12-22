@@ -21,7 +21,7 @@ juce_add_plugin(Afterbar
     NEEDS_MIDI_OUTPUT TRUE
     VST3_CATEGORIES Fx Tools
     MICROPHONE_PERMISSION_ENABLED TRUE
-    MICROPHONE_PERMISSION_TEXT "The standalone monitors audio through the local JUCE audio device."
+    MICROPHONE_PERMISSION_TEXT "Afterbar records the input you choose, for phrases and instrument prints."
     ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
     COPY_PLUGIN_AFTER_BUILD ${AB_INSTALL_PLUGIN})
 target_sources(Afterbar PRIVATE ${PROJECT_SOURCE_DIR}/Processor.cpp ${PROJECT_SOURCE_DIR}/Editor.cpp ${PROJECT_SOURCE_DIR}/Score.cpp ${PROJECT_SOURCE_DIR}/Response.cpp ${PROJECT_SOURCE_DIR}/Compose.cpp ${PROJECT_SOURCE_DIR}/Studio.cpp ${PROJECT_SOURCE_DIR}/Media.cpp)

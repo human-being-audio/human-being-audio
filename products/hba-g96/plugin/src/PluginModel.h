@@ -9,6 +9,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace ts {
@@ -36,7 +37,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     bool isDraggingFileOver() const override { return draggingFileOver_; }
     void setDraggingFileOver(bool over) { draggingFileOver_ = over; }
 
-    ui::BounceState bounceState() const override { return processor_.bouncer.state(); }
+    ui::BounceState bounceState() const override;
     void prepareWavBounce(bool force = false) override;
     void startWavDrag() override;
 
@@ -52,7 +53,9 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
         processor_.bouncer.invalidate();
         invalidateRest();
     }
+    BounceRequest bounceRequest() const;
 
+    std::optional<BounceRequest> prepared_; // what the finished bounce plays
     TelemetrySnapshot visuals_{};
     mutable std::shared_ptr<const Terrain> cachedUserTerrain_;
     bool draggingFileOver_ = false;

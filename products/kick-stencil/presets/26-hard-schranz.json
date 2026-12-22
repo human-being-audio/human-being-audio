@@ -82,11 +82,11 @@
     "lfoPhase": 0.0,
     "lfoDepth": 1.0,
     "macroNames": [
-        "Air",
+        "Razor",
         "Pitch",
         "Knock",
         "Boom",
-        "Grit",
+        "Clean",
         "Short",
         "Weight",
         "Tail"
@@ -151,8 +151,8 @@
         },
         {
             "source": "Macro 1",
-            "dest": "noiseLevel",
-            "amount": 1.0,
+            "dest": "pitchDepth",
+            "amount": 0.686,
             "map": [
                 [
                     0,
@@ -176,8 +176,33 @@
         },
         {
             "source": "Macro 1",
-            "dest": "noiseDecayMs",
-            "amount": 0.7
+            "dest": "bodyLevel",
+            "amount": 0.612,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "drive",
+            "amount": -0.88
         },
         {
             "source": "Macro 2",
@@ -197,12 +222,27 @@
         {
             "source": "Macro 5",
             "dest": "drive",
-            "amount": 0.6
-        },
-        {
-            "source": "Macro 5",
-            "dest": "shaperGlue",
-            "amount": 0.4
+            "amount": -0.66,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 6",

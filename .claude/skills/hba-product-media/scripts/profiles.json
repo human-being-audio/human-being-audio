@@ -86,17 +86,18 @@
       "metaLinesAttrs": {"macroNames": "macroNames"}
     },
     "subprint": {
-      "vst3": "Subprint", "qa": "subprint", "root": "Subprint", "nameAttr": "SubprintPresetName", "laneOffset": 1, "strip": ["Print"],
-      "dropUnknownParams": true, "metaAttrs": {"modMatrix": "modMatrix"}, "metaLinesAttrs": {"macroNames": "macroNames"},
+      "vst3": "Subprint", "root": "Subprint", "nameAttr": "SubprintPresetName", "laneOffset": 1,
+      "metaAttrs": {"modMatrix": "modMatrix"}, "metaLinesAttrs": {"macroNames": "macroNames"},
       "metaChildAttrs": [["SubprintCurves", "lane1Curve", "lane1Curve"], ["SubprintCurves", "lane2Curve", "lane2Curve"],
                          ["SubprintCurves", "lane3Curve", "lane3Curve"], ["SubprintCurves", "lane4Curve", "lane4Curve"],
-                         ["SubprintCurves", "lane5Curve", "lane5Curve"], ["SubprintCurves", "lane6Curve", "lane6Curve"]]
+                         ["SubprintCurves", "lane5Curve", "lane5Curve"], ["SubprintCurves", "lane6Curve", "lane6Curve"]],
+      "cloneFrom": {"qa": "lineage", "vst3": "Lineage", "root": "Lineage"}, "cid": "ABCDEF01-9182FAEB-48626D75-53627072"
     },
     "kick-stencil": {
-      "vst3": "Kick Stencil", "qa": "kick-stencil", "root": "KickStencil", "nameAttr": "KickStencilPresetName", "laneOffset": 4, "strip": ["ClickSample"],
-      "dropUnknownParams": true,
+      "vst3": "Kick Stencil", "root": "KickStencil", "nameAttr": "KickStencilPresetName", "laneOffset": 4,
       "jsonAttr": {"attr": "KickStencilStateJson", "meta": "bundle"},
-      "metaAttrs": {"KickStencilRoutesJson": "routes", "KickStencilModCurvesJson": "modCurves", "KickStencilMacroNamesJson": "macroNames"}
+      "metaAttrs": {"KickStencilRoutesJson": "routes", "KickStencilModCurvesJson": "modCurves", "KickStencilMacroNamesJson": "macroNames"},
+      "cloneFrom": {"qa": "datum", "vst3": "Datum", "root": "Datum"}, "cid": "ABCDEF01-9182FAEB-48626D75-4B636B73"
     },
     "hba-2x9": {
       "vst3": "HBA-2X9", "root": "HBA2X9", "nameAttr": "HBA2X9PresetName", "laneOffset": 1,
@@ -104,12 +105,12 @@
       "metaChildAttrs": [["HBA2X9Curves", "lane1Curve", "lane1Curve"], ["HBA2X9Curves", "lane2Curve", "lane2Curve"]],
       "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-48327839"
     },
-    "continuum": {
-      "vst3": "Continuum", "root": "Continuum", "nameAttr": "presetName", "laneOffset": 4,
+    "resolvent": {
+      "vst3": "Resolvent", "root": "Resolvent", "nameAttr": "presetName", "laneOffset": 4,
       "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
-      "metaChildAttrs": [["ContinuumModCurves", "lane1Curve", "lane1Curve"], ["ContinuumModCurves", "lane2Curve", "lane2Curve"],
-                         ["ContinuumModCurves", "lane3Curve", "lane3Curve"], ["ContinuumModCurves", "lane4Curve", "lane4Curve"]],
-      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-436E746D"
+      "metaChildAttrs": [["ResolventModCurves", "lane1Curve", "lane1Curve"], ["ResolventModCurves", "lane2Curve", "lane2Curve"],
+                         ["ResolventModCurves", "lane3Curve", "lane3Curve"], ["ResolventModCurves", "lane4Curve", "lane4Curve"]],
+      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-52736C76"
     },
     "crestline": {
       "vst3": "Crestline", "root": "Crestline", "nameAttr": "presetName", "laneOffset": 4,

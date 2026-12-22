@@ -567,6 +567,8 @@ class NativeQualityTests(unittest.TestCase):
             "products/kick-stencil/README.md",
             "products/kick-stencil/plugin/src/PluginModel.cpp",
             "products/livecut-redux/src/PluginModel.cpp",
+            "products/afterbar/Transport.h",
+            "products/afterbar/tests/WordsTests.cpp",
             "products/cutline/plugin/src/Presets.h",
             "products/livecut-redux/src/Presets.h",
             "modules/plugin-host/include/hba/host/studio_preset_bank.h",
@@ -872,7 +874,8 @@ class NativeQualityTests(unittest.TestCase):
         for path in (".github/workflows/macos-product.yml", ".github/actions/macos-plugin/action.yml"):
             with self.subTest(path=path):
                 mac_plan = native.plan_checks(self.products, [path])
-                self.assertEqual(mac_plan["jobs"], ["macos"])
+                # The release tests scan every workflow, not the local actions.
+                self.assertEqual(mac_plan["jobs"], ["macos"] + ["factory"] * path.startswith(".github/workflows/"))
                 self.assertEqual(mac_plan["macos"], ["future-instrument", *ranked])
                 self.assertEqual(mac_plan["macos_batches"], [" ".join(["future-instrument", *ranked])])
 
@@ -915,7 +918,7 @@ class NativeQualityTests(unittest.TestCase):
     def test_a_shared_change_builds_every_product_on_windows_and_macos_in_the_queue(self):
         plugins = [p for p in CATALOGUE if p != "livecut-redux"]
         visage_plugins = [p for p in plugins if p != "afterbar"]
-        engines = ["conduit", "continuum", "lumenverb", "sendust", "crestline"]
+        engines = ["conduit", "resolvent", "lumenverb", "sendust", "crestline"]
         shared = "modules/plugin-host/include/hba/host/plugin_editor.h"
         for changes, expected_plugins, expects_realtime in (
             (["modules/dsp/include/hba/dsp/gain.h"], plugins, True),
@@ -1012,7 +1015,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertIn("fromJSON(inputs.windows_only &&", workflow)
 
     def test_the_queue_keeps_product_changes_scoped_to_their_consumers(self):
-        for own in (["kick-stencil"], ["torus-glide"], ["conduit", "continuum", "backplane", "cutline", "tract-form"]):
+        for own in (["kick-stencil"], ["torus-glide"], ["conduit", "resolvent", "backplane", "cutline", "tract-form"]):
             with self.subTest(own=own):
                 changes = [f"products/{p}/engine/a.cpp" for p in own]
                 plan = native.plan_checks(CATALOGUE, changes, event="merge_group")
@@ -1127,7 +1130,7 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertTrue(plan["windows_editor_only"] and plan["livecut_windows_only"])
                 self.assertFalse(plan["windows_skip_tests"] or plan["livecut_build_only"])
 
-        own = ["conduit", "continuum", "lumenverb", "sendust", "crestline", "torus-glide"]
+        own = ["conduit", "resolvent", "lumenverb", "sendust", "crestline", "torus-glide"]
         mixed = self.pull_request([workflow, *(f"products/{p}/engine/a.cpp" for p in own)])
         self.assertCountEqual(mixed["windows"], sample.union(own))
         self.assertFalse(mixed["windows_editor_only"], "A full Torus Glide build carries the shared editor tests")
@@ -1190,7 +1193,8 @@ class NativeQualityTests(unittest.TestCase):
             "cmake/macos-build-tools.sh",
         ):
             self.assertTrue(path.startswith(native.PLATFORM_CI_INPUTS))
-            self.assertEqual(self.pull_request([path])["jobs"], [])
+            scanned = ["factory"] if path.startswith(".github/workflows/") else []
+            self.assertEqual(self.pull_request([path])["jobs"], scanned)
         for path in (
             ".github/workflows/livecut.yml",
             "factory/release/pluginval.sh",
@@ -1312,8 +1316,7 @@ class NativeQualityTests(unittest.TestCase):
             "range at a time and a waiting build is replaced, not run beside the others",
         )
         green = re.search(
-            r"(?ms)^      - id: green\n        if: github\.event_name == 'schedule' \|\| github\.event_name == "
-            r"'workflow_dispatch'\n(.*?)^      - id: plan\n"
+            r"(?ms)^      - id: green\n        if: github\.event_name == 'workflow_dispatch'\n(.*?)^      - id: plan\n"
             r"        env:\n          BASE: \$\{\{ github\.event\.pull_request\.base\.sha \|\| "
             r"github\.event\.merge_group\.base_sha \|\| steps\.green\.outputs\.sha \}\}\n",
             workflow,
@@ -1947,9 +1950,21 @@ class NativeQualityTests(unittest.TestCase):
             ".github/workflows/archive-backfill.yml",
             ".github/workflows/store-watch.yml",
             ".github/workflows/retire.yml",
+            ".github/workflows/queue-watch.yml",
+            ".github/workflows/verify-downloads.yml",
+            ".github/workflows/added-later.yml",
         ):
             with self.subTest(workflow=workflow):
                 self.assertEqual(native.plan_checks(self.products, [workflow])["jobs"], ["factory"])
+
+    def test_every_file_the_release_tests_read_runs_them(self):
+        # test_release.py and test_bundle.py read each plug-in's formats from its own CMakeLists.txt, and
+        # test_notices.py holds the notices to what notices.py writes.
+        for path in ("products/cutline/plugin/CMakeLists.txt", "products/cutline/CMakeLists.txt"):
+            for event in native.EVENTS:
+                with self.subTest(path=path, event=event):
+                    self.assertIn("factory", native.plan_checks(self.products, [path], event=event)["jobs"])
+        self.assertEqual(native.plan_checks(self.products, ["THIRD-PARTY-NOTICES.txt"])["jobs"], ["factory"])
 
     def test_quality_unit_tests_leave_the_plan_to_the_other_changes(self):
         research = [f"research/performance/{name}" for name in ("README.md", "probe.cpp", "report.py", "run.py")]
@@ -2003,7 +2018,6 @@ class NativeQualityTests(unittest.TestCase):
                 "film/pyproject.toml",
                 "film/uv.lock",
                 "film/music/requirements.txt",
-                ".git-blame-ignore-revs",
                 "film/delivery.py",
                 "film/tests/run_ci.py",
                 ".claude/skills/hba-preset-macros/scripts/macro_audit.py",

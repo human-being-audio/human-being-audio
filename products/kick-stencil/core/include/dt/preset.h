@@ -28,8 +28,20 @@
 
 namespace dt {
 
-inline constexpr std::array<std::string_view, 5> kPresetCategories{
-    "Neurofunk", "Analog Twin-T", "Halftime & UKG", "Techno & Industrial", "Acoustic & Reference",
+inline constexpr std::array<std::string_view, 13> kPresetCategories{
+    "Neurofunk",
+    "Analog Twin-T",
+    "Halftime & UKG",
+    "Techno & Industrial",
+    "Acoustic & Reference",
+    "Sound System",
+    "Electro",
+    "Warehouse",
+    "Breaks",
+    "Live Room",
+    "Micro",
+    "Hardcore",
+    "Cinema",
 };
 using FactoryOrder = hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byFile>;
 

@@ -76,7 +76,6 @@ PYTHON_CONFIG_INPUTS = {
     "film/pyproject.toml",
     "film/uv.lock",
     "film/music/requirements.txt",
-    ".git-blame-ignore-revs",
 }
 JOB_ORDER = (
     "ubuntu",
@@ -156,7 +155,7 @@ SHOWCASE_PRODUCTS = (
     "prism-vein",
     "subprint",
     "diptych",
-    "continuum",
+    "resolvent",
     "sendust",
 )
 ENGINE_PARTS = {"livecut-redux": ("src/engine/",)}
@@ -208,7 +207,7 @@ MACOS_LONGEST_FIRST = (
     "varactor",
     "conduit",
     "lumenverb",
-    "continuum",
+    "resolvent",
     "recoil",
     "prism-vein",
     "halide",
@@ -247,7 +246,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "hba-2x9": 204,
         "hba-3x12": 204,
         "crestline": 203,
-        "continuum": 200,
+        "resolvent": 200,
         "vitrelith": 200,
         "isotidal": 197,
         "afterbar": 78,
@@ -278,7 +277,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "crestline": 170,
         "backplane": 164,
         "hba-2x9": 162,
-        "continuum": 162,
+        "resolvent": 162,
         "hba-3x12": 160,
         "halide": 154,
         "afterbar": 37,
@@ -307,7 +306,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "vitrelith": 138,
         "conduit": 137,
         "halide": 136,
-        "continuum": 136,
+        "resolvent": 136,
         "hatflux": 134,
         "isotidal": 134,
         "varactor": 129,
@@ -337,7 +336,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "crestline": 14,
         "recoil": 12,
         "backplane": 12,
-        "continuum": 12,
+        "resolvent": 12,
         "conduit": 11,
         "hatflux": 10,
         "lumenverb": 10,
@@ -394,11 +393,13 @@ RELEASED_NAME_INPUTS = re.compile(
 # Repository files outside web/ that the website's own tests read (web/tests/*.test.ts and release_manifests.py,
 # which reads release.py and the catalog it reads).
 # The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guide-excerpts.test.ts), each
-# plug-in's manual is built from its parameter reference (web/lib/manuals.ts), and its changelog and the digest from
-# its release notes (web/lib/changelog-fs.ts).
+# plug-in's manual is built from its parameter reference (web/lib/manuals.ts), its changelog and the digest from
+# its release notes (web/lib/changelog-fs.ts), and the site's Afterbar text names the controls in Afterbar's sources
+# (web/tests/afterbar-words.test.ts).
 WEBSITE_INPUTS = re.compile(
     r"products/[^/]+/presets/|products/[^/]+/docs/releases/|products/cutline/(patterns|fills)/|"
     r"products/pole-field/(core|engine)/src/|"
+    r"products/afterbar/(?:[^/]+\.(?:h|cpp)|tests/WordsTests\.cpp)$|"
     r"products/[^/]+/(?:docs/parameters\.json|ui/src/theme\.h|LICENSE|README\.md)$|"
     r"products/[^/]+/(?:plugin/)?src/(?:(?:PluginProcessor|Presets)\.(?:h|cpp)|PluginModel\.cpp)$|"
     r"products/[^/]+/core/.*params\.(?:h|cpp)$|"
@@ -1175,22 +1176,14 @@ def _selected_checks(
         or linux_apt
         or "studio.json" in paths
         or any(
-            p.startswith(("factory/", "design/studio/"))
+            p.startswith(("factory/", "design/studio/", ".github/workflows/"))
             or "/docs/releases/" in p
             or RELEASED_NAME_INPUTS.match(p)
-            or (p.startswith("products/") and len(Path(p).parts) == 3 and (p.endswith(("/CMakeLists.txt", "/LICENSE"))))
-            or p
-            in {
-                ".github/workflows/factory.yml",
-                ".github/workflows/release.yml",
-                ".github/workflows/bundle.yml",
-                ".github/workflows/publish.yml",
-                ".github/workflows/edition.yml",
-                ".github/workflows/note.yml",
-                ".github/workflows/archive-backfill.yml",
-                ".github/workflows/store-watch.yml",
-                ".github/workflows/retire.yml",
-            }
+            or (
+                p.startswith("products/")
+                and (p.endswith("/CMakeLists.txt") or (p.endswith("/LICENSE") and len(Path(p).parts) == 3))
+            )
+            or p == "THIRD-PARTY-NOTICES.txt"
             for p in paths
         )
         or any(p.startswith(SHOWCASE_SOURCES) or diptych_filter_header(p) for p in cross_platform - shared_tests)

@@ -442,11 +442,12 @@ std::unique_ptr<Page> tonePage(Context& ctx, std::shared_ptr<Pictured> pictured)
         hFlt.place = [pictured](bool played) {
             const Pictures& now = played ? pictured->now() : pictured->rest();
             return visage::Point{kFreqAxis.unit(static_cast<float>(now.filterCutoff)),
-                                 std::clamp(static_cast<float>(now.filterRes), 0.05f, 0.95f)};
+                                 0.05f + 0.9f * static_cast<float>(now.filterRes)};
         };
         hFlt.pick = [&ctx](visage::Point u) {
             ctx.model.set(ParamId::filterCutoff, ctx.model.throughRoutes(ParamId::filterCutoff, kFreqAxis.value(u.x)));
-            ctx.model.set(ParamId::filterRes, ctx.model.throughRoutes(ParamId::filterRes, u.y));
+            const double res = std::clamp((static_cast<double>(u.y) - 0.05) / 0.9, 0.0, 1.0);
+            ctx.model.set(ParamId::filterRes, ctx.model.throughRoutes(ParamId::filterRes, res));
         };
         g.addHandle(std::move(hFlt));
     }
@@ -483,6 +484,17 @@ std::unique_ptr<Page> tonePage(Context& ctx, std::shared_ptr<Pictured> pictured)
     return page;
 }
 
+// GLIDE at the right of the follower's choice: under the column's last row there is no room for a value. Called before
+// anything else is placed on the page, as its onLayout comes first.
+void glideBeside(Page& p, hba::kit::TokenRow& source) {
+    constexpr float kX = kLeftX + 160.0f, kW = kLeftX + hba::kit::kLeftW - kX;
+    auto& glide = p.value(ParamId::glide, "GLIDE", kX, 0.0f, kW);
+    p.onLayout = [&p, &source, &glide] {
+        source.setBounds(source.x(), source.y(), p.px(kX - kLeftX - 12.0f), source.height());
+        glide.setBounds(p.px(kX), source.y() - p.px(17.0f), p.px(kW), p.px(46.0f));
+    };
+}
+
 std::unique_ptr<Page> outputPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "OUTPUT  \xc2\xb7  FOLLOWER + LIMITER", [&ctx] {
         return ctx.model.format(ParamId::mix, ctx.model.get(ParamId::mix)) + "  " +
@@ -490,7 +502,7 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     });
     Page& p = *page;
     p.setRole("Envelope follower for Ducking and Env->Morph, Mix Lock, safety Limiter, and Glide.");
-    p.tokens(ParamId::envSource, "FOLLOWER", 10.8f, 10.0f);
+    glideBeside(p, p.tokens(ParamId::envSource, "FOLLOWER", 10.8f, 10.0f));
     p.toggle(ParamId::mixLock, "Lock Mix across presets");
     p.toggle(ParamId::limit, "Safety Limiter");
     hba::kit::voicingColumn(p, voicing());

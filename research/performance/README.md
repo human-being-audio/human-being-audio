@@ -6,7 +6,7 @@ Measure a plug-in as a single insert or instrument in a running transport. The q
 
 Use an Apple Silicon Mac with the Xcode command line tools, CMake 3.25 or newer and Python 3.9 or newer. Use the studio's pinned JUCE, a Release build and native architecture for both the host and the VST3. Close other audio sessions and let compiles finish. Do not run two trials at once. The host opens no audio device, sends no sound to the speakers and creates no editor.
 
-Run from the repository root. Point `--vst3-dir` at a directory containing the trusted bundles directly. A product's own release build works too. Select products by catalog slug or omit them to measure the full catalog. Choose a new output directory each time.
+Run from the repository root. Point `--vst3-dir` at a directory containing the trusted bundles directly. A product's own release build works too. Select products by catalog slug or omit them to measure every instrument and effect. Afterbar, a composer, has no factory programs to play, so it is not measured. Choose a new output directory each time.
 
 ```sh
 cmake -S research/performance -B build/performance -DCMAKE_BUILD_TYPE=Release \
@@ -51,7 +51,7 @@ The defaults took about 15 minutes for 23 products on the M2 Pro. Use them uncha
 |---|---|
 | bass | MIDI 29, 29, 32, 36 on successive beats. Each sounds for 7/8 of one beat. |
 | chord | MIDI 53, 56, 60, 67 together every two beats, held for 1¾ beats. |
-| audition | Kindred plays its nine pads on their notes (36, 38, 39, 42, 46, 43, 37, 40, 41) in order, one key per beat. |
+| audition | MIDI 36, 38, 39, 42, 46, 43, 37, 40, 41 in order, one key per beat: the notes of Kindred's nine pads, which play Hatflux's kit too. |
 | kick, snare | Kick Stencil on 36, Strike Body's main hit on 60. One hit per beat with a quarter-beat gate. |
 | sequence | Cutline's own pattern driven by the playing transport. |
 | mix | Stereo bass, kick, snare and hats. No sidechain. |
@@ -120,7 +120,7 @@ The manifest includes OS build, hardware, executable hashes and the checkout use
 Use two directories of locally built bundles. For a deterministic, sound-preserving change, run a comparison like this.
 
 ```sh
-python3 research/performance/run.py continuum tract-form --probe "$probe" \
+python3 research/performance/run.py resolvent tract-form --probe "$probe" \
   --vst3-dir build/ref --candidate-dir build/candidate --output build/paired --blocks 64 --repeats 6
 python3 research/performance/report.py build/paired --view pairs > build/paired.csv
 python3 research/performance/report.py build/paired --view pairs --hop 1024

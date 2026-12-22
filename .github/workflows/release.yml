@@ -7,7 +7,7 @@ on:
       product:
         description: Product to package
         type: choice
-        options: [livecut-redux, tract-form, pole-field, cutline, torus-glide, strike-body, subprint, kick-stencil, prism-vein, hba-2x9, continuum, backplane, conduit, diptych, lumenverb, sendust, crestline, recoil, hba-g96, halide, hba-3x12, isotidal, orbit-tension, vernier, vitrelith, varactor, hatflux, kindred, afterbar]
+        options: [livecut-redux, tract-form, pole-field, cutline, torus-glide, strike-body, subprint, kick-stencil, prism-vein, hba-2x9, resolvent, backplane, conduit, diptych, lumenverb, sendust, crestline, recoil, hba-g96, halide, hba-3x12, isotidal, orbit-tension, vernier, vitrelith, varactor, hatflux, kindred, afterbar]
         required: true
       publish:
         description: Publish the verified draft immediately

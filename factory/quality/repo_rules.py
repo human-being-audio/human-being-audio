@@ -14,6 +14,7 @@ import re
 import struct
 import subprocess
 import sys
+import tempfile
 import tokenize
 from collections.abc import Collection, Iterable, Iterator
 from pathlib import Path
@@ -263,6 +264,37 @@ def product_list_gaps(root: Path = ROOT) -> list[str]:
     return [f"missing: {slug}" for slug in products if slug not in listed] + [
         f"not in studio.json: {slug}" for slug in listed if slug not in products
     ]
+
+
+README = "README.md"
+_IN_DEVELOPMENT = re.compile(r"^  - `([^`]+)` — .*\bin development\b", re.M)
+
+
+def catalogue_fact_gaps(root: Path = ROOT) -> list[str]:
+    """What README.md (how many products are released, a link to each, which are free) and AGENTS.md's `products/` list
+    (which are in development) say otherwise than studio.json."""
+    products = catalog.products(root)
+    released = {slug: item for slug, item in products.items() if catalog.stage(item) == catalog.RELEASED}
+    readme = (root / README).read_text(encoding="utf-8")
+    facts = [f"The studio makes {len(released)} plugins."]
+    free = [item["name"] for item in released.values() if item.get("tier") == "free"]
+    if len(free) > 1:
+        facts.append(f"{', '.join(free[:-1])} and {free[-1]} are free to download")
+    gaps = [f'{README}: say "{fact}"' for fact in facts if fact not in readme]
+    gaps += [
+        f"{README}: name {item['name']} beside the others, linked to products/{slug}, and what it does"
+        for slug, item in released.items()
+        if f"](products/{slug})" not in readme
+    ]
+    found = _PRODUCTS_LIST.search((root / AGENTS_GUIDE).read_text(encoding="utf-8"))
+    said = set(_IN_DEVELOPMENT.findall(found.group(1))) if found else set()
+    for slug, item in products.items():
+        developing = catalog.stage(item) == catalog.DEVELOPMENT
+        if developing and slug not in said:
+            gaps.append(f'{AGENTS_GUIDE}: say "in development" in the bullet of {slug}')
+        elif slug in said and not developing:
+            gaps.append(f'{AGENTS_GUIDE}: drop "in development" from the bullet of {slug}')
+    return gaps
 
 
 # Git merges line by line: two pull requests that touch one line conflict even when their words don't overlap, so a
@@ -672,7 +704,7 @@ DESCRIBED_PRODUCTS = (
     "backplane",
     "vitrelith",
     "conduit",
-    "continuum",
+    "resolvent",
     "orbit-tension",
     "crestline",
     "drive-braid",
@@ -2239,6 +2271,35 @@ def assign_macros_failures(slugs: Iterable[str], files: Collection[str], root: P
         return [failure for failure in pool.map(check_one, targets) if failure is not None]
 
 
+def preset_builder_failures(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Builds each product's bank into an empty folder and compares it with the presets that ship."""
+    build = (
+        "import pathlib, sys; sys.path.insert(0, sys.argv[1]); import build_presets; "
+        "build_presets.PRESETS_DIR = pathlib.Path(sys.argv[2]); build_presets.main()"
+    )
+    failures: list[str] = []
+    for slug in slugs:
+        shipped = root / f"products/{slug}/presets"
+        with tempfile.TemporaryDirectory() as scratch:
+            result = subprocess.run(
+                [sys.executable, "-B", "-c", build, str(root / f"products/{slug}/tools"), scratch],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode != 0:
+                failures.append(f"{slug}: {(result.stderr or result.stdout).strip().splitlines()[-1]}")
+                continue
+            built = {path.name: path.read_bytes() for path in Path(scratch).iterdir()}
+        ships = {path.name: path.read_bytes() for path in shipped.iterdir()}
+        failures += [
+            f"products/{slug}/presets/{name}: {'not built' if name not in built else 'built differently'}"
+            for name in sorted(ships.keys() | built.keys())
+            if ships.get(name) != built.get(name)
+        ]
+    return failures
+
+
 def windows_crt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     """Flag getenv/sscanf calls in C/C++ unless guarded off Windows (_WIN32)."""
     hits: list[str] = []
@@ -2615,7 +2676,7 @@ MEASURED_CLAIMS: tuple[tuple[str, str], ...] = (
     ("products/conduit/README.md", "4× true-peak lookahead limiter"),
     ("products/conduit/ui/src/deck.cpp", "4x true-peak limiter"),
     ("products/conduit/ui/src/deck.cpp", "4x True-Peak Limiter"),
-    ("products/continuum/README.md", "4× true-peak limiter"),
+    ("products/resolvent/README.md", "4× true-peak limiter"),
     ("products/kick-stencil/README.md", "bridged-T analog drum resonator"),
     ("products/kick-stencil/ui/src/deck.cpp", "True peak out"),
     ("products/subprint/README.md", "7-voice analog Reese"),
@@ -3520,6 +3581,27 @@ def ctest_parallel_hits(
             continue
         for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
             if _CTEST_PARALLEL.search(line) and not line.lstrip().startswith("#"):
+                hits.append(f"{path}:{number}: {line.strip()}")
+    return hits
+
+
+# release.yml is edited by the owner only, so its two loops wait for them.
+PROCESS_SUBSTITUTION_ALLOWED = {".github/workflows/release.yml"}
+_LOOP_FROM_PROCESS = re.compile(r"\bdone\b[^#]*<\s*<\(")
+
+
+def hidden_list_failure_hits(
+    files: Iterable[str], root: Path = ROOT, allowed: Collection[str] = PROCESS_SUBSTITUTION_ALLOWED
+) -> list[str]:
+    """Shell loops fed by `< <(command)`, whose failure neither `set -e` nor `pipefail` sees."""
+    hits: list[str] = []
+    for path in sorted(files):
+        if not path.startswith((".github/", "factory/", "cmake/")) or not path.endswith((".yml", ".yaml", ".sh")):
+            continue
+        if path in allowed or not (root / path).is_file():
+            continue
+        for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
+            if _LOOP_FROM_PROCESS.search(line) and not line.lstrip().startswith("#"):
                 hits.append(f"{path}:{number}: {line.strip()}")
     return hits
 

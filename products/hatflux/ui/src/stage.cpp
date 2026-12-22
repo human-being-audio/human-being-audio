@@ -948,7 +948,8 @@ class ClutchShakerCard final : public visage::Frame, public Live {
         const float u = std::clamp((px - chamber.x()) / chamber.width(), 0.0f, 1.0f);
         const float v = std::clamp(1.0f - (py - chamber.y()) / chamber.height(), 0.0f, 1.0f);
         ctx_.model.set(ParamId::shakerDensity, ctx_.model.throughRoutes(ParamId::shakerDensity, u));
-        const float tone = 900.0f * std::pow(12000.0f / 900.0f, v);
+        constexpr const ParamSpec& toneSpec = spec(ParamId::shakerTone);
+        const float tone = toneSpec.min * std::pow(toneSpec.max / toneSpec.min, v);
         ctx_.model.set(ParamId::shakerTone, ctx_.model.throughRoutes(ParamId::shakerTone, tone));
     }
 
@@ -1257,6 +1258,7 @@ class MetalSpectrumCard final : public visage::Frame, public Live {
     }
 
     static constexpr float kOrbR = 7.0f;
+    static constexpr const ParamSpec& kQ = spec(ParamId::metalBpQ);
 
     visage::Bounds plot() const {
         return {ctx_.px(14.0f), ctx_.px(34.0f), std::max(1.0f, width() - ctx_.px(28.0f)),
@@ -1268,7 +1270,7 @@ class MetalSpectrumCard final : public visage::Frame, public Live {
         const float gx = graph.x(), gy = graph.y(), gw = graph.width(), gh = graph.height();
         if (idx == 0) {
             const float x = gx + freqToUnit(p[ParamId::metalBpFreq]) * gw;
-            const float qNorm = std::clamp((p[ParamId::metalBpQ] - 0.5f) / 7.5f, 0.0f, 1.0f);
+            const float qNorm = std::clamp((p[ParamId::metalBpQ] - kQ.min) / (kQ.max - kQ.min), 0.0f, 1.0f);
             return {x, gy + (1.0f - qNorm) * gh * 0.85f + gh * 0.06f};
         }
         const float x = gx + freqToUnit(std::max(200.0f, p[ParamId::hpCutoff])) * gw;
@@ -1283,7 +1285,7 @@ class MetalSpectrumCard final : public visage::Frame, public Live {
         if (dragOrb_ == 0) {
             const float hz = std::clamp(unitToFreq(u), 600.0f, 18000.0f);
             ctx_.model.set(ParamId::metalBpFreq, ctx_.model.throughRoutes(ParamId::metalBpFreq, hz));
-            ctx_.model.set(ParamId::metalBpQ, ctx_.model.throughRoutes(ParamId::metalBpQ, 0.5f + v * 7.5f));
+            ctx_.model.set(ParamId::metalBpQ, ctx_.model.throughRoutes(ParamId::metalBpQ, lerp(kQ.min, kQ.max, v)));
         } else if (dragOrb_ == 1) {
             const float hz = std::clamp(20.0f * std::pow(14000.0f / 20.0f, u), 20.0f, 14000.0f);
             ctx_.model.set(ParamId::hpCutoff, ctx_.model.throughRoutes(ParamId::hpCutoff, hz));

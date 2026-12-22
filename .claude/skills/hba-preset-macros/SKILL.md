@@ -1,6 +1,6 @@
 ---
 name: hba-preset-macros
-description: Design, revise or audit the eight macros of a Human Being Audio plug-in's factory presets so every preset ships with macros written for its own sound — named for what they do, audible across their whole travel, never jumping the level, resting where the preset sounds as designed, and leaving matrix slots free. Includes a product-agnostic audit script that renders each preset at rest and with each macro at half and full travel and measures the change. Use it whenever presets or macros are involved in Tract Form, HBA-2X9, Strike Body, Kick Stencil, Continuum, Backplane or any HBA instrument or effect — new presets, a new product's bank, "the macros don't do anything", "every preset has the same macros", macro names, assign_macros.py, or checking a bank before release — even if the user only says "presets".
+description: Design, revise or audit the eight macros of a Human Being Audio plug-in's factory presets so every preset ships with macros written for its own sound — named for what they do, audible across their whole travel, never jumping the level, resting where the preset sounds as designed, and leaving matrix slots free. Includes a product-agnostic audit script that renders each preset at rest and with each macro at half and full travel and measures the change. Use it whenever presets or macros are involved in Tract Form, HBA-2X9, Strike Body, Kick Stencil, Resolvent, Backplane or any HBA instrument or effect — new presets, a new product's bank, "the macros don't do anything", "every preset has the same macros", macro names, assign_macros.py, or checking a bank before release — even if the user only says "presets".
 ---
 
 # HBA preset macros
@@ -8,7 +8,7 @@ description: Design, revise or audit the eight macros of a Human Being Audio plu
 A player loads a preset, reaches for the macro bar, and expects eight moves that make *this* sound do
 something worth doing. Generic macros ("Macro 1… Macro 8", or the same eight jobs pasted on every preset)
 read as unfinished next to Serum, Massive X and Omnisphere banks. The founder noticed exactly that ("there are
-no preset macros for the new macros"). HBA-2X9 and Tract Form now ship 72 and 58 presets with macros designed
+no preset macros for the new macros"). HBA-2X9 and Tract Form now ship 72 and 100 presets with macros designed
 per preset; this is how that was done and checked.
 
 ## What a good bank of macros is
@@ -81,12 +81,12 @@ one-shot or groove phrase, `--length` covers Ring, Room and Rattle).
 
 ```bash
 uv run .claude/skills/hba-preset-macros/scripts/macro_audit.py \
-  --render 'products/tract-form/build/engine/tools/tf-render --preset {preset} --out {wav} --bars 2 --os 4' \
-  --slots 32 --free 4 products/tract-form/presets/*.json
+  --render 'products/tract-form/build/engine/tools/tf-render --preset {preset} --out {wav} --seconds 3 --os 4' \
+  --slots 48 --free 4 --params-key params products/tract-form/presets/*.json
 
 uv run .claude/skills/hba-preset-macros/scripts/macro_audit.py \
   --render 'products/hba-2x9/build/engine/tools/vl-render {wav} --preset {preset} --phrase {phrase}' \
-  --phrase 'Leads,Plucks=lead;Pads,Keys=chord;*=bass' --slots 16 --free 3 products/hba-2x9/presets/*.json
+  --phrase 'Leads,Plucks=lead;Pads,Keys=chord;*=bass' --slots 32 --free 4 products/hba-2x9/presets/*.json
 ```
 
 Add `--baseline <dir of the old presets>` to prove rest is unchanged, and `--json report.json` for the numbers.

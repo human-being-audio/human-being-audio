@@ -247,6 +247,53 @@ TEST_CASE("Sidechain Ducking, MIDI Door and Tape Bus mode all work cleanly", "[e
     }
 }
 
+TEST_CASE("Turning Tape Bus on or off while audio plays does not click", "[engine]") {
+    constexpr double kSr = 48000.0;
+    constexpr int kBlock = 64;
+    const rm::Transport tr{};
+    for (const bool subLock : {false, true}) {
+        for (const bool turnedOn : {false, true}) {
+            for (const double hz : {60.0, 200.0}) {
+                rm::Engine eng;
+                eng.prepare(kSr, kBlock);
+                rm::Params p = rm::Params::defaults();
+                p[rm::ParamId::mix] = 0.0f;
+                p[rm::ParamId::limit] = 0.0f;
+                p[rm::ParamId::subLock] = subLock ? 1.0f : 0.0f;
+
+                // The largest second difference while a sine plays: a step in it stands far above the sine's own.
+                double phase = 0.0, prev = 0.0, prev2 = 0.0;
+                const auto roughness = [&](bool tapeBus, int blocks) {
+                    p[rm::ParamId::tapeInDry] = tapeBus ? 1.0f : 0.0f;
+                    std::vector<float> l(kBlock), r(kBlock);
+                    double worst = 0.0;
+                    for (int b = 0; b < blocks; ++b) {
+                        for (int i = 0; i < kBlock; ++i) {
+                            l[static_cast<std::size_t>(i)] = r[static_cast<std::size_t>(i)] =
+                                static_cast<float>(0.5 * std::sin(phase));
+                            phase += 2.0 * 3.14159265358979 * hz / kSr;
+                        }
+                        eng.process(p, tr, l.data(), r.data(), kBlock);
+                        for (const float x : l) {
+                            worst = std::max(worst, std::abs(static_cast<double>(x) - 2.0 * prev + prev2));
+                            prev2 = prev;
+                            prev = static_cast<double>(x);
+                        }
+                    }
+                    return worst;
+                };
+                roughness(!turnedOn, 700);
+                const double before = roughness(!turnedOn, 100);
+                const double change = roughness(turnedOn, 100);
+                roughness(turnedOn, 700);
+                const double after = roughness(turnedOn, 100);
+                CAPTURE(subLock, turnedOn, hz, before, after);
+                CHECK(change < 4.0 * std::max(before, after));
+            }
+        }
+    }
+}
+
 TEST_CASE("A key held in MIDI Mode Freeze plays as the Freeze switch does, so it reports the same infinite tail",
           "[engine][tail]") {
     constexpr double kSr = 48000.0;

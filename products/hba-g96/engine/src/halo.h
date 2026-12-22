@@ -5,6 +5,8 @@
 // Zero-allocation and [[clang::nonblocking]] clean.
 #pragma once
 
+#include "ts/halo_law.h"
+
 #include <hba/dsp/control.h>
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/scattering.h>
@@ -73,15 +75,14 @@ class KroneckerHalo {
     // Max line length handles up to 192 kHz (72 ms * 192000 = 13824 -> 16384 power-of-two mask).
     static constexpr std::size_t kLineCap = 16384u;
     static constexpr std::size_t kLineMask = kLineCap - 1u;
-    static constexpr std::size_t kShimCap = 4096u;
+    // The shimmer's window at 192 kHz is 8192 samples, and a read reaches a little past it.
+    static constexpr std::size_t kShimCap = 16384u;
     static constexpr std::size_t kShimMask = kShimCap - 1u;
 
     void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
         sr_ = std::clamp(std::isfinite(sampleRate) ? sampleRate : 48000.0, 8000.0, 192000.0);
-        // Mutually prime architectural reflection times (23.7 .. 67.3 ms) for zero metallic periodicity.
-        constexpr std::array<double, kLines> kBaseMs{23.71, 29.17, 34.93, 41.29, 47.83, 53.47, 60.11, 67.33};
         for (std::size_t i = 0u; i < kLines; ++i)
-            baseDelay_[i] = std::clamp(kBaseMs[i] * 0.001 * sr_, 64.0, static_cast<double>(kLineCap - 64u));
+            baseDelay_[i] = std::clamp(kHaloLineMs[i] * 0.001 * sr_, 64.0, static_cast<double>(kLineCap - 64u));
         diffL_[0].prepare(4.73, sr_);
         diffL_[1].prepare(7.91, sr_);
         diffR_[0].prepare(5.31, sr_);
@@ -98,7 +99,8 @@ class KroneckerHalo {
             phaseOffCos_[i] = std::cos(off);
             phaseOffSin_[i] = std::sin(off);
         }
-        winSamples_ = std::clamp(0.055 * sr_, 512.0, 2048.0);
+        // The window's length sets how far from the octave the shifter lands, so past 48 kHz it stays as long in time.
+        winSamples_ = std::clamp(0.055 * sr_, 512.0, 2048.0 * std::max(1.0, sr_ / 48000.0));
         shimStep_ = 1.0 / winSamples_;
         shimStepCos_ = std::cos(hba::dsp::kTwoPi * shimStep_);
         shimStepSin_ = std::sin(hba::dsp::kTwoPi * shimStep_);
@@ -151,13 +153,13 @@ class KroneckerHalo {
             const double decaySec = clampedDecay * 0.001;
             for (std::size_t i = 0u; i < kLines; ++i) {
                 const double lineSec = baseDelay_[i] / sr_;
-                fb_[i] = std::pow(10.0, -3.0 * lineSec / decaySec);
+                fb_[i] = haloFall(lineSec, decaySec);
             }
         }
         const double clampedDamp = std::clamp(dampHz, 500.0, 0.44 * sr_);
         if (clampedDamp != lastDampHz_) {
             lastDampHz_ = clampedDamp;
-            dampCoef_ = 1.0 - std::exp(-hba::dsp::kTwoPi * clampedDamp / sr_);
+            dampCoef_ = haloDampCoef(clampedDamp, sr_);
         }
     }
 
@@ -258,7 +260,7 @@ class KroneckerHalo {
 
         // Inject diffused stereo input + subtle shimmer feedback symmetrically across the 8 unitary lines.
         const double injScale = 0.50;
-        const double fbShim = 0.30 * shim;
+        const double fbShim = kHaloShimmerFeed * shim;
         const double feedL = difInL * injScale + shimR * fbShim;
         const double feedR = difInR * injScale + shimL * fbShim;
         constexpr std::array<double, kLines> kSignL{1.0, 0.0, -1.0, 0.0, 1.0, 0.0, -1.0, 0.0};
@@ -275,8 +277,8 @@ class KroneckerHalo {
         if (inEnergy > energy_)
             energy_ = inEnergy;
 
-        wetL = outL + 0.45 * shim * shimL;
-        wetR = outR + 0.45 * shim * shimR;
+        wetL = outL + kHaloShimmerReturn * shim * shimL;
+        wetR = outR + kHaloShimmerReturn * shim * shimR;
     }
 
   private:

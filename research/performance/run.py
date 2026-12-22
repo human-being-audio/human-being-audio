@@ -32,14 +32,14 @@ ROLES = {
     "chord": ("vitrelith", "halide", "isotidal", "hba-g96"),
     "kick": ("kick-stencil",),
     "snare": ("strike-body",),
-    "audition": ("kindred",),
-    "sequence": ("cutline", "hatflux"),
-    "midi-fx": ("prism-vein", "recoil", "afterbar"),
+    "audition": ("kindred", "hatflux"),
+    "sequence": ("cutline",),
+    "midi-fx": ("prism-vein", "recoil"),
     "sidechain": ("conduit",),
     "mix": (
         "livecut-redux",
         "pole-field",
-        "continuum",
+        "resolvent",
         "backplane",
         "diptych",
         "drive-braid",
@@ -68,16 +68,21 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def measured():
+    """The catalog's instruments and effects: a composer has no factory programs to play."""
+    return {slug: item for slug, item in catalog.products().items() if item.get("kind") != "composer"}
+
+
 def identify(slug, item, directory, program):
     bundle = (directory / (item["name"] + ".vst3")).resolve()
     info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
     if info["CFBundleIdentifier"] != item["bundle"]:
         raise ValueError(f"{bundle} does not match the catalog bundle ID")
     # A Kindred kit is a recipe that draws its pads from the open map: the studio set it opens on.
-    if DEFAULT_ROLE.get(slug) == "audition":
+    if slug == "kindred":
         starter = bundle / "Contents/Resources/Kindred Studio/Cutline/Snare 18 · Dry.wav"
         if not starter.is_file():
-            raise ValueError(f"{bundle} needs the Kindred Studio samples for the audition workload")
+            raise ValueError(f"{bundle} needs the Kindred Studio samples for its kit")
     presets = ROOT / "products" / slug / "presets"
     lines = (presets / "programs.txt").read_text(encoding="utf-8").splitlines()
     order = [line.strip() for line in lines if line.strip()]
@@ -153,7 +158,7 @@ def validate(raw, expected, rate, block, seconds):
 
 
 def run(args):
-    products = catalog.products()
+    products = measured()
     slugs = args.products or list(products)
     if set(slugs) - products.keys():
         raise ValueError(f"Unknown product, choose from {', '.join(products)}")
@@ -274,7 +279,7 @@ if __name__ == "__main__":
     parser.add_argument("--seconds", type=int, default=4)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--seed", type=int, default=2027)
-    parser.add_argument("products", nargs="*", help="Catalog slugs, all by default")
+    parser.add_argument("products", nargs="*", help="Catalog slugs, every instrument and effect by default")
     args = parser.parse_args()
     if args.wait_for_state_child is not None and not re.fullmatch(STATE_TAG, args.wait_for_state_child):
         parser.error(f"--wait-for-state-child needs one tag matching {STATE_TAG}")

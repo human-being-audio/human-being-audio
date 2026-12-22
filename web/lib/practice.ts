@@ -192,7 +192,7 @@ export const practice = {
     sources: [
       [
         "products/lumenverb/engine/src/engine.cpp",
-        988,
+        993,
         "d.smDryG * dryL + d.smWetG * wetL",
         "Direct and wet signals",
       ],

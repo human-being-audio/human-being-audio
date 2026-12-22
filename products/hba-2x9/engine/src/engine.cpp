@@ -207,6 +207,22 @@ inline double sampleWave(const detail::WavetableBank& wtBank, const detail::User
     return wtBank.sample(safeBank, phase, morph01, dt);
 }
 
+// Classic VA's and TZ-FM's laws, which the oscillator plays and its picture draws.
+inline double vaPulseWidth(double shape01) noexcept HBA_NONBLOCKING {
+    return std::clamp(0.08 + 0.84 * shape01, 0.08, 0.92);
+}
+inline constexpr double kVaPulseLevel = 0.62; // of the difference of two saws a pulse width apart
+
+inline double tzfmRatio(double morph01) noexcept HBA_NONBLOCKING {
+    constexpr std::array<double, 7> kRatios{1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 7.0};
+    const double rPos = std::clamp(morph01, 0.0, 1.0) * static_cast<double>(kRatios.size() - 1u);
+    const auto r0 = static_cast<std::size_t>(std::floor(rPos));
+    const std::size_t r1 = std::min(r0 + 1u, kRatios.size() - 1u);
+    const double rf = rPos - static_cast<double>(r0);
+    return kRatios[r0] + rf * (kRatios[r1] - kRatios[r0]);
+}
+inline double tzfmIndex(double shape01) noexcept HBA_NONBLOCKING { return 0.25 + 7.5 * shape01 * shape01; }
+
 // One point of an oscillator's single-cycle shape for display (no band-limiting, no unison sum).
 // `voicePos` is a swarm voice's position in [-1, 1]; it only matters to the Hyper modes.
 inline double oscPreviewSample(const detail::WavetableBank& wtBank, const detail::UserWavetable* userWt, OscMode mode,
@@ -215,9 +231,9 @@ inline double oscPreviewSample(const detail::WavetableBank& wtBank, const detail
     double v = 0.0;
     switch (mode) {
     case OscMode::classicVa: {
-        const double pw = std::clamp(0.08 + 0.84 * shape01, 0.08, 0.92);
         const double saw = 2.0 * ph - 1.0;
-        const double pulse = (ph < pw) ? 0.85 : -0.85;
+        const double p2 = ph + vaPulseWidth(shape01);
+        const double pulse = (saw - (2.0 * (p2 - std::floor(p2)) - 1.0)) * kVaPulseLevel;
         const double tri = 1.0 - 4.0 * std::abs(ph - 0.5);
         const double sine = std::sin(hba::dsp::kTwoPi * ph);
         const int b = bank & 3;
@@ -253,13 +269,9 @@ inline double oscPreviewSample(const detail::WavetableBank& wtBank, const detail
         break;
     }
     case OscMode::tzfm: {
-        constexpr std::array<double, 7> kRatios{1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 7.0};
-        const double rPos = std::clamp(morph01, 0.0, 1.0) * static_cast<double>(kRatios.size() - 1u);
-        const auto r0 = static_cast<std::size_t>(std::floor(rPos));
-        const std::size_t r1 = std::min(r0 + 1u, kRatios.size() - 1u);
-        const double ratio = kRatios[r0] + (rPos - static_cast<double>(r0)) * (kRatios[r1] - kRatios[r0]);
-        const double beta = 0.25 + 3.2 * shape01 * shape01;
-        const double tzPh = ph + (beta / (hba::dsp::kTwoPi * ratio)) * (1.0 - std::cos(hba::dsp::kTwoPi * ratio * ph));
+        const double ratio = tzfmRatio(morph01);
+        const double tzPh =
+            ph + (tzfmIndex(shape01) / (hba::dsp::kTwoPi * ratio)) * (1.0 - std::cos(hba::dsp::kTwoPi * ratio * ph));
         v = sampleWave(wtBank, userWt, bank, tzPh, 0.35 * morph01, 0.003);
         break;
     }
@@ -438,7 +450,7 @@ class VoiceOscillator {
         }
 
         case OscMode::classicVa: {
-            const double pw = std::clamp(0.08 + 0.84 * shape01, 0.08, 0.92);
+            const double pw = vaPulseWidth(shape01);
             double syncCorr = 0.0;
             if (syncTrigger) {
                 const double pBefore = prevMainPhase + (1.0 - syncFrac) * dt;
@@ -450,7 +462,7 @@ class VoiceOscillator {
             double p2 = phWrapped + pw;
             if (p2 >= 1.0)
                 p2 -= 1.0;
-            const double pulse = (saw - ((2.0 * p2 - 1.0) - polyBlep(p2, dt))) * 0.62;
+            const double pulse = (saw - ((2.0 * p2 - 1.0) - polyBlep(p2, dt))) * kVaPulseLevel;
             const double sine = std::sin(hba::dsp::kTwoPi * phWrapped);
             const double sq = (phWrapped < 0.5 ? 1.0 : -1.0) + polyBlep(phWrapped, dt) -
                               polyBlep(phWrapped + 0.5 - std::floor(phWrapped + 0.5), dt);
@@ -541,14 +553,8 @@ class VoiceOscillator {
 
         case OscMode::tzfm: {
             // True Linear Through-Zero FM (zero pitch drift under extreme modulation!)
-            constexpr std::array<double, 7> kRatios{1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 7.0};
-            const double rPos = std::clamp(morph01, 0.0, 1.0) * static_cast<double>(kRatios.size() - 1u);
-            const auto r0 = static_cast<std::size_t>(std::floor(rPos));
-            const std::size_t r1 = std::min(r0 + 1u, kRatios.size() - 1u);
-            const double rf = rPos - static_cast<double>(r0);
-            const double ratio = kRatios[r0] + rf * (kRatios[r1] - kRatios[r0]);
-
-            const double modIndex = 0.25 + 7.5 * shape01 * shape01;
+            const double ratio = tzfmRatio(morph01);
+            const double modIndex = tzfmIndex(shape01);
             const double detRatio = std::exp2(0.08 * hba::dsp::hyperDetuneCurve(detune01) / 12.0);
             if (syncTrigger) {
                 tzPhaseL_ = std::clamp(syncFrac * dt, 0.0, 0.9999);
@@ -1359,6 +1365,27 @@ struct Engine::Impl {
             lfoRelease();
     }
 
+    void releaseAll() noexcept HBA_NONBLOCKING {
+        lfoRelease();
+        monoHeldCount = 0;
+        for (auto& v : voices) {
+            if (v.active) {
+                v.gate = false;
+                v.sustained = false;
+                v.ampEnv.release();
+                v.filtEnv.release();
+            }
+        }
+    }
+
+    // Poly keeps a held key on its own voice and the mono modes keep it in a stack, so a key pressed in one is never
+    // lifted in the other: crossing between them lets every note go.
+    void setPlayMode(PlayMode mode) noexcept HBA_NONBLOCKING {
+        if (isMonoPlayMode(mode) != isMonoPlayMode(cachedPlayMode))
+            releaseAll();
+        cachedPlayMode = mode;
+    }
+
     void syncTouchPlay(PlayMode playMode) noexcept HBA_NONBLOCKING {
         const std::uint64_t packed = touchPacked.load(std::memory_order_acquire);
         const bool touchActive = (packed & 1u) != 0u;
@@ -1545,7 +1572,7 @@ bool Engine::hasUserWavetable() const noexcept {
     return wt != nullptr && wt->valid;
 }
 
-void Engine::setPlayMode(PlayMode mode) noexcept HBA_NONBLOCKING { impl_->cachedPlayMode = mode; }
+void Engine::setPlayMode(PlayMode mode) noexcept HBA_NONBLOCKING { impl_->setPlayMode(mode); }
 
 void Engine::setTuning(const hba::dsp::TuningTable& table) noexcept HBA_NONBLOCKING { impl_->tuning = table; }
 
@@ -1682,18 +1709,9 @@ void Engine::sustain(bool down) noexcept HBA_NONBLOCKING {
 }
 
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
-    impl_->lfoRelease();
-    impl_->monoHeldCount = 0;
     impl_->sustainDown = false;
     impl_->channelSustain = {};
-    for (auto& v : impl_->voices) {
-        if (v.active) {
-            v.gate = false;
-            v.sustained = false;
-            v.ampEnv.release();
-            v.filtEnv.release();
-        }
-    }
+    impl_->releaseAll();
 }
 
 void Engine::setTouchPlayState(bool active, int midiNote, int chordMode) noexcept HBA_NONBLOCKING {
@@ -1748,7 +1766,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     const auto lfo1Dest = static_cast<Lfo1Dest>(params.choice(ParamId::lfo1Dest));
     const auto lfo2Shape = static_cast<LfoShape>(params.choice(ParamId::lfo2Shape));
     const auto lfo2Dest = static_cast<Lfo2Dest>(params.choice(ParamId::lfo2Dest));
-    d.cachedPlayMode = static_cast<PlayMode>(params.choice(ParamId::playMode));
+    d.setPlayMode(static_cast<PlayMode>(params.choice(ParamId::playMode)));
     d.syncTouchPlay(d.cachedPlayMode);
 
     const double octaveSemi =
@@ -1870,7 +1888,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         // Matrix routes to what every voice shares, once per sample.
         double gLfo1Rate = 0.0, gLfo1Amt = 0.0, gLfo2Rate = 0.0, gLfo2Amt = 0.0;
         LfoTimeMods gLfo1Time{}, gLfo2Time{};
-        double gPhaserMix = 0.0, gPhaserRate = 0.0, gChorus = 0.0, gDelay = 0.0, gDelayTime = 0.0;
+        double gPhaserMix = 0.0, gPhaserRate = 0.0, gPhaserSweep = 0.0, gChorus = 0.0, gDelay = 0.0, gDelayTime = 0.0;
         double gReverb = 0.0, gReverbSize = 0.0, gMonoSub = 0.0;
         for (std::size_t slotIdx = 0; slotIdx < d.modMatrix.size(); ++slotIdx) {
             const auto& slot = d.modMatrix[slotIdx];
@@ -1954,6 +1972,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 break;
             case ModDest::phaserRate:
                 gPhaserRate += val;
+                break;
+            case ModDest::phaserFreq:
+                gPhaserSweep += val;
                 break;
             case ModDest::chorusMix:
                 gChorus += val;
@@ -2120,7 +2141,6 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         std::array<float, 4> osDirectSub{};
 
         const detail::UserWavetable* activeUserWt = d.currentUserWt();
-        double matrixPhaserMod = 0.0;
         Impl::LeadSources lead{};
         std::uint64_t leadAge = 0;
         bool leadFound = false;
@@ -2307,10 +2327,6 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                         break;
                     case ModDest::filterBalance:
                         mFBal += val;
-                        break;
-                    case ModDest::phaserFreq:
-                        if (s == 0 && v.unisonSlot == 0)
-                            matrixPhaserMod += val;
                         break;
                     case ModDest::pan:
                         mPan += val;
@@ -2706,7 +2722,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             gDelayTime != 0.0 ? std::clamp(delayTime * std::exp2(gDelayTime), 0.04, 1.0) : delayTime;
         const double fxReverbSize =
             gReverbSize != 0.0 ? std::clamp(reverbDecay * std::exp2(gReverbSize), 0.2, 8.0) : reverbDecay;
-        d.phaser.process(outL, outR, unit(phaserMix + gPhaserMix), fxPhaserRate, phaserMod + matrixPhaserMod);
+        d.phaser.process(outL, outR, unit(phaserMix + gPhaserMix), fxPhaserRate, phaserMod + gPhaserSweep);
         d.chorus.process(outL, outR, unit(chorusMix + gChorus));
         d.delay.process(outL, outR, unit(delayMix + gDelay), fxDelayTime);
         d.reverb.process(outL, outR, unit(reverbMix + gReverb), fxReverbSize);
@@ -2859,10 +2875,12 @@ void Engine::filterImpulse(bool second, int type, float cutoffHz, float res01, b
 }
 
 void Engine::renderChord(const Params& params, double sampleRate, const std::vector<int>& notes, double holdSeconds,
-                         double tailSeconds, int oversamplingFactor, std::vector<float>& outL,
-                         std::vector<float>& outR) {
+                         double tailSeconds, int oversamplingFactor, std::vector<float>& outL, std::vector<float>& outR,
+                         const ModMatrix& matrix, const LfoCurves& curves) {
     Engine eng;
     eng.prepare(sampleRate, 256, oversamplingFactor);
+    eng.setCustomLfoCurves(curves);
+    eng.setModMatrix(matrix);
     eng.setPlayMode(static_cast<PlayMode>(params.choice(ParamId::playMode)));
 
     const int holdFrames = std::max(1, static_cast<int>(std::lround(holdSeconds * sampleRate)));

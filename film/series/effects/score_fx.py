@@ -36,7 +36,7 @@ CUTS = {
         ("26-neuro-break-carve", {"force": -0.94, "macro8": 0.42}),
         ("06-chord-curtain-part", {"parting": 1.0, "partWidth": 1.78}),
     ],
-    "continuum": [
+    "resolvent": [
         ("tune-chord-snap", {"glide": 135.0, "reach": 1.9}),
         ("echo-chord-echo", {"root": "F", "notes": "Min9", "macro2": 0.25, "macro6": 0.65}),
         ("stack-strummed-glass", {"root": "F", "macro2": 0.65, "macro1": 0.6}),
@@ -238,7 +238,7 @@ SONGS = {
         0.043,
         True,
     ),
-    "continuum": Song(
+    "resolvent": Song(
         29,
         (0, 0, -4, 0),
         "19-midnight-glide-reese",
@@ -561,7 +561,7 @@ def render(slug):
     sources = {
         "lumenverb": (snips, mono, stabs),
         "backplane": (drums, bass, stabs),
-        "continuum": (held, stabs, mono),
+        "resolvent": (held, stabs, mono),
         "orbit-tension": (bass, fifths, stabs),
         "crestline": (bass, drums, main),
         "diptych": (bass, fifths, held),
@@ -592,7 +592,7 @@ def render(slug):
         "lumenverb": level(kick + hats, -19) + level(bass, -20) + x * 1.4 + y + z * 0.82,
         "backplane": x * 1.7 + y * 1.37 + z + level(lead, -26),
         "conduit": x + y * 1.3 + z,
-        "continuum": bed + x * 0.67 + y + z,
+        "resolvent": bed + x * 0.67 + y + z,
         "orbit-tension": level(drums, -19) + x * 1.35 + y * 0.66 + z + level(lead, -26),
         "crestline": z,
         "diptych": level(drums, -19) + x * 1.45 + y * 0.64 + z * 0.89 + level(lead, -25),

@@ -340,7 +340,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 36 factory presets, 4-slot Kit Composer, Sub-Link sidechain alignment, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets with eight macros per kick, 4-slot Kit Composer, Sub-Link sidechain alignment, Undo/Redo and A/B compare.",
   },
   "prism-vein": {
     kind: "Chord resonator & spectral colour",
@@ -394,7 +394,7 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 72 factory presets, eight macros, a visual 32-slot Mod Matrix, drag-and-drop User WAV resynthesis, Undo/Redo and A/B compare.",
   },
-  continuum: {
+  resolvent: {
     kind: "Phase-locked partial mover & resolving echo FX",
     hue: 82,
     bpm: 172,
@@ -630,7 +630,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Silk, Cloud & Prism extrema-locked grains",
-        "Rate-aware mid-overlap WSOLA phase continuation, C² Tukey-to-Hann² adaptive grain windows, measured stereo coherence loudness compensation, and per-grain upward-pitch anti-aliasing keep pads silky smooth and attacks crisp across four octaves.",
+        "Rate-aware mid-overlap WSOLA phase continuation, Tukey-to-Hann² grain windows that fade in from silence and back to it at every setting, measured stereo coherence loudness compensation, and per-grain upward-pitch anti-aliasing keep pads silky smooth and attacks crisp across four octaves.",
       ],
       [
         "23 studio filters, Mono Sub Lock & Kronecker Halo",
@@ -889,7 +889,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Keep the loop, change the answer",
-        "Continue from A for a first ending. Another from A keeps the same loop. Extend starts from the take you picked. Or supply both sides of a gap and write a bridge between them.",
+        "Continue from A for a first ending. Another after A writes a second from the same loop. Pick a take and continue from that instead. Or supply both sides of a gap and write a bridge between them.",
       ],
       [
         "Take the notes to your DAW",
@@ -1021,7 +1021,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   lumenverb: "space",
   sendust: "space",
   "orbit-tension": "space",
-  continuum: "spectral",
+  resolvent: "spectral",
   backplane: "spectral",
   conduit: "mix",
   crestline: "mix",
@@ -1157,7 +1157,7 @@ const LISTED_BY_URL_SLUG = new Map<string, ProductSlug>(
 export const productUrlSlug = (slug: ProductSlug): string =>
   PRODUCTS_BY_SLUG[slug].urlSlug;
 
-// Resolves a public brand URL slug (e.g. "resolvent") to the listed internal ProductSlug ("continuum").
+// Resolves a public brand URL slug (e.g. "peak-mantle") to the listed internal ProductSlug ("crestline").
 export const resolveProductSlug = (param: string): ProductSlug | undefined =>
   LISTED_BY_URL_SLUG.get(param);
 

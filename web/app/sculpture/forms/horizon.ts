@@ -6,6 +6,8 @@
 // how much it holds back and the crest lights above. Let go and the limiter releases them. The
 // ridges turn to face the player as the camera goes round.
 
+import type { Node } from "three/webgpu";
+
 import { followHand, handInGroup } from "./hand.ts";
 import type { FormBuilder } from "./index.ts";
 
@@ -44,13 +46,11 @@ const horizon: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
   accent,
   helpers,
+  solids,
 }) => {
   const {
-    Fn,
     float,
     vec3,
     mix,
@@ -67,8 +67,7 @@ const horizon: FormBuilder = ({
     positionLocal,
     TWO_PI,
   } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
-    helpers;
+  const { deform, displace, glassMaterial, lightPipe } = helpers;
 
   const amber = vec3(0.96, 0.78, 0.24);
   const cyan = vec3(0.24, 0.82, 0.94);
@@ -102,43 +101,37 @@ const horizon: FormBuilder = ({
   );
   const pressed = max(lift.sub(headroom), 0);
 
-  const displace = Fn(() => {
-    const ripple = cos(
-      positionLocal.x.mul(8).add(U.time.mul(1.4)).add(norm.mul(TWO_PI))
-    )
+  const lifted = (p: Node<"vec3">): Node<"vec3"> => {
+    const ripple = cos(p.x.mul(8).add(U.time.mul(1.4)).add(norm.mul(TWO_PI)))
       .mul(U.chaos)
       .mul(0.03);
     return vec3(
       ripple,
-      kept.mul(positionLocal.y.add(0.5)),
+      kept.mul(p.y.add(0.5)),
       sin(norm.mul(TWO_PI).add(U.formant.mul(TWO_PI))).mul(0.05)
     );
-  })();
+  };
 
-  const pos = deform(positionLocal.add(displace));
   const mat = glassMaterial({
+    film: [240, 760],
     color: 0xf6_ec_d4,
-    flatShading: true,
-    roughness: 0.14,
+    metalness: 1,
+    roughness: 0.15,
   });
-  mat.positionNode = pos;
-  mat.iridescenceThicknessNode = filmThickness(240, 760);
-  const seam = printIn(mat, solid);
+  mat.positionNode = displace(lifted);
+  mat.colorNode = mix(vec3(0.95), mix(cyan, amber, arch), 0.34);
   const tint = mix(cyan, amber, arch);
   mat.emissiveNode = tint
-    .mul(abs(displace.y).mul(1.8).add(0.06))
-    .add(accent.mul(seam.mul(1.5)))
+    .mul(abs(lifted(positionLocal).y).mul(0.55).add(0.03))
     .add(amber.mul(U.hit.mul(0.45)))
     .add(amber.mul(pressed.min(0.5).mul(1.6)));
 
-  const ridgeGeo = new THREE.BoxGeometry(0.072, 0.72, 0.34, 2, 12, 4);
+  const ridgeGeo = solids.slab(0.082, 0.72, 0.34, {
+    bevel: 4,
+    radius: 0.034,
+    segments: [1, 14, 4],
+  });
   const ridges = new THREE.InstancedMesh(ridgeGeo, mat, RIDGE_COUNT);
-  const wire = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.072, 0.72, 0.34, 1, 5, 2),
-    wireMaterial(amber, wireOpacity),
-    RIDGE_COUNT
-  );
-  wire.material.positionNode = pos;
 
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -160,18 +153,32 @@ const horizon: FormBuilder = ({
     m.compose(v, q, s);
     ridges.setMatrixAt(i, m);
   }
-  wire.instanceMatrix = ridges.instanceMatrix;
 
-  const barMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x10_11_14,
-    metalness: 0.55,
-    roughness: 0.18,
+  // The ceiling: a machined bar with a light along each lower edge that fills with what it holds.
+  const steel = glassMaterial({
+    color: 0xc6_c4_cc,
+    film: [260, 520],
+    iridescence: 0.35,
+    metalness: 1,
+    roughness: 0.22,
   });
-  barMat.emissiveNode = accent
-    .mul(float(0.75).add(U.hit.mul(0.85)).add(printIn(barMat, solid)))
-    .add(white.mul(holding.mul(1.1)));
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.044, 0.44), barMat);
-  bar.position.y = 0.46;
+  steel.positionNode = deform(positionLocal);
+  const bar = new THREE.Mesh(
+    solids.slab(2.14, 0.05, 0.46, { radius: 0.016, segments: [24, 1, 4] }),
+    steel
+  );
+  bar.position.y = 0.463;
+  const pipe = lightPipe(
+    accent.mul(float(0.7).add(U.hit.mul(0.85))).add(white.mul(holding.mul(1.1)))
+  );
+  const pipes = [-1, 1].map((side) => {
+    const light = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.016, 2.08, 6, 16, 24).rotateZ(Math.PI / 2),
+      pipe
+    );
+    light.position.set(0, 0.452, side * 0.236);
+    return light;
+  });
 
   const capMat = glassMaterial({
     color: 0xf8_ee_d8,
@@ -180,15 +187,14 @@ const horizon: FormBuilder = ({
     transparent: true,
   });
   capMat.positionNode = deform(positionLocal);
-  capMat.opacityNode = solid.mul(0.42);
   capMat.emissiveNode = cyan
     .mul(float(0.28).add(U.hit.mul(0.55)))
     .add(mix(cyan, white, holding).mul(holding.mul(1.6)));
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.24, 4), capMat);
+  const cap = new THREE.Mesh(solids.gem(0.05).scale(0.34, 0.15, 0.34), capMat);
   cap.position.y = 0.68;
   cap.rotation.y = Math.PI * 0.25;
 
-  group.add(ridges, wire, bar, cap);
+  group.add(ridges, bar, ...pipes, cap);
 
   const up = new THREE.Vector3(0, 1, 0);
   const xAxis = new THREE.Vector3(1, 0, 0);

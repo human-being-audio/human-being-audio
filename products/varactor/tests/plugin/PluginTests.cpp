@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "Bouncer.h"
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
@@ -174,6 +175,66 @@ TEST_CASE("Varactor Bouncer renders stereo drag-out WAV stem cleanly", "[plugin]
     REQUIRE(file.existsAsFile());
     REQUIRE(file.getSize() > 4096);
     file.deleteFile();
+}
+
+TEST_CASE("A dragged-out WAV keeps the project's tempo, plays the sound's own tail and ends at zero", "[plugin]") {
+    const auto never = [] { return false; };
+    const auto frames = [](const std::vector<float>& audio) { return static_cast<int>(audio.size() / 2u); };
+    const auto peakOver = [](const std::vector<float>& audio, int firstFrame, int lastFrame) {
+        float peak = 0.0f;
+        for (auto i = static_cast<std::size_t>(firstFrame) * 2u; i < static_cast<std::size_t>(lastFrame) * 2u; ++i)
+            peak = std::max(peak, std::abs(audio[i]));
+        return peak;
+    };
+    const auto endsAtZero = [](const std::vector<float>& audio) {
+        return audio[audio.size() - 2u] == 0.0f && audio.back() == 0.0f;
+    };
+    vr::BounceRequest req;
+    req.oversampling = 1;
+    for (auto id : {vr::ParamId::delayMix, vr::ParamId::spaceMix, vr::ParamId::chorusMix})
+        req.params[id] = 0.0f;
+    req.params[vr::ParamId::lpgMode] = static_cast<float>(vr::LpgMode::lp);
+    req.params[vr::ParamId::ampRelease] = 300.0f;
+
+    SECTION("eight beats of the sequence at the project's tempo, however slow or fast") {
+        req.params[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::seq);
+        for (double bpm : {25.0, 50.0, 132.0, 210.0, 300.0}) {
+            CAPTURE(bpm);
+            req.bpm = bpm;
+            const auto audio = vr::renderBounce(req, never);
+            // The release's 300 ms take 400 to reach -60 dB; the engine adds 50.
+            CHECK(frames(audio) == std::llround(480.0 / bpm * req.sampleRate) + 21600);
+            CHECK(endsAtZero(audio));
+        }
+    }
+
+    SECTION("a synced delay is played out, not cut") {
+        req.bpm = 120.0;
+        req.params[vr::ParamId::delayMix] = 0.8f;
+        req.params[vr::ParamId::delayTime] = 6.0f; // half notes: a second each
+        req.params[vr::ParamId::delayFb] = 0.6f;
+        const auto audio = vr::renderBounce(req, never);
+        const int n = frames(audio), second = static_cast<int>(req.sampleRate), released = 2 * second;
+        const float held = peakOver(audio, 0, released);
+        REQUIRE(held > 0.01f);
+        CHECK(peakOver(audio, released + 3 * second, released + 4 * second) > 0.01f * held);
+        CHECK(peakOver(audio, n - 256, n) < 1.0e-3f * held);
+        CHECK(endsAtZero(audio));
+    }
+
+    SECTION("a tail longer than the file may be is faded at its limit") {
+        req.params[vr::ParamId::delayMix] = 0.8f;
+        req.params[vr::ParamId::delayTime] = 6.0f;
+        req.params[vr::ParamId::delayFb] = 0.92f;
+        req.bpm = 120.0;
+        const auto audio = vr::renderBounce(req, never);
+        CHECK(frames(audio) == static_cast<int>((2.0 + vr::kBounceMaxTailSeconds) * req.sampleRate));
+        CHECK(endsAtZero(audio));
+    }
+
+    SECTION("a cancelled bounce is empty") {
+        CHECK(vr::renderBounce(req, [] { return true; }).empty());
+    }
 }
 
 TEST_CASE("Varactor PluginEditor constructs and destroys cleanly", "[plugin]") {
