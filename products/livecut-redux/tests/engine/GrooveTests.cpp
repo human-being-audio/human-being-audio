@@ -243,6 +243,23 @@ TEST_CASE("Turning Groove or Humanise on and off never moves the phrase", "[groo
     CHECK(turns > 100000);
 }
 
+TEST_CASE("Where Rush and Loops play the track, Groove leaves it untouched", "[groove]") {
+    const auto procedure = GENERATE(Procedure::rush, Procedure::loops);
+    const double humanise = GENERATE(0., 1.);
+    const Break drums(kDrummer, 16);
+    const auto track = [&](const Settings& s) {
+        const auto out = play(drums, s).out;
+        std::size_t same = 0;
+        for (std::size_t i = 0; i < out.size(); ++i)
+            same += out[i] == drums.samples[i];
+        return static_cast<double>(same) / static_cast<double>(out.size());
+    };
+    CAPTURE(static_cast<int>(procedure), humanise);
+    const auto plain = track({.procedure = procedure});
+    REQUIRE(plain > .3);
+    CHECK(track({.procedure = procedure, .groove = 1, .humanise = humanise}) > plain - .05);
+}
+
 TEST_CASE("Flip lays its drums on the break's own timing, and Humanise loosens them", "[groove][performance]") {
     // Where each drum Flip laid was played: its bar, its eighth of a beat, and milliseconds from the straight one.
     struct Laid {

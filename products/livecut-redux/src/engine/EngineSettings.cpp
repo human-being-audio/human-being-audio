@@ -246,6 +246,7 @@ Cutter::CutSideSettings cutSide(const Settings& s) noexcept HBA_NONBLOCKING {
     side.resonator = s.resonance;
     side.transform = {s.attackAlign, decimal(s.attackThresholdDb), decimal(s.reverseChance)};
     side.accent = s.accent;
+    side.humanise = s.humanise;
     side.swing = s.swingPercent;
     return side;
 }

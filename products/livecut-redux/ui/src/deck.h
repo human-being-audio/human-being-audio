@@ -40,6 +40,9 @@ inline void setOnce(Context& ctx, ParamId id, float value) {
     ctx.model.end(id);
 }
 
+// The Cut station's tabs: its mode, the phrase where the mode has one to set, and the feel.
+void cutTabs(Page& p, Context& ctx, bool phrase = true);
+
 std::unique_ptr<Page> samplerPage(Context& ctx);
 std::unique_ptr<Page> tapeCutPage(Context& ctx);
 std::unique_ptr<Page> slicePage(Context& ctx, int tab);

@@ -165,13 +165,6 @@ void Cutter::setAccent (float amount)
     accent = amount;
 }
 
-void Cutter::setGroove(double amount) noexcept HBA_NONBLOCKING {
-    // What it heard before it was turned off may have been another break.
-    if (groove <= 0 && amount > 0)
-        breakFeel.reset();
-    groove = amount;
-}
-
 void Cutter::setTransforms (TransformParameters parameters)
 {
     assert (std::isfinite (parameters.thresholdDb) && parameters.thresholdDb >= 3.0 && parameters.thresholdDb <= 24.0);
@@ -200,6 +193,7 @@ void Cutter::reset() noexcept HBA_NONBLOCKING {
     rushJump.reset();
     tapeSilentFrame = -1;
     livePlayer.resetSource();
+    breakFeel.reset();
     transforms = {};
 }
 
@@ -738,8 +732,7 @@ void Cutter::renderOne(std::int64_t frame, float& left, float& right, int sample
     const auto halfSample = halfSampleBeats * unitsPerBeat;
     const auto tieUnits = tie * unitsPerBeat;
 
-    if (groove > 0)
-        breakFeel.process({dryLeft, dryRight}, frame, beats, FeelGrid::stepsIn(timing.beatsPerBar));
+    breakFeel.process({dryLeft, dryRight}, frame, beats, FeelGrid::stepsIn(timing.beatsPerBar));
 
     const auto newBar = unitsIntoBar < halfSample && (! emittedBar || lastEmittedBar != bar);
     const auto phraseEnding = cutting && (static_cast<double> (bar - phraseBar) * unitsPerBar + unitsIntoBar >= phraseBars * unitsPerBar - halfSample - tieUnits);
@@ -1080,7 +1073,8 @@ void Cutter::layGrid(std::int64_t bar, double beats, const Timing& timing) noexc
     const auto wasWarped = grid.warps(timing.beatsPerBar);
     // Phrase Player cuts on the beat, where a late start would leave its first drum to the beat before.
     const Humanise humanise{performing ? 0 : humaniseAmount, seed};
-    grid.set({swing, groove, humanise, grooveLeadSeconds * timing.bpm / 60}, breakFeel, timing.beatsPerBar, bar);
+    grid.set({swing, groove, humanise, grooveLeadSeconds * timing.bpm / 60}, breakFeel.timing(), timing.beatsPerBar,
+             bar);
     // The straight grid counts samples, from where the warped one has got to.
     if (cutting && wasWarped && !grid.warps(timing.beatsPerBar))
         retimeBlock(bar, beats, timing);
@@ -1236,7 +1230,7 @@ void Cutter::planBlock(const Timing& timing) noexcept HBA_NONBLOCKING {
     const auto& comb = side != nullptr ? side->comb : combParams;
     const auto committed =
         planner.commit({plan.cuts.data(), plan.cuts.size()}, fractureProcedure, side != nullptr ? side->accent : accent,
-                       humaniseAmount, cutParams.repeatDecay, seamless(plan) || planned.usesInput(), seed, phraseBar,
+                       side != nullptr ? side->humanise : humaniseAmount, cutParams.repeatDecay, seamless(plan) || planned.usesInput(), seed, phraseBar,
                        side != nullptr ? side->crusher : crusherParams, comb);
     plan.firstCutOrdinal = committed.firstOrdinal;
     plan.effects = committed.effects;

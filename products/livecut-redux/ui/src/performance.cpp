@@ -365,6 +365,7 @@ std::unique_ptr<Page> performancePage(Context& ctx, Gesture classic, bool local)
     auto page = std::make_unique<Page>(
         ctx, "FOUR BARS", [&ctx, standalone] { return name(ctx, standalone ? ParamId::procedure : ParamId::gesture); });
     auto& p = *page;
+    cutTabs(p, ctx, false);
     if (splice)
         p.tokens(ParamId::tapeLayout, "TAPE", 11.f, 12.f);
     p.setRole(splice       ? "Repeat the front of each chosen beat. Brake bends the copy after its first 24 ms."

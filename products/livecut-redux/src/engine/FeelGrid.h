@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "engine/BreakFeel.h"
 #include "engine/Humanise.h"
 #include "engine/SwingGrid.h"
 #include "hba/dsp/nonblocking.h"
+#include "lc/telemetry.h"
 
 #include <algorithm>
 #include <array>
@@ -35,7 +35,7 @@ class FeelGrid {
     }
 
     // For the bar now starting, though any other can be asked about.
-    void set(const Settings& settings, const BreakFeel& feel, double beatsPerBar,
+    void set(const Settings& settings, const lc::BreakTiming& timing, double beatsPerBar,
              std::int64_t thisBar) noexcept HBA_NONBLOCKING {
         swing = settings.swing;
         humanise = settings.humanise;
@@ -43,7 +43,7 @@ class FeelGrid {
         bar = thisBar;
         steps = stepsIn(beats);
         const auto follows = [&](std::size_t i) noexcept HBA_NONBLOCKING {
-            return settings.groove > 0 && feel.has(i) && straight(i + 1) - straight(i) >= .25 - 1e-9;
+            return settings.groove > 0 && timing.heard[i] && straight(i + 1) - straight(i) >= .25 - 1e-9;
         };
         bool heard = false;
         for (std::size_t i = 1; i < steps; ++i)
@@ -57,7 +57,7 @@ class FeelGrid {
         for (std::size_t i = 1; i <= steps; ++i) {
             if (i < steps && !follows(i))
                 continue;
-            own[i] = i < steps ? feel.offset(i) - settings.lead : 0;
+            own[i] = i < steps ? timing.late[i] - settings.lead : 0;
             for (std::size_t j = from + 1; j < i; ++j)
                 own[j] =
                     own[from] + (own[i] - own[from]) * (straight(j) - straight(from)) / (straight(i) - straight(from));
@@ -111,7 +111,7 @@ class FeelGrid {
     }
 
   private:
-    static constexpr std::size_t kMostSteps = BreakFeel::kSteps;
+    static constexpr std::size_t kMostSteps = lc::BreakTiming::kSteps;
     using Places = std::array<double, kMostSteps + 1>;
 
     double straight(std::size_t i) const noexcept HBA_NONBLOCKING {

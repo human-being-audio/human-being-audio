@@ -7,6 +7,7 @@
 #include "engine/CutProcedures.h"
 #include "engine/Effects.h"
 #include "engine/ImpactEffects.h"
+#include "engine/BreakFeel.h"
 #include "engine/FeelGrid.h"
 #include "engine/Fracture.h"
 #include "engine/FrequencyEffects.h"
@@ -91,11 +92,11 @@ public:
     void setSwing (double percent);
     void setAccent (float amount);
 
-    // From the next bar line. How far the cuts move from Swing's grid to the break's own timing, which is measured only
-    // while this is up; and how loose their timing and level are.
-    void setGroove(double amount) noexcept HBA_NONBLOCKING;
+    // From the next bar line. How far the cuts move from Swing's grid to the break's own timing, and how loose their
+    // timing and level are.
+    void setGroove(double amount) noexcept HBA_NONBLOCKING { groove = amount; }
     void setHumanise(double amount) noexcept HBA_NONBLOCKING { humaniseAmount = amount; }
-    const BreakFeel& feel() const noexcept HBA_NONBLOCKING { return breakFeel; }
+    const lc::BreakTiming& breakTiming() const noexcept HBA_NONBLOCKING { return breakFeel.timing(); }
 
     struct TransformParameters { bool attackAlign = false; double thresholdDb = 6.0, reverseChance = 0.0; };
     struct TransportBounds { std::uint64_t epoch; std::int64_t first; std::optional<std::int64_t> end; };
@@ -120,6 +121,7 @@ public:
         ResonatorParameters resonator;
         TransformParameters transform; // Studio's attack align and reverse
         float accent = 0.0f;           // the accent its cuts take
+        double humanise = 0.0;         // and how much softer they may be
         double swing = 50.0;           // a phrase's swing, in percent, read at its start
     };
     // Where a block of cuts is planned.

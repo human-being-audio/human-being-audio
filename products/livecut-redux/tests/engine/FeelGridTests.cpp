@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "engine/BreakFeel.h"
 #include "engine/FeelGrid.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -46,9 +47,9 @@ TEST_CASE("The break's own timing is measured on each sixteenth it plays", "[fee
     const auto feel = heard(kLaidBack);
     for (std::size_t s = 1; s < kLaidBack.size(); ++s) {
         CAPTURE(s);
-        REQUIRE(feel->has(s) == !std::isnan(kLaidBack[s]));
-        if (feel->has(s))
-            CHECK_THAT(feel->offset(s), WithinAbs(kLaidBack[s], .002)); // a millisecond at 120 BPM
+        REQUIRE(feel->timing().heard[s] == !std::isnan(kLaidBack[s]));
+        if (feel->timing().heard[s])
+            CHECK_THAT(feel->timing().late[s], WithinAbs(kLaidBack[s], .002)); // a millisecond at 120 BPM
     }
 }
 
@@ -58,21 +59,44 @@ TEST_CASE("A hit halfway between two sixteenths teaches neither", "[feelgrid]") 
     errors[0] = 0;
     errors[5] = .12; // near enough halfway to the next
     const auto feel = heard(errors);
-    CHECK_FALSE(feel->has(5));
+    CHECK_FALSE(feel->timing().heard[5]);
+}
+
+TEST_CASE("A place the break stops playing is forgotten after eight empty bars", "[feelgrid]") {
+    BreakFeel feel;
+    feel.prepare(48000);
+    constexpr int beat = 24000, bar = 4 * beat;
+    std::int64_t at = 0;
+    const auto plays = [&](int bars, bool offBeat) {
+        for (int i = 0; i < bars * bar; ++i, ++at) {
+            const int step = i % (beat / 4), place = i % bar / (beat / 4);
+            const bool struck = place == 0 || (offBeat && place == 6);
+            const auto x =
+                struck && step < 2400 ? static_cast<float>(.5 * std::exp(-step / 420.) * std::cos(.7 * step)) : 0.f;
+            feel.process({x, x}, at, static_cast<double>(i % bar) / beat, 16);
+        }
+    };
+    plays(2, true);
+    REQUIRE(feel.timing().heard[6]);
+    plays(7, false);
+    CHECK(feel.timing().heard[6]);
+    plays(2, false);
+    CHECK_FALSE(feel.timing().heard[6]);
+    CHECK(feel.timing().heard[0]);
 }
 
 TEST_CASE("Groove at 100% plays and reads each place where the break has it, whatever the Swing", "[feelgrid]") {
     const auto feel = heard(kLaidBack);
     const double swing = GENERATE(50., 66., 75.);
     FeelGrid grid;
-    grid.set({swing, 1, {}}, *feel, 4, kBar);
+    grid.set({swing, 1, {}}, feel->timing(), 4, kBar);
     REQUIRE(grid.bent());
     for (std::size_t s = 1; s < kLaidBack.size(); ++s)
-        if (feel->has(s)) {
+        if (feel->timing().heard[s]) {
             CAPTURE(swing, s);
             const double at = .25 * static_cast<double>(s);
-            CHECK_THAT(grid.playedAt(at, 0), WithinAbs(at + feel->offset(s), 1e-12));
-            CHECK_THAT(grid.readAt(at), WithinAbs(at + feel->offset(s), 1e-12));
+            CHECK_THAT(grid.playedAt(at, 0), WithinAbs(at + feel->timing().late[s], 1e-12));
+            CHECK_THAT(grid.readAt(at), WithinAbs(at + feel->timing().late[s], 1e-12));
         }
     CHECK(grid.playedAt(0, 0) == 0);
     CHECK(grid.playedAt(4, 0) == 4);
@@ -83,7 +107,7 @@ TEST_CASE("With Groove and Humanise off, or nothing heard yet, the grid is Swing
     const bool silent = GENERATE(false, true);
     const auto feel = silent ? std::make_unique<BreakFeel>() : heard(kLaidBack);
     FeelGrid grid;
-    grid.set({swing, silent ? 1. : 0., {}}, *feel, beats, kBar);
+    grid.set({swing, silent ? 1. : 0., {}}, feel->timing(), beats, kBar);
     CHECK_FALSE(grid.bent());
     CHECK(grid.warps(beats) == (swing > 50 && beats >= 1));
     for (double at = 0; at <= beats; at += .0137) {
@@ -102,7 +126,7 @@ TEST_CASE("Places stay in order, invert exactly and are never played before they
     const double swing = GENERATE(50., 75.), groove = GENERATE(0., .4, 1.), human = GENERATE(0., 1.);
     const double beats = GENERATE(1., 3.5, 4., 5., 7.);
     FeelGrid grid;
-    grid.set({swing, groove, {human, 7}}, *feel, beats, kBar);
+    grid.set({swing, groove, {human, 7}}, feel->timing(), beats, kBar);
     CAPTURE(swing, groove, human, beats);
     int wrong = 0;
     double before = -1;
@@ -117,7 +141,7 @@ TEST_CASE("Places stay in order, invert exactly and are never played before they
 }
 
 TEST_CASE("Humanise moves every place but the bar line, a little, and the same way for the same seed", "[feelgrid]") {
-    const BreakFeel silent;
+    const lc::BreakTiming silent{};
     const auto delays = [&](double amount, std::uint32_t seed, std::int64_t bar) {
         FeelGrid grid;
         grid.set({50, 0, {amount, seed}}, silent, 4, kBar);

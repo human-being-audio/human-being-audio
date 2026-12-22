@@ -394,7 +394,7 @@ void PhrasePads::render(const Cutter& source, StereoFrame dry, std::int64_t fram
         if (idx % 4 == 0)
             return 0.;
         if (settings.choice(P::padClock) == 1)
-            return feel.offset(static_cast<std::size_t>(idx & 15)) * settings[P::padGroove];
+            return feel.timing().late[static_cast<std::size_t>(idx & 15)] * settings[P::padGroove];
         if (settings.choice(P::padClock) == 2) {
             const auto shift = (static_cast<double>(settings[P::swing]) - .5) * (idx % 4 == 2 ? 1. : .5);
             return std::clamp(shift + .06 * noise(static_cast<unsigned>(settings.whole(P::seed) + idx)) *
