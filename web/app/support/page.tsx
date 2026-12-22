@@ -59,7 +59,7 @@ const SUPPORT_TROUBLESHOOTING_FAQ: readonly FaqItem[] = [
   },
   {
     answer:
-      "Every plugin editor draws with Vulkan on Ubuntu. Run `vulkaninfo --summary` to confirm a working Vulkan ICD driver is installed (for example `mesa-vulkan-drivers` on AMD/Intel or the matching NVIDIA Vulkan driver), then restart your host.",
+      "Our plugin editors draw with Vulkan on Ubuntu (Afterbar’s doesn’t). Run `vulkaninfo --summary` to confirm a working Vulkan ICD driver is installed (for example `mesa-vulkan-drivers` on AMD/Intel or the matching NVIDIA Vulkan driver), then restart your host.",
     question: "Missing Vulkan driver or blank editor on Ubuntu",
   },
   {
@@ -259,10 +259,10 @@ const SupportPage = () => (
               <summary>Missing Vulkan driver or blank editor on Ubuntu</summary>
               <div className="faq__body">
                 <p>
-                  Every plugin editor draws with Vulkan on Ubuntu. If the plugin
-                  loads as audio but the window opens blank or fails to open,
-                  check that a working Vulkan ICD driver is installed for your
-                  GPU:
+                  Our plugin editors draw with Vulkan on Ubuntu (Afterbar’s
+                  doesn’t). If the plugin loads as audio but the window opens
+                  blank or fails to open, check that a working Vulkan ICD driver
+                  is installed for your GPU:
                 </p>
                 <pre>
                   <code>vulkaninfo --summary</code>
@@ -310,9 +310,10 @@ const SupportPage = () => (
           <h2 id="hosts-title">Tested hosts and release validation</h2>
           <p>
             Every release runs automated format validation across macOS, Windows
-            and Ubuntu before it ships, and our demo editor footage is recorded
-            directly in Ableton Live 12 on macOS. Other VST3, Audio Unit and
-            CLAP hosts rely on spec compliance and these automated checks:
+            and Ubuntu before it ships, and most of our editor footage is
+            recorded directly in Ableton Live 12 on macOS. Other VST3, Audio
+            Unit and CLAP hosts rely on spec compliance and these automated
+            checks:
           </p>
           <div className="hosts-table__wrap">
             <table className="hosts-table">

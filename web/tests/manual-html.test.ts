@@ -250,6 +250,7 @@ void test("the website's manual page shows only the document's words", () => {
     "referenceSections",
     "installNotes",
     "REQUIREMENTS",
+    "requirementsFor",
   ]) {
     assert.doesNotMatch(
       page,
