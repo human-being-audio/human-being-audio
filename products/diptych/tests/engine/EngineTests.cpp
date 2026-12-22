@@ -377,6 +377,25 @@ TEST_CASE("Key glides 90% of the way in the Glide time and stays on the last not
     CHECK_FALSE(eng->telemetry().noteHeld);
 }
 
+TEST_CASE("Motion counts elapsed time at the rate and tempo that played it", "[engine][motion]") {
+    auto p = dp::Params::defaults();
+    p[dp::ParamId::mod1Mode] = static_cast<float>(dp::ModMode::freeRun);
+    p[dp::ParamId::mod1Hz] = 1.0f;
+    p[dp::ParamId::mod2On] = 1.0f;
+    p[dp::ParamId::mod2Mode] = static_cast<float>(dp::ModMode::retrig);
+    const auto eng = makeEngine(48000.0, 2, {});
+    eng->noteOn(60);
+    Stereo buf(64);
+    for (int b = 0; b < 75; ++b)
+        eng->process(p, {120.0, b * 64 / 24000.0, true}, buf.l.data(), buf.r.data(), 64);
+    p[dp::ParamId::mod1Hz] = 2.0f;
+    eng->process(p, {60.0, 0.2, true}, buf.l.data(), buf.r.data(), 64);
+    const auto& t = eng->telemetry();
+    const double elapsed = t.modClock[0] - 0.1;
+    CHECK(t.modPhase[0] == Catch::Approx(0.1 + 2 * elapsed).margin(1e-6));
+    CHECK(t.modClock[1] == Catch::Approx(0.2 + elapsed).margin(1e-6));
+}
+
 TEST_CASE("Mod 1 sweeps Filter 1 in time with the host and the engine reports what it played", "[engine]") {
     constexpr double fs = 48000.0, bpm = 120.0;
     auto p = dp::Params::defaults(); // Mod 1: a bar-long sine, on
