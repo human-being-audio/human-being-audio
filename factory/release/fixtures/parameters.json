@@ -64,7 +64,7 @@
     "dispersion": 0.72,
     "depth": 0.64
   },
-  "recoil": {
+  "hitglide": {
     "macro_1": 0.0,
     "macro_2": 0.0,
     "macro_3": 0.0,

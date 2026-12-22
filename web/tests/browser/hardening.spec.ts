@@ -354,10 +354,12 @@ test("paid plug-in pages before their release show no Buy, and their presets and
   // Hitglide's product page, 36-preset bank and full written manual render cleanly.
   await page.goto("/plugins/hitglide");
   await expect(page.locator('[data-track="buy"]')).toHaveCount(0);
-  const recoilPresets = page.locator("#presets");
-  await expect(recoilPresets).toBeVisible();
-  await expect(recoilPresets.locator(".preset-group")).toHaveCount(7);
-  await expect(recoilPresets.locator(".preset-group__list li")).toHaveCount(36);
+  const hitglidePresets = page.locator("#presets");
+  await expect(hitglidePresets).toBeVisible();
+  await expect(hitglidePresets.locator(".preset-group")).toHaveCount(7);
+  await expect(hitglidePresets.locator(".preset-group__list li")).toHaveCount(
+    36
+  );
   await fitsTheScreen(page);
 
   await page.goto("/plugins/hitglide/manual");

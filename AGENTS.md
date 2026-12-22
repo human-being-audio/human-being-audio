@@ -282,7 +282,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `lumenverb` — Reverb: a Dark Velvet Noise chamber (decay through gate to reverse swell) crossfaded with an eight-line Kronecker FDN with shimmer and freeze (JUCE 9 + Visage 1.0)
   - `sendust` — Tape echo: a Jiles–Atherton hysteresis WDF tape head over a four-head delay with wow, flutter and Kronecker dub feedback, or as a tape bus (JUCE 9 + Visage 1.0)
   - `peak-mantle` — Loudness chain: dispersive allpass chirp, 3-band OTT, 24-band Bark masking clipper and 4x oversampled limiter, in Precision or zero-latency Direct mode (JUCE 9 + Visage 1.0)
-  - `recoil` — Closed-loop ballistic rhythm-to-pitch continuum instrument and break-to-tone FX (JUCE 9 + Visage 1.0)
+  - `hitglide` — Closed-loop ballistic rhythm-to-pitch continuum instrument and break-to-tone FX (JUCE 9 + Visage 1.0)
   - `hba-g96` — 2D Voronoi timbre-terrain granular and extrema-locked polyphonic synthesizer (JUCE 9 + Visage 1.0)
   - `halide` — Polyphonic wavetable, thru-zero linear FM, and dual nonlinear-filter synthesizer (JUCE 9 + Visage 1.0)
   - `hba-3x12` — Twelve-voice additive synthesizer with three bar-synchronised harmonic clocks (JUCE 9 + Visage 1.0)

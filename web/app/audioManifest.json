@@ -7785,7 +7785,7 @@
       ]
     }
   ],
-  "recoil": [
+  "hitglide": [
     {
       "id": "01-neuro-f2-drop",
       "title": "Neuro F2 Drop",
@@ -7794,7 +7794,7 @@
       "key": "F Minor",
       "note": "Mid-band live 174 BPM breakbeat snare building with +35% crescendo dynamics across 30 Hz into a phase-locked F2 growl and F1 mono sub, landing dead on Beat 1",
       "duration": 5.52,
-      "src": "/audio/recoil/01-neuro-f2-drop.mp3",
+      "src": "/audio/hitglide/01-neuro-f2-drop.mp3",
       "peaks": [
         93,
         41,
@@ -7870,7 +7870,7 @@
       "key": "D Minor",
       "note": "Hyperbolic bouncing-ball gravity rimshot decaying naturally (-70% dynamics) across the temporal-fusion horizon into a crisp Beat-1 Snap",
       "duration": 6.19,
-      "src": "/audio/recoil/02-bucephalus-gravity.mp3",
+      "src": "/audio/hitglide/02-bucephalus-gravity.mp3",
       "peaks": [
         100,
         30,
@@ -7946,7 +7946,7 @@
       "key": "D# Minor",
       "note": "Built-in 808 cowbell building into a stereo 5th chord through ADAA2 neuro saturation and snapping hard onto a heavy D#2 phonk bass drop",
       "duration": 7.38,
-      "src": "/audio/recoil/03-memphis-cowbell-drop.mp3",
+      "src": "/audio/hitglide/03-memphis-cowbell-drop.mp3",
       "peaks": [
         90,
         36,
@@ -8022,7 +8022,7 @@
       "key": "G Minor",
       "note": "Mid-band tech house rimshot building with +75% crescendo dynamics through a high-pass sweep into a smooth ringing Hadamard diffusion bloom",
       "duration": 7.5,
-      "src": "/audio/recoil/04-rimshot-club-build.mp3",
+      "src": "/audio/hitglide/04-rimshot-club-build.mp3",
       "peaks": [
         45,
         24,
@@ -8098,7 +8098,7 @@
       "key": "F Minor",
       "note": "92 BPM mid-band breakbeat snare fused with a Matched spectral-imprint carrier and Ladder 24 filtering into a warm pitched sub turnaround",
       "duration": 5.22,
-      "src": "/audio/recoil/05-boom-bap-snare-flip.mp3",
+      "src": "/audio/hitglide/05-boom-bap-snare-flip.mp3",
       "peaks": [
         98,
         69,
@@ -8174,7 +8174,7 @@
       "key": "A Minor",
       "note": "Reversed glass bell grains blooming into a wide stereo Min7 chord and ringing Hadamard cathedral tail for synthwave and dreamwave",
       "duration": 9.23,
-      "src": "/audio/recoil/06-glass-mallet-swell.mp3",
+      "src": "/audio/hitglide/06-glass-mallet-swell.mp3",
       "peaks": [
         41,
         31,

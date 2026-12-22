@@ -62,7 +62,7 @@ const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
   "livecut-redux": "2026-12-20T08:14:16Z",
   "pole-field": "2026-11-28T02:43:09Z",
   "prism-vein": "2026-11-28T04:35:28Z",
-  recoil: "2026-12-08T22:54:43Z",
+  hitglide: "2026-12-08T22:54:43Z",
   sendust: "2026-12-08T22:21:39Z",
   "strike-body": "2026-11-28T03:39:26Z",
   "hba-g96": "2026-12-20T21:52:00Z",
@@ -1737,44 +1737,44 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
-  recoil: {
+  hitglide: {
     video: session(
-      "recoil",
+      "hitglide",
       "Watch it fuse",
       "rhythm-to-pitch instrument with a ring of red metal fins",
       "Hear individual hits speed up until they become a growl. A drum break becomes a pitched line, then the grain start shifts before the rising tone meets the beat."
     ),
     gallery: [
       {
-        src: "/media/recoil/gallery/01-live-session-break.webp",
+        src: "/media/hitglide/gallery/01-live-session-break.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Break",
         alt: "Hitglide in Ableton Live 12 on the Break track: a jungle break clip with the automation lanes for Macro 2 and Ballistic Dynamics, and the Trajectory page in the plug-in window",
       },
       {
-        src: "/media/recoil/gallery/02-break-fusion-trajectory.webp",
+        src: "/media/hitglide/gallery/02-break-fusion-trajectory.webp",
         width: 2560,
         height: 1596,
         label: "Break Fusion",
         alt: "Break Fusion on the Trajectory page: 84 hits speeding up from 11.5 Hz past the 30 Hz fusion line to A2, with Whip at 100 and Dynamics at -50 %",
       },
       {
-        src: "/media/recoil/gallery/03-neuro-f2-drop-fusion.webp",
+        src: "/media/hitglide/gallery/03-neuro-f2-drop-fusion.webp",
         width: 2560,
         height: 1596,
         label: "Neuro F2 Drop",
         alt: "Neuro F2 Drop on the Fusion page at G#2: the Growl carrier's harmonics over the LR4 mono sub split, sub octave -1 Oct, with the Pitch, Carrier, Sub and Split values",
       },
       {
-        src: "/media/recoil/gallery/04-liquid-rise-capture.webp",
+        src: "/media/hitglide/gallery/04-liquid-rise-capture.webp",
         width: 2560,
         height: 1596,
         label: "Liquid Rise",
         alt: "Liquid Rise on the Capture page: the live captured hit with its PSOLA window, Offset at 34.6 ms and Window at 185 %",
       },
       {
-        src: "/media/recoil/gallery/05-rate-trajectory-dynamics.webp",
+        src: "/media/hitglide/gallery/05-rate-trajectory-dynamics.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -1782,7 +1782,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Trajectory page up close: the rate trajectory bending up past the 30 Hz fusion horizon to its plateau, beside the Curve, Dynamics, Apex, Pitch, Start Hz, Thresh and Int BPM values",
       },
       {
-        src: "/media/recoil/gallery/06-sub-split-carrier.webp",
+        src: "/media/hitglide/gallery/06-sub-split-carrier.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -1790,7 +1790,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Fusion page up close: the carrier's harmonics at F2 over the LR4 mono sub split, beside the Pitch, Fine, Carrier, Sub, Split and Glide values",
       },
       {
-        src: "/media/recoil/gallery/07-psola-window.webp",
+        src: "/media/hitglide/gallery/07-psola-window.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -1798,7 +1798,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Capture page up close: the live captured hit with the PSOLA window narrowed to 90 % at a 34.6 ms offset, beside the Pitch, Climb, Glide and Thresh values",
       },
       {
-        src: "/media/recoil/gallery/08-live-session-drop.webp",
+        src: "/media/hitglide/gallery/08-live-session-drop.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Hits",

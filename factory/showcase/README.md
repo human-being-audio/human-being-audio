@@ -24,7 +24,7 @@ The other 108 clips come from the remaining 18 products' own renderers. This too
 - `phase-weld/` — 6 clips rendered by `cd-render` from `cd_engine` (`Stereo Parting Halo`, `0° Kick–Sub Phase Lock`, `Sympathetic Harmonic Weld`, `Snare Transient Shield`, `DnB Reese Kick Anchor`, and `Master Self De-Mask`).
 - `lumenverb/` — 6 clips rendered by `ap-render` from `ap_engine` (`Autonomic Suction`, `Harmonic Halo`, `Club Plate`, `Nonlinear Cathedral`, `Warp Tunnel`, and `Sub-Safe Hall`).
 - `peak-mantle/` — 6 clips rendered by `cr-render` from `cr_engine` (`Club Loudness`, `Neuro Snap`, `Sub-Locked OTT`, `Bark Destroyer`, `Laser Chirp`, and `Vocal Air OTT`).
-- `recoil/` — 6 clips rendered by `rc-render` from `rc_engine` (`Neuro F2 Drop`, `Bucephalus Ball`, `Cowbell Drop`, `Club Rim Build`, `Boom Bap Flip`, and `Glass Swell`).
+- `hitglide/` — 6 clips rendered by `rc-render` from `rc_engine` (`Neuro F2 Drop`, `Bucephalus Ball`, `Cowbell Drop`, `Club Rim Build`, `Boom Bap Flip`, and `Glass Swell`).
 - `hba-g96/` — 6 clips rendered by `ts-render` from `ts_engine` (`Glacial Choir`, `Neuro Voronoi Reese`, `Micro Crystal Loom`, `UKG Velvet Chords`, `Neo-Soul Tines`, and `Dreamwave Cloud`).
 - `orbit-tension/` — 6 clips rendered by `co-render` from `co_engine` (`Reese VDP Snarl`, `94 Amens Phaser-DDL`, `Vortex Cycloid Scatter`, `Ducking Warehouse Halo`, `Memphis Cowbell Cavity`, and `Velvet Vortex Cloud`).
 - `halide/` — 6 clips rendered by `hl-render` from `hl_engine` (`Ultraviolet Veil`, `Silver Tines`, `Comb Marimba`, `Liquid Sine Lead`, `Quartic Reese`, and `Dub Quartz Stab`).

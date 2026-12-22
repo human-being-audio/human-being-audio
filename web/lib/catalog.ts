@@ -588,7 +588,7 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 34 factory presets with eight loudness-compensated macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
-  recoil: {
+  hitglide: {
     kind: "Ballistic rhythm-to-pitch continuum",
     hue: 3,
     bpm: 174,
@@ -1026,7 +1026,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   "phase-weld": "mix",
   "peak-mantle": "mix",
   "livecut-redux": "breaks",
-  recoil: "breaks",
+  hitglide: "breaks",
   cutline: "midi",
   afterbar: "midi",
 };
@@ -1157,7 +1157,7 @@ const LISTED_BY_URL_SLUG = new Map<string, ProductSlug>(
 export const productUrlSlug = (slug: ProductSlug): string =>
   PRODUCTS_BY_SLUG[slug].urlSlug;
 
-// Resolves a public brand URL slug (e.g. "hitglide") to the listed internal ProductSlug ("recoil").
+// Resolves a public brand URL slug (e.g. "nitride") to the listed internal ProductSlug ("halide").
 export const resolveProductSlug = (param: string): ProductSlug | undefined =>
   LISTED_BY_URL_SLUG.get(param);
 

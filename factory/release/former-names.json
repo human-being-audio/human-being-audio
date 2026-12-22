@@ -50,6 +50,14 @@
     },
     { "slug": "delaunay", "name": "Delaunay" }
   ],
+  "hitglide": [
+    {
+      "slug": "recoil",
+      "name": "Recoil",
+      "bundle": "com.humanbeingmusic.recoil",
+      "pluginCode": "Rcil"
+    }
+  ],
   "isotidal": [
     {
       "slug": "soliton",
