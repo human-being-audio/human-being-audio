@@ -111,7 +111,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Chord",
+        "Vespers",
         "Loosen",
         "Hollow",
         "Bloom",
@@ -149,7 +149,7 @@
                 ],
                 [
                     0.5,
-                    0.62,
+                    0.75,
                     0.0,
                     "smooth"
                 ],
@@ -160,6 +160,16 @@
                     "smooth"
                 ]
             ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "odd",
+            "amount": 0.781
+        },
+        {
+            "source": "Macro 1",
+            "dest": "tilt",
+            "amount": -0.454
         },
         {
             "source": "Macro 2",
@@ -301,6 +311,31 @@
             "source": "Macro 7",
             "dest": "resolve",
             "amount": 0.6
+        },
+        {
+            "source": "Macro 7",
+            "dest": "width",
+            "amount": -0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 8",

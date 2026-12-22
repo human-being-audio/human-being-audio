@@ -64,7 +64,7 @@ ModRoutes defaultRoutes() noexcept {
     };
     add(ModSource::wheel, ParamId::morph, -0.6f);
     add(ModSource::pressure, ParamId::reach, 0.5f);
-    add(ModSource::macro1, ParamId::morph, -1.0f); // Loosen
+    add(ModSource::macro1, ParamId::morph, -1.0f, even); // Loosen
     add(ModSource::macro1, ParamId::reach, -0.8f);
     add(ModSource::macro1, ParamId::stretch, -0.16f);
     add(ModSource::macro1, ParamId::texture, -0.78f);
@@ -76,6 +76,7 @@ ModRoutes defaultRoutes() noexcept {
     add(ModSource::macro4, ParamId::detune, 0.8f); // Detune
     add(ModSource::macro4, ParamId::width, 0.64f);
     add(ModSource::mod2, ParamId::shift, 0.07f, {}, ModSource::macro4);
+    add(ModSource::macro4, ParamId::outputGain, -0.063f);
     add(ModSource::macro5, ParamId::echo, 1.0f, early); // Echo
     add(ModSource::macro5, ParamId::feedback, 0.444f);
     add(ModSource::macro5, ParamId::resolve, 0.6f);

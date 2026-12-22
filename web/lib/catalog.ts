@@ -422,7 +422,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 48 factory presets, eight bespoke macros per preset, four built-in audition loops, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets, eight bespoke macros per preset, four built-in audition loops, Undo/Redo and A/B compare.",
   },
   backplane: {
     kind: "3-way STN & multiband modular FX workstation",
