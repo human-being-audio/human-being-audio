@@ -44,8 +44,6 @@ class MotorGlide {
         return ms_;
     }
     double ms() const noexcept HBA_NONBLOCKING { return ms_; }
-    // d(delay)/dt in seconds per second: the read head's speed against the tape is 1 minus this.
-    double delaySlope() const noexcept HBA_NONBLOCKING { return ms_ * 0.001 * v_; }
 
   private:
     double dt_ = 1.0 / 48000.0;

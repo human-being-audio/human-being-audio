@@ -12,11 +12,16 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <sstream>
+#include <string>
+#include <vector>
 
 namespace {
 std::unique_ptr<rm::PluginProcessor> makeProcessor() {
@@ -185,6 +190,46 @@ TEST_CASE("Mix Lock preserves Send/Return mix across preset loads, Undo, and A/B
 
     model.toggleAB();
     CHECK(model.get(rm::ParamId::mix) == Catch::Approx(1.0f));
+}
+
+TEST_CASE("The matrix offers every destination in a group its menus list", "[plugin]") {
+    auto proc = makeProcessor();
+    const rm::PluginModel model(*proc);
+    const auto groups = model.destGroupOrder();
+    const auto dests = model.destinations();
+    for (const int d : dests) {
+        CAPTURE(model.param(d).name, model.destGroup(d));
+        CHECK(std::ranges::count(groups, std::string(model.destGroup(d))) == 1);
+    }
+    for (const auto& group : groups) {
+        CAPTURE(group);
+        CHECK(std::ranges::any_of(dests, [&](int d) { return model.destGroup(d) == group; }));
+    }
+}
+
+TEST_CASE("A slow echo's fingerprint in the library shows its echoes", "[plugin][library]") {
+    auto proc = makeProcessor();
+    const rm::PluginModel model(*proc);
+    // Their first echo comes after 469 ms or more. A print taken before it is the input's, the same for them all.
+    std::vector<std::array<float, 24>> prints;
+    const auto presets = model.presets();
+    for (const char* name : {"Init", "Abyss Fall", "Berlin Chord Echo", "Kingston Space Dub", "Spring Dub Chamber"}) {
+        const auto at = std::ranges::find(presets, name, &rm::ui::PresetInfo::name);
+        REQUIRE(at != presets.end());
+        std::uint64_t key = 0;
+        std::function<std::array<float, 24>()> job;
+        REQUIRE(model.presetPrint(static_cast<int>(at - presets.begin()), key, job));
+        prints.push_back(job());
+    }
+    for (std::size_t a = 0; a < prints.size(); ++a) {
+        for (std::size_t b = 0; b < a; ++b) {
+            float apart = 0.0f;
+            for (std::size_t i = 0; i < prints[a].size(); ++i)
+                apart = std::max(apart, std::abs(prints[a][i] - prints[b][i]));
+            CAPTURE(a, b);
+            CHECK(apart > 0.05f); // 2.7 dB in some band
+        }
+    }
 }
 
 TEST_CASE("A bypassed Sendust meters the audio passing and shows its engine at rest", "[plugin][bypass][meter]") {

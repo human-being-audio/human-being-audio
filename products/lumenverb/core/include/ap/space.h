@@ -173,16 +173,6 @@ struct JotShelfCoefs {
     }
 };
 
-// Analytical effective RT60 (seconds) as a function of frequency from Jot's absorption shelf.
-inline double fdnRt60AtHz(double hz, double decaySec, double decayTilt, bool freeze, double sampleRate) noexcept {
-    if (freeze)
-        return 24.0;
-    constexpr double kRefDelay = 0.05; // 50 ms reference line
-    const auto c = JotShelfCoefs::make(kRefDelay, decaySec, decayTilt, false, sampleRate);
-    const double mag = std::clamp(c.magnitudeAt(hz, sampleRate), 1.0e-5, 0.99999);
-    return std::clamp(-3.0 * kRefDelay / std::log10(mag), 0.04, 30.0);
-}
-
 // Left/right pitch-shift ratios for the DAFx-26 in-loop shimmer branches, with optional stereo micro-detune spread.
 inline std::pair<double, double> shimmerRatios(ShimmerShift shift, double spread01 = 0.0) noexcept HBA_NONBLOCKING {
     constexpr double kFifth = 1.4983070768766815; // 2^(7/12)
