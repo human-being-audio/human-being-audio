@@ -77,9 +77,6 @@ class GrainEngine {
         // Off where nothing waits for the audio (a bounce, a print): every tap lays every grain and none is shed, at
         // every rate, so what is rendered at 192 kHz is what an unbudgeted voice plays.
         bool budget = true;
-        // Lines grains up on tones down to 41 Hz, for material with bass in it and no pitch of its own to set Size by.
-        // Off, tones under about 100 Hz drift.
-        bool lowTones = false;
     };
 
     static constexpr int kMaxGrains = 192;
@@ -548,7 +545,6 @@ class GrainEngine {
         params_.taps = std::clamp(p.taps, 1, kGrainMaxTaps);
         params_.taper = static_cast<GrainTaper>(std::clamp(static_cast<int>(p.taper), 0, kGrainTaperCount - 1));
         params_.budget = p.budget;
-        params_.lowTones = p.lowTones;
         c.taps = params_.taps;
         c.spacingFrames = grainTapOffset(1, params_.spacing, view.rate);
         c.lag = c.spacingFrames / (c.step != 0.0 ? std::abs(c.step) : c.rho);
@@ -1497,7 +1493,7 @@ class GrainEngine {
             // A head that stays never reaches the next onset's attack: grains end before it, shorter where there is
             // less room than a grain, leaving the search for a start that lines up (Smooth) up to half the room.
             const double lo = std::max(r.lo, std::max(s.floor, s.guard));
-            const double free = std::clamp(p.smooth, 0.0, 1.0) * searchSeconds(p) * c.view->rate;
+            const double free = std::clamp(p.smooth, 0.0, 1.0) * kGrainSearchSeconds * c.view->rate;
             const double onset = finder_.next(*c.view, dir * lo, dir * (lo + span + free + c.stopSpan));
             if (onset != OnsetFinder::kNone) {
                 const double fits = dir * onset - c.stopSpan - lo;
@@ -1547,8 +1543,8 @@ class GrainEngine {
                     u = r.hi - span;
                 }
             }
-            const double radius =
-                std::clamp(p.smooth, 0.0, 1.0) * std::max(searchSeconds(p) * c.view->rate, 2.0 * std::abs(jitterU));
+            const double search = std::clamp(p.smooth, 0.0, 1.0) * kGrainSearchSeconds * c.view->rate;
+            const double radius = std::max(search, std::clamp(p.smooth, 0.0, 1.0) * 2.0 * std::abs(jitterU));
             // However it is jittered or lined up, a grain starts after the last onset the head crossed and, laid
             // before the next, before that one.
             const double uLo = seamNow ? r.lo : std::min(std::max(r.lo, s.floor), std::max(r.lo, r.hi - span));
@@ -1564,14 +1560,14 @@ class GrainEngine {
             u = std::clamp(u, uLo, uHi);
             if (s.followDir == dir && !seamNow) {
                 const double rise = GrainWindows::peak(taper) * len;
-                const double low = std::min(rise, kGrainLowMatchSeconds * c.view->rate / std::max(c.rho, 0.25));
-                const double spacing = p.lowTones ? std::max(1.0, low / kGrainTemplate) : 1.0;
+                const double matched = std::min(rise, kGrainMatchSeconds * c.view->rate / std::max(c.rho, 0.25));
+                const double spacing = std::max(1.0, matched / kGrainTemplate);
                 const double offset = std::max(0.0, 0.5 * rise - 0.5 * kGrainTemplate * spacing);
                 double score = 1.0;
                 int compared = 0;
                 u = dir * grainAlignedStart(*c.view, dir, s.follow, dir * u, radius, c.rho, dir > 0 ? uLo : -uHi,
                                             dir > 0 ? uHi : -uLo, offset, std::abs(jitterU) + 1.0, score, &compared,
-                                            spacing, p.lowTones);
+                                            spacing, search);
                 // How alike they are past what the search matched, so that matching noise does not pass for a tone.
                 if (score < 0.999) {
                     score = grainCorrelation(*c.view, dir, s.follow, dir * u, c.rho, offset + kGrainTemplate * spacing,
@@ -1641,10 +1637,6 @@ class GrainEngine {
         }
         ++s.grains;
         return slot;
-    }
-
-    static double searchSeconds(const Params& p) noexcept HBA_NONBLOCKING {
-        return p.lowTones ? kGrainLowSearchSeconds : kGrainSearchSeconds;
     }
 
     // The Density tap k's grains start at, `size` output samples long (grain_law.h).

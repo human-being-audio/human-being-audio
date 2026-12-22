@@ -101,7 +101,6 @@ class StretchVoice {
         hba::dsp::GrainEngine::Params p;
         p.size = 1000.0 * grainSeconds;
         p.jitter = 0.0;
-        p.lowTones = true;
         return p;
     }
 

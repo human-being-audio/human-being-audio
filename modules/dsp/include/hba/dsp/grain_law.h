@@ -31,13 +31,11 @@ inline constexpr double kGrainTapSpanSeconds = 0.25;
 // Each tap's level against the one before.
 inline constexpr double kGrainTapDecay = 0.7;
 // How far either side of where a grain would start Smooth 1 looks for a start that lines up, in file seconds: more
-// than half the period of anything above 42 Hz.
-inline constexpr double kGrainSearchSeconds = 0.012;
-// The same for a voice that lines up low tones (GrainEngine::Params::lowTones): more than half the period of anything
-// above 36 Hz, and the span its template is spread over, about half a cycle there, as 64 frames side by side at 48 kHz
-// are a fourteenth of a cycle at 55 Hz and match almost anywhere.
-inline constexpr double kGrainLowSearchSeconds = 0.014;
-inline constexpr double kGrainLowMatchSeconds = 0.012;
+// than half the period of anything above 36 Hz.
+inline constexpr double kGrainSearchSeconds = 0.014;
+// The span the template is spread over, about half a cycle there: 64 frames side by side at 48 kHz are a fourteenth of
+// a cycle at 55 Hz and match almost anywhere.
+inline constexpr double kGrainMatchSeconds = 0.012;
 // How long a jump of the head crosses over, and how long the template that lines grains up is.
 inline constexpr double kGrainCrossSeconds = kSampleCrossSeconds;
 inline constexpr int kGrainTemplate = 64;
@@ -319,24 +317,31 @@ inline double grainCorrelation(const SampleView& view, int dir, double a, double
     return ea > 1.0e-12 && eb > 1.0e-12 ? dot / std::sqrt(ea * eb) : 1.0;
 }
 
-// How much a start's distance from the target counts against how well it lines up, at the search's edge: among
-// starts that match alike the nearest wins, so the grains stay centred on the head however they are lined up.
-inline constexpr double kGrainAlignPull = 0.25;
+// How much a start's distance from the target counts against how well it lines up, at the search's edge, in radians of
+// the phase its correlation implies: among starts that match alike the nearest wins, so the grains stay centred on the
+// head however they are lined up. Against the correlation itself a low tone's nearer start would win out of phase, as
+// one 20 degrees out still correlates at 0.94.
+inline constexpr double kGrainAlignPull = 0.3;
+// The correlation from which a peak inside the search is taken for a whole cycle, one that noise alone keeps from 1:
+// the starts are judged against the best such peak. Against 1 the continuation, which matches itself exactly, would
+// win over every other start in noise and run the grains ahead of the head; much lower, a sawtooth's harmonics pass
+// for its cycle.
+inline constexpr double kGrainAlignWhole = 0.85;
 
 // Where a grain reading in direction `dir` at `rate` file frames a sample should start, within [lo, hi] and
 // `radius` of `target`, so that its first `offset` + kGrainTemplate samples best match what a grain now at `ref`
-// will read over the same samples (normalised correlation of the two sides' sum, less kGrainAlignPull for distance).
+// will read over the same samples (the phase between the two sides' sums, and kGrainAlignPull for distance).
 // The continuation itself (ref) is kept where it is within `keep` of the target, so a head moving at the read's own
 // speed plays the file through unbroken; elsewhere starts within half a template of it are passed over, as matching
 // itself would let the grains run ahead of the head. `score` is the chosen start's correlation (1 where the template
 // is silent). Reads only [view.first, view.frames). Adds to `compared`, where given, how many samples it compared: what
-// it cost. The template's samples lie `spacing` output samples apart. With `onward` the continuation is a start like
-// any other wherever the search reaches it, pulled as they are: a tone longer than the search plays on until a cycle
-// fits.
+// it cost. The template's samples lie `spacing` output samples apart. Within `onward` of the target the continuation is
+// a start like any other, pulled as they are: a tone longer than the search plays on until a cycle fits. Where Jitter
+// widens `radius`, `onward` stays the search's own, as what plays on always lines up and would undo the jitter.
 inline double grainAlignedStart(const SampleView& view, int dir, double ref, double target, double radius, double rate,
                                 double lo, double hi, double offset, double keep, double& score,
                                 int* compared = nullptr, double spacing = 1.0,
-                                bool onward = false) noexcept HBA_NONBLOCKING {
+                                double onward = 0.0) noexcept HBA_NONBLOCKING {
     const auto at = [&view](double p) noexcept HBA_NONBLOCKING { return grainProbe(view, p); };
     const double stride = dir * std::max(rate, 0.25);
     std::array<double, kGrainTemplate> wave{};
@@ -434,10 +439,11 @@ inline double grainAlignedStart(const SampleView& view, int dir, double ref, dou
     }
     const double near = 0.5 * kGrainTemplate;
     const auto pulled = [&](double start, double m) noexcept HBA_NONBLOCKING {
-        return m - kGrainAlignPull * std::abs(start - target) / radius;
+        return -std::acos(std::clamp(m, -1.0, 1.0)) - kGrainAlignPull * std::abs(start - target) / radius;
     };
-    // The coarse grid keeps its three best by the pulled score: a grid coarser than a tone's period can rank the
-    // nearer peak lower until both are refined.
+    // The coarse grid keeps its three best peaks by the pulled score, each peak's height taken from the parabola
+    // through its neighbours: a grid nearly as coarse as a tone's period lands anywhere on its peaks, and would rank by
+    // that.
     constexpr int kCoarse = 24;
     constexpr int kKeep = 3;
     const double step = (to - from) / kCoarse;
@@ -450,29 +456,34 @@ inline double grainAlignedStart(const SampleView& view, int dir, double ref, dou
     }
     for (int i = 0; i < count; i += kBatch)
         matchAll(grid.data() + i, std::min(kBatch, count - i), gridMatch.data() + i);
+    // A peak is uncut where the grid has both its neighbours: neither the search's edge nor the continuation cuts it.
     std::array<double, kKeep> peaks{}, peakValue{}, peakMatch{};
+    std::array<bool, kKeep> peakUncut{};
     for (int j = 0; j < kKeep; ++j)
         peakValue[static_cast<std::size_t>(j)] = -1.0e300;
     for (int i = 0; i < count; ++i) {
         double place = grid[static_cast<std::size_t>(i)];
         double raw = gridMatch[static_cast<std::size_t>(i)];
-        double value = pulled(place, raw);
+        const double before = i > 0 ? gridMatch[static_cast<std::size_t>(i - 1)] : -1.0;
+        const double after = i + 1 < count ? gridMatch[static_cast<std::size_t>(i + 1)] : -1.0;
+        if (before > raw || after > raw)
+            continue;
+        bool uncut = i > 0 && i + 1 < count &&
+                     grid[static_cast<std::size_t>(i + 1)] - grid[static_cast<std::size_t>(i - 1)] < 2.5 * step;
+        const double bend = 2.0 * raw - before - after;
+        const double height = uncut && bend > 0.0 ? raw + 0.125 * (after - before) * (after - before) / bend : raw;
+        double value = pulled(place, height);
         for (int j = 0; j < kKeep; ++j) {
             const auto slot = static_cast<std::size_t>(j);
             if (value > peakValue[slot]) {
                 std::swap(value, peakValue[slot]);
                 std::swap(place, peaks[slot]);
                 std::swap(raw, peakMatch[slot]);
+                std::swap(uncut, peakUncut[slot]);
             }
         }
     }
-    double best = target, bestValue = -1.0e300;
-    score = 0.0;
-    if (onward && ref >= from && ref <= to) {
-        best = ref;
-        score = 1.0;
-        bestValue = pulled(ref, score);
-    }
+    double whole = 0.0;
     for (int j = 0; j < kKeep; ++j) {
         if (peakValue[static_cast<std::size_t>(j)] < -1.0e299)
             continue;
@@ -513,10 +524,30 @@ inline double grainAlignedStart(const SampleView& view, int dir, double ref, dou
                 mx = m;
             }
         }
-        if (const double value = pulled(x, mx); value > bestValue) {
+        peaks[static_cast<std::size_t>(j)] = x;
+        peakMatch[static_cast<std::size_t>(j)] = mx;
+        peakUncut[static_cast<std::size_t>(j)] = peakUncut[static_cast<std::size_t>(j)] && x > from && x < to;
+        if (peakUncut[static_cast<std::size_t>(j)])
+            whole = std::max(whole, mx);
+    }
+    // Where a whole cycle fits, what the search's edge or the continuation cuts off is the slope of one, out of phase.
+    const bool fits = whole > kGrainAlignWhole;
+    const double most = fits ? whole : 1.0;
+    double best = target, bestValue = -1.0e300;
+    score = 0.0;
+    if (ref >= from && ref <= to && std::abs(ref - target) <= onward) {
+        best = ref;
+        score = 1.0;
+        bestValue = pulled(ref, score);
+    }
+    for (int j = 0; j < kKeep; ++j) {
+        const auto slot = static_cast<std::size_t>(j);
+        if (peakValue[slot] < -1.0e299 || (fits && !peakUncut[slot]))
+            continue;
+        if (const double value = pulled(peaks[slot], peakMatch[slot] / most); value > bestValue) {
             bestValue = value;
-            best = x;
-            score = mx;
+            best = peaks[slot];
+            score = peakMatch[slot];
         }
     }
     if (bestValue < -1.0e299) {
