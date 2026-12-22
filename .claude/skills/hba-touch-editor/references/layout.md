@@ -32,7 +32,8 @@ touchTargets 44
 ```
 
 Repeat the last three lines for every page, and for each tab of a page that has tabs (`focus PAGE TAB`). A page number
-past the last one shows the last page again, so take one `shot` per page the first time and check that they differ.
+past the last one shows the last page again. The repo rules refuse that in a product's own scripts, but a scratch script
+passes, so take one `shot` per page the first time and check that they differ.
 
 Reading a failure:
 
