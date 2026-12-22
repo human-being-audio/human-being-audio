@@ -36,7 +36,7 @@ def hidden_stills(stills):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("work")
-    ap.add_argument("title", help="plug-in window title prefix, e.g. 'Datum/'")
+    ap.add_argument("title", help="plug-in window title prefix, e.g. 'Kick Stencil/'")
     ap.add_argument("takes", nargs="*")
     ap.add_argument("--bpm", type=float, default=172.0)
     ap.add_argument("--grid", action="store_true")

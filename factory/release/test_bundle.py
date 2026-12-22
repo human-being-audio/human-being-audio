@@ -287,7 +287,7 @@ class MacInstallerTests(Planned):
         self.assertEqual([c["attributeSetting"] for c in changes], [0] * (len(PAID) - 1) + [1])
         self.assertTrue(all(c["choiceAttribute"] == "selected" for c in changes))
         with self.assertRaises(ValueError):
-            bundle.choices(self.manifest, ["datum"])
+            bundle.choices(self.manifest, ["kick-stencil"])
 
     def test_installers_real_choice_listing_passes_and_a_hidden_or_unticked_choice_fails(self):
         # fixtures/bundle-choices.plist is `installer -showChoicesXML` for a locally built bundle.

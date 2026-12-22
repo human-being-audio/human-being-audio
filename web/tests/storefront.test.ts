@@ -102,7 +102,7 @@ void test("New is the latest launches inside the window, newest first, and never
     launched("vitrelith", 3),
     launched("vernier", 3),
     launched("lumenverb", NEW_DAYS),
-    launched("datum", 400, 1),
+    launched("kick-stencil", 400, 1),
     { ...launched("bench", 0), firstDate: "" },
   ];
   // Vitrelith and Kymogram launched the same day: the later in the catalogue leads.
@@ -135,7 +135,7 @@ void test("the spotlight lists the new launches, and the latest updates once non
     [
       launched("hba-2x9", 300, 9),
       launched("halide", 200, 2),
-      launched("datum", 400, 30),
+      launched("kick-stencil", 400, 30),
       launched("bench", 500, 4),
     ],
     NOW

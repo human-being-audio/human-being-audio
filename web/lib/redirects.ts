@@ -9,9 +9,9 @@ export interface PageRedirect {
 const PAGES = ["", "/manual", "/changelog"];
 const CODENAME_PAGES = ["", "/manual", "/changelog", "/share-card.png"];
 
-// Permanent redirects from a product's codename (its slug, such as /plugins/halide) to its page
-// (/plugins/nitride). Preserves shipped binaries' About-screen manual/changelog links
-// (cmake/Product.h.in) and existing backlinks while the two differ.
+// Permanent redirects from internal engineering codenames (e.g. /plugins/bench)
+// to their canonical brand-name URLs (/plugins/backplane). Preserves shipped
+// binaries' About-screen manual/changelog links (cmake/Product.h.in) and existing backlinks.
 export const codenameRedirects = (
   products: readonly Pick<Product, "slug" | "urlSlug">[]
 ): PageRedirect[] =>

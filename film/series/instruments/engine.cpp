@@ -210,7 +210,7 @@ template <class Engine, class Patch, class Find> Audio play(const Json& request,
 Audio render(const Json& r) {
     const auto& slug = r.at("product");
     auto text = r.at("preset").dump();
-    if (slug == "datum")
+    if (slug == "kick-stencil")
         return play<dt::Engine>(r, dt::parsePreset(text), dt::findParam);
     if (slug == "strike-body")
         return play<sb::Engine>(r, sb::parsePresetJson(text), [](auto key) -> std::optional<sb::ParamId> {

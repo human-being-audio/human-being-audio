@@ -45,7 +45,7 @@ class CiHealthTests(unittest.TestCase):
         self.assertEqual(ci_health.lane("macos (cutline) / cutline · macOS plugin"), "macos")
         self.assertEqual(ci_health.lane("livecut / macOS"), "livecut-macos")
         self.assertEqual(ci_health.lane("livecut / Windows (x64)"), "livecut-windows")
-        self.assertEqual(ci_health.lane("datum · RealtimeSanitizer"), "rtsan")
+        self.assertEqual(ci_health.lane("kick-stencil · RealtimeSanitizer"), "rtsan")
         self.assertEqual(ci_health.lane("Shared C++ modules · Windows x64"), "Shared C++ modules · Windows x64")
         self.assertEqual(ci_health.macos_product("macos (tract-form) / tract-form · macOS plugin"), "tract-form")
 
@@ -85,11 +85,11 @@ class CiHealthTests(unittest.TestCase):
 
     def test_only_unrestorable_caches_are_dead(self):
         caches = [
-            cache(1, f"ccache-ubuntu-datum-{SHA_A}", created="2026-11-28T00:00:00Z"),
-            cache(2, f"ccache-ubuntu-datum-{SHA_B}", created="2026-11-29T00:00:00Z"),  # newest on main: kept
-            cache(3, f"ccache-mac-datum-plugin-{SHA_A}"),  # only one of its family: kept
-            cache(4, f"ccache-ubuntu-datum-{SHA_A}", ref="refs/pull/7/merge"),  # closed PR
-            cache(5, f"ccache-ubuntu-datum-{SHA_A}", ref="refs/pull/8/merge"),  # open PR: kept
+            cache(1, f"ccache-ubuntu-kick-stencil-{SHA_A}", created="2026-11-28T00:00:00Z"),
+            cache(2, f"ccache-ubuntu-kick-stencil-{SHA_B}", created="2026-11-29T00:00:00Z"),  # newest on main: kept
+            cache(3, f"ccache-mac-kick-stencil-plugin-{SHA_A}"),  # only one of its family: kept
+            cache(4, f"ccache-ubuntu-kick-stencil-{SHA_A}", ref="refs/pull/7/merge"),  # closed PR
+            cache(5, f"ccache-ubuntu-kick-stencil-{SHA_A}", ref="refs/pull/8/merge"),  # open PR: kept
             cache(6, "llvm-win64-23.1.6"),  # not per commit: kept
             cache(7, "cpm-plugin-v3-Linux-abc", ref="refs/pull/7/merge"),  # closed PR, any key
         ]
@@ -140,8 +140,8 @@ class CiHealthTests(unittest.TestCase):
             cache(1, "playwright-ubuntu-shell-1.65.2", ref=queue.format(292), mb=113),  # branch gone
             cache(2, f"cpm-plugin-v3-Linux-{HASH_A}-stock", ref=queue.format(292), mb=57),  # branch gone
             cache(3, "playwright-ubuntu-shell-1.65.2", ref=queue.format(301), mb=113),  # still queued: kept
-            cache(4, f"ccache-ubuntu-datum-{SHA_A}", ref=queue.format(293), created="2026-11-28T00:00:00Z"),
-            cache(5, f"ccache-ubuntu-datum-{SHA_B}", ref=queue.format(293), created="2026-11-29T00:00:00Z"),
+            cache(4, f"ccache-ubuntu-kick-stencil-{SHA_A}", ref=queue.format(293), created="2026-11-28T00:00:00Z"),
+            cache(5, f"ccache-ubuntu-kick-stencil-{SHA_B}", ref=queue.format(293), created="2026-11-29T00:00:00Z"),
             cache(6, "llvm-win64-23.1.6", ref="refs/heads/gh-readonly-queue-notes"),  # not a queue branch
             cache(7, "llvm-win64-23.1.6"),  # main: kept
         ]
@@ -281,10 +281,10 @@ class CiHealthTests(unittest.TestCase):
         self.assertEqual(len(ci_health.safe("a" * 500)), 100)
 
     def test_only_catalogue_products_are_ranked(self):
-        products = ["cutline", "datum"]
+        products = ["cutline", "kick-stencil"]
         jobs = [
             job("cutline · Ubuntu x64", "2026-11-30T10:00:00Z", "2026-11-30T10:05:00Z"),
-            job("datum · Ubuntu x64", "2026-11-30T10:00:00Z", "2026-11-30T10:05:00Z"),
+            job("kick-stencil · Ubuntu x64", "2026-11-30T10:00:00Z", "2026-11-30T10:05:00Z"),
             job("macos (cutline) / cutline · macOS plugin", "2026-11-30T10:00:00Z", "2026-11-30T10:09:00Z"),
             job("macos (x) / injected-name · macOS plugin", "2026-11-30T10:00:00Z", "2026-11-30T10:30:00Z"),
         ]
@@ -324,15 +324,15 @@ class CiHealthTests(unittest.TestCase):
 
         jobs: list[ci_health.AnnotatedJob] = [
             noted("tract-form · Ubuntu x64", message),
-            noted("datum · Ubuntu x64", "1 of 4 compilations came from the cache (25.0 %)"),
-            noted("datum · Windows x64", "0 of 0 compilations came from the cache (0.0 %)"),
+            noted("kick-stencil · Ubuntu x64", "1 of 4 compilations came from the cache (25.0 %)"),
+            noted("kick-stencil · Windows x64", "0 of 0 compilations came from the cache (0.0 %)"),
             noted("cutline · Ubuntu x64", "1 of 1 compilations came from the cache", title="other"),
             noted("pole-field · Ubuntu x64", "1 of 1 compilations came from the cache", level="warning"),
             {"name": "plan", "annotations": []},
         ]
         self.assertEqual(
             ci_health.ccache_rates(jobs),
-            {"ubuntu": {"jobs": 2, "p50": 57.5, "lowest": 25.0, "lowest_job": "datum · Ubuntu x64"}},
+            {"ubuntu": {"jobs": 2, "p50": 57.5, "lowest": 25.0, "lowest_job": "kick-stencil · Ubuntu x64"}},
         )
         report: ci_health.HealthReport = {
             "days": 7,
@@ -345,7 +345,7 @@ class CiHealthTests(unittest.TestCase):
             "macos_ranking": ci_health.ranking({}, ()),
             "caches": ci_health.summarize_caches([], []),
         }
-        self.assertIn("| ubuntu | 2 | 57.5 | 25.0 | datum · Ubuntu x64 |", ci_health.markdown(report))
+        self.assertIn("| ubuntu | 2 | 57.5 | 25.0 | kick-stencil · Ubuntu x64 |", ci_health.markdown(report))
         self.assertIn("No ccache notices.", ci_health.markdown({**report, "ccache": {}}))
 
     def test_test_times_come_from_the_notices_ci_summary_prints(self):
@@ -356,7 +356,7 @@ class CiHealthTests(unittest.TestCase):
             '<testcase name="fast" time="0.5"/></testsuite>'
         )
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "products" / "datum" / "build" / "ci" / "junit.xml"
+            path = Path(tmp) / "products" / "kick-stencil" / "build" / "ci" / "junit.xml"
             path.parent.mkdir(parents=True)
             path.write_text(junit)
             _, (line,) = ci_summary.junit_report([str(path)])
@@ -370,28 +370,28 @@ class CiHealthTests(unittest.TestCase):
 
         jobs: list[ci_health.AnnotatedJob] = [
             noted(
-                "Ubuntu x64 (datum cutline)",
+                "Ubuntu x64 (kick-stencil cutline)",
                 message,
                 "cutline: tests=120 cpu=300.0 real=90 slowest=39.4 Truth: every note-on",
             ),
             noted(
-                "Ubuntu x64 (datum cutline)",
-                "datum: tests=2 cpu=31.0 real=50 slowest=35.0 renders, every preset",
+                "Ubuntu x64 (kick-stencil cutline)",
+                "kick-stencil: tests=2 cpu=31.0 real=50 slowest=35.0 renders, every preset",
                 "cutline: tests=121 cpu=310.0 real=100 slowest=20.0 Truth: every note-on",
             ),
             noted(
-                "RealtimeSanitizer (datum cutline)",
-                "datum: tests=2 cpu=60.0 real=60 slowest=58.0 renders, every preset\n"
+                "RealtimeSanitizer (kick-stencil cutline)",
+                "kick-stencil: tests=2 cpu=60.0 real=60 slowest=58.0 renders, every preset\n"
                 "cutline: tests=150 cpu=600.0 real=200 slowest=90.0 Truth: every note-on",
             ),
-            noted("Ubuntu x64 (datum)", "datum: tests=9 cpu=1 real=1 slowest=1 x", title="ccache"),
-            noted("Ubuntu x64 (datum)", "datum: tests=9 cpu=1 real=1 slowest=1 x", level="warning"),
+            noted("Ubuntu x64 (kick_stencil)", "kick-stencil: tests=9 cpu=1 real=1 slowest=1 x", title="ccache"),
+            noted("Ubuntu x64 (kick_stencil)", "kick-stencil: tests=9 cpu=1 real=1 slowest=1 x", level="warning"),
             {"name": "plan", "annotations": []},
         ]
-        previous = {"ubuntu": {"datum": {"real": 40.0}, "cutline": {"real": 100.0}}}
+        previous = {"ubuntu": {"kick-stencil": {"real": 40.0}, "cutline": {"real": 100.0}}}
         tests = ci_health.test_times(jobs, previous)
         self.assertEqual(
-            tests["ubuntu"]["datum"],
+            tests["ubuntu"]["kick-stencil"],
             {
                 "runs": 2,
                 "tests": 2,
@@ -404,14 +404,18 @@ class CiHealthTests(unittest.TestCase):
         )
         self.assertEqual(tests["ubuntu"]["cutline"]["slowest"], 39.4, "the slowest test at its slowest")
         self.assertEqual(tests["ubuntu"]["cutline"]["change_pct"], -5.0)
-        self.assertEqual(tests["rtsan"]["datum"]["change_pct"], None, "nothing to compare a new lane with")
+        self.assertEqual(tests["rtsan"]["kick-stencil"]["change_pct"], None, "nothing to compare a new lane with")
         self.assertEqual(tests["rtsan"]["cutline"]["tests"], 150, "a batch's notice holds a line for each product")
-        self.assertEqual(tests["rtsan"]["datum"]["slowest_test"], "renders? every preset", "a name ends at its line")
-        self.assertTrue(ci_health.test_times(jobs, {"ubuntu": {"datum": {"real": 37.0}}})["ubuntu"]["datum"]["rose"])
-        lines = ci_health.test_lines(ci_health.test_times(jobs, {"ubuntu": {"datum": {"real": 37.0}}}))
-        self.assertEqual(lines[0], "Rose over 20 %: ubuntu datum +21.6 %.")
-        self.assertIn("| datum | 2 | 45.0 | 35.0 | renders? every preset | +21.6 % **rose** |", lines)
-        self.assertIn("| datum | 2 | 60.0 | 58.0 | renders? every preset |  |", lines)
+        self.assertEqual(
+            tests["rtsan"]["kick-stencil"]["slowest_test"], "renders? every preset", "a name ends at its line"
+        )
+        self.assertTrue(
+            ci_health.test_times(jobs, {"ubuntu": {"kick-stencil": {"real": 37.0}}})["ubuntu"]["kick-stencil"]["rose"]
+        )
+        lines = ci_health.test_lines(ci_health.test_times(jobs, {"ubuntu": {"kick-stencil": {"real": 37.0}}}))
+        self.assertEqual(lines[0], "Rose over 20 %: ubuntu kick-stencil +21.6 %.")
+        self.assertIn("| kick-stencil | 2 | 45.0 | 35.0 | renders? every preset | +21.6 % **rose** |", lines)
+        self.assertIn("| kick-stencil | 2 | 60.0 | 58.0 | renders? every preset |  |", lines)
         self.assertEqual(ci_health.test_lines(tests)[0], "No product's test time rose over 20 %.")
         self.assertEqual(
             ci_health.test_lines(ci_health.test_times(jobs))[0], "No earlier report to compare with (--previous)."
@@ -582,6 +586,65 @@ class CiHealthTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "attempts must be at least 1"):
             ci_health.gh("api", "repos/owner/repo", attempts=0)
 
+    def sweep(self, answers: dict[int, str], *flags: str) -> tuple[str, list[int], list[float], RuntimeError | None]:
+        """Sweep dead caches 1, 2 and 3, GitHub refusing to delete those in `answers`: what it printed, the
+        deletes it tried, its waits and the error it ended with."""
+        listed = "\n".join(json.dumps(cache(id_, f"npm-{id_}", ref="refs/pull/99/merge")) for id_ in (1, 2, 3))
+        tried: list[int] = []
+        waits: list[float] = []
+
+        def run(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+            stdout, stderr = "", ""
+            if "DELETE" in command:
+                tried.append(int(command[-1].rsplit("/", 1)[1]))
+                stderr = answers.get(tried[-1], "")
+            elif command[1:3] == ["pr", "list"]:
+                stdout = "[]"
+            elif "actions/caches" in command[2]:
+                stdout = listed
+            return subprocess.CompletedProcess(command, 1 if stderr else 0, stdout=stdout, stderr=stderr)
+
+        error: RuntimeError | None = None
+        with (
+            mock.patch.object(sys, "argv", ["ci_health.py", "--repo", "owner/repo", "--delete-dead-caches", *flags]),
+            mock.patch.object(subprocess, "run", side_effect=run),
+            mock.patch.object(ci_health.time, "sleep", side_effect=waits.append),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            try:
+                ci_health.main()
+            except RuntimeError as raised:
+                error = raised
+        return out.getvalue(), tried, waits, error
+
+    def test_a_cache_gone_before_its_delete_does_not_stop_the_sweep(self):
+        out, tried, waits, error = self.sweep({2: "gh: Not Found (HTTP 404)\n"}, "--caches-only")
+        self.assertIsNone(error)
+        self.assertEqual(tried, [1, 2, 3])
+        self.assertEqual(waits, [], "a cache that is gone stays gone: nothing to wait for")
+        self.assertIn("deleted: npm-1 ", out)
+        self.assertIn("already gone: npm-2 ", out)
+        self.assertNotIn("deleted: npm-2 ", out)
+        self.assertIn("deleted: npm-3 ", out)
+
+    def test_the_full_report_counts_only_the_caches_it_deleted(self):
+        out, tried, _, error = self.sweep({2: "gh: Not Found (HTTP 404)\n"})
+        self.assertIsNone(error)
+        self.assertEqual(tried, [1, 2, 3])
+        self.assertIn("Deleted: 2 dead entries.", out)
+
+    def test_any_other_refusal_to_delete_a_cache_fails_the_sweep(self):
+        for refusal in (
+            "gh: Resource not accessible by integration (HTTP 403)",
+            "gh: API rate limit exceeded for installation (HTTP 403)",
+            "gh: Bad Gateway (HTTP 502)",
+        ):
+            with self.subTest(refusal):
+                _, tried, waits, error = self.sweep({2: refusal}, "--caches-only")
+                self.assertIn(refusal, str(error))
+                self.assertEqual(tried, [1, 2, 2, 2, 2])
+                self.assertEqual(waits, [2, 4, 8])
+
     def test_gh_retries_transient_failures_and_collect_caches_and_main(self):
         fail = subprocess.CompletedProcess(["gh"], 1, stdout="", stderr="HTTP 502\n")
         ok = subprocess.CompletedProcess(["gh"], 0, stdout='{"id": 1}\n\n{"id": 2}\n', stderr="")
@@ -607,7 +670,7 @@ class CiHealthTests(unittest.TestCase):
                 return json.dumps(
                     {
                         "id": 7,
-                        "key": "ccache-datum-old",
+                        "key": "ccache-kick-stencil-old",
                         "ref": "refs/pull/99/merge",
                         "created_at": "2026-12-01T00:00:00Z",
                         "size_in_bytes": 2**20,
@@ -629,7 +692,7 @@ class CiHealthTests(unittest.TestCase):
 
         deleted: list[tuple[str, ...]] = []
 
-        def fake_main_gh(*args: str) -> str:
+        def fake_main_gh(*args: str, **_: bool) -> str:
             if "DELETE" in args:
                 deleted.append(args)
                 return ""
@@ -645,7 +708,7 @@ class CiHealthTests(unittest.TestCase):
         ):
             ci_health.main()
         self.assertEqual(len(deleted), 1)
-        self.assertIn("deleted: ccache-datum-old", out.getvalue())
+        self.assertIn("deleted: ccache-kick-stencil-old", out.getvalue())
 
         with (
             mock.patch.object(sys, "argv", ["ci_health.py", "--repo", "owner/repo", "--json"]),

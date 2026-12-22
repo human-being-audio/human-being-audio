@@ -442,6 +442,8 @@ void test("the editors' About pages, the plug-in pages and the sitemap reach eac
     assert.equal(manualPath(slug), `${pluginPath(slug)}/manual`);
   }
   assert.ok(
-    new URL(manualPath("datum"), STUDIO.website).href.startsWith(STUDIO.website)
+    new URL(manualPath("kick-stencil"), STUDIO.website).href.startsWith(
+      STUDIO.website
+    )
   );
 });

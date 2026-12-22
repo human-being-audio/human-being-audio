@@ -49,7 +49,7 @@ class Pages(unittest.TestCase):
 
     def test_layout_exceptions(self):
         self.assertEqual(aax_pages.layouts("kindred", True), ("jcac",))
-        for slug in ("datum", "tract-form"):
+        for slug in ("kick-stencil", "tract-form"):
             self.assertEqual(len(aax_pages.layouts(slug, True)), 4)
 
 

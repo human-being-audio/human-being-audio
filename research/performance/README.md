@@ -52,7 +52,7 @@ The defaults took about 15 minutes for 23 products on the M2 Pro. Use them uncha
 | bass | MIDI 29, 29, 32, 36 on successive beats. Each sounds for 7/8 of one beat. |
 | chord | MIDI 53, 56, 60, 67 together every two beats, held for 1¾ beats. |
 | audition | Kindred plays its nine pads on their notes (36, 38, 39, 42, 46, 43, 37, 40, 41) in order, one key per beat. |
-| kick, snare | Datum on 36, Strike Body's main hit on 60. One hit per beat with a quarter-beat gate. |
+| kick, snare | Kick Stencil on 36, Strike Body's main hit on 60. One hit per beat with a quarter-beat gate. |
 | sequence | Cutline's own pattern driven by the playing transport. |
 | mix | Stereo bass, kick, snare and hats. No sidechain. |
 | sidechain | Conduit receives the mix with a separate stereo drum key. |

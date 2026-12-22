@@ -373,7 +373,7 @@ test("a plug-in's What's new link says on the changelog whether the installed ve
   browser,
   page,
 }) => {
-  const slug = "datum";
+  const slug = "kick-stencil";
   const { name, tier } = PRODUCTS_BY_SLUG[slug];
   const versions = readProductChangelog(slug).map((entry) => entry.version);
   const { releases, unavailable } = await run(readReleasesForPage);

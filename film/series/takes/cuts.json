@@ -1,12 +1,12 @@
 {
-  "datum": {
+  "kick-stencil": {
     "xy": [2480, 1118],
     "focus": [154, 196, 1624, 616],
     "detail": "05-harmonic-core-sweep.webp",
     "shots": [
-      {"file": "datum/takes/neuro.mov", "onset": 1.547757, "sha256": "20a4297b7274f7501fcb8b26d2ba3e8baba15f89bb9cf9426e22c2555f1624bc", "bar": 5},
-      {"file": "datum/takes/bitten.mov", "onset": 1.527735, "sha256": "39c26bfaa519ae9ddae5481c32f9ce642fbf62afed4dd9fbde5a56685c54c183", "bar": 3},
-      {"file": "datum/takes/birch.mov", "onset": 1.520033, "sha256": "6ae2e214e99444732f4b6238cb0003a6b341edeefd590028df0f630bffb02b07", "bar": 5}
+      {"file": "kick-stencil/takes/neuro.mov", "onset": 1.547757, "sha256": "20a4297b7274f7501fcb8b26d2ba3e8baba15f89bb9cf9426e22c2555f1624bc", "bar": 5},
+      {"file": "kick-stencil/takes/bitten.mov", "onset": 1.527735, "sha256": "39c26bfaa519ae9ddae5481c32f9ce642fbf62afed4dd9fbde5a56685c54c183", "bar": 3},
+      {"file": "kick-stencil/takes/birch.mov", "onset": 1.520033, "sha256": "6ae2e214e99444732f4b6238cb0003a6b341edeefd590028df0f630bffb02b07", "bar": 5}
     ]
   },
   "lumenverb": {

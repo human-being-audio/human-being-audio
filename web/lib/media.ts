@@ -55,7 +55,7 @@ const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
   "orbit-tension": "2026-12-08T22:54:43Z",
   crestline: "2026-12-08T10:17:12Z",
   cutline: "2026-11-28T03:03:33Z",
-  datum: "2026-11-28T04:19:30Z",
+  "kick-stencil": "2026-11-28T04:19:30Z",
   diptych: "2026-12-08T05:29:07Z",
   halide: "2026-12-08T22:11:32Z",
   subprint: "2026-11-28T04:03:07Z",
@@ -1461,44 +1461,44 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
-  datum: {
+  "kick-stencil": {
     video: session(
-      "datum",
+      "kick-stencil",
       "Watch it hit",
       "kick synth with a ring of green metal fins",
       "Hear the pitch drop just after the beater hits. Compare the click of Neuro Core 52, the bite of Asym Bitten and the longer ring of Birch 22 Studio against one bass line."
     ),
     gallery: [
       {
-        src: "/media/datum/gallery/01-live-session-neuro.webp",
+        src: "/media/kick-stencil/gallery/01-live-session-neuro.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Neuro",
         alt: "Kick Stencil in Ableton Live 12 with the Neuro Core 52 preset, a MIDI clip of kick notes and automation lanes for the Click and Boom macros",
       },
       {
-        src: "/media/datum/gallery/02-neuro-core-52-core.webp",
+        src: "/media/kick-stencil/gallery/02-neuro-core-52-core.webp",
         width: 2560,
         height: 1596,
         label: "Neuro Core 52",
         alt: "Neuro Core 52 on the Core page: the hit plotted as frequency over time on the stage, the Harmonic core's pitch sweep graph, and the Tune, Punch, Length and Pitch depth values",
       },
       {
-        src: "/media/datum/gallery/03-asym-bitten-shape.webp",
+        src: "/media/kick-stencil/gallery/03-asym-bitten-shape.webp",
         width: 2560,
         height: 1596,
         label: "Asym Bitten",
         alt: "Asym Bitten on the Shape page, Shaper tab: the Asym shaper's transfer curve beside the Drive, Glue, Body and Sub values, under the hit picture",
       },
       {
-        src: "/media/datum/gallery/04-birch-22-studio-compose.webp",
+        src: "/media/kick-stencil/gallery/04-birch-22-studio-compose.webp",
         width: 2560,
         height: 1596,
         label: "Birch 22 Studio",
         alt: "Birch 22 Studio on the Compose page: sixteen sequencer steps with kit slots A and B struck, over the A Main, B Ghost, C Double and D Sub slot settings",
       },
       {
-        src: "/media/datum/gallery/05-harmonic-core-sweep.webp",
+        src: "/media/kick-stencil/gallery/05-harmonic-core-sweep.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -1506,7 +1506,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Core page up close: the Harmonic core's pitch sweep graph beside the Tune, Punch, Length, Pitch depth, Start phase, Tension, Cavity tune and Cavity values",
       },
       {
-        src: "/media/datum/gallery/06-asym-transfer-curve.webp",
+        src: "/media/kick-stencil/gallery/06-asym-transfer-curve.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -1514,7 +1514,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Shape page up close: the Asym transfer curve with its Drive as it plays readout, beside the Drive, Glue, Body and Sub values",
       },
       {
-        src: "/media/datum/gallery/07-compose-kit-slots.webp",
+        src: "/media/kick-stencil/gallery/07-compose-kit-slots.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -1522,7 +1522,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Compose page up close: the struck steps over the Tune, Length, Click, Drive and Level settings of the four kit slots, with the Swing and Morph values and the MIDI and Loop WAV drag-outs",
       },
       {
-        src: "/media/datum/gallery/08-live-session-birch.webp",
+        src: "/media/kick-stencil/gallery/08-live-session-birch.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Birch",

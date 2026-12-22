@@ -2796,7 +2796,7 @@
           pill: "Half-Migrated",
           pillClass: "pill-core",
           title: "ModMatrix (25/26) and motion.h (19/26) leave older modulation glue in a few products",
-          body: "HBA-2X9 keeps its own vl::ModMatrix slot array; cutline, datum, livecut-redux, prism-vein, strike-body, torus-glide and hba-2x9 run their Motion lanes without motion.h.",
+          body: "HBA-2X9 keeps its own vl::ModMatrix slot array; cutline, kick-stencil, livecut-redux, prism-vein, strike-body, torus-glide and hba-2x9 run their Motion lanes without motion.h.",
           files: "modules/core/include/hba/core/{matrix.h, motion.h}",
           count: 25, total: 26, color: "var(--core)"
         },
@@ -2998,7 +2998,7 @@
           pill: "pill-dsp",
           title: "hba::dsp::Adsr + chooseVoice landed; PeerBus stays per product",
           saving: "ADSR 7/9 · voices 9",
-          summary: "halide, subprint, isotidal, hba-3x12, hba-g96, hba-2x9 and vernier play adsr.h, and datum, halide, subprint, isotidal, hba-3x12, strike-body, hba-g96, hba-2x9 and vernier pick voices with chooseVoice beside NoteStack and Unison. Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes, and conduit's field_bus.h and crestline's peer_bus.h remain separate inter-instance buses.",
+          summary: "halide, subprint, isotidal, hba-3x12, hba-g96, hba-2x9 and vernier play adsr.h, and kick-stencil, halide, subprint, isotidal, hba-3x12, strike-body, hba-g96, hba-2x9 and vernier pick voices with chooseVoice beside NoteStack and Unison. Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes, and conduit's field_bus.h and crestline's peer_bus.h remain separate inter-instance buses.",
           seam: "modules/dsp/include/hba/dsp/{adsr.h, voice_allocator.h}",
           fixes: "The synths on adsr.h share one RTSan-checked envelope and one voice-stealing contract."
         },
@@ -3008,7 +3008,7 @@
           pill: "pill-ok",
           title: "hba::host::loadAudioFile",
           saving: "8/26 · 110 L shared",
-          summary: "datum, subprint, pole-field, recoil, isotidal, hba-g96, hba-2x9 and vernier decode a dropped or imported file with loadAudioFile; no product's plug-in code opens its own AudioFormatManager.",
+          summary: "kick-stencil, subprint, pole-field, recoil, isotidal, hba-g96, hba-2x9 and vernier decode a dropped or imported file with loadAudioFile; no product's plug-in code opens its own AudioFormatManager.",
           seam: "modules/plugin-host/include/hba/host/audio_file_loader.h",
           fixes: "One place for stereo/mono folding, length caps, NaN samples and the reason a file did not load."
         },
@@ -3072,7 +3072,7 @@
         { slug:"torus-glide", name:"Torus Glide", family:"Instrument", tier:"paid", hue:198, kind:"Pitch-manifold synth", loc:13771, params:113, presets:36, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:false },
         { slug:"strike-body", name:"Strike Body", family:"Instrument", tier:"paid", hue:350, kind:"Percussion synth", loc:11434, params:73, presets:100, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"Matrix", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:false },
         { slug:"subprint", name:"Subprint", family:"Instrument", tier:"paid", hue:166, kind:"Resampling bass synth", loc:14900, params:157, presets:40, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"Matrix", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:true },
-        { slug:"datum", name:"Datum", family:"Instrument", tier:"free", hue:130, kind:"Neuro kick synth", loc:15141, params:80, presets:36, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:false },
+        { slug:"kick-stencil", name:"Kick Stencil", family:"Instrument", tier:"free", hue:130, kind:"Neuro kick synth", loc:15141, params:80, presets:36, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:false, analyzer:false },
         { slug:"prism-vein", name:"Prism Vein", family:"Effect", tier:"paid", hue:212, kind:"Chord resonator & spectral FX", loc:11020, params:112, presets:50, gesture:true, fill:true, modMatrix:true, motion:false, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:false, mpe:false, analyzer:false },
         { slug:"hba-2x9", name:"HBA-2X9", family:"Instrument", tier:"paid", hue:12, kind:"VA & wavetable synth", loc:16363, params:88, presets:72, gesture:true, fill:true, modMatrix:false, motion:false, valueText:true, routes:"Custom", filter:true, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
         { slug:"continuum", name:"Continuum", family:"Effect", tier:"paid", hue:82, kind:"Phase-locked partial mover", loc:10181, params:107, presets:45, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },

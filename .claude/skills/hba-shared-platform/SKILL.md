@@ -62,7 +62,7 @@ lacks. Leave these as they are unless the ticket is a format change the founder 
 - Livecut Redux: its own state reading (it checks a format attribute), parameter layout, plug-in model and
   preset bank.
 - Cutline: its own Motion rows (its `Length` and `Send` keys) and a host order that mixes setup parameters in.
-- Kick Stencil (`datum`) and Strike Body: two one-shot hit envelopes and a single LFO on `hba/dsp/lane_math.h`
+- Kick Stencil and Strike Body: two one-shot hit envelopes and a single LFO on `hba/dsp/lane_math.h`
   rather than Motion lanes.
 - Backplane (`bench`), Phase Weld (`conduit`), Resolvent (`continuum`), Cutline, Subprint, Strike Body
   and Tract Form: the older `Matrix.{h,cpp}` instead of `RouteStore`, because they save the macros' names as

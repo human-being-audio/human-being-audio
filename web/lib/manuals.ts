@@ -4,7 +4,6 @@ import conduit from "../../products/conduit/docs/parameters.json" with { type: "
 import continuum from "../../products/continuum/docs/parameters.json" with { type: "json" };
 import crestline from "../../products/crestline/docs/parameters.json" with { type: "json" };
 import cutline from "../../products/cutline/docs/parameters.json" with { type: "json" };
-import datum from "../../products/datum/docs/parameters.json" with { type: "json" };
 import diptych from "../../products/diptych/docs/parameters.json" with { type: "json" };
 import halide from "../../products/halide/docs/parameters.json" with { type: "json" };
 import hatflux from "../../products/hatflux/docs/parameters.json" with { type: "json" };
@@ -12,6 +11,7 @@ import hba2x9 from "../../products/hba-2x9/docs/parameters.json" with { type: "j
 import hba3x12 from "../../products/hba-3x12/docs/parameters.json" with { type: "json" };
 import hbaG96 from "../../products/hba-g96/docs/parameters.json" with { type: "json" };
 import isotidal from "../../products/isotidal/docs/parameters.json" with { type: "json" };
+import kickStencil from "../../products/kick-stencil/docs/parameters.json" with { type: "json" };
 import kindred from "../../products/kindred/docs/parameters.json" with { type: "json" };
 import livecutRedux from "../../products/livecut-redux/docs/parameters.json" with { type: "json" };
 import lumenverb from "../../products/lumenverb/docs/parameters.json" with { type: "json" };
@@ -35,7 +35,6 @@ import conduitManual from "./manuals/conduit.ts";
 import continuumManual from "./manuals/continuum.ts";
 import crestlineManual from "./manuals/crestline.ts";
 import cutlineManual from "./manuals/cutline.ts";
-import datumManual from "./manuals/datum.ts";
 import diptychManual from "./manuals/diptych.ts";
 import halideManual from "./manuals/halide.ts";
 import hatfluxManual from "./manuals/hatflux.ts";
@@ -43,6 +42,7 @@ import hba2x9Manual from "./manuals/hba-2x9.ts";
 import hba3x12Manual from "./manuals/hba-3x12.ts";
 import hbaG96Manual from "./manuals/hba-g96.ts";
 import isotidalManual from "./manuals/isotidal.ts";
+import kickStencilManual from "./manuals/kick-stencil.ts";
 import kindredManual from "./manuals/kindred.ts";
 import livecutReduxManual from "./manuals/livecut-redux.ts";
 import lumenverbManual from "./manuals/lumenverb.ts";
@@ -195,7 +195,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   "orbit-tension": normalizeReference(orbitTension),
   crestline: normalizeReference(crestline),
   cutline: normalizeReference(cutline),
-  datum: normalizeReference(datum),
+  "kick-stencil": normalizeReference(kickStencil),
   diptych: normalizeReference(diptych),
   halide: normalizeReference(halide),
   subprint: normalizeReference(subprint),
@@ -228,7 +228,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   "orbit-tension": orbitTensionManual,
   crestline: crestlineManual,
   cutline: cutlineManual,
-  datum: datumManual,
+  "kick-stencil": kickStencilManual,
   diptych: diptychManual,
   halide: halideManual,
   subprint: subprintManual,

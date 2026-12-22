@@ -410,7 +410,7 @@ test("every plug-in page states its facts, offer, files, structured data and ins
 });
 
 // A free plug-in's page, listed whichever way lib/listing.ts is set.
-const SHOWCASE = "datum";
+const SHOWCASE = "kick-stencil";
 
 test("a plug-in page's showcase deck decodes, switches tracks and plays only on request", async ({
   page,
