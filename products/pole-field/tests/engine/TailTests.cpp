@@ -202,7 +202,7 @@ TEST_CASE("Pole Field's tail reads no parameter but Engine::kTailParams", "[engi
 
 TEST_CASE("Pole Field's tail is the one every corner and every reach of Drive and Asym give", "[engine][tail]") {
     const auto presets = factoryPresets();
-    REQUIRE(presets.size() >= 50);
+    REQUIRE(presets.size() == 100);
     pf::Engine engine;
     engine.prepare(48000.0, 4);
     for (const auto& [name, preset] : presets) {
