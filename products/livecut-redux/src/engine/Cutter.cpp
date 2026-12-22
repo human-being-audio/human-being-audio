@@ -1377,6 +1377,31 @@ void Cutter::startFractureCut(std::int64_t frame) noexcept HBA_NONBLOCKING {
     fractureReader.startCut(context);
 }
 
+void Cutter::feelBeat() noexcept HBA_NONBLOCKING {
+    PerformanceReader::Feel feel;
+    const Humanise humanise{humaniseAmount, seed};
+    if (!grid.bent() && humanise.amount <= 0) {
+        performanceReader->follow(feel);
+        return;
+    }
+    const auto perUnit = activePlan.beatsPerBar / activePlan.unitsPerBar;
+    const auto bars = std::floor(activePlan.start / activePlan.unitsPerBar);
+    const auto start = (activePlan.start - bars * activePlan.unitsPerBar) * perUnit;
+    const auto eighth = (activePlan.planned.end - activePlan.start) * perUnit / static_cast<double>(feel.kEighths);
+    const auto place = [&](std::size_t i) noexcept HBA_NONBLOCKING {
+        return grid.readAt(start + static_cast<double>(i) * eighth);
+    };
+    const auto from = place(0), length = place(feel.kEighths) - from;
+    const auto inBar = activePlan.phraseBar + static_cast<std::int64_t>(bars);
+    const auto first = static_cast<std::uint64_t>(std::llround(start / eighth));
+    for (std::size_t i = 1; i < feel.kEighths; ++i) {
+        const auto at = place(i);
+        feel.place[i] = (at - from + humanise.delay(inBar, first + i, place(i + 1) - at)) / length;
+        feel.gain[i] = humanise.gain(inBar, first + i);
+    }
+    performanceReader->follow(feel);
+}
+
 void Cutter::renderPerformance(float& left, float& right, std::int64_t bar, double beats) noexcept HBA_NONBLOCKING {
     const auto& move = activePlan.planned.move;
     // Follow the grid as it plays and only re-time the part of a gate not already heard.
@@ -1411,6 +1436,8 @@ void Cutter::renderPerformance(float& left, float& right, std::int64_t bar, doub
         gain = lc::sliceEnvelope(cursor.age, cursor.attackFrames, cursor.releaseFrames, performanceGate,
                                  sliceEnvelope.curve);
     }
+    if (performanceAge == 0)
+        feelBeat();
     const auto played =
         performanceReader->processShaped({left, right}, move, performanceAge++, performanceFrames, gain, declickFrames);
     left = played.left;

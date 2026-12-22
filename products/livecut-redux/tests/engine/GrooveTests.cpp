@@ -29,7 +29,8 @@ constexpr std::array<double, 16> kStraight{};
 struct Break {
     std::vector<std::int64_t> hits;
     std::vector<float> samples;
-    Break(const std::array<double, 16>& late, int bars) : samples(static_cast<std::size_t>(std::ceil(bars * 4 * kBeat))) {
+    Break(const std::array<double, 16>& late, int bars)
+        : samples(static_cast<std::size_t>(std::ceil(bars * 4 * kBeat))) {
         for (int step = 0; step < bars * 16; ++step) {
             const double ms = late[static_cast<std::size_t>(step % 16)];
             if (std::isnan(ms))
@@ -114,11 +115,11 @@ TEST_CASE("Groove opens each cut on the hit the break plays there, attack and al
                 continue;
             ++cuts;
             // Its block's own hit comes 1 ms in, give or take the detector's half a millisecond.
-            const auto source = std::llround(block * kBeat / 4 +
-                                             kDrummer[static_cast<std::size_t>(std::llround(block)) % 16] * kRate / 1000);
+            const auto source = std::llround(
+                block * kBeat / 4 + kDrummer[static_cast<std::size_t>(std::llround(block)) % 16] * kRate / 1000);
             onHit += ms(source - cut.sourceFrame) >= 0 && ms(source - cut.sourceFrame) < 2;
-            const auto place = std::llround(due(cut) * kBeat / 4 +
-                                            kDrummer[static_cast<std::size_t>(std::llround(due(cut))) % 16] * kRate / 1000);
+            const auto place = std::llround(
+                due(cut) * kBeat / 4 + kDrummer[static_cast<std::size_t>(std::llround(due(cut))) % 16] * kRate / 1000);
             inTime += std::abs(ms(place - cut.outputFrame)) < 2;
         }
         return std::tuple{cuts, onHit, inTime};
@@ -240,4 +241,68 @@ TEST_CASE("Turning Groove or Humanise on and off never moves the phrase", "[groo
     }
     CHECK_FALSE(bad);
     CHECK(turns > 100000);
+}
+
+TEST_CASE("Flip lays its drums on the break's own timing, and Humanise loosens them", "[groove][performance]") {
+    // Where each drum Flip laid was played: its bar, its eighth of a beat, and milliseconds from the straight one.
+    struct Laid {
+        std::int64_t bar;
+        int eighth;
+        double late;
+    };
+    const Break drums(kDrummer, 16);
+    const auto perform = [&](double groove, double humanise) {
+        auto cutter = std::make_unique<Cutter>();
+        cutter->prepare(kRate);
+        Performance performance;
+        performance.enabled = true;
+        performance.pins.fill(encodePin({true, Gesture::flip, .25f, .5f, 1}));
+        cutter->setPerformance(performance);
+        cutter->setGroove(groove);
+        cutter->setHumanise(humanise);
+        auto report = std::make_unique<lc::PhraseReport>();
+        std::vector<Laid> laid;
+        std::int64_t starts = 0;
+        for (std::size_t i = 0; i < drums.samples.size(); ++i) {
+            const double beats = static_cast<double>(i) / kBeat, bar = std::floor(beats / 4 + 1e-9);
+            float left = drums.samples[i], right = left;
+            cutter->process(&left, &right, 1, {kBpm, 4},
+                            {static_cast<std::int64_t>(bar), std::max(0., beats - 4 * bar)});
+            const auto cursor = cutter->sliceCursor();
+            if (cursor.performance && cursor.age == 0)
+                starts = static_cast<std::int64_t>(i);
+            if (!cursor.performance || cursor.age != cursor.frames - 1)
+                continue;
+            cutter->reportPhrase(*report);
+            const auto& block = report->blocks[static_cast<std::size_t>(report->blockCount - 1)];
+            for (std::size_t n = 0; n < block.drumCount; ++n) {
+                const double at = static_cast<double>(starts) + static_cast<double>(block.drums[n].at) * cursor.frames;
+                const double eighth =
+                    std::round(static_cast<double>(starts) * 4 / kBeat) * 2 + std::round(block.drums[n].at * 8);
+                laid.push_back({static_cast<std::int64_t>(eighth) / 32, static_cast<int>(eighth) % 32,
+                                ms(std::llround(at - eighth * kBeat / 8))});
+            }
+        }
+        CHECK(cutter->error() == Cutter::Error::none);
+        return laid;
+    };
+    const auto straight = perform(0, 0), grooved = perform(1, 0), loose = perform(0, 1);
+    REQUIRE(straight.size() > 60);
+    REQUIRE(straight.size() == grooved.size());
+    REQUIRE(straight.size() == loose.size());
+    int onBreak = 0, played = 0, moved = 0;
+    for (std::size_t i = 0; i < straight.size(); ++i) {
+        CHECK(std::abs(straight[i].late) < .1);
+        CHECK(loose[i].late > -.1);
+        CHECK(loose[i].late < ms(std::llround(Humanise::kDelayBeats * kBeat)) + .1);
+        moved += loose[i].late > .5;
+        const auto hit = kDrummer[static_cast<std::size_t>(grooved[i].eighth / 2)];
+        if (grooved[i].bar < 3 || grooved[i].eighth % 2 != 0 || std::isnan(hit))
+            continue;
+        ++played;
+        onBreak += std::abs(grooved[i].late - hit) < 2;
+    }
+    CHECK(played > 15);
+    CHECK(onBreak == played);
+    CHECK(moved > std::ssize(loose) / 2);
 }

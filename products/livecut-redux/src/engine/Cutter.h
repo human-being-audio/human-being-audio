@@ -301,6 +301,8 @@ public:
     double beatsToLoopEnd(std::int64_t bar, double beats) const noexcept HBA_NONBLOCKING;
     // Lays the grid out for this bar, from the swing, groove, humanise and seed in force.
     void layGrid(std::int64_t bar, double beats, const Timing& timing) noexcept HBA_NONBLOCKING;
+    // Tells the reader where Flip may lay its drums in the beat about to play, from Groove and Humanise.
+    void feelBeat() noexcept HBA_NONBLOCKING;
     // The block playing, laid out in samples again from the host's place.
     void retimeBlock(std::int64_t bar, double beats, const Timing& timing) noexcept HBA_NONBLOCKING;
     double physicalDistance(double phraseUnits, std::int64_t bar, double beats,

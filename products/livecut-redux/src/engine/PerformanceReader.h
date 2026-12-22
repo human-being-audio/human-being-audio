@@ -116,11 +116,21 @@ class PerformanceReader {
         return out;
     }
 
+    // Where each eighth of a beat plays, as a share of the beat, and how loud a drum Flip lays there is.
+    struct Feel {
+        static constexpr std::size_t kEighths = 8;
+        std::array<double, kEighths> place{0, .125, .25, .375, .5, .625, .75, .875};
+        std::array<float, kEighths> gain{1, 1, 1, 1, 1, 1, 1, 1};
+    };
+    // For the beat about to start.
+    void follow(const Feel& next) noexcept HBA_NONBLOCKING { feel = next; }
+
     // A step of the new rhythm, in frames of its beat, and the earlier drum that plays there.
     struct DrumSlice {
         int start, stop, gate;
         std::int64_t source;
         Drum drum;
+        float gain = 1;
     };
     // Counts the beats Flip has laid drums over, so a caller can tell a new one.
     unsigned flips() const noexcept HBA_NONBLOCKING { return flipCount; }
@@ -186,7 +196,9 @@ class PerformanceReader {
         int start;
         Drums keeps = 0; // the drum whose place it took
         double at = 0;   // that place, in beats
+        float gain = 1;
     };
+    Feel feel{};
     std::array<Step, 4> steps{};
     std::size_t stepCount = 0;
     int stepsEnd = 0;
@@ -200,6 +212,9 @@ class PerformanceReader {
     }
     static int step(int eighth, int length) noexcept HBA_NONBLOCKING {
         return static_cast<int>(std::lround(length * (eighth / 8.)));
+    }
+    Step laid(std::size_t eighth, int length) const noexcept HBA_NONBLOCKING {
+        return {.start = static_cast<int>(std::lround(length * feel.place[eighth])), .gain = feel.gain[eighth]};
     }
     int closing(int length) const noexcept HBA_NONBLOCKING { return std::max(1, std::min(release / 3, length / 32)); }
     // The drums a step of the new rhythm may hold, those of them it would rather, and those to take when the break has
@@ -285,7 +300,7 @@ class PerformanceReader {
     void layRhythm(const PerformanceMove& move, int length) noexcept HBA_NONBLOCKING {
         const auto& grid = rhythm(move);
         for (stepCount = 0; grid[stepCount] < 8; ++stepCount)
-            steps[stepCount] = {step(grid[stepCount], length)};
+            steps[stepCount] = laid(static_cast<std::size_t>(grid[stepCount]), length);
         stepsEnd = length;
         drumsLaid = opensOnSnare = false;
         if (move.hits != lc::FlipHits::backbeat)
@@ -408,8 +423,12 @@ class PerformanceReader {
                     next = other.at;
             }
             const int start = steps[j].start, stop = j + 1 < stepCount ? steps[j + 1].start : stepsEnd;
-            drumSlices[count++] = {start, stop, start + static_cast<int>(std::min<Frame>(stop - start, next - hit->at)),
-                                   hit->at, drums.drum(*hit)};
+            drumSlices[count++] = {start,
+                                   stop,
+                                   start + static_cast<int>(std::min<Frame>(stop - start, next - hit->at)),
+                                   hit->at,
+                                   drums.drum(*hit),
+                                   steps[j].gain};
         }
     }
 
@@ -452,7 +471,7 @@ class PerformanceReader {
                 }();
                 if (!source)
                     return input;
-                current = *source;
+                current = {source->left * sp.gain, source->right * sp.gain};
             }
             if (i + 1 < count)
                 return blend({}, current, gate(sp.gate));
