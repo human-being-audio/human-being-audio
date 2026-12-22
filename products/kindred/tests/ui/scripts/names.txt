@@ -29,16 +29,19 @@ named
 focus 3 0
 tick 10
 named
+focus 3 1
+tick 10
+named
+focus 3 2
+tick 10
+named
+focus 3 3
+tick 10
+named
 focus 3 4
 tick 10
 named
 focus 3 5
-tick 10
-named
-focus 3 6
-tick 10
-named
-focus 3 7
 tick 10
 named
 focus 4 0
