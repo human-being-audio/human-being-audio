@@ -127,6 +127,12 @@ class Pattern {
         }
     }
 
+    // The host has moved on by this much of a step more than its tempo said it would (less when negative).
+    void follow(double steps) noexcept HBA_NONBLOCKING {
+        stepIn_ -= steps * period_;
+        releaseIn_ -= steps * period_;
+    }
+
     // Counting down in samples makes each block subtraction exact. Keep the
     // fraction across steps and rescale only when the tempo or division changes.
     template <class Off, class On>
