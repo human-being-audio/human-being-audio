@@ -237,8 +237,8 @@ class Composer final : public Zone {
         add(review, "Review").setButtonText("Retry once if no take is usable");
         review.setTitle(review.getButtonText());
         review.setMouseClickGrabsKeyboardFocus(false);
-        review.setTooltip("If no take survives the local checks, send the same inputs once more. A second paid call, "
-                          "so the prices show both.");
+        review.setTooltip("If no take survives the local checks, send the same inputs once more, with the draft and "
+                          "why it failed. A second paid call, so the prices show both.");
         field(brief, "Brief", "Describe what you want to hear", 500, {}, 38).setMultiLine(true, true);
         brief.setFont(font(14));
         brief.setIndents(9, 4);

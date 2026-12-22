@@ -8,6 +8,7 @@ trap 'rm -rf "$stage"' EXIT
 root="$stage/$NAME"
 mkdir -p "$root/VST3" "$root/Standalone" dist
 places=
+plugins=$(python3 factory/release/release.py plugins "$PRODUCT")
 while IFS=$'\t' read -r -u 3 key name identifier formats; do
     cp -a "$PAYLOAD/VST3/$name.vst3" "$root/VST3/"
     places+="  VST3/$name.vst3 into ~/.vst3/"
@@ -20,7 +21,7 @@ while IFS=$'\t' read -r -u 3 key name identifier formats; do
     if [[ ,$formats, == *,Standalone,* ]]; then
         install -m 755 "$PAYLOAD/Standalone/$name" "$root/Standalone/$name"
     fi
-done 3< <(python3 factory/release/release.py plugins "$PRODUCT")
+done 3<<< "$plugins"
 if [[ -f $root/Standalone/$NAME ]]; then
     places+="
   Standalone/$NAME, the app, into ~/.local/bin/$(printf '%s' "$NAME" | tr '[:upper:] ' '[:lower:]-')"

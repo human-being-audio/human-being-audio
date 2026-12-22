@@ -484,9 +484,8 @@ class CatalogueNameTests(unittest.TestCase):
             self.fail(
                 f"{repo_rules.AGENTS_GUIDE}'s `products/` list names every product in studio.json, one "
                 'bullet each: "  - `<slug>` — <what it is, from the product\'s README> (JUCE 9 + Visage 1.0)". '
-                "Add a bullet for each missing product at the end of the list, remove any for a product "
-                "studio.json no longer has, and name the product in the studio kit paragraph's list of "
-                "products built on it:\n" + "\n".join(gaps)
+                "Add a bullet for each missing product at the end of the list, and remove any for a product "
+                "studio.json no longer has:\n" + "\n".join(gaps)
             )
 
     def test_product_list_gaps_name_each_product_left_out(self):
@@ -503,6 +502,59 @@ class CatalogueNameTests(unittest.TestCase):
             )
             (root / repo_rules.AGENTS_GUIDE).write_text(guide.replace("`products/`", "`items/`"), encoding="utf-8")
             self.assertEqual(repo_rules.product_list_gaps(root), ["AGENTS.md: no '- `products/`:' list"])
+
+    def test_the_guides_say_what_the_catalogue_says(self):
+        gaps = repo_rules.catalogue_fact_gaps()
+        if gaps:
+            self.fail(
+                f"{repo_rules.README} and {repo_rules.AGENTS_GUIDE} say which products are released, free or in "
+                "development as studio.json does. Correct each of these:\n" + "\n".join(gaps)
+            )
+
+    def test_catalogue_fact_gaps_name_each_statement_studio_json_contradicts(self):
+        studio = {
+            "products": {
+                "ab": {"name": "Ab", "tier": "free"},
+                "cd": {"name": "Cd", "tier": "free"},
+                "ef": {"name": "Ef", "tier": "paid"},
+                "gh": {"name": "Gh", "tier": "free", "stage": "development"},
+                "ij": {"name": "Ij", "tier": "free", "stage": "development"},
+            }
+        }
+        readme = (
+            "Ab and Cd are free to download.\n\n"
+            "The studio makes 3 plugins. [Ab](products/ab), [Cd](products/cd) and [Ef](products/ef).\n"
+        )
+        guide = (
+            "- `products/`:\n  - `ab` — A kick\n  - `cd` — A snare\n  - `ef` — A hat\n"
+            "  - `gh` — A clap, in development (JUCE)\n  - `ij` — A tom, in development (JUCE)\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(
+                root,
+                {
+                    "studio.json": json.dumps(studio),
+                    repo_rules.README: readme,
+                    repo_rules.AGENTS_GUIDE: guide,
+                },
+            )
+            self.assertEqual(repo_rules.catalogue_fact_gaps(root), [])
+            del studio["products"]["gh"]["stage"]
+            studio["products"]["ef"]["stage"] = "development"
+            studio["products"]["kl"] = {"name": "Kl", "tier": "paid"}
+            (root / "studio.json").write_text(json.dumps(studio), encoding="utf-8")
+            self.assertEqual(
+                repo_rules.catalogue_fact_gaps(root),
+                [
+                    'README.md: say "The studio makes 4 plugins."',
+                    'README.md: say "Ab, Cd and Gh are free to download"',
+                    "README.md: name Gh beside the others, linked to products/gh, and what it does",
+                    "README.md: name Kl beside the others, linked to products/kl, and what it does",
+                    'AGENTS.md: say "in development" in the bullet of ef',
+                    'AGENTS.md: drop "in development" from the bullet of gh',
+                ],
+            )
 
     def test_agents_guide_keeps_each_line_short(self):
         long_lines = repo_rules.long_guide_lines()
@@ -3897,6 +3949,37 @@ class UnzipTests(unittest.TestCase):
                     ".github/workflows/b.yml:1: run: unzip tools.zip",
                     'factory/release/a.sh:1: unzip -q "$zip" -d "$dir"',
                     'factory/release/a.sh:4: curl -o x.zip "$url" && unzip x.zip',
+                ],
+            )
+
+
+class HiddenListFailureTests(unittest.TestCase):
+    def test_no_loop_reads_a_command_whose_failure_it_hides(self):
+        hits = repo_rules.hidden_list_failure_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Take the list first (`list=$(command)`, which `set -e` sees fail), then loop with "
+                '`done <<< "$list"`. When the command in `done < <(command)` fails, the loop runs zero times and '
+                "the step passes with nothing checked:\n" + "\n".join(hits)
+            )
+
+    def test_the_rule_finds_loops_and_spares_comments_and_taken_lists(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "factory/release/a.sh": "while read -r x; do echo; done 3< <(list)\n# done < <(list)\n",
+                    "factory/release/b.sh": 'list=$(cmd)\nwhile read -r x; do echo; done <<< "$list"\ndiff <(a) <(b)\n',
+                    ".github/workflows/c.yml": "          done < <(python3 list.py)\n",
+                    "web/scripts/d.sh": "done < <(list)\n",
+                },
+            )
+            self.assertEqual(
+                repo_rules.hidden_list_failure_hits(files, root),
+                [
+                    ".github/workflows/c.yml:1: done < <(python3 list.py)",
+                    "factory/release/a.sh:1: while read -r x; do echo; done 3< <(list)",
                 ],
             )
 
