@@ -100,7 +100,7 @@ inline double combDampPole(double shape, double sampleRate = 48000.0) noexcept H
     return std::pow(a48, 48000.0 / std::max(8000.0, sampleRate));
 }
 
-// Exact small-signal complex transfer function H(e^{j*w}) of a single Halide filter at freqHz.
+// Exact small-signal complex transfer function H(e^{j*w}) of a single Nitride filter at freqHz.
 inline std::complex<double> filterComplex(const FilterSpec& spec, double freqHz,
                                           double sampleRate) noexcept HBA_NONBLOCKING {
     using C = std::complex<double>;

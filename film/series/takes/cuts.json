@@ -109,14 +109,14 @@
       {"file": "diptych/takes/halo.mov", "onset": 3.623584, "sha256": "931d52797381c4ce40e631d78d477de1b2f27952eaa83ea1fea522a1af59b9dd", "bar": 5}
     ]
   },
-  "halide": {
+  "nitride": {
     "xy": [2480, 1118],
     "focus": [32, 122, 2500, 716],
     "detail": "05-wavetable-and-warp.webp",
     "shots": [
-      {"file": "halide/takes/wave.mov", "onset": 4.044879, "sha256": "2a8b2a5129d41efcf78188efd9b4091674ba9d3eaa4a77fdbac12faede8fce83", "bar": 5},
-      {"file": "halide/takes/fm.mov", "onset": 1.655636, "sha256": "dfc4458510bde45b7621af0c3ca1ebe274aaa8e5a29b52112be6b9d07c8b9382", "bar": 3},
-      {"file": "halide/takes/acid.mov", "onset": 1.627996, "sha256": "fdede0a0d6ddbb6be2502ec2b211d4db4542566674f40817e27deb1a06efc99d", "bar": 5}
+      {"file": "nitride/takes/wave.mov", "onset": 4.044879, "sha256": "2a8b2a5129d41efcf78188efd9b4091674ba9d3eaa4a77fdbac12faede8fce83", "bar": 5},
+      {"file": "nitride/takes/fm.mov", "onset": 1.655636, "sha256": "dfc4458510bde45b7621af0c3ca1ebe274aaa8e5a29b52112be6b9d07c8b9382", "bar": 3},
+      {"file": "nitride/takes/acid.mov", "onset": 1.627996, "sha256": "fdede0a0d6ddbb6be2502ec2b211d4db4542566674f40817e27deb1a06efc99d", "bar": 5}
     ]
   },
   "subprint": {

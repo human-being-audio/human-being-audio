@@ -118,12 +118,12 @@
                          ["PeakMantleModCurves", "lane3Curve", "lane3Curve"], ["PeakMantleModCurves", "lane4Curve", "lane4Curve"]],
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-506B6D74"
     },
-    "halide": {
-      "vst3": "Halide", "root": "Halide", "nameAttr": "HalidePresetName", "laneOffset": 1,
+    "nitride": {
+      "vst3": "Nitride", "root": "Nitride", "nameAttr": "NitridePresetName", "laneOffset": 1,
       "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
-      "metaChildAttrs": [["HalideCurves", "lane1Curve", "lane1Curve"], ["HalideCurves", "lane2Curve", "lane2Curve"],
-                         ["HalideCurves", "lane3Curve", "lane3Curve"], ["HalideCurves", "lane4Curve", "lane4Curve"]],
-      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-486C6465"
+      "metaChildAttrs": [["NitrideCurves", "lane1Curve", "lane1Curve"], ["NitrideCurves", "lane2Curve", "lane2Curve"],
+                         ["NitrideCurves", "lane3Curve", "lane3Curve"], ["NitrideCurves", "lane4Curve", "lane4Curve"]],
+      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-4E747264"
     },
     "prism-vein": {
       "vst3": "Prism Vein", "root": "PrismVein", "nameAttr": "PrismVeinPresetName", "laneOffset": 4,

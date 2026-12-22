@@ -217,7 +217,7 @@ def parts_for(name, shots):
         "subprint": parts.subprint,
         "torus-glide": parts.torus,
         "hba-g96": parts.hba_g96,
-        "halide": parts.halide,
+        "nitride": parts.nitride,
         "vernier": parts.vernier,
         "vitrelith": parts.vitrelith,
         "hba-2x9": parts.hba-2x9,
@@ -239,7 +239,7 @@ def sections(name, shots):
         "subprint": ("step", "half", "jungle", "step"),
         "torus-glide": ("half", "broken", "triplet", "pulse"),
         "hba-g96": ("half", "step", "broken", "shuffle"),
-        "halide": ("half", "shuffle", "pulse", "broken"),
+        "nitride": ("half", "shuffle", "pulse", "broken"),
         "vernier": ("jungle", "half", "step", "jungle"),
         "vitrelith": ("triplet", "triplet", "half", "triplet"),
         "hba-2x9": ("half", "shuffle", "step", "step"),
@@ -290,7 +290,7 @@ def sections(name, shots):
     elif name == "hba-g96":
         layers = 0.56 * filt(a, 200) + 0.93 * b + 0.66 * echo(filt(c, 315), 0.75, -10, 3)
         tail = c + a * 0.5
-    elif name == "halide":
+    elif name == "nitride":
         layers = 0.45 * filt(a, 220) + 0.78 * echo(filt(b, 320), 0.75, -10, 4) + c * 0.88
         tail = b
     elif name == "vernier":

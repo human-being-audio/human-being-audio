@@ -22,12 +22,12 @@ const order = (
   customer_id: "cus_1",
   discount_amount: 0,
   id,
-  items: [{ amount: 4900, id: `${id}-item`, label: "Halide", tax_amount: 0 }],
+  items: [{ amount: 4900, id: `${id}-item`, label: "Nitride", tax_amount: 0 }],
   metadata: {},
   modified_at: null,
   net_amount: 4900,
   paid: true,
-  product: { id: "prod-1", name: "Halide" },
+  product: { id: "prod-1", name: "Nitride" },
   refunded_amount: 0,
   refunded_tax_amount: 0,
   status: "paid",
@@ -39,8 +39,8 @@ const order = (
 
 const youtube = {
   buyer: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-  item: "halide",
-  utm_campaign: "halide",
+  item: "nitride",
+  utm_campaign: "nitride",
   utm_medium: "video",
   utm_source: "youtube",
 };
@@ -88,7 +88,7 @@ void test("orders that kept money are grouped by source, medium and campaign, ne
   const rows = bySource(soldOrders(ORDERS));
   assert.deepEqual(rows, [
     {
-      campaign: "halide",
+      campaign: "nitride",
       medium: "video",
       orders: 2,
       revenue: { EUR: 4500, USD: 4900 },
@@ -114,7 +114,7 @@ void test("orders that kept money are grouped by source, medium and campaign, ne
     formatReport(rows),
     [
       "source      medium  campaign            orders  revenue",
-      "youtube     video   halide              2       EUR 45.00, USD 49.00",
+      "youtube     video   nitride             2       EUR 45.00, USD 49.00",
       "(none)      (none)  (none)              1       USD 199.00",
       "newsletter  email   newsletter-2027-01  1       USD 100.00",
     ].join("\n")

@@ -8701,7 +8701,7 @@
       ]
     }
   ],
-  "halide": [
+  "nitride": [
     {
       "id": "01-ultraviolet-veil",
       "title": "Ultraviolet Veil",
@@ -8710,7 +8710,7 @@
       "key": "F min",
       "note": "Transwave Air 5x unison through parallel Sine LP 24 and 6-stage Phase Warp with Hadamard crystal echo",
       "duration": 5.2,
-      "src": "/audio/halide/01-ultraviolet-veil.mp3",
+      "src": "/audio/nitride/01-ultraviolet-veil.mp3",
       "peaks": [
         33,
         50,
@@ -8786,7 +8786,7 @@
       "key": "F min",
       "note": "Tine Electric wavetable with thru-zero FM bell partials, Tine Strike exciter, and 3-phase Symphonic Ensemble",
       "duration": 5.2,
-      "src": "/audio/halide/02-silver-tines.mp3",
+      "src": "/audio/nitride/02-silver-tines.mp3",
       "peaks": [
         95,
         78,
@@ -8862,7 +8862,7 @@
       "key": "F min",
       "note": "Pluck String and Mallet Strike through key-tracked Comb+ resonance and dotted-eighth diffused echo",
       "duration": 5.2,
-      "src": "/audio/halide/03-comb-marimba.mp3",
+      "src": "/audio/nitride/03-comb-marimba.mp3",
       "peaks": [
         100,
         51,
@@ -8938,7 +8938,7 @@
       "key": "F min",
       "note": "Expressive legato Sine LP 24 singing lead with smooth portamento glide and PhaseBend harmonics",
       "duration": 5.2,
-      "src": "/audio/halide/04-liquid-sine-lead.mp3",
+      "src": "/audio/nitride/04-liquid-sine-lead.mp3",
       "peaks": [
         91,
         90,
@@ -9014,7 +9014,7 @@
       "key": "F min",
       "note": "Five-voice saw stack through Cross-FB Sine LP 24 and Morph 12 with Quartic ADAA1 drive and pitch-locked sub",
       "duration": 5.2,
-      "src": "/audio/halide/05-quartic-reese.mp3",
+      "src": "/audio/nitride/05-quartic-reese.mp3",
       "peaks": [
         100,
         96,
@@ -9090,7 +9090,7 @@
       "key": "F min",
       "note": "Resonant Sweep chords through Series Comp LP 24 and Phase Warp into dotted-eighth crystal dub echo",
       "duration": 5.2,
-      "src": "/audio/halide/06-dub-quartz-stab.mp3",
+      "src": "/audio/nitride/06-dub-quartz-stab.mp3",
       "peaks": [
         78,
         33,

@@ -44,7 +44,7 @@ class RouteTests(unittest.TestCase):
         expected = {
             "hba-2x9": 32,
             "subprint": 32,
-            "halide": 48,
+            "nitride": 48,
             "vernier": 32,
             "varactor": 48,
             "vitrelith": 48,

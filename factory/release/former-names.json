@@ -82,6 +82,14 @@
       "pluginCode": "Aprt"
     }
   ],
+  "nitride": [
+    {
+      "slug": "halide",
+      "name": "Halide",
+      "bundle": "com.humanbeingmusic.halide",
+      "pluginCode": "Hlde"
+    }
+  ],
   "orbit-tension": [
     {
       "slug": "coriolis",

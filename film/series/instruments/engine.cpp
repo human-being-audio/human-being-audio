@@ -231,7 +231,7 @@ Audio render(const Json& r) {
         return play<tg::Engine>(r, tg::parsePresetJson(text), tg::findParam);
     if (slug == "hba-g96")
         return play<ts::Engine>(r, ts::parsePreset(text), ts::findParam);
-    if (slug == "halide")
+    if (slug == "nitride")
         return play<hl::Engine>(r, hl::parsePreset(text), hl::findParam);
     if (slug == "vernier")
         return play<vn::Engine>(r, vn::parsePreset(text), vn::findParam);

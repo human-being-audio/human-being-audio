@@ -91,7 +91,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Playable 2D Voronoi granular synth that turns any recording or soundscape into liquid pads, keys and clouds.",
       },
       {
-        slug: "halide",
+        slug: "nitride",
         why: "Crystalline wavetable and thru-zero linear FM poly synth with ten nonlinear filters and Hadamard space for keys, pads, bells and modern bass.",
       },
       {

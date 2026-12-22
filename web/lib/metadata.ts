@@ -151,7 +151,7 @@ const SHORT_KIND: Partial<Record<ProductSlug, string>> = {
   "peak-mantle": "Multiband limiter",
   cutline: "Drum machine & sequencer",
   diptych: "Dual filter & mod matrix",
-  halide: "Wavetable & FM synth",
+  nitride: "Wavetable & FM synth",
   kindred: "Drum sampler & sample map",
   "prism-vein": "Chord resonator",
   hitglide: "Ballistic pitch synth",

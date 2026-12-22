@@ -27,7 +27,7 @@ The other 78 clips come from the remaining 13 products' own renderers. This tool
 - `hitglide/` — 6 clips rendered by `rc-render` from `rc_engine` (`Neuro F2 Drop`, `Bucephalus Ball`, `Cowbell Drop`, `Club Rim Build`, `Boom Bap Flip`, and `Glass Swell`).
 - `hba-g96/` — 6 clips rendered by `ts-render` from `ts_engine` (`Glacial Choir`, `Neuro Voronoi Reese`, `Micro Crystal Loom`, `UKG Velvet Chords`, `Neo-Soul Tines`, and `Dreamwave Cloud`).
 - `orbit-tension/` — 6 clips rendered by `co-render` from `co_engine` (`Reese VDP Snarl`, `94 Amens Phaser-DDL`, `Vortex Cycloid Scatter`, `Ducking Warehouse Halo`, `Memphis Cowbell Cavity`, and `Velvet Vortex Cloud`).
-- `halide/` — 6 clips rendered by `hl-render` from `hl_engine` (`Ultraviolet Veil`, `Silver Tines`, `Comb Marimba`, `Liquid Sine Lead`, `Quartic Reese`, and `Dub Quartz Stab`).
+- `nitride/` — 6 clips rendered by `hl-render` from `hl_engine` (`Ultraviolet Veil`, `Silver Tines`, `Comb Marimba`, `Liquid Sine Lead`, `Quartic Reese`, and `Dub Quartz Stab`).
 - `vernier/` — 6 clips rendered by `vn-render` from `vn_engine`, each a factory preset with one of its macros moving across the clip (`Jungle Rinse`, `Midnight Reese`, `Garage Chop`, `Juke Stutter`, `Warehouse Stab`, and `Metal Bloom`), levelled to about −14.5 LUFS under a −1.5 dBTP ceiling.
 - `vitrelith/` — 6 clips rendered by `vt-render` from `vt_engine` (`Berlin Pipe Stab`, `Sub Vitrelith Reese`, `Rose Crystal EP`, `Stretched Latex Snap`, `Bowed Crystal Cathedral`, and `Cyber Cello MPE`).
 - `afterbar/` — 6 clips rendered outside this tool (`Night Relay`, `One key`, `Lift`, `Leave space`, `Push the beat`, and `Into threes`).
