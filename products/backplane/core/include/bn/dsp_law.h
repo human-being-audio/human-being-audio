@@ -86,10 +86,6 @@ inline double lr4LowpassMag(double hz, double splitHz, double sr) noexcept {
     return std::abs(lr4Lp(hz, clampSubSplitHz(splitHz, sr), sr));
 }
 
-inline double lr4HighpassMag(double hz, double splitHz, double sr) noexcept {
-    return std::abs(lr4Hp(hz, clampSubSplitHz(splitHz, sr), sr));
-}
-
 // Exact bilinear ThreeBandSplit band transfer functions matching hba::dsp::ThreeBandSplit:
 //   Low(s)  = AP_hi(s) * LP_lo^2(s)
 //   Mid(s)  = LP_hi^2(s) * HP_lo^2(s)
