@@ -91,6 +91,7 @@ struct Engine::Impl {
     double shiftRatio = 1.0;
     double smShiftBlend = 0.0, smSmear = 0.0, smSpring = 0.0, smThrow = 0.0;
     double reverseRamp = 0.0, reverseStep = 1.0 / 1440.0;
+    double busRamp = 0.0, busStep = 1.0 / 480.0; // 0: the dry signal passes by Tape Bus, 1: through it
     double kickReturn = 0.0, kickReturnCoef = 0.999;
     bool kickWasOn = false;
     std::uint32_t kickSeed = 1u;
@@ -206,6 +207,7 @@ struct Engine::Impl {
         rmsCoef = hba::dsp::onePoleCoef(0.040, dt);
         doorStep = 1.0 / std::max(1.0, 0.008 * sr);
         reverseStep = 1.0 / std::max(1.0, 0.03 * sr);
+        busStep = 1.0 / std::max(1.0, 0.01 * sr);
         historyBinSamples = std::max(1, static_cast<int>(std::lround(kTapeHistoryBinMs * 0.001 * sr)));
         shiftL.prepare(sr);
         shiftR.prepare(sr);
@@ -256,26 +258,32 @@ struct Engine::Impl {
         reset();
     }
 
-    // What the tape holds of its input: the heads, loop, spring, filters, limiter and followers.
-    void clearAudio() noexcept HBA_NONBLOCKING {
+    void clearBus() noexcept HBA_NONBLOCKING {
         busTapeL.reset();
         busTapeR.reset();
-        loopTapeL.reset();
-        loopTapeR.reset();
         busOsL.reset();
         busOsR.reset();
+        busSubDelay.clear();
+        busTone.reset();
+        drySubSplitL.reset();
+        drySubSplitR.reset();
+    }
+
+    // What the tape holds of its input: the heads, loop, spring, filters, limiter and followers.
+    void clearAudio() noexcept HBA_NONBLOCKING {
+        clearBus();
+        loopTapeL.reset();
+        loopTapeR.reset();
         loopOsL.reset();
         loopOsR.reset();
         busDryDelayL.clear();
         busDryDelayR.clear();
-        busSubDelay.clear();
         lastFluxH = 0.0;
         lastFluxM = 0.0;
         lastCapstanDrift = 0.0;
         tapeSatEnv = 0.0;
         motorSpeed = 1.0;
         brakeDelayMs = 0.0;
-        busTone.reset();
         wetTone.reset();
         ringL.reset();
         ringR.reset();
@@ -293,8 +301,6 @@ struct Engine::Impl {
         dubHpR.reset();
         loopSubSplitL.reset();
         loopSubSplitR.reset();
-        drySubSplitL.reset();
-        drySubSplitR.reset();
         wetSubSplitL.reset();
         wetSubSplitR.reset();
         wetOutSubSplitL.reset();
@@ -679,6 +685,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         if (!d.primed) {
             d.primed = true;
+            d.busRamp = tapeInDry ? 1.0 : 0.0;
             d.smDrive = static_cast<double>(p[ParamId::drive]);
             d.smBias = static_cast<double>(p[ParamId::bias]);
             d.smWow = static_cast<double>(p[ParamId::wow]);
@@ -780,7 +787,12 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double alignedDryR = d.busDryDelayR.process(inR);
         double dryL = alignedDryL;
         double dryR = alignedDryR;
-        if (tapeInDry) {
+        // Turning Tape Bus on or off crosses over between the two, and the tape starts with nothing on it.
+        if (tapeInDry && d.busRamp <= 0.0)
+            d.clearBus();
+        d.busRamp = tapeInDry ? std::min(1.0, d.busRamp + d.busStep) : std::max(0.0, d.busRamp - d.busStep);
+        if (d.busRamp > 0.0) {
+            double busL = 0.0, busR = 0.0;
             if (subLock) {
                 double lowL = 0.0, highL = 0.0, lowR = 0.0, highR = 0.0;
                 d.drySubSplitL.process(d.subCoefs, inL, lowL, highL);
@@ -791,15 +803,18 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 double hiL = Engine::Impl::processTape(d.busOsL, d.osFactor, d.busTapeL, xHiL, excDrive, dcBias);
                 double hiR = Engine::Impl::processTape(d.busOsR, d.osFactor, d.busTapeR, xHiR, excDrive, dcBias * 0.96);
                 d.busTone.process(hiL, hiR);
-                dryL = subMono + hiL;
-                dryR = subMono + hiR;
+                busL = subMono + hiL;
+                busR = subMono + hiR;
             } else {
                 const double xInL = inL * (1.0 - xtalk) + inR * xtalk;
                 const double xInR = inR * (1.0 - xtalk) + inL * xtalk;
-                dryL = Engine::Impl::processTape(d.busOsL, d.osFactor, d.busTapeL, xInL, excDrive, dcBias);
-                dryR = Engine::Impl::processTape(d.busOsR, d.osFactor, d.busTapeR, xInR, excDrive, dcBias * 0.96);
-                d.busTone.process(dryL, dryR);
+                busL = Engine::Impl::processTape(d.busOsL, d.osFactor, d.busTapeL, xInL, excDrive, dcBias);
+                busR = Engine::Impl::processTape(d.busOsR, d.osFactor, d.busTapeR, xInR, excDrive, dcBias * 0.96);
+                d.busTone.process(busL, busR);
             }
+            const double busMix = d.busRamp * d.busRamp * (3.0 - 2.0 * d.busRamp);
+            dryL = (1.0 - busMix) * alignedDryL + busMix * busL;
+            dryR = (1.0 - busMix) * alignedDryR + busMix * busR;
         }
 
         // Pure-wet Transient Shield & LR4 Sub Anchor before echo send.

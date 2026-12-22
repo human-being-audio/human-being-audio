@@ -110,10 +110,12 @@ class SpaceEnvelopePicture {
         g.setInsets(36.0f, 30.0f, 14.0f, 20.0f);
         g.plotOnly = true;
 
-        // Handle 1: DVN Lumenverb Window (X) x Non-Exponential Contour Shape (Y)
-        {
-            auto h = hba::kit::handle(ctx_.model, "Velvet Lumenverb", ParamId::dvnLength, ParamId::shape);
+        // Handle 1: DVN Aperture Window (X) x Non-Exponential Contour Shape (Y)
+        for (const bool synced : {false, true}) {
+            auto h = hba::kit::handle(ctx_.model, "Velvet Aperture", synced ? ParamId::dvnBeats : ParamId::dvnLength,
+                                      ParamId::shape);
             h.follow = true;
+            h.shown = [this, synced] { return flagOf(ctx_, ParamId::dvnSync) == synced; };
             h.place = [this](bool played) {
                 const Pictures& p = played ? pictured_->now() : pictured_->rest();
                 const float ux = kTimeAxis.unit(static_cast<float>(p.preDelaySec + p.dvnLengthSec));
@@ -125,7 +127,9 @@ class SpaceEnvelopePicture {
                 const double targetMs =
                     std::clamp((static_cast<double>(kTimeAxis.value(u.x)) - preSec) * 1000.0, 60.0, 2000.0);
                 const double targetShape = std::clamp((static_cast<double>(u.y) - 0.5) / 0.44, -1.0, 1.0);
-                ctx_.model.set(ParamId::dvnLength, ctx_.model.throughRoutes(ParamId::dvnLength, targetMs));
+                setWindowAt(
+                    ctx_, u.x, [&](double ms) { return kTimeAxis.unit(static_cast<float>(preSec + ms * 0.001)); },
+                    targetMs);
                 ctx_.model.set(ParamId::shape, ctx_.model.throughRoutes(ParamId::shape, targetShape));
             };
             g.addHandle(std::move(h));
@@ -150,7 +154,7 @@ class SpaceEnvelopePicture {
                 ctx_.model.set(ParamId::decay, ctx_.model.throughRoutes(ParamId::decay, targetDecay));
                 ctx_.model.set(ParamId::shimmer, ctx_.model.throughRoutes(ParamId::shimmer, targetShim));
             };
-            g.addHandle(std::move(h));
+            fdnHandle_ = g.addHandle(std::move(h));
         }
 
         g.watch = [this] {
@@ -283,7 +287,7 @@ class SpaceEnvelopePicture {
         const auto u0 = g.unitOf(0);
         text(canvas, ctx_, "DVN", g.toX(u0.x) + g.px(9.0f), g.toY(u0.y) - g.px(18.0f), g.px(32.0f), g.px(13.0f), 9.5f,
              0.95f, Weight::semibold, visage::Font::kLeft, dvnColour());
-        const auto u1 = g.unitOf(1);
+        const auto u1 = g.unitOf(fdnHandle_);
         text(canvas, ctx_, "FDN", g.toX(u1.x) + g.px(9.0f), g.toY(u1.y) - g.px(18.0f), g.px(32.0f), g.px(13.0f), 9.5f,
              0.95f, Weight::semibold, visage::Font::kLeft, fdnCol);
 
@@ -303,6 +307,7 @@ class SpaceEnvelopePicture {
 
     Context& ctx_;
     std::shared_ptr<Pictured> pictured_;
+    std::size_t fdnHandle_ = 0;
     Trace dvnTrace_, fdnTrace_, totalTrace_, ghost_;
 };
 
@@ -411,7 +416,7 @@ class ChamberPicture final : public visage::Frame, public Live {
             const auto& a = outer[static_cast<std::size_t>(i)];
             const auto& b = outer[static_cast<std::size_t>((i + 1) % kFdnLines)];
             canvas.segment(a.x, a.y, b.x, b.y, line * (dragging_ ? 1.4f : 1.0f), true);
-            // Vertex spoke connecting outer chamber to inner lumenverb
+            // Vertex spoke connecting outer chamber to inner aperture
             canvas.setColor(t.inkA(0.16f));
             canvas.segment(a.x, a.y, inner[static_cast<std::size_t>(i)].x, inner[static_cast<std::size_t>(i)].y,
                            std::max(1.0f, ctx_.px(0.8f)), true);
