@@ -207,7 +207,7 @@ def compose():
             subWarmth=0.42,
         ),
         "reese": voice(
-            "lineage",
+            "subprint",
             "14-bristol-chest-roller",
             "reese",
             filt1Hz=490.0,

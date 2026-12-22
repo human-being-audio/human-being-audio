@@ -28,7 +28,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Heavy, moving neuro basslines with a rock-solid sub that translates cleanly on club systems.",
       },
       {
-        slug: "lineage",
+        slug: "subprint",
         why: "Wide, detuned Reese basses that layer and stack cleanly without smearing the low end.",
       },
       {

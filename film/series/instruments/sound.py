@@ -24,7 +24,7 @@ def play(product, patch, notes=(), lanes=None, bars=8, source=None):
     if isinstance(patch, int):
         patch = CHAPTERS[product][patch]["source"]
     preset = json.loads((FILM.parent / "products" / product / "presets" / f"{patch}.json").read_text())
-    if product == "lineage" and preset.get("autoPrint"):
+    if product == "subprint" and preset.get("autoPrint"):
         preset["printStacks"] = 1
     events = []
     for at, length, key, level in notes:

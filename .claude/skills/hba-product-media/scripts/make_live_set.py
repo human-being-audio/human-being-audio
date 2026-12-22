@@ -205,7 +205,7 @@ def build_device(product, track, spec, ids, cache):
         state.set(prof["jsonAttr"]["attr"], json.dumps(bundle, indent=4))
     for attr, val in prof.get("setAttrs", {}).items():
         state.set(attr, val)
-    for attr, val in track.get("attrs", {}).items():  # root attributes the spec sets (Lineage's LineagePrintGen ...)
+    for attr, val in track.get("attrs", {}).items():  # root attributes the spec sets (Subprint's SubprintPrintGen ...)
         state.set(attr, str(val))
     for prefix in prof.get("clearAttrPrefixes", []):
         for attr in list(state.attrib):

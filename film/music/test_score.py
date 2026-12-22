@@ -28,7 +28,7 @@ class Score(unittest.TestCase):
             ("datum", 4),
             ("strike-body", 8),
             ("tract-form", 12),
-            ("lineage", 16),
+            ("subprint", 16),
             ("hba-2x9", 20),
             ("lumenverb", 26),
             ("livecut-redux", 29),

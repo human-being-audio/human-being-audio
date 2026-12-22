@@ -21,7 +21,7 @@ add_subdirectory("${STUDIO_ROOT}/products/cutline" cutline EXCLUDE_FROM_ALL)
 add_subdirectory("${STUDIO_ROOT}/products/torus-glide" torus EXCLUDE_FROM_ALL)
 add_subdirectory("${STUDIO_ROOT}/products/strike-body" strikebody EXCLUDE_FROM_ALL)
 add_subdirectory("${STUDIO_ROOT}/products/prism-vein" prismvein EXCLUDE_FROM_ALL)
-add_subdirectory("${STUDIO_ROOT}/products/lineage" lineage EXCLUDE_FROM_ALL)
+add_subdirectory("${STUDIO_ROOT}/products/subprint" subprint EXCLUDE_FROM_ALL)
 add_subdirectory("${STUDIO_ROOT}/products/diptych" diptych EXCLUDE_FROM_ALL)
 add_subdirectory("${STUDIO_ROOT}/products/continuum" continuum EXCLUDE_FROM_ALL)
 add_subdirectory("${STUDIO_ROOT}/products/sendust" sendust EXCLUDE_FROM_ALL)
@@ -36,7 +36,7 @@ add_executable(studio-showcase
     clips_torus_glide.cpp
     clips_strike_body.cpp
     clips_prism_vein.cpp
-    clips_lineage.cpp
+    clips_subprint.cpp
     clips_diptych.cpp
     clips_continuum.cpp
     clips_sendust.cpp

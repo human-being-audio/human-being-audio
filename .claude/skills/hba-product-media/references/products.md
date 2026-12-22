@@ -496,12 +496,12 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   Shell kicker "Shell page · Kirchhoff Anvil Hit" needs `width: 540`.
 - Vercel skipped the production deploy after the PR #107 merge; redeploying main fixed it.
 
-## Lineage (PR #108; re-shot 2026-12-08 on main cebd13f9, HBA-208)
+## Subprint (PR #108; re-shot 2026-12-08 on main cebd13f9, HBA-208)
 - Takes: `reese` Bristol Chest Roller (14) on the Core page, Open `macro1` and Detune `macro6`; `fang` West Fold Iron
   Fang (24) on the Drive page, Fang `macro3` and Grit `macro6` (Mod 5 is an ADSR envelope routed to drive, so the
   transfer curve moves on every note); `strata` Glass Freeze (04) on the Strata page's Grain tab, Freeze mode, held
   notes (F, Ab, Bb, C, G), Vowel `macro1` and Cloud `macro4`. Lane offset 1. The macro bars name the macros; Live's
-  lanes read "Lineage Macro 1/6" and "Macro 1/4". The reese and fang cards read "Click PRINT to capture Gen 2" (true:
+  lanes read "Subprint Macro 1/6" and "Macro 1/4". The reese and fang cards read "Click PRINT to capture Gen 2" (true:
   those presets print nothing).
   The editor opens on the Strata station with an empty buffer for non-Strata presets: switch page before the take.
 - Cut (36.27 s): reese wide 1-3 (title), wide 3-5 (context), close 5-9, detail 9-11; fang close 5-9, detail 9-11;
@@ -523,12 +523,12 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   paint out the page's description and token fragments and the Core station fragment at the left edge:
   [580, 722, 100, 190] and [580, 962, 140, 520] (background colour as above); the same boxes work on the Core, Drive
   and Strata Grain pages.
-- Strata's print loads from the state itself: the root attributes `LineagePrintGen="2"`, `LineagePrintRoot` (the preset's
-  printRoot, 31 for Glass Freeze) and `LineagePrintBpm="172"` make `setStateInformation` render the Gen 2 print (the
+- Strata's print loads from the state itself: the root attributes `SubprintPrintGen="2"`, `SubprintPrintRoot` (the preset's
+  printRoot, 31 for Glass Freeze) and `SubprintPrintBpm="172"` make `setStateInformation` render the Gen 2 print (the
   spec's track-level `attrs`). The card then reads "GEN 2 · G1 · 2b" (Gen Mix 55 %, routing Re-Sculpt) with no preset
   click, so Live's automation stays on.
   Only Gen 2 works this way; a preset with `printStacks` > 0 (08 Strata Neuro Stack) would still need the Next-preset click.
-- State: root `Lineage` with `LineagePresetName`, `modMatrix`, `macroNames` and a `LineageCurves` child with
+- State: root `Subprint` with `SubprintPresetName`, `modMatrix`, `macroNames` and a `SubprintCurves` child with
   `lane1Curve..lane6Curve` (six Motion modulators); `dropUnknownParams` removes the QA set's 1.x PARAMs. preset2state prints
   `@name`, `@autoPrint`, `@printRoot`, `@printStacks`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane6Curve`.
 - Editor 1280x800 (window 1280x819) at (1240, 540); accent OKLCH hue 166 (#4bc599 in captions, computed). Station row

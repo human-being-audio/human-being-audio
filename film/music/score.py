@@ -26,7 +26,7 @@ PALETTE = {
     "open": ("strike-body", "51 Open Trash Hat"),
     "rim": ("strike-body", "35 Side Stick Click"),
     "voice": ("tract-form", "00-mouthprint"),
-    "reese": ("lineage", "14-bristol-chest-roller"),
+    "reese": ("subprint", "14-bristol-chest-roller"),
     "saw": ("hba-2x9", "43-saw-stack-cathedral"),
     "vault": ("lumenverb", "breathing-vault"),
     "break": ("livecut-redux", "jungle-break-chopper"),
@@ -331,7 +331,7 @@ def mix(takes):
             "datum",
             "strike-body",
             "tract-form",
-            "lineage",
+            "subprint",
             "hba-2x9",
             "lumenverb",
             "livecut-redux",
@@ -339,7 +339,7 @@ def mix(takes):
         )
     }
     duck, shots = percussion(takes, stems)
-    tract, lineage, saw = stems["tract-form"], stems["lineage"], stems["hba-2x9"]
+    tract, subprint, saw = stems["tract-form"], stems["subprint"], stems["hba-2x9"]
     cuts, fx, air = stems["livecut-redux"], stems["transitions"], stems["lumenverb"]
 
     def bass(a, db):
@@ -348,7 +348,7 @@ def mix(takes):
         return edge(peak(eq(bright, 28, "highpass"), db), start=84, end=1800)
 
     put(tract, 48, bass(takes["tf"], -6.6))
-    put(lineage, 64, bass(takes["ln"], -5.9))
+    put(subprint, 64, bass(takes["ln"], -5.9))
     call = bass(takes["call"], -6.5)
     answer = bass(takes["answer"], -5.8)
     for bar in (0, 36, 40, 44):
@@ -356,10 +356,10 @@ def mix(takes):
             is_voice = (i + (bar == 40)) % 2 == 0
             count = {3: 3, 43: 3, 47: 2.5}.get(bar + i, 4)
             voice = (call if is_voice else answer)[BAR * i : BAR * i + int(count * BEAT)].copy()
-            put(tract if is_voice else lineage, (bar + i) * 4, edge(voice, start=75, end=650))
+            put(tract if is_voice else subprint, (bar + i) * 4, edge(voice, start=75, end=650))
     put(tract, 192, edge(call[: BEAT * 2].copy(), end=BEAT), -1.5)
     tract *= duck
-    lineage *= duck
+    subprint *= duck
 
     chords = peak(eq(takes["chords"], 158, "highpass"), -7.4)
     edge(chords, end=2200)

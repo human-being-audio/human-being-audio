@@ -681,7 +681,7 @@ DESCRIBED_PRODUCTS = (
     "diptych",
     "halide",
     "kindred",
-    "lineage",
+    "subprint",
     "livecut-redux",
     "pole-field",
     "prism-vein",
@@ -2595,9 +2595,9 @@ MEASURED_CLAIMS: tuple[tuple[str, str], ...] = (
     ("products/continuum/README.md", "4× true-peak limiter"),
     ("products/datum/README.md", "bridged-T analog drum resonator"),
     ("products/datum/ui/src/deck.cpp", "True peak out"),
-    ("products/lineage/README.md", "7-voice analog Reese"),
-    ("products/lineage/README.md", "`Analog Reese`"),
-    ("products/lineage/ui/src/deck.cpp", "True-peak limiter"),
+    ("products/subprint/README.md", "7-voice analog Reese"),
+    ("products/subprint/README.md", "`Analog Reese`"),
+    ("products/subprint/ui/src/deck.cpp", "True-peak limiter"),
     ("products/torus-glide/README.md", "4× true-peak look-ahead limiter"),
     ("products/hba-2x9/README.md", "**Analog Ladder**"),
 )
@@ -3059,14 +3059,14 @@ _SIGNATURE = re.compile(r"(\w+)\s*\((?:[^()]|\([^()]*\))*\)\s*(?:const\s*)?(?:no
 _NOT_FUNCTIONS = {"if", "for", "while", "switch", "catch"}
 _MOTION_EYEBROW = re.compile(r'"MOTION\s+(?:\\xc2\\xb7|·)')
 
-# Station pages (outside the Motion tab) that go without a role line, as (path, function): Lineage's Strata
+# Station pages (outside the Motion tab) that go without a role line, as (path, function): Subprint's Strata
 # page has no room left in its column, Bench's lane and master pages have none written. Every entry must stay
 # live (role_line_gaps reports one that has a role line or is gone).
 ROLE_LINE_EXEMPT: tuple[tuple[str, str], ...] = (
     ("products/bench/ui/src/deck.cpp", "lanePage"),
     ("products/bench/ui/src/deck.cpp", "masterPage"),
     ("products/halide/ui/src/deck.cpp", "envelopesPage"),
-    ("products/lineage/ui/src/deck.cpp", "strataPage"),
+    ("products/subprint/ui/src/deck.cpp", "strataPage"),
     ("products/varactor/ui/src/deck.cpp", "voicingPage"),
 )
 

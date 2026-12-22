@@ -119,7 +119,7 @@
       {"file": "halide/takes/acid.mov", "onset": 1.627996, "sha256": "fdede0a0d6ddbb6be2502ec2b211d4db4542566674f40817e27deb1a06efc99d", "bar": 5}
     ]
   },
-  "lineage": {
+  "subprint": {
     "xy": [2480, 1118],
     "focus": [108, 202, 1640, 504],
     "detail": "07-freeze-grains.webp",

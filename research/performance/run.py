@@ -1,7 +1,7 @@
 """Measure one catalog VST3 at a time in a fresh process. See README.md for the protocol.
 
 After selecting the program the probe waits, for up to 12 s, until the process is idle: a program can start work
-on another thread, such as Lineage's print, that would otherwise land during the measurement.
+on another thread, such as Subprint's print, that would otherwise land during the measurement.
 Each trace records that wait as settle_ms. A build whose renders differ across repetitions stops the run, because its
 fingerprint and costs then depend on when the work landed.
 """
@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 
 ROLES = {
-    "bass": ("tract-form", "lineage", "torus-glide", "hba-2x9", "vernier", "hba-3x12", "varactor"),
+    "bass": ("tract-form", "subprint", "torus-glide", "hba-2x9", "vernier", "hba-3x12", "varactor"),
     "chord": ("vitrelith", "halide", "isotidal", "hba-g96"),
     "kick": ("datum",),
     "snare": ("strike-body",),

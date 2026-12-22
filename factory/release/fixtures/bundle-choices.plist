@@ -368,9 +368,9 @@
 						<key>childItems</key>
 						<array/>
 						<key>choiceDescription</key>
-						<string>Lineage 2.0.3 Audio Unit plug-in.</string>
+						<string>Subprint 2.0.3 Audio Unit plug-in.</string>
 						<key>choiceIdentifier</key>
-						<string>lineage-au</string>
+						<string>subprint-au</string>
 						<key>choiceIsEnabled</key>
 						<true/>
 						<key>choiceIsSelected</key>
@@ -383,16 +383,16 @@
 						<string>Audio Unit (AU)</string>
 						<key>pathsOfActivePackagesInChoice</key>
 						<array>
-							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#lineage-au.pkg</string>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#subprint-au.pkg</string>
 						</array>
 					</dict>
 					<dict>
 						<key>childItems</key>
 						<array/>
 						<key>choiceDescription</key>
-						<string>Lineage 2.0.3 VST3 plug-in.</string>
+						<string>Subprint 2.0.3 VST3 plug-in.</string>
 						<key>choiceIdentifier</key>
-						<string>lineage-vst3</string>
+						<string>subprint-vst3</string>
 						<key>choiceIsEnabled</key>
 						<true/>
 						<key>choiceIsSelected</key>
@@ -405,16 +405,16 @@
 						<string>VST3 Plug-in</string>
 						<key>pathsOfActivePackagesInChoice</key>
 						<array>
-							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#lineage-vst3.pkg</string>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#subprint-vst3.pkg</string>
 						</array>
 					</dict>
 					<dict>
 						<key>childItems</key>
 						<array/>
 						<key>choiceDescription</key>
-						<string>Lineage 2.0.3 standalone app.</string>
+						<string>Subprint 2.0.3 standalone app.</string>
 						<key>choiceIdentifier</key>
-						<string>lineage-app</string>
+						<string>subprint-app</string>
 						<key>choiceIsEnabled</key>
 						<true/>
 						<key>choiceIsSelected</key>
@@ -427,14 +427,14 @@
 						<string>Standalone App</string>
 						<key>pathsOfActivePackagesInChoice</key>
 						<array>
-							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#lineage-app.pkg</string>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#subprint-app.pkg</string>
 						</array>
 					</dict>
 				</array>
 				<key>choiceDescription</key>
-				<string>Lineage 2.0.3: the VST3 and Audio Unit plug-ins and the standalone app.</string>
+				<string>Subprint 2.0.3: the VST3 and Audio Unit plug-ins and the standalone app.</string>
 				<key>choiceIdentifier</key>
-				<string>lineage</string>
+				<string>subprint</string>
 				<key>choiceIsEnabled</key>
 				<true/>
 				<key>choiceIsSelected</key>
@@ -444,10 +444,10 @@
 				<key>choiceSizeInKilobytes</key>
 				<integer>1</integer>
 				<key>choiceTitle</key>
-				<string>Lineage</string>
+				<string>Subprint</string>
 				<key>pathsOfActivePackagesInChoice</key>
 				<array>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#lineage-notices.pkg</string>
+					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#subprint-notices.pkg</string>
 				</array>
 			</dict>
 			<dict>

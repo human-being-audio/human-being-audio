@@ -136,7 +136,7 @@ A caption box's height matters as much as its width: a long title wraps, and the
 labels (Tract Form's "Forty-eight route slots" cut the Voices label; "48 route slots" fits). Check each captioned
 frame at full resolution for a label or line cut at the box's top and right edges, and shorten the title or widen
 the box (Tract Form and HBA-2X9 520, Cutline 520-560, Livecut Redux 540) until none is. The masks used on 2026-12-08 are in `products.md` (Tract Form, Livecut Redux, Strike Body,
-Lineage).
+Subprint).
 
 ## Capture tools (scripts/capture, built by setup.sh into ~/.cache/hba-media/bin)
 
@@ -157,7 +157,7 @@ Commands here run from the skill directory, like SKILL.md's.
   probe outside `takes/`: `check_takes.py` reads every `.mov` there and stops on one without a log.
 - **Plug-in window gone after a click on Live**, or after another app took focus from Live:
   `open -a "Ableton Live 12 Suite"` brings it back; if it doesn't, quit and relaunch.
-- **Lineage** re-centres its window and activates Live about 3 s after it opens. Expect its window somewhere
+- **Subprint** re-centres its window and activates Live about 3 s after it opens. Expect its window somewhere
   other than WinPos; `build_video.py` reads the real position from each take's log, and `takes.<take>.window`
   overrides it.
 - **Live loads an old system copy** of the plug-in from `/Library/Audio/Plug-Ins/VST3`: check versions in both

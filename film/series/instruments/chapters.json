@@ -109,7 +109,7 @@
       "source": "Mouthprint, Jungle Telegraph, Prism Runner"
     }
   ],
-  "lineage": [
+  "subprint": [
     {
       "title": "Detune",
       "detail": "Pull the oscillators apart",

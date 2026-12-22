@@ -243,7 +243,7 @@ inline constexpr std::array<std::string_view, 3> drivePos{"Before", "Between", "
 // The oversampling factor the filterbank and the drive run at.
 inline constexpr std::array<std::string_view, 3> quality{"2\xc3\x97", "4\xc3\x97", "8\xc3\x97"};
 
-// The Motion modulators' choices (the shared lane vocabulary, as Lineage and Torus Glide show it).
+// The Motion modulators' choices (the shared lane vocabulary, as Subprint and Torus Glide show it).
 inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;
 inline constexpr auto& modFeel = hba::dsp::kLaneFeelLabels;
 inline constexpr std::array<std::string_view, 9> modShape{

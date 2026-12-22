@@ -513,7 +513,7 @@ def instruments(s, chords):
             stabs.append((t, 0.49, n, 0.87))
             stabs.append((t + (2.75 if i % 2 else 1.5), 0.25, n, 0.66))
         fifths.extend((t, 3.55, n, 0.87) for n in (chord[0], chord[0] + 7))
-    bass = peak(clip(eq(play("lineage", s.bass, bass_notes), 29, "highpass")), -5)
+    bass = peak(clip(eq(play("subprint", s.bass, bass_notes), 29, "highpass")), -5)
     return (
         bass,
         lead,

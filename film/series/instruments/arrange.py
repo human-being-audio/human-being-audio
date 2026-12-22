@@ -214,7 +214,7 @@ def parts_for(name, shots):
         return recoil(shots)
     return {
         "tract-form": parts.tract,
-        "lineage": parts.lineage,
+        "subprint": parts.subprint,
         "torus-glide": parts.torus,
         "hba-g96": parts.hba_g96,
         "halide": parts.halide,
@@ -236,7 +236,7 @@ def switch(voices, indices):
 def sections(name, shots):
     styles = {
         "tract-form": ("half", "shuffle", "step", "jungle"),
-        "lineage": ("step", "half", "jungle", "step"),
+        "subprint": ("step", "half", "jungle", "step"),
         "torus-glide": ("half", "broken", "triplet", "pulse"),
         "hba-g96": ("half", "step", "broken", "shuffle"),
         "halide": ("half", "shuffle", "pulse", "broken"),
@@ -272,7 +272,7 @@ def sections(name, shots):
         layers = switch(solo, [0, 2, 1, 0, 2, 1, 2, 0])
         layers = echo(layers, 0.375, -13, 3, 950)
         tail = a
-    elif name == "lineage":
+    elif name == "subprint":
         layers = switch(solo, [0, 2, 1, 2])
         layers += filt(b, 1350) * 0.32
         tail = b
@@ -311,7 +311,7 @@ def sections(name, shots):
     else:
         raise ValueError(f"Unknown instrument: {name!r}")
     full = level(layers, -14.4) * duck + rhythm
-    intro = (full[: 4 * BAR] if name == "lineage" else full[4 * BAR :]).copy()
+    intro = (full[: 4 * BAR] if name == "subprint" else full[4 * BAR :]).copy()
     intro[3 * BAR :] = fade(intro[3 * BAR :], end=0.38)
     place(mix, 0, fade(level(intro, -12.8), end=0.33))
     place(mix, 112, fade(level(full, -12.4), end=0.14))

@@ -58,7 +58,7 @@ const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
   datum: "2026-11-28T04:19:30Z",
   diptych: "2026-12-08T05:29:07Z",
   halide: "2026-12-08T22:11:32Z",
-  lineage: "2026-11-28T04:03:07Z",
+  subprint: "2026-11-28T04:03:07Z",
   "livecut-redux": "2026-12-20T08:14:16Z",
   "pole-field": "2026-11-28T02:43:09Z",
   "prism-vein": "2026-11-28T04:35:28Z",
@@ -1392,44 +1392,44 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
-  lineage: {
+  subprint: {
     video: session(
-      "lineage",
+      "subprint",
       "Watch it print",
       "Reese synth with a twisting band of green fins",
       "Pull the oscillators apart, freeze a bass print into a glassy tone and fold the riff into sharper harmonics. Listen for the bass voice changing every two bars."
     ),
     gallery: [
       {
-        src: "/media/lineage/gallery/01-live-session-reese.webp",
+        src: "/media/subprint/gallery/01-live-session-reese.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Reese",
         alt: "Subprint in Ableton Live 12 on the Bristol Chest Roller track: the bass line’s MIDI clip with the automation lanes for macro 1 (Open) and macro 6 (Detune) drawn across it, and the plug-in window on the Core page",
       },
       {
-        src: "/media/lineage/gallery/02-core-bristol-chest-roller.webp",
+        src: "/media/subprint/gallery/02-core-bristol-chest-roller.webp",
         width: 2560,
         height: 1596,
         label: "Core · Bristol Chest Roller",
         alt: "Bristol Chest Roller on the Core page: the Sculpt terrain on the stage, the Strata card waiting for a print, and the Analog Reese core’s wave drawn over faint phase-shifted copies for its detuned voices, beside the core tone, unison, detune, motion, width and glide values",
       },
       {
-        src: "/media/lineage/gallery/03-drive-west-fold-iron-fang.webp",
+        src: "/media/subprint/gallery/03-drive-west-fold-iron-fang.webp",
         width: 2560,
         height: 1596,
         label: "Drive · West Fold Iron Fang",
         alt: "West Fold Iron Fang on the Drive page: the Sculpt terrain on the stage, the Strata card waiting for a print, and the West Fold transfer curve as it plays, over its resting curve and the straight line it bends, beside the drive, asymmetry, post drive, post tone, output and ceiling values",
       },
       {
-        src: "/media/lineage/gallery/04-strata-glass-freeze.webp",
+        src: "/media/subprint/gallery/04-strata-glass-freeze.webp",
         width: 2560,
         height: 1596,
         label: "Strata · Glass Freeze",
         alt: "Glass Freeze on the Strata page’s Grain tab in Freeze mode: the Strata world on the stage, the Strata card reading Gen 2 · G1 · 2b with Gen Mix at 55 %, and the two-bar print’s waveform beside the start, length, window, reverse, stretch, overlap, spray and grain pan values",
       },
       {
-        src: "/media/lineage/gallery/05-core-reese.webp",
+        src: "/media/subprint/gallery/05-core-reese.webp",
         detail: true,
         width: 1920,
         height: 1080,
@@ -1437,7 +1437,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Analog Reese core up close for Bristol Chest Roller: the oscillator wave with core tone 45 %, unison 65 %, detune 18.0 ct, motion 100 %, width 60 % and glide 30.0 ms",
       },
       {
-        src: "/media/lineage/gallery/06-west-fold-transfer.webp",
+        src: "/media/subprint/gallery/06-west-fold-transfer.webp",
         detail: true,
         width: 1920,
         height: 1080,
@@ -1445,7 +1445,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Drive page up close for West Fold Iron Fang: the West Fold transfer curve with drive 50 %, asymmetry 0 %, post drive 0 %, post tone 0 %, output −1.3 dB and ceiling −0.3 dB",
       },
       {
-        src: "/media/lineage/gallery/07-freeze-grains.webp",
+        src: "/media/subprint/gallery/07-freeze-grains.webp",
         detail: true,
         width: 1920,
         height: 1080,
@@ -1453,7 +1453,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Freeze grain page up close for Glass Freeze: the print’s waveform with the grain window over it, start position 36 %, length 115 ms, window 50 %, reverse 0 %, stretch 0.00×, overlap 3.0×, spray 18 % and grain pan 30 %",
       },
       {
-        src: "/media/lineage/gallery/08-live-session-strata.webp",
+        src: "/media/subprint/gallery/08-live-session-strata.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Strata",

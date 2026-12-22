@@ -85,12 +85,12 @@
       "metaAttrs": {"modMatrix": "modMatrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve", "lane3Curve": "lane3Curve"},
       "metaLinesAttrs": {"macroNames": "macroNames"}
     },
-    "lineage": {
-      "vst3": "Lineage", "qa": "lineage", "root": "Lineage", "nameAttr": "LineagePresetName", "laneOffset": 1, "strip": ["Print"],
+    "subprint": {
+      "vst3": "Subprint", "qa": "subprint", "root": "Subprint", "nameAttr": "SubprintPresetName", "laneOffset": 1, "strip": ["Print"],
       "dropUnknownParams": true, "metaAttrs": {"modMatrix": "modMatrix"}, "metaLinesAttrs": {"macroNames": "macroNames"},
-      "metaChildAttrs": [["LineageCurves", "lane1Curve", "lane1Curve"], ["LineageCurves", "lane2Curve", "lane2Curve"],
-                         ["LineageCurves", "lane3Curve", "lane3Curve"], ["LineageCurves", "lane4Curve", "lane4Curve"],
-                         ["LineageCurves", "lane5Curve", "lane5Curve"], ["LineageCurves", "lane6Curve", "lane6Curve"]]
+      "metaChildAttrs": [["SubprintCurves", "lane1Curve", "lane1Curve"], ["SubprintCurves", "lane2Curve", "lane2Curve"],
+                         ["SubprintCurves", "lane3Curve", "lane3Curve"], ["SubprintCurves", "lane4Curve", "lane4Curve"],
+                         ["SubprintCurves", "lane5Curve", "lane5Curve"], ["SubprintCurves", "lane6Curve", "lane6Curve"]]
     },
     "datum": {
       "vst3": "Datum", "qa": "datum", "root": "Datum", "nameAttr": "DatumPresetName", "laneOffset": 4, "strip": ["ClickSample"],

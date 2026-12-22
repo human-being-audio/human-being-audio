@@ -11,7 +11,7 @@
     "file": "tract-form/v2/takes/tract.mov", "bar": 5, "onset": 1.296011,
     "sha256": "496735b62c722a5df80175371100f651a60d2f6a2b831d2a15f17ef775ff0889"
   },
-  "lineage": {
+  "subprint": {
     "file": "lineage/v2/takes/reese.mov", "bar": 5, "onset": 1.376660,
     "sha256": "cae4fbd7d97b6a28e8fc35c8a0d03c6c17a117e61c410aef92e3c77251b09597"
   },

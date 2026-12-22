@@ -113,7 +113,7 @@ export const course: Chapter[] = [
     clue: "Listen to the second kick in the first bar. The two bass notes above it are a semitone apart. Fold both versions down to mono. Does the weight still wobble? A signal can sit dead centre and still fight another note.",
     options: ["Both full range", "Reese above 125 Hz", "Reese above 360 Hz"],
     pair: [0, 1],
-    products: ["lineage", "tract-form"],
+    products: ["subprint", "tract-form"],
     steps: [
       [
         "Write the floor",
@@ -142,7 +142,7 @@ export const course: Chapter[] = [
     finding:
       "In this passage the 125 Hz cut reduces the Reese’s level below 90 Hz by about 24 dB. Summing the bass pair to mono changes that low band by less than 0.01 dB even with the cut bypassed. The competing pitches survive mono.",
     source: [
-      "products/lineage/engine/src/engine.cpp",
+      "products/subprint/engine/src/engine.cpp",
       2441,
       "std::clamp(eff(ParamId::subLevel), 0.0, 1.0)",
     ],
@@ -215,7 +215,7 @@ export const course: Chapter[] = [
     clue: "Start at bar 85. Listen through the last four bars of the build, then hold your attention on the first snare after the drop. Does it jump out of the bass, or does the whole mix step back? Decide before you look at the settings.",
     options: ["Bypass", "Pushed chain", "Final pass"],
     pair: [0, 2],
-    products: ["crestline", "lineage", "lumenverb"],
+    products: ["crestline", "subprint", "lumenverb"],
     steps: [
       [
         "Block out 128 bars",

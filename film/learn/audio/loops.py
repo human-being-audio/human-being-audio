@@ -215,7 +215,7 @@ def cycle(audio):
 
 def pole_field():
     reese = play(
-        "lineage",
+        "subprint",
         "13-velvet-analog-reese",
         notes("bass", [(0, 20, [G1])]),
         frames=20 * BEAT,

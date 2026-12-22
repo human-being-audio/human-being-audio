@@ -13,7 +13,7 @@ def trial():
         "kick": ("datum", "01-neuro-core-52", 36),
         "snare": ("strike-body", "03 Liquid Rim Snare", 38),
         "sub": ("tract-form", "warm-analog-sub", 29),
-        "reese": ("lineage", "13-velvet-analog-reese", 41),
+        "reese": ("subprint", "13-velvet-analog-reese", 41),
         "keys": ("hba-2x9", "53-sine-fold-keys", 65),
     }
     tracks: dict[str, dict[str, object]] = {

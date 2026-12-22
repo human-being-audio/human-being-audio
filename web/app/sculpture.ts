@@ -52,7 +52,7 @@ const HERO_REEL_ORDER: readonly string[] = [
   "strike-body",
   "cutline",
   "datum",
-  "lineage",
+  "subprint",
   "bench",
   "conduit",
   "diptych",

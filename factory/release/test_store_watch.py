@@ -26,7 +26,7 @@ KEYS = list(SITE["items"])
 PRODUCTS = recorded("polar-products.json")["items"]
 MAPPING = {
     "cutline": PRODUCTS[0]["benefits"][0]["id"],
-    "lineage": PRODUCTS[1]["benefits"][0]["id"],
+    "subprint": PRODUCTS[1]["benefits"][0]["id"],
     "tract-form": "4c2a63a7-8222-43a4-82b1-31081ef06c09",
     "edition-2027": PRODUCTS[2]["benefits"][0]["id"],
 }
@@ -100,8 +100,8 @@ class SiteTests(unittest.TestCase):
         return store_watch.site_problems(site, mapping, server, KEYS)
 
     def test_the_recorded_answer_flags_the_archived_and_the_unconfigured_product(self):
-        lineage, unasked, renamed, tract_form, required = self.judge(SITE)
-        self.assertRegex(lineage, r"^Subprint: the Polar product the site sells is archived")
+        subprint, unasked, renamed, tract_form, required = self.judge(SITE)
+        self.assertRegex(subprint, r"^Subprint: the Polar product the site sells is archived")
         self.assertRegex(unasked, r"^Subprint: .* doesn't offer the `email-updates` checkbox at checkout")
         self.assertRegex(renamed, r"^Subprint: the Polar product the site sells is named “Lineage”, not “Subprint”")
         self.assertRegex(tract_form, r"^Tract Form: Vercel's POLAR_PRODUCT_IDS has no product for `tract-form`")
@@ -155,7 +155,7 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(self.judge(site), [])
 
     def test_a_product_that_grants_another_benefit_than_releases_deliver_to(self):
-        (problem,) = self.judge(healthy(), dict(MAPPING, cutline=MAPPING["lineage"]))
+        (problem,) = self.judge(healthy(), dict(MAPPING, cutline=MAPPING["subprint"]))
         self.assertRegex(problem, r"^Cutline: .* doesn't grant the benefit POLAR_BENEFITS names for it")
 
     def test_a_checkout_that_offers_the_email_lists_checkbox_unrequired_passes(self):
@@ -374,7 +374,7 @@ class PublicTests(unittest.TestCase):
         env = {
             "POLAR_ACCESS_TOKEN": "polar_oat_secret",
             "POLAR_SERVER": "production",
-            "POLAR_BENEFITS": json.dumps(dict(MAPPING, lineage="0f9d4f1e-0b5a-4f58-9a43-0c41ad7f0e2b")),
+            "POLAR_BENEFITS": json.dumps(dict(MAPPING, subprint="0f9d4f1e-0b5a-4f58-9a43-0c41ad7f0e2b")),
         }
         problems, notes = store_watch.watch(env, patient(answer), TODAY)
         text = store_watch.report(problems) + "".join(notes)

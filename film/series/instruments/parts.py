@@ -184,7 +184,7 @@ def tract():
     ]
 
 
-def lineage():
+def subprint():
     sway = line(
         31,
         [
@@ -221,7 +221,7 @@ def lineage():
     )
     return [
         play(
-            "lineage",
+            "subprint",
             0,
             sway,
             {
@@ -232,7 +232,7 @@ def lineage():
             },
         ),
         play(
-            "lineage",
+            "subprint",
             1,
             glass,
             {
@@ -247,7 +247,7 @@ def lineage():
             },
         ),
         play(
-            "lineage",
+            "subprint",
             2,
             iron,
             {

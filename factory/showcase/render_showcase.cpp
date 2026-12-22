@@ -25,7 +25,7 @@ constexpr ShowcaseProduct kProducts[] = {
     {"livecut-redux", renderLivecutClips},  {"tract-form", renderTractFormClips},
     {"pole-field", renderPoleFieldClips},   {"cutline", renderCutlineClips},
     {"torus-glide", renderTorusGlideClips}, {"strike-body", renderStrikeBodyClips},
-    {"prism-vein", renderPrismVeinClips},   {"lineage", renderLineageClips},
+    {"prism-vein", renderPrismVeinClips},   {"subprint", renderSubprintClips},
     {"diptych", renderDiptychClips},        {"continuum", renderContinuumClips},
     {"sendust", renderSendustClips},
 };

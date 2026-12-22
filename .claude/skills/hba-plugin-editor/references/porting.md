@@ -10,7 +10,7 @@ tier, as the founder set them on 2026-11-30:
 |---|---|---|
 | Flagship | HBA-2X9, Tract Form, Strike Body, Cutline | full design time, one at a time, in Live |
 | Catalogue | Torus Glide, Pole Field, Datum, Prism Vein, Livecut Redux | the frame and a restyle pass |
-| Lab | Lineage | the port, and no design time |
+| Lab | Subprint | the port, and no design time |
 
 Every product begun after the tiers were set was built on the kit from its first commit and has nothing to port.
 

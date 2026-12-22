@@ -499,13 +499,13 @@ class DeliverTests(unittest.TestCase):
         self.assertEqual(len(fake.requests), before)
 
     def test_renamed_installers_stay_in_one_series_across_the_cutover(self):
-        self.assertEqual(store.installer("Lineage-2.1.3.pkg"), ("lineage", (2, 1, 3), "macos"))
-        self.assertEqual(store.installer("Subprint-2.1.4.pkg"), ("lineage", (2, 1, 4), "macos"))
+        self.assertEqual(store.installer("Lineage-2.1.3.pkg"), ("subprint", (2, 1, 3), "macos"))
+        self.assertEqual(store.installer("Subprint-2.1.4.pkg"), ("subprint", (2, 1, 4), "macos"))
         self.assertIsNone(store.installer("Lineage-2.1.4.pkg"))
         self.assertIsNone(store.installer("Lineage-2.1.3.pkg.txt"))
         self.assertIsNone(store.installer("Datum-1.2.3.pkg"))
-        record = dict(product="lineage", version="2.1.3", downloads={"macos": {"file": "Lineage-2.1.3.pkg"}})
-        prior = release.from_record(release.product("lineage"), record)
+        record = dict(product="subprint", version="2.1.3", downloads={"macos": {"file": "Lineage-2.1.3.pkg"}})
+        prior = release.from_record(release.product("subprint"), record)
         self.assertEqual(release.plugins(prior)[0]["name"], "Lineage")
 
     def test_store_installers_are_recognised_at_any_version(self):
@@ -796,7 +796,7 @@ class NoteTests(unittest.TestCase):
             self.assertFalse([url for method, url, *_ in fake.requests if method != "GET"])
 
     def test_licence_note_recognises_only_this_products_previous_name(self):
-        key = "lineage"
+        key = "vernier"
         name = release.PRODUCTS[key]["name"]
         suffix = " - source code and licence.txt"
         self.records["note"]["name"] = release.INSTALLER_HISTORY[name]["name"] + suffix

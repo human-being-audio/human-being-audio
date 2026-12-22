@@ -156,7 +156,7 @@ class PrecisionTests(unittest.TestCase):
                 "a/b.yaml",
                 "a/b.sh",
                 "a/b.ps1",
-                "products/lineage/tests/ui/scripts/motion.txt",
+                "products/subprint/tests/ui/scripts/motion.txt",
             ],
             None: ["products/p/notes.txt", "a/b.md", "a/b.json"],
         }
