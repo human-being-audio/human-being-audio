@@ -8,6 +8,7 @@ if(NOT TARGET hba_visage_ui)
         include/hba/ui/editor_size.h
         include/hba/ui/editor_window.h
         include/hba/ui/menu.h
+        include/hba/ui/menu_look.h
         include/hba/ui/movement_edit.h
         include/hba/ui/preset_menu.h
         include/hba/ui/theme.h

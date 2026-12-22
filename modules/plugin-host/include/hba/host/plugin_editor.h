@@ -6,6 +6,7 @@
 #include <hba/host/accessible_controls.h>
 #include <hba/host/editor_dock.h>
 #include <hba/host/editor_scale.h>
+#include <hba/host/juce_menu.h>
 #include <hba/host/kit_menu.h>
 #include <hba/host/preset_library.h>
 #include <hba/host/tuning.h>
@@ -23,6 +24,7 @@
 #include <memory>
 #include <optional>
 #include <type_traits>
+#include <utility>
 
 namespace hba::host {
 
@@ -31,6 +33,8 @@ namespace hba::host {
 class KitModelHost {
   public:
     virtual hba::kit::Model* kitModel() = 0;
+    // The look of the menus that editor opens.
+    virtual hba::ui::MenuLook menuLook() const = 0;
 
   protected:
     ~KitModelHost() = default;
@@ -150,6 +154,8 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         else
             return nullptr;
     }
+
+    hba::ui::MenuLook menuLook() const override { return view_.menuLook(); }
 
     void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(backgroundArgb_)); }
 
@@ -299,14 +305,19 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
             const int percent = hba::ui::kEditorScalePercents[i];
             menu.addItem(static_cast<int>(i) + 1, juce::String(percent) + "%", true, percent == now);
         }
-        const auto area = anchorArea(anchor);
-        menu.showMenuAsync(
-            juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(area)),
-            [editor = juce::Component::SafePointer<StudioPluginEditor>(this)](int selection) {
-                if (!editor || selection <= 0)
-                    return;
-                editor->chooseScale(hba::ui::kEditorScalePercents[static_cast<std::size_t>(selection - 1)] / 100.0);
-            });
+        showDesktopMenu(menu, anchor, [editor = juce::Component::SafePointer<StudioPluginEditor>(this)](int selection) {
+            if (!editor || selection <= 0)
+                return;
+            editor->chooseScale(hba::ui::kEditorScalePercents[static_cast<std::size_t>(selection - 1)] / 100.0);
+        });
+    }
+
+    // A menu in a window of its own beside one of the editor's controls, drawn as the menus inside the editor are.
+    void showDesktopMenu(juce::PopupMenu& menu, visage::Frame& anchor, std::function<void(int)> onSelection) {
+        const auto beside = localAreaToGlobal(anchorArea(anchor));
+        showJuceMenu(menu, menuLook(),
+                     juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(beside),
+                     std::move(onSelection));
     }
 
     // A product's own preset-level items (starting points), between the presets and Mutate: added with ids
@@ -360,9 +371,7 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         shown.onSelection() = choose;
         view_.showMenu(shown, anchor);
 #else
-        const auto area = anchorArea(anchor);
-        menu.showMenuAsync(
-            juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(area)), choose);
+        showDesktopMenu(menu, anchor, choose);
 #endif
     }
 
