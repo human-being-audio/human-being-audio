@@ -1,0 +1,176 @@
+# A press on a card's title, footer or readout changes nothing: only the plot is played. By pointer and by finger, once
+# and twice (a double-click in a plot resets it). A drag that starts in a plot still runs past its edges.
+param cursorX 0.42
+param cursorY 0.45
+param freeze 0
+param grainSizeMs 90
+param smoothness 0.58
+param filterCutoff 6200
+param warmth 0.18
+param filterRes 0.3
+tick 12
+# The terrain's name, its cells and its footer.
+down 64 85
+expect gestures 0
+up 64 85
+dbl 64 85
+down 160 85
+expect gestures 0
+up 160 85
+dbl 160 85
+down 60 403
+expect gestures 0
+up 60 403
+dbl 60 403
+down 700 403
+expect gestures 0
+up 700 403
+dbl 700 403
+# GRAIN PRISM and its footer.
+down 908 84
+expect gestures 0
+up 908 84
+dbl 908 84
+down 1000 203
+expect gestures 0
+up 1000 203
+dbl 1000 203
+# SCULPT, SUB MONO and its footer.
+down 908 242
+expect gestures 0
+up 908 242
+dbl 908 242
+down 1200 242
+expect gestures 0
+up 1200 242
+dbl 1200 242
+down 1000 401
+expect gestures 0
+up 1000 401
+dbl 1000 401
+# A drag begun on a title and carried into its plot.
+down 64 85
+drag 300 220
+expect gestures 0
+up 300 220
+down 908 84
+drag 1000 140
+expect gestures 0
+up 1000 140
+down 908 242
+drag 1000 320
+expect gestures 0
+up 1000 320
+# A right-click on the terrain's name or footer freezes no tile.
+right 1
+down 64 85
+up 64 85
+down 60 403
+up 60 403
+right 0
+# Shift from SCULPT leaves the resonance alone.
+shift 1
+down 908 242
+expect gestures 0
+up 908 242
+shift 0
+# By finger, then in the layout for fingers, whose taller deck covers the stage's foot.
+finger 1 down 64 85
+expect gestures 0
+finger 1 up 64 85
+finger 1 down 60 403
+expect gestures 0
+finger 1 up 60 403
+finger 1 down 908 84
+expect gestures 0
+finger 1 up 908 84
+finger 1 down 1000 203
+expect gestures 0
+finger 1 up 1000 203
+finger 1 down 908 242
+expect gestures 0
+finger 1 up 908 242
+finger 1 down 1000 401
+expect gestures 0
+finger 1 up 1000 401
+touch on
+tick 20
+finger 1 down 64 85
+expect gestures 0
+finger 1 up 64 85
+finger 1 down 908 84
+expect gestures 0
+finger 1 up 908 84
+finger 1 down 1000 203
+expect gestures 0
+finger 1 up 1000 203
+finger 1 down 908 242
+expect gestures 0
+finger 1 up 908 242
+touch off
+tick 30
+expect cursorX 0.42 0.0005
+expect cursorY 0.45 0.0005
+expect freeze 0 0.0005
+expect grainSizeMs 90
+expect smoothness 0.58 0.0005
+expect filterCutoff 6200
+expect warmth 0.18 0.0005
+expect filterRes 0.3 0.0005
+expect gestures 0
+# From the terrain, up over its name and out of the card.
+down 300 220
+expect gestures 2
+drag 10 60
+expect cursorX 0.01 0.0005
+expect cursorY 0.99 0.0005
+drag 860 410
+expect cursorX 0.99 0.0005
+expect cursorY 0.01 0.0005
+up 860 410
+# The orb half over the terrain's bottom edge, by the half on the timeline.
+param cursorX 0.5
+param cursorY 0
+tick 12
+down 438 382
+expect gestures 2
+drag 438 239
+up 438 239
+expect cursorY 0.5 0.01
+# A right-click on a tile still freezes it.
+right 1
+down 300 220
+up 300 220
+right 0
+expect freeze 1
+param freeze 0
+# From the prism, over its title and past its right edge; then its handle from the half outside the left edge.
+down 1000 140
+expect gestures 2
+drag 1250 70
+expect grainSizeMs 360
+expect smoothness 1
+up 1250 70
+param grainSizeMs 18
+param smoothness 0.5
+tick 12
+down 876 147.4
+expect gestures 2
+up 876 147.4
+expect grainSizeMs 18
+# From the sculpt pad, over its title and out of the card's corner; then its handle, half above the plot.
+down 1000 320
+expect gestures 2
+drag 1250 230
+expect filterCutoff 18000
+expect warmth 1
+up 1250 230
+param filterCutoff 6200
+param warmth 1
+tick 12
+down 1185.5 251
+expect gestures 2
+up 1185.5 251
+expect warmth 1
+expect filterCutoff 6200 60
+expect gestures 0

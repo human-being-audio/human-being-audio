@@ -108,6 +108,7 @@ class HorizonPicture {
 
     void attach(Graph& g) {
         g.setInsets(38.0f, 30.0f, 16.0f, 20.0f);
+        g.plotOnly = true;
 
         // Handle 1: Clip Drive (X) x Clip Threshold (Y)
         {

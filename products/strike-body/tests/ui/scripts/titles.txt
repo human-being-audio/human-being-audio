@@ -1,0 +1,65 @@
+# A press on a card's title or axis changes nothing: only the plot is played. By pointer and by finger, once and twice
+# (a double-click in a plot resets it). A drag that starts in a plot still runs past its edges.
+param punch 0
+param tight 0
+param metal 0
+param smack 0
+param bodyHz 200
+param bodyDecay 400
+param shellDecay 400
+param wireDecay 300
+param clickTone 3600
+param pitchDrop 12
+tick 12
+# THE HIT, the times under it and the room beside it.
+down 115 115
+expect gestures 0
+up 115 115
+dbl 115 115
+down 420 392
+expect gestures 0
+up 420 392
+dbl 420 392
+down 80 250
+expect gestures 0
+up 80 250
+dbl 80 250
+# A drag begun on a title and carried into its plot.
+down 115 115
+drag 300 250
+expect gestures 0
+up 300 250
+# By finger, then in the layout for fingers, whose taller deck covers the stage's foot.
+finger 1 down 115 115
+expect gestures 0
+finger 1 up 115 115
+finger 1 down 420 392
+expect gestures 0
+finger 1 up 420 392
+touch on
+tick 20
+finger 1 down 115 115
+expect gestures 0
+finger 1 up 115 115
+touch off
+tick 30
+expect punch 0 0.0005
+expect tight 0 0.0005
+expect metal 0 0.0005
+expect smack 0 0.0005
+expect bodyHz 200
+expect bodyDecay 400
+expect shellDecay 400
+expect wireDecay 300
+expect clickTone 3600
+expect pitchDrop 12
+expect gestures 0
+# From the plot by the body's end, out past the plot's bottom corner.
+down 792.3 308.5
+drag 780 320
+expect gestures 2
+drag 890 400
+expect bodyHz 32
+expect bodyDecay 500
+up 890 400
+expect gestures 0

@@ -154,12 +154,9 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
 
         const float topHud = ctx_.px(kTitleH);
-        const float botHud = ctx_.px(26.0f);
-        const float padX = ctx_.px(14.0f);
-        const float plotX = padX;
-        const float plotY = topHud + ctx_.px(8.0f);
-        const float plotW = std::max(32.0f, w - 2.0f * padX);
-        const float plotH = std::max(32.0f, h - topHud - botHud - ctx_.px(16.0f));
+        const float botHud = ctx_.px(kReadoutH);
+        const visage::Bounds ribbon = plot();
+        const float plotX = ribbon.x(), plotY = ribbon.y(), plotW = ribbon.width(), plotH = ribbon.height();
 
         const int tableIdx = ctx_.model.restParams().wavetableIndex();
         const auto modMode = static_cast<OscModMode>(choiceOf(ctx_, ParamId::oscAModMode));
@@ -488,7 +485,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             return;
 
         ctx_.setFocus(Focus::oscA);
-        if (e.position.y < ctx_.px(kTitleH)) // the title's row, not the ribbon
+        if (!plot().contains(e.position)) // the title or the readout, not the ribbon
             return;
         if (e.repeat_click_count >= 2) {
             ctx_.model.beginPair(ParamId::oscAPos, ParamId::oscAWarp);
@@ -576,7 +573,14 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
     }
 
   private:
-    static constexpr float kTitleH = 34.0f;
+    static constexpr float kTitleH = 34.0f, kReadoutH = 26.0f;
+
+    // The ribbon's room: its handle never reaches the edge.
+    visage::Bounds plot() const {
+        const float x = ctx_.px(14.0f), y = ctx_.px(kTitleH) + ctx_.px(8.0f);
+        return {x, y, std::max(32.0f, width() - 2.0f * x),
+                std::max(32.0f, height() - ctx_.px(kTitleH) - ctx_.px(kReadoutH) - ctx_.px(16.0f))};
+    }
     struct Chip {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         const char* label = "";
@@ -626,13 +630,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
 
     void applyDrag(float px, float py) {
         // Exact inverse of sliceGeometry so the glowing orb stays locked 1:1 under the mouse cursor.
-        const float topHud = ctx_.px(kTitleH);
-        const float botHud = ctx_.px(26.0f);
-        const float padX = ctx_.px(14.0f);
-        const float plotX = padX;
-        const float plotY = topHud + ctx_.px(8.0f);
-        const float plotW = std::max(32.0f, width() - 2.0f * padX);
-        const float plotH = std::max(32.0f, height() - topHud - botHud - ctx_.px(16.0f));
+        const visage::Bounds ribbon = plot();
+        const float plotX = ribbon.x(), plotY = ribbon.y(), plotW = ribbon.width(), plotH = ribbon.height();
         const float frontY = plotY + 0.82f * plotH;
         const float backY = plotY + 0.22f * plotH;
         const float pos = std::clamp((frontY - py) / std::max(16.0f, frontY - backY), 0.0f, 1.0f);
@@ -1382,15 +1381,20 @@ class ShaperTransferCard final : public visage::Frame, public Live {
     float chipWidth() const { return ctx_.touchPx(34.0f); }
     // Where the first button may start after the title.
     float titleEnd() const { return ctx_.px(kTitleX) + capsWidth(ctx_, kTitle, kTitleSize) + ctx_.px(kTitleGap); }
-    // The two gauges beside the transfer curve, Drive above Filter FM: a label and value line with its bar beneath.
+    // The two gauges beside the transfer curve, Drive above Filter FM: a label and value line with its bar beneath. In
+    // a card too short for them where they are designed (a deck grown for fingers) they share its room evenly.
     static constexpr float kTopH = 26.0f, kPlotX = 14.0f, kPlotGap = 8.0f, kPlotW = 144.0f;
     static constexpr float kGaugeH = 19.0f, kGaugePitch = 34.0f;
+    float gaugeRoom() const { return (height() / ctx_.scale - kTopH - 2.0f * kGaugeH) / 3.0f; }
+    float gaugePitch() const { return std::min(kGaugePitch, kGaugeH + gaugeRoom()); }
     float gaugeX() const { return ctx_.px(kPlotX + kPlotW + 16.0f); }
     float gaugeW() const { return std::max(40.0f, width() - gaugeX() - ctx_.px(12.0f)); }
-    float gaugeY(int gauge) const { return ctx_.px(kTopH + kPlotGap + 6.0f + kGaugePitch * static_cast<float>(gauge)); }
+    float gaugeY(int gauge) const {
+        return ctx_.px(kTopH + std::min(kPlotGap + 6.0f, gaugeRoom()) + gaugePitch() * static_cast<float>(gauge));
+    }
     // Over the Filter FM gauge: its own lines, out to halfway to the Drive gauge above it and as far below.
     bool isOverFiltFm(float x, float y) const {
-        const float reach = ctx_.px(0.5f * (kGaugePitch - kGaugeH));
+        const float reach = ctx_.px(0.5f * (gaugePitch() - kGaugeH));
         return x >= gaugeX() - reach && x <= gaugeX() + gaugeW() + reach && y >= gaugeY(1) - reach &&
                y <= gaugeY(1) + ctx_.px(kGaugeH) + reach;
     }
@@ -1520,18 +1524,25 @@ class StereoBloomCard final : public visage::Frame, public Live {
             }
         }
 
-        // Right: 12-Voice Crystal Matrix (4x3 cells) + Stereo Correlation Bar
+        // Right: 12-Voice Crystal Matrix (4x3 cells) + Stereo Correlation Bar. A card too short for three rows over
+        // the bar (a deck grown for fingers) shows two of six.
         const float vx0 = ctx_.px(26.0f) + scSize;
         const float vw = std::max(60.0f, w - vx0 - ctx_.px(12.0f));
-        const float cellW = (vw - ctx_.px(12.0f)) / 4.0f;
-        const float cellH = ctx_.px(15.0f);
-        const float vy0 = topH + ctx_.px(12.0f);
+        const float barY = h - ctx_.px(15.0f);
+        constexpr float kRowGap = 4.5f;
+        const float room = (barY - topH) / ctx_.scale; // design pixels, as the rows are
+        const bool threeRows = room >= 12.0f + 3.0f * (15.0f + kRowGap);
+        const int columns = threeRows ? 4 : 6;
+        const float cellW = (vw - ctx_.px(4.0f * static_cast<float>(columns - 1))) / static_cast<float>(columns);
+        const float tall = threeRows ? 15.0f : std::min(15.0f, (room - 3.0f * kRowGap) * 0.5f);
+        const float cellH = ctx_.px(tall);
+        const float vy0 = topH + ctx_.px(threeRows ? 12.0f : (room - 2.0f * tall - kRowGap) * 0.5f);
 
         for (int vi = 0; vi < kMaxVoices; ++vi) {
-            const int col = vi % 4;
-            const int row = vi / 4;
+            const int col = vi % columns;
+            const int row = vi / columns;
             const float x = vx0 + static_cast<float>(col) * (cellW + ctx_.px(4.0f));
-            const float y = vy0 + static_cast<float>(row) * (cellH + ctx_.px(4.5f));
+            const float y = vy0 + static_cast<float>(row) * (cellH + ctx_.px(kRowGap));
             const auto& vo = snap.voices[static_cast<std::size_t>(vi)];
             const float env = vo.active ? std::clamp(vo.ampEnv, 0.0f, 1.0f) : 0.0f;
             const unsigned cellCol =
@@ -1542,13 +1553,12 @@ class StereoBloomCard final : public visage::Frame, public Live {
             canvas.setColor(vo.active ? hba::ui::colour::withAlpha(cellCol, 0.72f) : t.inkA(0.08f));
             canvas.roundedRectangleBorder(x, y, cellW, cellH, ctx_.px(3.0f), ctx_.px(0.8f));
             if (vo.active && env > 0.05f) {
-                caps(canvas, ctx_, midiNoteName(vo.midiNote), x, y + ctx_.px(3.5f), ctx_.px(9.0f), 0.94f, 7.0f,
-                     visage::Font::kCenter, cellW, t.ink);
+                caps(canvas, ctx_, midiNoteName(vo.midiNote), x, y + ctx_.px((tall - 8.0f) * 0.5f), ctx_.px(9.0f),
+                     0.94f, 7.0f, visage::Font::kCenter, cellW, t.ink);
             }
         }
 
         // Stereo correlation meter at bottom right
-        const float barY = h - ctx_.px(15.0f);
         canvas.setColor(t.inkA(0.08f));
         canvas.roundedRectangle(vx0, barY, vw, ctx_.px(4.0f), ctx_.px(2.0f));
         vline(canvas, vx0 + vw * 0.5f, barY - ctx_.px(1.0f), ctx_.px(6.0f), ctx_.px(1.0f), t.inkA(0.24f));
@@ -1804,7 +1814,9 @@ class StagePanel final : public Panel {
         shaper_.setBounds(px(590.0f), px(12.0f + 222.0f * k), px(shaperW), px(124.0f * k));
         bloom_.setBounds(px(604.0f + shaperW), px(12.0f + 222.0f * k), px(kPair - shaperW), px(124.0f * k));
         strip_.setBounds(px(24.0f), px(366.0f - cut), px(628.0f), px(38.0f));
-        const float sw = std::min(px(590.0f), sources_.contentWidth());
+        // With fingers the sources spread to a finger's square each, as far as the stations' tabs.
+        const float sw = context_.touch ? std::min(px(1256.0f - 652.0f), sources_.touchWidth())
+                                        : std::min(px(590.0f), sources_.contentWidth());
         sources_.setBounds(px(1256.0f) - sw, px(373.0f - cut), sw, px(26.0f));
     }
 

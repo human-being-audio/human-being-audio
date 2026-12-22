@@ -89,6 +89,7 @@ class HitView final : public Panel {
         auto& g = graph_;
         auto& ctx = context_;
         g.setInsets(40.0f, 22.0f, 6.0f, 18.0f);
+        g.plotOnly = true;
         g.animate = [&ctx] { return ctx.model.sounding(); };
         g.watch = [this] { return playedKey(context_) + static_cast<float>(focus_()) * 13.0f + axisSeconds() * 7.0f; };
         g.onPaint = [this](visage::Canvas& canvas, Graph& graph) { paintLines(canvas, graph); };

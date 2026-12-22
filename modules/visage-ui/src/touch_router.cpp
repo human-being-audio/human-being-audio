@@ -86,8 +86,10 @@ TouchRouter::Aim TouchRouter::aim(visage::Point at) const {
                                origin.x + std::max(child->width() * 0.5f, child->width() - 1.0f)),
                     std::clamp(at.y, origin.y + std::min(1.0f, child->height() * 0.5f),
                                origin.y + std::max(child->height() * 0.5f, child->height() - 1.0f))};
-                if ((own || (!onControl && d <= kReach)) && receiver != nullptr &&
-                    inside(root_.frameAtPoint(probe), receiver)) {
+                const bool near =
+                    !own && !onControl && d <= kReach &&
+                    (std::abs(at.y - nearest.y) <= growY || dynamic_cast<const KeepsToRow*>(child) == nullptr);
+                if ((own || near) && receiver != nullptr && inside(root_.frameAtPoint(probe), receiver)) {
                     if (best == nullptr || inside(child, best) ||
                         (!inside(best, child) && ((own && !bestOwn) || (own == bestOwn && d <= bestDistance)))) {
                         best = child;

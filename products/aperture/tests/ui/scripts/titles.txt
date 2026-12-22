@@ -1,0 +1,79 @@
+# A press on a card's title, axis or legend changes nothing: only the plot is played. By pointer and by finger, once
+# and twice (a double-click in a plot resets it). A drag that starts in a plot still runs past its edges.
+param shape 0.2
+param dvnLength 480
+param decay 2400
+param shimmer 0.1
+param preDelay 20
+tick 12
+# SPACE ENVELOPE, the legend, the times under it and the room beside it.
+down 130 113
+expect gestures 0
+up 130 113
+dbl 130 113
+down 770 120
+expect gestures 0
+up 770 120
+dbl 770 120
+down 840 118
+expect gestures 0
+up 840 118
+dbl 840 118
+down 600 342
+expect gestures 0
+up 600 342
+dbl 600 342
+down 76 240
+expect gestures 0
+up 76 240
+dbl 76 240
+# A drag begun on a title and carried into its plot.
+down 130 113
+drag 400 240
+expect gestures 0
+up 400 240
+down 840 118
+drag 700 240
+expect gestures 0
+up 700 240
+# By finger, then in the layout for fingers, whose taller deck covers the stage's foot.
+finger 1 down 130 113
+expect gestures 0
+finger 1 up 130 113
+finger 1 down 840 118
+expect gestures 0
+finger 1 up 840 118
+touch on
+tick 20
+finger 1 down 130 113
+expect gestures 0
+finger 1 up 130 113
+finger 1 down 840 118
+expect gestures 0
+finger 1 up 840 118
+touch off
+tick 30
+expect shape 0.2 0.0005
+expect dvnLength 480
+expect decay 2400
+expect shimmer 0.1 0.0005
+expect preDelay 20
+expect gestures 0
+# From the plot by the Velvet handle, over the title and out below.
+down 400 200
+expect gestures 2
+drag 300 100
+expect shape 1
+drag 300 350
+expect shape -1
+drag 70 350
+expect dvnLength 60
+up 70 350
+# From the plot by the tail's handle, over the legend.
+down 700 300
+expect gestures 2
+drag 870 100
+expect decay 24000
+expect shimmer 1
+up 870 100
+expect gestures 0

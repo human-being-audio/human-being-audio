@@ -110,11 +110,11 @@ class Grid final : public Panel {
   public:
     static constexpr int kColumns = 4;
     static constexpr float kRowHeight = 30.0f;
-    // One preset a row in a narrow column, a finger apart with fingers.
+    // One preset a row in a narrow column.
     int columns() const { return context_.narrow ? 1 : kColumns; }
+    // A finger apart with fingers.
     float rowHeight() const {
-        return context_.narrow && context_.touch ? std::max(px(kRowHeight), hba::ui::TouchRouter::kSquare)
-                                                 : px(kRowHeight);
+        return context_.touch ? std::max(px(kRowHeight), hba::ui::TouchRouter::kSquare) : px(kRowHeight);
     }
 
     Grid(Context& ctx, std::function<unsigned(float)> printColour) : Panel(ctx), printColour_(std::move(printColour)) {
@@ -134,6 +134,8 @@ class Grid final : public Panel {
         shown_ = std::move(shown);
         scroll_.snap(0.0f);
         hover_ = -1;
+        pressed_.reset(); // a finger still down pressed a preset of the list before
+        dragging_ = false;
         redraw();
     }
 
@@ -283,10 +285,10 @@ class Grid final : public Panel {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        // A finger in a narrow column drags the list: what it pressed is picked only when it lifts where it landed.
+        // A finger drags the list: what it pressed is picked only when it lifts where it landed.
         dragFrom_ = e.position.y;
         dragging_ = false;
-        if (context_.narrow && context_.touch && !e.shouldTriggerPopup()) {
+        if (context_.touch && !e.shouldTriggerPopup()) {
             pressed_ = e.position;
             return;
         }
@@ -294,10 +296,12 @@ class Grid final : public Panel {
     }
 
     void mouseDrag(const visage::MouseEvent& e) override {
-        if (!(context_.narrow && context_.touch))
+        if (!context_.touch || !pressed_)
             return;
-        if (!dragging_ && std::abs(e.position.y - dragFrom_) > kSlop)
+        if (!dragging_ && std::hypot(e.position.x - pressed_->x, e.position.y - pressed_->y) > kSlop) {
             dragging_ = true;
+            hover_ = -1;
+        }
         if (dragging_) {
             const float rows = std::ceil(static_cast<float>(shown_.size()) / static_cast<float>(columns()));
             const float visible = std::floor(height() / rowHeight());
@@ -310,7 +314,7 @@ class Grid final : public Panel {
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
-        if (context_.narrow && context_.touch && !dragging_ && !e.is_cancelled && pressed_) {
+        if (context_.touch && !dragging_ && !e.is_cancelled && pressed_) {
             visage::MouseEvent at = e;
             at.position = *pressed_;
             press(at);
@@ -345,7 +349,7 @@ class Grid final : public Panel {
     }
 
   private:
-    static constexpr float kSlop = 10.0f; // the window's pixels a finger moves before it drags the list
+    static constexpr float kSlop = hba::ui::TouchRouter::kSlop; // how far a finger moves before it drags the list
     std::optional<visage::Point> pressed_;
     float dragFrom_ = 0.0f;
     bool dragging_ = false;
@@ -653,7 +657,9 @@ class Library final : public Panel {
         float y = px(12.0f);
         if (apply)
             setTabItems(true);
-        const float tabsH = std::max(categories_.preferredHeight(inner), finger);
+        // A finger's square is centred on its word, so tabs that wrap need some of it under their last line.
+        const float words = categories_.preferredHeight(inner);
+        const float tabsH = words > finger && context_.touch ? words + px(12.0f) : std::max(words, finger);
         if (apply)
             categories_.setBounds(margin, y, inner, tabsH);
         y += tabsH + gap;

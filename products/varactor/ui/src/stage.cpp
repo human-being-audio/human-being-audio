@@ -245,12 +245,10 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
         canvas.setColor(0xff0a0b0fu);
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
 
-        const float foldAmt = snap.active ? std::clamp(snap.effectiveFoldAmount, 0.0f, 1.0f)
-                                          : std::clamp(played[ParamId::foldAmount], 0.0f, 1.0f);
+        const visage::Point unit = playedUnit();
+        const float foldAmt = unit.x, fmIdx = unit.y;
         const float foldSym = snap.active ? std::clamp(snap.effectiveFoldSym, -1.0f, 1.0f)
                                           : std::clamp(played[ParamId::foldSym], -1.0f, 1.0f);
-        const float fmIdx = snap.active ? std::clamp(snap.effectiveFmIndex, 0.0f, 1.0f)
-                                        : std::clamp(played[ParamId::fmIndex], 0.0f, 1.0f);
         const auto foldModel = static_cast<FoldModel>(played.choice(ParamId::foldModel));
         const float glow = std::clamp(std::max(snap.vactrolGlow, pingFlash_), 0.0f, 1.0f);
         const float acc = std::clamp(snap.accentSurge + pingFlash_ * 0.65f, 0.0f, 1.0f);
@@ -278,7 +276,7 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
         }
 
         // Header bar (32 px): model title + inline interactive chips
-        const float headH = ctx_.px(32.0f);
+        const float headH = ctx_.px(kHeadH);
         hline(canvas, 0.0f, headH, w, ctx_.px(1.0f), t.inkA(0.08f));
         const std::string title =
             "3D PLEAT MANIFOLD  ·  " + upper(choices::foldModel[static_cast<std::size_t>(foldModel)]);
@@ -323,10 +321,8 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
         }
 
         // 3D Projection Geometry inside the viewport (leaves clean margin above footer legend)
-        const float vx = ctx_.px(16.0f);
-        const float vy = headH + ctx_.px(10.0f);
-        const float vw = w - ctx_.px(32.0f);
-        const float vh = h - headH - ctx_.px(42.0f);
+        const visage::Bounds graph = plot();
+        const float vx = graph.x(), vy = graph.y(), vw = graph.width(), vh = graph.height();
         const float centerX = vx + vw * 0.50f;
         const float horizonY = vy + vh * 0.17f;
         const float floorSpanY = vh * 0.66f;
@@ -529,7 +525,7 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
             canvas.setColor(hba::ui::colour::withAlpha(orbCol, 0.16f + 0.14f * glow));
             canvas.circle(orbX - outerR, orbY - outerR, outerR * 2.0f);
             canvas.setColor(hba::ui::colour::withAlpha(orbCol, 0.75f));
-            canvas.ring(orbX - ctx_.px(8.5f), orbY - ctx_.px(8.5f), ctx_.px(17.0f), ctx_.px(1.2f));
+            canvas.ring(orbX - ctx_.px(kOrbR), orbY - ctx_.px(kOrbR), ctx_.px(2.0f * kOrbR), ctx_.px(1.2f));
             canvas.setColor(0xffffffffu);
             canvas.circle(orbX - coreR, orbY - coreR, coreR * 2.0f);
         }
@@ -632,7 +628,7 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
         }
         if (!e.isLeftButton())
             return;
-        if (e.position.y < ctx_.px(32.0f))
+        if (!takesPress(e.position))
             return;
 
         if (e.isAltDown()) {
@@ -787,14 +783,34 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
         redraw();
     }
 
+    static constexpr float kHeadH = 32.0f, kOrbR = 8.5f;
+
+    visage::Bounds plot() const {
+        const float headH = ctx_.px(kHeadH);
+        return {ctx_.px(16.0f), headH + ctx_.px(10.0f), std::max(1.0f, width() - ctx_.px(32.0f)),
+                std::max(1.0f, height() - headH - ctx_.px(42.0f))};
+    }
+
+    // Fold and FM as they play: what the orb shows.
+    visage::Point playedUnit() const {
+        const auto& snap = ctx_.model.visuals();
+        const Params played = ctx_.model.playedParams();
+        return {std::clamp(snap.active ? snap.effectiveFoldAmount : played[ParamId::foldAmount], 0.0f, 1.0f),
+                std::clamp(snap.active ? snap.effectiveFmIndex : played[ParamId::fmIndex], 0.0f, 1.0f)};
+    }
+
+    // In the plot, or on the part of the orb drawn past its edge.
+    bool takesPress(visage::Point at) const {
+        const visage::Bounds graph = plot();
+        const visage::Point unit = playedUnit();
+        const float x = graph.x() + unit.x * graph.width(), y = graph.y() + (1.0f - unit.y) * graph.height();
+        return graph.contains(at) || std::hypot(at.x - x, at.y - y) <= ctx_.px(kOrbR);
+    }
+
     void applyDrag(float px, float py) {
-        const float headH = ctx_.px(32.0f);
-        const float vx = ctx_.px(16.0f);
-        const float vy = headH + ctx_.px(10.0f);
-        const float vw = std::max(1.0f, width() - ctx_.px(32.0f));
-        const float vh = std::max(1.0f, height() - headH - ctx_.px(42.0f));
-        const float ux = std::clamp((px - vx) / vw, 0.0f, 1.0f);
-        const float uy = std::clamp(1.0f - (py - vy) / vh, 0.0f, 1.0f);
+        const visage::Bounds graph = plot();
+        const float ux = std::clamp((px - graph.x()) / graph.width(), 0.0f, 1.0f);
+        const float uy = std::clamp(1.0f - (py - graph.y()) / graph.height(), 0.0f, 1.0f);
         if (dragShift_) {
             ctx_.model.set(ParamId::foldSym, ctx_.model.throughRoutes(ParamId::foldSym, ux * 2.0f - 1.0f));
         } else {
@@ -1163,7 +1179,7 @@ class AcidSpectrumCard final : public visage::Frame, public Live {
 
         const auto acidModel = static_cast<AcidModel>(played.choice(ParamId::acidModel));
         const auto route = static_cast<CircuitRoute>(played.choice(ParamId::circuitRoute));
-        const float headH = ctx_.px(26.0f);
+        const float headH = ctx_.px(kHeadH);
         hline(canvas, 0.0f, headH, w, ctx_.px(1.0f), t.inkA(0.07f));
 
         const std::string title = "DIODE-ACID  ·  " + upper(choices::acidModel[static_cast<std::size_t>(acidModel)]);
@@ -1181,10 +1197,8 @@ class AcidSpectrumCard final : public visage::Frame, public Live {
              routeRect_.y + ctx_.px(4.0f), ctx_.px(10.0f), 0.90f, 6.8f, visage::Font::kCenter, routeRect_.w,
              cyanLight());
 
-        const float gx = ctx_.px(12.0f);
-        const float gy = headH + ctx_.px(10.0f);
-        const float gw = std::max(32.0f, w - ctx_.px(24.0f));
-        const float gh = std::max(32.0f, h - headH - ctx_.px(24.0f));
+        const visage::Bounds graph = plot();
+        const float gx = graph.x(), gy = graph.y(), gw = graph.width(), gh = graph.height();
 
         // Subtle log-frequency grid lines + 0 dB reference
         for (float hz : {100.0f, 500.0f, 2000.0f, 8000.0f}) {
@@ -1248,7 +1262,8 @@ class AcidSpectrumCard final : public visage::Frame, public Live {
             canvas.setColor(hba::ui::colour::withAlpha(acidLight(), 0.24f));
             canvas.circle(acidOrb_.x - oR, acidOrb_.y - oR, oR * 2.0f);
             canvas.setColor(acidLight());
-            canvas.ring(acidOrb_.x - ctx_.px(6.5f), acidOrb_.y - ctx_.px(6.5f), ctx_.px(13.0f), ctx_.px(1.5f));
+            canvas.ring(acidOrb_.x - ctx_.px(kAcidOrbR), acidOrb_.y - ctx_.px(kAcidOrbR), ctx_.px(2.0f * kAcidOrbR),
+                        ctx_.px(1.5f));
             canvas.setColor(0xffffffffu);
             canvas.circle(acidOrb_.x - ctx_.px(2.8f), acidOrb_.y - ctx_.px(2.8f), ctx_.px(5.6f));
         }
@@ -1258,7 +1273,7 @@ class AcidSpectrumCard final : public visage::Frame, public Live {
         const float lpgRes = played[ParamId::lpgRes];
         lpgOrb_ = {gx + freqToUnit(lpgHz) * gw, gy + (1.0f - std::clamp(lpgRes, 0.0f, 1.0f)) * gh};
         canvas.setColor(hba::ui::colour::withAlpha(cyanLight(), 0.22f));
-        canvas.circle(lpgOrb_.x - ctx_.px(7.5f), lpgOrb_.y - ctx_.px(7.5f), ctx_.px(15.0f));
+        canvas.circle(lpgOrb_.x - ctx_.px(kLpgOrbR), lpgOrb_.y - ctx_.px(kLpgOrbR), ctx_.px(2.0f * kLpgOrbR));
         canvas.setColor(cyanLight());
         canvas.circle(lpgOrb_.x - ctx_.px(3.2f), lpgOrb_.y - ctx_.px(3.2f), ctx_.px(6.4f));
 
@@ -1311,16 +1326,18 @@ class AcidSpectrumCard final : public visage::Frame, public Live {
             ctx_.model.end(ParamId::circuitRoute);
             return;
         }
-        if (e.position.y < ctx_.px(26.0f))
-            return;
         updateOrbs();
         // Pick closest visible orb (skip hidden Acid orb when AcidModel::bypass)
         const bool acidBypass = (static_cast<AcidModel>(choiceOf(ctx_, ParamId::acidModel)) == AcidModel::bypass);
+        const float dA = std::hypot(e.position.x - acidOrb_.x, e.position.y - acidOrb_.y);
+        const float dL = std::hypot(e.position.x - lpgOrb_.x, e.position.y - lpgOrb_.y);
+        // In the plot, or on the part of an orb drawn past its edge.
+        const bool onOrb = (!acidBypass && dA <= ctx_.px(kAcidOrbR)) || dL <= ctx_.px(kLpgOrbR);
+        if (!plot().contains(e.position) && !onOrb)
+            return;
         if (acidBypass) {
             dragTarget_ = 1;
         } else {
-            const float dA = std::hypot(e.position.x - acidOrb_.x, e.position.y - acidOrb_.y);
-            const float dL = std::hypot(e.position.x - lpgOrb_.x, e.position.y - lpgOrb_.y);
             dragTarget_ = (dL < dA && dL < ctx_.px(22.0f)) ? 1 : 0;
         }
         if (dragTarget_ == 0) {
@@ -1374,11 +1391,17 @@ class AcidSpectrumCard final : public visage::Frame, public Live {
 
     void layoutRouteRect() { routeRect_ = {width() - ctx_.px(102.0f), ctx_.px(4.0f), ctx_.px(94.0f), ctx_.px(18.0f)}; }
 
+    static constexpr float kHeadH = 26.0f, kAcidOrbR = 6.5f, kLpgOrbR = 7.5f;
+
+    visage::Bounds plot() const {
+        const float headH = ctx_.px(kHeadH);
+        return {ctx_.px(12.0f), headH + ctx_.px(10.0f), std::max(32.0f, width() - ctx_.px(24.0f)),
+                std::max(32.0f, height() - headH - ctx_.px(24.0f))};
+    }
+
     void updateOrbs() {
-        const float gx = ctx_.px(12.0f);
-        const float gy = ctx_.px(36.0f);
-        const float gw = std::max(32.0f, width() - ctx_.px(24.0f));
-        const float gh = std::max(32.0f, height() - ctx_.px(50.0f));
+        const visage::Bounds graph = plot();
+        const float gx = graph.x(), gy = graph.y(), gw = graph.width(), gh = graph.height();
         const auto& snap = ctx_.model.visuals();
         const Params played = ctx_.model.playedParams();
         const float acidHz = snap.active ? snap.effectiveAcidHz : played[ParamId::acidCutoff];
@@ -1390,12 +1413,9 @@ class AcidSpectrumCard final : public visage::Frame, public Live {
     }
 
     void applyDrag(float px, float py) {
-        const float gx = ctx_.px(12.0f);
-        const float gy = ctx_.px(36.0f);
-        const float gw = std::max(1.0f, width() - ctx_.px(24.0f));
-        const float gh = std::max(1.0f, height() - ctx_.px(50.0f));
-        const float ux = std::clamp((px - gx) / gw, 0.0f, 1.0f);
-        const float uy = std::clamp(1.0f - (py - gy) / gh, 0.0f, 1.0f);
+        const visage::Bounds graph = plot();
+        const float ux = std::clamp((px - graph.x()) / graph.width(), 0.0f, 1.0f);
+        const float uy = std::clamp(1.0f - (py - graph.y()) / graph.height(), 0.0f, 1.0f);
         if (dragTarget_ == 0) {
             ctx_.model.set(ParamId::acidCutoff, ctx_.model.throughRoutes(ParamId::acidCutoff, unitToFreq(ux)));
             ctx_.model.set(ParamId::acidRes, ctx_.model.throughRoutes(ParamId::acidRes, uy));
