@@ -57,9 +57,10 @@ std::uint64_t anatomyKey(const Params& params, const ModRoutes& routes, const Mo
         }
     };
     for (const auto& r : routes) {
-        const int source = static_cast<int>(r.source), dest = static_cast<int>(r.dest);
+        const int source = static_cast<int>(r.source), dest = static_cast<int>(r.dest), via = static_cast<int>(r.via);
         mix(&source, sizeof source);
         mix(&dest, sizeof dest);
+        mix(&via, sizeof via);
         mix(&r.amount, sizeof r.amount);
         mixPoints(r.map.points, std::clamp(r.map.count, 0, hba::dsp::kMaxMapPoints));
     }

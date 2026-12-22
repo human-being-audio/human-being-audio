@@ -152,6 +152,16 @@ TEST_CASE("A handle stores the set value that plays where it is put", "[ui][play
     CHECK(restParams(ctx)[ParamId::punchAmt] == Approx(0.5f).margin(1.0e-5));
 }
 
+TEST_CASE("The hit is drawn again when a route's second source changes", "[ui][played]") {
+    FakeModel model;
+    Context ctx(model);
+    const float before = playedKey(ctx);
+    auto route = model.modRoute(0);
+    route.via = ModSource::macro2;
+    model.setModRoute(0, route);
+    CHECK(playedKey(ctx) != before);
+}
+
 TEST_CASE("A route that pins a value at its range's end still inverts", "[ui][played]") {
     // Tune 100 Hz up an octave plays 200, held at 120: the rest value says nothing about the route. Storing what
     // plays 80 Hz takes the octave back out of 80, not the clamped ratio 100 / 120.

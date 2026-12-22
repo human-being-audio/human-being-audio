@@ -686,6 +686,20 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
     }
 }
 
+TEST_CASE("A library print is drawn again when a route's second source changes", "[plugin][presets]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto owner = std::make_unique<sb::PluginProcessor>();
+    auto& proc = *owner;
+    sb::PluginModel model(proc);
+    std::uint64_t before = 0, after = 0;
+    std::function<std::array<float, 24>()> job;
+    REQUIRE(model.presetPrint(0, before, job));
+    auto& presets = const_cast<std::vector<sb::PresetData>&>(proc.presets.all()); // the processor's own, not const
+    presets[0].routes[0].via = sb::ModSource::macro2;
+    REQUIRE(model.presetPrint(0, after, job));
+    CHECK(after != before);
+}
+
 TEST_CASE("Strike Body bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     // The body alone, a pure sine held at one pitch with a long decay, driven hard through the Rectifier: every

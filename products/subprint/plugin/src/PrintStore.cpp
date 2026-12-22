@@ -67,13 +67,26 @@ template <class Print> std::string labelOf(const Print& print) {
     return print.sound->audio ? print.sound->audio->label : "GEN " + std::to_string(print.generation);
 }
 
-PrintBuffer readAudioFile(const juce::File& file, double targetSampleRate) {
+constexpr double kMaxFileRate = 384000.0;
+
+// An audio file as a print. An empty one is a file that does not play, and `error` says why, in words for the player.
+PrintBuffer readAudioFile(const juce::File& file, double targetSampleRate, std::string& error) {
+    const auto fail = [&](const char* why) {
+        error = file.getFileName().toStdString() + why;
+        return PrintBuffer{};
+    };
     const double dstRate = std::isfinite(targetSampleRate) && targetSampleRate > 8000.0
                                ? std::clamp(targetSampleRate, 22050.0, 96000.0)
                                : 48000.0;
     const auto loaded = hba::host::loadAudioFile(file, {.maxSeconds = PrintBuffer::kMaxPrintSamples / dstRate});
-    if (!loaded.ok() || loaded.audio.sampleRate > 384000.0 || loaded.audio.frames() <= 64u)
+    if (!loaded.ok()) {
+        error = loaded.error;
         return {};
+    }
+    if (loaded.audio.sampleRate > kMaxFileRate)
+        return fail(" has a sample rate above 384 kHz; Subprint plays files from 8 kHz to 384 kHz.");
+    if (loaded.audio.frames() <= 64u)
+        return fail(" is too short to play.");
     const double srcRate = loaded.audio.sampleRate;
     const int maxSrcSamples = static_cast<int>(loaded.audio.frames());
     const float* inL = loaded.audio.channels[0].data();
@@ -84,13 +97,13 @@ PrintBuffer readAudioFile(const juce::File& file, double targetSampleRate) {
                                  PrintBuffer::kMaxPrintSamples);
     const int dstLen = static_cast<int>(buf.left.size());
     if (dstLen <= 64)
-        return {};
+        return fail(" is too short to play.");
 
     float peak = 0.0f;
     for (int i = 0; i < dstLen; ++i) {
         const auto ii = static_cast<std::size_t>(i);
         if (!std::isfinite(buf.left[ii]) || !std::isfinite(buf.right[ii]))
-            return {};
+            return fail(" is too loud to play.");
         peak = std::max(peak, std::max(std::abs(buf.left[ii]), std::abs(buf.right[ii])));
     }
     if (peak > 1e-5f) {
@@ -476,12 +489,13 @@ void PrintStore::setPrints(std::span<const PrintRecipe> recipes) {
     change({std::move(prints), {}});
 }
 
-bool PrintStore::loadAudioFile(const juce::File& file, double targetSampleRate) {
-    auto print = readAudioFile(file, targetSampleRate);
+std::string PrintStore::loadAudioFile(const juce::File& file, double targetSampleRate) {
+    std::string error;
+    auto print = readAudioFile(file, targetSampleRate, error);
     if (!print.valid())
-        return false;
+        return error;
     restore({heard(std::make_shared<const PrintBuffer>(std::move(print))), {}});
-    return true;
+    return {};
 }
 
 void PrintStore::browseAudioFileAsync(std::function<void(const juce::File&)> onChosen) {
@@ -583,7 +597,8 @@ void PrintStore::recoverLegacy(Snapshot& print, const Patch& patch, double sampl
     if (const auto path = print.legacy["SubprintPrintFile"].toString(); path.isNotEmpty()) {
         if (!juce::File::isAbsolutePath(path))
             return;
-        if (auto found = readAudioFile(juce::File(path), sampleRate); found.valid())
+        std::string error;
+        if (auto found = readAudioFile(juce::File(path), sampleRate, error); found.valid())
             print = {heard(std::make_shared<const PrintBuffer>(std::move(found))), {}};
     } else if (static_cast<int>(print.legacy["SubprintPrintGen"]) == 2) {
         const int root = print.legacy.getProperty("SubprintPrintRoot", kDefaultPrintRoot);
