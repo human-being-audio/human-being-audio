@@ -635,9 +635,9 @@
 						<key>childItems</key>
 						<array/>
 						<key>choiceDescription</key>
-						<string>Continuum 1.0.3 Audio Unit plug-in.</string>
+						<string>Resolvent 1.0.3 Audio Unit plug-in.</string>
 						<key>choiceIdentifier</key>
-						<string>continuum-au</string>
+						<string>resolvent-au</string>
 						<key>choiceIsEnabled</key>
 						<true/>
 						<key>choiceIsSelected</key>
@@ -650,16 +650,16 @@
 						<string>Audio Unit (AU)</string>
 						<key>pathsOfActivePackagesInChoice</key>
 						<array>
-							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#continuum-au.pkg</string>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#resolvent-au.pkg</string>
 						</array>
 					</dict>
 					<dict>
 						<key>childItems</key>
 						<array/>
 						<key>choiceDescription</key>
-						<string>Continuum 1.0.3 VST3 plug-in.</string>
+						<string>Resolvent 1.0.3 VST3 plug-in.</string>
 						<key>choiceIdentifier</key>
-						<string>continuum-vst3</string>
+						<string>resolvent-vst3</string>
 						<key>choiceIsEnabled</key>
 						<true/>
 						<key>choiceIsSelected</key>
@@ -672,16 +672,16 @@
 						<string>VST3 Plug-in</string>
 						<key>pathsOfActivePackagesInChoice</key>
 						<array>
-							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#continuum-vst3.pkg</string>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#resolvent-vst3.pkg</string>
 						</array>
 					</dict>
 					<dict>
 						<key>childItems</key>
 						<array/>
 						<key>choiceDescription</key>
-						<string>Continuum 1.0.3 standalone app.</string>
+						<string>Resolvent 1.0.3 standalone app.</string>
 						<key>choiceIdentifier</key>
-						<string>continuum-app</string>
+						<string>resolvent-app</string>
 						<key>choiceIsEnabled</key>
 						<true/>
 						<key>choiceIsSelected</key>
@@ -694,14 +694,14 @@
 						<string>Standalone App</string>
 						<key>pathsOfActivePackagesInChoice</key>
 						<array>
-							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#continuum-app.pkg</string>
+							<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#resolvent-app.pkg</string>
 						</array>
 					</dict>
 				</array>
 				<key>choiceDescription</key>
-				<string>Continuum 1.0.3: the VST3 and Audio Unit plug-ins and the standalone app.</string>
+				<string>Resolvent 1.0.3: the VST3 and Audio Unit plug-ins and the standalone app.</string>
 				<key>choiceIdentifier</key>
-				<string>continuum</string>
+				<string>resolvent</string>
 				<key>choiceIsEnabled</key>
 				<true/>
 				<key>choiceIsSelected</key>
@@ -711,10 +711,10 @@
 				<key>choiceSizeInKilobytes</key>
 				<integer>1</integer>
 				<key>choiceTitle</key>
-				<string>Continuum</string>
+				<string>Resolvent</string>
 				<key>pathsOfActivePackagesInChoice</key>
 				<array>
-					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#continuum-notices.pkg</string>
+					<string>file://localhost/Users/Shared/Human-Being-Audio-All-Plugins.pkg#resolvent-notices.pkg</string>
 				</array>
 			</dict>
 		</array>

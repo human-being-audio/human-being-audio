@@ -872,8 +872,8 @@ class ReadTests(unittest.TestCase):
     def test_an_open_pull_request_is_read_with_the_branch_it_merges_into(self):
         listed = {
             "number": 402,
-            "title": "Continuum 2",
-            "headRefName": "agent/continuum",
+            "title": "Resolvent 2",
+            "headRefName": "agent/resolvent",
             "baseRefName": "main",
             "isDraft": False,
             "autoMergeRequest": None,
@@ -884,8 +884,8 @@ class ReadTests(unittest.TestCase):
             [
                 {
                     "number": 402,
-                    "title": "Continuum 2",
-                    "branch": "agent/continuum",
+                    "title": "Resolvent 2",
+                    "branch": "agent/resolvent",
                     "base": "main",
                     "draft": False,
                     "auto_merge": False,
@@ -927,7 +927,7 @@ class FakeGit:
         ]
 
 
-MODULATION, ENGINE = "products/continuum/core/include/cn/modulation.h", "products/continuum/engine/src/engine.cpp"
+MODULATION, ENGINE = "products/resolvent/core/include/cn/modulation.h", "products/resolvent/engine/src/engine.cpp"
 
 
 class FindConflictsTests(unittest.TestCase):
@@ -935,7 +935,7 @@ class FindConflictsTests(unittest.TestCase):
         fake = FakeGit(
             changes={
                 391: {MODULATION, ENGINE, "factory/quality/repo_rules.py"},
-                402: {MODULATION, ENGINE, "products/continuum/README.md"},
+                402: {MODULATION, ENGINE, "products/resolvent/README.md"},
                 404: {"factory/release/queue_status.py"},
             },
             clashes={(391, 402): [MODULATION, ENGINE]},

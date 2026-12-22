@@ -650,7 +650,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
 - Close-shot lower captions: `width` 520 (ends at x 584, clear of the deck pictures that start near x 598; at 480,
   "Ladder 12" and the Matrix description peeked out beside the box).
 
-## Continuum 2.0 (2026-12-11, HBA-287) — effect on dry stems; no QA set, the device is cloned from Pole Field
+## Resolvent 2.0 (2026-12-11, HBA-287) — effect on dry stems; no QA set, the device is cloned from Pole Field
 - One phase-locked partial mover: Glide (Morph moves every partial toward the target's nearest tones), Target (root and
   notes), Stack (each partial also sung at a voicing's tones), Echo (repeats that go back through the mover, Resolve
   settling them into the target), Output (Low Guard, tilt, width, mix, limit). Latency 4195 samples at 48 kHz (87 ms).
@@ -663,12 +663,12 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
 - Sets ask for the window at (1114, 610); macOS holds it above the Dock at (1114, 559), so the pointer parked at
   screen (1514, 662) rests at editor (400, 84), blank stage between the summary line (to x 302) and the source
   strip (from x 560). At x 1240 it would sit on the summary line's text.
-- profiles.json: root `Continuum`, `nameAttr` `presetName`, lane offset 4 (sidechain bus), `metaAttrs` `modMatrix` and
+- profiles.json: root `Resolvent`, `nameAttr` `presetName`, lane offset 4 (sidechain bus), `metaAttrs` `modMatrix` and
   `macroNames` (a JSON array, as the session keeps it), `metaChildAttrs` `lane1Curve..lane4Curve` under the
-  `ContinuumModCurves` child. preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane<N>Curve` and every
+  `ResolventModCurves` child. preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane<N>Curve` and every
   parameter; Root is a choice index (C 0 .. B 11), Notes an index into the note sets (Min9 9, Minor Scale 12), so a set's
   `state` can retarget a preset to the stem's key (F minor) without a new preset file.
-- Takes (work dir `continuum/v2`, TAKES.md there): `glide` chords + Chord Snap (Morph 0 -> 100 % over bars 3-5, Slide
+- Takes (work dir `resolvent/v2`, TAKES.md there): `glide` chords + Chord Snap (Morph 0 -> 100 % over bars 3-5, Slide
   `macro2`), `echo` stabs + Chord Echo set to F Min9 (Repeats `macro2`, Bounce `macro6`), `stack` lead + Strummed Glass set
   to F Minor Scale (Stack, Strum `macro2`). Click Echo or Stack before Play.
 - Pick by measuring the share of tonal energy on the target's pitch classes, the mean cents off 12-TET and the level

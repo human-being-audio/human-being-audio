@@ -50,7 +50,7 @@ AudioUnitOpener = Callable[[Union[str, Path], Sequence[bytes]], Sequence[AudioUn
 # Tract Form's session came from the pre-branding build at e1cb736; Livecut Redux's from its studio-kit build at 81d63eb.
 # Pole Field's reference session came from its first 0.1.0 candidate (5833dfc).
 # earlier.json names sessions the releases before a change of format saved (Livecut Redux 2.0.4, recorded by that
-# release's own code), which a release must still open as they played. Continuum 1.0.0's is the exception: 2.0
+# release's own code), which a release must still open as they played. Resolvent 1.0.0's is the exception: 2.0
 # replaced the engines it set, and opens it with the parameters it kept.
 FIXTURES = Path(__file__).with_name("fixtures")
 COMPONENTS = Path("/Library/Audio/Plug-Ins/Components")

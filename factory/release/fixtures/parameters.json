@@ -40,7 +40,7 @@
     "cutoff_1": 0.64,
     "drive": 0.58
   },
-  "continuum": {
+  "resolvent": {
     "morph": 0.73,
     "echo": 0.62
   },

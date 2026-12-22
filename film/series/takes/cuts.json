@@ -59,14 +59,14 @@
       {"file": "conduit/takes/part.mov", "onset": 3.929003, "sha256": "e5f957f4a018bd29ed61d8ce1b52a6035d9e6564e07cdf02cec6189187c4544e", "bar": 5}
     ]
   },
-  "continuum": {
+  "resolvent": {
     "xy": [2228, 1156],
     "focus": [172, 194, 2254, 508],
     "detail": "05-field-and-glide-values.webp",
     "shots": [
-      {"file": "continuum/v2/takes/glide.mov", "onset": 2.615076, "sha256": "bcb9e78e807c34aedd7bbee07a810189d9a2142fbc0e83e574c652cdbb3248f2", "bar": 3},
-      {"file": "continuum/v2/takes/echo.mov", "onset": 2.574693, "sha256": "a7d4b1e9020ec25a14077dfbf51eeb6b35d06ff62616795a8f7418e8f1e374a6", "bar": 5},
-      {"file": "continuum/v2/takes/stack.mov", "onset": 2.346504, "sha256": "fb5649e341b2a530dc0325ced1f70d28bcb11c0ce1a65c21812f849e83556b4f", "bar": 5}
+      {"file": "resolvent/v2/takes/glide.mov", "onset": 2.615076, "sha256": "bcb9e78e807c34aedd7bbee07a810189d9a2142fbc0e83e574c652cdbb3248f2", "bar": 3},
+      {"file": "resolvent/v2/takes/echo.mov", "onset": 2.574693, "sha256": "a7d4b1e9020ec25a14077dfbf51eeb6b35d06ff62616795a8f7418e8f1e374a6", "bar": 5},
+      {"file": "resolvent/v2/takes/stack.mov", "onset": 2.346504, "sha256": "fb5649e341b2a530dc0325ced1f70d28bcb11c0ce1a65c21812f849e83556b4f", "bar": 5}
     ]
   },
   "orbit-tension": {
