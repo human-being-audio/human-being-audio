@@ -290,7 +290,23 @@ TEST_CASE("A session keeps every print's recipe beside the audio earlier release
         s.settle();
         const auto expected = *s.playing();
         openSession(restored, early);
-        CHECK(same(restored.printStore.playing(), expected));
+        const auto made = restored.printStore.playing();
+        CHECK(same(made, expected));
+
+        juce::MemoryBlock again;
+        restored.getStateInformation(again);
+        CHECK(treeOf(again).isEquivalentTo(early));
+        openSession(restored, early);
+        CHECK(restored.printStore.playing() == made); // the same audio, not made a second time
+
+        ln::PluginModel model(restored);
+        model.setOpenPrint(4);
+        model.begin(Id::drive);
+        model.set(Id::drive, 0.33f);
+        model.end(Id::drive);
+        REQUIRE(restored.printStore.waitForIdle(20000));
+        restored.getStateInformation(again);
+        CHECK(treeOf(again).getChildWithName("Print").isValid());
     }
     SECTION("a stack over an import keeps the import") {
         juce::TemporaryFile wav(".wav");

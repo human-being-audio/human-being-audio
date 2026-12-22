@@ -74,6 +74,9 @@ class PrintStore final : private juce::Thread {
         Chain prints;
         juce::ValueTree legacy; // a print an earlier release could not find again, kept to be saved as it was
         int open = 0;
+        // The session these came from was saved before they were made. It is saved again as it was, by their recipes
+        // alone, until a print changes: a host compares the two to see whether the session did.
+        bool savedUnmade = false;
         bool operator==(const Snapshot& other) const;
     };
     Snapshot snapshot() const;
@@ -98,6 +101,7 @@ class PrintStore final : private juce::Thread {
     const Print* at(int generation) const;
     Chain over(Chain below, Recipe recipe) const;
     Chain rebuilt(const Chain& print, int generation, const Recipe& recipe) const;
+    Chain known(const Chain& print) const;
     Chain nextJob();
     std::int64_t letGoAt(const Print* job) const;
     void change(Snapshot next, bool edited = false);

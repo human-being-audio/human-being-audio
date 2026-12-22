@@ -171,11 +171,14 @@ PrintHandle readAudio(const juce::ValueTree& tree) {
     return print;
 }
 
-void writeRecipe(juce::ValueTree& tree, const PrintRecipe& recipe, const Peaks& peaks) {
+void writeRecipe(juce::ValueTree& tree, const PrintRecipe& recipe) {
     tree.setProperty("patch", juce::String::fromUTF8(serialisePatch(recipe).c_str()), nullptr);
     tree.setProperty("rate", recipe.sampleRate, nullptr);
     tree.setProperty("bpm", recipe.bpm, nullptr);
     tree.setProperty("root", recipe.root, nullptr);
+}
+
+void writeWave(juce::ValueTree& tree, const Peaks& peaks) {
     juce::MemoryOutputStream wave;
     for (const float peak : peaks)
         wave.writeFloat(peak);
@@ -259,6 +262,13 @@ PrintStore::Chain PrintStore::rebuilt(const Chain& print, int generation, const 
     if (print->generation == generation)
         return over(print->below, recipe);
     return over(rebuilt(print->below, generation, recipe), print->recipe);
+}
+
+// `print` with every sound that is here already, so opening a session again makes nothing twice.
+PrintStore::Chain PrintStore::known(const Chain& print) const {
+    if (!print || !print->recipe || print->sound->audio)
+        return print;
+    return over(known(print->below), print->recipe);
 }
 
 PrintStore::Chain PrintStore::lowestMissing(const Chain& prints) {
@@ -537,6 +547,7 @@ void PrintStore::edit(const PrintRecipe& recipe) {
         return;
     auto next = current_;
     next.prints = rebuilt(current_.prints, current_.open, std::make_shared<const PrintRecipe>(recipe));
+    next.savedUnmade = false;
     change(std::move(next), true);
 }
 
@@ -561,6 +572,8 @@ PrintStore::Snapshot PrintStore::snapshot() const {
 
 void PrintStore::restore(Snapshot print) {
     const juce::ScopedLock sl(lock_);
+    if (print.savedUnmade)
+        print.prints = known(print.prints);
     change(std::move(print));
 }
 
@@ -600,19 +613,23 @@ void PrintStore::appendState(juce::ValueTree& session) const {
     if (!saved.prints)
         return;
 
+    const bool made = sounds.front().audio && !saved.savedUnmade;
     juce::ValueTree chain("Prints");
     const auto* print = saved.prints.get();
     for (const auto& sound : sounds) {
-        juce::ValueTree made("Generation");
-        if (print->recipe)
-            writeRecipe(made, *print->recipe, sound.peaks);
-        else if (print != saved.prints.get())
-            writeAudio(made, *sound.audio);
-        chain.addChild(made, 0, nullptr);
+        juce::ValueTree generation("Generation");
+        if (print->recipe) {
+            writeRecipe(generation, *print->recipe);
+            if (made)
+                writeWave(generation, sound.peaks);
+        } else if (print != saved.prints.get()) {
+            writeAudio(generation, *sound.audio);
+        }
+        chain.addChild(generation, 0, nullptr);
         print = print->below.get();
     }
-    if (!sounds.front().audio) {
-        session.appendChild(chain, nullptr); // still rendering: the prints are made when it opens
+    if (!made) {
+        session.appendChild(chain, nullptr); // the prints are made when it opens
         return;
     }
     juce::ValueTree asset("Print");
@@ -678,6 +695,7 @@ bool PrintStore::decodeState(juce::ValueTree& session, Snapshot& print) {
             return false;
     }
     print.prints = readChain(audio ? asset.getChildWithName("Prints") : pending, audio);
+    print.savedUnmade = print.prints && !audio;
     if (!print.prints && audio)
         print.prints = heard(audio);
     session.removeChild(asset, nullptr);
