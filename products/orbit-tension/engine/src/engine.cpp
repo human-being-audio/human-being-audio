@@ -1088,6 +1088,7 @@ struct Engine::Impl {
     double duckGain = 1.0;
     double freePhaseQuarters = 0.0;
     double freeSec = 0.0;
+    hba::core::ModPlayback<Motion> modPlayback{};
     double notePpq = 0.0;
     double noteSec = 0.0;
     double releasePpq = -1.0;
@@ -1197,6 +1198,7 @@ struct Engine::Impl {
         subLockSmooth.reset();
         freePhaseQuarters = 0.0;
         freeSec = 0.0;
+        modPlayback = {};
         notePpq = 0.0;
         noteSec = 0.0;
         releasePpq = -1.0;
@@ -1474,7 +1476,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         sources[static_cast<std::size_t>(ModSource::env)] = std::clamp(d.envLevel, 0.0, 1.0);
 
         double motionVal = 0.0;
-        modCfgs = runModulators(params, d.routes, d.curves, clock, sources, motionVal);
+        modCfgs = runModulators(params, d.routes, d.curves, clock, sources, motionVal, d.modPlayback);
         for (int m = 0; m < kModCount; ++m)
             d.prevModOut[static_cast<std::size_t>(m)] = sources[static_cast<std::size_t>(modulatorSource(m))];
 

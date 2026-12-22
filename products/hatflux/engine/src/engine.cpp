@@ -238,6 +238,7 @@ struct Engine::Impl {
     ModCurves curves = defaultModCurves();
     GroovePattern groove = defaultGroovePattern();
     hba::dsp::LaneClock modClock{};
+    hba::core::ModPlayback<MotionTraits> modPlayback{};
     ModSourceValues modSources{};
     Matrix::Sums lastSums{};
 
@@ -309,6 +310,7 @@ struct Engine::Impl {
         touchRetrigTimer = 0.0;
         chokeFlash = 0.0f;
         modClock = hba::dsp::LaneClock{};
+        modPlayback = {};
         for (int i = 0; i < kModSourceCount; ++i)
             modSources[static_cast<std::size_t>(i)] = 0.0f;
         for (int i = 0; i < kMaxVoices; ++i)
@@ -805,8 +807,8 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
         d.modSources[static_cast<std::size_t>(macroSource(m))] = params[macroParam(m)];
 
     double liveMotion = params[ParamId::motion];
-    const auto liveMods =
-        hba::core::runModulators<MotionTraits>(params, d.routes, d.curves, d.modClock, d.modSources, liveMotion);
+    const auto liveMods = hba::core::runModulators<MotionTraits>(params, d.routes, d.curves, d.modClock, d.modSources,
+                                                                 liveMotion, &d.modPlayback);
     const auto sums = Matrix::sums(d.routes, d.modSources);
     d.lastSums = sums;
 

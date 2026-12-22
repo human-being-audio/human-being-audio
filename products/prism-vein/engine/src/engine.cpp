@@ -277,6 +277,7 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     midiChord_ = false;
 
     hostPpq_ = notePpq_ = noteSec_ = freeSec_ = 0.0;
+    modPlayback_ = {};
     releasePpq_ = -1.0;
     hitCount_ = 0;
     lastHitSample_ = -1;
@@ -753,7 +754,7 @@ void Engine::updateControl(bool hasSidechain) noexcept HBA_NONBLOCKING {
 
     // Pass 1: the routes (the modulators' last sends among them) move the modulators' own settings.
     c.clock = {hostPpq_, notePpq_, freeSec_, noteSec_, releasePpq_, hitCount_};
-    c.mods = runModulators(params_, routes_, curves_, c.clock, s);
+    c.mods = runModulators(params_, routes_, curves_, c.clock, s, modPlayback_);
     for (int m = 0; m < kModCount; ++m) {
         const auto mi = static_cast<std::size_t>(m);
         c.modSends[mi] = s[static_cast<std::size_t>(modulatorSource(m))];

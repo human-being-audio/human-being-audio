@@ -37,6 +37,7 @@ struct Engine::Impl {
     double releaseNotePpq = -1.0;
     std::uint32_t noteSeed = 0;
     hba::dsp::LaneClock tickClock{};
+    hba::core::ModPlayback<Motion> modPlayback{};
 
     // Smoothed modulation sources and audio-rate parameters.
     hba::dsp::Smoother inputGainSmooth{};
@@ -136,6 +137,7 @@ struct Engine::Impl {
         envSensPrimed = false;
         freePpq = 0.0;
         freeSeconds = 0.0;
+        modPlayback = {};
         noteAgeQuarters = 0.0;
         noteAgeSeconds = 0.0;
         releaseNotePpq = -1.0;
@@ -251,7 +253,7 @@ struct Engine::Impl {
             tickClock =
                 hba::dsp::LaneClock{ppq, noteAgeQuarters, freeSeconds, noteAgeSeconds, releaseNotePpq, noteSeed};
 
-            modCfg = runModulators(params, routes, curves, tickClock, sources, motionScale);
+            modCfg = runModulators(params, routes, curves, tickClock, sources, motionScale, modPlayback);
             const auto sums = modSums(routes, sources, sends);
 
             const auto evalParam = [&](ParamId id) noexcept HBA_NONBLOCKING -> double {

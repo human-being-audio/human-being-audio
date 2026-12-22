@@ -239,6 +239,7 @@ class Engine {
     std::int64_t noteSamples_ = 0;
     double notePpq_ = 0.0; // quarter notes since the note, counted at each sample's tempo
     std::int64_t freeSamples_ = 0;
+    hba::core::ModPlayback<Motion> modPlayback_{};
     double releasePpq_ = -1.0;
     bool gateWasOpen_ = false; // a MIDI note or the pad's touch or hold
     std::array<double, kModCount> prevModSends_{};

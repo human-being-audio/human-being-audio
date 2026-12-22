@@ -212,6 +212,7 @@ struct Engine::Impl {
     ModCurves modCurves = defaultModCurves();
     ModSourceValues modSources{};
     hba::dsp::LaneClock laneClock{};
+    hba::core::ModPlayback<MotionTraits> modPlayback{};
     double internalPpq = 0.0;
     double internalBarStart = 0.0;
     double freeClockSec = 0.0;
@@ -297,6 +298,7 @@ struct Engine::Impl {
         for (auto& x : modSources)
             x = 0.0;
         laneClock = {};
+        modPlayback = {};
         internalPpq = 0.0;
         internalBarStart = 0.0;
         freeClockSec = 0.0;
@@ -890,8 +892,8 @@ struct Engine::Impl {
                 transport.playing ? (transport.ppq + beatsPerSample * static_cast<double>(pos)) : internalPpq;
             laneClock.freeSec = freeClockSec;
             phaseBase = (seqMode == SequenceMode::sync ? laneClock.hostPpq : laneClock.notePpq) / beats;
-            lastLiveMods =
-                hba::core::runModulators<MotionTraits>(params, routes, modCurves, laneClock, modSources, motionScale);
+            lastLiveMods = hba::core::runModulators<MotionTraits>(params, routes, modCurves, laneClock, modSources,
+                                                                  motionScale, &modPlayback);
             lastSums = Matrix::sums(routes, modSources, lastSends);
 
             if (receiving) {

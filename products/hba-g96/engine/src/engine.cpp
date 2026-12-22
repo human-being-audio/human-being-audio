@@ -175,6 +175,7 @@ struct Engine::Impl {
     hba::dsp::TuningTable tuning = hba::dsp::TuningTable::equal12();
     ModSends lastSends{};
     ModSourceValues modSources{};
+    hba::core::ModPlayback<MotionTraits> modPlayback{};
 
     std::array<Voice, kMaxVoices> voices{};
     hba::dsp::MemberNotes monoStack{};
@@ -340,6 +341,7 @@ struct Engine::Impl {
         cachedTargetSubHz = 65.406;
         orbitPhase = 0.0;
         modFreeSeconds = 0.0;
+        modPlayback = {};
         modPpq = 0.0;
         noteRetrigSec = 0.0;
         notePpq = 0.0;
@@ -1142,7 +1144,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     };
     double motionScale = static_cast<double>(params[ParamId::motion]);
     const auto liveMods = hba::core::runModulators<MotionTraits>(params, impl_->routes, impl_->curves, laneClock,
-                                                                 impl_->modSources, motionScale);
+                                                                 impl_->modSources, motionScale, &impl_->modPlayback);
 
     const auto sums = Matrix::sums(impl_->routes, impl_->modSources, impl_->lastSends);
     const Params played = Matrix::apply(params, sums);

@@ -798,6 +798,7 @@ struct Engine::Impl {
 
     // Modulation matrix & curves
     ModCurves modCurves = defaultModCurves();
+    hba::core::ModPlayback<Motion> modPlayback{};
     ModRoutes modRoutes = defaultRoutes();
     std::array<int, kModSlotCount> activeSlots{};
     int activeSlotCount = 0;
@@ -1116,6 +1117,7 @@ struct Engine::Impl {
         freePpq = 0.0;
         releasePpq = -1.0;
         freeSamples = 0;
+        modPlayback = {};
         noteSamples = 0;
         sampleIndex = 0;
         scopeWrite = 0;
@@ -2175,8 +2177,7 @@ struct Engine::Impl {
                 }
                 for (int m = 0; m < kModCount; ++m) {
                     const auto mi = static_cast<std::size_t>(m);
-                    const double send =
-                        liveCfgs[mi].on ? hba::dsp::evaluateLaneSend(liveCfgs, modCurves, m, clk, liveMotion) : 0.0;
+                    const double send = modPlayback[mi].send(liveCfgs, modCurves, m, clk, liveMotion);
                     src[static_cast<std::size_t>(modulatorSource(m))] = send;
                     prevModSends[mi] = send;
                     modSends[mi] = static_cast<float>(send);
