@@ -529,7 +529,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   click, so Live's automation stays on.
   Only Gen 2 works this way; a preset with `printStacks` > 0 (08 Strata Neuro Stack) would still need the Next-preset click.
 - State: root `Subprint` with `SubprintPresetName`, `modMatrix`, `macroNames` and a `SubprintCurves` child with
-  `lane1Curve..lane6Curve` (six Motion modulators); `dropUnknownParams` removes the QA set's 1.x PARAMs. preset2state prints
+  `lane1Curve..lane6Curve` (six Motion modulators). The device is cloned from the QA set's Lineage. preset2state prints
   `@name`, `@autoPrint`, `@printRoot`, `@printStacks`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane6Curve`.
 - Editor 1280x800 (window 1280x819) at (1240, 540); accent OKLCH hue 166 (#4bc599 in captions, computed). Station row
   y about 448 (Strata x 857); Motion tabs at y 96: Mod 1 x 590, Mod 2 x 642, Matrix x 1198. The window may re-centre
