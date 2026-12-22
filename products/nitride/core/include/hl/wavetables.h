@@ -14,7 +14,7 @@
 namespace hl {
 
 inline constexpr int kWtFrames = 16;
-inline constexpr int kWtMips = 8;      // Octave mip levels: mip 0 = up to 128 harmonics, mip 7 = fundamental only
+inline constexpr int kWtMips = 8;       // Octave mip levels: mip 0 = up to 128 harmonics, mip 7 = fundamental only
 inline constexpr int kWtSamples = 1024; // Power-of-two wavetable length: reads mask their index
 
 struct WavetableMip {
