@@ -583,6 +583,26 @@ class CurrentTests(Planned):
         self.assertTrue(due)
         self.assertIn(f"{release.PRODUCTS[PAID[0]]['name']} has no published release now", reason)
 
+    def test_a_renamed_product_holds_the_bundle_until_its_release_under_the_new_slug(self):
+        # Bundle run 51080746498 delivered All Plugins 2027 2026.12.29 without the four paid plug-ins
+        # whose slugs had changed since their releases.
+        slug, name = PAID[0], release.PRODUCTS[PAID[0]]["name"]
+        former = {slug: [{"slug": "old-name", "name": "Old Name"}]}
+        before = [published("old-name", "9.0.0"), *self.releases[1:], published(PAID[1], "9.1.1")]
+        with mock.patch.object(release.catalog, "former", return_value=former):
+            due, _, reason = bundle.stale(
+                before, "2026.12.3", "2026.12.2", self.manifest, ["2026.12.2"], allow_unreleased=True
+            )
+            self.assertFalse(due, reason)
+            self.assertIn(f"{name} (old-name/v9.0.0)", reason)
+            with self.assertRaisesRegex(ValueError, "old-name/v9.0.0"):
+                bundle.latest(before, allow_unreleased=True)
+            due, _, reason = bundle.stale(
+                [*before, published(slug, "9.0.1")], "2026.12.3", "2026.12.2", self.manifest, ["2026.12.2"]
+            )
+            self.assertTrue(due)
+            self.assertIn(f"{name} 9.0.0 is now 9.0.1", reason)
+
     def test_a_bundle_archived_but_missing_from_the_store_is_delivered_again(self):
         # The deliver job archives before it uploads, so a failed upload leaves an archive ahead of the store.
         due, _, reason = bundle.stale(self.releases, "2026.12.3", "2026.12.2", self.manifest, ["2026.12.1"])

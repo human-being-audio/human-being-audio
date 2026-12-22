@@ -1,0 +1,44 @@
+# What a second finger changes while a first is down on the narrow matrix.
+touch on
+window 375 667
+tick 10
+focus 6 4
+tick 30
+scroll 400
+tick 4
+# The next preset's first route has the same source and destination: the finger on its depth lets go of it.
+expect route.1.amount -0.64 0.001
+finger 1 down 296 313
+tick 5
+finger 2 down 400 28
+finger 2 up 400 28
+tick 5
+expect route.1.dest 25
+expect route.1.amount 0.68 0.001
+finger 1 drag 299 313
+tick 40
+finger 1 drag 320 313
+finger 1 up 320 313
+tick 10
+expect route.1.amount 0.68 0.001
+# A page tab: the press on a source, lifted over the page now showing, opens no list there. A list would take the tap
+# on MATRIX, and the drag after it.
+finger 1 down 60 313
+tick 3
+finger 2 down 22 136
+finger 2 up 22 136
+tick 10
+finger 1 up 60 313
+tick 10
+finger 1 down 238 136
+finger 1 up 238 136
+tick 40
+scroll -2000
+scroll 400
+tick 4
+finger 1 down 296 313
+finger 1 drag 281 313
+finger 1 up 281 313
+tick 10
+expect route.1.amount 0.18 0.03
+expect gestures 0

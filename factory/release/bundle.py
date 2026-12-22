@@ -141,10 +141,8 @@ def read_releases(text: str) -> list[ReleaseEntry]:
     return [_as_release_entry(json.loads(line)) for line in text.splitlines() if line.strip()]
 
 
-def latest(
-    releases: Sequence[ReleaseEntry], allow_unreleased: bool = False, edition: int = release.EDITION
-) -> tuple[dict[str, str], list[str]]:
-    """Each of the edition's products' newest published release tag, and its products with none."""
+def _newest(releases: Sequence[ReleaseEntry]) -> dict[str, str]:
+    """The newest published release tag under each slug, former slugs too."""
     newest: dict[str, tuple[tuple[int, ...], str]] = {}
     for entry in releases:
         tag_name = entry.get("tag_name") or ""
@@ -155,8 +153,35 @@ def latest(
         slug = match["slug"]
         if slug not in newest or key > newest[slug][0]:
             newest[slug] = (key, tag_name)
+    return {slug: tag for slug, (_, tag) in newest.items()}
+
+
+def renamed_since_release(releases: Sequence[ReleaseEntry], edition: int = release.EDITION) -> str:
+    """Why no bundle can be made while one of the edition's products has published releases under its former slugs
+    only, and "" when none has. The bundle builds each release from products/<slug> at its tag, which an old tag
+    doesn't hold, and a bundle without the product would take it away from the edition's owners."""
+    newest, former = _newest(releases), release.catalog.former()
+    waiting = [
+        f"{release.PRODUCTS[slug]['name']} ({newest[old['slug']]})"
+        for slug in release.edition_products(edition)
+        if slug not in newest
+        for old in former.get(slug, [])
+        if old["slug"] in newest
+    ]
+    return (
+        f"Renamed since their newest release: {', '.join(waiting)}. Release each under its new slug" if waiting else ""
+    )
+
+
+def latest(
+    releases: Sequence[ReleaseEntry], allow_unreleased: bool = False, edition: int = release.EDITION
+) -> tuple[dict[str, str], list[str]]:
+    """Each of the edition's products' newest published release tag, and its products with none."""
+    if renamed := renamed_since_release(releases, edition):
+        raise ValueError(renamed)
+    newest = _newest(releases)
     products = release.edition_products(edition)
-    chosen = {slug: newest[slug][1] for slug in products if slug in newest}
+    chosen = {slug: newest[slug] for slug in products if slug in newest}
     missing = [slug for slug in products if slug not in newest]
     if missing and not allow_unreleased:
         raise ValueError(
@@ -263,7 +288,10 @@ def stale(
     """Whether to build and deliver a bundle now, the version to deliver it under (free_version of
     `version`), and why: only when a product's newest published release is not the one the newest
     delivered bundle holds. `taken` holds the versions of the bundles the store lists: the archive
-    keeps a bundle before the store gets it, so an archived bundle the store lacks was never delivered."""
+    keeps a bundle before the store gets it, so an archived bundle the store lacks was never delivered. The
+    bundle waits, and the last one stays on sale, while a product has no release under its new slug."""
+    if renamed := renamed_since_release(releases, edition):
+        return False, version, f"{renamed}: {title(edition)} waits for them."
     chosen, _ = latest(releases, allow_unreleased, edition)
     taken_list = list(taken)
     version = free_version(version, [*taken_list, *([delivered_version] if delivered_version else [])])
