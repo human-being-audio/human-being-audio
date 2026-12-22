@@ -1,0 +1,192 @@
+# A press on an axis label or a readout changes nothing: only a plot, or a handle drawn over its edge, is played. By
+# pointer and by finger, once and twice (a double-click in a plot resets it). A drag that starts in a plot still runs
+# past its edges.
+param filterCutoff 950
+param fusionDrive 0.74
+param captureStart 20
+tick 12
+# Fusion Core's readout, along its whole length, and the room beside the pad.
+down 912 337
+expect gestures 0
+up 912 337
+dbl 912 337
+down 1040 337
+expect gestures 0
+up 1040 337
+dbl 1040 337
+down 1180 337
+expect gestures 0
+up 1180 337
+dbl 1180 337
+down 866 270
+expect gestures 0
+up 866 270
+dbl 866 270
+# A drag begun on a title and carried into its plot.
+down 912 337
+drag 1000 280
+expect gestures 0
+up 1000 280
+# By finger, then in the layout for fingers, whose taller deck covers the stage's foot.
+finger 1 down 912 337
+expect gestures 0
+finger 1 up 912 337
+finger 1 down 1040 337
+expect gestures 0
+finger 1 up 1040 337
+touch on
+tick 20
+finger 1 down 912 337
+expect gestures 0
+finger 1 up 912 337
+finger 1 down 1040 337
+expect gestures 0
+finger 1 up 1040 337
+touch off
+tick 30
+expect filterCutoff 950
+expect fusionDrive 0.74 0.0005
+expect captureStart 20
+expect gestures 0
+# From the pad, out over the readout and past its left edge, then up over the waveform.
+down 1040 280
+expect gestures 2
+drag 860 345
+expect fusionDrive 0
+expect filterCutoff 20
+drag 1040 110
+expect fusionDrive 1
+up 1040 110
+# The dot half over the pad's bottom edge, by the half on the readout's side.
+param filterCutoff 950
+param fusionDrive 0
+tick 12
+down 1060 330
+expect gestures 2
+drag 1060 269
+up 1060 269
+expect fusionDrive 0.5 0.01
+expect filterCutoff 950 15
+expect gestures 0
+
+# The trajectory's axis labels, and the room above and on both sides of its plot.
+param apex 0.7
+param curve 0.25
+param targetNote 41
+tick 12
+down 84 160
+expect gestures 0
+up 84 160
+dbl 84 160
+down 90 217
+expect gestures 0
+up 90 217
+dbl 90 217
+down 84 281
+expect gestures 0
+up 84 281
+dbl 84 281
+down 94 283
+expect gestures 0
+up 94 283
+dbl 94 283
+down 90 306
+expect gestures 0
+up 90 306
+dbl 90 306
+down 833 220
+expect gestures 0
+up 833 220
+dbl 833 220
+down 833 283
+expect gestures 0
+up 833 283
+dbl 833 283
+down 400 146
+expect gestures 0
+up 400 146
+dbl 400 146
+# The waveform's millisecond readout, and the room around the waveform.
+param captureStart 20
+param fusionDrive 0.5
+tick 12
+down 1144 158
+expect gestures 0
+up 1144 158
+dbl 1144 158
+down 866 176
+expect gestures 0
+up 866 176
+dbl 866 176
+down 1214 176
+expect gestures 0
+up 1214 176
+dbl 1214 176
+down 1000 145
+expect gestures 0
+up 1000 145
+dbl 1000 145
+down 1000 208
+expect gestures 0
+up 1000 208
+dbl 1000 208
+# Begun on a label or the readout, and carried into the plot.
+down 84 281
+drag 420 220
+expect gestures 0
+up 420 220
+down 1144 158
+drag 1000 176
+expect gestures 0
+up 1000 176
+finger 1 down 84 281
+expect gestures 0
+finger 1 up 84 281
+finger 1 down 90 217
+expect gestures 0
+finger 1 up 90 217
+finger 1 down 1144 158
+expect gestures 0
+finger 1 up 1144 158
+expect apex 0.7 0.0005
+expect curve 0.25 0.0005
+expect targetNote 41
+expect captureStart 20
+expect fusionDrive 0.5 0.0005
+expect gestures 0
+# From the trajectory's plot, out over the axis labels.
+down 420 220
+expect gestures 2
+drag 70 345
+expect apex 0.15
+expect curve -1
+up 70 345
+# The start handle, by the part of it over the plot's left edge.
+param apex 0.7
+param curve 0.25
+tick 12
+down 106 283
+expect gestures 1
+up 106 283
+expect apex 0.7 0.0005
+expect curve 0.25 0.0005
+# From the waveform, past both its ends.
+down 1000 190
+expect gestures 1
+drag 862 190
+expect captureStart 0
+drag 1230 120
+expect captureStart 150
+up 1230 120
+# The pad's dot half over its top edge, by the half on the waveform's side.
+param captureStart 20
+param filterCutoff 950
+param fusionDrive 1
+tick 12
+down 1060 208
+expect gestures 2
+drag 1060 269
+up 1060 269
+expect captureStart 20
+expect fusionDrive 0.5 0.01
+expect gestures 0
