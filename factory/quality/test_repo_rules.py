@@ -1432,6 +1432,32 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 ["modules/plugin-host/include/hba/host/a.h:1", "products/a/plugin/src/PluginModel.cpp:2"],
             )
 
+    def test_a_test_that_opens_a_juce_window_survives_another_one_closing(self):
+        hits = repo_rules.uncovered_window_test_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Hold `const hba::host::DesktopTest desktop;` (hba/host/desktop_test.h) in place of "
+                "juce::ScopedJuceInitialiser_GUI: JUCE walks the X11 window tree whenever a window moves, and one "
+                "that another test closes meanwhile ends this one, now and then, in anyone's build:\n" + "\n".join(hits)
+            )
+
+    def test_uncovered_window_test_hits_finds_a_menu_test_with_juce_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "products/a/tests/plugin/MenuTests.cpp": "juce::ScopedJuceInitialiser_GUI gui;\n"
+                    "model.openHostPresetMenu(anchor);\n",
+                    "products/b/tests/plugin/MenuTests.cpp": "hba::host::DesktopTest desktop;\n"
+                    "model.openHostPresetMenu(anchor);\n",
+                    "products/c/tests/plugin/PluginTests.cpp": "juce::ScopedJuceInitialiser_GUI gui;\n",
+                },
+            )
+            self.assertEqual(
+                repo_rules.uncovered_window_test_hits(files, root), ["products/a/tests/plugin/MenuTests.cpp:1"]
+            )
+
     def test_every_font_is_made_with_its_displays_scale(self):
         hits = repo_rules.unscaled_font_hits(repo_rules.tracked_files())
         if hits:

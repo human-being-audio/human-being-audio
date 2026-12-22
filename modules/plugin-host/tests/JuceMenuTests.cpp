@@ -2,6 +2,7 @@
 // A JUCE menu drawn as the kit's (hba/host/juce_menu.h), against the kit's own menu of the same options
 // (hba/ui/menu.h): the same rows, width and marks, each menu in its own colours, and JUCE's keys and scrolling as they
 // were. That every product's editor opens its menus this way is EditorMenuTests.cpp's.
+#include <hba/host/desktop_test.h>
 #include <hba/host/juce_menu.h>
 #include <hba/host/kit_menu.h>
 #include <hba/host/message_thread.h>
@@ -86,7 +87,7 @@ constexpr float kMarkLeft = 5.0f, kMarkRight = kPointerMenu.nameLeft() - 1.0f;
 } // namespace
 
 TEST_CASE("A JUCE menu has the kit menu's rows and width", "[menu]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     const auto options = bank();
     const Open open(options, kLime);
 
@@ -108,7 +109,7 @@ TEST_CASE("A JUCE menu has the kit menu's rows and width", "[menu]") {
 }
 
 TEST_CASE("A JUCE menu no wider than its names keeps the kit's least width", "[menu]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     juce::PopupMenu sizes;
     sizes.addItem(1, "100%");
     const Open open(sizes, kLime);
@@ -116,7 +117,7 @@ TEST_CASE("A JUCE menu no wider than its names keeps the kit's least width", "[m
 }
 
 TEST_CASE("Two JUCE menus are each drawn in their own colours", "[menu]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     auto* const processWide = &juce::LookAndFeel::getDefaultLookAndFeel();
     const Open open(bank(), kLime);
     // Another product's editor in the same host opens one after it: this menu keeps its own.
@@ -134,7 +135,7 @@ TEST_CASE("Two JUCE menus are each drawn in their own colours", "[menu]") {
 }
 
 TEST_CASE("A JUCE menu marks the option chosen and the submenu that holds it, and nothing else", "[menu]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     const Open open(bank(), kLime);
     for (const float scale : {1.0f, 2.0f}) {
         INFO("at a display's scale of " << scale);
@@ -160,7 +161,7 @@ TEST_CASE("A JUCE menu marks the option chosen and the submenu that holds it, an
 
 #if JUCE_MAC // The one system sure to have a font with an emoji in it.
 TEST_CASE("A preset name keeps the characters the editor's font has not", "[menu]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     juce::PopupMenu menu;
     menu.addItem(1, juce::String::fromUTF8("\xF0\x9F\x8C\x99")); // a crescent moon, in yellow
     const Open open(menu, kLime);
@@ -174,7 +175,7 @@ TEST_CASE("A preset name keeps the characters the editor's font has not", "[menu
 #endif
 
 TEST_CASE("The keyboard plays a JUCE menu, past what is greyed and into its submenus", "[menu]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     {
         Open open(bank(), kLime);
         open.press(juce::KeyPress::downKey);
@@ -203,7 +204,7 @@ TEST_CASE("The keyboard plays a JUCE menu, past what is greyed and into its subm
 }
 
 TEST_CASE("A list the screen cannot hold fades out where it goes on, and scrolls", "[menu]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     juce::PopupMenu menu;
     for (int i = 1; i <= 400; ++i)
         menu.addItem(i, juce::String(i));

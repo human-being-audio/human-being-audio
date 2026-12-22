@@ -411,6 +411,9 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
 #if JUCE_LINUX
         if (const int fd = view_.eventFd(); fd >= 0)
             juce::LinuxEventLoop::unregisterFdCallback(fd);
+        // Let go of the Visage window while it is there: JUCE unmaps and reparents the client it holds, and an X error
+        // over a window already destroyed ends a host that has no error handler of its own.
+        nativeHost_.removeClient();
 #endif
         view_.detach();
         attachedTo_ = nullptr;
