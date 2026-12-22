@@ -62,7 +62,9 @@ A finger held for half a second opens the control's menu, as a right-click does.
 - **Every press can end cancelled**: a system gesture, a call, another app. End the gesture, stop the note and leave the
   action undone.
 - **A list a finger can drag chooses as the finger lifts**, and only if it never moved past `TouchRouter::kSlop`. The
-  preset list (`library.cpp`) is the pattern. A list that chooses on press can't be scrolled without choosing.
+  kit's lists do it through `hba::kit::DraggedPress` (`controls.h`): `keep` in `mouseDown`, `drag` in `mouseDrag` for how
+  far to scroll, `lift` in `mouseUp` for the press to act on. The preset list (`library.cpp`) is the pattern. A list
+  that chooses on press can't be scrolled without choosing.
 
 ## Two fingers
 

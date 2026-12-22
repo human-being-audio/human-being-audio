@@ -134,8 +134,7 @@ class Grid final : public Panel {
         shown_ = std::move(shown);
         scroll_.snap(0.0f);
         hover_ = -1;
-        pressed_.reset(); // a finger still down pressed a preset of the list before
-        dragging_ = false;
+        finger_.drop(); // a finger still down pressed a preset of the list before
         redraw();
     }
 
@@ -285,42 +284,24 @@ class Grid final : public Panel {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        // A finger drags the list: what it pressed is picked only when it lifts where it landed.
-        dragFrom_ = e.position.y;
-        dragging_ = false;
-        if (context_.touch && !e.shouldTriggerPopup()) {
-            pressed_ = e.position;
-            return;
-        }
-        press(e);
+        if (e.shouldTriggerPopup() || !finger_.keep(context_, e))
+            press(e);
     }
 
     void mouseDrag(const visage::MouseEvent& e) override {
-        if (!context_.touch || !pressed_)
-            return;
-        if (!dragging_ && std::hypot(e.position.x - pressed_->x, e.position.y - pressed_->y) > kSlop) {
-            dragging_ = true;
+        if (const auto moved = finger_.drag(e)) {
             hover_ = -1;
-        }
-        if (dragging_) {
             const float rows = std::ceil(static_cast<float>(shown_.size()) / static_cast<float>(columns()));
             const float visible = std::floor(height() / rowHeight());
-            const float to = std::clamp(scroll_.target - (e.position.y - dragFrom_) / rowHeight(), 0.0f,
-                                        std::max(0.0f, rows - visible));
+            const float to = std::clamp(scroll_.target - *moved / rowHeight(), 0.0f, std::max(0.0f, rows - visible));
             scroll_.snap(to);
-            dragFrom_ = e.position.y;
             redraw();
         }
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
-        if (context_.touch && !dragging_ && !e.is_cancelled && pressed_) {
-            visage::MouseEvent at = e;
-            at.position = *pressed_;
-            press(at);
-        }
-        pressed_.reset();
-        dragging_ = false;
+        if (const auto pressed = finger_.lift(e))
+            press(*pressed);
     }
 
     void press(const visage::MouseEvent& e) {
@@ -349,10 +330,7 @@ class Grid final : public Panel {
     }
 
   private:
-    static constexpr float kSlop = hba::ui::TouchRouter::kSlop; // how far a finger moves before it drags the list
-    std::optional<visage::Point> pressed_;
-    float dragFrom_ = 0.0f;
-    bool dragging_ = false;
+    DraggedPress finger_;
 
     void pick(int entry) {
         if (onPicked)

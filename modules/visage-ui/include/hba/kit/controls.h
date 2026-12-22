@@ -40,6 +40,24 @@ class LiftedPress {
     std::optional<visage::MouseEvent> press_;
 };
 
+// A finger on a list it can drag: moving scrolls, and only a finger that lifts without having moved chooses.
+class DraggedPress {
+  public:
+    // Keeps `e` where fingers play; false for a pointer, whose press acts at once.
+    bool keep(const Context& context, const visage::MouseEvent& e);
+    // How far down the finger went since the last call, once it has moved far enough to be dragging; else none.
+    std::optional<float> drag(const visage::MouseEvent& e);
+    // The press to act on as `e` lifts it: none for one that dragged or was cancelled.
+    std::optional<visage::MouseEvent> lift(const visage::MouseEvent& e);
+    // Forgets a finger still down: the list it pressed has been replaced.
+    void drop() { press_.reset(); }
+
+  private:
+    std::optional<visage::MouseEvent> press_;
+    float from_ = 0.0f;
+    bool dragging_ = false;
+};
+
 // A parameter control: keyboard, wheel, double-click reset, focus cue and accessibility.
 class ParamFrame : public visage::Frame, public Live, public hba::ui::ParameterControl {
   public:
