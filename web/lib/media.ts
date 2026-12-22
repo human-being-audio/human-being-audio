@@ -43,7 +43,7 @@ export interface ProductMediaEntry {
 // and independent of GitHub API availability for schema.org VideoObject.uploadDate.
 const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
   kindred: "2026-12-20T01:47:09Z",
-  sistrum: "2026-12-20T01:47:09Z",
+  hatflux: "2026-12-20T01:47:09Z",
   isotidal: "2026-12-20T01:47:09Z",
   "hba-3x12": "2026-12-20T13:40:00Z",
   varactor: "2026-12-20T01:47:09Z",
@@ -184,8 +184,8 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       [39, "Spectral Metal / Additive Bells"],
     ]
   ),
-  sistrum: listeningSession(
-    "sistrum",
+  hatflux: listeningSession(
+    "hatflux",
     "with a flaring metal coil",
     "Hear a ride stop under pressure, then follow the hat, shaker and metal parts.",
     [

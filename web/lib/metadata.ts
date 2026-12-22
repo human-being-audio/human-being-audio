@@ -156,7 +156,7 @@ const SHORT_KIND: Partial<Record<ProductSlug, string>> = {
   "prism-vein": "Chord resonator",
   recoil: "Ballistic pitch synth",
   remanence: "Tape & dub echo",
-  sistrum: "Hi-hat & cymbal synth",
+  hatflux: "Hi-hat & cymbal synth",
   "hba-g96": "Granular synthesizer",
   valence: "VA & wavetable synth",
   vernier: "Grit sampler & filter",

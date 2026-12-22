@@ -11449,7 +11449,7 @@
       ]
     }
   ],
-  "sistrum": [
+  "hatflux": [
     {
       "id": "01-mpe-palm-catch",
       "title": "MPE Palm Catch",
@@ -11458,7 +11458,7 @@
       "key": "Drums",
       "note": "MPE Palm Catch: Finger pressure arrests a ringing plate mid-decay",
       "duration": 9.18,
-      "src": "/audio/sistrum/01-mpe-palm-catch.mp3",
+      "src": "/audio/hatflux/01-mpe-palm-catch.mp3",
       "peaks": [
         70,
         81,
@@ -11534,7 +11534,7 @@
       "key": "Drums",
       "note": "Tight Club Ticker: Alternating open and shut hits leave room for a kick",
       "duration": 4.85,
-      "src": "/audio/sistrum/02-tight-club-ticker.mp3",
+      "src": "/audio/hatflux/02-tight-club-ticker.mp3",
       "peaks": [
         48,
         8,
@@ -11610,7 +11610,7 @@
       "key": "Drums",
       "note": "Dry Studio B20: The ride and bell answer one another",
       "duration": 5.45,
-      "src": "/audio/sistrum/03-dry-studio-b20.mp3",
+      "src": "/audio/hatflux/03-dry-studio-b20.mp3",
       "peaks": [
         83,
         44,
@@ -11686,7 +11686,7 @@
       "key": "Drums",
       "note": "MPE Skipping Wire: Live strikes cross the shorter shaker cycle",
       "duration": 9.04,
-      "src": "/audio/sistrum/04-mpe-skipping-wire.mp3",
+      "src": "/audio/hatflux/04-mpe-skipping-wire.mp3",
       "peaks": [
         79,
         88,
@@ -11762,7 +11762,7 @@
       "key": "Drums",
       "note": "Acid Bandpass Needle: Offbeat metal accents cut through the air",
       "duration": 4.75,
-      "src": "/audio/sistrum/05-acid-bandpass-needle.mp3",
+      "src": "/audio/hatflux/05-acid-bandpass-needle.mp3",
       "peaks": [
         81,
         30,
@@ -11838,7 +11838,7 @@
       "key": "Drums",
       "note": "Brushed Vinyl Velvet: A stream of sixteenths leans into every other stroke",
       "duration": 5.17,
-      "src": "/audio/sistrum/06-brushed-vinyl-velvet.mp3",
+      "src": "/audio/hatflux/06-brushed-vinyl-velvet.mp3",
       "peaks": [
         83,
         41,

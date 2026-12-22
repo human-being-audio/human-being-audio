@@ -43,7 +43,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
     id: "drums",
     picks: [
       {
-        slug: "sistrum",
+        slug: "hatflux",
         why: "Strike a virtual bronze plate and catch its ring with finger pressure.",
       },
       {

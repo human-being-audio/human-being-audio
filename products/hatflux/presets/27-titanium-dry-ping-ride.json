@@ -1,0 +1,827 @@
+{
+    "schemaVersion": 1,
+    "product": "hatflux",
+    "name": "Titanium Dry Ping Ride",
+    "category": "Cymbals & Rides",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "metalBank": "Bell-6",
+        "metalLogic": "Sum",
+        "metalFreq": 360.0,
+        "metalSpread": 0.5,
+        "metalDetune": 0.16,
+        "metalBpFreq": 9400.0,
+        "metalBpQ": 1.6,
+        "metalLevel": 0.14,
+        "plateAlloy": "Titanium",
+        "platePitch": 470.0,
+        "plateStrike": 0.3,
+        "plateStretch": 0.22,
+        "plateShimmer": 0.38,
+        "plateRivets": 0.0,
+        "plateDecay": 1450.0,
+        "clutchOpen": 0.88,
+        "plateLevel": 0.94,
+        "shakerModel": "Egg Shaker",
+        "shakerDensity": 0.55,
+        "shakerTone": 5200.0,
+        "shakerRes": 0.4,
+        "shakerFlick": 0.42,
+        "shakerDecay": 140.0,
+        "shakerLevel": 0.0,
+        "stickType": "Nylon Tip",
+        "stickLevel": 0.76,
+        "stickHardness": 0.84,
+        "airLevel": 0.08,
+        "airColor": 0.55,
+        "hpCutoff": 300.0,
+        "hpRes": 0.15,
+        "toneTilt": 0.0,
+        "closedDecay": 72.0,
+        "openDecay": 1200.0,
+        "attackMs": 0.4,
+        "chokeMs": 14.0,
+        "velToOpen": 0.4,
+        "velToBright": 0.55,
+        "grooveMode": "Off",
+        "grooveRate": "1/16",
+        "grooveSwing": 0.28,
+        "grooveHuman": 0.18,
+        "grooveHatLen": 16.0,
+        "grooveShkLen": 16.0,
+        "grooveCymLen": 16.0,
+        "grooveMetLen": 16.0,
+        "grooveChoke": true,
+        "drive": 0.04,
+        "crunch": 0.0,
+        "transPunch": 0.28,
+        "roomMix": 0.2,
+        "roomSize": 0.42,
+        "stereoWidth": 0.5,
+        "pitchTune": 0.0,
+        "motion": 1.0,
+        "outputGain": 0.0,
+        "midiMap": "GM Kit",
+        "bendRange": "±2 st",
+        "panSpread": 0.45,
+        "limit": true,
+        "ceiling": -0.5,
+        "mod1Speed": 1.0,
+        "mod2Speed": 1.0,
+        "mod3Speed": 1.0,
+        "mod4Speed": 1.0,
+        "mod1On": false,
+        "mod1Rate": "1 bar",
+        "mod1Phase": 0.0,
+        "mod1Depth": 0.5,
+        "mod1Shape": "Sine",
+        "mod1Follow": "Own",
+        "mod1Ratio": "×1",
+        "mod1Mode": "Sync",
+        "mod1Hz": 0.5,
+        "mod1Sustain": 1.0,
+        "mod1Loop": false,
+        "mod1Feel": "Straight",
+        "mod1Swing": 0.5,
+        "mod2On": false,
+        "mod2Rate": "1 bar",
+        "mod2Phase": 0.0,
+        "mod2Depth": 0.5,
+        "mod2Shape": "Sine",
+        "mod2Follow": "Own",
+        "mod2Ratio": "×1",
+        "mod2Mode": "Sync",
+        "mod2Hz": 0.5,
+        "mod2Sustain": 1.0,
+        "mod2Loop": false,
+        "mod2Feel": "Straight",
+        "mod2Swing": 0.5,
+        "mod3On": false,
+        "mod3Rate": "1 bar",
+        "mod3Phase": 0.0,
+        "mod3Depth": 0.5,
+        "mod3Shape": "Sine",
+        "mod3Follow": "Own",
+        "mod3Ratio": "×1",
+        "mod3Mode": "Sync",
+        "mod3Hz": 0.5,
+        "mod3Sustain": 1.0,
+        "mod3Loop": false,
+        "mod3Feel": "Straight",
+        "mod3Swing": 0.5,
+        "mod4On": false,
+        "mod4Rate": "1 bar",
+        "mod4Phase": 0.0,
+        "mod4Depth": 0.5,
+        "mod4Shape": "Sine",
+        "mod4Follow": "Own",
+        "mod4Ratio": "×1",
+        "mod4Mode": "Sync",
+        "mod4Hz": 0.5,
+        "mod4Sustain": 1.0,
+        "mod4Loop": false,
+        "mod4Feel": "Straight",
+        "mod4Swing": 0.5
+    },
+    "macroNames": [
+        "Stick",
+        "Focus",
+        "Shimmer",
+        "Tone",
+        "Tune",
+        "Heat",
+        "Ring",
+        "Width"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "plateStrike",
+            "amount": 0.716
+        },
+        {
+            "source": "Macro 1",
+            "dest": "platePitch",
+            "amount": -0.276
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.22
+        },
+        {
+            "source": "Macro 2",
+            "dest": "metalBpFreq",
+            "amount": -0.808
+        },
+        {
+            "source": "Macro 2",
+            "dest": "metalFreq",
+            "amount": -0.377
+        },
+        {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": -0.3
+        },
+        {
+            "source": "Macro 3",
+            "dest": "plateShimmer",
+            "amount": 0.667
+        },
+        {
+            "source": "Macro 3",
+            "dest": "plateRivets",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 3",
+            "dest": "plateStretch",
+            "amount": 0.537
+        },
+        {
+            "source": "Macro 3",
+            "dest": "platePitch",
+            "amount": -0.3
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.4
+        },
+        {
+            "source": "Macro 4",
+            "dest": "hpCutoff",
+            "amount": 0.774
+        },
+        {
+            "source": "Macro 4",
+            "dest": "toneTilt",
+            "amount": 0.567
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.26
+        },
+        {
+            "source": "Macro 5",
+            "dest": "pitchTune",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 5",
+            "dest": "platePitch",
+            "amount": -0.345
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.18
+        },
+        {
+            "source": "Macro 6",
+            "dest": "crunch",
+            "amount": 0.978
+        },
+        {
+            "source": "Macro 6",
+            "dest": "drive",
+            "amount": 0.511
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.18
+        },
+        {
+            "source": "Macro 7",
+            "dest": "plateDecay",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "openDecay",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 7",
+            "dest": "closedDecay",
+            "amount": -0.739
+        },
+        {
+            "source": "Macro 8",
+            "dest": "roomMix",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 8",
+            "dest": "stereoWidth",
+            "amount": 1.0
+        },
+        {
+            "source": "Macro 8",
+            "dest": "outputGain",
+            "amount": -0.06
+        }
+    ],
+    "groove": {
+        "hat": [
+            {
+                "on": true,
+                "v": 96,
+                "o": 14
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 114,
+                "o": 84
+            },
+            {
+                "on": true,
+                "v": 96,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 96,
+                "o": 14
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 114,
+                "o": 84
+            },
+            {
+                "on": true,
+                "v": 96,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 96,
+                "o": 14
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 114,
+                "o": 84
+            },
+            {
+                "on": true,
+                "v": 96,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 96,
+                "o": 14
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 114,
+                "o": 84
+            },
+            {
+                "on": true,
+                "v": 96,
+                "o": 18,
+                "r": 2
+            },
+            {
+                "on": true,
+                "v": 96,
+                "o": 14
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 114,
+                "o": 84
+            },
+            {
+                "on": true,
+                "v": 96,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 96,
+                "o": 14
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 114,
+                "o": 84
+            },
+            {
+                "on": true,
+                "v": 96,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 96,
+                "o": 14
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 114,
+                "o": 84
+            },
+            {
+                "on": true,
+                "v": 96,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 96,
+                "o": 14
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 114,
+                "o": 84
+            },
+            {
+                "on": true,
+                "v": 96,
+                "o": 18,
+                "r": 2
+            }
+        ],
+        "shk": [
+            {
+                "on": true,
+                "v": 64,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": true,
+                "v": 78,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 64,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": true,
+                "v": 78,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 64,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": true,
+                "v": 78,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 64,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": true,
+                "v": 78,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 64,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": true,
+                "v": 78,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 64,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": true,
+                "v": 78,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 64,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": true,
+                "v": 78,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 64,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": true,
+                "v": 78,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 64,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": true,
+                "v": 78,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 64,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": true,
+                "v": 78,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 64,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": true,
+                "v": 78,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 64,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": true,
+                "v": 78,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 64,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": true,
+                "v": 78,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 64,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": true,
+                "v": 78,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 64,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": true,
+                "v": 78,
+                "o": 14
+            },
+            {
+                "on": true,
+                "v": 64,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": true,
+                "v": 78,
+                "o": 14
+            }
+        ],
+        "cym": [
+            {
+                "on": true,
+                "v": 104,
+                "o": 16
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 104,
+                "o": 16
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 104,
+                "o": 16
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 104,
+                "o": 16
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            }
+        ],
+        "met": [
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 82,
+                "o": 14
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 68,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 82,
+                "o": 14
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 68,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 82,
+                "o": 14
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 68,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 82,
+                "o": 14
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            },
+            {
+                "on": true,
+                "v": 68,
+                "o": 10,
+                "t": 4
+            },
+            {
+                "on": false
+            },
+            {
+                "on": false
+            }
+        ]
+    }
+}

@@ -9,6 +9,7 @@ import cutline from "../../products/cutline/docs/parameters.json" with { type: "
 import datum from "../../products/datum/docs/parameters.json" with { type: "json" };
 import diptych from "../../products/diptych/docs/parameters.json" with { type: "json" };
 import halide from "../../products/halide/docs/parameters.json" with { type: "json" };
+import hatflux from "../../products/hatflux/docs/parameters.json" with { type: "json" };
 import hba3x12 from "../../products/hba-3x12/docs/parameters.json" with { type: "json" };
 import hbaG96 from "../../products/hba-g96/docs/parameters.json" with { type: "json" };
 import isotidal from "../../products/isotidal/docs/parameters.json" with { type: "json" };
@@ -19,7 +20,6 @@ import poleField from "../../products/pole-field/docs/parameters.json" with { ty
 import prismVein from "../../products/prism-vein/docs/parameters.json" with { type: "json" };
 import recoil from "../../products/recoil/docs/parameters.json" with { type: "json" };
 import remanence from "../../products/remanence/docs/parameters.json" with { type: "json" };
-import sistrum from "../../products/sistrum/docs/parameters.json" with { type: "json" };
 import strikeBody from "../../products/strike-body/docs/parameters.json" with { type: "json" };
 import torusGlide from "../../products/torus-glide/docs/parameters.json" with { type: "json" };
 import tractForm from "../../products/tract-form/docs/parameters.json" with { type: "json" };
@@ -40,6 +40,7 @@ import cutlineManual from "./manuals/cutline.ts";
 import datumManual from "./manuals/datum.ts";
 import diptychManual from "./manuals/diptych.ts";
 import halideManual from "./manuals/halide.ts";
+import hatfluxManual from "./manuals/hatflux.ts";
 import hba3x12Manual from "./manuals/hba-3x12.ts";
 import hbaG96Manual from "./manuals/hba-g96.ts";
 import isotidalManual from "./manuals/isotidal.ts";
@@ -50,7 +51,6 @@ import poleFieldManual from "./manuals/pole-field.ts";
 import prismVeinManual from "./manuals/prism-vein.ts";
 import recoilManual from "./manuals/recoil.ts";
 import remanenceManual from "./manuals/remanence.ts";
-import sistrumManual from "./manuals/sistrum.ts";
 import strikeBodyManual from "./manuals/strike-body.ts";
 import torusGlideManual from "./manuals/torus-glide.ts";
 import tractFormManual from "./manuals/tract-form.ts";
@@ -187,7 +187,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   "hba-3x12": normalizeReference(hba3x12),
   isotidal: normalizeReference(isotidal),
   varactor: normalizeReference(varactor),
-  sistrum: normalizeReference(sistrum),
+  hatflux: normalizeReference(hatflux),
   kindred: normalizeReference(kindred),
   vitrelith: normalizeReference(vitrelith),
   conduit: normalizeReference(conduit),
@@ -220,7 +220,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   "hba-3x12": hba3x12Manual,
   isotidal: isotidalManual,
   varactor: varactorManual,
-  sistrum: sistrumManual,
+  hatflux: hatfluxManual,
   kindred: kindredManual,
   vitrelith: vitrelithManual,
   conduit: conduitManual,

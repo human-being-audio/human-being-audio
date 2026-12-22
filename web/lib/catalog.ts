@@ -822,7 +822,7 @@ const PRODUCT_DETAILS = {
     credits:
       "100 factory presets with eight macros each. Includes per-note MPE control and four Motion lanes.",
   },
-  sistrum: {
+  hatflux: {
     kind: "Hi-hat and cymbal synthesizer",
     hue: 61,
     bpm: 128,
@@ -1009,7 +1009,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   "hba-3x12": "synths",
   isotidal: "synths",
   varactor: "synths",
-  sistrum: "drums",
+  hatflux: "drums",
   kindred: "drums",
   vitrelith: "synths",
   "tract-form": "bass",

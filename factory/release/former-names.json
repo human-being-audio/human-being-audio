@@ -8,6 +8,14 @@
       "pluginCode": "Xdrv"
     }
   ],
+  "hatflux": [
+    {
+      "slug": "sistrum",
+      "name": "Sistrum",
+      "bundle": "com.humanbeingmusic.sistrum",
+      "pluginCode": "Sstm"
+    }
+  ],
   "hba-3x12": [
     {
       "slug": "strand",

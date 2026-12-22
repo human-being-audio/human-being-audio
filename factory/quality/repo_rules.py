@@ -687,7 +687,7 @@ DESCRIBED_PRODUCTS = (
     "prism-vein",
     "recoil",
     "remanence",
-    "sistrum",
+    "hatflux",
     "isotidal",
     "hba-3x12",
     "strike-body",
