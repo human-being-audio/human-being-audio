@@ -741,7 +741,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 74 factory presets with eight level-compensated macros each, a 48-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets with eight shaped performance macros each, a 48-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
   "hba-3x12": {
     kind: "Additive synthesizer",
@@ -968,9 +968,8 @@ export const ARCHIVE: ArchivedProduct[] = Object.entries(ARCHIVE_META).map(
   })
 );
 
-// What a host loads each plug-in as: an instrument, an audio effect (Audio Unit Music Effect on
-// macOS) or a MIDI effect (Audio Unit MIDI FX). The catalogue filters by it; the install notes
-// name the Audio Unit type from it.
+// What each plug-in is for, which the catalogue filters by. The Audio Unit type a host loads it as is
+// auType's (lib/install-notes.ts).
 export const FAMILIES: readonly { id: ProductFamily; label: string }[] = [
   { id: "instrument", label: "Instruments" },
   { id: "effect", label: "Effects" },

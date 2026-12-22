@@ -19,7 +19,6 @@ import {
   changelogPath,
   rewriteReleaseHref,
   scopedHeadingId,
-  versionAnchor,
 } from "../../../../lib/changelog.ts";
 import {
   collectionPath,
@@ -33,6 +32,7 @@ import {
   breadcrumbTrailJsonLd,
   pluginPath,
 } from "../../../../lib/structured-data.ts";
+import { versionAnchor } from "../../../../lib/versions.ts";
 import {
   readProductReleaseForPage,
   readProductReleaseHistory,

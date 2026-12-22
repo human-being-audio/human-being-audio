@@ -14,7 +14,7 @@ import {
   isProductSlug,
   STUDIO,
 } from "../../../lib/catalog.ts";
-import { changelogPath, compareVersionsDesc } from "../../../lib/changelog.ts";
+import { changelogPath } from "../../../lib/changelog.ts";
 import {
   collectionPath,
   familyCollectionSlug,
@@ -172,16 +172,6 @@ const ProductHero = ({
           </ViewTransition>
         </h1>
         <p className="product-hero__lede">{product.tagline}</p>
-        {slug === "tract-form" &&
-          release &&
-          compareVersionsDesc(release.version, "4.0.0") > 0 && (
-            <p className="product-hero__notice">
-              <strong>Version 4 preview.</strong> The film, demos and 100
-              presets on this page use the new engine. The current download is
-              version {release.version} and includes the earlier engine and
-              presets.
-            </p>
-          )}
         {slug === "afterbar" && (
           <p className="product-hero__notice">
             <strong>Experimental.</strong> Features and presets may change at

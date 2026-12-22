@@ -82,10 +82,10 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
   },
   {
     description:
-      "MIDI effect plugins for drum sequencing and audio-to-MIDI composition in VST3, Audio Unit MIDI FX, CLAP & standalone for macOS, Windows & Linux.",
+      "MIDI effect plugins for drum sequencing and audio-to-MIDI composition in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
     eyebrow: "MIDI",
     intro:
-      "Sequencing and MIDI composition plugins that output clean MIDI to your DAW instruments and hardware — Audio Unit MIDI FX on macOS alongside VST3, CLAP and standalone.",
+      "Sequencing and MIDI composition plugins that output clean MIDI to your DAW instruments and hardware — in Audio Unit, VST3, CLAP and standalone.",
     kind: "family",
     match: (product) => product.family === "midi",
     name: "Sequencing & MIDI plugins",

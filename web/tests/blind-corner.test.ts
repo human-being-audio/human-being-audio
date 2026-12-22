@@ -2,12 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
 
-import {
-  course,
-  LISTED_COURSE,
-  locations,
-  stems,
-} from "../lib/blind-corner.ts";
+import { locations, stems } from "../lib/arrangement.ts";
+import { course, LISTED_COURSE } from "../lib/blind-corner.ts";
 import { buildSitemap } from "../lib/sitemap.ts";
 
 const root = new URL("../public/learn/blind-corner/", import.meta.url);

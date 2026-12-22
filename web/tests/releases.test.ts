@@ -9,6 +9,7 @@ import { Layer, Schema } from "effect";
 import type { Effect } from "effect";
 import { FetchHttpClient } from "effect/http";
 
+import formerNames from "../../factory/release/former-names.json" with { type: "json" };
 import {
   ARCHIVE,
   EXPERIMENTS,
@@ -1349,6 +1350,40 @@ void test("readProductReleaseHistory collects stable and prerelease publish date
   });
   assert.equal(history.has("4.0.2"), false);
   assert.equal(history.has("4.1.2"), false);
+
+  // A moved product's releases keep the tags they were made with.
+  const [moved] = Object.entries(formerNames).flatMap(([slug, records]) =>
+    isProductSlug(slug)
+      ? records
+          .filter((former) => former.slug !== slug)
+          .map((former) => ({ former: former.slug, slug }))
+      : []
+  );
+  assert.ok(moved !== undefined, "no listed product has been moved");
+  const tag = `${moved.former}/v2.0.3-rc.1`;
+  const before: MockRow = {
+    assets: [],
+    prerelease: true,
+    published_at: "2026-12-18T00:00:00Z",
+    tag_name: tag,
+    target_commitish: "eeee",
+  };
+  const kept = await readWith(
+    (url) => (isApi(url) && pageOf(url) === "1" ? [before, ...rows] : []),
+    readProductReleaseHistory(moved.slug)
+  );
+  assert.deepEqual(
+    [...kept],
+    [
+      [
+        "2.0.3-rc.1",
+        {
+          date: "2026-12-18",
+          url: `${STUDIO.repository}/releases/tag/${tag}`,
+        },
+      ],
+    ]
+  );
 
   // Stable download feed still excludes prereleases and drafts.
   const stableOnly = fixture("livecut-redux", "2.3.4");

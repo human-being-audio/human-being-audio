@@ -13,7 +13,7 @@ const manual: ProductManual = {
     "Tap SEED on the stage (or use the ‹ and › seed history arrows) to try new rhythmic variations, tap Mutate in the top bar for level-checked patch variations, and tap or hold HOLD to lock the current bar or phrase.",
     "Open Slice → Envelope and drag the Attack, Release or Gate rails under the current slice. Use Freeze view to edit against one cut while the music keeps playing.",
     "Hover the Recent Bars strip to pause incoming tiles, click any bar to audition it, click a tile’s corner dot to pin up to four keepers, or drag any tile, horizontal multi-bar selection, or Quick Export pad (1B, 2B, 4B, PHR) straight into your DAW as a WAV.",
-    "Open the library from the preset name to explore the 35 factory presets and move their eight macros.",
+    "Open the library from the preset name to explore the 100 factory presets and move their eight macros.",
   ],
   examples: [
     {

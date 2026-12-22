@@ -16,6 +16,7 @@
 #include <chrono>
 #include <cmath>
 #include <memory>
+#include <set>
 #include <thread>
 #include <vector>
 
@@ -256,12 +257,52 @@ TEST_CASE("Vitrelith handles prime/odd block sizes, mono bus downmix, bypass, an
     REQUIRE(p.getLatencySamples() == vt::Engine::latencyForOversampling(4));
 }
 
+TEST_CASE("Every Vitrelith program opens with eight playable macros and a distinct first gesture",
+          "[plugin][programs]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    REQUIRE(p.getNumPrograms() == 100);
+    std::set<std::string> firstNames;
+    std::set<std::set<vt::ModDest>> gestures;
+    for (int i = 0; i < p.getNumPrograms(); ++i) {
+        p.setCurrentProgram(i);
+        const auto labels = p.modulation.macroNames();
+        const auto routes = p.modulation.routes();
+        const auto params = p.currentParams();
+        CAPTURE(i, labels);
+        CHECK(p.getProgramName(i).toStdString() == p.presets.currentName());
+        CHECK(firstNames.insert(labels.front()).second);
+        const std::set<std::string> names(labels.begin(), labels.end());
+        CHECK(names.size() == vt::kMacroCount);
+        CHECK_FALSE(names.contains(""));
+        const auto used = std::count_if(routes.begin(), routes.end(), [](const auto& r) { return r.active(); });
+        CHECK(used <= vt::kModSlotCount - 4);
+        for (int k = 0; k < vt::kMacroCount; ++k) {
+            CAPTURE(k);
+            CHECK(params[vt::macroParam(k)] == 0.0f);
+            std::set<vt::ModDest> targets;
+            bool shaped = false;
+            for (const auto& route : routes) {
+                if (!route.active() || route.source != vt::macroSource(k) ||
+                    route.dest == vt::Matrix::destFor(vt::ParamId::outputGain))
+                    continue;
+                targets.insert(route.dest);
+                shaped |= !route.map.empty();
+            }
+            CHECK(shaped);
+            CHECK(targets.size() >= 2);
+            if (k == 0)
+                CHECK(gestures.insert(targets).second);
+        }
+    }
+}
+
 TEST_CASE("Vitrelith HostPrograms, Undo/Redo, A/B, dest groups, and partial state load work end to end",
           "[plugin][programs]") {
     GuiSession s;
     auto& p = *s.proc;
     REQUIRE(p.getNumPrograms() == static_cast<int>(hba::product::programs.size()));
-    REQUIRE(p.getNumPrograms() >= 74);
+    REQUIRE(p.getNumPrograms() == 100);
     CHECK(p.getProgramName(-1).isEmpty());
     CHECK(p.getProgramName(p.getNumPrograms()).isEmpty());
 
