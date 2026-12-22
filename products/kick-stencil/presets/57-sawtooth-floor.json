@@ -1,0 +1,463 @@
+{
+    "name": "Sawtooth Floor",
+    "category": "Warehouse",
+    "macro1": 0.0,
+    "macro2": 0.0,
+    "macro3": 0.0,
+    "macro4": 0.0,
+    "macro5": 0.0,
+    "macro6": 0.0,
+    "macro7": 0.0,
+    "macro8": 0.0,
+    "tuneHz": 58.27,
+    "punchAmt": 0.88,
+    "lengthMs": 185.0,
+    "clickAmt": 0.73,
+    "drive": 0.73,
+    "tight": 0.324324,
+    "force": 1.0,
+    "coreTopology": "Harmonic",
+    "startPhase": 0.0,
+    "harm2": 0.4964,
+    "harm3": 0.44,
+    "harm4": 0.2993,
+    "harm5": 0.303534,
+    "harm6": 0.191114,
+    "harmTilt": 0.7666,
+    "tension": 0.6656,
+    "cavityHz": 94.851906,
+    "cavityQ": 0.6053,
+    "pitchDepth": 0.77,
+    "beaterType": "Wood",
+    "beaterHard": 0.6716,
+    "beaterTone": 5552.68,
+    "fmDepth": 0.370986,
+    "fmRatio": 2,
+    "fmDecayMs": 53.3,
+    "noiseMode": "BP",
+    "noiseLevel": 0.3504,
+    "noiseHz": 6948.0,
+    "noiseQ": 0.5434,
+    "noiseDecayMs": 74.55,
+    "clickWavMix": 0.0,
+    "subLevel": 0.92,
+    "bodyLevel": 0.86,
+    "clickLevel": 0.74,
+    "envAttack": 0.18,
+    "envPunch": 0.2268,
+    "envTail": -0.0432,
+    "shaperType": "Asym 7:1",
+    "shaperGlue": 0.4672,
+    "boxCutHz": 308.831,
+    "boxCutDb": 4.19,
+    "boxZeroPhase": true,
+    "airWidth": 0.2555,
+    "phaseRotate": 0.0,
+    "disperseAmt": 0.3812,
+    "disperseHz": 550.4,
+    "outputDb": 1.21,
+    "ceilingDb": -0.3,
+    "limitOn": true,
+    "humanize": 0.0,
+    "activeSlot": "A · Main",
+    "slotMorph": 0.0,
+    "seqRun": false,
+    "seqSteps": "16",
+    "seqRate": "1/16",
+    "seqSwing": 0.0,
+    "keyTrack": "Kit",
+    "chokeMode": "Mono",
+    "zeroCross": true,
+    "headroomMode": "Peak-Min",
+    "quality": "4×",
+    "refBassMode": "Off",
+    "env1Time": 250.0,
+    "env1Depth": 1.0,
+    "env2Time": 60.0,
+    "env2Depth": 1.0,
+    "lfoRate": "1/16",
+    "lfoHz": 4.0,
+    "lfoMode": "Retrig",
+    "lfoShape": "Sine",
+    "lfoPhase": 0.0,
+    "lfoDepth": 1.0,
+    "macroNames": [
+        "Rasp",
+        "Deep",
+        "Flick",
+        "Boom",
+        "Bite",
+        "Flatten",
+        "Lean",
+        "Tail"
+    ],
+    "modMatrix": [
+        {
+            "source": "Velocity",
+            "dest": "force",
+            "amount": 0.3025,
+            "map": [
+                [
+                    0.0,
+                    -1.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Velocity",
+            "dest": "beaterTone",
+            "amount": 0.5,
+            "map": [
+                [
+                    0.0,
+                    -1.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Velocity",
+            "dest": "noiseHz",
+            "amount": 0.562765,
+            "map": [
+                [
+                    0.0,
+                    -1.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "shaperGlue",
+            "amount": 0.81,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "harm3",
+            "amount": 0.91,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "clickAmt",
+            "amount": 0.529
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tuneHz",
+            "amount": -0.4
+        },
+        {
+            "source": "Macro 3",
+            "dest": "startPhase",
+            "amount": 0.41,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 4",
+            "dest": "lengthMs",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 5",
+            "dest": "shaperGlue",
+            "amount": 0.81
+        },
+        {
+            "source": "Macro 6",
+            "dest": "pitchDepth",
+            "amount": -1.0,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subLevel",
+            "amount": -0.51
+        },
+        {
+            "source": "Macro 8",
+            "dest": "envTail",
+            "amount": 0.47
+        }
+    ],
+    "env1Curve": [
+        [
+            0.0,
+            1.0,
+            -0.5,
+            "line"
+        ],
+        [
+            0.9999,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ],
+    "env2Curve": [
+        [
+            0.0,
+            1.0,
+            -0.6,
+            "line"
+        ],
+        [
+            0.25,
+            0.0,
+            0.0,
+            "line"
+        ]
+    ],
+    "lfoCurve": [
+        [
+            0.25,
+            1.0,
+            0.0,
+            "smooth"
+        ],
+        [
+            0.75,
+            -1.0,
+            0.0,
+            "smooth"
+        ]
+    ],
+    "pitchCurve": [
+        {
+            "t": 0,
+            "y": 0.8742,
+            "tension": -0.66,
+            "seg": 1
+        },
+        {
+            "t": 0.029514,
+            "y": 0.4072,
+            "tension": -0.4,
+            "seg": 1
+        },
+        {
+            "t": 0.21,
+            "y": 0.2015,
+            "tension": -0.22,
+            "seg": 1
+        },
+        {
+            "t": 1,
+            "y": 0.19,
+            "tension": 0.0,
+            "seg": 0
+        }
+    ],
+    "ampCurve": [
+        {
+            "t": 0,
+            "y": 1.0,
+            "tension": 0.0,
+            "seg": 0
+        },
+        {
+            "t": 0.2984,
+            "y": 0.9596,
+            "tension": -0.16,
+            "seg": 2
+        },
+        {
+            "t": 0.6432,
+            "y": 0.4929,
+            "tension": -0.3,
+            "seg": 2
+        },
+        {
+            "t": 1,
+            "y": 0.0,
+            "tension": 0.0,
+            "seg": 0
+        }
+    ],
+    "slots": [
+        {
+            "tune": 0.0,
+            "len": 1.0,
+            "click": 1.0,
+            "drive": 1.0,
+            "level": 1.0
+        },
+        {
+            "tune": 2.19,
+            "len": 0.74,
+            "click": 0.81,
+            "drive": 0.8,
+            "level": 0.74
+        },
+        {
+            "tune": 0.5,
+            "len": 0.66,
+            "click": 0.9,
+            "drive": 0.95,
+            "level": 0.88
+        },
+        {
+            "tune": -5,
+            "len": 1.52,
+            "click": 0.45,
+            "drive": 0.85,
+            "level": 0.98
+        }
+    ],
+    "steps": [
+        {
+            "i": 0,
+            "v": 122,
+            "s": 0,
+            "r": 1
+        },
+        {
+            "i": 4,
+            "v": 122,
+            "s": 0,
+            "r": 1
+        },
+        {
+            "i": 8,
+            "v": 122,
+            "s": 0,
+            "r": 1
+        },
+        {
+            "i": 12,
+            "v": 122,
+            "s": 0,
+            "r": 1
+        },
+        {
+            "i": 15,
+            "v": 81,
+            "s": 1,
+            "r": 1
+        },
+        {
+            "i": 16,
+            "v": 122,
+            "s": 0,
+            "r": 1
+        },
+        {
+            "i": 20,
+            "v": 122,
+            "s": 0,
+            "r": 1
+        },
+        {
+            "i": 24,
+            "v": 122,
+            "s": 0,
+            "r": 1
+        },
+        {
+            "i": 28,
+            "v": 122,
+            "s": 0,
+            "r": 1
+        }
+    ]
+}

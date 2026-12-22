@@ -82,7 +82,7 @@
     "lfoPhase": 0.0,
     "lfoDepth": 1.0,
     "macroNames": [
-        "Bite",
+        "Soot",
         "Pitch",
         "Punch",
         "Short",
@@ -152,7 +152,57 @@
         {
             "source": "Macro 1",
             "dest": "shaperGlue",
-            "amount": 0.8
+            "amount": 0.81,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "drive",
+            "amount": 0.88,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "tension",
+            "amount": -0.627
         },
         {
             "source": "Macro 2",
@@ -187,7 +237,27 @@
         {
             "source": "Macro 8",
             "dest": "envTail",
-            "amount": 0.6
+            "amount": 0.48,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         }
     ],
     "env1Curve": [

@@ -82,7 +82,7 @@
     "lfoPhase": 0.0,
     "lfoDepth": 1.0,
     "macroNames": [
-        "Click",
+        "Swing",
         "Pitch",
         "Knock",
         "Short",
@@ -151,6 +151,31 @@
         },
         {
             "source": "Macro 1",
+            "dest": "punchAmt",
+            "amount": 0.706,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
             "dest": "clickAmt",
             "amount": 1.0,
             "map": [
@@ -161,8 +186,8 @@
                     "smooth"
                 ],
                 [
-                    0.45,
-                    0.64,
+                    0.55,
+                    0.32,
                     0,
                     "smooth"
                 ],
@@ -176,33 +201,8 @@
         },
         {
             "source": "Macro 1",
-            "dest": "noiseLevel",
-            "amount": 1.0,
-            "map": [
-                [
-                    0,
-                    0,
-                    0,
-                    "smooth"
-                ],
-                [
-                    0.45,
-                    0.64,
-                    0,
-                    "smooth"
-                ],
-                [
-                    1,
-                    1,
-                    0,
-                    "line"
-                ]
-            ]
-        },
-        {
-            "source": "Macro 1",
-            "dest": "noiseDecayMs",
-            "amount": 0.5
+            "dest": "startPhase",
+            "amount": 0.41
         },
         {
             "source": "Macro 2",
