@@ -1,5 +1,8 @@
 import json
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import footage
@@ -54,6 +57,42 @@ class FootageTests(unittest.TestCase):
         with patch.object(footage, "probe", return_value={"width": 1920, "height": 1080}):
             with self.assertRaisesRegex(ValueError, "full Retina editor"):
                 footage.validate(footage.OUT / "afterbar.webp")
+
+    def test_every_released_product_has_a_still_after_its_opening_shot(self):
+        released = footage.gallery()
+        # The names come from git's index: the checkout CI tests leaves the pictures out.
+        names = subprocess.check_output(
+            ["git", "ls-files", "-z", "web/public/media/*/gallery/*.webp"], cwd=footage.ROOT, text=True
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in filter(None, names.split("\0")):
+                path = Path(tmp) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            with (
+                patch.object(footage, "ROOT", Path(tmp)),
+                patch.object(footage, "probe", return_value={"width": 2560, "height": 1600}),
+            ):
+                for slug in released:
+                    self.assertRegex(footage.still(slug).name, r"^0?2(-|\.)", slug)
+
+    def test_a_still_passes_over_a_detail_crop(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gallery = Path(tmp) / "web/public/media/ab/gallery"
+            gallery.mkdir(parents=True)
+            for shot in range(1, 5):
+                (gallery / f"{shot}.webp").touch()
+            sizes = {"1.webp": (2560, 1600), "2.webp": (1920, 1080), "3.webp": (2560, 1600), "4.webp": (2560, 1600)}
+
+            def probe(path):
+                width, height = sizes[path.name]
+                return {"width": width, "height": height}
+
+            with patch.object(footage, "ROOT", Path(tmp)), patch.object(footage, "probe", probe):
+                self.assertEqual(footage.still("ab").name, "3.webp")
+                sizes.update({"3.webp": (1920, 1080), "4.webp": (1920, 1080)})
+                with self.assertRaisesRegex(ValueError, "ab: add a full Retina editor"):
+                    footage.still("ab")
 
     def test_stills_are_full_editors_for_every_released_product(self):
         products = json.loads((footage.ROOT / "studio.json").read_text())["products"]

@@ -6,8 +6,13 @@ import hashlib
 import json
 import shutil
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+
+import restore
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -63,7 +68,7 @@ def validate(path):
 
 
 def conform(work, output, edit, shot):
-    src = work / shot["file"]
+    src = restore.take(work, shot["file"])
     with src.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != shot["sha256"]:
             raise ValueError(f"{src}: verify the editor bounds and first downbeat before replacing this take")

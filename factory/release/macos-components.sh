@@ -99,6 +99,7 @@ plugin_list() {
         python3 "$repo/factory/release/release.py" plugins "$PRODUCT"
     fi
 }
+plugins=$(plugin_list)
 # A standalone gets the audio-input entitlement when it processes live input: when its Info.plist asks for the
 # microphone, which JUCE writes for MICROPHONE_PERMISSION_ENABLED (every effect sets it; test_bundle.py checks).
 while IFS=$'\t' read -r -u 3 key name identifier formats; do
@@ -114,7 +115,7 @@ while IFS=$'\t' read -r -u 3 key name identifier formats; do
         fi
         package "$artefacts/Standalone/$name.app" "/Applications" "$key" "$identifier" app "$entitlements"
     fi
-done 3< <(plugin_list)
+done 3<<< "$plugins"
 # Attach Livecut Redux's migration preinstall script to the always-installed notices package so
 # AU-only or Standalone-only Customize installs still remove conflicting older Livecut bundles.
 scripts=()

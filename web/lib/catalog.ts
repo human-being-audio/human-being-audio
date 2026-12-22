@@ -889,7 +889,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Keep the loop, change the answer",
-        "Continue from A for a first ending. Another from A keeps the same loop. Extend starts from the take you picked. Or supply both sides of a gap and write a bridge between them.",
+        "Continue from A for a first ending. Another after A writes a second from the same loop. Pick a take and continue from that instead. Or supply both sides of a gap and write a bridge between them.",
       ],
       [
         "Take the notes to your DAW",
