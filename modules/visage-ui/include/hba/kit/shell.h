@@ -46,6 +46,7 @@ class Shell {
     hba::ui::StudioEditorWindow<Context>& host() { return host_; }
     const Context& context() const { return context_; }
     visage::Frame& rootFrame() { return host_.window(); }
+    void showMenu(visage::PopupMenu& menu, visage::Frame& anchor) { context_.showMenu(menu, anchor); }
 
     enum class Pointer { move, down, drag, up, cancel, doubleClick, wheel };
     // The display's scale the editor draws at off-screen, from the next openOffscreen or showAt: 2 draws a design
@@ -97,6 +98,8 @@ class Shell {
     bool choose(const std::string& label);
     // Whether the menu last opened on a control has an option so named: true enabled, false greyed, nothing if none.
     std::optional<bool> offers(const std::string& label) const;
+    // The options that menu marks as chosen, its submenus' included.
+    std::vector<std::string> marked() const;
     // Closes that menu without choosing.
     void dismiss();
     // Whether the overlay of a control waiting for a MIDI controller holds the keyboard.

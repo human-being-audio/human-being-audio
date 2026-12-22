@@ -182,15 +182,16 @@ struct Context {
     // The off-screen harness keeps the menu last opened on a control so a script can choose from it.
     bool keepMenus = false;
     std::optional<visage::PopupMenu> shownMenu;
+    hba::ui::Menu::Look menuLook() const { return {theme.field, theme.ink, theme.accent, theme.bg}; }
     void showMenu(visage::PopupMenu& menu, visage::Frame& anchor, visage::Point at) {
         if (keepMenus)
             shownMenu = menu;
-        hba::ui::Menu::show(menu, anchor, touch, at);
+        hba::ui::Menu::show(menu, anchor, menuLook(), touch, at);
     }
     void showMenu(visage::PopupMenu& menu, visage::Frame& anchor) {
         if (keepMenus)
             shownMenu = menu;
-        hba::ui::Menu::show(menu, anchor, touch);
+        hba::ui::Menu::show(menu, anchor, menuLook(), touch);
     }
 
     // Type a value or a name over a frame: one shared text field at `anchor`'s local bounds.

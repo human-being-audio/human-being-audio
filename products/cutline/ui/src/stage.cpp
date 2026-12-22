@@ -1063,23 +1063,29 @@ void Grid::mouseUp(const visage::MouseEvent& e) {
 void Grid::showStepMenu(int lane, int step) {
     const bool slicer = lane == kSlicerRow;
     const bool fill = fillView();
+    const GrooveBank& bank = ctx_.model.groove().bank;
+    const Step* stored =
+        slicer ? &bank.slicerSteps[static_cast<std::size_t>(step)] : grid::stepAt(ctx_.pattern(), fill, lane, step);
+    const Step now = stored != nullptr ? *stored : Step{};
     visage::PopupMenu menu;
     if (!slicer && !fill) { // a fill step has no layer: if it is drawn, it sounds
-        menu.addOption(20, "Core");
-        menu.addOption(21, "Groove");
-        menu.addOption(22, "Detail");
+        const auto layer = [&](Layer l, const char* name) {
+            menu.addOption(20 + static_cast<int>(l), name).select(now.on() && now.layer == l);
+        };
+        layer(Layer::core, "Core");
+        layer(Layer::groove, "Groove");
+        layer(Layer::detail, "Detail");
         menu.addBreak();
     }
-    menu.addOption(1, "One hit");
-    menu.addOption(2, "Ratchet ×2");
-    menu.addOption(3, "Ratchet ×3");
-    menu.addOption(4, "Ratchet ×4");
+    const std::array<const char*, 4> hits{"One hit", "Ratchet ×2", "Ratchet ×3", "Ratchet ×4"};
+    for (int i = 0; i < static_cast<int>(hits.size()); ++i)
+        menu.addOption(i + 1, hits[static_cast<std::size_t>(i)]).select(now.on() && now.ratchet == i + 1);
     menu.addBreak();
-    menu.addOption(10, slicer ? "Strum the chord" : "Flam");
+    menu.addOption(10, slicer ? "Strum the chord" : "Flam").select(now.on() && now.flam);
     if (!slicer) {
         menu.addOption(11, "Nudge early");
         menu.addOption(12, "Nudge late");
-        menu.addOption(14, "On the grid");
+        menu.addOption(14, "On the grid").select(now.on() && now.nudge == 0);
     }
     menu.addBreak();
     menu.addOption(13, "Clear step");
