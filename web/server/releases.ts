@@ -411,16 +411,19 @@ export const readProductReleaseHistory = Effect.fn("readProductReleaseHistory")(
   function* (slug: ProductSlug) {
     const keepCached = yield* isLiveVercelRevalidation;
     const github = yield* Github;
-    const prefix = `${slug}/v`;
     return yield* Stream.runCollect(github.publishedReleases).pipe(
       Effect.map((listed) => {
         const byVersion = new Map<string, ReleaseHistoryEntry>();
         for (const release of listed) {
-          if (!release.tag.startsWith(prefix)) {
-            continue;
-          }
-          const version = release.tag.slice(prefix.length);
-          if (version.length === 0) {
+          // A tag keeps the slug its release was made with. releaseOfTag reads stable versions only,
+          // and this page lists prereleases too.
+          const [, tagged, version] =
+            /^(?<slug>[^/]+)\/v(?<version>.+)$/u.exec(release.tag) ?? [];
+          if (
+            tagged === undefined ||
+            version === undefined ||
+            currentSlug(tagged) !== slug
+          ) {
             continue;
           }
           const date =

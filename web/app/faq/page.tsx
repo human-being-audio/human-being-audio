@@ -77,7 +77,7 @@ const faqSchemaItems = (bundle: string): FaqItem[] => [
     question: "Does it work in Pro Tools?",
   },
   {
-    answer: `We record every product's editor footage directly in Ableton Live 12 on macOS, and every release runs automated format checks (${HOST_VERIFICATION.map(({ scope }) => scope).join(", ")}) on macOS, Windows and Ubuntu before it ships. Other VST3, Audio Unit and CLAP hosts rely on spec compliance and these validators.`,
+    answer: `We record most of our editor footage directly in Ableton Live 12 on macOS, and every release runs automated format checks (${HOST_VERIFICATION.map(({ scope }) => scope).join(", ")}) on macOS, Windows and Ubuntu before it ships. Other VST3, Audio Unit and CLAP hosts rely on spec compliance and these validators.`,
     question: "Which hosts are tested?",
   },
   {
@@ -189,7 +189,7 @@ const FaqPage = () => {
 
           <Question id="hosts" question="Which hosts are tested?">
             <p>
-              We record every product’s editor footage directly in{" "}
+              We record most of our editor footage directly in{" "}
               <b>Ableton Live 12 on macOS</b>, and every release runs automated
               format checks on macOS, Windows and Ubuntu before it ships:
             </p>
