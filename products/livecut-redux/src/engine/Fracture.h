@@ -136,7 +136,6 @@ public:
     void prepare();
     static int bucketFor(double rate) noexcept HBA_NONBLOCKING;
     static int tapsFor(double rate) noexcept HBA_NONBLOCKING;
-    static int leftGuard(double rate) noexcept HBA_NONBLOCKING { return tapsFor(rate) / 2 - 1; }
     struct Kernel
     {
         const float* coefficients = nullptr;
