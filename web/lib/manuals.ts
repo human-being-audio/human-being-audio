@@ -18,7 +18,7 @@ import poleField from "../../products/pole-field/docs/parameters.json" with { ty
 import prismVein from "../../products/prism-vein/docs/parameters.json" with { type: "json" };
 import recoil from "../../products/recoil/docs/parameters.json" with { type: "json" };
 import remanence from "../../products/remanence/docs/parameters.json" with { type: "json" };
-import sistrum from "../../products/sistrum/docs/parameters.json" with { type: "json" };
+import hatflux from "../../products/hatflux/docs/parameters.json" with { type: "json" };
 import isotidal from "../../products/isotidal/docs/parameters.json" with { type: "json" };
 import strikeBody from "../../products/strike-body/docs/parameters.json" with { type: "json" };
 import torusGlide from "../../products/torus-glide/docs/parameters.json" with { type: "json" };
@@ -49,7 +49,7 @@ import poleFieldManual from "./manuals/pole-field.ts";
 import prismVeinManual from "./manuals/prism-vein.ts";
 import recoilManual from "./manuals/recoil.ts";
 import remanenceManual from "./manuals/remanence.ts";
-import sistrumManual from "./manuals/sistrum.ts";
+import hatfluxManual from "./manuals/hatflux.ts";
 import isotidalManual from "./manuals/isotidal.ts";
 import strikeBodyManual from "./manuals/strike-body.ts";
 import torusGlideManual from "./manuals/torus-glide.ts";
@@ -187,7 +187,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   "hba-3x12": normalizeReference(hba3x12),
   isotidal: normalizeReference(isotidal),
   varactor: normalizeReference(varactor),
-  sistrum: normalizeReference(sistrum),
+  hatflux: normalizeReference(hatflux),
   kindred: normalizeReference(kindred),
   vitrelith: normalizeReference(vitrelith),
   conduit: normalizeReference(conduit),
@@ -220,7 +220,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   "hba-3x12": hba3x12Manual,
   isotidal: isotidalManual,
   varactor: varactorManual,
-  sistrum: sistrumManual,
+  hatflux: hatfluxManual,
   kindred: kindredManual,
   vitrelith: vitrelithManual,
   conduit: conduitManual,

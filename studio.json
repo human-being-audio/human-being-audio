@@ -408,12 +408,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "sistrum": {
+    "hatflux": {
       "name": "Hatflux",
-      "artifacts": "plugin/Sistrum_artefacts/Release",
-      "bundle": "com.humanbeingmusic.sistrum",
+      "artifacts": "plugin/Hatflux_artefacts/Release",
+      "bundle": "com.humanbeingmusic.hatflux",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Sstm",
+      "pluginCode": "Htfx",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,
