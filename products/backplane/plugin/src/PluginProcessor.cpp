@@ -42,7 +42,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     standaloneClock_.reset();
     midiParser_.reset(2.0f);
     midiState_ = {};
-    heldNotes_ = 0;
+    presses_ = {};
     notes_.clear();
     cpuLoad.prepare(sr);
     prepareEngine();
@@ -52,7 +52,7 @@ void PluginProcessor::reset() {
     engine_.reset();
     midiParser_.reset(2.0f);
     midiState_ = {};
-    heldNotes_ = 0;
+    presses_ = {};
     notes_.clear();
 }
 
@@ -105,26 +105,29 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     struct Sink {
         MidiState& state;
-        int& held;
+        std::array<int, 128>& presses;
         hba::dsp::NoteStack& notes;
         void letGo() noexcept {
             state.gate = false;
-            held = 0;
+            presses = {};
             notes.clear();
         }
         void onNoteOn(int note, float) noexcept {
             state.lastNote = std::clamp(note, 0, 127);
             state.gate = true;
             state.noteOn = true;
-            ++held;
+            ++presses[static_cast<std::size_t>(state.lastNote)];
             notes.push(state.lastNote);
         }
-        // The gate counts keys, so one held on two channels stays until both let go; the stack says which note plays.
+        // A note held on two channels, as an MPE controller can, is held until both let go.
         void onNoteOff(int note) noexcept {
+            int& count = presses[static_cast<std::size_t>(std::clamp(note, 0, 127))];
+            if (count == 0 || --count > 0)
+                return;
             notes.remove(note);
-            if (--held <= 0)
+            if (notes.empty())
                 letGo();
-            else if (!notes.empty())
+            else
                 state.lastNote = notes.top();
         }
         void onPitchBend(float) noexcept {}
@@ -141,7 +144,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
         }
         void onAllNotesOff() noexcept { letGo(); }
     };
-    midiParser_.process(message, Sink{midiState_, heldNotes_, notes_});
+    midiParser_.process(message, Sink{midiState_, presses_, notes_});
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {

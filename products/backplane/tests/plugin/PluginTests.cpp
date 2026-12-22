@@ -596,6 +596,11 @@ TEST_CASE("Letting go of the newer of two held notes returns Backplane's Key to 
     CHECK(key({{0, on(70)}}) == at(70));
     CHECK(key({{0, off(70)}}) == at(70));
 
+    // A note held on two channels is held until both let go.
+    CHECK(key({{0, on(60, 1)}, {10, on(72, 1)}, {20, on(60, 2)}, {30, off(60, 2)}}) == at(60));
+    CHECK(key({{0, off(60, 1)}}) == at(72));
+    CHECK(key({{0, off(72, 1)}}) == at(72));
+
     // The bypass follows the notes too.
     CHECK(key({{0, on(60)}, {10, on(84)}}) == at(84));
     juce::AudioBuffer<float> bypassed(2, 512);
