@@ -22,8 +22,8 @@ class PluginEditor final : public hba::host::StudioPluginEditor<PluginProcessor,
     void filesDropped(const juce::StringArray& files, int x, int y) override;
 
   private:
-    // Kick Stencil's preset-level actions in the preset menu: the starting points (each one undo step, auditioned so it is
-    // heard). Mutate, after them, is the kit's.
+    // Kick Stencil's preset-level actions in the preset menu: the starting points (each one undo step, auditioned so it
+    // is heard). Mutate, after them, is the kit's.
     void addPresetActions(juce::PopupMenu& menu, int firstId) override;
     void presetAction(int index) override;
 };
