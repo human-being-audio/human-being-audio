@@ -27,12 +27,14 @@ bundles() {
     fi
 }
 installed() {
-    local bundle
-    while IFS= read -r bundle; do [[ -e $bundle ]] || return 1; done < <(bundles "$1" "$2")
+    local bundle list
+    list=$(bundles "$1" "$2")
+    while IFS= read -r bundle; do [[ -e $bundle ]] || return 1; done <<< "$list"
 }
 absent() {
-    local bundle
-    while IFS= read -r bundle; do [[ ! -e $bundle ]] || return 1; done < <(bundles "$1" "$2")
+    local bundle list
+    list=$(bundles "$1" "$2")
+    while IFS= read -r bundle; do [[ ! -e $bundle ]] || return 1; done <<< "$list"
 }
 
 installer -showChoicesXML -pkg "$pkg" -target / > "$work/shown.plist"
@@ -55,12 +57,13 @@ fi
 sudo installer -pkg "$pkg" -target /
 while IFS=$'\t' read -r -u 3 slug product version key name formats; do
     installed "$name" "$formats" || { echo "The full install left out $name" >&2; exit 1; }
+    list=$(bundles "$name" "$formats")
     while IFS= read -r bundle; do
         codesign --verify --strict --verbose=2 "$bundle"
         if [[ -n ${MACOS_APPLICATION_IDENTITY:-} ]]; then
             codesign -dvv "$bundle" 2>&1 | grep -Fx "Authority=$MACOS_APPLICATION_IDENTITY"
         fi
-    done < <(bundles "$name" "$formats")
+    done <<< "$list"
     python3 "$release/verify_product.py" "$slug" "/Library/Audio/Plug-Ins/VST3/$name.vst3" --version "$version"
 done 3< "$work/plugins"
 

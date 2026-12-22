@@ -86,12 +86,13 @@ expects=()
 images=()
 names=()
 prepared_tags=()
+distros=$(python3 "$runtime" distros)
 while IFS=$'\t' read -r expect image name; do
     expects+=("$expect")
     images+=("$image")
     names+=("$name")
     prepared_tags+=("hba-linux-requirements:${image//[:\/]/-}-$key")
-done < <(python3 "$runtime" distros)
+done <<< "$distros"
 
 # Prepare missing distribution images concurrently so the first product on a fresh runner pays one pull+apt latency
 # instead of four in sequence.

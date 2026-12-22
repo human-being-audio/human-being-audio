@@ -10,12 +10,14 @@ The [Field Guides](learn/README.md) pair four shorter lessons with playable exam
 
 Git holds the production source. The approved recordings, renders and music live in the local delivery archive at `~/Movies/HBA - Catalogue 2026-12-14/Signal Matter`. Keep its `Source/` folder with the masters. It includes the catalog, studio mark and editor font, so you can preview or deliver the approved cut from a duplicate of that folder.
 
-For a fresh checkout on the production Mac, restore the media from the repository root before opening Studio.
+For a fresh checkout on the production Mac, restore the media from `film/` before opening Studio. `restore.py` gives files saved under a product’s former name its present one, `--stills-only` adds the products released since, and `finish.py` measures the restored stems again.
 
 ```sh
-cp -R "$HOME/Movies/HBA - Catalogue 2026-12-14/Signal Matter/Source/film/public" film/
-cd film
+npm ci
+python3 restore.py "$HOME/Movies/HBA - Catalogue 2026-12-14/Signal Matter/Source/film/public" public
+python3 footage/footage.py --stills-only
 python3 footage/footage.py --check
+uv run --isolated --python 3.12 --with-requirements music/requirements.txt finish.py
 ```
 
 On another machine, transfer the archive first. Rebuilding the original edit without that archive requires the raw Live takes and the selected voice recordings.
@@ -23,7 +25,6 @@ On another machine, transfer the archive first. Rebuilding the original edit wit
 Run from `film/` with Node 26, npm, uv and FFmpeg with ffprobe on PATH. The lockfiles pin the project dependencies. Remotion downloads its browser on first render.
 
 ```sh
-npm ci
 npm run dev
 # Select SignalMatter in the Studio URL printed in the terminal.
 # In another terminal, from the same directory

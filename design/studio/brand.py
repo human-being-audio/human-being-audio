@@ -1,4 +1,4 @@
-"""A product's identity, the same way for every Human Being Audio instrument.
+"""A product's identity, drawn the same way for each product with a `brand/build.py` (Subprint and HBA-2X9 have none).
 
 A product's `brand/build.py` draws only its mark (strokes and dots in a 334-unit square, in one colour with
 an optional stepped-back part) and calls `build(...)`. This module does the rest exactly as the editor

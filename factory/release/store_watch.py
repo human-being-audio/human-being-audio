@@ -77,8 +77,12 @@ RERUN = (
 def expected_keys() -> list[str]:
     """Every store key the site sells: each sold product's slug and the edition on sale, none while the site lists no
     paid product (catalog.paid_listed)."""
-    if not release.catalog.paid_listed():
-        return []
+    return benefit_keys() if release.catalog.paid_listed() else []
+
+
+def benefit_keys() -> list[str]:
+    """Every store key a release or a bundle delivers to: each sold product's slug and the edition on sale, listed on
+    the site or not."""
     return [slug for slug, settings in release.PRODUCTS.items() if release.catalog.is_sold(settings)] + [
         release.edition_key(release.EDITION)
     ]
@@ -249,13 +253,17 @@ def site_problems(
 
 def benefit_problems(polar: store.Polar, mapping: Mapping[str, str], keys: Sequence[str] | None = None) -> list[str]:
     """What needs attention in each benefit POLAR_BENEFITS names, read with the release token."""
-    keys = keys or expected_keys()
-    problems = [
-        f"{name_of(key)}: POLAR_BENEFITS in the release environment has no benefit for `{key}`, so "
-        "releases can't deliver it to the store."
-        for key in keys
-        if not mapping.get(key)
-    ]
+    keys = keys or benefit_keys()
+    problems: list[str] = []
+    for key in keys:
+        if mapping.get(key):
+            continue
+        former = next((old for old in release.former_slugs(key) if mapping.get(old)), None)
+        problems.append(
+            f"{name_of(key)}: POLAR_BENEFITS in the release environment has no benefit for `{key}`, so "
+            "releases can't deliver it to the store."
+            + (f" It still has one under its former slug `{former}`: rename that key." if former else "")
+        )
     for key in [*keys, *sorted(set(mapping) - set(keys))]:
         name, benefit_id = name_of(key), mapping.get(key)
         if not benefit_id:
@@ -425,16 +433,6 @@ class Answered(RuntimeError):
     def __init__(self, status: int) -> None:
         super().__init__(f"it answered {status}")
         self.status = status
-
-
-def read_site(url: str, send: store.HttpSender) -> dict[str, object]:
-    status, _, data = send("GET", url, {"Accept": "application/json", "User-Agent": store.USER_AGENT}, None)
-    if status != 200:
-        raise Answered(status)
-    parsed: object = json.loads(data)
-    if not isinstance(parsed, dict):
-        raise ValueError("site store status is not a JSON object")
-    return {str(k): v for k, v in parsed.items()}
 
 
 def plainly(error: Exception) -> str:

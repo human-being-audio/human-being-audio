@@ -16,6 +16,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
 
@@ -323,6 +324,7 @@ TEST_CASE("Every factory preset carries eight macros of its own, at rest, with t
     // all resting at 0 so the kick plays as designed, after the preset's own velocity routes.
     const std::filesystem::path dir{DT_PRESET_DIR};
     REQUIRE(std::filesystem::is_directory(dir));
+    std::set<std::string> signatures;
     int count = 0;
     for (const auto& entry : std::filesystem::directory_iterator(dir)) {
         if (entry.path().extension() != ".json")
@@ -342,6 +344,11 @@ TEST_CASE("Every factory preset carries eight macros of its own, at rest, with t
                    std::all_of(name.begin(), name.end(),
                                [](char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0; })));
             const auto source = dt::macroSource(k);
+            if (k == 0) {
+                CHECK(signatures.insert(name).second);
+                CHECK(std::count_if(preset->routes.begin(), preset->routes.end(),
+                                    [source](const dt::ModRoute& r) { return r.active() && r.source == source; }) == 3);
+            }
             CHECK(std::any_of(preset->routes.begin(), preset->routes.end(),
                               [source](const dt::ModRoute& r) { return r.active() && r.source == source; }));
         }
@@ -352,5 +359,5 @@ TEST_CASE("Every factory preset carries eight macros of its own, at rest, with t
         CHECK(used <= dt::kModSlotCount - dt::kFreeSlotsInFactoryPresets);
         ++count;
     }
-    CHECK(count == 36);
+    CHECK(count == 100);
 }

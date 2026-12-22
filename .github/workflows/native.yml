@@ -58,7 +58,7 @@ jobs:
       - uses: ./.github/actions/queue-guard
       - run: python3 -m unittest discover -s factory/quality
       - id: green
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -901,7 +901,7 @@ jobs:
   # hasn't.
   watch:
     name: Tell Queue watch
-    if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+    if: always() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     needs: [required, cache-sweep, settle]
     runs-on: ubuntu-26.04
     timeout-minutes: 2
