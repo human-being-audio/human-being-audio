@@ -91,7 +91,6 @@ using ModDest = Matrix::Dest;
 using ModDestInfo = Matrix::DestInfo;
 inline constexpr int kModDestCount = Matrix::kDestCount;
 inline constexpr auto& kModDests = Matrix::kDests;
-inline constexpr auto& kModDestIndex = Matrix::kDestIndex;
 static_assert(kModDestCount < 256, "ModDest is a byte");
 
 constexpr const ModDestInfo& modDestInfo(ModDest dest) noexcept { return Matrix::destInfo(dest); }

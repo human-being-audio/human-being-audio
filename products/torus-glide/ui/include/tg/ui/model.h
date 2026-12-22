@@ -87,10 +87,8 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
         return false;
     }
 
-    // The same from other stored values `set` (restParams() is this for the values as they are).
-    Params restFrom(const Params& set) const;
     // The value to store for `id` so that the next note plays it at `target`, through the routes and the pad's
-    // world (restFrom), found along the parameter's range (in log on a log range): the nearest it can reach when the
+    // world, found along the parameter's range (in log on a log range): the nearest it can reach when the
     // target is out of reach, and the value as it is when nothing stored there changes what plays (a world holding
     // it). With `wrap` (Möbius' morph) the target is a position in the turn, and a whole turn either way is as good.
     // `from`: the other values as they will be (default: as they are).

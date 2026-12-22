@@ -40,6 +40,14 @@ namespace {
 inline constexpr int kControlBlock = 32;
 inline constexpr int kAudition = hba::dsp::MemberNotes::kAudition;
 
+// How far the host may land from where the last block said it would and still be the same run, as it does when the
+// tempo moves inside a block. Behind by more than kJumpBackBeats is a loop or a jump back; ahead by more than
+// kJumpBeats is a jump.
+inline constexpr double kJumpBackBeats = 1.0 / 64.0;
+inline constexpr double kJumpBeats = 0.125;
+
+constexpr bool jumped(double ahead) noexcept HBA_NONBLOCKING { return ahead < -kJumpBackBeats || ahead > kJumpBeats; }
+
 // Precomputed 32-sample chunk rates for the envelopes (avoids per-sample std::exp() across voices).
 struct AdsrCoefs {
     hba::dsp::AdsrRates rates{};
@@ -213,6 +221,7 @@ struct Engine::Impl {
     ModSourceValues modSources{};
     hba::dsp::LaneClock laneClock{};
     double internalPpq = 0.0;
+    double patternPpq = 0.0; // where the Pattern's clock has the host
     double internalBarStart = 0.0;
     double freeClockSec = 0.0;
     double motionScale = 1.0;
@@ -298,6 +307,7 @@ struct Engine::Impl {
             x = 0.0;
         laneClock = {};
         internalPpq = 0.0;
+        patternPpq = 0.0;
         internalBarStart = 0.0;
         freeClockSec = 0.0;
         decim2L.reset();
@@ -631,9 +641,16 @@ struct Engine::Impl {
         } else {
             setVoicing(mode, glide);
         }
-        if (pattern.enabled() && transport.playing &&
-            (!hostPlaying || std::abs(transport.ppq - internalPpq) > transport.bpm / (60. * sampleRate)))
-            pattern.restart();
+        if (transport.playing) {
+            const double ahead = transport.ppq - patternPpq;
+            if (!hostPlaying || jumped(ahead)) {
+                pattern.restart();
+                patternPpq = transport.ppq;
+            } else if (std::abs(ahead) > transport.bpm / (60. * sampleRate)) {
+                pattern.follow(ahead / kPatternQuarters[static_cast<std::size_t>(params.choice(ParamId::patternRate))]);
+                patternPpq = transport.ppq;
+            }
+        }
         hostPlaying = transport.playing;
     }
 
@@ -691,7 +708,7 @@ struct Engine::Impl {
         const double beatsPerSample = bpm / (60.0 * sampleRate);
         const double barQuarters = std::clamp(transport.barQuarters, 0.0625, 256.0);
         const double barSamples = barQuarters / beatsPerSample;
-        const bool seek = transport.playing && std::abs(internalPpq - transport.ppq) > beatsPerSample;
+        const bool seek = transport.playing && jumped(transport.ppq - internalPpq);
         if (transport.playing) {
             internalPpq = transport.ppq;
             internalBarStart = transport.barStart;
@@ -945,9 +962,10 @@ struct Engine::Impl {
             const double phaserRate = std::clamp(mv(ParamId::phaserRate), 0.02, 8.0);
             const double phaserFb = std::clamp(mv(ParamId::phaserFeedback), -0.82, 0.82);
             const double echoMix = std::clamp(mv(ParamId::echoMix), 0.0, 1.0);
-            const double echoFb = std::clamp(mv(ParamId::echoFeedback), 0.0, 0.90);
             const double echoDiff = std::clamp(mv(ParamId::echoDiffusion), 0.0, 1.0);
             const double echoDamp = std::clamp(mv(ParamId::echoDamp), 0.0, 1.0);
+            const double echoFb = HadamardCrystalEcho::decayingFeedback(
+                std::clamp(mv(ParamId::echoFeedback), 0.0, 0.90), echoDiff, echoDamp);
             const double echoSec = echoSync ? (kEchoDivQuarters[static_cast<std::size_t>(echoDiv)] * (60.0 / bpm))
                                             : (std::clamp(mv(ParamId::echoTime), 40.0, 1200.0) * 0.001);
             const double targetOutGain = hba::dsp::dbToGain(mv(ParamId::outputGain));
@@ -1138,6 +1156,7 @@ struct Engine::Impl {
             const double dtSec = static_cast<double>(chunk) / sampleRate;
             freeClockSec += dtSec;
             internalPpq += beatsPerSample * static_cast<double>(chunk);
+            patternPpq += beatsPerSample * static_cast<double>(chunk);
             laneClock.noteSec += dtSec;
             laneClock.notePpq += beatsPerSample * static_cast<double>(chunk);
 
@@ -1327,17 +1346,23 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
 }
 
 double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept HBA_NONBLOCKING {
-    const auto maximum = [&](ParamId id) noexcept HBA_NONBLOCKING {
-        ModSums upper{};
-        if (const auto dest = Matrix::destFor(id))
-            upper[static_cast<std::size_t>(*dest)] = Matrix::bounds(routes, *dest).second;
-        return Matrix::moved(params, upper, id);
+    const auto extreme = [&](ParamId id, bool highest) noexcept HBA_NONBLOCKING {
+        ModSums sums{};
+        if (const auto dest = Matrix::destFor(id)) {
+            const auto [low, high] = Matrix::bounds(routes, *dest);
+            sums[static_cast<std::size_t>(*dest)] = highest ? high : low;
+        }
+        return Matrix::moved(params, sums, id);
     };
+    const auto maximum = [&](ParamId id) noexcept HBA_NONBLOCKING { return extreme(id, true); };
     // The release control times a 60 dB drop. A voice is freed at -80 dB.
     const double release = maximum(ParamId::ampRelease) * 0.001 * (4.0 / 3.0);
     double tail = release + 0.05;
     if (maximum(ParamId::echoMix) > 0.0) {
-        const double fb = std::clamp(maximum(ParamId::echoFeedback), 0.0, 0.90);
+        // The echo takes the most feedback where Diffusion is lowest and Damp highest.
+        const double fb =
+            HadamardCrystalEcho::decayingFeedback(std::clamp(maximum(ParamId::echoFeedback), 0.0, 0.90),
+                                                  extreme(ParamId::echoDiffusion, false), maximum(ParamId::echoDamp));
         const double bpm = impl_->lastBpm.load(std::memory_order_relaxed);
         const int echoDiv = params.choice(ParamId::echoDiv);
         const double delaySec = params.on(ParamId::echoSync)
