@@ -10,6 +10,7 @@
 
 #include <array>
 #include <span>
+#include <memory>
 #include <optional>
 
 namespace livecut::engine
@@ -182,7 +183,7 @@ public:
     AudioHistory history;
     SourceRegion source {};
     // The cut playing and the one fading out under it.
-    std::array<StretchVoice, 2> voices;
+    std::unique_ptr<std::array<StretchVoice, 2>> voices = std::make_unique<std::array<StretchVoice, 2>>();
     std::array<std::uint64_t, 2> voiceCut{};
     std::size_t lastVoice = 0;
     std::uint64_t blocks = 0; // started so far: from 1, so no cut's serial is 0

@@ -59,7 +59,7 @@ int playableSamples(int length, double rate, int recorded, int capacity) noexcep
 
 void LivePlayer::prepare(int newCapacity, std::size_t retainedFrames, double sampleRate) {
     capacity = newCapacity;
-    for (auto& voice : voices)
+    for (auto& voice : *voices)
         voice.prepare(sampleRate, capacity);
     voiceCut = {};
     rendering.reset();
@@ -452,9 +452,9 @@ std::int64_t LivePlayer::recordedEnd() const noexcept HBA_NONBLOCKING {
 }
 
 StretchVoice* LivePlayer::voicePlaying(std::uint64_t serial) noexcept HBA_NONBLOCKING {
-    for (std::size_t i = 0; i < voices.size(); ++i)
+    for (std::size_t i = 0; i < voices->size(); ++i)
         if (voiceCut[i] == serial)
-            return &voices[i];
+            return &(*voices)[i];
     return nullptr;
 }
 
@@ -463,9 +463,9 @@ std::optional<StereoFrame> LivePlayer::readStretched() noexcept HBA_NONBLOCKING 
     const auto serial = serialOf(current);
     auto* voice = voicePlaying(serial);
     if (voice == nullptr) {
-        lastVoice = (lastVoice + 1) % voices.size();
+        lastVoice = (lastVoice + 1) % voices->size();
         voiceCut[lastVoice] = serial;
-        voice = &voices[lastVoice];
+        voice = &(*voices)[lastVoice];
         const auto& cut = playing[current];
         StretchVoice::Read read{source, position * cut.rate, cut.rate, cut.pitchRatio, cut.start == 0 && !transform};
         if (transform) {
