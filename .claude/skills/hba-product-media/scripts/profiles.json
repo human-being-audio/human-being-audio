@@ -66,7 +66,7 @@
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-436E6474"
     },
     "orbit-tension": {
-      "vst3": "Orbit Tension", "root": "Orbit Tension", "nameAttr": "presetName", "laneOffset": 4,
+      "vst3": "Orbit Tension", "root": "OrbitTension", "nameAttr": "presetName", "laneOffset": 4,
       "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
       "metaChildAttrs": [["OrbitTensionModCurves", "lane1Curve", "lane1Curve"], ["OrbitTensionModCurves", "lane2Curve", "lane2Curve"],
                          ["OrbitTensionModCurves", "lane3Curve", "lane3Curve"], ["OrbitTensionModCurves", "lane4Curve", "lane4Curve"]],

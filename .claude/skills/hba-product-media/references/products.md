@@ -319,7 +319,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
 - `co-render` plays its own test signals; to measure a preset on a stem with host-parameter lanes, run `co::Engine`
   directly (the work dir's `tools/co_take`, which also prints per-bar peak, RMS, L/R correlation, tank headroom and
   limiter reduction). The three takes peak at -5.0, -4.4 and -0.7 dBFS offline with no limiting.
-- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-4F726274`, root `Orbit Tension`, `nameAttr`
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-4F726274`, root `OrbitTension`, `nameAttr`
   `presetName`, lane offset 4 (a disabled sidechain input). State: root attributes `modMatrix` and `macroNames` (JSON)
   and a `OrbitTensionModCurves` child with `lane1Curve..lane4Curve` (presets call them `mod1Curve..mod4Curve`), plus the
   PARAMs (121; `setStateInformation` adds missing ones at their defaults). preset2state prints `@name`, `@modMatrix`,

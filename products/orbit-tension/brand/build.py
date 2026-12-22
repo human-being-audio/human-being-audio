@@ -5,7 +5,7 @@
 # ///
 """Orbit Tension's identity: every logo and the app icon, drawn the studio's way (design/studio/brand.py).
 
-The mark is a Orbit Tension vortex: two opposing logarithmic spiral arms curving around a central
+The mark is a Coriolis vortex: two opposing logarithmic spiral arms curving around a central
 orbital core, primary arm in full ink and counter-arm stepped back in faded ink.
 The editor draws the same mark in code (ui/src/mark.h), constant for constant.
 Run it after changing the mark:
