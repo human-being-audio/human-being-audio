@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "cut_colours.h"
 #include "performance.h"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <span>
 #include <string>
 
 namespace lc::ui {
@@ -61,13 +63,15 @@ PerformanceMove reported(const BlockReport& r) {
     return {r.gesture != 0, static_cast<Gesture>(r.gesture), r.x, r.y, r.variant, r.performanceBeat == 15};
 }
 
-// The beat as the engine played it with Flip's drums on it, or nullptr.
+// The beat as the engine played it with Flip's drums on it, or nullptr. A phrase joined partway reports from the beat
+// it was joined on, so a beat is found by its number and not by its place.
 const BlockReport* flipped(const Context& ctx, int beat) {
     const auto& v = ctx.model.visuals();
-    if (!v.cutting || beat >= v.phrase.blockCount)
+    if (!v.cutting)
         return nullptr;
-    const auto& block = v.phrase.blocks[static_cast<std::size_t>(beat)];
-    return block.performanceBeat == beat && block.drumCount > 0 ? &block : nullptr;
+    const auto played = std::span(v.phrase.blocks).first(v.phrase.blockCount);
+    const auto block = std::ranges::find(played, beat, &BlockReport::performanceBeat);
+    return block != played.end() && block->drumCount > 0 ? &*block : nullptr;
 }
 
 Performance displayPlan(const Context& ctx, Params p) {
@@ -297,7 +301,7 @@ void drawPerformance(visage::Canvas& canvas, const Context& ctx, const PhraseLay
                 const float at = left + w * drum.at;
                 vline(canvas, at, L.y + ctx.px(61), ctx.px(12), ctx.px(1), tint(family, .55f));
                 text(canvas, ctx, letters[static_cast<std::size_t>(drum.drum)], at + ctx.px(1), L.y + ctx.px(61),
-                     ctx.px(10), ctx.px(12), 9.f, drum.drum == Drum::other ? .6f : 1.f, Weight::semibold,
+                     ctx.px(10), ctx.px(12), 8.5f, drum.drum == Drum::other ? .6f : 1.f, Weight::semibold,
                      visage::Font::kLeft);
             }
         if (pin || down)

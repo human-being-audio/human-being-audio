@@ -156,8 +156,7 @@ inline constexpr std::array<hba::core::ParamHelp, 173> kParamHelp{{
     {"flipPattern", "Selects one of five rhythms for exchanging slices at their original speed."},
     {"flipReach", "Sets how far back Flip draws its slices, from one to four beats."},
     {"flipHits",
-     "Picks the drums Flip lays on its rhythm. Backbeat keeps the break’s snares where they are and closes the phrase "
-     "on a fill. Any takes every hit, whatever it is."},
+     "Picks the drums Flip may use, with Backbeat keeping the break’s snares in place and ending on a snare fill."},
     {"samplerMix", "Blends in the 12-bit sampler after the cuts, bypassing it at zero."},
     {"samplerClock", "Sets the sampler clock in Hz, with lower rates folding high frequencies down."},
     {"grainMix", "Blends granulated tails into the cuts, bypassing the grain effect at zero."},
