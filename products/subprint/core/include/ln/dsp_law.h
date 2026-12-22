@@ -514,7 +514,7 @@ inline float grainSyncParamMs(int idx) noexcept HBA_NONBLOCKING {
 inline double grainDurationSec(double lenMs, bool sync, double bpm) noexcept HBA_NONBLOCKING {
     if (!sync)
         return std::clamp(lenMs, kGrainMinMs, kGrainMaxMs) * 0.001;
-    const double safeBpm = std::clamp(bpm, 20.0, 400.0);
+    const double safeBpm = std::clamp(bpm, kMinBpm, kMaxBpm);
     const int idx = grainSyncIndex(lenMs);
     const double sec = kGrainSyncDivs[static_cast<std::size_t>(idx)].quarters * (60.0 / safeBpm);
     return std::clamp(sec, 0.006, 1.2);

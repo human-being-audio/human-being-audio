@@ -31,7 +31,7 @@ void Resampler::start(const ExportRequest& request, const juce::String& presetNa
     ExportRequest safeReq = request;
     safeReq.sampleRate =
         std::isfinite(safeReq.sampleRate) ? std::clamp(safeReq.sampleRate, 22050.0, 384000.0) : 48000.0;
-    safeReq.bpm = std::isfinite(safeReq.bpm) ? std::clamp(safeReq.bpm, 40.0, 300.0) : 172.0;
+    safeReq.bpm = std::isfinite(safeReq.bpm) ? std::clamp(safeReq.bpm, kMinBpm, kMaxBpm) : 172.0;
 
     auto safe = juce::File::createLegalFileName(presetName.trim()).trim();
     if (safe.isEmpty())

@@ -162,6 +162,44 @@ TEST_CASE("The hit is drawn again when a route's second source changes", "[ui][p
     CHECK(playedKey(ctx) != before);
 }
 
+TEST_CASE("The hit is drawn again when the bend or the snap of a curve's point changes", "[ui][played]") {
+    FakeModel model;
+    Context ctx(model);
+    const auto redraws = [&](const auto& edit) {
+        const float before = playedKey(ctx);
+        edit();
+        return playedKey(ctx) != before;
+    };
+    auto route = model.modRoute(0);
+    route.map = {{{{0.0f, 0.0f}, {1.0f, 1.0f}}}, 2};
+    model.setModRoute(0, route);
+    CHECK(redraws([&] {
+        route.map.points[0].tension += 0.01f;
+        model.setModRoute(0, route);
+    }));
+    CHECK(redraws([&] {
+        route.map.points[0].segment = hba::dsp::Segment::hold;
+        model.setModRoute(0, route);
+    }));
+    for (int m = 0; m < kModulatorCount; ++m) {
+        CAPTURE(m);
+        auto curve = model.modCurve(m);
+        CHECK(redraws([&] {
+            curve.points[0].tension += 0.01f;
+            model.setModCurve(m, curve);
+        }));
+        CHECK(redraws([&] {
+            curve.points[0].segment = hba::dsp::Segment::hold;
+            model.setModCurve(m, curve);
+        }));
+    }
+    auto pitch = model.pitchCurve();
+    CHECK(redraws([&] {
+        pitch.nodes[0].seg = hba::dsp::EnvSegment::hold;
+        model.setPitchCurve(pitch);
+    }));
+}
+
 TEST_CASE("A route that pins a value at its range's end still inverts", "[ui][played]") {
     // Tune 100 Hz up an octave plays 200, held at 120: the rest value says nothing about the route. Storing what
     // plays 80 Hz takes the octave back out of 80, not the clamped ratio 100 / 120.

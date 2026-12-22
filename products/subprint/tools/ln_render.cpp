@@ -47,7 +47,7 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr, "invalid --bpm: %s\n", argv[i]);
                 return 2;
             }
-            bpm = std::clamp(parsedBpm, 20.0, 400.0);
+            bpm = std::clamp(parsedBpm, ln::kMinBpm, ln::kMaxBpm);
         } else if (arg == "--bars" && i + 1 < argc)
             bars = std::clamp(std::atoi(argv[++i]), 1, 8);
         else if (arg == "--os" && i + 1 < argc)

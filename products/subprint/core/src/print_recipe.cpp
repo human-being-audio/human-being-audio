@@ -16,7 +16,7 @@ int barsOf(const Params& params) noexcept {
 
 PrintLength printLength(const PrintRecipe& recipe) noexcept {
     const double rate = std::isfinite(recipe.sampleRate) ? std::clamp(recipe.sampleRate, 22050.0, 96000.0) : 48000.0;
-    const double bpm = std::isfinite(recipe.bpm) ? std::clamp(recipe.bpm, 40.0, 300.0) : 172.0;
+    const double bpm = std::isfinite(recipe.bpm) ? std::clamp(recipe.bpm, kMinBpm, kMaxBpm) : 172.0;
     const int bars = barsOf(recipe.params);
     const double seconds = static_cast<double>(bars) * 4.0 * (60.0 / bpm);
     return {rate, bpm, bars, std::clamp(static_cast<int>(std::lround(seconds * rate)), 4096, kMaxPrintSamples)};

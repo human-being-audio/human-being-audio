@@ -12,6 +12,10 @@
 
 namespace dt {
 
+// The tempos a host's transport can reach the engine with.
+inline constexpr double kMinBpm = 20.0;
+inline constexpr double kMaxBpm = 400.0;
+
 struct KitSlot {
     float tuneOffsetSt = 0.0f; // -12..+12 semitones relative to Tune
     float lengthScale = 1.0f;  // 0.35..2.0x relative to Length

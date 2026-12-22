@@ -164,11 +164,12 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const Transport blockStart = readTransport();
     const double quartersPerSample = blockStart.bpm / 60.0 / sampleRate_.load(std::memory_order_relaxed);
 
-    // Drain UI audition pad / Chladni tap triggers lock-free with up-to-date cached params.
+    // The hits at the block's start play from its parameters and its song position.
+    engine_.process(params, blockStart, buffer.getWritePointer(0), monoScratchR_.data(), 0);
+    // The editor's pads.
     std::uint32_t r = audRead_.load(std::memory_order_relaxed);
     const std::uint32_t w = audWrite_.load(std::memory_order_acquire);
     if (r != w) {
-        engine_.process(params, blockStart, buffer.getWritePointer(0), monoScratchR_.data(), 0);
         while (r != w) {
             const std::uint32_t packed = audQueue_[r & kAuditionQueueMask];
             const auto art = static_cast<Articulation>(packed & 0x3u);
