@@ -15,7 +15,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -731,6 +733,20 @@ TEST_CASE("Automation never cancels the resample; a change that holds makes it s
         CHECK(resampleReaches(model, ResampleState::idle, [](int) {}));
     }
     folder.deleteRecursively();
+}
+
+TEST_CASE("A library print is drawn again when a route's second source changes", "[plugin][presets]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto owner = makeProcessor();
+    auto& proc = *owner;
+    tg::PluginModel model(proc);
+    std::uint64_t before = 0, after = 0;
+    std::function<std::array<float, 24>()> job;
+    REQUIRE(model.presetPrint(0, before, job));
+    auto& presets = const_cast<std::vector<tg::PresetData>&>(proc.presets.all()); // the processor's own, not const
+    presets[0].routes[0].via = tg::ModSource::macro2;
+    REQUIRE(model.presetPrint(0, after, job));
+    CHECK(after != before);
 }
 
 TEST_CASE("Torus Glide bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {

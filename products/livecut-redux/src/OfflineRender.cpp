@@ -6,6 +6,7 @@
 #include "engine/EngineSettings.h"
 #include "engine/ModulationRuntime.h"
 #include "engine/OnsetDetector.h"
+#include "engine/PhrasePads.h"
 
 #include <hba/core/hash.h>
 
@@ -24,6 +25,29 @@ struct OpenSource final : engine::Cutter::SourceContext {
             return std::nullopt;
         return engine::Cutter::TransportBounds{1, 0, std::nullopt};
     }
+};
+
+// The pads in the cutter's place, as LivecutAudioProcessor's beforeEffects and processOutput put them there.
+struct PadsOutput final : engine::Cutter::Observer {
+    explicit PadsOutput(engine::PhrasePads& source) : pads(source) {}
+    void discontinuity(int) noexcept HBA_NONBLOCKING override {}
+    void phraseCompleted(int) noexcept HBA_NONBLOCKING override {}
+    void phraseStarted(int, bool) noexcept HBA_NONBLOCKING override {}
+    void beforeEffects(float& left, float& right) noexcept HBA_NONBLOCKING override {
+        if (pads.enabled()) {
+            left = pads.wet.left;
+            right = pads.wet.right;
+        }
+    }
+    void processOutput(int, float dryLeft, float dryRight, float& left,
+                       float& right) noexcept HBA_NONBLOCKING override {
+        if (pads.enabled()) {
+            left = dryLeft + pads.mix * (left - dryLeft);
+            right = dryRight + pads.mix * (right - dryRight);
+        }
+        pads.joinOutput(left, right);
+    }
+    engine::PhrasePads& pads;
 };
 } // namespace
 
@@ -85,6 +109,9 @@ OfflineAudio renderPresetOffline(const lc::PresetData& preset, double sampleRate
     runtime->setRoutes(preset.routes);
     runtime->setCurves(preset.curves);
     cutter->setBlockSettingsSource(runtime.get());
+    const auto pads = std::make_unique<engine::PhrasePads>();
+    pads->prepare(sampleRate);
+    PadsOutput padsOutput{*pads};
     const auto initial = engine::settingsFrom(params);
     OutputMixer mixer;
     mixer.prepare(sampleRate, initial.wet, initial.outputTrimDb, initial.subAnchorHz, initial.limiter);
@@ -102,10 +129,11 @@ OfflineAudio renderPresetOffline(const lc::PresetData& preset, double sampleRate
         const auto bar = static_cast<std::int64_t>(std::floor(ppq / 4.0));
         const engine::Position position{bar, ppq - 4.0 * static_cast<double>(bar)};
         runtime->beginBlock({ppq, position, timing, at}, *cutter);
+        pads->configure(runtime->played());
         const auto& settings = runtime->settings();
         engine::apply(*cutter, settings);
         mixer.setTargets(settings.wet, settings.outputTrimDb, settings.subAnchorHz, settings.limiter);
-        cutter->beginRenderContext(timing, position, at, 0, nullptr);
+        cutter->beginRenderContext(timing, position, at, 0, &padsOutput);
         for (int i = 0; i < count; ++i) {
             const auto frame = at + i;
             const auto n = static_cast<std::size_t>(frame);
@@ -113,12 +141,14 @@ OfflineAudio renderPresetOffline(const lc::PresetData& preset, double sampleRate
             detector->process(frame, dryLeft, dryRight);
             cutter->ingestInputFrame(frame, {dryLeft, dryRight});
             auto left = dryLeft, right = dryRight;
-            cutter->renderOne(frame, left, right, i, nullptr);
+            pads->render(*cutter, {dryLeft, dryRight}, frame, cutter->renderPosition().beatsIntoBar, beatsPerFrame,
+                         timing.beatsPerBar, {});
+            cutter->renderOne(frame, left, right, i, &padsOutput);
             mixer.process(dryLeft, dryRight, left, right);
             out.left[n] = left;
             out.right[n] = right;
         }
-        cutter->endRenderContext(count, nullptr);
+        cutter->endRenderContext(count, &padsOutput);
     }
     return out;
 }
@@ -135,9 +165,10 @@ std::uint64_t presetKey(const lc::PresetData& preset) {
         mix(&segment, sizeof segment);
     };
     for (const auto& r : preset.routes) {
-        const auto src = static_cast<int>(r.source), dest = static_cast<int>(r.dest);
+        const auto src = static_cast<int>(r.source), dest = static_cast<int>(r.dest), via = static_cast<int>(r.via);
         mix(&src, sizeof src);
         mix(&dest, sizeof dest);
+        mix(&via, sizeof via);
         mix(&r.amount, sizeof r.amount);
         mix(&r.map.count, sizeof r.map.count);
         for (int i = 0; i < std::clamp(r.map.count, 0, hba::dsp::kMaxMapPoints); ++i)
