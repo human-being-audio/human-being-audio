@@ -887,12 +887,15 @@ struct Locked : Beat {
         sampler.beat(true);
     }
     // Plays `frames` frames of a host that is at `place(n)` quarter notes and `tempo(n)` BPM at frame n, and tells of
-    // both where a block starts.
+    // both where a block starts. `edit(n)` changes the parameters before the block at frame n.
     template <typename Place, typename Tempo>
-    void follow(std::size_t frames, std::size_t block, const Place& place, const Tempo& tempo) {
+    void follow(std::size_t frames, std::size_t block, const Place& place, const Tempo& tempo,
+                const std::function<void(std::size_t)>& edit = {}) {
         left.assign(frames, 0);
         right.assign(frames, 0);
         for (std::size_t at = 0; at < frames; at += block) {
+            if (edit)
+                edit(at);
             sampler.begin(params, false, {tempo(at), place(at), true, true});
             sampler.addTo(left.data() + at, right.data() + at, static_cast<int>(std::min(block, frames - at)), 1);
         }
@@ -1023,6 +1026,168 @@ TEST_CASE("A host that jumps skips the steps between, and its next step plays in
         CHECK(b.hits[3].step == (next + 16) % 16);
         CHECK(b.hits[4].step == (next + 17) % 16);
     }
+}
+// Each hit is the next step, on the first frame at or after the place the grid gives it for the Swing in force there:
+// due at that frame, not due at the one before. `swing(n)` is the Swing a control tick at frame n reads. It is in force
+// from the next frame; the ticks come every 32 frames from the last hit, each being out of silence.
+template <typename Swing> void checkOnGrid(const Locked& b, double beats, const Swing& swing) {
+    REQUIRE(b.breaks() == 0);
+    const auto due = [&](std::size_t k, std::size_t n) {
+        const auto hit = k ? b.hits[k - 1].frame : 0;
+        const float now = n > hit ? swing(hit + (n - 1 - hit) / 32 * 32) : 0.f;
+        return static_cast<double>(n) >= stepPlace(k, now) / beats - 1.e-6;
+    };
+    std::size_t early = 0, late = 0;
+    for (std::size_t k = 0; k < b.hits.size(); ++k) {
+        const auto n = b.hits[k].frame;
+        early += !due(k, n);
+        late += n > 0 && due(k, n - 1);
+    }
+    CHECK(early == 0);
+    CHECK(late == 0);
+    CHECK(due(b.hits.size() - 1, b.left.size() - 1));
+    CHECK_FALSE(due(b.hits.size(), b.left.size() - 1));
+}
+TEST_CASE("Locked to a host, the beat stays on its grid through a turn of Swing and a sweep of it",
+          "[beat][transport]") {
+    for (const double rate : {44100., 48000., 96000.})
+        for (const std::size_t block : {32u, 256u, 1024u})
+            for (const double bpm : hba::core::test::sweep({93.7, 120.}))
+                for (const bool sweeps : {false, true}) {
+                    CAPTURE(rate, block, bpm, sweeps);
+                    const double beats = bpm / 60 / rate;
+                    // From 0 to 50 % in the middle of the first step, or up and down all the while.
+                    const auto swing = [&](std::size_t n) {
+                        const double at = static_cast<double>(n) * beats;
+                        return static_cast<float>(sweeps ? .5 - .5 * std::cos(2.1 * at) : at < .125 ? 0. : .5);
+                    };
+                    Locked b(rate, 0);
+                    b.follow(
+                        static_cast<std::size_t>(20 * rate) / block * block, block,
+                        [&](std::size_t n) { return static_cast<double>(n) * beats; }, [&](std::size_t) { return bpm; },
+                        [&](std::size_t n) { b.params[ParamId::swing] = swing(n); });
+                    checkOnGrid(b, beats, [&](std::size_t n) { return swing(n / block * block); });
+                }
+}
+TEST_CASE("A route moves Swing inside a host's block, and the beat stays on the host's grid at any block size",
+          "[beat][transport][modulation]") {
+    constexpr double beats = 93.7 / 60 / 48000;
+    constexpr std::size_t frames = 240 * 2048;
+    std::vector<Locked::Hit> first;
+    for (const std::size_t block : {1u, 32u, 512u, 2048u}) {
+        CAPTURE(block);
+        Locked b(48000, .5f);
+        b.params[kd::modParam(0, kd::ModField::on)] = 1;
+        kd::ModRoutes routes{};
+        routes[0] = kd::Matrix::route(kd::ModSource::mod1, ParamId::swing, .5f);
+        b.sampler.setRoutes(routes);
+        const auto swing = [&] { return b.sampler.report().played[static_cast<std::size_t>(ParamId::swing)]; };
+        std::vector<float> played;
+        b.follow(
+            frames, block, [&](std::size_t n) { return static_cast<double>(n) * beats; },
+            [](std::size_t) { return 93.7; }, [&](std::size_t) { played.push_back(swing()); });
+        if (block == 1) {
+            // What each frame left in force.
+            played.push_back(swing());
+            const auto [least, most] = std::ranges::minmax(played);
+            REQUIRE(most - least > .4f);
+            checkOnGrid(b, beats, [&](std::size_t n) { return played[n + 1]; });
+            first = b.hits;
+        }
+        REQUIRE(b.hits.size() == first.size());
+        CHECK(std::ranges::equal(b.hits, first, {}, &Locked::Hit::frame, &Locked::Hit::frame));
+    }
+}
+TEST_CASE("Swing turned under a step neither repeats nor drops it", "[beat][transport]") {
+    // 24000 frames to a quarter note. The turn comes with the block at `turned`, heard from its second frame.
+    const auto check = [](float from, float to, std::size_t turned, std::size_t start, int step,
+                          const std::vector<std::size_t>& frames) {
+        Locked b(48000, from);
+        b.follow(
+            40000, 32, [&](std::size_t n) { return static_cast<double>(start + n) / 24000; },
+            [](std::size_t) { return 120.; },
+            [&](std::size_t n) {
+                if (n == turned)
+                    b.params[ParamId::swing] = to;
+            });
+        std::vector<std::size_t> played;
+        for (const auto& hit : b.hits) {
+            CHECK(hit.step == step++);
+            played.push_back(hit.frame);
+        }
+        CHECK(played == frames);
+    };
+    SECTION("More Swing takes the step that sounded at 6000 to 9000, still ahead") {
+        check(0, 1, 6720, 0, 0, {0, 6000, 12000, 21000, 24000, 33000, 36000});
+    }
+    SECTION("Less Swing takes the step due at 9000 to 6000, already past: it sounds on the next frame") {
+        check(1, 0, 7200, 0, 0, {0, 7201, 12000, 18000, 24000, 30000, 36000});
+    }
+    SECTION("In a step that swings, the next one stays where it is") {
+        check(0, 1, 9600, 0, 0, {0, 6000, 12000, 21000, 24000, 33000, 36000});
+    }
+    SECTION("Before the first step after the host's start at 2400") {
+        check(0, 1, 320, 2400, 1, {6600, 9600, 18600, 21600, 30600, 33600});
+    }
+}
+TEST_CASE("A beat let go of its host in a step that Swing moved plays what is left of it at its own tempo",
+          "[beat][transport]") {
+    Locked b(48000, 0);
+    b.params[ParamId::tempo] = 60;
+    // The first step ends at 9000 once Swing is turned at 2400; the host is let go at 4800, 4200 frames before.
+    b.follow(
+        48000, 32, [](std::size_t n) { return static_cast<double>(n) / 24000; }, [](std::size_t) { return 120.; },
+        [&](std::size_t n) {
+            if (n == 2400)
+                b.params[ParamId::swing] = 1;
+            if (n == 4800)
+                b.params[ParamId::followHost] = 0;
+        });
+    REQUIRE(b.hits.size() > 2);
+    CHECK(b.hits[1].frame == 4800 + 2 * 4200);
+    CHECK(b.hits[2].frame == 4800 + 2 * 4200 + 6000);
+}
+TEST_CASE(
+    "Its Swing turned or moved by a route, the beat plays where its print has it, on the host's clock and its own",
+    "[beat][transport]") {
+    for (const double bpm : {93.7, 120.})
+        for (const bool locked : {true, false})
+            for (const bool moves : {false, true}) {
+                CAPTURE(bpm, locked, moves);
+                const double beats = bpm / 60 / 48000;
+                Locked b(48000, moves ? .5f : 0);
+                kd::KitAudio view;
+                b.load({}, &view);
+                b.params[ParamId::followHost] = locked;
+                b.params[ParamId::tempo] = static_cast<float>(bpm);
+                kd::Modulation mod;
+                if (moves) {
+                    b.params[kd::modParam(0, kd::ModField::on)] = 1;
+                    mod.routes[0] = kd::Matrix::route(kd::ModSource::mod1, ParamId::swing, .5f);
+                }
+                b.sampler.setRoutes(mod.routes);
+                const auto bar = kd::chainFrames(b.beat.chain, bpm, 48000);
+                b.follow(
+                    4 * bar, 64, [&](std::size_t n) { return static_cast<double>(n) * beats; },
+                    [&](std::size_t) { return bpm; },
+                    [&](std::size_t n) {
+                        // Its own clock rescales the step the turn comes in, so there it is turned from the start.
+                        if (!moves && (!locked || static_cast<double>(n) * beats >= .125))
+                            b.params[ParamId::swing] = .5f;
+                    });
+                const auto print = kd::renderBeat(view, {}, b.params, b.beat, bpm, 48000, mod);
+                REQUIRE(print.size() == 2 * bar);
+                std::vector<std::size_t> printed;
+                for (std::size_t n = 0; n < bar; ++n)
+                    if (print[2 * n] != 0)
+                        printed.push_back(n);
+                REQUIRE(printed.size() == kd::kSteps);
+                // The second bar played, whose start is within a frame of the print's.
+                for (std::size_t k = 0; k < kd::kSteps; ++k) {
+                    const auto live = static_cast<double>(b.hits.at(kd::kSteps + k).frame) - 4 / beats;
+                    CHECK(std::abs(live - static_cast<double>(printed[k])) <= 1);
+                }
+            }
 }
 TEST_CASE("A step's velocity is its level out of 127, exactly as a MIDI note's", "[beat]") {
     Beat b;

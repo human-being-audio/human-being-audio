@@ -944,8 +944,8 @@ struct Sampler::Impl {
     std::array<Ramp, 2> buses{};
     Ramp main;
     bool matchHits = true, deadline = true;
-    // The beat counts four bars so that every chain finds its variation. A tempo or swing change rescales
-    // what is left of the sounding step, so no step is dropped or doubled.
+    // The beat counts four bars so that every chain finds its variation. On its own clock a tempo or swing change
+    // rescales what is left of the sounding step, so no step is dropped or doubled.
     double ms = 48, until{}, stepLength{}, bpm = 96;
     float swing{};
     bool initial = true, clock = false;
@@ -956,6 +956,10 @@ struct Sampler::Impl {
     double nextPpq = 0;
     // A step this share of a frame or less from a frame is on it: rounding set the two apart.
     static constexpr double kSameFrame = 1e-6;
+    static double onFrame(double frames) noexcept HBA_NONBLOCKING {
+        const double whole = std::round(frames);
+        return std::abs(frames - whole) < kSameFrame ? whole : frames;
+    }
     std::size_t tick{};
 
     // The matrix. Every kTick frames (counted from the first hit out of silence, so a print meets the same ticks as
@@ -1095,16 +1099,26 @@ struct Sampler::Impl {
             aim(buses[j], busGain(played, j), ramp);
         retime(bpm, std::clamp(played[ParamId::swing], 0.f, 1.f));
     }
-    // The beat at a new tempo or swing: what is left of the sounding step is rescaled, so no step is dropped or
-    // doubled. Tempo moves at the block it arrives in, swing at the tick its routes move it.
+    // The beat at a new tempo or swing. On its own clock, what is left of the sounding step is rescaled. Locked to the
+    // host, a new swing moves the next step to its place on the host's grid. A step that puts behind the host sounds on
+    // the next frame: late once, as leaving it out would lose a hit the player set. Tempo moves at the block it
+    // arrives in, swing at the tick its routes move it.
     void retime(double beat, float shuffle) noexcept HBA_NONBLOCKING {
         tempo.store(beat, std::memory_order_relaxed);
-        if (clock && (beat != bpm || shuffle != swing) && stepLength > 0) {
-            const auto current = static_cast<std::size_t>(step.load());
-            const double quarters = stepBeats(current, shuffle), next = ms * 60000. / beat * quarters;
-            until *= next / stepLength;
-            stepLength = next;
-            nextPpq = ppq + (nextPpq - ppq) * quarters / stepBeats(current, swing);
+        if (clock && (beat != bpm || shuffle != swing)) {
+            const double quarter = ms * 60000. / beat;
+            const double next = quarter * stepBeats(static_cast<std::size_t>(step.load()), shuffle);
+            if (locked && shuffle != swing) {
+                // Only the second step of a pair swings.
+                if (tick % 2) {
+                    const double place = std::floor(nextPpq / .5) * .5 + stepBeats(0, shuffle);
+                    until = onFrame(until + (place - nextPpq) * quarter);
+                    nextPpq = place;
+                }
+            } else if (stepLength > 0)
+                until *= next / stepLength;
+            if (stepLength > 0)
+                stepLength = next;
         }
         bpm = beat;
         swing = shuffle;
@@ -1221,10 +1235,7 @@ struct Sampler::Impl {
     void follow(double at, double from, double reach) noexcept HBA_NONBLOCKING {
         if (!locked || at < from || at > reach)
             align(at);
-        double frames = (nextPpq - at) * ms * 60000. / bpm;
-        if (const double whole = std::round(frames); std::abs(frames - whole) < kSameFrame)
-            frames = whole;
-        until = frames;
+        until = onFrame((nextPpq - at) * ms * 60000. / bpm);
     }
     void askAnalyses(bool pulled) noexcept HBA_NONBLOCKING {
         const auto& b = banks.current();
@@ -1848,6 +1859,7 @@ std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, cons
     sampler.setDeadline(false);
     if (!sampler.adopt(audio, keys))
         return out;
+    const bool grid = params.on(ParamId::followHost);
     auto set = printed(params);
     set[ParamId::followHost] = 1;
     sampler.setRoutes(printedRoutes(mod.routes));
@@ -1859,7 +1871,7 @@ std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, cons
         const auto n = std::min<std::size_t>(512, l.size() - at);
         if (stopped(cancelled))
             return {};
-        sampler.begin(set, false, {bpm});
+        sampler.begin(set, false, {bpm, static_cast<double>(at) * bpm / (60 * rate), grid, grid});
         makeAsked(sampler, audio, cancelled);
         sampler.addTo(l.data() + at, r.data() + at, static_cast<int>(n), 1);
         at += n;
