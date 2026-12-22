@@ -48,8 +48,8 @@ void prepareSubprintPreset(const fs::path& presetPath, double bpm, LoadedSubprin
 
 // Render a mono/legato Subprint 2.0 preset with automatic Gen 2/Gen 3 Strata baking and live automation.
 std::vector<float> renderSubprintMono(const fs::path& presetPath, double bpm, int bars,
-                                     const std::vector<NoteEvent>& notes,
-                                     std::function<void(ln::Params&, ln::Engine&, double prog)> automate) {
+                                      const std::vector<NoteEvent>& notes,
+                                      std::function<void(ln::Params&, ln::Engine&, double prog)> automate) {
     LoadedSubprint state;
     prepareSubprintPreset(presetPath, bpm, state);
     ln::Params params = state.preset.params;
@@ -103,8 +103,8 @@ std::vector<float> renderSubprintMono(const fs::path& presetPath, double bpm, in
 
 // Render a polyphonic (Poly 4) Subprint 2.0 preset with automatic Strata baking and chord progression.
 std::vector<float> renderSubprintChords(const fs::path& presetPath, double bpm, int bars,
-                                       const std::vector<ChordEvent>& chords,
-                                       std::function<void(ln::Params&, ln::Engine&, double prog)> automate) {
+                                        const std::vector<ChordEvent>& chords,
+                                        std::function<void(ln::Params&, ln::Engine&, double prog)> automate) {
     LoadedSubprint state;
     prepareSubprintPreset(presetPath, bpm, state);
     ln::Params params = state.preset.params;

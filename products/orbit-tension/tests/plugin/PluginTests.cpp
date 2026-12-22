@@ -215,9 +215,9 @@ TEST_CASE("Orbit Tension reset, Mix Lock, full state round-trip, and gesture bal
     CHECK(peak < 1.0e-5f);
 }
 
-TEST_CASE(
-    "Orbit Tension Mutate stays within level limits, respects marked parameters, persists amount, and undoes in one step",
-    "[plugin][mutate]") {
+TEST_CASE("Orbit Tension Mutate stays within level limits, respects marked parameters, persists amount, and undoes in "
+          "one step",
+          "[plugin][mutate]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();
     proc->prepareToPlay(48000.0, 256);

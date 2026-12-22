@@ -35,8 +35,7 @@ struct ProgramCounter final : juce::AudioProcessorListener {
 };
 } // namespace
 
-TEST_CASE("Sendust's factory presets are the host's programs, picked as the library picks them",
-          "[plugin][programs]") {
+TEST_CASE("Sendust's factory presets are the host's programs, picked as the library picks them", "[plugin][programs]") {
     const juce::ScopedJuceInitialiser_GUI gui; // the host's picks are applied on the message thread
     const auto cutoff = rm::ParamId::dubCutoff;
     auto proc = makeProcessor();
