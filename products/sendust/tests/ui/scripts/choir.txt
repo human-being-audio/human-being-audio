@@ -1,0 +1,22 @@
+focus 7
+tick 30
+expect presets.count 100
+expect presets.in.Choir 13
+down 260 495
+up 260 495
+tick 10
+down 148 535
+up 148 535
+tick 15
+expect head1Time 113 0.1
+expect feedback 0.78 0.01
+expect macro1 0 0.01
+note on
+tick 10
+down 148 776
+drag 148 686
+up 148 686
+tick 10
+expect macro1 0.5 0.03
+note off
+expect gestures 0

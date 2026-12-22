@@ -10,13 +10,27 @@ const manual: ProductManual = {
   ],
   quickStart: [
     "Insert Sendust on a track or Send bus. It plays stereo to stereo, mono to mono, or a mono track onto a stereo output, with an optional stereo sidechain input. On a Send track, set Mix to 100% and switch on Lock Mix on the Output page so changing presets keeps the return purely wet.",
-    "A new instance opens on Init: Ferric 15 IPS tape and a Dotted 1/8. Ping-Pong echo at 48% Feedback and 36% Mix, Sub Anchor below 110 Hz, and eight macros: Oxide, Dub, Darken, Shimmer, Drift, Spring, Haze and Echo.",
+    "A new instance opens on Init: Ferric 15 IPS tape and a Dotted 1/8. Ping-Pong echo at 48% Feedback and 36% Mix, Sub Anchor below 110 Hz, and eight macros: Spool, Dub, Darken, Shimmer, Drift, Spring, Haze and Echo.",
     "Drag the handle in the Echo Field: left and right is the echo time, up and down is Feedback, both in one move. With Sync on it lands on note values; turn Sync off to place it anywhere. The curves behind it show how long the echoes ring, and the band at the top is the bloom, from the lowest Feedback at which the loop can grow on its own: 100%, or lower with the dub filter's RESONANCE up.",
     "Play the pads beside the tape loop: tap Throw, Reverse, Freeze or Brake to latch it, hold it to play it only while held, and hit Kick to crash the spring. Hold the tape loop itself to brake the tape under your thumb, and turn the mouse wheel over it to bend Varispeed a semitone at a time.",
-    "Open the library from the preset name to explore all 48 factory presets across Dub Echo, Experimental, Slap & Room, Tape Bus, Multi-Tap and Lo-Fi & Drift.",
+    "Open the library from the preset name to explore 100 factory presets. Try Bassbin SOS in Steppers, Thumb on the Hub in Motor, Rewind Hymn in Choir or Chapel Exit in Spring. Start with Macro 1, then bring in Macro 5 to hear the Motion lane on these four sounds.",
     "To play Sendust from MIDI clips, set MIDI Door on the Dub Loop page to Send Throw, Freeze, Choke, Brake, Spring Kick or Reverse: Spring Kick knocks the spring on every note, and the others act while a note is held.",
   ],
   examples: [
+    {
+      title: "Turn a chord stab into a reversed choir",
+      preset: "Rewind Hymn",
+      setup:
+        "Insert Sendust on a short organ chord. Leave a bar of space after each stab. Keep Lock Mix off so the preset sets the balance.",
+      steps: [
+        "Listen for four backwards swells at uneven intervals and a higher voice as the loop feeds back.",
+        "Raise Hymnal halfway. The spring fills the gaps and the stereo image narrows. Go further to soften the octave climb.",
+        "Return Hymnal to zero, then raise Ground. Each repeat lands closer to the original chord and the higher voices die away.",
+      ],
+      listen:
+        "Set Ground so you hear a high answer just once. Play a different chord in the following bar and check that the old harmony has cleared.",
+      controls: ["reverse", "shift", "feedback", "spring", "width"],
+    },
     {
       title: "Throw one rimshot across the bar line",
       preset: "MIDI Dub Throw",

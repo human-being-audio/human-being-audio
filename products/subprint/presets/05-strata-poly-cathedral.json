@@ -152,7 +152,7 @@
     "mod6Speed": 1.0,
     "mod6Swing": 0.5,
     "macroNames": [
-        "Open",
+        "Vault",
         "Choir",
         "Warmth",
         "Detune",
@@ -190,12 +190,57 @@
         {
             "source": "Macro 1",
             "dest": "filt1Hz",
-            "amount": 0.45
+            "amount": 0.57,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
-            "dest": "outputGain",
-            "amount": -0.1
+            "dest": "genMix",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 1",
+            "dest": "unison",
+            "amount": 0.62,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.54,
+                    0.31,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",
@@ -260,17 +305,42 @@
         {
             "source": "Macro 6",
             "dest": "postDrive",
-            "amount": 1.0
+            "amount": 0.93
         },
         {
             "source": "Macro 6",
             "dest": "drive",
-            "amount": 0.3
+            "amount": 0.58,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 6",
+            "dest": "filt1Hz",
+            "amount": 0.42
         },
         {
             "source": "Macro 6",
             "dest": "outputGain",
-            "amount": -0.1
+            "amount": -0.21
         },
         {
             "source": "Macro 7",

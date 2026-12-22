@@ -4,6 +4,12 @@ Non-destructive resampling Reese & bass sculpting synthesizer, by Human Being Au
 
 Subprint pairs a zero-aliasing 7-voice analog Reese, soft/hard sync, and through-zero FM oscillator core with a serial nonlinear bass-sculpting bench (Filter 1 → ADAA2 Shaper → Dual-Notch/Phaser → Elastic Dispersion → 3-Band Controlled Density) and a live, non-destructive multi-generation resampling engine (**Strata**). Print a 1–4 bar bass pass internally in milliseconds, play it chromatically so beating and filter sweeps pitch-scale organically, scrub or stack generations (`Gen 1 → Gen 2 → Gen 3`), and keep a clean phase-locked mono sub anchored to the live played note. Every generation stays open: go back to any print, change the sound it was made from, and the prints after it are made again.
 
+## Playing the bank
+
+Start with **Pirate Signal** and play two short low notes followed by a held one. Raise **Rewind** to open the first filter while the second sweeps down and the voices pull apart. Use the wheel to bring the syncopation forward. On **Steel Mandible**, **Grind** bends the core tone and pushes the shaper off centre. Try **Ghost Train** with a sustained note to hear **Haunt** pitch the reversed print against the live bass.
+
+The first 40 host programs keep their numbers and starting sounds. Loading one again brings in the revised matrix, so check any automation that plays the macros. Programs 41–100 add Pirate Radio, Steel Mill, Night Bus, Sound System, Call Back and Ghost Prints. Every sound leaves at least four matrix slots for your own routes.
+
 ## Highlights
 
 - **Gen 0 · Zero-Aliasing Reese & Formant Grain Core**: 8 oscillator engines (`Analog Reese`, `Soft Sync`, `Hard Sync`, `TZFM`, `Pulse Reese`, `Sub Fold`, `Saw Stack`, `Formant Grain`), up to 7-voice stereo unison, Mono, Legato and 4-voice poly play modes (including chromatic Poly 4 Strata chords anchored to a lowest-note mono sub), and a dedicated phase-locked mono sub with 2nd/3rd harmonic warmth and 360° Hilbert phase rotation.
@@ -21,7 +27,7 @@ Subprint imports a referenced audio file when it is still available and embeds i
 
 ## For developers
 
-- `engine` preset: core, engine and their tests, no JUCE or Visage. `dev` preset: everything. The 40 factory presets are in `presets/`.
+- `engine` preset: core, engine and their tests, no JUCE or Visage. `dev` preset: everything. The 100 factory presets are in `presets/`.
 - `ln-render <out.wav> [--preset <file.json>] [--note <midi>] [--bpm <bpm>] [--bars <n>]` renders a preset to a 48 kHz stereo `.wav`, printing a Strata generation first when the preset asks for one. `ln-ui-snapshot` renders the editor to a PNG.
 
 ```sh
