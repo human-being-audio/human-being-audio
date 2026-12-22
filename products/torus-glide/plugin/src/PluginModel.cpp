@@ -47,9 +47,10 @@ std::uint64_t soundKey(const Params& params, const ModRoutes& routes, const ModC
         mix(&segment, sizeof segment);
     };
     for (const auto& r : routes) {
-        const auto src = static_cast<int>(r.source), dest = static_cast<int>(r.dest);
+        const auto src = static_cast<int>(r.source), dest = static_cast<int>(r.dest), via = static_cast<int>(r.via);
         mix(&src, sizeof src);
         mix(&dest, sizeof dest);
+        mix(&via, sizeof via);
         mix(&r.amount, sizeof r.amount);
         mix(&r.map.count, sizeof r.map.count);
         for (int i = 0; i < std::clamp(r.map.count, 0, hba::dsp::kMaxMapPoints); ++i)

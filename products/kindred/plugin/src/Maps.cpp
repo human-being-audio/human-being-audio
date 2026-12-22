@@ -507,7 +507,7 @@ void eligibility(const File& base, Library& lib, const Cancel& cancel, bool upgr
         });
         selector.forEachCandidate([&](Size i) {
             if (lib.audio[i].oneShot == kUncheckedShot)
-                lib.notice = "Check one-shots for automatic kit picks.";
+                lib.notice = "Choose Map again in Maps so New kit can pick from this map.";
         });
         return;
     }

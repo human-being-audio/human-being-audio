@@ -79,7 +79,8 @@ std::vector<float> renderPad(const PadAudio&, const Params&, std::size_t pad, co
                              const std::function<bool()>& cancelled = {});
 // One chain pass of the beat as an offline sampler with no deadline plays the bank `audio` was rendered into, after one
 // pass that lets every tail reach the loop's start: interleaved stereo at `rate`, through the routes, without the
-// output level. `cancelled` as renderPad's.
+// output level. It plays on the host's grid where Follow host is on and on the beat's own clock where it is off, which
+// a swing that moves tells apart. `cancelled` as renderPad's.
 std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
                               double bpm, double rate, const Modulation& = {},
                               const std::function<bool()>& cancelled = {});

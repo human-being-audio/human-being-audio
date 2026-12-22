@@ -55,7 +55,7 @@ With MPE on, CC 120 and 123 stop the sending member's MIDI pads, or all MIDI pad
 
 Play arms the pattern; Play again disarms it. Nothing starts it on its own, so it never plays over your MIDI clips unasked. With **Follow host** on and a host that reports its position:
 
-- Armed, the pattern sounds while the host's transport runs, at the host's tempo and locked to its position: sixteen steps to a bar of four quarter notes from the host's zero, each on the first sample at or after its place. A step already under way when the host starts or jumps is not played.
+- Armed, the pattern sounds while the host's transport runs, at the host's tempo and locked to its position: sixteen steps to a bar of four quarter notes from the host's zero, each on the first sample at or after its place. A step already under way when the host starts or jumps is not played. A Swing that moves while the pattern plays moves the next step on that grid; a step it moves behind the host sounds at once.
 - The host stopping silences it: what sounds releases, and the pattern waits for the host's next start, which places it again from the host's position. Hosts that send CC 120 or 123 at a stop leave it armed.
 - Play while the host is stopped plays it at once on its own clock, until the host starts.
 

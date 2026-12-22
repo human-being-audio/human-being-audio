@@ -415,6 +415,12 @@ TEST_CASE("Checked one-shots survive offline opens and damaged scores leave the 
     REQUIRE(damaged->notice.isNotEmpty());
     CHECK(damaged->sounds[0].point == a->sounds[0].point);
     CHECK(pool(*damaged).empty());
+    // The notice names the control that checks them again: Map again, in Maps, refreshes the map.
+    CHECK(damaged->notice.contains("Map again"));
+    REQUIRE(offline.moveFileTo(kit.wav));
+    const auto again = maps.build(maps.info(a->mapId), {}, {}, kd::Update::refresh);
+    CHECK(again->notice.isEmpty());
+    CHECK(pool(*again) == expected);
 }
 
 #include "PreviewCache.h"

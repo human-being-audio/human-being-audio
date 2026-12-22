@@ -331,7 +331,7 @@ void configurePrism(Graph& g, Context& ctx, std::shared_ptr<History> history) {
         const double root = voices.count > 0 ? voices.voice[0].hz : 174.6;
         const double shown =
             played ? root
-                   : root * std::exp2((static_cast<double>(ctx.model.get(ParamId::shift)) -
+                   : root * std::exp2((static_cast<double>(ctx.model.restParams()[ParamId::shift]) -
                                        static_cast<double>(ctx.model.played(static_cast<int>(ParamId::shift)))) /
                                       12.0);
         return visage::Point{0.94f, freq.unit(static_cast<float>(shown))};
@@ -353,8 +353,7 @@ void configurePrism(Graph& g, Context& ctx, std::shared_ptr<History> history) {
 
     auto sub = hba::kit::handle(ctx.model, "Sub Lock", -1, static_cast<int>(ParamId::subLockHz));
     sub.place = [&ctx, freq](bool played) {
-        const float hz =
-            played ? ctx.model.played(static_cast<int>(ParamId::subLockHz)) : ctx.model.get(ParamId::subLockHz);
+        const float hz = handleValue(ctx, ParamId::subLockHz, played);
         return visage::Point{0.04f, freq.unit(hz)};
     };
     sub.pick = [&ctx, freq](visage::Point u) {
@@ -365,8 +364,7 @@ void configurePrism(Graph& g, Context& ctx, std::shared_ptr<History> history) {
 
     auto focus = hba::kit::handle(ctx.model, "Tame Focus", -1, static_cast<int>(ParamId::tameFocusHz));
     focus.place = [&ctx, freq](bool played) {
-        const float hz =
-            played ? ctx.model.played(static_cast<int>(ParamId::tameFocusHz)) : ctx.model.get(ParamId::tameFocusHz);
+        const float hz = handleValue(ctx, ParamId::tameFocusHz, played);
         return visage::Point{0.995f, freq.unit(hz)};
     };
     focus.pick = [&ctx, freq](visage::Point u) {

@@ -145,7 +145,7 @@ TEST_CASE("Kick Stencil session recalls the imported click after its source is r
     std::array<float, 256> samples{};
     samples[42] = -0.7f;
     REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 1, 44100));
-    REQUIRE(source.clickStore.loadAudioFile(wav.getFile(), source.currentParams(), source.currentPatch()));
+    REQUIRE(source.clickStore.loadAudioFile(wav.getFile(), source.currentParams(), source.currentPatch()).empty());
     const auto expected = source.clickStore.copySample();
     juce::MemoryBlock saved;
     source.getStateInformation(saved);
@@ -174,7 +174,7 @@ TEST_CASE("kick-stencil loads a dropped click folded to mono, normalised, its Na
     interleaved[2u * 100u] = 0.5f;
     interleaved[2u * 300u + 1u] = std::numeric_limits<float>::quiet_NaN();
     REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), interleaved, 2, 48000));
-    REQUIRE(proc.clickStore.loadAudioFile(wav.getFile(), proc.currentParams(), proc.currentPatch()));
+    REQUIRE(proc.clickStore.loadAudioFile(wav.getFile(), proc.currentParams(), proc.currentPatch()).empty());
     const auto click = proc.clickStore.copySample();
     CHECK(click.sampleRate == 48000.0);
     REQUIRE(click.mono.size() > 300u);
@@ -184,7 +184,7 @@ TEST_CASE("kick-stencil loads a dropped click folded to mono, normalised, its Na
     juce::TemporaryFile slow(".wav");
     REQUIRE(hba::core::writeWavFloat(slow.getFile().getFullPathName().toStdString(), std::vector<float>(256, 0.5f), 1,
                                      4000));
-    CHECK_FALSE(proc.clickStore.loadAudioFile(slow.getFile(), proc.currentParams(), proc.currentPatch()));
+    CHECK_FALSE(proc.clickStore.loadAudioFile(slow.getFile(), proc.currentParams(), proc.currentPatch()).empty());
 }
 
 TEST_CASE("kick-stencil renders a mono host block beyond the prepared size", "[plugin][oversized]") {

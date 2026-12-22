@@ -77,7 +77,6 @@ class Browser final : private juce::Timer {
     // Stops the sound auditioned on its own, and only that: the pads and the pattern play on.
     void stopListening();
     void clearNotice();
-    bool canCheckShots() const;
     bool canRebuild() const;
     void rebuild();
     juce::String notice() const;

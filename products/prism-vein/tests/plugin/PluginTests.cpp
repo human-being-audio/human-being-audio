@@ -476,6 +476,19 @@ TEST_CASE("A macro routed to Color plays, and the engine reports it played", "[p
     CHECK(model.playedParams()[ParamId::color] == Approx(expected).margin(1e-4f));
 }
 
+TEST_CASE("A library print is drawn again when a route's second source changes", "[plugin][presets]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    PluginProcessor proc;
+    PluginModel model(proc);
+    std::uint64_t before = 0, after = 0;
+    std::function<std::array<float, 24>()> job;
+    REQUIRE(model.presetPrint(0, before, job));
+    auto& presets = const_cast<std::vector<PresetData>&>(proc.presets.all()); // the processor's own, not const
+    presets[0].routes[0].via = ModSource::macro2;
+    REQUIRE(model.presetPrint(0, after, job));
+    CHECK(after != before);
+}
+
 TEST_CASE("A held MIDI chord is captured into a slot as one undo step", "[plugin][history]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
