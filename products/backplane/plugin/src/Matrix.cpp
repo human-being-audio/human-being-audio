@@ -18,6 +18,7 @@ Matrix::Matrix(juce::AudioProcessorValueTreeState& state) : state_(state) { relo
 void Matrix::setRoutes(const ModRoutes& routes) {
     mailbox_.set(routes);
     state_.state.setProperty(kRoutesProp, juce::String(serialiseRoutes(routes)), nullptr);
+    revision_.fetch_add(1, std::memory_order_release);
 }
 
 void Matrix::setLutCurve(const MapCurve& curve) {
@@ -40,6 +41,7 @@ void Matrix::setMacroNames(const MacroNames& names) {
     for (const auto& name : names)
         lines.add(juce::String(name).removeCharacters("\r\n"));
     state_.state.setProperty(kMacroNamesProp, lines.joinIntoString("\n"), nullptr);
+    revision_.fetch_add(1, std::memory_order_release);
 }
 
 void Matrix::reloadFromState() {
@@ -59,6 +61,7 @@ void Matrix::reloadFromState() {
         const juce::ScopedLock sl(namesLock_);
         names_ = std::move(parsed);
     }
+    revision_.fetch_add(1, std::memory_order_release);
     lutRevision_.fetch_add(1, std::memory_order_release);
 }
 

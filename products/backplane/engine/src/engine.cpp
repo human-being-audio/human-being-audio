@@ -52,9 +52,8 @@ class StnSplitter {
         }
 
         // Precompute log-spaced bin ranges for 64-bin live workbench spectrum analyzer.
-        const double minHz = 30.0;
-        const double maxHz = std::min(18000.0, 0.48 * sr_);
-        const double ratio = maxHz / minHz;
+        const double minHz = law::kSpectrumLowHz;
+        const double ratio = law::spectrumHighHz(sr_) / minHz;
         const double hzPerBin = sr_ / static_cast<double>(size_);
         for (int b = 0; b < kSpectrumBins; ++b) {
             const double f0 = minHz * std::pow(ratio, static_cast<double>(b) / static_cast<double>(kSpectrumBins));
@@ -293,13 +292,9 @@ class StnSplitter {
                 }
             }
             const float invSpan = 1.0f / static_cast<float>(span);
-            const auto toBar = [](float lin) noexcept HBA_NONBLOCKING -> float {
-                const float db = 20.0f * std::log10(std::max(lin, 1.0e-5f));
-                return std::clamp((db + 68.0f) / 68.0f, 0.0f, 1.0f);
-            };
-            const float barA = toBar(sumA * invSpan);
-            const float barB = toBar(sumB * invSpan);
-            const float barC = toBar(sumC * invSpan);
+            const float barA = law::spectrumUnit(sumA * invSpan);
+            const float barB = law::spectrumUnit(sumB * invSpan);
+            const float barC = law::spectrumUnit(sumC * invSpan);
             specA_[bu] = 0.62f * specA_[bu] + 0.38f * barA;
             specB_[bu] = 0.62f * specB_[bu] + 0.38f * barB;
             specC_[bu] = 0.62f * specC_[bu] + 0.38f * barC;
@@ -898,7 +893,8 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
     if (midi.noteOn || (midi.gate && !d.prevGate)) {
         d.noteAgeSec = 0.0;
         d.noteAgeBeats = 0.0;
-        d.releasePpq = -1.0;
+        // A block folds its notes into one state, so a note can start here already let go.
+        d.releasePpq = midi.gate ? -1.0 : 0.0;
         ++d.noteSeed;
     } else if (!midi.gate && d.prevGate) {
         d.releasePpq = d.noteAgeBeats;
