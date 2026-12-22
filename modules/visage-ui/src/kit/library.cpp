@@ -200,8 +200,8 @@ class Grid final : public Panel {
             const float nameW = nameRight - px(34.0f) - (remarkW > 0.0f ? remarkW + px(8.0f) : 0.0f);
             text(canvas, context_, fitText(context_, e.name, nameW, 12.5f), x + px(34.0f), y, nameW, rh, 12.5f,
                  (isCurrent ? 1.0f : (hot ? 0.95f : 0.8f)) * fade, isCurrent ? Weight::medium : Weight::regular);
-            // The star: always there for a favourite, offered on hover for the rest.
-            if (e.favourite || hot) {
+            // The star: always there for a favourite and for fingers, which cannot hover; offered on hover otherwise.
+            if (e.favourite || hot || context_.touch) {
                 const bool overStar = hot && starHover_;
                 canvas.setColor(e.favourite ? t.accentA(fade) : t.inkA((overStar ? 0.8f : 0.32f) * fade));
                 star(canvas, x + cw - px(64.0f), y + rh * 0.5f, px(5.2f), e.favourite, std::max(1.0f, px(1.0f)),
@@ -340,7 +340,7 @@ class Grid final : public Panel {
     bool overStar(float mx) const {
         const float cw = (width() - px(24.0f) * static_cast<float>(columns() - 1)) / static_cast<float>(columns());
         const float local = std::fmod(mx, cw + px(24.0f));
-        return std::abs(local - (cw - px(64.0f))) < px(10.0f);
+        return std::abs(local - (cw - px(64.0f))) < (context_.touch ? hba::ui::TouchRouter::kTarget * 0.5f : px(10.0f));
     }
 
     int at(float mx, float my) const {
