@@ -14,12 +14,15 @@ ClickStore::ClickStore(PublishFn onPublish, ClearFn onClear)
 
 ClickStore::~ClickStore() { *alive_ = false; }
 
-bool ClickStore::loadAudioFile(const juce::File& file, const Params& params, const Patch& patch) {
+std::string ClickStore::loadAudioFile(const juce::File& file, const Params& params, const Patch& patch) {
     // Only the first ClickSample::kPlayableSeconds can ever play, so read no more than that.
     auto loaded = hba::host::loadAudioFile(
         file, {.maxSeconds = ClickSample::kPlayableSeconds, .maxFrames = ClickSample::kMaxSamples, .mono = true});
-    if (!loaded.ok() || !ClickSample::supportedRate(loaded.audio.sampleRate))
-        return false;
+    if (!loaded.ok())
+        return loaded.error;
+    static_assert(ClickSample::kMinSampleRate <= hba::host::kMinLoadSampleRate &&
+                      ClickSample::kMaxSampleRate >= hba::host::kMaxLoadSampleRate,
+                  "a click plays at every rate the loader reads: refuse the others here, with a message");
 
     ClickSample s;
     s.sampleRate = loaded.audio.sampleRate;
@@ -38,7 +41,7 @@ bool ClickStore::loadAudioFile(const juce::File& file, const Params& params, con
     Engine::autoAlignClick(params, patch, s);
 
     replace(std::move(s));
-    return true;
+    return {};
 }
 
 void ClickStore::browseLoadWavAsync(std::function<void(const juce::File&)> onChosen) {

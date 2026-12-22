@@ -39,6 +39,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 namespace pv {
 
@@ -111,6 +112,7 @@ class Engine {
 
     void updateControl(bool hasSidechain) noexcept HBA_NONBLOCKING;
     void updateChord(const Params& played, double bendSt) noexcept HBA_NONBLOCKING;
+    void clearTail() noexcept HBA_NONBLOCKING;
     void updateLatticeTame(const Params& played) noexcept HBA_NONBLOCKING;
     void processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noexcept HBA_NONBLOCKING;
     void analyse(float in, float out) noexcept HBA_NONBLOCKING;
@@ -170,6 +172,8 @@ class Engine {
         double targetGrit = 0.1;
         double targetTalk = 0.0;
         double matchTarget = 1.0;
+        double matchCoef = 1.0;
+        double matchPowCoef = 0.0;
         bool frozen = false;
         bool midiWaiting = false;
         double carrierWeight = 0.0;
@@ -185,9 +189,11 @@ class Engine {
 
     // Rate-only smoothing coefficients computed once in prepare().
     double smCoef_ = 0.0;
+    int switchSamples_ = 240; // 5 ms: Sub Mono's and the shaper's fades
     double weightCoef_ = 0.0;
     double gateCoef_ = 0.0;
     double matchCoef_ = 0.0;
+    double matchFallCoef_ = 0.0;
     double powCoef_ = 0.0;
     double fastCoef_ = 0.0;
     double rmsAttack_ = 0.0;
@@ -223,7 +229,8 @@ class Engine {
     // Engines and their crossfade weights (lattice, comb, vocoder, freeze), and the STFT's state.
     std::array<double, kEngineCount> engineWeight_{1.0, 0.0, 0.0, 0.0};
     std::unique_ptr<Buffers> buf_;
-    bool stftRunning_ = true;
+    bool stftRunning_ = false;
+    int stftFrames_ = 0; // frames since the STFT was emptied, up to the four that fill its window
     bool latticeRunning_ = false, combRunning_ = false;
     // An engine below this crossfade weight is not run (and its state is cleared).
     static constexpr double kEngineAudible = 1.0e-4;
@@ -255,6 +262,12 @@ class Engine {
     double dryFast_ = 0.0; // the dry's power over ~15 ms: has the input stopped?
     double wetPow_ = 0.0;
     bool holdMatch_ = false;
+    // The matcher after an engine change (pv/resonator.h): the engine it knows, the time it averages over (the dry's
+    // power at that length beside the wet's), and the gain it had.
+    std::optional<EngineMode> matchEngine_;
+    double matchWindow_ = kMatchSeconds;
+    double matchPow_ = 0.0;
+    double matchCeiling_ = 1.0;
     double prevTransient_ = 0.0;
 
     // The grit (oversampled ADAA2), the air shelf, the DC blockers and the ceiling.
@@ -264,12 +277,14 @@ class Engine {
     hba::dsp::Oversampler osL_{}, osR_{}, alignOsL_{}, alignOsR_{};
     double alignZ1L_ = 0.0, alignZ1R_ = 0.0;
     hba::dsp::MultiShaperAdaa2 shaperL_{}, shaperR_{};
+    hba::dsp::ShaperModel shaperFrom_ = hba::dsp::ShaperModel::tube, shaperTo_ = hba::dsp::ShaperModel::tube;
     hba::dsp::BiquadState airL_{}, airR_{};
     hba::dsp::DcBlocker dcL_{}, dcR_{};
     double grEnv_ = 1.0;
 
     hba::dsp::Smoother smInput_{}, smOutput_{}, smSub_{}, smColor_{}, smShield_{}, smGrit_{}, smSplit_{}, smTalk_{};
     hba::dsp::Smoother smMidiGate_{}, smMatch_{};
+    hba::dsp::Ramp subMono_{}, shaperMix_{};
 
     // The carrier's oscillators (one per voice, and its octave for Shimmer), its noise, and the frozen partials' walk.
     std::array<double, kMaxVoices> carrierPhase_{};

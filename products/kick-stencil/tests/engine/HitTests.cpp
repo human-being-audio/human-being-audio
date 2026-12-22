@@ -455,6 +455,9 @@ TEST_CASE("A hit picture is keyed by what it was rendered from, its sum normalis
     changed[ParamId::tuneHz] = 60.0f;
     CHECK(hitKey(changed, Patch{}, kSr, 0) != hitKey(Params::defaults(), Patch{}, kSr, 0));
     CHECK(hitKey(Params::defaults(), Patch{}, kSr, 1) != hitKey(Params::defaults(), Patch{}, kSr, 0));
+    Patch scaled;
+    scaled.routes[0].via = ModSource::macro2;
+    CHECK(hitKey(Params::defaults(), scaled, kSr, 0) != hitKey(Params::defaults(), Patch{}, kSr, 0));
 }
 
 TEST_CASE("A hit picture renders within its interactive budget", "[engine][hit][timing]") {

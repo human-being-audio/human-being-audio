@@ -299,7 +299,10 @@ void Processor::handleAsyncUpdate() {
     const bool rebuilt = rebuild.exchange(false);
     if (!instance) {
         // A host may play the kit with no editor, a freshly inserted instrument included.
-        if ((recalled && (session().location.isNotEmpty() || session().mapId.isNotEmpty())) ||
+        const auto sounds = [this] {
+            return std::ranges::any_of(kit.get().pads, [](const auto& pad) { return !pad.sha256.empty(); });
+        };
+        if ((recalled && (session().location.isNotEmpty() || session().mapId.isNotEmpty() || sounds())) ||
             (prepared() && Browser::starter().isDirectory()))
             (void)browser();
         return;

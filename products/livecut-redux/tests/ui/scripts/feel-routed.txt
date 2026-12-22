@@ -1,0 +1,28 @@
+# With a macro on Swing and on Groove, their handles sit at the values as set, and a drag of one starts from there.
+focus 0 2
+param swing 0.6
+param cutGroove 0
+tick 300
+# Swing's value, then Groove's: the menu's Modulate with, Macro 1.
+right 1
+down 985 508
+up 985 508
+choose 1
+down 1145 508
+up 1145 508
+choose 1
+right 0
+param macro1 0.5
+tick 5
+down 494 606
+drag 494 580
+drag 494 554
+up 494 554
+expect swing 0.7 0.01
+tick 5
+down 705 554
+drag 705 580
+drag 705 606
+up 705 606
+expect cutGroove 0.5 0.03
+expect swing 0.7 0.01

@@ -176,9 +176,10 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         mix(made.data(), made.size());
     }
     for (const auto& r : preset.routes) {
-        const int src = static_cast<int>(r.source), dest = static_cast<int>(r.dest);
+        const int src = static_cast<int>(r.source), dest = static_cast<int>(r.dest), via = static_cast<int>(r.via);
         mix(&src, sizeof src);
         mix(&dest, sizeof dest);
+        mix(&via, sizeof via);
         mix(&r.amount, sizeof r.amount);
         const int mn = std::clamp(r.map.count, 0, hba::dsp::kMaxMapPoints);
         mix(&mn, sizeof mn);
@@ -247,8 +248,10 @@ void PluginModel::loadAudioFile() {
 bool PluginModel::loadAudioFile(const juce::File& file) {
     const double sr = processor_.currentSampleRate();
     const auto before = captureSnapshot();
-    if (!processor_.printStore.loadAudioFile(file, sr))
+    if (const auto error = processor_.printStore.loadAudioFile(file, sr); !error.empty()) {
+        tell("Audio file not loaded", hba::host::toJuce(error));
         return false;
+    }
     if (!applyingSnapshot_)
         processor_.history.push(before);
     if (get(ParamId::genMix) < 0.05f) {

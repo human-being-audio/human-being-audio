@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The plug-in as a host and the editor see it: its parameters through JUCE, its text, presets, session state,
 // undo, Play's gate, the MIDI sources, the latency it reports and the telemetry it publishes.
+#include "OfflineRender.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include <hba/host/editor_scale.h>
@@ -1148,6 +1149,59 @@ TEST_CASE("A library print renders the preset through the engine", "[plugin][pre
     CHECK(std::any_of(print.begin(), print.end(), [](float v) { return v > 0.0f; }));
     REQUIRE(model.presetPrint(1, second, job));
     CHECK(first != second);
+}
+
+TEST_CASE("A library print is drawn again when a route's second source changes", "[plugin][presets]") {
+    auto processor = makeProcessor();
+    livecut::PluginModel model(*processor);
+    std::uint64_t before = 0, after = 0;
+    std::function<std::array<float, 24>()> job;
+    REQUIRE(model.presetPrint(0, before, job));
+    auto& presets = const_cast<std::vector<lc::PresetData>&>(processor->presets.all()); // the processor's own
+    presets[0].routes[0].via = lc::ModSource::macro2;
+    REQUIRE(model.presetPrint(0, after, job));
+    CHECK(after != before);
+}
+
+TEST_CASE("The offline render of a Pads preset is what the plug-in plays", "[plugin][presets]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    constexpr double kRate = 48000.0, kBpm = 172.0;
+    constexpr int kBlock = 512;
+    const auto bank = makeProcessor()->presets.all();
+    const auto input = livecut::syntheticBreak(kRate, kBpm, 2);
+    int padsPresets = 0;
+    for (auto preset : bank) {
+        if (!preset.params.flag(P::padMode))
+            continue;
+        ++padsPresets;
+        INFO(preset.name);
+        preset.params.set(P::play, static_cast<float>(lc::Play::always));
+        preset.params.set(P::mode, 0.0f);
+        preset.params.set(P::spectral, 0.0f);
+        const auto rendered = livecut::renderPresetOffline(preset, kRate, kBpm, 2);
+        auto processor = makeProcessor();
+        processor->presets.apply(preset);
+        Head head;
+        processor->setPlayHead(&head);
+        processor->prepareToPlay(kRate, kBlock);
+        juce::MidiBuffer midi;
+        juce::AudioBuffer<float> buffer(2, kBlock);
+        double furthest = 0.0;
+        for (std::size_t at = 0; at + kBlock <= input.left.size(); at += kBlock) {
+            buffer.copyFrom(0, 0, input.left.data() + at, kBlock);
+            buffer.copyFrom(1, 0, input.right.data() + at, kBlock);
+            head.at(static_cast<double>(at) * kBpm / 60.0 / kRate, kBpm);
+            processor->processBlock(buffer, midi);
+            for (std::size_t s = 0; s < kBlock; ++s) {
+                const auto i = static_cast<int>(s);
+                furthest =
+                    std::max({furthest, std::abs(static_cast<double>(buffer.getSample(0, i) - rendered.left[at + s])),
+                              std::abs(static_cast<double>(buffer.getSample(1, i) - rendered.right[at + s]))});
+            }
+        }
+        CHECK(furthest == 0.0);
+    }
+    CHECK(padsPresets == 39);
 }
 
 TEST_CASE("The editor's size survives a save and reload of the session", "[plugin][state]") {

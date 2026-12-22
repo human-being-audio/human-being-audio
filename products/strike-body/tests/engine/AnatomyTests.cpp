@@ -937,6 +937,10 @@ TEST_CASE("An anatomy is keyed by what it was rendered from, its sum normalised 
     changed.set(sb::ParamId::drive, 0.5f);
     CHECK(sb::anatomyKey(changed, {}, sb::defaultModCurves(), kSr) !=
           sb::anatomyKey(sb::Params::defaults(), {}, sb::defaultModCurves(), kSr));
+    sb::ModRoutes scaled{};
+    scaled[0].via = sb::ModSource::macro2;
+    CHECK(sb::anatomyKey(sb::Params::defaults(), scaled, sb::defaultModCurves(), kSr) !=
+          sb::anatomyKey(sb::Params::defaults(), {}, sb::defaultModCurves(), kSr));
 }
 TEST_CASE("An anatomy is keyed by what it was rendered from, its sum normalised (2/4)", "[engine][anatomy]") {
     checkAnatomyKeyQuarter(1);
