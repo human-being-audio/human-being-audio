@@ -1846,6 +1846,29 @@ def stock_dialog_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+_OPENS_JUCE_WINDOW = re.compile(
+    r"\b(?:getCurrentlyModalComponent|openHostPresetMenu|showJuceMenu|StudioDialogs|PresetSaveDialog)\b"
+)
+_JUCE_INITIALISER = re.compile(r"\bScopedJuceInitialiser_GUI\b")
+
+
+def uncovered_window_test_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """A test that opens a JUCE menu or dialog on the desktop with JUCE alone, which X11 ends when another window
+    closes at the wrong moment."""
+    hits: list[str] = []
+    for path in sorted(files):
+        if not path.endswith("Tests.cpp") or not path.startswith(("products/", "modules/")):
+            continue
+        if not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        if _OPENS_JUCE_WINDOW.search(code):
+            hits.extend(
+                f"{path}:{code.count(chr(10), 0, match.start()) + 1}" for match in _JUCE_INITIALISER.finditer(code)
+            )
+    return hits
+
+
 _VISAGE_FONT = re.compile(r"\bvisage\s*::\s*Font\b(?!\s*::)")
 STUDIO_FONT = "modules/visage-ui/include/hba/ui/theme.h"
 STUDIO_TEXT = (STUDIO_FONT, "modules/visage-ui/include/hba/kit/text.h", "modules/visage-ui/src/kit/text.cpp")
