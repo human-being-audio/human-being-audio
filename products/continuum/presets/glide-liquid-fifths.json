@@ -111,7 +111,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Loosen",
+        "Pour",
         "Quick",
         "Narrow",
         "Detune",
@@ -133,23 +133,38 @@
         },
         {
             "source": "Macro 1",
-            "dest": "morph",
-            "amount": -1.0
-        },
-        {
-            "source": "Macro 1",
-            "dest": "reach",
-            "amount": -0.8
+            "dest": "glide",
+            "amount": 0.82,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.2,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "stretch",
-            "amount": -0.16
+            "amount": 0.32
         },
         {
             "source": "Macro 1",
-            "dest": "texture",
-            "amount": -0.78
+            "dest": "tilt",
+            "amount": -0.54
         },
         {
             "source": "Macro 2",
@@ -193,6 +208,11 @@
             "via": "Macro 4"
         },
         {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.083
+        },
+        {
             "source": "Macro 5",
             "dest": "echo",
             "amount": 1.0,
@@ -233,10 +253,29 @@
             "amount": -0.64
         },
         {
-            "source": "Mod 1",
-            "dest": "tilt",
-            "amount": 0.76,
-            "via": "Macro 5"
+            "source": "Macro 5",
+            "dest": "width",
+            "amount": -0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 6",

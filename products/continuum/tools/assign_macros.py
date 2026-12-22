@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
-"""Canonical macro & route author for Continuum's factory presets.
+"""Resolvent's eight moves per sound, in host order.
 
-Each preset's eight macros are chosen by key in DESIGN from the moves below, written for that sound: how far the
-partials move first, width or space last, and between them what is most characterful about it (its glide, spread,
-echo, climb, overtones, stretch or blend). A move reads the preset's resting value and goes the way it has room to,
-so no macro spends half its travel pinned. The preset's own routes (Motion and MIDI) are kept, and at least 4 of the
-32 matrix slots stay free.
-
-Usage:
-  python3 products/continuum/tools/assign_macros.py --rewrite
-  python3 products/continuum/tools/assign_macros.py --check
+Each line gives the name, then destination, depth and optional curve for each route.
+A lane after the depth means the macro controls how much of that Motion lane reaches the destination.
+Run with --rewrite after editing DESIGN and --check to compare it with the bank.
 """
 
 from __future__ import annotations
@@ -18,42 +12,42 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import SOURCES, Route, main, own_routes, route, set_macros
+from macros_lib import SOURCES, Route, curve, main, own_routes, parse, route, set_macros
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
 SLOTS = 32
 FREE = 4
 
-# What a route at amount 1 moves each destination by (the matrix's reach), and its range.
-REACH = {
-    "morph": (0.5, 0.0, 1.0),
-    "glide": (1000.0, 0.0, 2000.0),
-    "focus": (0.5, 0.0, 1.0),
-    "shift": (24.0, -24.0, 24.0),
-    "stretch": (1.0, -1.0, 1.0),
-    "formant": (0.5, 0.0, 1.0),
-    "detune": (25.0, 0.0, 50.0),
-    "odd": (0.5, 0.0, 1.0),
-    "texture": (0.5, 0.0, 1.0),
-    "echo": (0.5, 0.0, 1.0),
-    "echoFeedback": (0.45, 0.0, 0.9),
-    "resolve": (0.5, 0.0, 1.0),
-    "climb": (12.0, -12.0, 12.0),
-    "echoTilt": (12.0, -12.0, 12.0),
-    "pingPong": (0.5, 0.0, 1.0),
-    "duck": (0.5, 0.0, 1.0),
-    "tilt": (12.0, -12.0, 12.0),
-    "width": (1.0, 0.0, 2.0),
-    "mix": (0.5, 0.0, 1.0),
-    "outputGain": (18.0, -24.0, 12.0),
-    "stack": (0.5, 0.0, 1.0),
-    "spread": (0.5, 0.0, 1.0),
-    "bloom": (2000.0, 0.0, 4000.0),
-    "strum": (250.0, 0.0, 500.0),
-    "drift": (25.0, 0.0, 50.0),
-    "shade": (9.0, -12.0, 6.0),
-}
-DESTS = set(REACH) | {"reach", "guardHz"}
+DESTS = [
+    "bloom",
+    "climb",
+    "detune",
+    "drift",
+    "duck",
+    "echo",
+    "echoFeedback",
+    "echoTilt",
+    "focus",
+    "formant",
+    "glide",
+    "guardHz",
+    "mix",
+    "morph",
+    "odd",
+    "outputGain",
+    "pingPong",
+    "reach",
+    "resolve",
+    "shade",
+    "shift",
+    "spread",
+    "stack",
+    "stretch",
+    "strum",
+    "texture",
+    "tilt",
+    "width",
+]
 
 # A response that does most of its work in the first half of the macro's travel: a send, a texture or a duck is
 # heard in proportion to its level in dB, so a straight line would leave the first half nearly silent.
@@ -63,301 +57,1027 @@ EVEN = [[0.0, 0.0, 0.0, "smooth"], [0.5, 0.62, 0.0, "smooth"], [1.0, 1.0, 0.0, "
 # A move whose first half already changes the most (a glide's time): it saves its larger steps for the second half.
 LATE = [[0.0, 0.0, 0.0, "smooth"], [0.5, 0.2, 0.0, "smooth"], [1.0, 1.0, 0.0, "smooth"]]
 
-# The partials alone can leave a percussive input almost untouched. Pair the pitch move with a change
-# to its texture, stereo field or tone. A third item names a Motion lane, with the macro scaling its depth.
-ACCENT_NAMES = {"shimmer": "Shimmer", "open": "Open", "gather": "Gather", "bloom": "Lift"}
-ACCENTS: dict[str, list[tuple[str, float] | tuple[str, float, str]]] = {
-    "": [],
-    "bend": [("shift", 0.13, "Mod 1"), ("texture", -0.65)],
-    "bloom": [("shift", 0.208), ("echo", 0.66)],
-    "blur": [("stretch", 0.26), ("width", 0.58)],
-    "body": [("tilt", -0.42), ("guardHz", -0.65)],
-    "centre": [("width", -0.61)],
-    "close": [("width", -0.77)],
-    "dark": [("tilt", -0.53), ("outputGain", -0.062)],
-    "down": [("shift", -0.208)],
-    "drift": [("shift", 0.07, "Mod 2"), ("width", 0.64)],
-    "dusk": [("tilt", -0.45)],
-    "edge": [("tilt", 0.43), ("texture", -0.7)],
-    "fan": [("width", 0.77)],
-    "fifth": [("shift", 0.292)],
-    "flare": [("tilt", 0.76, "Mod 1"), ("texture", -0.64)],
-    "flutter": [("tilt", 1.0, "Mod 1")],
-    "focus": [("width", -0.48), ("tilt", -0.33)],
-    "fray": [("stretch", -0.16), ("texture", -0.78)],
-    "gather": [("width", -0.68), ("stretch", -0.16)],
-    "halo": [("width", 0.59), ("tilt", 0.28)],
-    "haze": [("stretch", 0.16), ("width", 0.64)],
-    "isolate": [("width", -0.65), ("texture", -0.98)],
-    "lift": [("shift", 0.208)],
-    "loft": [("width", 0.76), ("texture", -0.81)],
-    "nasal": [("shift", 0.125), ("texture", -0.8)],
-    "octave": [("guardHz", -0.64), ("shift", 0.5)],
-    "open": [("mix", 0.56), ("tilt", 0.48)],
-    "pluck": [("texture", -0.88), ("tilt", 0.34)],
-    "pulse": [("width", 0.95, "Mod 1")],
-    "rhythm": [("width", 0.96, "Mod 2"), ("shift", 0.45, "Mod 1")],
-    "ring": [("shift", 0.292), ("formant", 0.32)],
-    "scoop": [("guardHz", -0.64), ("stretch", -0.2)],
-    "shake": [("shift", 0.3, "Mod 1"), ("tilt", 0.37)],
-    "shimmer": [("shift", 0.5), ("echoTilt", 0.55)],
-    "shine": [("tilt", 0.47)],
-    "soften": [("tilt", -0.58)],
-    "spring": [("stretch", 0.16), ("tilt", 0.4)],
-    "swing": [("tilt", 0.95, "Mod 1"), ("texture", -0.8)],
-    "swoop": [("guardHz", -0.8), ("stretch", 0.32)],
-    "thin": [("tilt", 0.53)],
-    "tight": [("width", -0.46), ("texture", -0.75)],
-    "tremolo": [("width", 0.6), ("tilt", 0.79, "Mod 1")],
-    "vibrato": [("shift", 0.14, "Mod 1"), ("width", 0.63)],
-    "wave": [("width", 1.0, "Mod 2"), ("tilt", 0.34)],
-    "weight": [("tilt", -0.43), ("width", -0.32)],
-}
+RESPONSES = {"early": EARLY, "even": EVEN, "late": LATE}
+LANES = {"lane1": "Mod 1", "lane2": "Mod 2"}
 
-# Each position is a move, optionally paired with an accent from the table above.
 DESIGN = {
-    "mpe-glass-keys": "morph+dusk slide+scoop spread+fan detune+drift blend+close bells+ring rise wide",
-    "mpe-string-pull": "stack+octave morph+fray bloom+flare spread+fan detune+drift slide+lift echo+shine pan",
-    "mpe-reese-choir": "morph+fray stack+octave slide+bend spread+fan detune guard+edge bells pan",
-    "init": "morph+fray slide+bend spread+fan detune+drift echo+shine climb rise wide",
-    "tune-key-lock": "morph+fray slide+lift spread squeeze detune rise echo wide",
-    "tune-tuned-break": "morph slide spread bells echo rise pure+centre wide",
-    "tune-chord-snap": "morph slide spread bells detune echo pure+tight wide",
-    "tune-soft-correct": "firm+tight snap+spring rise bells detune echo climb wide",
-    "tune-dorian-low-end": "morph slide spread squeeze detune echo rise wide",
-    "tune-phrygian-edge": "morph slide spread squeeze detune echo tone wide",
-    "tune-whole-tone-tilt": "morph slide spread bells detune echo pure+gather wide",
-    "glide-slow-gravity": "morph+fray slide+spring spread+fan detune+drift echo+flare climb bells+shine wide",
-    "glide-liquid-fifths": "morph+fray slide+pluck spread+centre detune+drift echo+flare climb bells+ring wide",
-    "glide-sus-drift": "morph+dusk slide+lift spread+loft detune+tight bells+ring climb focus+focus space+halo",
-    "glide-bend-into-key": "morph+fray slide+bend spread+fan detune+drift echo+shine climb bells+ring wide",
-    "glide-octave-fold": "morph+haze slide+bend spread+centre detune+wave echo+shine climb bells+ring wide",
-    "glide-lydian-float": "morph+isolate slide+bloom spread+swoop detune+blur echo+shake rise blend wide",
-    "glide-mixolydian-sway": "morph+dusk slide+swing spread+fan bells+octave detune+drift echo+halo climb wide",
-    "echo-chord-echo": "morph+weight repeats+shimmer spread+shine climb+fifth dub+dark bounce+fan duck+tight wide",
-    "echo-resolving-dub": "morph+weight repeats+shimmer resolve+bend climb+lift rise bounce+rhythm duck+focus wide",
-    "echo-fourth-stairs": "morph+fray repeats+flutter resolve+wave climb+fifth dub+dark bounce+centre duck+thin wide",
-    "echo-falling-fifths": "morph+weight repeats+flutter resolve+drift climb+down dub+dark bounce+centre duck+thin wide",
-    "echo-octave-ladder": "morph+fray repeats resolve+bend climb+dusk dub+dark bounce+centre duck+thin wide",
-    "echo-ping-resolve": "morph+fray repeats+shimmer resolve climb dub+dark bounce+centre duck+thin wide",
-    "echo-dark-steps": "morph+body repeats+shimmer resolve+centre climb+lift dub+shine bounce+rhythm duck wide",
-    "echo-triplet-bloom": "morph+body repeats+flutter resolve+wave climb+fifth dub+down bounce+centre duck+tight wide",
-    "harmonics-harmonic-lens": "morph+dusk slide+bend spread+fan hollow+tight bells+ring detune+drift echo+shine wide",
-    "harmonics-hollow-reed": "morph+fray slide+bend spread hollow+weight bells+ring detune+wave climb wide",
-    "harmonics-overtone-drone": "morph+dusk slide+bend spread+centre hollow+thin bells detune rise space+halo",
-    "harmonics-bright-series": "morph+fray slide+swing spread+fan hollow+tight bells+shine echo+tremolo climb wide",
-    "sidechain-borrowed-chord": "morph+fray slide+bend spread+fan focus+focus detune echo+shine rise wide",
-    "sidechain-cross-glide": "spread+fan space bells+ring squeeze detune echo+flare rise wide",
-    "colour-upper-partials": "rise blend vowel+nasal bells detune+drift squeeze guard+isolate wide",
-    "colour-stretched-bell": "bells+ring spread+fan blend+open detune echo+flare focus+focus rise wide",
-    "colour-spectral-squeeze": "squeeze blend+soften rise detune echo+halo climb pure+centre wide",
-    "colour-vowel-keeper": "morph+fray slide+bend spread+fan rise detune echo+flare pure+tight wide",
-    "colour-partial-chorus": "morph+weight detune+tight bells+octave rise blend+close echo+flare wide space",
-    "colour-tonal-skeleton": "morph+fray slide+shake spread wide detune echo bells rise",
-    "harmonics-odd-pulse": "morph+fray slide+bend spread+fan bells+ring detune+wave echo+shine rise wide",
-    "colour-tidal-rise": "vowel+ring blend+open bells+octave squeeze+down detune+wave echo+flare guard+edge wide",
-    "stack-choir-of-one": "stack+centre morph bloom+halo drift+flutter shade+dark strum+pluck echo pan",
-    "stack-strummed-glass": "stack strum+shake bloom shade morph echo+flare climb+fifth pan",
-    "stack-slow-bloom": "stack+centre bloom morph+fray drift+flutter shade echo+halo climb+fifth pan",
-    "stack-power-stack": "stack morph shade bloom strum+pulse detune echo pan",
-    "stack-sus-halo": "stack bloom+flare morph+fray shade+dark repeats climb duck pan",
-    "stack-tuned-drum-chord": "stack morph strum+flutter tone+edge bloom detune echo pan",
-    "stack-ensemble-drift": "stack drift+tight bloom detune strum+flutter morph echo+halo pan",
-    "stack-overtone-choir": "stack morph+fray hollow+thin bloom drift+vibrato shade+dusk echo pan",
+    "init": [
+        "Loosen: morph -1 even, reach -0.8, stretch -0.16, texture -0.78",
+        "Slide: glide 0.9 late, texture -0.65, shift 0.13 lane1",
+        "Spread: reach 1 even, width 0.77",
+        "Detune: detune 0.8, width 0.64, shift 0.07 lane2, outputGain -0.063",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, tilt 0.47",
+        "Climb: climb 0.583, echo 1 early, echoFeedback 0.333",
+        "Rise: shift 0.5",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "tune-key-lock": [
+        "Unlock: morph -0.865 even, reach 0.782, shift 0.292",
+        "Slide: glide 0.9 late, shift 0.208",
+        "Spread: reach 1 even, width -0.86 even",
+        "Squeeze: stretch -0.45",
+        "Detune: detune 0.8, width 0.2, stretch 0.32 even",
+        "Rise: shift 0.5",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, width -0.86 even",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "tune-tuned-break": [
+        "Rattle: echo 0.823 early, stretch 0.269, texture -0.764",
+        "Slide: glide 0.9 late, width -0.86 even",
+        "Spread: reach 1 even, width -0.86 even",
+        "Bells: stretch 0.4",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, width -0.86 even",
+        "Rise: shift 0.5",
+        "Pure: texture -1 even, focus -1, width -0.61",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "tune-chord-snap": [
+        "Latch: stretch 0.32 even, reach 0.85, glide 0.82 late",
+        "Slide: glide 0.9 late",
+        "Spread: reach 1 even, width -0.86 even",
+        "Bells: stretch 0.4",
+        "Detune: detune 0.8, width 0.2, stretch 0.32 even",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, width -0.86 even",
+        "Pure: texture -0.75 even, focus -0.8, width -0.46",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "tune-soft-correct": [
+        "Firmly: morph -0.865 even, formant 0.828, texture -0.837",
+        "Snap: glide -0.32 early, morph 0.6 early, stretch 0.16, tilt 0.4",
+        "Rise: shift 0.5",
+        "Bells: stretch 0.4",
+        "Detune: detune 0.8, width 0.2, stretch 0.32 even",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, width -0.86 even",
+        "Climb: climb 0.583, echo 1 early, echoFeedback 0.333",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "tune-dorian-low-end": [
+        "Basement: tilt -0.454 even, texture -0.764, shift 0.292",
+        "Slide: glide 0.9 late, width -0.86 even",
+        "Spread: reach 1 even, width -0.86 even",
+        "Squeeze: stretch -0.45",
+        "Detune: detune 0.8, width 0.2, stretch 0.32 even",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, width -0.86 even",
+        "Rise: shift 0.5",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "tune-phrygian-edge": [
+        "Burr: shift 0.292 even, detune 0.9, texture -0.91",
+        "Slide: glide 0.9 late, width -0.86 even",
+        "Spread: reach 1 even, width -0.86 even",
+        "Squeeze: stretch -0.45",
+        "Detune: detune 0.8, width 0.2, stretch 0.32 even",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, width -0.86 even",
+        "Warm: tilt -0.5",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "tune-whole-tone-tilt": [
+        "Prism: shift 0.292 even, stretch 0.294, width -0.81",
+        "Slide: glide 0.9 late, width -0.86 even",
+        "Spread: reach 1 even, width -0.86 even",
+        "Bells: stretch 0.4",
+        "Detune: detune 0.8, width 0.2, stretch 0.32 even",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, width -0.86 even",
+        "Gather: texture -1 even, focus -0.9, width -0.68, stretch -0.16",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "glide-slow-gravity": [
+        "Gravity: morph -0.79 even, glide 0.689 late, shift 0.292",
+        "Quick: glide -0.81, stretch 0.16, tilt 0.4",
+        "Spread: reach 1 even, width 0.77",
+        "Detune: detune 0.8, width 0.64, shift 0.07 lane2, outputGain -0.068",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, texture -0.64, width -0.86 even",
+        "Climb: climb 0.583, echo 1 early, echoFeedback 0.333",
+        "Bells: stretch 0.4, tilt 0.47",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "glide-liquid-fifths": [
+        "Pour: glide 0.82 late, stretch 0.32, tilt -0.54",
+        "Quick: glide -0.54, texture -0.88, tilt 0.34",
+        "Narrow: reach -0.6, width -0.61",
+        "Detune: detune 0.8, width 0.64, shift 0.07 lane2, outputGain -0.083",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, texture -0.64, width -0.86 even",
+        "Climb: climb 0.583, echo 1 early, echoFeedback 0.333",
+        "Bells: stretch 0.4, shift 0.292, formant 0.32",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "glide-sus-drift": [
+        "Suspend: detune 0.828 even, glide 0.754 late, texture -0.837",
+        "Slide: glide 0.9 late, shift 0.208",
+        "Spread: reach 1 even, width 0.65, texture -0.81",
+        "Tighten: detune -0.56, width -0.46, texture -0.75",
+        "Bells: stretch 0.4, shift 0.292, formant 0.32",
+        "Climb: climb 0.583, echo 1 early, echoFeedback 0.333",
+        "Strongest: focus 1, width -0.48, tilt -0.33",
+        "Space: echo 1 early, pingPong 1, echoFeedback 0.556, width 0.59, tilt 0.28",
+    ],
+    "glide-bend-into-key": [
+        "Slur: stretch 0.269 even, morph -0.79, glide 0.689 late",
+        "Slide: glide 0.9 late, texture -0.65, shift 0.13 lane1",
+        "Spread: reach 1 even, width 0.77",
+        "Detune: detune 0.8, width 0.64, shift 0.07 lane2, outputGain -0.082 early",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, tilt 0.47",
+        "Climb: climb 0.583, echo 1 early, echoFeedback 0.333",
+        "Bells: stretch 0.4, shift 0.292, formant 0.32",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "glide-octave-fold": [
+        "Fold: tilt -0.54 even, morph -0.94, shift 0.292",
+        "Slide: glide 0.9 late, texture -0.65, shift 0.13 lane1",
+        "Narrow: reach -0.6, width -0.61",
+        "Detune: detune 0.8, width 0.2, tilt 0.34, width 1 lane2",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, tilt 0.47",
+        "Climb: climb 0.583, echo 1 early, echoFeedback 0.333",
+        "Bells: stretch 0.4, shift 0.292, formant 0.32",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "glide-lydian-float": [
+        "Cloud: bloom 0.589 late, shift 0.292, width -0.81",
+        "Lift: glide -0.63, shift 0.208, echo 0.66",
+        "Spread: reach 1 even, guardHz -0.8, stretch 0.32",
+        "Detune: detune 0.8, width 0.58, stretch 0.26, outputGain -0.101 early",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, tilt 0.37, shift 0.3 lane1",
+        "Rise: shift 0.5",
+        "Amount: mix 0.9, outputGain -0.1",
+        "Narrow: width -1",
+    ],
+    "glide-mixolydian-sway": [
+        "Swing: glide 0.689 late, detune 0.756, stretch 0.269",
+        "Slide: glide 0.9 late, texture -0.8, tilt 0.95 lane1",
+        "Spread: reach 1 even, width 0.77",
+        "Bells: stretch 0.4, guardHz -0.64, shift 0.5",
+        "Detune: detune 0.8, width 0.64, shift 0.07 lane2",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, width 0.59, tilt 0.28",
+        "Climb: climb 0.583, echo 1 early, echoFeedback 0.333",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "echo-chord-echo": [
+        "Answering: echo 0.9 early, climb 0.584, stretch 0.32",
+        "Shimmer: echoFeedback 0.667, echo 0.6, shift 0.5, echoTilt 0.55",
+        "Spread: reach 1 even, tilt 0.47",
+        "Climb: climb 0.583, shift 0.292",
+        "Dub: echoTilt -0.75 even, echoFeedback 0.556, tilt -0.53, width -0.86 even",
+        "Bounce: pingPong 1, width 0.77",
+        "Duck: duck 1 early, echo 0.9, echoFeedback 0.556, width -0.46, texture -0.75",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "echo-resolving-dub": [
+        "Return: echo 0.8 early, tilt -0.497, reach 0.782",
+        "Shimmer: echoFeedback 0.622, echo 0.6, shift 0.5, echoTilt 0.55",
+        "Wander: resolve -1, morph -0.6, texture -0.65, shift 0.13 lane1",
+        "Climb: climb 0.583, shift 0.208",
+        "Rise: shift 0.5",
+        "Bounce: pingPong 1, width 0.96 lane2, shift 0.45 lane1",
+        "Duck: duck -1 early, echo 0.8, echoFeedback 0.556, width -0.48, tilt -0.33, outputGain -0.083",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "echo-fourth-stairs": [
+        "Stairs: stretch 0.269 even, tilt -0.454, climb 0.583",
+        "Repeats: echoFeedback 0.667, echo 0.6, tilt 1 lane1",
+        "Wander: resolve -1, morph -0.6, tilt 0.34, width 1 lane2",
+        "Steeper: climb 0.583, shift 0.292",
+        "Dub: echoTilt -0.75 even, echoFeedback 0.556, tilt -0.53, outputGain -0.062",
+        "Centre: pingPong -1, width -0.61",
+        "Duck: duck 1 early, echo 1, echoFeedback 0.556, tilt 0.53",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "echo-falling-fifths": [
+        "Tumble: climb 0.584 even, tilt -0.54, texture -0.91, outputGain -0.047",
+        "Repeats: echoFeedback 0.667, echo 0.6, width -0.86 even",
+        "Wander: resolve -1, morph -0.6, width 0.64, shift 0.07 lane2",
+        "Deeper: climb -0.417, shift -0.208",
+        "Dub: echoTilt -0.75 even, echoFeedback 0.556, tilt -0.53, width -0.86 even",
+        "Centre: pingPong 1, width -0.61",
+        "Duck: duck 1 early, echo 1, echoFeedback 0.556, tilt 0.53",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "echo-octave-ladder": [
+        "Elevate: climb -0.584 even, echo 0.902 early, shift 0.292",
+        "Repeats: echoFeedback 0.667, echo 0.6",
+        "Wander: resolve -1, morph -0.6, texture -0.65, shift 0.13 lane1",
+        "Gentler: climb -0.583, tilt -0.45",
+        "Dub: echoTilt -0.75 even, echoFeedback 0.556, tilt -0.53, outputGain -0.062",
+        "Centre: pingPong -1, width -0.61",
+        "Duck: duck 1 early, echo 1, echoFeedback 0.556, tilt 0.53",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "echo-ping-resolve": [
+        "Ricochet: echo 0.823 early, climb 0.584, width -0.739",
+        "Shimmer: echoFeedback 0.667, echo 0.6, shift 0.5, echoTilt 0.55",
+        "Wander: resolve -1, morph -0.6, width -0.86 even",
+        "Climb: climb 0.583, width -0.86 even",
+        "Dub: echoTilt -0.75 even, echoFeedback 0.556, tilt -0.53, width -0.86 even",
+        "Centre: pingPong -1, width -0.61",
+        "Duck: duck 1 early, echo 1, echoFeedback 0.556, tilt 0.53",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "echo-dark-steps": [
+        "Shadow: shift 0.292 even, echo 0.9 early, texture -0.91",
+        "Shimmer: echoFeedback 0.444, echo 0.6, shift 0.5, echoTilt 0.55",
+        "Resolve: resolve 1, morph 0.6, width -0.61",
+        "Climb: climb 0.583, shift 0.208",
+        "Bright: echoTilt 0.667, tilt 0.47",
+        "Bounce: pingPong 1, width 0.96 lane2, shift 0.45 lane1",
+        "Duck: duck -1 early, echo 0.9, echoFeedback 0.444",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "echo-triplet-bloom": [
+        "Petals: bloom 0.589 late, echo 0.902 early, climb 0.417",
+        "Repeats: echoFeedback 0.667, echo 0.6, tilt 1 lane1, outputGain -0.04",
+        "Wander: resolve -1, tilt 0.34, width 1 lane2",
+        "Steeper: climb 0.417, shift 0.292",
+        "Dub: echoTilt -0.75 even, echoFeedback 0.556, shift -0.208",
+        "Centre: pingPong -1, width -0.61",
+        "Duck: duck 1 early, echo 1, echoFeedback 0.556, width -0.46, texture -0.75",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "harmonics-harmonic-lens": [
+        "Lens: shift 0.292 even, reach 0.714, odd 0.781",
+        "Slide: glide 0.9 late, texture -0.65, shift 0.13 lane1",
+        "Spread: reach 1 even, width 0.77",
+        "Hollow: odd 1, reach 0.5, width -0.46, texture -0.75",
+        "Bells: stretch 0.4, shift 0.292, formant 0.32",
+        "Detune: detune 0.8, width 0.64, shift 0.07 lane2, outputGain -0.042",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, tilt 0.47",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "harmonics-hollow-reed": [
+        "Husk: odd -0.93 even, texture -0.91, shift 0.292",
+        "Slide: glide 0.9 late, texture -0.65, shift 0.13 lane1",
+        "Spread: reach 1 even",
+        "Full: odd -1, reach 0.5, tilt -0.43, width -0.32",
+        "Bells: stretch 0.4, shift 0.292, formant 0.32",
+        "Detune: detune 0.8, width 0.2, tilt 0.34, width 1 lane2",
+        "Climb: climb 0.583, echo 1 early, echoFeedback 0.333",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "harmonics-overtone-drone": [
+        "Organ: tilt -0.497 even, odd 0.856, stretch 0.294",
+        "Slide: glide 0.9 late, texture -0.5, shift 0.13 lane1",
+        "Narrow: reach -0.6, width -0.61",
+        "Hollow: odd 1, reach 0.5, tilt 0.53",
+        "Bells: stretch 0.4",
+        "Detune: detune 0.8, width 0.2",
+        "Rise: shift 0.5",
+        "Space: echo 1 early, pingPong 1, echoFeedback 0.556, width 0.59, tilt 0.28",
+    ],
+    "harmonics-bright-series": [
+        "Glare: odd 0.781 even, detune 0.756, width -0.739",
+        "Slide: glide 0.9 late, texture -0.8, tilt 0.95 lane1",
+        "Spread: reach 1 even, width 0.77",
+        "Hollow: odd 1, reach 0.5, width -0.46, texture -0.75",
+        "Bells: stretch 0.4, tilt 0.47",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, width 0.6, tilt 0.79 lane1, outputGain -0.099",
+        "Climb: climb 0.583, echo 1 early, echoFeedback 0.333",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "sidechain-borrowed-chord": [
+        "Mirror: morph -0.94 even, stretch 0.32, shift 0.292",
+        "Slide: glide 0.9 late, texture -0.65, shift 0.13 lane1",
+        "Spread: reach 1 even, width 0.77",
+        "Strongest: focus 1, width -0.48, tilt -0.33",
+        "Detune: detune 0.8, width 0.2, stretch 0.32 even",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, tilt 0.47",
+        "Rise: shift 0.5",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "sidechain-cross-glide": [
+        "Exchange: glide 0.754 late, tilt -0.497, shift 0.292",
+        "Space: echo 1 early, pingPong 1, echoFeedback 0.556, width -0.86 even",
+        "Bells: stretch 0.4, shift 0.292, formant 0.32",
+        "Squeeze: stretch -0.45",
+        "Detune: detune 0.8, width 0.2, stretch 0.32 even",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, texture -0.64, tilt 0.76 lane1, outputGain -0.115",
+        "Rise: shift 0.5",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "colour-upper-partials": [
+        "Gleam: reach 0.714 even, tilt -0.454, detune 0.756, stretch 0.32 even",
+        "Amount: mix 1, outputGain -0.1",
+        "Vowel: formant 1, shift 0.125, texture -0.8",
+        "Bells: stretch 0.4",
+        "Detune: detune 0.8, width 0.64, shift 0.07 lane2, stretch 0.32 even",
+        "Squeeze: stretch -0.45",
+        "Guard: guardHz 0.7, width -0.65, texture -0.98",
+        "Wide: width 0.6, detune 0.4, stretch 0.32 even",
+    ],
+    "colour-stretched-bell": [
+        "Bell: shift 0.292 even, detune 0.9, stretch 0.32",
+        "Spread: reach 1 even, width 0.77",
+        "Open: mix 0.4, tilt 0.48",
+        "Detune: detune 0.8, width 0.2, stretch 0.32 even",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, texture -0.64, tilt 0.76 lane1",
+        "Strongest: focus 1, width -0.48, tilt -0.33",
+        "Rise: shift 0.5",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "colour-spectral-squeeze": [
+        "Clamp: morph -0.865 even, shift 0.292, detune 0.828",
+        "Blend: mix -1, tilt -0.58, width -0.86 even",
+        "Rise: shift 0.5",
+        "Detune: detune 0.8, width 0.2, stretch 0.32 even",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, width 0.59, tilt 0.28",
+        "Climb: climb 0.583, echo 1 early, echoFeedback 0.333",
+        "Pure: texture -1 even, focus -0.8, width -0.61",
+        "Wide: width 0.6, detune 0.4, shift -0.292 even",
+    ],
+    "colour-vowel-keeper": [
+        "Mouth: formant -0.756 even, shift 0.292, texture -0.764",
+        "Slide: glide 0.9 late, texture -0.65, shift 0.13 lane1",
+        "Spread: reach 1 even, width 0.77",
+        "Rise: shift 0.5",
+        "Detune: detune 0.8, width 0.2, stretch 0.32 even",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, texture -0.64, tilt 0.76 lane1",
+        "Pure: texture -0.75 even, focus -0.8, width -0.46",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "colour-partial-chorus": [
+        "Swim: detune 0.9 even, width -0.88, texture -0.91",
+        "Tighten: detune -0.88, width -0.46, texture -0.75",
+        "Bells: stretch 0.4, guardHz -0.64, shift 0.5",
+        "Rise: shift 0.5",
+        "Blend: mix -1, width -0.77",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, texture -0.64, tilt 0.76 lane1",
+        "Narrow: width -1",
+        "Space: echo 1 early, pingPong 1, echoFeedback 0.556, width -0.86 even",
+    ],
+    "colour-tonal-skeleton": [
+        "Bones: texture 0.837 even, shift 0.292, stretch 0.294",
+        "Slide: glide 0.9 late, tilt 0.37, shift 0.3 lane1",
+        "Spread: reach 1 even",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+        "Detune: detune 0.8, width 0.2",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, width -0.86 even",
+        "Bells: stretch 0.4",
+        "Rise: shift 0.5",
+    ],
+    "harmonics-odd-pulse": [
+        "Wood: odd 0.781 even, shift 0.292, stretch 0.269",
+        "Slide: glide 0.9 late, texture -0.65, shift 0.13 lane1",
+        "Spread: reach 1 even, width 0.77",
+        "Bells: stretch 0.4, shift 0.292, formant 0.32",
+        "Detune: detune 0.8, width 0.2, tilt 0.34, width 1 lane2",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, tilt 0.47",
+        "Rise: shift 0.5",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "colour-tidal-rise": [
+        "Tide: echo 0.76 early, stretch 0.42 even, morph 0.91",
+        "Open: mix 0.4, tilt 0.48",
+        "Bells: stretch 0.4, guardHz -0.64, shift 0.5",
+        "Squeeze: stretch -0.45, shift -0.208",
+        "Detune: detune 0.8, width 0.2, tilt 0.34, stretch 0.32 even",
+        "Echo: echo 0.73 early, echoFeedback 0.324, resolve 0.438, texture -0.467, tilt 0.555 lane1",
+        "Guard: guardHz 0.7, tilt 0.43, texture -0.7",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "stack-choir-of-one": [
+        "Solo: stack 0.6 early, texture -0.837, shift 0.292",
+        "Loosen: morph -1, reach -0.8, width -0.86 even",
+        "Bloom: bloom 0.75 late, width 0.59, tilt 0.28",
+        "Drift: drift 1 even, tilt 1 lane1",
+        "Shade: shade -0.889, tilt -0.53, outputGain -0.062",
+        "Strum: strum 1 even, texture -0.88, tilt 0.34",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, width -0.86 even",
+        "Close: spread -1, width -0.7",
+    ],
+    "stack-strummed-glass": [
+        "Shatter: stack 0.8 early, stretch 0.269, detune 0.756",
+        "Strum: strum 1 even, tilt 0.37, shift 0.3 lane1",
+        "Bloom: bloom 0.75 late",
+        "Shade: shade -0.889, width -0.86 even",
+        "Loosen: morph -1, reach -0.8",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.4, texture -0.64, tilt 0.76 lane1",
+        "Climb: climb 0.583, shift 0.292",
+        "Close: spread -1, width -0.7",
+    ],
+    "stack-slow-bloom": [
+        "Dawn: stack -0.96 early, bloom 0.64 late, shift 0.292",
+        "Sudden: bloom -0.9 early",
+        "Loosen: morph -1, reach -0.8, stretch -0.16, texture -0.78",
+        "Drift: drift 1 even, tilt 1 lane1",
+        "Shade: shade -0.889, width -0.86 even",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.2, width 0.59, tilt 0.28",
+        "Climb: climb 0.583, shift 0.292",
+        "Stereo: spread 0.8, width 0.6, detune 0.32, outputGain -0.06",
+    ],
+    "stack-power-stack": [
+        "Force: stack 0.883 early, tilt -0.497, stretch 0.294",
+        "Loosen: morph -1, reach -0.8, width -0.86 even",
+        "Shade: shade -0.889, width -0.86 even",
+        "Bloom: bloom 0.75 late",
+        "Strum: strum 1 even, width 0.95 lane1, stretch 0.32 even",
+        "Detune: detune 0.8, width 0.2, stretch 0.32 even",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, width -0.86 even",
+        "Stereo: spread 1, width 0.6, detune 0.32, outputGain -0.06",
+    ],
+    "stack-sus-halo": [
+        "Crown: stack 0.806 early, detune 0.756, formant 0.756",
+        "Bloom: bloom 0.75 late, texture -0.64, tilt 0.76 lane1",
+        "Loosen: morph -1, reach -0.8, stretch -0.16, texture -0.78",
+        "Shade: shade -0.889, tilt -0.53, outputGain -0.062",
+        "Repeats: echoFeedback 0.667, echo 0.6",
+        "Gentler: climb -0.583",
+        "Duck: duck 1 early, echo 1, echoFeedback 0.556",
+        "Close: spread -1, width -0.7",
+    ],
+    "stack-tuned-drum-chord": [
+        "Strike: stack 0.96 early, shift 0.292, stretch 0.32",
+        "Loosen: morph -1, reach -0.8, width -0.86 even",
+        "Strum: strum 1 even, tilt 1 lane1, width -0.86 even",
+        "Air: tilt 0.43, outputGain -0.04, texture -0.7",
+        "Bloom: bloom 0.75 late",
+        "Detune: detune 0.8, width 0.2, stretch 0.32 even",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, width -0.86 even",
+        "Stereo: spread 1, width 0.6, detune 0.32, outputGain -0.06",
+    ],
+    "stack-ensemble-drift": [
+        "Chorus: stack 0.883 early, detune 0.828, width -0.81",
+        "Steady: drift -1, width -0.46, texture -0.75",
+        "Bloom: bloom 0.75 late",
+        "Detune: detune 0.8, width 0.2, stretch 0.32 even",
+        "Strum: strum 1 even, tilt 1 lane1",
+        "Loosen: morph -1, reach -0.8",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, width 0.59, tilt 0.28",
+        "Close: spread -1, width -0.805",
+    ],
+    "stack-overtone-choir": [
+        "Vespers: stack 0.8 early, odd 0.781, tilt -0.454",
+        "Loosen: morph -1, reach -0.8, stretch -0.16, texture -0.78",
+        "Hollow: odd 1, reach 0.5, tilt 0.53",
+        "Bloom: bloom 0.75 late",
+        "Drift: drift 1 even, width 0.63, shift 0.14 lane1",
+        "Shade: shade -0.889, tilt -0.45",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, width -0.86 even",
+        "Close: spread -1, width -0.7",
+    ],
+    "mpe-glass-keys": [
+        "Crystal: formant 0.9 even, detune 0.9, stretch 0.32",
+        "Slide: glide 0.9 late, guardHz -0.64, stretch -0.2",
+        "Spread: reach 1 even, width 0.77",
+        "Detune: detune 0.8, width 0.64, shift 0.07 lane2",
+        "Blend: mix -1, width -0.77",
+        "Bells: stretch 0.4, shift 0.292, formant 0.32",
+        "Rise: shift 0.5",
+        "Wide: width 0.6, detune 0.4, outputGain -0.08",
+    ],
+    "mpe-string-pull": [
+        "Pull: stack 0.883 early, glide 0.754 late, stretch 0.294",
+        "Loosen: morph -1, reach -0.8, stretch -0.16, texture -0.78",
+        "Bloom: bloom 0.75 late, texture -0.64, tilt 0.76 lane1",
+        "Spread: reach 1 even, width 0.77",
+        "Detune: detune 0.8, width 0.64, shift 0.07 lane2, outputGain -0.081",
+        "Slide: glide 0.9 late, shift 0.208",
+        "Echo: echo 1 early, echoFeedback 0.444, resolve 0.6, tilt 0.47",
+        "Close: spread -1, width -0.7",
+    ],
+    "mpe-reese-choir": [
+        "Roar: detune 0.756 even, morph -0.79, tilt -0.454",
+        "Chord: stack 1 even, guardHz -0.64, shift 0.5",
+        "Slide: glide 0.9 late, texture -0.65, shift 0.13 lane1",
+        "Spread: reach 1 even, width 0.77",
+        "Detune: detune 0.8, width 0.2",
+        "Guard: guardHz 0.7, tilt 0.43, texture -0.7",
+        "Bells: stretch 0.4",
+        "Stereo: spread 0.76, width 0.6, detune 0.32, outputGain -0.06",
+    ],
+    "dub-siren-on-the-wire": [
+        "Throw: echo 0.7 early, tilt -0.54, stretch 0.32",
+        "Dive: shift -0.292 even, stretch 0.32",
+        "Smudge: glide 0.754 late, shift 0.292",
+        "Fog: tilt -0.54 even, bloom 0.64 late",
+        "Feedback: echoFeedback 0.467 even, detune 0.9, stretch 0.32",
+        "Wash: stack 0.883 early, bloom 0.589 late, width -0.81",
+        "Siren: shift 0.292 even, detune 0.9",
+        "Stereo: width -0.88 even, spread -0.88, detune 0.9",
+    ],
+    "dub-moon-bounce": [
+        "Orbit: climb 0.417 even, echo 0.52 early, detune 0.828",
+        "Pitch: shift -0.292 even, formant 0.828, outputGain -0.057",
+        "Flutter: detune 0.828 even, stretch 0.294, width -0.81",
+        "Dusk: tilt -0.54 even, texture -0.91",
+        "Spin: pingPong -0.828 even, climb 0.417",
+        "Stars: stack 0.883 early, shift 0.292",
+        "Ice: stretch 0.32 even, detune 0.9",
+        "Stereo: width -0.81 even, spread -0.81, detune 0.828",
+    ],
+    "dub-sunken-organ": [
+        "Sink: tilt -0.454 even, climb 0.584, shift 0.292",
+        "Cellar: shift -0.292 even, tilt -0.454",
+        "Drag: glide 0.689 late, morph -0.79, width -0.739",
+        "Dusk: tilt -0.497 even, texture -0.837",
+        "Feedback: echoFeedback 0.311 even, detune 0.756, stretch 0.269",
+        "Wash: stack 0.96 early, bloom 0.64 late, width -0.88",
+        "Pipes: stretch 0.269 even, stack 0.806 early",
+        "Stereo: width -0.739 even, spread -0.739, detune 0.756",
+    ],
+    "dub-rusty-tank": [
+        "Spring: climb 0.584 even, detune 0.9, shift 0.292",
+        "Twist: stretch 0.32 even, shift -0.292",
+        "Smudge: glide 0.754 late, shift 0.292",
+        "Tank: bloom 0.64 late, tilt -0.54",
+        "Feedback: echoFeedback 0.59 even, detune 0.9, stretch 0.32",
+        "Wash: stack 0.883 early, bloom 0.589 late, width -0.81",
+        "Slap: strum 0.84 even, climb 0.584",
+        "Stereo: width -0.88 even, spread -0.88, detune 0.9",
+    ],
+    "dub-brass-offbeat": [
+        "Skank: tilt -0.497 even, stack 0.883 early, reach 0.782",
+        "Pitch: shift -0.292 even, formant 0.828",
+        "Skip: strum 0.773 even, detune 0.828",
+        "Mute: texture -0.837 even, tilt -0.497, width -0.81",
+        "Chop: echoFeedback 0.511 even, duck 0.7, width -0.81",
+        "Wash: stack 0.806 early, bloom 0.538 late, width -0.739",
+        "Ice: stretch 0.32 even, detune 0.9",
+        "Stereo: width -0.81 even, spread -0.81, detune 0.828",
+    ],
+    "dub-echo-chamber-nine": [
+        "Launch: echo 0.823 early, climb -0.584, stack 0.806 early",
+        "Rocket: shift 0.292 even, formant 0.756, width -0.739",
+        "Smudge: glide 0.82 late, shift 0.292",
+        "Dusk: tilt -0.497 even, texture -0.837",
+        "Comet: echoFeedback 0.4 even, climb -0.584, width -0.739",
+        "Tails: bloom 0.538 late, stack 0.806 early",
+        "Ice: stretch 0.294 even, detune 0.828",
+        "Stereo: width -0.739 even, spread -0.739, detune 0.756",
+    ],
+    "dub-vinyl-runout": [
+        "Melt: shift 0.292 even, glide 0.82 late, texture -0.91",
+        "Pitch: shift -0.292 even, formant 0.9",
+        "Wobble: detune 0.9 even, stretch 0.32, width -0.88",
+        "Dusk: tilt -0.454 even, texture -0.764",
+        "Feedback: echoFeedback 0.59 even, detune 0.9, stretch 0.32",
+        "Smear: stack 0.96 early, glide 0.82 late, width -0.88",
+        "Dust: tilt -0.54 even, texture -0.91, width -0.88",
+        "Stereo: width -0.88 even, spread -0.88, detune 0.9",
+    ],
+    "dub-reservoir-steps": [
+        "Flood: stack 0.883 early, echo 0.76 early, shift 0.292",
+        "Splash: shift 0.292 even, stretch 0.294",
+        "Smudge: glide 0.689 late, shift 0.292",
+        "Depth: tilt -0.497 even, width -0.81",
+        "Feedback: echoFeedback 0.543 even, detune 0.828, stretch 0.294",
+        "Spray: spread -0.81 even, stack 0.883 early",
+        "Ice: stretch 0.32 even, detune 0.9",
+        "Stereo: width -0.81 even, spread -0.81, detune 0.828",
+    ],
+    "choir-paper-saints": [
+        "Chapel: bloom 0.538 late, stack -0.806 early, width -0.739",
+        "Organ: glide 0.689 late, stack -0.806 early, width -0.739",
+        "Heaven: shift -0.292 even, formant 0.44",
+        "Hymnal: formant 0.44 even, shift 0.292, width -0.739",
+        "Drift: detune 0.756 even, stretch 0.269",
+        "Cathedral: echo 0.98 early, climb 0.584, width -0.86 even",
+        "Velvet: shade -0.781 even, tilt -0.454, width -0.739",
+        "Width: width -0.739 even, detune 0.756",
+    ],
+    "choir-choir-behind-glass": [
+        "Halo: stack 0.46 early, formant 0.44, echo 0.98 early",
+        "Slide: glide 0.82 late, morph -0.94, width -0.86 even",
+        "Glass: shift 0.292 even, detune 0.9",
+        "Vowels: formant 0.44 even, texture -0.764, stretch -0.269",
+        "Chorus: detune 0.9 even, width -0.88, stretch 0.32",
+        "Choir: stack 0.46 early, climb 0.584, width -0.88",
+        "Shade: tilt -0.454 even, shade -0.781",
+        "Width: width -0.88 even, detune 0.9",
+    ],
+    "choir-sunday-fog": [
+        "Hymn: tilt -0.497 even, bloom 0.589 late, stack 0.54 early",
+        "Suspend: glide 0.754 late, stretch 0.294",
+        "Heaven: shift -0.292 even, formant 0.44",
+        "Air: formant 0.44 even, tilt 0.497",
+        "Drift: detune 0.828 even, stretch 0.294",
+        "Cathedral: echo 0.823 early, climb 0.584",
+        "Cloud: bloom 0.589 late, tilt -0.497",
+        "Width: width -0.81 even, detune 0.828",
+    ],
+    "choir-black-robes": [
+        "Choir: bloom 0.538 late, formant 0.44, detune 0.756",
+        "Slide: glide 0.689 late, morph -0.79, width -0.86 even",
+        "Crypt: shift -0.292 even, stretch 0.269",
+        "Vowels: formant 0.44 even, texture -0.837, stretch -0.294",
+        "Waver: detune 0.756 even, stretch 0.269, width -0.739",
+        "Cathedral: echo 0.98 early, climb 0.584, width -0.86 even",
+        "Cloak: tilt -0.454 even, width -0.739",
+        "Width: width -0.739 even, detune 0.756",
+    ],
+    "choir-skylight": [
+        "Rise: stretch 0.208 even, tilt -0.351, shift 0.19",
+        "Float: glide 0.82 late, stack 0.64 early, width -0.88",
+        "Heaven: shift -0.292 even, formant 0.44, outputGain -0.2 early",
+        "Prism: formant 0.44 even, stretch 0.32",
+        "Drift: detune 0.9 even, stretch 0.32",
+        "Spire: climb 0.584 even, echo 0.98 early, width -0.88",
+        "Warp: stretch 0.32 even, width -0.88",
+        "Width: width -0.88 even, detune 0.9",
+    ],
+    "choir-six-empty-chairs": [
+        "Unison: stack -0.883 early, detune 0.828, shift 0.292",
+        "Slide: glide 0.754 late, morph -0.865, width -0.86 even",
+        "Chord: shift 0.292 even, formant 0.44, width -0.81",
+        "Vowels: formant 0.44 even, texture -0.9, stretch -0.32",
+        "Slur: detune 0.828 even, glide 0.754 late, width -0.81",
+        "Cathedral: echo 0.823 early, climb 0.584, width -0.86 even",
+        "Chest: tilt -0.497 even, stack -0.883 early",
+        "Width: width -0.81 even, detune 0.828",
+    ],
+    "choir-choir-of-wires": [
+        "Vigil: stack -0.806 early, shift 0.292, tilt -0.454",
+        "Vow: glide 0.689 late, stretch 0.269",
+        "Choir: shift 0.292 even, formant 0.44, width -0.739",
+        "Vowels: formant 0.44 even, texture -0.837, stretch -0.294",
+        "Drift: detune 0.756 even, stretch 0.269",
+        "Candles: climb 0.584 even, stretch 0.269",
+        "Shade: tilt -0.497 even, shade -0.856",
+        "Width: width -0.739 even, detune 0.756",
+    ],
+    "choir-velvet-curtain": [
+        "Breath: stack -0.96 early, formant 0.44, texture -0.91",
+        "Slide: glide 0.82 late, morph -0.94, width -0.86 even",
+        "Heaven: shift -0.292 even, formant 0.44",
+        "Sigh: formant 0.44 even, texture -0.91, width -0.88",
+        "Silk: detune 0.9 even, glide 0.82 late, width -0.88",
+        "Cathedral: echo 0.902 early, climb 0.584",
+        "Muffle: tilt -0.54 even, texture -0.91",
+        "Width: width -0.88 even, detune 0.9",
+    ],
+    "broken-tin-foil-break": [
+        "Slice: shift 0.292 even, reach 0.782, stretch 0.294",
+        "Foil: texture -0.837 even, stretch 0.294",
+        "Thin: tilt 0.454 even, width -0.739",
+        "Tick: strum 0.773 even, climb 0.584, width -0.81",
+        "Wire: stretch 0.294 even, detune 0.828",
+        "Cut: tilt -0.497 even, width -0.81, stretch 0.294",
+        "Stutter: echoFeedback 0.59 even, echo 0.98 early, width -0.88",
+        "Narrow: width -0.81 even, spread -0.81",
+    ],
+    "broken-rimshot-bass": [
+        "Punch: tilt -0.454 even, morph -0.79, texture -0.764",
+        "Gate: texture -0.764 even, focus 0.756, width -0.86 even",
+        "Chest: tilt -0.454 even, shift 0.292, width -0.739",
+        "Bounce: climb 0.417 even, pingPong 0.828, shift 0.292",
+        "Grain: detune 0.756 even, stretch 0.269, width -0.739",
+        "Hollow: tilt -0.54 even, formant 0.9, outputGain -0.277",
+        "Pitch: climb 0.417 even, shift 0.292",
+        "Narrow: width -0.739 even, spread -0.739",
+    ],
+    "broken-metal-teeth": [
+        "Scrape: shift 0.292 even, tilt -0.54, formant 0.9, outputGain -0.251",
+        "Grit: stretch 0.32 even, texture -0.91",
+        "Thin: tilt 0.497 even, width -0.81",
+        "Bounce: climb 0.584 even, pingPong 0.756, shift 0.292",
+        "Shard: stretch 0.32 even, detune 0.9, width -0.88",
+        "Hush: tilt -0.54 even, width -0.88, stretch 0.32",
+        "Stutter: echoFeedback 0.496 even, echo 0.823 early, width -0.739",
+        "Narrow: width -0.88 even, spread -0.88",
+    ],
+    "broken-bottle-tops": [
+        "Chime: detune 0.828 even, shift 0.292, echo 0.902 early",
+        "Gate: texture -0.837 even, focus 0.828",
+        "Tint: tilt 0.497 even, stretch 0.294",
+        "Ring: climb 0.584 even, shift 0.292",
+        "Wire: stretch 0.294 even, detune 0.828",
+        "Hollow: tilt -0.454 even, formant 0.756",
+        "Clang: echo 0.902 early, stretch 0.294",
+        "Narrow: width -0.81 even, spread -0.81",
+    ],
+    "broken-broken-escalator": [
+        "Ratchet: echo 0.823 early, climb 0.584, tilt -0.454",
+        "Teeth: texture -0.764 even, focus 0.756, stretch 0.269",
+        "Thin: tilt 0.54 even, width -0.88",
+        "Brake: stretch 0.269 even, climb 0.584",
+        "Slip: detune 0.756 even, glide 0.689 late",
+        "Hollow: tilt -0.54 even, formant 0.9, outputGain -0.175",
+        "Stutter: echoFeedback 0.543 even, echo 0.902 early, width -0.81",
+        "Narrow: width -0.739 even, spread -0.739",
+    ],
+    "broken-trapdoor": [
+        "Thud: tilt -0.54 even, texture -0.91, stack 0.46 early",
+        "Gate: texture -0.91 even, focus 0.9",
+        "Floor: shift -0.292 even, tilt -0.54, stretch 0.32",
+        "Bounce: climb 0.584 even, pingPong 0.756, shift 0.292",
+        "Plunge: stretch 0.32 even, shift -0.292",
+        "Hollow: tilt -0.497 even, formant 0.828, outputGain -0.264",
+        "Knock: stack 0.46 early, width -0.88",
+        "Narrow: width -0.88 even, spread -0.88",
+    ],
+    "broken-static-cling": [
+        "Spark: shift 0.292 even, stretch 0.294, echo 0.902 early",
+        "Sparkle: texture -0.837 even, shift 0.292",
+        "Thin: tilt 0.454 even, width -0.739",
+        "Bounce: climb 0.584 even, pingPong 0.9, shift 0.292",
+        "Fizz: stretch 0.294 even, tilt 0.497",
+        "Fuzz: tilt -0.497 even, detune 0.828",
+        "Stutter: echoFeedback 0.59 even, echo 0.94 early, width -0.88",
+        "Narrow: width -0.81 even, spread -0.81",
+    ],
+    "broken-brush-machine": [
+        "Shuffle: detune 0.756 even, width -0.739, shift 0.292",
+        "Gate: texture -0.764 even, focus 0.756, width -0.86 even",
+        "Swish: tilt 0.454 even, texture -0.764, width -0.739",
+        "Swing: strum 0.706 even, detune 0.756, width -0.739",
+        "Wire: stretch 0.269 even, detune 0.756",
+        "Hollow: tilt -0.54 even, formant 0.9, outputGain -0.204",
+        "Stutter: echoFeedback 0.543 even, echo 0.902 early, width -0.81",
+        "Narrow: width -0.739 even, spread -0.739",
+    ],
+    "mirage-dali-clock": [
+        "Warp: shift 0.292 even, stretch 0.32, glide 0.82 late",
+        "Glass: stretch 0.32 even, shift 0.292",
+        "Clock: climb 0.584 even, glide 0.82 late",
+        "Ghost: stack 0.806 early, texture -0.764, width -0.86 even",
+        "Melt: shift -0.292 even, stretch 0.32, width -0.88",
+        "Sway: detune 0.828 even, width -0.81",
+        "Bell: tilt 0.54 even, detune 0.9",
+        "Escape: echo 0.98 early, climb 0.584",
+    ],
+    "mirage-neon-rain": [
+        "Veil: formant 0.828 even, bloom 0.589 late, echo 0.902 early, outputGain -0.138",
+        "Droplets: stretch 0.294 even, detune 0.828",
+        "Dissolve: glide 0.689 late, texture -0.764, width -0.86 even",
+        "Rainbow: stack 0.68 early, stretch 0.294",
+        "Dive: shift -0.292 even, tilt -0.497",
+        "Rain: pingPong -0.828 even, width -0.81",
+        "Hiss: tilt 0.54 even, texture -0.91",
+        "Escape: echo 0.902 early, climb 0.584",
+    ],
+    "mirage-gravity-well": [
+        "Tilt: shift 0.292 even, tilt -0.454, detune 0.756",
+        "Orbit: stretch 0.269 even, detune 0.756",
+        "Dissolve: glide 0.82 late, texture -0.91, width -0.86 even",
+        "Mass: stack 0.58 early, tilt -0.454, width -0.739",
+        "Fall: shift -0.292 even, glide 0.689 late",
+        "Sway: detune 0.9 even, width -0.88",
+        "Hiss: tilt 0.497 even, texture -0.837",
+        "Escape: echo 0.823 early, climb 0.583",
+    ],
+    "mirage-glass-elevator": [
+        "Bend: glide 0.82 late, detune 0.9, climb 0.584",
+        "Glint: stretch 0.32 even, shift 0.292, width -0.88",
+        "Climb: glide 0.82 late, shift 0.292",
+        "Ghost: stack 0.806 early, texture -0.764",
+        "Dive: shift -0.292 even, tilt -0.54",
+        "Lurch: detune 0.9 even, climb 0.584",
+        "Hiss: tilt 0.454 even, texture -0.764",
+        "Escape: echo 0.76 early, climb 0.584",
+    ],
+    "mirage-fata-morgana": [
+        "Blur: stack 0.883 early, detune 0.828, glide 0.754 late",
+        "Glass: stretch 0.294 even, shift 0.292",
+        "Vanish: texture -0.837 even, glide 0.754 late, width -0.81",
+        "Ghost: stack 0.96 early, texture -0.91",
+        "Depth: shift -0.292 even, tilt -0.497, width -0.81",
+        "Sway: detune 0.756 even, width -0.739",
+        "Wind: tilt 0.497 even, width -0.81",
+        "Escape: echo 0.902 early, climb 0.584",
+    ],
+    "mirage-cracked-mirror": [
+        "Smear: shift 0.292 even, glide 0.689 late, detune 0.756",
+        "Split: stretch 0.269 even, shift 0.292, width -0.739",
+        "Dissolve: glide 0.82 late, texture -0.91",
+        "Fray: stack 0.806 early, detune 0.756",
+        "Dive: shift -0.292 even, tilt -0.454",
+        "Double: width -0.739 even, detune 0.756, stretch 0.269",
+        "Hiss: tilt 0.497 even, texture -0.837",
+        "Escape: echo 0.823 early, climb 0.584, width -0.86 even",
+    ],
+    "mirage-long-exposure": [
+        "Eclipse: tilt -0.54 even, stretch 0.32, bloom 0.64 late",
+        "Corona: stretch 0.32 even, tilt 0.54",
+        "Dissolve: glide 0.5 late, texture -0.837, width -0.86 even",
+        "Ghost: stack -0.806 early, texture -0.764",
+        "Shadow: tilt -0.54 even, shift -0.292, width -0.88",
+        "Sway: detune 0.828 even, width -0.81",
+        "Glare: tilt 0.54 even, texture -0.91, width -0.88",
+        "Escape: echo 0.98 early, climb 0.417",
+    ],
+    "mirage-heat-haze": [
+        "Waver: detune 0.828 even, glide 0.754 late, tilt -0.497",
+        "Glass: stretch 0.294 even, shift 0.292",
+        "Haze: glide 0.754 late, texture -0.837, stretch 0.294",
+        "Ripple: stack 0.883 early, detune 0.828",
+        "Dive: shift -0.292 even, tilt -0.497",
+        "Heat: detune 0.828 even, width -0.81, stretch 0.294",
+        "Hiss: tilt 0.54 even, texture -0.91",
+        "Escape: echo 0.902 early, climb 0.584",
+    ],
+    "reeds-cedar-pipe": [
+        "Reed: odd 0.7 even, formant 0.756, shift 0.292",
+        "Hollow: odd 0.7 even, formant 0.756, stretch 0.269",
+        "Draw: glide 0.82 late, morph -0.94",
+        "Fifth: shift 0.292 even, detune 0.828",
+        "Grain: texture -0.5 even, stretch 0.269",
+        "Air: tilt 0.454 even, texture -0.5, stretch 0.269",
+        "Pipe: stack 0.883 early, stretch 0.294",
+        "Chamber: echo 0.823 early, width -0.739",
+    ],
+    "reeds-reed-cabinet": [
+        "Drone: odd -0.93 even, detune 0.9, stack 0.6 early",
+        "Nasal: odd -0.93 even, formant 0.9, shift 0.292, outputGain -0.182",
+        "Bellows: glide 0.82 late, morph -0.94, width -0.88",
+        "Lift: shift 0.292 even, detune 0.9, width -0.88",
+        "Grain: texture -0.5 even, stretch 0.32",
+        "Choir: stack 0.6 early, tilt 0.54",
+        "Pipe: stack 0.6 early, stretch 0.269",
+        "Chamber: echo 0.98 early, width -0.88",
+    ],
+    "reeds-bent-cornet": [
+        "Brass: odd 0.6 even, tilt -0.497, shift 0.292",
+        "Mute: odd 0.6 even, texture -0.5",
+        "Draw: glide 0.689 late, morph -0.79",
+        "Brassier: shift 0.292 even, detune 0.828, width -0.81",
+        "Growl: stretch 0.294 even, texture -0.5, width -0.81",
+        "Shout: tilt 0.454 even, texture -0.5, width -0.86 even",
+        "Pipe: stack 0.96 early, stretch 0.32",
+        "Chamber: echo 0.902 early, width -0.81",
+    ],
+    "reeds-tea-kettle": [
+        "Whistle: odd 0.781 even, tilt -0.454, texture -0.5",
+        "Nasal: odd 0.781 even, formant 0.756, shift 0.292",
+        "Boil: glide 0.689 late, stretch 0.269",
+        "Steam: shift 0.292 even, detune 0.756, width -0.739",
+        "Grain: texture -0.5 even, stretch 0.269",
+        "Hiss: tilt 0.454 even, texture -0.5, width -0.739",
+        "Pipe: stack 0.883 early, stretch 0.294",
+        "Chamber: echo 0.823 early, width -0.739",
+    ],
+    "reeds-radio-monk": [
+        "Hum: odd -0.93 even, shift 0.292, detune 0.9",
+        "Chant: odd -0.93 even, formant 0.9",
+        "Drone: glide 0.82 late, morph -0.94, width -0.88",
+        "Fifth: shift 0.292 even, detune 0.756",
+        "Grain: texture -0.5 even, stretch 0.32",
+        "Prayer: tilt 0.54 even, stack 0.64 early",
+        "Pipe: stack 0.64 early, stretch 0.269",
+        "Chamber: echo 0.98 early, width -0.88",
+    ],
+    "reeds-mouth-harp": [
+        "Buzz: odd 0.856 even, detune 0.828, texture -0.5",
+        "Jaw: odd 0.856 even, shift 0.292",
+        "Draw: glide 0.689 late, morph -0.79",
+        "Twist: stretch 0.294 even, detune 0.828",
+        "Rasp: texture -0.5 even, stretch 0.294, width -0.81",
+        "Shout: tilt 0.454 even, texture -0.5",
+        "Pipe: stack 0.96 early, stretch 0.32",
+        "Chamber: echo 0.902 early, width -0.81",
+    ],
+    "strings-copper-harp": [
+        "Pluck: stack 0.44 early, stretch 0.269, texture -0.764",
+        "Pick: strum 0.706 even, texture -0.764",
+        "Quiver: detune 0.9 even, stretch 0.32",
+        "Harp: shift 0.292 even, formant 0.756, width -0.739",
+        "Bloom: bloom 0.538 late, glide 0.689 late, tilt -0.454",
+        "Delay: echo 0.823 early, climb 0.584",
+        "Bronze: tilt 0.497 even, stretch 0.294, shade -0.856",
+        "Focus: width -0.739 even, texture -0.764",
+    ],
+    "strings-harpsichord-dust": [
+        "Scatter: stack -0.96 early, climb 0.584, detune 0.9",
+        "Pluck: strum 0.84 even, shift 0.292",
+        "Quiver: detune 0.828 even, stretch 0.294",
+        "Rise: shift 0.292 even, formant 0.756",
+        "Ring: bloom 0.64 late, stretch 0.32",
+        "Cloud: stack -0.883 early, echo 0.902 early",
+        "Metal: tilt 0.54 even, stretch 0.32",
+        "Focus: width -0.88 even, texture -0.91",
+    ],
+    "strings-bowed-piano": [
+        "Bow: stack 0.76 early, bloom 0.589 late, glide 0.754 late",
+        "Scratch: strum 0.773 even, texture -0.837",
+        "Vibrato: detune 0.828 even, shift 0.292",
+        "Rise: shift 0.292 even, formant 0.9",
+        "Sustain: bloom 0.589 late, glide 0.754 late",
+        "Cloud: stack 0.76 early, echo 0.823 early",
+        "Bronze: tilt 0.54 even, stretch 0.32, shade -0.889, outputGain -0.046 early",
+        "Focus: width -0.81 even, texture -0.837",
+    ],
+    "strings-bass-viol": [
+        "Resin: stack 0.74 early, tilt -0.454, detune 0.756, outputGain -0.075 early",
+        "Attack: strum 0.706 even, shift 0.292, texture -0.764, outputGain -0.045 early",
+        "Quiver: detune 0.9 even, stretch 0.32",
+        "Lower: shift -0.292 even, formant 0.756, width -0.739",
+        "Bloom: bloom 0.538 late, glide 0.689 late, tilt -0.454, outputGain -0.075",
+        "Cloud: stack 0.74 early, echo 0.98 early",
+        "Bronze: tilt 0.497 even, stretch 0.294, shade -0.856, width -0.86 even",
+        "Focus: width -0.739 even, texture -0.764",
+    ],
+    "strings-falling-dulcimer": [
+        "Cascade: bloom 0.64 late, stretch 0.32, echo 0.98 early",
+        "Clatter: strum 0.84 even, shift 0.292",
+        "Quiver: detune 0.828 even, stretch 0.294",
+        "Leap: shift 0.292 even, formant 0.9, width -0.88",
+        "Bloom: bloom 0.64 late, glide 0.82 late, tilt -0.54",
+        "Rain: echo 0.98 early, climb 0.583",
+        "Bronze: tilt 0.454 even, stretch 0.269, shade -0.781",
+        "Focus: width -0.88 even, texture -0.91",
+    ],
+    "strings-music-box-motor": [
+        "Strum: stack 0.52 early, stretch 0.294, echo 0.902 early",
+        "Windup: strum 0.773 even, climb 0.584",
+        "Spring: detune 0.828 even, stretch 0.294, width -0.81",
+        "Rise: shift -0.292 even, formant 0.9, outputGain -0.101",
+        "Bloom: bloom 0.589 late, glide 0.754 late, tilt -0.497",
+        "Cloud: stack 0.52 early, echo 0.823 early",
+        "Chime: tilt 0.497 even, stretch 0.294",
+        "Focus: width -0.81 even, texture -0.837",
+    ],
+    "relay-carrier-pigeon": [
+        "Borrow: morph -0.79 even, stack 0.806 early, stretch 0.269",
+        "Follow: glide 0.689 late, morph -0.79, width -0.739",
+        "Steps: climb 0.584 even, shift 0.292",
+        "Carrier: stack 0.806 early, texture -0.764, stretch 0.269",
+        "Twang: stretch 0.269 even, detune 0.756",
+        "Release: morph -0.79 even, glide 0.689 late, stretch 0.269",
+        "Lift: tilt 0.497 even, formant 0.828",
+        "Distance: echo 0.823 early, width -0.739",
+    ],
+    "relay-stolen-progression": [
+        "Trace: morph -0.94 even, glide 0.82 late, echo 0.98 early, stretch 0.32 even",
+        "Lag: glide 0.82 late, stretch 0.32",
+        "Trail: climb 0.417 even, shift 0.292, width -0.88",
+        "Mist: stack 0.74 early, texture -0.764, width -0.86 even",
+        "Pull: stretch 0.32 even, detune 0.9, width -0.88",
+        "Slide: morph -0.865 even, shift 0.292",
+        "Halo: tilt 0.54 even, echo 0.98 early",
+        "Distance: echo 0.98 early, width -0.88",
+    ],
+    "relay-keyhole-rhythm": [
+        "Relay: morph -0.865 even, tilt -0.497, stretch 0.294",
+        "Catch: glide 0.754 late, shift 0.292",
+        "Steps: climb 0.584 even, shift 0.292",
+        "Dust: texture -0.837 even, stack 0.883 early, stretch 0.294",
+        "Twang: stretch 0.294 even, detune 0.828",
+        "Clock: morph -0.865 even, climb 0.584, width -0.81",
+        "Lift: tilt 0.54 even, formant 0.9",
+        "Distance: echo 0.902 early, width -0.81",
+    ],
+    "relay-phantom-orchestra": [
+        "Transfer: morph -0.79 even, formant 0.756, shift 0.292",
+        "Lag: glide 0.689 late, stretch 0.269",
+        "Ghost: climb 0.584 even, shift 0.292, width -0.739",
+        "Mist: stack 0.58 early, texture -0.837, width -0.86 even",
+        "Strings: stretch 0.269 even, stack 0.58 early",
+        "Slide: morph -0.94 even, shift 0.292",
+        "Conductor: tilt 0.454 even, width -0.739",
+        "Distance: echo 0.823 early, width -0.739",
+    ],
+    "hands-finger-choir": [
+        "Palm: stack 0.64 early, formant 0.9, width -0.88",
+        "Glide: glide 0.82 late, morph -0.94, width -0.88",
+        "Chord: stack 0.64 early, spread -0.81, shift -0.292",
+        "Breath: texture -0.91 even, formant 0.9",
+        "Chimes: stretch 0.32 even, detune 0.9",
+        "Octave: shift 0.5 even, formant 0.828",
+        "Hymn: climb 0.584 even, echo 0.98 early, width -0.88",
+        "Stereo: width -0.88 even, detune 0.9",
+    ],
+    "hands-thumb-piano": [
+        "Glint: tilt -0.497 even, detune 0.828, echo 0.902 early, outputGain -0.068 early",
+        "Port: glide 0.754 late, morph -0.865",
+        "Tines: stack 0.86 early, stretch 0.294",
+        "Hush: tilt -0.54 even, texture -0.91",
+        "Glitter: stretch 0.294 even, detune 0.828, width -0.81",
+        "Leap: shift 0.292 even, formant 0.828, detune 0.828",
+        "Send: climb 0.584 even, echo 0.98 early",
+        "Stereo: width -0.81 even, detune 0.828",
+    ],
+    "hands-cello-pedal": [
+        "Grip: glide 0.689 late, stack 0.52 early, tilt -0.454",
+        "Slur: glide 0.689 late, morph -0.79, stretch 0.269",
+        "Chord: stack 0.52 early, spread -0.88, shift -0.292",
+        "Dark: tilt -0.454 even, texture -0.764, width -0.739",
+        "Chimes: stretch 0.269 even, detune 0.756",
+        "Octave: shift 0.5 even, formant 0.9, outputGain -0.169",
+        "Drone: climb 0.584 even, echo 0.823 early, width -0.739",
+        "Stereo: width -0.739 even, detune 0.756",
+    ],
+    "hands-call-and-response": [
+        "Answer: echo 0.88 early, climb 0.583, glide 0.82 late, outputGain -0.04",
+        "Port: glide 0.82 late, morph -0.94",
+        "Reply: stack 0.96 early, shift 0.292",
+        "Hush: tilt -0.454 even, texture -0.764, width -0.86 even",
+        "Shout: detune 0.9 even, stretch 0.32, width -0.88",
+        "Octave: shift 0.5 even, formant 0.828",
+        "Call: climb 0.583 even, echo 0.88 early, width -0.88",
+        "Stereo: width -0.88 even, detune 0.9",
+    ],
 }
-
-
-def room(p: dict, key: str, want: float, cap: float = 1.0) -> float:
-    """The amount that moves `key` by `want` (in its own units), shortened to what its range leaves room for."""
-    reach, lo, hi = REACH[key]
-    value = float(p[key])
-    limit = (hi - value) if want > 0 else (value - lo)
-    moved = min(abs(want), max(limit, 0.0))
-    return round(min(cap, moved / reach) * (1 if want > 0 else -1), 3)
-
-
-def toward(p: dict, key: str, size: float, cap: float = 1.0) -> float:
-    """Moves `key` by `size` the way its range has more room."""
-    _, lo, hi = REACH[key]
-    value = float(p[key])
-    return room(p, key, size if hi - value >= value - lo else -size, cap)
-
-
-def move(key: str, p: dict) -> tuple[str, list[tuple]]:
-    echoing = float(p["echo"]) > 0.0
-    if key == "morph":
-        if float(p["morph"]) >= 0.5:
-            return "Loosen", [("morph", room(p, "morph", -0.8)), ("reach", -0.8)]
-        return "Gravity", [("morph", room(p, "morph", 0.9)), ("reach", 0.3)]
-    if key == "firm":
-        return "Firm", [("morph", room(p, "morph", 1.0 - float(p["morph"]))), ("reach", 1.0)]
-    if key == "snap":
-        # Correction with no glide: each note lands on its tone at once.
-        return "Snap", [("glide", room(p, "glide", -float(p["glide"])), EARLY), ("morph", room(p, "morph", 0.3), EARLY)]
-    if key == "slide":
-        if float(p["glide"]) >= 500.0:
-            return "Quick", [("glide", room(p, "glide", -float(p["glide"]) * 0.9))]
-        return "Slide", [("glide", room(p, "glide", 900.0), LATE)]
-    if key == "spread":
-        if float(p["reach"]) >= 2.5:
-            return "Narrow", [("reach", -0.6)]
-        return "Spread", [("reach", 1.0, EVEN)]
-    if key == "focus":
-        if float(p["focus"]) >= 0.5:
-            return "Many", [("focus", room(p, "focus", -0.45))]
-        return "Strongest", [("focus", room(p, "focus", 0.5))]
-    if key == "detune":
-        if float(p["detune"]) >= 14.0:
-            return "Tighten", [("detune", room(p, "detune", -float(p["detune"]))), ("width", -0.15)]
-        return "Detune", [("detune", room(p, "detune", 20.0)), ("width", 0.2)]
-    if key == "echo":
-        return "Echo", [
-            ("echo", room(p, "echo", 0.6), EARLY),
-            ("echoFeedback", room(p, "echoFeedback", 0.2)),
-            ("resolve", room(p, "resolve", 0.3)),
-        ]
-    if key == "climb":
-        sends = (
-            [] if echoing else [("echo", room(p, "echo", 0.55), EARLY), ("echoFeedback", room(p, "echoFeedback", 0.15))]
-        )
-        if float(p["climb"]) == 0.0:
-            return "Climb", [("climb", room(p, "climb", 7.0)), *sends]
-        step = abs(float(p["climb"]))
-        sign = 1.0 if float(p["climb"]) > 0.0 else -1.0
-        if step <= 8.0:
-            return ("Steeper" if sign > 0 else "Deeper"), [("climb", room(p, "climb", sign * (12.0 - step))), *sends]
-        return "Gentler", [("climb", room(p, "climb", -sign * (step - 5.0))), *sends]
-    if key == "rise":
-        size = 12.0 if float(p["shift"]) <= 12.0 else -12.0
-        return ("Rise" if size > 0 else "Fall"), [("shift", room(p, "shift", size))]
-    if key == "pure":
-        if float(p["texture"]) >= 0.5:
-            return "Pure", [
-                ("texture", room(p, "texture", -float(p["texture"])), EVEN),
-                ("focus", room(p, "focus", -float(p["focus"]))),
-            ]
-        return "Breath", [("texture", room(p, "texture", 1.0 - float(p["texture"])))]
-    if key == "wide":
-        if float(p["width"]) >= 1.3:
-            return "Narrow", [("width", room(p, "width", -0.8 * float(p["width"])))]
-        return "Wide", [("width", room(p, "width", 0.6)), ("detune", room(p, "detune", 10.0)), ("outputGain", -0.08)]
-    if key == "space":
-        return "Space", [
-            ("echo", room(p, "echo", 0.5), EARLY),
-            ("pingPong", toward(p, "pingPong", 0.5)),
-            ("echoFeedback", room(p, "echoFeedback", 0.25)),
-        ]
-    if key == "bells":
-        size = 0.4 if float(p["stretch"]) >= 0.0 else -0.4
-        return "Bells", [("stretch", room(p, "stretch", size))]
-    if key == "squeeze":
-        return "Squeeze", [("stretch", room(p, "stretch", -0.45))]
-    if key == "hollow":
-        if float(p["odd"]) >= 0.5:
-            return "Full", [("odd", room(p, "odd", -float(p["odd"]))), ("reach", 0.5)]
-        return "Hollow", [("odd", room(p, "odd", 1.0)), ("reach", 0.5)]
-    if key == "vowel":
-        return "Vowel", [("formant", toward(p, "formant", 0.6))]
-    if key == "guard":
-        if float(p["guardHz"]) >= 150.0:
-            return "Lower", [("guardHz", -0.7)]
-        return "Guard", [("guardHz", 0.7)]
-    if key == "tone":
-        if float(p["tilt"]) > 0.0:
-            return "Warm", [("tilt", room(p, "tilt", -6.0))]
-        return "Air", [("tilt", room(p, "tilt", 5.0)), ("outputGain", -0.04)]
-    if key == "blend":
-        if float(p["mix"]) < 0.6:
-            return "Amount", [("mix", room(p, "mix", 1.0 - float(p["mix"]))), ("outputGain", -0.1)]
-        return "Blend", [("mix", room(p, "mix", -0.6))]
-    if key == "repeats":
-        return "Repeats", [("echoFeedback", room(p, "echoFeedback", 0.3)), ("echo", room(p, "echo", 0.3))]
-    if key == "resolve":
-        if float(p["resolve"]) <= 0.5:
-            return "Resolve", [
-                ("resolve", room(p, "resolve", 1.0 - float(p["resolve"]))),
-                ("morph", room(p, "morph", 0.3)),
-            ]
-        return "Wander", [("resolve", room(p, "resolve", -float(p["resolve"]))), ("morph", room(p, "morph", -0.3))]
-    if key == "dub":
-        if float(p["echoTilt"]) <= -6.0:
-            return "Bright", [("echoTilt", room(p, "echoTilt", -float(p["echoTilt"])))]
-        return "Dub", [("echoTilt", room(p, "echoTilt", -9.0), EVEN), ("echoFeedback", room(p, "echoFeedback", 0.25))]
-    if key == "bounce":
-        return ("Bounce" if float(p["pingPong"]) < 0.5 else "Centre"), [("pingPong", toward(p, "pingPong", 0.9))]
-    if key == "stack":
-        # The voices against the partial: how much of the sound is the chord.
-        if float(p["stack"]) >= 0.65:
-            return "Thin", [("stack", room(p, "stack", -0.6), EVEN)]
-        return "Chord", [("stack", room(p, "stack", 1.0 - float(p["stack"])), EVEN)]
-    if key == "bloom":
-        if float(p["bloom"]) >= 800.0:
-            return "Sudden", [("bloom", room(p, "bloom", -float(p["bloom"])), EARLY)]
-        return "Bloom", [("bloom", room(p, "bloom", 1500.0), LATE)]
-    if key == "strum":
-        if float(p["strum"]) >= 100.0:
-            return "Together", [("strum", room(p, "strum", -float(p["strum"])))]
-        return "Strum", [("strum", room(p, "strum", 400.0), EVEN)]
-    if key == "drift":
-        if float(p["drift"]) >= 25.0:
-            return "Steady", [("drift", room(p, "drift", -float(p["drift"])))]
-        return "Drift", [("drift", room(p, "drift", 25.0), EVEN)]
-    if key == "shade":
-        # Darker upper voices: raising them instead would raise the level with them.
-        if float(p["shade"]) > -6.0:
-            return "Shade", [("shade", room(p, "shade", -8.0))]
-        return "Lift", [("shade", room(p, "shade", 4.0)), ("outputGain", -0.06)]
-    if key == "pan":
-        if float(p["spread"]) >= 0.7:
-            return "Close", [
-                ("spread", room(p, "spread", -float(p["spread"]))),
-                ("width", room(p, "width", -0.7 * float(p["width"]))),
-            ]
-        return "Stereo", [
-            ("spread", room(p, "spread", 1.0 - float(p["spread"]))),
-            ("width", room(p, "width", 0.6)),
-            ("detune", room(p, "detune", 8.0)),
-            ("outputGain", -0.06),
-        ]
-    if key == "duck":
-        return "Duck", [
-            ("duck", toward(p, "duck", 0.9), EARLY),
-            ("echo", room(p, "echo", 0.5)),
-            ("echoFeedback", room(p, "echoFeedback", 0.25)),
-        ]
-    raise KeyError(key)
-
-
-def build_macros(stem: str, preset: dict) -> tuple[list[str], list[Route]]:
-    p = preset["params"]
-    names: list[str] = []
-    routes: list[Route] = []
-    for slot, design in enumerate(DESIGN[stem].split()):
-        source = SOURCES[slot]
-        key, _, accent = design.partition("+")
-        name, sends = move(key, p)
-        direct = {dest: route(source, dest, amount, *curve) for dest, amount, *curve in sends if amount}
-        motion: list[Route] = []
-        for send in ACCENTS[accent]:
-            dest, amount = send[:2]
-            if len(send) == 3:
-                motion.append(route(send[2], dest, amount, via=source))
-                continue
-            if dest in REACH:
-                amount = room(p, dest, amount * REACH[dest][0])
-            if amount:
-                direct[dest] = route(source, dest, amount, direct[dest].get("map") if dest in direct else None)
-        names.append(ACCENT_NAMES.get(accent, name))
-        routes.extend(direct.values())
-        routes.extend(motion)
-    return names, routes
 
 
 def rewritten(stem: str, preset: dict) -> dict:
-    kept = [r for r in own_routes(preset) if r.get("via") not in SOURCES]
-    names, macro_routes = build_macros(stem, preset)
-    return set_macros(preset, names, kept + macro_routes)
+    routes: list[Route] = [r for r in own_routes(preset) if r.get("via") not in SOURCES]
+    names: list[str] = []
+    for i, line in enumerate(DESIGN[stem]):
+        source = SOURCES[i]
+        name, sends = parse(line)
+        names.append(name)
+        for dest, amount, response in sends:
+            if response and response in LANES:
+                routes.append(route(LANES[response], dest, amount, via=source))
+            else:
+                routes.append(route(source, dest, amount, curve(response, RESPONSES)))
+    return set_macros(preset, names, routes)
 
 
 if __name__ == "__main__":
-    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=DESIGN, dests=DESTS))
+    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=DESIGN, dests=set(DESTS)))

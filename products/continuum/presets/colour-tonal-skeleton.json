@@ -111,7 +111,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Loosen",
+        "Bones",
         "Slide",
         "Spread",
         "Wide",
@@ -133,18 +133,38 @@
         },
         {
             "source": "Macro 1",
-            "dest": "morph",
-            "amount": -1.0
+            "dest": "texture",
+            "amount": 0.837,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
-            "dest": "reach",
-            "amount": -0.8
+            "dest": "shift",
+            "amount": 0.292
         },
         {
             "source": "Macro 1",
             "dest": "stretch",
-            "amount": -0.16
+            "amount": 0.294
         },
         {
             "source": "Macro 2",
@@ -266,6 +286,31 @@
             "source": "Macro 6",
             "dest": "resolve",
             "amount": 0.6
+        },
+        {
+            "source": "Macro 6",
+            "dest": "width",
+            "amount": -0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 7",
