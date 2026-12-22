@@ -176,7 +176,8 @@ inline Params modulated(const Params& params, const ModRoutes& routes, const Mod
     return Matrix::shown(params, modSums(routes, sources));
 }
 
-// The velocity of every hit Kick Stencil strikes for itself. One value, so the WAV dragged out is the hit the editor shows.
+// The velocity of every hit Kick Stencil strikes for itself. One value, so the WAV dragged out is the hit the editor
+// shows.
 inline constexpr float kFullVelocity = 1.0f;
 
 // Sources as they sit at a hit's first sample before anything moves: the hit's velocity and note, the

@@ -243,7 +243,8 @@ TEST_CASE("Kick Stencil Mutate is a single undo step", "[plugin][history]") {
         CHECK(model.get(kNudged[i]) == Approx(before[i]).epsilon(1.0e-4).margin(1.0e-4));
 }
 
-TEST_CASE("A fresh Kick Stencil instance's engine reads the factory preset the host and editor show", "[plugin][presets]") {
+TEST_CASE("A fresh Kick Stencil instance's engine reads the factory preset the host and editor show",
+          "[plugin][presets]") {
     juce::ScopedJuceInitialiser_GUI gui;
     dt::PluginProcessor proc;
     REQUIRE(proc.presets.currentIndex() == 0);
@@ -293,7 +294,8 @@ TEST_CASE("Kick Stencil restores a session whose click child is malformed, minus
     }
 }
 
-TEST_CASE("Kick Stencil wheel nudges coalesce into one undo step and a session load clears history", "[plugin][history]") {
+TEST_CASE("Kick Stencil wheel nudges coalesce into one undo step and a session load clears history",
+          "[plugin][history]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     dt::PluginProcessor processor;
     dt::PluginModel model(processor);
@@ -432,7 +434,8 @@ TEST_CASE("Automation never cancels the WAV export; a change that holds, a new c
     folder.deleteRecursively();
 }
 
-TEST_CASE("Kick Stencil PluginModel::end on non-history parameters does not drop prior undo steps", "[plugin][history]") {
+TEST_CASE("Kick Stencil PluginModel::end on non-history parameters does not drop prior undo steps",
+          "[plugin][history]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     dt::PluginProcessor proc;
     dt::PluginModel model(proc);
