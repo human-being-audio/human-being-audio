@@ -67,19 +67,22 @@ std::unique_ptr<Page> envelopePage(Context& ctx, std::shared_ptr<Pictured> pictu
     const auto view = std::make_shared<int>(0); // 0 = Contour, 1 = Darkness spectrum
     auto& g = p.display();
     g.setInsets(36.0f, 24.0f, 12.0f, 20.0f);
-    {
-        auto h = hba::kit::handle(ctx.model, "Contour", ParamId::dvnLength, ParamId::shape);
+    const Axis lenAxis{60.0f, 2000.0f, true};
+    for (const bool synced : {false, true}) {
+        auto h =
+            hba::kit::handle(ctx.model, "Contour", synced ? ParamId::dvnBeats : ParamId::dvnLength, ParamId::shape);
         h.follow = true;
-        const Axis lenAxis{60.0f, 2000.0f, true};
+        h.shown = [&ctx, synced] { return flagOf(ctx, ParamId::dvnSync) == synced; };
         h.place = [pictured, lenAxis](bool played) {
             const Pictures& now = played ? pictured->now() : pictured->rest();
             return visage::Point{lenAxis.unit(static_cast<float>(now.dvnLengthSec * 1000.0)),
                                  std::clamp(0.5f + 0.44f * static_cast<float>(now.shape), 0.06f, 0.94f)};
         };
         h.pick = [&ctx, lenAxis](visage::Point u) {
-            const double ms = static_cast<double>(lenAxis.value(u.x));
             const double sh = std::clamp((static_cast<double>(u.y) - 0.5) / 0.44, -1.0, 1.0);
-            ctx.model.set(ParamId::dvnLength, ctx.model.throughRoutes(ParamId::dvnLength, ms));
+            setWindowAt(
+                ctx, u.x, [&](double ms) { return lenAxis.unit(static_cast<float>(ms)); },
+                static_cast<double>(lenAxis.value(u.x)));
             ctx.model.set(ParamId::shape, ctx.model.throughRoutes(ParamId::shape, sh));
         };
         g.addHandle(std::move(h));
@@ -613,6 +616,7 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     p.toggle(ParamId::mixLock, "Lock Mix (Send mode)");
     p.toggle(ParamId::limit, "Limit");
     hba::kit::voicingColumn(p, voicing());
+    p.leftValue(ParamId::glide, "GLIDE", 170.0f);
     auto& levels = p.own<LevelPicture>(ctx);
     p.place(levels, kCentreX, 12.0f, kCentreW, 256.0f);
     p.valueAt(ParamId::mix, "MIX", 0, 0);

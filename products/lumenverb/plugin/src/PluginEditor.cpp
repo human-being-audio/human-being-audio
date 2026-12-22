@@ -6,7 +6,7 @@
 namespace ap {
 
 hba::host::StudioAboutConfig aboutConfig() {
-    // brand/logo/lumenverb-logotype-on-dark.svg is 1522.21 x 334 (brand/build.py).
+    // The width over the height of brand/logo/lumenverb-logotype-on-dark.svg (brand/build.py).
     auto cfg = hba::host::kitAboutConfig(1782.2f / 334.0f);
     cfg.wordmarkData = ui::brand::lumenverb_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::lumenverb_logotype_on_dark_svg.size);

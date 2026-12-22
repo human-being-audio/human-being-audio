@@ -1,0 +1,32 @@
+# The Tone page's Post Filter handle: a drag across changes the cutoff alone, at the ends of Resonance's travel too, and
+# a drag up or down reaches both ends.
+param filterModel 1
+param subLock 0
+param filterCutoff 1000
+param filterRes 1
+focus 5
+tick 30
+
+# Full resonance at 1 kHz (657, 515.6), across to 4 kHz (745.5)
+down 657 515.6
+drag 700 515.6
+drag 745.5 515.6
+up 745.5 515.6
+tick 10
+expect filterRes 1 0.005
+expect filterCutoff 4000 120
+# Down to none (706.4), and across again
+down 745.5 515.6
+drag 745.5 600
+drag 745.5 706.4
+up 745.5 706.4
+tick 10
+expect filterRes 0 0.005
+down 745.5 706.4
+drag 700 706.4
+drag 657 706.4
+up 657 706.4
+tick 10
+expect filterRes 0 0.005
+expect filterCutoff 1000 30
+expect gestures 0
