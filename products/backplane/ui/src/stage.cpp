@@ -7,6 +7,7 @@
 
 #include <hba/core/hash.h>
 #include <hba/kit/controls.h>
+#include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/pads.h>
 #include <hba/kit/play.h>
@@ -24,6 +25,8 @@
 namespace bn::ui {
 
 namespace {
+
+using hba::kit::Hotspot;
 
 constexpr float kPadX = 24.0f;
 constexpr float kTopY = 12.0f;
@@ -55,9 +58,47 @@ unsigned laneAccent(const Context& ctx, int lane, float alpha) {
     return (a << 24u) | (base & 0x00ffffffu);
 }
 
+Focus laneFocus(int lane) { return static_cast<Focus>(static_cast<int>(Focus::laneA) + lane); }
+
+std::string laneName(int lane) { return std::string("Lane ") + static_cast<char>('A' + lane); }
+
+std::string laneModules(const Context& ctx, int lane) {
+    const auto module = [&](int slot) {
+        const auto kind = static_cast<std::size_t>(std::clamp(choiceInt(ctx.model, laneModParam(lane, slot)), 0, 11));
+        return std::string(kModuleChoices[kind]);
+    };
+    return module(0) + ", " + module(1);
+}
+
+// Its three places, the row (its lane's page), M and S, step with the arrow keys.
 class LaneBusRow final : public Panel {
   public:
-    LaneBusRow(Context& ctx, int lane) : Panel(ctx), lane_(lane) {}
+    LaneBusRow(Context& ctx, int lane) : Panel(ctx), lane_(lane) {
+        const auto spot = [&](auto name, auto press) {
+            spots_.push_back(&add<Hotspot>(ctx, std::move(name), std::move(press)));
+            spots_.back()->setRow(&spots_);
+        };
+        spot(
+            [this] {
+                const auto mode =
+                    static_cast<SplitMode>(std::clamp(choiceInt(context_.model, ParamId::splitMode), 0, 3));
+                return laneName(lane_) + " row" + (context_.focus == laneFocus(lane_) ? ", open" : "") + ", " +
+                       std::string(laneRoleName(mode, lane_)) + ", " + laneModules(context_, lane_) + ", " +
+                       valueOf(laneGainParam(lane_)) + ", width " + valueOf(laneWidthParam(lane_));
+            },
+            [this] { open(); });
+        spot([this] { return "Mute " + laneName(lane_) + (isOn(laneMuteParam(lane_)) ? ", on" : ", off"); },
+             [this] { toggle(laneMuteParam(lane_)); });
+        spot([this] { return "Solo " + laneName(lane_) + (isOn(laneSoloParam(lane_)) ? ", on" : ", off"); },
+             [this] { toggle(laneSoloParam(lane_)); });
+    }
+
+    void resized() override {
+        const auto b = buttons();
+        spots_[0]->setBounds(0.0f, 0.0f, std::max(0.0f, b.muteX - context_.px(5.0f)), height());
+        spots_[1]->setBounds(b.muteX, b.y, b.w, b.h);
+        spots_[2]->setBounds(b.soloX, b.y, b.w, b.h);
+    }
 
     void mouseEnter(const visage::MouseEvent&) override {
         hovered_ = true;
@@ -71,37 +112,18 @@ class LaneBusRow final : public Panel {
         if (!e.isLeftButton())
             return;
         const float x = e.position.x;
-        const float w = width();
-        const float btnW = context_.px(22.0f);
-        const float rightPad = context_.px(10.0f);
-        const float soloX = w - rightPad - btnW;
-        const float muteX = soloX - context_.px(5.0f) - btnW;
-
-        if (x >= muteX && x <= muteX + btnW) {
-            const ParamId pid = laneMuteParam(lane_);
-            const float next = context_.model.get(pid) >= 0.5f ? 0.0f : 1.0f;
-            context_.model.begin(pid);
-            context_.model.set(pid, next);
-            context_.model.end(pid);
-            redraw();
-            return;
-        }
-        if (x >= soloX && x <= soloX + btnW) {
-            const ParamId pid = laneSoloParam(lane_);
-            const float next = context_.model.get(pid) >= 0.5f ? 0.0f : 1.0f;
-            context_.model.begin(pid);
-            context_.model.set(pid, next);
-            context_.model.end(pid);
-            redraw();
-            return;
-        }
-        context_.setFocus(static_cast<Focus>(static_cast<int>(Focus::laneA) + lane_));
-        redraw();
+        const auto b = buttons();
+        if (x >= b.muteX && x <= b.muteX + b.w)
+            toggle(laneMuteParam(lane_));
+        else if (x >= b.soloX && x <= b.soloX + b.w)
+            toggle(laneSoloParam(lane_));
+        else
+            open();
     }
 
     void tick() override {
         const auto& v = context_.model.visuals();
-        const bool sel = context_.focus == static_cast<Focus>(static_cast<int>(Focus::laneA) + lane_);
+        const bool sel = context_.focus == laneFocus(lane_);
         const bool anySolo = context_.model.get(ParamId::laneASolo) >= 0.5f ||
                              context_.model.get(ParamId::laneBSolo) >= 0.5f ||
                              context_.model.get(ParamId::laneCSolo) >= 0.5f;
@@ -118,6 +140,8 @@ class LaneBusRow final : public Panel {
         if (!hasKey_ || key != lastKey_) {
             hasKey_ = true;
             lastKey_ = key;
+            for (auto* spot : spots_)
+                spot->sync();
             redraw();
         }
     }
@@ -128,7 +152,7 @@ class LaneBusRow final : public Panel {
         const float w = width();
         const float h = height();
         const float r = context_.px(4.0f);
-        const bool sel = context_.focus == static_cast<Focus>(static_cast<int>(Focus::laneA) + lane_);
+        const bool sel = context_.focus == laneFocus(lane_);
         const bool muted = context_.model.get(laneMuteParam(lane_)) >= 0.5f;
         const bool soloed = context_.model.get(laneSoloParam(lane_)) >= 0.5f;
         const bool anySolo = context_.model.get(ParamId::laneASolo) >= 0.5f ||
@@ -218,12 +242,7 @@ class LaneBusRow final : public Panel {
             }
         }
 
-        const float btnW = context_.px(22.0f);
-        const float btnH = context_.px(19.0f);
-        const float btnY = (h - btnH) * 0.5f;
-        const float rightPad = context_.px(10.0f);
-        const float soloX = w - rightPad - btnW;
-        const float muteX = soloX - context_.px(5.0f) - btnW;
+        const auto [muteX, soloX, btnY, btnW, btnH] = buttons();
 
         const std::string gainTxt = formatValue(spec(laneGainParam(lane_)), context_.model.get(laneGainParam(lane_)));
         const std::string widthTxt =
@@ -244,7 +263,33 @@ class LaneBusRow final : public Panel {
     }
 
   private:
+    struct Buttons {
+        float muteX, soloX, y, w, h;
+    };
+    Buttons buttons() const {
+        const float w = context_.px(22.0f);
+        const float h = context_.px(19.0f);
+        const float soloX = width() - context_.px(10.0f) - w;
+        return {soloX - context_.px(5.0f) - w, soloX, (height() - h) * 0.5f, w, h};
+    }
+
+    bool isOn(ParamId id) const { return context_.model.get(id) >= 0.5f; }
+    std::string valueOf(ParamId id) const { return formatValue(spec(id), context_.model.get(id)); }
+
+    void toggle(ParamId id) {
+        context_.model.begin(id);
+        context_.model.set(id, isOn(id) ? 0.0f : 1.0f);
+        context_.model.end(id);
+        redraw();
+    }
+
+    void open() {
+        context_.setFocus(laneFocus(lane_));
+        redraw();
+    }
+
     int lane_;
+    std::vector<Hotspot*> spots_;
     bool hovered_ = false;
     bool hasKey_ = false;
     std::uint64_t lastKey_ = 0;
@@ -441,7 +486,19 @@ class StationPlate final : public Panel {
     StationPlate(Context& ctx, Focus target, std::string title, std::function<std::string()> detail,
                  std::function<bool()> activeDot)
         : Panel(ctx), target_(target), title_(std::move(title)), detail_(std::move(detail)),
-          activeDot_(std::move(activeDot)) {}
+          activeDot_(std::move(activeDot)),
+          spot_(add<Hotspot>(
+              ctx,
+              [this] {
+                  const int lane = static_cast<int>(target_) - static_cast<int>(Focus::laneA);
+                  return title_ + " page" + (context_.focus == target_ ? ", open" : "") + ", " +
+                         (lane >= 0 && lane < kLaneCount ? laneModules(context_, lane) : detail_());
+              },
+              [this] { open(); })) {}
+
+    Hotspot& spot() { return spot_; }
+
+    void resized() override { spot_.setBounds(0.0f, 0.0f, width(), height()); }
 
     void mouseEnter(const visage::MouseEvent&) override {
         hovered_ = true;
@@ -452,13 +509,8 @@ class StationPlate final : public Panel {
         redraw();
     }
     void mouseDown(const visage::MouseEvent& e) override {
-        if (!e.isLeftButton())
-            return;
-        if (target_ == Focus::motion)
-            context_.setMotion(context_.motionTab);
-        else
-            context_.setFocus(target_);
-        redraw();
+        if (e.isLeftButton())
+            open();
     }
 
     void tick() override {
@@ -469,6 +521,7 @@ class StationPlate final : public Panel {
             lastSel_ = sel;
             lastAct_ = act;
             lastDet_ = det;
+            spot_.sync();
             redraw();
         }
     }
@@ -504,10 +557,19 @@ class StationPlate final : public Panel {
     }
 
   private:
+    void open() {
+        if (target_ == Focus::motion)
+            context_.setMotion(context_.motionTab);
+        else
+            context_.setFocus(target_);
+        redraw();
+    }
+
     Focus target_;
     std::string title_;
     std::function<std::string()> detail_;
     std::function<bool()> activeDot_;
+    Hotspot& spot_;
     bool hovered_ = false;
     bool lastSel_ = false;
     bool lastAct_ = false;
@@ -540,7 +602,7 @@ class Stage final : public Panel {
         addChild(&dragOut_);
 
         stations_.push_back(std::make_unique<StationPlate>(
-            ctx, Focus::split, "SPLIT",
+            ctx, Focus::split, "Split",
             [this] {
                 const int sm = std::clamp(choiceInt(context_.model, ParamId::splitMode), 0, 3);
                 return std::string(kSplitModeChoices[static_cast<std::size_t>(sm)]) + " \xc2\xb7 " +
@@ -549,9 +611,8 @@ class Stage final : public Panel {
             [] { return true; }));
 
         for (int lane = 0; lane < kLaneCount; ++lane) {
-            const char letter = static_cast<char>('A' + lane);
             stations_.push_back(std::make_unique<StationPlate>(
-                ctx, static_cast<Focus>(static_cast<int>(Focus::laneA) + lane), std::string("LANE ") + letter,
+                ctx, laneFocus(lane), laneName(lane),
                 [this, lane] {
                     const int m1 = std::clamp(choiceInt(context_.model, laneModParam(lane, 0)), 0, 11);
                     const int m2 = std::clamp(choiceInt(context_.model, laneModParam(lane, 1)), 0, 11);
@@ -565,7 +626,7 @@ class Stage final : public Panel {
         }
 
         stations_.push_back(std::make_unique<StationPlate>(
-            ctx, Focus::lutLab, "LUT LAB",
+            ctx, Focus::lutLab, "LUT Lab",
             [this] {
                 return "Drive " + formatValue(spec(ParamId::curveDrive), context_.model.get(ParamId::curveDrive));
             },
@@ -578,7 +639,7 @@ class Stage final : public Panel {
             }));
 
         stations_.push_back(std::make_unique<StationPlate>(
-            ctx, Focus::master, "MASTER",
+            ctx, Focus::master, "Master",
             [this] {
                 static constexpr std::array<const char*, 4> kShort{"LP", "BP", "HP", "Notch"};
                 const int fm = std::clamp(choiceInt(context_.model, ParamId::filterMode), 0, 3);
@@ -588,7 +649,7 @@ class Stage final : public Panel {
             [this] { return context_.model.get(ParamId::subShield) >= 0.5f; }));
 
         stations_.push_back(std::make_unique<StationPlate>(
-            ctx, Focus::motion, "MOTION",
+            ctx, Focus::motion, "Motion",
             [this] {
                 int active = 0;
                 for (int s = 0; s < kModSlotCount; ++s)
@@ -599,8 +660,11 @@ class Stage final : public Panel {
             },
             [this] { return context_.model.get(ParamId::motion) > 0.01f; }));
 
-        for (auto& st : stations_)
+        for (auto& st : stations_) {
             addChild(st.get());
+            stationSpots_.push_back(&st->spot());
+            st->spot().setRow(&stationSpots_);
+        }
     }
 
     void resized() override {
@@ -646,6 +710,7 @@ class Stage final : public Panel {
     WorkbenchHero hero_;
     hba::kit::DragOut dragOut_;
     std::vector<std::unique_ptr<StationPlate>> stations_;
+    std::vector<Hotspot*> stationSpots_;
 };
 
 } // namespace
