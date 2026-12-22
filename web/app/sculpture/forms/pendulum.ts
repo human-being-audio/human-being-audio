@@ -5,7 +5,7 @@
 // speed up until they fuse into a tone, flashing the fusion horizon, and it locks into the Beat-1
 // bar. Each pillar it lands on lights and gives. Holding drops another every beat.
 
-import type { Mesh, UniformNode } from "three/webgpu";
+import type { Mesh, Node, UniformNode } from "three/webgpu";
 
 import { followHand, handInGroup } from "./hand.ts";
 import type { FormBuilder } from "./index.ts";
@@ -62,13 +62,11 @@ const pendulum: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
   accent,
   helpers,
+  solids,
 }) => {
   const {
-    Fn,
     float,
     vec3,
     mix,
@@ -81,8 +79,7 @@ const pendulum: FormBuilder = ({
     positionLocal,
     TWO_PI,
   } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
-    helpers;
+  const { deform, displace, glassMaterial, lightPipe } = helpers;
 
   const crimson = vec3(0.95, 0.28, 0.34);
   const cyan = vec3(0.2, 0.84, 0.94);
@@ -100,7 +97,7 @@ const pendulum: FormBuilder = ({
   const lockFlash = uniform(0);
   const fuseFlash = uniform(0);
 
-  const displace = Fn(() => {
+  const struck = (p: Node<"vec3">): Node<"vec3"> => {
     const wave = sin(
       norm.mul(TWO_PI.mul(3)).sub(U.bars.mul(TWO_PI.div(2)))
     ).mul(mix(float(0.03), float(0.18), U.slice));
@@ -109,42 +106,36 @@ const pendulum: FormBuilder = ({
       .mul(mix(float(0.16), float(0.42), U.open).add(U.hit.mul(0.24)))
       .add(wave)
       .sub(landing.y);
-    const shimmer = cos(
-      positionLocal.y.mul(10).add(U.time.mul(2.2)).add(norm.mul(TWO_PI))
-    )
+    const shimmer = cos(p.y.mul(10).add(U.time.mul(2.2)).add(norm.mul(TWO_PI)))
       .mul(U.chaos)
       .mul(0.035);
     return vec3(
       shimmer,
-      lift.mul(positionLocal.y.add(0.5)),
+      lift.mul(p.y.add(0.5)),
       sin(norm.mul(TWO_PI).add(U.formant.mul(TWO_PI))).mul(0.04)
     );
-  })();
+  };
 
-  const pos = deform(positionLocal.add(displace));
   const mat = glassMaterial({
+    film: [220, 740],
     color: 0xf6_ec_ec,
-    flatShading: true,
-    roughness: 0.14,
+    metalness: 1,
+    roughness: 0.15,
   });
-  mat.positionNode = pos;
-  mat.iridescenceThicknessNode = filmThickness(220, 740);
-  const seam = printIn(mat, solid);
+  mat.positionNode = displace(struck);
   const tint = mix(crimson, cyan, norm.mul(norm));
+  mat.colorNode = mix(vec3(0.95), tint, 0.5);
   mat.emissiveNode = tint
-    .mul(abs(displace.y).mul(1.9).add(0.08))
+    .mul(abs(struck(positionLocal).y).mul(0.5).add(0.03))
     .add(mix(tint, white, 0.5).mul(landing.x.mul(2.4)))
-    .add(accent.mul(seam.mul(1.5)))
     .add(crimson.mul(U.hit.mul(0.45)));
 
-  const pillarGeo = new THREE.BoxGeometry(0.056, 0.78, 0.28, 2, 12, 4);
+  const pillarGeo = solids.slab(0.062, 0.78, 0.28, {
+    bevel: 4,
+    radius: 0.027,
+    segments: [1, 14, 3],
+  });
   const pillars = new THREE.InstancedMesh(pillarGeo, mat, PILLAR_COUNT);
-  const wire = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.056, 0.78, 0.28, 1, 5, 2),
-    wireMaterial(crimson, wireOpacity),
-    PILLAR_COUNT
-  );
-  wire.material.positionNode = pos;
 
   // Compress horizontal spacing geometrically (ballistic acceleration toward Beat 1 on the right)
   const m = new THREE.Matrix4();
@@ -166,43 +157,39 @@ const pendulum: FormBuilder = ({
     pillarX.push(x);
     restTop.push(y + 0.39 * h);
   }
-  wire.instanceMatrix = pillars.instanceMatrix;
 
-  // Cyan 30 Hz fusion horizon bar bisecting the pillars
-  const horizonMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x0e_14_18,
-    metalness: 0.45,
-    roughness: 0.18,
+  // The 30 Hz fusion horizon: a line of cyan light along either side of the pillars.
+  const horizonMat = lightPipe(
+    cyan.mul(float(0.65).add(U.hit.mul(0.65)).add(fuseFlash.mul(1.8)))
+  );
+  const horizonBars = [-1, 1].map((side) => {
+    const bar = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.014, 2.06, 6, 16, 24).rotateZ(Math.PI / 2),
+      horizonMat
+    );
+    bar.position.set(0, 0.04, side * 0.21);
+    return bar;
   });
-  horizonMat.emissiveNode = cyan.mul(
-    float(0.65)
-      .add(U.hit.mul(0.65))
-      .add(fuseFlash.mul(1.8))
-      .add(printIn(horizonMat, solid))
-  );
-  const horizonBar = new THREE.Mesh(
-    new THREE.BoxGeometry(2.14, 0.028, 0.36),
-    horizonMat
-  );
-  horizonBar.position.y = 0.04;
 
   // Monolithic Beat-1 boundary bar on the right edge
-  const lockMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x16_10_12,
-    metalness: 0.6,
-    roughness: 0.16,
-  });
+  const lockMat = glassMaterial({ film: [300, 620], roughness: 0.12 });
+  lockMat.positionNode = deform(positionLocal);
+  lockMat.colorNode = mix(vec3(0.95), accent, 0.6);
   lockMat.emissiveNode = accent
-    .mul(float(0.8).add(U.hit.mul(0.95)).add(printIn(lockMat, solid)))
+    .mul(float(0.16).add(U.hit.mul(0.95)))
     .add(white.mul(lockFlash.mul(2.4)));
   const lockBar = new THREE.Mesh(
-    new THREE.BoxGeometry(0.068, 1.18, 0.36),
+    solids.slab(0.072, 1.22, 0.42, {
+      bevel: 5,
+      radius: 0.034,
+      segments: [1, 12, 1],
+    }),
     lockMat
   );
   lockBar.position.set(1.04, 0.05, 0);
 
   // The balls a hand drops, hot crimson slowing to cyan as their hits fuse.
-  const ballGeometry = new THREE.SphereGeometry(BALL_RADIUS, 20, 14);
+  const ballGeometry = new THREE.SphereGeometry(BALL_RADIUS, 32, 20);
   const balls: Ball[] = Array.from({ length: BALLS }, () => {
     const heat = uniform(0);
     const fade = uniform(1);
@@ -212,9 +199,8 @@ const pendulum: FormBuilder = ({
       transparent: true,
     });
     material.colorNode = vec3(0.04);
-    const shown = fade.mul(solid);
-    material.emissiveNode = mix(crimson, cyan, heat).mul(3.2).mul(shown);
-    material.opacityNode = shown;
+    material.emissiveNode = mix(crimson, cyan, heat).mul(3.2).mul(fade);
+    material.opacityNode = fade;
     const mesh = new THREE.Mesh(ballGeometry, material);
     mesh.visible = false;
     group.add(mesh);
@@ -234,7 +220,7 @@ const pendulum: FormBuilder = ({
     };
   });
 
-  group.add(pillars, wire, horizonBar, lockBar);
+  group.add(pillars, ...horizonBars, lockBar);
   group.rotation.x = 0.16;
   let azimuth = 0;
   pillars.onBeforeRender = (_renderer, _scene, camera) => {

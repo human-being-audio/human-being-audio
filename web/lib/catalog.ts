@@ -629,7 +629,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Silk, Cloud & Prism extrema-locked grains",
-        "Rate-aware mid-overlap WSOLA phase continuation, C² Tukey-to-Hann² adaptive grain windows, measured stereo coherence loudness compensation, and per-grain upward-pitch anti-aliasing keep pads silky smooth and attacks crisp across four octaves.",
+        "Rate-aware mid-overlap WSOLA phase continuation, Tukey-to-Hann² grain windows that fade in from silence and back to it at every setting, measured stereo coherence loudness compensation, and per-grain upward-pitch anti-aliasing keep pads silky smooth and attacks crisp across four octaves.",
       ],
       [
         "23 studio filters, Mono Sub Lock & Kronecker Halo",

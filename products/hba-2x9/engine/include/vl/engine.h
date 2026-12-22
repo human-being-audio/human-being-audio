@@ -242,7 +242,8 @@ class Engine {
 
     static void renderChord(const Params& params, double sampleRate, const std::vector<int>& notes, double holdSeconds,
                             double tailSeconds, int oversamplingFactor, std::vector<float>& outL,
-                            std::vector<float>& outR);
+                            std::vector<float>& outR, const ModMatrix& matrix = defaultModMatrix(),
+                            const LfoCurves& curves = defaultLfoCurves());
 
   private:
     struct Impl;

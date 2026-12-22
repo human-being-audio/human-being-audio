@@ -40,20 +40,10 @@ const helix: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
-  accent,
   helpers,
 }) => {
   const { vec3, cos, sin, uniform, uv, PI, TWO_PI } = TSL;
-  const {
-    displace,
-    printIn,
-    filmThickness,
-    glassMaterial,
-    wireMaterial,
-    spectrum,
-  } = helpers;
+  const { displace, glassMaterial, lightPipe, spectrum } = helpers;
   const cyan = vec3(0.28, 0.78, 0.96);
 
   // Where the swells are (0–1 per swell), and how fast they run (0 → 1 as they run fast).
@@ -67,44 +57,27 @@ const helix: FormBuilder = ({
   const depth = speed.mul(SWELL_DEPTH_FAST).add(SWELL_DEPTH);
 
   // The swells ride on the knot's normals; its shading stays the knot's own.
-  const { position: pos, shaded } = displace((_p, n) =>
-    n.mul(swell.mul(depth))
-  );
   const mat = glassMaterial({
+    film: [260, 880],
     color: 0xe6_f2_f8,
-    metalness: 0.76,
+    metalness: 1,
     roughness: 0.12,
   });
-  mat.positionNode = shaded;
-  mat.iridescenceThicknessNode = filmThickness(260, 880);
+  mat.positionNode = displace((_p, n) => n.mul(swell.mul(depth)));
   mat.emissiveNode = cyan
     .mul(0.1)
-    .add(accent.mul(printIn(mat, solid).mul(1.6)))
     // A swell's colour climbs the spectrum as it climbs the knot, so the eye reads which way it goes.
     .add(spectrum(along.mul(0.78)).mul(swell.mul(speed.mul(2.4).add(1.6))));
   const knotMesh = new THREE.Mesh(
     new THREE.TorusKnotGeometry(0.76, 0.17, 400, 32, 2, 3),
     mat
   );
-  const knotWire = new THREE.Mesh(
-    new THREE.TorusKnotGeometry(0.76, 0.17, 140, 10, 2, 3),
-    wireMaterial(cyan, wireOpacity)
-  );
-  knotWire.material.positionNode = pos;
-  const anchorMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x0a_0d_12,
-    metalness: 0.4,
-    roughness: 0.3,
-  });
-  anchorMat.emissiveNode = vec3(0.3, 0.88, 0.65)
-    .mul(0.9)
-    .add(accent.mul(printIn(anchorMat, solid)));
   const anchor = new THREE.Mesh(
-    new THREE.TorusGeometry(0.46, 0.03, 12, 192),
-    anchorMat
+    new THREE.TorusGeometry(0.46, 0.032, 16, 192),
+    lightPipe(vec3(0.3, 0.88, 0.65).mul(0.75))
   );
   anchor.rotation.x = Math.PI * 0.5;
-  group.add(knotMesh, knotWire, anchor);
+  group.add(knotMesh, anchor);
 
   const up = new THREE.Vector3(0, 1, 0);
   const tilt = new THREE.Quaternion();

@@ -495,7 +495,7 @@ constexpr ModDestInfo modDestInfo(ModDest d) noexcept {
     case ModDest::filterBalance:
         return {ParamId::filterBalance, 1.0};
     case ModDest::phaserFreq:
-        return {ParamId::count, 1.0};
+        return {ParamId::count, 1.0, false};
     case ModDest::pan:
         return {ParamId::count, 1.0};
     case ModDest::hyperDetune:

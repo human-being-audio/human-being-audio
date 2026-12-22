@@ -13,6 +13,13 @@ import type { FormBuilder } from "./index.ts";
 
 const BLADE_COUNT = 8;
 const ROOM_RADIUS = 0.98;
+const BLADE_LENGTH = 1.05;
+const BLADE_WIDTH = 0.36;
+// The arc a blade is bent along, how far out it sits, how far it turns in and how far it leans.
+const BLADE_ARC = 0.56;
+const BLADE_AT = 0.52;
+const BLADE_TURN = 0.5;
+const BLADE_LEAN = 0.13;
 // Claps still sounding at once.
 const CLAPS = 3;
 // A clap's direct sound and its two early reflections, each later and fainter.
@@ -58,11 +65,9 @@ const iris: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
   accent,
   helpers,
-  addons,
+  solids,
 }) => {
   const {
     Fn,
@@ -85,8 +90,7 @@ const iris: FormBuilder = ({
     modelWorldMatrixInverse,
     TWO_PI,
   } = TSL;
-  const { displace, printIn, filmThickness, glassMaterial, wireMaterial } =
-    helpers;
+  const { deform, displace, glassMaterial, lightPipe } = helpers;
 
   const cobalt = vec3(0.28, 0.66, 0.96);
   const aqua = vec3(0.22, 0.86, 0.78);
@@ -137,8 +141,8 @@ const iris: FormBuilder = ({
       .mul(U.chaos)
       .mul(0.035);
     return vec3(
-      radial,
-      ripple,
+      cos(phase).mul(radial),
+      sin(phase).mul(radial).add(ripple),
       sin(phase.add(U.formant.mul(TWO_PI))).mul(0.06)
     );
   });
@@ -154,65 +158,99 @@ const iris: FormBuilder = ({
   );
   const fleck = step(float(1).sub(room.min(1).mul(FLECK_SHARE)), draw);
 
-  const { position, shaded } = displace((p) => breathe(p));
+  const shaded = displace((p) => breathe(p));
   const mat = glassMaterial({
+    film: [220, 820],
     color: 0xd8_e8_f6,
-    roughness: 0.12,
+    metalness: 1,
+    roughness: 0.14,
   });
   mat.positionNode = shaded;
-  mat.iridescenceThicknessNode = filmThickness(220, 820);
-  const seam = printIn(mat, solid);
   const tint = mix(cobalt, aqua, sin(phase).mul(0.5).add(0.5));
   mat.emissiveNode = tint
-    .mul(abs(breathe(TSL.positionLocal).x).mul(0.8).add(0.04))
-    .add(accent.mul(seam.mul(1.6)))
+    .mul(abs(breathe(TSL.positionLocal).z).mul(0.8).add(0.03))
     .add(tint.mul(U.hit.mul(0.45)))
     .add(aqua.mul(frontsAt(local).mul(4.5)))
     .add(mix(white, ice, frozen).mul(fleck.mul(room.min(1).mul(1.4).add(0.6))))
     .add(ice.mul(frozen.mul(room.min(1)).mul(0.3)));
 
-  const bladeGeo = new addons.RoundedBoxGeometry(0.68, 0.24, 0.05, 2, 0.021);
+  // A blade is a crescent: a slab bent along an arc about the iris's middle and tapered to its tips.
+  const bladeGeo = solids.slab(BLADE_LENGTH, BLADE_WIDTH, 0.03, {
+    radius: 0.013,
+    segments: [40, 5, 1],
+  });
+  const at = bladeGeo.getAttribute("position");
+  const facing = bladeGeo.getAttribute("normal");
+  for (let i = 0; i < at.count; i += 1) {
+    const turn = at.getX(i) / BLADE_ARC;
+    const tip = Math.abs(at.getX(i) / BLADE_LENGTH) * 2;
+    const reach = BLADE_ARC + at.getY(i) * (1 - 0.72 * tip ** 2.2);
+    at.setXY(i, Math.sin(turn) * reach, Math.cos(turn) * reach - BLADE_ARC);
+    const x = facing.getX(i);
+    const y = facing.getY(i);
+    facing.setXY(
+      i,
+      x * Math.cos(turn) + y * Math.sin(turn),
+      y * Math.cos(turn) - x * Math.sin(turn)
+    );
+  }
   const blades = new THREE.InstancedMesh(bladeGeo, mat, BLADE_COUNT);
-  const wire = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.68, 0.24, 0.05, 6, 3, 1),
-    wireMaterial(cobalt, wireOpacity),
-    BLADE_COUNT
-  );
-  wire.material.positionNode = position;
 
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const s = new THREE.Vector3(1, 1, 1);
   const v = new THREE.Vector3();
   const zAxis = new THREE.Vector3(0, 0, 1);
+  const lean = new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(0, 1, 0),
+    BLADE_LEAN
+  );
   for (let i = 0; i < BLADE_COUNT; i += 1) {
     const angle = (i / BLADE_COUNT) * Math.PI * 2;
-    const radius = 0.68;
-    v.set(
-      Math.cos(angle) * radius,
-      Math.sin(angle) * radius,
-      (i % 2) * 0.04 - 0.02
-    );
-    q.setFromAxisAngle(zAxis, angle + 0.52);
+    v.set(Math.cos(angle) * BLADE_AT, Math.sin(angle) * BLADE_AT, 0);
+    // Leaning along its length, each blade passes under the next and over the one before.
+    q.setFromAxisAngle(zAxis, angle - Math.PI / 2 + BLADE_TURN).multiply(lean);
     m.compose(v, q, s);
     blades.setMatrixAt(i, m);
   }
-  wire.instanceMatrix = blades.instanceMatrix;
 
-  const ringMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x0b_0f_16,
-    metalness: 0.45,
-    roughness: 0.22,
+  // The mount: a machined ring, lit from inside.
+  const mountMat = glassMaterial({
+    color: 0xc4_ca_d8,
+    film: [240, 480],
+    iridescence: 0.4,
+    metalness: 1,
+    roughness: 0.24,
   });
-  ringMat.emissiveNode = accent
-    .mul(float(0.65).add(U.hit.mul(0.8)).add(printIn(ringMat, solid)))
-    .add(white.mul(frontsAt(local).mul(3)))
-    .add(ice.mul(frozen.mul(room.min(1)).mul(1.2)));
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(ROOM_RADIUS, 0.028, 12, 192),
-    ringMat
+  mountMat.positionNode = deform(TSL.positionLocal);
+  const mount = new THREE.Mesh(
+    solids
+      .turned(
+        [
+          [1.02, -0.06],
+          [1.1, -0.06],
+          [1.1, -0.02],
+          [1.085, 0],
+          [1.1, 0.02],
+          [1.1, 0.06],
+          [1.02, 0.06],
+          [1.02, -0.06],
+        ],
+        { chamfer: 0.01, turns: 192 }
+      )
+      .rotateX(Math.PI / 2),
+    mountMat
   );
-  group.add(blades, wire, ring);
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(ROOM_RADIUS, 0.03, 16, 192),
+    lightPipe(
+      accent
+        .mul(float(0.6).add(U.hit.mul(0.8)))
+        .add(white.mul(frontsAt(local).mul(3)))
+        .add(ice.mul(frozen.mul(room.min(1)).mul(1.2)))
+    )
+  );
+  group.add(blades, mount, ring);
 
   const up = new THREE.Vector3(0, 1, 0);
   const xAxis = new THREE.Vector3(1, 0, 0);

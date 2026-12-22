@@ -5,7 +5,7 @@
 // it springs home. A tap fuses all three into one sound, which splits apart again past where they
 // were before they settle.
 
-import type { Vector3 } from "three/webgpu";
+import type { Node, Vector3 } from "three/webgpu";
 
 import { acrossEyeSq, followHand, handInGroup } from "./hand.ts";
 import type { FormBuilder } from "./index.ts";
@@ -43,9 +43,6 @@ const triad: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
-  accent,
   helpers,
 }) => {
   const {
@@ -63,19 +60,11 @@ const triad: FormBuilder = ({
     instanceIndex,
     positionLocal,
     positionGeometry,
-    normalLocal,
     mx_noise_float,
     mx_noise_vec3,
     uniform,
   } = TSL;
-  const {
-    deform,
-    displace,
-    printIn,
-    filmThickness,
-    glassMaterial,
-    wireMaterial,
-  } = helpers;
+  const { deform, displace, glassMaterial, lightPipe } = helpers;
   const cyan = vec3(0.22, 0.91, 1);
   const magenta = vec3(1, 0.36, 0.74);
   const amber = vec3(1, 0.7, 0.24);
@@ -84,7 +73,11 @@ const triad: FormBuilder = ({
   const fused = uniform(0);
 
   // Sines: a smooth body rippling with a single standing wave.
-  const sineMat = glassMaterial({ roughness: 0.1 });
+  const sineMat = glassMaterial({
+    film: [220, 760],
+    metalness: 1,
+    roughness: 0.1,
+  });
   const sine = displace((p) =>
     TSL.normalize(p).mul(
       sin(
@@ -92,57 +85,44 @@ const triad: FormBuilder = ({
       ).mul(mix(float(0.012), float(0.032), U.open))
     )
   );
-  sineMat.positionNode = sine.shaded;
-  sineMat.iridescenceThicknessNode = filmThickness(220, 760);
-  sineMat.emissiveNode = cyan
-    .mul(
-      float(0.08)
-        .add(U.hit.mul(0.6))
-        .add(solo[0].mul(SOLO_GLOW))
-        .add(fused.mul(FUSE_GLOW))
-    )
-    .add(accent.mul(printIn(sineMat, solid).mul(1.6)));
-  const sines = new THREE.Mesh(new THREE.SphereGeometry(0.34, 96, 64), sineMat);
-  const sinesWire = new THREE.Mesh(
-    new THREE.SphereGeometry(0.34, 20, 12),
-    wireMaterial(cyan, wireOpacity)
+  sineMat.positionNode = sine;
+  sineMat.colorNode = mix(vec3(0.95), cyan, 0.35);
+  sineMat.emissiveNode = cyan.mul(
+    float(0.08)
+      .add(U.hit.mul(0.6))
+      .add(solo[0].mul(SOLO_GLOW))
+      .add(fused.mul(FUSE_GLOW))
   );
-  sinesWire.material.positionNode = sine.position;
-  sines.add(sinesWire);
+  const sines = new THREE.Mesh(new THREE.SphereGeometry(0.34, 96, 64), sineMat);
 
   // Transients: spikes that punch out on every beat.
   const beat = exp(fract(U.bars.mul(4)).mul(-7));
-  const spike = pow(
-    clamp(mx_noise_float(TSL.normalize(positionGeometry).mul(6.5)), 0, 1),
-    float(2.2)
-  )
-    .mul(mix(float(0.2), float(0.46), U.slice))
-    .mul(float(0.55).add(beat.mul(0.45)).add(U.hit.mul(0.5)));
+  const punch = mix(float(0.24), float(0.5), U.slice).mul(
+    float(0.55).add(beat.mul(0.45)).add(U.hit.mul(0.5))
+  );
+  const spikeAt = (p: Node<"vec3">): Node<"float"> =>
+    pow(clamp(mx_noise_float(TSL.normalize(p).mul(5.2)), 0, 1), float(1.9)).mul(
+      punch
+    );
+  const spike = spikeAt(positionGeometry);
   const urchinMat = glassMaterial({
     color: 0xf0_dd_e8,
-    flatShading: true,
-    roughness: 0.16,
+    metalness: 1,
+    roughness: 0.14,
   });
-  urchinMat.positionNode = deform(positionLocal.add(normalLocal.mul(spike)));
-  urchinMat.emissiveNode = magenta
-    .mul(
-      spike
-        .mul(2.2)
-        .add(beat.mul(0.06))
-        .add(solo[1].mul(SOLO_GLOW))
-        .add(fused.mul(FUSE_GLOW))
-    )
-    .add(accent.mul(printIn(urchinMat, solid).mul(1.6)));
+  urchinMat.positionNode = displace((p) => TSL.normalize(p).mul(spikeAt(p)));
+  urchinMat.colorNode = mix(vec3(0.95), magenta, 0.45);
+  urchinMat.emissiveNode = magenta.mul(
+    spike
+      .mul(2.2)
+      .add(beat.mul(0.06))
+      .add(solo[1].mul(SOLO_GLOW))
+      .add(fused.mul(FUSE_GLOW))
+  );
   const transients = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.26, 12),
+    new THREE.SphereGeometry(0.26, 144, 96),
     urchinMat
   );
-  const urchinWire = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.26, 2),
-    wireMaterial(magenta, wireOpacity)
-  );
-  urchinWire.material.positionNode = urchinMat.positionNode;
-  transients.add(urchinWire);
 
   // Noise: a swarm of grains in a ball, tumbling and stirred by Chaos.
   const GRAINS = 720;
@@ -154,10 +134,10 @@ const triad: FormBuilder = ({
     mix(float(0.02), float(0.12), U.chaos)
   );
   const grainMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x20_18_0c,
+    color: 0xe0_a8_48,
     flatShading: true,
-    metalness: 0.6,
-    roughness: 0.35,
+    metalness: 1,
+    roughness: 0.22,
   });
   const tumble = rotate(
     positionLocal.mul(float(1).add(U.hit)),
@@ -170,42 +150,27 @@ const triad: FormBuilder = ({
     0.9,
     fract(h.x.add(U.time.mul(mix(float(0.6), float(2.4), U.chaos))))
   );
-  grainMat.emissiveNode = amber
-    .mul(
-      float(0.25)
-        .add(twinkle.mul(1.2))
-        .add(solo[2].mul(SOLO_GLOW))
-        .add(fused.mul(FUSE_GLOW))
-    )
-    .add(accent.mul(printIn(grainMat, solid).mul(1.6)));
+  grainMat.emissiveNode = amber.mul(
+    float(0.05)
+      .add(twinkle.mul(1.2))
+      .add(solo[2].mul(SOLO_GLOW))
+      .add(fused.mul(FUSE_GLOW))
+  );
   const noise = new THREE.InstancedMesh(
-    new THREE.TetrahedronGeometry(0.024),
+    new THREE.OctahedronGeometry(0.021),
     grainMat,
     GRAINS
   );
   noise.frustumCulled = false;
-  const noiseWire = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.36, 1),
-    wireMaterial(amber, wireOpacity)
-  );
-  noiseWire.material.positionNode = deform(positionLocal);
 
   const bodies = [sines, transients, noise] as const;
   const orbit = new THREE.Group();
   const rest = [Math.PI / 2, (Math.PI * 7) / 6, (Math.PI * 11) / 6] as const;
-  const ringMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x0c_0c_12,
-    metalness: 0.5,
-    roughness: 0.3,
-  });
-  ringMat.emissiveNode = mix(cyan, amber, step(0, TSL.positionLocal.x))
-    .mul(0.5)
-    .add(accent.mul(printIn(ringMat, solid)));
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(1, 0.01, 12, 256),
-    ringMat
+    new THREE.TorusGeometry(1, 0.014, 12, 256),
+    lightPipe(mix(cyan, amber, step(0, TSL.positionLocal.x)).mul(0.6))
   );
-  orbit.add(...bodies, noiseWire, ring);
+  orbit.add(...bodies, ring);
   group.add(orbit);
   group.rotation.x = 0.16;
 
@@ -349,8 +314,6 @@ const triad: FormBuilder = ({
           1 + SOLO_GROW * solo[k].value - SOLO_SHRINK * others
         );
       }
-      noiseWire.position.copy(noise.position);
-      noiseWire.scale.copy(noise.scale);
       ring.scale.setScalar(R);
     },
   };

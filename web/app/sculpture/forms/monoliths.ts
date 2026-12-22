@@ -110,11 +110,9 @@ const monoliths: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
   accent,
   helpers,
-  addons,
+  solids,
 }) => {
   const {
     Fn,
@@ -136,17 +134,9 @@ const monoliths: FormBuilder = ({
     PI,
     TWO_PI,
   } = TSL;
-  const {
-    seedInt,
-    deform,
-    printIn,
-    filmThickness,
-    glassMaterial,
-    wireMaterial,
-  } = helpers;
+  const { seedInt, deform, glassMaterial } = helpers;
   // Scaled flat per slab, the unit box's rounding reads as a fine chamfer that catches the light.
-  const geo = new addons.RoundedBoxGeometry(1, 1, 1, 2, 0.16);
-  const wireGeo = new THREE.BoxGeometry(1, 1, 1);
+  const geo = solids.slab(1, 1, 1, { radius: 0.16 });
 
   // What the hand did to each slab, written each frame it moves: out along its radius, round its
   // ring, up, and how bright its cut shows.
@@ -209,20 +199,15 @@ const monoliths: FormBuilder = ({
     return deform(rotate(p, vec3(0, ang, 0)));
   })();
 
-  const mat = glassMaterial({ roughness: 0.16 });
+  const mat = glassMaterial({
+    film: [240, 820],
+    roughness: 0.16,
+  });
   mat.positionNode = pos;
-  mat.iridescenceThicknessNode = filmThickness(240, 820);
-  const seam = printIn(mat, solid);
   mat.emissiveNode = accent
-    .mul(cutAmt.mul(0.16).add(seam.mul(1.6)).add(U.hit.mul(0.5)))
+    .mul(cutAmt.mul(0.16).add(U.hit.mul(0.5)))
     .add(mix(accent, vec3(1), 0.45).mul(handCut.w.mul(1.6)));
   const mesh = new THREE.InstancedMesh(geo, mat, COUNT);
-  const wire = new THREE.InstancedMesh(
-    wireGeo,
-    wireMaterial(accent, wireOpacity),
-    COUNT
-  );
-  wire.material.positionNode = pos;
 
   const places = slabPlaces();
   const m = new THREE.Matrix4();
@@ -244,8 +229,7 @@ const monoliths: FormBuilder = ({
     m.compose(v, q, s);
     mesh.setMatrixAt(n, m);
   }
-  wire.instanceMatrix = mesh.instanceMatrix;
-  group.add(mesh, wire);
+  group.add(mesh);
   group.rotation.x = 0.22;
 
   // Each slab's shift from its place (out, round, up), its speed, its cut's glow and its cooldown.

@@ -12,6 +12,7 @@ import { followHand, handInGroup } from "./hand.ts";
 import type { FormBuilder } from "./index.ts";
 
 const R = 1.2;
+const LUGS = 10;
 // A circular membrane's first six modes: m nodal diameters, ringing at the nth zero of J_m. Their
 // ratios to the first are the plug-in's drumhead (modal.h, kDrumhead): 1, 1.594, 2.136, 2.296,
 // 2.653, 2.918.
@@ -113,10 +114,8 @@ const membrane: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
-  accent,
   helpers,
+  solids,
 }) => {
   const {
     Fn,
@@ -134,14 +133,7 @@ const membrane: FormBuilder = ({
     positionLocal,
     positionGeometry,
   } = TSL;
-  const {
-    deform,
-    displace,
-    printIn,
-    filmThickness,
-    glassMaterial,
-    wireMaterial,
-  } = helpers;
+  const { deform, displace, glassMaterial, lightPipe } = helpers;
   const amber = vec3(1, 0.42, 0.16);
   const cyan = vec3(0.11, 0.91, 1);
   const flashWhite = vec3(1, 0.86, 0.62);
@@ -196,7 +188,7 @@ const membrane: FormBuilder = ({
     );
     const rimFade = float(1)
       .sub(smoothstep(R * 0.7, R, r))
-      .mul(smoothstep(0, 0.12, r).mul(0.6).add(0.4));
+      .mul(smoothstep(0, 0.42, r));
     return wave
       .mul(mix(float(0.05), float(0.17), U.open))
       .mul(rimFade)
@@ -265,63 +257,109 @@ const membrane: FormBuilder = ({
   });
 
   // A disc subdivided in rings as well as spokes, so the standing waves have vertices to move.
-  const headGeo = new THREE.RingGeometry(0, R, 128, 40).rotateX(-Math.PI / 2);
-  const { position, shaded } = displace((p) => vec3(0, headAt(p), 0));
+  // Its middle is a pinhole too small to see: an angle round the very centre has no value.
+  const headGeo = new THREE.RingGeometry(0.002, R, 128, 40).rotateX(
+    -Math.PI / 2
+  );
   const headMat = glassMaterial({
+    film: [220, 840],
     roughness: 0.16,
     side: THREE.DoubleSide,
   });
-  headMat.positionNode = shaded;
-  headMat.iridescenceThicknessNode = filmThickness(220, 840);
-  const seam = printIn(headMat, solid);
+  headMat.positionNode = displace((p) => vec3(0, headAt(p), 0));
   headMat.emissiveNode = amber
     .mul(abs(headAt(positionGeometry)).mul(2.6))
     .add(cyan.mul(abs(ringingAt(positionGeometry)).mul(9)))
     .add(flashWhite.mul(contactOf(positionGeometry).mul(3)))
-    .add(accent.mul(seam.mul(1.6)))
     .add(cyan.mul(U.hit.mul(0.5)));
   const head = new THREE.Mesh(headGeo, headMat);
-  const headWire = new THREE.Mesh(
-    new THREE.RingGeometry(0, R, 48, 12).rotateX(-Math.PI / 2),
-    wireMaterial(amber, wireOpacity)
-  );
-  headWire.material.positionNode = position;
 
+  // The shell: a lacquered tube, turned in at its bearing edges.
   const shellMat = glassMaterial({
-    color: 0xc8_cb_e0,
-    roughness: 0.22,
-    side: THREE.DoubleSide,
+    color: 0x9a_a2_c8,
+    film: [240, 620],
+    metalness: 1,
+    roughness: 0.2,
   });
   shellMat.positionNode = deform(positionLocal);
-  shellMat.emissiveNode = accent.mul(printIn(shellMat, solid).mul(1.6));
   const shell = new THREE.Mesh(
-    new THREE.CylinderGeometry(R, R * 0.94, 0.44, 192, 8, true).translate(
-      0,
-      -0.24,
-      0
+    solids.turned(
+      [
+        [R - 0.05, -0.5],
+        [R - 0.015, -0.5],
+        [R - 0.015, -0.03],
+        [R - 0.05, -0.03],
+        [R - 0.05, -0.5],
+      ],
+      { chamfer: 0.014, turns: 160 }
     ),
     shellMat
   );
 
-  const hoops = [
-    { col: amber, flash: rimFlash, r: R + 0.04, tube: 0.034, y: 0.01 },
-    { col: amber, flash: float(0), r: R * 0.95, tube: 0.026, y: -0.46 },
-  ].map(({ r, tube, col, flash, y }) => {
-    const mat = new THREE.MeshStandardNodeMaterial({
-      color: 0x0a_0d_14,
-      metalness: 0.5,
-      roughness: 0.28,
-    });
-    mat.emissiveNode = col
-      .mul(float(0.6).add(U.hit.mul(0.8)))
-      .add(flashWhite.mul(flash.mul(2.6)))
-      .add(accent.mul(printIn(mat, solid)));
-    const hoop = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 12, 256), mat);
-    hoop.rotation.x = Math.PI * 0.5;
-    hoop.position.y = y;
-    return hoop;
+  // The hoops that hold the heads down, a groove round each lit from inside, and the lugs whose
+  // rods pull the hoops together.
+  const steel = glassMaterial({
+    color: 0x8c_90_a0,
+    film: [240, 420],
+    iridescence: 0.35,
+    metalness: 1,
+    roughness: 0.16,
   });
-  group.add(head, headWire, shell, ...hoops);
+  steel.positionNode = deform(positionLocal);
+  const hoopGeo = solids.turned(
+    [
+      [R - 0.01, -0.05],
+      [R + 0.075, -0.05],
+      [R + 0.075, -0.018],
+      [R + 0.052, -0.006],
+      [R + 0.052, 0.012],
+      [R + 0.075, 0.024],
+      [R + 0.075, 0.05],
+      [R - 0.01, 0.05],
+      [R - 0.01, -0.05],
+    ],
+    { chamfer: 0.008, turns: 192 }
+  );
+  const glowGeo = new THREE.TorusGeometry(R + 0.058, 0.014, 12, 256).rotateX(
+    Math.PI / 2
+  );
+  const hoops = [
+    { flash: rimFlash, y: 0.01 },
+    { flash: float(0), y: -0.5 },
+  ].flatMap(({ flash, y }) => {
+    const hoop = new THREE.Mesh(hoopGeo, steel);
+    const glow = new THREE.Mesh(
+      glowGeo,
+      lightPipe(
+        amber
+          .mul(float(0.7).add(U.hit.mul(0.8)))
+          .add(flashWhite.mul(flash.mul(2.6)))
+      )
+    );
+    hoop.position.y = y;
+    glow.position.y = y;
+    return [hoop, glow];
+  });
+  const lugs = new THREE.InstancedMesh(
+    solids.merged([
+      solids.slab(0.07, 0.2, 0.06, { bevel: 4, radius: 0.024 }),
+      new THREE.CapsuleGeometry(0.013, 0.5, 4, 12).translate(0, 0, 0.032),
+      new THREE.CapsuleGeometry(0.024, 0.03, 4, 16).translate(0, 0.262, 0.032),
+      new THREE.CapsuleGeometry(0.024, 0.03, 4, 16).translate(0, -0.262, 0.032),
+    ]),
+    steel,
+    LUGS
+  );
+  const lugAt = new THREE.Object3D();
+  for (let n = 0; n < LUGS; n += 1) {
+    lugAt.rotation.y = (n / LUGS) * Math.PI * 2;
+    lugAt.position
+      .set(0, -0.245, R + 0.012)
+      .applyAxisAngle(lugAt.up, lugAt.rotation.y);
+    lugAt.updateMatrix();
+    lugs.setMatrixAt(n, lugAt.matrix);
+  }
+  group.add(head, shell, lugs, ...hoops);
   group.position.y = 0.1;
   group.rotation.x = TILT;
   const up = new THREE.Vector3(0, 1, 0);
