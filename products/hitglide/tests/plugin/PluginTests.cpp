@@ -33,7 +33,8 @@ struct ProgramCounter final : juce::AudioProcessorListener {
 };
 } // namespace
 
-TEST_CASE("Hitglide's factory presets are the host's programs, picked as the library picks them", "[plugin][programs]") {
+TEST_CASE("Hitglide's factory presets are the host's programs, picked as the library picks them",
+          "[plugin][programs]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     const auto cutoff = rc::ParamId::filterCutoff;
     auto proc = makeProcessor();
