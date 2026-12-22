@@ -122,7 +122,8 @@ void Engine::Impl::reset() noexcept HBA_NONBLOCKING {
         c.active = false;
     capturedCount = 0;
     capturedWrite = 0;
-    lastCaptureBar = -1;
+    barsHeard = 0;
+    heardPpq = 0.0;
     currentScene = 0;
     pendingSceneIdx = -1;
     sceneSwitchBeat = 0.0;
@@ -253,23 +254,26 @@ void Engine::Impl::recordSent(const Block& b, const BlockHit& hit, int offset, i
     s.velocity = static_cast<std::uint8_t>(std::clamp(velocity, 1, 127));
 }
 
+// Whether host position `ppq` is in another bar than the one heard last: over a bar line, or back round a loop.
+bool Engine::Impl::startsBar(double ppq) const noexcept HBA_NONBLOCKING {
+    return ppq < heardPpq - kJumpBackBeats || std::floor(ppq / 4.0) > std::floor(heardPpq / 4.0);
+}
+
 void Engine::Impl::recordClipNoteOn(int midiNote, int vel, double ppq) noexcept HBA_NONBLOCKING {
     const double safePpq = ppq >= 0.0 ? ppq : lastTransportPpq;
-    const std::int64_t bar = static_cast<std::int64_t>(std::floor(safePpq / 4.0));
-    const double barBeat = safePpq - static_cast<double>(bar) * 4.0;
-    if (bar != lastCaptureBar) {
-        for (auto& c : captured) {
-            if (c.active && (bar - c.barIndex) >= 2)
-                c.active = false;
-        }
-        lastCaptureBar = bar;
+    const double barBeat = safePpq - std::floor(safePpq / 4.0) * 4.0;
+    // The block this note belongs to has not been played yet: a bar that starts in it counts already.
+    const std::int64_t bar = barsHeard + (startsBar(safePpq) ? 1 : 0);
+    for (auto& c : captured) {
+        if (c.active && bar - c.bar >= 2)
+            c.active = false;
     }
     auto& slot = captured[static_cast<std::size_t>(capturedWrite)];
     slot.barBeat = std::clamp(barBeat, 0.0, 3.99);
     slot.durBeats = 0.25;
     slot.note = static_cast<std::int8_t>(std::clamp(midiNote, 0, 127));
     slot.vel = static_cast<std::uint8_t>(std::clamp(vel, 1, 127));
-    slot.barIndex = bar;
+    slot.bar = bar;
     slot.active = true;
     slot.open = true;
     capturedWrite = (capturedWrite + 1) % kMaxCapturedEvents;
@@ -996,6 +1000,12 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
             sceneSwitchBeat = std::ceil((windowStart - 1e-6) / qStep) * qStep;
         if (pendingEngage)
             padSwitchBeat = std::ceil((windowStart - 1e-6) / pads::kPadQuantizeBeats) * pads::kPadQuantizeBeats;
+    }
+    if (startsBar(transport.ppq)) {
+        ++barsHeard;
+        heardPpq = transport.ppq;
+    } else {
+        heardPpq = std::max(heardPpq, transport.ppq);
     }
     wasPlaying = true;
     expectedNextPpq = transport.ppq + static_cast<double>(numSamples) * beatsPerSample;

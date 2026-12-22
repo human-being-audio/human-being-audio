@@ -47,7 +47,7 @@ struct Engine::Impl {
         double durBeats = 0.25;
         std::int8_t note = 60;
         std::uint8_t vel = 100;
-        std::int64_t barIndex = -1;
+        std::int64_t bar = 0; // of barsHeard, the one it was played in
         bool active = false;
         bool open = false; // held: its note-off has not arrived yet
     };
@@ -155,11 +155,14 @@ struct Engine::Impl {
     int lastMidiPadProg = -1;
 
     // Clip capture for SlicerStyle::clipSlice: input notes by their place in the bar, replayed as a one-bar loop. A
-    // note is dropped once it is two bars old (checked when a note-on arrives in a new bar) or its slot is reused.
+    // note is dropped once it is two bars old (checked when a note-on arrives) or its slot is reused.
     std::array<CapturedEvent, kMaxCapturedEvents> captured{};
     int capturedCount = 0;
     int capturedWrite = 0;
-    std::int64_t lastCaptureBar = -1;
+    // The bars played so far, which a captured note's age counts in: a pass round a loop, or a jump back, starts one
+    // as a bar line does, so what was played in goes out of date wherever the host is on its timeline.
+    std::int64_t barsHeard = 0;
+    double heardPpq = 0.0; // where the last block started, in the bar heard last
 
     std::array<ActiveNote, kMaxActiveNotes> active{};
     std::array<BlockHit, kMaxBlockHits> blockHits{};
@@ -264,6 +267,7 @@ struct Engine::Impl {
                      MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
     void soundHit(const BlockHit& hit, int velocity, int offset) noexcept HBA_NONBLOCKING;
     void recordSent(const Block& b, const BlockHit& hit, int offset, int velocity) noexcept HBA_NONBLOCKING;
+    bool startsBar(double ppq) const noexcept HBA_NONBLOCKING;
     void recordClipNoteOn(int midiNote, int vel, double ppq) noexcept HBA_NONBLOCKING;
     void recordClipNoteOff(int midiNote, double ppq) noexcept HBA_NONBLOCKING;
     void emitContinuousAt(const Params& params, double tickBeat, int offset, MidiEventBuffer& outMidi, bool padOn,
