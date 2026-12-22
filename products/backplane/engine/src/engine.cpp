@@ -898,7 +898,8 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
     if (midi.noteOn || (midi.gate && !d.prevGate)) {
         d.noteAgeSec = 0.0;
         d.noteAgeBeats = 0.0;
-        d.releasePpq = -1.0;
+        // A block folds its notes into one state, so a note can start here already let go.
+        d.releasePpq = midi.gate ? -1.0 : 0.0;
         ++d.noteSeed;
     } else if (!midi.gate && d.prevGate) {
         d.releasePpq = d.noteAgeBeats;

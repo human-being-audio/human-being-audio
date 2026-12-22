@@ -9,6 +9,7 @@
 
 #include <hba/core/history.h>
 #include <hba/dsp/control.h>
+#include <hba/dsp/note_stack.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/dry_delay.h>
 #include <hba/host/effect_buses.h>
@@ -108,6 +109,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     hba::host::MidiExpressionParser midiParser_{2.0f};
     MidiState midiState_{};
     int heldNotes_ = 0;
+    hba::dsp::NoteStack notes_;
     int blockSize_ = 512;
     hba::host::StandaloneClock standaloneClock_{128.0};
     ModCurves audioCurves_ = defaultModCurves();
