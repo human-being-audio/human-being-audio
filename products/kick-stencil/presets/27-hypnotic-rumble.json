@@ -82,7 +82,7 @@
     "lfoPhase": 0.0,
     "lfoDepth": 1.0,
     "macroNames": [
-        "Bite",
+        "Rumble",
         "Pitch",
         "Punch",
         "Short",
@@ -151,8 +151,58 @@
         },
         {
             "source": "Macro 1",
+            "dest": "disperseAmt",
+            "amount": 0.6,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "lengthMs",
+            "amount": 0.42,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
             "dest": "shaperGlue",
-            "amount": 0.8
+            "amount": 0.81
         },
         {
             "source": "Macro 2",
@@ -178,11 +228,6 @@
             "source": "Macro 6",
             "dest": "disperseAmt",
             "amount": 0.5
-        },
-        {
-            "source": "Macro 6",
-            "dest": "outputDb",
-            "amount": 0.3
         },
         {
             "source": "Macro 7",

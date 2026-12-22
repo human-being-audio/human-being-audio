@@ -24,7 +24,6 @@ namespace vl {
 enum class EnvStage : std::uint8_t { attack, decay, release };
 
 inline constexpr double kEnvAttackAim = 1.2;
-inline constexpr double kEnvStageDb = 60.0;
 // The shortest times the engine runs (a matrix route can push a time below its control's range).
 inline constexpr double kEnvMinAttack = 0.0005;
 inline constexpr double kEnvMinDecay = 0.002;

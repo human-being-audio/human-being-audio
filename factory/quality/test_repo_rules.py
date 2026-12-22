@@ -1672,7 +1672,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "A host may stop processing once the reported tail has passed, cutting what still rings. Test "
                 "each product's getTailLengthSeconds() against its engine: render the longest-ringing settings, "
                 "measure where the output stays below -90 dBFS and check the tail covers it (see "
-                "products/continuum/tests/engine/EngineTests.cpp):\n" + "\n".join(gaps)
+                "products/resolvent/tests/engine/EngineTests.cpp):\n" + "\n".join(gaps)
             )
 
     def test_every_editor_is_checked_idle(self):
@@ -3934,6 +3934,37 @@ class UnzipTests(unittest.TestCase):
                     ".github/workflows/b.yml:1: run: unzip tools.zip",
                     'factory/release/a.sh:1: unzip -q "$zip" -d "$dir"',
                     'factory/release/a.sh:4: curl -o x.zip "$url" && unzip x.zip',
+                ],
+            )
+
+
+class HiddenListFailureTests(unittest.TestCase):
+    def test_no_loop_reads_a_command_whose_failure_it_hides(self):
+        hits = repo_rules.hidden_list_failure_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Take the list first (`list=$(command)`, which `set -e` sees fail), then loop with "
+                '`done <<< "$list"`. When the command in `done < <(command)` fails, the loop runs zero times and '
+                "the step passes with nothing checked:\n" + "\n".join(hits)
+            )
+
+    def test_the_rule_finds_loops_and_spares_comments_and_taken_lists(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "factory/release/a.sh": "while read -r x; do echo; done 3< <(list)\n# done < <(list)\n",
+                    "factory/release/b.sh": 'list=$(cmd)\nwhile read -r x; do echo; done <<< "$list"\ndiff <(a) <(b)\n',
+                    ".github/workflows/c.yml": "          done < <(python3 list.py)\n",
+                    "web/scripts/d.sh": "done < <(list)\n",
+                },
+            )
+            self.assertEqual(
+                repo_rules.hidden_list_failure_hits(files, root),
+                [
+                    ".github/workflows/c.yml:1: done < <(python3 list.py)",
+                    "factory/release/a.sh:1: while read -r x; do echo; done 3< <(list)",
                 ],
             )
 

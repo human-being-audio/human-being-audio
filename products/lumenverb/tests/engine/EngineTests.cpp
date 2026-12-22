@@ -357,6 +357,17 @@ TEST_CASE("Engine tailSeconds covers the real -90 dBFS ring and reports infinity
         p[ap::ParamId::limit] = 0.0f;
         measurePastTail(p);
     }
+    // The FDN rings on from the velvet window, loudest at its end under full Suction.
+    for (const float decayMs : {900.0f, 1200.0f, 1800.0f}) {
+        ap::Params p = ap::Params::defaults();
+        p[ap::ParamId::mix] = 1.0f;
+        p[ap::ParamId::balance] = 1.0f;
+        p[ap::ParamId::shape] = 1.0f;
+        p[ap::ParamId::dvnLength] = 2000.0f;
+        p[ap::ParamId::decay] = decayMs;
+        p[ap::ParamId::limit] = 0.0f;
+        measurePastTail(p);
+    }
 }
 
 TEST_CASE("Dry Mono Sub Shield sums flat within 0.05 dB at the LR4 crossover with zero phase notch",

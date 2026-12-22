@@ -120,7 +120,7 @@ The manifest includes OS build, hardware, executable hashes and the checkout use
 Use two directories of locally built bundles. For a deterministic, sound-preserving change, run a comparison like this.
 
 ```sh
-python3 research/performance/run.py continuum tract-form --probe "$probe" \
+python3 research/performance/run.py resolvent tract-form --probe "$probe" \
   --vst3-dir build/ref --candidate-dir build/candidate --output build/paired --blocks 64 --repeats 6
 python3 research/performance/report.py build/paired --view pairs > build/paired.csv
 python3 research/performance/report.py build/paired --view pairs --hop 1024

@@ -39,7 +39,7 @@ ROLES = {
     "mix": (
         "livecut-redux",
         "pole-field",
-        "continuum",
+        "resolvent",
         "backplane",
         "diptych",
         "drive-braid",

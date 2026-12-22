@@ -1,0 +1,60 @@
+# The Heads page's four heads, each where its repeat lands, from 10 ms to the end of the tape: a drag up or down
+# changes that head's level alone, and a drag across sets Tap Time or Tap Division through the pattern and Varispeed.
+param headPattern 0
+param headSync 0
+param head1Time 1000
+param varispeed 0
+param head1Level 0.85
+param head2Level 0.65
+param head3Level 0.45
+param head4Level 0.30
+focus 1
+tick 60
+
+# 1. Free, a second between heads: the fourth, at 4 s and 30% (845.5, 658), up to 50% and then across to 2 s (795)
+down 845.5 658
+drag 845.5 640
+drag 845.5 619
+up 845.5 619
+tick 10
+expect head1Time 1000 0.5
+expect head4Level 0.50 0.02
+down 845.5 619
+drag 820 619
+drag 795 619
+up 795 619
+tick 10
+expect head1Time 500 10
+expect head4Level 0.50 0.02
+
+# 2. Synced to half notes at 128 BPM: the fourth head at 3.75 s (840.8) keeps the division on its way back down
+param headSync 1
+param headBeats 10
+tick 60
+down 840.8 619
+drag 840.8 640
+drag 840.8 658
+up 840.8 658
+tick 10
+expect headBeats 10
+expect head4Level 0.30 0.02
+
+# 3. Varispeed an octave up plays 400 ms at 200 ms: the first head (626.7, 550) down to 60%, then across to 300 ms (656.4)
+param headSync 0
+param head1Time 400
+param varispeed 12
+tick 60
+down 626.7 550
+drag 626.7 575
+drag 626.7 599
+up 626.7 599
+tick 10
+expect head1Time 400 0.5
+expect head1Level 0.60 0.02
+down 626.7 599
+drag 640 599
+drag 656.4 599
+up 656.4 599
+tick 10
+expect head1Time 600 12
+expect gestures 0

@@ -1,0 +1,118 @@
+# A handle stays under the pointer whatever a macro adds: each drag below is made once with the macros down, storing
+# where the pointer is, and once with them up, storing that less what the routes add. First on Glacial Choir.
+tick 5
+down 712 27
+up 712 27
+tick 10
+expect cursorX 0.62
+# The terrain, Sculpt and the Grain Prism.
+down 320 220
+drag 540 180
+up 540 180
+expect cursorX 0.626 0.002
+expect cursorY 0.715 0.002
+down 1020 310
+drag 1120 260
+up 1120 260
+expect filterCutoff 1887 5
+down 1060 140
+drag 1000 150
+up 1000 150
+expect grainSizeMs 48.3 0.2
+expect smoothness 0.467 0.002
+# The handles of the Terrain, Grain and Halo pages.
+focus 0
+tick 12
+down 640 600
+drag 600 580
+up 600 580
+expect cursorX 0.465 0.002
+expect orbitDepth 0.595 0.002
+focus 1
+tick 12
+down 640 600
+drag 600 580
+up 600 580
+expect grainSizeMs 72.5 0.2
+expect smoothness 0.645 0.002
+focus 4
+tick 12
+down 640 600
+drag 600 580
+up 600 580
+expect haloDecay 804 2
+expect haloDamp 5529 10
+param macro1 1
+param macro2 1
+param macro3 1
+param macro6 1
+param macro8 1
+tick 3
+down 320 220
+drag 540 180
+up 540 180
+expect cursorX 0.261 0.002
+expect cursorY 0.333 0.002
+# A right-click on the terrain moves the cursor to the pointer and freezes it there.
+right 1
+down 300 250
+up 300 250
+right 0
+expect freeze 1
+expect cursorX 0 0.001
+right 1
+down 540 180
+up 540 180
+right 0
+expect freeze 0
+expect cursorX 0.261 0.002
+expect cursorY 0.333 0.002
+down 1020 310
+drag 1120 260
+up 1120 260
+expect filterCutoff 499 2
+down 1060 140
+drag 1000 150
+up 1000 150
+expect grainSizeMs 26.4 0.1
+expect smoothness 0.107 0.002
+focus 0
+tick 12
+down 640 600
+drag 600 580
+up 600 580
+expect cursorX 0.0997 0.002
+expect orbitDepth 0.197 0.002
+focus 1
+tick 12
+down 640 600
+drag 600 580
+up 600 580
+expect grainSizeMs 39.5 0.2
+expect smoothness 0.285 0.002
+focus 4
+tick 12
+down 640 600
+drag 600 580
+up 600 580
+expect haloDecay 369 1
+expect haloDamp 5529 10
+# The Filter page's handle, on Bowed Obsidian, whose third macro moves both of its values.
+down 770 27
+up 770 27
+tick 10
+expect filterRes 0.22
+focus 2
+tick 12
+down 640 600
+drag 600 580
+up 600 580
+expect filterCutoff 409 1
+expect filterRes 0.649 0.002
+param macro3 1
+tick 3
+down 640 600
+drag 600 580
+up 600 580
+expect filterCutoff 41.5 0.2
+expect filterRes 0.435 0.002
