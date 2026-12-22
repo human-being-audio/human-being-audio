@@ -198,13 +198,11 @@ void PluginModel::stepSeed(int delta) {
 
 void PluginModel::exportAndDrag(const juce::Result& result, const juce::File& file) {
     if (result.failed()) {
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Export failed",
-                                               result.getErrorMessage() + "\nTry dragging again.");
+        dialogs_.tell("Export failed", result.getErrorMessage() + "\nTry dragging again.", dragSource_);
         return;
     }
     if (dragSource_ == nullptr || !hba::host::dragExternalFile(file, dragSource_))
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Could not start the drag",
-                                               "Drag the saved file from " + file.getFullPathName());
+        dialogs_.tell("Could not start the drag", "Drag the saved file from " + file.getFullPathName(), dragSource_);
 }
 
 void PluginModel::dragKeptPhrase() {
