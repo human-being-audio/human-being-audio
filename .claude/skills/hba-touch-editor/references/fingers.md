@@ -93,6 +93,7 @@ way:
 | Alt-drag for a route's depth | The route's row in the control's menu |
 | Wheel or arrow keys to step | Drag, or tap the number and type |
 | Hover tooltip | Nothing. Anything the player must know has to be on screen |
+| A control that shows on hover | Show it always with `Context::touch`, and check it with `contrast` (`finger-stars.txt`) |
 | Shift-drag for fine control or a second value | Its own control, or a menu entry |
 | Dragging a WAV out | Not checked on an iPad yet. Treat it as missing |
 
