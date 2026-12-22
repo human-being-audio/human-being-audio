@@ -57,7 +57,8 @@ env:
 
 jobs:
   # The nightly run goes on only when the newest delivered bundle is behind a paid release. It leaves out
-  # a paid product with no published release yet, which joins the bundle the night after its release.
+  # a paid product with no published release yet, which joins the bundle the night after its release, and
+  # waits while a renamed one has none under its new slug.
   # A dispatch always goes on. The job runs either way: a skipped job skips every job downstream of it,
   # even past a job that overrides that with its own condition.
   current:
