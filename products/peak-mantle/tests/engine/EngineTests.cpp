@@ -701,6 +701,147 @@ TEST_CASE("The 3-band OTT leaves and reaches rest without a click", "[engine]") 
     }
 }
 
+TEST_CASE("Direct's 3-band OTT blends with its dry without combing", "[engine]") {
+    // Depth up with ratios of 1:1, so the stage splits and changes nothing else.
+    Params p = unityParams(LatencyMode::direct);
+    p.set(ParamId::ottDepth, 0.5f);
+    p.set(ParamId::ottDownRatio, 1.0f);
+    p.set(ParamId::ottUpRatio, 1.0f);
+    constexpr double kPeak = 0.25;
+    SECTION("at Mix") {
+        p.set(ParamId::mix, 0.5f);
+        for (double hz : {60.0, 120.0, 160.0, 220.0, 600.0, 1200.0, 2600.0, 4500.0, 9000.0}) {
+            Engine eng;
+            eng.prepare(48000.0, 240);
+            eng.setRoutes({});
+            const auto out = playSine(eng, hz, kPeak, 19200, p, p);
+            INFO("hz=" << hz);
+            CHECK(rmsDb(out, 9600) == Catch::Approx(hba::dsp::gainToDb(kPeak) - 3.0103).margin(0.02));
+        }
+    }
+    SECTION("nor while the crossovers move, when Delta stays silent too") {
+        ModRoutes routes{};
+        routes[0].source = routes[1].source = ModSource::mod1;
+        routes[0].dest = *modDestFor(ParamId::lowXover);
+        routes[1].dest = *modDestFor(ParamId::highXover);
+        routes[0].amount = 0.5f;
+        routes[1].amount = -0.5f;
+        p.set(modParam(0, ModField::on), 1.0f);
+        p.set(modParam(0, ModField::depth), 1.0f);
+        const auto play = [&](float mix, bool delta) {
+            Engine eng;
+            eng.prepare(48000.0, 240);
+            eng.setRoutes(routes);
+            p.set(ParamId::mix, mix);
+            p.set(ParamId::delta, delta ? 1.0f : 0.0f);
+            const auto out = playSine(eng, 160.0, kPeak, 48000, p, p);
+            CHECK(eng.telemetry().played[static_cast<std::size_t>(ParamId::lowXover)] != p[ParamId::lowXover]);
+            return out;
+        };
+        const auto wet = play(1.0f, false);
+        const auto half = play(0.5f, false);
+        double off = 0.0;
+        for (std::size_t i = 0; i < wet.size(); ++i)
+            off = std::max(off, std::abs(static_cast<double>(half[i]) - static_cast<double>(wet[i])));
+        CHECK(off < 1.0e-6);
+        CHECK(rmsDb(play(1.0f, true), 0) < -120.0);
+    }
+    SECTION("and Mix or Depth at 0 plays the input itself, which it leaves without a click") {
+        constexpr double kHz = 220.0;
+        const double own = hba::dsp::kTwoPi * kHz / 48000.0 * kPeak;
+        const auto id = GENERATE(ParamId::mix, ParamId::ottDepth);
+        p.set(ParamId::mix, 0.5f);
+        Params none = p;
+        none.set(id, 0.0f);
+        if (id == ParamId::mix)
+            p.set(id, 0.01f);
+        for (const bool leaving : {true, false}) {
+            Engine eng;
+            eng.prepare(48000.0, 240);
+            eng.setRoutes({});
+            const auto out = playSine(eng, kHz, kPeak, 19200, leaving ? none : p, leaving ? p : none);
+            INFO("parameter=" << spec(id).key << " leaving=" << leaving);
+            CHECK(largestStep(out, 4800) < 1.6 * own);
+            const int from = leaving ? 0 : 16800;
+            double off = 0.0;
+            for (int i = from; i < from + 2400; ++i)
+                off = std::max(off, std::abs(static_cast<double>(out[static_cast<std::size_t>(i)]) -
+                                             kPeak * std::sin(hba::dsp::kTwoPi * kHz * i / 48000.0)));
+            CHECK(off < 1.0e-6);
+        }
+    }
+}
+
+TEST_CASE("The clipper switches on, off and between its modes without a click", "[engine]") {
+    struct Choice {
+        const char* name;
+        float on;
+        ClipMode mode;
+        OversampleChoice oversample;
+    };
+    constexpr std::array kChoices{Choice{"off", 0.0f, ClipMode::perceptual, OversampleChoice::x8},
+                                  Choice{"Perceptual", 1.0f, ClipMode::perceptual, OversampleChoice::x8},
+                                  Choice{"Hard", 1.0f, ClipMode::hard, OversampleChoice::x8},
+                                  Choice{"Soft", 1.0f, ClipMode::soft, OversampleChoice::x8},
+                                  Choice{"Warm", 1.0f, ClipMode::warm, OversampleChoice::x8},
+                                  Choice{"Perceptual 4x", 1.0f, ClipMode::perceptual, OversampleChoice::x4},
+                                  Choice{"Hard 1x", 1.0f, ClipMode::hard, OversampleChoice::x1}};
+    // 52.5 Hz, so that one switch lands on the sine's peak.
+    constexpr double kHz = 52.5, kPeak = 0.5;
+    const auto mode = GENERATE(LatencyMode::direct, LatencyMode::precision);
+    const float driveDb = GENERATE(0.0f, 9.0f);
+    // What the driven sine itself steps, which clipping only lowers, and in Direct the turn of Perceptual's phase.
+    const double own = hba::dsp::kTwoPi * kHz / 48000.0 * kPeak * hba::dsp::dbToGain(driveDb);
+    const double allowed = (mode == LatencyMode::direct ? 1.6 : 1.2) * own;
+    const auto params = [&](const Choice& c) {
+        Params p = unityParams(mode);
+        p.set(ParamId::clipDrive, driveDb);
+        p.set(ParamId::clipOn, c.on);
+        p.set(ParamId::clipMode, static_cast<float>(c.mode));
+        p.set(ParamId::oversample, static_cast<float>(c.oversample));
+        return p;
+    };
+    SECTION("one switch") {
+        for (const Choice& from : kChoices)
+            for (const Choice& to : kChoices) {
+                Engine eng;
+                eng.prepare(48000.0, 240);
+                eng.setRoutes({});
+                const auto out = playSine(eng, kHz, kPeak, 9600, params(from), params(to));
+                INFO("mode=" << static_cast<int>(mode) << " drive=" << driveDb << " " << from.name << " to "
+                             << to.name);
+                CHECK(largestStep(out, 2400) < allowed);
+            }
+    }
+    SECTION("one after another faster than each is heard, ending on the last") {
+        constexpr int kSamples = 48000, kBlock = 48;
+        const auto play = [&](bool switching) {
+            Engine eng;
+            eng.prepare(48000.0, kBlock);
+            eng.setRoutes({});
+            std::vector<float> l(kSamples);
+            for (int i = 0; i < kSamples; ++i)
+                l[static_cast<std::size_t>(i)] =
+                    static_cast<float>(kPeak * std::sin(hba::dsp::kTwoPi * kHz * i / 48000.0));
+            auto r = l;
+            for (int pos = 0; pos < kSamples; pos += kBlock) {
+                const auto at = static_cast<std::size_t>(pos / kBlock) % kChoices.size();
+                const bool last = !switching || pos >= kSamples / 4;
+                eng.process(params(last ? kChoices[2] : kChoices[at]), Transport{}, l.data() + pos, r.data() + pos,
+                            kBlock);
+            }
+            return l;
+        };
+        const auto switched = play(true);
+        const auto still = play(false);
+        CHECK(largestStep(switched, 2400) < allowed);
+        double off = 0.0;
+        for (std::size_t i = kSamples / 2; i < switched.size(); ++i)
+            off = std::max(off, std::abs(static_cast<double>(switched[i]) - static_cast<double>(still[i])));
+        CHECK(off < 1.0e-6);
+    }
+}
+
 TEST_CASE("Key is the last note still held, and the envelopes hold until every note is let go", "[engine]") {
     Engine eng;
     eng.prepare(48000.0, 240);

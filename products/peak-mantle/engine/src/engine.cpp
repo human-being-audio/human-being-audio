@@ -74,6 +74,8 @@ struct Engine::Impl {
     ChirpStage chirp{};
     OttStage ott{};
     ClipStage clip{};
+    ClipStage clipFrom{}; // the clipper as it was before a switch, which plays until clipFade has left it
+    PathFade clipFade{};
     LimitStage limit{};
 
     // Exact dry alignment line for Mix, Delta audition, and sample-aligned host bypass.
@@ -113,6 +115,7 @@ struct Engine::Impl {
         chirp.prepare(sampleRate);
         ott.prepare(sampleRate);
         clip.prepare(sampleRate);
+        clipFade.prepare(sampleRate);
         limit.prepare(sampleRate);
         inLoudness.prepare(sampleRate);
         wetLoudness.prepare(sampleRate);
@@ -128,6 +131,7 @@ struct Engine::Impl {
         chirp.reset();
         ott.reset();
         clip.reset();
+        clipFade.reset();
         limit.reset();
         dryL.reset();
         dryR.reset();
@@ -184,6 +188,7 @@ struct Engine::Impl {
             dryR.setDelay(latencySamples);
             ott.reset();
             clip.reset();
+            clipFade.reset();
             limit.reset();
             controlCountdown = 0;
         }
@@ -328,6 +333,15 @@ struct Engine::Impl {
             clipCfg.masking01 = evalParam(ParamId::clipMasking);
             clipCfg.mix01 = evalParam(ParamId::clipMix);
             clipCfg.postTiltDb = evalParam(ParamId::clipPostTilt);
+            if (clipFade.moving()) {
+                // The next switch waits for this one.
+                clipCfg.enabled = clip.config().enabled;
+                clipCfg.mode = clip.config().mode;
+                clipCfg.oversample = clip.config().oversample;
+            } else if (clip.switches(clipCfg)) {
+                clipFrom = clip;
+                clipFade.restart(precision ? ClipStage::kPrecisionDelay : 0);
+            }
             clip.updateConfig(clipCfg);
 
             // Stage 4: Safety Peak Limiter config.
@@ -403,10 +417,20 @@ struct Engine::Impl {
 
             // Stage 2: Phase-Coherent 3-Band OTT.
             ott.process(xL, xR);
+            const bool blended = deltaOn || modMix > 1.0e-6;
+            ott.alignDry(dL, dR, blended);
 
             // Stage 3: 24-Band Bark Perceptual Masking Clipper.
+            const double clipIn = clipFade.step(true);
+            double fromL = xL;
+            double fromR = xR;
             clip.process(xL, xR);
-            clip.alignDry(dL, dR, deltaOn || modMix > 1.0e-6);
+            if (clipIn < 1.0) {
+                clipFrom.process(fromL, fromR);
+                xL = fromL + clipIn * (xL - fromL);
+                xR = fromR + clipIn * (xR - fromR);
+            }
+            clip.alignDry(dL, dR, blended);
 
             // Stage 4: 4x Inter-Sample Peak Safety Limiter.
             limit.process(xL, xR);

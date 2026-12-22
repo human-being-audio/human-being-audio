@@ -317,6 +317,13 @@ class ClipStage {
         shaveOutEnv_ = 0.0;
     }
 
+    // Whether `cfg` moves to another path, whose filters start empty.
+    bool switches(const ClipConfig& cfg) const noexcept HBA_NONBLOCKING {
+        return cfg.enabled != cfg_.enabled || cfg.mode != cfg_.mode || cfg.oversample != cfg_.oversample;
+    }
+
+    const ClipConfig& config() const noexcept HBA_NONBLOCKING { return cfg_; }
+
     void updateConfig(const ClipConfig& cfg) noexcept HBA_NONBLOCKING {
         cfg_ = cfg;
         driveLin_ = hba::dsp::dbToGain(std::clamp(cfg.driveDb, 0.0, 24.0));

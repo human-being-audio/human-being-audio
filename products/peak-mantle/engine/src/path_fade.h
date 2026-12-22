@@ -5,6 +5,8 @@
 #include <hba/dsp/control.h>
 #include <hba/dsp/nonblocking.h>
 
+#include <algorithm>
+
 namespace cr {
 
 class PathFade {
@@ -26,9 +28,21 @@ class PathFade {
             ramp_.to(end, steps_);
         primed_ = true;
         second_ = second;
-        const double u = ramp_.next();
+        const double u = std::max(ramp_.next(), 0.0);
         return u * u * (3.0 - 2.0 * u);
     }
+
+    // Moves to the second path again from the start, `wait` samples from now. Right after a reset nothing has played,
+    // so there is no first path to leave.
+    void restart(int wait) noexcept HBA_NONBLOCKING {
+        if (!primed_)
+            return;
+        ramp_.snap(-static_cast<double>(wait) / steps_);
+        ramp_.to(1.0, steps_ + wait);
+        second_ = true;
+    }
+
+    bool moving() const noexcept HBA_NONBLOCKING { return primed_ && ramp_.remaining != 0; }
 
     // Whether the second path is silent, and so need not run.
     bool off() const noexcept HBA_NONBLOCKING { return primed_ && !second_ && ramp_.remaining == 0; }

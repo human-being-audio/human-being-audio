@@ -49,6 +49,7 @@ class OttStage {
         lastFirHiHz_ = -1.0;
         updateFilters(160.0, 2600.0, true);
         splitFade_.prepare(sampleRate_);
+        dryFade_.prepare(sampleRate_);
         reset();
     }
 
@@ -56,6 +57,12 @@ class OttStage {
         lr4L_.reset();
         lr4R_.reset();
         splitFade_.reset();
+        for (auto& a : dryApL_)
+            a.reset();
+        for (auto& a : dryApR_)
+            a.reset();
+        dryFade_.reset();
+        turnsPhase_ = false;
         for (auto& x : ringL_)
             x = 0.0;
         for (auto& x : ringR_)
@@ -169,7 +176,8 @@ class OttStage {
             // Direct (0-sample) mode: LR4 phase-matched unity-sum crossover.
             lr4L_.process(cLo_, cHi_, left, bandL[0], bandL[1], bandL[2]);
             lr4R_.process(cLo_, cHi_, right, bandR[0], bandR[1], bandR[2]);
-            split = splitFade_.step(!isUnity);
+            turnsPhase_ = !isUnity;
+            split = splitFade_.step(turnsPhase_);
 
             if (isUnity) {
                 for (std::size_t b = 0; b < 3; ++b) {
@@ -220,6 +228,18 @@ class OttStage {
         right = split < 1.0 ? right + split * (outR - right) : outR;
     }
 
+    // Turns the plug-in's own dry as Direct's bands turn the wet, so that the two add without combing. Left alone while
+    // `blended` is false, where nothing but the dry plays.
+    void alignDry(double& left, double& right, bool blended) noexcept HBA_NONBLOCKING {
+        if (cfg_.linearPhase)
+            return;
+        const double turnedL = dryApL_[1].process(cHi_, dryApL_[0].process(cLo_, left));
+        const double turnedR = dryApR_[1].process(cHi_, dryApR_[0].process(cLo_, right));
+        const double turned = dryFade_.step(blended && turnsPhase_);
+        left += turned * (turnedL - left);
+        right += turned * (turnedR - right);
+    }
+
     void refreshBandDb() noexcept HBA_NONBLOCKING {
         for (std::size_t b = 0; b < 3; ++b)
             bandDb_[b] = envSq_[b] > 1.0e-12 ? std::max(10.0 * std::log10(2.0 * envSq_[b]), -90.0) : -90.0;
@@ -257,6 +277,10 @@ class OttStage {
     hba::dsp::ThreeBandSplit lr4L_{};
     hba::dsp::ThreeBandSplit lr4R_{};
     PathFade splitFade_{};
+    bool turnsPhase_ = false;
+    std::array<hba::dsp::Lr4Allpass, 2> dryApL_{};
+    std::array<hba::dsp::Lr4Allpass, 2> dryApR_{};
+    PathFade dryFade_{};
 
     std::array<double, law::kFirOttTaps> firLo_{};
     std::array<double, law::kFirOttTaps> firHi_{};
