@@ -11,7 +11,7 @@ from scipy import signal
 HERE = Path(__file__).resolve().parent
 PRODUCTS = [
     "lumenverb",
-    "bench",
+    "backplane",
     "conduit",
     "continuum",
     "orbit-tension",

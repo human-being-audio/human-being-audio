@@ -1,5 +1,5 @@
 import afterbar from "../../products/afterbar/docs/parameters.json" with { type: "json" };
-import bench from "../../products/bench/docs/parameters.json" with { type: "json" };
+import backplane from "../../products/backplane/docs/parameters.json" with { type: "json" };
 import conduit from "../../products/conduit/docs/parameters.json" with { type: "json" };
 import continuum from "../../products/continuum/docs/parameters.json" with { type: "json" };
 import crestline from "../../products/crestline/docs/parameters.json" with { type: "json" };
@@ -30,7 +30,7 @@ import vitrelith from "../../products/vitrelith/docs/parameters.json" with { typ
 import type { ProductSlug } from "./catalog.ts";
 import type { Paragraph } from "./inline.ts";
 import afterbarManual from "./manuals/afterbar.ts";
-import benchManual from "./manuals/bench.ts";
+import backplaneManual from "./manuals/backplane.ts";
 import conduitManual from "./manuals/conduit.ts";
 import continuumManual from "./manuals/continuum.ts";
 import crestlineManual from "./manuals/crestline.ts";
@@ -183,7 +183,7 @@ const normalizeReference = (
 export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   afterbar: normalizeReference(afterbar),
   lumenverb: normalizeReference(lumenverb),
-  bench: normalizeReference(bench),
+  backplane: normalizeReference(backplane),
   "hba-3x12": normalizeReference(hba3x12),
   isotidal: normalizeReference(isotidal),
   varactor: normalizeReference(varactor),
@@ -216,7 +216,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
 export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   afterbar: afterbarManual,
   lumenverb: lumenverbManual,
-  bench: benchManual,
+  backplane: backplaneManual,
   "hba-3x12": hba3x12Manual,
   isotidal: isotidalManual,
   varactor: varactorManual,
