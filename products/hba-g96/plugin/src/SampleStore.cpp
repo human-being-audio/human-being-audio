@@ -2,7 +2,6 @@
 #include "SampleStore.h"
 
 #include <hba/host/audio_file_loader.h>
-#include <hba/host/audio_files.h>
 
 #include <algorithm>
 #include <cmath>
@@ -17,8 +16,6 @@ const juce::Identifier kSamplePcmProp{"HBAG96SamplePcm"};
 const juce::Identifier kSampleNameProp{"HBAG96SampleName"};
 const juce::Identifier kSampleRateProp{"HBAG96SampleRate"};
 
-constexpr double kMinImportRate = 8000.0;
-constexpr double kMaxImportRate = 384000.0;
 constexpr double kMaxImportSeconds = 24.0;
 constexpr std::size_t kMinImportFrames = 256u;
 // Stored session PCM is bounded cleanly to ~48 kHz * 16 s (~3 MB stereo int16) to guard against forged sessions.
@@ -42,13 +39,19 @@ bool decodeSafeBase64(const juce::String& encoded, juce::MemoryBlock& out) {
 
 SampleStore::SampleStore(juce::AudioProcessorValueTreeState& state, Engine& engine) : state_(state), engine_(engine) {}
 
-bool SampleStore::importFile(const juce::File& file) {
-    if (!hba::host::isAudioFile(file.getFileName().toStdString()))
-        return false;
-    const auto loaded = hba::host::loadAudioFile(
+bool SampleStore::importFile(const juce::File& file, std::string* error) {
+    auto loaded = hba::host::loadAudioFile(
         file, {.maxSeconds = kMaxImportSeconds, .maxFrames = static_cast<std::int64_t>(kMaxStoredFrames)});
-    if (!loaded.ok() || loaded.audio.sampleRate > kMaxImportRate || loaded.audio.frames() < kMinImportFrames)
+    const auto name = file.getFileName().toStdString();
+    if (loaded.ok() && loaded.audio.sampleRate > kMaxSourceRate)
+        loaded.error = name + " has a sample rate above 384 kHz; HBA-G96 loads files from 8 kHz to 384 kHz.";
+    else if (loaded.ok() && loaded.audio.frames() < kMinImportFrames)
+        loaded.error = name + " is too short to load.";
+    if (!loaded.ok()) {
+        if (error != nullptr)
+            *error = loaded.error;
         return false;
+    }
 
     const auto bounded = [](const std::vector<float>& in) {
         std::vector<float> out(in.size());
@@ -62,12 +65,12 @@ bool SampleStore::importFile(const juce::File& file) {
 bool SampleStore::loadRawPcm(std::string name, double sampleRate, const std::vector<float>& left,
                              const std::vector<float>& right, bool switchSource, bool writeState) {
     const std::size_t n = std::min({left.size(), right.size(), kMaxStoredFrames});
-    if (n < kMinImportFrames || !std::isfinite(sampleRate) || sampleRate < kMinImportRate)
+    if (n < kMinImportFrames || !std::isfinite(sampleRate) || sampleRate < kMinSourceRate)
         return false;
 
     Terrain analyzed;
     analyzed.name = name.empty() ? "User Sample" : std::move(name);
-    analyzed.sampleRate = std::clamp(sampleRate, kMinImportRate, kMaxImportRate);
+    analyzed.sampleRate = std::clamp(sampleRate, kMinSourceRate, kMaxSourceRate);
     analyzed.sourceKind = SourceKind::userSample;
     analyzed.isUserSample = true;
     analyzed.left.assign(left.begin(), left.begin() + static_cast<std::ptrdiff_t>(n));
@@ -185,7 +188,7 @@ void SampleStore::reloadFromState() {
         right[i] = static_cast<float>(src[2u * i + 1u]) * kInv;
     }
     const double sr = std::clamp(static_cast<double>(state_.state.getProperty(kSampleRateProp, 48000.0)),
-                                 kMinImportRate, kMaxImportRate);
+                                 kMinSourceRate, kMaxSourceRate);
     const std::string sampleName = state_.state.getProperty(kSampleNameProp, "User Sample").toString().toStdString();
     if (!loadRawPcm(sampleName, sr, left, right, false, false))
         clearLoaded();

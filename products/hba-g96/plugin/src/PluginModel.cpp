@@ -63,8 +63,11 @@ void PluginModel::setTouchPlay(bool active, float x, float y, int midiNote, int 
 
 bool PluginModel::importSampleFile(const juce::File& file) {
     const auto before = captureSnapshot();
-    if (!processor_.samples.importFile(file))
+    std::string error;
+    if (!processor_.samples.importFile(file, &error)) {
+        tell("Audio file not loaded", juce::String::fromUTF8(error.c_str()));
         return false;
+    }
     processor_.bouncer.invalidate();
     if (!applyingSnapshot_ && !(captureSnapshot() == before))
         processor_.history.push(before);
@@ -100,30 +103,44 @@ void PluginModel::clearUserSample() {
     invalidateRest();
 }
 
-void PluginModel::prepareWavBounce(bool force) {
-    processor_.tuning.pollExternalChange();
-    const auto st = processor_.bouncer.state();
-    if (!force && (st == ui::BounceState::ready || st == ui::BounceState::rendering))
-        return;
+BounceRequest PluginModel::bounceRequest() const {
     BounceRequest req;
     req.params = processor_.currentParams();
     req.routes = processor_.modulation.routes();
     req.curves = processor_.curves.all();
     req.tuning = processor_.tuning.currentTable(static_cast<double>(req.params[ParamId::refPitch]));
-    if (auto snap = processor_.samples.uiTerrainSnapshot(); snap && snap->valid() && snap->isUserSample) {
-        req.hasUserTerrain = true;
-        req.userTerrain = *snap;
-    }
+    if (auto snap = processor_.samples.uiTerrainSnapshot(); snap && snap->valid() && snap->isUserSample)
+        req.userTerrain = std::move(snap);
     req.sampleRate = processor_.sampleRate();
     req.bpm = processor_.lastBpm();
     const int qStep = processor_.renderQuality.played(req.params.choice(ParamId::quality), true);
     req.oversampling = kQualityFactors[static_cast<std::size_t>(qStep)];
-    processor_.bouncer.start(req, processor_.presets.currentName());
+    return req;
+}
+
+ui::BounceState PluginModel::bounceState() const {
+    const auto state = processor_.bouncer.state();
+    if (state != ui::BounceState::ready)
+        return state;
+    // The host can edit parameters and tempo without passing through the editor.
+    return prepared_ && *prepared_ == bounceRequest() ? state : ui::BounceState::idle;
+}
+
+void PluginModel::prepareWavBounce(bool force) {
+    processor_.tuning.pollExternalChange();
+    const auto state = bounceState();
+    if (state == ui::BounceState::rendering)
+        return;
+    if (!force && state == ui::BounceState::ready && processor_.bouncer.file().existsAsFile())
+        return;
+    const auto req = bounceRequest();
+    if (processor_.bouncer.start(req, processor_.presets.currentName()))
+        prepared_ = req;
 }
 
 void PluginModel::startWavDrag() {
     processor_.tuning.pollExternalChange();
-    if (processor_.bouncer.state() == ui::BounceState::ready) {
+    if (bounceState() == ui::BounceState::ready) {
         const auto wav = processor_.bouncer.file();
         if (wav.existsAsFile()) {
             hba::host::dragExternalFile(wav, dragSource_);

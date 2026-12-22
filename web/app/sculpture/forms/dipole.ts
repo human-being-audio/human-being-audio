@@ -39,13 +39,10 @@ const dipole: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
-  accent,
   helpers,
+  solids,
 }) => {
   const {
-    Fn,
     float,
     vec3,
     mix,
@@ -55,7 +52,6 @@ const dipole: FormBuilder = ({
     abs,
     exp,
     pow,
-    cross,
     dot,
     normalize,
     uniform,
@@ -64,8 +60,7 @@ const dipole: FormBuilder = ({
     positionGeometry,
     PI,
   } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
-    helpers;
+  const { deform, glassMaterial, lightPipe, strand, strandAt } = helpers;
   const emerald = vec3(0.14, 0.94, 0.56);
   const gold = vec3(1, 0.78, 0.28);
   // The hand in the field's own frame, and the way to the camera there.
@@ -112,36 +107,19 @@ const dipole: FormBuilder = ({
     };
   };
 
-  const fieldArc = (radius: number) =>
-    Fn(() => {
-      const { cPhi, drdt, focus, parted, sPhi } = arcAt(
-        positionGeometry.y.add(0.5)
-      );
-      const tangent = normalize(
-        vec3(cPhi.mul(drdt), float(2 * H), sPhi.mul(drdt))
-      );
-      const radial = vec3(cPhi, float(0), sPhi);
-      const binorm = normalize(cross(tangent, radial));
-      const norm = cross(binorm, tangent);
-      const r = float(radius).mul(
-        float(0.85).add(focus.mul(0.45)).add(U.hit.mul(0.9))
-      );
-      return deform(
-        parted
-          .add(norm.mul(positionGeometry.x.mul(r)))
-          .add(binorm.mul(positionGeometry.z.mul(r)))
-      );
-    })();
-
-  const lineMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x10_1c_18,
-    flatShading: true,
-    metalness: 0.65,
-    roughness: 0.28,
+  const lineMat = glassMaterial({
+    film: [250, 720],
+    iridescence: 0.6,
+    metalness: 1,
+    roughness: 0.18,
   });
-  lineMat.positionNode = fieldArc(0.014);
-  const seam = printIn(lineMat, solid);
-  const t = positionGeometry.y.add(0.5);
+  lineMat.positionNode = strand(
+    (at) => arcAt(at).parted,
+    (at) => arcAt(at).focus.mul(0.45).add(0.85).add(U.hit.mul(0.9)).mul(0.0165),
+    // Straight across every arc's own plane but one, which it leaves by a hair.
+    [0.017, 0.003, 1]
+  );
+  const t = strandAt;
   const idx = instanceIndex.toFloat();
   const pulse = pow(
     fract(t.sub(U.time.mul(0.28)).add(idx.mul(0.19))),
@@ -151,69 +129,48 @@ const dipole: FormBuilder = ({
   // The weld's pulse, running from both poles to the ring.
   const fromRing = abs(t.sub(0.5)).mul(2).sub(weldFront).mul(9);
   const weld = exp(fromRing.mul(fromRing).negate());
-  lineMat.emissiveNode = mix(emerald, gold, pow(midBand, float(1.8)).mul(0.55))
-    .mul(float(0.18).add(pulse.mul(1.35)).add(U.hit.mul(0.65)))
+  const tint = mix(emerald, gold, pow(midBand, float(1.8)).mul(0.55));
+  lineMat.colorNode = mix(vec3(0.95), tint, 0.6);
+  lineMat.emissiveNode = tint
+    .mul(float(0.04).add(pulse.mul(1.35)).add(U.hit.mul(0.65)))
     .add(emerald.mul(abs(arcAt(t).parting).mul(0.9)))
-    .add(gold.mul(weld.mul(2.4)))
-    .add(accent.mul(seam.mul(1.6)));
+    .add(gold.mul(weld.mul(2.4)));
   const lines = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(1, 1, 1, 8, 128, true),
+    solids.strand({ reach: 1.5, segments: 128, sides: 8 }),
     lineMat,
     LINES
   );
-  const linesWire = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(1, 1, 1, 3, 28, true),
-    wireMaterial(emerald, wireOpacity),
-    LINES
-  );
-  linesWire.material.positionNode = fieldArc(0.028);
 
   // Twin phase-locked Key & Main cores sitting at the dipole axis, pulsing in 0° lock and firing
   // as a weld leaves them.
   const leaving = weldFront.oneMinus().mul(6);
-  const poleMat = glassMaterial({ roughness: 0.1 });
-  poleMat.iridescenceThicknessNode = filmThickness(240, 740);
+  const poleMat = glassMaterial({
+    film: [240, 740],
+    roughness: 0.1,
+  });
   poleMat.positionNode = deform(positionLocal);
   poleMat.emissiveNode = mix(emerald, gold, abs(positionGeometry.y).mul(1.6))
-    .mul(float(0.28).add(U.hit.mul(0.9)))
-    .add(gold.mul(exp(leaving.mul(leaving).negate()).mul(1.5)))
-    .add(accent.mul(printIn(poleMat, solid).mul(1.6)));
+    .mul(float(0.14).add(U.hit.mul(0.9)))
+    .add(gold.mul(exp(leaving.mul(leaving).negate()).mul(1.5)));
   const poles = [-H * 0.64, H * 0.64].map((y) => {
     const core = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.17, 4),
+      new THREE.IcosahedronGeometry(0.17, 12),
       poleMat
     );
     core.position.y = y;
-    const wire = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.2, 1),
-      wireMaterial(gold, wireOpacity)
-    );
-    wire.material.positionNode = deform(positionLocal);
-    core.add(wire);
     return core;
   });
 
   // Equatorial 0° Sub Phase-Lock ring orbiting the corridor waist.
-  const ringMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x0b_14_11,
-    metalness: 0.7,
-    roughness: 0.25,
-  });
-  ringMat.positionNode = deform(positionLocal);
-  ringMat.emissiveNode = emerald
-    .mul(float(0.45).add(U.hit.mul(1.1)))
-    .add(accent.mul(printIn(ringMat, solid).mul(1.6)));
+  const ringMat = lightPipe(emerald.mul(float(0.55).add(U.hit.mul(1.1))));
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.74, 0.015, 16, 192),
+    new THREE.TorusGeometry(0.74, 0.021, 16, 192),
     ringMat
   );
   ring.rotation.x = Math.PI / 2;
 
-  for (const m of [lines, linesWire]) {
-    m.frustumCulled = false;
-  }
   const field = new THREE.Group();
-  field.add(lines, linesWire, ...poles, ring);
+  field.add(lines, ...poles, ring);
   group.add(field);
   group.rotation.set(0.22, -0.3, 0.08);
 

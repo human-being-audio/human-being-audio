@@ -58,9 +58,8 @@ class Engine {
     Terrain& writableUserTerrain() noexcept { return userTerrainExchange_.writable(); }
     void publishUserTerrain() noexcept { userTerrainExchange_.publish(); }
 
-    // Read-only terrain snapshots for the UI (built-in sources or active user sample).
+    // Read-only terrain snapshots of the built-in sources, for the UI.
     const Terrain& builtInTerrain(SourceKind kind) const noexcept;
-    const Terrain& activeUserTerrain() const noexcept { return userTerrainExchange_.current(); }
 
     // MIDI & per-voice MPE events (audio thread, zero-allocation).
     void noteOn(int midiNote, float velocity, int channel = 1) noexcept HBA_NONBLOCKING;

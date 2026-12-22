@@ -50,10 +50,9 @@ const prisms: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
   accent,
   helpers,
+  solids,
 }) => {
   const {
     float,
@@ -69,15 +68,7 @@ const prisms: FormBuilder = ({
     normalView,
     positionViewDirection,
   } = TSL;
-  const {
-    spectrum,
-    fresnel,
-    seedInt,
-    deform,
-    printIn,
-    filmThickness,
-    wireMaterial,
-  } = helpers;
+  const { spectrum, fresnel, seedInt, deform, glassMaterial } = helpers;
   let seedState = 7;
   const rand = (): number => {
     seedState = (seedState * 16_807) % 2_147_483_647;
@@ -96,18 +87,14 @@ const prisms: FormBuilder = ({
       s: 0.12 + rand() * 0.2,
     });
   }
-  const geo = new THREE.OctahedronGeometry(1, 0);
-  const mat = new THREE.MeshPhysicalNodeMaterial({
-    clearcoat: 1,
-    clearcoatRoughness: 0.02,
-    color: 0x1b_1a_26,
-    flatShading: true,
-    ior: 2.3,
+  const geo = solids.gem(0.07, 6);
+  const mat = glassMaterial({
+    color: 0xd4_d2_ea,
+    film: [220, 900],
     iridescence: 1,
-    iridescenceIOR: 2,
-    metalness: 0,
-    roughness: 0.03,
-    specularIntensity: 1,
+    iridescenceIOR: 1.9,
+    metalness: 1,
+    roughness: 0.06,
   });
   // Per crystal: how much the voice lights it, and where its height sits on the fan.
   const crystalData = new Float32Array(base.length * 2);
@@ -129,25 +116,16 @@ const prisms: FormBuilder = ({
     6
   );
   mat.positionNode = deform(positionLocal);
-  mat.iridescenceThicknessNode = filmThickness(200, 900);
-  const seam = printIn(mat, solid);
   mat.emissiveNode = spectrum(
     dot(normalView, positionViewDirection)
       .mul(1.6)
       .add(U.formant)
       .add(U.time.mul(0.03))
   )
-    .mul(fresnel().mul(0.45))
-    .add(accent.mul(glint.mul(0.55).add(seam.mul(1.6)).add(U.hit.mul(0.5))))
+    .mul(fresnel().mul(0.3))
+    .add(accent.mul(glint.mul(0.3).add(U.hit.mul(0.5))))
     .add(spectrum(crystal.y.mul(0.85)).mul(crystalSing.mul(3.4)));
   const mesh = new THREE.InstancedMesh(geo, mat, base.length);
-  const wire = new THREE.InstancedMesh(
-    geo,
-    wireMaterial(accent, wireOpacity),
-    base.length
-  );
-  wire.material.positionNode = deform(positionLocal);
-  wire.instanceMatrix = mesh.instanceMatrix;
 
   const RAYS = 13;
   const rayMat = new THREE.MeshStandardNodeMaterial({
@@ -171,9 +149,9 @@ const prisms: FormBuilder = ({
   rayMat.emissiveNode = spectrum(ri.div(RAYS).mul(0.85)).mul(
     shimmer.mul(0.9).add(raySing.mul(5))
   );
-  rayMat.opacityNode = solid
-    .mul(along)
-    .mul(float(0.25).add(U.slice.mul(0.45)).add(raySing.mul(0.6)).min(1));
+  rayMat.opacityNode = along.mul(
+    float(0.25).add(U.slice.mul(0.45)).add(raySing.mul(0.6)).min(1)
+  );
   rayMat.positionNode = deform(positionLocal);
   const rays = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.5, 0.5, 1, 8, 1)
@@ -208,7 +186,7 @@ const prisms: FormBuilder = ({
   for (const [i, fan] of crystalFan.entries()) {
     crystalData[i * 2 + 1] = fan;
   }
-  group.add(mesh, wire, rays);
+  group.add(mesh, rays);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const sv = new THREE.Vector3();

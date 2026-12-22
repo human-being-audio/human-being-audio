@@ -34,10 +34,8 @@ const wavetable: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
-  accent,
   helpers,
+  solids,
 }) => {
   const {
     Fn,
@@ -58,8 +56,7 @@ const wavetable: FormBuilder = ({
     PI,
     TWO_PI,
   } = TSL;
-  const { displace, printIn, filmThickness, glassMaterial, wireMaterial } =
-    helpers;
+  const { displace, glassMaterial } = helpers;
   const violet = vec3(0.6, 0.36, 1);
   const cyan = vec3(0.22, 0.91, 1);
   const frame = positionGeometry.z.div(D).add(0.5);
@@ -110,16 +107,14 @@ const wavetable: FormBuilder = ({
       .mul(swell)
       .add(ring);
   });
-  const { position, shaded } = displace((p) => vec3(0, heightAt(p), 0));
 
   const mat = glassMaterial({
+    film: [200, 900],
     color: 0x9a_9c_c0,
-    roughness: 0.24,
-    side: THREE.DoubleSide,
+    metalness: 1,
+    roughness: 0.22,
   });
-  mat.positionNode = shaded;
-  mat.iridescenceThicknessNode = filmThickness(200, 900);
-  const seam = printIn(mat, solid);
+  mat.positionNode = displace((p) => vec3(0, heightAt(p), 0));
   const scan = exp(frame.sub(playhead).div(0.012).pow(2).negate());
   const frames = pow(abs(cos(frame.mul(PI.mul(24)))), float(90));
   mat.emissiveNode = mix(violet, cyan, frame)
@@ -130,20 +125,17 @@ const wavetable: FormBuilder = ({
         .add(swellAt(frame).mul(0.5))
         .add(0.02)
     )
-    .add(accent.mul(seam.mul(1.6)))
     .add(cyan.mul(U.hit.mul(0.4)));
   const surface = new THREE.Mesh(
-    new THREE.PlaneGeometry(W, D, 192, 48).rotateX(-Math.PI / 2),
+    solids.slab(W, 0.036, D, {
+      bevel: 3,
+      radius: 0.016,
+      segments: [160, 1, 40],
+    }),
     mat
   );
-  const wire = new THREE.Mesh(
-    new THREE.PlaneGeometry(W, D, 64, 16).rotateX(-Math.PI / 2),
-    wireMaterial(violet, wireOpacity)
-  );
-  wire.material.positionNode = position;
   surface.frustumCulled = false;
-  wire.frustumCulled = false;
-  group.add(surface, wire);
+  group.add(surface);
   group.scale.setScalar(0.94);
 
   const up = new THREE.Vector3(0, 1, 0);

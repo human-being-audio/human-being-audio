@@ -6,6 +6,7 @@ target_compile_definitions(ts_core_tests PRIVATE TS_PRESET_DIR="${PROJECT_SOURCE
 catch_discover_tests(ts_core_tests DISCOVERY_MODE PRE_TEST)
 
 add_executable(ts_engine_tests engine/TruthTests.cpp)
+target_include_directories(ts_engine_tests PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
 hba_build_for_host_only(ts_engine_tests)
 target_link_libraries(ts_engine_tests PRIVATE ts_engine hba_core_testing Catch2::Catch2WithMain ts_warnings)
 target_compile_definitions(ts_engine_tests PRIVATE TS_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
@@ -17,7 +18,7 @@ else()
 endif()
 
 if(TS_BUILD_PLUGIN)
-    add_executable(ts_plugin_tests plugin/PluginTests.cpp plugin/MutateTests.cpp)
+    add_executable(ts_plugin_tests plugin/PluginTests.cpp plugin/ImportTests.cpp plugin/MutateTests.cpp)
     hba_build_for_host_only(ts_plugin_tests)
     target_link_libraries(ts_plugin_tests PRIVATE HBAG96 hba_plugin_host_testing Catch2::Catch2WithMain ts_warnings)
     target_compile_definitions(ts_plugin_tests PRIVATE TS_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
