@@ -28,7 +28,7 @@ JUCE in `modules/plugin-host/core/include/hba/host/`), `modules/visage-ui/includ
 ### A product's skeleton
 
 Diptych (`products/diptych/`) is the plainest whole example: copy its layout for a new product. It is an effect
-with no voices, tempo, audio files or Mutate, so for those rows read Halide (voices, tempo, Mutate) and Recoil
+with no voices, tempo, audio files or Mutate, so for those rows read Halide (voices, tempo, Mutate) and Hitglide
 (dropped audio).
 
 | Product file | Derives from or calls | Header |
@@ -108,7 +108,7 @@ Each step ends when its condition holds.
 6. **Register it.** Name the header on its own sub-bullet under its module in `AGENTS.md`, in the same style, list it
    in its module's `CMakeLists.txt` where that file names its headers (a repo rule checks that list), and start the
    file with the SPDX line. Put its tests in the modules suite (`modules/CMakeLists.txt`), or in a product's plug-in
-   tests when they need JUCE (Recoil builds `modules/plugin-host/tests/AudioFileLoaderTests.cpp`). Test-only helpers
+   tests when they need JUCE (Hitglide builds `modules/plugin-host/tests/AudioFileLoaderTests.cpp`). Test-only helpers
    go in `hba_core_testing` or `hba_plugin_host_testing`, which no plug-in ships. Delete each product's copy and the
    tests the shared suite now runs; keep the product's own expectations.
 7. **Build everything it reaches** (next section).

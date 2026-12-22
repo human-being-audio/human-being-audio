@@ -167,7 +167,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Mastering and bus loudness chain combining dispersive peak reduction, phase-coherent OTT, Bark masking clipping and 4× safety limiting.",
       },
       {
-        slug: "recoil",
+        slug: "hitglide",
         why: "Closed-loop ballistic rhythm-to-pitch continuum that fuses live drum hits or internal percussion across 30 Hz into Beat-1-locked bass and synth drops.",
       },
     ],

@@ -717,7 +717,7 @@ DESCRIBED_PRODUCTS = (
     "livecut-redux",
     "pole-field",
     "prism-vein",
-    "recoil",
+    "hitglide",
     "sendust",
     "hatflux",
     "isotidal",
