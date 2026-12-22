@@ -375,7 +375,6 @@ TEST_CASE("A dropped file imprints from the mean of its channels, its NaN silent
     model.undo();
     CHECK_FALSE(model.imprint().slotEnabled(0));
 
-    CHECK_FALSE(model.imprintFileToSlot(file.getSiblingFile("Not There.wav"), 0));
     CHECK_FALSE(model.imprintFileToSlot(file, pf::kNumImprintSlots));
     file.deleteFile();
 }

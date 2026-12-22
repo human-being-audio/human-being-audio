@@ -52,7 +52,8 @@ class PrintStore final : private juce::Thread {
 
     void print(const PrintRecipe& recipe, bool stack);
     void setPrints(std::span<const PrintRecipe> recipes);
-    bool loadAudioFile(const juce::File& file, double targetSampleRate);
+    // Returns why the file did not load, in words for the player; empty when it did.
+    std::string loadAudioFile(const juce::File& file, double targetSampleRate);
     void browseAudioFileAsync(std::function<void(const juce::File&)> onChosen);
     bool canStack() const;
     bool canStepBack() const;

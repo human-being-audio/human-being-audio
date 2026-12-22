@@ -124,7 +124,7 @@ audio passes through and the stage shows the first phrase as it will cut.
   click a tile's pin dot to keep it, drag horizontally across tiles to select a
   multi-bar span, and drag a tile or range to an audio track as a tempo-tagged
   32-bit float WAV. Shift-drag a hit from its waveform into Kindred or Kymogram.
-- **Quick Export** offers 1, 2 or 4 bars and the phrase in Classic and Phrase
+- **Quick Export** offers 1, 2, 4 or 8 bars and the phrase in Classic and Phrase
   Player. Pads offers 1, 2, 4 or 8 complete bars and **MID**. MID exports the
   last completed 4/4 bar containing pad activity as sixteenth-note steps.
   Consecutive steps on one pad become a single note. Replay through the same
@@ -140,10 +140,11 @@ audio passes through and the stage shows the first phrase as it will cut.
 Six stations along the stage's foot open the deck (with clickable power dots on
 Impact, Glitch and Resonance for one-click bypass):
 
-- **Cut** (`Mode` / `Phrase`): `Mode` automatically displays the active mode's
+- **Cut** (`Mode` / `Phrase` / `Feel`): `Mode` automatically displays the active mode's
   controls and forecast across all eight modes (CutProc11, WarpCut, SQPusher,
   Bounce, Rush, Loops, Flip, Tape). `Phrase` sets bar length, grid, Play
-  (Always/Held), Seed, Swing, Straight and bar-level Hold.
+  (Always/Held), Seed, Straight and bar-level Hold. `Feel` has Swing,
+  Groove, Humanise and Accent.
 - **Slice** shows the current cut’s output peaks with a playhead and the
   envelope applied to it. Click or drag the Attack, Release and Gate rails.
   **Freeze view** holds the picture while playback continues. Edit the
@@ -209,7 +210,8 @@ The original 35 host program numbers keep their order for session recall.
   telemetry, presets) and the engine (`src/engine/`) with their tests, no JUCE
   or Visage. `dev` preset: everything.
 - `lc-render --preset P.json --out W.wav [--bars 8] [--bpm 172]` renders a
-  preset through the real plug-in (the macro audit and library prints use it).
+  preset through the real plug-in (the macro audit uses it). The library's
+  prints play the engine directly, in `src/OfflineRender.cpp`.
 - `lc-ui-snapshot out.png [preset.json] [focus] [tab]` renders the editor off
   screen with the real plug-in cutting a break; `lc-ui-snapshot --script
   tests/ui/scripts/pages.txt presets/jungle-break-chopper.json` drives it (the

@@ -21,7 +21,7 @@ struct TelemetrySnapshot {
     int latencySamples = 0;
 
     // The spectrum before and after (pv/resonator.h: 108 twelfth-octave columns, dBFS), measured on the input as it
-    // enters (after Input gain) and on the output as it leaves (before the ceiling), a new frame every 512 samples.
+    // enters (after Input gain) and on the output as it leaves (after the ceiling), a new frame every 512 samples.
     std::array<float, kSpectrumBins> inSpectrum{};
     std::array<float, kSpectrumBins> outSpectrum{};
     std::uint32_t spectrumFrame = 0; // counts frames, so a picture knows a new one arrived

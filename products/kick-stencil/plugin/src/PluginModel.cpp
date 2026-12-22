@@ -33,10 +33,11 @@ std::uint64_t exportKey(std::uint64_t stateKey, double bpm, ui::ExportKind kind,
 }
 
 // Loads a click into the processor (see PluginModel::loadClickFile); `settle` lets go of a control gliding on the
-// Sample mix first, when an editor is open.
-bool loadClick(PluginProcessor& processor, const juce::File& file, const std::function<void(ParamId)>& settle) {
-    if (!processor.clickStore.loadAudioFile(file, processor.currentParams(), processor.currentPatch()))
-        return false;
+// Sample mix first, when an editor is open. Returns why the file did not load; empty when it did.
+std::string loadClick(PluginProcessor& processor, const juce::File& file, const std::function<void(ParamId)>& settle) {
+    if (auto error = processor.clickStore.loadAudioFile(file, processor.currentParams(), processor.currentPatch());
+        !error.empty())
+        return error;
     processor.resampler.invalidate();
     if (auto* p = processor.state.getParameter(std::string(spec(ParamId::clickWavMix).key))) {
         if (p->convertFrom0to1(p->getValue()) < 0.05f) {
@@ -47,7 +48,7 @@ bool loadClick(PluginProcessor& processor, const juce::File& file, const std::fu
             p->endChangeGesture();
         }
     }
-    return true;
+    return {};
 }
 
 // Quality, the sequencer's run and the reference bass are session settings the history leaves out: a step for one
@@ -290,7 +291,12 @@ void PluginModel::browseClickSample() {
     });
 }
 
-bool PluginModel::loadClickFile(const juce::File& file) { return loadClick(processor_, file, settle); }
+bool PluginModel::loadClickFile(const juce::File& file) {
+    const auto error = loadClick(processor_, file, settle);
+    if (!error.empty())
+        tell("Audio file not loaded", hba::host::toJuce(error));
+    return error.empty();
+}
 
 void PluginModel::alignClickSample() {
     const auto bundle = processor_.currentPatch();

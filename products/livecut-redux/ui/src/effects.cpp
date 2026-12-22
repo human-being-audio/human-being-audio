@@ -381,7 +381,7 @@ std::unique_ptr<Page> glitchPage(Context& ctx, int tab) {
             "Ring modulation or a frequency shift on the cuts, struck by each cut and moved by a roll's repeats.");
         p.toggle(ParamId::shiftOn, "On");
         p.tokens(ParamId::shiftMode, nullptr, 11.0f, 12.0f);
-        p.leftValue(ParamId::shiftChance, "CHANCE A BLOCK", 160.0f);
+        p.leftValue(ParamId::shiftChance, "CHANCE A CUT", 160.0f);
         const Axis hz{50.0f, 5000.0f, true}, lvl{0.0f, 1.2f};
         auto& g = p.display();
         g.setInsets(28.0f, 22.0f, 10.0f, 18.0f);
@@ -552,7 +552,7 @@ std::unique_ptr<Page> impactPage(Context& ctx, int tab) {
         p.setRole("A filter every cut strikes: its envelope opens it, a roll moves it. Suction squeezes; Sweep rings.");
         p.toggle(ParamId::filterOn, "On");
         p.tokens(ParamId::filterType, nullptr, 11.0f, 10.0f);
-        p.leftValue(ParamId::filterChance, "CHANCE A BLOCK", 160.0f);
+        p.leftValue(ParamId::filterChance, "CHANCE A CUT", 160.0f);
         const Axis hz{30.0f, 20000.0f, true}, db{-36.0f, 18.0f};
         auto& g = p.display();
         g.setInsets(28.0f, 22.0f, 10.0f, 18.0f);
@@ -628,7 +628,7 @@ std::unique_ptr<Page> impactPage(Context& ctx, int tab) {
         p.setRole("A drive every cut strikes, harder at its envelope's peak. Drawn at rest; ADAA tames its aliasing.");
         p.toggle(ParamId::driveOn, "On");
         p.tokens(ParamId::driveMode, nullptr, 11.0f, 10.0f);
-        p.leftValue(ParamId::driveChance, "CHANCE A BLOCK", 160.0f);
+        p.leftValue(ParamId::driveChance, "CHANCE A CUT", 160.0f);
         const Axis in{-1.0f, 1.0f}, out{-1.2f, 1.2f};
         auto& g = p.display();
         g.setInsets(28.0f, 22.0f, 10.0f, 18.0f);
@@ -681,7 +681,7 @@ std::unique_ptr<Page> impactPage(Context& ctx, int tab) {
         p.setRole(
             "Every cut triggers a mod envelope driving Filter, Drive and Shift. Transient shapes each hit's punch.");
         p.toggle(ParamId::transientOn, "Transient shaper");
-        p.leftValue(ParamId::transientChance, "CHANCE A BLOCK", 160.0f);
+        p.leftValue(ParamId::transientChance, "CHANCE A CUT", 160.0f);
         const Axis ms{0.0f, 400.0f, false, true}, lvl{0.0f, 1.05f};
         auto& g = p.display();
         g.setInsets(28.0f, 22.0f, 10.0f, 18.0f);

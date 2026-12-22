@@ -13,6 +13,7 @@
 #include <hba/core/note_name.h>
 #include <hba/core/wav.h>
 #include <hba/dsp/pitch.h>
+#include <hba/host/desktop_test.h>
 #include <hba/host/offline_export.h>
 #include <hba/host/recall_fixture.h>
 #include <hba/host/render_quality_probe.h>
@@ -24,6 +25,8 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <cstdint>
+#include <functional>
 #include <limits>
 #include <string>
 #include <utility>
@@ -351,7 +354,7 @@ TEST_CASE("Subprint migrates legacy host print metadata", "[plugin][recall][lega
         REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 2, 44100));
         ln::PluginProcessor reference;
         REQUIRE(reference.printStore.waitForIdle(10000));
-        REQUIRE(reference.printStore.loadAudioFile(wav.getFile(), 48000));
+        REQUIRE(reference.printStore.loadAudioFile(wav.getFile(), 48000).empty());
         CHECK(reference.printStore.playing()->rootMidiNote == 36);
         legacy.setProperty("SubprintPrintFile", wav.getFile().getFullPathName(), nullptr);
         open();
@@ -418,7 +421,7 @@ TEST_CASE("Subprint imports a float file whose NaN reads as silence, at the host
         samples[2u * i] = samples[2u * i + 1u] = 0.4f * std::sin(0.05f * static_cast<float>(i));
     samples[2u * 1000u] = std::numeric_limits<float>::quiet_NaN();
     REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 2, 44100));
-    REQUIRE(proc.printStore.loadAudioFile(wav.getFile(), 48000));
+    REQUIRE(proc.printStore.loadAudioFile(wav.getFile(), 48000).empty());
     const auto print = *proc.printStore.playing();
     CHECK(print.sampleRate == 48000.0);
     CHECK(print.length == 4800);
@@ -436,7 +439,7 @@ TEST_CASE("Subprint recalls imported stereo audio without the file and prints fo
     samples[96] = -0.5f;
     samples[145] = 0.25f;
     REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 2, 44100));
-    REQUIRE(source.printStore.loadAudioFile(wav.getFile(), 48000));
+    REQUIRE(source.printStore.loadAudioFile(wav.getFile(), 48000).empty());
     juce::MemoryBlock state;
     source.getStateInformation(state);
     REQUIRE(wav.getFile().deleteFile());
@@ -525,8 +528,21 @@ TEST_CASE("Subprint drawing a mod curve sets Custom shape in one undo step", "[p
     CHECK_FALSE(model.canUndo());
 }
 
-TEST_CASE("Subprint audio load opens Gen Mix only when a file loads, as one undo step", "[plugin][undo]") {
+TEST_CASE("A library print is drawn again when a route's second source changes", "[plugin][presets]") {
     const juce::ScopedJuceInitialiser_GUI gui;
+    ln::PluginProcessor proc;
+    ln::PluginModel model(proc);
+    std::uint64_t before = 0, after = 0;
+    std::function<std::array<float, 24>()> job;
+    REQUIRE(model.presetPrint(0, before, job));
+    auto& presets = const_cast<std::vector<ln::Preset>&>(proc.presets.all()); // the processor's own, not const
+    presets[0].routes[0].via = ln::ModSource::macro2;
+    REQUIRE(model.presetPrint(0, after, job));
+    CHECK(after != before);
+}
+
+TEST_CASE("Subprint audio load opens Gen Mix only when a file loads, as one undo step", "[plugin][undo]") {
+    const hba::host::DesktopTest desktop; // a file that does not load says so in a dialog
     ln::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
     REQUIRE(proc.printStore.waitForIdle(10000));
@@ -634,7 +650,7 @@ TEST_CASE("Undo preserves Strata step-back history when print is unchanged, and 
     juce::TemporaryFile badWav(".wav");
     badWav.getFile().replaceWithData("RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00",
                                      32);
-    CHECK_FALSE(proc.printStore.loadAudioFile(badWav.getFile(), 48000.0));
+    CHECK_FALSE(proc.printStore.loadAudioFile(badWav.getFile(), 48000.0).empty());
 
     // Illegal punctuation-only preset names must fail safely without writing ".json"
     CHECK(proc.presets.save("////").status == hba::host::PresetSaveStatus::unusableName);
