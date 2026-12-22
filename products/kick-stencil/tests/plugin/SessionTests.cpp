@@ -67,7 +67,9 @@ TEST_CASE("Kick Stencil shows the host its macros first and musical controls", "
         CHECK(macro->paramID == "macro" + juce::String(k + 1));
         CHECK(macro->isAutomatable());
     }
-    for (const char* setup : {"quality", "keyTrack", "chokeMode", "zeroCross", "headroomMode", "refBassMode", "seqRun"})
+    for (const char* musical : {"keyTrack", "chokeMode", "zeroCross", "headroomMode", "seqRun"})
+        CHECK(proc.state.getParameter(musical)->isAutomatable());
+    for (const char* setup : {"quality", "refBassMode"})
         CHECK_FALSE(proc.state.getParameter(setup)->isAutomatable());
 }
 

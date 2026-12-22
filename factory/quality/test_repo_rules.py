@@ -2430,7 +2430,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         self.assertEqual(
             gaps,
             [
-                "b: no plugin test checks isAutomatable() (Live's 64-parameter limit)",
+                "b: no plugin test checks isAutomatable() (host automation contract)",
                 "b: no plugin test checks getValueForText() (host-typed values)",
             ],
         )

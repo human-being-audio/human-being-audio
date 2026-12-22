@@ -95,7 +95,7 @@ TEST_CASE("Live receives musical controls with typed units and stable slot order
     proc->prepareToPlay(48000, 128);
     CHECK(proc->getLatencySamples() == so::Engine::latencyForOversampling(1));
     REQUIRE(proc->getParameters().size() == static_cast<int>(so::kParamCount) + hba::core::kDepthSlots);
-    for (int index = 0; index < so::kParamCount; ++index) {
+    for (int index = 0; index < static_cast<int>(so::kParamCount); ++index) {
         const auto& row = so::kParams[static_cast<std::size_t>(index)];
         auto* parameter = proc->state.getParameter(std::string(row.key));
         REQUIRE(parameter == proc->getParameters()[index]);

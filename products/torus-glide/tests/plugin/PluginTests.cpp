@@ -99,7 +99,7 @@ TEST_CASE("Hosts see the table's order, its automatable ones first, the setup no
     const auto& params = proc.getParameters();
     REQUIRE(params.size() == static_cast<int>(tg::kParamCount) + hba::core::kDepthSlots);
     int automatable = 0;
-    for (int i = 0; i < tg::kParamCount; ++i) {
+    for (int i = 0; i < static_cast<int>(tg::kParamCount); ++i) {
         const auto* param = dynamic_cast<const juce::RangedAudioParameter*>(params[i]);
         REQUIRE(param != nullptr);
         CAPTURE(i, param->getParameterID());

@@ -142,7 +142,7 @@ TEST_CASE("A host sees musical controls, the eight macros first", "[plugin][para
     const auto& parameters = processor->getParameters();
     REQUIRE(parameters.size() == static_cast<int>(lc::kParamCount) + hba::core::kDepthSlots);
     int automatable = 0;
-    for (int i = 0; i < lc::kParamCount; ++i) {
+    for (int i = 0; i < static_cast<int>(lc::kParamCount); ++i) {
         auto* p = dynamic_cast<juce::RangedAudioParameter*>(parameters[i]);
         REQUIRE(p != nullptr);
         if (wrapper == juce::AudioProcessor::wrapperType_AAX) {
@@ -973,7 +973,9 @@ TEST_CASE("The mod wheel, slide and pressure reach their sources", "[plugin][mid
     midi.addEvent(juce::MidiMessage::controllerEvent(1, 74, 0), 1);
     midi.addEvent(juce::MidiMessage::channelPressureChange(1, 64), 2);
     session.play(128, midi);
-    CHECK(source(lc::ModSource::wheel) == 1.0f);
+    // With no Wheel route the controller plays Macro 1 exclusively.
+    CHECK(source(lc::ModSource::wheel) == 0.0f);
+    CHECK(session.processor->midiLearn().table().macroWheel() == 1.0f);
     CHECK(source(lc::ModSource::slide) == -1.0f);
     CHECK(source(lc::ModSource::pressure) == Catch::Approx(64.0f / 127.0f));
     juce::MidiBuffer centre;
@@ -994,6 +996,8 @@ TEST_CASE("The mod wheel, slide and pressure reach their sources", "[plugin][mid
     juce::MidiBuffer wheel;
     wheel.addEvent(juce::MidiMessage::controllerEvent(1, 1, 127), 0);
     session.play(256, wheel);
+    CHECK(source(lc::ModSource::wheel) == 1.0f);
+    CHECK(session.processor->midiLearn().table().macroWheel() == 0.0f);
     const auto played = session.processor->telemetry.read().played[static_cast<std::size_t>(P::mix)];
     CHECK(played < value(*session.processor, P::mix));
 }
