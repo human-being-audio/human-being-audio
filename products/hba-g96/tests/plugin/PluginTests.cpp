@@ -227,12 +227,12 @@ TEST_CASE("HBAG96 HostPrograms, Undo/Redo, A/B and MPE member bend work end-to-e
     ts::PluginModel model(proc);
 
     // HostPrograms expose factory bank and switch cleanly.
-    REQUIRE(proc.getNumPrograms() >= 1);
-    REQUIRE_FALSE(proc.getProgramName(0).isEmpty());
-    if (proc.getNumPrograms() > 1) {
-        proc.setCurrentProgram(1);
-        REQUIRE(proc.getCurrentProgram() == 1);
-    }
+    REQUIRE(proc.getNumPrograms() == 100);
+    CHECK(proc.getProgramName(0) == "Init");
+    CHECK(proc.getProgramName(60) == "Dockside Fog Horn");
+    CHECK(proc.getProgramName(99) == "Last Light on Earth");
+    proc.setCurrentProgram(1);
+    REQUIRE(proc.getCurrentProgram() == 1);
 
     // No-op gesture drops cleanly; real gesture pushes Undo/Redo; A/B swaps independent slots.
     const float startCut = model.get(ts::ParamId::filterCutoff);
@@ -422,7 +422,7 @@ std::size_t checkInitRoutes(ts::PluginProcessor& proc, bool factory) {
     REQUIRE(proc.presets.currentName() == "Init");
     const auto routes = proc.modulation.routes();
     REQUIRE(std::count_if(routes.begin(), routes.end(), [](const auto& r) { return r.active(); }) ==
-            (factory ? 15 : 11));
+            (factory ? 16 : 11));
     if (factory) {
         routeSlot(routes, ModSource::pressure, ParamId::filterCutoff, -0.32f);
         routeSlot(routes, ModSource::slide, ParamId::cursorY, 0.41f);

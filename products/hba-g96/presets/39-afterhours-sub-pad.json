@@ -64,7 +64,7 @@
         "motion": 1.0
     },
     "macroNames": [
-        "Open",
+        "Gleam",
         "Metal",
         "Cloud",
         "Orbit",
@@ -87,7 +87,37 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": 0.58
+            "amount": 0.58,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "grainSizeMs",
+            "amount": -0.32
+        },
+        {
+            "source": "Macro 1",
+            "dest": "shimmer",
+            "amount": 0.31
         },
         {
             "source": "Macro 1",
@@ -137,7 +167,7 @@
         {
             "source": "Macro 5",
             "dest": "outputGain",
-            "amount": -0.14
+            "amount": -0.276
         },
         {
             "source": "Macro 6",

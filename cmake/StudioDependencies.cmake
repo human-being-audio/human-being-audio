@@ -88,18 +88,22 @@ function(hba_add_visage)
     FetchContent_Declare(freetype SOURCE_DIR "${freetype_source_SOURCE_DIR}" EXCLUDE_FROM_ALL)
     FetchContent_Declare(glslang SOURCE_DIR "${glslang_source_SOURCE_DIR}" EXCLUDE_FROM_ALL)
     FetchContent_Declare(spirv_cross SOURCE_DIR "${spirv_cross_source_SOURCE_DIR}" EXCLUDE_FROM_ALL)
+    # An emoji in a name keeps its own colours, whatever the colour of the text it is in.
+    set(visage_patches "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/visage/visage-1.0.0-emoji-colours.patch")
     if(WIN32)
         include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/windows/visage.cmake")
     elseif(APPLE)
         # Keys the editor does not use reach the host (a DAW's computer keyboard), and macOS text
-        # input (the press-and-hold accent picker) runs only while a text field has focus.
-        set(visage_platform_patch PATCHES
-            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/macos/visage-1.0.0-macos-key-passthrough.patch")
+        # input (the press-and-hold accent picker) runs only while a text field has focus. A character the
+        # embedded fonts lack is drawn in the text's colour, on iOS by the same code.
+        list(APPEND visage_patches
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/macos/visage-1.0.0-macos-key-passthrough.patch"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/macos/visage-1.0.0-macos-fallback-glyph-mask.patch")
         if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
             # Visage 1.0.0 has no iOS backend. This one is the studio's: a Metal view inside the host's UIView whose
             # fingers go to the studio's touch rules (hba/ui/touch_router.h), the system keyboard while a text field
             # takes typing, shaders compiled from source when the editor opens.
-            list(APPEND visage_platform_patch
+            list(APPEND visage_patches
                 "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/ios/visage-1.0.0-ios.patch")
             # Visage runs its shader compiler while it builds, so that tool is built for this Mac first.
             set(visage_download DOWNLOAD_ONLY YES)
@@ -109,11 +113,9 @@ function(hba_add_visage)
     # edited patch would keep building the old patched sources. Key the directory on the patches' contents.
     set(visage_sha256 4ad2deb0ac069c1ac070652691d7eef8ee47961748bc3859d14f49d3bd0a7335)
     set(visage_cache_key "${visage_sha256}")
-    foreach(patch IN LISTS visage_platform_patch)
-        if(NOT patch STREQUAL "PATCHES")
-            hba_patch_digest("${patch}" patch_digest)
-            string(APPEND visage_cache_key ";${patch_digest}")
-        endif()
+    foreach(patch IN LISTS visage_patches)
+        hba_patch_digest("${patch}" patch_digest)
+        string(APPEND visage_cache_key ";${patch_digest}")
     endforeach()
     string(SHA1 visage_cache_key "${visage_cache_key}")
     string(SUBSTRING "${visage_cache_key}" 0 12 visage_cache_key)
@@ -121,7 +123,7 @@ function(hba_add_visage)
         NAME visage
         VERSION 1.0.0
         CUSTOM_CACHE_KEY "1.0.0-${visage_cache_key}"
-        ${visage_platform_patch}
+        PATCHES ${visage_patches}
         URL "https://github.com/VitalAudio/visage/archive/refs/tags/v1.0.0.tar.gz"
         URL_HASH SHA256=${visage_sha256}
         SYSTEM YES

@@ -87,7 +87,32 @@
         {
             "source": "Macro 1",
             "dest": "cursorX",
-            "amount": 0.45
+            "amount": 0.46,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "radius",
+            "amount": 0.26
         },
         {
             "source": "Macro 2",
@@ -132,12 +157,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.42
+            "amount": 0.29
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.1
+            "amount": -0.201
         },
         {
             "source": "Macro 8",

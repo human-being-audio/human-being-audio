@@ -49,6 +49,7 @@ class PatchInputTests(unittest.TestCase):
             for pattern, owner in (
                 ("juce/juce-*.cmake", "JUCE"),
                 ("juce/clap-*.cmake", "clap-juce-extensions"),
+                ("visage/*.patch", "visage"),
                 ("macos/*.patch", "visage"),
                 ("ios/*.patch", None),
             ):

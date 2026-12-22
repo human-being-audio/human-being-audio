@@ -92,12 +92,37 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": -0.58
+            "amount": -0.53,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "filterRes",
-            "amount": 0.24
+            "amount": 0.23
+        },
+        {
+            "source": "Macro 1",
+            "dest": "density",
+            "amount": 0.34
         },
         {
             "source": "Macro 1",

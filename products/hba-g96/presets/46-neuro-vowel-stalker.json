@@ -68,13 +68,13 @@
         "mod1Depth": 0.58
     },
     "macroNames": [
-        "Vowel",
+        "Speak",
         "Wobble",
         "Snarl",
         "Orbit",
         "Grain",
         "Wide",
-        "Sub",
+        "Peel",
         "Room"
     ],
     "modMatrix": [
@@ -101,12 +101,37 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": 0.52
+            "amount": 0.52,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "cursorX",
             "amount": -0.42
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterShape",
+            "amount": 0.23
         },
         {
             "source": "Macro 2",
@@ -161,7 +186,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": -0.48
+            "amount": -0.32
+        },
+        {
+            "source": "Macro 7",
+            "dest": "subSplitHz",
+            "amount": -0.27
         },
         {
             "source": "Macro 8",

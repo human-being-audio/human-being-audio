@@ -64,7 +64,7 @@
         "motion": 1.0
     },
     "macroNames": [
-        "Cutoff",
+        "Throat",
         "Growl",
         "Terrain",
         "Churn",
@@ -92,7 +92,32 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": 0.58
+            "amount": 0.56,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.61,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "pitchLock",
+            "amount": -0.32
         },
         {
             "source": "Macro 2",
@@ -152,17 +177,22 @@
         {
             "source": "Macro 8",
             "dest": "haloMix",
-            "amount": 0.64
+            "amount": 0.67
         },
         {
             "source": "Macro 8",
             "dest": "haloDecay",
-            "amount": 0.4
+            "amount": 0.52
         },
         {
             "source": "Macro 8",
-            "dest": "haloDamp",
-            "amount": -0.44
+            "dest": "subSplitHz",
+            "amount": -0.61
+        },
+        {
+            "source": "Macro 8",
+            "dest": "subLevel",
+            "amount": -0.28
         }
     ]
 }

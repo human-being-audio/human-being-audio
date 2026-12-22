@@ -64,7 +64,7 @@
         "motion": 1.0
     },
     "macroNames": [
-        "Cutoff",
+        "Curtail",
         "Bite",
         "Terrain",
         "Octave",
@@ -87,12 +87,37 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": -0.62
+            "amount": -0.64,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.61,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "filterEnvAmt",
             "amount": -0.26
+        },
+        {
+            "source": "Macro 1",
+            "dest": "grainSizeMs",
+            "amount": -0.28
         },
         {
             "source": "Macro 2",
@@ -152,12 +177,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.38
+            "amount": 0.26
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.16
+            "amount": -0.21
         },
         {
             "source": "Macro 8",

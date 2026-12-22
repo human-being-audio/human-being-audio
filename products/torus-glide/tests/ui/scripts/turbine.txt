@@ -1,0 +1,23 @@
+expect presets.count 100
+expect presets.in.Lift_Off 14
+expect presets.in.Bent_Keys 13
+expect presets.in.Night_Loops 13
+expect presets.named.Endless_Encore 1
+focus 9
+tick 30
+down 482 495
+up 482 495
+tick 10
+down 144 536
+up 144 536
+tick 12
+expect filterHz 760 0.1
+expect bellCenter 192 0.1
+expect macro1 0
+note on
+down 148 776
+drag 148 686
+up 148 686
+tick 12
+expect macro1 0.5 0.03
+note off

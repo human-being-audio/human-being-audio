@@ -96,17 +96,42 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": 0.54
+            "amount": 0.5,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "filterRes",
-            "amount": 0.34
+            "amount": 0.35
+        },
+        {
+            "source": "Macro 1",
+            "dest": "pitchLock",
+            "amount": -0.19
         },
         {
             "source": "Macro 1",
             "dest": "outputGain",
-            "amount": -0.1
+            "amount": -0.12
         },
         {
             "source": "Macro 2",

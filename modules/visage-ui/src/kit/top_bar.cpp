@@ -332,57 +332,90 @@ void TopBar::resized() {
         flowNarrow(width(), true);
         return;
     }
-    meterShown_ = cpuShown_ = true;
+    // How far past each of its sides a control this wide answers a finger (hba::ui::TouchRouter).
+    const auto overhang = [this](float w) {
+        return context_.touch ? std::max(0.0f, (hba::ui::TouchRouter::kSquare - w) * 0.5f) : 0.0f;
+    };
+    meterShown_ = cpuShown_ = presetDetail_ = true;
     // Clear of the window's own controls, where an iPad window has them.
     markX_ = px(40.0f) + context_.cornerInset;
     markY_ = h * 0.5f;
     meterX_ = px(1150.0f);
     meterY_ = h * 0.5f;
     readoutRight_ = width() - px(48.0f);
-    presetDetail_ = true;
+    // Text stops shrinking at kMinTextPx, so on an upright iPad the read-out outgrows its place beside the meter.
+    if (context_.touch)
+        meterX_ = std::min(meterX_, readoutRight_ - textWidth(context_, "-88.8", 11.0f) - px(6.0f) - px(52.0f));
     cpuRow_ = 0.0f;
     // As wide as the product's name ("strike body" outruns a fixed width), plus room to click.
     wordmark_.setBounds(px(58.0f) + context_.cornerInset, 0.0f,
                         textWidth(context_, config_.wordmark, 15.5f, Weight::medium) + px(10.0f), h);
 
+    // A/B, Undo and Redo end before the meter: with fingers they are wider than the design's, and start further left.
+    const float slotW = context_.touchPx(22.0f), undoW = context_.touchPx(38.0f);
+    const float buttonsW = 2.0f * (slotW + px(2.0f)) + px(6.0f) + 2.0f * undoW + px(6.0f);
+    const float buttonsX = std::min(px(1000.0f), meterX_ - px(12.0f) - buttonsW);
+
     // Mutate makes a variation to compare: it sits just before A/B, with its amount after it.
     const float amountW = context_.touchPx(32.0f);
     const float mutateW = textWidth(context_, "Mutate", kMutateTextSize) + px(14.0f);
-    mutateAmount_.setBounds(px(1000.0f) - px(12.0f) - amountW, 0.0f, amountW, h);
+    mutateAmount_.setBounds(buttonsX - px(12.0f) - amountW, 0.0f, amountW, h);
     mutate_.setBounds(mutateAmount_.x() - mutateW, 0.0f, mutateW, h);
 
     // The CPU figure ends before Mutate, or before A/B where there is none. The room kept for it is its widest
     // figure's, so the preset's place does not follow the figure.
-    const float cluster = mutate_.isVisible() ? mutate_.x() : px(1000.0f);
+    const float cluster = mutate_.isVisible() ? mutate_.x() : buttonsX;
     cpuRight_ = cluster - px(mutate_.isVisible() ? 14.0f : 12.0f);
     const float cpuW = context_.model.cpuLoad ? std::max(textWidth(context_, cpuLoadText(1.0f), 11.0f),
                                                          textWidth(context_, cpuLoadText(0.0f), 11.0f))
                                               : 0.0f;
-    const float rightLimit = (context_.model.cpuLoad ? cpuRight_ - cpuW : cluster) - px(14.0f);
-    const float leftLimit = wordmark_.x() + wordmark_.width() + px(14.0f);
 
     // The preset sits at the centre with its number and arrow before it and its category and arrow after. A long
     // name moves left until that clears the controls on the right, and is cut short where even that is not enough.
-    const float before = px(74.0f), catW = textWidth(context_, category_, 11.0f), after = catW + px(50.0f);
-    const float pad = px(16.0f);
-    const std::string label = fitText(context_, shownPreset_.empty() ? "Init" : shownPreset_,
-                                      rightLimit - leftLimit - before - after - pad, 14.0f, Weight::medium);
+    const std::string preset = shownPreset_.empty() ? "Init" : shownPreset_;
+    const float arrowW = px(28.0f), catW = textWidth(context_, category_, 11.0f), pad = px(16.0f);
+    const float wholeW = textWidth(context_, preset, 14.0f, Weight::medium) + pad;
+    // With fingers the arrows stand where neither their squares nor their neighbours' meet. What is after them has a
+    // button at its other side, so all it answers past its own width is on theirs.
+    const float fromName = overhang(arrowW) + overhang(wholeW);
+    const float fromCluster = overhang(arrowW) + 2.0f * overhang(mutate_.isVisible() ? mutateW : slotW);
+    const float leftLimit =
+        wordmark_.x() + wordmark_.width() + std::max(px(14.0f), overhang(wordmark_.width()) + overhang(arrowW));
+    float before = 0.0f, after = 0.0f, rightLimit = 0.0f;
+    const auto roomForName = [&] {
+        before = std::max(presetDetail_ ? px(74.0f) : 0.0f, arrowW + fromName);
+        after = std::max(presetDetail_ ? catW + px(50.0f) : 0.0f, arrowW + fromName);
+        rightLimit = cpuShown_ && context_.model.cpuLoad ? cpuRight_ - cpuW - px(14.0f)
+                                                         : cluster - std::max(px(14.0f), fromCluster);
+        return rightLimit - leftLimit - before - after;
+    };
+    float room = roomForName();
+    // With fingers, what only reads gives way before the name is cut shorter than two fingers' width: its number and
+    // category first, then the CPU figure.
+    if (context_.touch) {
+        const float enough = std::min(wholeW, 2.0f * hba::ui::TouchRouter::kTarget);
+        for (bool* shown : {&presetDetail_, &cpuShown_})
+            if (room < enough) {
+                *shown = false;
+                room = roomForName();
+            }
+    }
+    const std::string label = fitText(context_, preset, room - pad, 14.0f, Weight::medium);
     const float nameW = textWidth(context_, label, 14.0f, Weight::medium) + pad;
     const float nameX =
         std::max(std::min(width() * 0.5f - nameW * 0.5f, rightLimit - after - nameW), leftLimit + before);
     name_.setLabel(label);
     name_.setBounds(nameX, 0.0f, nameW, h);
-    prev_.setBounds(nameX - before, 0.0f, px(28.0f), h - px(3.0f));
-    next_.setBounds(nameX + nameW + catW + px(22.0f), 0.0f, px(28.0f), h - px(3.0f));
+    prev_.setBounds(nameX - before, 0.0f, arrowW, h - px(3.0f));
+    next_.setBounds(std::max(presetDetail_ ? nameX + nameW + catW + px(22.0f) : 0.0f, nameX + nameW + fromName), 0.0f,
+                    arrowW, h - px(3.0f));
 
-    float x = px(1000.0f);
-    const float slotW = context_.touchPx(22.0f);
+    float x = buttonsX;
     for (auto* b : {&slotA_, &slotB_}) {
         b->setBounds(x, 0.0f, slotW, h);
         x += slotW + px(2.0f);
     }
     x += px(6.0f);
-    const float undoW = context_.touchPx(38.0f);
     undo_.setBounds(x, 0.0f, undoW, h);
     redo_.setBounds(x + undoW + px(6.0f), 0.0f, undoW, h);
     size_.setBounds(width() - px(40.0f), 0.0f, px(38.0f), h);

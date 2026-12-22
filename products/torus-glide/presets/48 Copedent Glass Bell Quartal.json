@@ -114,7 +114,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Band",
+        "Cut",
         "Scene",
         "Steel",
         "Glow",
@@ -166,7 +166,7 @@
         {
             "source": "Macro 1",
             "dest": "filterHz",
-            "amount": 0.55,
+            "amount": -0.31,
             "map": [
                 [
                     0.0,
@@ -190,8 +190,43 @@
         },
         {
             "source": "Macro 1",
+            "dest": "filterRes",
+            "amount": 0.26,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "detune",
+            "amount": 0.63
+        },
+        {
+            "source": "Macro 1",
+            "dest": "stagger",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 1",
             "dest": "outputDb",
-            "amount": -0.08
+            "amount": -0.15
         },
         {
             "source": "Macro 2",
@@ -201,7 +236,52 @@
         {
             "source": "Macro 3",
             "dest": "stagger",
-            "amount": 0.8
+            "amount": 0.62,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 3",
+            "dest": "detune",
+            "amount": 0.57,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 4",
@@ -211,7 +291,7 @@
         {
             "source": "Macro 4",
             "dest": "outputDb",
-            "amount": -0.12
+            "amount": -0.32
         },
         {
             "source": "Macro 5",

@@ -92,7 +92,7 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": -0.89,
+            "amount": -0.87,
             "map": [
                 [
                     0.0,
@@ -117,7 +117,12 @@
         {
             "source": "Macro 1",
             "dest": "filterEnvAmt",
-            "amount": -0.24
+            "amount": -0.28
+        },
+        {
+            "source": "Macro 1",
+            "dest": "haloDamp",
+            "amount": -0.35
         },
         {
             "source": "Macro 2",
@@ -167,12 +172,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.4
+            "amount": 0.27
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.1
+            "amount": -0.15
         },
         {
             "source": "Macro 8",

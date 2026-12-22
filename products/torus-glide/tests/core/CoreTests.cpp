@@ -261,6 +261,8 @@ TEST_CASE("Preset JSON codec preserves params, routes, curves, macro names and c
 TEST_CASE("Every factory preset loads, names eight macros, rests them at 0 and leaves four slots free",
           "[core][preset][factory]") {
     int count = 0;
+    std::set<std::string> firstNames;
+    std::set<std::set<tg::ModDest>> gestures;
     for (const auto& entry : std::filesystem::directory_iterator(TG_PRESET_DIR)) {
         if (entry.path().extension() != ".json")
             continue;
@@ -275,13 +277,25 @@ TEST_CASE("Every factory preset loads, names eight macros, rests them at 0 and l
         ++count;
         int active = 0;
         std::set<int> macros;
+        std::set<tg::ModDest> targets;
+        bool shaped = false;
         for (const auto& r : preset->routes) {
+            if (r.active() && r.source == tg::ModSource::macro1 && r.dest != tg::modDestFor(tg::ParamId::outputDb)) {
+                targets.insert(r.dest);
+                shaped |= !r.map.empty();
+            }
             active += r.active() ? 1 : 0;
             if (r.active() && r.source >= tg::ModSource::macro1 && r.source <= tg::ModSource::macro8)
                 macros.insert(static_cast<int>(r.source));
         }
         CHECK(active <= tg::kModSlotCount - 4);
         CHECK(macros.size() == 8);
+        CHECK(shaped);
+        CHECK_FALSE(targets.empty());
+        CHECK(gestures.insert(targets).second);
+        CHECK(firstNames.insert(preset->macroNames.front()).second);
+        const std::set<std::string> names(preset->macroNames.begin(), preset->macroNames.end());
+        CHECK(names.size() == tg::kMacroCount);
         for (int k = 0; k < tg::kMacroCount; ++k) {
             CHECK(preset->params[tg::macroParam(k)] == 0.0f);
             CHECK(!preset->macroNames[static_cast<std::size_t>(k)].empty());
@@ -292,7 +306,7 @@ TEST_CASE("Every factory preset loads, names eight macros, rests them at 0 and l
         CHECK(again->params.values == preset->params.values);
         CHECK(again->routes == preset->routes);
     }
-    CHECK(count == 60);
+    CHECK(count == 100);
 }
 
 TEST_CASE("captureChordIntoScene captures 1..5 held MIDI notes cleanly and marks custom", "[core][capture]") {

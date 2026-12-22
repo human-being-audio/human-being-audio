@@ -101,12 +101,37 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": 0.56
+            "amount": 0.56,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.32,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "filterRes",
             "amount": 0.38
+        },
+        {
+            "source": "Macro 1",
+            "dest": "attackSnap",
+            "amount": 0.35
         },
         {
             "source": "Macro 1",
@@ -116,12 +141,17 @@
         {
             "source": "Macro 2",
             "dest": "mod1Depth",
-            "amount": 0.54
+            "amount": 0.62
         },
         {
             "source": "Macro 2",
             "dest": "filterEnvAmt",
-            "amount": 0.32
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 2",
+            "dest": "orbitDepth",
+            "amount": 0.36
         },
         {
             "source": "Macro 3",
@@ -166,12 +196,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.42
+            "amount": 0.29
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.1
+            "amount": -0.15
         },
         {
             "source": "Macro 8",

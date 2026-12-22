@@ -20,9 +20,13 @@
 
 namespace tg {
 
-inline constexpr std::array<std::string_view, 3> kPresetCategories{"Spiral", "Copedent",
+inline constexpr std::array<std::string_view, 6> kPresetCategories{"Spiral",
+                                                                   "Copedent",
                                                                    "M\xc3\xb6"
-                                                                   "bius"};
+                                                                   "bius",
+                                                                   "Lift Off",
+                                                                   "Bent Keys",
+                                                                   "Night Loops"};
 using FactoryOrder = hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byFile>;
 
 inline constexpr int kPresetVersion = 2;

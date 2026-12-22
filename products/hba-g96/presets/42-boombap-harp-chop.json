@@ -102,7 +102,7 @@
                 ],
                 [
                     0.5,
-                    0.75,
+                    0.61,
                     0.0,
                     "line"
                 ],
@@ -113,6 +113,11 @@
                     "line"
                 ]
             ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "jitter",
+            "amount": 0.3
         },
         {
             "source": "Macro 2",
@@ -137,7 +142,7 @@
         {
             "source": "Macro 3",
             "dest": "outputGain",
-            "amount": -0.14
+            "amount": -0.369
         },
         {
             "source": "Macro 4",
@@ -172,12 +177,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.44
+            "amount": 0.3
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.1
+            "amount": -0.151
         },
         {
             "source": "Macro 8",

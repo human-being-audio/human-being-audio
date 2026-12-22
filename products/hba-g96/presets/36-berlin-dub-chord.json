@@ -64,7 +64,7 @@
         "motion": 1.0
     },
     "macroNames": [
-        "Shade",
+        "Smother",
         "Terrain",
         "Orbit",
         "Res",
@@ -107,7 +107,7 @@
                 ],
                 [
                     0.5,
-                    0.75,
+                    0.61,
                     0.0,
                     "line"
                 ],
@@ -122,7 +122,12 @@
         {
             "source": "Macro 1",
             "dest": "filterEnvAmt",
-            "amount": -0.3
+            "amount": -0.28
+        },
+        {
+            "source": "Macro 1",
+            "dest": "cursorX",
+            "amount": -0.21
         },
         {
             "source": "Macro 2",
@@ -135,6 +140,11 @@
             "amount": 0.4
         },
         {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": -0.211
+        },
+        {
             "source": "Macro 3",
             "dest": "orbitDepth",
             "amount": 0.52
@@ -145,14 +155,44 @@
             "amount": 0.4
         },
         {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.113,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.75,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
             "source": "Macro 4",
             "dest": "filterRes",
-            "amount": 0.65
+            "amount": 0.59
         },
         {
             "source": "Macro 4",
             "dest": "filterCutoff",
-            "amount": -0.35
+            "amount": -0.62
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.11
         },
         {
             "source": "Macro 5",
@@ -177,12 +217,12 @@
         {
             "source": "Macro 7",
             "dest": "subLevel",
-            "amount": 0.44
+            "amount": 0.3
         },
         {
             "source": "Macro 7",
             "dest": "outputGain",
-            "amount": -0.08
+            "amount": -0.226
         },
         {
             "source": "Macro 8",

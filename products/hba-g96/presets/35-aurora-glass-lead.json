@@ -64,7 +64,7 @@
         "motion": 1.0
     },
     "macroNames": [
-        "Mellow",
+        "Mist",
         "Crystal",
         "Fifth",
         "Bite",
@@ -92,7 +92,32 @@
         {
             "source": "Macro 1",
             "dest": "filterCutoff",
-            "amount": -0.7
+            "amount": -0.7,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5,
+                    0.61,
+                    0.0,
+                    "line"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "density",
+            "amount": 0.28
         },
         {
             "source": "Macro 2",

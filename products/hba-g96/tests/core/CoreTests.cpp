@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <set>
 #include <string>
 
@@ -40,7 +41,11 @@ TEST_CASE("HBAG96 parameter table fits Live 64-param budget and round-trips text
     }
 }
 
-TEST_CASE("HBAG96 loads every written factory route, including wheel and aftertouch", "[core][preset]") {
+TEST_CASE("HBAG96 loads every written factory route, including wheel and aftertouch", "[core][preset][bank]") {
+    std::map<std::string, int> categories;
+    std::set<std::string> names;
+    std::set<std::string> labels;
+    std::set<std::set<ts::ModDest>> gestures;
     int files = 0;
     for (const auto& file : std::filesystem::directory_iterator(TS_PRESET_DIR)) {
         if (file.path().extension() != ".json")
@@ -55,9 +60,41 @@ TEST_CASE("HBAG96 loads every written factory route, including wheel and afterto
         const auto used = std::count_if(preset->routes.begin(), preset->routes.end(),
                                         [](const ts::ModRoute& route) { return route.active(); });
         CHECK(static_cast<std::size_t>(used) == routes.size());
+        CHECK(used <= ts::kModSlotCount - 8);
+        CHECK(names.insert(preset->name).second);
+        ++categories[preset->category];
+        if (ts::FactoryOrder::categoryRank(preset->category) >= ts::FactoryOrder::categoryRank("Sound Systems")) {
+            CHECK(std::any_of(preset->routes.begin(), preset->routes.end(), [](const auto& route) {
+                return route.active() && route.source == ts::ModSource::mod2 && route.via == ts::ModSource::macro4;
+            }));
+        }
+        std::set<ts::ModDest> first;
+        bool shaped = false;
+        for (int i = 0; i < ts::kMacroCount; ++i) {
+            INFO("Macro " << i + 1);
+            CHECK(preset->params[ts::macroParam(i)] == 0.0f);
+            bool moves = false;
+            for (const auto& route : preset->routes) {
+                if (!route.active() || route.source != ts::macroSource(i) ||
+                    route.dest == ts::Matrix::destFor(ts::ParamId::outputGain))
+                    continue;
+                moves = true;
+                if (i == 0) {
+                    first.insert(route.dest);
+                    shaped |= route.map.count >= 3;
+                }
+            }
+            CHECK(moves);
+        }
+        CHECK(shaped);
+        CHECK(first.size() >= 2);
+        CHECK(labels.insert(preset->macroNames.front()).second);
+        CHECK(gestures.insert(first).second);
         ++files;
     }
-    CHECK(files > 0);
+    CHECK(files == 100);
+    for (const auto* category : {"Sound Systems", "After Hours", "Toy Box", "Cathedrals"})
+        CHECK(categories[category] == 10);
 }
 
 TEST_CASE("HBAG96 rejects broken preset routes while a session keeps what it can read", "[core][preset]") {

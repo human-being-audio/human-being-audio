@@ -39,8 +39,9 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `apt-install.sh` (the Linux CI jobs' package install, which cuts off a hung download and tries again, and never the install itself; the Ubuntu, RealtimeSanitizer and modules jobs run it through `.github/actions/apt-packages`, from main's cache of the packages)
   - `queue-guard.sh` (a merge-queue build ends itself once the queue has dropped it)
   - `ubuntu-26.04-packages.txt`
+  - `patches/visage/` (every platform) for emoji in a name, which keep their own colours whatever the text's
   - `patches/windows/` for the Visage Win32 fixes
-  - `patches/macos/` for the Visage macOS key pass-through
+  - `patches/macos/` for the Visage macOS key pass-through, and for characters the embedded fonts lack, drawn in the text's colour (iOS's too)
   - `patches/ios/` for the studio's iOS backend for Visage, which has none: a Metal view inside the host's UIView that hands its fingers to the studio's touch rules and shows the system keyboard while a text field takes typing, keeping the field above it, applied on iOS only, where `hba_add_visage` also builds Visage's shader compiler for the Mac that is building
   - `patches/juce/` (every platform: CMake scripts run as a patch step, as Windows' `patch` cannot apply a hunk to its CRLF sources) for JUCE's VST3 Program parameter, kept non-automatable so Live's 64-parameter count holds, JUCE's AUv3 reset, which resets the processor so a host's transport stop silences it, and for clap-juce-extensions, which reads a host's typed value as UTF-8, plays each block under JUCE's callback lock as the VST3 and AU wrappers do, and reports an infinite tail as CLAP's `INT32_MAX`
 - `modules/`: shared studio C++ libraries consumed by products:
@@ -170,7 +171,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - the macro bar (`macros.h`)
       - matrix page (with a via column where the product's `Model::routesVia()` says its routes can be scaled by a second source), curve editor and shape shelf (`motion.h`)
       - preset library with search, favourites and product-measured fingerprints (`library.h`)
-      - top bar (`top_bar.h`, with Mutate and its amount where the product's table marks parameters `ParamInfo::mutate`, which `Model::mutate` varies as one undo step)
+      - top bar (`top_bar.h`, with Mutate and its amount where the product's table marks parameters `ParamInfo::mutate`, which `Model::mutate` varies as one undo step; with fingers it is laid out from the meter leftwards, so nothing in it meets; its tests are `modules/visage-ui/tests/TopBarTests.cpp`, which Diptych's UI tests build)
       - deck pages and their grammar (`page.h`, `deck.h`: `display()` the picture in the centre, `valueAt()` its compact values on the right)
       - hover tooltips (`tip.h`, which keep their own copy of the text a control gives them; its tests are `modules/visage-ui/tests/TipTests.cpp`, which Diptych's UI tests build)
       - the one text field (`field.h`)
@@ -189,7 +190,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
           - `setCornerInset`, how far an iPad window's own controls reach in from its top-left corner, which the top bar leaves clear
     - a product's deck is its context, the stations, Motion, library and where a modulation source opens (`studio_context.h`: `StudioContext<Model, Focus>`, `DeckPlan`, `choiceOf`, `flagOf`, `Key`, the top bar's and the library's shared wiring)
     - its editor the top bar, stage, deck and macro bar placed in the shell (`deck_editor.h`: `DeckEditor`, `DeckLayout`, whose `narrow` opts a product into the narrow column: the page grammar, the top bar, the macro bar, the matrix, the library and the source strip each lay themselves out in it, and the product's stage gives its own `narrowHeight`; Nitride), whose deck `EditorBase::showDeck` puts away for an area too short for the whole design, the macro bar closing up (`heightWithoutDeck`; its tests are `modules/visage-ui/tests/DeckAwayTests.cpp`, which Diptych's UI tests build)
-    - Colours come from `kit::Theme` (ink, near-black, the product's own accent: `oklchArgb(hue)`); text from the kit's type voices, drawn and measured at the display's scale (`text.h`; its tests are `modules/visage-ui/tests/DisplayScaleTests.cpp`, which Diptych's UI tests build); motion from frame-rate-independent easing (`anim.h`).
+    - Colours come from `kit::Theme` (ink, near-black, the product's own accent: `oklchArgb(hue)`); text from the kit's type voices, drawn and measured at the display's scale (`text.h`; its tests are `DisplayScaleTests.cpp` and `FallbackGlyphTests.cpp` in `modules/visage-ui/tests`, which Diptych's UI tests build); motion from frame-rate-independent easing (`anim.h`).
     - Every product is built on it (HBA-2X9, Tract Form, Subprint, Strike Body, Kick Stencil, Cutline, Torus Glide, Pole Field, Prism Vein, Livecut Redux, Resolvent, Backplane, Phase Weld, Diptych, Drive Braid, Lumenverb, Sendust, Peak Mantle, Hitglide, HBA-G96, Nitride, Orbit Tension, Kymogram, Vitrelith, Varactor, Hatflux and Kindred); their scripted sessions run as tests (`products/<product>/tests/ui/scripts`).
   - `modules/plugin-host` (`hba_plugin_host`):
     - what in it needs no JUCE is `hba_host_core`, under `modules/plugin-host/core/include`, which the modules suite tests on its own

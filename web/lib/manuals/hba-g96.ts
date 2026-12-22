@@ -14,7 +14,8 @@ const manual: ProductManual = {
     "Use the scroll wheel over the terrain to adjust Grain Size and Shift + wheel to widen or tighten the Spatial Radius. Right-click any facet to lock Freeze on that cell.",
     "Switch between Timbre, Pitch, and Time projections at the top of the terrain, or drop any audio file onto the window to auto-trim silence and tessellate it immediately.",
     "Drag directly on the Grain Prism (X = Grain Size, Y = C² Smoothness, wheel = Density) or the 2D Sculpt pad (Cutoff × Warmth; wheel for Mono Sub Anchor), and drag WAV ↗ straight onto your DAW timeline to bounce a stereo stem.",
-    "Open the preset library from the top bar to browse 60 cross-genre presets across Cinema, DnB, IDM, Club, Hip-Hop, and Wave, each with eight custom performance macros.",
+    "Open the library to browse 100 factory presets. Each has eight named macros and at least eight free matrix slots. Try Macro 1 first. Hold a low note on Dockside Fog Horn and turn Bellow, or play a chord on Choir of Satellites and move Ascend through a fifth to an octave.",
+    "In Sound Systems, After Hours, Toy Box and Cathedrals, turn Macro 4 to bring in a second Motion lane. Open the matrix and look for Macro 4 in the via column of the Mod 2 route.",
   ],
   examples: [
     {
