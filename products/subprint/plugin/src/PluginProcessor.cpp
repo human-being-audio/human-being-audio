@@ -92,7 +92,6 @@ void PluginProcessor::prepareEngine() {
     lastMpe_ = mpe.on();
     midiParser_.reset(static_cast<float>(kBendSemitones[static_cast<std::size_t>(bendChoice)]));
     midiParser_.setMpe(lastMpe_);
-    engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
     engine_.resetChannels();
     resetMidiParser_.store(false, std::memory_order_relaxed);
     setLatencySamples(engine_.latencySamples());
@@ -182,10 +181,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
             else
                 engine.pitchBend(semitones);
         }
-        void onPitchBendRange(float semitones) noexcept {
-            if (member > 0)
-                engine.setMemberBendRange(semitones);
-        }
+        void onPitchBendRange(float) noexcept {} // the parser scales every bend it hands on
         void onModWheel(float norm01) noexcept { engine.setModWheel(norm01); }
         void onSustain(bool down) noexcept {
             if (member > 0)
@@ -256,7 +252,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         lastMpe_ = mpe.on();
         midiParser_.reset();
         midiParser_.setMpe(lastMpe_);
-        engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
         engine_.resetChannels();
     }
     const int bendChoice =
@@ -268,7 +263,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (const bool mpeOn = mpe.on(); mpeOn != lastMpe_) {
         lastMpe_ = mpeOn;
         midiParser_.setMpe(mpeOn);
-        engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
         engine_.allNotesOff();
         engine_.resetChannels();
     }

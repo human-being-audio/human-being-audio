@@ -5,12 +5,14 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -530,6 +532,139 @@ TEST_CASE("Split Sub fades the older voice's sub instead of cutting it", "[engin
     for (std::size_t i = t0 + 240; i < t0 + 480; ++i)
         tail = std::max(tail, std::abs(a[i]));
     CHECK(tail < 0.1 * level);
+}
+
+TEST_CASE("A count-in stays silent and its first beat still plays", "[engine]") {
+    auto p = dt::Params::defaults();
+    p[dt::ParamId::seqRun] = 1.0f;
+    dt::ComposePattern pat;
+    pat.slots = dt::defaultKitSlots();
+    pat.steps[0] = {120, 0, 1};
+    pat.steps[4] = {120, 1, 1};
+
+    dt::Engine eng;
+    eng.prepare(48000.0, 64, 4);
+    eng.setPattern(pat);
+    std::vector<float> l(64), r(64);
+    constexpr double beatsPerSample = 120.0 / 60.0 / 48000.0;
+    std::vector<double> hits; // the song position of the block each was played in
+    int stepsShown = 0;       // blocks of the count-in that report a step
+    for (int pos = 0; pos < 5 * 24000; pos += 64) {
+        const double ppq = -4.0 + beatsPerSample * pos;
+        const auto before = eng.telemetry().hit.count;
+        eng.process(p, {120.0, ppq, true}, l.data(), r.data(), 64);
+        if (eng.telemetry().hit.count != before)
+            hits.push_back(ppq);
+        stepsShown += ppq < -0.01 && eng.telemetry().currentSeqStep != -1 ? 1 : 0;
+    }
+    CHECK(stepsShown == 0);
+    REQUIRE(hits.size() == 1);
+    CHECK(hits[0] == Catch::Approx(0.0).margin(64 * beatsPerSample));
+}
+
+TEST_CASE("The reference bass keeps its rhythm through a count-in", "[engine]") {
+    const int mode = GENERATE(static_cast<int>(dt::RefBassMode::tech132), static_cast<int>(dt::RefBassMode::half140));
+    auto p = dt::Params::defaults();
+    p[dt::ParamId::refBassMode] = static_cast<float>(mode);
+    // The level of one eighth of a beat from `ppq`, no kick playing.
+    const auto level = [&](double ppq) {
+        dt::Engine eng;
+        eng.prepare(48000.0, 3000, 4);
+        std::vector<float> l(3000), r(3000);
+        eng.process(p, {120.0, ppq, true}, l.data(), r.data(), 3000);
+        return peakOf(l);
+    };
+    for (double beat : {0.0, 0.5, 1.0, 2.5}) {
+        CAPTURE(mode, beat);
+        CHECK(level(beat - 4.0) == Catch::Approx(level(beat)).epsilon(1.0e-6));
+    }
+}
+
+TEST_CASE("The steps and the loop WAV keep the song's tempo from 20 to 400 BPM", "[engine]") {
+    auto p = dt::Params::defaults(); // 16 steps of 1/16
+    p[dt::ParamId::seqRun] = 1.0f;
+    p[dt::ParamId::humanize] = 0.0f;
+    // Where the hit on `step` starts in one block from beat 0.
+    const auto onset = [&](std::size_t step, double bpm, int frames) {
+        dt::ComposePattern pat;
+        pat.slots = dt::defaultKitSlots();
+        pat.steps[step] = {120, 0, 1};
+        dt::Engine eng;
+        eng.prepare(48000.0, frames, 4);
+        eng.setPattern(pat);
+        std::vector<float> l(static_cast<std::size_t>(frames)), r(l.size());
+        eng.process(p, {bpm, 0.0, true}, l.data(), r.data(), frames);
+        return std::ranges::find_if(l, [](float x) { return std::abs(x) > 1.0e-3f; }) - l.begin();
+    };
+    for (double bpm : {20.0, 25.0, 120.0, 350.0, 400.0}) {
+        CAPTURE(bpm);
+        const double step = 15.0 / bpm * 48000.0; // samples
+        const int frames = static_cast<int>(step * 2.0) + 2400;
+        CHECK(static_cast<double>(onset(2, bpm, frames) - onset(0, bpm, frames)) ==
+              Catch::Approx(step * 2.0).margin(2.0));
+
+        std::vector<float> left, right;
+        dt::Engine::renderOffline(p, dt::Patch{}, nullptr, 48000.0, bpm, true, 0, left, right);
+        CHECK(static_cast<double>(left.size()) == Catch::Approx(16.0 * step).margin(1.0));
+    }
+}
+
+TEST_CASE("A voice stolen in Poly 4 fades out over 2 ms instead of cutting", "[engine]") {
+    constexpr int total = 26000;
+    auto p = linearPatch(dt::CoreTopology::sine);
+    p[dt::ParamId::chokeMode] = static_cast<float>(dt::ChokeMode::poly4);
+    p[dt::ParamId::lengthMs] = 1400.0f;
+
+    // The engine is linear in this patch, so all five less the last four isolates the first, which the fifth steals.
+    const std::vector<Hit> lastFour{{5000, 0}, {10000, 0}, {15000, 0}, {20000, 0}};
+    std::vector<Hit> five{{0, 0}};
+    five.insert(five.end(), lastFour.begin(), lastFour.end());
+    const auto all = renderHits(p, five, total);
+    const auto rest = renderHits(p, lastFour, total);
+    const auto alone = renderHits(p, {{0, 0}}, total);
+    std::vector<double> stolen(all.size()), first(all.size());
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        stolen[i] = static_cast<double>(all[i]) - static_cast<double>(rest[i]);
+        first[i] = static_cast<double>(alone[i]);
+    }
+    double level = 0.0, tail = 0.0;
+    for (std::size_t i = 19000; i < 20000; ++i)
+        level = std::max(level, std::abs(first[i]));
+    for (std::size_t i = 20000 + 96 + 64; i < stolen.size(); ++i)
+        tail = std::max(tail, std::abs(stolen[i]));
+    INFO("the first hit's level when stolen = " << level << ", steepest = " << maxStep(stolen, 19900, 20400)
+                                                << ", untouched = " << maxStep(first, 19900, 20400));
+    REQUIRE(level > 0.02);
+    CHECK(maxStep(stolen, 19900, 20400) < 0.1 * level);
+    CHECK(tail < 1.0e-4 * level);
+}
+
+TEST_CASE("The disperser and the rotator raised in silence do not play the last kick", "[engine]") {
+    const auto [id, on] = GENERATE(std::pair{dt::ParamId::disperseAmt, 1.0f}, std::pair{dt::ParamId::disperseAmt, 0.3f},
+                                   std::pair{dt::ParamId::phaseRotate, 90.0f});
+    auto p = dt::Params::defaults();
+    p[dt::ParamId::humanize] = 0.0f;
+    p[dt::ParamId::lengthMs] = 600.0f;
+    p[id] = on;
+    dt::Engine eng;
+    eng.prepare(48000.0, 64, 4);
+    std::vector<float> l(64), r(64);
+    const auto play = [&](int blocks) {
+        double peak = 0.0;
+        for (int b = 0; b < blocks; ++b) {
+            eng.process(p, {120.0, 0.0, false}, l.data(), r.data(), 64);
+            peak = std::max(peak, peakOf(l));
+        }
+        return peak;
+    };
+    eng.triggerSlot(0, 1.0f);
+    REQUIRE(play(75) > 0.3); // 100 ms of the kick, then the effect goes down and the kick rings out
+    p[id] = 0.0f;
+    play(3000);
+    REQUIRE(play(10) < 1.0e-6);
+    p[id] = on;
+    CAPTURE(dt::spec(id).key, on);
+    CHECK(play(200) < 1.0e-6);
 }
 
 TEST_CASE("One-shot bounce is the live 16x engine with its latency removed", "[engine]") {

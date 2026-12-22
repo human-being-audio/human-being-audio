@@ -753,3 +753,85 @@ TEST_CASE("Strike Body's meter rests while the host bypasses it", "[plugin][bypa
     CHECK(passed.peakR == 0.0f);
     CHECK(passed.gainReductionDb == 0.0f);
 }
+
+namespace {
+struct Playhead final : juce::AudioPlayHead {
+    double ppq = 0.0;
+    juce::Optional<PositionInfo> getPosition() const override {
+        PositionInfo info;
+        info.setIsPlaying(true);
+        info.setBpm(125.0);
+        info.setPpqPosition(ppq);
+        return info;
+    }
+};
+} // namespace
+
+TEST_CASE("A hit on a block's first sample reads a synced LFO where the song is", "[plugin][mod]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    // Shell Tune under a one-bar ramp, as a hit takes it: `offset` samples into a block that starts at bar 1, which
+    // the host reached from `before` beats.
+    const auto shellTune = [](double before, int offset, bool pad) {
+        auto proc = makeProcessor();
+        Playhead playhead;
+        proc->setPlayHead(&playhead);
+        proc->prepareToPlay(48000.0, 480);
+        const auto set = [&](const char* id, float real) {
+            auto* param = proc->state.getParameter(id);
+            param->setValueNotifyingHost(param->convertTo0to1(real));
+        };
+        set("lfoMode", 0.0f);  // Sync
+        set("lfoRate", 3.0f);  // 1 bar
+        set("lfoShape", 2.0f); // ramp
+        set("humanize", 0.0f);
+        sb::ModRoutes routes{};
+        routes[0] = {sb::ModSource::lfo, sb::destOf(sb::ParamId::shellTune), 1.0f, {}};
+        proc->setRoutes(routes);
+        juce::AudioBuffer<float> audio(2, 480);
+        juce::MidiBuffer midi;
+        playhead.ppq = before - 480 * 125.0 / 60.0 / 48000.0;
+        proc->processBlock(audio, midi);
+        playhead.ppq = 0.0;
+        if (pad)
+            proc->triggerAudition(sb::Articulation::main, 1.0f);
+        else
+            midi.addEvent(juce::MidiMessage::noteOn(1, 60, 1.0f), offset);
+        proc->processBlock(audio, midi);
+        proc->setPlayHead(nullptr);
+        return proc->telemetry.read().played[static_cast<std::size_t>(sb::ParamId::shellTune)];
+    };
+    const float expected = shellTune(4.0, 1, false); // a sample in, so the engine has already taken the position
+    for (double before : {2.0, 3.0, 4.0}) {
+        CAPTURE(before);
+        CHECK(shellTune(before, 0, false) == Approx(expected).margin(0.01f));
+        CHECK(shellTune(before, 0, true) == Approx(expected).margin(0.01f));
+    }
+}
+
+TEST_CASE("Notes and pads struck in Strike Body's Bypass are not heard when it ends", "[plugin][bypass]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    juce::AudioBuffer<float> audio(2, 256);
+    auto* bypass = proc->state.getParameter("bypass");
+    const auto play = [&](int blocks, juce::MidiBuffer midi = {}) {
+        float peak = 0.0f;
+        for (int b = 0; b < blocks; ++b) {
+            proc->processBlock(audio, midi);
+            midi.clear();
+            peak = std::max(peak, audio.getMagnitude(0, 256));
+        }
+        return peak;
+    };
+    play(4);
+    bypass->setValueNotifyingHost(1.0f);
+    juce::MidiBuffer note;
+    note.addEvent(juce::MidiMessage::noteOn(1, 60, 1.0f), 0); // in the very block the bypass starts
+    note.addEvent(juce::MidiMessage::noteOff(1, 60), 100);
+    play(100, note);
+    proc->triggerAudition(sb::Articulation::main, 1.0f);
+    play(100);
+    bypass->setValueNotifyingHost(0.0f);
+    CHECK(play(200) == 0.0f);
+    REQUIRE(play(4, note) > 0.05f); // and the next note plays
+}

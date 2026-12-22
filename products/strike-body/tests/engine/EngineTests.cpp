@@ -4,6 +4,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -412,6 +413,65 @@ TEST_CASE("One-shot bounce rings down fully with Metal's longer shell and ignore
     CHECK(sb::renderOneShot(req, [] { return true; }).empty());
 }
 
+TEST_CASE("A hit struck in a bypass is not heard when it ends; one that was sounding carries on", "[engine]") {
+    sb::Engine eng;
+    eng.prepare(48000.0, 512, 2);
+    auto p = sb::Params::defaults();
+    p.set(sb::ParamId::humanize, 0.0f);
+    std::vector<float> l(512), r(512);
+    const auto play = [&](bool bypass, int blocks) {
+        p.set(sb::ParamId::bypass, bypass ? 1.0f : 0.0f);
+        float peak = 0.0f;
+        for (int b = 0; b < blocks; ++b) {
+            eng.process(p, l.data(), r.data(), 512);
+            for (std::size_t i = 0; i < l.size(); ++i)
+                peak = std::max({peak, std::abs(l[i]), std::abs(r[i])});
+        }
+        return peak;
+    };
+    play(true, 4);
+    for (int note : {60, 61, 62}) { // struck and let go
+        eng.noteOn(note, 1.0f, p);
+        play(true, 10);
+        eng.noteOff(note);
+        play(true, 100);
+    }
+    CHECK(play(false, 200) == 0.0f);
+
+    eng.noteOn(60, 1.0f, p);
+    REQUIRE(play(false, 1) > 0.05f);
+    CHECK(play(true, 100) == 0.0f);
+    CHECK(play(false, 1) > 0.01f);
+}
+
+TEST_CASE("The room and the scoop raised in silence do not play the last hit", "[engine]") {
+    const auto id = GENERATE(sb::ParamId::roomAmt, sb::ParamId::scoopAmt);
+    CAPTURE(sb::spec(id).key);
+    auto p = sb::Params::defaults();
+    for (const auto rest : {sb::ParamId::humanize, sb::ParamId::roomAmt, sb::ParamId::scoopAmt, sb::ParamId::punch,
+                            sb::ParamId::smack}) // Punch and Smack scoop too
+        p.set(rest, 0.0f);
+    sb::Engine eng;
+    eng.prepare(48000.0, 64, 4);
+    std::vector<float> l(64), r(64);
+    const auto play = [&](float amount, int blocks) {
+        p.set(id, amount);
+        float peak = 0.0f;
+        for (int b = 0; b < blocks; ++b) {
+            eng.process(p, l.data(), r.data(), 64);
+            for (std::size_t i = 0; i < l.size(); ++i)
+                peak = std::max({peak, std::abs(l[i]), std::abs(r[i])});
+        }
+        return peak;
+    };
+    play(1.0f, 1);
+    eng.trigger(sb::Articulation::main, 1.0f);
+    REQUIRE(play(1.0f, 20) > 0.1f); // the effect goes down in mid-hit, and the hit rings out
+    play(0.0f, 6000);
+    REQUIRE(play(0.0f, 20) < 1.0e-6f);
+    CHECK(play(1.0f, 200) < 1.0e-6f);
+}
+
 TEST_CASE("Telemetry counts the time since the last hit in samples, whatever the blocks", "[engine]") {
     sb::Engine eng;
     eng.prepare(48000.0, 512, 2);
@@ -428,11 +488,12 @@ TEST_CASE("Telemetry counts the time since the last hit in samples, whatever the
     }
     REQUIRE(done == 2000);
     CHECK(eng.telemetry().sinceHit == Catch::Approx(2000.0 / 48000.0).epsilon(1e-6));
-    // Bypassed, it keeps counting; a new hit starts it again.
+    // Bypassed, it keeps counting; a new hit once the bypass is off starts it again.
     auto bypassed = p;
     bypassed.set(sb::ParamId::bypass, 1.0f);
     eng.process(bypassed, l.data(), r.data(), 400);
     CHECK(eng.telemetry().sinceHit == Catch::Approx(2400.0 / 48000.0).epsilon(1e-6));
+    eng.process(p, nullptr, nullptr, 0);
     eng.trigger(sb::Articulation::main, 1.0f, 1.0f);
     eng.process(p, l.data(), r.data(), 240);
     CHECK(eng.telemetry().sinceHit == Catch::Approx(240.0 / 48000.0).epsilon(1e-6));
