@@ -241,6 +241,17 @@ def studio_products(root: Path = ROOT) -> list[str]:
     return list(catalog.products(root))
 
 
+def slug_gaps(root: Path = ROOT) -> list[str]:
+    """Products whose slug is not their name in lower case with hyphens. The slug names the folder, the targets and
+    the page's address, so a second name for one product would need a lookup everywhere the two meet."""
+    gaps: list[str] = []
+    for slug, item in catalog.products(root).items():
+        expected = re.sub(r"[^a-z0-9]+", "-", item["name"].lower()).strip("-")
+        if slug != expected:
+            gaps.append(f"{slug} is named {item['name']}: its slug is {expected}")
+    return gaps
+
+
 def preset_products(root: Path = ROOT) -> list[str]:
     """The studio parameter table, preset bank and modulation matrix apply to instruments and effects.
     A composer saves a score and tests its session recall."""

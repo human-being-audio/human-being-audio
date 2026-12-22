@@ -7,8 +7,7 @@ import { Fragment } from "react";
 import {
   PRODUCT_SLUGS,
   PRODUCTS_BY_SLUG,
-  productUrlSlug,
-  resolveProductSlug,
+  isProductSlug,
 } from "../../../../lib/catalog.ts";
 import { plainText } from "../../../../lib/inline.ts";
 import type { ManualReferenceSection } from "../../../../lib/manual-document.ts";
@@ -27,7 +26,7 @@ import "./manual.css";
 
 export const dynamicParams = false;
 export const generateStaticParams = () =>
-  PRODUCT_SLUGS.map((slug) => ({ slug: productUrlSlug(slug) }));
+  PRODUCT_SLUGS.map((slug) => ({ slug }));
 
 type HueStyle = CSSProperties & { "--hue": number };
 const hueStyle = (hue: number): HueStyle => ({ "--hue": hue });
@@ -40,7 +39,7 @@ export const generateMetadata = async ({
   params,
 }: ManualPageProps): Promise<Metadata> => {
   const { slug: rawSlug } = await params;
-  const slug = resolveProductSlug(rawSlug);
+  const slug = isProductSlug(rawSlug) ? rawSlug : undefined;
   if (slug === undefined) {
     return {};
   }
@@ -132,7 +131,7 @@ const Reference = ({
 // only that copy has (`packaged`) are not drawn here.
 const ManualPage = async ({ params }: ManualPageProps) => {
   const { slug: rawSlug } = await params;
-  const slug = resolveProductSlug(rawSlug);
+  const slug = isProductSlug(rawSlug) ? rawSlug : undefined;
   if (slug === undefined) {
     notFound();
   }

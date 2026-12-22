@@ -11,8 +11,7 @@ import {
   PRODUCT_SLUGS,
   PRODUCTS,
   PRODUCTS_BY_SLUG,
-  productUrlSlug,
-  resolveProductSlug,
+  isProductSlug,
   STUDIO,
 } from "../../../lib/catalog.ts";
 import { changelogPath, compareVersionsDesc } from "../../../lib/changelog.ts";
@@ -89,7 +88,7 @@ import SystemRequirements from "../system-requirements.tsx";
 export const revalidate = 60;
 export const dynamicParams = false;
 export const generateStaticParams = () => [
-  ...PRODUCT_SLUGS.map((slug) => ({ slug: productUrlSlug(slug) })),
+  ...PRODUCT_SLUGS.map((slug) => ({ slug })),
   ...STOCKED_COLLECTIONS.map(({ slug }) => ({ slug })),
 ];
 
@@ -111,7 +110,7 @@ export const generateMetadata = async ({
   params,
 }: PluginPageProps): Promise<Metadata> => {
   const { slug: rawSlug } = await params;
-  const slug = resolveProductSlug(rawSlug);
+  const slug = isProductSlug(rawSlug) ? rawSlug : undefined;
   if (slug !== undefined) {
     const product = PRODUCTS_BY_SLUG[slug];
     return {
@@ -565,7 +564,7 @@ const RelatedPluginsSection = ({ product }: { product: Product }) => {
 
 const PluginPage = async ({ params }: PluginPageProps) => {
   const { slug: rawSlug } = await params;
-  const slug = resolveProductSlug(rawSlug);
+  const slug = isProductSlug(rawSlug) ? rawSlug : undefined;
   if (slug === undefined) {
     const collection = resolveCollection(rawSlug);
     if (collection !== undefined) {

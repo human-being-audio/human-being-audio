@@ -9,7 +9,6 @@ import {
   ARCHIVE,
   EXPERIMENTS,
   isProductSlug,
-  PRODUCTS,
 } from "../lib/catalog.ts";
 import { LAB_NOTES } from "../lib/lab.ts";
 import { unlistedRedirects } from "../lib/redirects.ts";
@@ -163,28 +162,4 @@ void test("an experiment's product pages lead to /lab for now, a retired product
     ],
     "unlistedRedirects in lib/redirects.ts: an experiment's plug-in links /plugins/<slug>/manual and /changelog, which exist only once it is released"
   );
-});
-
-void test("internal codenames permanently redirect to canonical brand URLs for every listed product", async () => {
-  const redirects = (await nextConfig.redirects?.()) ?? [];
-  const found = Array.isArray(redirects) ? redirects : [];
-  for (const { slug, urlSlug } of PRODUCTS) {
-    if (slug === urlSlug) {
-      assert.equal(
-        found.find((item) => item.source === `/plugins/${slug}`),
-        undefined
-      );
-      continue;
-    }
-    for (const suffix of ["", "/manual", "/changelog", "/share-card.png"]) {
-      assert.deepEqual(
-        found.find((item) => item.source === `/plugins/${slug}${suffix}`),
-        {
-          destination: `/plugins/${urlSlug}${suffix}`,
-          permanent: true,
-          source: `/plugins/${slug}${suffix}`,
-        }
-      );
-    }
-  }
 });

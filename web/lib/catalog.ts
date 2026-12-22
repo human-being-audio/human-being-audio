@@ -81,7 +81,6 @@ export interface ProductDetail {
 
 interface ProductBase extends ProductDetail {
   slug: ProductSlug;
-  urlSlug: string;
   shelf: ShelfId;
   family: ProductFamily;
   name: string;
@@ -1079,21 +1078,12 @@ export const termsOf = (
   return { firstEdition, price, tier };
 };
 
-// Canonical public URL segment derived from a product's brand name ("Kick Stencil" -> "kick-stencil").
-export const urlSlugOf = (name: string): string =>
-  name
-    .toLowerCase()
-    .normalize("NFKD")
-    .replaceAll(/[^a-z0-9]+/gu, "-")
-    .replaceAll(/^-|-$/gu, "");
-
 const buildProduct = (slug: ProductSlug): Product => {
   const meta: StudioProductMeta = studio.products[slug];
   const detail = PRODUCT_DETAILS[slug];
   const shelf = SHELF[slug];
   const base: ProductBase = {
     slug,
-    urlSlug: urlSlugOf(meta.name),
     shelf,
     family: familyOf(shelf),
     name: meta.name,
@@ -1130,37 +1120,6 @@ export const RELEASED_PRODUCTS: Product[] = RELEASED_SLUGS.map(
 export const PRODUCTS: Product[] = PRODUCT_SLUGS.map(
   (slug) => PRODUCTS_BY_SLUG[slug]
 );
-
-const RELEASED_SLUG_SET = new Set<string>(RELEASED_SLUGS);
-const RELEASED_BY_URL_SLUG = new Map<string, ProductSlug>();
-for (const product of RELEASED_PRODUCTS) {
-  const existing = RELEASED_BY_URL_SLUG.get(product.urlSlug);
-  if (existing !== undefined) {
-    throw new Error(
-      `Two released products share the public URL slug "${product.urlSlug}": ${existing} and ${product.slug}`
-    );
-  }
-  if (
-    product.urlSlug !== product.slug &&
-    RELEASED_SLUG_SET.has(product.urlSlug)
-  ) {
-    throw new Error(
-      `Public URL slug "${product.urlSlug}" for ${product.slug} collides with another product's internal slug`
-    );
-  }
-  RELEASED_BY_URL_SLUG.set(product.urlSlug, product.slug);
-}
-
-const LISTED_BY_URL_SLUG = new Map<string, ProductSlug>(
-  PRODUCTS.map((product) => [product.urlSlug, product.slug])
-);
-
-export const productUrlSlug = (slug: ProductSlug): string =>
-  PRODUCTS_BY_SLUG[slug].urlSlug;
-
-// Resolves a public brand URL slug (e.g. "kymogram") to the listed internal ProductSlug ("kymogram").
-export const resolveProductSlug = (param: string): ProductSlug | undefined =>
-  LISTED_BY_URL_SLUG.get(param);
 
 // One sculpture per plug-in, named for what it draws. The hero's picker and the product pages
 // show each plug-in's own form; app/sculpture/forms/<id>.ts builds it.

@@ -1,21 +1,13 @@
 // schema.org JSON-LD for the catalogue, plug-in pages, and films: what search engines show as the
 // product's name, price, platforms, video and version. Built from the same data the pages render.
-import {
-  isReleasedSlug,
-  PLATFORMS,
-  productUrlSlug,
-  STUDIO,
-  STUDIO_CHANNELS,
-} from "./catalog.ts";
+import { PLATFORMS, STUDIO, STUDIO_CHANNELS } from "./catalog.ts";
 import type { Product, ProductSlug, StudioChannel } from "./catalog.ts";
 import { FOUNDER } from "./legal.ts";
 import type { ProductRelease } from "./releases.ts";
 
 const absolute = (path: string): string => new URL(path, STUDIO.website).href;
-export const pluginPath = (slug: string): string =>
-  `/plugins/${isReleasedSlug(slug) ? productUrlSlug(slug) : slug}`;
-export const lessonPath = (slug: ProductSlug): string =>
-  `/learn/${productUrlSlug(slug)}`;
+export const pluginPath = (slug: string): string => `/plugins/${slug}`;
+export const lessonPath = (slug: ProductSlug): string => `/learn/${slug}`;
 export const softwareId = (slug: ProductSlug): string =>
   absolute(`${pluginPath(slug)}#software`);
 

@@ -1,5 +1,3 @@
-import type { Product } from "./catalog.ts";
-
 export interface PageRedirect {
   destination: string;
   permanent: boolean;
@@ -7,23 +5,6 @@ export interface PageRedirect {
 }
 
 const PAGES = ["", "/manual", "/changelog"];
-const CODENAME_PAGES = ["", "/manual", "/changelog", "/share-card.png"];
-
-// Permanent redirects from internal engineering codenames (e.g. /plugins/kymogram)
-// to their canonical brand-name URLs (/plugins/kymogram). Preserves shipped
-// binaries' About-screen manual/changelog links (cmake/Product.h.in) and existing backlinks.
-export const codenameRedirects = (
-  products: readonly Pick<Product, "slug" | "urlSlug">[]
-): PageRedirect[] =>
-  products.flatMap(({ slug, urlSlug }) =>
-    slug === urlSlug
-      ? []
-      : CODENAME_PAGES.map((page) => ({
-          destination: `/plugins/${urlSlug}${page}`,
-          permanent: true,
-          source: `/plugins/${slug}${page}`,
-        }))
-  );
 
 // Where the product pages of a slug the site doesn't list lead. A retired product's never come
 // back, so browsers may remember where they went. An experiment's plug-in links its manual and

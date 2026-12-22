@@ -5,7 +5,6 @@ import {
   isProductSlug,
   PRODUCTS,
   PRODUCTS_BY_SLUG,
-  resolveProductSlug,
   STUDIO,
 } from "../../lib/catalog.ts";
 import { PRODUCT_MEDIA } from "../../lib/media.ts";
@@ -208,8 +207,8 @@ test("the catalogue shows every plug-in as a card that opens its page, and the i
         .evaluateAll((flagged) => flagged.map((card) => card.id).toSorted())
     ).toEqual(fresh.toSorted());
     const shown = listed.flatMap((href) => {
-      const slug = resolveProductSlug(href?.replace(/^\/plugins\//u, "") ?? "");
-      return slug === undefined ? [] : [slug];
+      const slug = href?.replace(/^\/plugins\//u, "") ?? "";
+      return isProductSlug(slug) ? [slug] : [];
     });
     const spotlit = page.locator(".spotlight__link");
     if (featuredOn(new Date(), shown) === undefined) {

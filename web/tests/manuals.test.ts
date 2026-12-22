@@ -31,7 +31,6 @@ import {
   quickStartFor,
 } from "../lib/manuals/kit.ts";
 import { FACTORY_PRESETS } from "../lib/presets.ts";
-import { codenameRedirects } from "../lib/redirects.ts";
 import { buildSitemap } from "../lib/sitemap.ts";
 import { pluginPath } from "../lib/structured-data.ts";
 
@@ -394,17 +393,12 @@ void test("the editors' About pages, the plug-in pages and the sitemap reach eac
   if (about === undefined) {
     throw new Error("Product.h.in no longer names the manual");
   }
-  const redirects = codenameRedirects(RELEASED_PRODUCTS);
   for (const { slug } of RELEASED_PRODUCTS) {
-    const baked: string = about.replace("@slug@", slug);
-    const canonical = manualPath(slug);
-    if (baked !== canonical) {
-      assert.deepEqual(
-        redirects.find((item) => item.source === baked),
-        { destination: canonical, permanent: true, source: baked },
-        `${baked} from cmake/Product.h.in must permanently redirect to ${canonical}`
-      );
-    }
+    assert.equal(
+      about.replace("@slug@", slug),
+      manualPath(slug),
+      `cmake/Product.h.in links ${slug}'s manual at another address than the site gives it`
+    );
   }
   assert.ok(
     existsSync(

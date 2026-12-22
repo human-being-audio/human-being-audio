@@ -1,8 +1,7 @@
 import {
   PRODUCT_SLUGS,
   PRODUCTS_BY_SLUG,
-  productUrlSlug,
-  resolveProductSlug,
+  isProductSlug,
 } from "../../../../lib/catalog.ts";
 import { priceTag } from "../../../../lib/metadata.ts";
 import { shareImage } from "../../../share-image.tsx";
@@ -11,14 +10,14 @@ import { shareImage } from "../../../share-image.tsx";
 export const dynamic = "force-static";
 export const dynamicParams = false;
 export const generateStaticParams = () =>
-  PRODUCT_SLUGS.map((slug) => ({ slug: productUrlSlug(slug) }));
+  PRODUCT_SLUGS.map((slug) => ({ slug }));
 
 export const GET = async (
   _request: Request,
   context: { params: Promise<{ slug: string }> }
 ): Promise<Response> => {
   const { slug: rawSlug } = await context.params;
-  const slug = resolveProductSlug(rawSlug);
+  const slug = isProductSlug(rawSlug) ? rawSlug : undefined;
   if (slug === undefined) {
     return new Response("Not found", { status: 404 });
   }
