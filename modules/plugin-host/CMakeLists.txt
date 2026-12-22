@@ -40,6 +40,7 @@ if(NOT TARGET hba_plugin_host)
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/effect_buses.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/external_file_drag.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/host_programs.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/juce_menu.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/kit_menu.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/legacy_lanes.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/host_transport.h"

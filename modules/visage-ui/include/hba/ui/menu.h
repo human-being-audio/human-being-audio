@@ -6,6 +6,8 @@
 // one that lands outside closes the menu and presses nothing.
 #pragma once
 
+#include <hba/ui/menu_look.h>
+
 #include <visage/ui.h>
 
 #include <cstddef>
@@ -18,21 +20,13 @@ class Menu final : public visage::PopupMenuFrame {
     // The least height of a row a finger picks (TouchRouter::kTarget).
     static constexpr float kFingerRow = 44.0f;
 
-    // The editor's colours (hba::kit::Theme).
-    struct Look {
-        unsigned ground = 0;   // the menu's own
-        unsigned ink = 0;      // its names, and fainter, its border and breaks
-        unsigned accent = 0;   // the row under the pointer, and the mark
-        unsigned onAccent = 0; // what is drawn on that row
-    };
-
     // Opens over the anchor's window at a point on the anchor; without one, under the anchor.
-    static void show(const visage::PopupMenu& menu, visage::Frame& anchor, const Look& look, bool fingers,
+    static void show(const visage::PopupMenu& menu, visage::Frame& anchor, const MenuLook& look, bool fingers,
                      visage::Point at = {visage::PopupMenu::kNotSet, visage::PopupMenu::kNotSet});
     // The menu open over this top-level frame, or null. A menu that is closing is not open.
     static Menu* over(const visage::Frame& root);
 
-    Menu(const visage::PopupMenu& menu, const Look& look, bool fingers);
+    Menu(const visage::PopupMenu& menu, const MenuLook& look, bool fingers);
 
     bool isOpen() const { return !closing_ && isVisible(); }
     // The lists showing: the menu's own, then the submenu open from it.
@@ -57,9 +51,9 @@ class Menu final : public visage::PopupMenuFrame {
     void dressLists();
     void drawMarks(visage::Canvas& canvas, const visage::PopupList& list) const;
 
-    const Look look_;
+    const MenuLook look_;
     const bool fingers_;
-    visage::Palette palette_; // this menu's own: one process can hold the editors of several products
+    visage::Palette palette_;
     std::size_t dressed_ = 0;
     bool closing_ = false;
 };

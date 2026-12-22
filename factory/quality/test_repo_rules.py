@@ -1354,18 +1354,23 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "products/e/ui/src/deck.cpp": "auto menu = options();\nmenu.show(this);\nmenu_->show(\n    &anchor);\n",
                 "products/f/plugin/src/Menu.cpp": "juce::PopupMenu menu;\nmenu.showMenuAsync({});\n",
                 "products/afterbar/Kit.h": "juce::PopupMenu menu;\nmenu.showMenuAsync({});\n",
+                "products/g/plugin/src/Menu.cpp": "juce::PopupMenu menu;\nhba::host::showJuceMenu(menu, look, {}, picked);\n",
+                "modules/plugin-host/include/hba/host/plugin_editor.h": "showJuceMenu(menu, look, {}, picked);\nmenu.showMenuAsync({});\n",
+                "modules/plugin-host/include/hba/host/juce_menu.h": "menu.showMenuAsync(options, picked);\n",
             }
             for name, text in sources.items():
-                (root / name).parent.mkdir(parents=True)
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_text(text)
             self.assertEqual(
                 repo_rules.own_menu_hits(sources, root),
                 [
+                    "modules/plugin-host/include/hba/host/plugin_editor.h:2",
                     "products/a/ui/src/deck.cpp:2",
                     "products/b/ui/src/deck.cpp:2",
                     "products/e/ui/src/deck.cpp:2",
                     "products/e/ui/src/deck.cpp:4",
                     "products/f/plugin/src/Menu.cpp:2",
+                    "products/g/plugin/src/Menu.cpp:2",
                 ],
             )
 

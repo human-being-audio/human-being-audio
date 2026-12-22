@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "hba/ui/menu.h"
 
-#include "hba/ui/theme.h"
-
+#include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
@@ -11,30 +10,19 @@ namespace hba::ui {
 
 namespace {
 
-// Visage's own padding between a row's edge and its highlight (its PopupSelectionPadding).
-constexpr float kInset = 4.0f;
+constexpr MenuMeasures kFingerMenu{Menu::kFingerRow, 17.0f, 28.0f, 220.0f};
 
-struct Measures {
-    float row, font, padding, minWidth;
-};
-// Visage's row for a mouse. The padding leaves the mark its column.
-constexpr Measures kPointer{22.0f, 13.0f, 20.0f, 175.0f};
-constexpr Measures kFinger{Menu::kFingerRow, 17.0f, 28.0f, 220.0f};
-
-constexpr const Measures& measures(bool fingers) { return fingers ? kFinger : kPointer; }
+constexpr const MenuMeasures& measures(bool fingers) { return fingers ? kFingerMenu : kPointerMenu; }
 
 // Visage keeps a menu's colours and measures in its theme, by name.
-visage::Palette menuPalette(const Menu::Look& look, const Measures& m) {
+visage::Palette menuPalette(const MenuLook& look, const MenuMeasures& m) {
     static const auto colours = visage::theme::ColorId::nameIdMap();
     static const auto values = visage::theme::ValueId::nameIdMap();
     visage::Palette palette;
     const std::pair<const char*, unsigned> drawn[] = {
-        {"PopupMenuBackground", look.ground},
-        {"PopupMenuBorder", colour::withAlpha(look.ink, 0.16f)},
-        {"PopupMenuText", colour::withAlpha(look.ink, 0.88f)},
-        {"PopupMenuDisabledText", colour::withAlpha(look.ink, 0.42f)},
-        {"PopupMenuSelection", look.accent},
-        {"PopupMenuSelectionText", look.onAccent},
+        {"PopupMenuBackground", look.ground}, {"PopupMenuBorder", look.border()},
+        {"PopupMenuText", look.name()},       {"PopupMenuDisabledText", look.disabledName()},
+        {"PopupMenuSelection", look.accent},  {"PopupMenuSelectionText", look.onAccent},
     };
     for (const auto& [name, argb] : drawn)
         if (const auto id = colours.find(name); id != colours.end())
@@ -43,7 +31,7 @@ visage::Palette menuPalette(const Menu::Look& look, const Measures& m) {
                                                      {"PopupFontSize", m.font},
                                                      {"PopupTextPadding", m.padding},
                                                      {"PopupMinWidth", m.minWidth},
-                                                     {"PopupSelectionPadding", kInset}};
+                                                     {"PopupSelectionPadding", MenuMeasures::kInset}};
     for (const auto& [name, value] : laidOut)
         if (const auto id = values.find(name); id != values.end())
             palette.setValue(id->second, value);
@@ -52,13 +40,13 @@ visage::Palette menuPalette(const Menu::Look& look, const Measures& m) {
 
 } // namespace
 
-Menu::Menu(const visage::PopupMenu& menu, const Look& look, bool fingers)
+Menu::Menu(const visage::PopupMenu& menu, const MenuLook& look, bool fingers)
     : visage::PopupMenuFrame(menu), look_(look), fingers_(fingers), palette_(menuPalette(look, measures(fingers))) {
     setPalette(&palette_);
     dressLists();
 }
 
-void Menu::show(const visage::PopupMenu& menu, visage::Frame& anchor, const Look& look, bool fingers,
+void Menu::show(const visage::PopupMenu& menu, visage::Frame& anchor, const MenuLook& look, bool fingers,
                 visage::Point at) {
     auto frame = std::make_unique<Menu>(menu, look, fingers);
     Menu* shown = frame.get();
@@ -73,9 +61,9 @@ void Menu::dressLists() {
 }
 
 void Menu::drawMarks(visage::Canvas& canvas, const visage::PopupList& list) const {
-    const Measures& m = measures(fingers_);
-    const float textLeft = kInset + m.padding, size = m.font / kPointer.font;
-    const float x = kInset + m.padding * 0.5f;
+    const MenuMeasures& m = measures(fingers_);
+    const float textLeft = m.nameLeft(), size = m.font / kPointerMenu.font;
+    const float x = m.markCentre();
     for (int i = 0; i < list.numOptions(); ++i) {
         const float top = static_cast<float>(list.yForIndex(i)) - list.yPosition();
         if (top + m.row <= 0.0f || top >= list.height())
@@ -83,7 +71,7 @@ void Menu::drawMarks(visage::Canvas& canvas, const visage::PopupList& list) cons
         const auto& option = list.option(i);
         if (option.isBreak()) {
             // Visage draws a break in the colour of the row above it: this covers it.
-            canvas.setColor(colour::withAlpha(colour::lerpArgb(look_.ground, look_.ink, 0.14f), opacity()));
+            canvas.setColor(colour::withAlpha(look_.rule(), opacity()));
             canvas.rectangle(textLeft, top + m.row * 0.5f, list.width() - 2.0f * textLeft, 1.0f);
             continue;
         }
@@ -92,11 +80,13 @@ void Menu::drawMarks(visage::Canvas& canvas, const visage::PopupList& list) cons
         canvas.setColor(colour::withAlpha(i == list.hoverIndex() ? look_.onAccent : look_.accent, opacity()));
         const float y = top + m.row * 0.5f;
         if (!option.hasOptions()) {
-            const float thickness = 1.5f * size;
-            canvas.segment(x - 3.6f * size, y + 0.2f * size, x - 1.0f * size, y + 2.8f * size, thickness, true);
-            canvas.segment(x - 1.0f * size, y + 2.8f * size, x + 3.6f * size, y - 2.8f * size, thickness, true);
+            const auto& tick = MenuMark::kTick;
+            for (std::size_t p = 1; p < std::size(tick); ++p)
+                canvas.segment(x + tick[p - 1].x * size, y + tick[p - 1].y * size, x + tick[p].x * size,
+                               y + tick[p].y * size, MenuMark::kTickThickness * size, true);
         } else {
-            canvas.circle(x - 2.0f * size, y - 2.0f * size, 4.0f * size);
+            const float r = MenuMark::kDotRadius * size;
+            canvas.circle(x - r, y - r, 2.0f * r);
         }
     }
 }
