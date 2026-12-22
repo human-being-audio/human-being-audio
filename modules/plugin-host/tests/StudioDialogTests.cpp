@@ -3,6 +3,7 @@
 // its keys, its names to a screen reader, and its layout for a pointer and for fingers. That it takes each product's
 // colours is EditorDialogTests.cpp's.
 #include <hba/host/component_shot.h>
+#include <hba/host/desktop_test.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/preset_save_dialog.h>
 #include <hba/host/studio_dialog.h>
@@ -101,7 +102,7 @@ struct Folder {
 } // namespace
 
 TEST_CASE("Return at the replace question renames, and only its button replaces", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     const Folder folder;
     hba::host::PresetSaveDialog dialog;
     int finished = 0;
@@ -124,7 +125,7 @@ TEST_CASE("Return at the replace question renames, and only its button replaces"
 }
 
 TEST_CASE("A typed name is saved, Escape saves nothing, and an unusable name is asked for again", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     const Folder folder;
     hba::host::PresetSaveDialog dialog;
     REQUIRE(dialog.open("Slow Glass", folder.writer()));
@@ -148,7 +149,7 @@ TEST_CASE("A typed name is saved, Escape saves nothing, and an unusable name is 
 }
 
 TEST_CASE("The name is what the keys go to first, whole, and Return's button where there is none", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     StudioDialog naming(nameQuestion(), kLime), replacing(replaceQuestion(), kLime);
     const auto first = [](StudioDialog& dialog) { return juce::KeyboardFocusTraverser().getDefaultComponent(&dialog); };
     CHECK_FALSE(naming.getWantsKeyboardFocus()); // a press on the box's ground leaves the focus where it is
@@ -159,7 +160,7 @@ TEST_CASE("The name is what the keys go to first, whole, and Return's button whe
 }
 
 TEST_CASE("No key goes on from a dialog to the host", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     hba::host::StudioDialogs dialogs;
     std::optional<int> answered;
     for (const auto& question : {nameQuestion(), replaceQuestion()}) {
@@ -184,7 +185,7 @@ TEST_CASE("No key goes on from a dialog to the host", "[dialog]") {
 }
 
 TEST_CASE("A screen reader is told what a dialog asks and what each part is", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     StudioDialog dialog(replaceQuestion(), kLime);
     const juce::String spoken = "Replace preset?. A preset named \"Slow Glass\" already exists.";
     const auto handler = dialog.createAccessibilityHandler();
@@ -201,7 +202,7 @@ TEST_CASE("A screen reader is told what a dialog asks and what each part is", "[
 }
 
 TEST_CASE("The name takes the keys as its dialog opens, and Tab goes round the controls", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     hba::host::StudioDialogs dialogs;
     dialogs.ask(nameQuestion(), nullptr, {});
     REQUIRE(showing("Save preset"));
@@ -218,7 +219,7 @@ TEST_CASE("The name takes the keys as its dialog opens, and Tab goes round the c
 }
 
 TEST_CASE("Closing a dialog's window is its Escape", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     hba::host::StudioDialogs dialogs;
     std::optional<int> answered;
     dialogs.ask({"Move?", {}, {}, {{"Move", 1}, {"Keep", 7}}, 1, 7}, nullptr,
@@ -230,7 +231,7 @@ TEST_CASE("Closing a dialog's window is its Escape", "[dialog]") {
 }
 
 TEST_CASE("An answer may end the dialogs' owner", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     auto dialogs = std::make_unique<hba::host::StudioDialogs>();
     dialogs->tell("First", "It happened.", nullptr, [&] { dialogs.reset(); });
     dialogs->tell("Second", "It happened.", nullptr);
@@ -241,7 +242,7 @@ TEST_CASE("An answer may end the dialogs' owner", "[dialog]") {
 }
 
 TEST_CASE("A dialog let go of past the edge of the screen comes back whole", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     hba::host::StudioDialogs dialogs;
     dialogs.ask(replaceQuestion(), nullptr, {});
     REQUIRE(showing("Replace preset?"));
@@ -278,7 +279,7 @@ struct EditorView {
 };
 
 TEST_CASE("In an editor's own view, a dialog covers it and a screen reader is told of it", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     EditorView view;
     {
         StudioDialog dialog(nameQuestion(), kLime, hba::host::kTouchDialog);
@@ -292,7 +293,7 @@ TEST_CASE("In an editor's own view, a dialog covers it and a screen reader is to
 // JUCE cannot stack two views of one X11 window: it restacks the window that holds them, against itself.
 #if !JUCE_LINUX
 TEST_CASE("Of the dialogs open in an editor's own view, a screen reader is told of the one on top", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     EditorView view;
     {
         StudioDialog rename(nameQuestion(), kLime, hba::host::kTouchDialog);
@@ -317,7 +318,7 @@ TEST_CASE("Of the dialogs open in an editor's own view, a screen reader is told 
 #endif
 
 TEST_CASE("Return's button stands at the right, Escape's beside it and any other apart", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     StudioDialog dialog(replaceQuestion(), kLime);
     const auto replace = button(dialog, "Replace").getBounds(), rename = button(dialog, "Rename").getBounds(),
                cancel = button(dialog, "Cancel").getBounds();
@@ -329,7 +330,7 @@ TEST_CASE("Return's button stands at the right, Escape's beside it and any other
 }
 
 TEST_CASE("Fingers get 44 points, clear of the keyboard, in every shape of window", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     const int target = static_cast<int>(hba::ui::TouchRouter::kTarget);
     struct Shape {
         int width, height, keyboard;
@@ -373,7 +374,7 @@ TEST_CASE("Fingers get 44 points, clear of the keyboard, in every shape of windo
 }
 
 TEST_CASE("A long path wraps inside the box, and every line of it shows", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     juce::String path = "/Users/you/Music/Human Being Audio/";
     for (int i = 0; i < 12; ++i)
         path << "AFolderWithNoSpacesInItsName";
@@ -396,7 +397,7 @@ TEST_CASE("A long path wraps inside the box, and every line of it shows", "[dial
 }
 
 TEST_CASE("Words too long for the window scroll, and the buttons stay in it", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     juce::String refused = "These files couldn't be imported:";
     for (int i = 0; i < 12; ++i)
         refused << "\nA preset with quite a long name " << i << ".json isn't one of Nitride's.";
@@ -425,7 +426,7 @@ TEST_CASE("Words too long for the window scroll, and the buttons stay in it", "[
 }
 
 TEST_CASE("Questions wait their turn, and one is not asked twice", "[dialog]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     std::vector<std::string> told;
     {
         hba::host::StudioDialogs dialogs;
