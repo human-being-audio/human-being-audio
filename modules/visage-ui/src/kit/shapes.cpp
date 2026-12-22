@@ -808,13 +808,12 @@ class ShapeBrowser final : public Panel {
             const auto r = tileRect(tile);
             return mx >= r.x + r.w - px(22.0f) && my < r.y + px(20.0f) ? tile : -1;
         }
-        if (!inGrid(my))
-            return -1;
         constexpr float kReach = hba::ui::TouchRouter::kTarget * 0.5f;
         for (int i = 0; i < state_->bankSize(state_->bank); ++i) {
             const auto r = tileRect(i);
-            if ((tile < 0 || tile == i) && std::abs(mx - (r.x + r.w - px(kStarInset))) <= kReach &&
-                std::abs(my - (r.y + px(kStarInset))) <= kReach)
+            const float y = r.y + px(kStarInset);
+            if ((tile < 0 || tile == i) && inGrid(y) && std::abs(mx - (r.x + r.w - px(kStarInset))) <= kReach &&
+                std::abs(my - y) <= kReach)
                 return i;
         }
         return -1;

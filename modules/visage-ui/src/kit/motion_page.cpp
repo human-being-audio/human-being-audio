@@ -105,7 +105,7 @@ MatrixParts addMatrix(Page& page, float responsesY) {
             before();
         if (!ctx.touch)
             return;
-        // A page switch a finger's square tall shares the caption's line, so the rows give up nothing for it.
+        // A page switch a finger's square tall shares the caption's line, so the rows give up little or nothing for it.
         const float top = slots > kMatrixPageSlots
                               ? std::max(0.0f, page.px(kCaptionMiddle) - 0.5f * hba::ui::TouchRouter::kSquare)
                               : editor->y();

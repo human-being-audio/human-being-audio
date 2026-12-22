@@ -47,8 +47,9 @@ Reading a failure:
 one whatever it holds. It misses:
 
 - **The parts of a row or list drawn as one control**: the words of a `TokenRow`, matrix rows, the stars in the preset
-  list and shape browser, and that browser's banks. The whole measures 44 while a part may answer in less. The kit gives its words a finger's height, but a crowded row has
-  no width to spare, and matrix rows stay under 44 so that sixteen show.
+  list and shape browser, and that browser's banks. The whole measures 44 while a part may answer in less. The kit
+  gives its words a finger's height, but a crowded row has no width to spare, and matrix rows stay under 44 so that
+  sixteen show.
 - **A list that scrolls by wheel only.** A finger can't reach what is below its last row. The kit's own lists drag;
   one a product draws needs `DraggedPress` (`fingers.md`, "Holding").
 - **What a press does**: a held switch that flips, or a drag that chooses.

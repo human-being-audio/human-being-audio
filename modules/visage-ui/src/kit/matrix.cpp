@@ -32,7 +32,7 @@ class MatrixEditor final : public Panel {
           glow_(static_cast<std::size_t>(slots_)), drawn_(static_cast<std::size_t>(slots_)),
           via_(ctx.model.routesVia()) {
         for (int pg = 0; pages() > 1 && pg < pages(); ++pg) {
-            auto spot = std::make_unique<Hotspot>(
+            auto spot = std::make_unique<RowHotspot>(
                 ctx,
                 [this, pg] {
                     return "Routes " + std::to_string(pg * kMatrixPageSlots + 1) + " to " +

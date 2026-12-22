@@ -585,7 +585,7 @@ TEST_CASE("A finger stars a shape from anywhere in a square round its star, and 
     // The first tile stands from 372 to 503 across and from 44 down: its star's middle is at 493, 54.
     constexpr float kStarX = 493.0f, kStarY = 54.0f, kReach = 21.0f;
     for (const auto& [x, y] : {std::pair{kStarX - kReach, kStarY + kReach}, std::pair{kStarX + kReach, kStarY},
-                               std::pair{kStarX, kStarY + kReach}}) {
+                               std::pair{kStarX, kStarY + kReach}, std::pair{kStarX, kStarY - kReach}}) {
         INFO("at " << x << ", " << y);
         tap(x, y);
         CHECK(model.stars == std::vector<std::string>{first});

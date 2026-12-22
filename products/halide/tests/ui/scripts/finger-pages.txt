@@ -10,6 +10,14 @@ touchTargets 44
 expect route.1.amount -0.64 0.001
 expect route.17.amount 0.48 0.001
 expect route.33.amount 0
+# The row under the tabs keeps its presses: route 9's bar, just below 1-16's square.
+expect route.9.amount -0.18 0.001
+finger 1 down 1125 425
+finger 1 drag 1112 425
+finger 1 drag 1102 425
+finger 1 up 1102 425
+tick 20
+expect route.9.amount -0.947 0.03
 # 17-32, from above its word.
 finger 1 down 1146 367
 finger 1 up 1146 367
