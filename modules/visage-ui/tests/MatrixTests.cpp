@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The matrix in the wide layout (hba/kit/motion.h: makeMatrixEditor), a press on each part of a row: what a click and
-// a drag leave in the matrix, and in how many undo steps.
+// The matrix in the wide layout (hba/kit/motion.h: makeMatrixEditor), a press on each part of a row: what a click, a
+// drag and a finger leave in the matrix, and in how many undo steps.
 #include <hba/kit/motion.h>
 #include <hba/kit/shell.h>
 
+#include <hba/ui/touch_router.h>
+
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <array>
 #include <memory>
@@ -108,6 +111,45 @@ TEST_CASE("A bar clicked on an empty route leaves it empty, and one dragged give
     CHECK(model.routes[0].amount > 0.0f);
     CHECK(model.steps == 1);
     CHECK(model.open == 0);
+}
+
+TEST_CASE("A finger held on a route's names opens the list a tap opens, and changes nothing", "[kit][matrix][touch]") {
+    Matrix matrix;
+    auto& [model, context, shell, panel] = matrix;
+    shell.setTouch(true);
+    shell.advance(2);
+    const Route before{.source = 2, .dest = 1, .amount = 0.5f, .via = 1};
+    struct Name {
+        float x;
+        const char* option;
+        Route chosen;
+    };
+    const auto name = GENERATE_COPY(Name{kSource, "Env", {.source = 3, .dest = 1, .amount = 0.5f, .via = 1}},
+                                    Name{kDest, "Gamma", {.source = 2, .dest = 2, .amount = 0.5f, .via = 1}},
+                                    Name{kVia, "Scaled by Env", {.source = 2, .dest = 1, .amount = 0.5f, .via = 3}});
+    const auto press = [&](double seconds) {
+        shell.finger(1, Pointer::down, name.x, kRow);
+        shell.advance(static_cast<int>(seconds * 60.0) + 1);
+        CHECK(model.routes[0] == before);
+        shell.finger(1, Pointer::up, name.x, kRow);
+        CHECK(model.routes[0] == before);
+        CHECK(model.steps == 0);
+        CHECK(model.open == 0);
+    };
+    INFO("choosing " << name.option);
+
+    for (const double seconds : {hba::ui::TouchRouter::kHoldSeconds * 1.5, 0.1}) {
+        INFO("held for " << seconds << " s");
+        model.routes[0] = before;
+        model.steps = 0;
+        press(seconds);
+        CHECK(shell.choose(name.option));
+        CHECK(model.routes[0] == name.chosen);
+        CHECK(model.steps == 1);
+        shell.finger(2, Pointer::down, 5.0f, 475.0f); // closes the menu
+        shell.finger(2, Pointer::up, 5.0f, 475.0f);
+        shell.advance(60);
+    }
 }
 
 TEST_CASE("A right-click steps a route's names back and clears what scales it", "[kit][matrix]") {
