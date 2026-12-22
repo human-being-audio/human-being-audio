@@ -6,7 +6,7 @@
 namespace co {
 
 hba::host::StudioAboutConfig aboutConfig() {
-    // brand/logo/orbit-tension-logotype-on-dark.svg is 1366.88 x 334 (brand/build.py).
+    // The width over the height of brand/logo/orbit-tension-logotype-on-dark.svg (brand/build.py).
     auto cfg = hba::host::kitAboutConfig(2020.45f / 334.0f);
     cfg.wordmarkData = ui::brand::orbit_tension_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::orbit_tension_logotype_on_dark_svg.size);
