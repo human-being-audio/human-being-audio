@@ -130,7 +130,7 @@ Transport PluginProcessor::readTransport(int numSamples) {
         const double sr = sampleRate_.load(std::memory_order_relaxed);
         tr.bpm = 132.0;
         tr.ppq = standalonePpq_;
-        tr.playing = true;
+        // Not playing: the app has no transport to stop, and a latched sequence would start as it opens.
         standalonePpq_ += (tr.bpm / 60.0 / sr) * static_cast<double>(numSamples);
         lastBpm_.store(tr.bpm, std::memory_order_relaxed);
     }

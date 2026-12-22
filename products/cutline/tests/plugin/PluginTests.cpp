@@ -5,6 +5,8 @@
 
 #include "cl/groove_json.h"
 
+#include <hba/host/standalone_probe.h>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -1001,4 +1003,16 @@ TEST_CASE("Telemetry copies the slicer plan only when the engine recompiles it",
     telemetry.read(out);
     CHECK(out.slicerPlanRevision == engine.slicerPlanRevision());
     CHECK(out.slicerPlan.noteCount == engine.slicerPlan().noteCount);
+}
+
+TEST_CASE("The Cutline app plays nothing until the player does", "[plugin][standalone]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto make = [] { return std::make_unique<PluginProcessor>(); };
+    const auto opened = hba::host::playUntouched(*hba::host::makeApp(make));
+    CHECK(opened.peak == 0.0f);
+    CHECK(opened.noteOns == 0);
+
+    const auto hosted = hba::host::playUntouched(*make(), true);
+    CHECK(hosted.peak > 0.0f);
+    CHECK(hosted.noteOns > 0);
 }

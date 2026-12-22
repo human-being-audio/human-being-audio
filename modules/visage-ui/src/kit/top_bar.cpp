@@ -120,20 +120,24 @@ TopBar::~TopBar() { std::erase(context_.live, static_cast<Live*>(this)); }
 
 void TopBar::tick() {
     auto current = context_.model.presetName();
-    if (current != shownPreset_ || context_.model.presetScan().revision != filesSeen_) {
+    const int selected = context_.model.selectedPresetIndex();
+    if (current != shownPreset_ || selected != selected_ || context_.model.presetScan().revision != filesSeen_) {
         shownPreset_ = std::move(current);
+        selected_ = selected;
         filesSeen_ = context_.model.presetScan().revision;
         category_.clear();
         number_.clear();
         const auto list = context_.model.presets();
-        for (std::size_t i = 0; i < list.size(); ++i) {
-            if (list[i].name == shownPreset_) {
-                category_ = list[i].category;
-                char buf[8];
-                std::snprintf(buf, sizeof buf, "%03d", static_cast<int>(i) + 1);
-                number_ = buf;
-                break;
-            }
+        // Two presets can share a name: the selected one is meant, or the first where none is selected.
+        const auto named = [this](const PresetInfo& preset) { return preset.name == shownPreset_; };
+        const auto row = selected >= 0 && selected < std::ssize(list) && named(list[static_cast<std::size_t>(selected)])
+                             ? list.begin() + selected
+                             : std::find_if(list.begin(), list.end(), named);
+        if (row != list.end()) {
+            category_ = row->category;
+            char buf[8];
+            std::snprintf(buf, sizeof buf, "%03d", static_cast<int>(row - list.begin()) + 1);
+            number_ = buf;
         }
         resized();
         redraw();
@@ -172,8 +176,9 @@ void TopBar::tick() {
     }
 
     const TopBarConfig::Meter tel = config_.meter ? config_.meter() : TopBarConfig::Meter{};
-    peakL_ = std::max(tel.peakDbLeft, peakL_ - 36.0f * context_.dt);
-    peakR_ = std::max(tel.peakDbRight, peakR_ - 36.0f * context_.dt);
+    constexpr float kCeilingDb = 60.0f; // a reading can be infinite, which would never fall
+    peakL_ = std::max(std::min(tel.peakDbLeft, kCeilingDb), peakL_ - 36.0f * context_.dt);
+    peakR_ = std::max(std::min(tel.peakDbRight, kCeilingDb), peakR_ - 36.0f * context_.dt);
     gainReduction_ = tel.gainReductionDb;
     if (const MeterLook look = meterLook(); look != drawnMeter_) {
         drawnMeter_ = look;

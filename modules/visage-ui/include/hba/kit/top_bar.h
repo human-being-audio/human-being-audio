@@ -62,6 +62,7 @@ class TopBar final : public visage::Frame, public Live {
     TopBarConfig config_;
     TextButton wordmark_, prev_, name_, next_, mutate_, mutateAmount_, slotA_, slotB_, undo_, redo_, size_;
     std::string shownPreset_, category_, number_;
+    int selected_ = -1;    // the row the number and category were read for, -1 where the model selects none
     int shownAmount_ = -1; // the Mutate amount the label shows, in whole percent
     std::uint64_t filesSeen_ = 0; // A rename or an import renumbers the list.
     float peakL_ = -96.0f, peakR_ = -96.0f, gainReduction_ = 0.0f;

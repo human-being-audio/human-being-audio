@@ -6,6 +6,7 @@
 #include <hba/host/test/mpe_probe.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
+#include <hba/host/standalone_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -450,4 +451,16 @@ TEST_CASE("Varactor Seq Undo/Redo/A/B, bypass silencing, TouchPlay, and PING wor
 
 TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
     hba::host::test::probeMemberIsolation<vr::PluginProcessor>();
+}
+
+TEST_CASE("The Varactor app plays no latched sequence until a key is held", "[plugin][standalone]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto make = [] {
+        auto processor = std::make_unique<vr::PluginProcessor>();
+        hba::host::setParameter(*processor, "seqMode", 1.0f); // Seq
+        hba::host::setParameter(*processor, "seqLatch", 1.0f);
+        return processor;
+    };
+    CHECK(hba::host::playUntouched(*hba::host::makeApp(make)).peak < 1.0e-4f);
+    CHECK(hba::host::playUntouched(*make(), true).peak > 0.01f);
 }

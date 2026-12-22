@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <memory>
 #include <utility>
 
 namespace visage {
@@ -181,10 +182,14 @@ class TouchAudition {
         return Pressed::changed;
     }
 
-    // chipPress on a frame: opens the menu there and redraws it (src/kit/touch.cpp).
+    // chipPress on a frame: opens the menu there and redraws it (src/kit/touch.cpp). A held finger opens the chip's
+    // menu, so where the chip has one a finger's press acts as it lifts. The frame itself tells of that release: not
+    // every stage passes a chip's on to mouseUp.
     void chipDown(Chip chip, const visage::MouseEvent& e, Context& ctx, visage::Frame& frame);
 
   private:
+    struct ChipLift;
+
     int wrap(int c) const { return ((c % chords()) + chords()) % chords(); }
 
     void start(bool gated) {
@@ -201,6 +206,7 @@ class TouchAudition {
     bool touching_ = false;
     bool gated_ = false; // the press sounds because Touch Play is on, so it ends when it goes off
     bool held_ = false;
+    std::shared_ptr<ChipLift> lift_; // the finger on a chip, from the first one there
 };
 
 } // namespace hba::kit

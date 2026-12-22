@@ -19,7 +19,10 @@ bool readPosition(const juce::AudioPlayHead* playHead, Transport& transport) {
     const auto bpm = position->getBpm();
     const auto ppq = position->getPpqPosition();
     const bool anchored = ppq && std::isfinite(*ppq);
-    if (bpm && std::isfinite(*bpm) && *bpm > 0.)
+    const bool timed = bpm && std::isfinite(*bpm) && *bpm > 0.;
+    if (!anchored && !timed && !position->getIsPlaying())
+        return false;
+    if (timed)
         transport.bpm = std::clamp(*bpm, 20., 400.);
     transport.ppq = anchored ? *ppq : 0.;
     if constexpr (requires { transport.hasPpq; })
@@ -38,7 +41,8 @@ bool readPosition(const juce::AudioPlayHead* playHead, Transport& transport) {
 }
 } // namespace detail
 
-// Without a play head or position the transport is untouched. With a position but no PPQ,
+// Without a play head or position the transport is untouched. A position with no tempo, no PPQ and not playing
+// counts as none: JUCE's own player gives an app one each block, with only the time. With a position but no PPQ,
 // the host still plays and time begins at zero.
 template <typename Transport> bool readHostTransport(const juce::AudioPlayHead* playHead, Transport& transport) {
     return detail::readPosition<false>(playHead, transport);

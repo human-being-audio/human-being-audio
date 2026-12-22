@@ -185,6 +185,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     Transport transportStart;
     standaloneClock_.readOrAdvance(getPlayHead(), wrapperType == wrapperType_Standalone, transportStart,
                                    engineSampleRate(), numSamples);
+    // The app has no transport to stop, and the reference sub would sound as it opens.
+    if (wrapperType == wrapperType_Standalone)
+        transportStart.playing = false;
     lastBpm_.store(transportStart.bpm, std::memory_order_relaxed);
     const double beatsPerSample = (transportStart.bpm / 60.0) / engineSampleRate();
 

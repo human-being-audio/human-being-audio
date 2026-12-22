@@ -13,6 +13,8 @@
 #include <hba/kit/pads.h>
 #include <hba/kit/page.h>
 #include <hba/kit/shell.h>
+#include <hba/kit/touch.h>
+#include <hba/kit/voicing.h>
 
 #include <hba/ui/controls.h>
 #include <hba/ui/menu.h>
@@ -422,6 +424,94 @@ TEST_CASE("A button with a second action does neither when a held finger opens t
     shell.pointer(Pointer::drag, 400.0f, 60.0f);
     shell.pointer(Pointer::up, 400.0f, 60.0f);
     CHECK(clicks == 2);
+    shell.release();
+}
+
+TEST_CASE("A finger held on a value typed in place opens its menu and no text field", "[kit][touch]") {
+    PairModel model;
+    Context context(model);
+    hba::kit::Shell shell(context, 800.0f, 300.0f);
+    hba::kit::Page page(context, "Voice", [] { return std::string(); });
+    hba::kit::voicingColumn(page, {.refPitch = 0});
+    shell.place(&page, {0.0f, 0.0f, 800.0f, 300.0f});
+    shell.finish();
+    int fields = 0;
+    context.editText = [&](auto&&...) { ++fields; };
+    shell.openOffscreen(800, 300);
+    shell.setTouch(true);
+    shell.advance(2);
+    REQUIRE(page.children().size() == 1);
+    const visage::Frame& pitch = *page.children().front();
+    const auto at = pitch.positionInWindow() + visage::Point(pitch.width() * 0.5f, pitch.height() * 0.5f);
+
+    shell.finger(1, Pointer::down, at.x, at.y);
+    shell.advance(frames(hba::ui::TouchRouter::kHoldSeconds * 1.5));
+    CHECK(shell.offers("Reset to default").has_value());
+    shell.finger(1, Pointer::up, at.x, at.y);
+    CHECK(fields == 0);
+
+    shell.finger(2, Pointer::down, 5.0f, 295.0f); // closes the menu
+    shell.finger(2, Pointer::up, 5.0f, 295.0f);
+    shell.advance(frames(1.0));
+    shell.finger(1, Pointer::down, at.x, at.y);
+    shell.finger(1, Pointer::up, at.x, at.y);
+    CHECK(fields == 1);
+    CHECK(model.open == std::array{0, 0});
+    shell.release();
+}
+
+TEST_CASE("A finger held on a Touch Play chip opens its menu and leaves it as it was", "[kit][touch]") {
+    using Audition = hba::kit::TouchAudition;
+    // Not every stage hands the audition a chip's release, so this one hands it none.
+    struct Stage final : visage::Frame {
+        explicit Stage(Context& c) : context(c) {}
+        void mouseDown(const visage::MouseEvent& e) override {
+            play.chipDown(e.position.x < 100.0f ? Audition::Chip::play : Audition::Chip::hold, e, context, *this);
+        }
+        Context& context;
+        Audition play{context.model, {.touchPlay = 1}, [](bool, int) {}};
+    };
+    PairModel model;
+    model.values[1] = 0.0f;
+    Context context(model);
+    hba::kit::Shell shell(context, 800.0f, 200.0f);
+    Stage stage(context);
+    shell.place(&stage, {0.0f, 0.0f, 800.0f, 200.0f});
+    shell.finish();
+    shell.openOffscreen(800, 200);
+    shell.setTouch(true);
+
+    shell.finger(1, Pointer::down, 50.0f, 50.0f);
+    shell.advance(frames(hba::ui::TouchRouter::kHoldSeconds * 1.5));
+    CHECK(shell.offers("Reset to default").has_value());
+    CHECK(model.values[1] == 0.0f);
+    shell.finger(1, Pointer::up, 50.0f, 50.0f);
+    CHECK(model.values[1] == 0.0f);
+    CHECK(model.begun[1] == 0);
+
+    shell.finger(2, Pointer::down, 790.0f, 190.0f); // closes the menu
+    shell.finger(2, Pointer::up, 790.0f, 190.0f);
+    for (const float on : {1.0f, 0.0f}) { // a tap flips it once
+        shell.advance(frames(1.0));
+        shell.finger(1, Pointer::down, 50.0f, 50.0f);
+        shell.finger(1, Pointer::up, 50.0f, 50.0f);
+        CHECK(model.values[1] == on);
+    }
+
+    // HOLD that no parameter backs has no menu to wait for.
+    shell.finger(1, Pointer::down, 150.0f, 50.0f);
+    CHECK(stage.play.held());
+    shell.finger(1, Pointer::up, 150.0f, 50.0f);
+    CHECK(stage.play.held());
+
+    // A pointer's press acts at once.
+    shell.setTouch(false);
+    shell.pointer(Pointer::move, 50.0f, 50.0f);
+    shell.pointer(Pointer::down, 50.0f, 50.0f);
+    CHECK(model.values[1] == 1.0f);
+    shell.pointer(Pointer::up, 50.0f, 50.0f);
+    CHECK(model.values[1] == 1.0f);
+    stage.play.silence();
     shell.release();
 }
 

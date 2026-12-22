@@ -171,7 +171,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `Graph`, a display that is the control (handles that move one or two parameters, live modulation, GPU-drawn `Trace` curves (`setTint` for a second colour), grid and axes; `graph.h`), beside which values sit as compact tapes (`Tape::setCompact`)
       - the modulation gestures (right-click menu on any control, source strip, carrying a source onto a control, overlay; `mod.h`)
       - the macro bar (`macros.h`)
-      - matrix page (with a via column where the product's `Model::routesVia()` says its routes can be scaled by a second source), curve editor and shape shelf (`motion.h`)
+      - matrix page (with a via column where the product's `Model::routesVia()` says its routes can be scaled by a second source; its tests are `modules/visage-ui/tests/MatrixTests.cpp`, which Diptych's UI tests build), curve editor and shape shelf (`motion.h`)
       - preset library with search, favourites and product-measured fingerprints (`library.h`)
       - top bar (`top_bar.h`, with Mutate and its amount where the product's table marks parameters `ParamInfo::mutate`, which `Model::mutate` varies as one undo step; with fingers it is laid out from the meter leftwards, so nothing in it meets; its tests are `modules/visage-ui/tests/TopBarTests.cpp`, which Diptych's UI tests build)
       - deck pages and their grammar (`page.h`, `deck.h`: `display()` the picture in the centre, `valueAt()` its compact values on the right)
@@ -203,6 +203,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - the message thread run until what a test waits for holds (`message_thread.h`)
       - JUCE started for a test that opens its windows on a desktop, which on X11 outlives another test's window closing (`desktop_test.h`: `DesktopTest`)
       - a picture of a component searched for a colour, and kept to look at (`component_shot.h`)
+      - an instrument run as JUCE's player runs its app, and what it plays with nobody touching it (`standalone_probe.h`)
       - one edit of each kind a session keeps beside the parameters, a route, a Motion curve and a macro's name, made through the model as the editor makes them (`model_edits.h`)
     - `testing/clap_probe.cpp` is the CLAP host every product's CLAP plays in: noise, a tail in range, a Quality swapped by state loads while it plays, and the parameters its plug-in target names in `HBA_CLAP_INFINITE_TAIL` as making the tail infinite
     - JUCE host bridge helpers:
@@ -216,7 +217,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `MidiExpressionParser`
       - `mpe.h` (the session’s MPE switch, which `StudioProcessor` detects when reporting host capability)
       - `test/mpe_probe.h` (`probeMemberIsolation`, the instrument processor test for channel-local pedals and panic)
-      - `tuning.h` (`TuningHost`: ODDSound MTS-ESP client, MIDI Tuning Standard SysEx, session-embedded Scala `.scl`/`.kbm`, and `TuningFiles` async pickers; `test/tuning_probe.h`: shared empirical audio-fundamental microtuning test suite)
+      - `tuning.h` (`TuningHost`: ODDSound MTS-ESP client, MIDI Tuning Standard SysEx, session-embedded Scala `.scl`/`.kbm`, and `TuningFiles` async pickers; `test/tuning_probe.h`: shared empirical audio-fundamental microtuning test suite; when it tells the product of a change is tested in `modules/plugin-host/tests/TuningHostTests.cpp`, which Diptych's plug-in tests build)
       - `parameters.h` (`makeParameterLayout`, which given only a product's table reads it through the table's own `fromNormalised`, `toNormalised`, `formatValue` and `parseValueText`, and whose ranges snap each value to where a host's 0..1 round trip leaves it (`withRoundTripSnap`), `ParameterReadout`, the engine's read of one parameter's own value, `ParameterSnapshotter`, and `defaultMissingParameters`, which fills absent parameter rows before session restore where the product opts in)
       - `render_midi_block.h`
       - `accessible_controls.h`
