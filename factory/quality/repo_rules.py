@@ -14,6 +14,7 @@ import re
 import struct
 import subprocess
 import sys
+import tempfile
 import tokenize
 from collections.abc import Collection, Iterable, Iterator
 from pathlib import Path
@@ -2268,6 +2269,35 @@ def assign_macros_failures(slugs: Iterable[str], files: Collection[str], root: P
     workers = min(len(targets), max(1, min(8, os.cpu_count() or 4)))
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
         return [failure for failure in pool.map(check_one, targets) if failure is not None]
+
+
+def preset_builder_failures(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Builds each product's bank into an empty folder and compares it with the presets that ship."""
+    build = (
+        "import pathlib, sys; sys.path.insert(0, sys.argv[1]); import build_presets; "
+        "build_presets.PRESETS_DIR = pathlib.Path(sys.argv[2]); build_presets.main()"
+    )
+    failures: list[str] = []
+    for slug in slugs:
+        shipped = root / f"products/{slug}/presets"
+        with tempfile.TemporaryDirectory() as scratch:
+            result = subprocess.run(
+                [sys.executable, "-B", "-c", build, str(root / f"products/{slug}/tools"), scratch],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode != 0:
+                failures.append(f"{slug}: {(result.stderr or result.stdout).strip().splitlines()[-1]}")
+                continue
+            built = {path.name: path.read_bytes() for path in Path(scratch).iterdir()}
+        ships = {path.name: path.read_bytes() for path in shipped.iterdir()}
+        failures += [
+            f"products/{slug}/presets/{name}: {'not built' if name not in built else 'built differently'}"
+            for name in sorted(ships.keys() | built.keys())
+            if ships.get(name) != built.get(name)
+        ]
+    return failures
 
 
 def windows_crt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:

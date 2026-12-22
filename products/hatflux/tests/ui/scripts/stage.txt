@@ -55,6 +55,17 @@ wheel 785 160 -1
 tick 4
 expect shakerModel 1 0.01
 
+# The shaker pad's top and bottom are Shaker Tone's own ends.
+down 785 160
+drag 785 20
+tick 4
+expect shakerTone 15000 1
+drag 785 320
+tick 4
+expect shakerTone 1200 1
+up 785 320
+tick 4
+
 # 5. Spectrum Card: clickable Bank & Logic pills + M/H orb drag
 down 1152 86
 up 1152 86
@@ -65,6 +76,17 @@ down 1220 86
 up 1220 86
 tick 4
 expect metalLogic 2 0.01
+
+# The M handle's top and bottom are Metal Q's own ends.
+down 1186 212
+drag 1186 20
+tick 4
+expect metalBpQ 8 0.01
+drag 1186 320
+tick 4
+expect metalBpQ 0.4 0.01
+up 1186 320
+tick 4
 
 # 6. Station tabs cycle cleanly across all 6 stations + Motion + Library
 focus 1

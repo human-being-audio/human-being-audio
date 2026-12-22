@@ -7,6 +7,7 @@
 
 #include <hba/host/offline_export.h>
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,14 @@ struct BounceRequest {
     double bpm = 132.0;
     int oversampling = 2;
 };
+
+// A single hit plays on for the engine's own tail, up to this long. Every file ends on a short fade.
+inline constexpr double kBounceMaxTailSeconds = 30.0;
+inline constexpr double kBounceEndFadeSeconds = 0.02;
+
+// The dragged-out file's audio, interleaved stereo: eight beats of the groove, or one hit and its tail where the groove
+// is off. Empty when `cancelled` says so.
+std::vector<float> renderBounce(const BounceRequest& req, const std::function<bool()>& cancelled);
 
 class Bouncer {
   public:
