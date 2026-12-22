@@ -90,7 +90,7 @@ struct Library {
 enum class Stage { discover, analyze, arrange, save, opening, qualify };
 using Progress = std::function<void(Stage, std::size_t, std::size_t)>;
 
-enum class ScanMode { open, recall, rebuild, qualify };
+enum class ScanMode { open, recall, rebuild };
 struct DamagedIndex : std::runtime_error {
     using std::runtime_error::runtime_error;
 };

@@ -1,0 +1,18 @@
+# A handle whose parameter a macro moves sits where the macro puts it, and a drag stores the value that plays there:
+# grabbed and moved by one point, Sub Lock moves by one point's worth, not by the macro's reach as well.
+note on
+tick 60
+focus 5
+tick 15
+right 1
+down 985 508
+up 985 508
+right 0
+choose 1
+param macro1 0.5
+tick 15
+expect subLockHz 110
+down 604 561
+drag 605 561
+up 605 561
+expect subLockHz 111 2
