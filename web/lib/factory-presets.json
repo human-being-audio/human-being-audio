@@ -1065,6 +1065,45 @@
         ]
       },
       {
+        "category": "Breaks",
+        "presets": [
+          "Basement Shuffle",
+          "Crate Dividend",
+          "Double Dutch",
+          "Jungle Splice",
+          "Pirate Radio",
+          "Razor Edit",
+          "Tape Stop",
+          "Vinyl Boot"
+        ]
+      },
+      {
+        "category": "Cinema",
+        "presets": [
+          "Airlock",
+          "Bronze Horizon",
+          "Castle Gate",
+          "End Credits",
+          "Fault Line",
+          "First Contact",
+          "Ocean Trench",
+          "Polar Night"
+        ]
+      },
+      {
+        "category": "Electro",
+        "presets": [
+          "Battery Acid",
+          "Chrome Boomerang",
+          "Circuit Cricket",
+          "Electric Avenue",
+          "Ion Cannon",
+          "Night Rider",
+          "Pocket Arcade",
+          "Robot Hustle"
+        ]
+      },
+      {
         "category": "Halftime & UKG",
         "presets": [
           "Broken Beat Snap",
@@ -1073,6 +1112,45 @@
           "Garage Thump",
           "Halftime Weight 41",
           "UKG Skipper"
+        ]
+      },
+      {
+        "category": "Hardcore",
+        "presets": [
+          "Breaker Trip",
+          "Needle Drop",
+          "Rotterdam Tunnel",
+          "Shredded Tyre",
+          "Speaker Teeth",
+          "Square Peg",
+          "Tar Pit",
+          "Wolf Whistle"
+        ]
+      },
+      {
+        "category": "Live Room",
+        "presets": [
+          "Amber Shell",
+          "Back Porch",
+          "Calfskin Club",
+          "Hockey Rink",
+          "Linen Suit",
+          "Mahogany Hall",
+          "Stadium Felt",
+          "Tea Towel"
+        ]
+      },
+      {
+        "category": "Micro",
+        "presets": [
+          "Bubble Wrap",
+          "Cork Floor",
+          "Flint Spark",
+          "Metronome Candy",
+          "Plastic Keys",
+          "Sugar Cube",
+          "Woodpecker",
+          "Wristwatch"
         ]
       },
       {
@@ -1090,6 +1168,19 @@
         ]
       },
       {
+        "category": "Sound System",
+        "presets": [
+          "Canal Street Sub",
+          "Honeycomb Bass",
+          "Kingston Spring",
+          "Last Train Home",
+          "Octave Cab",
+          "Soundcheck Outside",
+          "Submarine Bell",
+          "Velvet Rope"
+        ]
+      },
+      {
         "category": "Techno & Industrial",
         "presets": [
           "Berlin Sub Lock",
@@ -1102,9 +1193,22 @@
           "Soft Bounce Gabber Punch",
           "Warehouse Piston"
         ]
+      },
+      {
+        "category": "Warehouse",
+        "presets": [
+          "Blackout Siren",
+          "Concrete Cathedral",
+          "Demolition Dub",
+          "Freight Elevator",
+          "Red Light District",
+          "Sawtooth Floor",
+          "Steel Shutter",
+          "Strobe Memory"
+        ]
       }
     ],
-    "total": 36
+    "total": 100
   },
   "prism-vein": {
     "categories": [

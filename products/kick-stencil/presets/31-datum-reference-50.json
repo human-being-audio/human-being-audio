@@ -82,7 +82,7 @@
     "lfoPhase": 0.0,
     "lfoDepth": 1.0,
     "macroNames": [
-        "Grit",
+        "Focus",
         "Pitch",
         "Knock",
         "Boom",
@@ -151,13 +151,58 @@
         },
         {
             "source": "Macro 1",
-            "dest": "drive",
-            "amount": 0.6
+            "dest": "punchAmt",
+            "amount": 0.91,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "shaperGlue",
-            "amount": 0.4
+            "amount": 0.81,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "envPunch",
+            "amount": 0.67
         },
         {
             "source": "Macro 2",

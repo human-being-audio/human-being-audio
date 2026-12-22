@@ -360,10 +360,12 @@ jobs:
           esac
           PY=$(command -v python3 || command -v python)
           # Each plug-in's CLAP, where its release built one (its record's formats).
+          claps=$("$PY" -c 'import json, os; [print(p["name"], p["artifacts"], sep="\t") for p in json.loads(os.environ["PLUGINS"]) if "CLAP" in p["formats"]]' | tr -d '\r')
           while IFS=$'\t' read -r name built; do
+            [[ -n $name ]] || continue
             mkdir -p "$stage/CLAP"
             cp -a "products/$PRODUCT/build/release/$built/CLAP/$name.clap" "$stage/CLAP/"
-          done < <("$PY" -c 'import json, os; [print(p["name"], p["artifacts"], sep="\t") for p in json.loads(os.environ["PLUGINS"]) if "CLAP" in p["formats"]]' | tr -d '\r')
+          done <<< "$claps"
           cp "products/$PRODUCT/LICENSE" "$stage/"
           # The manual from the release's own sources, when its tag has the script; bundle.py manuals gives an
           # older release the newest manual, which says it may describe a newer version.

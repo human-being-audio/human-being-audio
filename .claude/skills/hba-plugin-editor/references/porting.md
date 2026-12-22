@@ -66,11 +66,11 @@ four built-in "macros" become ordinary performance parameters that preset macros
   macro values) and renders a fixed length: the preset audit, library fingerprints and engine tests all use
   it. Library prints of a one-shot read its start (`kit::measurePrint(…, PrintFrom::start)`): the last 4096
   samples are its tail.
-- **Facts the editor will draw go in core** (one table, two readers): Tract Form moved the Squash curve into
-  `core/include/tf/feel.h` so the Output page draws the curve the engine runs. When you draw a filter, a
-  crossover or a shaper, read the engine first — Tract Form's side is high-passed *twice* at the crossover, the
-  growl gets two more high-passes after its clipper, the sub's Fit leads rather than lags. A review caught all
-  three where the first drawing assumed.
+- **Facts the editor will draw go in core** (one table, two readers): Tract Form keeps its shaper in
+  `core/include/tf/shaper_law.h` so the Shaper page draws the curve the engine runs. When you draw a filter, a
+  crossover or a shaper, read the engine first — Tract Form's earlier engine high-passed its side *twice* at the
+  crossover, gave the growl two more high-passes after its clipper, and its sub's Fit led rather than lagged. A review
+  caught all three where the first drawing assumed.
 
 Engine work like this parallelises well: a background agent per product, building the `engine` preset in its
 own folder (never the dev build the editor work uses), with tests for bit-identity, the new behaviour, presets
@@ -167,7 +167,7 @@ that is not a `Graph` explains itself with `kit::drawDescription`.
 - The kit is shared: after a kit change, run every kit product's ctest (`ctest --preset dev` in each; the
   `ui.*` cases are their scripts) and look at a shot of each page that changed.
 - A product's engine and presets have other readers: `factory/showcase/clips_<product>.cpp` (CI builds it
-  against the nine `SHOWCASE_PRODUCTS` engines) and the website's `npm test` in `web/` (preset counts, quoted code).
+  against the `SHOWCASE_PRODUCTS` engines) and the website's `npm test` in `web/` (preset counts, quoted code).
 - Root-owned copies in `/Library/Audio/Plug-Ins` shadow a user install of the same plug-in; `auval -a` shows
   which one is registered (see `verify.md`).
 - `hba::host::makeParameterLayout` hands each format and parse lambda its own *copy* of the spec: find the parameter

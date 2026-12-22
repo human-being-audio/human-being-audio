@@ -82,7 +82,7 @@
     "lfoPhase": 0.0,
     "lfoDepth": 1.0,
     "macroNames": [
-        "Air",
+        "Growl",
         "Deep",
         "Knock",
         "Boom",
@@ -151,8 +151,8 @@
         },
         {
             "source": "Macro 1",
-            "dest": "noiseLevel",
-            "amount": 1.0,
+            "dest": "shaperGlue",
+            "amount": 0.81,
             "map": [
                 [
                     0,
@@ -176,8 +176,33 @@
         },
         {
             "source": "Macro 1",
-            "dest": "noiseDecayMs",
-            "amount": 0.7
+            "dest": "subLevel",
+            "amount": 0.486,
+            "map": [
+                [
+                    0,
+                    0,
+                    0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0,
+                    "smooth"
+                ],
+                [
+                    1,
+                    1,
+                    0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "noiseLevel",
+            "amount": 1.0
         },
         {
             "source": "Macro 2",
