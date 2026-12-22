@@ -62,8 +62,6 @@ Params Model::restOf(const Params& set, const ModRoutes& routes, bool withPad) c
     return ui::restOf(set, routes, sourcesAtRest(set), withPad);
 }
 
-Params Model::restFrom(const Params& set) const { return restOf(set, routesNow(), padPlays(set)); }
-
 hba::kit::LaneReport Model::reportedLane(int m) const {
     const auto& v = visuals();
     const auto i = static_cast<std::size_t>(m);

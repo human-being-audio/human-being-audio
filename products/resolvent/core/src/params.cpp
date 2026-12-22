@@ -15,26 +15,6 @@ std::optional<ParamId> findParam(std::string_view key) noexcept {
     return std::nullopt;
 }
 
-std::string_view sectionName(Section section) noexcept {
-    switch (section) {
-    case Section::macros:
-        return "Macros";
-    case Section::glide:
-        return "Glide";
-    case Section::target:
-        return "Target";
-    case Section::stack:
-        return "Stack";
-    case Section::echo:
-        return "Echo";
-    case Section::output:
-        return "Output";
-    case Section::motion:
-        return "Motion";
-    }
-    return "Output";
-}
-
 namespace {
 // A Custom Notes set as the intervals of its notes from the root.
 constexpr std::array<std::string_view, 12> kIntervals{"1", "b2", "2", "b3", "3", "4", "#4", "5", "b6", "6", "b7", "7"};
