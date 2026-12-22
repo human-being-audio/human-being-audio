@@ -606,7 +606,8 @@ TEST_CASE("Backplane's reported tail covers every resonant module's ring to -90 
     CHECK(measured <= reported);
 }
 
-TEST_CASE("Backplane reports an infinite tail where it can sound on its own, and follows the routes", "[engine][tail]") {
+TEST_CASE("Backplane reports an infinite tail where it can sound on its own, and follows the routes",
+          "[engine][tail]") {
     const bn::ModRoutes noRoutes{};
     bn::Params p = bn::Params::defaults();
     p[bn::ParamId::busFeedback] = 0.0f;

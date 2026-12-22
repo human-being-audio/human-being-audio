@@ -156,7 +156,8 @@ TEST_CASE("Phase Weld bypass aligns dry delay and un-bypass resets engine cleanl
         REQUIRE(std::isfinite(buf.getSample(0, i)));
 }
 
-TEST_CASE("Phase Weld host parameter text parsing, quality latency switching, and 100-preset bank contract", "[plugin]") {
+TEST_CASE("Phase Weld host parameter text parsing, quality latency switching, and 100-preset bank contract",
+          "[plugin]") {
     cd::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 256);
 
@@ -321,7 +322,7 @@ TEST_CASE("Phase Weld rings out inside the tail it reports to the host", "[plugi
     }
     const double measured = static_cast<double>(lastLoud - burst + 1) / kSr;
     INFO("Phase Weld rings for " << measured << " s after its input stops; getTailLengthSeconds() reports " << reported
-                              << " s. Engine::tailSeconds must cover the post filter at its resonant floor");
+                                 << " s. Engine::tailSeconds must cover the post filter at its resonant floor");
     CHECK(measured <= reported);
 
     set("auditionScene", static_cast<float>(cd::AuditionScene::kickSub));

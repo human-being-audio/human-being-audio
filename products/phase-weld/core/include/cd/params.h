@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Phase Weld parameter contract: the automatable Push/Live banks, the session controls and the six Studio Kit modulators.
+// Phase Weld parameter contract: the automatable Push/Live banks, the session controls and the six Studio Kit
+// modulators.
 #pragma once
 
 #include <hba/core/lane_params.h>
