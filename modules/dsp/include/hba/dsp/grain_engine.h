@@ -950,7 +950,7 @@ class GrainEngine {
                 for (auto& g : grains_)
                     if (g.active && g.stream == k && g.cutLeft < 0.0 && g.dir == a.dir && !g.stops)
                         cut(g.cutLeft, g.cutLen, c.stopSpan / c.rho);
-                preRoll(c, k, a.pos);
+                preRoll(c, k, a.pos, a.ramp);
                 pastOnset(c, s, a.dir, a.onset);
             }
         if (k >= c.taps)
@@ -1066,7 +1066,7 @@ class GrainEngine {
         joinTrack(c, k, a);
         if (!startFits(c, k, a))
             a = Attack{};
-        preRoll(c, k, h);
+        preRoll(c, k, h, 0.0);
     }
 
     void activate(const Call& c, Stream& s, Attack& a) noexcept HBA_NONBLOCKING {
@@ -1434,8 +1434,9 @@ class GrainEngine {
             attackRead_[static_cast<std::size_t>(attackReads_++)] = {at, a.bounds, a.loop, xl, xr};
     }
 
-    // The grains a stream would have playing now had it been playing all along, every one reading from `at`.
-    void preRoll(const Call& c, int k, double at) noexcept HBA_NONBLOCKING {
+    // The grains a stream would have playing now had it been playing all along, every one reading from `at`. An attack
+    // found on time covers them; under one found late, still rising over `fadeIn`, they rise with it.
+    void preRoll(const Call& c, int k, double at, double fadeIn) noexcept HBA_NONBLOCKING {
         const Params& p = *c.params;
         const double len = grainLength(p.size, c.rate, c.rho, c.view->rate);
         const double density = std::clamp(p.density, kGrainDensityMin, kGrainDensityMax);
@@ -1452,12 +1453,14 @@ class GrainEngine {
                 break;
             if (age <= 0.0)
                 continue;
-            const int i = birth(c, k, at, age, 0.0, false);
+            const int i = birth(c, k, at, age, fadeIn, false);
             if (first && i >= 0) {
                 s.young = i;
                 first = false;
             }
         }
+        if (!first)
+            s.coherent = 1.0; // one place read by all of them, however they come in
     }
 
     // A new grain on stream k at `at`, `age` samples into its window (negative: a jump's, entering at its peak),

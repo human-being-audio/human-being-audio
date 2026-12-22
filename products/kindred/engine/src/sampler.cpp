@@ -281,8 +281,10 @@ struct Seam {
         if (const double head = at < have ? from + at * by : pos;
             s.mode != PadMode::loop && !ending && head + s.fade * step >= s.hi) {
             ending = true;
-            endLen = endLeft = head < s.hi ? (s.hi - head) / step : s.fade;
             cut.keep(s.hi);
+            // An End moved to just ahead of the head leaves less than a Fade before it, but the view reads on to the
+            // last one.
+            endLen = endLeft = head < s.hi ? std::min(s.fade, (cut.at - head) / step) : s.fade;
         }
         if (at == have)
             refill(engine, s, params);

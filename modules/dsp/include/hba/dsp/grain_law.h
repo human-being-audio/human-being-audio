@@ -39,6 +39,17 @@ inline constexpr double kGrainMatchSeconds = 0.012;
 // How long a jump of the head crosses over, and how long the template that lines grains up is.
 inline constexpr double kGrainCrossSeconds = kSampleCrossSeconds;
 inline constexpr int kGrainTemplate = 64;
+// Where in its gap each of a spread template's samples lies, 0..1: evenly spaced, every tone at a multiple of half
+// their rate would match at any start. The golden ratio's multiples alone repeat nearly enough to leave such tones;
+// those of the squares do not.
+inline constexpr std::array<double, kGrainTemplate> kGrainScatter = [] {
+    std::array<double, kGrainTemplate> at{};
+    for (int k = 0; k < kGrainTemplate; ++k) {
+        const double turns = 0.61803398874989484820 * k * k;
+        at[static_cast<std::size_t>(k)] = turns - static_cast<int>(turns);
+    }
+    return at;
+}();
 // The most of the file one grain reads, in seconds of it: Size 250 ms played eight times as fast. A grain is checked
 // for the onset ahead of it over all it reads, so this bounds what one birth may have to scan.
 inline constexpr double kGrainReachSeconds = 2.0;
@@ -335,19 +346,22 @@ inline constexpr double kGrainAlignWhole = 0.85;
 // speed plays the file through unbroken; elsewhere starts within half a template of it are passed over, as matching
 // itself would let the grains run ahead of the head. `score` is the chosen start's correlation (1 where the template
 // is silent). Reads only [view.first, view.frames). Adds to `compared`, where given, how many samples it compared: what
-// it cost. The template's samples lie `spacing` output samples apart. Within `onward` of the target the continuation is
-// a start like any other, pulled as they are: a tone longer than the search plays on until a cycle fits. Where Jitter
-// widens `radius`, `onward` stays the search's own, as what plays on always lines up and would undo the jitter.
+// it cost. The template's samples lie `spacing` output samples apart, scattered by kGrainScatter. Within `onward` of
+// the target the continuation is a start like any other, pulled as they are: a tone longer than the search plays on
+// until a cycle fits. Where Jitter widens `radius`, `onward` stays the search's own, as what plays on always lines up
+// and would undo the jitter.
 inline double grainAlignedStart(const SampleView& view, int dir, double ref, double target, double radius, double rate,
                                 double lo, double hi, double offset, double keep, double& score,
                                 int* compared = nullptr, double spacing = 1.0,
                                 double onward = 0.0) noexcept HBA_NONBLOCKING {
     const auto at = [&view](double p) noexcept HBA_NONBLOCKING { return grainProbe(view, p); };
     const double stride = dir * std::max(rate, 0.25);
-    std::array<double, kGrainTemplate> wave{};
+    std::array<double, kGrainTemplate> wave{}, reach{};
     double energy = 0.0;
     for (int k = 0; k < kGrainTemplate; ++k) {
-        const double y = at(ref + stride * (offset + spacing * k));
+        const double scatter = (spacing - 1.0) * kGrainScatter[static_cast<std::size_t>(k)];
+        reach[static_cast<std::size_t>(k)] = stride * (offset + spacing * k + scatter);
+        const double y = at(ref + reach[static_cast<std::size_t>(k)]);
         wave[static_cast<std::size_t>(k)] = y;
         energy += y * y;
     }
@@ -370,17 +384,16 @@ inline double grainAlignedStart(const SampleView& view, int dir, double ref, dou
         std::array<double, kBatch> dot{}, e{};
         bool clear = view.channels >= 1 && view.channels <= 2;
         for (int j = 0; j < n && clear; ++j)
-            clear = inside(starts[j] + stride * offset) &&
-                    inside(starts[j] + stride * (offset + spacing * (kGrainTemplate - 1)));
+            clear = inside(starts[j] + reach.front()) && inside(starts[j] + reach.back());
         if (compared != nullptr)
             *compared += n * kGrainTemplate;
         const float* x0 = view.channel[0];
         const float* x1 = view.channels > 1 ? view.channel[1] : nullptr;
         if (clear && x1 == nullptr) {
             for (int k = 0; k < kGrainTemplate; ++k) {
-                const double w = wave[static_cast<std::size_t>(k)];
+                const double w = wave[static_cast<std::size_t>(k)], away = reach[static_cast<std::size_t>(k)];
                 for (int j = 0; j < n; ++j) {
-                    const double p = starts[j] + stride * (offset + spacing * k);
+                    const double p = starts[j] + away;
                     const double f = std::floor(p);
                     const auto i = static_cast<std::size_t>(f);
                     const double t = p - f;
@@ -392,9 +405,9 @@ inline double grainAlignedStart(const SampleView& view, int dir, double ref, dou
             }
         } else if (clear) {
             for (int k = 0; k < kGrainTemplate; ++k) {
-                const double w = wave[static_cast<std::size_t>(k)];
+                const double w = wave[static_cast<std::size_t>(k)], away = reach[static_cast<std::size_t>(k)];
                 for (int j = 0; j < n; ++j) {
-                    const double p = starts[j] + stride * (offset + spacing * k);
+                    const double p = starts[j] + away;
                     const double f = std::floor(p);
                     const auto i = static_cast<std::size_t>(f);
                     const double t = p - f;
@@ -407,9 +420,9 @@ inline double grainAlignedStart(const SampleView& view, int dir, double ref, dou
             }
         } else {
             for (int k = 0; k < kGrainTemplate; ++k) {
-                const double w = wave[static_cast<std::size_t>(k)];
+                const double w = wave[static_cast<std::size_t>(k)], away = reach[static_cast<std::size_t>(k)];
                 for (int j = 0; j < n; ++j) {
-                    const double y = at(starts[j] + stride * (offset + spacing * k));
+                    const double y = at(starts[j] + away);
                     dot[static_cast<std::size_t>(j)] += w * y;
                     e[static_cast<std::size_t>(j)] += y * y;
                 }
@@ -489,17 +502,20 @@ inline double grainAlignedStart(const SampleView& view, int dir, double ref, dou
             continue;
         // Each peak is found by correlation alone, as a pull would move it off the tone's phase toward the target
         // and, birth after birth, bend the pitch.
-        double x = peaks[static_cast<std::size_t>(j)];
-        double mx = peakMatch[static_cast<std::size_t>(j)];
+        // The search's edge is taken only where nothing inside it matches better: the grid sees a tone its step is a
+        // multiple of as a slope, best at the edge, with every peak inside.
+        const double coarse = peaks[static_cast<std::size_t>(j)], coarseMatch = peakMatch[static_cast<std::size_t>(j)];
+        double x = coarse;
+        double mx = coarse > from && coarse < to ? coarseMatch : -1.0;
         double fine = step;
         for (int pass = 0; pass < 3; ++pass) {
             fine *= 0.25;
-            const double centre = x;
+            const double centre = std::clamp(x, from + 4.0 * fine, to - 4.0 * fine);
             std::array<double, kBatch> around{}, aroundMatch{};
             int n = 0;
             for (int i = -4; i <= 4; ++i) {
-                const double c = std::clamp(centre + fine * i, from, to);
-                if (i == 0 || std::abs(c - ref) < near)
+                const double c = centre + fine * i;
+                if (c <= from || c >= to || std::abs(c - x) < 0.75 * fine || std::abs(c - ref) < near)
                     continue;
                 around[static_cast<std::size_t>(n++)] = c;
             }
@@ -523,6 +539,10 @@ inline double grainAlignedStart(const SampleView& view, int dir, double ref, dou
                 x = c;
                 mx = m;
             }
+        }
+        if (coarseMatch > mx) {
+            x = coarse;
+            mx = coarseMatch;
         }
         peaks[static_cast<std::size_t>(j)] = x;
         peakMatch[static_cast<std::size_t>(j)] = mx;
