@@ -1,0 +1,60 @@
+# The matrix's page tabs under a finger: each answers across a finger's square, above and below its word and to either
+# side, and is counted by touchTargets. Which page shows is read from the route its first row's bar moves. An 11-inch
+# iPad, then a mini.
+touch on
+size 93.3
+tick 10
+focus 6 4
+tick 30
+touchTargets 44
+expect route.1.amount -0.64 0.001
+expect route.17.amount 0.48 0.001
+expect route.33.amount 0
+# 17-32, from above its word.
+finger 1 down 1146 367
+finger 1 up 1146 367
+tick 20
+finger 1 down 653 430
+finger 1 drag 640 430
+finger 1 drag 630 430
+finger 1 up 630 430
+tick 20
+expect route.17.amount -0.287 0.03
+expect route.1.amount -0.64 0.001
+# 33-48, from the lower right of its square.
+finger 1 down 1214 405
+finger 1 up 1214 405
+tick 20
+finger 1 down 653 430
+finger 1 drag 640 430
+finger 1 drag 630 430
+finger 1 up 630 430
+tick 20
+expect route.33.amount -0.767 0.03
+expect route.17.amount -0.287 0.03
+# 1-16, from the lower left.
+finger 1 down 1078 405
+finger 1 up 1078 405
+tick 20
+finger 1 down 653 430
+finger 1 drag 640 430
+finger 1 drag 630 430
+finger 1 up 630 430
+tick 20
+expect route.1.amount -1
+expect route.33.amount -0.767 0.03
+size 88.5
+tick 20
+touchTargets 44
+finger 1 down 1146 366
+finger 1 up 1146 366
+tick 20
+finger 1 down 653 430
+finger 1 drag 640 430
+finger 1 drag 630 430
+finger 1 up 630 430
+tick 20
+expect route.17.amount -1
+expect gestures 0
+touch off
+tick 4

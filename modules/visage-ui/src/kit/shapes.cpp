@@ -545,9 +545,9 @@ class ShapeBrowser final : public Panel {
                 caps(canvas, context_, upper(lengthWords(e.shape->quarters)), r.x + px(6.0f), r.y + px(3.0f), px(10.0f),
                      0.45f, 7.5f);
             const bool fav = state_->isFavourite(e.key);
-            if (fav || g > 0.01f) {
+            if (fav || g > 0.01f || context_.touch) { // a finger cannot hover for it
                 const float sr = px(4.6f);
-                drawStar(canvas, r.x + r.w - px(10.0f), r.y + px(10.0f), sr,
+                drawStar(canvas, r.x + r.w - px(kStarInset), r.y + px(kStarInset), sr,
                          fav ? t.accent : t.inkA(0.25f + 0.4f * (hoverStar_ == i ? 1.0f : 0.0f)), fav, thin);
             }
         }
@@ -573,7 +573,7 @@ class ShapeBrowser final : public Panel {
 
     void mouseMove(const visage::MouseEvent& e) override {
         const int tile = hitTile(e.position.x, e.position.y);
-        const int star = tile >= 0 && inStar(tile, e.position.x, e.position.y) ? tile : -1;
+        const int star = starAt(e.position.x, e.position.y);
         const int bank = hitBank(e.position.x, e.position.y);
         const int button = hitButton(e.position.x, e.position.y);
         if (tile != hoverTile_ || star != hoverStar_ || bank != hoverBank_ || button != hoverButton_) {
@@ -652,7 +652,8 @@ class ShapeBrowser final : public Panel {
 
     void pressTile(const visage::MouseEvent& e) {
         const float mx = e.position.x, my = e.position.y;
-        const int i = hitTile(mx, my);
+        const int star = starAt(mx, my);
+        const int i = star >= 0 ? star : hitTile(mx, my);
         if (i < 0)
             return;
         const auto entry = state_->at(state_->bank, i);
@@ -662,7 +663,7 @@ class ShapeBrowser final : public Panel {
             showMenu(i, e.position);
             return;
         }
-        if (inStar(i, mx, my)) {
+        if (star >= 0) {
             state_->toggleFavourite(entry);
             redraw();
             return;
@@ -681,6 +682,7 @@ class ShapeBrowser final : public Panel {
     DraggedPress finger_;
     static constexpr int kCols = 6, kRows = 3;
     static constexpr float kTop = 44.0f, kGridW = 848.0f, kThumbH = 46.0f, kPitch = 74.0f, kGap = 12.0f;
+    static constexpr float kStarInset = 10.0f; // the star's middle, from its tile's top right corner
 
     struct Rect {
         float x, y, w, h;
@@ -783,8 +785,11 @@ class ShapeBrowser final : public Panel {
         }
         return -1;
     }
+    bool inGrid(float my) const {
+        return my >= px(gridTop()) && my <= px(gridTop() + static_cast<float>(visibleRows()) * kPitch);
+    }
     int hitTile(float mx, float my) const {
-        if (my < px(gridTop()) || my > px(gridTop() + static_cast<float>(visibleRows()) * kPitch))
+        if (!inGrid(my))
             return -1;
         for (int i = 0; i < state_->bankSize(state_->bank); ++i) {
             const auto r = tileRect(i);
@@ -793,9 +798,26 @@ class ShapeBrowser final : public Panel {
         }
         return -1;
     }
-    bool inStar(int i, float mx, float my) const {
-        const auto r = tileRect(i);
-        return mx >= r.x + r.w - px(22.0f) && my < r.y + px(20.0f);
+    // The tile whose star is pressed. A finger's square round the star takes in the gaps beside the tile, and stops
+    // at the next one.
+    int starAt(float mx, float my) const {
+        const int tile = hitTile(mx, my);
+        if (!context_.touch) {
+            if (tile < 0)
+                return -1;
+            const auto r = tileRect(tile);
+            return mx >= r.x + r.w - px(22.0f) && my < r.y + px(20.0f) ? tile : -1;
+        }
+        if (!inGrid(my))
+            return -1;
+        constexpr float kReach = hba::ui::TouchRouter::kTarget * 0.5f;
+        for (int i = 0; i < state_->bankSize(state_->bank); ++i) {
+            const auto r = tileRect(i);
+            if ((tile < 0 || tile == i) && std::abs(mx - (r.x + r.w - px(kStarInset))) <= kReach &&
+                std::abs(my - (r.y + px(kStarInset))) <= kReach)
+                return i;
+        }
+        return -1;
     }
 
     void saveNew() {

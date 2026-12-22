@@ -6,6 +6,7 @@
 #include <hba/kit/controls.h>
 #include <hba/kit/finger_row.h>
 #include <hba/kit/graph.h>
+#include <hba/kit/library.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/pads.h>
@@ -510,8 +511,15 @@ class ShapeModel final : public PairModel {
         ++picks;
     }
     std::vector<hba::kit::Shape> userShapes() const override { return saved; }
+    hba::kit::ShapeLibrary shapeLibrary() const override { return {saved, stars}; }
+    bool setShapeLibrary(const hba::kit::ShapeLibrary& library) override {
+        saved = library.shapes;
+        stars = library.favourites;
+        return true;
+    }
 
     std::vector<hba::kit::Shape> saved;
+    std::vector<std::string> stars;
     hba::dsp::Curve played{};
     int picks = 0;
 };
@@ -550,6 +558,112 @@ TEST_CASE("A finger scrolls the shape browser to a saved shape below its last ro
     shell.finger(1, Pointer::up, 1150.0f, 220.0f);
     CHECK(model.picks == 1);
     CHECK(model.played == model.saved.back().curve);
+    shell.release();
+}
+
+TEST_CASE("A finger stars a shape from anywhere in a square round its star, and plays it from beside that",
+          "[kit][touch]") {
+    ShapeModel model;
+    Context context(model);
+    hba::kit::Shell shell(context, 1280.0f, 400.0f);
+    hba::kit::Page page(context, "Motion", [] { return std::string("One"); });
+    const auto parts = hba::kit::addMotion(page, 0);
+    shell.place(&page, {0.0f, 0.0f, 1280.0f, 400.0f});
+    shell.finish();
+    shell.openOffscreen(1280, 400);
+    shell.setTouch(true);
+    parts.browser->setVisible(true);
+    shell.advance(2);
+
+    const auto tap = [&](float x, float y) {
+        shell.finger(1, Pointer::down, x, y);
+        shell.finger(1, Pointer::up, x, y);
+        shell.advance(frames(1.0));
+    };
+    const std::string first =
+        std::string(hba::kit::factoryBanks()[0].name) + "/" + hba::kit::factoryBanks()[0].shapes[0].name;
+    // The first tile stands from 372 to 503 across and from 44 down: its star's middle is at 493, 54.
+    constexpr float kStarX = 493.0f, kStarY = 54.0f, kReach = 21.0f;
+    for (const auto& [x, y] : {std::pair{kStarX - kReach, kStarY + kReach}, std::pair{kStarX + kReach, kStarY},
+                               std::pair{kStarX, kStarY + kReach}}) {
+        INFO("at " << x << ", " << y);
+        tap(x, y);
+        CHECK(model.stars == std::vector<std::string>{first});
+        tap(x, y);
+        CHECK(model.stars.empty());
+    }
+    CHECK(model.picks == 0);
+
+    tap(kStarX - 30.0f, kStarY + 10.0f);
+    CHECK(model.stars.empty());
+    CHECK(model.picks == 1);
+
+    // A pointer's star is only the tile's own corner: beside it the next tile plays.
+    shell.setTouch(false);
+    shell.advance(2);
+    const std::string second =
+        std::string(hba::kit::factoryBanks()[0].name) + "/" + std::string(hba::kit::factoryBanks()[0].shapes[1].name);
+    constexpr float kNextStarX = kStarX + 143.0f;
+    for (const float x : {kNextStarX - kReach, kNextStarX}) {
+        shell.pointer(Pointer::down, x, kStarY);
+        shell.pointer(Pointer::up, x, kStarY);
+        shell.advance(frames(1.0));
+    }
+    CHECK(model.picks == 2);
+    CHECK(model.stars == std::vector<std::string>{second});
+    shell.release();
+}
+
+// Eight presets, two rows of four, and the favourites a player keeps.
+class PresetModel final : public PairModel {
+  public:
+    std::vector<hba::kit::PresetInfo> presets() const override {
+        std::vector<hba::kit::PresetInfo> list;
+        for (int i = 0; i < 8; ++i)
+            list.push_back({.name = "Preset " + std::to_string(i), .category = "Keys"});
+        return list;
+    }
+    void loadPreset(int index) override { loaded = index; }
+    std::vector<std::string> favourites() const override { return stars; }
+    bool setFavourites(const std::vector<std::string>& keys) override {
+        stars = keys;
+        return true;
+    }
+
+    std::vector<std::string> stars;
+    int loaded = -1;
+};
+
+TEST_CASE("A finger stars a preset from anywhere in a square round its star, and loads it from its name",
+          "[kit][touch]") {
+    PresetModel model;
+    Context context(model);
+    hba::kit::Shell shell(context, 1280.0f, 400.0f);
+    const auto library = hba::kit::makeLibrary(context);
+    shell.place(library.get(), {0.0f, 0.0f, 1280.0f, 400.0f});
+    shell.finish();
+    shell.openOffscreen(1280, 400);
+    shell.setTouch(true);
+    shell.advance(4);
+
+    const auto tap = [&](float x, float y) {
+        shell.finger(1, Pointer::down, x, y);
+        shell.finger(1, Pointer::up, x, y);
+        shell.advance(frames(1.0));
+    };
+    constexpr float kStarX = 564.0f, kRow = 74.0f; // the second preset's
+    for (const auto& [x, y] :
+         {std::pair{kStarX - 21.0f, kRow}, std::pair{kStarX + 21.0f, kRow - 17.0f}, std::pair{kStarX, kRow + 17.0f}}) {
+        INFO("at " << x << ", " << y);
+        tap(x, y);
+        CHECK(model.stars == std::vector<std::string>{"Keys/Preset 1"});
+        tap(x, y);
+        CHECK(model.stars.empty());
+    }
+    CHECK(model.loaded == -1);
+    tap(kStarX - 100.0f, kRow);
+    CHECK(model.loaded == 1);
+    CHECK(model.stars.empty());
     shell.release();
 }
 
