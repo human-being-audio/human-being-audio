@@ -12,6 +12,10 @@ class Frame;
 class PopupMenu;
 }
 
+namespace hba::ui {
+struct MenuLook;
+}
+
 namespace hba::kit {
 
 class Shell;
@@ -50,6 +54,8 @@ class EditorBase {
 
     // A menu the plug-in opens on one of the editor's controls, as every other (hba::kit::Context::showMenu).
     void showMenu(visage::PopupMenu& menu, visage::Frame& anchor);
+    // The look of those menus, for one the plug-in opens in a window of its own (hba/host/juce_menu.h).
+    hba::ui::MenuLook menuLook() const;
 
     // The kit shell underneath, for the shared script runner (hba/kit/script.h).
     Shell& shell();
