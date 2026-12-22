@@ -179,7 +179,6 @@ class DrumHits {
             const auto added = gain(recent(i));
             if (lowDrum(added)) {
                 strongestKick = std::max(strongestKick, added[bass]);
-                // MSVC's sorting algorithms are not known to be nonblocking.
                 const double share = added[top] / added[bass];
                 std::size_t place = kicks++;
                 for (; place > 0 && tops[place - 1] > share; --place)

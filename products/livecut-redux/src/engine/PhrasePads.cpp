@@ -111,7 +111,11 @@ void PhrasePads::analyse(StereoFrame input, std::int64_t frame, double beat, dou
     confidence = std::min(4, confidence + 1);
     if (confidence < 4)
         return;
-    const auto [earliest, latest] = std::ranges::minmax(offsets);
+    int earliest = offsets[0], latest = offsets[0];
+    for (const int late : offsets) {
+        earliest = std::min(earliest, late);
+        latest = std::max(latest, late);
+    }
     if (latest - earliest <= seam * 2)
         offset = (latest + earliest) / 2;
     else
