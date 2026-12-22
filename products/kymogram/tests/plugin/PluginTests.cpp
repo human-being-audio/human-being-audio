@@ -351,7 +351,8 @@ TEST_CASE("Each engine preset has an engine macro and a separate wheel gesture",
         CHECK(count >= 8);
 }
 
-TEST_CASE("Kymogram HostPrograms, Undo/Redo, A/B, and state-load reset/defaults work end to end", "[plugin][programs]") {
+TEST_CASE("Kymogram HostPrograms, Undo/Redo, A/B, and state-load reset/defaults work end to end",
+          "[plugin][programs]") {
     GuiSession s;
     auto& p = *s.proc;
     REQUIRE(p.getNumPrograms() == static_cast<int>(hba::product::programs.size()));

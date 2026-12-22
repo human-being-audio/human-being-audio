@@ -31,7 +31,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout parameterLayout() {
 PluginProcessor::PluginProcessor()
     : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       state(*this, nullptr, "Kymogram", parameterLayout()), values_(state, kParams),
-      curves(state, defaultModCurves(), "KymogramCurves", false), modulation(state), presets(state, curves, modulation) {
+      curves(state, defaultModCurves(), "KymogramCurves", false), modulation(state),
+      presets(state, curves, modulation) {
     renderQuality.onChange = [this] {
         triggerAsyncUpdate();
         bouncer.invalidate();
