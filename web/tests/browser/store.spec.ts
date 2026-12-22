@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { expect, test } from "@playwright/test";
@@ -24,6 +25,8 @@ import {
   scrollInstant,
   waitForFonts,
 } from "./helpers.ts";
+
+const SOURCE_ON_MAIN = `${STUDIO.repository}/tree/main/`;
 
 // Record what the page reports to Vercel Analytics: track() calls window.va, which the analytics
 // script would define on Vercel and which is absent here.
@@ -411,7 +414,7 @@ test("the press kit offers the mark, a paragraph, the contact and every plug-in'
     byProduct.push(files);
   });
   // Scrolling the one page must stay sequential. Check three products at a time
-  // so slow GitHub source links don't use up the whole test's time in series.
+  // so their files don't use up the whole test's time in series.
   const concurrency = 3;
   await Promise.all(
     Array.from({ length: concurrency }, async (_, lane) => {
@@ -419,6 +422,15 @@ test("the press kit offers the mark, a paragraph, the contact and every plug-in'
         .filter((_urls, i) => i % concurrency === lane)
         .flat();
       await runSequentially(links, async (href) => {
+        // main holds this checkout's files once the pull request lands, a renamed folder's included.
+        if (href.startsWith(SOURCE_ON_MAIN)) {
+          const folder = href.slice(SOURCE_ON_MAIN.length);
+          expect(
+            existsSync(new URL(`../../../${folder}`, import.meta.url)),
+            `${href} names no folder of this repository`
+          ).toBe(true);
+          return;
+        }
         const response = await request.head(href);
         expect(response.ok(), href).toBe(true);
       });
