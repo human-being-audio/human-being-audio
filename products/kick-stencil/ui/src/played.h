@@ -171,7 +171,7 @@ inline float playedKey(const Context& ctx) {
         const ModRoute r = ctx.model.modRoute(s);
         const float w = static_cast<float>(s + 1) * 1.618f;
         k += w * (static_cast<float>(r.source) * 1.3f + static_cast<float>(r.dest) * 0.7f + r.amount * 3.1f +
-                  static_cast<float>(r.map.count) * 0.11f);
+                  static_cast<float>(r.via) * 1.9f + static_cast<float>(r.map.count) * 0.11f);
         for (int i = 0; i < std::clamp(r.map.count, 0, hba::dsp::kMaxMapPoints); ++i)
             k +=
                 w * (r.map.points[static_cast<std::size_t>(i)].x * 0.53f + r.map.points[static_cast<std::size_t>(i)].y);

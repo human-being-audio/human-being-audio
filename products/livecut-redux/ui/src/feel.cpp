@@ -13,7 +13,6 @@
 #include <cstdio>
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace lc::ui {
@@ -49,9 +48,8 @@ struct Feel {
 
 double percent(const Params& played, ParamId id) { return static_cast<double>(played[id]); }
 
-Feel feelOf(const Context& ctx) {
+Feel feelOf(const Context& ctx, const Params& played) {
     const auto& v = ctx.model.visuals();
-    const auto played = ctx.model.playedParams();
     Feel f;
     f.timing = v.breakTiming;
     f.beatsPerBar = v.beatsPerBar;
@@ -68,6 +66,8 @@ Feel feelOf(const Context& ctx) {
     f.grid.set({f.swing, f.groove, f.humanise, 0}, f.timing, f.beatsPerBar, f.bar);
     return f;
 }
+
+Feel feelOf(const Context& ctx) { return feelOf(ctx, ctx.model.playedParams()); }
 
 // The step where the break is furthest from Swing, for Groove's handle: a later one first, so that it climbs as it is
 // turned up. 0: the break plays everything too near Swing to drag between them.
@@ -190,31 +190,34 @@ std::unique_ptr<Page> feelPage(Context& ctx, bool player) {
                ", cuts " + milliseconds(f.ms(f.cut(step)));
     };
 
-    const auto handle = [&](ParamId id, const char* label,
-                            std::function<std::pair<std::size_t, double>(const Feel&)> at) {
+    // A handle's ring is at the value as set, which is what dragging it stores; its dot at the value as it plays.
+    const auto handle = [&](ParamId id, const char* label, std::size_t (*stepOf)(const Feel&),
+                            double (*lateAt)(const Feel&, std::size_t)) {
         Graph::Handle h;
         h.name = label;
         h.y = static_cast<int>(id);
-        h.place = [&ctx, at](bool) {
-            const Feel f = feelOf(ctx);
-            const auto [step, late] = at(f);
-            return visage::Point{columnUnit(f, step), kLate.unit(static_cast<float>(late))};
+        h.place = [&ctx, stepOf, lateAt](bool played) {
+            const Feel set = feelOf(ctx, ctx.model.setValues());
+            const auto step = stepOf(set);
+            const double late = lateAt(played ? feelOf(ctx) : set, step);
+            return visage::Point{columnUnit(set, step), kLate.unit(static_cast<float>(late))};
         };
         h.grabOnly = true;
         return h;
     };
-    auto swing = handle(ParamId::swing, "Swing", [](const Feel& f) { return std::pair{kSwung, f.swung(kSwung)}; });
+    auto swing = handle(
+        ParamId::swing, "Swing", [](const Feel&) { return kSwung; },
+        [](const Feel& f, std::size_t step) { return f.swung(step); });
     swing.pick = [&ctx](visage::Point u) {
         ctx.model.set(ParamId::swing, .5f + std::clamp(kLate.value(u.y), 0.f, .25f));
     };
     swing.shown = [&ctx] { return FeelGrid::stepsIn(ctx.model.visuals().beatsPerBar) > kSwung; };
     g.addHandle(std::move(swing));
-    auto groove = handle(ParamId::cutGroove, "Groove", [](const Feel& f) {
-        const auto step = telling(f);
-        return std::pair{step, f.swung(step) + f.groove * (f.played(step).value_or(0) - f.swung(step))};
+    auto groove = handle(ParamId::cutGroove, "Groove", telling, [](const Feel& f, std::size_t step) {
+        return f.swung(step) + f.groove * (f.played(step).value_or(0) - f.swung(step));
     });
     groove.pick = [&ctx](visage::Point u) {
-        const Feel f = feelOf(ctx);
+        const Feel f = feelOf(ctx, ctx.model.setValues());
         if (const auto step = telling(f); step != 0) {
             const double apart = *f.played(step) - f.swung(step);
             ctx.model.set(ParamId::cutGroove,
@@ -222,7 +225,7 @@ std::unique_ptr<Page> feelPage(Context& ctx, bool player) {
                               std::clamp((static_cast<double>(kLate.value(u.y)) - f.swung(step)) / apart, 0., 1.)));
         }
     };
-    groove.shown = [&ctx] { return telling(feelOf(ctx)) != 0; };
+    groove.shown = [&ctx] { return telling(feelOf(ctx, ctx.model.setValues())) != 0; };
     g.addHandle(std::move(groove));
 
     p.valueAt(ParamId::swing, "SWING", 0, 0);

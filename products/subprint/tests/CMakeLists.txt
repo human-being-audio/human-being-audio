@@ -18,7 +18,8 @@ add_test(NAME subprint-preset-macros
          COMMAND python3 "${PROJECT_SOURCE_DIR}/tools/assign_macros.py" --check)
 
 if(LN_BUILD_PLUGIN)
-    add_executable(ln_plugin_tests plugin/PluginTests.cpp plugin/PrintTests.cpp plugin/MutateTests.cpp)
+    add_executable(ln_plugin_tests plugin/PluginTests.cpp plugin/PrintTests.cpp plugin/MutateTests.cpp
+                                   plugin/AudioFileTests.cpp)
     hba_build_for_host_only(ln_plugin_tests)
     if(APPLE)
         target_sources(ln_plugin_tests PRIVATE "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/MacFileDropTests.mm")

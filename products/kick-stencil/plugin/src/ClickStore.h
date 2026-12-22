@@ -20,7 +20,8 @@ class ClickStore {
     ClickStore(PublishFn onPublish, ClearFn onClear);
     ~ClickStore();
 
-    bool loadAudioFile(const juce::File& file, const Params& params, const Patch& patch);
+    // Returns why the file did not load, in words for the player; empty when it did.
+    std::string loadAudioFile(const juce::File& file, const Params& params, const Patch& patch);
     void browseLoadWavAsync(std::function<void(const juce::File&)> onChosen);
     void alignCurrent(const Params& params, const Patch& patch);
     void clear();

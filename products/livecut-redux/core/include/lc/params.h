@@ -733,10 +733,10 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
             0.3f),
         detail::amount(P::resonatorMix, "resonatorMix", "Ring Mix", 1.0f, S::resonance),
         detail::toggle(P::freeze, "freeze", "Freeze", false, S::resonance),
-        // The second sixteenth of each pair lands this late (50% is straight). Read at each phrase's start.
+        // Each quarter's off-beat eighth lands this far through it (50% is straight). Read at each phrase's start.
         detail::vary(detail::ranged(P::swing, "swing", "Swing", 0.5f, 0.75f, 0.5f, U::percent, 1.0f, S::phrase, 0.125f),
                      0.35f),
-        // Louder downbeats and backbeats, quieter ghosts: read at the start of each block of cuts.
+        // Lowers each cut by a random amount: read at the start of each block of cuts.
         detail::vary(detail::amount(P::accent, "accent", "Accent", 0.0f, S::slice), 0.4f),
 
         // Bank 8.
@@ -746,7 +746,7 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::vary(detail::amount(P::repeatDecay, "repeatDecay", "Repeat Decay", 0.0f, S::slice), 0.45f),
         detail::modSpeed(P::mod1Speed, "mod1Speed", "Mod 1 Speed"),
         detail::modSpeed(P::mod2Speed, "mod2Speed", "Mod 2 Speed"),
-        // Studio: the chance a cut plays backwards.
+        // The chance a cut plays backwards: in Live a repeat only, in Studio a block's first cut too.
         detail::vary(detail::amount(P::reverse, "reverse", "Reverse", 0.0f, S::output), 0.35f),
         detail::toggle(P::crusher, "crusher", "Crusher", false, S::glitch),
         detail::toggle(P::comb, "comb", "Comb", false, S::glitch),
