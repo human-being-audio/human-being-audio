@@ -195,8 +195,8 @@ def is_listed(item: Mapping[str, object], root: str | Path = ROOT) -> bool:
 
 def former(root: str | Path = ROOT) -> dict[str, list[FormerRecord]]:
     """What each renamed product was called before, by its present slug: every former slug and name, with the bundle
-    ID and plug-in code hosts knew it by. The one table of old names: the site's redirects and release lookup read it
-    too (web/lib/former-names.ts)."""
+    ID and plug-in code hosts knew it by. The one table of old names: the site's release lookup reads it too
+    (web/lib/former-names.ts)."""
     path = Path(root) / FORMER_NAMES
     if not path.is_file():
         return {}

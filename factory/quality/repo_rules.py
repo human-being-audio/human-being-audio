@@ -448,7 +448,7 @@ def former_name_gaps(root: Path = ROOT) -> list[str]:
                 holder = taken.get((kind, value))
                 if value and holder is not None:
                     gaps.append(
-                        f"{holder} takes the {kind} {value}, which {slug} had before it was renamed: old links, "
+                        f"{holder} takes the {kind} {value}, which {slug} had before it was renamed: its old "
                         "releases and sessions still name it; choose another"
                     )
                 elif value:

@@ -163,7 +163,7 @@ The Windows installer also compiles on macOS or Linux with NSIS 3.13 (`brew inst
 
 ## Rename a product's slug
 
-In the pull request that renames `products/<slug>/`, add the old slug, name, bundle ID and plug-in code to `former-names.json` under the new slug. The site reads it to redirect every old address and to keep offering the releases tagged with the old slug, and a repo rule keeps any other product from taking an old identifier.
+In the pull request that renames `products/<slug>/`, add the old slug, name, bundle ID and plug-in code to `former-names.json` under the new slug. The site reads it to keep offering the releases tagged with the old slug, and a repo rule keeps any other product from taking an old identifier.
 
 ## After a paid product changes name
 
