@@ -13,7 +13,7 @@ from unittest.mock import patch
 from factory import catalog
 from research.performance.metrics import summarize
 from research.performance.report import aggregate, hop_cost, overruns, pairs, report, traces, trial
-from research.performance.run import CANDIDATE, CONTROL, ROLES, SCHEMA, identify, plan, run, validate
+from research.performance.run import CANDIDATE, CONTROL, ROLES, SCHEMA, identify, measured, plan, run, validate
 
 
 def probe():
@@ -107,7 +107,7 @@ class PerformanceTests(unittest.TestCase):
 
 class ProtocolTests(unittest.TestCase):
     def test_every_product_has_one_workload_and_a_control_in_each_round(self):
-        slugs = list(catalog.products())
+        slugs = list(measured())
         self.assertCountEqual(
             [s for group in ROLES.values() for s in group],
             slugs,
@@ -119,22 +119,51 @@ class ProtocolTests(unittest.TestCase):
         for i in range(3):
             self.assertCountEqual(order[i * len(cases) : (i + 1) * len(cases)], [(i + 1, s, b) for s, b in cases])
 
+    @staticmethod
+    def bundle(directory, item):
+        """A VST3 `identify` accepts for a product, and its Contents folder."""
+        contents = directory / (item["name"] + ".vst3") / "Contents"
+        (contents / "MacOS").mkdir(parents=True)
+        (contents / "MacOS/plugin").write_bytes(b"executable")
+        (contents / "Info.plist").write_bytes(
+            plistlib.dumps(
+                dict(
+                    CFBundleIdentifier=item["bundle"],
+                    CFBundleExecutable="plugin",
+                    CFBundleShortVersionString="0.1.0",
+                )
+            )
+        )
+        return contents
+
+    def test_a_run_with_no_products_named_reaches_its_first_trial(self):
+        args = SimpleNamespace(
+            products=[],
+            blocks=[48],
+            repeats=1,
+            seed=2027,
+            role=None,
+            program=1,
+            candidate_dir=None,
+            wait_for_state_child=None,
+        )
+        with tempfile.TemporaryDirectory() as root:
+            args.vst3_dir = Path(root)
+            for item in catalog.products().values():
+                self.bundle(args.vst3_dir, item)
+            starter = args.vst3_dir / "Kindred.vst3/Contents/Resources/Kindred Studio/Cutline/Snare 18 · Dry.wav"
+            starter.parent.mkdir(parents=True)
+            starter.write_bytes(b"fixture")
+            with patch("research.performance.run.plan", side_effect=StopIteration) as trials:
+                with self.assertRaises(StopIteration):
+                    run(args)
+        self.assertEqual(trials.call_args.args[0], list(measured()))
+
     def test_kindred_draws_its_factory_kit_from_its_starter_sounds(self):
         item = catalog.products()["kindred"]
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
-            bundle = path / "Kindred.vst3" / "Contents"
-            (bundle / "MacOS").mkdir(parents=True)
-            (bundle / "MacOS/Kindred").write_bytes(b"executable")
-            (bundle / "Info.plist").write_bytes(
-                plistlib.dumps(
-                    dict(
-                        CFBundleIdentifier=item["bundle"],
-                        CFBundleExecutable="Kindred",
-                        CFBundleShortVersionString="0.1.0",
-                    )
-                )
-            )
+            bundle = self.bundle(path, item)
             with self.assertRaisesRegex(ValueError, "Kindred Studio"):
                 identify("kindred", item, path, 1)
             starter = bundle / "Resources/Kindred Studio/Cutline/Snare 18 · Dry.wav"
@@ -146,7 +175,6 @@ class ProtocolTests(unittest.TestCase):
             order = [line.strip() for line in lines if line.strip()]
             self.assertEqual(case["program"], 1)
             self.assertEqual(case["preset"], json.loads((presets / order[1]).read_text(encoding="utf-8"))["name"])
-            self.assertEqual(ROLES["audition"], ("kindred",))
 
     @staticmethod
     def sample():

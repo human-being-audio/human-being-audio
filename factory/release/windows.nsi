@@ -19,8 +19,9 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "$%PUBLISHER%"
 !uninstfinalize 'pwsh -NoProfile -NonInteractive -File "$%GITHUB_WORKSPACE%\factory\release\sign-uninstaller.ps1" "%1"' = 0
 
-; release.py nsis writes $%PRODUCT_NSH%: INSTALLS, and MANUAL, the product's manual written beside it, unless the
-; product has none (an experiment).
+; release.py nsis writes $%PRODUCT_NSH%: INSTALLS, DropFormerEntries, which removes the "Installed apps" entries
+; earlier releases left under the product's former slugs, and MANUAL, the product's manual written beside it,
+; unless the product has none (an experiment).
 !include "$%PRODUCT_NSH%"
 
 !define MUI_HEADERIMAGE
@@ -75,6 +76,7 @@ Section "Install"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKLM "${UNINSTALL_KEY}" "NoRepair" 1
+  !insertmacro DropFormerEntries
 SectionEnd
 
 Section "Uninstall"
@@ -94,4 +96,5 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\$%PUBLISHER%\${NAME}.lnk"
   RMDir "$SMPROGRAMS\$%PUBLISHER%"
   DeleteRegKey HKLM "${UNINSTALL_KEY}"
+  !insertmacro DropFormerEntries
 SectionEnd

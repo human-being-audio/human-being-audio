@@ -471,7 +471,7 @@ class BundleManualTests(test_bundle.Planned):
 class WindowsInstallerTests(test_bundle.Planned):
     def test_a_products_installer_installs_its_manual_and_removes_any_old_readme(self):
         manual = r"C:\a\_temp\Tract Form manual.html"
-        include = release.nsis(release.plugins(release.product("tract-form"))[0], manual)
+        include = release.nsis("tract-form", release.plugins(release.product("tract-form"))[0], manual)
         self.assertIn(r'!define MANUAL "C:\a\_temp\Tract Form manual.html"', include)
         nsi = (HERE / "windows.nsi").read_text(encoding="utf-8-sig")
         install, uninstall = nsi.split('Section "Uninstall"')
