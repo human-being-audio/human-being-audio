@@ -211,8 +211,9 @@ void ParamFrame::nudge(float normalisedDelta) {
 
 void ParamFrame::showMenu() {
     visage::PopupMenu menu;
-    for (std::size_t i = 0; i < info_.choices.size(); ++i)
-        menu.addOption(static_cast<int>(i), std::string(info_.choices[i]));
+    const int now = static_cast<int>(std::lround(value()));
+    for (int i = 0; i < static_cast<int>(info_.choices.size()); ++i)
+        menu.addOption(i, std::string(info_.choices[static_cast<std::size_t>(i)])).select(i == now);
     menu.onSelection() = [this](int index) { commit(static_cast<float>(index)); };
     context_.showMenu(menu, *this);
 }

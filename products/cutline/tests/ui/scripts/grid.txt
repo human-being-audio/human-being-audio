@@ -46,3 +46,19 @@ up 280 238
 alt 0
 expect step.3.2 124 1
 shot build/shots/script-grid.png
+# A step's menu marks what the step holds: its layer, its hits, its flam and its place on the grid.
+right 1
+down 280 238
+up 280 238
+right 0
+marked Groove
+marked One hit
+marked Flam
+marked On the grid
+choose Ratchet
+right 1
+down 280 238
+up 280 238
+right 0
+marked Ratchet
+dismiss

@@ -63,8 +63,9 @@ void bindMenu(Context& ctx, hba::kit::Chooser& chooser, int filter, bool instrum
         ctx.hideTip();
         visage::PopupMenu menu;
         const auto& choices = chooser.info().choices;
-        for (std::size_t i = 0; i < choices.size(); ++i)
-            menu.addOption(static_cast<int>(i), std::string(choices[i]));
+        const int now = static_cast<int>(std::lround(chooser.value()));
+        for (int i = 0; i < static_cast<int>(choices.size()); ++i)
+            menu.addOption(i, std::string(choices[static_cast<std::size_t>(i)])).select(i == now);
         menu.onSelection() = [&ctx, filter, instrument](int index) {
             const int studio = instrument ? choiceOf(ctx, filterParam(filter, FilterField::model)) : index;
             selectVoice(ctx, filter, FilterChoice::from(studio, instrument ? index : 0));

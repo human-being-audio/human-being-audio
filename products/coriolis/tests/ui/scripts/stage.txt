@@ -1,6 +1,13 @@
 # Orbital Morph Arena live drag + Spring physics return + page tour.
 focus 0
 tick 10
+# A node's menu marks the engine it runs.
+right 1
+down 283 179
+up 283 179
+right 0
+marked Octa-Chorus
+dismiss
 # Drag Morph Orb in Latch mode (arena inner spans x=98..870, y=128..324)
 down 484 226
 drag 680 175
