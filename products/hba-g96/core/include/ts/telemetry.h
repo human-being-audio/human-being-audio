@@ -9,6 +9,7 @@
 #include <hba/dsp/lane_math.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 
 namespace ts {
@@ -17,6 +18,12 @@ inline constexpr int kTelemetryMaxGrains = 24;
 inline constexpr int kTelemetryMaxVoices = 12;
 inline constexpr int kTelemetryWavePts = 128;
 inline constexpr int kTelemetrySpecBins = 32;
+
+// Where the output spectrum's band `band` is centred: 36 Hz to 16.2 kHz in equal steps of pitch, so a band runs from
+// band - 0.5 to band + 0.5.
+inline double spectrumBandHz(double band) noexcept {
+    return 36.0 * std::pow(450.0, band / static_cast<double>(kTelemetrySpecBins - 1));
+}
 
 struct GrainDot {
     int cellIndex = -1;

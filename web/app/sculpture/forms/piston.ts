@@ -27,6 +27,10 @@ const STROKE_C = 11;
 const KICK_DECAY = 0.3;
 const SWEEP_DECAY = 0.08;
 const REST = 1e-3;
+const SECTION_POINTS = 176;
+const GROOVES = [0.38, 0.46, 0.54] as const;
+const GROOVE_HALF = 0.016;
+const GROOVE_DEPTH = 0.022;
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 
@@ -38,9 +42,6 @@ const piston: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
-  accent,
   helpers,
 }) => {
   const {
@@ -58,14 +59,7 @@ const piston: FormBuilder = ({
     positionLocal,
     TWO_PI,
   } = TSL;
-  const {
-    deform,
-    displace,
-    printIn,
-    filmThickness,
-    glassMaterial,
-    wireMaterial,
-  } = helpers;
+  const { deform, displace, glassMaterial, lightPipe } = helpers;
   const emerald = vec3(0.24, 0.9, 0.63);
   const cyan = vec3(0.22, 0.91, 1);
   const amber = vec3(0.96, 0.65, 0.22);
@@ -110,24 +104,31 @@ const piston: FormBuilder = ({
     const radial = ripple.add(bulge).add(kick).mul(2);
     return vec3(p.x.mul(radial), pulse.add(plunge), p.z.mul(radial));
   });
-  const { position: corePos, shaded } = displace((p, n) => strokeAt(p, n));
-  const coreMat = glassMaterial({ roughness: 0.12 });
-  coreMat.positionNode = shaded;
-  coreMat.iridescenceThicknessNode = filmThickness(200, 860);
-  coreMat.emissiveNode = emerald
-    .mul(
-      float(0.08).add(U.hit.mul(0.5)).add(load.mul(0.35)).add(kickAmp.mul(0.9))
-    )
-    .add(accent.mul(printIn(coreMat, solid).mul(1.6)));
-  const core = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.48, 0.54, 1.38, 96, 48),
-    coreMat
+  const coreMat = glassMaterial({
+    film: [200, 860],
+    metalness: 1,
+    roughness: 0.13,
+  });
+  coreMat.positionNode = displace((p, n) => strokeAt(p, n));
+  coreMat.emissiveNode = emerald.mul(
+    float(0.04).add(U.hit.mul(0.5)).add(load.mul(0.35)).add(kickAmp.mul(0.9))
   );
-  const coreWire = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.48, 0.54, 1.38, 24, 8),
-    wireMaterial(emerald, wireOpacity)
-  );
-  coreWire.material.positionNode = corePos;
+  // The piston's section, up its outside: round at both rims, with three ring grooves near the
+  // crown and points close enough together to carry the ripple.
+  const section = new THREE.Path()
+    .moveTo(0, -0.69)
+    .lineTo(0.47, -0.69)
+    .absarc(0.47, -0.62, 0.07, -Math.PI / 2, 0, false)
+    .lineTo(0.48, 0.63)
+    .absarc(0.42, 0.63, 0.06, 0, Math.PI / 2, false)
+    .lineTo(0, 0.69)
+    .getSpacedPoints(SECTION_POINTS);
+  for (const point of section) {
+    if (GROOVES.some((y) => Math.abs(point.y - y) < GROOVE_HALF)) {
+      point.x -= GROOVE_DEPTH;
+    }
+  }
+  const core = new THREE.Mesh(new THREE.LatheGeometry(section, 96), coreMat);
 
   const ri = instanceIndex.toFloat();
   const waveY = sin(U.bars.mul(TWO_PI).sub(ri.mul(0.85)))
@@ -143,28 +144,22 @@ const piston: FormBuilder = ({
         .mul(ri.add(1).div(float(RING_COUNT)))
     );
   const squeeze = float(1).sub(load.mul(0.14));
-  const ringMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x0a_0d_12,
-    metalness: 0.5,
-    roughness: 0.26,
-  });
+  const ringMat = lightPipe(
+    mix(
+      emerald,
+      mix(cyan, amber, ri.div(float(RING_COUNT - 1))),
+      float(0.55)
+    ).mul(
+      float(0.55).add(U.hit.mul(0.8)).add(load.mul(1.2)).add(kickAmp.mul(0.6))
+    )
+  );
   ringMat.positionNode = deform(
     positionLocal
       .mul(vec3(squeeze, 1, squeeze))
       .add(vec3(0, waveY.add(coil), 0))
   );
-  const ringSeam = printIn(ringMat, solid);
-  ringMat.emissiveNode = mix(
-    emerald,
-    mix(cyan, amber, ri.div(float(RING_COUNT - 1))),
-    float(0.55)
-  )
-    .mul(
-      float(0.6).add(U.hit.mul(0.8)).add(load.mul(1.2)).add(kickAmp.mul(0.6))
-    )
-    .add(accent.mul(ringSeam));
   const shockRings = new THREE.InstancedMesh(
-    new THREE.TorusGeometry(1, 0.026, 12, 256),
+    new THREE.TorusGeometry(1, 0.028, 16, 256),
     ringMat,
     RING_COUNT
   );
@@ -194,9 +189,8 @@ const piston: FormBuilder = ({
     });
     material.colorNode = vec3(0);
     // It leaves with the form when the reel moves on.
-    const shown = fade.mul(solid);
-    material.emissiveNode = mix(cyan, emerald, fade).mul(shown).mul(2.4);
-    material.opacityNode = shown;
+    material.emissiveNode = mix(cyan, emerald, fade).mul(fade).mul(2.4);
+    material.opacityNode = fade;
     const mesh = new THREE.Mesh(shockGeometry, material);
     mesh.rotation.x = Math.PI * 0.5;
     mesh.position.y = -0.62;
@@ -206,7 +200,7 @@ const piston: FormBuilder = ({
     return { age: SHOCK_LIFE, fade, mesh, power: 0 };
   });
 
-  group.add(core, coreWire, shockRings);
+  group.add(core, shockRings);
   group.rotation.x = 0.42;
 
   const follower = followHand(hand, stage, id);

@@ -44,10 +44,8 @@ const geodesic: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
-  accent,
   helpers,
+  solids,
 }) => {
   const {
     Fn,
@@ -58,20 +56,16 @@ const geodesic: FormBuilder = ({
     step,
     fract,
     sin,
-    cos,
     abs,
     sign,
     exp,
     pow,
-    cross,
-    normalize,
     uniform,
     instanceIndex,
     positionGeometry,
-    positionLocal,
     PI,
   } = TSL;
-  const { deform, printIn, glassMaterial, wireMaterial } = helpers;
+  const { deform, glassMaterial, lightPipe, strand, strandAt } = helpers;
   const citrine = vec3(1, 0.82, 0.3);
   const teal = vec3(0.16, 0.86, 0.82);
   const wellY = uniform(0);
@@ -113,70 +107,48 @@ const geodesic: FormBuilder = ({
   const uOf = (index: typeof instanceIndex) =>
     index.toFloat().add(0.5).div(STRANDS);
 
-  // A strand of the geometry's tube, bent along its path: t runs source → target, and the unit
-  // circle of the cylinder's cross-section is laid across the path's analytic tangent.
-  const strand = (radius: number) =>
-    Fn(() => {
+  // A strand along its path: t runs source → target.
+  const strandMat = glassMaterial({
+    film: [260, 780],
+    iridescence: 0.6,
+    metalness: 1,
+    roughness: 0.18,
+  });
+  strandMat.positionNode = strand(
+    (t) => {
       const u = uOf(instanceIndex);
       const { ys, yt } = ends(u);
-      const t = positionGeometry.y.add(0.5);
-      const ease = smoothstep(0, 1, t);
       const bow = mix(float(0.5), float(1.6), U.open).mul(u.sub(0.5));
-      const centre = vec3(
+      return vec3(
         mix(float(-X), float(X), t),
-        mix(ys, yt, ease),
-        sin(PI.mul(t)).mul(bow)
+        mix(ys, yt, smoothstep(0, 1, t)),
+        sin(t.mul(Math.PI)).mul(bow)
       );
-      const tangent = normalize(
-        vec3(
-          2 * X,
-          yt.sub(ys).mul(t.mul(6).mul(float(1).sub(t))),
-          PI.mul(cos(PI.mul(t))).mul(bow)
-        )
-      );
-      const n1 = normalize(cross(tangent, vec3(0, 0, 1)));
-      const n2 = cross(tangent, n1);
-      const r = float(radius).mul(float(1).add(U.hit.mul(1.5)));
-      return deform(
-        centre
-          .add(n1.mul(positionGeometry.x.mul(r)))
-          .add(n2.mul(positionGeometry.z.mul(r)))
-      );
-    })();
-
-  const strandMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x1a_1a_22,
-    flatShading: true,
-    metalness: 0.6,
-    roughness: 0.3,
-  });
-  strandMat.positionNode = strand(0.013);
-  const seam = printIn(strandMat, solid);
-  const t = positionGeometry.y.add(0.5);
+    },
+    () => float(0.0145).mul(U.hit.mul(1.2).add(1)),
+    [0, 0, 1]
+  );
+  const t = strandAt;
   const u = uOf(instanceIndex);
-  const pulse = pow(fract(t.sub(U.time.mul(0.22)).sub(u.mul(0.37))), float(10));
+  const lap = fract(t.sub(U.time.mul(0.22)).sub(u.mul(0.37)));
+  const pulse = pow(lap, float(10)).mul(smoothstep(0, 0.05, lap.oneMinus()));
   // A strand glides into the hand's tone lit toward where it lands.
   const landing = ends(u).pull.mul(t).mul(2.2);
-  strandMat.emissiveNode = mix(teal, citrine, t)
+  const tint = mix(teal, citrine, t);
+  strandMat.colorNode = mix(vec3(0.95), tint, 0.62);
+  strandMat.emissiveNode = tint
     .mul(
-      float(0.16)
-        .add(pulse.mul(1.4))
+      float(0.05)
+        .add(pulse.mul(1.3))
         .add(U.hit.mul(0.6))
         .add(resolve.mul(t).mul(0.5))
     )
-    .add(citrine.mul(landing))
-    .add(accent.mul(seam.mul(1.6)));
+    .add(citrine.mul(landing));
   const strands = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(1, 1, 1, 8, 160, true),
+    solids.strand({ reach: 1.7, segments: 144, sides: 8 }),
     strandMat,
     STRANDS
   );
-  const wire = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(1, 1, 1, 3, 32, true),
-    wireMaterial(teal, wireOpacity),
-    STRANDS
-  );
-  wire.material.positionNode = strand(0.03);
 
   // The two distributions' samples: a bead where each strand leaves and where it lands.
   const isTarget = step(STRANDS - 0.5, instanceIndex.toFloat());
@@ -195,53 +167,33 @@ const geodesic: FormBuilder = ({
     );
   })();
   beadMat.emissiveNode = mix(teal, citrine, isTarget)
-    .mul(0.5)
-    .add(citrine.mul(beadEnds.pull.mul(isTarget).mul(1.4)))
-    .add(accent.mul(printIn(beadMat, solid).mul(1.6)));
+    .mul(0.28)
+    .add(citrine.mul(beadEnds.pull.mul(isTarget).mul(1.4)));
   const beads = new THREE.InstancedMesh(
-    new THREE.IcosahedronGeometry(1, 2),
+    new THREE.SphereGeometry(1, 20, 14),
     beadMat,
     STRANDS * 2
   );
 
-  const railMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x0c_0c_12,
-    metalness: 0.4,
-    roughness: 0.4,
-  });
-  railMat.emissiveNode = mix(teal, citrine, step(0, TSL.positionWorld.x))
-    .mul(0.45)
-    .add(accent.mul(printIn(railMat, solid)));
   const rails = [-X, X].map((x) => {
     const rail = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.009, 0.009, 2.05, 12, 1),
-      railMat
+      new THREE.CapsuleGeometry(0.017, 2.1, 6, 16),
+      lightPipe((x < 0 ? teal : citrine).mul(0.6))
     );
     rail.position.x = x;
     return rail;
   });
 
   // The chord's tones, collars on the target's rail that light as a tap resolves to them.
-  const toneMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x14_12_0c,
-    metalness: 0.5,
-    roughness: 0.3,
-  });
-  toneMat.positionNode = deform(positionLocal);
-  toneMat.emissiveNode = citrine
-    .mul(float(0.12).add(resolve.mul(1.8)))
-    .add(accent.mul(printIn(toneMat, solid)));
-  const toneRing = new THREE.TorusGeometry(0.05, 0.007, 8, 48);
+  const toneMat = lightPipe(citrine.mul(float(0.3).add(resolve.mul(1.8))));
+  const toneRing = new THREE.TorusGeometry(0.052, 0.011, 14, 48);
   const collars = tones.map((y) => {
     const collar = new THREE.Mesh(toneRing, toneMat);
     collar.position.set(X, y, 0);
     collar.rotation.x = Math.PI / 2;
     return collar;
   });
-  for (const m of [strands, wire, beads]) {
-    m.frustumCulled = false;
-  }
-  group.add(strands, wire, beads, ...rails, ...collars);
+  group.add(strands, beads, ...rails, ...collars);
   group.rotation.set(0.18, -0.38, 0);
 
   const follower = followHand(hand, stage, id);

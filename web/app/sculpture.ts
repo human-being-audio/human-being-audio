@@ -144,6 +144,7 @@ interface HeroCycleOptions {
   hero: HTMLElement;
   grab: HTMLElement | null;
   reel: readonly string[];
+  formOf: (id: string) => string | null;
   stage: SculptureStageState;
   reducedMotion: MediaQueryList;
   show: (id: string) => boolean;
@@ -154,6 +155,7 @@ const createHeroCycler = ({
   hero,
   grab,
   reel,
+  formOf,
   stage,
   reducedMotion,
   show,
@@ -195,21 +197,27 @@ const createHeroCycler = ({
     !reducedMotion.matches &&
     !document.hidden;
 
-  const stepNext = (): void => {
+  const nextId = (): string | null => {
     if (reel.length < 2) {
-      return;
+      return null;
     }
     const currentIndex =
       stage.pluginId === null ? 0 : reel.indexOf(stage.pluginId);
-    const nextId = reel[(currentIndex + 1 + reel.length) % reel.length];
-    if (nextId !== undefined) {
-      show(nextId);
+    return reel[(currentIndex + 1) % reel.length] ?? null;
+  };
+
+  const stepNext = (): void => {
+    const id = nextId();
+    if (id !== null) {
+      show(id);
     }
   };
 
   const syncCycle = (): void => {
     const active = canCycle();
+    const upNext = nextId();
     stage.autoShowcase = heroInView && !dockOpen;
+    stage.next = heroInView && upNext !== null ? formOf(upNext) : null;
     stopTimer();
     restartProgressBar(active);
     if (active) {
@@ -272,6 +280,7 @@ const createHeroCycler = ({
   signal.addEventListener("abort", () => {
     stopTimer();
     observer.disconnect();
+    stage.next = null;
   });
 
   syncCycle();
@@ -300,6 +309,7 @@ export const createSculpture = (): SculptureController => {
     hit: 0,
     hue: 43,
     macros: { chaos: 0.15, formant: 0.6, open: 0.8, slice: 0.5 },
+    next: null,
     pluginId: null,
     seed: 0,
     wake: () => {
@@ -598,6 +608,7 @@ export const createSculpture = (): SculptureController => {
     const cycler =
       hero !== null && pinned === undefined
         ? createHeroCycler({
+            formOf: (id) => plugins.get(id)?.form ?? null,
             grab: queryEl(".hero__grab", hero),
             hero,
             reducedMotion,

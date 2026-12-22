@@ -8,7 +8,9 @@
 //   6. Wait-free SampleExchange terrain swap mid-playback stays completely click-free & finite
 //   7. Per-voice MPE expression moves individual voices independently
 //   8. Sample-rate invariance (44.1 / 48 / 96 kHz) & getTailLengthSeconds -90 dBFS coverage
+#include "halo.h"
 #include "ts/engine.h"
+#include "ts/halo_law.h"
 #include "ts/params.h"
 #include "ts/preset.h"
 
@@ -29,6 +31,7 @@
 #include <cmath>
 #include <filesystem>
 #include <future>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -760,4 +763,281 @@ TEST_CASE("HBA-G96 routes pressure to the older finger's terrain position alone"
     for (int i = 0; i < 48; ++i)
         engine.process(preset->params, {}, {}, left, right, 64, &played);
     CHECK(played.voices[1].x > played.voices[0].x + 0.15f);
+}
+
+TEST_CASE("Pitch Lock keeps a recording in tune at every sample rate a file can have", "[engine][truth][pitch]") {
+    constexpr double kSr = 48000.0;
+    ts::Params p;
+    p[ts::ParamId::source] = static_cast<float>(ts::SourceKind::userSample);
+    p[ts::ParamId::grainMode] = static_cast<float>(ts::GrainMode::silk);
+    p[ts::ParamId::pitchLock] = 1.0f;
+    p[ts::ParamId::orbitDepth] = 0.0f;
+    p[ts::ParamId::shimmer] = 0.0f;
+    p[ts::ParamId::haloMix] = 0.0f;
+    p[ts::ParamId::subLevel] = 0.0f;
+    p[ts::ParamId::jitter] = 0.0f;
+    p[ts::ParamId::filterCutoff] = 18000.0f;
+    p[ts::ParamId::ampAttack] = 15.0f;
+
+    for (const double fileRate : {44100.0, 48000.0, 192000.0, 352800.0, ts::kMaxSourceRate}) {
+        ts::Engine engine;
+        engine.prepare(kSr, 256);
+        auto& ut = engine.writableUserTerrain();
+        const auto frames = static_cast<std::size_t>(fileRate);
+        ut.left.resize(frames);
+        ut.sampleRate = fileRate;
+        ut.isUserSample = true;
+        for (std::size_t i = 0u; i < frames; ++i) {
+            const double ph = hba::dsp::kTwoPi * 196.0 * static_cast<double>(i) / fileRate;
+            ut.left[i] =
+                static_cast<float>(0.65 * std::sin(ph) + 0.22 * std::sin(2.0 * ph) + 0.10 * std::sin(3.0 * ph));
+        }
+        ut.right = ut.left;
+        ts::analyzeTerrain(ut, 99u);
+        engine.publishUserTerrain();
+        for (const int note : {45, 60, 69, 76}) {
+            engine.reset();
+            std::vector<float> L, R;
+            renderHold(engine, p, note, 24000, L, R, kSr);
+            const auto est = hba::dsp::estimateYinPitch(L.data() + 10000, 8192u, kSr, 40.0, 1200.0);
+            const double expectedHz = 440.0 * std::pow(2.0, (static_cast<double>(note) - 69.0) / 12.0);
+            INFO("a file at " << fileRate << " Hz, MIDI " << note << ": " << est.hz << " Hz for " << expectedHz);
+            CHECK(std::abs(1200.0 * std::log2(est.hz / expectedHz)) < 5.0);
+        }
+    }
+}
+
+TEST_CASE("A Motion lane that starts with the note runs on when the song starts or loops under it",
+          "[engine][truth][motion]") {
+    constexpr int kBlock = 256;
+    constexpr double kBeatsPerBlock = 2.0 * kBlock / 48000.0;
+    // The lane's phase every half beat after a note that lands where the song's position jumps from `from` to `to`.
+    const auto phases = [](hba::dsp::LaneMode mode, bool playingBefore, double from, double to) {
+        ts::Params p;
+        p[ts::ParamId::mod1On] = 1.0f;
+        p[ts::ParamId::mod1Mode] = static_cast<float>(mode);
+        p[ts::ParamId::mod1Depth] = 1.0f;
+        p[ts::ParamId::haloMix] = 0.0f;
+        ts::Engine engine;
+        engine.prepare(48000.0, kBlock);
+        std::array<float, kBlock> l{}, r{};
+        ts::TelemetrySnapshot shown;
+        constexpr int kBefore = 188; // two beats
+        for (int b = 0; b < kBefore; ++b)
+            engine.process(p, {120.0, from - (kBefore - b) * kBeatsPerBlock, playingBefore}, {}, l.data(), r.data(),
+                           kBlock, &shown);
+        engine.noteOn(60, 0.9f);
+        std::vector<float> out;
+        for (int b = 0; b < 375; ++b) {
+            engine.process(p, {120.0, to + b * kBeatsPerBlock, true}, {}, l.data(), r.data(), kBlock, &shown);
+            if (b % 47 == 46)
+                out.push_back(shown.modPhases[0]);
+        }
+        return out;
+    };
+    for (const auto mode : {hba::dsp::LaneMode::retrig, hba::dsp::LaneMode::oneShot}) {
+        const auto straight = phases(mode, true, 4.0, 4.0);
+        REQUIRE(*std::ranges::max_element(straight) > 0.4f);
+        const auto apart = [&](const std::vector<float>& other) {
+            float most = 0.0f;
+            for (std::size_t i = 0; i < straight.size(); ++i) {
+                const float d = std::abs(straight[i] - other[i]);
+                most = std::max(most, mode == hba::dsp::LaneMode::retrig ? std::min(d, 1.0f - d) : d);
+            }
+            return most;
+        };
+        INFO("mode " << static_cast<int>(mode));
+        CHECK(apart(phases(mode, true, 8.0, 0.0)) < 1.0e-3f);  // the song loops
+        CHECK(apart(phases(mode, true, 0.0, 64.0)) < 1.0e-3f); // the song is moved on
+        CHECK(apart(phases(mode, false, 8.0, 0.0)) < 1.0e-3f); // the song starts
+    }
+}
+
+TEST_CASE("A route that holds the release or Halo open lengthens the tail, with its source at rest", "[engine][tail]") {
+    ts::Engine engine;
+    engine.prepare(48000.0, 256);
+    ts::Params p;
+    p[ts::ParamId::ampRelease] = 100.0f;
+    p[ts::ParamId::haloMix] = 0.0f;
+    p[ts::ParamId::haloDecay] = 1000.0f;
+    const double plain = engine.tailSeconds(p, {});
+    const auto routed = [&](ts::ParamId id, float amount) {
+        ts::ModRoutes routes{};
+        routes[0] = {ts::ModSource::macro1, *ts::Matrix::destFor(id), amount};
+        return engine.tailSeconds(p, routes);
+    };
+    const double top = 100.0 * std::exp2(ts::Matrix::destInfo(*ts::Matrix::destFor(ts::ParamId::ampRelease)).reach);
+    CHECK(routed(ts::ParamId::ampRelease, 1.0f) - plain == Approx((top - 100.0) * 0.001 * 4.8).epsilon(1.0e-3));
+    CHECK(routed(ts::ParamId::haloMix, 0.5f) - plain == Approx(1.65).epsilon(1.0e-3));
+    CHECK(routed(ts::ParamId::ampRelease, -1.0f) >= plain);
+
+    // What the host is told covers what is played: with the macro up, the note has died away by then.
+    ts::ModRoutes routes{};
+    routes[0] = {ts::ModSource::macro1, *ts::Matrix::destFor(ts::ParamId::ampRelease), 1.0f};
+    engine.setRoutes(routes);
+    p[ts::ParamId::macro1] = 1.0f;
+    std::vector<float> L, R;
+    renderHold(engine, p, 60, 24000, L, R);
+    engine.allNotesOff();
+    const int tail = static_cast<int>(std::llround(engine.tailSeconds(p, routes) * 48000.0));
+    std::array<float, 64> l{}, r{};
+    for (int pos = 0; pos < tail; pos += 64)
+        engine.process(p, {120.0, 0.0, false}, {}, l.data(), r.data(), 64);
+    float left = 0.0f;
+    for (int pos = 0; pos < 4800; pos += 64) {
+        engine.process(p, {120.0, 0.0, false}, {}, l.data(), r.data(), 64);
+        for (std::size_t i = 0; i < 64u; ++i)
+            left = std::max({left, std::abs(l[i]), std::abs(r[i])});
+    }
+    CHECK(left < 1.0e-4f);
+}
+
+namespace {
+
+// Halo alone: `hz` for `playSeconds`, faded in and out where it is a burst, and what comes back on the left.
+std::vector<float> haloReturn(double sr, double hz, double playSeconds, double seconds, double decayMs, double dampHz,
+                              double shimmer) {
+    const auto halo = std::make_unique<ts::detail::KroneckerHalo>();
+    halo->prepare(sr);
+    std::vector<float> out(static_cast<std::size_t>(seconds * sr));
+    const bool burst = playSeconds < seconds;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        if (i % 64u == 0u)
+            halo->updateBlock(decayMs, dampHz);
+        const double t = static_cast<double>(i) / sr;
+        const double window = burst ? 0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * t / playSeconds) : 1.0;
+        const double x = t < playSeconds ? 0.2 * window * std::sin(hba::dsp::kTwoPi * hz * t) : 0.0;
+        double l = 0.0, r = 0.0;
+        halo->process(x, x, shimmer, l, r);
+        out[i] = static_cast<float>(l);
+    }
+    return out;
+}
+
+// The amplitude of `hz` in a Hann-windowed stretch of `x`.
+double amplitudeAt(const std::vector<float>& x, std::size_t from, std::size_t count, double sr, double hz) {
+    double re = 0.0, im = 0.0, weight = 0.0;
+    const double turn = hba::dsp::kTwoPi / static_cast<double>(count), step = hba::dsp::kTwoPi * hz / sr;
+    for (std::size_t i = 0; i < count; ++i) {
+        const double w = 0.5 - 0.5 * std::cos(turn * static_cast<double>(i));
+        re += w * x[from + i] * std::cos(step * static_cast<double>(i));
+        im += w * x[from + i] * std::sin(step * static_cast<double>(i));
+        weight += w;
+    }
+    return 2.0 * std::hypot(re, im) / weight;
+}
+
+} // namespace
+
+TEST_CASE("Halo's shimmer returns the same pitch at every host rate", "[engine][truth][halo]") {
+    // A steady 440 Hz comes back at the multiples of the shifter's window rate nearest its octave.
+    const auto strongest = [](double sr) {
+        const auto x = haloReturn(sr, 440.0, 3.0, 3.0, 2000.0, 16000.0, 1.0);
+        const auto from = static_cast<std::size_t>(1.5 * sr);
+        std::pair<double, double> best{};
+        for (double hz = 780.0; hz <= 1020.0; hz += 1.0)
+            best = std::max(best, {amplitudeAt(x, from, x.size() - from, sr, hz), hz});
+        return best.second;
+    };
+    const double at48 = strongest(48000.0);
+    CHECK(at48 == Approx(862.0).margin(1.0));
+    // 44.1 kHz's window is as many samples as 48 kHz's, so it is longer and lands nearer the octave.
+    CHECK(strongest(44100.0) == Approx(871.0).margin(1.0));
+    for (const double sr : {88200.0, 96000.0, 192000.0}) {
+        INFO(sr << " Hz");
+        CHECK(strongest(sr) == Approx(at48).margin(1.0));
+    }
+}
+
+TEST_CASE("The Halo page draws the decay the engine plays", "[engine][truth][halo]") {
+    constexpr double kSr = 48000.0;
+    for (const double decayMs : {1000.0, 2000.0, 4000.0})
+        for (const double dampHz : {3000.0, 6000.0, 16000.0})
+            for (const double hz : {440.0, 4000.0}) {
+                const double seconds = std::min(3.0, decayMs * 0.0015);
+                const auto x = haloReturn(kSr, hz, 0.05, seconds, decayMs, dampHz, 0.0);
+                // The slope of the level in dB, by least squares from 0.2 s until it is 50 dB down.
+                double n = 0.0, st = 0.0, sy = 0.0, stt = 0.0, sty = 0.0, first = 0.0;
+                for (double t = 0.2; t + 0.1 < seconds; t += 0.05) {
+                    const auto from = static_cast<std::size_t>(t * kSr);
+                    double power = 0.0;
+                    for (std::size_t i = from; i < from + 4800u; ++i)
+                        power += static_cast<double>(x[i]) * x[i];
+                    const double db = 10.0 * std::log10(power / 4800.0 + 1.0e-30);
+                    if (n == 0.0)
+                        first = db;
+                    if (db < first - 50.0)
+                        break;
+                    n += 1.0, st += t, sy += db, stt += t * t, sty += t * db;
+                }
+                const double played = -60.0 / ((n * sty - st * sy) / (n * stt - st * st));
+                const double drawn = ts::haloDecaySeconds(decayMs * 0.001, dampHz, hz, kSr);
+                INFO("Decay " << decayMs << " ms, Damp " << dampHz << " Hz: " << hz << " Hz falls 60 dB in " << played
+                              << " s and is drawn at " << drawn << " s");
+                CHECK(drawn == Approx(played).epsilon(0.08));
+                CHECK(ts::haloFall(drawn, drawn) == Approx(1.0e-3));
+            }
+}
+
+TEST_CASE("The Halo page draws the shimmer's octave within 3 dB of its level", "[engine][truth][halo]") {
+    constexpr double kSr = 48000.0;
+    for (const double shimmer : {0.25, 1.0}) {
+        // Twelve notes, so no one note's place among the lines' resonances decides.
+        constexpr int kTimes = 5;
+        std::array<double, kTimes> notes{}, octaves{};
+        for (int note = 0; note < 12; ++note) {
+            const double hz = 330.0 * std::exp2(note / 15.0);
+            const auto x = haloReturn(kSr, hz, 0.05, 2.4, 2000.0, 16000.0, shimmer);
+            for (std::size_t k = 0; k < notes.size(); ++k)
+                for (double off = -60.0; off <= 60.0; off += 10.0) {
+                    const auto from = static_cast<std::size_t>((0.1 + 0.4 * static_cast<double>(k)) * kSr);
+                    notes[k] += std::pow(amplitudeAt(x, from, 9600u, kSr, hz + off), 2.0);
+                    octaves[k] += std::pow(amplitudeAt(x, from, 9600u, kSr, 2.0 * hz + off), 2.0);
+                }
+        }
+        for (std::size_t k = 0; k < notes.size(); ++k) {
+            const double seconds = 0.175 + 0.4 * static_cast<double>(k); // since the middle of the burst
+            const double playedDb = 10.0 * std::log10(octaves[k] / notes[k]);
+            const double drawnDb = 20.0 * std::log10(ts::haloShimmerLevel(shimmer, seconds));
+            INFO("Shimmer " << shimmer << ", " << seconds << " s on: played " << playedDb << " dB, drawn " << drawnDb);
+            CHECK(std::abs(drawnDb - playedDb) < 3.0);
+        }
+    }
+}
+
+TEST_CASE("The output spectrum's bars stand at the frequencies they measure", "[engine][truth][spectrum]") {
+    constexpr double kSr = 48000.0;
+    ts::Params p;
+    p[ts::ParamId::source] = static_cast<float>(ts::SourceKind::userSample);
+    p[ts::ParamId::pitchLock] = 1.0f;
+    p[ts::ParamId::orbitDepth] = 0.0f;
+    p[ts::ParamId::shimmer] = 0.0f;
+    p[ts::ParamId::haloMix] = 0.0f;
+    p[ts::ParamId::subLevel] = 0.0f;
+    p[ts::ParamId::warmth] = 0.0f;
+    p[ts::ParamId::filterCutoff] = 18000.0f;
+    ts::Engine engine;
+    engine.prepare(kSr, 256);
+    auto& ut = engine.writableUserTerrain();
+    ut.left.resize(96000u);
+    ut.sampleRate = kSr;
+    ut.isUserSample = true;
+    for (std::size_t i = 0u; i < ut.left.size(); ++i)
+        ut.left[i] = static_cast<float>(0.6 * std::sin(hba::dsp::kTwoPi * 220.0 * static_cast<double>(i) / kSr));
+    ut.right = ut.left;
+    ts::analyzeTerrain(ut, 99u);
+    engine.publishUserTerrain();
+    for (const int note : {45, 57, 69, 81}) {
+        engine.reset();
+        engine.noteOn(note, 0.9f);
+        ts::TelemetrySnapshot shown;
+        std::array<float, 256> l{}, r{};
+        for (int b = 0; b < 150; ++b)
+            engine.process(p, {120.0, 0.0, false}, {}, l.data(), r.data(), 256, &shown);
+        const auto top = std::distance(shown.spectrum.begin(), std::ranges::max_element(shown.spectrum));
+        const double hz = 440.0 * std::exp2((note - 69) / 12.0);
+        INFO("MIDI " << note << ", " << hz << " Hz, is highest in band " << top);
+        CHECK(ts::spectrumBandHz(static_cast<double>(top) - 0.6) < hz);
+        CHECK(ts::spectrumBandHz(static_cast<double>(top) + 0.6) > hz);
+    }
 }
