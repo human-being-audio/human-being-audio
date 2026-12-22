@@ -124,9 +124,9 @@
     "focus": [108, 202, 1640, 504],
     "detail": "07-freeze-grains.webp",
     "shots": [
-      {"file": "lineage/v2/takes/reese.mov", "onset": 1.37666, "sha256": "cae4fbd7d97b6a28e8fc35c8a0d03c6c17a117e61c410aef92e3c77251b09597", "bar": 5},
-      {"file": "lineage/v2/takes/strata.mov", "onset": 1.356592, "sha256": "0db8e7e3bbcbe1735b5c8253764656bd0f0bd111ccd4e9d4d9926c979bf623f4", "bar": 5},
-      {"file": "lineage/v2/takes/fang.mov", "onset": 1.369751, "sha256": "0ac9fa0b40d751ffce0f6b2cadcfe88fcf93c8f03e53fe0cae2bcef12e45610d", "bar": 5}
+      {"file": "subprint/v2/takes/reese.mov", "onset": 1.37666, "sha256": "cae4fbd7d97b6a28e8fc35c8a0d03c6c17a117e61c410aef92e3c77251b09597", "bar": 5},
+      {"file": "subprint/v2/takes/strata.mov", "onset": 1.356592, "sha256": "0db8e7e3bbcbe1735b5c8253764656bd0f0bd111ccd4e9d4d9926c979bf623f4", "bar": 5},
+      {"file": "subprint/v2/takes/fang.mov", "onset": 1.369751, "sha256": "0ac9fa0b40d751ffce0f6b2cadcfe88fcf93c8f03e53fe0cae2bcef12e45610d", "bar": 5}
     ]
   },
   "livecut-redux": {
