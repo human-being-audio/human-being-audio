@@ -201,11 +201,13 @@ class PerformanceReader {
         return static_cast<int>(std::lround(length * (eighth / 8.)));
     }
     int closing(int length) const noexcept HBA_NONBLOCKING { return std::max(1, std::min(release / 3, length / 32)); }
-    // The drums a step of the new rhythm may hold, and those it would rather.
+    // The drums a step of the new rhythm may hold, those of them it would rather, and those to take when the break has
+    // none. A layer may only be a kick under a loud hat, so a step takes one for a snare when it has heard no other.
     struct Role {
-        Drums wanted, allowed;
+        Drums wanted, allowed, instead;
     };
     static constexpr Drums kWithSnare = only(Drum::snare) | only(Drum::layered);
+    static constexpr Role kSnare{only(Drum::snare), only(Drum::snare), only(Drum::layered)};
 
     // Where the snares of a beat fall, in beats from its line. One played just ahead of a line belongs to that beat.
     struct Snares {
@@ -307,26 +309,27 @@ class PerformanceReader {
     static Role role(const PerformanceMove& move, int step, bool owed) noexcept HBA_NONBLOCKING {
         switch (move.hits) {
         case lc::FlipHits::kicks:
-            return {only(Drum::kick), only(Drum::kick) | only(Drum::layered)};
+            return {only(Drum::kick), only(Drum::kick), only(Drum::layered)};
         case lc::FlipHits::snares:
-            return {only(Drum::snare), kWithSnare};
+            return kSnare;
         case lc::FlipHits::hats:
-            return {only(Drum::other), only(Drum::other)};
+            return {only(Drum::other), only(Drum::other), 0};
         case lc::FlipHits::backbeat:
+            if (owed || (move.end && step != 1))
+                return kSnare;
             if (move.end)
-                return {step == 1 ? only(Drum::kick) : kWithSnare, kEveryDrum};
-            if (owed)
-                return {kWithSnare, kEveryDrum};
-            return {only((step + move.variant) % 2 == 0 ? Drum::kick : Drum::other), kEveryDrum & ~kWithSnare};
+                return {only(Drum::kick), kEveryDrum, 0};
+            return {only((step + move.variant) % 2 == 0 ? Drum::kick : Drum::other), kEveryDrum & ~kWithSnare, 0};
         case lc::FlipHits::any:
             break;
         }
-        return {kEveryDrum, kEveryDrum};
+        return {kEveryDrum, kEveryDrum, 0};
     }
 
-    // The nearest earlier hit to `back` beats and `phase` of a beat ago that fits the role. Any never plays a hit
+    // The nearest earlier hit to `back` beats and `phase` of a beat ago that is allowed. Any never plays a hit
     // twice in a beat. The others may, as two bars can hold a single snare.
-    const DrumHits::Hit* pick(Role role, int back, double phase, bool repeats) const noexcept HBA_NONBLOCKING {
+    const DrumHits::Hit* pick(Drums wanted, Drums allowed, int back, double phase,
+                              bool repeats) const noexcept HBA_NONBLOCKING {
         const auto oldest = history.retainedRegion().firstFrame;
         const DrumHits::Hit* nearest = nullptr;
         double best = std::numeric_limits<double>::max();
@@ -337,7 +340,7 @@ class PerformanceReader {
             const bool used =
                 std::ranges::any_of(std::span(drumSlices.data(), count),
                                     [&](const DrumSlice& s) noexcept HBA_NONBLOCKING { return s.source == hit.at; });
-            if ((role.allowed & kind) == 0 || (used && !repeats))
+            if ((allowed & kind) == 0 || (used && !repeats))
                 continue;
             for (std::size_t beat = 1; beat < firstBeat.size(); ++beat) {
                 const auto start = firstBeat[beat], stop = firstBeat[beat - 1];
@@ -346,7 +349,7 @@ class PerformanceReader {
                 const double at = static_cast<double>(hit.at - start) / static_cast<double>(stop - start);
                 // A drum of the wrong kind or one already placed is worse than the farthest of the right one.
                 const double distance = std::abs(static_cast<int>(beat) - back) + std::abs(at - phase) +
-                                        ((role.wanted & kind) == 0 ? 5. : 0.) + (used ? 5. : 0.);
+                                        ((wanted & kind) == 0 ? 5. : 0.) + (used ? 5. : 0.);
                 if (distance < best) {
                     best = distance;
                     nearest = &hit;
@@ -373,10 +376,13 @@ class PerformanceReader {
         for (std::size_t j = 0; j < stepCount; ++j) {
             const double phase = .25 * order[j];
             const bool owed = steps[j].snare || (lost && j == 0);
-            const auto* hit = pick(role(move, static_cast<int>(j), owed), reach, phase, repeats);
+            const auto part = role(move, static_cast<int>(j), owed);
+            const auto* hit = pick(part.wanted, part.allowed, reach, phase, repeats);
+            if (hit == nullptr)
+                hit = pick(part.instead, part.instead, reach, phase, repeats);
             // A loop with nothing but snares in it has no backbeat to keep.
             if (hit == nullptr && move.hits == lc::FlipHits::backbeat)
-                hit = pick({kEveryDrum, kEveryDrum}, reach, phase, false);
+                hit = pick(kEveryDrum, kEveryDrum, reach, phase, false);
             if (hit == nullptr)
                 break;
             // Never smuggle a second strike into a longer slot. Silence

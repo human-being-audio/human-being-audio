@@ -319,6 +319,27 @@ TEST_CASE("Flip lays only the drums it is asked for, or leaves the beat alone", 
     }
 }
 
+TEST_CASE("Flip takes a snare on a kick only when the break has no plain one", "[drumhits][flip]") {
+    const auto kit = GENERATE(Kit::acoustic, Kit::machine, Kit::bright);
+    const LabelledBreak both(kit, repeated({"K.h.B.h.K.h.S.h."}, everyBars));
+    const LabelledBreak layers(kit, repeated({"K.h.B.h.K.h.B.h."}, everyBars));
+    CAPTURE(static_cast<int>(kit));
+    int laid = 0;
+    for (const auto& beat : play(both, 4 * both.sixteenth, [](int b) { return every(b, lc::FlipHits::snares); }))
+        for (const char struck : beat.struck) {
+            CHECK(struck == 'S');
+            ++laid;
+        }
+    CHECK(laid >= 4 * (everyBars - 2));
+    laid = 0;
+    for (const auto& beat : play(layers, 4 * layers.sixteenth, [](int b) { return every(b, lc::FlipHits::snares); }))
+        for (const char struck : beat.struck) {
+            CHECK(struck == 'B');
+            ++laid;
+        }
+    CHECK(laid >= 4 * (everyBars - 2));
+}
+
 TEST_CASE("Remembering and placing drums never allocates", "[drumhits][flip][allocation]") {
     const LabelledBreak drums(Kit::acoustic, repeated({"K.h.S.hgKgK.S.h."}, 4));
     PerformanceReader reader;

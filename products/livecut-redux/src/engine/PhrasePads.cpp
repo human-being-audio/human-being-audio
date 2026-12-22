@@ -206,23 +206,29 @@ void PhrasePads::choose(int index, std::int64_t frame) noexcept HBA_NONBLOCKING 
         origin = std::max(first, frame - window);
     if (action == 4 || action == 7 || action == 11 || action == 12) {
         // Shuffle and Answer keep the bar's kicks on one and three and its snares on two and four.
-        const Drums wanted = action == 11 || (action != 12 && index % 8 == 4) ? only(Drum::snare) | only(Drum::layered)
-                             : action == 12 || index % 8 == 0                 ? only(Drum::kick) | only(Drum::layered)
+        const Drums wanted = action == 11 || (action != 12 && index % 8 == 4) ? only(Drum::snare)
+                             : action == 12 || index % 8 == 0                 ? only(Drum::kick)
                                                                               : kEveryDrum;
         const int skip = action == 4   ? static_cast<int>(draw(seed) % 5u)
                          : action == 7 ? (cursor % 4 == 3 ? 0 : cursor % 3)
                                        : 0;
-        int count = 0;
-        for (std::size_t i = 0; i < DrumHits::kHits; ++i) {
-            const auto& hit = drums.recent(i);
-            if (!hit.held() || hit.at < first || static_cast<double>(frame - hit.at) > framesPerBeat * 8.)
-                break;
-            if (hit.at >= frame || (wanted & only(drums.drum(hit))) == 0)
-                continue;
-            origin = hit.at;
-            if (++count > skip)
-                break;
-        }
+        const auto take = [&](Drums allowed) noexcept HBA_NONBLOCKING {
+            int count = 0;
+            for (std::size_t i = 0; i < DrumHits::kHits; ++i) {
+                const auto& hit = drums.recent(i);
+                if (!hit.held() || hit.at < first || static_cast<double>(frame - hit.at) > framesPerBeat * 8.)
+                    break;
+                if (hit.at >= frame || (allowed & only(drums.drum(hit))) == 0)
+                    continue;
+                origin = hit.at;
+                if (++count > skip)
+                    break;
+            }
+            return count > 0;
+        };
+        // A layer may only be a kick under a loud hat, so it stands in for a snare or a kick when there is no other.
+        if (!take(wanted))
+            take(only(Drum::layered));
     }
     // A faster read cannot run ahead of incoming audio. Fall back to the matching
     // attack in the previous beat until a whole interval is available.

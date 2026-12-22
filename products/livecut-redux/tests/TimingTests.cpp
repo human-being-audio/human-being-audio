@@ -9,6 +9,7 @@
 // engine's shortest envelope), so a cut is heard to start on the very sample.
 #include "PluginProcessor.h"
 #include "ProcessorTestSupport.h"
+#include "engine/LabelledBreak.h"
 
 #include <hba/host/parameters.h>
 #include <lc/params.h>
@@ -695,6 +696,60 @@ TEST_CASE("Locked pad audio and the recorded take agree on every attack", "[live
     CHECK(clip.size() == 96000);
     for (unsigned i = 0; i < 16; ++i)
         CHECK(clip.channels[0][6000 * i] > .2f);
+}
+
+TEST_CASE("Snare roll plays the break's snares and Kick roll its kicks, over a bass line",
+          "[livecut3][pads][drumhits]") {
+    using livecut::engine::testing::LabelledBreak;
+    const auto kit = GENERATE(LabelledBreak::Kit::acoustic, LabelledBreak::Kit::machine, LabelledBreak::Kit::bright);
+    const bool kicks = GENERATE(false, true);
+    constexpr int step = 6000, bar = 16 * step, press = 3 * bar;
+    // The latest snare before each bar of the roll is on a kick, and the latest kick has a snare on it.
+    const LabelledBreak drums(kit, {5, "K.h.S.h.K.h.B.h."}, .12, step);
+    Head head;
+    auto proc = std::make_unique<LivecutAudioProcessor>();
+    setParam(*proc, P::mode, 0);
+    setParam(*proc, P::padMove1, kicks ? 12.f : 11.f);
+    proc->setPlayHead(&head);
+    proc->setPlayConfigDetails(2, 2, LabelledBreak::rate, step);
+    proc->prepareToPlay(LabelledBreak::rate, step);
+    head.info.setIsPlaying(true);
+    head.info.setBpm(120);
+    head.info.setTimeSignature(juce::AudioPlayHead::TimeSignature{4, 4});
+    juce::AudioBuffer<float> buffer(2, step);
+    CAPTURE(static_cast<int>(kit), kicks);
+    std::string rolled;
+    for (int t = 0; t < press + bar; t += step) {
+        head.info.setPpqPosition(t / (4. * step));
+        head.info.setPpqPositionOfLastBarStart(4. * (t / bar));
+        juce::MidiBuffer midi;
+        if (t == press)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 36, 1.f), 0);
+        for (int ch = 0; ch < 2; ++ch)
+            std::copy_n(drums.samples.begin() + t, step, buffer.getWritePointer(ch));
+        proc->processBlock(buffer, midi);
+        REQUIRE(proc->getLatencySamples() == 0);
+        if (t < press)
+            continue;
+        // The strike this sixteenth is a copy of: the one it matches best, past the splice's own fade.
+        char from = '?';
+        double best = .99;
+        for (const auto& strike : drums.strikes) {
+            double both = 0, out = 0, in = 0;
+            for (int i = 200; i < 2400 && strike.at < t; ++i) {
+                const double y = buffer.getSample(0, i), x = drums.samples[static_cast<std::size_t>(strike.at + i)];
+                both += x * y;
+                out += y * y;
+                in += x * x;
+            }
+            if (const double match = both / std::sqrt(std::max(1.e-12, out * in)); match > best) {
+                best = match;
+                from = strike.drum;
+            }
+        }
+        rolled += from;
+    }
+    CHECK(rolled == std::string(16, kicks ? 'K' : 'S'));
 }
 
 // A flat signal makes a click easy to measure. Every discontinuity is introduced

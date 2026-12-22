@@ -238,7 +238,7 @@ void cycleBeat(Context& ctx, int beat) {
 }
 
 static std::string drumNames(const Context& ctx, const PerformanceMove& move, int beat) {
-    constexpr std::array names{" hat", " kick", " snare", " kick"};
+    constexpr std::array names{" hat", " kick", " snare", " kick with a snare"};
     std::string out;
     if (const auto* played = move.mode == Gesture::flip && move.active ? flipped(ctx, beat) : nullptr)
         for (std::size_t i = 0; i < played->drumCount; ++i)
@@ -293,10 +293,10 @@ void drawPerformance(visage::Canvas& canvas, const Context& ctx, const PhraseLay
         if (const auto* played = m.active && m.mode == Gesture::flip ? flipped(ctx, i) : nullptr)
             for (std::size_t d = 0; d < played->drumCount; ++d) {
                 const auto& drum = played->drums[d];
-                constexpr std::array letters{"H", "K", "S", "K"};
+                constexpr std::array letters{"H", "K", "S", "S"};
                 const float at = left + w * drum.at;
                 vline(canvas, at, L.y + ctx.px(61), ctx.px(12), ctx.px(1), tint(family, .55f));
-                text(canvas, ctx, letters[static_cast<std::size_t>(drum.drum)], at + ctx.px(2), L.y + ctx.px(61),
+                text(canvas, ctx, letters[static_cast<std::size_t>(drum.drum)], at + ctx.px(1), L.y + ctx.px(61),
                      ctx.px(10), ctx.px(12), 9.f, drum.drum == Drum::other ? .6f : 1.f, Weight::semibold,
                      visage::Font::kLeft);
             }
