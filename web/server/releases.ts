@@ -8,6 +8,7 @@ import {
 } from "../lib/catalog.ts";
 import type { ArchivedProduct, Platform, ProductSlug } from "../lib/catalog.ts";
 import type { PublishedRelease } from "../lib/digest.ts";
+import { currentSlug } from "../lib/former-names.ts";
 import {
   freeReleaseTag,
   installerFile,
@@ -188,6 +189,8 @@ const publishedRelease = Effect.fnUntraced(function* (
 });
 
 interface Latest<Slug extends string> {
+  // The product's slug when it released this version, which its tag and record keep.
+  readonly recordedAs: string;
   readonly release: GithubRelease;
   readonly slug: Slug;
   readonly version: string;
@@ -206,14 +209,16 @@ const readLatest = <Slug extends string>(
     const firstDates = new Map<Slug, string>();
     for (const release of listed) {
       const named = releaseOfTag(release.tag);
+      const slug = named === undefined ? undefined : currentSlug(named.slug);
       if (
         named === undefined ||
-        !set.has(named.slug) ||
-        (only !== undefined && named.slug !== only)
+        slug === undefined ||
+        !set.has(slug) ||
+        (only !== undefined && slug !== only)
       ) {
         continue;
       }
-      const { slug, version } = named;
+      const { slug: recordedAs, version } = named;
       if (
         release.publishedAt !== undefined &&
         release.publishedAt.length >= 10
@@ -226,7 +231,7 @@ const readLatest = <Slug extends string>(
       }
       const previous = latest.get(slug);
       if (previous === undefined || isNewerVersion(version, previous.version)) {
-        latest.set(slug, { release, slug, version });
+        latest.set(slug, { recordedAs, release, slug, version });
       }
     }
     const sorted = [...latest.values()].toSorted(
@@ -234,10 +239,10 @@ const readLatest = <Slug extends string>(
     );
     const read = yield* Effect.forEach(
       sorted,
-      ({ release, slug, version }) =>
+      ({ recordedAs, release, slug, version }) =>
         publishedRelease(
           release,
-          slug,
+          recordedAs,
           version,
           set.subject(slug),
           firstDates.get(slug)
@@ -472,10 +477,12 @@ export const releasesInMonth = Effect.fn("releasesInMonth")(function* (
   const listed = yield* Stream.runCollect(github.releases);
   return listed.flatMap(({ publishedAt, tag }): PublishedRelease[] => {
     const named = releaseOfTag(tag);
+    const slug = named === undefined ? undefined : currentSlug(named.slug);
     return named !== undefined &&
-      isProductSlug(named.slug) &&
+      slug !== undefined &&
+      isProductSlug(slug) &&
       publishedAt?.startsWith(month) === true
-      ? [{ slug: named.slug, version: named.version }]
+      ? [{ slug, version: named.version }]
       : [];
   });
 });

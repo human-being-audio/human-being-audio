@@ -161,6 +161,10 @@ To try the macOS installer locally without signing, lay out `PAYLOADS/<product>/
 
 The Windows installer also compiles on macOS or Linux with NSIS 3.13 (`brew install makensis`), as a check that the script and generated sections build. Export the variables `bundle.py env MANIFEST` prints, plus `PAYLOADS` (each product's Windows `VST3/`, `CLAP/`, `Standalone/`, `LICENSE` and `<Name> manual.html`, which `bundle.py manuals MANIFEST PAYLOADS` writes with Node 22.18 or newer), `BUNDLE_SECTIONS` (written by `bundle.py nsis MANIFEST FILE`) and `GITHUB_WORKSPACE` (a folder holding `design/studio/*.bmp`, `THIRD-PARTY-NOTICES.txt` and an empty `dist/`). Put a `pwsh` that exits 0 on `PATH` in place of the uninstaller signing, then run `makensis -WX factory/release/windows-bundle.nsi` under a UTF-8 locale such as `LC_ALL=en_US.UTF-8`: Homebrew's makensis crashes with `std::bad_alloc` under the `C` locale.
 
+## Rename a product's slug
+
+In the pull request that renames `products/<slug>/`, add the old slug, name, bundle ID and plug-in code to `former-names.json` under the new slug. The site reads it to keep offering the releases tagged with the old slug, and a repo rule keeps any other product from taking an old identifier.
+
 ## After a paid product changes name
 
 Once its new release is published, record the signed filenames’ version range in `installer-history.json` and commit the new `<Product> - source code and licence.txt` in `factory/release/notes/<slug>/`. Run `gh workflow run note.yml --ref main -f benefit=<slug> -f rename=true` only to retire the former name. This checks the current installers in the product and all its editions before replacing the product note and archiving the former name’s installers. It reads back the full file lists and archive flags. A retry can finish an interrupted run.

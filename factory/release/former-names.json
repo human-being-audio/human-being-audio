@@ -1,0 +1,29 @@
+{
+  "diptych": [{ "slug": "pairwise", "name": "Pairwise" }],
+  "hba-3x12": [
+    {
+      "slug": "strand",
+      "name": "Strand",
+      "bundle": "com.humanbeingmusic.strand",
+      "pluginCode": "Strd"
+    },
+    { "slug": "shearline", "name": "Shearline" }
+  ],
+  "hba-g96": [
+    {
+      "slug": "tessera",
+      "name": "Tessera",
+      "bundle": "com.humanbeingmusic.tessera",
+      "pluginCode": "Tsra"
+    },
+    { "slug": "delaunay", "name": "Delaunay" }
+  ],
+  "vitrelith": [
+    {
+      "slug": "catenary",
+      "name": "Catenary",
+      "bundle": "com.humanbeingmusic.catenary",
+      "pluginCode": "Ctnr"
+    }
+  ]
+}

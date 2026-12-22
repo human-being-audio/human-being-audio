@@ -29,6 +29,7 @@ DEVELOPMENT: Literal["development"] = "development"
 EXPERIMENT: Literal["experiment"] = "experiment"
 STAGES: tuple[Literal["development"], Literal["experiment"]] = (DEVELOPMENT, EXPERIMENT)
 LISTING = "web/lib/listing.ts"
+FORMER_NAMES = "factory/release/former-names.json"
 _PAID_LISTED = re.compile(r"^export const PAID_PRODUCTS_LISTED: boolean = (true|false);$", re.M)
 
 Stage = Literal["released", "development", "experiment"]
@@ -57,6 +58,16 @@ class ProductRecord(_ProductOptional):
     artifacts: str
     tier: str
     license: str
+
+
+class _FormerOptional(TypedDict, total=False):
+    bundle: str
+    pluginCode: str
+
+
+class FormerRecord(_FormerOptional):
+    slug: str
+    name: str
 
 
 class _ArchiveOptional(TypedDict, total=False):
@@ -180,6 +191,19 @@ def is_listed(item: Mapping[str, object], root: str | Path = ROOT) -> bool:
     """Whether the website lists the product, with its page, manual and changelog: released, and free unless the site
     lists its paid products (paid_listed)."""
     return stage(item) == RELEASED and (item.get("tier") != "paid" or paid_listed(root))
+
+
+def former(root: str | Path = ROOT) -> dict[str, list[FormerRecord]]:
+    """What each renamed product was called before, by its present slug: every former slug and name, with the bundle
+    ID and plug-in code hosts knew it by. The one table of old names: the site's release lookup reads it too
+    (web/lib/former-names.ts)."""
+    path = Path(root) / FORMER_NAMES
+    if not path.is_file():
+        return {}
+    raw: object = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"{FORMER_NAMES} must contain a JSON object")
+    return cast("dict[str, list[FormerRecord]]", raw)
 
 
 def archive(root: str | Path = ROOT) -> dict[str, ArchiveRecord]:
