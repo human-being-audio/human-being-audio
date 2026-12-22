@@ -1,4 +1,4 @@
-// Diptych: two glass panels on one hinge, each carrying its own filter's resonance as a ridge that
+// Diptych: two glass panels on one knuckled hinge, each carrying its own filter's resonance as a ridge that
 // sweeps across it on the bar. Formant moves the ridges, Open raises them, Slice adds fine teeth.
 // Each panel is its filter's pad, as the plug-in's two handles are: a hand on a panel takes its
 // ridge, across moving the cutoff and up raising the resonance, the ridge growing taller and
@@ -25,6 +25,8 @@ const NO_PING = 99;
 // The hand meets a panel on the line along the eye unless the panel is this close to edge-on.
 const MIN_FACING = 0.15;
 const REST = 1e-3;
+const KNUCKLES = 5;
+const KNUCKLE_PITCH = 0.4;
 
 const panels: FormBuilder = ({
   THREE,
@@ -34,10 +36,9 @@ const panels: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
   accent,
   helpers,
+  solids,
 }) => {
   const {
     Fn,
@@ -54,8 +55,7 @@ const panels: FormBuilder = ({
     positionGeometry,
     TWO_PI,
   } = TSL;
-  const { displace, printIn, filmThickness, glassMaterial, wireMaterial } =
-    helpers;
+  const { deform, displace, glassMaterial, lightPipe } = helpers;
   const gold = vec3(0.86, 0.8, 0.22);
   const violet = vec3(0.62, 0.56, 0.98);
   // Each panel's pad: where the hand put its ridge (across the panel), how high (0 low resonance,
@@ -130,38 +130,34 @@ const panels: FormBuilder = ({
     return vec3(c.mul(x).sub(sn.mul(z)), p.y, sn.mul(x).add(c.mul(z)));
   };
   const relief = reliefAt(positionGeometry);
-  const { position, shaded } = displace((p) => vec3(0, 0, reliefAt(toLeaf(p))));
+  const shaded = displace((p) => vec3(0, 0, reliefAt(toLeaf(p))));
   const mat = glassMaterial({
+    film: [260, 900],
     color: 0xe9_e6_da,
     roughness: 0.14,
   });
   mat.positionNode = shaded;
-  mat.iridescenceThicknessNode = filmThickness(260, 900);
-  const seam = printIn(mat, solid);
   const tint = mix(gold, violet, idx);
   // A held panel dims round its ridge, which lights like a filter's curve on its pad.
   const curve = filterAt(positionGeometry.x);
   mat.emissiveNode = tint
-    .mul(abs(relief).mul(3.2).add(0.04))
+    .mul(abs(relief).mul(1.9).add(0.03))
     .mul(float(1).sub(grabOf.mul(0.55)))
     .add(
       tint.mul(
         curve.ridge.mul(curve.height).mul(grabOf.add(curve.fade.mul(0.6)))
       )
     )
-    .add(accent.mul(seam.mul(1.6)))
     .add(tint.mul(U.hit.mul(0.45)));
   const leaves = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.98, 1.9, 0.07, 64, 48, 1),
+    solids.slab(0.98, 1.9, 0.08, {
+      bevel: 4,
+      radius: 0.034,
+      segments: [72, 40, 1],
+    }),
     mat,
     2
   );
-  const wire = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.98, 1.9, 0.07, 12, 18, 1),
-    wireMaterial(gold, wireOpacity),
-    2
-  );
-  wire.material.positionNode = position;
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const s = new THREE.Vector3(1, 1, 1);
@@ -185,24 +181,37 @@ const panels: FormBuilder = ({
     m.compose(leafAt[j], q, s);
     leaves.setMatrixAt(j, m);
   }
-  wire.instanceMatrix = leaves.instanceMatrix;
   // Their shader moves their ridges, so their bounds would lie.
   leaves.frustumCulled = false;
-  wire.frustumCulled = false;
 
-  const hingeMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x0b_0c_10,
-    metalness: 0.4,
-    roughness: 0.25,
+  // The hinge: steel knuckles on a lit pin.
+  const steel = glassMaterial({
+    clearcoat: 0.4,
+    color: 0xb9_bb_c8,
+    iridescence: 0,
+    metalness: 1,
+    roughness: 0.24,
   });
-  hingeMat.emissiveNode = accent.mul(
-    float(0.8).add(U.hit.mul(0.8)).add(printIn(hingeMat, solid))
+  steel.positionNode = deform(TSL.positionLocal);
+  const knuckle = solids.turned(
+    [
+      [0.03, -0.17],
+      [0.058, -0.17],
+      [0.058, 0.17],
+      [0.03, 0.17],
+    ],
+    { turns: 40 }
   );
-  const hinge = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.03, 0.03, 2, 24, 1),
-    hingeMat
+  const knuckles = new THREE.InstancedMesh(knuckle, steel, KNUCKLES);
+  for (let k = 0; k < KNUCKLES; k += 1) {
+    m.makeTranslation(0, (k - (KNUCKLES - 1) / 2) * KNUCKLE_PITCH, 0);
+    knuckles.setMatrixAt(k, m);
+  }
+  const pin = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.034, 1.98, 8, 24, 24),
+    lightPipe(accent.mul(float(0.9).add(U.hit.mul(0.8))))
   );
-  group.add(leaves, wire, hinge);
+  group.add(leaves, knuckles, pin);
   group.rotation.x = 0.12;
 
   const follower = followHand(hand, stage, id);
