@@ -621,6 +621,84 @@ TEST_CASE("Held notes set the target, and the chord stays once they are let go",
     }
 }
 
+TEST_CASE("Key is the last note still held, whichever key or finger lets go, and stays once all have",
+          "[engine][mpe]") {
+    Engine e;
+    e.prepare(kSr, 256);
+    const auto p = neutral();
+    // Key in semitones from middle C, once the engine has read it.
+    auto key = [&] {
+        for (int j = 0; j < 4; ++j) {
+            std::array<float, 256> l{}, r{};
+            e.process(p, {}, l.data(), r.data(), 256);
+        }
+        return 48.0 * static_cast<double>(e.telemetry().source[static_cast<std::size_t>(ModSource::key)]);
+    };
+    SECTION("keys") {
+        e.noteOn(60);
+        e.noteOn(84);
+        REQUIRE(key() == Approx(24.0));
+        e.noteOff(84);
+        CHECK(key() == Approx(0.0).margin(1e-4));
+        e.noteOn(72);
+        e.noteOff(60);
+        CHECK(key() == Approx(12.0));
+        e.noteOff(72);
+        CHECK(key() == Approx(12.0));
+    }
+    SECTION("one pitch held on two channels") {
+        e.noteOn(72);
+        e.noteOn(60);
+        e.noteOn(72);
+        e.noteOff(72);
+        CHECK(key() == Approx(12.0));
+        e.noteOff(72);
+        CHECK(key() == Approx(0.0).margin(1e-4));
+    }
+    SECTION("fingers, and a key under them") {
+        hba::dsp::ExpressiveChord chord;
+        e.noteOn(48);
+        chord.noteOn(3, 60, 0.8f);
+        e.setFingers(chord);
+        chord.noteOn(2, 84, 0.8f);
+        e.setFingers(chord);
+        REQUIRE(key() == Approx(24.0));
+        chord.noteOff(2, 84, 0.5f);
+        e.setFingers(chord);
+        CHECK(key() == Approx(0.0).margin(1e-4));
+        chord.noteOff(3, 60, 0.5f);
+        e.setFingers(chord);
+        CHECK(key() == Approx(-12.0));
+    }
+    SECTION("a key struck between two fingers") {
+        hba::dsp::ExpressiveChord chord;
+        chord.noteOn(2, 48, 0.8f);
+        e.setFingers(chord);
+        e.noteOn(60);
+        chord.noteOn(3, 84, 0.8f);
+        e.setFingers(chord);
+        REQUIRE(key() == Approx(24.0));
+        chord.noteOff(3, 84, 0.5f);
+        e.setFingers(chord);
+        CHECK(key() == Approx(0.0).margin(1e-4));
+        e.noteOff(60);
+        CHECK(key() == Approx(-12.0));
+    }
+    SECTION("a finger let go under a newer key leaves Key where it is") {
+        hba::dsp::ExpressiveChord chord;
+        chord.noteOn(2, 48, 0.8f);
+        e.setFingers(chord);
+        e.noteOn(72);
+        chord.noteOff(2, 48, 0.5f);
+        e.setFingers(chord);
+        CHECK(key() == Approx(12.0));
+        chord.noteOn(2, 55, 0.8f);
+        e.setFingers(chord);
+        e.noteOff(72);
+        CHECK(key() == Approx(-5.0));
+    }
+}
+
 TEST_CASE("Telemetry reads a full-scale sine at 0 dB, its partials and its arcs", "[engine]") {
     Params p = toward(neutral(), kMinor, kA);
     p[ParamId::morph] = 1.0f;

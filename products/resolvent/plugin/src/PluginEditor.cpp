@@ -6,7 +6,7 @@
 namespace cn {
 
 hba::host::StudioAboutConfig aboutConfig() {
-    // brand/logo/resolvent-logotype-on-dark.svg is 1779.42 x 334 (brand/build.py).
+    // The width and height of brand/logo/resolvent-logotype-on-dark.svg (brand/build.py).
     auto cfg = hba::host::kitAboutConfig(1617.26f / 334.0f);
     cfg.wordmarkData = ui::brand::resolvent_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::resolvent_logotype_on_dark_svg.size);
