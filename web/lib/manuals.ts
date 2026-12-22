@@ -1,6 +1,5 @@
 import afterbar from "../../products/afterbar/docs/parameters.json" with { type: "json" };
 import backplane from "../../products/backplane/docs/parameters.json" with { type: "json" };
-import conduit from "../../products/conduit/docs/parameters.json" with { type: "json" };
 import cutline from "../../products/cutline/docs/parameters.json" with { type: "json" };
 import diptych from "../../products/diptych/docs/parameters.json" with { type: "json" };
 import halide from "../../products/halide/docs/parameters.json" with { type: "json" };
@@ -15,6 +14,7 @@ import livecutRedux from "../../products/livecut-redux/docs/parameters.json" wit
 import lumenverb from "../../products/lumenverb/docs/parameters.json" with { type: "json" };
 import orbitTension from "../../products/orbit-tension/docs/parameters.json" with { type: "json" };
 import peakMantle from "../../products/peak-mantle/docs/parameters.json" with { type: "json" };
+import phaseWeld from "../../products/phase-weld/docs/parameters.json" with { type: "json" };
 import poleField from "../../products/pole-field/docs/parameters.json" with { type: "json" };
 import prismVein from "../../products/prism-vein/docs/parameters.json" with { type: "json" };
 import recoil from "../../products/recoil/docs/parameters.json" with { type: "json" };
@@ -31,7 +31,6 @@ import type { ProductSlug } from "./catalog.ts";
 import type { Paragraph } from "./inline.ts";
 import afterbarManual from "./manuals/afterbar.ts";
 import backplaneManual from "./manuals/backplane.ts";
-import conduitManual from "./manuals/conduit.ts";
 import cutlineManual from "./manuals/cutline.ts";
 import diptychManual from "./manuals/diptych.ts";
 import halideManual from "./manuals/halide.ts";
@@ -46,6 +45,7 @@ import livecutReduxManual from "./manuals/livecut-redux.ts";
 import lumenverbManual from "./manuals/lumenverb.ts";
 import orbitTensionManual from "./manuals/orbit-tension.ts";
 import peakMantleManual from "./manuals/peak-mantle.ts";
+import phaseWeldManual from "./manuals/phase-weld.ts";
 import poleFieldManual from "./manuals/pole-field.ts";
 import prismVeinManual from "./manuals/prism-vein.ts";
 import recoilManual from "./manuals/recoil.ts";
@@ -190,7 +190,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   hatflux: normalizeReference(hatflux),
   kindred: normalizeReference(kindred),
   vitrelith: normalizeReference(vitrelith),
-  conduit: normalizeReference(conduit),
+  "phase-weld": normalizeReference(phaseWeld),
   resolvent: normalizeReference(resolvent),
   "orbit-tension": normalizeReference(orbitTension),
   "peak-mantle": normalizeReference(peakMantle),
@@ -223,7 +223,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   hatflux: hatfluxManual,
   kindred: kindredManual,
   vitrelith: vitrelithManual,
-  conduit: conduitManual,
+  "phase-weld": phaseWeldManual,
   resolvent: resolventManual,
   "orbit-tension": orbitTensionManual,
   "peak-mantle": peakMantleManual,

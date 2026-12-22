@@ -246,12 +246,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "conduit": {
+    "phase-weld": {
       "name": "Phase Weld",
-      "artifacts": "plugin/Conduit_artefacts/Release",
-      "bundle": "com.humanbeingmusic.conduit",
+      "artifacts": "plugin/PhaseWeld_artefacts/Release",
+      "bundle": "com.humanbeingmusic.phaseweld",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Cndt",
+      "pluginCode": "Phwd",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,

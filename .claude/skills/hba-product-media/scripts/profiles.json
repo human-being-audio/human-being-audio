@@ -58,12 +58,12 @@
                          ["LumenverbModCurves", "lane3Curve", "lane3Curve"], ["LumenverbModCurves", "lane4Curve", "lane4Curve"]],
       "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-4C6D6E76"
     },
-    "conduit": {
-      "vst3": "Conduit", "root": "Conduit", "nameAttr": "ConduitPresetName", "laneOffset": 4,
+    "phase-weld": {
+      "vst3": "Phase Weld", "root": "PhaseWeld", "nameAttr": "PhaseWeldPresetName", "laneOffset": 4,
       "metaAttrs": {"modMatrix": "modMatrix", "lane1Curve": "lane1Curve", "lane2Curve": "lane2Curve", "lane3Curve": "lane3Curve",
                     "lane4Curve": "lane4Curve", "lane5Curve": "lane5Curve", "lane6Curve": "lane6Curve"},
       "metaLinesAttrs": {"macroNames": "macroNames"},
-      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-436E6474"
+      "cloneFrom": {"qa": "pole-field", "vst3": "Pole Field", "root": "PoleField"}, "cid": "ABCDEF01-9182FAEB-48626D75-50687764"
     },
     "orbit-tension": {
       "vst3": "Orbit Tension", "root": "OrbitTension", "nameAttr": "presetName", "laneOffset": 4,

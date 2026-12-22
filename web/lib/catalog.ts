@@ -450,7 +450,7 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 100 factory presets, eight named macros per preset, drawable Poly-ADAA2 LUT persistence, built-in audition loops, WAV drag-out export, Undo/Redo and A/B compare.",
   },
-  conduit: {
+  "phase-weld": {
     kind: "Cross-track acoustic force-field & 0° sub phase lock",
     hue: 148,
     bpm: 136,
@@ -1023,7 +1023,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   "orbit-tension": "space",
   resolvent: "spectral",
   backplane: "spectral",
-  conduit: "mix",
+  "phase-weld": "mix",
   "peak-mantle": "mix",
   "livecut-redux": "breaks",
   recoil: "breaks",
@@ -1157,7 +1157,7 @@ const LISTED_BY_URL_SLUG = new Map<string, ProductSlug>(
 export const productUrlSlug = (slug: ProductSlug): string =>
   PRODUCTS_BY_SLUG[slug].urlSlug;
 
-// Resolves a public brand URL slug (e.g. "phase-weld") to the listed internal ProductSlug ("conduit").
+// Resolves a public brand URL slug (e.g. "hitglide") to the listed internal ProductSlug ("recoil").
 export const resolveProductSlug = (param: string): ProductSlug | undefined =>
   LISTED_BY_URL_SLUG.get(param);
 

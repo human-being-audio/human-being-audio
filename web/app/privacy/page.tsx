@@ -19,7 +19,7 @@ import { emailListOn } from "../../server/email-list.ts";
 import { run } from "../../server/runtime.ts";
 
 // The plug-ins that link instances over a Peer Bus, as far as the site lists them.
-const PEER_BUS = (["conduit", "peak-mantle"] as const)
+const PEER_BUS = (["phase-weld", "peak-mantle"] as const)
   .filter((slug) => isProductSlug(slug))
   .map((slug) => PRODUCTS_BY_SLUG[slug].name);
 
