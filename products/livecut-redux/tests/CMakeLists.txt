@@ -2,6 +2,7 @@ if(LC_BUILD_PLUGIN)
     add_executable(LivecutTests
         engine/AllocationCounter.cpp
         plugin/PluginTests.cpp
+        plugin/PresetMenuTests.cpp
         CaptureTests.cpp
         FractureProcessorTests.cpp
         HostSyncTests.cpp
