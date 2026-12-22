@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The preset menu a right-click on the preset's name opens (hba/host/plugin_editor.h), read and picked from as a
 // screen reader does. The bank interleaves the three ways to play, so its categories are not in runs.
+#include <hba/host/desktop_test.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/plugin_editor.h>
 
@@ -56,7 +57,7 @@ void dismissMenu() {
 } // namespace
 
 TEST_CASE("The preset menu lists each category once, and every row loads the preset it names", "[plugin][presets]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
+    const hba::host::DesktopTest desktop;
     std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
     processor->prepareToPlay(48000.0, 512);
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditorAndMakeActive());
