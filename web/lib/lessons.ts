@@ -65,7 +65,7 @@ export const lessons = [
     catch:
       "If the vowel is hard to hear, try a brighter source. A pure sine gives a filter very little to pick out.",
     screenshot: 1,
-    line: 487,
+    line: 504,
     code: "const double sX = morphX.step(target(ParamId::morphX), controlCoef);",
     translation:
       "When you jump from left to right, the filter travels there in tiny steps. This is called smoothing. It helps prevent a click when a control changes suddenly. The movement you recorded still sets the rhythm.",
