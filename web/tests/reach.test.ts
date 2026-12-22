@@ -110,11 +110,11 @@ void test("every listed plug-in has screenshots, each downloadable as a PNG, and
       assert.ok(existsSync(path.join(web, "public", src)), src);
     }
   }
-  const [lead] = pressShots("datum");
+  const [lead] = pressShots("kick-stencil");
   assert.ok(lead !== undefined);
   const response = await png(
-    "datum",
-    path.posix.basename(pngPath("datum", lead))
+    "kick-stencil",
+    path.posix.basename(pngPath("kick-stencil", lead))
   );
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Content-Type"), "image/png");
@@ -131,8 +131,8 @@ void test("every listed plug-in has screenshots, each downloadable as a PNG, and
   assert.equal(new DataView(bytes.buffer).getUint32(16), lead.width);
   const missing = await Promise.all(
     [
-      ["datum", "missing.png"],
-      ["datum", "..%2F..%2Fpackage.json"],
+      ["kick-stencil", "missing.png"],
+      ["kick-stencil", "..%2F..%2Fpackage.json"],
       ["ligature", "01-live-session-neuro.png"],
     ].map(async ([slug = "", shot = ""]) => {
       const answer = await png(slug, shot);
@@ -143,12 +143,12 @@ void test("every listed plug-in has screenshots, each downloadable as a PNG, and
 });
 
 void test("a HEAD of a press PNG answers as its GET does, without converting the picture", async () => {
-  const [lead] = pressShots("datum");
+  const [lead] = pressShots("kick-stencil");
   assert.ok(lead !== undefined);
-  const file = path.posix.basename(pngPath("datum", lead));
+  const file = path.posix.basename(pngPath("kick-stencil", lead));
   const [get, head] = await Promise.all([
-    png("datum", file),
-    png("datum", file, "HEAD"),
+    png("kick-stencil", file),
+    png("kick-stencil", file, "HEAD"),
   ]);
   assert.equal(head.status, 200);
   assert.equal(head.body, null);
@@ -175,8 +175,8 @@ void test("a HEAD of a press PNG answers as its GET does, without converting the
   );
   const missing = await Promise.all(
     [
-      ["datum", "missing.png"],
-      ["datum", "..%2F..%2Fpackage.json"],
+      ["kick-stencil", "missing.png"],
+      ["kick-stencil", "..%2F..%2Fpackage.json"],
       ["ligature", "01-live-session-neuro.png"],
     ].map(async ([slug = "", shot = ""]) => {
       const answer = await png(slug, shot, "HEAD");
@@ -187,12 +187,12 @@ void test("a HEAD of a press PNG answers as its GET does, without converting the
 });
 
 void test("a press PNG whose WebP can't be read or converted answers 500, and the log names the picture", async () => {
-  const [lead] = pressShots("datum");
+  const [lead] = pressShots("kick-stencil");
   assert.ok(lead !== undefined);
-  const file = path.posix.basename(pngPath("datum", lead));
+  const file = path.posix.basename(pngPath("kick-stencil", lead));
   const found = await runWith(
     Layer.empty,
-    requestedShot(Promise.resolve({ shot: file, slug: "datum" }))
+    requestedShot(Promise.resolve({ shot: file, slug: "kick-stencil" }))
   );
   const failures: [() => Promise<Buffer>, string][] = [
     [async () => await Promise.reject(new Error("ENOENT")), "read"],
@@ -210,7 +210,7 @@ void test("a press PNG whose WebP can't be read or converted answers 500, and th
       assert.equal(logs.logs[0]?.level, "Error", step);
       assert.match(
         logs.logs[0]?.text ?? "",
-        new RegExp(`datum/${file}.* ${step}`, "u")
+        new RegExp(`kick-stencil/${file}.* ${step}`, "u")
       );
     })
   );

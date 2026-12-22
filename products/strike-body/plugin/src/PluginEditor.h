@@ -18,7 +18,7 @@ class PluginEditor final : public hba::host::StudioPluginEditor<PluginProcessor,
     explicit PluginEditor(PluginProcessor& processor);
 
   private:
-    // Strike Body's preset-level actions in the preset menu, as Datum's: the starting points (each one undo step,
+    // Strike Body's preset-level actions in the preset menu, as Kick Stencil's: the starting points (each one undo step,
     // struck so it is heard). Mutate, after them, is the kit's.
     void addPresetActions(juce::PopupMenu& menu, int firstId) override;
     void presetAction(int index) override;

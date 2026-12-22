@@ -36,7 +36,7 @@ def kit():
         ("O", "51 Open Trash Hat", 3800, 0.13, -14),
         ("T", "48 Driven Fill Tom", 95, 0.075, -10),
     ]:
-        a = play("datum" if name == "K" else "strike-body", patch, [(0, 0.22, 36, 0.97)], bars=0.5)
+        a = play("kick-stencil" if name == "K" else "strike-body", patch, [(0, 0.22, 36, 0.97)], bars=0.5)
         shape = np.exp(-np.maximum(0, np.arange(len(a)) / RATE - 0.02) / decay)
         sounds[name] = fade(peak(filt(a, cut) * shape[:, None], trim))
     return sounds
@@ -100,12 +100,12 @@ def endcap(mix, tail, beat=0.75):
 
 
 def arrange_drums(name, shots):
-    source = {"cutline": parts.cutline, "datum": parts.datum, "strike-body": parts.strike}[name]()
+    source = {"cutline": parts.cutline, "kick-stencil": parts.kick_stencil, "strike-body": parts.strike}[name]()
     solo = [fade(level(a, -14.9)) for a in source]
     mix = zero()
     for i, a in enumerate(solo):
         place(mix, 16 + 32 * i, a)
-    bass = level(parts.backing({"cutline": 31, "datum": 29, "strike-body": 32}[name], name), -16.7)
+    bass = level(parts.backing({"cutline": 31, "kick-stencil": 29, "strike-body": 32}[name], name), -16.7)
     full = zero(8)
     if name == "cutline":
         for i, v in enumerate((2, 0, 1, 2)):
@@ -115,9 +115,9 @@ def arrange_drums(name, shots):
         full += bass * duck[:, None]
         intro = solo[1][: BAR * 4] + bass[: BAR * 4] * duck[: BAR * 4, None]
     else:
-        for i, style in enumerate(["step", "broken", "shuffle"] if name == "datum" else ["jungle", "step", "half"]):
+        for i, style in enumerate(["step", "broken", "shuffle"] if name == "kick-stencil" else ["jungle", "step", "half"]):
             kick, snare, hats, duck = drums(style, shots)
-            if name == "datum":
+            if name == "kick-stencil":
                 support = hats + snare * 0.61
                 centre = peak(solo[i], -3.8)
             else:
@@ -128,7 +128,7 @@ def arrange_drums(name, shots):
             support[: 2 * BAR] *= 0.12
             support[2 * BAR : 4 * BAR] *= 0.53
             place(mix, 16 + i * 32, fade(support))
-            if name == "datum":
+            if name == "kick-stencil":
                 full[i * BAR * 3 : min(len(full), (i + 1) * BAR * 3)] = centre[: min(BAR * 3, len(full) - i * BAR * 3)]
             else:
                 if i == 0:
@@ -138,7 +138,7 @@ def arrange_drums(name, shots):
                 if i == 2:
                     full += centre * 0.6
         kick, snare, hats, duck = drums("step", shots)
-        if name == "datum":
+        if name == "kick-stencil":
             pulse = abs(full).max(axis=1)
             from scipy.ndimage import maximum_filter1d, uniform_filter1d
 
@@ -322,5 +322,5 @@ def sections(name, shots):
 if __name__ == "__main__":
     shots = kit()
     for name in sys.argv[1:] or CHAPTERS:
-        score = arrange_drums(name, shots) if name in ("datum", "strike-body", "cutline") else sections(name, shots)
+        score = arrange_drums(name, shots) if name in ("kick-stencil", "strike-body", "cutline") else sections(name, shots)
         write(name, score)

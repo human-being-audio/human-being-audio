@@ -92,11 +92,11 @@
                          ["SubprintCurves", "lane3Curve", "lane3Curve"], ["SubprintCurves", "lane4Curve", "lane4Curve"],
                          ["SubprintCurves", "lane5Curve", "lane5Curve"], ["SubprintCurves", "lane6Curve", "lane6Curve"]]
     },
-    "datum": {
-      "vst3": "Datum", "qa": "datum", "root": "Datum", "nameAttr": "DatumPresetName", "laneOffset": 4, "strip": ["ClickSample"],
+    "kick-stencil": {
+      "vst3": "Kick Stencil", "qa": "kick-stencil", "root": "KickStencil", "nameAttr": "KickStencilPresetName", "laneOffset": 4, "strip": ["ClickSample"],
       "dropUnknownParams": true,
-      "jsonAttr": {"attr": "DatumStateJson", "meta": "bundle"},
-      "metaAttrs": {"DatumRoutesJson": "routes", "DatumModCurvesJson": "modCurves", "DatumMacroNamesJson": "macroNames"}
+      "jsonAttr": {"attr": "KickStencilStateJson", "meta": "bundle"},
+      "metaAttrs": {"KickStencilRoutesJson": "routes", "KickStencilModCurvesJson": "modCurves", "KickStencilMacroNamesJson": "macroNames"}
     },
     "hba-2x9": {
       "vst3": "HBA-2X9", "root": "HBA2X9", "nameAttr": "HBA2X9PresetName", "laneOffset": 1,

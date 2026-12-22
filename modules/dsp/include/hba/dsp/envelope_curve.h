@@ -252,7 +252,7 @@ inline bool removeEnvelopeNode(EnvelopeCurve& c, int index) noexcept HBA_NONBLOC
 }
 
 // Canonical neurofunk kick pitch trajectory: snappy transient chirp -> chest knock -> locked sub.
-// y is a normalised sweep position, not Hz: the product maps it. Datum plays the base pitch at
+// y is a normalised sweep position, not Hz: the product maps it. Kick Stencil plays the base pitch at
 // y = endY (the last node) and (y - endY) * sweepOctaves octaves above it elsewhere, so the comments
 // give each node's height above the floor as a fraction of the sweep.
 inline EnvelopeCurve defaultKickPitchCurve() noexcept HBA_NONBLOCKING {

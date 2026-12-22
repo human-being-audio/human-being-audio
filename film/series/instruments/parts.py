@@ -63,7 +63,7 @@ def backing(root, profile):
                 (3.75, 0.2, 1, 0.75),
             ],
         ],
-        "datum": [
+        "kick-stencil": [
             [(0, 1.13, 0, 1), (1.5, 0.34, 12, 0.75), (2, 0.4, 10, 0.8), (2.5, 1, 7, 0.89)],
             [
                 (0, 0.75, 5, 1),
@@ -84,7 +84,7 @@ def backing(root, profile):
             [(0, 1.33, 0, 0.93), (1.75, 0.45, 10, 0.84), (2.75, 0.36, 7, 0.9), (3.25, 0.68, 5, 0.8)],
         ],
     }
-    patch = {"cutline": "25-kerbside", "datum": "27-dub-plate", "strike-body": "02-glass-jaw"}[profile]
+    patch = {"cutline": "25-kerbside", "kick-stencil": "27-dub-plate", "strike-body": "02-glass-jaw"}[profile]
     return play(
         "tract-form",
         patch,
@@ -93,7 +93,7 @@ def backing(root, profile):
     )
 
 
-def datum():
+def kick_stencil():
     groove = [
         [[0, 2, 2.5], [0, 1.75, 2.5, 3.75], [0, 1, 2, 2.5], [0, 0.75, 1.75, 2.5, 3.5]],
         [[0, 0.75, 1.5, 2.25, 3.25], [0, 1.5, 2.25, 3, 3.5], [0, 1, 2, 3], [0, 1.5, 2.5, 3.5, 3.75]],
@@ -111,7 +111,7 @@ def datum():
             for b in range(8)
             for at in pattern[b % 4]
         ]
-        tracks.append(play("datum", i, notes, lanes[i]))
+        tracks.append(play("kick-stencil", i, notes, lanes[i]))
     return tracks
 
 

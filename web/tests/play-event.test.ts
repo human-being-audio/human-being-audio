@@ -23,17 +23,17 @@ void test("an announcement carries the player's slug as { slug } on hba:showcase
 void test("the guard reads a slug only from an announcement shaped as one", () => {
   assert.equal(
     getPlayEventSlug(
-      new CustomEvent(PLAY_EVENT, { detail: { slug: "datum:video" } })
+      new CustomEvent(PLAY_EVENT, { detail: { slug: "kick-stencil:video" } })
     ),
-    "datum:video"
+    "kick-stencil:video"
   );
   for (const event of [
     new Event(PLAY_EVENT),
     new CustomEvent(PLAY_EVENT),
-    new CustomEvent(PLAY_EVENT, { detail: "datum" }),
+    new CustomEvent(PLAY_EVENT, { detail: "kick-stencil" }),
     new CustomEvent(PLAY_EVENT, { detail: null }),
     new CustomEvent(PLAY_EVENT, { detail: { slug: 7 } }),
-    new CustomEvent(PLAY_EVENT, { detail: { name: "datum" } }),
+    new CustomEvent(PLAY_EVENT, { detail: { name: "kick-stencil" } }),
   ]) {
     assert.equal(getPlayEventSlug(event), undefined);
   }
@@ -48,6 +48,6 @@ void test("every listener hears each announcement's slug until it stops listenin
   dispatchPlay("blind-corner", page);
   page.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: "foreign" }));
   stop();
-  dispatchPlay("datum", page);
+  dispatchPlay("kick-stencil", page);
   assert.deepEqual(heard, ["blind-corner", undefined]);
 });

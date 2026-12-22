@@ -7,17 +7,17 @@ automation and the lane layout come out the same every time, and Live opens it r
 
 ```json
 {
-  "product": "datum",                 // key in scripts/profiles.json
-  "name": "Datum Demo - Neuro",       // set file name; also Live's window title
+  "product": "kick-stencil",                 // key in scripts/profiles.json
+  "name": "Kick Stencil Demo - Neuro",       // set file name; also Live's window title
   "bpm": 172, "bars": 16,
   "window": [1240, 580],              // plug-in window position (pt); right half of a 2560x1440 display
   "laneHeight": 150,
   "tracks": [{
     "kind": "midi",                   // or "audio"
-    "name": "Datum", "color": 20,
+    "name": "Kick Stencil", "color": 20,
     "preset": "01-neuro-core-52",     // products/<slug>/presets/<preset>.json, or a .json path (relative to this set file); omit for a plain track
     "state": {"refBassMode": "0"},    // plug-in values to override, as the plug-in stores them (real units/indices)
-    "bundle": {"steps": []},          // Datum only: keys in the DatumStateJson bundle (pitchCurve, ampCurve, slots, steps)
+    "bundle": {"steps": []},          // Kick Stencil only: keys in the KickStencilStateJson bundle (pitchCurve, ampCurve, slots, steps)
     "params": {"punchAmt": 0.72},     // what the set automates: normalised 0..1 start values
     "automation": {"punchAmt": [[0, 0.45], [32, 0.95], [64, 0.9]]},   // [beat, normalised value]
     "lanes": ["punchAmt"],            // lanes to unfold under the track, in order
@@ -47,7 +47,7 @@ instance per drum voice (several MIDI tracks), Tract Form a bass track over a dr
 - Adds a ParameterList entry per automated parameter. Live's `ParameterId` for a JUCE parameter is
   `String::hashCode(paramID) & 0x7fffffff`; an entry with `ParameterId -1` is silently ignored.
 - Writes AutomationEnvelopes and AutomationLanes. A lane's `SelectedEnvelope` is the parameter's index in
-  `params` plus the device's lane offset: 1 for most, 4 when the plug-in has a sidechain bus (Pole Field, Datum,
+  `params` plus the device's lane offset: 1 for most, 4 when the plug-in has a sidechain bus (Pole Field, Kick Stencil,
   Prism Vein), because Device On and the sidechain entries come first. The first lane is the track's own row.
 - Copies MIDI clips from the Tract Form QA set and audio clips from the Livecut Redux QA set as templates; an
   audio clip is warped to the set tempo from the stem's real length.
@@ -85,7 +85,7 @@ instrument, clone an instrument (Tract Form) so the device lands on a MIDI track
   the routes and macro names as the root's `modMatrix` and `macroNames` attributes; strip the old `TorusGlideCurves`.
 - Strike Body: the root may be self-closing; missing PARAMs are added.
 - Subprint: strip `<Print>` (an old print buffer); `SubprintCurves@laneNCurve`.
-- Datum: strip `<ClickSample>` (its namespaced attributes break the XML parser); `DatumStateJson` holds the kick's
+- Kick Stencil: strip `<ClickSample>` (its namespaced attributes break the XML parser); `KickStencilStateJson` holds the kick's
   curves, the kit and the pattern (not the parameters: `state` overrides those on its own).
 - Prism Vein: synthesised root `PrismVein` with `PrismVeinState="2"`, `PrismVeinPresetName`, `chords`, `modMatrix`,
   `macroNames` and a `PrismVeinModCurves` child (the v2 state; see products.md).

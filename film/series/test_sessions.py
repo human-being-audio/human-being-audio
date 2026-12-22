@@ -57,7 +57,7 @@ class Sessions(unittest.TestCase):
 
     def test_voice_never_replaces_existing_take(self):
         with self.assertRaises(FileExistsError):
-            s.record("datum", Path("series/test_sessions.py"))
+            s.record("kick-stencil", Path("series/test_sessions.py"))
 
 
 class Timeline(unittest.TestCase):

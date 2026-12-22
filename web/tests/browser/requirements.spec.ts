@@ -11,22 +11,25 @@ test("product heroes stay compact so media shows above the desktop fold while re
   if (isDesktop) {
     await page.setViewportSize({ height: 900, width: 1280 });
   }
-  await runSequentially(["pole-field", "datum"] as const, async (slug) => {
-    await page.goto(pluginPath(slug));
-    await expect(page.locator(".product-hero #requirements")).toHaveCount(0);
-    await expect(page.locator("#get #requirements")).toHaveCount(1);
-    await expect(
-      page.locator('.product-hero .facts a[href="#requirements"]').first()
-    ).toBeVisible();
+  await runSequentially(
+    ["pole-field", "kick-stencil"] as const,
+    async (slug) => {
+      await page.goto(pluginPath(slug));
+      await expect(page.locator(".product-hero #requirements")).toHaveCount(0);
+      await expect(page.locator("#get #requirements")).toHaveCount(1);
+      await expect(
+        page.locator('.product-hero .facts a[href="#requirements"]').first()
+      ).toBeVisible();
 
-    if (isDesktop) {
-      const mediaTop = await page
-        .locator(".product-media")
-        .evaluate((element) => element.getBoundingClientRect().top);
-      expect(mediaTop, `${slug} media top`).toBeLessThan(900);
+      if (isDesktop) {
+        const mediaTop = await page
+          .locator(".product-media")
+          .evaluate((element) => element.getBoundingClientRect().top);
+        expect(mediaTop, `${slug} media top`).toBeLessThan(900);
+      }
+      await fitsTheScreen(page);
     }
-    await fitsTheScreen(page);
-  });
+  );
 });
 
 test("system requirements switch platforms with zero desktop layout shift and expand host verification", async ({
@@ -36,7 +39,7 @@ test("system requirements switch platforms with zero desktop layout shift and ex
   if (isDesktop) {
     await page.setViewportSize({ height: 900, width: 1280 });
   }
-  await page.goto(pluginPath("datum"));
+  await page.goto(pluginPath("kick-stencil"));
 
   const card = page.locator("#requirements");
   await card.scrollIntoViewIfNeeded();
@@ -112,7 +115,7 @@ test("system requirements work without JavaScript and fit a narrow mobile screen
   });
   try {
     const page = await context.newPage();
-    await page.goto(pluginPath("datum"));
+    await page.goto(pluginPath("kick-stencil"));
 
     const card = page.locator("#requirements");
     await expect(

@@ -3889,7 +3889,7 @@ class TestParallelismTests(unittest.TestCase):
                 "measures the machine's load unless it runs alone. Tag it `[timing]` or `[benchmark]`, discover "
                 'the rest with `catch_discover_tests(<target> TEST_SPEC "~[timing]" DISCOVERY_MODE PRE_TEST)` '
                 'and it with `catch_discover_tests(<target> TEST_SPEC "[timing]" DISCOVERY_MODE PRE_TEST '
-                "PROPERTIES RUN_SERIAL TRUE)`, as products/datum/tests/CMakeLists.txt does, and leave the tag "
+                "PROPERTIES RUN_SERIAL TRUE)`, as products/kick-stencil/tests/CMakeLists.txt does, and leave the tag "
                 "out of `hba_realtime_suite`, where a clock means nothing:\n" + "\n".join(gaps)
             )
 

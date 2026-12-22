@@ -51,7 +51,7 @@ const HERO_REEL_ORDER: readonly string[] = [
   "hba-2x9",
   "strike-body",
   "cutline",
-  "datum",
+  "kick-stencil",
   "subprint",
   "bench",
   "conduit",

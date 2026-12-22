@@ -19,7 +19,7 @@ uv pip install --python .venv/bin/python -r music/requirements.txt
 npm run dev
 ```
 
-Pick `Session-datum` or any other `Session-<slug>` composition. Use the Node versions in `package.json`, FFmpeg with libx264, and ffprobe. Changing the score or preparing new Live footage requires the full product repository. Playback and rendering from the saved assets need neither a DAW nor an API call.
+Pick `Session-kick-stencil` or any other `Session-<slug>` composition. Use the Node versions in `package.json`, FFmpeg with libx264, and ffprobe. Changing the score or preparing new Live footage requires the full product repository. Playback and rendering from the saved assets need neither a DAW nor an API call.
 
 ## Direct a film
 
@@ -28,7 +28,7 @@ Pick `Session-datum` or any other `Session-<slug>` composition. Use the Node ver
 - The editor wordmark is drawn from the same catalogue name as the title. Keep `Inter-Medium.ttf` and `Inter-Regular.ttf` in `modules/visage-ui/fonts/` alongside the film sources when moving the project. The wide shots use the product’s own icon, then the name at x=116 and baseline y=67 in the 2560 × 1600 capture. Check that the crop still matches when replacing a take. Kick Stencil also labels the note readout. The third HBA-2X9 take names the instrument inside the Matrix description. The final close-ups use the matching gallery artwork, so refresh `public/sessions/<slug>/detail.webp` from `web/public/media/<slug>/gallery/` whenever the still in `takes/cuts.json` changes.
 - [Sessions.tsx](../src/Sessions.tsx) cuts between the full editor and the region in `takes/cuts.json`. The opener uses four bars. The three solos begin at 5.6, 16.8 and 28 seconds. Each effect plays four bars dry and four processed, with the switch at 11.2, 22.4 or 33.6 seconds. The arrangement returns at 39.2 seconds and the brand card at 50.4 seconds. One bar is 42 frames at 30 fps or 67,200 samples.
 - [motion.py](motion.py) defines six new camera paths, ring positions and beat responses. [forms.py](forms.py) uses the mesh, studio and materials in `public/metal/hook.blend` from [Signal Matter](../blender/README.md). Run `./series/forms.sh pulse` on the production Mac to replace one 168-frame plate and scene, or omit the argument for all six. The renderer uses Blender 5.2.2 LTS on Metal. Keep hand-edited scenes separately. The return and tunnel use the original flagship plates.
-- The opening speech uses Lily and Eleven v4. The closing line is the approved Signal Matter recording. After changing a line, move that product’s `prompt.mp3` aside and explicitly run `zsh -lic '.venv/bin/python series/sessions.py record datum'` from `film/` with the shell key available. This uses credits. Keep the selected take because new readings can vary.
+- The opening speech uses Lily and Eleven v4. The closing line is the approved Signal Matter recording. After changing a line, move that product’s `prompt.mp3` aside and explicitly run `zsh -lic '.venv/bin/python series/sessions.py record kick-stencil'` from `film/` with the shell key available. This uses credits. Keep the selected take because new readings can vary.
 
 ### Sendust
 

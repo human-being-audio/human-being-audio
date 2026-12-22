@@ -431,7 +431,7 @@ SONGS = {
 
 def rhythm(s):
     kick, snare, small, hats = np.zeros((4, FOUR, 2))
-    dt = shot("datum", s.kick, 27, 0.069)
+    dt = shot("kick-stencil", s.kick, 27, 0.069)
     sb = "strike-body"
     main = shot(sb, s.snare, 131, 0.051)
     clap = shot(sb, "36 Tight Stack Clap", 1200, 0.038)

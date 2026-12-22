@@ -10,7 +10,7 @@ import blind_corner as live
 
 def trial():
     parts = {
-        "kick": ("datum", "01-neuro-core-52", 36),
+        "kick": ("kick-stencil", "01-neuro-core-52", 36),
         "snare": ("strike-body", "03 Liquid Rim Snare", 38),
         "sub": ("tract-form", "warm-analog-sub", 29),
         "reese": ("subprint", "13-velvet-analog-reese", 41),
@@ -90,7 +90,7 @@ class Ableton(unittest.TestCase):
             self.assertEqual(len(root.findall("LiveSet/Tracks//AutomationEnvelope")), 6)
             self.assertEqual(len(root.findall(".//PluginFloatParameter")), 2)
             state = live.processor(root.find(".//PluginDevice"))
-            self.assertEqual(state.tag, "Datum")
+            self.assertEqual(state.tag, "Kick Stencil")
             self.assertEqual(float(state.find("PARAM[@id='tuneHz']").get("value")), 49.0)
             sub = live.processor(root.findall("LiveSet/Tracks/MidiTrack")[2].find(".//PluginDevice"))
             self.assertEqual(sub.tag, "TractForm4")

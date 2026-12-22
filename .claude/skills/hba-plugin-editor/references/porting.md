@@ -9,7 +9,7 @@ tier, as the founder set them on 2026-11-30:
 | Tier | Products | Editor work |
 |---|---|---|
 | Flagship | HBA-2X9, Tract Form, Strike Body, Cutline | full design time, one at a time, in Live |
-| Catalogue | Torus Glide, Pole Field, Datum, Prism Vein, Livecut Redux | the frame and a restyle pass |
+| Catalogue | Torus Glide, Pole Field, Kick Stencil, Prism Vein, Livecut Redux | the frame and a restyle pass |
 | Lab | Subprint | the port, and no design time |
 
 Every product begun after the tiers were set was built on the kit from its first commit and has nothing to port.
@@ -19,10 +19,10 @@ Every product begun after the tiers were set was built on the kit from its first
 about 20° of it makes a real over and the product's selection look alike (Strike Body moved from 24° to 350°) —
 raise any collision with the founder rather than restyling the alert.
 
-**Paired products** (Strike Body with Datum): design them together. Same parameter conventions, the same value
+**Paired products** (Strike Body with Kick Stencil): design them together. Same parameter conventions, the same value
 parser in `modules/core`, the same words (voice modes, key modes, quality labels, export), shared pictures built
 once in the kit (a hit view of layers and their alignment, a shaper's transfer, a disperser), the same renderer
-flags. Clear word collisions before building: Datum's "Kit Matrix" is not the modulation Matrix; Strike Body's
+flags. Clear word collisions before building: Kick Stencil's "Kit Matrix" is not the modulation Matrix; Strike Body's
 four built-in "macros" become ordinary performance parameters that preset macros route to.
 
 ## 1. Engine and core first (so the editor has something true to draw)

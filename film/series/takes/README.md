@@ -6,7 +6,7 @@ Run from `film/` with Python 3.12, FFmpeg and ffprobe. A prepared media folder i
 
 ```sh
 python3 series/takes/takes.py --check
-python3 series/takes/takes.py datum lumenverb
+python3 series/takes/takes.py kick-stencil lumenverb
 python3 series/takes/takes.py
 python3 -m unittest discover -s series/takes
 ```

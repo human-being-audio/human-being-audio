@@ -210,7 +210,7 @@ void test("lib/catalog.ts stops on a tier or price it would have to guess at, na
   const { termsOf } = await import("../lib/catalog.ts");
   const sold = { firstEdition: 2027, price: 19, tier: "paid" };
   assert.deepEqual(termsOf("tract-form", sold), sold);
-  assert.deepEqual(termsOf("datum", { tier: "free" }), { tier: "free" });
+  assert.deepEqual(termsOf("kick-stencil", { tier: "free" }), { tier: "free" });
   assert.throws(() => termsOf("tract-form", { ...sold, tier: "Paid" }), {
     message:
       'studio.json\'s products.tract-form.tier is "Paid": set it to "free" or "paid"',

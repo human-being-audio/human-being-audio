@@ -30,7 +30,7 @@ async function verify(browser, folder) {
     assert((await movie.getAttribute("src")).endsWith(suffix), suffix);
     assert(await page.locator("#error").isHidden());
   };
-  await loaded("Sessions/datum.mp4");
+  await loaded("Sessions/kick-stencil.mp4");
   const entries = JSON.parse(await page.locator("#films").textContent());
   const source = (f) => (f.ready ? "Sessions/" : "Current/") + f.slug + ".mp4";
   const drafts = entries.filter((f) => f.ready);
@@ -60,10 +60,10 @@ async function verify(browser, folder) {
   }
   await page.keyboard.press("2");
   await page.keyboard.press("b");
-  await loaded("Current/datum.mp4");
+  await loaded("Current/kick-stencil.mp4");
   assert.equal(await chapter.count(), 0);
   await page.keyboard.press("a");
-  await loaded("Sessions/datum.mp4");
+  await loaded("Sessions/kick-stencil.mp4");
   assert.equal(await movie.evaluate((v) => v.currentTime), 5.6);
   await page.keyboard.press("n");
   await page.keyboard.type("Keep the kick.");
@@ -87,7 +87,7 @@ async function verify(browser, folder) {
   assert(markdown.includes(`[${cut} 0:05.6] Keep the kick.`));
   assert.match(markdown, /Keep the snare\./);
   await page.click("#all");
-  await loaded("Sessions/datum.mp4");
+  await loaded("Sessions/kick-stencil.mp4");
   await page.waitForFunction(
     () => document.querySelector("video").currentTime > 0,
   );

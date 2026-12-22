@@ -90,10 +90,10 @@ class LinuxInstallTests(unittest.TestCase):
         self.assertTrue((self.home / ".vst3/Tract Form.vst3").is_dir())
 
     def test_it_installs_only_the_formats_the_archive_holds(self):
-        vst3_only = archive(self.work / "Datum", [(".", "Datum", "2.0.0")])
-        stage_plugin(vst3_only, "Datum", ["Datum"], app=False, clap=False)
+        vst3_only = archive(self.work / "Kick Stencil", [(".", "Kick Stencil", "2.0.0")])
+        stage_plugin(vst3_only, "Kick Stencil", ["Kick Stencil"], app=False, clap=False)
         self.run_script(vst3_only)
-        self.assertTrue((self.home / ".vst3/Datum.vst3").is_dir())
+        self.assertTrue((self.home / ".vst3/Kick Stencil.vst3").is_dir())
         self.assertFalse((self.home / ".clap").exists())
         self.assertFalse((self.home / ".local/bin").exists())
 

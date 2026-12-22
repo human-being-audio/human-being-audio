@@ -103,8 +103,8 @@ class NativeQualityTests(unittest.TestCase):
     def test_released_name_inputs_run_the_factory_compatibility_tests(self):
         for path in (
             "products/hba-2x9/docs/parameters.json",
-            "products/datum/presets/Kick.json",
-            "products/datum/core/include/dt/renamed.h",
+            "products/kick-stencil/presets/Kick.json",
+            "products/kick-stencil/core/include/dt/renamed.h",
         ):
             with self.subTest(path=path):
                 self.assertIn(
@@ -503,8 +503,8 @@ class NativeQualityTests(unittest.TestCase):
             "products/pole-field/core/src/factory_cubes_data.cpp",
             "products/pole-field/engine/src/pole_zero.h",
             "modules/dsp/include/hba/dsp/adaa.h",
-            "products/datum/ui/src/theme.h",
-            "products/datum/LICENSE",
+            "products/kick-stencil/ui/src/theme.h",
+            "products/kick-stencil/LICENSE",
             "factory/release/store.py",
             "factory/release/linux.sh",
             "factory/release/linux-bundle.sh",
@@ -513,12 +513,14 @@ class NativeQualityTests(unittest.TestCase):
             "cmake/Product.h.in",
             "factory/catalog.py",
             "modules/core/include/hba/core/mutate.h",
-            "products/datum/plugin/src/PluginProcessor.h",
-            "products/datum/plugin/src/Presets.cpp",
-            "products/datum/core/include/dt/params.h",
+            "products/kick-stencil/plugin/src/PluginProcessor.h",
+            "products/kick-stencil/plugin/src/Presets.cpp",
+            "products/kick-stencil/core/include/dt/params.h",
         ):
             self.assertIn("website", native.plan_checks(self.products, [path])["jobs"], path)
-        self.assertEqual(native.plan_checks(self.products, ["products/datum/LICENSE"])["jobs"], ["website", "factory"])
+        self.assertEqual(
+            native.plan_checks(self.products, ["products/kick-stencil/LICENSE"])["jobs"], ["website", "factory"]
+        )
         self.assertEqual(
             native.plan_checks(self.products, ["factory/release/release.py"])["jobs"], ["python", "website", "factory"]
         )
@@ -540,7 +542,9 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertIn("website", plan["jobs"])
                 self.assertEqual(plan["products"], [slug])
         # The website's changelog and digest are read from release notes.
-        self.assertIn("website", native.plan_checks(CATALOGUE, ["products/datum/docs/releases/1.0.0.md"])["jobs"])
+        self.assertIn(
+            "website", native.plan_checks(CATALOGUE, ["products/kick-stencil/docs/releases/1.0.0.md"])["jobs"]
+        )
 
     def test_manual_edits_run_the_native_tests_that_read_them(self):
         for product, engine in (("kindred", True), ("afterbar", False)):
@@ -560,8 +564,8 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_a_change_to_a_manual_or_requirements_input_runs_the_website(self):
         for path in (
-            "products/datum/README.md",
-            "products/datum/plugin/src/PluginModel.cpp",
+            "products/kick-stencil/README.md",
+            "products/kick-stencil/plugin/src/PluginModel.cpp",
             "products/livecut-redux/src/PluginModel.cpp",
             "products/cutline/plugin/src/Presets.h",
             "products/livecut-redux/src/Presets.h",
@@ -571,7 +575,7 @@ class NativeQualityTests(unittest.TestCase):
             with self.subTest(path=path):
                 plan = native.plan_checks(CATALOGUE, [path], event="pull_request")
                 self.assertIn("website", plan["jobs"], f"Add {path} to WEBSITE_INPUTS in native.py")
-        self.assertEqual(native.plan_checks(CATALOGUE, ["products/datum/README.md"])["jobs"], ["website"])
+        self.assertEqual(native.plan_checks(CATALOGUE, ["products/kick-stencil/README.md"])["jobs"], ["website"])
 
     def record_fixture(self, path, before, after):
         directory = tempfile.TemporaryDirectory()
@@ -594,37 +598,37 @@ class NativeQualityTests(unittest.TestCase):
         previous = native.catalog.studio()
         previous["products"]["afterbar"]["stage"] = "experiment"
         identity = native.catalog.studio()
-        identity["products"]["datum"]["bundle"] += ".new"
+        identity["products"]["kick-stencil"]["bundle"] += ".new"
         added = native.catalog.studio()
         added["products"]["new-synth"] = {
-            **studio["products"]["datum"],
+            **studio["products"]["kick-stencil"],
             "name": "New Synth",
             "bundle": "studio.new",
             "pluginCode": "Nsyn",
         }
         retired = native.catalog.studio()
-        datum_old = retired["products"].pop("datum")
-        retired["archive"]["datum"] = {
-            "name": datum_old["name"],
-            "bundle": datum_old["bundle"],
-            "manufacturerCode": datum_old["manufacturerCode"],
-            "pluginCode": datum_old["pluginCode"],
-            "license": datum_old["license"],
+        kick_stencil_old = retired["products"].pop("kick-stencil")
+        retired["archive"]["kick-stencil"] = {
+            "name": kick_stencil_old["name"],
+            "bundle": kick_stencil_old["bundle"],
+            "manufacturerCode": kick_stencil_old["manufacturerCode"],
+            "pluginCode": kick_stencil_old["pluginCode"],
+            "license": kick_stencil_old["license"],
             "finalRelease": "datum/v1.0.0",
             "retired": "2026-12-14",
         }
         pair = native.catalog.studio()
-        pair["products"]["datum"]["name"] = "New Datum"
+        pair["products"]["kick-stencil"]["name"] = "New Kick Stencil"
         pair["products"]["afterbar"]["companions"] = {
             "Link": {"name": "Link", "bundle": "a.link", "pluginCode": "Link"}
         }
         for before, after, more, selected in (
             (previous, studio, [], ["afterbar"]),
-            (studio, identity, [], ["datum"]),
+            (studio, identity, [], ["kick-stencil"]),
             (studio, added, [], ["new-synth"]),
             (studio, retired, [], []),
-            (studio, pair, [], ["datum", "afterbar"]),
-            (previous, studio, ["products/datum/tests/test.cpp"], ["datum", "afterbar"]),
+            (studio, pair, [], ["kick-stencil", "afterbar"]),
+            (previous, studio, ["products/kick-stencil/tests/test.cpp"], ["kick-stencil", "afterbar"]),
             (previous, studio, ["products/vernier/core/include/vn/filter.h"], ["diptych", "vernier", "afterbar"]),
         ):
             root = self.record_fixture("studio.json", before, after)
@@ -665,8 +669,8 @@ class NativeQualityTests(unittest.TestCase):
             **studio,
             "products": {
                 **studio["products"],
-                "datum": {
-                    **studio["products"]["datum"],
+                "kick-stencil": {
+                    **studio["products"]["kick-stencil"],
                     "companions": {"Link": {"name": "", "bundle": None, "pluginCode": "Link"}},
                 },
             },
@@ -693,11 +697,11 @@ class NativeQualityTests(unittest.TestCase):
             ([strike], pair, [], ["tract-form"]),
             (pair, [tract], [], ["strike-body"]),
             (pair, [dict(strike, seconds=210), dict(tract, seconds=300)], [], ["tract-form", "strike-body"]),
-            (pair, [dict(strike, product="datum"), tract], [], ["strike-body", "datum"]),
+            (pair, [dict(strike, product="kick-stencil"), tract], [], ["strike-body", "kick-stencil"]),
             (pair, [strike, dict(tract, test="another sweep")], [], ["tract-form"]),
             (pair, [dict(strike, reason="Every preset"), tract], [], ["strike-body"]),
             (pair, [tract, strike], [], []),
-            (pair, [tract], ["products/datum/engine/src/Voice.cpp"], ["strike-body", "datum"]),
+            (pair, [tract], ["products/kick-stencil/engine/src/Voice.cpp"], ["strike-body", "kick-stencil"]),
         ):
             root = self.record_fixture(path, {"allowance": before}, {"allowance": after})
             plans = {}
@@ -708,7 +712,7 @@ class NativeQualityTests(unittest.TestCase):
                     self.assertEqual(plan["products"], selected)
                     platforms = event != "pull_request" and selected
                     self.assertEqual(plan["macos"], native.longest_first(selected) if platforms else [])
-                    pr_windows = ["datum"] if event == "pull_request" and extra else []
+                    pr_windows = ["kick-stencil"] if event == "pull_request" and extra else []
                     self.assertEqual(plan["windows"], selected if platforms else pr_windows)
                     self.assertEqual(plan["windows_skip_tests"], bool(pr_windows))
                     jobs = ["ubuntu", "format"] if selected else []
@@ -725,7 +729,7 @@ class NativeQualityTests(unittest.TestCase):
         root = self.record_fixture(
             path,
             {"allowance": []},
-            {"allowance": [{"product": "datum", "test": "hit", "seconds": 90, "reason": "Full bank"}]},
+            {"allowance": [{"product": "kick-stencil", "test": "hit", "seconds": 90, "reason": "Full bank"}]},
         )
         studio = native.catalog.studio()
         file = root / "studio.json"
@@ -741,7 +745,7 @@ class NativeQualityTests(unittest.TestCase):
         for event in native.EVENTS:
             paths = ["studio.json", path]
             plan = native.plan_checks(CATALOGUE, paths, root=root, event=event, base="HEAD")
-            self.assertEqual(plan["products"], ["datum", "afterbar"])
+            self.assertEqual(plan["products"], ["kick-stencil", "afterbar"])
             self.assertEqual(plan["jobs"][-2:], ["website", "factory"])
             with unittest.mock.patch("sys.stderr"):
                 plan = native.plan_checks(CATALOGUE, paths, root=root, event=event, base="HEAD^")
@@ -762,7 +766,7 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_unknown_or_invalid_allowances_report_the_problem_and_request_full_checks(self):
         path = "cmake/test-budget/allowance.json"
-        row = {"product": "datum", "test": "hit", "seconds": 90, "reason": "Full bank"}
+        row = {"product": "kick-stencil", "test": "hit", "seconds": 90, "reason": "Full bank"}
         good = {"allowance": [row]}
         for bad in (
             None,
@@ -873,7 +877,7 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertEqual(mac_plan["macos_batches"], [" ".join(["future-instrument", *ranked])])
 
     def test_merge_queue_runs_the_same_checks_as_main_for_the_same_changes(self):
-        version = "products/datum/CMakeLists.txt"
+        version = "products/kick-stencil/CMakeLists.txt"
         paths = (
             "README.md",
             "web/src/index.ts",
@@ -896,7 +900,7 @@ class NativeQualityTests(unittest.TestCase):
             "factory/release/pluginval.sh",
             "factory/release/clap-validator.sh",
         )
-        cases = (None, [], [version], [version, "products/datum/ui/src/deck.cpp"], *([p] for p in paths))
+        cases = (None, [], [version], [version, "products/kick-stencil/ui/src/deck.cpp"], *([p] for p in paths))
         for changes in cases:
             with self.subTest(changes=changes):
                 versions = {version} if changes and version in changes else set()
@@ -950,7 +954,7 @@ class NativeQualityTests(unittest.TestCase):
             ["cmake/native-presets.json"],
             ["cmake/windows-release.ps1"],
             ["cmake/macos-build-tools.sh"],
-            ["web/package-lock.json", "products/datum/engine/a.cpp"],
+            ["web/package-lock.json", "products/kick-stencil/engine/a.cpp"],
             ["modules/plugin-host/tests/windows/CMakeLists.txt"],
             ["cmake/patches/windows/a.patch"],
             ["products/livecut-redux/core/audio.cpp", "cmake/windows-release.ps1"],
@@ -1008,7 +1012,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertIn("fromJSON(inputs.windows_only &&", workflow)
 
     def test_the_queue_keeps_product_changes_scoped_to_their_consumers(self):
-        for own in (["datum"], ["torus-glide"], ["conduit", "continuum", "bench", "cutline", "tract-form"]):
+        for own in (["kick-stencil"], ["torus-glide"], ["conduit", "continuum", "bench", "cutline", "tract-form"]):
             with self.subTest(own=own):
                 changes = [f"products/{p}/engine/a.cpp" for p in own]
                 plan = native.plan_checks(CATALOGUE, changes, event="merge_group")
@@ -1038,8 +1042,20 @@ class NativeQualityTests(unittest.TestCase):
     def test_ordinary_pull_requests_run_linux_checks_and_windows_compile_checks_for_cpp(self):
         sample = set(native.PR_SAMPLE)
         for path, products, jobs, skip_tests, livecut_build_only in (
-            ("products/datum/plugin/src/PluginEditor.cpp", ["datum"], ["ubuntu", "format", "windows"], True, False),
-            ("products/datum/presets/init.json", ["datum"], ["ubuntu", "format", "website", "factory"], False, False),
+            (
+                "products/kick-stencil/plugin/src/PluginEditor.cpp",
+                ["kick-stencil"],
+                ["ubuntu", "format", "windows"],
+                True,
+                False,
+            ),
+            (
+                "products/kick-stencil/presets/init.json",
+                ["kick-stencil"],
+                ["ubuntu", "format", "website", "factory"],
+                False,
+                False,
+            ),
             (
                 "products/livecut-redux/src/engine/Loops.cpp",
                 ["livecut-redux"],
@@ -1087,8 +1103,8 @@ class NativeQualityTests(unittest.TestCase):
                 if path in ("modules/visage-ui/include/hba/kit/controls.h", "cmake/native-presets.json"):
                     self.assertCountEqual(plan["windows"], sample | {"torus-glide"})
                     self.assertTrue(plan["windows_editor_only"] and plan["livecut_windows_only"])
-                elif path == "products/datum/plugin/src/PluginEditor.cpp":
-                    self.assertEqual(plan["windows"], ["datum"])
+                elif path == "products/kick-stencil/plugin/src/PluginEditor.cpp":
+                    self.assertEqual(plan["windows"], ["kick-stencil"])
                     self.assertFalse(plan["windows_editor_only"] or plan["livecut_windows_only"])
                 elif path == "products/livecut-redux/src/engine/Loops.cpp":
                     self.assertEqual(plan["windows"], [])
@@ -1118,7 +1134,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertFalse(mixed["windows_skip_tests"] or mixed["livecut_build_only"])
 
         # Where only Pole Field is available, fill the sample from the longest builds first.
-        products = ["torus-glide", "datum", "pole-field", "future-instrument", "bench"]
+        products = ["torus-glide", "kick-stencil", "pole-field", "future-instrument", "bench"]
         small = self.pull_request([workflow], products)
         self.assertCountEqual(small["windows"], ["pole-field", "future-instrument", "torus-glide"])
         self.assertFalse(small["windows_editor_only"])
@@ -1230,7 +1246,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertTrue({"macos", "realtime"} <= set(needs) - set(pull_request["jobs"]))
         self.assertTrue({"windows", "windows-modules", "livecut"} <= set(pull_request["jobs"]))
         self.assertTrue(passes(pull_request), "A pull request whose platform jobs are skipped must pass")
-        non_cpp = native.plan_checks(CATALOGUE, ["products/datum/presets/init.json"], event="pull_request")
+        non_cpp = native.plan_checks(CATALOGUE, ["products/kick-stencil/presets/init.json"], event="pull_request")
         self.assertTrue(
             {"macos", "windows", "windows-modules", "realtime", "livecut"} <= set(needs) - set(non_cpp["jobs"])
         )
@@ -1444,7 +1460,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertIn("llvm-win64-slim-", native_yml)
 
     def test_a_batch_numbers_its_products_for_its_lanes_steps(self):
-        self.assertEqual(native.places("ubuntu", "datum cutline"), ["product1=datum", "product2=cutline"])
+        self.assertEqual(native.places("ubuntu", "kick-stencil cutline"), ["product1=kick-stencil", "product2=cutline"])
         for lane, size in native.BATCH.items():
             with self.subTest(lane=lane):
                 self.assertLessEqual(
@@ -1458,9 +1474,12 @@ class NativeQualityTests(unittest.TestCase):
                         native.places(lane, batch)
         script = native.ROOT / "factory/quality/native.py"
         numbered = subprocess.run(
-            [sys.executable, script, "places", "realtime", "datum cutline"], check=False, capture_output=True, text=True
+            [sys.executable, script, "places", "realtime", "kick-stencil cutline"],
+            check=False,
+            capture_output=True,
+            text=True,
         )
-        self.assertEqual((numbered.returncode, numbered.stdout), (0, "product1=datum\nproduct2=cutline\n"))
+        self.assertEqual((numbered.returncode, numbered.stdout), (0, "product1=kick-stencil\nproduct2=cutline\n"))
         refused = subprocess.run(
             [sys.executable, script, "places", "macos"], check=False, capture_output=True, text=True
         )
@@ -1595,15 +1614,15 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(plan["macos"], native.longest_first([p for p in CATALOGUE if p != "livecut-redux"]))
 
     def test_showcase_engine_changes_trigger_factory_without_rebuilding_on_ui_only_edits(self):
-        products = ["cutline", "livecut-redux", "datum"]
+        products = ["cutline", "livecut-redux", "kick-stencil"]
         engine_plan = native.plan_checks(products, ["products/cutline/engine/src/engine.cpp"])
         self.assertIn("factory", engine_plan["jobs"])
         livecut_engine_plan = native.plan_checks(products, ["products/livecut-redux/src/engine/Cutter.cpp"])
         self.assertIn("factory", livecut_engine_plan["jobs"])
         ui_plan = native.plan_checks(products, ["products/cutline/ui/src/Grid.cpp"])
         self.assertNotIn("factory", ui_plan["jobs"])
-        datum_plan = native.plan_checks(products, ["products/datum/engine/src/engine.cpp"])
-        self.assertNotIn("factory", datum_plan["jobs"])
+        kick_stencil_plan = native.plan_checks(products, ["products/kick-stencil/engine/src/engine.cpp"])
+        self.assertNotIn("factory", kick_stencil_plan["jobs"])
 
     def test_diptych_reads_instrument_filters_and_marks_but_showcase_reads_only_the_filters(self):
         filters = ("products/vernier/core/include/vn/zplane_law.h", "products/vernier/core/include/vn/biquad.h")
@@ -1744,11 +1763,11 @@ class NativeQualityTests(unittest.TestCase):
         # Headers included via a product's shared module test source (e.g. pole-field -> DspModulesTests.cpp) are caught.
         self.assertEqual(
             native.affected(CATALOGUE, ["modules/dsp/include/hba/dsp/envelope_curve.h"]),
-            ["pole-field", "datum"],
+            ["pole-field", "kick-stencil"],
         )
         self.assertEqual(
             native.affected(CATALOGUE, ["modules/dsp/include/hba/dsp/envelope_curve.h"], realtime=True),
-            ["pole-field", "datum"],
+            ["pole-field", "kick-stencil"],
         )
         # Vendored HIIR headers flow through oversampling.h to the exact same products.
         self.assertEqual(
@@ -1850,7 +1869,9 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(
             native.refresh_checks(self.products, ["cmake/macos-build-tools.sh"])["jobs"], ["macos", "livecut"]
         )
-        self.assertEqual(native.refresh_checks(self.products, ["README.md", "products/datum/engine/a.cpp"])["jobs"], [])
+        self.assertEqual(
+            native.refresh_checks(self.products, ["README.md", "products/kick-stencil/engine/a.cpp"])["jobs"], []
+        )
         # The shared visible test presets change what runs, never what compiles: every product is tested, no cache
         # goes stale. (Their tests-* bases live in native-presets.json, which does refresh every cache.)
         self.assertEqual(native.refresh_checks(self.products, ["cmake/native-test-presets.json"])["jobs"], [])
@@ -1991,7 +2012,7 @@ class NativeQualityTests(unittest.TestCase):
                     plan = native.plan_checks(CATALOGUE, [path], event=event)
                     self.assertEqual(plan["jobs"], ["python"])
                     self.assertEqual((plan["products"], plan["windows"], plan["macos"]), ([], [], []))
-            cpp_plan = native.plan_checks(CATALOGUE, ["products/datum/plugin/src/PluginEditor.cpp"], event=event)
+            cpp_plan = native.plan_checks(CATALOGUE, ["products/kick-stencil/plugin/src/PluginEditor.cpp"], event=event)
             self.assertNotIn("python", cpp_plan["jobs"])
             module_plan = native.plan_checks(CATALOGUE, ["modules/dsp/include/hba/dsp/gain.h"], event=event)
             self.assertNotIn("python", module_plan["jobs"])
@@ -2118,7 +2139,9 @@ class NativeQualityTests(unittest.TestCase):
                 native.editor_commands(root, ["missing"])
 
     def test_names_shared_test_returns_false_for_non_shared_paths(self):
-        self.assertFalse(native.names_shared_test("add_subdirectory(modules/core)", "products/datum/a.cpp", "modules/"))
+        self.assertFalse(
+            native.names_shared_test("add_subdirectory(modules/core)", "products/kick-stencil/a.cpp", "modules/")
+        )
 
     def test_cmake_cache_value_lint_and_main_cli_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2131,11 +2154,13 @@ class NativeQualityTests(unittest.TestCase):
 
             (build / "compile_commands.json").write_text("[]", encoding="utf-8")
             with self.assertRaisesRegex(SystemExit, "No studio translation units"):
-                native.lint("datum", build, None, "run-clang-tidy", "clang-tidy")
+                native.lint("kick-stencil", build, None, "run-clang-tidy", "clang-tidy")
 
-            tu = native.ROOT / "products/datum/engine/src/voice.cpp"
+            tu = native.ROOT / "products/kick-stencil/engine/src/voice.cpp"
             (build / "compile_commands.json").write_text(
-                json.dumps([{"directory": str(build), "file": str(tu), "output": "CMakeFiles/datum.dir/voice.cpp.o"}]),
+                json.dumps(
+                    [{"directory": str(build), "file": str(tu), "output": "CMakeFiles/kick-stencil.dir/voice.cpp.o"}]
+                ),
                 encoding="utf-8",
             )
             with (
@@ -2143,16 +2168,16 @@ class NativeQualityTests(unittest.TestCase):
                 unittest.mock.patch.object(subprocess, "run") as run_mock,
                 contextlib.redirect_stdout(io.StringIO()) as out,
             ):
-                native.lint("datum", build, None, "run-clang-tidy", "clang-tidy")
+                native.lint("kick-stencil", build, None, "run-clang-tidy", "clang-tidy")
             run_mock.assert_called_once()
-            self.assertIn("datum: checking 1 of 1 studio translation units", out.getvalue())
+            self.assertIn("kick-stencil: checking 1 of 1 studio translation units", out.getvalue())
 
         with (
-            unittest.mock.patch.object(sys, "argv", ["native.py", "places", "ubuntu", "datum", "cutline"]),
+            unittest.mock.patch.object(sys, "argv", ["native.py", "places", "ubuntu", "kick-stencil", "cutline"]),
             contextlib.redirect_stdout(io.StringIO()) as out,
         ):
             native.main()
-        self.assertEqual(out.getvalue().splitlines(), ["product1=datum", "product2=cutline"])
+        self.assertEqual(out.getvalue().splitlines(), ["product1=kick-stencil", "product2=cutline"])
 
         too_many = [f"p{i}" for i in range(native.BATCH["ubuntu"] + 1)]
         with (

@@ -35,7 +35,7 @@ export const Wordmark = ({ title, gain }: { title: string; gain: number }) => (
         {title.toLowerCase()}
       </text>
     </svg>
-    {title === studio.products.datum.name && (
+    {title === studio.products["kick-stencil"].name && (
       <svg
         style={{
           position: "absolute",
