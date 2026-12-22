@@ -1,0 +1,57 @@
+# Macro 1 raises the echo's Feedback by 0.35 × 0.8 and its Diffusion by 0.35 × 0.9, and the handle sits where they play.
+focus 6
+tick 9
+right 1
+down 950 682
+up 950 682
+right 0
+choose 1
+tick 10
+right 1
+down 600 705
+up 600 705
+right 0
+choose 1
+tick 10
+param macro1 1
+tick 10
+# Taking the handle where it sits leaves both values set where they were.
+down 742 548
+tick 5
+up 742 548
+tick 5
+expect echoFeedback 0.35 0.01
+expect echoDiffusion 0.46 0.01
+# Dragged to the middle of the plot, they play 45% and 50%.
+down 742 548
+drag 680 560
+drag 616 577
+up 616 577
+tick 5
+expect echoFeedback 0.17 0.01
+expect echoDiffusion 0.185 0.01
+# The free echo's handle moves Time and Feedback the same way: Macro 1 makes 375 ms play as 609.
+param echoSync 0
+param echoTime 375
+param echoFeedback 0.35
+tick 10
+right 1
+down 1110 625
+up 1110 625
+right 0
+choose 1
+tick 10
+down 753 548
+tick 5
+up 753 548
+tick 5
+expect echoTime 375 5
+expect echoFeedback 0.35 0.01
+# Dragged to the middle, they play 219 ms and 45%.
+down 753 548
+drag 680 560
+drag 616 577
+up 616 577
+tick 5
+expect echoTime 135 3
+expect echoFeedback 0.17 0.01
