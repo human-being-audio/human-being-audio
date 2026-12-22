@@ -7,6 +7,7 @@
 #pragma once
 
 #include "cr/crest.h"
+#include "path_fade.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
@@ -47,12 +48,14 @@ class OttStage {
         lastFirLoHz_ = -1.0;
         lastFirHiHz_ = -1.0;
         updateFilters(160.0, 2600.0, true);
+        splitFade_.prepare(sampleRate_);
         reset();
     }
 
     void reset() noexcept HBA_NONBLOCKING {
         lr4L_.reset();
         lr4R_.reset();
+        splitFade_.reset();
         for (auto& x : ringL_)
             x = 0.0;
         for (auto& x : ringR_)
@@ -104,6 +107,7 @@ class OttStage {
 
         std::array<double, 3> bandL{};
         std::array<double, 3> bandR{};
+        double split = 1.0;
 
         if (cfg_.linearPhase) {
             // Write current stereo sample into 257-tap circular ring.
@@ -165,6 +169,7 @@ class OttStage {
             // Direct (0-sample) mode: LR4 phase-matched unity-sum crossover.
             lr4L_.process(cLo_, cHi_, left, bandL[0], bandL[1], bandL[2]);
             lr4R_.process(cLo_, cHi_, right, bandR[0], bandR[1], bandR[2]);
+            split = splitFade_.step(!isUnity);
 
             if (isUnity) {
                 for (std::size_t b = 0; b < 3; ++b) {
@@ -174,7 +179,10 @@ class OttStage {
                     staticGainDb_[b] = 0.0;
                     gainDb_[b] = 0.0;
                 }
-                // Exact dry bypass at resting 0% Depth & 0 dB gains so Direct mode also nulls to < -140 dB.
+                // Exact dry bypass at resting 0% Depth & 0 dB gains so Direct mode also nulls to < -140 dB. The
+                // bands sum to the input with its phase turned, so they fade out of it.
+                left += split * (bandL[0] + bandL[1] + bandL[2] - left);
+                right += split * (bandR[0] + bandR[1] + bandR[2] - right);
                 return;
             }
         }
@@ -208,8 +216,8 @@ class OttStage {
             outR += bandR[ub] * gLin;
         }
 
-        left = outL;
-        right = outR;
+        left = split < 1.0 ? left + split * (outL - left) : outL;
+        right = split < 1.0 ? right + split * (outR - right) : outR;
     }
 
     void refreshBandDb() noexcept HBA_NONBLOCKING {
@@ -248,6 +256,7 @@ class OttStage {
     hba::dsp::SvfCoefs cHi_{};
     hba::dsp::ThreeBandSplit lr4L_{};
     hba::dsp::ThreeBandSplit lr4R_{};
+    PathFade splitFade_{};
 
     std::array<double, law::kFirOttTaps> firLo_{};
     std::array<double, law::kFirOttTaps> firHi_{};

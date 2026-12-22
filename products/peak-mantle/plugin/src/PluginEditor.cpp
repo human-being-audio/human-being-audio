@@ -6,7 +6,7 @@
 namespace cr {
 
 hba::host::StudioAboutConfig aboutConfig() {
-    // brand/logo/peak-mantle-logotype-on-dark.svg is 1530.17 x 334 (brand/build.py).
+    // The width and height of brand/logo/peak-mantle-logotype-on-dark.svg (brand/build.py).
     auto cfg = hba::host::kitAboutConfig(1981.14f / 334.0f);
     cfg.wordmarkData = ui::brand::peak_mantle_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::peak_mantle_logotype_on_dark_svg.size);

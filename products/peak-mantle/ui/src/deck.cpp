@@ -552,11 +552,11 @@ std::unique_ptr<Page> clipPage(Context& ctx, std::shared_ptr<Pictured> pictured)
         const auto& t = ctx.theme;
         const Axis bandAxis{0.0f, 24.0f};
         const Axis dbAxis{-78.0f, 0.0f};
-        const std::vector<hba::kit::GridLine> xs{{0.0f, "50Hz", true},
+        const std::vector<hba::kit::GridLine> xs{{0.0f, "20Hz", true},
                                                  {6.0f, "630", false},
-                                                 {12.0f, "2k", false},
-                                                 {18.0f, "5.3k", false},
-                                                 {24.0f, "15k", true}};
+                                                 {13.0f, "2k", false},
+                                                 {19.0f, "5.3k", false},
+                                                 {24.0f, "20k", true}};
         const std::vector<hba::kit::GridLine> ys{
             {-78.0f, "-78", false}, {-52.0f, "-52", false}, {-26.0f, "-26", false}, {0.0f, "0", true}};
         hba::kit::drawGrid(canvas, graph, bandAxis, xs, dbAxis, ys);

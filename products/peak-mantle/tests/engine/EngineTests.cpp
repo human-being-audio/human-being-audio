@@ -16,10 +16,13 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -66,6 +69,47 @@ double peakLin(const std::vector<float>& x, int start = 0) {
     for (int i = start; i < static_cast<int>(x.size()); ++i)
         pk = std::max(pk, std::abs(static_cast<double>(x[static_cast<std::size_t>(i)])));
     return pk;
+}
+
+// A sine through the engine at `sampleRate`, its parameters as `before` for the first half and `after` for the second.
+std::vector<float> playSine(Engine& eng, double hz, double peak, int samples, const Params& before,
+                            const Params& after) {
+    std::vector<float> l(static_cast<std::size_t>(samples));
+    for (int i = 0; i < samples; ++i)
+        l[static_cast<std::size_t>(i)] =
+            static_cast<float>(peak * std::sin(hba::dsp::kTwoPi * hz * i / eng.sampleRate()));
+    auto r = l;
+    const int half = samples / 2;
+    for (int pos = 0; pos < samples; pos += 240) {
+        const int chunk = std::min(240, samples - pos);
+        eng.process(pos < half ? before : after, Transport{}, l.data() + pos, r.data() + pos, chunk);
+    }
+    return l;
+}
+
+double largestStep(const std::vector<float>& x, int start) {
+    double step = 0.0;
+    for (auto i = static_cast<std::size_t>(start) + 1; i < x.size(); ++i)
+        step = std::max(step, std::abs(static_cast<double>(x[i]) - static_cast<double>(x[i - 1])));
+    return step;
+}
+
+// Seconds after a burst of `hz` stops until the output stays under -90 dBFS.
+double measuredTail(double sampleRate, double hz, const Params& p) {
+    Engine eng;
+    eng.prepare(sampleRate, 256);
+    eng.setRoutes({});
+    const int burst = static_cast<int>(0.3 * sampleRate);
+    std::vector<float> l(static_cast<std::size_t>(burst) * 3, 0.0f);
+    for (int i = 0; i < burst; ++i)
+        l[static_cast<std::size_t>(i)] = static_cast<float>(std::sin(hba::dsp::kTwoPi * hz * i / sampleRate));
+    auto r = l;
+    processInBlocks(eng, p, l, r, 256);
+    int last = burst;
+    for (int i = burst; i < static_cast<int>(l.size()); ++i)
+        if (std::abs(l[static_cast<std::size_t>(i)]) > 3.1623e-5f)
+            last = i;
+    return static_cast<double>(last - burst) / sampleRate;
 }
 
 } // namespace
@@ -423,6 +467,40 @@ TEST_CASE("Engine tail decays strictly below -90 dBFS within reported tailSecond
     CHECK(endDb < -90.0);
 }
 
+TEST_CASE("The reported tail covers a low, dense Chirp and Warm's settling at the shortest releases and most gain",
+          "[engine][tail]") {
+    const double sr = GENERATE(44100.0, 48000.0, 96000.0);
+    Params p = Params::defaults();
+    p.set(ParamId::limRelease, spec(ParamId::limRelease).min);
+    p.set(ParamId::ottRelease, spec(ParamId::ottRelease).min);
+    p.set(ParamId::ottTime, spec(ParamId::ottTime).min);
+    const bool chirp = GENERATE(true, false);
+    p.set(ParamId::chirpOn, chirp ? 1.0f : 0.0f);
+    p.set(ParamId::dispersion, 1.0f);
+    p.set(ParamId::chirpFocus, spec(ParamId::chirpFocus).min);
+    p.set(ParamId::chirpSpread, 0.0f);
+    p.set(ParamId::subAnchor, spec(ParamId::subAnchor).min);
+    p.set(ParamId::chirpOrder, 3.0f);
+    p.set(ParamId::chirpPolarity, static_cast<float>(ChirpPolarity::split));
+    if (GENERATE(false, true)) {
+        p.set(ParamId::ottDepth, 1.0f);
+        p.set(ParamId::lowGain, 12.0f);
+        p.set(ParamId::clipMode, static_cast<float>(ClipMode::warm));
+        p.set(ParamId::clipDrive, 24.0f);
+        p.set(ParamId::limitOn, 0.0f);
+        p.set(ParamId::autoGain, 1.0f);
+        p.set(ParamId::outputGain, 12.0f);
+    }
+    Engine eng;
+    eng.prepare(sr, 256);
+    const double reported = eng.tailSeconds(p, {});
+    CHECK(reported < 0.5);
+    for (double hz : {40.0, 72.0, 85.0}) {
+        INFO("sr=" << sr << " chirp=" << chirp << " drive=" << p[ParamId::clipDrive] << " hz=" << hz);
+        CHECK(measuredTail(sr, hz, p) < reported);
+    }
+}
+
 TEST_CASE("Engine handles NaN/Inf inputs cleanly and publishes Peer Field Bus telemetry", "[engine]") {
     PeerBusRegistry::instance().resetAll();
     Engine eng;
@@ -548,4 +626,168 @@ TEST_CASE("Key Glide smooths MIDI Key source and silent horizon stops advancing 
     for (int b = 0; b < 16; ++b)
         eng.process(p, Transport{}, bufL.data(), bufR.data(), 256);
     CHECK(eng.telemetry().horizonSeq == seq0);
+}
+
+TEST_CASE("Direct's Perceptual clipper blends with its dry without combing", "[engine][perceptual]") {
+    Params p = unityParams(LatencyMode::direct);
+    p.set(ParamId::clipOn, 1.0f);
+    p.set(ParamId::clipMode, static_cast<float>(ClipMode::perceptual));
+    const double peak = hba::dsp::dbToGain(-30.0);
+    SECTION("at Clip Mix and at Mix") {
+        const auto id = GENERATE(ParamId::clipMix, ParamId::mix);
+        p.set(id, 0.5f);
+        for (double hz : {60.0, 120.0, 180.0, 220.0, 300.0, 600.0, 1200.0, 2500.0, 4500.0, 9000.0}) {
+            Engine eng;
+            eng.prepare(48000.0, 240);
+            eng.setRoutes({});
+            const auto out = playSine(eng, hz, peak, 19200, p, p);
+            INFO("hz=" << hz << " parameter=" << spec(id).key);
+            CHECK(rmsDb(out, 9600) == Catch::Approx(-30.0 - 3.0103).margin(0.02));
+        }
+    }
+    SECTION("so nothing near the threshold leaves Delta silent and the masking headroom full") {
+        for (const bool delta : {false, true}) {
+            Engine eng;
+            eng.prepare(48000.0, 240);
+            eng.setRoutes({});
+            p.set(ParamId::delta, delta ? 1.0f : 0.0f);
+            const auto out = playSine(eng, 600.0, peak, 19200, p, p);
+            if (delta)
+                CHECK(rmsDb(out, 9600) < -120.0);
+            const auto& headroom = eng.telemetry().barkHeadroomDb;
+            CHECK(*std::min_element(headroom.begin(), headroom.end()) > 30.0f);
+        }
+    }
+    SECTION("and Clip Mix or Mix at 0 plays the input itself, which it leaves without a click") {
+        const auto id = GENERATE(ParamId::clipMix, ParamId::mix);
+        constexpr double kHz = 220.0;
+        const double own = hba::dsp::kTwoPi * kHz / 48000.0 * peak;
+        Params none = p;
+        none.set(id, 0.0f);
+        for (const bool leaving : {true, false}) {
+            Engine eng;
+            eng.prepare(48000.0, 240);
+            eng.setRoutes({});
+            p.set(id, 0.01f);
+            const auto out = playSine(eng, kHz, peak, 19200, leaving ? none : p, leaving ? p : none);
+            CHECK(largestStep(out, 4800) < 2.0 * own);
+            const int from = leaving ? 0 : 16800;
+            double off = 0.0;
+            for (int i = from; i < from + 2400; ++i)
+                off = std::max(off, std::abs(static_cast<double>(out[static_cast<std::size_t>(i)]) -
+                                             peak * std::sin(hba::dsp::kTwoPi * kHz * i / 48000.0)));
+            CHECK(off < 1.0e-6);
+        }
+    }
+}
+
+TEST_CASE("The 3-band OTT leaves and reaches rest without a click", "[engine]") {
+    constexpr double kHz = 160.0, kPeak = 0.25;
+    const double own = hba::dsp::kTwoPi * kHz / 48000.0 * kPeak;
+    const auto mode = GENERATE(LatencyMode::direct, LatencyMode::precision);
+    const auto [id, value] = GENERATE(std::pair{ParamId::ottDepth, 0.01f}, std::pair{ParamId::ottDepth, 0.5f},
+                                      std::pair{ParamId::midGain, 0.5f}, std::pair{ParamId::ottTilt, 0.5f});
+    const Params rest = unityParams(mode);
+    Params moved = rest;
+    moved.set(id, value);
+    for (const bool leaving : {true, false}) {
+        Engine eng;
+        eng.prepare(48000.0, 240);
+        eng.setRoutes({});
+        const auto out = playSine(eng, kHz, kPeak, 96000, leaving ? rest : moved, leaving ? moved : rest);
+        INFO("mode=" << static_cast<int>(mode) << " parameter=" << spec(id).key << " value=" << value
+                     << " leaving=" << leaving);
+        CHECK(largestStep(out, 24000) < 1.6 * own);
+    }
+}
+
+TEST_CASE("Key is the last note still held, and the envelopes hold until every note is let go", "[engine]") {
+    Engine eng;
+    eng.prepare(48000.0, 240);
+    eng.setRoutes({});
+    Params p = unityParams(LatencyMode::direct);
+    p.set(modParam(0, ModField::on), 1.0f);
+    p.set(modParam(0, ModField::mode), static_cast<float>(ModMode::oneShot));
+    p.set(modParam(0, ModField::shape), 8.0f); // ADSR
+    p.set(modParam(0, ModField::sustain), 0.4f);
+    double ppq = 0.0;
+    struct Read {
+        double key, envelope;
+    };
+    const auto play = [&] {
+        Transport tr{};
+        tr.bpm = 120.0;
+        std::vector<float> l(240, 0.0f), r(240, 0.0f);
+        for (int block = 0; block < 400; ++block) {
+            tr.ppq = ppq;
+            eng.process(p, tr, l.data(), r.data(), 240);
+            ppq += 240.0 / 24000.0;
+        }
+        const auto& source = eng.telemetry().source;
+        return Read{48.0 * static_cast<double>(source[static_cast<std::size_t>(ModSource::key)]),
+                    static_cast<double>(source[static_cast<std::size_t>(ModSource::mod1)])};
+    };
+    eng.noteOn(60);
+    const double sustain = play().envelope;
+    REQUIRE(sustain > 0.1);
+    SECTION("keys") {
+        eng.noteOn(84);
+        REQUIRE(play().key == Catch::Approx(24.0));
+        eng.noteOff(84);
+        const auto back = play();
+        CHECK(back.key == Catch::Approx(0.0).margin(1.0e-4));
+        CHECK(back.envelope == Catch::Approx(sustain).margin(1.0e-4));
+        eng.noteOn(72);
+        eng.noteOff(60);
+        const auto newest = play();
+        CHECK(newest.key == Catch::Approx(12.0));
+        CHECK(newest.envelope == Catch::Approx(sustain).margin(1.0e-4));
+        eng.noteOff(72);
+        const auto none = play();
+        CHECK(none.key == Catch::Approx(12.0));
+        CHECK(none.envelope == Catch::Approx(0.0).margin(1.0e-3));
+    }
+    SECTION("one pitch held on two channels") {
+        eng.noteOn(60);
+        eng.noteOff(60);
+        CHECK(play().envelope == Catch::Approx(sustain).margin(1.0e-4));
+        eng.noteOff(60);
+        CHECK(play().envelope == Catch::Approx(0.0).margin(1.0e-3));
+    }
+    SECTION("a reset, and all notes off, forget what was held") {
+        const bool all = GENERATE(true, false);
+        if (all)
+            eng.allNotesOff();
+        else
+            eng.reset();
+        eng.noteOn(72);
+        play();
+        eng.noteOff(72);
+        const auto none = play();
+        CHECK(none.key == Catch::Approx(12.0));
+        CHECK(none.envelope == Catch::Approx(0.0).margin(1.0e-3));
+    }
+}
+
+TEST_CASE("Glide takes as long in small blocks as in large ones", "[engine]") {
+    Params p = unityParams(LatencyMode::direct);
+    p.set(ParamId::glide, 200.0f);
+    constexpr int kSamples = 9600;
+    const auto keyAfter = [&](int block) {
+        Engine eng;
+        eng.prepare(48000.0, 480);
+        eng.setRoutes({});
+        std::vector<float> l(kSamples, 0.0f), r(kSamples, 0.0f);
+        eng.noteOn(60);
+        eng.process(p, Transport{}, l.data(), r.data(), 480);
+        eng.noteOn(84);
+        processInBlocks(eng, p, l, r, block);
+        return static_cast<double>(eng.telemetry().source[static_cast<std::size_t>(ModSource::key)]);
+    };
+    const double whole = keyAfter(480);
+    REQUIRE(whole == Catch::Approx(0.5 * (1.0 - std::exp(-1.0))).margin(0.002));
+    for (const int block : {64, 16, 7, 4, 1}) {
+        INFO("block=" << block);
+        CHECK(keyAfter(block) == Catch::Approx(whole).margin(0.0005));
+    }
 }
