@@ -49,14 +49,14 @@
       {"file": "vitrelith/v1/takes/formant.mov", "onset": 2.17165, "sha256": "e3a7c441701c078275290268381b744b65b547885b8905557a8ed4e33baa391b", "bar": 5}
     ]
   },
-  "conduit": {
+  "phase-weld": {
     "xy": [2480, 1118],
     "focus": [42, 202, 1820, 604],
     "detail": "05-sub-phase-radar-locked.webp",
     "shots": [
-      {"file": "conduit/takes/lock.mov", "onset": 4.374301, "sha256": "cf039d2721f87ee36c3d4a09436ed5517530c896f76f43874a923fd0f493caea", "bar": 5},
-      {"file": "conduit/takes/carve.mov", "onset": 4.200382, "sha256": "b1f58b87413b19d49972a6dbd0ae7d87cc636f3b1d2d8158c1373dec8302fd72", "bar": 5},
-      {"file": "conduit/takes/part.mov", "onset": 3.929003, "sha256": "e5f957f4a018bd29ed61d8ce1b52a6035d9e6564e07cdf02cec6189187c4544e", "bar": 5}
+      {"file": "phase-weld/takes/lock.mov", "onset": 4.374301, "sha256": "cf039d2721f87ee36c3d4a09436ed5517530c896f76f43874a923fd0f493caea", "bar": 5},
+      {"file": "phase-weld/takes/carve.mov", "onset": 4.200382, "sha256": "b1f58b87413b19d49972a6dbd0ae7d87cc636f3b1d2d8158c1373dec8302fd72", "bar": 5},
+      {"file": "phase-weld/takes/part.mov", "onset": 3.929003, "sha256": "e5f957f4a018bd29ed61d8ce1b52a6035d9e6564e07cdf02cec6189187c4544e", "bar": 5}
     ]
   },
   "resolvent": {

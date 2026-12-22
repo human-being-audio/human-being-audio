@@ -89,11 +89,11 @@ export const PRODUCT_CREDITS: Partial<Record<ProductSlug, readonly Credit[]>> =
         work: "Phase-vocoder pitch shifting",
       },
     ],
-    conduit: [
+    "phase-weld": [
       {
         by: "Orchard and Bedrosian",
         cites: "Orchard/Bedrosian elliptic bilinear Hilbert network",
-        source: "products/conduit/README.md",
+        source: "products/phase-weld/README.md",
         work: "The Hilbert network of the kick and sub phase lock",
       },
     ],

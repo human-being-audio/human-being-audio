@@ -252,10 +252,10 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   slicer -31.5 (`gainDb` jungle -2.0, slicer +3.5). The slicer's detail is on Strum / Flam (Break Arp greys the strum
   picture). No take showed the Motion page, so gallery 07 (motion-build) was patched from the old crop.
 
-## Conduit (2026-12-08) — a cross-track effect keyed by a second track; no QA set, the device is cloned from Pole Field
-- Every take is two audio tracks: Conduit on track 1 and the key on track 2, routed by the set's `"sidechain"`
+## Phase Weld (2026-12-08) — a cross-track effect keyed by a second track; no QA set, the device is cloned from Pole Field
+- Every take is two audio tracks: Phase Weld on track 1 and the key on track 2, routed by the set's `"sidechain"`
   track option (live-sets.md). Real Live sidechain, not the Peer Field Bus: Live delay-compensates the 2151-sample
-  (2x Studio) latency, and the 0° sub lock needs the key sample-aligned. Peer fallbacks (a second Conduit on the key
+  (2x Studio) latency, and the 0° sub lock needs the key sample-aligned. Peer fallbacks (a second Phase Weld on the key
   track with Send Bus Peer 1 and Mix 0, the featured one on Trigger Peer 1) are in the work dir's `cfg/set-*-peer.json`.
   In Live the key is arriving when the device's sidechain section shows the track and "Post FX", the KEY chooser and
   the macro bar read "Sidechain", the amber KEY trace moves and the "NO KEY AUDIO YET" strip is gone.
@@ -271,12 +271,12 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
 - Magnet takes 026's Force from Repel −72 % to Attract (+22 % at Magnet 94): the force-field header and the green
   line follow, but the Field deck's title ("Repel Carve") and the Force tape show the base value. Caption only what
   the header and the line show.
-- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-436E6474`, root `Conduit`, `nameAttr`
-  `ConduitPresetName`, lane offset 4 (sidechain bus). State: root attributes `modMatrix`, `macroNames` (one per line)
+- profiles.json: `cloneFrom` Pole Field, `cid` `ABCDEF01-9182FAEB-48626D75-50687764`, root `PhaseWeld`, `nameAttr`
+  `PhaseWeldPresetName`, lane offset 4 (sidechain bus). State: root attributes `modMatrix`, `macroNames` (one per line)
   and `lane1Curve..lane6Curve`, plus PARAMs; choices are indices (`triggerSource` 0 Sidechain, 1 Self, 2–5 Peer 1–4;
   `peerSendBus` 0 Off, 1–4). cd-render plays only audition scenes; to measure a preset on a stem with its key, run
   `cd::Engine` directly (the work dir's `harness/cd_take.cpp`).
-- Editor 1280x800 pt (window 1280x819 at (1240, 540), captured at 2560x1638), title `Conduit/<track>`; background
+- Editor 1280x800 pt (window 1280x819 at (1240, 540), captured at 2560x1638), title `Phase Weld/<track>`; background
   0x09090b, accent #48c063 (OKLCH hue 148 through `oklchArgb`). It opens on the Field station. The station plates
   are raw clicks at window y 453: Field 108, Parting 286, Sub Phase 463, STN & Glue 640, Peer Bus 816, Master 994,
   Motion 1171.

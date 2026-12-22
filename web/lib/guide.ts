@@ -151,7 +151,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Splits any sound into transient, tonal and noise layers with drawable saturation and multiband control.",
       },
       {
-        slug: "conduit",
+        slug: "phase-weld",
         why: "Carves space automatically between competing tracks — kick vs bass, vocals vs synths — across a mix.",
       },
       {

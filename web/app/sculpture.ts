@@ -54,7 +54,7 @@ const HERO_REEL_ORDER: readonly string[] = [
   "kick-stencil",
   "subprint",
   "backplane",
-  "conduit",
+  "phase-weld",
   "diptych",
 ];
 const HERO_CYCLE_MS = 6500;

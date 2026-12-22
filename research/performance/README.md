@@ -55,7 +55,7 @@ The defaults took about 15 minutes for 23 products on the M2 Pro. Use them uncha
 | kick, snare | Kick Stencil on 36, Strike Body's main hit on 60. One hit per beat with a quarter-beat gate. |
 | sequence | Cutline's own pattern driven by the playing transport. |
 | mix | Stereo bass, kick, snare and hats. No sidechain. |
-| sidechain | Conduit receives the mix with a separate stereo drum key. |
+| sidechain | Phase Weld receives the mix with a separate stereo drum key. |
 | midi-fx | Prism Vein and Recoil receive the mix plus the chord pattern. |
 
 Build Kindred with `-DKD_STUDIO_KIT="/absolute/path/Kindred Studio"` for this test. Its factory kits are recipes that draw their pads from the open map, and with no editor open that map is the 512-file studio set. The runner checks for `Cutline/Snare 18 · Dry.wav` in the bundle. Allow the initial analysis to finish before comparing cached playback across builds.

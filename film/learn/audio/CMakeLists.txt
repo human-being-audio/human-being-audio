@@ -9,7 +9,7 @@ include("${FILM}/../cmake/StudioHelpers.cmake")
 hba_enable_ccache()
 add_subdirectory("${FILM}/music" music)
 foreach(product cutline recoil torus-glide hba-g96 halide vernier vitrelith
-                backplane conduit resolvent orbit-tension peak-mantle diptych pole-field prism-vein sendust)
+                backplane phase-weld resolvent orbit-tension peak-mantle diptych pole-field prism-vein sendust)
     add_subdirectory("${FILM}/../products/${product}" ${product} EXCLUDE_FROM_ALL)
 endforeach()
 add_executable(print-instrument "${FILM}/series/instruments/engine.cpp")
