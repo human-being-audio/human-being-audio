@@ -35,8 +35,6 @@ const tube: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
   accent,
   helpers,
 }) => {
@@ -52,14 +50,14 @@ const tube: FormBuilder = ({
     exp,
     atan,
     min,
+    max,
     uniform,
     uniformArray,
     mx_noise_float,
     positionGeometry,
     TWO_PI,
   } = TSL;
-  const { displace, printIn, filmThickness, glassMaterial, wireMaterial } =
-    helpers;
+  const { displace, glassMaterial, lightPipe } = helpers;
   const amber = vec3(0.96, 0.62, 0.2);
   const white = vec3(1, 0.96, 0.9);
   const ember = vec3(1, 0.42, 0.06);
@@ -124,45 +122,33 @@ const tube: FormBuilder = ({
           .add(punchNode.element(index).mul(PUNCH_DEPTH))
       )
     );
-    return r.mul(float(1).add(U.hit.mul(0.9)));
+    // However deep the ripple, the tube keeps a waist.
+    return max(r.mul(float(1).add(U.hit.mul(0.9))), -0.14);
   });
   const ripple = rippleAt(positionGeometry);
   // The ripple pushes along the torus's own normal, away from the ring through its tube.
-  const { position, shaded } = displace((p) =>
+  const shaded = displace((p) =>
     TSL.normalize(p.sub(vec3(TSL.normalize(p.xy).mul(MAJOR), 0))).mul(
       rippleAt(p)
     )
   );
   const mat = glassMaterial({
+    film: [300, 860],
     color: 0xf3_e9_dc,
-    metalness: 0.72,
+    metalness: 1,
     roughness: 0.15,
   });
   mat.positionNode = shaded;
-  mat.iridescenceThicknessNode = filmThickness(300, 860);
-  const seam = printIn(mat, solid);
   const here = stepAt(positionGeometry);
   mat.emissiveNode = amber
     .mul(smoothstep(0.07, 0.18, ripple).mul(0.3))
     .add(ember.mul(here.pad.mul(litNode.element(here.index)).mul(1.8)))
-    .add(white.mul(here.pad.mul(punchNode.element(here.index)).mul(3)))
-    .add(accent.mul(seam.mul(1.6)));
+    .add(white.mul(here.pad.mul(punchNode.element(here.index)).mul(3)));
   const body = new THREE.Mesh(
     new THREE.TorusGeometry(MAJOR, 0.24, 40, 320),
     mat
   );
-  const bodyWire = new THREE.Mesh(
-    new THREE.TorusGeometry(MAJOR, 0.24, 12, 96),
-    wireMaterial(amber, wireOpacity)
-  );
-  bodyWire.material.positionNode = position;
 
-  const subMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x0a_0d_12,
-    metalness: 0.4,
-    roughness: 0.35,
-  });
-  const subSeam = printIn(subMat, solid);
   // The playhead: a bead of light running round the ring that never moves.
   const behind = fract(
     atan(positionGeometry.y, positionGeometry.x)
@@ -172,14 +158,11 @@ const tube: FormBuilder = ({
       .add(1.5)
   ).sub(0.5);
   const bead = exp(behind.div(0.03).pow(2).negate());
-  subMat.emissiveNode = accent
-    .mul(float(0.9).add(subSeam))
-    .add(white.mul(bead.mul(6)));
   const sub = new THREE.Mesh(
-    new THREE.TorusGeometry(0.5, 0.032, 12, 192),
-    subMat
+    new THREE.TorusGeometry(0.5, 0.034, 16, 192),
+    lightPipe(accent.mul(0.75).add(white.mul(bead.mul(6))))
   );
-  group.add(body, bodyWire, sub);
+  group.add(body, sub);
 
   const up = new THREE.Vector3(0, 1, 0);
   const yaw = new THREE.Quaternion();
@@ -290,7 +273,6 @@ const tube: FormBuilder = ({
     update: (dt, moving) => {
       if (moving) {
         body.rotation.z += dt * 0.1;
-        bodyWire.rotation.z = body.rotation.z;
       }
       tubeTurn.value = body.rotation.z;
       face();

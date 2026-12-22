@@ -9,17 +9,21 @@ import { chromium } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 
 // Measures what each sculpture costs to draw, in Chrome on this machine's GPU. Every running site
-// given with --url (label=http://host:port) is loaded with ?bench, which turns on three's GPU
-// timestamp queries (app/sculpture/stage3d.ts). Form by form, one site draws while the others
-// sleep, in alternating order, so clock and thermal drift fall on both alike. By default Chrome
-// draws as fast as it can (no vsync), which holds the GPU at full clock: GPU ms per frame are then
-// comparable between builds, and frames per second show the whole frame, compositing included.
-// --vsync draws at the display rate instead, where GPU ms per second and macOS's own GPU
-// utilisation read as the power a visitor pays.
+// given with --url (label=http://host:port) is loaded with ?bench, which has the stage time its
+// frames with three's GPUTimer (app/sculpture/stage3d.ts). Form by form, one site draws while the
+// others sleep, in alternating order, so clock and thermal drift fall on both alike. By default
+// Chrome draws as fast as it can (no vsync), which holds the GPU at full clock: ms per frame is then
+// what a frame costs, CPU, GPU and compositing together, and compares between builds. GPU ms is the
+// timer's span, which holds the frames queued ahead of it too, so read it with --vsync, where
+// macOS's own GPU utilisation reads as the power a visitor pays.
+//
+// It also names every pipeline built while a frame waited for it once the stage was live. Shaders a
+// visitor's GPU has never seen take it half a second there, so a form should have none: the stage
+// compiles them ahead (compileSkin and compileCasters in stage3d.ts).
 //
 //   npm run build && npm run start -- --port 4371
 //   npm run bench:sculpture -- --url new=http://127.0.0.1:4371 [--url old=http://127.0.0.1:4372]
-//     [--path /plugins/kick-stencil] [--viewport 1512x982@2] [--frames 240] [--rounds 2]
+//     [--path /plugins/kick-stencil] [--viewport 1512x982@2] [--frames 200] [--rounds 3]
 //     [--forms helix,tube] [--vsync] [--out bench.json] [--shots dir]
 
 interface Sample {
@@ -33,8 +37,8 @@ interface Sample {
 interface FormResult {
   gpu: number[];
   cpu: number[];
-  frames: number;
-  seconds: number;
+  // Each round's mean, whose median is the form's.
+  frameMs: number[];
   drawCalls: number;
   triangles: number;
   utilisation: number[];
@@ -43,11 +47,11 @@ interface FormResult {
 const { values } = parseArgs({
   options: {
     forms: { type: "string" },
-    frames: { default: "240", type: "string" },
+    frames: { default: "200", type: "string" },
     out: { type: "string" },
     path: { default: "/plugins/kick-stencil", type: "string" },
-    rounds: { default: "2", type: "string" },
-    settle: { default: "2600", type: "string" },
+    rounds: { default: "3", type: "string" },
+    settle: { default: "250", type: "string" },
     shots: { type: "string" },
     url: { multiple: true, type: "string" },
     viewport: { default: "1512x982@2", type: "string" },
@@ -108,129 +112,73 @@ const gpuUtilisation = async (): Promise<number | null> => {
   return util === undefined ? null : Number(util);
 };
 
-// Each page's stage: pause draws its settled frame and lets the loop sleep.
-const setStage = async (
-  page: Page,
-  form: string | null,
-  frozen: boolean
-): Promise<void> => {
-  await page.evaluate(
-    ([nextForm, nextFrozen]) => {
-      const bench: unknown = Reflect.get(globalThis, "stageBench");
-      const stage: unknown =
-        typeof bench === "object" && bench !== null
-          ? Reflect.get(bench, "stage")
-          : null;
-      if (typeof stage !== "object" || stage === null) {
-        throw new Error("No stage on this page: is it a build with ?bench?");
-      }
-      if (nextForm !== null) {
-        Reflect.set(stage, "form", nextForm);
-      }
-      Reflect.set(stage, "frozen", nextFrozen);
-      const wake: unknown = Reflect.get(stage, "wake");
-      if (typeof wake === "function") {
-        Reflect.apply(wake, stage, []);
-      }
-    },
-    [form, frozen] as const
-  );
+// The stage as ?bench hands it over (stage3d.ts).
+interface StageBench {
+  readonly cpuMs: number[];
+  readonly entries: ReadonlyMap<string, { s: number; w: number }>;
+  readonly forms: readonly string[];
+  readonly gpuMs: number[];
+  readonly load: (form: string) => Promise<void>;
+  readonly renderer: {
+    readonly info: {
+      readonly render: {
+        readonly drawCalls: number;
+        readonly triangles: number;
+      };
+    };
+  };
+  readonly stage: { form: string | null; frozen: boolean; wake: () => void };
+}
+declare global {
+  var stageBench: StageBench;
+  // The labels of the pipelines built as a frame waited.
+  var stalls: string[];
+}
+
+// Stands a form on the page's stage, finished rather than printing in.
+const showForm = async (page: Page, form: string): Promise<void> => {
+  await page.evaluate(async (name) => {
+    const { entries, load, stage } = globalThis.stageBench;
+    stage.form = name;
+    stage.frozen = false;
+    await load(name);
+    for (const [each, entry] of entries) {
+      entry.w = each === name ? 1 : 0;
+      entry.s = entry.w;
+    }
+    stage.wake();
+  }, form);
 };
 
-// Runs in the page: counts `count` frames of the stage's own loop, resolving three's timestamp
-// queries every few frames. A frame's GPU time is its longest pass: on Apple GPUs (Dawn on Metal)
-// every pass's timestamps open when the frame's work starts, so a pass reads as the span from
-// there to its own end, and summing them would count the frame over and over.
+// Its settled frame drawn, a page's loop sleeps.
+const pause = async (page: Page): Promise<void> => {
+  await page.evaluate(() => {
+    const { stage } = globalThis.stageBench;
+    stage.frozen = true;
+    stage.wake();
+  });
+};
+
+// Counts `count` frames of the stage's own loop.
 const sampleFrames = async (page: Page, count: number): Promise<Sample> =>
   await page.evaluate(async (target) => {
-    const bench: unknown = Reflect.get(globalThis, "stageBench");
-    if (typeof bench !== "object" || bench === null) {
-      throw new Error("No stageBench");
-    }
-    const renderer: unknown = Reflect.get(bench, "renderer");
-    const cpuMs: unknown = Reflect.get(bench, "cpuMs");
-    if (
-      typeof renderer !== "object" ||
-      renderer === null ||
-      !Array.isArray(cpuMs)
-    ) {
-      throw new Error("stageBench is missing its renderer");
-    }
-    const readTimestamps = async (): Promise<Map<string, number>> => {
-      const fn: unknown = Reflect.get(renderer, "resolveTimestampsAsync");
-      if (typeof fn === "function") {
-        await Reflect.apply(fn, renderer, ["render"]);
-      }
-      const backend: unknown = Reflect.get(renderer, "backend");
-      const pools: unknown =
-        typeof backend === "object" && backend !== null
-          ? Reflect.get(backend, "timestampQueryPool")
-          : null;
-      const pool: unknown =
-        typeof pools === "object" && pools !== null
-          ? Reflect.get(pools, "render")
-          : null;
-      const stamps: unknown =
-        typeof pool === "object" && pool !== null
-          ? Reflect.get(pool, "timestamps")
-          : null;
-      const byFrame = new Map<string, number>();
-      if (stamps instanceof Map) {
-        for (const [uid, ms] of stamps) {
-          if (typeof uid === "string" && typeof ms === "number") {
-            const frame = uid.slice(uid.lastIndexOf(":f") + 2);
-            byFrame.set(frame, Math.max(byFrame.get(frame) ?? 0, ms));
-          }
-        }
-      }
-      return byFrame;
-    };
-    // This body runs in the page, where module scope and its helpers are out of reach.
-    // oxlint-disable-next-line consistent-function-scoping -- see above
-    const nextFrame = async (): Promise<void> => {
-      // oxlint-disable-next-line promise/avoid-new -- requestAnimationFrame has no promise form
+    const { cpuMs, gpuMs, renderer } = globalThis.stageBench;
+    cpuMs.length = 0;
+    gpuMs.length = 0;
+    const t0 = performance.now();
+    while (cpuMs.length < target) {
+      // oxlint-disable-next-line no-await-in-loop, promise/avoid-new -- frames come one at a time, and requestAnimationFrame has no promise form
       await new Promise((resolve) => {
         requestAnimationFrame(resolve);
       });
-    };
-    await readTimestamps();
-    cpuMs.length = 0;
-    const gpu: number[] = [];
-    const seen = new Set<string>();
-    const t0 = performance.now();
-    while (cpuMs.length < target) {
-      for (let k = 0; k < 6; k += 1) {
-        // oxlint-disable-next-line no-await-in-loop -- frames are sequential by nature
-        await nextFrame();
-      }
-      // oxlint-disable-next-line no-await-in-loop -- one resolve at a time, as three requires
-      const byFrame = await readTimestamps();
-      for (const [frame, ms] of byFrame) {
-        if (!seen.has(frame)) {
-          seen.add(frame);
-          gpu.push(ms);
-        }
-      }
     }
-    const seconds = (performance.now() - t0) / 1000;
-    const info: unknown = Reflect.get(renderer, "info");
-    const render: unknown =
-      typeof info === "object" && info !== null
-        ? Reflect.get(info, "render")
-        : null;
-    const field = (key: string): number => {
-      const v: unknown =
-        typeof render === "object" && render !== null
-          ? Reflect.get(render, key)
-          : 0;
-      return typeof v === "number" ? v : 0;
-    };
+    const { drawCalls, triangles } = renderer.info.render;
     return {
-      cpu: cpuMs.filter((v): v is number => typeof v === "number"),
-      drawCalls: field("drawCalls"),
-      gpu,
-      seconds,
-      triangles: field("triangles"),
+      cpu: [...cpuMs],
+      drawCalls,
+      gpu: [...gpuMs],
+      seconds: (performance.now() - t0) / 1000,
+      triangles,
     };
   }, count);
 
@@ -249,6 +197,21 @@ const openSite = async (
       !msg.text().includes("/_next/hmr")
     ) {
       console.warn(`[${url}] ${msg.text()}`);
+    }
+  });
+  await page.addInitScript(() => {
+    globalThis.stalls = [];
+    if (Reflect.has(globalThis, "GPUDevice")) {
+      GPUDevice.prototype.createRenderPipeline = new Proxy(
+        // oxlint-disable-next-line typescript/unbound-method -- the proxy calls it on the device it was called on
+        GPUDevice.prototype.createRenderPipeline,
+        {
+          apply: (build, device, args: [GPURenderPipelineDescriptor]) => {
+            globalThis.stalls.push(args[0].label ?? "unnamed");
+            return Reflect.apply(build, device, args);
+          },
+        }
+      );
     }
   });
   const target = new URL(values.path, url);
@@ -272,16 +235,7 @@ const openSite = async (
       { cause: error }
     );
   }
-  const forms = await page.evaluate(() => {
-    const bench: unknown = Reflect.get(globalThis, "stageBench");
-    const list: unknown =
-      typeof bench === "object" && bench !== null
-        ? Reflect.get(bench, "forms")
-        : [];
-    return Array.isArray(list)
-      ? list.filter((f): f is string => typeof f === "string")
-      : [];
-  });
+  const forms = await page.evaluate(() => [...globalThis.stageBench.forms]);
   return { forms, page };
 };
 
@@ -301,11 +255,18 @@ for (const site of sites) {
   // oxlint-disable-next-line no-await-in-loop -- sites load one at a time so their compiles don't overlap
   const { page, forms } = await openSite(browser, site.url);
   // oxlint-disable-next-line no-await-in-loop -- see above
-  await setStage(page, null, true);
+  await pause(page);
   opened.push({ ...site, forms, page });
 }
-// Let every page finish compiling the forms it isn't showing before anything is timed.
-await sleep(6000);
+// Let every page finish what it loads after its first frame before anything is timed.
+await sleep(2000);
+await Promise.all(
+  opened.map(async ({ page }) => {
+    await page.evaluate(() => {
+      globalThis.stalls.length = 0;
+    });
+  })
+);
 
 const wanted = values.forms?.split(",").map((f) => f.trim());
 const forms = (opened[0]?.forms ?? []).filter(
@@ -323,8 +284,8 @@ for (let round = 0; round < rounds; round += 1) {
     const order = (round + fi) % 2 === 0 ? opened : opened.toReversed();
     for (const site of order) {
       // oxlint-disable-next-line no-await-in-loop -- one site draws at a time, by design
-      await setStage(site.page, form, false);
-      // oxlint-disable-next-line no-await-in-loop -- let the form print in and settle
+      await showForm(site.page, form);
+      // oxlint-disable-next-line no-await-in-loop -- let the settled frame's pipelines land
       await sleep(settleMs);
       const util: number[] = [];
       const sampling = new AbortController();
@@ -365,25 +326,33 @@ for (let round = 0; round < rounds; round += 1) {
         }
       }
       // oxlint-disable-next-line no-await-in-loop -- see above
-      await setStage(site.page, null, true);
+      await pause(site.page);
       const perSite = results.get(form) ?? new Map<string, FormResult>();
       const prior = perSite.get(site.label);
       perSite.set(site.label, {
         cpu: [...(prior?.cpu ?? []), ...sample.cpu],
         drawCalls: sample.drawCalls,
-        frames: (prior?.frames ?? 0) + sample.cpu.length,
+        frameMs: [
+          ...(prior?.frameMs ?? []),
+          (sample.seconds * 1000) / sample.cpu.length,
+        ],
         gpu: [...(prior?.gpu ?? []), ...sample.gpu],
-        seconds: (prior?.seconds ?? 0) + sample.seconds,
         triangles: sample.triangles,
         utilisation: [...(prior?.utilisation ?? []), ...util],
       });
       results.set(form, perSite);
       console.log(
-        `${form.padEnd(11)} ${site.label.padEnd(8)} gpu ${quantile(sample.gpu, 0.5).toFixed(2)} ms  cpu ${quantile(sample.cpu, 0.5).toFixed(2)} ms  ${(sample.cpu.length / sample.seconds).toFixed(0)} fps`
+        `${form.padEnd(11)} ${site.label.padEnd(8)} ${((sample.seconds * 1000) / sample.cpu.length).toFixed(2)} ms a frame  gpu ${quantile(sample.gpu, 0.5).toFixed(2)} ms  cpu ${quantile(sample.cpu, 0.5).toFixed(2)} ms`
       );
     }
   }
 }
+const stalls = await Promise.all(
+  opened.map(async ({ label, page }) => ({
+    label,
+    pipelines: await page.evaluate(() => globalThis.stalls),
+  }))
+);
 await browser.close();
 
 const summary = forms.map((form) => {
@@ -396,11 +365,8 @@ const summary = forms.map((form) => {
         {
           cpuMedianMs: quantile(r.cpu, 0.5),
           drawCalls: r.drawCalls,
-          fps: r.frames / r.seconds,
+          frameMs: quantile(r.frameMs, 0.5),
           gpuMedianMs: quantile(r.gpu, 0.5),
-          gpuMsPerSecond:
-            (r.gpu.reduce((a, b) => a + b, 0) / Math.max(1, r.gpu.length)) *
-            (r.frames / r.seconds),
           gpuP90Ms: quantile(r.gpu, 0.9),
           triangles: r.triangles,
           utilisationPct: quantile(r.utilisation, 0.5),
@@ -417,7 +383,7 @@ const change = (v: readonly number[]): string =>
     ? ` ${((v[0] / (v.at(-1) ?? Number.NaN) - 1) * 100).toFixed(0)}% |`
     : "";
 const metric = (
-  key: "cpuMedianMs" | "fps" | "gpuMedianMs" | "triangles"
+  key: "cpuMedianMs" | "frameMs" | "gpuMedianMs" | "triangles"
 ): string => {
   const cell = (x: number): string =>
     key === "triangles" ? x.toFixed(0) : x.toFixed(2);
@@ -442,15 +408,19 @@ const metric = (
 };
 const report = [
   `Viewport ${values.viewport}, ${values.vsync ? "vsync" : "unthrottled"}, ${String(rounds)} rounds × ${String(frames)} frames, page ${values.path}`,
+  metric("frameMs"),
   metric("gpuMedianMs"),
   metric("cpuMedianMs"),
-  metric("fps"),
   metric("triangles"),
+  ...stalls.map(
+    ({ label, pipelines }) =>
+      `${label}: ${String(pipelines.length)} pipelines built as a frame waited${pipelines.length > 0 ? ` (${[...new Set(pipelines)].join(", ")})` : ""}`
+  ),
 ].join("\n\n");
 console.log(`\n${report}`);
 if (values.out !== undefined) {
   writeFileSync(
     values.out,
-    `${JSON.stringify({ report, summary, viewport: values.viewport, vsync: values.vsync }, null, 2)}\n`
+    `${JSON.stringify({ report, stalls, summary, viewport: values.viewport, vsync: values.vsync }, null, 2)}\n`
   );
 }

@@ -1,5 +1,5 @@
-// HBA-G96: twenty-four crystalline Voronoi facet prisms tessellating a floating glacial mosaic plane,
-// encircled by a luminous orbital ring whose elevation ripples smoothly as acoustic grains bloom.
+// HBA-G96: twenty-four glass Voronoi cells tessellating a floating glacial mosaic, rising and
+// falling as acoustic grains bloom, inside a luminous ring.
 // A hand plays the terrain: a press plays a grain on the facet under it, which blooms up and
 // lights while a ripple runs out through its neighbours and the ring lifts where it is nearest.
 // Held, the facet under the hand keeps scattering grains, and dragging carries the cloud across
@@ -7,6 +7,7 @@
 
 import type { Node } from "three/webgpu";
 
+import type { Corner } from "../solids.ts";
 import { followHand, handInGroup } from "./hand.ts";
 import type { FormBuilder } from "./index.ts";
 
@@ -33,6 +34,11 @@ const RING_LIFT = 0.07;
 const RING_REACH = 0.55;
 const RING_TAU = 0.45;
 const TILT = 0.42;
+const MOSAIC_RADIUS = 0.95;
+const SETTLE_PASSES = 6;
+// Half the gap between two cells, and how round their edges are.
+const CELL_GAP = 0.011;
+const CELL_ROUND = 0.022;
 const HIT_POWER = 1.2;
 const REST = 1e-3;
 
@@ -42,6 +48,54 @@ interface Grain {
   power: number;
 }
 
+// The part of a convex cell on a's side of the line halfway between a and b, less half the gap.
+const nearer = (
+  cell: readonly Corner[],
+  [ax, az]: Corner,
+  [bx, bz]: Corner
+): Corner[] => {
+  const length = Math.hypot(bx - ax, bz - az);
+  const nx = (bx - ax) / length;
+  const nz = (bz - az) / length;
+  const limit = ((ax + bx) / 2) * nx + ((az + bz) / 2) * nz - CELL_GAP;
+  const past = ([x, z]: Corner): number => x * nx + z * nz - limit;
+  return cell.flatMap((corner, i): Corner[] => {
+    const next = cell[(i + 1) % cell.length] ?? corner;
+    const here = past(corner);
+    const there = past(next);
+    const kept: Corner[] = here <= 0 ? [corner] : [];
+    if (here * there < 0) {
+      const t = here / (here - there);
+      kept.push([
+        corner[0] + (next[0] - corner[0]) * t,
+        corner[1] + (next[1] - corner[1]) * t,
+      ]);
+    }
+    return kept;
+  });
+};
+
+// Without the corners that sit so close that rounding would turn an edge inside out.
+const tidy = (cell: readonly Corner[]): Corner[] =>
+  cell.filter(([x, z], i) => {
+    const [px, pz] = cell.at(i - 1) ?? [x, z];
+    return Math.hypot(x - px, z - pz) > CELL_ROUND;
+  });
+
+const middleOf = (cell: readonly Corner[]): Corner => {
+  let area = 0;
+  let x = 0;
+  let z = 0;
+  for (const [i, [ax, az]] of cell.entries()) {
+    const [bx, bz] = cell[(i + 1) % cell.length] ?? [ax, az];
+    const cross = ax * bz - bx * az;
+    area += cross;
+    x += (ax + bx) * cross;
+    z += (az + bz) * cross;
+  }
+  return [x / (3 * area), z / (3 * area)];
+};
+
 const voronoi: FormBuilder = ({
   THREE,
   TSL,
@@ -50,13 +104,12 @@ const voronoi: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
   accent,
   helpers,
+  solids,
 }) => {
   const {
-    Fn,
+    attribute,
     float,
     vec3,
     mix,
@@ -67,30 +120,24 @@ const voronoi: FormBuilder = ({
     atan,
     fract,
     uniform,
-    instanceIndex,
-    instancedDynamicBufferAttribute,
+    uniformArray,
     positionLocal,
     TWO_PI,
   } = TSL;
-  const { deform, printIn, filmThickness, glassMaterial, wireMaterial } =
-    helpers;
+  const { displace, glassMaterial, lightPipe } = helpers;
 
   const teal = vec3(0.16, 0.86, 0.82);
   const ice = vec3(0.68, 0.95, 0.98);
-  const idx = instanceIndex.toFloat();
+  const idx = attribute<"float">("part", "float");
   const norm = idx.div(CELL_COUNT - 1);
 
   // Per facet, how far its grains bloom it now.
-  const bloomData = new Float32Array(CELL_COUNT);
-  const bloomAttribute = new THREE.InstancedBufferAttribute(bloomData, 1);
-  const bloom = instancedDynamicBufferAttribute<"float">(
-    bloomAttribute,
-    "float"
-  );
+  const bloomData = Array.from({ length: CELL_COUNT }, () => 0);
+  const bloom = uniformArray<"float">(bloomData, "float").element(idx.toUint());
   const ringLift = uniform(0);
   const ringAngle = uniform(0);
 
-  const displace = Fn(() => {
+  const heave = (p: Node<"vec3">): Node<"vec3"> => {
     const orbit = sin(
       norm.mul(TWO_PI.mul(2)).add(U.bars.mul(TWO_PI.div(4)))
     ).mul(mix(float(0.08), float(0.28), U.open));
@@ -100,65 +147,63 @@ const voronoi: FormBuilder = ({
       .mul(mix(float(0.05), float(0.18), U.slice))
       .add(U.hit.mul(0.16))
       .add(bloom.mul(BLOOM_LIFT));
-    const shimmer = sin(positionLocal.x.mul(9).add(U.time.mul(2.1)))
+    const shimmer = sin(p.x.mul(9).add(U.time.mul(2.1)))
       .mul(U.chaos)
       .mul(0.025);
-    return vec3(shimmer, orbit.add(grainLift), shimmer.mul(-0.6));
-  })();
+    return vec3(shimmer, orbit.add(grainLift).mul(0.42), shimmer.mul(-0.6));
+  };
 
-  const pos = deform(positionLocal.add(displace));
   const mat = glassMaterial({
+    film: [280, 740],
     color: 0xd8_f6_f4,
-    flatShading: true,
+    metalness: 1,
     roughness: 0.12,
   });
-  mat.positionNode = pos;
-  mat.iridescenceThicknessNode = filmThickness(280, 740);
-  const seam = printIn(mat, solid);
+  mat.positionNode = displace(heave);
   const glowTint = mix(teal, ice, norm);
+  mat.colorNode = mix(vec3(0.95), glowTint, 0.45);
   mat.emissiveNode = glowTint
-    .mul(abs(displace.y).mul(1.6).add(0.08))
-    .add(accent.mul(seam.mul(1.5)))
+    .mul(abs(heave(positionLocal).y).mul(0.7).add(0.03))
     .add(ice.mul(U.hit.mul(0.4)))
     .add(ice.mul(bloom.mul(3.2)));
 
-  const cellGeo = new THREE.CylinderGeometry(0.15, 0.17, 0.22, 6, 1);
-  const cells = new THREE.InstancedMesh(cellGeo, mat, CELL_COUNT);
-  const wire = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.15, 0.17, 0.22, 6, 1),
-    wireMaterial(teal, wireOpacity),
-    CELL_COUNT
-  );
-  wire.material.positionNode = pos;
-
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const euler = new THREE.Euler();
-  const s = new THREE.Vector3();
-  const v = new THREE.Vector3();
+  // The sites start on a golden spiral and settle at their cells' middles, so the cells come out
+  // much of a size and none a sliver.
   const golden = Math.PI * (3 - Math.sqrt(5));
-  const cellX: number[] = [];
-  const cellZ: number[] = [];
-  for (let i = 0; i < CELL_COUNT; i += 1) {
-    const r = 0.22 + 0.72 * Math.sqrt((i + 0.5) / CELL_COUNT);
-    const theta = i * golden;
-    const x = Math.cos(theta) * r;
-    const z = Math.sin(theta) * r * 0.86;
-    cellX.push(x);
-    cellZ.push(z);
-    const scaleH = 0.55 + 0.95 * (1 - r * 0.55);
-    v.set(x, -0.06 + (scaleH - 0.8) * 0.12, z);
-    euler.set(0, theta * 0.5, 0);
-    q.setFromEuler(euler);
-    s.set(
-      0.85 + 0.28 * (i % 3) * 0.4,
-      scaleH,
-      0.85 + 0.28 * ((i + 1) % 3) * 0.4
-    );
-    m.compose(v, q, s);
-    cells.setMatrixAt(i, m);
+  let sites: Corner[] = Array.from({ length: CELL_COUNT }, (_, i) => {
+    const r = MOSAIC_RADIUS * Math.sqrt((i + 0.5) / CELL_COUNT);
+    return [Math.sin(i * golden) * r, Math.cos(i * golden) * r];
+  });
+  const mosaic = solids.polygon(48, MOSAIC_RADIUS);
+  const cellOf = (site: Corner): Corner[] => {
+    let cell = mosaic;
+    for (const other of sites) {
+      if (other !== site) {
+        cell = nearer(cell, site, other);
+      }
+    }
+    return cell;
+  };
+  for (let pass = 0; pass < SETTLE_PASSES; pass += 1) {
+    sites = sites.map((site) => middleOf(cellOf(site)));
   }
-  wire.instanceMatrix = cells.instanceMatrix;
+  const cells = new THREE.Mesh(
+    solids.merged(
+      sites.map((site) => {
+        const height = 0.34 - 0.16 * Math.hypot(...site);
+        return solids
+          .prism(tidy(cellOf(site)), height, {
+            bevel: 3,
+            radius: CELL_ROUND,
+            rows: 3,
+          })
+          .translate(0, PLANE_Y - 0.04 - height / 2, 0);
+      })
+    ),
+    mat
+  );
+  const cellX = sites.map(([x]) => x);
+  const cellZ = sites.map(([, z]) => z);
 
   // The ring lies in its own xy plane, turned flat: its local −z is up, and its angle round is the
   // mosaic's atan(z, x).
@@ -173,24 +218,19 @@ const voronoi: FormBuilder = ({
     ).mul(TWO_PI);
     return exp(off.div(RING_REACH).pow(2).negate()).mul(ringLift);
   };
-  const ringMat = new THREE.MeshStandardNodeMaterial({
-    color: 0x10_14_16,
-    metalness: 0.6,
-    roughness: 0.16,
-  });
   const ringNear = ringAt();
+  const ringMat = lightPipe(
+    accent.mul(float(0.6).add(U.hit.mul(0.8))).add(ice.mul(ringNear.mul(2.6)))
+  );
   ringMat.positionNode = positionLocal.sub(vec3(0, 0, ringNear.mul(RING_LIFT)));
-  ringMat.emissiveNode = accent
-    .mul(float(0.65).add(U.hit.mul(0.8)).add(printIn(ringMat, solid)))
-    .add(ice.mul(ringNear.mul(2.6)));
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(RING_RADIUS, 0.018, 10, 192),
+    new THREE.TorusGeometry(RING_RADIUS, 0.024, 16, 192),
     ringMat
   );
   ring.rotation.x = Math.PI * 0.5;
   ring.position.y = 0.14;
 
-  group.add(cells, wire, ring);
+  group.add(cells, ring);
 
   const up = new THREE.Vector3(0, 1, 0);
   const xAxis = new THREE.Vector3(1, 0, 0);
@@ -287,7 +327,6 @@ const voronoi: FormBuilder = ({
     for (let i = 0; i < CELL_COUNT; i += 1) {
       bloomData[i] = Math.min(MAX_BLOOM, bloomData[i]);
     }
-    bloomAttribute.needsUpdate = true;
     ringLift.value *= Math.exp(-dt / RING_TAU);
     if (ringLift.value < REST) {
       ringLift.value = 0;
