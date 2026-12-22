@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <hba/core/user_library.h>
 #include <hba/host/preset_files.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -113,6 +114,27 @@ TEST_CASE("A preset is listed under the name it carries, or its file's", "[prese
     CHECK(presetNameIn("{\"params\": {}}", "Night Drive.json") == "Night Drive");
     CHECK(presetNameIn("not json", "Broken.json") == "Broken");
 }
+
+// Linux and an external drive hold names in any bytes; a favourite's key is JSON, which holds only UTF-8.
+#if !defined(_WIN32)
+TEST_CASE("A name that is not UTF-8 is listed as one that can be a favourite", "[preset-files]") {
+    CHECK(presetNameIn("{}", fs::path("Gr\xf6sse.json")) == "Gr\xef\xbf\xbdsse");
+    CHECK(presetNameIn("{}", fs::path("Gr\xc3\xb6sse.json")) == "Gr\xc3\xb6sse");
+
+    Scratch scratch;
+    const auto folder = scratch.root / "B\xe4sse";
+    std::error_code refused;
+    if (!fs::create_directory(folder, refused))
+        return; // APFS takes only UTF-8
+    writeText(folder / "Deep.json", preset("Deep"));
+    const auto files = listUserPresetFiles(scratch.root);
+    REQUIRE(files.size() == 1);
+    CHECK(files[0].category == "B\xef\xbf\xbdsse");
+    CHECK(findUserPresetFile({scratch.root}, files[0].category, "Deep").file == folder / "Deep.json");
+    const std::vector<std::string> stars{files[0].category + "/Deep"};
+    CHECK(hba::core::parseNameList(hba::core::serialiseNameList(stars)) == stars);
+}
+#endif
 
 TEST_CASE("A new name is written into the preset, the rest kept in its order", "[preset-files]") {
     const auto renamed = withPresetName(preset("Old"), "New");
@@ -286,7 +308,7 @@ TEST_CASE("An import is read and checked before anything is written", "[preset-f
     CHECK(readPresetImport(scratch.root / "list.json", 2, ours).result.status == PresetFileStatus::notPreset);
     const auto notes = readPresetImport(scratch.root / "notes.json", 2, ours).result;
     CHECK(notes.status == PresetFileStatus::notPreset);
-    CHECK(describePresetFile(notes, "HBA-2X9", "be imported") == "\"notes.json\" isn't a HBA-2X9 preset.");
+    CHECK(describePresetFile(notes, "HBA-2X9", "be imported") == "\"notes.json\" isn't a preset for HBA-2X9.");
     const auto future = readPresetImport(scratch.root / "future.json", 2, ours).result;
     CHECK(future.status == PresetFileStatus::newer);
     CHECK(describePresetFile(future, "HBA-2X9", "be imported").find("newer version of HBA-2X9") != std::string::npos);
@@ -356,7 +378,7 @@ TEST_CASE("An import the product cannot read is refused before anything is writt
     const auto serpent = readPresetImport(scratch.root / "serpent.json", 3, ours).result;
     CHECK(serpent.status == PresetFileStatus::notPreset);
     CHECK(describePresetFile(serpent, "Livecut Redux", "be imported") ==
-          "\"serpent.json\" isn't a Livecut Redux preset.");
+          "\"serpent.json\" isn't a preset for Livecut Redux.");
     const auto shopping = readPresetImport(scratch.root / "shopping.json", 3, ours);
     CHECK(shopping.result.status == PresetFileStatus::notPreset);
     CHECK(shopping.text.empty());
@@ -394,13 +416,13 @@ TEST_CASE("The files an import refuses are told at once, a line each", "[preset-
         result.file = fs::path("/Imports") / file;
         return result;
     };
-    CHECK(describeRefusedImports({refusal("a.json")}, "Pole Field") == "\"a.json\" isn't a Pole Field preset.");
+    CHECK(describeRefusedImports({refusal("a.json")}, "Pole Field") == "\"a.json\" isn't a preset for Pole Field.");
     PresetFileResult newer = refusal("b.json");
     newer.status = PresetFileStatus::newer;
     newer.name = "Bloom";
     CHECK(describeRefusedImports({refusal("a.json"), newer}, "Pole Field") ==
-          "2 files weren't imported:\n\"a.json\" isn't a Pole Field preset.\n\"Bloom\" was saved by a newer version of "
-          "Pole Field. Update Pole Field to open it.");
+          "2 files weren't imported:\n\"a.json\" isn't a preset for Pole Field.\n\"Bloom\" was saved by a newer "
+          "version of Pole Field. Update Pole Field to open it.");
     std::vector<PresetFileResult> many;
     for (int i = 0; i < 11; ++i)
         many.push_back(refusal("f" + std::to_string(i) + ".json"));

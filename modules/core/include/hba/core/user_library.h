@@ -64,7 +64,7 @@ inline std::string serialiseNameList(const std::vector<std::string>& names) {
     Json root = Json::array();
     for (const auto& n : names)
         root.push_back(n);
-    return root.dump(2) + "\n";
+    return root.dump(2, ' ', false, Json::error_handler_t::replace) + "\n";
 }
 
 // The favourites' keys ("Category/Name") as the bank names them now: a key a factory preset had before a rename
@@ -150,7 +150,7 @@ inline std::string serialiseShapeLibrary(const ShapeLibrary& library) {
             favourites.push_back(key);
         root["favourites"] = std::move(favourites);
     }
-    return root.dump(2) + "\n";
+    return root.dump(2, ' ', false, Json::error_handler_t::replace) + "\n";
 }
 
 inline std::vector<NamedCurve> parseNamedCurves(std::string_view json) { return parseShapeLibrary(json).shapes; }

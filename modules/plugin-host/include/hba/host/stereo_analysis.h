@@ -36,6 +36,7 @@ template <int NumChannels, int QueueSize, int HistorySize, int FftOrder, int Spe
     static constexpr int kFftSize = 1 << FftOrder;
     static constexpr int kSpectrumBands = SpectrumBands;
     static constexpr float kFloorDb = -100.0f;
+    static constexpr float kCeilingDb = 60.0f; // so a meter falls from a sample that is infinite
     static constexpr float kMeterFallDbPerSecond = 30.0f;
     static constexpr float kSpectrumFallDbPerSecond = 40.0f;
 
@@ -62,7 +63,9 @@ template <int NumChannels, int QueueSize, int HistorySize, int FftOrder, int Spe
         }
     }
 
-    static float linearToDb(float linear) noexcept { return linear > 1.0e-5f ? 20.0f * std::log10(linear) : kFloorDb; }
+    static float linearToDb(float linear) noexcept {
+        return linear > 1.0e-5f ? std::min(20.0f * std::log10(linear), kCeilingDb) : kFloorDb;
+    }
 
     // Audio thread: lock-free copy of `NumChannels` pointers into the FIFO. A null channel fills with 0, or
     // with the mean of sumLeftCh and sumRightCh if it is fallbackSumChannel. Samples that do not fit are dropped.

@@ -272,12 +272,7 @@ class MatrixEditor final : public Panel {
             dragSlot_ = h.slot;
             button_ = e.button_id;
             lastX_ = e.position.x;
-            if (s.source == kNoSource) {
-                s.source = 1; // a bar dragged on an empty slot gives it the first source
-                withDest(s);
-                context_.model.setRoute(h.slot, s);
-            }
-            dragRoute_ = context_.model.route(h.slot);
+            dragRoute_ = s;
         }
         redraw();
     }
@@ -294,7 +289,13 @@ class MatrixEditor final : public Panel {
         }
         const Row r = row(dragSlot_);
         const float delta = (e.position.x - lastX_) / (r.amtW * 0.5f) * (e.isShiftDown() ? 0.1f : 1.0f);
+        if (delta == 0.0f)
+            return;
         lastX_ = e.position.x;
+        if (s.source == kNoSource) {
+            s.source = 1; // a bar dragged on an empty slot gives it the first source
+            withDest(s);
+        }
         s.amount = std::clamp(s.amount + delta, -1.0f, 1.0f);
         context_.model.setRoute(dragSlot_, s);
         dragRoute_ = context_.model.route(dragSlot_);
