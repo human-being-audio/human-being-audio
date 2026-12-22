@@ -253,7 +253,7 @@ class MacInstallerTests(Planned):
         self.assertIn('"$packages/$key-$component.pkg"', script)
         self.assertIn('--identifier "$BUNDLE.notices"', script)
         self.assertIn('"$packages/$PRODUCT-notices.pkg"', script)
-        self.assertIn("done 3< <(plugin_list)", script)
+        self.assertIn("plugins=$(plugin_list)\n", script)
         self.assertIn('python3 "$repo/factory/release/release.py" plugins "$PRODUCT"', script)
         for component in release.MAC_COMPONENTS.values():
             self.assertRegex(script, rf'(?m)^ +package "[^"]+" "[^"]+" "\$key" "\$identifier" {component} ')
@@ -446,6 +446,34 @@ class WindowsInstallerTests(Planned):
             test,
             "windows-bundle-test.ps1 checks that a rerun leaves a plug-in registered as newer alone",
         )
+
+    def test_a_former_slugs_entry_goes_only_when_it_points_at_this_folder(self):
+        # Subprint 2.3.0 was released as `lineage` into Human Being Audio\\Subprint; Shearline went into its own folder.
+        slug, name, version = (self.manifest["products"][0][key] for key in ("slug", "name", "version"))
+        former = {slug: [{"slug": "old-name", "name": name}]}
+        key = f'"{release.UNINSTALL_KEY}old-name"'
+        with mock.patch.object(release.catalog, "former", return_value=former):
+            script = bundle.nsis(self.manifest)
+            product = release.nsis(slug, release.plugins(release.product(slug))[0], None)
+        for text, folder in ((script, f"$INSTDIR\\{name}"), (script, "$INSTDIR"), (product, "$INSTDIR")):
+            self.assertIn(
+                f'  ReadRegStr $R0 HKLM {key} "UninstallString"\n'
+                f"  ${{If}} $R0 == '\"{folder}\\Uninstall.exe\"'\n"
+                f"    DeleteRegKey HKLM {key}\n"
+                "  ${EndIf}\n",
+                text,
+            )
+        self.assertIn(
+            f'!insertmacro KeepNewerFormer ${{{bundle._section(slug)}}} "old-name" "{name}" "{version}"', script
+        )
+        self.assertNotIn("old-name", bundle.nsis(self.manifest))
+        nsi = (HERE / "windows.nsi").read_text(encoding="utf-8-sig")
+        install, uninstall = nsi.split('Section "Uninstall"')
+        for section in (install, uninstall):
+            self.assertIn("!insertmacro DropFormerEntries", section)
+        bundled = (HERE / "windows-bundle.nsi").read_text(encoding="utf-8-sig")
+        guard = bundled[bundled.index("!macro KeepNewerFormer _SECTION _SLUG _NAME _VERSION") :]
+        self.assertIn('${If} $R2 == "${_NAME}"', guard[: guard.index("!macroend")])
 
     def test_strings_are_escaped_for_nsis(self):
         self.assertEqual(release.nsis_string('A "$" B'), '"A $\\"$$$\\" B"')

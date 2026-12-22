@@ -874,7 +874,8 @@ class NativeQualityTests(unittest.TestCase):
         for path in (".github/workflows/macos-product.yml", ".github/actions/macos-plugin/action.yml"):
             with self.subTest(path=path):
                 mac_plan = native.plan_checks(self.products, [path])
-                self.assertEqual(mac_plan["jobs"], ["macos"])
+                # The release tests scan every workflow, not the local actions.
+                self.assertEqual(mac_plan["jobs"], ["macos"] + ["factory"] * path.startswith(".github/workflows/"))
                 self.assertEqual(mac_plan["macos"], ["future-instrument", *ranked])
                 self.assertEqual(mac_plan["macos_batches"], [" ".join(["future-instrument", *ranked])])
 
@@ -1192,7 +1193,8 @@ class NativeQualityTests(unittest.TestCase):
             "cmake/macos-build-tools.sh",
         ):
             self.assertTrue(path.startswith(native.PLATFORM_CI_INPUTS))
-            self.assertEqual(self.pull_request([path])["jobs"], [])
+            scanned = ["factory"] if path.startswith(".github/workflows/") else []
+            self.assertEqual(self.pull_request([path])["jobs"], scanned)
         for path in (
             ".github/workflows/livecut.yml",
             "factory/release/pluginval.sh",
@@ -1314,8 +1316,7 @@ class NativeQualityTests(unittest.TestCase):
             "range at a time and a waiting build is replaced, not run beside the others",
         )
         green = re.search(
-            r"(?ms)^      - id: green\n        if: github\.event_name == 'schedule' \|\| github\.event_name == "
-            r"'workflow_dispatch'\n(.*?)^      - id: plan\n"
+            r"(?ms)^      - id: green\n        if: github\.event_name == 'workflow_dispatch'\n(.*?)^      - id: plan\n"
             r"        env:\n          BASE: \$\{\{ github\.event\.pull_request\.base\.sha \|\| "
             r"github\.event\.merge_group\.base_sha \|\| steps\.green\.outputs\.sha \}\}\n",
             workflow,
@@ -1949,9 +1950,21 @@ class NativeQualityTests(unittest.TestCase):
             ".github/workflows/archive-backfill.yml",
             ".github/workflows/store-watch.yml",
             ".github/workflows/retire.yml",
+            ".github/workflows/queue-watch.yml",
+            ".github/workflows/verify-downloads.yml",
+            ".github/workflows/added-later.yml",
         ):
             with self.subTest(workflow=workflow):
                 self.assertEqual(native.plan_checks(self.products, [workflow])["jobs"], ["factory"])
+
+    def test_every_file_the_release_tests_read_runs_them(self):
+        # test_release.py and test_bundle.py read each plug-in's formats from its own CMakeLists.txt, and
+        # test_notices.py holds the notices to what notices.py writes.
+        for path in ("products/cutline/plugin/CMakeLists.txt", "products/cutline/CMakeLists.txt"):
+            for event in native.EVENTS:
+                with self.subTest(path=path, event=event):
+                    self.assertIn("factory", native.plan_checks(self.products, [path], event=event)["jobs"])
+        self.assertEqual(native.plan_checks(self.products, ["THIRD-PARTY-NOTICES.txt"])["jobs"], ["factory"])
 
     def test_quality_unit_tests_leave_the_plan_to_the_other_changes(self):
         research = [f"research/performance/{name}" for name in ("README.md", "probe.cpp", "report.py", "run.py")]
@@ -2005,7 +2018,6 @@ class NativeQualityTests(unittest.TestCase):
                 "film/pyproject.toml",
                 "film/uv.lock",
                 "film/music/requirements.txt",
-                ".git-blame-ignore-revs",
                 "film/delivery.py",
                 "film/tests/run_ci.py",
                 ".claude/skills/hba-preset-macros/scripts/macro_audit.py",
