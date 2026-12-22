@@ -144,6 +144,57 @@ TEST_CASE("Bypass preserves each dry sample on both outputs of a mono track", "[
     processor.releaseResources();
 }
 
+TEST_CASE("Bypass releases the note and the bend Afterbar is sending, and passes incoming MIDI on",
+          "[host][midi-out]") {
+    Processor p;
+    Transport head;
+    head.info.setBpm(120.);
+    head.info.setPpqPosition(0.);
+    head.info.setIsPlaying(true);
+    p.setPlayHead(&head);
+    p.prepareToPlay(48000, 256);
+    Song s;
+    Clip c{s.grid, 1, {{0, 57, 3000, 84}}};
+    c.bends = {{0, 12288}, {3000, 8192}};
+    s.lane().a = std::make_shared<Clip>(c);
+    s.lane().channel = 3;
+    p.output.publish(s, Send::focus);
+    juce::AudioBuffer<float> audio(2, 256);
+    audio.clear();
+    using Events = std::vector<std::vector<int>>;
+    // Channel and pitch wheel, or channel, key and velocity, after the sample each falls on.
+    auto block = [&](int index, bool bypassed, juce::MidiBuffer midi = {}) {
+        head.info.setPpqPosition(index * 256 / 24000.);
+        bypassed ? p.processBlockBypassed(audio, midi) : p.processBlock(audio, midi);
+        Events events;
+        for (auto e : midi) {
+            const auto m = e.getMessage();
+            if (m.isPitchWheel())
+                events.push_back({e.samplePosition, m.getChannel(), m.getPitchWheelValue()});
+            else
+                events.push_back(
+                    {e.samplePosition, m.getChannel(), m.getNoteNumber(), m.isNoteOn() ? m.getVelocity() : 0});
+        }
+        return events;
+    };
+    const Events start{{0, 3, 12288}, {0, 3, 57, 84}};
+    REQUIRE(block(0, false) == start);
+    REQUIRE(block(1, false).empty());
+    // The same key on the same channel, at the sample the releases take: they go first, or they would end it.
+    juce::MidiBuffer played;
+    played.addEvent(juce::MidiMessage::noteOn(3, 57, juce::uint8(90)), 0);
+    CHECK(block(2, true, played) == Events{{0, 3, 8192}, {0, 3, 57, 0}, {0, 3, 57, 90}});
+    CHECK(block(3, true).empty());
+    CHECK(block(4, true, played) == Events{{0, 3, 57, 90}});
+    // The clip is still at the same note when the bypass ends.
+    auto resumed = block(5, false);
+    std::ranges::sort(resumed);
+    auto expected = start;
+    std::ranges::sort(expected);
+    CHECK(resumed == expected);
+    p.setPlayHead(nullptr);
+}
+
 TEST_CASE("The print sheet follows the quieter input during host bypass", "[host]") {
     afterbar::Processor processor;
     processor.monitor.enabled = true;

@@ -123,8 +123,32 @@ void Processor::monitorInput(juce::AudioBuffer<float>& audio, const juce::MidiBu
     }
 }
 
+void Processor::addSent(juce::MidiBuffer& midi, int count) {
+    for (int i = 0; i < count; ++i) {
+        auto m = output.messages[i];
+        unsigned char bytes[]{static_cast<unsigned char>((m.velocity ? 0x90 : 0x80) + m.channel - 1),
+                              static_cast<unsigned char>(m.pitch), static_cast<unsigned char>(m.velocity)};
+        if (m.pitch < 0)
+            midi.addEvent(juce::MidiMessage::pitchWheel(m.channel, m.velocity), m.sample);
+        else
+            midi.addEvent(bytes, 3, m.sample);
+    }
+}
+
 void Processor::processBlockBypassed(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
     monitorInput(audio, midi);
+    // A stopped clock releases every note and wheel still sounding. The releases go before the incoming MIDI, which
+    // may play the same keys.
+    if (const int count = output.render(Clock{}, sampleRate.load(), audio.getNumSamples())) {
+        passing.clear();
+        // SysEx is left out: a message longer than the reserve would allocate here, on the audio thread.
+        for (auto event : midi)
+            if (event.numBytes <= 3)
+                passing.addEvent(event.data, event.numBytes, event.samplePosition);
+        midi.clear();
+        addSent(midi, count);
+        midi.addEvents(passing, 0, -1, 0);
+    }
     if (standaloneApp())
         audio.clear();
 }
@@ -146,16 +170,7 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     if (standaloneApp())
         audio.clear();
     midi.clear();
-    int count = output.render(clock, sampleRate.load(), audio.getNumSamples(), &sending);
-    for (int i = 0; i < count; ++i) {
-        auto m = output.messages[i];
-        unsigned char bytes[]{static_cast<unsigned char>((m.velocity ? 0x90 : 0x80) + m.channel - 1),
-                              static_cast<unsigned char>(m.pitch), static_cast<unsigned char>(m.velocity)};
-        if (m.pitch < 0)
-            midi.addEvent(juce::MidiMessage::pitchWheel(m.channel, m.velocity), m.sample);
-        else
-            midi.addEvent(bytes, 3, m.sample);
-    }
+    addSent(midi, output.render(clock, sampleRate.load(), audio.getNumSamples(), &sending));
     if (audio.getNumChannels() && audio.getNumSamples()) {
         auto* left = audio.getWritePointer(0);
         auto* right = audio.getNumChannels() > 1 ? audio.getWritePointer(1) : nullptr;
