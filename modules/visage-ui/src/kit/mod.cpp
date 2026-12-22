@@ -278,11 +278,6 @@ void carryCancel(Context& ctx) {
 namespace {
 constexpr float kSourceGap = 17.0f;    // design px between two sources
 constexpr float kColumnMargin = 16.0f; // what a narrow column keeps at its edge, where a finger can still land
-// The cards above a strip are dragged to their lower edge.
-class SourceSpot final : public Hotspot, public hba::ui::KeepsToRow {
-  public:
-    using Hotspot::Hotspot;
-};
 } // namespace
 
 SourceStrip::SourceStrip(Context& context, std::vector<int> sources) : context_(context) {
@@ -290,7 +285,7 @@ SourceStrip::SourceStrip(Context& context, std::vector<int> sources) : context_(
         Chip chip;
         chip.source = source;
         chip.label = tagOf(context_.model, source);
-        chip.spot = std::make_unique<SourceSpot>(
+        chip.spot = std::make_unique<RowHotspot>(
             context_,
             [this, source] {
                 const std::string name = source == kNoSource ? std::string("Modulation matrix")
