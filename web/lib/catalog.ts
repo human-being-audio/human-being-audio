@@ -303,7 +303,7 @@ const PRODUCT_DETAILS = {
     features: [
       [
         "Non-destructive Gen-3 Strata resampler & Freeze",
-        "Print 1–4 bar loops in-plugin, stack up to four generations with instant step-back, scrub or dual-Hann Freeze windows with click-free equal-power crossfades and 4-level anti-aliased mipmaps, route Parallel or live Re-Sculpt across a tunable 140–2400 Hz crossover, or drop in audio stems with YIN pitch detection and Lanczos resampling.",
+        "Print 1–4 bar loops in-plugin, stack them, then open any earlier print, change the sound it was made from and hear every later one follow. Scrub or dual-Hann Freeze windows with click-free equal-power crossfades and 4-level anti-aliased mipmaps, route Parallel or live Re-Sculpt across a tunable 140–2400 Hz crossover, or drop in audio stems with YIN pitch detection and Lanczos resampling.",
       ],
       [
         "8 Reese & digital cores, dual filters & 14 drives",

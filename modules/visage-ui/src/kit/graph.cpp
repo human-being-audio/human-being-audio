@@ -230,6 +230,11 @@ bool Graph::holds(int handle) const {
     return std::any_of(holds_.begin(), holds_.end(), [handle](const Hold& h) { return h.handle == handle; });
 }
 
+bool Graph::inPlay(const Handle& h) const {
+    const auto& m = ctx_.model;
+    return (h.x < 0 && h.y < 0) || (h.x >= 0 && m.inPlay(h.x)) || (h.y >= 0 && m.inPlay(h.y));
+}
+
 float Graph::key() const {
     auto& m = ctx_.model;
     float k = static_cast<float>(ctx_.hoverSource * 7 + ctx_.dragSource * 13 + ctx_.dropTarget * 17) +
@@ -240,6 +245,8 @@ float Graph::key() const {
         const float w = static_cast<float>(i + 1) * 1.618f;
         if (!isShown(i))
             k += w * 0.29f;
+        if (!inPlay(h))
+            k += w * 0.41f;
         for (int id : {h.x, h.y}) {
             if (id >= 0)
                 k += m.get(id) * w;
@@ -354,6 +361,8 @@ void Graph::drawHandles(visage::Canvas& canvas) {
         const visage::Point u = unitOf(i), p = unitOf(i, true);
         const float sx = toX(u.x), sy = toY(u.y);
         const float g = glow_[i].value;
+        // As dim as a tape out of play, and as whole as one in the hand.
+        const float presence = inPlay(h) ? 1.0f : lerp(kOutOfPlay, 1.0f, std::min(1.0f, g / 0.6f));
 
         // Where modulation plays it, trailing from where it is set.
         if (live && (h.liveX || h.liveY || h.place)) {
@@ -384,7 +393,7 @@ void Graph::drawHandles(visage::Canvas& canvas) {
         }
         canvas.setColor(hba::ui::colour::lerpArgb(t.bg, t.ink, g));
         canvas.circle(sx - r, sy - r, 2.0f * r);
-        canvas.setColor(lit || landing ? t.accent : (canLand ? t.inkA(0.5f) : t.ink));
+        canvas.setColor(lit || landing ? t.accent : t.inkA(canLand ? 0.5f : presence));
         canvas.ring(sx - r, sy - r, 2.0f * r, px(lit || landing ? 1.6f : 1.3f));
 
         // Its name and values while hovered or held.

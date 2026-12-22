@@ -6,6 +6,7 @@
 
 #include <hba/kit/snapshot_gestures.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -15,16 +16,27 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
   public:
     explicit FakeModel(double time = 1.25);
 
-    float get(ParamId id) const override { return params_[id]; }
-    void set(ParamId id, float real) override { params_[id] = clampValue(spec(id), real); }
+    float get(ParamId id) const override { return (printHolds(id) ? edited() : live_).params[id]; }
+    void set(ParamId id, float real) override {
+        edit(printHolds(id), [&](Patch& patch) { patch.params[id] = clampValue(spec(id), real); });
+    }
 
-    ModRoute modRoute(int slot) const override { return routes_[static_cast<std::size_t>(slot)]; }
-    void setModRoute(int slot, const ModRoute& route) override { routes_[static_cast<std::size_t>(slot)] = route; }
-    Curve modCurve(int mod) const override { return curves_[static_cast<std::size_t>(mod)]; }
-    void setModCurve(int mod, const Curve& curve) override { curves_[static_cast<std::size_t>(mod)] = curve; }
+    ModRoute modRoute(int slot) const override { return edited().routes[static_cast<std::size_t>(slot)]; }
+    void setModRoute(int slot, const ModRoute& route) override {
+        edit(true, [&](Patch& patch) { patch.routes[static_cast<std::size_t>(slot)] = route; });
+    }
+    Curve modCurve(int mod) const override { return edited().curves[static_cast<std::size_t>(mod)]; }
+    void setModCurve(int mod, const Curve& curve) override {
+        edit(true, [&](Patch& patch) { patch.curves[static_cast<std::size_t>(mod)] = curve; });
+    }
 
-    std::string macroName(int k) const override { return macroNames_[static_cast<std::size_t>(k)]; }
-    void setMacroName(int k, const std::string& name) override { macroNames_[static_cast<std::size_t>(k)] = name; }
+    std::string macroName(int k) const override { return edited().macroNames[static_cast<std::size_t>(k)]; }
+    void setMacroName(int k, const std::string& name) override {
+        edit(true, [&](Patch& patch) { patch.macroNames[static_cast<std::size_t>(k)] = name; });
+    }
+    bool inPlay(int id) const override {
+        return open_ == 0 || printHears(static_cast<ParamId>(id), open_ == 2 ? PrintKind::first : PrintKind::stacked);
+    }
     std::vector<std::string> favourites() const override { return favourites_; }
     bool setFavourites(const std::vector<std::string>& keys) override {
         favourites_ = keys;
@@ -53,14 +65,23 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     void stepPreset(int delta) override;
     void savePreset() override {}
 
-    PrintState printState() const override { return hasPrint_ ? PrintState::ready : PrintState::idle; }
+    PrintState printState() const override {
+        return rendering_ > 0 ? PrintState::printing : tiles_.empty() ? PrintState::idle : PrintState::ready;
+    }
     std::uint64_t printRevision() const override { return printRevision_; }
-    std::string printLabel() const override { return printLabel_; }
-    std::array<float, PrintBuffer::kWaveformPoints> printPeaks() const override { return printPeaks_; }
-    bool canStepBackPrint() const override { return generation_ > 2; }
+    std::string printLabel() const override;
+    std::array<float, PrintBuffer::kWaveformPoints> printPeaks() const override;
+    bool canStepBackPrint() const override { return prints_.size() > 1; }
+    bool canStackPrint() const override { return prints_.size() < static_cast<std::size_t>(kMaxPresetPrints); }
     void triggerPrint(bool stackGeneration) override;
     void stepBackPrint() override;
     void clearPrint() override;
+    void loadAudioFile() override;
+    const std::vector<PrintTile>& prints() const override { return tiles_; }
+    int openPrint() const override { return open_; }
+    void setOpenPrint(int generation) override;
+    bool printSolo() const override { return solo_; }
+    void setPrintSolo(bool on) override { solo_ = on && open_ > 0; }
 
     ResampleState resampleState() const override { return resampleState_; }
     void resample() override { resampleState_ = ResampleState::ready; }
@@ -69,18 +90,28 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     bool loadFile(const std::string& path);
     void loadBank(const std::string& presetPath);
     void note(bool on) { gate_ = on; }
-    void setParamLive(ParamId id, float real) { params_[id] = clampValue(spec(id), real); }
+    void setParamLive(ParamId id, float real) { live_.params[id] = clampValue(spec(id), real); }
     void setAudition(bool down) override { gesture(auditioning_, down); }
     int openGestures() const { return SnapshotGestures::openGestures() + auditioning_; }
 
   private:
-    void compute();
-    void synthPrintPeaks(int gen);
+    // A print as the plug-in keeps it, without its sound: none of a recipe for an import.
+    struct Made {
+        std::optional<PrintRecipe> recipe;
+    };
 
-    Params params_ = Params::defaults();
-    ModRoutes routes_ = defaultRoutes();
-    ModCurves curves_ = defaultModCurves();
-    MacroNames macroNames_ = defaultMacroNames();
+    void compute();
+    void remake(std::size_t from = 0);
+    void remakeDone();
+    const Patch& edited() const { return open_ > 0 ? *prints_[static_cast<std::size_t>(open_ - 2)].recipe : live_; }
+    template <class Change> void edit(bool held, const Change& change) {
+        if (open_ == 0 || !held)
+            return change(live_);
+        change(*prints_[static_cast<std::size_t>(open_ - 2)].recipe);
+        remake(static_cast<std::size_t>(open_ - 2));
+    }
+
+    Patch live_;
     std::vector<std::string> favourites_;
     hba::kit::ShapeLibrary shapes_;
     std::vector<Preset> bank_;
@@ -89,12 +120,12 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     double time_ = 0.0;
     bool gate_ = true;
 
-    bool hasPrint_ = false;
+    std::vector<Made> prints_;
+    std::vector<PrintTile> tiles_;
     std::uint64_t printRevision_ = 1;
-    int generation_ = 0;
-    int printRoot_ = 29;
-    std::string printLabel_ = "GEN 1 LIVE";
-    std::array<float, PrintBuffer::kWaveformPoints> printPeaks_{};
+    int open_ = 0;
+    int rendering_ = 0; // frames until the prints are made
+    bool solo_ = false;
     ResampleState resampleState_ = ResampleState::idle;
 
     bool auditioning_ = false;

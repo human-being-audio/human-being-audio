@@ -45,27 +45,18 @@ PluginProcessor::PluginProcessor()
     : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       state(*this, nullptr, "Lineage", hba::host::makeParameterLayout(kParams)), values_(state, kParams),
       curves(state, defaultModCurves(), juce::Identifier("LineageCurves"), true), matrix(state),
-      printStore([this](PrintHandle print) { engine_.publishPrint(std::move(print)); }),
+      printStore([this](const PrintStore::Playing& playing) { play(playing); }),
       presets(
           state, curves, matrix,
-          [this](const Params& p, const ModRoutes& r, const ModCurves& c, bool autoPrint, int printRoot,
-                 int printStacks) {
-              if (autoPrint) {
-                  const auto perf = lastPerformance();
-                  // Deterministic canonical bass root from preset (never random previously played note!).
-                  printStore.triggerPrint(p, r, c, currentSampleRate(), perf.bpm, printRoot, false, printStacks);
-              } else {
-                  printStore.clear();
-              }
+          [this](const Preset& preset) {
+              printStore.setPrints(printRecipes(preset, currentSampleRate(), lastPerformance().bpm));
           },
-          [this](bool& hasPrint, int& rootMidi, int& stacks) {
-              if (const auto audio = printStore.snapshot().audio) {
-                  hasPrint = true;
-                  rootMidi = audio->rootMidiNote;
-                  stacks = std::clamp(audio->generation - 2, 0, 2);
-              } else {
-                  hasPrint = false;
-              }
+          [this](Preset& preset) {
+              if (const auto recipes = printStore.recipes(); !recipes.empty())
+                  keepPrints(preset, recipes);
+              else if (const auto print = printStore.playing()) // over an import: made again from the preset's sound
+                  keepPrints(preset, std::vector(static_cast<std::size_t>(std::clamp(print->generation - 1, 1, 3)),
+                                                 PrintRecipe{preset, 48000.0, 172.0, print->rootMidiNote}));
           }) {
     for (const auto& s : kParams)
         state.addParameterListener(std::string(s.key), this);
@@ -91,8 +82,10 @@ void PluginProcessor::prepareEngine() {
     const Params p = values_.snapshot();
     const auto qualityIdx = static_cast<std::size_t>(renderQuality.played(p.choice(ParamId::quality), isNonRealtime()));
     engine_.prepare(currentSampleRate(), blockSize_, kQualityFactors[qualityIdx]);
-    engine_.setModCurves(curves.all());
-    engine_.setRoutes(matrix.routes());
+    audioCurves_ = curves.all();
+    audioRoutes_ = matrix.routes();
+    audioSolo_ = solo_.get();
+    applyPatch();
     auditionPlaying_ = false;
     const int bendChoice = std::clamp(p.choice(ParamId::bendRange), 0, static_cast<int>(kBendSemitones.size()) - 1);
     lastBendChoice_ = bendChoice;
@@ -103,6 +96,27 @@ void PluginProcessor::prepareEngine() {
     engine_.resetChannels();
     resetMidiParser_.store(false, std::memory_order_relaxed);
     setLatencySamples(engine_.latencySamples());
+}
+
+void PluginProcessor::play(const PrintStore::Playing& playing) {
+    Solo solo;
+    if (playing.solo)
+        solo = {true, playing.kind, playing.solo->params, printedRoutes(playing.solo->routes), playing.solo->curves};
+    engine_.publishPrint(playing.print);
+    solo_.set(solo);
+}
+
+void PluginProcessor::applyPatch() noexcept {
+    engine_.setModCurves(audioSolo_.on ? audioSolo_.curves : audioCurves_);
+    engine_.setRoutes(audioSolo_.on ? audioSolo_.routes : audioRoutes_);
+}
+
+void PluginProcessor::setNonRealtime(bool offline) noexcept {
+    AudioProcessor::setNonRealtime(offline);
+    if (offline) {
+        printStore.setSolo(false);
+        printStore.waitForIdle(30000);
+    }
 }
 
 void PluginProcessor::schedulePrepare() {
@@ -234,7 +248,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         return;
     }
 
-    const Params params = values_.snapshot();
+    const bool newCurves = curves.pull(audioCurves_), newRoutes = matrix.pull(audioRoutes_);
+    if (solo_.pull(audioSolo_) || newCurves || newRoutes)
+        applyPatch();
+    const Params live = values_.snapshot();
+    const Params params = audioSolo_.on ? soloParams(audioSolo_.params, live, audioSolo_.kind) : live;
     if (resetMidiParser_.exchange(false, std::memory_order_acq_rel)) {
         lastBendChoice_ = -1;
         lastMpe_ = mpe.on();
@@ -256,10 +274,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine_.allNotesOff();
         engine_.resetChannels();
     }
-    if (curves.pull(audioCurves_))
-        engine_.setModCurves(audioCurves_);
-    if (matrix.pull(audioRoutes_))
-        engine_.setRoutes(audioRoutes_);
 
     const bool wantAudition = auditionWanted_.load(std::memory_order_relaxed);
     if (wantAudition != auditionPlaying_) {
@@ -306,17 +320,11 @@ PluginProcessor::Performance PluginProcessor::lastPerformance() const noexcept {
 void PluginProcessor::triggerPrint(bool stackGeneration) {
     const auto perf = lastPerformance();
     const Params p = currentParams();
-    const int soundingRoot = soundingMidiFor(perf.note, p);
-    printStore.triggerPrint(p, matrix.routes(), curves.all(), currentSampleRate(), perf.bpm, soundingRoot,
-                            stackGeneration);
-}
-
-void PluginProcessor::triggerPrintSync(bool stackGeneration) {
-    const auto perf = lastPerformance();
-    const Params p = currentParams();
-    const int soundingRoot = soundingMidiFor(perf.note, p);
-    printStore.renderSync(p, matrix.routes(), curves.all(), currentSampleRate(), perf.bpm, soundingRoot,
-                          stackGeneration);
+    printStore.print({{p, matrix.routes(), curves.all(), matrix.macroNames()},
+                      currentSampleRate(),
+                      perf.bpm,
+                      soundingMidiFor(perf.note, p)},
+                     stackGeneration);
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }
@@ -343,7 +351,10 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     matrix.reloadFromState();
     if (lanes)
         matrix.setRoutes(*lanes);
-    printStore.restoreSession(std::move(print), currentParams(), matrix.routes(), curves.all(), currentSampleRate());
+    printStore.recoverLegacy(print, {currentParams(), matrix.routes(), curves.all(), matrix.macroNames()},
+                             currentSampleRate());
+    printStore.restore(std::move(print));
+    printStore.waitForIdle(30000); // a host may bounce as soon as the session is open
     resampler.invalidate();
     resetMidiParser_.store(true, std::memory_order_release);
     history = {};

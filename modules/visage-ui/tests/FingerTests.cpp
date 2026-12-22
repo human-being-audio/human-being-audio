@@ -541,8 +541,12 @@ TEST_CASE("A finger picks an option from an open menu", "[kit][touch][menu]") {
 TEST_CASE("A finger's press shows no focus ring", "[kit][touch]") {
     struct Control : visage::Frame {
         Control() { setAcceptsKeystrokes(true); }
-        void focusChanged(bool focused, bool clicked) override { cue.changed(focused, clicked); }
+        void focusChanged(bool focused, bool clicked) override {
+            cue.changed(focused, clicked);
+            presses += focused ? 1 : 0;
+        }
         hba::ui::FocusVisibility cue;
+        int presses = 0;
     };
     PairModel model;
     Context context(model);
@@ -551,16 +555,10 @@ TEST_CASE("A finger's press shows no focus ring", "[kit][touch]") {
     shell.place(&control, {100.0f, 100.0f, 60.0f, 60.0f});
     shell.finish();
     shell.openOffscreen(400, 400);
-    // A window tells a control it asks for the focus, as an iPad's does, and not that it was clicked.
-    int focused = 0;
-    shell.host().touch().focus = [&](visage::Frame* frame) {
-        REQUIRE(frame == &control);
-        ++focused;
-        frame->processFocusChanged(true, false);
-    };
+    // The shell tells a control it asks for the focus, as an iPad's window does, and not that it was clicked.
     shell.finger(1, Pointer::down, 130.0f, 130.0f);
     shell.finger(1, Pointer::up, 130.0f, 130.0f);
-    REQUIRE(focused == 1);
+    REQUIRE(control.presses == 1);
     CHECK_FALSE(control.cue.visible);
 
     // Nor when a menu it opened gives the focus back.
@@ -569,7 +567,6 @@ TEST_CASE("A finger's press shows no focus ring", "[kit][touch]") {
     CHECK_FALSE(control.cue.visible);
     control.cue.keyboardUsed();
     CHECK(control.cue.visible);
-    shell.host().touch().focus = {};
     shell.release();
 }
 

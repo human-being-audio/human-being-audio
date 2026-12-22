@@ -483,6 +483,39 @@ TEST_CASE("Granular Freeze window curve, analytical RMS energy, and sync divisio
     }
 }
 
+TEST_CASE("The part of a print an editor draws from its settings is the part the engine reports playing", "[engine]") {
+    constexpr double fs = 48000.0, bpm = 172.0;
+    for (const double printRate : {44100.0, 96000.0}) {
+        ln::PrintBuffer buf;
+        buf.length = 60000;
+        buf.sampleRate = printRate;
+        buf.left.assign(60000, 0.3f);
+        buf.right.assign(60000, 0.3f);
+        buf.finalize();
+        for (const auto dir : {ln::StrataDir::forward, ln::StrataDir::reverse, ln::StrataDir::freeze})
+            for (const float pos : {0.0f, 0.4f, 1.0f})
+                for (const float span : {0.05f, 0.7f, 1.0f})
+                    for (const float stretch : {0.0f, 0.5f}) {
+                        auto p = ln::Params::defaults();
+                        p[ln::ParamId::genMix] = 0.0f;
+                        p[ln::ParamId::strataDir] = static_cast<float>(dir);
+                        p[ln::ParamId::strataPos] = pos;
+                        p[ln::ParamId::strataSpan] = span;
+                        p[ln::ParamId::grainStretch] = stretch;
+                        ln::Engine eng;
+                        eng.prepare(fs, 256, 4);
+                        eng.publishPrint(buf);
+                        std::vector<float> l(256), r(256);
+                        for (int b = 0; b < 60; ++b)
+                            eng.process(p, {bpm, 0.0, true}, l.data(), r.data(), 256);
+                        const auto drawn = ln::law::strataRegion(p, 60000.0, printRate, bpm);
+                        CAPTURE(printRate, static_cast<int>(dir), pos, span, stretch);
+                        CHECK(eng.telemetry().loopStartNorm == Catch::Approx(drawn.start).margin(1e-4));
+                        CHECK(eng.telemetry().loopEndNorm == Catch::Approx(drawn.end).margin(1e-4));
+                    }
+    }
+}
+
 TEST_CASE("Glide graph progress equals the engine's one-pole pitch smoother after the same time", "[engine]") {
     constexpr double sr = 48000.0;
     for (const double glideSec : {0.05, 0.3, 1.2}) {

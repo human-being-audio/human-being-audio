@@ -21,6 +21,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace hba::kit {
@@ -63,7 +64,9 @@ int runSnapshotMain(int argc, char** argv, ModelT& model, const SnapshotTool& to
     const std::optional<float> displayScale = takeDisplayScale(argc, argv, tool.name);
     if (!displayScale)
         return 2;
-    if (argc < 2 || (std::string(argv[1]) == "--script" && argc < 3)) {
+    // Any other option in the picture's place (--help) would be written as a file of that name.
+    const bool script = argc > 1 && std::string_view(argv[1]) == "--script";
+    if (argc < (script ? 3 : 2) || (!script && std::string_view(argv[1]).starts_with('-'))) {
         std::fprintf(stderr,
                      "usage: %s <out.png> [preset.json|-] [focus] [tab] [width height] [--play] [--display-scale S]\n"
                      "       %s --script FILE [--no-shots] [preset.json] [--display-scale S]\n",
@@ -82,7 +85,7 @@ int runSnapshotMain(int argc, char** argv, ModelT& model, const SnapshotTool& to
         return true;
     };
     const std::string first = argv[1];
-    if (first == "--script") {
+    if (script) {
         int at = 3;
         const bool saveShots = !(argc > at && std::string(argv[at]) == "--no-shots");
         if (!saveShots)

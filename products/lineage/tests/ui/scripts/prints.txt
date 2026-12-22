@@ -1,0 +1,177 @@
+# The Strata card's prints: tiles that open a print for editing, Solo, Done, by mouse, keyboard and finger.
+# In window coords the tiles are y=213..249 from x=900, the card's first buttons y=280..306, the second y=312..338.
+focus 2
+tick 10
+# CLEAR leaves no tile; PRINT makes the first and STACK the next, two at once while the first still renders.
+down 1180 293
+up 1180 293
+expect prints 0
+down 943 293
+up 943 293
+expect prints 1
+down 1040 293
+up 1040 293
+expect prints 2
+tick 40
+expect prints.open 0
+# A press opens the first print; the same press closes it.
+down 940 231
+up 940 231
+expect prints.open 2
+down 940 231
+up 940 231
+expect prints.open 0
+# With a print open the controls are that print's: Filter 1's cutoff changes there, and the live sound keeps its own.
+# (Its number is at 940,508.)
+down 940 508
+up 940 508
+type 900
+expect filt1Hz 900 1
+down 940 231
+up 940 231
+expect prints.open 2
+down 940 508
+up 940 508
+type 300
+expect filt1Hz 300 1
+down 1130 293
+up 1130 293
+expect prints.open 0
+expect filt1Hz 900 1
+# The second print kept its own as well, and the first remembers the edit.
+down 1030 231
+up 1030 231
+expect prints.open 3
+expect filt1Hz 2200 1
+down 940 231
+up 940 231
+expect prints.open 2
+expect filt1Hz 300 1
+# SOLO is a switch, and LIVE closes the print and ends it.
+down 975 293
+up 975 293
+expect prints.solo 1
+down 975 293
+up 975 293
+expect prints.solo 0
+down 975 293
+up 975 293
+expect prints.solo 1
+down 1099 231
+up 1099 231
+expect prints.open 0
+expect prints.solo 0
+# The first print reads no other, so its wave takes no scrub (y=136..208); the second reads the first's.
+down 940 231
+up 940 231
+expect strataPos 0.06 0.001
+down 1054 170
+drag 1100 170
+up 1100 170
+expect strataPos 0.06 0.001
+down 1030 231
+up 1030 231
+expect prints.open 3
+down 1054 170
+drag 1100 170
+up 1100 170
+expect strataPos 0.65 0.02
+expect gestures 0
+# By keyboard: the arrows walk the row, Return opens and closes.
+down 1099 231
+up 1099 231
+expect prints.open 0
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+focused GEN 2
+key Return
+expect prints.open 2
+key Return
+expect prints.open 0
+key Right
+focused GEN 3
+key Return
+expect prints.open 3
+key Right
+focused Live sound
+key Return
+expect prints.open 0
+# DONE goes when it is pressed, so the keyboard moves to the live sound's tile.
+key Left
+key Return
+expect prints.open 3
+tick 2
+key Tab
+key Tab
+focused Solo the open print, off
+key Return
+focused Solo the open print, on
+key Tab
+focused Close the open print
+key Return
+expect prints.open 0
+tick 2
+focused Live sound, shown
+# By finger, whose square is wider than the tile.
+touch on
+tick 5
+finger 1 down 940 231
+finger 1 up 940 231
+expect prints.open 2
+finger 1 down 1130 293
+finger 1 up 1130 293
+expect prints.open 0
+touch off
+tick 5
+# A chain longer than the row shows its last four (x=920..971, a print every 55.5) between steps to either end.
+down 1040 293
+up 1040 293
+down 1040 293
+up 1040 293
+down 1040 293
+up 1040 293
+down 1040 293
+up 1040 293
+expect prints 6
+tick 40
+down 945 231
+up 945 231
+expect prints.open 4
+down 908 231
+up 908 231
+tick 4
+down 945 231
+up 945 231
+expect prints.open 2
+wheel 1000 231 -2
+tick 2
+down 1185 231
+up 1185 231
+expect prints.open 0
+# BACK takes the last print off.
+down 1119 293
+up 1119 293
+expect prints 5
+# Loaded audio is one print with no settings behind it: it does not open.
+down 975 325
+up 975 325
+expect prints 1
+tick 40
+down 940 231
+up 940 231
+expect prints.open 0
+expect gestures 0
+# At rest, the note off and the pointer away, nothing repaints.
+note off
+move 640 480
+tick 180
+still 60

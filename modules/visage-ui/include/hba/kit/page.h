@@ -576,14 +576,16 @@ inline void envelopeZone(Page& page, const char* caption, int a, int d, int s, i
         const float pitch = std::max(76.0f, width / 4.0f);
         for (std::size_t i = 0; i < cells.size(); ++i) {
             const float x = page.px(left + static_cast<float>(i) * pitch), y = page.px(top + graphHeight + 12.0f);
-            caps(canvas, ctx, cells[i].first, x, y + page.px(1.5f), page.px(12.0f), 0.45f);
+            const float presence = ctx.model.inPlay(cells[i].second) ? 1.0f : kOutOfPlay;
+            caps(canvas, ctx, cells[i].first, x, y + page.px(1.5f), page.px(12.0f), 0.45f * presence);
             text(canvas, ctx, ctx.model.format(cells[i].second, ctx.model.get(cells[i].second)), x + page.px(14.0f), y,
-                 page.px(60.0f), page.px(15.0f), 11.0f, 0.85f);
+                 page.px(60.0f), page.px(15.0f), 11.0f, 0.85f * presence);
         }
     };
     page.onTick = [&ctx, a, d, s, r, last = 0.0f]() mutable {
-        const float sum =
-            ctx.model.get(a) + ctx.model.get(d) * 1.3f + ctx.model.get(s) * 1.7f + ctx.model.get(r) * 2.1f;
+        float sum = ctx.model.get(a) + ctx.model.get(d) * 1.3f + ctx.model.get(s) * 1.7f + ctx.model.get(r) * 2.1f;
+        for (const int id : {a, d, s, r})
+            sum = sum * 1.1f + (ctx.model.inPlay(id) ? 0.0f : 0.37f);
         const bool changed = sum != last;
         last = sum;
         return changed;

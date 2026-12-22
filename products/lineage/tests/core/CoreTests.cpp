@@ -107,6 +107,87 @@ TEST_CASE("Lineage 2.0 preset JSON round-trips params, matrix, MapCurves, curves
     CHECK(!loaded->routes[0].map.empty());
 }
 
+TEST_CASE("A preset keeps each print's own sound, and its recipes come out in the order they are made",
+          "[core][preset]") {
+    ln::Preset preset;
+    preset.name = "Two Prints";
+    preset.category = "Strata";
+    preset.printRoot = 31;
+    preset.params[ln::ParamId::genMix] = 0.8f;
+    preset.printStacks = 1;
+    const auto text = ln::serialisePreset(preset);
+    CHECK(text.find("\"prints\"") == std::string::npos);
+    const auto implied = ln::printRecipes(*ln::parsePreset(text), 44100.0, 120.0);
+    REQUIRE(implied.size() == 2);
+    CHECK(implied[0] == implied[1]);
+    CHECK(implied[0].params == preset.params);
+    CHECK(implied[0].root == 31);
+    CHECK(implied[0].bpm == 120.0);
+    CHECK(implied[0].sampleRate == 44100.0);
+
+    ln::Patch first = preset, second = preset;
+    first.params[ln::ParamId::detune] = 41.3f;
+    first.params[ln::ParamId::mod2Shape] = static_cast<float>(ln::ModShape::custom);
+    first.curves[1] = ln::curves::triangle();
+    first.macroNames[0] = "Growl";
+    second.routes[3] = {ln::ModSource::mod2, *ln::modDestFor(ln::ParamId::drive), 0.37f,
+                        ln::maps::make({{0.0f, 0.0f}, {0.5f, 0.25f}, {1.0f, 1.0f}})};
+    preset.prints = {first, second};
+    const auto loaded = ln::parsePreset(ln::serialisePreset(preset));
+    REQUIRE(loaded);
+    REQUIRE(loaded->prints.size() == 2);
+    CHECK(loaded->prints[0] == first);
+    CHECK(loaded->prints[1] == second);
+    const auto recipes = ln::printRecipes(*loaded, 48000.0, 172.0);
+    REQUIRE(recipes.size() == 2);
+    CHECK(static_cast<const ln::Patch&>(recipes[0]) == first);
+    CHECK(static_cast<const ln::Patch&>(recipes[1]) == second);
+    CHECK(recipes[1].root == 31);
+    CHECK(ln::parsePatch(ln::serialisePatch(first)) == first);
+
+    CHECK(ln::printRecipes(ln::Preset{}, 48000.0, 172.0).empty());
+    for (const char* bad : {R"({"prints": 3})", R"({"prints": [7]})", R"({"prints": [{"noSuchParameter": 1}]})"})
+        CHECK_FALSE(ln::parsePreset(bad));
+    CHECK_FALSE(ln::parsePatch("not json"));
+}
+
+TEST_CASE("Only what a print can hear makes it a different print", "[core][strata]") {
+    using Id = ln::ParamId;
+    const ln::PrintRecipe recipe;
+    const auto alikeWith = [&](Id id, float value, ln::PrintKind kind) {
+        auto edited = recipe;
+        edited.params[id] = value;
+        REQUIRE(edited != recipe);
+        return ln::printsAlike(recipe, edited, kind);
+    };
+    for (const auto kind : {ln::PrintKind::first, ln::PrintKind::stacked}) {
+        CHECK(alikeWith(Id::subLevel, 0.11f, kind));
+        CHECK(alikeWith(Id::outputGain, -7.0f, kind));
+        CHECK(alikeWith(Id::genMix, 0.77f, kind));
+        CHECK(alikeWith(Id::attack, 211.0f, kind));
+        CHECK_FALSE(alikeWith(Id::tone, 0.9f, kind)); // the oscillators' tone, and Filter 1's slope
+        CHECK_FALSE(alikeWith(Id::printBars, 2.0f, kind));
+        CHECK_FALSE(alikeWith(Id::macro1, 0.5f, kind));
+    }
+    // The first print records the oscillators, and a print over another records what the Strata reads of it.
+    CHECK_FALSE(alikeWith(Id::detune, 47.0f, ln::PrintKind::first));
+    CHECK(alikeWith(Id::detune, 47.0f, ln::PrintKind::stacked));
+    CHECK(alikeWith(Id::strataPos, 0.3f, ln::PrintKind::first));
+    CHECK_FALSE(alikeWith(Id::strataPos, 0.3f, ln::PrintKind::stacked));
+
+    auto named = recipe;
+    named.macroNames[0] = "Growl";
+    CHECK(ln::printsAlike(recipe, named, ln::PrintKind::first));
+    auto routed = recipe;
+    routed.routes[30] = {ln::ModSource::mod2, *ln::modDestFor(Id::subLevel), 0.4f, {}};
+    CHECK(ln::printsAlike(recipe, routed, ln::PrintKind::first));
+    routed.routes[30].dest = *ln::modDestFor(Id::drive);
+    CHECK_FALSE(ln::printsAlike(recipe, routed, ln::PrintKind::first));
+    auto faster = recipe;
+    faster.bpm = 174.0;
+    CHECK_FALSE(ln::printsAlike(recipe, faster, ln::PrintKind::first));
+}
+
 TEST_CASE("Lineage 2.0 shared motion timing resolves Free-Hz followers, feel, stepped Speed, and swing", "[core]") {
     auto p = ln::Params::defaults();
     p[ln::ParamId::mod1Mode] = static_cast<float>(ln::ModMode::freeRun);

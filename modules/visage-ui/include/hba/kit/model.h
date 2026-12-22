@@ -59,6 +59,9 @@ struct ParamInfo {
 // The empty source: an unused matrix slot, "nothing selected".
 inline constexpr int kNoSource = 0;
 
+// How much of a control shows while its parameter does not play (Model::inPlay).
+inline constexpr float kOutOfPlay = 0.3f;
+
 struct SourceInfo {
     std::string_view name; // menus: "LFO 1", "Macro 3"
     std::string_view tag;  // drawn after a control's label and on the source strip: "LFO 1", "M3"
@@ -268,6 +271,10 @@ class Model {
     // Sets the modulator's cycle to `quarters` (a shape made for four bars sets 16), joining the edit already
     // begun. False when no length the product offers is that long.
     virtual bool setCurveQuarters(int /*index*/, double /*quarters*/) { return false; }
+
+    // Whether the parameter reaches the sound the controls show now; the control of one that does not recedes to
+    // kOutOfPlay.
+    virtual bool inPlay(int /*id*/) const { return true; }
 
     // Called once per frame before anything ticks: pick up what the engine reported since the last.
     virtual void refreshVisuals() {}

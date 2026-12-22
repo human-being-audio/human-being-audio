@@ -36,12 +36,12 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
 
     void beginJoined(Id id) override {
         ++depth_;
-        if (auto* p = hostParameter(id); p != nullptr && held_[static_cast<std::size_t>(id)]++ == 0)
+        if (auto* p = hostParameter(id); p != nullptr && movesHost(id) && held_[static_cast<std::size_t>(id)]++ == 0)
             p->beginChangeGesture();
     }
 
     void set(Id id, float real) override {
-        if (auto* p = hostParameter(id))
+        if (auto* p = hostParameter(id); p != nullptr && movesHost(id))
             p->setValueNotifyingHost(p->convertTo0to1(clampValue(spec(id), real)));
     }
 
@@ -55,6 +55,10 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
   protected:
     ParameterGestureModel(core::History<Snapshot>& history, bool (*inHistory)(Id))
         : history_(history), inHistory_(inHistory) {}
+
+    // Whether a control edits its host parameter now. While the model shows a sound of its own instead (a print open in
+    // Subprint), its edits are undo steps that no host hears, and the model keeps their values.
+    virtual bool movesHost(Id /*id*/) const { return true; }
 
     // An edit that is no parameter's (the matrix, a curve) opens and closes its step as a gesture does, so a parameter
     // moved inside it joins its step.
