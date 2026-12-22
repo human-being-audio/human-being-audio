@@ -37,7 +37,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   (title bar included).
 - Live's browser was open on its Plug-ins list (other makers' names), so the wide and session crops start right of
   it, as Diptych's: video `wide` [1136, 481, 3984, 2241], gallery `session` [1136, 419, 3984, 2241]. Closing Live's
-  browser before the takes avoids this crop (Valence and Cutline were shot that way).
+  browser before the takes avoids this crop (HBA-2X9 and Cutline were shot that way).
 - The wide shots' captions then sit over the deck's left column, whose cut-off text showed beside the box. Both wide
   takes (modes, rush) used the global `mask`, which paints that column out in the video's background colour:
   `[[2492, 1081, 116, 37, "0x2a2829"], [2480, 2068, 760, 550, "0x0b0b0d"], [2480, 1918, 420, 150, "0x0b0b0d"]]`
@@ -125,7 +125,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   y about 449, x 211, 333, 456, 579, 701, 824, 946, 1069.
 - Live's browser was open on its Plug-ins list (other makers' names): the wide and session crops start right of it,
   as Crestline's: video `wide` [1146, 528, 3894, 2190], gallery `session` [1146, 466, 3894, 2190]. Closing Live's
-  browser before the takes avoids this crop (Valence and Cutline were shot that way).
+  browser before the takes avoids this crop (HBA-2X9 and Cutline were shot that way).
 - The wide shots' captions then sat over the deck's left column, cut off beside the box. The `tract` take (both wide
   shots) has its own `mask`, which repeats the badge boxes and paints the column out in the video's background:
   `[[2496, 1080, 108, 2, "0x474546"], [2496, 1082, 108, 36, "0x363334"], [2482, 2054, 750, 560, "0x0c0b0e"]]`.
@@ -477,7 +477,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   at y 99, Matrix about x 1218.
 - Live's browser was open on its Plug-ins list (other makers' names): crops as Tract Form's, video `wide` [1146, 528,
   3894, 2190], gallery `session` [1146, 466, 3894, 2190]. Closing Live's browser before the takes avoids this crop
-  (Valence and Cutline were shot that way).
+  (HBA-2X9 and Cutline were shot that way).
 - The wide shots' captions then sat over the deck's left column, cut off beside the box. The `snare` take (both wide
   shots) has its own `mask`, which repeats the badge boxes and paints the column out in the video's background:
   `[[2496, 1080, 108, 2, "0x393738"], [2496, 1082, 108, 36, "0x2a2829"], [2480, 2058, 800, 560, "0x0c0b0e"], [2480,
@@ -509,7 +509,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   -22.3 LUFS, mastered -15.5 LUFS, peak -4.9 dBFS.
 - Live's browser was open on its Plug-ins list (other makers' names): crops as Crestline's, video `wide` [1146, 528,
   3894, 2190], gallery `session` [1146, 466, 3894, 2190]. Closing Live's browser before the takes avoids this crop
-  (Valence and Cutline were shot that way).
+  (HBA-2X9 and Cutline were shot that way).
 - With that crop the title and context captions overlap the plug-in window's left edge by about 80 px, and "alog
   Reese" peeked out beside the box. The `reese` take (both wide shots) has its own `mask`, which repeats the badge
   box and paints the deck's left column out: `[[2490, 1082, 145, 36, "0x363334"], [2484, 2080, 746, 480,
@@ -623,19 +623,19 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
 - Capture: plug-in window (1240, 540, 1280, 819); Lumenverb's video `wide`, gallery `session` and badge and Post masks
   fit these frames unchanged.
 
-## Valence (re-shot 2026-12-08 on main cebd13f9, HBA-208) — no QA set; the device is cloned from Tract Form
+## HBA-2X9 (re-shot 2026-12-08 on main cebd13f9, HBA-208) — no QA set; the device is cloned from Tract Form
 - Chords, a pad and a lead, all polyphonic: `cathedral` 43 Saw Stack Cathedral (the bench on Serial 4, its Filter 1 page; Swarm
   `macro2`, Motion `macro4`) and `choir` 47 Formant Choir Drift (Motion LFO 1; Vowel `macro1`, Drift `macro4`) play Fm9,
   Dbmaj7, Ebadd9 and Cm7, one chord per bar; `horizon` 45 Split Horizon Lead (Motion Matrix; Split `macro2`, Motion
   `macro4`) plays an F minor line. All presets route and name the macros (rest 0). The horizon take is quiet (-36 dB rms):
-  `gainDb` +5 lands it within about 1 dB of the others (per-shot RMS -18.8 to -20.2 dB after mastering). Valence's six site clips come from `vl-render`, not factory/showcase; its demo chord phrase is C minor, so the lines are the set's own.
-- profiles.json: `cloneFrom` Tract Form (an instrument), `cid` `ABCDEF01-9182FAEB-48626D75-566C6E63` (the Audio Module
-  Class in `moduleinfo.json`), root `Valence`, `nameAttr` `ValencePresetName`, lane offset 1 (no sidechain bus).
-- State: root attributes `ValencePresetName`, `ValenceMatrix` ("source,dest,amount;" for 16 slots), `ValenceMatrixMaps`
-  (each route's response map, may be empty), `ValenceMacroNames` (one per line) and a `ValenceCurves` child with
+  `gainDb` +5 lands it within about 1 dB of the others (per-shot RMS -18.8 to -20.2 dB after mastering). HBA-2X9's six site clips come from `vl-render`, not factory/showcase; its demo chord phrase is C minor, so the lines are the set's own.
+- profiles.json: `cloneFrom` Tract Form (an instrument), `cid` `ABCDEF01-9182FAEB-48626D75-48327839` (the Audio Module
+  Class in `moduleinfo.json`), root `HBA2X9`, `nameAttr` `HBA2X9PresetName`, lane offset 1 (no sidechain bus).
+- State: root attributes `HBA2X9PresetName`, `HBA2X9Matrix` ("source,dest,amount;" for 16 slots), `HBA2X9MatrixMaps`
+  (each route's response map, may be empty), `HBA2X9MacroNames` (one per line) and a `HBA2X9Curves` child with
   `lane1Curve`/`lane2Curve` (the two LFOs). preset2state prints `@name`, `@matrix`, `@maps`, `@macroNames`, `@lane1Curve`,
   `@lane2Curve`. There is no version attribute.
-- Editor 1280x800 (window 1280x819) at (1240, 540), title `Valence/<track>`; accent #ff5a2a. It opens on the bench with the
+- Editor 1280x800 (window 1280x819) at (1240, 540), title `HBA-2X9/<track>`; accent #ff5a2a. It opens on the bench with the
   Source page; the Motion tabs are at y 107 in the window frame: LFO 1 x 1114, LFO 2 x 1165, Matrix x 1218. The route
   (Serial 4 / Serial 6 / Parallel / Split) is chosen by the preset.
 - Live's browser was closed, so the wide and session shots use the whole arrangement: video `wide` [372, 62, 4748,

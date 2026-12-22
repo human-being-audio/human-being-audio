@@ -48,20 +48,20 @@ CHECK(measured == Catch::Approx(probe::toDb(drawnGainAt(hz, xover, fs))).margin(
 
 ## DSP that does what its controls say
 
-The first precision review (Tract Form and Valence, 2026-12-01) found these classes of bug. Check every
+The first precision review (Tract Form and HBA-2X9, 2026-12-01) found these classes of bug. Check every
 engine for each.
 
 - **Constants per sample that depend on the rate.** Leaks, one-pole damping, noise level, sample-and-hold
   rates and delay-buffer lengths are derived from Hz and seconds at the rate the engine actually runs,
-  oversampling included. Valence's noise fell 6 dB at 4×, a triangle leak lost 6.6 dB, and a comb could not
+  oversampling included. HBA-2X9's noise fell 6 dB at 4×, a triangle leak lost 6.6 dB, and a comb could not
   tune below rate/4088. Test that level and tone hold at every Quality setting and at 44.1–192 kHz.
 - **Times are times.** Attack is the time to peak; decay and release the time to −60 dB (or say which). A
-  one-pole time constant labelled as a time is a lie: Valence's release was −27 dB at the time shown.
+  one-pole time constant labelled as a time is a lie: HBA-2X9's release was −27 dB at the time shown.
 - **Quality says what runs.** Tract Form capped its oversampling above 88.2 kHz while still saying "8×".
 - **No hidden couplings.** A level moves a level. Tract Form's Sub and Ceiling secretly set how hard the growl
   clipped (54 dB of clipping at a −6 dB ceiling), and Limit off also bypassed the clipper.
 - **No hard-wired modulation.** Aftertouch, the mod wheel and velocity act through routes the matrix shows,
-  or not at all. Valence's aftertouch moved three destinations nobody could see.
+  or not at all. HBA-2X9's aftertouch moved three destinations nobody could see.
 - **Every played value is reported.** A live dot that shows the rest value while a route moves the parameter
   hides the modulation.
 - **Big-signal pictures.** A response measured at small signal overstates a ladder's resonance at playing

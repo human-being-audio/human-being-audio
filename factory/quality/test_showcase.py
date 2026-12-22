@@ -154,15 +154,15 @@ class TestBuildShowcaseMeasureAndCheck(unittest.TestCase):
 
     def test_selected_manifest_products_rejects_empty_or_absent_slug(self) -> None:
         with self.assertRaises(ValueError):
-            build_showcase.selected_manifest_products({}, "valence")
+            build_showcase.selected_manifest_products({}, "hba-2x9")
 
     def test_product_flag_still_rejects_non_recipe_product(self) -> None:
         with (
-            mock.patch.object(sys, "argv", ["build_showcase.py", "--product", "valence"]),
+            mock.patch.object(sys, "argv", ["build_showcase.py", "--product", "hba-2x9"]),
             self.assertRaises(ValueError) as ctx,
         ):
             build_showcase.main()
-        self.assertIn("No showcase recipe for valence", str(ctx.exception))
+        self.assertIn("No showcase recipe for hba-2x9", str(ctx.exception))
 
     def test_encode_clip_measures_encoded_mp3(self) -> None:
         item = {

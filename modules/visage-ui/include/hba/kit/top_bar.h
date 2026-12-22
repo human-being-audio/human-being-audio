@@ -15,7 +15,7 @@
 namespace hba::kit {
 
 struct TopBarConfig {
-    std::string wordmark;                                                           // "valence"
+    std::string wordmark;                                                           // "hba-2x9"
     std::function<void(visage::Canvas&, float cx, float cy, float scale)> drawMark; // in the theme's ink
     std::function<void()> showAbout;
     std::function<void()> toggleLibrary;

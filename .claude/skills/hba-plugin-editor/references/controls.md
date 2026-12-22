@@ -3,7 +3,7 @@
 What each table-stakes behaviour means in practice, the edge cases that bit, and where it lives. Most of it is
 the **studio kit** (`modules/visage-ui/include/hba/kit/`, sources in `src/kit/`): a product's model
 (`hba::kit::Model`, written for it by `TypedModel` over the product's tables) gets these controls and gestures. Product
-paths below use Valence (`products/valence/`), which implements `kit::Model` by hand for its own modulation system;
+paths below use HBA-2X9 (`products/hba-2x9/`), which implements `kit::Model` by hand for its own modulation system;
 all 22 studio products now run on the kit.
 
 ## Modulation, end to end
@@ -11,7 +11,7 @@ all 22 studio products now run on the kit.
 **One source of truth.** A table in the core says, for each matrix destination: which control it moves, how
 far a full-depth route moves it (octaves for log-scaled parameters, units otherwise), and whether it is per-voice
 or shared. The engine scales routes by it; the editor draws reach from it. `core/include/vl/params.h`
-(`modDestInfo`, `modDestFor`); the kit reads it through `kit::Model::reach(param)` (Valence: `ui/src/kit_model.cpp`).
+(`modDestInfo`, `modDestFor`); the kit reads it through `kit::Model::reach(param)` (HBA-2X9: `ui/src/kit_model.cpp`).
 
 **Destinations.** Every continuous parameter is one — oscillators, filters, envelope times and sustain (applied a
 sample late through a per-voice "held" struct, cleared on note-on), LFO rate/depth, effects, glide, per-voice level.
@@ -57,7 +57,7 @@ clear; a live dot shows each route's current contribution while sounding.
   Commit on Enter or click-away **only if the text changed** (else every click rounds the value), cancel on Escape.
   While the press might still be a click, apply no value — a 1–2 px jitter must not snap the value.
 - **Parse** (`core/src/params.cpp` `parseValueText`): read exactly what `formatValue` writes — round-trip test it
-  for every unit and special form (Valence's "O1:65%", "50/50", "F1 70", "Center"). Bare numbers on time scales
+  for every unit and special form (HBA-2X9's "O1:65%", "50/50", "F1 70", "Center"). Bare numbers on time scales
   above the range in seconds are milliseconds. Pass the same parser to JUCE so a host's typed entry works. Use the
   shared unit formatting/parsing helpers in `modules/core/include/hba/core/value_text.h` and keep only product
   special forms local.
@@ -105,7 +105,7 @@ velocity resolution.
 
 Kit `pads.h` `DragPad`: a transparent frame over a picture that sets one parameter per axis (or the same
 one on both), relative or absolute per axis, with its own right-click menu and double-click reset (one undo
-step, joining an absolute jump from the first click). Valence uses it for: wavetable scrub / swarm detune
+step, joining an absolute jump from the first click). HBA-2X9 uses it for: wavetable scrub / swarm detune
 (`OscView`), the mix gauges, the filter response as cutoff×resonance (`ResponseView`, measured from the engine's
 own filter impulse), the saturator transfer curve, the mono-below marker. Curve editors snap point times to
 the grid (sixteenths of the shape's own bars by default; `edit::Gesture::setSnapDivisions`) and heights to

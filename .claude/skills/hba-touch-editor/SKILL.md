@@ -65,7 +65,7 @@ repository names.
   desktop and said so first. Touch layout belongs behind `Context::touch` or `Context::narrow`.
 - **`python3 .claude/skills/hba-touch-editor/scripts/ios_syntax.py <product>`** passes if you changed anything
   an iPad build compiles differently. No other check on this repository compiles that code.
-- **Every product that includes a changed kit header builds.** Valence has its own `Panel` and has broken alone.
+- **Every product that includes a changed kit header builds.** HBA-2X9 has its own `Panel` and has broken alone.
 
 A script may run 60 seconds, and the Debug `assertions` build is the slowest to run it. Give each window size its own
 script, as Nitride's `touch-targets-*` and `narrow-*` do (`products/halide/tests/ui/scripts`).

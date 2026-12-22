@@ -193,7 +193,7 @@ def recoil(shots):
 def floor(name):
     root, changes, patch = {
         "vitrelith": (30, [0, 8, 10, 7], "07-hollow-sub-knock"),
-        "valence": (29, [0, 8, 10, 3, 5, 8, 10, 7], "30-punch-sub-bass"),
+        "hba-2x9": (29, [0, 8, 10, 3, 5, 8, 10, 7], "30-punch-sub-bass"),
     }[name]
     pattern = []
     for n in changes:
@@ -220,7 +220,7 @@ def parts_for(name, shots):
         "halide": parts.halide,
         "vernier": parts.vernier,
         "vitrelith": parts.vitrelith,
-        "valence": parts.valence,
+        "hba-2x9": parts.hba-2x9,
     }[name]()
 
 
@@ -242,7 +242,7 @@ def sections(name, shots):
         "halide": ("half", "shuffle", "pulse", "broken"),
         "vernier": ("jungle", "half", "step", "jungle"),
         "vitrelith": ("triplet", "triplet", "half", "triplet"),
-        "valence": ("half", "shuffle", "step", "step"),
+        "hba-2x9": ("half", "shuffle", "step", "step"),
         "recoil": ("half", "broken", "jungle", "jungle"),
     }[name]
     solo = [level(filt(a, 30), -15.5) for a in parts_for(name, shots)]
@@ -300,7 +300,7 @@ def sections(name, shots):
     elif name == "vitrelith":
         layers = echo(filt(a, 145), 1 / 3, -12, 4) + 0.55 * filt(b, 200) + 0.60 * filt(c, 210) + level(floor(name), -16)
         tail = a + c * 0.63
-    elif name == "valence":
+    elif name == "hba-2x9":
         layers = (
             0.56 * filt(a, 180)
             + 0.41 * filt(b, 235)

@@ -32,7 +32,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Wide, detuned Reese basses that layer and stack cleanly without smearing the low end.",
       },
       {
-        slug: "valence",
+        slug: "hba-2x9",
         why: "Versatile polyphonic synth covering deep subs, acid lines, chords, leads and pads in one instrument.",
       },
     ],
@@ -83,7 +83,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Endless rising or falling pitch illusions and smooth polyphonic chord bends.",
       },
       {
-        slug: "valence",
+        slug: "hba-2x9",
         why: "Go-to polyphonic synth for stacked supersaws, lush pads, keys and stabs.",
       },
       {

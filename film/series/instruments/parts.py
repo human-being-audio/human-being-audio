@@ -544,7 +544,7 @@ def vitrelith():
     ]
 
 
-def valence():
+def hba_2x9():
     voicing = [
         (0, 7, 10, 14, 15),
         (-4, 3, 7, 12),
@@ -570,7 +570,7 @@ def valence():
     )
     return [
         play(
-            "valence",
+            "hba-2x9",
             0,
             chords(53, voicing, 4),
             {
@@ -581,13 +581,13 @@ def valence():
             },
         ),
         play(
-            "valence",
+            "hba-2x9",
             1,
             chords(53, voicing, 4),
             {"macro1": [0.05, 0.32, 0.82, 0.58, 0.14], "macro4": [0.07, 0.39, 0.77, 0.41, 0.95], "macro2": 0.11},
         ),
         play(
-            "valence",
+            "hba-2x9",
             2,
             horizon,
             {

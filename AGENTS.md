@@ -262,7 +262,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `datum` — Kick synthesizer with transient import and sidechain alignment (JUCE 9 + Visage 1.0)
   - `lineage` — Reese synthesizer with stereo print generation and stacking (JUCE 9 + Visage 1.0)
   - `prism-vein` — Chord resonator & spectral colour FX: Lattice, Comb, Vocoder & Freeze engines over a mono sub, with Bark auto-tame and per-string MPE (JUCE 9 + Visage 1.0)
-  - `valence` — Dual-filter saw-stack & wavetable polyphonic synthesizer with inter-filter ADAA2 saturation (JUCE 9 + Visage 1.0)
+  - `hba-2x9` — Dual-filter saw-stack & wavetable polyphonic synthesizer with inter-filter ADAA2 saturation (JUCE 9 + Visage 1.0)
   - `continuum` — Phase-locked partial mover: every partial glides into the harmony you choose, with per-finger MPE targets and echoes that resolve into it (JUCE 9 + Visage 1.0)
   - `bench` — Phase-coherent 3-way STN & multiband modular FX workstation with drawable Poly-ADAA2 LUTs (JUCE 9 + Visage 1.0)
   - `conduit` — Cross-track acoustic force-field stereo FX with 24-band Bark carving, stereo-azimuth spectral parting, 0° kick-sub phase lock & lock-free Peer Field Bus

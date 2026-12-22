@@ -43,7 +43,7 @@ export const PLAYED_CCS: Record<ProductSlug, readonly number[]> = {
   "hba-g96": [1, 64, 74],
   "torus-glide": [1, 64, 74],
   "tract-form": [1, 64, 74],
-  valence: [1, 64, 74],
+  "hba-2x9": [1, 64, 74],
   vernier: [1, 64, 74],
 };
 
@@ -74,7 +74,7 @@ export const MUTATES: readonly ProductSlug[] = [
   "hba-g96",
   "torus-glide",
   "tract-form",
-  "valence",
+  "hba-2x9",
   "vernier",
 ];
 

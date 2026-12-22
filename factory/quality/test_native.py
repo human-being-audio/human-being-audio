@@ -102,7 +102,7 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_released_name_inputs_run_the_factory_compatibility_tests(self):
         for path in (
-            "products/valence/docs/parameters.json",
+            "products/hba-2x9/docs/parameters.json",
             "products/datum/presets/Kick.json",
             "products/datum/core/include/dt/renamed.h",
         ):
@@ -1608,7 +1608,7 @@ class NativeQualityTests(unittest.TestCase):
     def test_diptych_reads_instrument_filters_and_marks_but_showcase_reads_only_the_filters(self):
         filters = ("products/vernier/core/include/vn/zplane_law.h", "products/vernier/core/include/vn/biquad.h")
         marks = [
-            f"products/{p}/brand/logo/{p}-mark-on-dark.svg" for p in ("halide", "vernier", "tract-form", "valence")
+            f"products/{p}/brand/logo/{p}-mark-on-dark.svg" for p in ("halide", "vernier", "tract-form", "hba-2x9")
         ]
         for path in (*filters, *marks, "products/halide/core/include/hl/params.h"):
             with self.subTest(path=path):
@@ -1621,7 +1621,7 @@ class NativeQualityTests(unittest.TestCase):
             "products/halide/core/include/hl/filter_law.h",
             "products/vernier/engine/src/space.h",
             "products/halide/brand/logo/halide-mark-on-light.svg",
-            "products/valence/ui/src/pages.cpp",
+            "products/hba-2x9/ui/src/pages.cpp",
         ):
             with self.subTest(path=path):
                 plan = native.plan_checks(CATALOGUE, [path])

@@ -1,14 +1,14 @@
 # Bringing a product onto the kit
 
 How Tract Form went from its own editor to the studio kit and the design system (`design-system.md`), in the
-order that worked, with the traps it hit. Valence was the first product on the kit; Tract Form proved the kit
+order that worked, with the traps it hit. HBA-2X9 was the first product on the kit; Tract Form proved the kit
 general; every other product has since followed this path, so use it for a new one. Read the root
 `AGENTS.md` (and the product's own, where one exists — Tract Form has one), the product's `README.md`, and its
 tier, as the founder set them on 2026-11-30:
 
 | Tier | Products | Editor work |
 |---|---|---|
-| Flagship | Valence, Tract Form, Strike Body, Cutline | full design time, one at a time, in Live |
+| Flagship | HBA-2X9, Tract Form, Strike Body, Cutline | full design time, one at a time, in Live |
 | Catalogue | Torus Glide, Pole Field, Datum, Prism Vein, Livecut Redux | the frame and a restyle pass |
 | Lab | Lineage | the port, and no design time |
 

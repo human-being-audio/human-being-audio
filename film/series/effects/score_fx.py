@@ -476,7 +476,7 @@ def voicings(s):
 
 def keys(name, notes, hold, cutoff):
     src = play(
-        "valence",
+        "hba-2x9",
         name,
         notes,
         delayMix=0.0,

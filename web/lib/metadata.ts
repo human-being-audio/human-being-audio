@@ -158,7 +158,7 @@ const SHORT_KIND: Partial<Record<ProductSlug, string>> = {
   sendust: "Tape & dub echo",
   hatflux: "Hi-hat & cymbal synth",
   "hba-g96": "Granular synthesizer",
-  valence: "VA & wavetable synth",
+  "hba-2x9": "VA & wavetable synth",
   vernier: "Grit sampler & filter",
   vitrelith: "Physical-modeling synth",
 };

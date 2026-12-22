@@ -115,7 +115,7 @@ overridden. A take whose mid-take still shows the automated values at rest was r
 With the browser open, its Plug-ins list names other makers, so the wide and session shots have to be cropped to
 start right of it. That crop loses the ruler and the clip names, and puts the title captions over the editor's left
 column (see "Wide-shot captions"). With View ▸ Browser off the arrangement fills the width and the whole frame can
-be used (Valence and Cutline were shot that way). Live remembers the browser's state across launches: check the
+be used (HBA-2X9 and Cutline were shot that way). Live remembers the browser's state across launches: check the
 step-4 screenshot after each load, press View ▸ Browser only when the browser shows, and turn it back on when the
 session is over. The wrench and Re-Enable Automation do not move when the browser closes.
 
@@ -135,7 +135,7 @@ the PNGs): sample each.
 A caption box's height matters as much as its width: a long title wraps, and the box grows up into the station
 labels (Tract Form's "Forty-eight route slots" cut the Voices label; "48 route slots" fits). Check each captioned
 frame at full resolution for a label or line cut at the box's top and right edges, and shorten the title or widen
-the box (Tract Form and Valence 520, Cutline 520-560, Livecut Redux 540) until none is. The masks used on 2026-12-08 are in `products.md` (Tract Form, Livecut Redux, Strike Body,
+the box (Tract Form and HBA-2X9 520, Cutline 520-560, Livecut Redux 540) until none is. The masks used on 2026-12-08 are in `products.md` (Tract Form, Livecut Redux, Strike Body,
 Lineage).
 
 ## Capture tools (scripts/capture, built by setup.sh into ~/.cache/hba-media/bin)

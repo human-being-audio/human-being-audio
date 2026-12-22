@@ -14,7 +14,7 @@ export const NEW_LIMIT = 3;
 
 // The plug-ins that take turns as the spotlight's featured one, a week each, in this order.
 export const FEATURED: readonly ProductSlug[] = [
-  "valence",
+  "hba-2x9",
   "tract-form",
   "cutline",
   "lumenverb",

@@ -164,7 +164,7 @@ export const course: Chapter[] = [
     clue: "Sing the three dry notes. Switch from sending every note to sending the ending. Follow the empty beat before the next stab. Can you hear where the tape stops following the player and starts answering?",
     options: ["No tape", "Send every stab", "Last note + reverse"],
     pair: [1, 2],
-    products: ["sendust", "valence", "lumenverb"],
+    products: ["sendust", "hba-2x9", "lumenverb"],
     steps: [
       [
         "Leave room in the hook",

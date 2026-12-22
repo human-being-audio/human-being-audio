@@ -130,7 +130,7 @@ class VerdictTests(unittest.TestCase):
                 active_runs=[mine, theirs],
                 jobs={
                     1: [job("cutline · macOS", "queued", None, "macos-26")],
-                    2: [job("valence · macOS", "in_progress", None, "macos-26")],
+                    2: [job("hba-2x9 · macOS", "in_progress", None, "macos-26")],
                 },
             )
         )
@@ -212,7 +212,7 @@ class VerdictTests(unittest.TestCase):
                 active_runs=[mine, theirs],
                 jobs={
                     1: [job("cutline · macOS", "queued", None, "macos-26")],
-                    2: [job("valence · macOS", "in_progress", None, "macos-26")],
+                    2: [job("hba-2x9 · macOS", "in_progress", None, "macos-26")],
                 },
             )
         )
@@ -444,7 +444,7 @@ class VerdictTests(unittest.TestCase):
                 snapshot(
                     main_runs=[build(9, "failure", created=150, sha=head)],
                     main_sha=head,
-                    jobs={9: [unstarted("valence · macOS"), job("Studio PR checks", conclusion="failure")]},
+                    jobs={9: [unstarted("hba-2x9 · macOS"), job("Studio PR checks", conclusion="failure")]},
                 )
             )
         )
@@ -828,7 +828,7 @@ class ReadTests(unittest.TestCase):
         }
         starved = [
             {
-                "name": "valence · macOS",
+                "name": "hba-2x9 · macOS",
                 "status": "completed",
                 "conclusion": "cancelled",
                 "labels": ["macos-26"],

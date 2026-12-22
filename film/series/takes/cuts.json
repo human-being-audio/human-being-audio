@@ -209,7 +209,7 @@
       {"file": "torus-glide/takes/motion.mov", "onset": 1.551512, "sha256": "8b3975ad68b778a4b2f7a371f70350f192c729a18c304b55560af277620d8323", "bar": 5}
     ]
   },
-  "valence": {
+  "hba-2x9": {
     "xy": [2480, 1118],
     "focus": [42, 126, 2468, 662],
     "detail": "05-filter1-ladder.webp",

@@ -19,7 +19,7 @@ The website plays 144 clips: six composed, automated musical examples for each o
 The other 78 clips come from the remaining 13 products' own renderers. This tool does not rebuild their MP3s and keeps their metadata as it is; `--measure` updates only `duration` and `peaks` from those MP3s:
 
 - `datum/` — 6 clips rendered by `dt-render` from `dt_engine` (`Neuro Core 172 Stepper`, `Twin-T 808 Halftime`, `Membrane Warehouse Piston`, `UKG Skipper Swing`, `Analog 909 Club Drive`, and `Scalpel F1 Context Groove`).
-- `valence/` — 6 clips rendered from `vl_engine` (`Bode Alien Neuro`, `Uni 4x LFO Swarm`, `Key-Track Riddim Crush`, `Fuzz Stomp Reese`, `Tape Doppler Dub Pad`, and `Mid Drive Acid`).
+- `hba-2x9/` — 6 clips rendered from `vl_engine` (`Bode Alien Neuro`, `Uni 4x LFO Swarm`, `Key-Track Riddim Crush`, `Fuzz Stomp Reese`, `Tape Doppler Dub Pad`, and `Mid Drive Acid`).
 - `bench/` — 6 clips rendered by `bn-render` from `bn_engine` (`STN Surgical Sculpt`, `Reese Z-Plane Furnace`, `Snare Wire Rattle`, `Loopback FM Reactor`, `SineFold Harmonic Prism`, and `Master Glue LR4`).
 - `conduit/` — 6 clips rendered by `cd-render` from `cd_engine` (`Stereo Parting Halo`, `0° Kick–Sub Phase Lock`, `Sympathetic Harmonic Weld`, `Snare Transient Shield`, `DnB Reese Kick Anchor`, and `Master Self De-Mask`).
 - `lumenverb/` — 6 clips rendered by `ap-render` from `ap_engine` (`Autonomic Suction`, `Harmonic Halo`, `Club Plate`, `Nonlinear Cathedral`, `Warp Tunnel`, and `Sub-Safe Hall`).

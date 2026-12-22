@@ -16,6 +16,14 @@
       "pluginCode": "Sstm"
     }
   ],
+  "hba-2x9": [
+    {
+      "slug": "valence",
+      "name": "Valence",
+      "bundle": "com.humanbeingmusic.valence",
+      "pluginCode": "Vlnc"
+    }
+  ],
   "hba-3x12": [
     {
       "slug": "strand",

@@ -1,11 +1,11 @@
 # Living inside a DAW
 
-The independent reviews of the Valence editor found most of their bugs here. None of these show up in a
+The independent reviews of the HBA-2X9 editor found most of their bugs here. None of these show up in a
 screenshot; all of them show up in a session.
 
 ## Host gestures
 
-The host sees a parameter edit as begin → set… → end (`model.begin/set/end`; Valence's `PluginModel` maps them
+The host sees a parameter edit as begin → set… → end (`model.begin/set/end`; HBA-2X9's `PluginModel` maps them
 to JUCE's `beginChangeGesture`/`endChangeGesture` and records an undo boundary at begin).
 
 - **Balanced, always.** End on mouse-up; in the destructor if the editor closes mid-drag; when a second mouse
@@ -27,7 +27,7 @@ to JUCE's `beginChangeGesture`/`endChangeGesture` and records an undo boundary a
   a preset load does.
 - Don't record empty steps: skip the commit when nothing changed (same menu choice, unchanged text, depth
   dragged back to zero on a route you just created).
-- Anything the user can change that the preset carries belongs in the undo snapshot (Valence's
+- Anything the user can change that the preset carries belongs in the undo snapshot (HBA-2X9's
   `HistorySnapshot`: parameters, curves, matrix, preset name, macro names).
 
 ## Keys and focus
@@ -51,7 +51,7 @@ to JUCE's `beginChangeGesture`/`endChangeGesture` and records an undo boundary a
 An idle editor — no note sounding, pointer still — must not repaint every tick. Give each control a cheap
 "what I last drew" key (value, routes, hover state, sounding flag) and redraw only when it changes; include the
 transition edges (redraw once when sound stops, when a carry ends). Measure: the harness's `time N` command
-reports milliseconds per ticked-and-drawn frame, sounding and idle (Valence: ~1.9 ms sounding, ~0.27 ms idle).
+reports milliseconds per ticked-and-drawn frame, sounding and idle (HBA-2X9: ~1.9 ms sounding, ~0.27 ms idle).
 
 ## What a host shows
 
@@ -70,7 +70,7 @@ reports milliseconds per ticked-and-drawn frame, sounding and idle (Valence: ~1.
   told. A VST3 host never re-picks the program already reported (JUCE's wrapper drops it).
 - **Live counts automatable parameters, and JUCE's VST3 Program parameter would be one.** With more than one
   program, JUCE's VST3 wrapper adds a Program parameter that is not in `getParameters()`; stock JUCE marks it
-  automatable. Measured in Live 12: Valence (64 automatable of about 98) showed all 64 without a program list and an
+  automatable. Measured in Live 12: HBA-2X9 (64 automatable of about 98) showed all 64 without a program list and an
   empty panel with one. `hba_add_juce` runs the CMake script in `cmake/patches/juce/` as JUCE's patch step so the
   Program parameter is not automatable (a program change loads a whole preset, nothing a host should automate), and
   its configure fails if the JUCE it compiles still marks it automatable. A new JUCE needs the script remade; a
@@ -110,7 +110,7 @@ greenfield and may freely reorder, rename and change parameters, presets and sav
   off (test it by loading old data into an instance that already has the newer slots in use).
 - Host parameters: keep whole banks of eight (Push), macros first (0–7), at most 64 automatable. Assert the
   order in core and test the count through JUCE as the host sees it (`isAutomatable()` over
-  `getParameters()`), as Valence and Tract Form do.
+  `getParameters()`), as HBA-2X9 and Tract Form do.
 - Things the user owns across sessions (favourites, saved shapes) live in
   `~/Music/Human Being Audio/<Product>/<Folder>/` (`hba::host::studioUserDirectory`); re-read before each write.
 

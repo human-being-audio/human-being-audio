@@ -694,7 +694,7 @@ DESCRIBED_PRODUCTS = (
     "hba-g96",
     "torus-glide",
     "tract-form",
-    "valence",
+    "hba-2x9",
     "varactor",
     "vernier",
 )
@@ -2599,7 +2599,7 @@ MEASURED_CLAIMS: tuple[tuple[str, str], ...] = (
     ("products/lineage/README.md", "`Analog Reese`"),
     ("products/lineage/ui/src/deck.cpp", "True-peak limiter"),
     ("products/torus-glide/README.md", "4× true-peak look-ahead limiter"),
-    ("products/valence/README.md", "**Analog Ladder**"),
+    ("products/hba-2x9/README.md", "**Analog Ladder**"),
 )
 
 

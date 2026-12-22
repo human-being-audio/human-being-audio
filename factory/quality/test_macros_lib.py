@@ -42,7 +42,7 @@ def as_designed(_, preset):
 class RouteTests(unittest.TestCase):
     def test_factory_finger_routes_keep_the_macro_design_and_room_to_patch(self):
         expected = {
-            "valence": 32,
+            "hba-2x9": 32,
             "lineage": 32,
             "halide": 48,
             "vernier": 32,
@@ -68,7 +68,7 @@ class RouteTests(unittest.TestCase):
                     for r in matrix
                     if abs(r["amount"]) > 0.0001 and not r["dest"].lower().startswith(shared)
                 }
-                keys = ("Aftertouch", "MPE Slide") if slug == "valence" else ("Pressure", "Slide")
+                keys = ("Aftertouch", "MPE Slide") if slug == "hba-2x9" else ("Pressure", "Slide")
                 if len(matrix) > size - 4 or not sources.issuperset(keys):
                     problems.append(f"{slug}/{file.name}")
         self.assertFalse(

@@ -84,7 +84,7 @@ unsigned tint(Source source) {
 
 struct Marks {
     std::array<visage::Svg, kSources> svg{
-        visage::Svg(brand::valence_mark_on_dark_svg), visage::Svg(brand::tract_form_mark_on_dark_svg),
+        visage::Svg(brand::hba_2x9_mark_on_dark_svg), visage::Svg(brand::tract_form_mark_on_dark_svg),
         visage::Svg(brand::diptych_mark_on_dark_svg), visage::Svg(brand::halide_mark_on_dark_svg),
         visage::Svg(brand::vernier_mark_on_dark_svg)};
     void draw(visage::Canvas& canvas, Source source, float x, float y, float size) {
@@ -411,7 +411,7 @@ class Gallery final : public Panel {
         redraw();
     }
     int filter_ = -1, hover_ = -1, count_ = 0;
-    Source source_ = Source::valence;
+    Source source_ = Source::hba2x9;
     FilterChoice choice_{}, other_{};
     double rate_ = 0.0;
     std::array<Hotspot*, kDone + 1> spots_{};

@@ -14,7 +14,7 @@ def trial():
         "snare": ("strike-body", "03 Liquid Rim Snare", 38),
         "sub": ("tract-form", "warm-analog-sub", 29),
         "reese": ("lineage", "13-velvet-analog-reese", 41),
-        "keys": ("valence", "53-sine-fold-keys", 65),
+        "keys": ("hba-2x9", "53-sine-fold-keys", 65),
     }
     tracks: dict[str, dict[str, object]] = {
         stem: {

@@ -213,12 +213,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "valence": {
+    "hba-2x9": {
       "name": "HBA-2X9",
-      "artifacts": "plugin/Valence_artefacts/Release",
-      "bundle": "com.humanbeingmusic.valence",
+      "artifacts": "plugin/HBA2X9_artefacts/Release",
+      "bundle": "com.humanbeingmusic.hba2x9",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Vlnc",
+      "pluginCode": "H2x9",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,

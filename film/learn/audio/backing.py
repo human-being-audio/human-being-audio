@@ -60,7 +60,7 @@ def render():
         phaseReset=True,
     )
     keys = loops.play(
-        "valence",
+        "hba-2x9",
         "50-trance-pluck-arp",
         loops.notes("keys", KEYS),
         subLevel=0.0,
