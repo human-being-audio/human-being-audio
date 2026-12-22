@@ -35,8 +35,8 @@ constexpr float kDockH = 44.0f;
 int choiceInt(const Model& m, ParamId id) { return static_cast<int>(std::lround(m.get(id))); }
 
 float logHzToNorm(float hz, double sr) {
-    const double minL = std::log2(30.0);
-    const double maxL = std::log2(std::min(18000.0, 0.48 * std::max(sr, 8000.0)));
+    const double minL = std::log2(law::kSpectrumLowHz);
+    const double maxL = std::log2(law::spectrumHighHz(sr));
     return static_cast<float>(
         std::clamp((std::log2(std::max(20.0, static_cast<double>(hz))) - minL) / (maxL - minL), 0.0, 1.0));
 }
