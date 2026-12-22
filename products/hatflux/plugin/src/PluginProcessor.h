@@ -40,7 +40,6 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void reset() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
-    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     double getTailLengthSeconds() const override { return engine_.tailSeconds(currentParams(), modulation.routes()); }

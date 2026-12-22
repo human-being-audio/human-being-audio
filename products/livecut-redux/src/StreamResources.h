@@ -172,5 +172,6 @@ struct StreamResources : private engine::Cutter::SourceContext
     double expectedPpq = 0.0;
     std::uint64_t inputEpoch = 0, renderEpoch = 0;
     bool haveInput = false, lastRunning = false, fault = false;
+    std::int64_t silentBefore = 0; // what came in before this frame is not heard
 };
 } // namespace livecut

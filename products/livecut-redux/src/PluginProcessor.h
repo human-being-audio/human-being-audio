@@ -80,6 +80,7 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     int spectralAddedLatencySamples() const { return display.spectralDelay.load(std::memory_order_acquire); }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void reset() override { resetRequested.store(true, std::memory_order_release); }
     void releaseResources() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
 
@@ -139,6 +140,7 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     void observeTransport();
     void observeTransport(const juce::Optional<juce::AudioPlayHead::PositionInfo>&);
     void handleMidiInput(juce::MidiMessageMetadata meta);
+    void takeReset();
     void process(juce::AudioBuffer<float>&, const juce::MidiBuffer&, bool bypass);
     void beginRenderBlock(const livecut::RenderContext& context, std::int64_t renderFrame, bool newEpoch);
     void applyRenderSettings(const livecut::engine::Settings& settings);
@@ -195,6 +197,7 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     double renderedPosition = 0.0;
     std::uint32_t renderedPhrase = 0;
     std::atomic<bool> resetHoldRequested{false};
+    std::atomic<bool> resetRequested{false}; // the host's reset, which the next block takes
     std::uint64_t transportEpochCounter = 1;
     bool processingRunning = false;
     bool barCaptureWasRunning = false;

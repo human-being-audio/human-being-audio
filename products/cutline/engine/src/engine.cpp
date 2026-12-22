@@ -1130,6 +1130,21 @@ void Engine::Impl::releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING
     wasPlaying = false; // the next block is a fresh start, not the continuation of the bypassed one
 }
 
+void Engine::Impl::silence() noexcept HBA_NONBLOCKING {
+    for (auto& strike : strikes) {
+        strike.pendingVelocity = 0;
+        strike.samplesLeft = std::min(strike.samplesLeft, 0); // sounding, it ends at the next block's first sample
+    }
+    kitHitCount = 0;
+    controls = {};
+    djPosition = 0.0;
+    djLeft.reset();
+    djRight.reset();
+    stabs.reset();
+    kit.reset();
+    expectedNextPpq = std::numeric_limits<double>::lowest(); // no block carries on from the last one
+}
+
 void Engine::Impl::renderAuditionAudio(const Params& params, float* left, float* right,
                                        int numSamples) noexcept HBA_NONBLOCKING {
     if (left == nullptr || numSamples <= 0)
@@ -1424,6 +1439,11 @@ void Engine::process(const Params& params, const Transport& transport, MidiEvent
 }
 
 void Engine::releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING { impl_->releaseAll(outMidi); }
+
+void Engine::silence() noexcept HBA_NONBLOCKING {
+    inputAllNotesOff();
+    impl_->silence();
+}
 
 std::span<const SentNote> Engine::sentNotes() const noexcept HBA_NONBLOCKING {
     return {impl_->sent.data(), static_cast<std::size_t>(impl_->sentCount)};

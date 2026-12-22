@@ -648,6 +648,64 @@ TEST_CASE("Bypass sends a note-off for every sounding note, then passes MIDI thr
     }
 }
 
+TEST_CASE("A host's reset ends every note Cutline sent and every sound of its own, whether it plays on or stops",
+          "[plugin][reset]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    for (const bool slicer : {false, true})
+        for (const bool stops : {false, true}) {
+            INFO((slicer ? "MIDI Slicer with a held chord" : "drums, a pad struck")
+                 << ", and the host " << (stops ? "stops" : "plays on"));
+            PluginProcessor proc;
+            struct Host final : juce::AudioPlayHead {
+                FakePlayHead rolling;
+                bool playing = true;
+                juce::Optional<PositionInfo> getPosition() const override {
+                    auto info = rolling.getPosition();
+                    info->setIsPlaying(playing);
+                    return info;
+                }
+            } host;
+            host.rolling.ppq = 0.1; // past the kit's first hits: after the reset nothing new falls due
+            proc.setPlayHead(&host);
+            proc.prepareToPlay(48000.0, 256);
+            PluginModel model(proc);
+            juce::AudioBuffer<float> buf(2, 256);
+            juce::MidiBuffer midi;
+            if (slicer) {
+                model.set(ParamId::engineMode, static_cast<float>(EngineMode::slicer));
+                host.rolling.ppq = 0.0;
+                for (const int note : {48, 55, 63})
+                    midi.addEvent(juce::MidiMessage::noteOn(1, note, static_cast<juce::uint8>(100)), 0);
+            } else {
+                proc.strikeLane(0, 110);
+            }
+            proc.processBlock(buf, midi);
+            std::multiset<int> sounding;
+            for (const auto metadata : midi)
+                if (const auto msg = metadata.getMessage(); msg.isNoteOn())
+                    sounding.insert(msg.getNoteNumber());
+                else if (msg.isNoteOff())
+                    sounding.erase(msg.getNoteNumber());
+            REQUIRE_FALSE(sounding.empty());
+            REQUIRE(buf.getMagnitude(0, 256) > 0.0f);
+
+            proc.reset();
+            host.playing = !stops;
+            host.rolling.ppq += 120.0 / 60.0 / 48000.0 * 256;
+            midi.clear();
+            proc.processBlock(buf, midi);
+            std::multiset<int> released;
+            for (const auto metadata : midi)
+                if (const auto msg = metadata.getMessage(); msg.isNoteOff() && metadata.samplePosition == 0)
+                    released.insert(msg.getNoteNumber());
+                else
+                    CHECK_FALSE(msg.isNoteOn());
+            CHECK(released == sounding);
+            CHECK(buf.getMagnitude(0, 256) == 0.0f);
+            proc.setPlayHead(nullptr);
+        }
+}
+
 TEST_CASE("The model hands the UI every note the engine sent, once", "[plugin]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;

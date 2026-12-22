@@ -324,6 +324,7 @@ class Engine {
     int lastMpeRangeSt_ = 48;
     int mpeThrottleCounter_ = 0;
     std::array<MpeVoiceState, kVoiceCount> mpeVoices_{};
+    bool mpeOffsOwed_ = false; // a reset left notes sent and not yet let go
 
     TelemetrySnapshot telemetry_{};
 };

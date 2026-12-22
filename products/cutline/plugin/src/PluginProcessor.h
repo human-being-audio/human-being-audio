@@ -33,6 +33,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     ~PluginProcessor() override = default;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void reset() override { engine_.silence(); }
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;

@@ -719,3 +719,23 @@ TEST_CASE("Strike Body bounces at its on-render Quality and plays live as before
     CHECK(session.restored == 2);
     CHECK(session.oldSession == hba::core::kRenderAsLive);
 }
+
+TEST_CASE("Strike Body's meter rests while the host bypasses it", "[plugin][bypass]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto owned = std::make_unique<sb::PluginProcessor>();
+    auto& proc = *owned;
+    proc.prepareToPlay(48000.0, 256);
+    juce::AudioBuffer<float> audio(proc.getTotalNumOutputChannels(), 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 36, static_cast<juce::uint8>(110)), 0);
+    for (int block = 0; block < 8; ++block)
+        proc.processBlock(audio, midi);
+    const auto heard = proc.telemetry.read();
+    REQUIRE(heard.peakL > 0.01f);
+    REQUIRE(heard.peakR > 0.01f);
+    proc.processBlockBypassed(audio, midi);
+    const auto passed = proc.telemetry.read();
+    CHECK(passed.peakL == 0.0f);
+    CHECK(passed.peakR == 0.0f);
+    CHECK(passed.gainReductionDb == 0.0f);
+}
