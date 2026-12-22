@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "AudioHistory.h"
-#include "DrumHits.h"
+#include "BreakFeel.h"
 #include "PadKeys.h"
 #include <lc/params.h>
 #include <lc/slice_envelope.h>
@@ -35,14 +35,14 @@ class PhrasePads {
 
   private:
     void analyse(StereoFrame input, std::int64_t frame, double beat, double step) noexcept HBA_NONBLOCKING;
+    static constexpr std::size_t kSteps = 16;
     void launch(int pad, float velocity, int index, std::int64_t frame) noexcept HBA_NONBLOCKING;
     void clock(int index, std::int64_t frame, bool bar, const PadInput& key) noexcept HBA_NONBLOCKING;
     void choose(int index, std::int64_t frame) noexcept HBA_NONBLOCKING;
     StereoFrame read(const Cutter&, double position) const noexcept HBA_NONBLOCKING;
     StereoFrame sound(const Cutter&, std::int64_t frame) noexcept HBA_NONBLOCKING;
     lc::Params settings = lc::Params::defaults();
-    DrumHits drums;
-    std::array<double, 16> feel{};
+    BreakFeel feel;
     std::array<int, 4> offsets{};
     int observations = 0;
     double sr = 48000, framesPerBeat = 24000;

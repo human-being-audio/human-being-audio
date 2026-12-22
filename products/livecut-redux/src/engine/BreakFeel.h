@@ -4,6 +4,7 @@
 #include "engine/DrumHits.h"
 #include "hba/dsp/nonblocking.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -15,7 +16,7 @@ namespace livecut::engine {
 // the bars with the latest counting most. A step that a bar leaves empty keeps what it had.
 class BreakFeel {
   public:
-    static constexpr std::size_t kSteps = 16;
+    static constexpr std::size_t kSteps = 64; // a bar of sixteen beats
     // Under half a step, so a hit has one nearest sixteenth and two neighbours pulled towards each other stay in order.
     // An eighth swung past 61% is out of its own step's reach and reads as the next sixteenth, early.
     static constexpr double kReach = .112;
@@ -40,12 +41,16 @@ class BreakFeel {
         heard = {};
     }
 
-    // The hit that starts on this frame, `beat` beats into its bar.
-    std::optional<Hit> process(StereoFrame input, DrumHits::Frame frame, double beat) noexcept HBA_NONBLOCKING {
+    // The hit that starts on this frame, `beat` beats into a bar of this many sixteenths.
+    std::optional<Hit> process(StereoFrame input, DrumHits::Frame frame, double beat,
+                               std::size_t bar) noexcept HBA_NONBLOCKING {
         if (!drums.process(input, frame))
             return std::nullopt;
         const auto nearest = std::round(beat * 4);
-        const Hit hit{step(static_cast<int>(nearest)), beat - .25 * nearest};
+        // One just ahead of the bar line belongs to it.
+        const auto length = static_cast<int>(std::clamp<std::size_t>(bar, 1, kSteps));
+        const Hit hit{static_cast<std::size_t>((static_cast<int>(nearest) % length + length) % length),
+                      beat - .25 * nearest};
         if (std::abs(hit.error) < kReach) {
             auto& kept = errors[hit.step];
             kept = heard[hit.step] ? .35 * kept + .65 * hit.error : hit.error;
@@ -54,9 +59,6 @@ class BreakFeel {
         return hit;
     }
 
-    static std::size_t step(int sixteenth) noexcept HBA_NONBLOCKING {
-        return static_cast<std::size_t>(sixteenth) % kSteps;
-    }
     double offset(std::size_t step) const noexcept HBA_NONBLOCKING { return errors[step]; }
     bool has(std::size_t step) const noexcept HBA_NONBLOCKING { return heard[step]; }
 

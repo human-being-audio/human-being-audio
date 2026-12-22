@@ -340,6 +340,8 @@ enum class ParamId : std::uint8_t {
     padMove8,
     padMask8,
     flipHits,
+    cutGroove,
+    humanise,
 
     count
 };
@@ -965,6 +967,8 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::setup(detail::unrouted(
             detail::whole(P::padMask8, "padMask8", "Pad 8 Steps", 0, 65535, 65535, U::none, S::phrase))),
         detail::setup(detail::choice(P::flipHits, "flipHits", "Flip Hits", choices::flipHits, 1, S::phrase)),
+        detail::setup(detail::perBlock(detail::amount(P::cutGroove, "cutGroove", "Cut Groove", 0.0f, S::phrase, 1.f))),
+        detail::setup(detail::perBlock(detail::amount(P::humanise, "humanise", "Humanise", 0.0f, S::phrase, 1.f))),
     };
     return hba::core::joinRows(
         std::to_array(fixed),

@@ -7,6 +7,7 @@
 #include "engine/CutProcedures.h"
 #include "engine/Effects.h"
 #include "engine/ImpactEffects.h"
+#include "engine/FeelGrid.h"
 #include "engine/Fracture.h"
 #include "engine/FrequencyEffects.h"
 #include "engine/RouteRack.h"
@@ -89,6 +90,12 @@ public:
     void setSeed (std::uint32_t seed);
     void setSwing (double percent);
     void setAccent (float amount);
+
+    // From the next bar line. How far the cuts move from Swing's grid to the break's own timing, which is measured only
+    // while this is up; and how loose their timing and level are.
+    void setGroove(double amount) noexcept HBA_NONBLOCKING;
+    void setHumanise(double amount) noexcept HBA_NONBLOCKING { humaniseAmount = amount; }
+    const BreakFeel& feel() const noexcept HBA_NONBLOCKING { return breakFeel; }
 
     struct TransformParameters { bool attackAlign = false; double thresholdDb = 6.0, reverseChance = 0.0; };
     struct TransportBounds { std::uint64_t epoch; std::int64_t first; std::optional<std::int64_t> end; };
@@ -292,6 +299,10 @@ public:
                      const Timing& timing, std::int64_t renderedExclusiveEnd) noexcept HBA_NONBLOCKING;
     // Quarter notes from `bar` and `beats` to the host's loop end; infinite while it isn't looping toward one.
     double beatsToLoopEnd(std::int64_t bar, double beats) const noexcept HBA_NONBLOCKING;
+    // Lays the grid out for this bar, from the swing, groove, humanise and seed in force.
+    void layGrid(std::int64_t bar, double beats, const Timing& timing) noexcept HBA_NONBLOCKING;
+    // The block playing, laid out in samples again from the host's place.
+    void retimeBlock(std::int64_t bar, double beats, const Timing& timing) noexcept HBA_NONBLOCKING;
     double physicalDistance(double phraseUnits, std::int64_t bar, double beats,
                             const Timing& timing) const noexcept HBA_NONBLOCKING;
     void startEffectsCut() noexcept HBA_NONBLOCKING;
@@ -350,7 +361,7 @@ public:
   void trackQuarters(std::int64_t frame, std::int64_t bar, double beats, double halfSample, double beatsPerSample,
                      double beatsPerBar) noexcept HBA_NONBLOCKING;
   static bool reached(double boundary, double beats, double halfSample, bool tie) noexcept HBA_NONBLOCKING;
-  // Positive swing delays <=1/4 beat. For >=1-beat bars at most eight
+  // Swing delays <=1/4 beat and Humanise <=.045 more. For >=1-beat bars at most eight
   // 1/32-bar block starts plus a boundary/recovery plan await activation.
   // Sub-quarter bars are straight; SQPusher fills are >=1/8 beat and Bounce
   // adds at most one fractional recovery. Sixteen slots include that guard.
@@ -369,6 +380,9 @@ public:
   const SourceContext* sourceContext = nullptr;
   Error processingError = Error::none;
   double swing = 50.0, pendingSwing = 50.0;
+  double groove = 0, humaniseAmount = 0;
+  BreakFeel breakFeel;
+  FeelGrid grid;
   float accent = 0.0f;
   bool emittedBar = false;
   std::int64_t lastEmittedBar = 0;

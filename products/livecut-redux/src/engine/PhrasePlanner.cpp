@@ -5,6 +5,7 @@
 
 #include "engine/PhrasePlanner.h"
 #include "engine/Accent.h"
+#include "engine/Humanise.h"
 #include "engine/ImpactEffects.h"
 #include "engine/PhraseSeed.h"
 #include "engine/RealtimeAssert.h"
@@ -161,7 +162,7 @@ PlannedBlock PhrasePlanner::chooseFracture(const BlockContext& context, Fracture
 }
 
 PhrasePlanner::Committed PhrasePlanner::commit(std::span<Cut> out, FractureProcedure family, float accent,
-                                               float repeatDecay, bool seamless, std::uint32_t seed,
+                                               double humanise, float repeatDecay, bool seamless, std::uint32_t seed,
                                                std::int64_t phraseBar, const CrusherParameters& crusherParams,
                                                const CombParameters& combParams) noexcept HBA_NONBLOCKING {
     LC_ASSERT(out.size() >= list.size());
@@ -171,6 +172,8 @@ PhrasePlanner::Committed PhrasePlanner::commit(std::span<Cut> out, FractureProce
         out[i] = list[i];
         if (accent > 0.0f && !seamless)
             out[i].amp *= accentGain(accent, seed, phraseBar, cutOrdinal);
+        if (humanise > 0 && !seamless)
+            out[i].amp *= Humanise{humanise, seed}.gain(phraseBar, cutOrdinal);
         if (repeatDecay > 0.0f && i > 0 && out[i].loopLevel == 0 &&
             !(family == FractureProcedure::tapeCut && out[i].tape != TapeMotion::cycle))
             out[i].amp *= lc::repeatDecayGain(repeatDecay, i);

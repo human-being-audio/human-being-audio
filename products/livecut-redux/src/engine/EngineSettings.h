@@ -42,6 +42,7 @@ struct Settings {
     lc::SliceEnvelope sliceEnvelope{};
     double swingPercent = 50.0; // 50..75: the second sixteenth of each pair lands this late
     float accent = 0.0f;
+    double groove = 0.0, humanise = 0.0;
 
     // How it plays: always while the host plays, or while Cut is held or latched, from the next beat or bar.
     lc::Play play = lc::Play::always;

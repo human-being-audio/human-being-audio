@@ -60,6 +60,8 @@ Settings settingsFrom(const lc::Params& p) noexcept HBA_NONBLOCKING {
     s.sliceEnvelope.curve = pick<lc::SliceCurve>(p, P::sliceCurve);
     s.swingPercent = decimal(p.real(P::swing)) * 100.0;
     s.accent = p.real(P::accent);
+    s.groove = decimal(p.real(P::cutGroove));
+    s.humanise = decimal(p.real(P::humanise));
 
     s.play = pick<lc::Play>(p, P::play);
     s.held = p.flag(P::held);
@@ -255,6 +257,8 @@ void apply(Cutter& cutter, const Settings& s) {
     cutter.setSeed(s.seed);
     cutter.setSwing(s.swingPercent);
     cutter.setAccent(s.accent);
+    cutter.setGroove(s.groove);
+    cutter.setHumanise(s.humanise);
     cutter.setTransforms(cutSide(s).transform);
     cutter.setSliceEnvelope(s.sliceEnvelope);
     cutter.setParameters(s.cut);
