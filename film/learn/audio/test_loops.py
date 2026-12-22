@@ -24,7 +24,7 @@ def rms(x):
 
 class Loops(unittest.TestCase):
     def test_synced_lossless_web_loops(self):
-        for slug in ("cutline", "aperture", "pole-field", "tract-form"):
+        for slug in ("cutline", "lumenverb", "pole-field", "tract-form"):
             for letter in "abc":
                 with self.subTest(slug=slug, letter=letter):
                     web, rate = sf.read(WEB / slug / "audio" / f"{letter}.flac")
@@ -36,7 +36,7 @@ class Loops(unittest.TestCase):
                     self.assertLess(np.max(abs(web[0] - web[-1])), 0.025)
 
     def test_backings_and_playback_headroom(self):
-        for slug in ("cutline", "aperture", "pole-field", "tract-form"):
+        for slug in ("cutline", "lumenverb", "pole-field", "tract-form"):
             folder = WEB / slug / "audio"
             with self.subTest(slug=slug):
                 source = folder / "backing.flac"
@@ -44,7 +44,7 @@ class Loops(unittest.TestCase):
                 self.assertEqual((rate, backing.shape, sf.info(source).subtype), (RATE, (16 * BEAT, 2), "PCM_16"))
                 self.assertLess(np.max(abs(backing[[0, -1]])), 0.001)
                 self.assertGreater(rms(backing), 0.02)
-                if slug in ("cutline", "aperture"):
+                if slug in ("cutline", "lumenverb"):
                     self.assertLess(rms(backing[14 * BEAT :]), 0.001)
                 for letter in "abc":
                     focus = sf.read(folder / f"{letter}.flac")[0]
@@ -59,19 +59,19 @@ class Loops(unittest.TestCase):
         np.testing.assert_array_equal(b[:at], c[:at])
         self.assertGreater(rms(b[at:] - c[at:]), 0.035)
 
-    def test_aperture_decay_in_the_final_rest(self):
-        dry, short, long = [rms(read("aperture", k)[-BEAT:]) for k in "abc"]
+    def test_lumenverb_decay_in_the_final_rest(self):
+        dry, short, long = [rms(read("lumenverb", k)[-BEAT:]) for k in "abc"]
         self.assertLess(dry, 0.0005)
         self.assertGreater(long, max(0.003, short * 3))
-        self.assertGreater(rms(read("aperture", "a") - read("aperture", "b")), 0.005)
+        self.assertGreater(rms(read("lumenverb", "a") - read("lumenverb", "b")), 0.005)
 
     def test_room_meter_tracks_only_reverb(self):
-        self.assertEqual(rms(read("aperture", "a-wet")), 0)
+        self.assertEqual(rms(read("lumenverb", "a-wet")), 0)
         direct = []
         for k in "bc":
-            wet = read("aperture", k + "-wet")
+            wet = read("lumenverb", k + "-wet")
             self.assertGreater(rms(wet), 0.005)
-            dry = read("aperture", k) - wet
+            dry = read("lumenverb", k) - wet
             direct.append(dry / rms(dry))
         self.assertLess(rms(direct[0] - direct[1]), 0.00002)
 

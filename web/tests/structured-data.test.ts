@@ -231,14 +231,14 @@ void test("expanded Schema.org builders emit WebSite, Product bundle, FAQPage, T
 
   const bundle = bundleJsonLd({
     description: "Every paid plugin in 2027.",
-    includedSlugs: ["tract-form", "aperture"],
+    includedSlugs: ["tract-form", "lumenverb"],
     name: "All Plugins 2027",
     price: 79,
   });
   assert.equal(bundle["@type"], "Product");
   assert.deepEqual(bundle.isRelatedTo, [
     { "@id": softwareId("tract-form") },
-    { "@id": softwareId("aperture") },
+    { "@id": softwareId("lumenverb") },
   ]);
 
   const faq = faqJsonLd([{ answer: "Yes.", question: "Offline?" }]);

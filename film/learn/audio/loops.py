@@ -68,7 +68,7 @@ TimingMap = TypedDict(
         "cutline": dict[str, dict[str, list[int]]],
         "tract-form": list[NoteEvent],
         "pole-field": list[NoteEvent],
-        "aperture": list[NoteEvent],
+        "lumenverb": list[NoteEvent],
     },
 )
 
@@ -97,7 +97,7 @@ TIMING: TimingMap = {
     "cutline": {k: grid(k) for k in "abc"},
     "tract-form": notes("bass", [(b, d, [G1]) for b, d in PULSE]),
     "pole-field": notes("bass", [(0, 16, [G1])]),
-    "aperture": notes("keys", CHORDS) + notes("snare", [(b, 0.25, [38]) for b in SNARES]),
+    "lumenverb": notes("keys", CHORDS) + notes("snare", [(b, 0.25, [38]) for b in SNARES]),
 }
 
 
@@ -117,7 +117,7 @@ def play(product, patch, events=(), *, source=None, lanes=None, frames=LENGTH, r
             midi += [(round(at * BEAT), pitch, 0.88), (round((at + duration) * BEAT), pitch, 0)]
     host = "print-instrument"
     if source is not None:
-        host = {"pole-field": "insert", "aperture": "music/perform"}[product]
+        host = {"pole-field": "insert", "lumenverb": "music/perform"}[product]
         frames = len(source)
     request = {
         "product": product,
@@ -251,11 +251,11 @@ def pole_field():
 
 
 def room(dry, mix, decay):
-    return cycle(play("aperture", "breathing-vault", source=np.tile(dry, (2, 1)), motion=0.0, mix=mix, decay=decay))
+    return cycle(play("lumenverb", "breathing-vault", source=np.tile(dry, (2, 1)), motion=0.0, mix=mix, decay=decay))
 
 
-def aperture():
-    keys, snare = [[ev for ev in TIMING["aperture"] if ev["lane"] == name] for name in ("keys", "snare")]
+def lumenverb():
+    keys, snare = [[ev for ev in TIMING["lumenverb"] if ev["lane"] == name] for name in ("keys", "snare")]
     chord = play("valence", "53-sine-fold-keys", keys, ampRelease=0.07, delayMix=0.0, reverbMix=0.0)
     rim = play("strike-body", "03 Liquid Rim Snare", snare, bodyDecay=165.0, shellDecay=190.0, wireDecay=210.0)
     dry = peak(chord, 0.45) + peak(rim, 0.52)
@@ -272,7 +272,7 @@ def true_peak(audio):
     return np.max(abs(signal.resample_poly(audio, 4, 1, axis=0)))
 
 
-SCORES = {"cutline": cutline, "aperture": aperture, "tract-form": tract_form, "pole-field": pole_field}
+SCORES = {"cutline": cutline, "lumenverb": lumenverb, "tract-form": tract_form, "pole-field": pole_field}
 
 
 def bounce(slug):
@@ -285,9 +285,9 @@ def bounce(slug):
     if slug in ("cutline", "tract-form"):
         for clip in audio:
             clip[-144:] *= np.linspace(1, 0, 144)[:, None]
-    wet = room_stems(audio) if slug == "aperture" else None
+    wet = room_stems(audio) if slug == "lumenverb" else None
     # Level-match the effects. The other two lessons add sounds to an unchanged reference.
-    if slug in ("aperture", "pole-field"):
+    if slug in ("lumenverb", "pole-field"):
         for i, x in enumerate(audio):
             scale = 10 ** ((-16 - METER.integrated_loudness(x)) / 20)
             x *= scale

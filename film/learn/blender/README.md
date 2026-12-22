@@ -8,7 +8,7 @@ From `film/` on a Metal-capable Mac with Blender, FFmpeg and ffprobe on hand, us
 python3 -m unittest discover -s learn/blender
 ./learn/blender/render.sh                         # all 12 clips
 ./learn/blender/render.sh pole-field abc          # one lesson
-./learn/blender/render.sh aperture bc 53 84 162   # individual zero-based preview frames
+./learn/blender/render.sh lumenverb bc 53 84 162   # individual zero-based preview frames
 ```
 
 Clips land at `build/learn/blender/<slug>/{a,b,c}.mp4`. The renderer streams one temporary frame at a time and decodes each MP4 to check its 168 frames and colour tags before replacing that plate. Each clip is silent, 1920 × 1080, 30 fps, limited-range Rec. 709 H.264. Place type in the upper and lower 200 pixels.

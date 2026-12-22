@@ -91,7 +91,7 @@ def create(slug, directory):
         return peaks(np.stack([harmonics(x) for x in samples]))
     if slug == "tract-form":
         return layers(np.stack([harmonics(x) for x in samples]))
-    if slug == "aperture":
+    if slug == "lumenverb":
         return room(
             samples[0],
             np.stack([read(directory / f"{letter}-wet.wav") for letter in "abc"]),

@@ -1,5 +1,4 @@
 import afterbar from "../../products/afterbar/docs/parameters.json" with { type: "json" };
-import aperture from "../../products/aperture/docs/parameters.json" with { type: "json" };
 import bench from "../../products/bench/docs/parameters.json" with { type: "json" };
 import conduit from "../../products/conduit/docs/parameters.json" with { type: "json" };
 import continuum from "../../products/continuum/docs/parameters.json" with { type: "json" };
@@ -15,6 +14,7 @@ import isotidal from "../../products/isotidal/docs/parameters.json" with { type:
 import kindred from "../../products/kindred/docs/parameters.json" with { type: "json" };
 import lineage from "../../products/lineage/docs/parameters.json" with { type: "json" };
 import livecutRedux from "../../products/livecut-redux/docs/parameters.json" with { type: "json" };
+import lumenverb from "../../products/lumenverb/docs/parameters.json" with { type: "json" };
 import orbitTension from "../../products/orbit-tension/docs/parameters.json" with { type: "json" };
 import poleField from "../../products/pole-field/docs/parameters.json" with { type: "json" };
 import prismVein from "../../products/prism-vein/docs/parameters.json" with { type: "json" };
@@ -30,7 +30,6 @@ import vitrelith from "../../products/vitrelith/docs/parameters.json" with { typ
 import type { ProductSlug } from "./catalog.ts";
 import type { Paragraph } from "./inline.ts";
 import afterbarManual from "./manuals/afterbar.ts";
-import apertureManual from "./manuals/aperture.ts";
 import benchManual from "./manuals/bench.ts";
 import conduitManual from "./manuals/conduit.ts";
 import continuumManual from "./manuals/continuum.ts";
@@ -46,6 +45,7 @@ import isotidalManual from "./manuals/isotidal.ts";
 import kindredManual from "./manuals/kindred.ts";
 import lineageManual from "./manuals/lineage.ts";
 import livecutReduxManual from "./manuals/livecut-redux.ts";
+import lumenverbManual from "./manuals/lumenverb.ts";
 import orbitTensionManual from "./manuals/orbit-tension.ts";
 import poleFieldManual from "./manuals/pole-field.ts";
 import prismVeinManual from "./manuals/prism-vein.ts";
@@ -182,7 +182,7 @@ const normalizeReference = (
 // (products/<slug>/docs/parameters.json; python3 factory/manuals/parameters.py writes it).
 export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   afterbar: normalizeReference(afterbar),
-  aperture: normalizeReference(aperture),
+  lumenverb: normalizeReference(lumenverb),
   bench: normalizeReference(bench),
   "hba-3x12": normalizeReference(hba3x12),
   isotidal: normalizeReference(isotidal),
@@ -215,7 +215,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
 // Every plug-in's written manual: a quick start, each page explained and every parameter described.
 export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   afterbar: afterbarManual,
-  aperture: apertureManual,
+  lumenverb: lumenverbManual,
   bench: benchManual,
   "hba-3x12": hba3x12Manual,
   isotidal: isotidalManual,

@@ -29,7 +29,7 @@ def trial():
         name: {"preset": preset}
         for name, preset in [
             ("remanence", "berlin-chord-echo"),
-            ("aperture", "breathing-vault"),
+            ("lumenverb", "breathing-vault"),
             ("crestline", "master-transparent-ceiling"),
         ]
     }

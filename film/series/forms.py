@@ -25,7 +25,7 @@ scene.cycles.samples = 15
 scene.render.use_motion_blur = False
 scene.render.image_settings.compression = 12
 cam.data.lens = 53
-cam.data.dof.aperture_fstop = 3.4
+cam.data.dof.lumenverb_fstop = 3.4
 for obj in [*rings, cam, cam.data]:
     obj.animation_data_clear()
 palette = {

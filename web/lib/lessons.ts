@@ -165,7 +165,7 @@ export const lessons = [
       "Count from bar one. Expect fills on four and eight, the regular pattern on five, and the same kick timing throughout.",
   },
   {
-    slug: "aperture",
+    slug: "lumenverb",
     backing: "Tract Form bass with a Cutline kick and hats",
     mixCue:
       "Switch between B and C. Can you hear the room behind the bass in the gap after the snare?",

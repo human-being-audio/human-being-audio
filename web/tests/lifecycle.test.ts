@@ -10,10 +10,9 @@ import {
   EXPERIMENTS,
   isProductSlug,
   PRODUCTS,
-  RELEASED_PRODUCTS,
 } from "../lib/catalog.ts";
 import { LAB_NOTES } from "../lib/lab.ts";
-import { codenameRedirects, unlistedRedirects } from "../lib/redirects.ts";
+import { unlistedRedirects } from "../lib/redirects.ts";
 import { buildSitemap } from "../lib/sitemap.ts";
 import nextConfig from "../next.config.ts";
 
@@ -188,15 +187,4 @@ void test("internal codenames permanently redirect to canonical brand URLs for e
       );
     }
   }
-  const allCodename = codenameRedirects(RELEASED_PRODUCTS, [
-    { slug: "aperture" },
-  ]);
-  assert.ok(
-    allCodename.some(
-      (item) =>
-        item.source === "/learn/aperture" &&
-        item.destination === "/learn/lumenverb" &&
-        item.permanent
-    )
-  );
 });

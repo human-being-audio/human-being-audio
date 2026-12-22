@@ -8,7 +8,7 @@ import teach
 
 class LessonTest(unittest.TestCase):
     def test_programme(self):
-        self.assertEqual(list(teach.edits()), ["pole-field", "tract-form", "cutline", "aperture"])
+        self.assertEqual(list(teach.edits()), ["pole-field", "tract-form", "cutline", "lumenverb"])
         for edit in teach.edits().values():
             self.assertTrue(edit["preset"])
             self.assertEqual(len(edit["cards"]), 7)

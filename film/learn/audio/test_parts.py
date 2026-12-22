@@ -56,7 +56,7 @@ class Parts(unittest.TestCase):
         for slug, notes in [
             ("pole-field", loops.TIMING["pole-field"]),
             ("tract-form", host.call_args_list[0].args[2]),
-            ("aperture", [row for row in loops.TIMING["aperture"] if row["lane"] == "keys"]),
+            ("lumenverb", [row for row in loops.TIMING["lumenverb"] if row["lane"] == "keys"]),
         ]:
             self.assertEqual(
                 self.notes(slug),

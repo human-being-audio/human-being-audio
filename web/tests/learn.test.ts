@@ -14,7 +14,7 @@ void test("four playable lessons link from the correct products and sitemap", ()
   );
   assert.deepEqual(
     lessons.map((l) => l.slug),
-    ["pole-field", "tract-form", "cutline", "aperture"]
+    ["pole-field", "tract-form", "cutline", "lumenverb"]
   );
   for (const { slug, learnHref } of PRODUCTS) {
     const guide = lessons.some((l) => l.slug === slug);

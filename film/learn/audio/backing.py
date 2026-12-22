@@ -74,11 +74,11 @@ def render():
         "pole-field": level(kit, -20.0),
         "tract-form": level(kit, -23.0) + level(keys, -28.0),
         "cutline": level(bass, -22.5) + level(keys, -26.0),
-        "aperture": level(bass, -25.0) + level(drums(snare=False), -25.5),
+        "lumenverb": level(bass, -25.0) + level(drums(snare=False), -25.5),
     }
     for slug, part in parts.items():
         # Expose the fill and the long reverb tail while the other two studies keep going.
-        if slug in ("cutline", "aperture"):
+        if slug in ("cutline", "lumenverb"):
             stop = 14 * loops.BEAT
             part[stop - 960 : stop] *= np.linspace(1, 0, 960)[:, None]
             part[stop:] = 0

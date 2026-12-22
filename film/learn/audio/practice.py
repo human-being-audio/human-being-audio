@@ -37,7 +37,7 @@ def diagrams():
         hits.append(["".join("1" if v else "0" for v in grid[k][-8:]) for k in ("kick", "snare", "hat", "ghost")])
     room = []
     for key in "xyz":
-        samples, _ = sf.read(loops.WEB / "aperture/audio" / f"{key}.flac")
+        samples, _ = sf.read(loops.WEB / "lumenverb/audio" / f"{key}.flac")
         steps = np.split(samples[-4 * loops.BEAT :], 16)
         room.append([round(10 * np.log10(np.mean(step**2))) for step in steps])
     return {"phases": PHASES, "delays": DELAYS, "hits": hits, "room": room}
@@ -118,8 +118,8 @@ def cutline():
     return takes
 
 
-def aperture():
-    dry = loops.aperture()[0]
+def lumenverb():
+    dry = loops.lumenverb()[0]
     return [loops.room(dry, mix, decay) for mix, decay in ((0.78, 4600), (0.32, 4600), (0.78, 500))]
 
 
@@ -128,7 +128,7 @@ def render():
         ("tract-form", tract_form),
         ("cutline", cutline),
         ("pole-field", pole_field),
-        ("aperture", aperture),
+        ("lumenverb", lumenverb),
     ):
         folder = loops.WEB / slug / "audio"
         takes = score()

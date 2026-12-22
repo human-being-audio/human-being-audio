@@ -43,7 +43,7 @@ ROLES = {
         "bench",
         "diptych",
         "drive-braid",
-        "aperture",
+        "lumenverb",
         "remanence",
         "crestline",
         "orbit-tension",

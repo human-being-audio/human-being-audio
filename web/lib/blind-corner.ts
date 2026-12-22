@@ -164,7 +164,7 @@ export const course: Chapter[] = [
     clue: "Sing the three dry notes. Switch from sending every note to sending the ending. Follow the empty beat before the next stab. Can you hear where the tape stops following the player and starts answering?",
     options: ["No tape", "Send every stab", "Last note + reverse"],
     pair: [1, 2],
-    products: ["remanence", "valence", "aperture"],
+    products: ["remanence", "valence", "lumenverb"],
     steps: [
       [
         "Leave room in the hook",
@@ -215,7 +215,7 @@ export const course: Chapter[] = [
     clue: "Start at bar 85. Listen through the last four bars of the build, then hold your attention on the first snare after the drop. Does it jump out of the bass, or does the whole mix step back? Decide before you look at the settings.",
     options: ["Bypass", "Pushed chain", "Final pass"],
     pair: [0, 2],
-    products: ["crestline", "lineage", "aperture"],
+    products: ["crestline", "lineage", "lumenverb"],
     steps: [
       [
         "Block out 128 bars",

@@ -24,7 +24,7 @@ class FootageTests(unittest.TestCase):
 
     def test_dry_boundaries_land_on_the_recorded_downbeat(self):
         shots = footage.shots()
-        for slug, frame in [("aperture", 84), ("livecut-redux", 42)]:
+        for slug, frame in [("lumenverb", 84), ("livecut-redux", 42)]:
             cue = shots[slug]
             start = footage.source_start(cue, frame)
             self.assertGreaterEqual(start, 0)
@@ -37,8 +37,8 @@ class FootageTests(unittest.TestCase):
         plan = footage.sections(cue, 42)
         self.assertEqual([(dry, frames) for _, dry, frames in plan], [(42, 126), (0, 42)])
 
-    def test_aperture_advances_one_frame_of_editor_latency(self):
-        self.assertIn("fps=30,trim=start_frame=1,setpts=PTS-STARTPTS", footage.filters(footage.shots()["aperture"]))
+    def test_lumenverb_advances_one_frame_of_editor_latency(self):
+        self.assertIn("fps=30,trim=start_frame=1,setpts=PTS-STARTPTS", footage.filters(footage.shots()["lumenverb"]))
 
     def test_instrument_seek_uses_source_tempo(self):
         cue = footage.shots()["tract-form"]

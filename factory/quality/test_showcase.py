@@ -18,7 +18,7 @@ import build_showcase  # noqa: E402
 
 def _make_manifest() -> dict:
     return {
-        "aperture": [
+        "lumenverb": [
             {
                 "id": "01-test",
                 "title": "Test One",
@@ -27,7 +27,7 @@ def _make_manifest() -> dict:
                 "key": "F min",
                 "note": "Keep this note.",
                 "duration": 1.23,
-                "src": "/audio/aperture/01-test.mp3",
+                "src": "/audio/lumenverb/01-test.mp3",
                 "peaks": [4] * 64,
             }
         ],
@@ -53,7 +53,7 @@ class TestBuildShowcaseMeasureAndCheck(unittest.TestCase):
         self.root = Path(self._tmp.name)
         self.audio_dir = self.root / "audio"
         self.manifest_path = self.root / "audioManifest.json"
-        for slug, clip_id in (("aperture", "01-test"), ("datum", "01-control")):
+        for slug, clip_id in (("lumenverb", "01-test"), ("datum", "01-control")):
             mp3 = self.audio_dir / slug / f"{clip_id}.mp3"
             mp3.parent.mkdir(parents=True, exist_ok=True)
             mp3.write_bytes(b"fake-mp3")
@@ -77,14 +77,14 @@ class TestBuildShowcaseMeasureAndCheck(unittest.TestCase):
             mock.patch.object(build_showcase, "read_mp3_peaks", return_value=(4.56, expected_peaks)) as measure,
             redirect_stdout(io.StringIO()),
         ):
-            code = build_showcase.measure_manifest("aperture", jobs=1)
+            code = build_showcase.measure_manifest("lumenverb", jobs=1)
 
         self.assertEqual(code, 0)
-        measure.assert_called_once_with(self.audio_dir / "aperture" / "01-test.mp3", build_showcase.PEAK_BARS)
+        measure.assert_called_once_with(self.audio_dir / "lumenverb" / "01-test.mp3", build_showcase.PEAK_BARS)
         after = json.loads(self.manifest_path.read_text())
-        self.assertEqual(list(after.keys()), ["aperture", "datum"])
+        self.assertEqual(list(after.keys()), ["lumenverb", "datum"])
         self.assertEqual(
-            after["aperture"][0],
+            after["lumenverb"][0],
             {
                 "id": "01-test",
                 "title": "Test One",
@@ -93,7 +93,7 @@ class TestBuildShowcaseMeasureAndCheck(unittest.TestCase):
                 "key": "F min",
                 "note": "Keep this note.",
                 "duration": 4.56,
-                "src": "/audio/aperture/01-test.mp3",
+                "src": "/audio/lumenverb/01-test.mp3",
                 "peaks": expected_peaks,
             },
         )
@@ -106,12 +106,12 @@ class TestBuildShowcaseMeasureAndCheck(unittest.TestCase):
             mock.patch.object(build_showcase, "read_mp3_peaks", return_value=(1.23, [12] * 64)),
             redirect_stderr(stderr),
         ):
-            code = build_showcase.check_manifest("aperture", jobs=1)
+            code = build_showcase.check_manifest("lumenverb", jobs=1)
 
         self.assertEqual(code, 1)
         out = stderr.getvalue()
-        self.assertIn("aperture/01-test", out)
-        self.assertIn("python3 factory/showcase/build_showcase.py --measure aperture", out)
+        self.assertIn("lumenverb/01-test", out)
+        self.assertIn("python3 factory/showcase/build_showcase.py --measure lumenverb", out)
 
     def test_check_fails_with_all_products_command_when_multiple_mismatch(self) -> None:
         stderr = io.StringIO()
@@ -124,13 +124,13 @@ class TestBuildShowcaseMeasureAndCheck(unittest.TestCase):
 
         self.assertEqual(code, 1)
         out = stderr.getvalue()
-        self.assertIn("aperture/01-test", out)
+        self.assertIn("lumenverb/01-test", out)
         self.assertIn("datum/01-control", out)
         self.assertIn("Fix with: python3 factory/showcase/build_showcase.py --measure", out)
 
     def test_check_passes_when_duration_and_peaks_match(self) -> None:
         def fake_peaks(mp3_path: Path, _num_bars: int = build_showcase.PEAK_BARS) -> tuple[float, list[int]]:
-            if "aperture" in mp3_path.parts:
+            if "lumenverb" in mp3_path.parts:
                 return 1.23, [4] * 64
             return 5.58, [50] * 64
 
@@ -148,9 +148,9 @@ class TestBuildShowcaseMeasureAndCheck(unittest.TestCase):
     def test_mp3_path_for_rejects_unexpected_src_or_missing_file(self) -> None:
         with self._patch_paths():
             with self.assertRaises(ValueError):
-                build_showcase.mp3_path_for("aperture", {"id": "01-test", "src": "/audio/other/01-test.mp3"})
+                build_showcase.mp3_path_for("lumenverb", {"id": "01-test", "src": "/audio/other/01-test.mp3"})
             with self.assertRaises(FileNotFoundError):
-                build_showcase.mp3_path_for("aperture", {"id": "missing", "src": "/audio/aperture/missing.mp3"})
+                build_showcase.mp3_path_for("lumenverb", {"id": "missing", "src": "/audio/lumenverb/missing.mp3"})
 
     def test_selected_manifest_products_rejects_empty_or_absent_slug(self) -> None:
         with self.assertRaises(ValueError):

@@ -59,8 +59,8 @@ class WindowsDeviceTests(unittest.TestCase):
                 )
 
             configure("livecut-redux")
-            configure("aperture")
-            studio["products"]["aperture"]["license"] = "GPL-3.0-or-later"
-            configure("aperture")
+            configure("lumenverb")
+            studio["products"]["lumenverb"]["license"] = "GPL-3.0-or-later"
+            configure("lumenverb")
             studio["products"]["livecut-redux"]["license"] = "PolyForm-Noncommercial-1.0.0"
             configure("livecut-redux", accepted=False)

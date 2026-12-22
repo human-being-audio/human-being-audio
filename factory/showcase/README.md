@@ -22,7 +22,7 @@ The other 78 clips come from the remaining 13 products' own renderers. This tool
 - `valence/` — 6 clips rendered from `vl_engine` (`Bode Alien Neuro`, `Uni 4x LFO Swarm`, `Key-Track Riddim Crush`, `Fuzz Stomp Reese`, `Tape Doppler Dub Pad`, and `Mid Drive Acid`).
 - `bench/` — 6 clips rendered by `bn-render` from `bn_engine` (`STN Surgical Sculpt`, `Reese Z-Plane Furnace`, `Snare Wire Rattle`, `Loopback FM Reactor`, `SineFold Harmonic Prism`, and `Master Glue LR4`).
 - `conduit/` — 6 clips rendered by `cd-render` from `cd_engine` (`Stereo Parting Halo`, `0° Kick–Sub Phase Lock`, `Sympathetic Harmonic Weld`, `Snare Transient Shield`, `DnB Reese Kick Anchor`, and `Master Self De-Mask`).
-- `aperture/` — 6 clips rendered by `ap-render` from `ap_engine` (`Autonomic Suction`, `Harmonic Halo`, `Club Plate`, `Nonlinear Cathedral`, `Warp Tunnel`, and `Sub-Safe Hall`).
+- `lumenverb/` — 6 clips rendered by `ap-render` from `ap_engine` (`Autonomic Suction`, `Harmonic Halo`, `Club Plate`, `Nonlinear Cathedral`, `Warp Tunnel`, and `Sub-Safe Hall`).
 - `crestline/` — 6 clips rendered by `cr-render` from `cr_engine` (`Club Loudness`, `Neuro Snap`, `Sub-Locked OTT`, `Bark Destroyer`, `Laser Chirp`, and `Vocal Air OTT`).
 - `recoil/` — 6 clips rendered by `rc-render` from `rc_engine` (`Neuro F2 Drop`, `Bucephalus Ball`, `Cowbell Drop`, `Club Rim Build`, `Boom Bap Flip`, and `Glass Swell`).
 - `hba-g96/` — 6 clips rendered by `ts-render` from `ts_engine` (`Glacial Choir`, `Neuro Voronoi Reese`, `Micro Crystal Loom`, `UKG Velvet Chords`, `Neo-Soul Tines`, and `Dreamwave Cloud`).

@@ -9,14 +9,14 @@
       {"file": "datum/takes/birch.mov", "onset": 1.520033, "sha256": "6ae2e214e99444732f4b6238cb0003a6b341edeefd590028df0f630bffb02b07", "bar": 5}
     ]
   },
-  "aperture": {
+  "lumenverb": {
     "xy": [2480, 1118],
     "focus": [110, 198, 1650, 510],
     "detail": "05-space-envelope-suction.webp",
     "shots": [
-      {"file": "aperture/takes/inhale.mov", "onset": 4.127092, "sha256": "365eb3cbcb5790e02e1314d121af325aa0cc5efedcc420e2b4af5b0c0220e794", "bar": 5},
-      {"file": "aperture/takes/hall.mov", "onset": 4.259783, "sha256": "d087da6af6255e3be95060262939e2dbda51585b50c8abc7885ba62644856b9d", "bar": 5},
-      {"file": "aperture/takes/halo.mov", "onset": 1.554331, "sha256": "2f093c202face84777f4354bd6be73163d1617d41e5a40b751bce096aedef890", "bar": 5}
+      {"file": "lumenverb/takes/inhale.mov", "onset": 4.127092, "sha256": "365eb3cbcb5790e02e1314d121af325aa0cc5efedcc420e2b4af5b0c0220e794", "bar": 5},
+      {"file": "lumenverb/takes/hall.mov", "onset": 4.259783, "sha256": "d087da6af6255e3be95060262939e2dbda51585b50c8abc7885ba62644856b9d", "bar": 5},
+      {"file": "lumenverb/takes/halo.mov", "onset": 1.554331, "sha256": "2f093c202face84777f4354bd6be73163d1617d41e5a40b751bce096aedef890", "bar": 5}
     ]
   },
   "tract-form": {

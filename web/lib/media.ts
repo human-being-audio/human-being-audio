@@ -48,7 +48,7 @@ const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
   "hba-3x12": "2026-12-20T13:40:00Z",
   varactor: "2026-12-20T01:47:09Z",
   afterbar: "2026-12-13T06:41:53Z",
-  aperture: "2026-12-08T09:48:34Z",
+  lumenverb: "2026-12-08T09:48:34Z",
   bench: "2026-12-08T05:29:57Z",
   conduit: "2026-12-08T05:48:59Z",
   continuum: "2026-12-03T00:42:06Z",
@@ -566,44 +566,44 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
-  aperture: {
+  lumenverb: {
     video: session(
-      "aperture",
+      "lumenverb",
       "Watch it breathe",
       "reverb with a fan of turquoise metal fins",
       "Compare each phrase dry and with reverb. A reverse swell fills the gaps between hits, a mono line opens into a stereo hall and shimmer rises an octave above the chords."
     ),
     gallery: [
       {
-        src: "/media/aperture/gallery/01-live-session-inhale.webp",
+        src: "/media/lumenverb/gallery/01-live-session-inhale.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Half-Bar Inhale",
         alt: "Lumenverb in Ableton Live 12 on the hits track: the snare and rim clip with the Shape automation lane rising, and the Half-Bar Inhale editor on its Envelope page passing through Plate",
       },
       {
-        src: "/media/aperture/gallery/02-half-bar-inhale-envelope.webp",
+        src: "/media/lumenverb/gallery/02-half-bar-inhale-envelope.webp",
         width: 2560,
         height: 1596,
         label: "Envelope · Half-Bar Inhale",
         alt: "Half-Bar Inhale on the Envelope page at Suction: the space envelope swells through a half-note window and cuts off, the velvet noise contour rises with it, and Sync window to tempo is on with the window at 1/2",
       },
       {
-        src: "/media/aperture/gallery/03-breathing-vault-decay-eq.webp",
+        src: "/media/lumenverb/gallery/03-breathing-vault-decay-eq.webp",
         width: 2560,
         height: 1596,
         label: "Decay EQ · Breathing Vault",
         alt: "Breathing Vault on the Space page's Decay EQ view: the eight-line Cathedral network with Decay set to 4.60 s, the Darken and Tail macros raised, and the decay curve falling from the lows to the highs",
       },
       {
-        src: "/media/aperture/gallery/04-nonlinear-cathedral-shimmer.webp",
+        src: "/media/lumenverb/gallery/04-nonlinear-cathedral-shimmer.webp",
         width: 2560,
         height: 1596,
         label: "Shimmer · Nonlinear Cathedral",
         alt: "Nonlinear Cathedral on the Shimmer page with Freeze on: a +12 st shimmer at 100 %, the nonlinear transfer curve above its passive energy tank, and the stage reading Cathedral Frozen",
       },
       {
-        src: "/media/aperture/gallery/05-space-envelope-suction.webp",
+        src: "/media/lumenverb/gallery/05-space-envelope-suction.webp",
         detail: true,
         width: 1920,
         height: 1080,
@@ -611,7 +611,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "Detail of the space envelope at Suction: the velvet noise swells to the half-note grid line and cuts off, with the stage reading 1/2 Suction",
       },
       {
-        src: "/media/aperture/gallery/06-decay-eq-curve.webp",
+        src: "/media/lumenverb/gallery/06-decay-eq-curve.webp",
         detail: true,
         width: 1920,
         height: 1080,
@@ -619,7 +619,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "Detail of the multiband RT60 curve: longer than the plot's 24 s top line below 200 Hz, falling to about 7 s above 2 kHz, beside the Size, Decay and Decay Tilt controls, with the Tail macro at 83",
       },
       {
-        src: "/media/aperture/gallery/07-shimmer-frozen.webp",
+        src: "/media/lumenverb/gallery/07-shimmer-frozen.webp",
         detail: true,
         width: 1920,
         height: 1080,
@@ -627,7 +627,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "Detail of Nonlinear Cathedral frozen: the network's tail drawn as a flat frozen cloud, the Freeze switch on, and the stage reading Cathedral Frozen and Shimmer +12 st 100 %",
       },
       {
-        src: "/media/aperture/gallery/08-live-session-halo.webp",
+        src: "/media/lumenverb/gallery/08-live-session-halo.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Nonlinear Cathedral",

@@ -269,7 +269,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `conduit` — Cross-track acoustic force-field stereo FX with 24-band Bark carving, stereo-azimuth spectral parting, 0° kick-sub phase lock & lock-free Peer Field Bus
   - `diptych` — Dual filter: any two of the shared filter models in series, parallel, left/right or mid/side, with the modulation matrix (JUCE 9 + Visage 1.0)
   - `drive-braid` — Three-band distortion with independent pair and three-way interactions, in development (JUCE 9 + Visage 1.0)
-  - `aperture` — Reverb: a Dark Velvet Noise chamber (decay through gate to reverse swell) crossfaded with an eight-line Kronecker FDN with shimmer and freeze (JUCE 9 + Visage 1.0)
+  - `lumenverb` — Reverb: a Dark Velvet Noise chamber (decay through gate to reverse swell) crossfaded with an eight-line Kronecker FDN with shimmer and freeze (JUCE 9 + Visage 1.0)
   - `remanence` — Tape echo: a Jiles–Atherton hysteresis WDF tape head over a four-head delay with wow, flutter and Kronecker dub feedback, or as a tape bus (JUCE 9 + Visage 1.0)
   - `crestline` — Loudness chain: dispersive allpass chirp, 3-band OTT, 24-band Bark masking clipper and 4x oversampled limiter, in Precision or zero-latency Direct mode (JUCE 9 + Visage 1.0)
   - `recoil` — Closed-loop ballistic rhythm-to-pitch continuum instrument and break-to-tone FX (JUCE 9 + Visage 1.0)

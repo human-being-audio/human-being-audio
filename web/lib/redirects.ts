@@ -1,5 +1,4 @@
-import type { Product, ProductSlug } from "./catalog.ts";
-import { productUrlSlug } from "./catalog.ts";
+import type { Product } from "./catalog.ts";
 
 export interface PageRedirect {
   destination: string;
@@ -14,10 +13,9 @@ const CODENAME_PAGES = ["", "/manual", "/changelog", "/share-card.png"];
 // to their canonical brand-name URLs (/plugins/kick-stencil, /plugins/sendust). Preserves shipped
 // binaries' About-screen manual/changelog links (cmake/Product.h.in) and existing backlinks.
 export const codenameRedirects = (
-  products: readonly Pick<Product, "slug" | "urlSlug">[],
-  lessons: readonly { readonly slug: ProductSlug }[] = []
-): PageRedirect[] => [
-  ...products.flatMap(({ slug, urlSlug }) =>
+  products: readonly Pick<Product, "slug" | "urlSlug">[]
+): PageRedirect[] =>
+  products.flatMap(({ slug, urlSlug }) =>
     slug === urlSlug
       ? []
       : CODENAME_PAGES.map((page) => ({
@@ -25,18 +23,7 @@ export const codenameRedirects = (
           permanent: true,
           source: `/plugins/${slug}${page}`,
         }))
-  ),
-  ...lessons.flatMap(({ slug }) => {
-    const urlSlug = productUrlSlug(slug);
-    return slug === urlSlug
-      ? []
-      : ["", "/share-card.png"].map((suffix) => ({
-          destination: `/learn/${urlSlug}${suffix}`,
-          permanent: true,
-          source: `/learn/${slug}${suffix}`,
-        }));
-  }),
-];
+  );
 
 // Where the product pages of a slug the site doesn't list lead. A retired product's never come
 // back, so browsers may remember where they went. An experiment's plug-in links its manual and

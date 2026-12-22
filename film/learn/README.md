@@ -34,12 +34,12 @@ saved="$HOME/Movies/HBA - Field Guides/Source/film"
 mkdir -p public build/learn
 cp -R "$saved/public/" public/
 cp -R "$saved/build/learn/audio" build/learn/
-for slug in pole-field tract-form cutline aperture; do
+for slug in pole-field tract-form cutline lumenverb; do
   mkdir -p "build/learn/blender/$slug"
   cp "public/learn/$slug/"*.mp4 "build/learn/blender/$slug/"
 done
-cp "$HOME/Movies/HBA - Catalogue 2026-12-14/Learn/Voice/Lumenverb.mp3" public/learn/aperture/4.mp3
-.venv/bin/python learn/teach.py prepare aperture
+cp "$HOME/Movies/HBA - Catalogue 2026-12-14/Learn/Voice/Lumenverb.mp3" public/learn/lumenverb/4.mp3
+.venv/bin/python learn/teach.py prepare lumenverb
 npx remotion studio src/Study.tsx --no-open
 ```
 

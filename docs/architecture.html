@@ -2805,7 +2805,7 @@
           pill: "Half-Migrated",
           pillClass: "pill-ui",
           title: "PeakSinceLastRead feeds the meters of 11/26",
-          body: "bench and conduit publish peaks with PeakSinceLastRead directly, and the 9 effects on StereoAnalysisChannel (aperture, continuum, orbit-tension, crestline, drive-braid, diptych, pole-field, recoil, remanence) read their input and output meters through it; the other products' meters read TelemetryChannel snapshots.",
+          body: "bench and conduit publish peaks with PeakSinceLastRead directly, and the 9 effects on StereoAnalysisChannel (lumenverb, continuum, orbit-tension, crestline, drive-braid, diptych, pole-field, recoil, remanence) read their input and output meters through it; the other products' meters read TelemetryChannel snapshots.",
           files: "modules/plugin-host/core/include/hba/host/peak_meter.h, modules/plugin-host/include/hba/host/stereo_analysis_channel.h",
           count: 11, total: 26, color: "var(--ui)"
         },
@@ -2858,9 +2858,9 @@
           cat: "dsp",
           pill: "Intra-DSP Overlap",
           pillClass: "pill-dsp",
-          title: "Unified Filter (7/26) vs raw filters (19/26) + aperture's own CubicDelayLine",
-          body: "filter.h unifies 23 models and 7/26 products play it; 17 others build on the raw headers, Halide and HBA-3X12 on dual_filter.h among them, Vitrelith keeps its own formant filters and Isotidal plays none. filter_response.h draws the SVF through svf_response.h, and the tilt's audio-thread state is tilt.h's TiltState; aperture still duplicates nonlinear_mod.h's CubicDelayLine.",
-          files: "dsp/{filter.h, filter_response.h, svf_response.h, tilt.h, nonlinear_mod.h}, products/aperture/engine/src/tone_stage.h",
+          title: "Unified Filter (7/26) vs raw filters (19/26) + lumenverb's own CubicDelayLine",
+          body: "filter.h unifies 23 models and 7/26 products play it; 17 others build on the raw headers, Halide and HBA-3X12 on dual_filter.h among them, Vitrelith keeps its own formant filters and Isotidal plays none. filter_response.h draws the SVF through svf_response.h, and the tilt's audio-thread state is tilt.h's TiltState; lumenverb still duplicates nonlinear_mod.h's CubicDelayLine.",
+          files: "dsp/{filter.h, filter_response.h, svf_response.h, tilt.h, nonlinear_mod.h}, products/lumenverb/engine/src/tone_stage.h",
           count: 7, total: 26, color: "var(--dsp)"
         },
         {
@@ -3018,7 +3018,7 @@
           pill: "pill-build",
           title: "factory/macros_lib.py + hba/core/test_signals.h + shared host tests",
           saving: "assign_macros.py 11,265 L",
-          summary: "The 25 assign_macros.py scripts share their command line, preset I/O, macro rules and route builders through factory/macros_lib.py (358 L), and keep 11,265 L of their own macro tables and design code. Continuum, Drive Braid, Diptych and Pole Field play test_signals.h, while 5 tools/test_signal.h copies remain (aperture, orbit-tension, crestline, recoil, remanence). hba_program_tests runs 6 shared host test files in every product, HostFormatTests, StereoAnalysisTests and UndoTests among them.",
+          summary: "The 25 assign_macros.py scripts share their command line, preset I/O, macro rules and route builders through factory/macros_lib.py (358 L), and keep 11,265 L of their own macro tables and design code. Continuum, Drive Braid, Diptych and Pole Field play test_signals.h, while 5 tools/test_signal.h copies remain (lumenverb, orbit-tension, crestline, recoil, remanence). hba_program_tests runs 6 shared host test files in every product, HostFormatTests, StereoAnalysisTests and UndoTests among them.",
           seam: "factory/ + modules/core + modules/plugin-host/tests/",
           fixes: "A new plugin gets its macro tooling and host contract tests without copying them."
         },
@@ -3080,7 +3080,7 @@
         { slug:"conduit", name:"Conduit", family:"Effect", tier:"paid", hue:148, kind:"Acoustic force-field & sub lock", loc:9591, params:151, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"Matrix", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:false },
         { slug:"diptych", name:"Diptych", family:"Effect", tier:"paid", hue:106, kind:"Dual filter with mod matrix", loc:9388, params:97, presets:33, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:true },
         { slug:"drive-braid", name:"Drive Braid", family:"Effect", tier:"paid", hue:46, kind:"Three-band distortion (in development)", loc:7452, params:116, presets:41, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:true },
-        { slug:"aperture", name:"Aperture", family:"Effect", tier:"paid", hue:225, kind:"Dark velvet & Kronecker reverb", loc:7481, params:109, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },
+        { slug:"lumenverb", name:"Lumenverb", family:"Effect", tier:"paid", hue:225, kind:"Dark velvet & Kronecker reverb", loc:7481, params:109, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },
         { slug:"remanence", name:"Remanence", family:"Effect", tier:"free", hue:68, kind:"WDF tape & 4-head dub echo", loc:8954, params:119, presets:48, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },
         { slug:"crestline", name:"Crestline", family:"Effect", tier:"paid", hue:54, kind:"Dispersive OTT & Bark clipper", loc:9233, params:117, presets:34, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:true, renderQ:true, mutate:false, mpe:false, analyzer:true },
         { slug:"recoil", name:"Recoil", family:"Effect", tier:"paid", hue:3, kind:"Ballistic rhythm-to-pitch FX", loc:10270, params:121, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:true, renderQ:false, mutate:false, mpe:false, analyzer:true },

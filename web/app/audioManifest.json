@@ -6411,7 +6411,7 @@
       ]
     }
   ],
-  "aperture": [
+  "lumenverb": [
     {
       "id": "01-autonomic-suction",
       "title": "Autonomic Suction",
@@ -6420,7 +6420,7 @@
       "key": "F Minor",
       "note": "Half-bar tempo-synced Dark Velvet Noise suction swells pulling cleanly behind tight drums with positive Jot Decay Tilt",
       "duration": 5.58,
-      "src": "/audio/aperture/01-autonomic-suction.mp3",
+      "src": "/audio/lumenverb/01-autonomic-suction.mp3",
       "peaks": [
         87,
         36,
@@ -6496,7 +6496,7 @@
       "key": "F Minor",
       "note": "Just-intonation Harmonic 8-line FDN with decorrelated quadrature Sub+Oct shimmer and wide stereo spread",
       "duration": 5.58,
-      "src": "/audio/aperture/02-harmonic-halo.mp3",
+      "src": "/audio/lumenverb/02-harmonic-halo.mp3",
       "peaks": [
         82,
         40,
@@ -6572,7 +6572,7 @@
       "key": "F Minor",
       "note": "Dense 8-line Plate geometry with pure-wet Transient Shield and positive Decay Tilt keeping low end tight and highs airy",
       "duration": 5.58,
-      "src": "/audio/aperture/03-club-plate.mp3",
+      "src": "/audio/lumenverb/03-club-plate.mp3",
       "peaks": [
         87,
         38,
@@ -6648,7 +6648,7 @@
       "key": "F Minor",
       "note": "Long prime-spaced Cathedral vault with passive-tank octave shimmer, warm high-frequency absorption and asymmetric loop drive",
       "duration": 5.58,
-      "src": "/audio/aperture/04-nonlinear-cathedral.mp3",
+      "src": "/audio/lumenverb/04-nonlinear-cathedral.mp3",
       "peaks": [
         78,
         36,
@@ -6724,7 +6724,7 @@
       "key": "F Minor",
       "note": "Physical Doppler wall inertia coupled to Mod 1 sweeps bends the 8-line FDN chamber pitch organically in real time",
       "duration": 5.58,
-      "src": "/audio/aperture/05-warp-tunnel.mp3",
+      "src": "/audio/lumenverb/05-warp-tunnel.mp3",
       "peaks": [
         80,
         41,
@@ -6800,7 +6800,7 @@
       "key": "F Minor",
       "note": "Cathedral hall protected by phase-matched LR4 Mono Sub Shield and positive Decay Tilt so club subs never cloud the tail",
       "duration": 5.58,
-      "src": "/audio/aperture/06-sub-safe-hall.mp3",
+      "src": "/audio/lumenverb/06-sub-safe-hall.mp3",
       "peaks": [
         90,
         41,

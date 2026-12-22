@@ -38,7 +38,7 @@ def play(track, start=0, length=0, source=None, **changes):
     host = "print-instrument"
     frames = length * BEAT
     if source is not None:
-        host = "music/perform" if product == "aperture" else "insert"
+        host = "music/perform" if product == "lumenverb" else "insert"
         frames = len(source)
     req = {
         "product": product,
@@ -201,7 +201,7 @@ def mix(song, raw, start):
     )
     with ThreadPoolExecutor(2) as pool:
         tape = pool.submit(play, effects["remanence"], source=send)
-        stems["fx"] = hp(play(effects["aperture"], source=room), 330) * 0.48
+        stems["fx"] = hp(play(effects["lumenverb"], source=room), 330) * 0.48
         stems["return"] = hp(tape.result(), 280) * 0.82
     fx_edits(stems["fx"], stems["return"], stems["snare"], start)
     for k, x in stems.items():

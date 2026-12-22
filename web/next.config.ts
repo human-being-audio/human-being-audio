@@ -4,7 +4,6 @@ import type { NextConfig } from "next";
 
 import studio from "../studio.json" with { type: "json" };
 import { PRODUCTS } from "./lib/catalog.ts";
-import { LISTED_LESSONS } from "./lib/lessons.ts";
 import { mediaCacheRule } from "./lib/media-cache.ts";
 import { codenameRedirects, unlistedRedirects } from "./lib/redirects.ts";
 import { buildSecurityHeaders } from "./lib/security-headers.ts";
@@ -58,7 +57,7 @@ const nextConfig: NextConfig = {
         permanent: false,
         source,
       })),
-      ...codenameRedirects(PRODUCTS, LISTED_LESSONS),
+      ...codenameRedirects(PRODUCTS),
       ...unlistedRedirects(studio.products, studio.archive),
     ];
   },
