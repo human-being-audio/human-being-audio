@@ -1727,7 +1727,7 @@ class NativeQualityTests(unittest.TestCase):
         # Real-repo narrow headers select only their true transitive consumers.
         self.assertEqual(
             native.affected(CATALOGUE, ["modules/dsp/include/hba/dsp/grain_engine.h"]),
-            ["vernier", "kindred"],
+            ["livecut-redux", "vernier", "kindred"],
         )
         self.assertEqual(
             native.affected(CATALOGUE, ["modules/dsp/include/hba/dsp/modal.h"]),

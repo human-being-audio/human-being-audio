@@ -291,6 +291,7 @@ std::unique_ptr<Page> cutPage(Context& ctx, Procedure procedure) {
         p.valueAt(ParamId::fillGate, "FILL GATE", 1, 1);
         break;
     case Procedure::bounce:
+        p.tokens(ParamId::pitchMode, "PITCH", 11.0f, 12.0f);
         p.valueAt(ParamId::bounce, "BOUNCE", 0, 0);
         p.valueAt(ParamId::ratchet, "RATCHET", 1, 0);
         p.valueAt(ParamId::climb, "CLIMB", 0, 1);
@@ -318,6 +319,7 @@ std::unique_ptr<Page> cutPage(Context& ctx, Procedure procedure) {
                           std::clamp(std::round((static_cast<float>(r.unitsPerBar) - intoBar) / upBeat), 1.0f, 4.0f));
         };
         g.addHandle(std::move(h));
+        p.tokens(ParamId::pitchMode, "PITCH", 11.0f, 12.0f);
         p.valueAt(ParamId::rollBeats, "ROLL", 0, 0);
         p.valueAt(ParamId::rollCurve, "CURVE", 1, 0);
         p.valueAt(ParamId::rollPitch, "RISE", 0, 1);

@@ -57,9 +57,12 @@ int playableSamples(int length, double rate, int recorded, int capacity) noexcep
     return low;
 }
 
-void LivePlayer::prepare (int newCapacity, std::size_t retainedFrames)
-{
+void LivePlayer::prepare(int newCapacity, std::size_t retainedFrames, double sampleRate) {
     capacity = newCapacity;
+    for (auto& voice : voices)
+        voice.prepare(sampleRate, capacity);
+    voiceCut = {};
+    rendering.reset();
     // A block may repeat its first eight seconds for the entire eight-bar
     // phrase. Every supported bar <=8s, so 8*capacity frames plus two interpolation
     // guards retain its origin until its last output frame, even with swing.
@@ -99,6 +102,7 @@ void LivePlayer::startBlock(std::span<const Cut> cuts, double newSamplesPerUnit)
 void LivePlayer::startBlock(std::span<const Cut> cuts, double newSamplesPerUnit, SourceRegion newSource,
                             double lead) noexcept HBA_NONBLOCKING {
     source = newSource;
+    ++blocks;
     transform.reset();
     LC_ASSERT(cuts.size() <= maxCutsPerBlock);
     playingCount = 0;
@@ -132,8 +136,11 @@ void LivePlayer::startBlock(std::span<const Cut> cuts, double newSamplesPerUnit,
             playingCut.units = cut.units;
             playingCut.logicalStart = units - cut.units;
             playingCut.gate = cut.gate;
-            playingCut.pitched = std::abs (cut.cents) > 1.0e-3f && (i > 0 || cut.cents < 0.0f);
-            playingCut.rate = playingCut.pitched ? std::pow (2.0, cut.cents / 1200.0) : 1.0;
+            const auto ratio = std::pow(2.0, cut.cents / 1200.0);
+            playingCut.stretched = cut.read != CutRead::tape;
+            playingCut.pitched = !playingCut.stretched && tapePitched(cut, i);
+            playingCut.rate = cut.read == CutRead::half ? 0.5 : playingCut.pitched ? ratio : 1.0;
+            playingCut.pitchRatio = playingCut.stretched ? ratio : 1.0;
             playingCut.playable = playableFor (playingCut, std::min (static_cast<int> (std::lround (size * cut.gate)), size));
             playingCut.soundingFrames = std::min (static_cast<int> (std::lround (size * cut.gate)), size);
 
@@ -285,7 +292,10 @@ void LivePlayer::resetRendering() noexcept HBA_NONBLOCKING {
     sourceError = false;
 }
 
-void LivePlayer::resetSource() noexcept HBA_NONBLOCKING { sourceError = !history.reset(); }
+void LivePlayer::resetSource() noexcept HBA_NONBLOCKING {
+    sourceError = !history.reset();
+    rendering.reset();
+}
 
 bool LivePlayer::ingestFrame(float left, float right) noexcept HBA_NONBLOCKING {
     if (! history.append ({ left, right }))
@@ -379,7 +389,8 @@ std::optional<LivePlayer::Tail> LivePlayer::tail(std::size_t index, int from) co
     const auto& cut = playing[index];
     Tail tail;
     tail.source = source;
-    tail.rate = cut.pitched ? cut.rate : 1.0;
+    tail.rate = cut.rate;
+    tail.stretched = cut.stretched ? serialOf(index) : 0;
     tail.position = static_cast<double> (from) * tail.rate;
     tail.ll = cut.leftToLeft;
     tail.lr = cut.leftToRight;
@@ -388,11 +399,15 @@ std::optional<LivePlayer::Tail> LivePlayer::tail(std::size_t index, int from) co
     return tail;
 }
 
-bool LivePlayer::Tail::next(const LivePlayer& player, float& left, float& right) noexcept HBA_NONBLOCKING {
+bool LivePlayer::Tail::next(LivePlayer& player, float& left, float& right) noexcept HBA_NONBLOCKING {
     left = right = 0.0f;
     if (ll == 0.0f && lr == 0.0f && rl == 0.0f && rr == 0.0f)
         return true;
-    const auto frame = player.readSourceFrame (source, position);
+    std::optional<StereoFrame> frame;
+    if (stretched == 0)
+        frame = player.readSourceFrame(source, position);
+    else if (auto* voice = player.voicePlaying(stretched))
+        frame = voice->next(player.history, player.recordedEnd());
     if (! frame)
         return false;
     position += rate;
@@ -430,6 +445,42 @@ LivePlayer::Envelope LivePlayer::currentEnvelope() const noexcept HBA_NONBLOCKIN
     return env;
 }
 
+std::int64_t LivePlayer::recordedEnd() const noexcept HBA_NONBLOCKING {
+    const auto retained = history.retainedRegion();
+    const auto end = retained.firstFrame + retained.frameCount;
+    return rendering ? std::min(end, *rendering + 1) : end;
+}
+
+StretchVoice* LivePlayer::voicePlaying(std::uint64_t serial) noexcept HBA_NONBLOCKING {
+    for (std::size_t i = 0; i < voices.size(); ++i)
+        if (voiceCut[i] == serial)
+            return &voices[i];
+    return nullptr;
+}
+
+// The next frame of a stretched cut. It takes the voice the cut before it isn't fading out on.
+std::optional<StereoFrame> LivePlayer::readStretched() noexcept HBA_NONBLOCKING {
+    const auto serial = serialOf(current);
+    auto* voice = voicePlaying(serial);
+    if (voice == nullptr) {
+        lastVoice = (lastVoice + 1) % voices.size();
+        voiceCut[lastVoice] = serial;
+        voice = &voices[lastVoice];
+        const auto& cut = playing[current];
+        StretchVoice::Read read{source, position * cut.rate, cut.rate, cut.pitchRatio, cut.start == 0 && !transform};
+        if (transform) {
+            read.source = transform->source;
+            if (transform->reverse) {
+                read.from = static_cast<double>(transform->source.frameCount - 1) - read.from;
+                read.speed = -read.speed;
+            }
+        }
+        voice->start(read);
+    }
+    return voice->next(history,
+                       transform ? transform->source.firstFrame + transform->source.frameCount : recordedEnd());
+}
+
 void LivePlayer::renderFrame(float& left, float& right, bool advanceBySamples) noexcept HBA_NONBLOCKING {
     if (current >= playingCount) {
         left = 0.0f;
@@ -447,16 +498,14 @@ void LivePlayer::renderFrame(float& left, float& right, bool advanceBySamples) n
         float inRight;
 
         std::optional<StereoFrame> frame;
-        if (transform)
-        {
+        if (cut.stretched)
+            frame = readStretched();
+        else if (transform) {
             if (const auto coordinate = readCoordinate (position, transform->rate, transform->source.frameCount, transform->reverse);
                 coordinate && sourceAvailable (transform->source))
                 frame = history.readCubic(transform->source, coordinate->index, coordinate->fraction);
-        }
-        else
-        {
-            const auto read = cut.pitched ? static_cast<double> (position) * cut.rate : static_cast<double> (position);
-            frame = readSourceFrame (read);
+        } else {
+            frame = readSourceFrame(static_cast<double>(position) * cut.rate);
         }
         if (! frame)
         {
