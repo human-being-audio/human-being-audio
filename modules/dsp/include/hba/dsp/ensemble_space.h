@@ -317,6 +317,25 @@ struct HadamardCrystalEcho {
 
     static constexpr std::array<int, 8> kDiffLens{173, 281, 419, 577, 733, 941, 1187, 1451};
 
+    // `requested`, or the most feedback with which the repeats still die away. At high Diffusion the cloud adds to the
+    // direct return, so the loop's gain passes one before Feedback does. The tables are the lowest feedback at which
+    // the loop grows, by tenths of Damp, over every delay from 44.1 to 192 kHz.
+    static double decayingFeedback(double requested, double diffusion, double damp) noexcept HBA_NONBLOCKING {
+        constexpr double kMargin = 0.99;
+        constexpr double kNearlyFull = 0.875; // below it the limit is over 0.90, the most that process() takes
+        constexpr std::array<double, 11> kLimitNearlyFull{0.908, 0.914, 0.924, 0.938, 0.940, 0.942,
+                                                          0.944, 0.949, 0.961, 0.993, 1.080};
+        constexpr std::array<double, 11> kLimitFull{0.785, 0.790, 0.798, 0.810, 0.827, 0.828,
+                                                    0.830, 0.835, 0.844, 0.871, 0.960};
+        const double tenths = 10.0 * std::clamp(damp, 0.0, 1.0);
+        const auto i = std::min(static_cast<std::size_t>(tenths), kLimitFull.size() - 2);
+        const double part = tenths - static_cast<double>(i);
+        const double nearlyFull = kLimitNearlyFull[i] + part * (kLimitNearlyFull[i + 1] - kLimitNearlyFull[i]);
+        const double full = kLimitFull[i] + part * (kLimitFull[i + 1] - kLimitFull[i]);
+        const double toFull = (std::clamp(diffusion, 0.0, 1.0) - kNearlyFull) / (1.0 - kNearlyFull);
+        return std::min(requested, kMargin * (nearlyFull + toFull * (full - nearlyFull)));
+    }
+
     void prepare(double sampleRate) {
         const double fs = std::clamp(std::isfinite(sampleRate) ? sampleRate : 48000.0, 8000.0, 768000.0);
         cachedSr = fs;

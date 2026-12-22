@@ -786,6 +786,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         k.add(ctx.model.get(ParamId::echoTime));
         k.add(ctx.model.get(ParamId::echoFeedback));
         k.add(ctx.model.get(ParamId::echoDiffusion));
+        k.add(ctx.model.get(ParamId::echoDamp));
         k.add(ctx.model.get(ParamId::echoSync));
         k.add(ctx.model.get(ParamId::echoDiv));
         return k.asFloat();
@@ -795,7 +796,8 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         const Params played = ctx.model.playedParams();
         using Echo = hba::dsp::HadamardCrystalEcho;
         const float mix = played[ParamId::echoMix];
-        const float feedback = played[ParamId::echoFeedback];
+        const auto feedback = static_cast<float>(Echo::decayingFeedback(
+            played[ParamId::echoFeedback], played[ParamId::echoDiffusion], played[ParamId::echoDamp]));
         const float direct = 1.f - static_cast<float>(Echo::kDirectFade) * played[ParamId::echoDiffusion];
         const bool sync = played.on(ParamId::echoSync);
         const auto div = static_cast<std::size_t>(played.choice(ParamId::echoDiv));
