@@ -17,6 +17,7 @@
 #include <initializer_list>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 using Catch::Approx;
@@ -37,6 +38,10 @@ bn::EngineTelemetry playNotes(bn::PluginProcessor& proc,
 
 juce::MidiMessage on(int note, int channel = 1) { return juce::MidiMessage::noteOn(channel, note, 0.8f); }
 juce::MidiMessage off(int note, int channel = 1) { return juce::MidiMessage::noteOff(channel, note); }
+
+static_assert(!std::is_same_v<decltype(&bn::PluginModel::modRoute), bn::ModRoute (bn::PluginModel::*)(int) const>,
+              "PluginModel reads its routes through hba::host::StudioPluginModel, which copies them once a change: "
+              "every control reads all 32 each frame");
 
 } // namespace
 
@@ -389,6 +394,64 @@ TEST_CASE("Backplane drops a ready export when ON RENDER changes", "[plugin][ren
     processor.renderQuality.set(2);
     CHECK(processor.exporter.readyFile() == juce::File{});
     exported.deleteFile();
+}
+
+TEST_CASE("Every way a route changes shows at once in Backplane's editor and drops a ready export",
+          "[plugin][matrix]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    bn::PluginProcessor processor;
+    processor.prepareToPlay(48000.0, 512);
+    bn::PluginModel model(processor);
+    constexpr int kSlot = 31, kMacro = 2;
+    const auto route = [](float amount) {
+        return bn::ModMatrix::route(bn::ModSource::wheel, bn::ParamId::filterHz, amount);
+    };
+    const auto edited = [&](float amount) {
+        model.beginMatrixEdit();
+        model.setModRoute(kSlot, route(amount));
+        model.endMatrixEdit();
+    };
+    // Reads the matrix as a frame does, then makes the change with a finished export on offer.
+    const auto change = [&](const char* how, auto&& make, const bn::ModRoute& expected, bool keepsExport = false) {
+        model.bounceExport();
+        for (int waited = 0; processor.exporter.state() == bn::ui::ExportState::rendering && waited < 3000; ++waited)
+            juce::Thread::sleep(1);
+        const auto exported = processor.exporter.readyFile();
+        INFO(how);
+        REQUIRE(exported.existsAsFile());
+        (void)model.modRoute(kSlot);
+        (void)model.macroName(kMacro);
+        make();
+        CHECK(model.modRoute(kSlot) == expected);
+        CHECK(model.modRoute(kSlot) == processor.matrix.routes()[kSlot]);
+        CHECK(model.macroName(kMacro) == processor.matrix.macroNames()[kMacro]);
+        CHECK((processor.exporter.readyFile() == exported) == keepsExport);
+        exported.deleteFile();
+    };
+
+    const bn::ModRoute none{};
+    REQUIRE(model.modRoute(kSlot) == none);
+    change("an edit", [&] { edited(0.25f); }, route(0.25f));
+    change("Undo", [&] { model.undo(); }, none);
+    change("Redo", [&] { model.redo(); }, route(0.25f));
+    juce::MemoryBlock session;
+    processor.getStateInformation(session);
+    model.toggleAB();
+    change("an edit in slot B", [&] { edited(-0.5f); }, route(-0.5f));
+    change("A/B to A", [&] { model.toggleAB(); }, route(0.25f));
+    change("A/B to B", [&] { model.toggleAB(); }, route(-0.5f));
+    change("a preset", [&] { model.loadPreset(3); }, processor.presets.all()[3].routes[kSlot]);
+    CHECK(model.macroName(kMacro) == processor.presets.all()[3].macroNames[kMacro]);
+    change(
+        "a session", [&] { processor.setStateInformation(session.getData(), static_cast<int>(session.getSize())); },
+        route(0.25f));
+
+    // A name plays nothing, so the export stays.
+    change("a macro's name", [&] { model.setMacroName(kMacro, "Grit"); }, route(0.25f), true);
+    CHECK(model.macroName(kMacro) == "Grit");
+    model.undo();
+    CHECK(model.macroName(kMacro) == processor.matrix.macroNames()[kMacro]);
+    CHECK(model.macroName(kMacro) != "Grit");
 }
 
 TEST_CASE("Backplane bounces at its on-render Quality and plays live as before", "[plugin][render-quality]") {
