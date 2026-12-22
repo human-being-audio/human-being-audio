@@ -679,10 +679,10 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
             return;
         }
 
-        if (e.shouldTriggerPopup()) {
-            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::excPos), e.position);
-            return;
-        }
+        const ParamId xParam = e.isShiftDown() ? ParamId::wgDispersion : ParamId::excPos;
+        if (e.shouldTriggerPopup())
+            return hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(xParam), static_cast<int>(ParamId::excForce),
+                                          e.position);
         if (!e.isLeftButton())
             return;
         if (!plot().takes(e.position)) {
@@ -694,7 +694,6 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
             return;
 
         ctx_.setFocus(Focus::exciter);
-        const ParamId xParam = e.isShiftDown() ? ParamId::wgDispersion : ParamId::excPos;
         if (e.repeat_click_count >= 2) {
             if (prevChamberChanged_) {
                 ctx_.model.beginJoined(xParam);
@@ -1277,10 +1276,8 @@ class FormantFilterCanvas final : public visage::Frame, public Live {
         const int orb = nearestOrb(e.position.x, e.position.y);
         const ParamId xId = (orb == 0) ? ParamId::formantVowel : ParamId::filtCutoff;
         const ParamId yId = (orb == 0) ? ParamId::formantSkirt : ParamId::filtRes;
-        if (e.shouldTriggerPopup()) {
-            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(xId), e.position);
-            return;
-        }
+        if (e.shouldTriggerPopup())
+            return hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(xId), static_cast<int>(yId), e.position);
         if (!e.isLeftButton())
             return;
         if (!plot().takes(e.position, ctx_.px(kOrbReach))) {
@@ -1589,10 +1586,9 @@ class ModalMaterialCard final : public visage::Frame, public Live {
         if (dragging_ || depthDrag_.active())
             return;
         ctx_.hideTip();
-        if (e.shouldTriggerPopup()) {
-            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::bodyMorph), e.position);
-            return;
-        }
+        if (e.shouldTriggerPopup())
+            return hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(ParamId::bodyMorph),
+                                          static_cast<int>(ParamId::bodyInharm), e.position);
         if (!e.isLeftButton())
             return;
         if (!plot().takes(e.position, ctx_.px(kDotR))) {

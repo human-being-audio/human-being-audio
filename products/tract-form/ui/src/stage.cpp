@@ -463,15 +463,12 @@ class FormantField final : public visage::Frame, public Live {
         const int zone = at(e.position.x, e.position.y);
         if (zone < 0)
             return;
-        if (e.isRightButton()) {
-            hba::kit::showControlMenu(
-                ctx_, *this, static_cast<int>(e.isShiftDown() ? vertical(zone) : horizontal(zone)), e.position);
-            return;
-        }
+        const auto a = horizontal(zone), b = vertical(zone);
+        if (e.shouldTriggerPopup())
+            return hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(a), static_cast<int>(b), e.position);
         if (!e.isLeftButton())
             return;
         drag_ = zone;
-        const auto a = horizontal(zone), b = vertical(zone);
         ctx_.settle(a);
         ctx_.settle(b);
         if (e.repeat_click_count >= 2) {

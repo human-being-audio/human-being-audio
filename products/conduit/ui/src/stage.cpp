@@ -385,10 +385,12 @@ class ForceFieldRadar final : public Panel {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        if (!e.isLeftButton() || draggingXY_)
+        if (draggingXY_ || (!e.isLeftButton() && !e.shouldTriggerPopup()))
             return;
         const int hit = hitQuickAction(e.position);
         if (hit >= 0) {
+            if (e.shouldTriggerPopup())
+                return;
             runQuickAction(hit);
             redraw();
             return;
@@ -396,6 +398,9 @@ class ForceFieldRadar final : public Panel {
         const float plotTop = px(32.0f);
         const float plotBot = height() - px(24.0f);
         if (e.position.y >= plotTop && e.position.y <= plotBot) {
+            if (e.shouldTriggerPopup())
+                return hba::kit::showAxesMenu(context_, *this, static_cast<int>(ParamId::perfX),
+                                              static_cast<int>(ParamId::perfY), e.position);
             if (e.repeatClickCount() >= 2) {
                 context_.model.beginPair(ParamId::perfX, ParamId::perfY);
                 context_.model.set(ParamId::perfX, 0.0f);
