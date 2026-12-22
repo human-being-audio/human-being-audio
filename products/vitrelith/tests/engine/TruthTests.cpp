@@ -16,6 +16,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -707,5 +708,35 @@ TEST_CASE("MPE rubbing and contact position play a picked string after its attac
         for (std::size_t j = 0; j < rest.size(); ++j)
             change += std::abs(touched[j] - rest[j]);
         CHECK(change > 0.001);
+    }
+}
+
+TEST_CASE("The output spectrum's bars stand at the frequencies they measure", "[engine][truth][spectrum]") {
+    CHECK(vt::spectrumBandHz(0.0) == Catch::Approx(24.0));
+    CHECK(vt::spectrumBandHz(vt::kTelemetrySpecBins - 1.0) == Catch::Approx(18000.0));
+    // One sine: the VPM oscillator past the resonators, unmodulated and unfolded.
+    vt::Params p;
+    for (const auto id : {vt::ParamId::excLevel, vt::ParamId::vpmToRes, vt::ParamId::vpmIndex, vt::ParamId::vpmFeedback,
+                          vt::ParamId::vpmShape, vt::ParamId::subLevel, vt::ParamId::wgLevel, vt::ParamId::bodyLevel,
+                          vt::ParamId::formantMix, vt::ParamId::filtDrive, vt::ParamId::roomMix, vt::ParamId::tankMix})
+        p[id] = 0.0f;
+    p[vt::ParamId::filtModel] = static_cast<float>(vt::FilterModel::bypass);
+    p[vt::ParamId::vpmDirect] = 1.0f;
+    p[vt::ParamId::unisonVoices] = 0.0f;
+    // From an octave above the analyser's 256-frame resolution up.
+    for (const int note : {72, 79, 86, 93, 100, 108}) {
+        vt::Engine engine;
+        engine.prepare(48000.0, 256);
+        engine.setRoutes(vt::ModRoutes{});
+        engine.noteOn(note, 0.8f);
+        std::array<float, 256> l{}, r{};
+        for (int b = 0; b < 150; ++b)
+            engine.process(p, {120.0, 0.0, false}, {}, l.data(), r.data(), 256);
+        const auto shown = engine.telemetry();
+        const auto top = std::distance(shown.spectrum.begin(), std::ranges::max_element(shown.spectrum));
+        const double hz = 440.0 * std::exp2((note - 69) / 12.0);
+        INFO("MIDI " << note << ", " << hz << " Hz, is highest in band " << top);
+        CHECK(vt::spectrumBandHz(static_cast<double>(top) - 0.6) < hz);
+        CHECK(vt::spectrumBandHz(static_cast<double>(top) + 0.6) > hz);
     }
 }
