@@ -39,6 +39,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `apt-install.sh` (the Linux CI jobs' package install, which cuts off a hung download and tries again, and never the install itself; the Ubuntu, RealtimeSanitizer and modules jobs run it through `.github/actions/apt-packages`, from main's cache of the packages)
   - `queue-guard.sh` (a merge-queue build ends itself once the queue has dropped it)
   - `ubuntu-26.04-packages.txt`
+  - `patches/visage/` (every platform) for emoji in a name, which keep their own colours whatever the text's
   - `patches/windows/` for the Visage Win32 fixes
   - `patches/macos/` for the Visage macOS key pass-through, and for characters the embedded fonts lack, drawn in the text's colour (iOS's too)
   - `patches/ios/` for the studio's iOS backend for Visage, which has none: a Metal view inside the host's UIView that hands its fingers to the studio's touch rules and shows the system keyboard while a text field takes typing, keeping the field above it, applied on iOS only, where `hba_add_visage` also builds Visage's shader compiler for the Mac that is building

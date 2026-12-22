@@ -227,3 +227,29 @@ TEST_CASE("A name in characters the menu's font lacks reads as the others do", "
     CHECK(lit - ink > (lit - sum(theme.bg)) / 2);
     editor.shell.finger(1, Pointer::cancel, 0.0f, 0.0f);
 }
+
+TEST_CASE("An emoji keeps its colours on the row under the pointer", "[kit][menu]") {
+    visage::PopupMenu menu;
+    for (int i = 0; i < 3; ++i)
+        menu.addOption(i, "🌙");
+    Editor editor(278.0f, false, menu);
+    const auto& list = *editor.open()->lists().front();
+    const auto row = [&](int option) { return rowArea(list, option, markColumn(false), 80.0f); };
+    editor.shell.finger(1, Pointer::down, row(2).x, row(2).y + row(2).height * 0.5f);
+    REQUIRE(list.hoverIndex() == 2);
+    const auto picture = editor.picture();
+    const auto yellow = [&](int option) {
+        const auto area = row(option);
+        int found = 0;
+        for (int y = static_cast<int>(area.y); y < static_cast<int>(area.y + area.height); ++y) {
+            for (int x = static_cast<int>(area.x); x < static_cast<int>(area.x + area.width); ++x) {
+                const auto* p = picture.data() + 4 * (y * picture.width() + x);
+                found += p[0] > 180 && p[1] > 120 && p[0] - p[2] > 60 ? 1 : 0;
+            }
+        }
+        return found;
+    };
+    CHECK(yellow(0) > 10);
+    CHECK(yellow(2) > yellow(0) / 2);
+    editor.shell.finger(1, Pointer::cancel, 0.0f, 0.0f);
+}

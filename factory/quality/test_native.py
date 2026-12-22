@@ -2046,18 +2046,33 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(combined["products"], ["tract-form"])
         self.assertEqual(combined["macos"], native.longest_first(plugins))
 
-    def test_the_juce_patch_rebuilds_every_product_on_every_platform(self):
+    def test_a_patch_for_every_platform_rebuilds_every_product_on_each(self):
         plugins = [p for p in self.products if p != "livecut-redux"]
-        patch = "cmake/patches/juce/juce-9.0.7.cmake"
-        plan = native.plan_checks(self.products, [patch])
-        self.assertEqual(
-            (plan["products"], plan["macos"], plan["windows"]), (self.products, native.longest_first(plugins), plugins)
-        )
-        self.assertTrue({"ubuntu", "realtime", "windows", "macos", "livecut"}.issubset(plan["jobs"]))
-        self.assertEqual(
-            native.refresh_checks(self.products, [patch])["jobs"],
-            ["ubuntu", "realtime", "modules", "windows-modules", "windows", "macos", "livecut", "factory"],
-        )
+        for patch in ("cmake/patches/juce/juce-9.0.7.cmake", "cmake/patches/visage/visage-1.0.0-emoji-colours.patch"):
+            with self.subTest(patch=patch):
+                self.assertTrue((native.ROOT / patch).is_file())
+                plan = native.plan_checks(self.products, [patch])
+                self.assertEqual(
+                    (plan["products"], plan["macos"], plan["windows"]),
+                    (self.products, native.longest_first(plugins), plugins),
+                )
+                self.assertTrue({"ubuntu", "realtime", "windows", "macos", "livecut"}.issubset(plan["jobs"]))
+                self.assertEqual(
+                    native.refresh_checks(self.products, [patch])["jobs"],
+                    ["ubuntu", "realtime", "modules", "windows-modules", "windows", "macos", "livecut", "factory"],
+                )
+
+    def test_every_dependency_cache_key_hashes_the_patches_for_every_platform(self):
+        # A cache never saves again under a key it matched, so a patch the key ignores is applied afresh in every job.
+        keys = [
+            (path.name, key)
+            for path in sorted((native.ROOT / ".github").rglob("*.yml"))
+            for key in re.findall(r"(?m)^\s+key: ((?:cpm-plugin|ccache-universal-release)-.*)$", path.read_text())
+        ]
+        self.assertTrue(keys)
+        for folder in ("juce", "visage"):
+            missing = [name for name, key in keys if f"'cmake/patches/{folder}/**'" not in key]
+            self.assertEqual(missing, [], f"add 'cmake/patches/{folder}/**' to these workflows' hashFiles(...)")
 
     def test_validator_script_changes_exercise_their_macos_and_windows_fetch(self):
         for script in ("factory/release/pluginval.sh", "factory/release/clap-validator.sh"):

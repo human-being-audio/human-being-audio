@@ -80,6 +80,16 @@ Strokes strokes(const visage::Screenshot& picture, const Area& area, unsigned gr
     return found;
 }
 
+// The yellows of a moon, which every system's emoji font draws in its own.
+int yellowPixels(const visage::Screenshot& picture) {
+    int found = 0;
+    for (int i = 0; i < picture.width() * picture.height(); ++i) {
+        const auto* pixel = picture.data() + 4 * i;
+        found += pixel[0] > 180 && pixel[1] > 120 && pixel[0] - pixel[2] > 60 ? 1 : 0;
+    }
+    return found;
+}
+
 constexpr unsigned kGround = 0xff2040c0;
 
 // What `draw` draws over kGround in a window of that size, on a display of that scale. Windows takes most of a second
@@ -176,15 +186,83 @@ TEST_CASE("A text field shows a character Inter lacks in its ink", "[kit][text]"
     }
 }
 
-TEST_CASE("An emoji in a name keeps its own colours", "[kit][text]") {
-    const auto picture = drawn(240, 60, 2.0f, [](visage::Canvas& canvas, const Context& context) {
-        hba::kit::text(canvas, context, "🌙", 10.0f, 0.0f, 220.0f, 60.0f, 28.0f, 1.0f, hba::kit::Weight::regular,
-                       visage::Font::kLeft, 0xffffffffu);
+TEST_CASE("An emoji keeps its own colours in text of any colour", "[kit][text]") {
+    // The ghost is mostly white, as a plain character's pixels are before the text colours them.
+    const std::vector<std::string> emoji = {"🌙", "👻", "🔥"};
+    const std::vector<unsigned> inks = {0xffffffffu, 0xff050505u, 0xffff6000u};
+    constexpr int kCell = 60;
+    const int width = kCell * static_cast<int>(emoji.size());
+    // A row for each ink, then one of half-faded text.
+    const int height = kCell * static_cast<int>(inks.size() + 1);
+    const auto picture = drawn(width, height, 1.0f, [&](visage::Canvas& canvas, const Context& context) {
+        for (std::size_t e = 0; e < emoji.size(); ++e) {
+            for (std::size_t row = 0; row <= inks.size(); ++row) {
+                const bool faded = row == inks.size();
+                hba::kit::text(canvas, context, emoji[e], static_cast<float>(kCell) * static_cast<float>(e) + 10.0f,
+                               static_cast<float>(kCell) * static_cast<float>(row), 50.0f, 60.0f, 28.0f,
+                               faded ? 0.5f : 1.0f, hba::kit::Weight::regular, visage::Font::kLeft,
+                               faded ? inks.front() : inks[row]);
+            }
+        }
     });
-    int yellow = 0;
-    for (int i = 0; i < picture.width() * picture.height(); ++i) {
-        const auto* pixel = picture.data() + 4 * i;
-        yellow += pixel[0] > 180 && pixel[1] > 120 && pixel[2] < 130 ? 1 : 0;
+    REQUIRE(picture.width() == width);
+    REQUIRE(picture.height() == height);
+    const Rgb ground = rgb(kGround);
+    for (std::size_t e = 0; e < emoji.size(); ++e) {
+        int drawnPixels = 0;
+        std::vector<int> off(inks.size() + 1);
+        for (int y = 0; y < kCell; ++y) {
+            for (int x = 0; x < kCell; ++x) {
+                const auto at = [&](std::size_t row, std::size_t c) {
+                    const int line = static_cast<int>(row) * kCell + y;
+                    const int column = static_cast<int>(e) * kCell + x;
+                    return static_cast<float>(picture.data()[4 * (line * width + column) + static_cast<int>(c)]);
+                };
+                bool inked = false;
+                for (std::size_t c = 0; c < 3; ++c) {
+                    inked = inked || std::abs(at(0, c) - ground[c]) > 40.0f;
+                    for (std::size_t row = 1; row <= inks.size(); ++row) {
+                        const float wanted = row < inks.size() ? at(0, c) : std::lerp(ground[c], at(0, c), 0.5f);
+                        off[row] = std::max(off[row], static_cast<int>(std::abs(at(row, c) - wanted)));
+                    }
+                }
+                drawnPixels += inked ? 1 : 0;
+            }
+        }
+        INFO(emoji[e]);
+        CHECK(drawnPixels > 100);
+        for (std::size_t row = 1; row < inks.size(); ++row) {
+            INFO("in " << std::hex << inks[row]);
+            CHECK(off[row] <= 3);
+        }
+        CHECK(off[inks.size()] <= 3); // half as strong in text half as strong
     }
-    CHECK(yellow > 100);
+}
+
+TEST_CASE("An emoji beside a character Inter lacks leaves that character the text's colour", "[kit][text]") {
+    constexpr unsigned kInk = 0xff050505;
+    float end = 0.0f; // where the first character ends
+    const auto picture = drawn(240, 60, 2.0f, [&](visage::Canvas& canvas, const Context& context) {
+        end = 10.0f + hba::kit::textWidth(context, "夜", 28.0f);
+        hba::kit::text(canvas, context, "夜🌙", 10.0f, 0.0f, 220.0f, 60.0f, 28.0f, 1.0f, hba::kit::Weight::regular,
+                       visage::Font::kLeft, kInk);
+    });
+    const auto han = strokes(picture, {0, 0, static_cast<int>(end * 2.0f), picture.height()}, kGround, kInk);
+    CHECK(han.solid > 20);
+    CHECK(han.stray == 0);
+    CHECK(yellowPixels(picture) > 100);
+}
+
+TEST_CASE("An emoji has its own colours in the first frame it is drawn in", "[kit][text]") {
+    // An editor may draw a name once and leave it. An editor's window draws more than one frame before a picture of it
+    // can be taken, so this is a canvas of its own, in a size of text that nothing else here has drawn.
+    PlainModel model;
+    const Context context(model);
+    visage::Canvas canvas;
+    canvas.setWindowless(60, 60);
+    canvas.setColor(kGround);
+    canvas.fill(0.0f, 0.0f, 60.0f, 60.0f);
+    hba::kit::text(canvas, context, "🌙", 10.0f, 0.0f, 50.0f, 60.0f, 31.0f, 1.0f, hba::kit::Weight::regular,
+                   visage::Font::kLeft, 0xff050505u);
+    CHECK(yellowPixels(canvas.takeScreenshot()) > 50);
 }
