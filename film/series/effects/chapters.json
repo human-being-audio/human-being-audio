@@ -27,7 +27,7 @@
       "source": "Full mix"
     }
   ],
-  "bench": [
+  "backplane": [
     {
       "title": "Drum Bus Snap",
       "detail": "Split tone, transients and noise",

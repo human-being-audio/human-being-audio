@@ -101,7 +101,7 @@
         "mod4Speed": 1.0
     },
     "macroNames": [
-        "Vowel",
+        "Nasal",
         "Mouth",
         "Hollow",
         "Throat",
@@ -149,12 +149,57 @@
         {
             "source": "Macro 1",
             "dest": "morphX",
-            "amount": 1.0
+            "amount": 1.0,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "morphZ",
             "amount": -1.0
+        },
+        {
+            "source": "Macro 1",
+            "dest": "res",
+            "amount": -0.47,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 2",

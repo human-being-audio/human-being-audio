@@ -1,4 +1,12 @@
 {
+  "backplane": [
+    {
+      "slug": "bench",
+      "name": "Bench",
+      "bundle": "com.humanbeingmusic.bench",
+      "pluginCode": "Bnch"
+    }
+  ],
   "diptych": [{ "slug": "pairwise", "name": "Pairwise" }],
   "drive-braid": [
     {

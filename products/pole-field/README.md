@@ -12,10 +12,16 @@ Seven cascaded second-order pole-zero TPT SVF sections interpolate across 3D mor
 - **Sub Lock** keeps the low end below `Sub split` mono and out of the filterbank through an LR4 split, with `Fit` turning its phase against the body.
 - **Imprint**: 14th-order Burg LPC turns any audio file, or the last 32,768 samples that came in (0.68 s at 48 kHz), into the resonances of one of the Imprint Cube's four front corners.
 - **Modulation**: four Motion modulators (tempo-synced, retriggered, one-shot or free), the envelope follower (`Env`), MIDI `Key` (glided; +100% on Freq tracks the note across the keyboard), `Bend`, `CC1` (Wheel), `CC74` (Slide) and aftertouch route to any of 44 destinations (24 host parameters, plus each Motion modulator's phase, depth, rate, sustain and swing) through a 32-slot matrix, each route with its own response curve. Key, Bend, Wheel, Slide and aftertouch are routed by default, as visible matrix rows.
-- **Eight macros per preset** (host parameters 1–8), named and written for each of the 50 factory presets.
+- **Eight macros per preset** (host parameters 1–8), named and written for each of the 100 factory presets.
 - **Output**: input and output meters, mix, look-ahead limiter and ceiling, and the latency it reports; plus 64-step Undo/Redo (`⌘Z` / `⌘⇧Z`) and A/B across parameters, routes, curves, macro names and imprints.
 
 `pf-render` (`tools/render.cpp`) renders a preset over deterministic test material, offline, for listening and measuring.
+
+## Playing the new banks
+
+Run a held bass note through **Answering Machine** in Speech and turn **Reply** to shift the vowel and pitch of the filter. Try **Acid Flashback** in Rave with a broken beat and use **Melt** to bring the accents closer together. In Foundry, play MIDI notes against **Bell Factory** to tune its ringing peaks. For a longer movement, try **Aurora Drift** in Tides on a pad, then send a snare to **Rimshot Spring** in Dub.
+
+Programs 1–50 keep their numbers and sound at rest. Loading them again brings up the revised macro routes, so check existing automation when you reload a sound. Programs 51–100 each have a drawn Motion curve. The wheel changes its depth, pressure adds drive, and slide moves another axis of the cube. Every preset leaves at least four free routes.
 
 ## Building
 
