@@ -19,6 +19,7 @@
 #include <hba/host/parameter_gestures.h>
 #include <hba/host/parameters.h>
 #include <hba/host/preset_save_dialog.h>
+#include <hba/host/studio_dialog.h>
 #include <hba/host/user_library.h>
 #include <hba/kit/model.h>
 #include <studio/Product.h>
@@ -192,7 +193,7 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
     void setMutateAmount(float amount) override { setSessionMutateAmount(processor_.state.state, amount); }
 
     // The editor's component, which the product's file drags start from (hba/host/external_file_drag.h) and the save
-    // conversation's dialogs are centred on.
+    // conversation's dialogs open over.
     void setDragSource(juce::Component* source) noexcept { dragSource_ = source; }
 
   protected:
@@ -248,6 +249,9 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
             dragSource_);
     }
 
+    // Says why something the player asked for did not happen, in a dialog over the editor.
+    void tell(const juce::String& title, const juce::String& message) { dialogs_.tell(title, message, dragSource_); }
+
     Processor& processor_;
     juce::Component* dragSource_ = nullptr;
 
@@ -260,6 +264,7 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
     std::span<const hba::core::Renamed> renamedFavourites_;
     UserLibrary library_{hba::product::name};
     PresetSaveDialog saveDialog_;
+    StudioDialogs dialogs_;
 };
 
 // The matrix's routes and the macros' names, for a product whose model draws routes and whose processor keeps them.

@@ -1867,6 +1867,20 @@ def own_menu_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+_STOCK_DIALOG = re.compile(r"\b(?:AlertWindow|NativeMessageBox)\b")
+
+
+def stock_dialog_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """A question or an error in JUCE's own box or the system's, which look like no editor of the studio's."""
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if "/third_party/" in path or not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        hits.extend(f"{path}:{code.count(chr(10), 0, match.start()) + 1}" for match in _STOCK_DIALOG.finditer(code))
+    return hits
+
+
 _VISAGE_FONT = re.compile(r"\bvisage\s*::\s*Font\b(?!\s*::)")
 STUDIO_FONT = "modules/visage-ui/include/hba/ui/theme.h"
 STUDIO_TEXT = (STUDIO_FONT, "modules/visage-ui/include/hba/kit/text.h", "modules/visage-ui/src/kit/text.cpp")

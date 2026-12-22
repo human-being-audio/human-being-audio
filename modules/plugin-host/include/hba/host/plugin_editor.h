@@ -8,6 +8,7 @@
 #include <hba/host/editor_scale.h>
 #include <hba/host/juce_menu.h>
 #include <hba/host/kit_menu.h>
+#include <hba/host/kit_model_host.h>
 #include <hba/host/preset_library.h>
 #include <hba/host/tuning.h>
 #include <hba/host/visage_surface.h>
@@ -27,18 +28,6 @@
 #include <utility>
 
 namespace hba::host {
-
-// The kit model an open editor draws, or null for an editor drawn from another model. The tests every product runs
-// (modules/plugin-host/tests) reach it through this and edit as a player does.
-class KitModelHost {
-  public:
-    virtual hba::kit::Model* kitModel() = 0;
-    // The look of the menus that editor opens.
-    virtual hba::ui::MenuLook menuLook() const = 0;
-
-  protected:
-    ~KitModelHost() = default;
-};
 
 // Message thread only. ModelT is built from the processor, supplies presets(), isSlotB(), savePreset(), copyAB()
 // and loadPreset(index), and takes the host's preset menu (openHostPresetMenu); a kit model also takes the size

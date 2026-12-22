@@ -1409,6 +1409,31 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 ],
             )
 
+    def test_every_dialog_is_drawn_as_the_editor_it_opens_over(self):
+        hits = repo_rules.stock_dialog_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Ask or tell the player with an `hba::host::StudioDialogs` member (hba/host/studio_dialog.h), or "
+                "`tell(title, message)` in a model on `StudioPluginModel`: JUCE's box has its own colours, targets "
+                "too small for a finger and lets keys through to the host:\n" + "\n".join(hits)
+            )
+
+    def test_stock_dialog_hits_finds_juces_box_and_the_systems(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "products/a/plugin/src/PluginModel.cpp": "\njuce::AlertWindow::showMessageBoxAsync(icon, t, m);\n",
+                    "products/b/plugin/src/PluginModel.cpp": "tell(title, message); // not an AlertWindow\n",
+                    "modules/plugin-host/include/hba/host/a.h": "juce::NativeMessageBox::showAsync(options, {});\n",
+                },
+            )
+            self.assertEqual(
+                repo_rules.stock_dialog_hits(files, root),
+                ["modules/plugin-host/include/hba/host/a.h:1", "products/a/plugin/src/PluginModel.cpp:2"],
+            )
+
     def test_every_font_is_made_with_its_displays_scale(self):
         hits = repo_rules.unscaled_font_hits(repo_rules.tracked_files())
         if hits:
