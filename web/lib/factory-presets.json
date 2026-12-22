@@ -326,6 +326,21 @@
         ]
       },
       {
+        "category": "Dub",
+        "presets": [
+          "Air Horn Service",
+          "Bass Trap",
+          "Cassette Skank",
+          "Dub Siren",
+          "Echo Chamber",
+          "Organ Grinder",
+          "Pirate Band",
+          "Rimshot Spring",
+          "Sound Clash",
+          "Tape Rewind"
+        ]
+      },
+      {
         "category": "Env & FM",
         "presets": [
           "Audio FM Shredder",
@@ -335,6 +350,21 @@
           "Pitch FM Vowels",
           "Sidechain FM Grit",
           "Sidechain Pump Jaw"
+        ]
+      },
+      {
+        "category": "Foundry",
+        "presets": [
+          "Bell Factory",
+          "Bottle Organ",
+          "Broken Mainspring",
+          "Copper Piston",
+          "Dentist Mirror",
+          "Empty Oil Tank",
+          "Gamelan Switch",
+          "Iron Staircase",
+          "Steel Pan Alley",
+          "Train Brakes"
         ]
       },
       {
@@ -377,6 +407,36 @@
         ]
       },
       {
+        "category": "Rave",
+        "presets": [
+          "Acid Flashback",
+          "Basement Hoist",
+          "Circuit Breaker",
+          "Downstairs Jungle",
+          "Elastic Warehouse",
+          "Foghorn Alley",
+          "Hoover Damper",
+          "Laser Dentist",
+          "Rave Stab",
+          "Speed Garage"
+        ]
+      },
+      {
+        "category": "Speech",
+        "presets": [
+          "Answering Machine",
+          "Baby Robot",
+          "Choir of Wires",
+          "Clipped Consonant",
+          "Distant Director",
+          "Ghost Operator",
+          "Jaw Harp Jury",
+          "Open Wide",
+          "Rubber Syllables",
+          "Talking Drum"
+        ]
+      },
+      {
         "category": "Talk",
         "presets": [
           "Cyber Throat",
@@ -388,9 +448,24 @@
           "Vowel Stalker",
           "Whisper Formant"
         ]
+      },
+      {
+        "category": "Tides",
+        "presets": [
+          "Aurora Drift",
+          "Blue Hour",
+          "Cloud Inversion",
+          "Deep Current",
+          "Glass Bottom",
+          "High Water",
+          "Kelp Forest",
+          "Moon Pool",
+          "Pressure Front",
+          "Sonar Return"
+        ]
       }
     ],
-    "total": 50
+    "total": 100
   },
   "cutline": {
     "categories": [

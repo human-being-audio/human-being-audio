@@ -101,7 +101,7 @@
         "mod4Speed": 1.0
     },
     "macroNames": [
-        "Bite",
+        "Snout",
         "Scream",
         "Growl",
         "Hollow",
@@ -149,12 +149,57 @@
         {
             "source": "Macro 1",
             "dest": "morphX",
-            "amount": 0.7
+            "amount": 0.7,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",
             "dest": "morphY",
             "amount": 0.7
+        },
+        {
+            "source": "Macro 1",
+            "dest": "drive",
+            "amount": 0.34,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 1",

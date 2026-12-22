@@ -218,6 +218,8 @@ TEST_CASE("Preset JSON round-trips parameters, routes with maps, macro names, cu
 
 TEST_CASE("Every factory preset loads with eight named macros, its expression routes and free slots", "[core]") {
     std::set<std::string> names;
+    std::set<std::string> firstNames;
+    std::set<std::set<pf::ModDest>> gestures;
     int count = 0;
     for (const auto& entry : std::filesystem::directory_iterator(PF_PRESET_DIR)) {
         if (entry.path().extension() != ".json")
@@ -231,6 +233,21 @@ TEST_CASE("Every factory preset loads with eight named macros, its expression ro
         REQUIRE(preset.has_value());
         ++count;
         CHECK(names.insert(preset->name).second);
+        const std::set<std::string> labels(preset->macroNames.begin(), preset->macroNames.end());
+        CHECK(labels.size() == pf::kMacroCount);
+        CHECK(firstNames.insert(preset->macroNames.front()).second);
+        std::set<pf::ModDest> targets;
+        bool shaped = false;
+        for (const auto& route : preset->routes) {
+            if (!route.active() || route.source != pf::macroSource(0) ||
+                route.dest == pf::modDestFor(pf::ParamId::outputGain))
+                continue;
+            targets.insert(route.dest);
+            shaped |= !route.map.empty();
+        }
+        CHECK(shaped);
+        CHECK(targets.size() >= 2);
+        CHECK(gestures.insert(targets).second);
         for (int k = 0; k < pf::kMacroCount; ++k) {
             CHECK(!preset->macroNames[static_cast<std::size_t>(k)].empty());
             CHECK(preset->params[pf::macroParam(k)] == 0.0f);
@@ -248,7 +265,7 @@ TEST_CASE("Every factory preset loads with eight named macros, its expression ro
                               [source](const pf::ModRoute& r) { return r.active() && r.source == source; }));
         }
     }
-    CHECK(count == 50);
+    CHECK(count == 100);
 }
 
 TEST_CASE("Burg LPC audio imprint recovers synthetic formant frequency", "[core]") {

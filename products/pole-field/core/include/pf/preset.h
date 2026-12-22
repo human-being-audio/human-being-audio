@@ -19,8 +19,8 @@
 
 namespace pf {
 
-inline constexpr std::array<std::string_view, 7> kPresetCategories{"Neuro",    "Talk",     "Phase", "Metal",
-                                                                   "Env & FM", "Acoustic", "Breaks"};
+inline constexpr std::array<std::string_view, 12> kPresetCategories{
+    "Neuro", "Talk", "Phase", "Metal", "Env & FM", "Acoustic", "Breaks", "Speech", "Rave", "Foundry", "Tides", "Dub"};
 struct FactoryOrder : hba::core::CategoryOrder<kPresetCategories, hba::core::PresetOrder::byName> {
     static constexpr std::string_view opening = "Neuro Chew";
 };

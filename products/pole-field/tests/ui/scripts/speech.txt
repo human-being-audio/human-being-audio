@@ -1,0 +1,20 @@
+focus 8
+tick 30
+expect presets.count 100
+expect presets.in.Speech 10
+down 729 495
+up 729 495
+tick 10
+down 148 535
+up 148 535
+tick 15
+expect morphX 0 0.01
+expect morphY 0.7 0.01
+expect freq 2 0.01
+expect macro1 0 0.01
+down 148 776
+drag 148 686
+up 148 686
+tick 10
+expect macro1 0.5 0.03
+expect gestures 0
