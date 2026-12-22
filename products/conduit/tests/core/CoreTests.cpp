@@ -16,9 +16,9 @@
 #include <set>
 #include <string>
 
-TEST_CASE("Conduit parameter contract: 64 automatable parameters, unique keys, Push banks", "[core]") {
+TEST_CASE("Conduit parameter contract: 64 featured parameters, unique keys, Push banks", "[core]") {
     std::set<std::string> keys;
-    int automatable = 0;
+    int featured = 0;
     for (std::size_t i = 0; i < cd::kParamCount; ++i) {
         const auto& s = cd::kParams[i];
         REQUIRE(!s.key.empty());
@@ -26,15 +26,15 @@ TEST_CASE("Conduit parameter contract: 64 automatable parameters, unique keys, P
         REQUIRE(keys.insert(std::string(s.key)).second);
         REQUIRE(s.def >= s.min);
         REQUIRE(s.def <= s.max);
-        if (s.automatable)
-            ++automatable;
+        if (s.featured)
+            ++featured;
         const auto found = cd::findParam(s.key);
         REQUIRE(found.has_value());
         REQUIRE(static_cast<std::size_t>(*found) == i);
     }
-    REQUIRE(automatable == 64);
+    REQUIRE(featured == 64);
     for (int m = 0; m < cd::kMacroCount; ++m) {
-        REQUIRE(cd::spec(cd::macroParam(m)).automatable);
+        REQUIRE(cd::spec(cd::macroParam(m)).featured);
         REQUIRE(static_cast<int>(cd::macroParam(m)) == m);
     }
 }

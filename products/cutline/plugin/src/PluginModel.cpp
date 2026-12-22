@@ -52,6 +52,8 @@ void PluginModel::beginMatrixEdit() {
 }
 
 void PluginModel::endMatrixEdit() {
+    if (matrixEditDepth_ == 1)
+        depthControls()->finish();
     if (matrixEditDepth_ == 0)
         return;
     if (--matrixEditDepth_ == 0 && !applyingSnapshot_)

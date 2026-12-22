@@ -113,9 +113,9 @@ TEST_CASE("Every host parameter is the table's: the macros first, musical contro
     const juce::ScopedJuceInitialiser_GUI gui;
     kd::Processor player;
     const auto& parameters = player.getParameters();
-    REQUIRE(parameters.size() == kd::kParamCount);
+    REQUIRE(parameters.size() == kd::kParamCount + hba::core::kDepthSlots);
     int automated = 0;
-    for (int i = 0; i < parameters.size(); ++i) {
+    for (int i = 0; i < kd::kParamCount; ++i) {
         const auto* parameter = dynamic_cast<const juce::RangedAudioParameter*>(parameters[i]);
         REQUIRE(parameter);
         CAPTURE(parameter->getParameterID());

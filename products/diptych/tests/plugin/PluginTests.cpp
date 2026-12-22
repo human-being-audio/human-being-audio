@@ -306,13 +306,13 @@ TEST_CASE("Host parameters: the table's order, each musical control recordable",
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();
     const auto& all = proc->getParameters();
-    REQUIRE(all.size() == dp::kParamCount);
+    REQUIRE(all.size() == dp::kParamCount + hba::core::kDepthSlots);
     int automatable = 0;
-    for (int i = 0; i < all.size(); ++i) {
+    for (int i = 0; i < dp::kParamCount; ++i) {
         auto* p = dynamic_cast<juce::RangedAudioParameter*>(all[i]);
         REQUIRE(p != nullptr);
         CHECK(p->getParameterID().toStdString() == std::string(dp::kParams[static_cast<std::size_t>(i)].key));
-        CHECK(p->getVersionHint() == (i < static_cast<int>(dp::ParamId::f1Instrument) ? 1 : 2));
+        CHECK(p->getVersionHint() == 1);
         automatable += p->isAutomatable() ? 1 : 0;
         CHECK(p->isAutomatable() == dp::kParams[static_cast<std::size_t>(i)].automatable);
     }

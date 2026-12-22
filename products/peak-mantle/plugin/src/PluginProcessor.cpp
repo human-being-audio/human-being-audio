@@ -10,23 +10,12 @@
 
 namespace cr {
 
-namespace {
-// The AAX automation list has no section headings to distinguish these two releases.
-constexpr auto kAaxParams = [] {
-    auto specs = kParams;
-    specs[static_cast<std::size_t>(ParamId::limRelease)].name = "Limiter Release";
-    specs[static_cast<std::size_t>(ParamId::ottRelease)].name = "Multiband Release";
-    return specs;
-}();
-} // namespace
-
 PluginProcessor::PluginProcessor()
     : StudioProcessor(BusesProperties()
                           .withInput("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "PeakMantle",
-            hba::host::makeParameterLayout(wrapperType == wrapperType_AAX ? kAaxParams : kParams)),
+      state(*this, nullptr, "PeakMantle", hba::host::makeParameterLayout(kParams)),
       curves(state, defaultModCurves(), juce::Identifier("PeakMantleModCurves"), true), modulation(state),
       presets(state, curves, modulation), values_(state, kParams) {
     syncReportedLatency();
@@ -167,7 +156,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);
-    if (modulation.pull(audioRoutes_))
+    if (midiLearn().depths.pull(modulation, audioRoutes_))
         engine_.setRoutes(audioRoutes_);
     auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
     engine_.setModWheel(wheel.patch());

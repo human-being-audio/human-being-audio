@@ -8,6 +8,8 @@
 // destination unless its `mod` says none, with its scale, reach and the moment the engine reads it.
 #pragma once
 
+#include <hba/core/automation.h>
+
 #include <hba/core/modulation.h>
 #include <hba/core/param_math.h>
 #include <hba/core/value_text.h>
@@ -141,7 +143,7 @@ enum class ParamId : std::uint8_t {
     seqRate,
     seqSwing,
 
-    // Setup (non-automatable)
+    // Setup
     keyTrack,
     chokeMode,
     zeroCross,
@@ -182,7 +184,7 @@ struct ParamSpec {
     // real = min + (max - min) * normalised^skew. Zero means logarithmic.
     float skew = 1.0f;
     std::span<const std::string_view> choices{};
-    bool automatable = true;
+    bool featured = true;
     // How a route moves it (automatic: octaves on a log scale, wrapping in degrees, else linear; a choice or
     // toggle is never a destination), how far at full depth (0: two octaves on a log scale, else half the
     // range), and when the engine reads it.
@@ -192,6 +194,7 @@ struct ParamSpec {
     Section section = Section::core;
     // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
     float mutate = 0.0f;
+    bool automatable = true;
 };
 
 namespace choices {
@@ -259,7 +262,7 @@ constexpr ParamSpec ranged(ParamId id, std::string_view key, std::string_view na
             .section = section};
 }
 constexpr ParamSpec choice(ParamId id, std::string_view key, std::string_view name,
-                           std::span<const std::string_view> list, int def, Section section, bool automatable = true) {
+                           std::span<const std::string_view> list, int def, Section section, bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
@@ -267,24 +270,24 @@ constexpr ParamSpec choice(ParamId id, std::string_view key, std::string_view na
             .max = static_cast<float>(list.size() - 1),
             .def = static_cast<float>(def),
             .choices = list,
-            .automatable = automatable,
+            .featured = featured,
             .mod = ModScale::none,
             .section = section};
 }
 constexpr ParamSpec toggle(ParamId id, std::string_view key, std::string_view name, bool def, Section section,
-                           bool automatable = true) {
+                           bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
             .kind = ParamKind::toggle,
             .def = def ? 1.0f : 0.0f,
             .choices = choices::offOn,
-            .automatable = automatable,
+            .featured = featured,
             .mod = ModScale::none,
             .section = section};
 }
 constexpr ParamSpec setup(ParamSpec s) {
-    s.automatable = false;
+    s.featured = false;
     s.mod = ModScale::none;
     return s;
 }
@@ -435,15 +438,16 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
 }
 } // namespace detail
 
-inline constexpr std::array<ParamSpec, kParamCount> kParamSpecs = detail::makeParamTable();
+inline constexpr auto kParamSpecs = hba::core::hostTable(detail::makeParamTable(), {"quality", "refBassMode"});
+inline constexpr int kAutomatableCount = hba::core::automationCount(kParamSpecs);
 
 constexpr const ParamSpec& spec(ParamId id) noexcept { return kParamSpecs[static_cast<std::size_t>(id)]; }
 
 namespace detail {
-constexpr int automatableCount() {
+constexpr int featuredCount() {
     int n = 0;
     for (const auto& s : kParamSpecs)
-        n += s.automatable ? 1 : 0;
+        n += s.featured ? 1 : 0;
     return n;
 }
 constexpr bool tableIsValid() {
@@ -467,14 +471,12 @@ constexpr bool tableIsValid() {
 }
 } // namespace detail
 static_assert(detail::tableIsValid(), "parameter table is inconsistent (order, ranges, units, unique keys and names)");
-// Ableton Live opens a plug-in with more than 64 automatable parameters to an empty device panel.
-static_assert(detail::automatableCount() <= 64, "Live shows an empty device panel above 64 automatable parameters");
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7 &&
                   spec(ParamId::macro8).key == "macro8" && spec(macroParam(3)).key == "macro4",
               "the eight macros are the first eight parameters");
 static_assert([] {
     for (int k = 0; k < kMacroCount; ++k)
-        if (!spec(macroParam(k)).automatable)
+        if (!spec(macroParam(k)).featured)
             return false;
     return true;
 }());

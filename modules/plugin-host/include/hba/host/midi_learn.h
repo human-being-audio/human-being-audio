@@ -18,6 +18,7 @@
 // touch it, and a session saved without one loads with no controllers learned. A parameter the host does not automate
 // is never learned (its listeners may post messages), nor one the product refuses.
 #pragma once
+#include <hba/host/depth_automation.h>
 
 #include <hba/core/midi_learn.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -39,11 +40,13 @@ inline const juce::Identifier kStateParamValue{"value"};
 
 class MidiLearn : private juce::Timer {
   public:
+    DepthAutomation depths;
+
     // On the message thread, after the processor's parameters exist. `own`: the controllers the product plays
     // itself, each with why; `refused`: parameters no controller may move, each with why.
     MidiLearn(juce::AudioProcessor& processor, std::vector<hba::core::MidiLearn::Reserved> own,
               std::vector<hba::core::MidiLearn::Refused> refused = {})
-        : parameters_(processor.getParameters()),
+        : depths(processor), parameters_(processor.getParameters()),
           table_(keysOf(parameters_), std::move(own), refusalsOf(parameters_, std::move(refused))),
           ranged_(rangedOf(parameters_)), pending_(static_cast<std::size_t>(parameters_.size()), 0.0f),
           moves_(std::make_unique<std::atomic<Move>[]>(static_cast<std::size_t>(parameters_.size()))) {
@@ -107,9 +110,9 @@ class MidiLearn : private juce::Timer {
         const float position = timing == WheelTiming::block ? heldWheel_ : startWheel_;
         for (const auto& route : routes) {
             if constexpr (requires { route.via; }) {
-                if (route.active() && (route.source == source || route.via == source))
+                if (route.source == source || (static_cast<int>(route.source) != 0 && route.via == source))
                     return {table_, macro, true, position, mpe_};
-            } else if (route.source == source && route.amount != 0.0f) {
+            } else if (route.source == source) {
                 return {table_, macro, true, position, mpe_};
             }
         }
@@ -188,6 +191,7 @@ class MidiLearn : private juce::Timer {
 
     // Message thread (or the host's save thread): into the copy of the state tree being saved.
     void save(juce::ValueTree& tree) const {
+        depths.save(tree);
         if (const auto mode = table_.wheelMode(); mode != WheelMode::automatic)
             tree.setProperty(kWheelModeProperty, static_cast<int>(mode), nullptr);
         else
@@ -209,6 +213,7 @@ class MidiLearn : private juce::Timer {
     // Message thread, before or after the session's parameters are loaded: from a session's state tree; one without
     // the property learns nothing.
     void restore(const juce::ValueTree& tree) {
+        depths.restore(tree);
         table_.cancel();
         const int mode = tree.getProperty(kWheelModeProperty, 0);
         table_.setWheelMode(mode >= 0 && mode <= static_cast<int>(WheelMode::off) ? static_cast<WheelMode>(mode)

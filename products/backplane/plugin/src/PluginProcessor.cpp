@@ -199,7 +199,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);
-    if (matrix.pull(audioRoutes_))
+    if (midiLearn().depths.pull(matrix, audioRoutes_))
         engine_.setRoutes(audioRoutes_);
     if (matrix.pullLut(audioLutCurve_))
         engine_.setLutCurve(audioLutCurve_);

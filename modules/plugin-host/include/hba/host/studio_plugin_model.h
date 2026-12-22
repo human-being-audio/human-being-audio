@@ -115,8 +115,22 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
         return p != nullptr ? p->convertFrom0to1(p->getValue()) : spec(id).def;
     }
 
+    hba::core::DepthControls* depthControls() const override {
+        if constexpr (requires { processor_.midiLearn().depths; })
+            return &processor_.midiLearn().depths;
+        return nullptr;
+    }
+    ~StudioModelCore() override {
+        if (auto* controls = depthControls())
+            controls->finish();
+    }
+
     void beginMatrixEdit() override { recordUndoBoundary(); }
-    void endMatrixEdit() override { this->dropIfUnchanged(); }
+    void endMatrixEdit() override {
+        if (auto* controls = depthControls())
+            controls->finish();
+        this->dropIfUnchanged();
+    }
     void beginCurveEdit() override { recordUndoBoundary(); }
     void endCurveEdit() override { this->dropIfUnchanged(); }
 

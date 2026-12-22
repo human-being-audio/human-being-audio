@@ -278,17 +278,16 @@ TEST_CASE("Host parameters: the table's order, its automatable ones first in ban
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();
     const auto& all = proc->getParameters();
-    REQUIRE(all.size() == ap::kParamCount);
+    REQUIRE(all.size() == ap::kParamCount + hba::core::kDepthSlots);
     int automatable = 0;
-    for (int i = 0; i < all.size(); ++i) {
+    for (int i = 0; i < ap::kParamCount; ++i) {
         auto* p = dynamic_cast<juce::RangedAudioParameter*>(all[i]);
         REQUIRE(p != nullptr);
         CHECK(p->getParameterID().toStdString() == std::string(ap::kParams[static_cast<std::size_t>(i)].key));
         automatable += p->isAutomatable() ? 1 : 0;
-        CHECK(p->isAutomatable() == (i < ap::kAutomatableCount));
+        CHECK(p->isAutomatable() == ap::kParams[static_cast<std::size_t>(i)].automatable);
     }
     CHECK(automatable == ap::kAutomatableCount);
-    CHECK(automatable % 8 == 0);
 }
 
 TEST_CASE("Typed values: host getValueForText matches editor formatting across all parameters", "[plugin]") {

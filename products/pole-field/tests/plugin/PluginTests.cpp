@@ -148,20 +148,20 @@ TEST_CASE("A new instance plays the preset it shows, and a host restore replaces
     CHECK(proc->macroNames() == pf::defaultMacroNames());
 }
 
-TEST_CASE("Host parameters: macros 0..7, 40 automatable in banks of eight, typed values read as shown", "[plugin]") {
+TEST_CASE("Host parameters: macros 0..7, musical controls, typed values read as shown", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();
     const auto& all = proc->getParameters();
-    REQUIRE(all.size() == pf::kParamCount);
+    REQUIRE(all.size() == pf::kParamCount + hba::core::kDepthSlots);
     int automatable = 0;
-    for (int i = 0; i < all.size(); ++i) {
+    for (int i = 0; i < pf::kParamCount; ++i) {
         auto* p = dynamic_cast<juce::RangedAudioParameter*>(all[i]);
         REQUIRE(p != nullptr);
         CHECK(p->getParameterID().toStdString() == std::string(pf::kParams[static_cast<std::size_t>(i)].key));
         automatable += p->isAutomatable() ? 1 : 0;
-        CHECK(p->isAutomatable() == (i < pf::kAutomatableCount));
+        CHECK(p->isAutomatable() == pf::kParams[static_cast<std::size_t>(i)].automatable);
     }
-    CHECK(automatable == 40);
+    CHECK(automatable == pf::kAutomatableCount);
     // What the host shows, typed back in the host.
     auto* split = proc->state.getParameter("subSplit");
     CHECK(split->convertFrom0to1(split->getValueForText("82 Hz")) == Catch::Approx(82.0f).margin(0.01f));

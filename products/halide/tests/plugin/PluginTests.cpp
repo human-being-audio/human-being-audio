@@ -33,7 +33,7 @@ TEST_CASE("Halide exposes musical controls, honest latency, and stereo/mono synt
     for (auto* param : p.getParameters())
         if (param->isAutomatable())
             ++automatable;
-    REQUIRE(automatable == static_cast<int>(hl::kAutomatableCount));
+    REQUIRE(automatable == hl::kAutomatableCount + hba::core::kDepthSlots);
     REQUIRE(p.getLatencySamples() == hl::Engine::latencyForOversampling(2));
     REQUIRE(p.acceptsMidi());
     REQUIRE_FALSE(p.producesMidi());

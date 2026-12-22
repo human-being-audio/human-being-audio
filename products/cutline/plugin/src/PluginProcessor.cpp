@@ -144,7 +144,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
         engine_.setMotionCurves(audioCurves_);
-    if (matrix.pull(audioRoutes_))
+    if (midiLearn().depths.pull(matrix, audioRoutes_))
         engine_.setRoutes(audioRoutes_);
     const auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::modWheel,
                                     hba::host::MidiLearn::WheelTiming::block);

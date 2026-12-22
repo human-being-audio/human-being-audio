@@ -169,7 +169,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     Params params = values_.snapshot();
     bool patchChanged = kick.pull(audioKick_);
-    patchChanged = modulation.pull(audioRoutes_) || patchChanged;
+    patchChanged = midiLearn().depths.pull(modulation, audioRoutes_) || patchChanged;
     patchChanged = curves.pull(audioCurves_) || patchChanged;
     if (patchChanged)
         engine_.setPatch({audioKick_.pitchCurve, audioKick_.ampCurve, audioKick_.pattern, audioRoutes_, audioCurves_});

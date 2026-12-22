@@ -52,15 +52,15 @@ double steepestMorphStep(int model, double step) {
 } // namespace
 
 TEST_CASE("Parameter table invariants and formatting round-trip", "[core]") {
-    int automatable = 0;
+    int featured = 0;
     for (std::size_t i = 0; i < vn::kParamCount; ++i) {
         const auto& s = vn::kParams[i];
         REQUIRE(static_cast<std::size_t>(s.id) == i);
         REQUIRE(!s.key.empty());
         REQUIRE(!s.name.empty());
         REQUIRE(vn::findParam(s.key) == s.id);
-        if (s.automatable)
-            ++automatable;
+        if (s.featured)
+            ++featured;
 
         const float normDef = vn::toNormalized(s, s.def);
         REQUIRE(normDef >= -1.0e-5f);
@@ -73,8 +73,9 @@ TEST_CASE("Parameter table invariants and formatting round-trip", "[core]") {
         const auto parsed = vn::parseValue(s, text);
         REQUIRE(parsed.has_value());
     }
-    CHECK(automatable == vn::kAutomatableCount);
-    CHECK(automatable <= 64);
+    CHECK(featured == vn::kFeaturedCount);
+    CHECK(featured > 0);
+    CHECK(vn::kAutomatableCount == 185);
     CHECK(vn::spec(vn::ParamId::source).choices.size() == static_cast<std::size_t>(vn::kSourceCount));
     CHECK(vn::spec(vn::ParamId::zModel).choices.size() == static_cast<std::size_t>(vn::kZModelCount));
 }

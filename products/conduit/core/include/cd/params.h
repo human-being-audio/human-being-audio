@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Conduit parameter contract: the automatable Push/Live banks, the session controls and the six Studio Kit modulators.
+// Conduit parameter contract: the featured Push/Live banks, the session controls and the six Studio Kit modulators.
 #pragma once
+
+#include <hba/core/automation.h>
 
 #include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
@@ -126,12 +128,12 @@ enum class ParamId : std::uint16_t {
     noiseGain,
     autoGain,
 
-    // Non-automatable session / audition / quality controls
+    // session / audition / quality controls
     quality,
     auditionScene,
     monitorTrigger,
 
-    // The six unified Studio Kit modulators, non-automatable
+    // The six unified Studio Kit modulators, non-featured
     mod1On,
     mod1Mode,
     mod1Rate,
@@ -271,28 +273,28 @@ struct ParamSpec {
     float skew; // 0 = true log scale (min > 0), 1 = linear, else power skew
     Unit unit;
     std::span<const std::string_view> choices;
-    bool automatable = true;
+    bool featured = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f;
     // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
     float mutate = 0.0f;
+    bool automatable = true;
 };
 
 namespace detail {
 constexpr ParamSpec cont(std::string_view key, std::string_view name, float min, float max, float def, float skew,
-                         Unit unit, bool automatable = true, ModScale mod = ModScale::automatic,
-                         float modReach = 0.0f) {
-    return {key, name, ParamKind::continuous, min, max, def, skew, unit, {}, automatable, mod, modReach};
+                         Unit unit, bool featured = true, ModScale mod = ModScale::automatic, float modReach = 0.0f) {
+    return {key, name, ParamKind::continuous, min, max, def, skew, unit, {}, featured, mod, modReach};
 }
 
-constexpr ParamSpec tog(std::string_view key, std::string_view name, bool def, bool automatable = true) {
-    return {key,  name,       ParamKind::toggle, 0.0f,        1.0f,           def ? 1.0f : 0.0f,
-            1.0f, Unit::none, kToggleChoices,    automatable, ModScale::none, 0.0f};
+constexpr ParamSpec tog(std::string_view key, std::string_view name, bool def, bool featured = true) {
+    return {key,  name,       ParamKind::toggle, 0.0f,     1.0f,           def ? 1.0f : 0.0f,
+            1.0f, Unit::none, kToggleChoices,    featured, ModScale::none, 0.0f};
 }
 
 template <std::size_t N>
 constexpr ParamSpec pick(std::string_view key, std::string_view name, const std::array<std::string_view, N>& choices,
-                         int def, bool automatable = true) {
+                         int def, bool featured = true) {
     return {key,
             name,
             ParamKind::choice,
@@ -302,7 +304,7 @@ constexpr ParamSpec pick(std::string_view key, std::string_view name, const std:
             1.0f,
             Unit::none,
             choices,
-            automatable,
+            featured,
             ModScale::none,
             0.0f};
 }
@@ -481,14 +483,14 @@ inline constexpr ParamSpec kFixedRows[]{
                                         ModScale::linear, 12.0f)),
     detail::cont("autoGain", "Auto Makeup", 0.0f, 1.0f, 0.40f, 1.0f, Unit::percent, true, ModScale::linear, 1.0f),
 
-    // Non-automatable session / audition / quality controls
+    // session / audition / quality controls
     detail::pick("quality", "Quality", kQualityChoices, 1, false),
     detail::pick("auditionScene", "Audition", kAuditionSceneChoices, 0, false),
     detail::tog("monitorTrigger", "Monitor Key", false, false),
 };
 } // namespace detail
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams =
+inline constexpr auto kParams = hba::core::hostTable(
     hba::core::joinRows(std::to_array(detail::kFixedRows),
                         // The six unified Studio Kit modulators
                         detail::lane(0, {.on = 1.0f, .rate = 5, .depth = 0.35f, .hz = 1.0f}),
@@ -496,32 +498,33 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams =
                         detail::lane(2, {.rate = 7, .depth = 0.40f, .shape = 2, .hz = 0.5f}),
                         detail::lane(3, {.rate = 4, .depth = 0.35f, .shape = 7, .hz = 0.35f}),
                         detail::lane(4, {.rate = 8, .depth = 0.45f, .shape = 4, .hz = 4.0f}),
-                        detail::lane(5, {.rate = 5, .depth = 0.50f, .shape = 8, .hz = 1.5f}));
+                        detail::lane(5, {.rate = 5, .depth = 0.50f, .shape = 8, .hz = 1.5f})),
+    {"quality", "auditionScene", "monitorTrigger"});
+inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
 constexpr const ParamSpec& spec(ParamId id) {
     return kParams[std::min(static_cast<std::size_t>(id), kParams.size() - 1)];
 }
 
-constexpr int countAutomatable() {
+constexpr int countFeatured() {
     int n = 0;
     for (const auto& s : kParams)
-        n += s.automatable ? 1 : 0;
+        n += s.featured ? 1 : 0;
     return n;
 }
-static_assert(countAutomatable() == 64, "Conduit exposes exactly 64 automatable parameters (8 Push/Live banks)");
+static_assert(countFeatured() == 64, "Conduit exposes exactly 64 featured parameters (8 Push/Live banks)");
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7);
 
 constexpr bool startsAt(ParamId first, std::string_view key, int index) {
     return static_cast<int>(first) == index && kParams[static_cast<std::size_t>(first)].key == key;
 }
-static_assert(
-    startsAt(ParamId::macro1, "macro1", 0) && startsAt(ParamId::force, "force", 8) &&
-        startsAt(ParamId::focusLowHz, "focusLowHz", 16) && startsAt(ParamId::subLock, "subLock", 24) &&
-        startsAt(ParamId::stnFocus, "stnFocus", 32) && startsAt(ParamId::perfX, "perfX", 40) &&
-        startsAt(ParamId::filterMode, "filterMode", 48) && startsAt(ParamId::partFreqHz, "partFreqHz", 56) &&
-        startsAt(ParamId::quality, "quality", 64) && startsAt(ParamId::mod1On, "mod1On", 67),
-    "A Push/Live bank holds eight parameters: the enum and kParams must both start bank n at 8 * (n - 1), "
-    "and the non-automatable session controls (three) and then the modulators follow the 64 automatable ones");
+static_assert(startsAt(ParamId::macro1, "macro1", 0) && startsAt(ParamId::force, "force", 8) &&
+                  startsAt(ParamId::focusLowHz, "focusLowHz", 16) && startsAt(ParamId::subLock, "subLock", 24) &&
+                  startsAt(ParamId::stnFocus, "stnFocus", 32) && startsAt(ParamId::perfX, "perfX", 40) &&
+                  startsAt(ParamId::filterMode, "filterMode", 48) && startsAt(ParamId::partFreqHz, "partFreqHz", 56) &&
+                  startsAt(ParamId::quality, "quality", 64) && startsAt(ParamId::mod1On, "mod1On", 67),
+              "A Push/Live bank holds eight parameters: the enum and kParams must both start bank n at 8 * (n - 1), "
+              "and the non-featured session controls (three) and then the modulators follow the 64 featured ones");
 static_assert(static_cast<int>(ParamId::mod1On) + kModCount * kModStride == static_cast<int>(ParamId::count),
               "The six modulators end the table: kModStride fields each, contiguous after the session controls");
 

@@ -35,14 +35,14 @@ TEST_CASE("The parameter contract has unique keys that round-trip", "[core]") {
 TEST_CASE("Bank 1 is the eight macros; the groove follows; Live sees at most 64", "[core]") {
     for (int k = 0; k < kMacroCount; ++k) {
         CHECK(kParams[static_cast<std::size_t>(k)].key == "macro" + std::to_string(k + 1));
-        CHECK(kParams[static_cast<std::size_t>(k)].automatable);
+        CHECK(kParams[static_cast<std::size_t>(k)].featured);
         CHECK_FALSE(isDestination(macroParam(k)));
     }
     const std::array<std::string_view, 8> bank2{"density", "swing",   "dynamics",  "velocity",
                                                 "gateLen", "shiftMs", "fillEvery", "fillNow"};
     for (std::size_t i = 0; i < bank2.size(); ++i)
         CHECK(kParams[8 + i].key == bank2[i]);
-    CHECK(automatableCount() <= 64);
+    CHECK(featuredCount() <= 64);
 
     const Params p;
     CHECK(p[ParamId::density] == Approx(0.5f));

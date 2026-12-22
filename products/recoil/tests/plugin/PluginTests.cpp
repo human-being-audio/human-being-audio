@@ -110,18 +110,18 @@ TEST_CASE("Factory presets load cleanly and cover every JSON file in presets/", 
     }
 }
 
-TEST_CASE("Host automatable parameters fit within 64 and start with Macro 1..8", "[plugin]") {
+TEST_CASE("Host parameters start with Macro 1..8", "[plugin]") {
     auto proc = makeProcessor();
     int automatable = 0;
     const auto& params = proc->getParameters();
-    REQUIRE(params.size() == rc::kParamCount);
+    REQUIRE(params.size() == rc::kParamCount + hba::core::kDepthSlots);
     for (int i = 0; i < params.size(); ++i) {
         if (params[i]->isAutomatable())
             ++automatable;
         if (i < 8)
             CHECK(params[i]->getName(64).startsWith("Macro "));
     }
-    CHECK(automatable == rc::kAutomatableCount);
+    CHECK(automatable == rc::kAutomatableCount + hba::core::kDepthSlots);
 
     auto* cutoff = proc->state.getParameter("filterCutoff");
     REQUIRE(cutoff != nullptr);

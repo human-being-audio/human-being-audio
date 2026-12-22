@@ -10,20 +10,20 @@
 #include <cmath>
 
 TEST_CASE("Parameter table respects Live 64-parameter limit and Push bank layout", "[core]") {
-    int automatable = 0;
+    int featured = 0;
     for (std::size_t i = 0; i < vt::kParamCount; ++i) {
         const auto& spec = vt::kParams[i];
         REQUIRE(static_cast<std::size_t>(spec.id) == i);
         REQUIRE(!spec.key.empty());
         REQUIRE(!spec.name.empty());
-        if (spec.automatable)
-            ++automatable;
+        if (spec.featured)
+            ++featured;
         if (i < 8) {
-            CHECK(spec.automatable);
+            CHECK(spec.featured);
             CHECK(spec.section == vt::Section::macro);
         }
     }
-    CHECK(automatable == 64);
+    CHECK(featured == 64);
     CHECK(vt::kParamHelp.size() == vt::kParamCount);
 }
 

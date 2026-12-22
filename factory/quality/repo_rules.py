@@ -2169,7 +2169,7 @@ def host_parameter_gaps(slugs: Iterable[str], files: Collection[str], root: Path
         ):
             joined += "\n" + shared
         if "isAutomatable" not in joined:
-            gaps.append(f"{slug}: no plugin test checks isAutomatable() (Live's 64-parameter limit)")
+            gaps.append(f"{slug}: no plugin test checks isAutomatable() (host automation contract)")
         if "getValueForText" not in joined:
             gaps.append(f"{slug}: no plugin test checks getValueForText() (host-typed values)")
     return gaps

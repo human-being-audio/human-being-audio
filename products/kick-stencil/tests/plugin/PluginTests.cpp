@@ -23,7 +23,7 @@ using Catch::Approx;
 TEST_CASE("Kick Stencil plugin exposes canonical parameter count, sidechain bus, and factory presets", "[plugin]") {
     dt::PluginProcessor proc;
 
-    CHECK(proc.getParameters().size() == static_cast<int>(dt::kParamCount));
+    CHECK(proc.getParameters().size() == static_cast<int>(dt::kParamCount) + hba::core::kDepthSlots);
     CHECK(proc.presets.all().size() == 100);
 
     auto* vst3Ext = proc.getVST3ClientExtensions();

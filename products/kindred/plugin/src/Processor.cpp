@@ -108,7 +108,7 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
         sampler.setModCurves(audioCurves_);
-    if (modulation.pull(audioRoutes_))
+    if (midiLearn().depths.pull(modulation, audioRoutes_))
         sampler.setRoutes(audioRoutes_);
     auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
     sampler.setWheel(wheel.patch(), params[macroParam(0)]);

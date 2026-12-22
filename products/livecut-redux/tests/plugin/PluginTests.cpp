@@ -132,7 +132,7 @@ lc::ModRoute mappedRoute() {
 }
 } // namespace
 
-TEST_CASE("A host sees 64 automatable parameters, the eight macros first", "[plugin][parameters]") {
+TEST_CASE("A host sees musical controls, the eight macros first", "[plugin][parameters]") {
     const auto wrapper = GENERATE(juce::AudioProcessor::wrapperType_VST3, juce::AudioProcessor::wrapperType_AAX);
     juce::AudioProcessor::setTypeOfNextNewPlugin(wrapper);
     const juce::ScopeGuard reset{
@@ -140,9 +140,9 @@ TEST_CASE("A host sees 64 automatable parameters, the eight macros first", "[plu
     auto processor = makeProcessor();
     std::set<juce::String> names;
     const auto& parameters = processor->getParameters();
-    REQUIRE(parameters.size() == static_cast<int>(lc::kParamCount));
+    REQUIRE(parameters.size() == static_cast<int>(lc::kParamCount) + hba::core::kDepthSlots);
     int automatable = 0;
-    for (int i = 0; i < parameters.size(); ++i) {
+    for (int i = 0; i < lc::kParamCount; ++i) {
         auto* p = dynamic_cast<juce::RangedAudioParameter*>(parameters[i]);
         REQUIRE(p != nullptr);
         if (wrapper == juce::AudioProcessor::wrapperType_AAX) {
@@ -154,10 +154,10 @@ TEST_CASE("A host sees 64 automatable parameters, the eight macros first", "[plu
         }
         INFO(p->getParameterID());
         CHECK(p->getParameterID() == hba::host::toJuce(lc::kParamSpecs[static_cast<std::size_t>(i)].key));
-        CHECK(p->isAutomatable() == (i < lc::kAutomatableCount));
+        CHECK(p->isAutomatable() == lc::kParamSpecs[static_cast<std::size_t>(i)].automatable);
         automatable += p->isAutomatable() ? 1 : 0;
     }
-    CHECK(automatable == 64);
+    CHECK(automatable == lc::kAutomatableCount);
     for (int k = 0; k < lc::kMacroCount; ++k) {
         CHECK(lc::modSourceInfo(lc::macroSource(k)).name == "Macro " + std::to_string(k + 1));
         CHECK(lc::macroParam(k) == static_cast<P>(k));

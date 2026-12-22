@@ -13,7 +13,7 @@
 #include <string>
 
 TEST_CASE("Hatflux parameter catalog, normalization, and formatting round-trip", "[core][params]") {
-    REQUIRE(ss::kAutomatableCount == 64);
+    REQUIRE(ss::kFeaturedCount == 64);
     REQUIRE(ss::kParamHelp.size() == ss::kParamCount);
 
     for (std::size_t i = 0; i < ss::kParamCount; ++i) {

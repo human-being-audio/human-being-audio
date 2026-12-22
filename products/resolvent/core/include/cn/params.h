@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Resolvent's parameter table: the one source of truth for the engine, the host's parameters, the editor, the
-// modulation destinations and the preset JSON. Host parameters 0..7 are Macro 1..8; the automatable parameters
+// modulation destinations and the preset JSON. Host parameters 0..7 are Macro 1..8; the featured parameters
 // come first, in six banks of eight (48 <= Live's 64).
 #pragma once
+
+#include <hba/core/automation.h>
 
 #include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
@@ -25,7 +27,7 @@ namespace cn {
 
 inline constexpr int kMacroCount = 8;
 inline constexpr int kModCount = 4;
-inline constexpr int kAutomatableCount = 48;
+inline constexpr int kFeaturedCount = 48;
 
 using hba::core::ModScale;
 using hba::core::Unit;
@@ -128,7 +130,7 @@ enum class ParamId : std::uint8_t {
     limit,
     ceiling,
 
-    // Setup (not automatable, >= 48)
+    // Setup (outside the initial banks, >= 48)
     motion,
     audition,
     customNotes,
@@ -220,8 +222,8 @@ enum class ModField : std::uint8_t {
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7);
 static_assert(static_cast<int>(ParamId::morph) == 8 && static_cast<int>(ParamId::target) == 16 &&
                   static_cast<int>(ParamId::stack) == 24 && static_cast<int>(ParamId::echo) == 32 &&
-                  static_cast<int>(ParamId::guard) == 40 && static_cast<int>(ParamId::motion) == kAutomatableCount,
-              "Automatable parameters sit in banks of eight: move whole banks, not single parameters");
+                  static_cast<int>(ParamId::guard) == 40 && static_cast<int>(ParamId::motion) == kFeaturedCount,
+              "Featured parameters sit in banks of eight: move whole banks, not single parameters");
 static_assert(static_cast<int>(ParamId::count) - static_cast<int>(ParamId::mod1On) == kModCount * kModStride &&
                   static_cast<int>(ModField::swing) + 1 == kModStride,
               "Each modulator is kModStride contiguous parameters in ModField order, and the four end the table");
@@ -250,21 +252,22 @@ struct ParamSpec {
     float skew = 1.0f; // 0 = logarithmic
     Unit unit = Unit::none;
     std::span<const std::string_view> choices{};
-    bool automatable = true;
+    bool featured = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f;
     // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
     float mutate = 0.0f;
+    bool automatable = true;
 };
 
 constexpr ParamSpec makeCont(ParamId id, std::string_view key, std::string_view name, Section sec, float min, float max,
-                             float def, Unit unit = Unit::none, float skew = 1.0f, bool automatable = true,
+                             float def, Unit unit = Unit::none, float skew = 1.0f, bool featured = true,
                              ModScale mod = ModScale::automatic, float modReach = 0.0f) {
-    return {id, key, name, sec, ParamKind::continuous, min, max, def, skew, unit, {}, automatable, mod, modReach};
+    return {id, key, name, sec, ParamKind::continuous, min, max, def, skew, unit, {}, featured, mod, modReach};
 }
 
 constexpr ParamSpec makeChoice(ParamId id, std::string_view key, std::string_view name, Section sec,
-                               std::span<const std::string_view> ch, int def, bool automatable = true) {
+                               std::span<const std::string_view> ch, int def, bool featured = true) {
     return {id,
             key,
             name,
@@ -276,14 +279,14 @@ constexpr ParamSpec makeChoice(ParamId id, std::string_view key, std::string_vie
             1.0f,
             Unit::none,
             ch,
-            automatable,
+            featured,
             ModScale::none};
 }
 
 constexpr ParamSpec makeToggle(ParamId id, std::string_view key, std::string_view name, Section sec, bool def,
-                               bool automatable = true) {
-    return {id,   key,        name,           sec,         ParamKind::toggle, 0.0f, 1.0f, def ? 1.0f : 0.0f,
-            1.0f, Unit::none, choices::offOn, automatable, ModScale::none};
+                               bool featured = true) {
+    return {id,   key,        name,           sec,      ParamKind::toggle, 0.0f, 1.0f, def ? 1.0f : 0.0f,
+            1.0f, Unit::none, choices::offOn, featured, ModScale::none};
 }
 
 constexpr ParamSpec mutates(float share, ParamSpec s) {
@@ -312,7 +315,7 @@ constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
                 .min = row.min,
                 .max = row.max,
                 .def = row.def,
-                .automatable = false,
+                .featured = false,
                 .mod = ModScale::none};
     const auto discrete = [&s](ParamKind kind, std::span<const std::string_view> labels) {
         s.kind = kind;
@@ -453,7 +456,7 @@ inline constexpr ParamSpec kFixedRows[]{
     makeCont(ParamId::ceiling, "ceiling", "Ceiling", Section::output, -12.0f, 0.0f, -0.3f, Unit::dB, 1.0f, true,
              ModScale::none),
 
-    // Setup (not automatable)
+    // Setup (outside the initial banks)
     mutates(0.25f, makeCont(ParamId::motion, "motion", "Motion", Section::motion, 0.0f, 1.0f, 1.0f, Unit::percent, 1.0f,
                             false)),
     makeChoice(ParamId::audition, "audition", "Audition", Section::output, choices::audition, 0, false),
@@ -464,24 +467,26 @@ inline constexpr ParamSpec kFixedRows[]{
 };
 } // namespace detail
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRows(
-    std::to_array(detail::kFixedRows), detail::lane(0, {.on = 1.0f, .rate = 5, .depth = 0.5f, .hz = 1.0f}),
-    detail::lane(1, {.on = 1.0f, .rate = 4, .depth = 0.5f, .shape = 1, .hz = 0.5f}),
-    detail::lane(2, {.rate = 7, .depth = 0.5f, .shape = 7, .hz = 2.0f}),
-    detail::lane(3, {.rate = 3, .depth = 0.5f, .shape = 6, .hz = 0.25f}));
+inline constexpr auto kParams = hba::core::hostTable(
+    hba::core::joinRows(std::to_array(detail::kFixedRows),
+                        detail::lane(0, {.on = 1.0f, .rate = 5, .depth = 0.5f, .hz = 1.0f}),
+                        detail::lane(1, {.on = 1.0f, .rate = 4, .depth = 0.5f, .shape = 1, .hz = 0.5f}),
+                        detail::lane(2, {.rate = 7, .depth = 0.5f, .shape = 7, .hz = 2.0f}),
+                        detail::lane(3, {.rate = 3, .depth = 0.5f, .shape = 6, .hz = 0.25f})),
+    {"audition"});
+inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
 consteval bool tableIsValid() {
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         if (static_cast<std::size_t>(kParams[i].id) != i)
             return false;
-        if (kParams[i].automatable != (static_cast<int>(i) < kAutomatableCount))
+        if (kParams[i].featured != (static_cast<int>(i) < kFeaturedCount))
             return false;
     }
     return true;
 }
-static_assert(tableIsValid(), "kParams order must match ParamId and put the automatable parameters first");
-static_assert(kAutomatableCount <= 64 && kAutomatableCount % 8 == 0,
-              "Live shows up to 64 automatable parameters, in whole banks of eight");
+static_assert(tableIsValid(), "kParams order must match ParamId and put the featured parameters first");
+static_assert(kFeaturedCount % 8 == 0, "the featured controls form whole banks of eight");
 
 constexpr const ParamSpec& spec(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }
 

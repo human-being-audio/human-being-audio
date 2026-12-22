@@ -4,6 +4,8 @@
 // and the two Motion modulators.
 #pragma once
 
+#include <hba/core/automation.h>
+
 #include "cl/kit.h"
 
 #include <hba/core/drum_map.h>
@@ -280,7 +282,7 @@ struct ParamSpec {
     // real = min + (max - min) * normalised^skew; zero means logarithmic (hba::core::param_math).
     float skew = 1.0f;
     std::span<const std::string_view> choices = {};
-    bool automatable = true;
+    bool featured = true;
     // Modulation (hba/core/modulation.h): how routes move it (none keeps it out of reach; choices and toggles never
     // are), how far a full-depth route reaches in its own units (or octaves, or degrees), and when the engine reads
     // it: every block, at its start.
@@ -295,6 +297,7 @@ struct ParamSpec {
 
     // How its value reads as text (hba/core/value_text.h): bipolar ranges carry a sign.
     constexpr hba::core::ValueStyle style() const { return {unit, min < 0.0f, note}; }
+    bool automatable = true;
 };
 
 namespace choices {
@@ -355,24 +358,24 @@ constexpr ParamSpec ranged(std::string_view key, std::string_view name, float mi
             .group = group};
 }
 constexpr ParamSpec toggle(std::string_view key, std::string_view name, bool def, ParamGroup group,
-                           bool automatable = true) {
+                           bool featured = true) {
     return {.key = key,
             .name = name,
             .kind = ParamKind::toggle,
             .def = def ? 1.0f : 0.0f,
             .choices = choices::offOn,
-            .automatable = automatable,
+            .featured = featured,
             .group = group};
 }
 constexpr ParamSpec choice(std::string_view key, std::string_view name, std::span<const std::string_view> list, int def,
-                           ParamGroup group, bool automatable = true) {
+                           ParamGroup group, bool featured = true) {
     return {.key = key,
             .name = name,
             .kind = ParamKind::choice,
             .max = static_cast<float>(list.size() - 1),
             .def = static_cast<float>(def),
             .choices = list,
-            .automatable = automatable,
+            .featured = featured,
             .group = group};
 }
 constexpr ParamSpec macro(std::string_view key, std::string_view name) {
@@ -383,7 +386,7 @@ constexpr ParamSpec unrouted(ParamSpec s) {
     return s;
 }
 constexpr ParamSpec setup(ParamSpec s) {
-    s.automatable = false;
+    s.featured = false;
     return s;
 }
 constexpr ParamSpec logarithmic(ParamSpec s) {
@@ -460,8 +463,8 @@ constexpr ParamSpec hit(ParamSpec s, float mutate) {
     s.mutate = mutate;
     return s;
 }
-constexpr ParamSpec unautomated(ParamSpec s) {
-    s.automatable = false;
+constexpr ParamSpec unfeatured(ParamSpec s) {
+    s.featured = false;
     return s;
 }
 constexpr ParamSpec noted(ParamSpec s) {
@@ -486,16 +489,16 @@ constexpr std::array<ParamSpec, kit::kFieldCount> voiceRows(int lane, const Voic
         hit(ranged(keys[3], names[3], f(kit::kLevelMinDb), f(kit::kLevelMaxDb), f(d.levelDb), Unit::dB, g,
                    ModScale::linear, 24.0f),
             0.0f),
-        hit(unautomated(amount(keys[4], names[4], f(d.character), g)), 0.2f),
-        hit(unautomated(amount(keys[5], names[5], f(d.toneA), g)), 0.2f),
-        hit(unautomated(amount(keys[6], names[6], f(d.toneB), g)), 0.2f),
-        hit(unautomated(ranged(keys[7], names[7], f(kit::kSweepMinSt), f(kit::kSweepMaxSt), f(d.sweepSt),
-                               Unit::semitones, g, ModScale::linear, 48.0f)),
+        hit(unfeatured(amount(keys[4], names[4], f(d.character), g)), 0.2f),
+        hit(unfeatured(amount(keys[5], names[5], f(d.toneA), g)), 0.2f),
+        hit(unfeatured(amount(keys[6], names[6], f(d.toneB), g)), 0.2f),
+        hit(unfeatured(ranged(keys[7], names[7], f(kit::kSweepMinSt), f(kit::kSweepMaxSt), f(d.sweepSt),
+                              Unit::semitones, g, ModScale::linear, 48.0f)),
             0.1f),
-        hit(unautomated(logarithmic(ranged(keys[8], names[8], f(kit::kSweepTimeMinMs), f(kit::kSweepTimeMaxMs),
-                                           f(d.sweepMs), Unit::ms, g, ModScale::octaves, 2.0f))),
+        hit(unfeatured(logarithmic(ranged(keys[8], names[8], f(kit::kSweepTimeMinMs), f(kit::kSweepTimeMaxMs),
+                                          f(d.sweepMs), Unit::ms, g, ModScale::octaves, 2.0f))),
             0.1f),
-        hit(unautomated(ranged(keys[9], names[9], -1.0f, 1.0f, f(d.pan), Unit::percent, g, ModScale::linear, 1.0f)),
+        hit(unfeatured(ranged(keys[9], names[9], -1.0f, 1.0f, f(d.pan), Unit::percent, g, ModScale::linear, 1.0f)),
             0.1f),
         toggle(keys[10], names[10], d.filter, g, false),
     }};
@@ -518,16 +521,16 @@ inline constexpr std::array<ParamSpec, 10> kBusRows{{
                                        ModScale::octaves, 5.0f)),
     detail::amount("busResonance", "Resonance", 0.0f, ParamGroup::bus),
     detail::amount("busDrive", "Drive", 0.0f, ParamGroup::bus),
-    detail::unautomated(detail::amount("busGlue", "Glue", 0.2f, ParamGroup::bus)),
+    detail::unfeatured(detail::amount("busGlue", "Glue", 0.2f, ParamGroup::bus)),
     detail::amount("busPump", "Pump", 0.0f, ParamGroup::bus),
-    detail::unautomated(detail::logarithmic(detail::ranged("eqLowHz", "Low freq", 30.0f, 400.0f, 90.0f, Unit::hz,
-                                                           ParamGroup::bus, ModScale::octaves, 2.0f))),
-    detail::unautomated(
+    detail::unfeatured(detail::logarithmic(detail::ranged("eqLowHz", "Low freq", 30.0f, 400.0f, 90.0f, Unit::hz,
+                                                          ParamGroup::bus, ModScale::octaves, 2.0f))),
+    detail::unfeatured(
         detail::ranged("eqLowDb", "Low gain", -12.0f, 12.0f, 0.0f, Unit::dB, ParamGroup::bus, ModScale::linear, 12.0f)),
-    detail::unautomated(detail::logarithmic(detail::ranged("eqHighHz", "High freq", 2000.0f, 16000.0f, 8000.0f,
-                                                           Unit::hz, ParamGroup::bus, ModScale::octaves, 2.0f))),
-    detail::unautomated(detail::ranged("eqHighDb", "High gain", -12.0f, 12.0f, 0.0f, Unit::dB, ParamGroup::bus,
-                                       ModScale::linear, 12.0f)),
+    detail::unfeatured(detail::logarithmic(detail::ranged("eqHighHz", "High freq", 2000.0f, 16000.0f, 8000.0f, Unit::hz,
+                                                          ParamGroup::bus, ModScale::octaves, 2.0f))),
+    detail::unfeatured(detail::ranged("eqHighDb", "High gain", -12.0f, 12.0f, 0.0f, Unit::dB, ParamGroup::bus,
+                                      ModScale::linear, 12.0f)),
 }};
 
 // What a note played into Cutline does in Drums mode (Pad MIDI's C4 to F4 excepted): nothing; strike the lane whose
@@ -538,10 +541,12 @@ inline constexpr std::array<ParamSpec, 2> kKeysRows{{
     detail::choice("keysLane", "Keys lane", choices::keysLane, 0, ParamGroup::pad, false),
 }};
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams =
-    hba::core::joinRows(kBaseRows, CL_VOICE(1, "Kick"), CL_VOICE(2, "Snare"), CL_VOICE(3, "Ghost"), CL_VOICE(4, "Clap"),
-                        CL_VOICE(5, "Closed hat"), CL_VOICE(6, "Open hat"), CL_VOICE(7, "Perc A"),
-                        CL_VOICE(8, "Perc B"), kBusRows, kKeysRows);
+inline constexpr auto kParams =
+    hba::core::hostTable(hba::core::joinRows(kBaseRows, CL_VOICE(1, "Kick"), CL_VOICE(2, "Snare"), CL_VOICE(3, "Ghost"),
+                                             CL_VOICE(4, "Clap"), CL_VOICE(5, "Closed hat"), CL_VOICE(6, "Open hat"),
+                                             CL_VOICE(7, "Perc A"), CL_VOICE(8, "Perc B"), kBusRows, kKeysRows),
+                         {"noteMap", "padTouch", "padHold", "audition"});
+inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
 #undef CL_VOICE
 
@@ -732,14 +737,13 @@ static_assert(spec(voiceParam(0, kit::Field::engine)).key == "voice1Engine" &&
                   voiceOf(ParamId::motion2Send) == -1 && fieldOf(ParamId::voice5Decay) == kit::Field::decay,
               "each voice's parameters run in kit::Field order, lane by lane");
 
-// How many parameters the host may automate: Live shows an empty device panel past 64.
-constexpr int automatableCount() noexcept {
+// The number of featured controls.
+constexpr int featuredCount() noexcept {
     int n = 0;
     for (const auto& s : kParams)
-        n += s.automatable ? 1 : 0;
+        n += s.featured ? 1 : 0;
     return n;
 }
-static_assert(automatableCount() <= 64);
 
 // Live-performance gestures (the PLAY pad's X/Y, touch and Hold, and Fill now) are played, not edited: Undo and
 // A/B neither record them as steps nor restore them (an Undo must never re-engage Hold), and presets neither save

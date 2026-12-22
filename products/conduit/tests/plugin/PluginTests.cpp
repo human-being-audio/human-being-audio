@@ -21,13 +21,13 @@
 
 using Catch::Approx;
 
-TEST_CASE("Conduit PluginProcessor exposes 64 automatable params, Sidechain bus, and real-time audio", "[plugin]") {
+TEST_CASE("Conduit PluginProcessor exposes musical controls, Sidechain bus, and real-time audio", "[plugin]") {
     cd::PluginProcessor proc;
     int automatable = 0;
     for (auto* p : proc.getParameters())
         if (p->isAutomatable())
             ++automatable;
-    REQUIRE(automatable == 64);
+    REQUIRE(automatable == cd::kAutomatableCount + hba::core::kDepthSlots);
 
     // Stereo/Mono main + Stereo/Mono/Disabled sidechain bus layouts supported; mismatched rejected.
     juce::AudioProcessor::BusesLayout stereoWithSc;

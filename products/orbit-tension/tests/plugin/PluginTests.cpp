@@ -76,7 +76,7 @@ TEST_CASE("Orbit Tension host parameters respect automatable count, text parsing
     for (auto* p : proc->getParameters())
         if (p->isAutomatable())
             ++automatable;
-    CHECK(automatable == co::kAutomatableCount);
+    CHECK(automatable == co::kAutomatableCount + hba::core::kDepthSlots);
 
     auto* cutoff = proc->state.getParameter("filterCutoff");
     REQUIRE(cutoff != nullptr);

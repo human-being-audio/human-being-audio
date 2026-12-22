@@ -484,7 +484,7 @@ TEST_CASE("The mod wheel plays one target at its event offset, returning to the 
     REQUIRE(table.wheelMode() == Mode::automatic);
     enum class Source { off, wheel, other, count };
     std::array<hba::core::ModRoute<Source, int>, 1> routes{};
-    routes[0].source = Source::wheel;
+    routes[0].source = Source::off;
     routes[0].amount = 0;
     juce::MidiBuffer midi;
     const auto full = juce::MidiMessage::controllerEvent(1, 1, 127);
@@ -568,4 +568,68 @@ TEST_CASE("CC1 is exclusive, leaves host automation intact and recalls its targe
     play(*processor, {{121, 0}}, true);
     play(*processor, {});
     CHECK(table.macroWheel() == 0.0f);
+}
+
+TEST_CASE("Route Depth holds its target across session recall and cannot jump to a replacement route",
+          "[automation][depth]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    auto& slots = learnOf(*processor).depths;
+    const auto& parameters = processor->getParameters();
+    const int first = parameters.size() - hba::core::kDepthSlots;
+    REQUIRE(first >= 8);
+    for (int index = 0; index < hba::core::kDepthSlots; ++index) {
+        const auto* parameter = dynamic_cast<juce::RangedAudioParameter*>(parameters[first + index]);
+        REQUIRE(parameter);
+        CHECK(parameter->getParameterID() == hba::host::depthId(index));
+        CHECK(parameter->isAutomatable());
+        CHECK(parameter->convertFrom0to1(0.0f) == -1.0f);
+        CHECK(parameter->convertFrom0to1(1.0f) == 1.0f);
+    }
+    enum class Source { off, wheel, macro, count };
+    using Routes = std::array<hba::core::ModRoute<Source, int>, 1>;
+    struct Store {
+        Routes patch{};
+        bool changed = true;
+        bool pull(Routes& out) {
+            if (!changed)
+                return false;
+            out = patch;
+            changed = false;
+            return true;
+        }
+    } store;
+    store.patch[0].source = Source::wheel;
+    store.patch[0].dest = 271;
+    store.patch[0].amount = 0.25f;
+    const auto key = hba::core::depthTarget(0, store.patch[0]);
+    slots.assign(0, key, "Wheel to pitch", 0.25f);
+    slots.assign(1, key, "Duplicate", 0.5f);
+    CHECK(slots.target(1) == 0);
+    Routes audio{};
+    REQUIRE(slots.pull(store, audio));
+    CHECK(audio[0].amount == 0.25f);
+    CHECK_FALSE(slots.pull(store, audio));
+    parameters[first]->setValueNotifyingHost(0.125f);
+    REQUIRE(slots.pull(store, audio));
+    CHECK(audio[0].amount == -0.75f);
+    juce::MemoryBlock session;
+    processor->getStateInformation(session);
+    const auto restored = plugin();
+    restored->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+    auto& loaded = learnOf(*restored).depths;
+    REQUIRE(loaded.target(0) == key);
+    CHECK(loaded.label(0) == "Wheel to pitch");
+    CHECK(loaded.amount(0) == -0.75f);
+    store.changed = true;
+    store.patch[0].via = Source::macro;
+    REQUIRE(loaded.pull(store, audio));
+    CHECK(audio[0].amount == 0.25f);
+    store.changed = true;
+    store.patch[0].via = Source::off;
+    REQUIRE(loaded.pull(store, audio));
+    CHECK(audio[0].amount == -0.75f);
+    loaded.assign(0, 0, {}, 0.0f);
+    REQUIRE(loaded.pull(store, audio));
+    CHECK(audio[0].amount == 0.25f);
 }

@@ -120,6 +120,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `wav.h`
       - `smf.h`
       - `drum_map.h` (Cutline and Afterbar kit layouts, pad names, GM output assignments and the way back in: `origin`, each kit key's GM hit, and `Map::input`)
+      - `depth_controls.h` (matrix route identities and assignable depth controls)
       - `automation.h` (host automation eligibility, independent of the featured controller banks)
       - `param_math.h`
       - `param_help.h`
@@ -225,6 +226,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `render_midi_block.h`
       - `accessible_controls.h`
       - `CurveStore<N>` (per-lane properties, child-node properties, or a single packed JSON property, `curve_store.h`)
+      - `DepthAutomation` (`depth_automation.h`, eight bipolar parameter slots per instance, guarded by the route identity)
       - `RouteStore<Codec>` (the matrix's routes and the macros' names in the session, with optional `Codec::routesProperty` / `Codec::namesProperty` overrides, `route_store.h`)
       - `OfflineWavWorker` (optionally cancellable renders via `RenderCancel`) / `writeTempMidiFile`
       - `LatestRender` (a thread that renders only the newest request, `latest_render.h`)

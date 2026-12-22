@@ -638,7 +638,7 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, const juce
     }
     if (frames == 0 || buffer.getNumChannels() < 1)
         return;
-    modulation.pull(audioRoutes);
+    midiLearn().depths.pull(modulation, audioRoutes);
     curves.pull(audioCurves);
     if (!resources.recordPatch({audioRoutes, audioCurves})) {
         failStream();

@@ -211,7 +211,7 @@ void PluginProcessor::renderBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
         engine_.setFseq(audioFseq_);
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);
-    if (modulation.pull(audioRoutes_))
+    if (midiLearn().depths.pull(modulation, audioRoutes_))
         engine_.setRoutes(audioRoutes_);
     auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
     expression_.modWheel = wheel.patch();

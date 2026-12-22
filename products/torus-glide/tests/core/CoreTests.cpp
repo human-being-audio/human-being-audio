@@ -56,25 +56,26 @@ TEST_CASE("All parameter specs round-trip normalised values and typed text", "[c
     CHECK(tg::parseValueText(tg::spec(tg::ParamId::space), "40") == Approx(0.4f));
 }
 
-TEST_CASE("Hosts see the macros first, seven banks of automatable parameters, and the setup after them",
+TEST_CASE("Hosts see the macros first, seven banks of featured parameters, and the setup after them",
           "[core][params][host]") {
-    int automatable = 0;
+    int featured = 0;
     for (std::size_t i = 0; i < tg::kParamCount; ++i) {
         const auto& s = tg::kParamSpecs[i];
-        automatable += s.automatable ? 1 : 0;
-        CHECK(s.automatable == (i < static_cast<std::size_t>(tg::kAutomatableCount)));
+        featured += s.featured ? 1 : 0;
+        CHECK(s.featured == (i < static_cast<std::size_t>(tg::kFeaturedCount)));
     }
-    CHECK(automatable == tg::kAutomatableCount);
-    CHECK(automatable <= 64);
+    CHECK(featured == tg::kFeaturedCount);
+    CHECK(featured > 0);
+    CHECK(tg::kAutomatableCount == 105);
     for (int k = 0; k < tg::kMacroCount; ++k) {
         CHECK(static_cast<int>(tg::macroParam(k)) == k);
-        CHECK(tg::spec(tg::macroParam(k)).automatable);
+        CHECK(tg::spec(tg::macroParam(k)).featured);
     }
     for (const auto setup : {tg::ParamId::quality, tg::ParamId::mpeOut, tg::ParamId::mpeRange, tg::ParamId::keySwitch,
                              tg::ParamId::mod1Rate, tg::ParamId::mod4Swing})
-        CHECK(!tg::spec(setup).automatable);
+        CHECK(!tg::spec(setup).featured);
     // Speed performs from a host; the rest of a modulator does not.
-    CHECK(tg::spec(tg::modParam(2, tg::ModField::speed)).automatable);
+    CHECK(tg::spec(tg::modParam(2, tg::ModField::speed)).featured);
     CHECK(tg::spec(tg::modParam(2, tg::ModField::speed)).key == "mod3Speed");
     CHECK(tg::spec(tg::modParam(3, tg::ModField::swing)).key == "mod4Swing");
 }

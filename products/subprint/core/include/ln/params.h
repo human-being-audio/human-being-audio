@@ -3,6 +3,8 @@
 // studio kit UI, modulation destinations, and preset JSON.
 #pragma once
 
+#include <hba/core/automation.h>
+
 #include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
 #include <hba/dsp/lane_math.h>
@@ -98,7 +100,7 @@ enum class ParamId : std::uint8_t {
     grainSpread,
     grainSync,
 
-    // Non-automatable performance/voicing/host controls
+    // performance/voicing/host controls
     padTouch,
     padHold,
     droneNote,
@@ -247,11 +249,12 @@ struct ParamSpec {
     Unit unit = Unit::none;
     float skew = 1.0f; // 0.0f = logarithmic
     std::span<const std::string_view> choices = {};
-    bool automatable = true;
+    bool featured = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f; // 0 = default (2 oct for log, half-range for linear)
     // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
     float mutate = 0.0f;
+    bool automatable = true;
 };
 
 enum class CoreMode : std::uint8_t {
@@ -378,12 +381,12 @@ inline constexpr std::array<int, 4> kBendSemitones{2, 7, 12, 24};
 inline constexpr std::array<int, 3> kQualityFactors{2, 4, 8};
 
 namespace detail {
-constexpr ParamSpec toggle(std::string_view key, std::string_view name, bool def, bool automatable = true) {
-    return {key,        name, ParamKind::toggle, 0.0f,        1.0f,           def ? 1.0f : 0.0f,
-            Unit::none, 1.0f, choices::offOn,    automatable, ModScale::none, 0.0f};
+constexpr ParamSpec toggle(std::string_view key, std::string_view name, bool def, bool featured = true) {
+    return {key,        name, ParamKind::toggle, 0.0f,     1.0f,           def ? 1.0f : 0.0f,
+            Unit::none, 1.0f, choices::offOn,    featured, ModScale::none, 0.0f};
 }
 constexpr ParamSpec choice(std::string_view key, std::string_view name, std::span<const std::string_view> labels,
-                           int def, bool automatable = true) {
+                           int def, bool featured = true) {
     return {key,
             name,
             ParamKind::choice,
@@ -393,7 +396,7 @@ constexpr ParamSpec choice(std::string_view key, std::string_view name, std::spa
             Unit::none,
             1.0f,
             labels,
-            automatable,
+            featured,
             ModScale::none,
             0.0f};
 }
@@ -424,7 +427,7 @@ constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
                          .def = row.def,
                          .unit = unit,
                          .skew = skew,
-                         .automatable = false,
+                         .featured = false,
                          .mod = mod,
                          .modReach = reach};
     };
@@ -984,7 +987,7 @@ inline constexpr ParamSpec kFixedRows[]{
      1.0f},
     detail::toggle("grainSync", "Grain Sync", false, true),
 
-    // Non-automatable performance / voicing / quality controls
+    // performance / voicing / quality controls
     detail::toggle("padTouch", "Pad Touch", false, false),
     detail::toggle("padHold", "Drone Hold", false, false),
     detail::choice("droneNote", "Drone Key", choices::droneNote, 5, false),
@@ -996,22 +999,25 @@ inline constexpr ParamSpec kFixedRows[]{
 };
 } // namespace detail
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRows(
-    std::to_array(detail::kFixedRows), detail::lane(0, {.on = 1.0f, .rate = 5, .depth = 0.35f, .hz = 0.50f}),
-    detail::lane(1, {.on = 1.0f, .rate = 4, .phase = 90.0f, .depth = 0.45f, .hz = 0.35f}),
-    detail::lane(2, {.rate = 6, .phase = 180.0f, .depth = 0.25f, .shape = 1, .hz = 0.80f}),
-    detail::lane(3, {.rate = 4, .depth = 0.35f, .shape = 1, .hz = 0.40f}),
-    detail::lane(4, {.rate = 7, .depth = 0.30f, .shape = 8, .mode = 2, .hz = 1.20f}),
-    detail::lane(5, {.rate = 3, .depth = 0.25f, .shape = 7, .hz = 0.20f}),
-    std::to_array({detail::toggle("touchPlay", "Touch Play", false, false)}));
+inline constexpr auto kParams = hba::core::hostTable(
+    hba::core::joinRows(std::to_array(detail::kFixedRows),
+                        detail::lane(0, {.on = 1.0f, .rate = 5, .depth = 0.35f, .hz = 0.50f}),
+                        detail::lane(1, {.on = 1.0f, .rate = 4, .phase = 90.0f, .depth = 0.45f, .hz = 0.35f}),
+                        detail::lane(2, {.rate = 6, .phase = 180.0f, .depth = 0.25f, .shape = 1, .hz = 0.80f}),
+                        detail::lane(3, {.rate = 4, .depth = 0.35f, .shape = 1, .hz = 0.40f}),
+                        detail::lane(4, {.rate = 7, .depth = 0.30f, .shape = 8, .mode = 2, .hz = 1.20f}),
+                        detail::lane(5, {.rate = 3, .depth = 0.25f, .shape = 7, .hz = 0.20f}),
+                        std::to_array({detail::toggle("touchPlay", "Touch Play", false, false)})),
+    {"padTouch", "padHold", "quality", "touchPlay"});
+inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
 constexpr const ParamSpec& spec(ParamId id) { return kParams[static_cast<std::size_t>(id)]; }
 
 namespace detail {
-constexpr int automatableCount() {
+constexpr int featuredCount() {
     int n = 0;
     for (const auto& p : kParams)
-        if (p.automatable)
+        if (p.featured)
             ++n;
     return n;
 }
@@ -1037,9 +1043,8 @@ constexpr bool tableIsValid() {
 } // namespace detail
 
 static_assert(detail::tableIsValid(), "Subprint parameter table is inconsistent");
-static_assert(detail::automatableCount() == 64 && detail::automatableCount() <= 64 &&
-                  detail::automatableCount() % 8 == 0,
-              "Subprint automatable parameters must sit in whole banks of 8, <= 64 for Ableton Live");
+static_assert(detail::featuredCount() == 64 && detail::featuredCount() % 8 == 0,
+              "Subprint featured parameters must sit in whole banks of 8");
 static_assert(static_cast<int>(ParamId::macro8) == 7 && spec(ParamId::macro8).key == "macro8",
               "the eight macros must occupy Bank 1 (indices 0..7)");
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::filt1Hz) == 8 &&
@@ -1047,7 +1052,7 @@ static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId
                   static_cast<int>(ParamId::disperse) == 32 && static_cast<int>(ParamId::padX) == 40 &&
                   static_cast<int>(ParamId::strataDir) == 48 && static_cast<int>(ParamId::grainLen) == 56 &&
                   static_cast<int>(ParamId::grainSync) == 63 && static_cast<int>(ParamId::padTouch) == 64,
-              "the 64 automatable parameters come first, 8 to a bank, in the order the Bank comments name");
+              "the 64 featured parameters come first, 8 to a bank, in the order the Bank comments name");
 static_assert(spec(ParamId::filt1Hz).key == "filt1Hz" && spec(ParamId::strataSplit).key == "strataSplit" &&
                   spec(ParamId::ceiling).key == "ceiling" && spec(ParamId::grainLen).key == "grainLen" &&
                   spec(ParamId::grainSync).key == "grainSync" && spec(ParamId::quality).key == "quality",

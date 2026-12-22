@@ -15,21 +15,21 @@
 
 using Catch::Approx;
 
-TEST_CASE("Backplane parameter contract: 64 automatable params and macros in bank 1", "[core]") {
-    int automatable = 0;
+TEST_CASE("Backplane parameter contract: 64 featured params and macros in bank 1", "[core]") {
+    int featured = 0;
     for (std::size_t i = 0; i < bn::kParamCount; ++i) {
         const auto& s = bn::kParams[i];
         REQUIRE(!s.key.empty());
         REQUIRE(!s.name.empty());
         REQUIRE(s.min <= s.def);
         REQUIRE(s.def <= s.max);
-        if (s.automatable)
-            ++automatable;
+        if (s.featured)
+            ++featured;
         const auto found = bn::findParam(s.key);
         REQUIRE(found.has_value());
         REQUIRE(static_cast<std::size_t>(*found) == i);
     }
-    REQUIRE(automatable == 64);
+    REQUIRE(featured == 64);
     for (int m = 0; m < bn::kMacroCount; ++m)
         REQUIRE(static_cast<int>(bn::macroParam(m)) == m);
 }

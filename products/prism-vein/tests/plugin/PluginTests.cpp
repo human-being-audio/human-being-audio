@@ -196,15 +196,15 @@ TEST_CASE("A fresh Prism Vein instance's engine reads the factory preset the hos
     CHECK(changedFromDefault > 0);
 }
 
-TEST_CASE("The host sees the macros first, at most 64 automatable, and reads typed values", "[plugin][host]") {
+TEST_CASE("The host sees the macros first, musical controls, and reads typed values", "[plugin][host]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     const auto& parameters = proc->getParameters();
-    REQUIRE(parameters.size() == kParamCount);
+    REQUIRE(parameters.size() == kParamCount + hba::core::kDepthSlots);
     int automatable = 0;
     for (auto* p : parameters)
         automatable += p->isAutomatable() ? 1 : 0;
-    CHECK(automatable == kAutomatableCount);
+    CHECK(automatable == pv::kAutomatableCount + hba::core::kDepthSlots);
     // A host's typed entry reads the way the editor's fields do.
     const auto typed = [&](ParamId id, const char* text) {
         auto& p = parameter(*proc, id);

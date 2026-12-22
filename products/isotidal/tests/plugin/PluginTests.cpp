@@ -89,17 +89,17 @@ TEST_CASE("Imported spectral frames survive Undo, Redo, A/B, presets and host se
     CHECK(serializeImage(*model.image()) == serializeImage(*map.image));
 }
 
-TEST_CASE("Live receives 64 automatable parameters with typed units and stable slot order") {
+TEST_CASE("Live receives musical controls with typed units and stable slot order") {
     juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<so::PluginProcessor>();
     proc->prepareToPlay(48000, 128);
     CHECK(proc->getLatencySamples() == so::Engine::latencyForOversampling(1));
-    REQUIRE(proc->getParameters().size() == static_cast<int>(so::kParamCount));
-    for (int index = 0; index < proc->getParameters().size(); ++index) {
+    REQUIRE(proc->getParameters().size() == static_cast<int>(so::kParamCount) + hba::core::kDepthSlots);
+    for (int index = 0; index < so::kParamCount; ++index) {
         const auto& row = so::kParams[static_cast<std::size_t>(index)];
         auto* parameter = proc->state.getParameter(std::string(row.key));
         REQUIRE(parameter == proc->getParameters()[index]);
-        CHECK(parameter->isAutomatable() == (index < 64));
+        CHECK(parameter->isAutomatable() == so::kParams[static_cast<std::size_t>(index)].automatable);
     }
     auto* cutoff = proc->state.getParameter("cutoff");
     CHECK(std::abs(cutoff->convertFrom0to1(cutoff->getValueForText("2.4 kHz")) - 2400.f) < 1.f);

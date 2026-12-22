@@ -34,14 +34,14 @@ struct GuiSession {
 };
 } // namespace
 
-TEST_CASE("HBAG96 exposes <= 64 automatable parameters, 0 latency, and stereo/mono synth buses", "[plugin]") {
+TEST_CASE("HBAG96 exposes musical controls, 0 latency, and stereo/mono synth buses", "[plugin]") {
     GuiSession s;
     auto& p = *s.proc;
     int automatable = 0;
     for (auto* param : p.getParameters())
         if (param->isAutomatable())
             ++automatable;
-    REQUIRE(automatable == static_cast<int>(ts::kAutomatableCount));
+    REQUIRE(automatable == ts::kAutomatableCount + hba::core::kDepthSlots);
     REQUIRE(p.getLatencySamples() == 0);
     REQUIRE(p.acceptsMidi());
     REQUIRE_FALSE(p.producesMidi());

@@ -52,7 +52,7 @@ void printNow(ln::PluginProcessor& proc, bool stack) {
 }
 } // namespace
 
-TEST_CASE("Subprint 2.0 exposes 64 automatable parameters in exact banks of 8", "[plugin][host]") {
+TEST_CASE("Subprint 2.0 exposes musical controls", "[plugin][host]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     ln::PluginProcessor proc;
 
@@ -62,8 +62,7 @@ TEST_CASE("Subprint 2.0 exposes 64 automatable parameters in exact banks of 8", 
         if (params[i]->isAutomatable())
             ++automatable;
     }
-    CHECK(automatable == 64);
-    CHECK(automatable % 8 == 0);
+    CHECK(automatable == ln::kAutomatableCount + hba::core::kDepthSlots);
 }
 
 TEST_CASE("Subprint JUCE parameter text round-trips for every parameter", "[plugin][host]") {

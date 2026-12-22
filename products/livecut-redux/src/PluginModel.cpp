@@ -43,6 +43,7 @@ PluginModel::PluginModel(LivecutAudioProcessor& processor)
 }
 
 PluginModel::~PluginModel() {
+    depthControls()->finish();
     // An editor closed with Cut pressed lets go of it.
     processor_.setPad(-1);
     processor_.setCutHeld(false);
@@ -105,6 +106,8 @@ void PluginModel::beginMatrixEdit() {
 }
 
 void PluginModel::endMatrixEdit() {
+    if (matrixEditDepth_ == 1)
+        depthControls()->finish();
     if (matrixEditDepth_ == 0)
         return;
     if (--matrixEditDepth_ == 0)

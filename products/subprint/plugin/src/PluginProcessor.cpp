@@ -249,7 +249,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         return;
     }
 
-    const bool newCurves = curves.pull(audioCurves_), newRoutes = matrix.pull(audioRoutes_);
+    const bool newCurves = curves.pull(audioCurves_), newRoutes = midiLearn().depths.pull(matrix, audioRoutes_);
     if (solo_.pull(audioSolo_) || newCurves || newRoutes)
         applyPatch();
     const Params live = values_.snapshot();

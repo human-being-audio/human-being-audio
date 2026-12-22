@@ -211,7 +211,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     engine_.setPlayMode(static_cast<PlayMode>(params.choice(ParamId::playMode)));
     if (curves.pull(audioCurves_))
         engine_.setCustomLfoCurves(audioCurves_);
-    if (matrixMailbox_.pull(audioMatrix_))
+    if (midiLearn().depths.pull(matrixMailbox_, audioMatrix_))
         engine_.setModMatrix(audioMatrix_);
     auto wheel = learn_.wheel(params[ParamId::macro1], audioMatrix_, ModSource::modWheel);
     engine_.setModWheel(wheel.patch());

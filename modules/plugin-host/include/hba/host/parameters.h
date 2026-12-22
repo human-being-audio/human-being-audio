@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Shared JUCE AudioProcessorValueTreeState parameter layout & lock-free snapshot helpers.
 #pragma once
+#include <hba/host/depth_automation.h>
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -100,6 +101,15 @@ makeParameterLayout(const SpecRangeT& specs, MakeRangeFn&& makeRange, FormatFn&&
             }
             layout.add(std::make_unique<juce::AudioParameterFloat>(pid, name, range, spec.def, std::move(attributes)));
         }
+    }
+    for (int i = 0; i < hba::core::kDepthSlots; ++i) {
+        const auto attributes =
+            juce::AudioParameterFloatAttributes()
+                .withStringFromValueFunction([](float value, int) { return juce::String(value * 100.0f, 1) + "%"; })
+                .withValueFromStringFunction([](const juce::String& value) { return value.getFloatValue() / 100.0f; });
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID{depthId(i), parameterVersion}, "Route Depth " + juce::String(i + 1),
+            withRoundTripSnap(juce::NormalisableRange<float>(-1.0f, 1.0f)), 0.0f, attributes));
     }
     return layout;
 }
