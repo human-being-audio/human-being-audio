@@ -5,9 +5,9 @@
 
 import type { bloom as BloomFn } from "three/addons/tsl/display/BloomNode.js";
 import type {
+  GPUTimer,
   Group,
   Node,
-  Object3D,
   PerspectiveCamera,
   Scene,
   UniformNode,
@@ -17,9 +17,9 @@ import type {
 import { oklchToLinearSrgb } from "../../lib/color.ts";
 import { FORM_BUILDERS } from "./forms/index.ts";
 import type {
+  FormBuilder,
   FormUpdate,
   MacroName,
-  RoundedBoxGeometryCtor,
   SculptureStageState,
   StageHand,
   StageHelpers,
@@ -28,6 +28,11 @@ import type {
   ThreeWebGpuModule,
 } from "./forms/index.ts";
 import { playsOwnGesture } from "./gestures.ts";
+import { createSkins, createStageHelpers } from "./materials.ts";
+import type { SkinName, Skins } from "./materials.ts";
+import { createSolids } from "./solids.ts";
+import type { Solids } from "./solids.ts";
+import { createStudio, FLOOR_REACH, FLOOR_Y } from "./studio.ts";
 
 export interface StageApi {
   readonly backend: "WebGL 2" | "WebGPU";
@@ -46,14 +51,13 @@ export interface StartStageOptions {
 
 interface FormEntry {
   readonly group: Group;
-  readonly outlines: readonly Object3D[];
+  readonly skins: Skins;
   readonly solid: UniformNode<"float">;
   readonly wire: UniformNode<"float">;
   readonly accent: UniformNode<"color">;
   readonly update: FormUpdate | undefined;
   readonly busy: (() => boolean) | undefined;
-  // Measured the first time the form is shown.
-  size: FormSize | null;
+  readonly size: FormSize;
   s: number;
   w: number;
 }
@@ -123,31 +127,29 @@ const FIT_RADIUS = 1.55;
 const MAX_GROW = 1.3;
 const MAX_PIXEL_RATIO = 2;
 const MACRO_KEYS: readonly MacroName[] = ["slice", "formant", "open", "chaos"];
-// The floor's grid and contact shadow fade out before this radius.
-const FLOOR_Y = -1.6;
-const FLOOR_REACH = 2.3;
-// The finite-difference step for displaced normals (world units): far below any ripple's
-// wavelength, far above float precision at the stage's scale.
-const DISPLACE_STEP = 1e-3;
 // A form's vertices miss what its shaders and macros add (ripples, Open spreading it).
 const REACH_MARGIN = 1.15;
 // Vertices sampled per geometry when measuring a form.
 const MEASURE_SAMPLES = 2048;
+// A form printed in this far stands: it wears its own material again.
+const SOLID = 0.995;
 // A press let go within this far (CSS px) and this soon (ms) is a tap.
 const TAP_SLOP = 6;
 const TAP_MS = 400;
 // How fast the hand's velocity follows the pointer (1/s): smooth enough to read a flick, quick
 // enough that a hand that stops before letting go flicks nothing.
 const HAND_VELOCITY_RATE = 14;
-// The canvas covers only the sculpture, with room for its bloom to fade, and its size moves in
-// steps of CANVAS_STEP CSS pixels: the render targets are rebuilt when a shot changes size, never
-// while the page scrolls, which only moves the canvas.
+// The canvas covers only what shows of the sculpture, with room for its bloom to fade, and its size
+// moves in steps of CANVAS_STEP CSS pixels: the render targets are rebuilt when a shot changes
+// size, never while the page scrolls, which only moves the canvas.
 const GLOW_ROOM = 0.2;
 const GLOW_FEATHER = 24;
 const CANVAS_STEP = 64;
 // Ambient motion draws at most every AMBIENT_FRAME_MS: every frame at 60 Hz, every other frame on
 // a 120 Hz or faster display. A held sculpture draws every display frame.
 const AMBIENT_FRAME_MS = 10;
+// The most frames ?bench keeps the times of.
+const BENCH_FRAMES = 8192;
 
 export const hasHardwareGraphics = async (): Promise<boolean> => {
   try {
@@ -195,18 +197,6 @@ const logStageError = (reason: unknown): void => {
   console.warn("[stage]", reason);
 };
 
-const logPrecompileError = (reason: unknown): void => {
-  console.warn("[stage] precompile", reason);
-};
-
-const scheduleIdle = (task: () => void): void => {
-  if ("requestIdleCallback" in globalThis) {
-    globalThis.requestIdleCallback(task, { timeout: 600 });
-  } else {
-    globalThis.setTimeout(task, 0);
-  }
-};
-
 const createUniforms = (
   TSL: ThreeTslModule,
   stage: SculptureStageState
@@ -224,200 +214,8 @@ const createUniforms = (
   twist: TSL.uniform(0),
 });
 
-const createStageHelpers = (
-  THREE: ThreeWebGpuModule,
-  TSL: ThreeTslModule,
-  U: StageUniforms
-): StageHelpers => {
-  const {
-    Fn,
-    float,
-    vec3,
-    cos,
-    abs,
-    clamp,
-    pow,
-    dot,
-    exp,
-    smoothstep,
-    step,
-    floor,
-    mx_noise_float,
-    rotate,
-    select,
-    cross,
-    normalize,
-    positionLocal,
-    normalLocal,
-    positionWorld,
-    normalView,
-    positionViewDirection,
-    TWO_PI,
-  } = TSL;
-
-  const spectrum = Fn(([t]: [Node<"float">]) =>
-    vec3(0.5).add(
-      vec3(0.5).mul(cos(TWO_PI.mul(vec3(t).add(vec3(0, 0.33, 0.67)))))
-    )
-  );
-  const fresnel = Fn(() =>
-    pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 3)
-  );
-  const seedInt = floor(U.seed.mul(4096));
-  const deform = Fn(([p]: [Node<"vec3">]) => {
-    const q = rotate(p, vec3(0, U.twist.mul(p.y), 0));
-    return q.mul(
-      vec3(
-        float(1).sub(U.squash.mul(0.45)),
-        float(1).add(U.squash),
-        float(1).sub(U.squash.mul(0.45))
-      )
-    );
-  });
-
-  // A displaced surface, p + field(p, n) bent by the drag, with its true normal: its tangents go
-  // through the same map by finite differences (as three's webgpu_tsl_raging_sea does for its
-  // waves) and the result is written to normalLocal in the vertex stage, the way three's own
-  // instancing does. It shades smooth at any tessellation where flat shading would facet it, and
-  // the light stays on the surface through a twist. `position` is the same surface without the
-  // normal, for wireframes.
-  const displace: StageHelpers["displace"] = (field) => {
-    const surface = (p: Node<"vec3">, n: Node<"vec3">): Node<"vec3"> =>
-      deform(p.add(field(p, n)));
-    const position = surface(positionLocal, normalLocal);
-    const shaded = Fn(() => {
-      const p = positionLocal.toVar();
-      const n = normalLocal.toVar();
-      const t = normalize(
-        cross(
-          n,
-          select(abs(n.y).greaterThan(0.9), vec3(1, 0, 0), vec3(0, 1, 0))
-        )
-      ).toVar();
-      const b = cross(n, t).toVar();
-      const at = surface(p, n).toVar();
-      const du = surface(p.add(t.mul(DISPLACE_STEP)), n).sub(at);
-      const dv = surface(p.add(b.mul(DISPLACE_STEP)), n).sub(at);
-      normalLocal.assign(normalize(cross(du, dv)));
-      return at;
-    })();
-    return { position, shaded };
-  };
-
-  // A form prints in from the floor up as `presence` goes 0 → 1, and out from the top down, with a
-  // thin bright seam where it is being made. Alpha to coverage turns the cut into MSAA-smoothed
-  // coverage instead of a ragged alpha-test edge.
-  const printIn: StageHelpers["printIn"] = (material, presence) => {
-    const height = positionWorld.y.mul(0.31).add(0.5);
-    const grain = mx_noise_float(positionWorld.mul(3.2)).mul(0.035);
-    const front = presence.mul(1.32).sub(0.16);
-    const d = height.add(grain).sub(front);
-    material.opacityNode = float(1).sub(smoothstep(-0.006, 0.006, d));
-    material.alphaTest = 0.5;
-    material.alphaToCoverage = true;
-    return exp(d.div(0.022).pow(2).negate()).mul(step(presence, 0.995));
-  };
-
-  const filmThickness: StageHelpers["filmThickness"] = (lo, hi) =>
-    TSL.mix(
-      float(lo),
-      float(hi),
-      clamp(
-        U.formant
-          .mul(0.65)
-          .add(mx_noise_float(positionWorld.mul(1.4)).mul(0.35).add(0.2)),
-        0,
-        1
-      )
-    );
-
-  const glassMaterial: StageHelpers["glassMaterial"] = (opts = {}) =>
-    new THREE.MeshPhysicalNodeMaterial({
-      clearcoat: 1,
-      clearcoatRoughness: 0.06,
-      color: 0xe8_e6_f4,
-      iridescence: 0.85,
-      iridescenceIOR: 1.6,
-      metalness: 0.9,
-      roughness: 0.14,
-      ...opts,
-    });
-
-  const wireMaterial: StageHelpers["wireMaterial"] = (glowNode, opacity) => {
-    const m = new THREE.MeshStandardNodeMaterial({
-      depthWrite: false,
-      metalness: 0,
-      roughness: 1,
-      transparent: true,
-      wireframe: true,
-    });
-    m.colorNode = vec3(0);
-    m.emissiveNode = glowNode.mul(opacity).mul(0.9);
-    m.opacityNode = opacity;
-    return m;
-  };
-
-  return {
-    deform,
-    displace,
-    filmThickness,
-    fresnel,
-    glassMaterial,
-    printIn,
-    seedInt,
-    spectrum,
-    wireMaterial,
-  };
-};
-
-const createLightsAndEnv = (
-  THREE: ThreeWebGpuModule,
-  renderer: WebGPURenderer,
-  scene: Scene
-) => {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  // A pair of narrow strips and broad softboxes, folded into the reflection map just once.
-  const studio = new THREE.Scene();
-  studio.background = new THREE.Color(0x50_53_63);
-  const plane = new THREE.PlaneGeometry();
-  const panels = [
-    [-5, 1, 3, 1.6, 8, 10],
-    [-5, 1, 0.8, 0.32, 8, 8],
-    [4, 1, 4, 2.6, 6, 5],
-    [0, 5, -1, 9, 3.5, 7],
-    [0, 0.8, -5, 8, 0.65, 9],
-    [0, -5, 1, 7, 1.1, 2],
-  ].map(([x, y, z, w, h, power]) => {
-    const material = new THREE.MeshBasicMaterial();
-    material.color.setScalar(power);
-    const panel = new THREE.Mesh(plane, material);
-    panel.position.set(x, y, z);
-    panel.scale.set(w, h, 1);
-    panel.lookAt(0, 0, 0);
-    studio.add(panel);
-    return panel;
-  });
-  const envTarget = pmrem.fromScene(studio, 0.025);
-  scene.environment = envTarget.texture;
-  plane.dispose();
-  for (const panel of panels) {
-    panel.material.dispose();
-  }
-  pmrem.dispose();
-  const key = new THREE.DirectionalLight(0xff_ff_ff, 1.4);
-  key.position.set(3.2, 4.2, 5);
-  const rim = new THREE.DirectionalLight(0xff_ff_ff, 1.75);
-  rim.position.set(-4, 1.6, -3);
-  const crown = new THREE.DirectionalLight(0xe4_e8_ff, 0.75);
-  crown.position.set(2.5, 4.5, -3.5);
-  const fill = new THREE.DirectionalLight(0xff_ff_ff, 0.28);
-  fill.position.set(-2.2, -3, 4);
-  scene.add(key, rim, crown, fill);
-  return { crown, envTarget, rim };
-};
-
 // A form's size from its vertices at full scale: how far its solid meshes reach from the stage's
-// centre decides how much it is scaled up; how far everything reaches (rays and wireframes too)
+// centre decides how much it is scaled up; how far everything reaches (rays too)
 // decides the canvas.
 const measureForm = (THREE: ThreeWebGpuModule, group: Group): FormSize => {
   const scale = group.scale.x;
@@ -435,6 +233,16 @@ const measureForm = (THREE: ThreeWebGpuModule, group: Group): FormSize => {
     }
     const geometry: unknown = obj.geometry;
     if (!(geometry instanceof THREE.BufferGeometry)) {
+      return;
+    }
+    const material: unknown = obj.material;
+    const solid = !(material instanceof THREE.Material && material.transparent);
+    // A geometry its shader shapes says how far it gets (solids.strand).
+    if (geometry.boundingSphere !== null) {
+      const { center, radius } = geometry.boundingSphere;
+      const reach = center.length() + radius;
+      all = Math.max(all, reach);
+      body = solid ? Math.max(body, reach) : body;
       return;
     }
     const position: unknown = geometry.getAttribute("position");
@@ -457,8 +265,7 @@ const measureForm = (THREE: ThreeWebGpuModule, group: Group): FormSize => {
       }
     }
     all = Math.max(all, reach);
-    const material: unknown = obj.material;
-    if (!(material instanceof THREE.Material && material.transparent)) {
+    if (solid) {
       body = Math.max(body, reach);
     }
   });
@@ -473,132 +280,52 @@ const measureForm = (THREE: ThreeWebGpuModule, group: Group): FormSize => {
   return { fit, reach: all * fit * REACH_MARGIN };
 };
 
-const buildForms = (
-  THREE: ThreeWebGpuModule,
-  TSL: ThreeTslModule,
-  U: StageUniforms,
-  stage: SculptureStageState,
-  hand: StageHand,
-  scene: Scene,
-  RoundedBoxGeometry: RoundedBoxGeometryCtor,
-  helpers: StageHelpers
-): Record<string, FormEntry> => {
-  const forms: Record<string, FormEntry> = {};
-  for (const [name, build] of Object.entries(FORM_BUILDERS)) {
-    const solid = TSL.uniform(0);
-    const wire = TSL.uniform(0);
-    const accent = TSL.uniform(new THREE.Color());
-    const group = new THREE.Group();
-    const wireOpacity = wire.mul(TSL.float(1).sub(solid));
-    const built = build({
-      THREE,
-      TSL,
-      U,
-      accent,
-      addons: { RoundedBoxGeometry },
-      group,
-      hand,
-      helpers,
-      id: name,
-      solid,
-      stage,
-      wire,
-      wireOpacity,
-    });
-    const update = typeof built === "function" ? built : built?.update;
-    const busy = typeof built === "object" ? built.busy : undefined;
-    const outlines: Object3D[] = [];
-    group.traverse((object) => {
-      if (
-        object instanceof THREE.Mesh &&
-        object.material instanceof THREE.MeshStandardNodeMaterial &&
-        object.material.wireframe
-      ) {
-        outlines.push(object);
-      }
-    });
-    group.visible = false;
-    scene.add(group);
-    forms[name] = {
-      accent,
-      busy,
-      group,
-      outlines,
-      s: 0,
-      size: null,
-      solid,
-      update,
-      w: 0,
-      wire,
-    };
-  }
-  return forms;
-};
+interface FormWorkshop {
+  readonly THREE: ThreeWebGpuModule;
+  readonly TSL: ThreeTslModule;
+  readonly U: StageUniforms;
+  readonly stage: SculptureStageState;
+  readonly hand: StageHand;
+  readonly helpers: StageHelpers;
+  readonly solids: Solids;
+  readonly openness: Node<"float">;
+}
 
-const createFloor = (
-  THREE: ThreeWebGpuModule,
-  TSL: ThreeTslModule,
-  U: StageUniforms,
-  gridColor: UniformNode<"color">,
-  shadowStrength: UniformNode<"float">
-): Group => {
-  const { float, pow, smoothstep, positionGeometry } = TSL;
-  const floorGroup = new THREE.Group();
-  floorGroup.position.y = FLOOR_Y;
-  const pts: number[] = [];
-  for (let r = 1; r <= 5; r += 1) {
-    for (let i = 0; i < 192; i += 1) {
-      const a0 = (i / 192) * Math.PI * 2;
-      const a1 = ((i + 1) / 192) * Math.PI * 2;
-      const radius = r * 0.5;
-      pts.push(
-        Math.cos(a0) * radius,
-        0,
-        Math.sin(a0) * radius,
-        Math.cos(a1) * radius,
-        0,
-        Math.sin(a1) * radius
-      );
-    }
-  }
-  for (let i = 0; i < 24; i += 1) {
-    const a = (i / 24) * Math.PI * 2;
-    pts.push(
-      Math.cos(a) * 0.5,
-      0,
-      Math.sin(a) * 0.5,
-      Math.cos(a) * 2.5,
-      0,
-      Math.sin(a) * 2.5
-    );
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-  const lm = new THREE.LineBasicNodeMaterial({
-    depthWrite: false,
-    transparent: true,
+const buildForm = (
+  { THREE, TSL, U, stage, hand, helpers, solids, openness }: FormWorkshop,
+  id: string,
+  build: FormBuilder
+): FormEntry => {
+  const solid = TSL.uniform(0);
+  const wire = TSL.uniform(0);
+  const accent = TSL.uniform(new THREE.Color());
+  const group = new THREE.Group();
+  const built = build({
+    THREE,
+    TSL,
+    U,
+    accent,
+    group,
+    hand,
+    helpers,
+    id,
+    solids,
+    stage,
   });
-  lm.colorNode = gridColor;
-  lm.opacityNode = float(0.18)
-    .add(U.swell.mul(0.06))
-    .add(U.hit.mul(0.12))
-    .mul(float(1).sub(smoothstep(0.4, 2.5, TSL.length(positionGeometry.xz))));
-  const shadowMat = new THREE.MeshBasicNodeMaterial({
-    color: 0x07_06_0d,
-    depthWrite: false,
-    transparent: true,
-  });
-  shadowMat.opacityNode = pow(
-    float(1).sub(smoothstep(0, 2.2, TSL.length(positionGeometry.xz))),
-    2.2
-  ).mul(shadowStrength);
-  const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(2.4, 96).rotateX(-Math.PI / 2),
-    shadowMat
-  );
-  shadow.position.y = -0.002;
-  floorGroup.add(shadow, new THREE.LineSegments(g, lm));
-  return floorGroup;
+  const size = measureForm(THREE, group);
+  group.visible = false;
+  return {
+    accent,
+    busy: typeof built === "object" ? built.busy : undefined,
+    group,
+    s: 0,
+    size,
+    skins: createSkins(THREE, TSL, group, { accent, openness, solid, wire }),
+    solid,
+    update: typeof built === "function" ? built : built?.update,
+    w: 0,
+    wire,
+  };
 };
 
 const createPostPipeline = (
@@ -812,33 +539,6 @@ const bindGrabZones = (
   }
 };
 
-const disposeMaterial = (material: unknown, THREE: ThreeWebGpuModule): void => {
-  if (Array.isArray(material)) {
-    for (const mat of material) {
-      if (mat instanceof THREE.Material) {
-        mat.dispose();
-      }
-    }
-  } else if (material instanceof THREE.Material) {
-    material.dispose();
-  }
-};
-
-const disposeObject = (obj: Object3D, THREE: ThreeWebGpuModule): void => {
-  if (
-    obj instanceof THREE.Mesh ||
-    obj instanceof THREE.LineSegments ||
-    obj instanceof THREE.Line ||
-    obj instanceof THREE.Points
-  ) {
-    const geometry: unknown = obj.geometry;
-    if (geometry instanceof THREE.BufferGeometry) {
-      geometry.dispose();
-    }
-    disposeMaterial(obj.material, THREE);
-  }
-};
-
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 
 const showcaseMacroTarget = (
@@ -898,8 +598,7 @@ const stepUniformsAndSprings = (
 };
 
 const stepForms = (
-  THREE: ThreeWebGpuModule,
-  forms: Record<string, FormEntry>,
+  forms: ReadonlyMap<string, FormEntry>,
   stageForm: string | null,
   still: boolean,
   firstFrame: boolean,
@@ -907,7 +606,7 @@ const stepForms = (
   dt: number
 ): boolean => {
   let formsSettled = true;
-  for (const [name, entry] of Object.entries(forms)) {
+  for (const [name, entry] of forms) {
     const on = name === stageForm;
     const goal = on ? 1 : 0;
     if (still || firstFrame) {
@@ -921,13 +620,12 @@ const stepForms = (
     entry.solid.value = entry.s;
     entry.group.visible = entry.w > 0.003 || entry.s > 0.003;
     if (entry.group.visible) {
-      // A transparent wireframe still costs a draw after the solid has printed.
-      for (const outline of entry.outlines) {
-        outline.visible = entry.s < 0.995;
+      const skin = entry.s < SOLID ? "printing" : "settled";
+      if (entry.skins.ready.has(skin)) {
+        entry.skins.wear(skin);
       }
       entry.update?.(dt, moving);
       formsSettled &&= entry.busy?.() !== true;
-      entry.size ??= measureForm(THREE, entry.group);
       entry.group.scale.setScalar((0.88 + 0.12 * entry.s) * entry.size.fit);
     }
     entry.group.position.y = (1 - entry.s) * -0.14;
@@ -943,11 +641,11 @@ export const startStage = async ({
   reducedMotion,
   signal,
 }: StartStageOptions): Promise<StageApi | null> => {
-  const [THREE, TSL, { bloom }, { RoundedBoxGeometry }] = await Promise.all([
+  const [THREE, TSL, { bloom }, { mergeGeometries }] = await Promise.all([
     import("three/webgpu"),
     import("three/tsl"),
     import("three/addons/tsl/display/BloomNode.js"),
-    import("three/addons/geometries/RoundedBoxGeometry.js"),
+    import("three/addons/utils/BufferGeometryUtils.js"),
   ]);
 
   const canvas = document.querySelector("#stage-canvas");
@@ -960,8 +658,8 @@ export const startStage = async ({
     return null;
   }
 
-  // ?webgl forces the WebGL 2 backend, ?inspector opens three's Inspector, and ?bench turns on
-  // GPU timestamp queries and hands the stage to scripts/bench-sculpture.ts.
+  // ?webgl forces the WebGL 2 backend, ?inspector opens three's Inspector, and ?bench times every
+  // frame on the GPU and hands the stage to scripts/bench-sculpture.ts.
   const params = new URLSearchParams(globalThis.location.search);
   const bench = params.has("bench");
   const renderer = new THREE.WebGPURenderer({
@@ -969,7 +667,6 @@ export const startStage = async ({
     antialias: true,
     canvas,
     forceWebGL: params.has("webgl"),
-    trackTimestamp: bench,
   });
   await renderer.init();
   if (signal.aborted) {
@@ -984,17 +681,19 @@ export const startStage = async ({
   renderer.setPixelRatio(pixelRatio);
   renderer.setClearColor(0x00_00_00, 0);
   renderer.toneMapping = THREE.NeutralToneMapping;
+  // The glow falls to nothing over hundreds of pixels, which 8 bits a channel show as bands.
+  renderer.dithering = true;
   const isWebGPU =
     "isWebGPUBackend" in renderer.backend &&
     renderer.backend.isWebGPUBackend === true;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
-  const { crown, envTarget, rim } = createLightsAndEnv(THREE, renderer, scene);
 
   // ---- Shared uniforms: the console's macros, the bar clock, the drag springs, the hit.
   const U = createUniforms(TSL, stage);
-  const helpers = createStageHelpers(THREE, TSL, U);
+  const studio = createStudio(THREE, TSL, U, renderer, scene);
+  const { crown, gridColor, rim, shadowStrength } = studio;
   const hand: HandState = {
     clientX: 0,
     clientY: 0,
@@ -1015,21 +714,16 @@ export const startStage = async ({
     touch: false,
     velocity: new THREE.Vector3(),
   };
-  const forms = buildForms(
+  const workshop: FormWorkshop = {
     THREE,
     TSL,
     U,
-    stage,
     hand,
-    scene,
-    RoundedBoxGeometry,
-    helpers
-  );
-
-  // ---- Floor: a polar grid and a soft contact shadow that ground the sculpture.
-  const gridColor = TSL.uniform(new THREE.Color());
-  const shadowStrength = TSL.uniform(0.3);
-  scene.add(createFloor(THREE, TSL, U, gridColor, shadowStrength));
+    helpers: createStageHelpers(THREE, TSL, U),
+    openness: studio.openness,
+    solids: createSolids(THREE, mergeGeometries),
+    stage,
+  };
 
   // ---- Post: the scene into an MSAA MRT pass, bloom only what glows (the emissive target).
   const { glow, pipeline, scenePass } = createPostPipeline(
@@ -1040,6 +734,13 @@ export const startStage = async ({
     scene,
     camera
   );
+
+  // Bloom blurs over a set number of texels: a texel two CSS pixels wide spreads the glow as far on
+  // every display, and a denser one pays for no more detail in it.
+  const fitGlow = (): void => {
+    glow.setResolutionScale(0.5 / pixelRatio);
+  };
+  fitGlow();
 
   let baseGlow = 0.85;
   const dark = globalThis.matchMedia("(prefers-color-scheme: dark)");
@@ -1171,7 +872,6 @@ export const startStage = async ({
   let simTime = 0;
   let idleAz = 0;
   let transitionPulse = 0;
-  let lastForm: string | null = null;
   let awakeUntil = 0;
   let slowFrames = 0;
   let shrinkHeld = 0;
@@ -1179,6 +879,104 @@ export const startStage = async ({
   let settled = false;
   const lightPos = { x: "", y: "" };
   const cpuMs: number[] = [];
+  const gpuMs: number[] = [];
+  const timer = bench ? new THREE.GPUTimer(renderer) : null;
+  const noteTiming = async (
+    timing: ReturnType<GPUTimer["end"]>
+  ): Promise<void> => {
+    const span = await timing;
+    if (span !== null && gpuMs.length < BENCH_FRAMES) {
+      gpuMs.push(span.delta);
+    }
+  };
+
+  // ---- Forms: each loads, builds and compiles the first time the page asks for it.
+  const forms = new Map<string, FormEntry>();
+  const asked = new Map<string, Promise<void>>();
+  // The form that stands on the stage: the one the page asks for, once it has loaded. Until then
+  // the one before it stays.
+  let shown: string | null = null;
+  const hasArrived = (): boolean =>
+    stage.form !== shown && (stage.form === null || forms.has(stage.form));
+
+  // Three takes the render list before it first yields, so the form is only made visible for the
+  // call and no frame draws it early.
+  const compileShown = async (
+    { group }: FormEntry,
+    compile: () => Promise<void>
+  ): Promise<void> => {
+    const { visible } = group;
+    group.visible = true;
+    const compiled = compile();
+    group.visible = visible;
+    await compiled;
+  };
+
+  const compileSkin = async (
+    entry: FormEntry,
+    skin: SkinName
+  ): Promise<void> => {
+    const { skins } = entry;
+    await compileShown(entry, async () => {
+      const worn = skins.wear(skin);
+      const compiled = scenePass.compileAsync(renderer);
+      skins.wear(worn);
+      await compiled;
+    });
+    skins.ready.add(skin);
+  };
+
+  // Three makes the shadow map as it builds the first surface that reads it: the studio's floor.
+  const studioCompiled = scenePass.compileAsync(renderer);
+  const compileCasters = async (entry: FormEntry): Promise<void> => {
+    await studioCompiled;
+    await compileShown(entry, async () => {
+      const before = renderer.getRenderTarget();
+      renderer.setRenderTarget(crown.shadow.map);
+      const compiled = renderer.compileAsync(scene, crown.shadow.camera);
+      renderer.setRenderTarget(before);
+      await compiled;
+    });
+  };
+
+  const loadForm = async (name: string): Promise<void> => {
+    const { default: build } = await FORM_BUILDERS[name]();
+    if (signal.aborted) {
+      return;
+    }
+    const entry = buildForm(workshop, name, build);
+    scene.add(entry.group);
+    // The form the visit opens on stands there finished; every later one prints in.
+    const opening = firstFrame;
+    const first = opening ? "settled" : "printing";
+    await Promise.all([compileSkin(entry, first), compileCasters(entry)]);
+    entry.skins.wear(first);
+    forms.set(name, entry);
+    stage.wake();
+    compileSkin(entry, opening ? "printing" : "settled").catch(logStageError);
+  };
+
+  const askFor = async (name: string | null): Promise<void> => {
+    if (name === null || !Object.hasOwn(FORM_BUILDERS, name)) {
+      return;
+    }
+    let loaded = asked.get(name);
+    if (loaded === undefined) {
+      loaded = loadForm(name);
+      asked.set(name, loaded);
+    }
+    await loaded;
+  };
+
+  // The form on show first, then, once it stands, the one the page will show next.
+  const askForShown = (): void => {
+    const { form, next } = stage;
+    if (form !== null && !asked.has(form)) {
+      askFor(form).catch(logStageError);
+    } else if (next !== null && !asked.has(next) && settled) {
+      askFor(next).catch(logStageError);
+    }
+  };
 
   // Every display frame: follow the shot, exactly while scrolling and gliding between pages.
   const trackShot = (
@@ -1274,8 +1072,8 @@ export const startStage = async ({
     hand.point.copy(handNext);
   };
 
-  // The sculpture's rectangle on screen around its centre: the floor's rim and a sphere of the
-  // shown forms' reach as the camera projects them, plus room for the glow to fade. The canvas
+  // The sculpture's rectangle on screen around its centre: the floor's rim, and a sphere of the
+  // shown forms' reach with room for its glow to fade, as the camera projects them. The canvas
   // grows at once and shrinks only after a smaller size has held for half a second, so sway,
   // parallax and the drag's squash never rebuild the render targets frame after frame.
   const fitCanvas = (reach: number): void => {
@@ -1285,9 +1083,10 @@ export const startStage = async ({
     // A sphere centred on the view axis projects to a circle.
     const r =
       (focal * reach) / Math.sqrt(Math.max(1e-3, d * d - reach * reach));
-    let x0 = -r * (1 + 0.45 * Math.max(0, -spring.squash));
+    const room = r * GLOW_ROOM + GLOW_FEATHER;
+    let x0 = -r * (1 + 0.45 * Math.max(0, -spring.squash)) - room;
     let x1 = -x0;
-    let y0 = -r * (1 + Math.max(0, spring.squash));
+    let y0 = -r * (1 + Math.max(0, spring.squash)) - room;
     let y1 = -y0;
     for (const p of floorRim) {
       rimPoint.copy(p).applyMatrix4(camera.matrixWorldInverse);
@@ -1299,9 +1098,18 @@ export const startStage = async ({
       y0 = Math.min(y0, py);
       y1 = Math.max(y1, py);
     }
-    const room = r * GLOW_ROOM + GLOW_FEATHER;
-    const needW = x1 - x0 + room * 2;
-    const needH = y1 - y0 + room * 2;
+    // Past the window's sides only the glow's fade is drawn. A page only scrolls down, so while the
+    // shot stands still across no more of it can come into view; while it glides the canvas is
+    // whole.
+    const resting = firstFrame || Math.abs(cam.x - drawn.x) < 0.5;
+    const left = -cam.x - GLOW_FEATHER;
+    const right = width - cam.x + GLOW_FEATHER;
+    const cropLeft = resting && x0 < left;
+    const cropRight = resting && x1 > right;
+    x0 = cropLeft ? left : x0;
+    x1 = cropRight ? right : x1;
+    const needW = x1 - x0;
+    const needH = y1 - y0;
     const w = stepTo(needW, width, CANVAS_STEP / 2);
     const h = stepTo(needH, height, CANVAS_STEP / 2);
     const grow = w > box.width || h > box.height;
@@ -1319,7 +1127,11 @@ export const startStage = async ({
       shrinkHeld = 0;
       renderer.setSize(box.width, box.height, true);
     }
-    box.left = (x0 + x1 - box.width) / 2;
+    if (cropRight) {
+      box.left = x1 - box.width;
+    } else {
+      box.left = cropLeft ? x0 : (x0 + x1 - box.width) / 2;
+    }
     box.top = (y0 + y1 - box.height) / 2;
   };
 
@@ -1354,16 +1166,13 @@ export const startStage = async ({
     drawn.elv = cam.elv;
     drawn.x = cam.x;
     drawn.y = cam.y;
-    // A background precompile (compileTheRest) holds the pass's target and MRT between its
-    // awaits, because three builds each shader against them; the frame borrows the renderer
-    // and hands them back.
-    const heldTarget = renderer.getRenderTarget();
-    const heldMrt = renderer.getMRT();
-    renderer.setRenderTarget(null);
-    renderer.setMRT(null);
-    pipeline.render();
-    renderer.setRenderTarget(heldTarget);
-    renderer.setMRT(heldMrt);
+    if (timer === null) {
+      pipeline.render();
+    } else {
+      timer.begin();
+      pipeline.render();
+      noteTiming(timer.end()).catch(logStageError);
+    }
     if (firstFrame) {
       firstFrame = false;
       root.dataset.stage = "live";
@@ -1373,13 +1182,13 @@ export const startStage = async ({
   let stopLoop: (() => void) | null = null;
 
   const stepTransitionAndLights = (still: boolean, dt: number): void => {
-    if (stage.form !== lastForm) {
-      if (lastForm !== null && !firstFrame && !still) {
+    if (hasArrived()) {
+      if (shown !== null && !firstFrame && !still) {
         transitionPulse = 1;
         spring.tv += 1.65;
         stage.hit = Math.max(stage.hit, 0.36);
       }
-      lastForm = stage.form;
+      shown = stage.form;
     }
     transitionPulse = damp(transitionPulse, 0, 2.8, dt);
     glow.strength.value = baseGlow + transitionPulse * 0.35;
@@ -1392,7 +1201,7 @@ export const startStage = async ({
       ...oklchToLinearSrgb(0.84, 0.12, (stage.hue + 48) % 360),
       THREE.LinearSRGBColorSpace
     );
-    for (const entry of Object.values(forms)) {
+    for (const entry of forms.values()) {
       entry.accent.value.lerp(accentColor, 1 - Math.exp(-6 * dt));
     }
     rim.color.lerp(accentColor, 1 - Math.exp(-4.5 * dt));
@@ -1405,26 +1214,27 @@ export const startStage = async ({
     );
   };
 
-  // The picture changes while the form moves or settles, while the camera glides or its pointer
-  // parallax eases, when the viewport changes, and when the page moves a canvas that is pinned to
-  // the viewport.
+  // The picture changes when another form takes the stage, while the form moves or settles, while
+  // the camera glides or its pointer parallax eases, when the viewport changes, when the shot moves
+  // across, and when the page moves a canvas that is pinned to the viewport.
   const needsDraw = (moving: boolean): boolean =>
     firstFrame ||
     refit ||
     moving ||
+    hasArrived() ||
     !settled ||
     Math.abs(pointer.sx) + Math.abs(pointer.sy) > 1e-3 ||
     cam.dist !== drawn.dist ||
     cam.az !== drawn.az ||
     cam.elv !== drawn.elv ||
-    (box.pinX && cam.x !== drawn.x) ||
+    cam.x !== drawn.x ||
     (box.pinY && cam.y !== drawn.y);
 
   const shownReach = (): number => {
     let reach = 0;
-    for (const entry of Object.values(forms)) {
-      if (entry.group.visible && entry.size !== null) {
-        reach = Math.max(reach, entry.size.reach);
+    for (const { group, size } of forms.values()) {
+      if (group.visible) {
+        reach = Math.max(reach, size.reach);
       }
     }
     return reach;
@@ -1439,6 +1249,7 @@ export const startStage = async ({
     if (slowFrames > 45 && pixelRatio > 1) {
       pixelRatio = Math.max(1, pixelRatio * 0.75);
       renderer.setPixelRatio(pixelRatio);
+      fitGlow();
       slowFrames = 0;
     }
   };
@@ -1467,16 +1278,17 @@ export const startStage = async ({
       simTime,
       dt
     );
-    const formsSettled = stepForms(
-      THREE,
-      forms,
-      stage.form,
-      still,
-      firstFrame,
-      moving,
-      dt
-    );
+    const formsSettled = stepForms(forms, shown, still, firstFrame, moving, dt);
     settled = springSettled && formsSettled && transitionPulse < 0.01;
+    // The shadow comes and goes with the solid that throws it: the one that stands furthest in.
+    let standing = 0;
+    for (const { s } of forms.values()) {
+      standing = Math.max(standing, s);
+    }
+    for (const { s, skins } of forms.values()) {
+      skins.cast(s === standing);
+    }
+    crown.shadow.intensity = standing;
     if (tracking) {
       poseCamera(moving && !still, dt);
       fitCanvas(shownReach());
@@ -1499,6 +1311,7 @@ export const startStage = async ({
     const moving = !stage.frozen;
     const still = reducedMotion.matches;
 
+    askForShown();
     const t = computeShotTarget(THREE, shots, camera, height, target);
     const camSettled = t === null || trackShot(t, still, now, frameDt);
     const due =
@@ -1530,7 +1343,7 @@ export const startStage = async ({
     ) {
       stopLoop?.();
     }
-    if (bench && due && cpuMs.length < 8192) {
+    if (bench && due && cpuMs.length < BENCH_FRAMES) {
       cpuMs.push(performance.now() - now);
     }
   };
@@ -1570,13 +1383,13 @@ export const startStage = async ({
   const dispose = (): void => {
     setRunning(false);
     stageRO.disconnect();
-    scene.traverse((obj) => {
-      disposeObject(obj, THREE);
-    });
+    for (const { skins } of forms.values()) {
+      skins.dispose();
+    }
     glow.dispose();
     scenePass.dispose();
     pipeline.dispose();
-    envTarget.dispose();
+    studio.dispose();
     renderer.dispose().catch(logStageError);
   };
 
@@ -1606,54 +1419,24 @@ export const startStage = async ({
     lose();
   };
 
-  // The other forms compile in one pass precompile, through three's own scheduler, which yields
-  // to the frame loop as it goes. The scene's render list is taken synchronously, so the forms
-  // can hide again before the next frame draws.
-  const compileTheRest = async (): Promise<void> => {
-    if (signal.aborted) {
-      return;
-    }
-    const shown = new Map(
-      Object.values(forms).map((entry) => [entry, entry.group.visible])
-    );
-    for (const entry of shown.keys()) {
-      entry.group.visible = true;
-    }
-    const done = scenePass.compileAsync(renderer);
-    for (const [entry, visible] of shown) {
-      entry.group.visible = visible;
-    }
-    await done;
-  };
-
-  // ---- Compile: the form on show first, so it appears without waiting for the rest, which
-  // then compile in the background against the same MSAA MRT target the pass renders to.
   try {
     resize();
-    for (const [name, entry] of Object.entries(forms)) {
-      entry.group.visible = name === stage.form;
-    }
-    await scenePass.compileAsync(renderer);
+    await askFor(stage.form);
     if (signal.aborted) {
       api.dispose();
       return null;
     }
     applyTheme();
     stage.wake();
-    scheduleIdle(() => {
-      compileTheRest().catch(logPrecompileError);
-    });
     if (bench) {
       Reflect.set(globalThis, "stageBench", {
         box,
         cpuMs,
-        sizes: Object.fromEntries(
-          Object.entries(forms).map(([name, entry]) => [
-            name,
-            entry.size ?? measureForm(THREE, entry.group),
-          ])
-        ),
-        forms: Object.keys(forms),
+        // By name; setting an entry's w and s settles it without playing its print-in.
+        entries: forms,
+        forms: Object.keys(FORM_BUILDERS),
+        gpuMs,
+        load: askFor,
         renderer,
         scene,
         stage,

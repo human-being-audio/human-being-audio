@@ -1,0 +1,10 @@
+# The live spectrum's lowest band starts at 33 Hz: on the Filter page's 20 Hz axis and Sculpt's 24 Hz one the bars
+# start there too, and the ground left of them stays empty.
+focus 2
+note on
+tick 60
+expect contrast.412.665.20.34 0 6
+expect contrast.434.665.16.34 60 40
+expect contrast.881.350.12.30 0 6
+expect contrast.893.345.16.30 60 40
+note off

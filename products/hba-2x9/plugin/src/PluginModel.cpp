@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <vector>
 
 namespace vl {
@@ -29,11 +30,11 @@ PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(process
 
 PluginModel::~PluginModel() { processor_.setTouchPlay(false, 48, 0); }
 
-bool PluginModel::presetParams(int index, Params& out) const {
+bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
     const auto& all = processor_.presets.all();
     if (index < 0 || index >= std::ssize(all))
         return false;
-    out = all[static_cast<std::size_t>(index)].params;
+    ui::printPreset(all[static_cast<std::size_t>(index)], key, job);
     return true;
 }
 
@@ -53,8 +54,11 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
 // takes both back. The table itself is not in the snapshot: like a preset load, Undo leaves it in the User WAV bank.
 bool PluginModel::importUserWav(const juce::File& file) {
     const auto before = captureSnapshot();
-    if (!processor_.importUserWavFile(file))
+    std::string error;
+    if (!processor_.importUserWavFile(file, &error)) {
+        tell("Audio file not loaded", juce::String::fromUTF8(error.c_str()));
         return false;
+    }
     if (!applyingSnapshot_ && !(captureSnapshot() == before))
         processor_.history.push(before);
     return true;

@@ -3,45 +3,32 @@
 // name and meter in the top bar.
 #include "panels.h"
 
-#include <hba/core/hash.h>
 #include <hba/kit/library.h>
 #include <visage/widgets.h>
 
 #include "vl/ui/editor.h"
 
-#include <cmath>
 #include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
 
 namespace vl::ui {
 
-namespace {
-
-std::uint64_t paramsKey(const Params& p) {
-    hba::core::Fnv1a h;
-    for (float v : p.values)
-        h.add(v);
-    return h.value();
+void printPreset(const Preset& preset, std::uint64_t& key, std::function<hba::kit::Print()>& job) {
+    key = std::hash<std::string>{}(serialisePreset(preset));
+    job = [preset] {
+        constexpr double kRate = 48000.0;
+        std::vector<float> left, right;
+        Engine::renderChord(preset.params, kRate, {45}, 0.30, 0.0, 1, left, right, preset.modMatrix, preset.curves);
+        return hba::kit::measurePrint(left, right, kRate);
+    };
 }
-
-// Plays one low note through a private engine and measures what comes out.
-hba::kit::Print measure(const Params& params) {
-    constexpr double kRate = 48000.0;
-    std::vector<float> left, right;
-    Engine::renderChord(params, kRate, {45}, 0.30, 0.0, 1, left, right);
-    return hba::kit::measurePrint(left, right, kRate);
-}
-
-} // namespace
 
 std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context) {
     hba::kit::LibraryPrints prints;
     prints.prepare = [&context](int index, std::uint64_t& key, std::function<hba::kit::Print()>& job) {
-        Params params;
-        if (!context.model.presetParams(index, params))
-            return false;
-        key = paramsKey(params);
-        job = [params] { return measure(params); };
-        return true;
+        return context.model.presetPrint(index, key, job);
     };
     prints.colour = [](float t) { return spectralArgb(t); };
     return hba::kit::makeLibrary(context, std::move(prints));

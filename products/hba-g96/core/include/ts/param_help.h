@@ -65,7 +65,7 @@ inline constexpr std::array<hba::core::ParamHelp, 76> kParamHelp{{
     {"octave", "Transposes played MIDI notes up or down by whole octaves."},
     {"quality", "Runs voice filtering and ADAA2 warmth at 1x, 2x or 4x oversampling."},
     {"filterKeyTrack", "Moves filter cutoff proportionally with played note pitch around middle C."},
-    {"velSens", "Scales note amplitude and filter brightness with MIDI note velocity."},
+    {"velSens", "Scales the level of a note, and of the sub under it, with MIDI note velocity."},
     {"subOctave", "Places the lowest-note Mono Sub Anchor an octave below, in unison, or an octave above."},
     {"subLock", "Enforces 24 dB/oct Linkwitz-Riley mono summing below Sub Split across grains and Halo."},
     {"cellNorm", "Levels per-cell RMS energy across the Voronoi terrain so quiet and loud regions sing evenly."},

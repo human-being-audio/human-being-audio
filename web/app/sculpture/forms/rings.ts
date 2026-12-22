@@ -1,6 +1,6 @@
 // Pole Field: three interlocking Euclidean rings. Each ring's steps are the onsets of its rhythm,
 // lit by a soft light that travels it; Slice sets how many steps sound, Open tilts the rings apart.
-// The blueprint draws each ring as its n-gon; the solid is the smooth hoop.
+// Each is a turned band with a groove round it, its steps set in the groove as glass beads.
 //
 // A hand drags a playing point through the field, as the plug-in's morph cube is played: each ring
 // turns on its own spring, the innermost lightest, to face a spot just in front of the glass under
@@ -57,6 +57,18 @@ const COAST = 0.5;
 const BRAKE = 2.5;
 const STOP = 4;
 const REST = 1e-3;
+// A ring's section, out from its radius and across it: a band with a groove round its outside.
+const BAND: readonly (readonly [number, number])[] = [
+  [-0.02, -0.05],
+  [0.02, -0.05],
+  [0.02, -0.026],
+  [0.004, -0.018],
+  [0.004, 0.018],
+  [0.02, 0.026],
+  [0.02, 0.05],
+  [-0.02, 0.05],
+  [-0.02, -0.05],
+];
 
 const rings: FormBuilder = ({
   THREE,
@@ -66,10 +78,9 @@ const rings: FormBuilder = ({
   hand,
   id,
   group,
-  solid,
-  wireOpacity,
   accent,
   helpers,
+  solids,
 }) => {
   const {
     float,
@@ -93,7 +104,7 @@ const rings: FormBuilder = ({
     modelWorldMatrix,
     TWO_PI,
   } = TSL;
-  const { deform, printIn, glassMaterial, wireMaterial } = helpers;
+  const { deform, glassMaterial } = helpers;
 
   // Where the playing point is (world units) and how present it is, and the last ping's age (s).
   const probe = uniform(new THREE.Vector3());
@@ -156,20 +167,19 @@ const rings: FormBuilder = ({
     });
     hoopMat.positionNode = deform(positionLocal);
     hoopMat.emissiveNode = accent.mul(
-      printIn(hoopMat, solid)
-        .mul(1.6)
-        .add(nearProbe(positionWorld).mul(1.1))
+      nearProbe(positionWorld)
+        .mul(1.1)
         .add(pingAt(atan(positionLocal.y, positionLocal.x), pingFrom).mul(3))
     );
     const hoop = new THREE.Mesh(
-      new THREE.TorusGeometry(r, 0.03, 12, 256),
+      solids
+        .turned(
+          BAND.map(([out, y]) => [r + out, y]),
+          { chamfer: 0.008, turns: 256 }
+        )
+        .rotateX(Math.PI / 2),
       hoopMat
     );
-    const wire = new THREE.Mesh(
-      new THREE.TorusGeometry(r, 0.03, 3, n),
-      wireMaterial(accent, wireOpacity)
-    );
-    wire.material.positionNode = deform(positionLocal);
 
     const s = instanceIndex.toFloat();
     const kEff = clamp(
@@ -186,8 +196,7 @@ const rings: FormBuilder = ({
     const stepWorld = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz;
     const nodeMat = glassMaterial({
       color: 0xff_ff_ff,
-      flatShading: true,
-      roughness: 0.1,
+      roughness: 0.08,
     });
     nodeMat.positionNode = deform(
       positionLocal.add(
@@ -200,18 +209,16 @@ const rings: FormBuilder = ({
         )
       )
     );
-    const seam = printIn(nodeMat, solid);
     nodeMat.emissiveNode = accent.mul(
       glow
         .mul(0.8)
         .add(onset.mul(0.12))
         .add(U.hit.mul(0.5))
-        .add(seam.mul(1.6))
         .add(nearProbe(positionWorld).mul(1.4))
         .add(ping.mul(2.2))
     );
     const nodes = new THREE.InstancedMesh(
-      new THREE.IcosahedronGeometry(1, 1),
+      new THREE.SphereGeometry(1, 32, 20),
       nodeMat,
       n
     );
@@ -225,7 +232,7 @@ const rings: FormBuilder = ({
       );
       nodes.setMatrixAt(j, m);
     }
-    g.add(hoop, wire, nodes);
+    g.add(hoop, nodes);
     group.add(g);
     return {
       def,
@@ -237,19 +244,16 @@ const rings: FormBuilder = ({
       steerV: new THREE.Vector3(),
     };
   });
-  const coreMat = glassMaterial({ roughness: 0.08 });
+  const coreMat = glassMaterial({ metalness: 1, roughness: 0.08 });
+  coreMat.colorNode = mix(vec3(0.95), accent, 0.6);
   coreMat.emissiveNode = accent.mul(
-    U.swell
-      .mul(0.2)
-      .add(U.hit.mul(0.8))
-      .add(probeOn.mul(0.35))
-      .add(printIn(coreMat, solid).mul(1.6))
+    U.swell.mul(0.2).add(U.hit.mul(0.8)).add(probeOn.mul(0.35))
   );
-  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 6), coreMat);
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 14), coreMat);
   const probeMat = glassMaterial({ roughness: 0.05 });
   probeMat.emissiveNode = accent.mul(1.3).add(vec3(0.35)).mul(probeOn);
   const probeMesh = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(1, 3),
+    new THREE.IcosahedronGeometry(1, 8),
     probeMat
   );
   probeMesh.scale.setScalar(0);
@@ -418,7 +422,7 @@ const rings: FormBuilder = ({
       }
       probeMesh.visible = probeOn.value > 0;
       probeMesh.position.copy(point);
-      probeMesh.scale.setScalar(0.1 * probeOn.value * solid.value);
+      probeMesh.scale.setScalar(0.1 * probeOn.value);
       core.position.copy(point).multiplyScalar(0.12 * probeOn.value);
       probe.value
         .copy(point)
