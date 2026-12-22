@@ -14,7 +14,8 @@ const manual: ProductManual = {
     "Drag across the 3D Vitrelith Waveguide and Chladni Plate to sweep Strike Position (X) and Exciter Force (Y), hold Shift + drag horizontally for Waveguide Dispersion, scroll the wheel to step through the six waveguide models, or drag the amber MORPH slider beneath the plate for 1-gesture acoustic morphing.",
     "Drag the glowing teal F orb on the Formant & Filter spectrum to sweep Vowel (X) and Skirt sharpness (Y) with the wheel adjusting Formant Shift, drag the cerise P orb for Filter Cutoff and Resonance with the wheel adjusting Stage Drive, click SERIES / PARALLEL / COUPLED / SPLIT to rewire the dual resonators, and drag the amber orb on the 16-Mode Body card for Material Morph and Inharmonicity.",
     "Click REC on the stage to capture live 2D Strike Position and Force gestures into Lanes 1–2 of the 4-lane tempo-synced Free EG Gesture Looper, or drag the WAV chip straight onto your DAW timeline or desktop to export a stereo chord stem.",
-    "Open the preset library from the top bar to browse 74 factory presets across Init, Techno, Sequences (1-, 2-, and 4-bar tempo-synced patterns), Bass, Keys, Percussion, Pads, and Leads, each with eight custom performance macros.",
+    "Open the preset library from the top bar to browse 100 factory presets. Each sound has eight named macros. The first makes its signature move. Sequences includes one-, two- and four-bar patterns.",
+    "Try Phantom Tines in Glass. Play a short chord and raise Chisel. The quartz body rises as the filter closes. For a sustained sound, choose Paper Cathedral in Voices. Hold a chord, turn Chant to shift the vowels, then raise the wheel to deepen their movement.",
   ],
   examples: [
     {

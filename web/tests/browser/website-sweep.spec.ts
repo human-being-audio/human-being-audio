@@ -685,7 +685,7 @@ test("related plugins, heading outlines, card alt text, og:locale, editorial og:
   const firstH2 = await page.locator("h2").first().textContent();
   expect(firstH2?.trim()).not.toBe("Sculpture controls");
   const cardAlts = await page
-    .locator("img.card__shot")
+    .locator(".card img.card__shot")
     .evaluateAll((imgs) => imgs.map((img) => img.getAttribute("alt") ?? ""));
   expect(cardAlts.length).toBe(PRODUCTS.length);
   expect(cardAlts.every((alt) => alt.includes("plugin interface"))).toBe(true);
