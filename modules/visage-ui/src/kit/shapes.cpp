@@ -1117,16 +1117,32 @@ class ShapeShelf final : public Panel {
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
-        const float rows = static_cast<float>((count() + 7) / 8);
-        row_.target =
-            std::clamp(row_.target - (e.wheel_delta_y > 0.0f ? 0.5f : -0.5f), 0.0f, std::max(0.0f, rows - 2.0f));
+        row_.target = std::clamp(row_.target - (e.wheel_delta_y > 0.0f ? 0.5f : -0.5f), 0.0f, maxRow());
         redraw();
         return true;
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        if (e.shouldTriggerPopup() || !finger_.keep(context_, e))
+            pressTile(e);
+    }
+
+    void mouseDrag(const visage::MouseEvent& e) override {
+        if (const auto moved = finger_.drag(e)) {
+            row_.snap(std::clamp(row_.value - *moved / px(46.0f), 0.0f, maxRow()));
+            redraw();
+        }
+    }
+
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (const auto pressed = finger_.lift(e))
+            pressTile(*pressed);
+    }
+
+  private:
+    void pressTile(const visage::MouseEvent& e) {
         const float tw = tileW(), th = px(40.0f), gap = px(6.0f), top = px(18.0f);
-        if (e.position.y < top)
+        if (e.position.y < top || e.position.y >= top + 2.0f * (th + gap)) // two rows show
             return;
         const int col = static_cast<int>(e.position.x / (tw + gap));
         const int row = static_cast<int>(std::floor((e.position.y - top) / (th + gap) + row_.value));
@@ -1140,7 +1156,7 @@ class ShapeShelf final : public Panel {
         state_->apply(shapeAt(i));
     }
 
-  private:
+    float maxRow() const { return std::max(0.0f, static_cast<float>((count() + 7) / 8) - 2.0f); }
     int count() const { return static_cast<int>(factoryShapes().size() + state_->library().shapes.size()) + 1; }
     const Shape& shapeAt(int i) const {
         const auto f = factoryShapes().size();
@@ -1151,6 +1167,7 @@ class ShapeShelf final : public Panel {
 
     std::shared_ptr<ShapeState> state_;
     Spring row_;
+    DraggedPress finger_;
     bool shown_ = false;
     std::uint64_t drawnKey_ = 0;
 };
