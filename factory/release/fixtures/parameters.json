@@ -187,7 +187,7 @@
     "mod_4_feel": 0.0,
     "mod_4_swing": 0.0
   },
-  "coriolis": {
+  "orbit-tension": {
     "morph": 0.6800000071525574,
     "swirl": 0.7400000095367432,
     "spiral": 0.7200000286102295,

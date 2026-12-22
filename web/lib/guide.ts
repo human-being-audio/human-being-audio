@@ -135,7 +135,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Glides the notes inside a chord, a vocal or a mix into the harmony you choose, with echoes that resolve into it.",
       },
       {
-        slug: "coriolis",
+        slug: "orbit-tension",
         why: "Four cross-coupled modulation, nonlinear resonance and space engines controlled live from a spring-morphing arena.",
       },
     ],

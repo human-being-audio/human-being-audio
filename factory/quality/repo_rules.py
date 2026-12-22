@@ -673,7 +673,7 @@ DESCRIBED_PRODUCTS = (
     "vitrelith",
     "conduit",
     "continuum",
-    "coriolis",
+    "orbit-tension",
     "crestline",
     "drive-braid",
     "cutline",

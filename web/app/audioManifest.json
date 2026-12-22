@@ -9159,7 +9159,7 @@
       ]
     }
   ],
-  "coriolis": [
+  "orbit-tension": [
     {
       "id": "01-reese-vdp-snarl",
       "title": "Reese VDP Snarl",
@@ -9168,7 +9168,7 @@
       "key": "A Minor",
       "note": "Van der Pol nonlinear entrainment into 12-stage asymmetric Phaser-DDL and Sallen-Key filter with LR4 Mono Sub Shield locked below 120 Hz",
       "duration": 6.0,
-      "src": "/audio/coriolis/01-reese-vdp-snarl.mp3",
+      "src": "/audio/orbit-tension/01-reese-vdp-snarl.mp3",
       "peaks": [
         90,
         87,
@@ -9244,7 +9244,7 @@
       "key": "A Minor",
       "note": "Asymmetric 12-stage ZDF phaser feeding a 3:2 stereo delay line and Tunable Cavity across a breakbeat with punchy mono low end",
       "duration": 6.0,
-      "src": "/audio/coriolis/02-94-amens-phaser-ddl.mp3",
+      "src": "/audio/orbit-tension/02-94-amens-phaser-ddl.mp3",
       "peaks": [
         97,
         16,
@@ -9320,7 +9320,7 @@
       "key": "A Minor",
       "note": "Six-tap cycloid constellation delay with Kronecker orthogonal scattering, Micro-Pitch detune and 3D binaural Doppler sweep",
       "duration": 6.0,
-      "src": "/audio/coriolis/03-vortex-cycloid-scatter.mp3",
+      "src": "/audio/orbit-tension/03-vortex-cycloid-scatter.mp3",
       "peaks": [
         93,
         85,
@@ -9396,7 +9396,7 @@
       "key": "A Minor",
       "note": "Non-Lin Halo early reflections and four-line Kronecker diffuser ducked cleanly around transients above a 150 Hz Mono Sub Shield",
       "duration": 6.0,
-      "src": "/audio/coriolis/04-ducking-warehouse-halo.mp3",
+      "src": "/audio/orbit-tension/04-ducking-warehouse-halo.mp3",
       "peaks": [
         95,
         27,
@@ -9472,7 +9472,7 @@
       "key": "A Minor",
       "note": "Tunable three-band 264/736/6332 Hz resonant enclosure driving asymmetric ESP bus saturation and Micro-Pitch harmonics",
       "duration": 6.0,
-      "src": "/audio/coriolis/05-memphis-cowbell-cavity.mp3",
+      "src": "/audio/orbit-tension/05-memphis-cowbell-cavity.mp3",
       "peaks": [
         100,
         23,
@@ -9548,7 +9548,7 @@
       "key": "A Minor",
       "note": "Lush Octa-Chorus, Vortex aerosol scatter and Non-Lin Halo bloom gliding across the Orbital Morph Arena",
       "duration": 6.0,
-      "src": "/audio/coriolis/06-velvet-vortex-cloud.mp3",
+      "src": "/audio/orbit-tension/06-velvet-vortex-cloud.mp3",
       "peaks": [
         88,
         81,

@@ -52,5 +52,5 @@ and `clips_tract_form.cpp` (`renderTractSequence`) for sources.
 - `masterClip` levels by RMS, and bright clips read 2-4 dB louder in LUFS: measure the MP3s
   (`ffmpeg -af loudnorm=print_format=json`) and set each target so the product's clips sit together (here -13.4 to
   -14.6 LUFS).
-- `build_showcase.py` writes the manifest in `studio.json` order; on main halide and coriolis sat the other way round,
+- `build_showcase.py` writes the manifest in `studio.json` order; on main halide and orbit-tension sat the other way round,
   so the rewrite moved them. Put the other products back as they were so the diff touches only yours.

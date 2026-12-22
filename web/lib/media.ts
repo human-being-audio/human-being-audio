@@ -52,7 +52,7 @@ const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
   bench: "2026-12-08T05:29:57Z",
   conduit: "2026-12-08T05:48:59Z",
   continuum: "2026-12-03T00:42:06Z",
-  coriolis: "2026-12-08T22:54:43Z",
+  "orbit-tension": "2026-12-08T22:54:43Z",
   crestline: "2026-12-08T10:17:12Z",
   cutline: "2026-11-28T03:03:33Z",
   datum: "2026-11-28T04:19:30Z",
@@ -1116,44 +1116,44 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
-  coriolis: {
+  "orbit-tension": {
     video: session(
-      "coriolis",
+      "orbit-tension",
       "Watch it orbit",
       "modulation effects with a spiral of violet fins",
       "Hear a dry Reese, then follow the moving notches of the phaser. Three nodes feed into each other on open fifths and Slow Orbit Halo stretches short chords into swells."
     ),
     gallery: [
       {
-        src: "/media/coriolis/gallery/01-live-session-phaser.webp",
+        src: "/media/orbit-tension/gallery/01-live-session-phaser.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Phaser-DDL Neuro Split",
         alt: "Orbit Tension in Ableton Live 12 on the reese track: the Morph and Swirl automation lanes, and the Phaser-DDL Neuro Split editor on its Node C page with the orb at 59 % · 50 % and delays of 318 / 212 ms",
       },
       {
-        src: "/media/coriolis/gallery/02-phaser-ddl-morph.webp",
+        src: "/media/orbit-tension/gallery/02-phaser-ddl-morph.webp",
         width: 2560,
         height: 1596,
         label: "Node C · Phaser-DDL Neuro Split",
         alt: "Phaser-DDL Neuro Split on the Node C page in the Dual topology: Morph at 85 % and Swirl at 62 %, the orb in the Orbital Morph Arena at 61 % · 62 %, and the six-stage Phaser-DDL draws three notches with delays of 316 / 211 ms",
       },
       {
-        src: "/media/coriolis/gallery/03-cross-fb-cavity.webp",
+        src: "/media/orbit-tension/gallery/03-cross-fb-cavity.webp",
         width: 2560,
         height: 1596,
         label: "Node A · Cross-FB Acid Cavity",
         alt: "Cross-FB Acid Cavity on the Node A page in the Cross topology: the Tunable Cavity's three resonances at 483 / 1440 / 14568 Hz, with Scale at 85 % and Peak at 95 %",
       },
       {
-        src: "/media/coriolis/gallery/04-non-lin-halo-suction.webp",
+        src: "/media/orbit-tension/gallery/04-non-lin-halo-suction.webp",
         width: 2560,
         height: 1596,
         label: "Node B · Slow Orbit Halo",
         alt: "Slow Orbit Halo on the Node B page with Spring armed: the Non-Lin Halo at Reverse Suction, its envelope swelling toward the end of the window, with Contour at +90 % and Size at 80 %",
       },
       {
-        src: "/media/coriolis/gallery/05-orbital-morph-arena.webp",
+        src: "/media/orbit-tension/gallery/05-orbital-morph-arena.webp",
         detail: true,
         width: 1920,
         height: 1080,
@@ -1161,7 +1161,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "Detail of the Orbital Morph Arena: Phaser-DDL on nodes A and C, nodes B and D muted, and the orb at 70 % · 67 % above the Node A to Routing stations",
       },
       {
-        src: "/media/coriolis/gallery/06-tunable-cavity-response.webp",
+        src: "/media/orbit-tension/gallery/06-tunable-cavity-response.webp",
         detail: true,
         width: 1920,
         height: 1080,
@@ -1169,7 +1169,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "Detail of the Tunable Cavity response: resonances at 310 / 924 / 9352 Hz, with Scale at 82 % and Peak at 97 %, below the Node C to Output stations",
       },
       {
-        src: "/media/coriolis/gallery/07-halo-gated-slam.webp",
+        src: "/media/orbit-tension/gallery/07-halo-gated-slam.webp",
         detail: true,
         width: 1920,
         height: 1080,
@@ -1177,7 +1177,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "Detail of the Non-Lin Halo at Gated Slam: the envelope falls away from 100 % at the start of the window, with Contour at −60 % and Size at 88 %",
       },
       {
-        src: "/media/coriolis/gallery/08-live-session-halo.webp",
+        src: "/media/orbit-tension/gallery/08-live-session-halo.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Slow Orbit Halo",

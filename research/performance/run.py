@@ -46,7 +46,7 @@ ROLES = {
         "aperture",
         "remanence",
         "crestline",
-        "coriolis",
+        "orbit-tension",
     ),
 }
 DEFAULT_ROLE = {slug: role for role, slugs in ROLES.items() for slug in slugs}
