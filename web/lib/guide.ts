@@ -131,7 +131,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Turns drums, noise or vocals into tuned chords, ringing combs and frozen harmonic drones.",
       },
       {
-        slug: "continuum",
+        slug: "resolvent",
         why: "Glides the notes inside a chord, a vocal or a mix into the harmony you choose, with echoes that resolve into it.",
       },
       {

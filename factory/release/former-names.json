@@ -82,6 +82,14 @@
       "pluginCode": "Crls"
     }
   ],
+  "resolvent": [
+    {
+      "slug": "continuum",
+      "name": "Continuum",
+      "bundle": "com.humanbeingmusic.continuum",
+      "pluginCode": "Cntm"
+    }
+  ],
   "sendust": [
     {
       "slug": "remanence",

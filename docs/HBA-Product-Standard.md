@@ -90,16 +90,16 @@ Start with [Mouthprint](https://github.com/human-being-audio/human-being-audio/b
 
 Would you build a track around the middle pass? If the last pass is the only one you want to keep, find out whether the voice needs work or the space is part of the composition.
 
-### Continuum / Can an echo change the harmony?
+### Resolvent / Can an echo change the harmony?
 
-A [published approach to pitch interpolation](https://arxiv.org/abs/1906.06763) informs [Continuum’s partial mover](https://github.com/human-being-audio/human-being-audio/tree/a195f101ceaed20d1958076250c38c71228ab052/products/continuum). Here the mover sits inside the feedback loop. Keep the delay running and change only Resolve.
+A [published approach to pitch interpolation](https://arxiv.org/abs/1906.06763) informs [Resolvent’s partial mover](https://github.com/human-being-audio/human-being-audio/tree/a195f101ceaed20d1958076250c38c71228ab052/products/continuum). Here the mover sits inside the feedback loop. Keep the delay running and change only Resolve.
 
 - **12 s** · Resolve at zero. The strongest peak stays near 440 Hz on each repeat.
 - **16 s** · Resolve at 80%. The peak moves from 440 through about 401 and 394 Hz toward 392 Hz.
 
 Try a chord change under the tail. Does the new line make you want to leave a gap for it? Bypassing the entire delay would erase the very thing we set out to judge.
 
-**Render notes** · HBA engine renderers at [a195f101c](https://github.com/human-being-audio/human-being-audio/commit/a195f101ceaed20d1958076250c38c71228ab052), stereo 48 kHz. Each group is matched within 0.1 LU by fixed gain. Continuum uses a synthetic A4 pluck and a variant of Resolving Dub at 180 BPM. G minor 7, Morph 0%, Reach 3 semitones, Echo 85%, Feedback 70%, Echo Tilt -2 dB. Peaks use the mono sum 40 to 310 ms into each repeat.
+**Render notes** · HBA engine renderers at [a195f101c](https://github.com/human-being-audio/human-being-audio/commit/a195f101ceaed20d1958076250c38c71228ab052), stereo 48 kHz. Each group is matched within 0.1 LU by fixed gain. Resolvent uses a synthetic A4 pluck and a variant of Resolving Dub at 180 BPM. G minor 7, Morph 0%, Reach 3 semitones, Echo 85%, Feedback 70%, Echo Tilt -2 dB. Peaks use the mono sum 40 to 310 ms into each repeat.
 
 ---
 
@@ -147,7 +147,7 @@ Try to break the claim. Sweep for aliasing under modulation, measure phase and t
 
 Budget for latency, voices, sustained instance count, memory and fidelity on named machines. Compare actual and reported delay. Log typical and worst callback times, missed deadlines, sample rate and buffer size. Stress a busy DAW with automation and the editor open. Check heat on mobile.
 
-In [HBA’s M2 Pro study](https://github.com/human-being-audio/human-being-audio/tree/a195f101ceaed20d1958076250c38c71228ab052/research/performance/m2-pro), Continuum’s Key Lock used 7.6% of one core (median of trial averages). Two callbacks still exceeded the 64-sample budget at 48 kHz. Test multiple instances in a DAW before quoting a count. Make live and offline quality choices explicit, as in [u-he’s Diva](https://u-he.com/products/diva/). Never silently lower quality.
+In [HBA’s M2 Pro study](https://github.com/human-being-audio/human-being-audio/tree/a195f101ceaed20d1958076250c38c71228ab052/research/performance/m2-pro), Resolvent’s Key Lock used 7.6% of one core (median of trial averages). Two callbacks still exceeded the 64-sample budget at 48 kHz. Test multiple instances in a DAW before quoting a count. Make live and offline quality choices explicit, as in [u-he’s Diva](https://u-he.com/products/diva/). Never silently lower quality.
 
 Include a 48 kHz, 64-sample reference run. Compare across sample rates and block sizes, and check that a bounce matches playback at equal quality under reproducible conditions. Verify each technical claim against the DSP, including meters and response plots.
 

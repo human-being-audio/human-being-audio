@@ -145,7 +145,7 @@ Bus insert(const Json& request) {
         return process<bn::Engine>(request, bn::parsePreset(patch));
     if (product == "conduit")
         return process<cd::Engine>(request, cd::parsePreset(patch));
-    if (product == "continuum")
+    if (product == "resolvent")
         return process<cn::Engine>(request, cn::parsePreset(patch));
     if (product == "orbit-tension")
         return process<co::Engine>(request, co::parsePreset(patch));

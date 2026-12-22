@@ -41,11 +41,11 @@ every clip had a break and the lattice voices buried the instrument. The rework:
 `factory/showcase/clips_prism_vein.cpp` is the reference for an effect; `clips_pole_field.cpp` (held long notes)
 and `clips_tract_form.cpp` (`renderTractSequence`) for sources.
 
-## What Continuum 2.0's clips taught (HBA-287)
+## What Resolvent 2.0's clips taught (HBA-287)
 
 - `LushMpeSynth` plays a tone struck again while its last voice is still releasing on a second voice at an unrelated
   phase, and the two partly cancel: held chords that shared tones dipped 6 dB, in the dry source as much as in the
-  clip. Tie common tones over the bar line (`heldChords` in `clips_continuum.cpp`) and keep stab releases at 0.12 s
+  clip. Tie common tones over the bar line (`heldChords` in `clips_resolvent.cpp`) and keep stab releases at 0.12 s
   (at 0.2 s every downbeat stab, sharing tones with the stab before it, dropped 7 dB).
 - The synth's sub sine sounds every note an octave down; an effect that moves partials treats it as one, so voice a
   chord's moving tone where its sub can move too.

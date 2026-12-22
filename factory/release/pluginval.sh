@@ -43,7 +43,7 @@ fi
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 pluginval=$(fetch "$dir")
-# pluginval gives each test 30 seconds unless told otherwise. Measured 2026-12-06 and 2026-12-07: Continuum's Audio
+# pluginval gives each test 30 seconds unless told otherwise. Measured 2026-12-06 and 2026-12-07: Resolvent's Audio
 # Unit takes 26 seconds in the auval test on the release runner and 36 to 42 on a loaded Mac, so the default fails a
 # sound plug-in. CI gives every test five minutes; so does a release.
 "$pluginval" --strictness-level 10 --timeout-ms 300000 --validate "$1"

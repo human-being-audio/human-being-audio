@@ -1594,7 +1594,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "A host may stop processing once the reported tail has passed, cutting what still rings. Test "
                 "each product's getTailLengthSeconds() against its engine: render the longest-ringing settings, "
                 "measure where the output stays below -90 dBFS and check the tail covers it (see "
-                "products/continuum/tests/engine/EngineTests.cpp):\n" + "\n".join(gaps)
+                "products/resolvent/tests/engine/EngineTests.cpp):\n" + "\n".join(gaps)
             )
 
     def test_every_editor_is_checked_idle(self):

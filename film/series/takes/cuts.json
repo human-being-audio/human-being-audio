@@ -59,7 +59,7 @@
       {"file": "conduit/takes/part.mov", "onset": 3.929003, "sha256": "e5f957f4a018bd29ed61d8ce1b52a6035d9e6564e07cdf02cec6189187c4544e", "bar": 5}
     ]
   },
-  "continuum": {
+  "resolvent": {
     "xy": [2228, 1156],
     "focus": [172, 194, 2254, 508],
     "detail": "05-field-and-glide-values.webp",

@@ -75,17 +75,17 @@ export const PRODUCT_CREDITS: Partial<Record<ProductSlug, readonly Credit[]>> =
         work: "Vowel formant frequencies",
       },
     ],
-    continuum: [
+    resolvent: [
       {
         by: "Henderson and Solomon, DAFx 2019",
         cites: "Henderson & Solomon, DAFx 2019",
-        source: "products/continuum/README.md",
+        source: "products/resolvent/README.md",
         work: "Audio transport",
       },
       {
         by: "Laroche and Dolson, WASPAA 1999",
         cites: "Laroche & Dolson, WASPAA 1999",
-        source: "products/continuum/README.md",
+        source: "products/resolvent/README.md",
         work: "Phase-vocoder pitch shifting",
       },
     ],

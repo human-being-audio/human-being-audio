@@ -46,7 +46,7 @@ const HERO_REEL_ORDER: readonly string[] = [
   "tract-form",
   "pole-field",
   "torus-glide",
-  "continuum",
+  "resolvent",
   "prism-vein",
   "hba-2x9",
   "strike-body",
