@@ -800,7 +800,7 @@ struct Browser::Files : juce::Timer {
                 ++exportDone;
         }
         if (out->error.isEmpty()) {
-            const auto midi = kit::beatMidi(job.preset.kit.beat, job.preset.params[ParamId::swing], job.bpm);
+            const auto midi = kit::beatMidi(job.preset.kit.beat, job.preset.params, job.preset.routes, job.bpm);
             const auto text = serialisePreset(job.preset);
             if (!folder.getChildFile(name + ".mid").replaceWithData(midi.data(), midi.size()) ||
                 !folder.getChildFile(name + ".json").replaceWithText(Text::fromUTF8(text.c_str())))
@@ -1876,7 +1876,7 @@ Path Browser::patternFile() const {
     if (!kit::beatNotes(k.beat))
         return {};
     const auto p = host.currentParams();
-    const auto bytes = kit::beatMidi(k.beat, p[ParamId::swing], beatTempo(p, host.sampler));
+    const auto bytes = kit::beatMidi(k.beat, p, host.routes(), beatTempo(p, host.sampler));
     const auto kitName = host.presets.currentName();
     const auto name = juce::File::createLegalFileName(
         (kitName.empty() ? Text("Kindred") : Text::fromUTF8(kitName.c_str())) + " beat.mid");

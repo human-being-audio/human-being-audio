@@ -1499,6 +1499,24 @@ TEST_CASE("A still editor allocates and writes nothing, a print renders only whe
     model.setPattern(pattern);
     CHECK(b.patternFile() != midi);
 
+    // The file swings as the pattern plays, whether Swing itself or a macro routed to it sets it.
+    pattern.variations[0][0][1] = 70;
+    model.setPattern(pattern);
+    const auto swungBy = [&](float swing, float macro) {
+        const auto set = p.currentParams();
+        auto params = set;
+        params[kd::ParamId::swing] = swing;
+        params[kd::macroParam(2)] = macro;
+        p.setParams(params);
+        juce::MemoryBlock bytes;
+        CHECK(b.patternFile().loadFileAsData(bytes));
+        p.setParams(set);
+        return bytes;
+    };
+    REQUIRE(kd::defaultMacroNames()[2] == "Swing");
+    CHECK(swungBy(0.f, 1.f) == swungBy(.6f, 0.f));
+    CHECK(swungBy(0.f, 1.f) != swungBy(0.f, 0.f));
+
     // Asked for, the beat's print renders and stays ready while nothing changes.
     model.renderExport(kd::ui::ExportKind::wav);
     CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::working);
