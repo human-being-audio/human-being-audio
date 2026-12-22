@@ -353,12 +353,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "soliton": {
+    "isotidal": {
       "name": "Isotidal",
-      "artifacts": "plugin/Soliton_artefacts/Release",
-      "bundle": "com.humanbeingmusic.soliton",
+      "artifacts": "plugin/Isotidal_artefacts/Release",
+      "bundle": "com.humanbeingmusic.isotidal",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Sltn",
+      "pluginCode": "Istd",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,

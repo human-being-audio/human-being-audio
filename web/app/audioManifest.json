@@ -11907,7 +11907,7 @@
       ]
     }
   ],
-  "soliton": [
+  "isotidal": [
     {
       "id": "01-tidal-glass",
       "title": "Tidal Glass",
@@ -11916,7 +11916,7 @@
       "key": "C min",
       "note": "Tidal Glass: A glass chord steps down as the upper partials spill across it",
       "duration": 5.63,
-      "src": "/audio/soliton/01-tidal-glass.mp3",
+      "src": "/audio/isotidal/01-tidal-glass.mp3",
       "peaks": [
         92,
         77,
@@ -11992,7 +11992,7 @@
       "key": "C min",
       "note": "Pressure Hull: A syncopated bass figure keeps a steady centre under the moving overtones",
       "duration": 4.78,
-      "src": "/audio/soliton/02-pressure-hull.mp3",
+      "src": "/audio/isotidal/02-pressure-hull.mp3",
       "peaks": [
         98,
         92,
@@ -12068,7 +12068,7 @@
       "key": "C min",
       "note": "Felt and Wire: Short answers between held notes expose the wire in the attack",
       "duration": 5.24,
-      "src": "/audio/soliton/03-felt-and-wire.mp3",
+      "src": "/audio/isotidal/03-felt-and-wire.mp3",
       "peaks": [
         91,
         82,
@@ -12144,7 +12144,7 @@
       "key": "C min",
       "note": "Humming Wires: Listen for a vowel shape floating above two changes of bass",
       "duration": 5.83,
-      "src": "/audio/soliton/04-humming-wires.mp3",
+      "src": "/audio/isotidal/04-humming-wires.mp3",
       "peaks": [
         62,
         100,
@@ -12220,7 +12220,7 @@
       "key": "C min",
       "note": "Meteor Shower: A quick line leaves a trail between the attacks",
       "duration": 4.91,
-      "src": "/audio/soliton/05-meteor-shower.mp3",
+      "src": "/audio/isotidal/05-meteor-shower.mp3",
       "peaks": [
         100,
         61,
@@ -12296,7 +12296,7 @@
       "key": "C min",
       "note": "Snarling Dog: The lead climbs out of its coarse low register",
       "duration": 5.41,
-      "src": "/audio/soliton/06-snarling-dog.mp3",
+      "src": "/audio/isotidal/06-snarling-dog.mp3",
       "peaks": [
         94,
         90,

@@ -26,6 +26,14 @@
     },
     { "slug": "delaunay", "name": "Delaunay" }
   ],
+  "isotidal": [
+    {
+      "slug": "soliton",
+      "name": "Soliton",
+      "bundle": "com.humanbeingmusic.soliton",
+      "pluginCode": "Sltn"
+    }
+  ],
   "vitrelith": [
     {
       "slug": "catenary",
