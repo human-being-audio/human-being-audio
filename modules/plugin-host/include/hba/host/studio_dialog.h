@@ -208,7 +208,13 @@ class StudioDialog final : public juce::TopLevelWindow, private juce::ComponentL
     }
     void mouseDrag(const juce::MouseEvent& e) override {
         if (!measures_.fingers)
-            dragger_.dragComponent(this, e, &onScreen_);
+            dragger_.dragComponent(this, e, nullptr);
+    }
+    // Let go of, it comes back whole onto the screen. JUCE lets no limit hold a window it is dragging on Windows and
+    // Linux: the pointer's own place overrides it.
+    void mouseUp(const juce::MouseEvent&) override {
+        if (!measures_.fingers)
+            onScreen_.checkComponentBounds(this);
     }
 
     void userTriedToCloseWindow() override { exitModalState(question_.onEscape); }

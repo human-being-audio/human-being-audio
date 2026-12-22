@@ -240,25 +240,28 @@ TEST_CASE("An answer may end the dialogs' owner", "[dialog]") {
     CHECK(dialogs == nullptr);
 }
 
-TEST_CASE("A dialog cannot be dragged off the screen", "[dialog]") {
+TEST_CASE("A dialog let go of past the edge of the screen comes back whole", "[dialog]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     hba::host::StudioDialogs dialogs;
     dialogs.ask(replaceQuestion(), nullptr, {});
     REQUIRE(showing("Replace preset?"));
     auto& dialog = *shown();
-    const auto event = [&](juce::Point<float> at) {
-        const auto now = juce::Time::getCurrentTime();
-        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at,
-                                juce::ModifierKeys::leftButtonModifier, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &dialog, &dialog,
-                                now, {4.0f, 4.0f}, now, 1, true);
-    };
+    const auto now = juce::Time::getCurrentTime();
+    const juce::MouseEvent release(juce::Desktop::getInstance().getMainMouseSource(), {4.0f, 4.0f},
+                                   juce::ModifierKeys::noModifiers, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &dialog, &dialog, now,
+                                   {4.0f, 4.0f}, now, 1, true);
     const auto screen = dialog.getParentMonitorArea();
-    for (const juce::Point<float> to : {juce::Point<float>(-9000.0f, -9000.0f), juce::Point<float>(9000.0f, 9000.0f)}) {
-        dialog.mouseDown(event({4.0f, 4.0f}));
-        dialog.mouseDrag(event(to));
-        INFO(dialog.getBounds().toString() << " on " << screen.toString());
+    const auto away = [&](int x, int y) {
+        dialog.setTopLeftPosition(x, y);
+        const auto left = dialog.getPosition();
+        dialog.mouseUp(release);
+        INFO("from " << left.toString() << " to " << dialog.getBounds().toString() << " on " << screen.toString());
+        CHECK_FALSE(screen.contains(juce::Rectangle<int>(dialog.getBounds()).withPosition(left)));
         CHECK(screen.contains(dialog.getBounds()));
-    }
+    };
+    away(screen.getX() - 100, screen.getCentreY());
+    away(screen.getRight() - 100, screen.getCentreY());
+    away(screen.getCentreX(), screen.getBottom() - 40);
 }
 
 // An editor with dialogs in its own view, as on iOS.
