@@ -48,6 +48,7 @@ class Page : public Panel, public hba::ui::DescribedGroup {
     TokenRow& tokens(int id, const char* caption = nullptr, float size = 12.0f, float gap = 14.0f) {
         auto& row = add<TokenRow>(context_, id, size, gap, size + 12.0f);
         left_.push_back({&row, &row, caption ? std::string(caption) : std::string(), 0.0f});
+        left_.back().line = size + 10.0f;
         return row;
     }
 
@@ -59,6 +60,7 @@ class Page : public Panel, public hba::ui::DescribedGroup {
             add<ChoiceRow>(context_, std::move(items), std::move(selected), std::move(pick), size, gap, size + 12.0f);
         left_.push_back({&row, nullptr, caption ? std::string(caption) : std::string(), 0.0f});
         left_.back().preferred = [&row](float w) { return row.preferredHeight(w); };
+        left_.back().line = size + 10.0f;
         return row;
     }
     // Any frame down the left, `height` design pixels tall (a row of buttons).
@@ -326,12 +328,14 @@ class Page : public Panel, public hba::ui::DescribedGroup {
             const float h = item.row         ? item.row->preferredHeight(w)
                             : item.preferred ? item.preferred(w)
                                              : px(item.height);
+            // Words wrapped onto rows are pressed from the first row's middle to the last one's.
+            const float line = item.line > 0.0f ? std::min(h, px(item.line)) : h;
             if (touch)
-                y = std::max(y, centre + hba::ui::TouchRouter::kTarget + 1.0f - h * 0.5f);
+                y = std::max(y, centre + hba::ui::TouchRouter::kTarget + 1.0f - line * 0.5f);
             const float across = item.width > 0.0f ? px(item.width) : w;
             if (apply)
                 item.frame->setBounds(x, y, context_.narrow ? std::min(across, w) : across, h);
-            centre = y + h * 0.5f;
+            centre = y + h - line * 0.5f;
             y += h + px(item.row || item.preferred ? 8.0f : 5.0f);
         }
         if (apply) {
@@ -354,9 +358,11 @@ class Page : public Panel, public hba::ui::DescribedGroup {
             roleLines_.clear();
         }
         if (tabs_) {
+            // With fingers, tabs that wrap stand a square apart, and what follows gives them the room.
+            const float wrapped = context_.touch ? tabs_->preferredHeight(inner) : 0.0f;
             if (apply)
-                tabs_->setBounds(margin, y, inner, std::max(px(20.0f), fingerRow - px(4.0f)));
-            y += std::max(px(28.0f), fingerRow);
+                tabs_->setBounds(margin, y, inner, std::max({px(20.0f), fingerRow - px(4.0f), wrapped}));
+            y += std::max({px(28.0f), fingerRow, wrapped + px(4.0f)});
         } else {
             if (apply)
                 eyebrowY_ = y;
@@ -511,6 +517,7 @@ class Page : public Panel, public hba::ui::DescribedGroup {
         float height;
         float width = 0.0f;                         // 0: the column's
         std::function<float(float)> preferred = {}; // a row whose height follows its width (ChoiceRow)
+        float line = 0.0f;                          // one row of its words, 0 for a frame that has none
     };
     std::string eyebrow_;
     std::function<std::string()> title_;

@@ -1,0 +1,49 @@
+# Each modulation source answers a finger in a square of 44 points, above and below its word: at an 11-inch iPad's size
+# the word M2 is at 738, 328. What opened is read from the switch on its page.
+touch on
+size 93.3
+tick 10
+focus 0
+tick 10
+finger 1 down 738 311
+finger 1 up 738 311
+tick 30
+finger 1 down 70 456
+finger 1 up 70 456
+tick 30
+expect mod2On 1
+expect mod1On 1
+# Below the word, and at the far side of its square from M1.
+focus 0
+tick 30
+finger 1 down 757 348
+finger 1 up 757 348
+tick 30
+finger 1 down 70 456
+finger 1 up 70 456
+tick 30
+expect mod2On 0
+# A finger still carries a source onto a control: M2 onto F1 CUTOFF, in the first slot Init leaves empty.
+focus 2
+tick 30
+expect route.29.source 0
+finger 1 down 738 328
+finger 1 drag 800 400
+finger 1 drag 990 400
+tick 4
+finger 1 up 990 400
+tick 10
+expect route.29.source 2
+# The shaper's lower edge is the shaper's, not the source's below it.
+focus 0
+tick 30
+finger 1 down 800 299
+finger 1 drag 850 299
+finger 1 drag 910 299
+finger 1 up 910 299
+tick 10
+expect driveAmt 1
+expect filt1FmAmt 0
+expect gestures 0
+touch off
+tick 4

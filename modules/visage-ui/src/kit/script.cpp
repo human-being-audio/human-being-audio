@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -16,6 +18,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -184,6 +187,36 @@ std::optional<float> readTip(Shell& shell, const Model& model, const std::string
     return tip->param == *id ? 1.0f : 0.0f;
 }
 
+// The picture: "contrast.X.Y.W.H", whole design pixels, is how far the brightest pixel in that box stands above its
+// darkest, 0 to 255. Nothing where the box leaves the picture.
+std::optional<float> readContrast(Shell& shell, const std::string& key) {
+    constexpr std::string_view kKey = "contrast.";
+    if (!key.starts_with(kKey))
+        return std::nullopt;
+    std::istringstream box(key.substr(kKey.size()));
+    int x = 0, y = 0, w = 0, h = 0;
+    char d1 = 0, d2 = 0, d3 = 0;
+    if (!(box >> x >> d1 >> y >> d2 >> w >> d3 >> h) || !box.eof() || d1 != '.' || d2 != '.' || d3 != '.')
+        return std::nullopt;
+    const visage::Screenshot picture = shell.screenshot();
+    const float scale = shell.context().scale * static_cast<float>(picture.width()) / shell.rootFrame().width();
+    const auto pixel = [scale](int design) {
+        return static_cast<int>(std::lround(static_cast<float>(design) * scale));
+    };
+    const int left = pixel(x), top = pixel(y), right = pixel(x + w), bottom = pixel(y + h);
+    if (left < 0 || top < 0 || left >= right || top >= bottom || right > picture.width() || bottom > picture.height())
+        return std::nullopt;
+    int darkest = 255, brightest = 0;
+    for (int row = top; row < bottom; ++row)
+        for (int column = left; column < right; ++column) {
+            const std::uint8_t* p = picture.data() + (static_cast<std::ptrdiff_t>(row) * picture.width() + column) * 4;
+            const int level = std::max({p[0], p[1], p[2]});
+            darkest = std::min(darkest, level);
+            brightest = std::max(brightest, level);
+        }
+    return static_cast<float>(brightest - darkest);
+}
+
 // MIDI learn: "learn.waiting" (1 while a control waits for a controller), "learn.keys" (1 while that waiting holds
 // the keyboard), "learn.notice" (1 while the editor says what came of it), "learn.KEY" (the controller that moves
 // parameter KEY, -1 for none).
@@ -234,6 +267,8 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
         if (auto v = readTip(shell, model, key))
             return v;
         if (auto v = readLearn(shell, model, key))
+            return v;
+        if (auto v = readContrast(shell, key))
             return v;
         if (key == "render" && model.renderQuality)
             return std::optional<float>(static_cast<float>(model.renderQuality()));
