@@ -562,6 +562,7 @@ def nsis(manifest: BundleManifest) -> str:
                 for plugin in p["plugins"]
                 if "CLAP" in plugin["formats"]
             ),
+            *release.drop_former_entries(p["slug"], f"$INSTDIR\\{p['name']}"),
             "SectionEnd",
             "",
         ]
@@ -597,10 +598,13 @@ def nsis(manifest: BundleManifest) -> str:
         "Function KeepNewerInstalled",
         "  SetRegView 64",
     ]
-    out += [
-        f"  !insertmacro KeepNewer ${{{_section(p['slug'])}}} {q(p['slug'])} {q(p['name'])} {q(p['version'])}"
-        for p in products
-    ]
+    for p in products:
+        kept = f"${{{_section(p['slug'])}}}", q(p["name"]), q(p["version"])
+        out.append(f"  !insertmacro KeepNewer {kept[0]} {q(p['slug'])} {kept[1]} {kept[2]}")
+        out += [
+            f"  !insertmacro KeepNewerFormer {kept[0]} {q(old)} {kept[1]} {kept[2]}"
+            for old in release.former_slugs(p["slug"])
+        ]
     out += [
         "FunctionEnd",
         "",
@@ -616,6 +620,7 @@ def nsis(manifest: BundleManifest) -> str:
                 for plugin in p["plugins"]
                 if "CLAP" in plugin["formats"]
             ),
+            *release.drop_former_entries(p["slug"], "$INSTDIR"),
             f"    !insertmacro RemoveProduct {q(p['slug'])} {q(p['name'])}",
         ]
     out += [

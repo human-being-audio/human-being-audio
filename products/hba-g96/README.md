@@ -1,6 +1,6 @@
 # HBA-G96
 
-2D Voronoi timbre-terrain granular and extrema-locked polyphonic synthesizer (`VST3`, `AU`, `Standalone`).
+2D Voronoi timbre-terrain granular and extrema-locked polyphonic synthesizer (`VST3`, `AU`, `CLAP`, `Standalone`).
 
 ## Highlights
 - **2D Voronoi Timbre Terrain:** Tessellates any dropped audio file (up to 16 s at 48 kHz / 768k frames) or six built-in studio soundscapes (*Glass Choir*, *Bowed Metal*, *Tape Keys*, *Reese Morph*, *Pluck Harp*, *Rain & Foley*) into 96 Lloyd-relaxed convex Voronoi facets across **Timbre**, **Pitch**, and **Time** projections.

@@ -11,8 +11,8 @@ The repository holds code, copy and cut decisions. The separate production archi
 ```sh
 archive="$HOME/Movies/HBA - Catalogue 2026-12-14"
 (cd "$archive/Source" && shasum -a 256 --check SHA256SUMS)
-cp -R "$archive/Source/film/public" film/
 cd film
+python3 restore.py "$archive/Source/film/public" public
 npm ci
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python -r music/requirements.txt
