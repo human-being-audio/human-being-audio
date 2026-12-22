@@ -3,6 +3,7 @@
 
 #include <hba/kit/anim.h>
 #include <hba/kit/controls.h>
+#include <hba/kit/hotspot.h>
 #include <hba/kit/page.h>
 #include <hba/kit/text.h>
 
@@ -69,14 +70,44 @@ constexpr float kSideX = 1016.0f, kSideW = 204.0f, kDepthY = 40.0f, kShapesY = 9
 constexpr int kShapeCols = 3;
 constexpr float kCellW = 64.0f, kCellH = 54.0f, kCellGap = 6.0f;
 
+// Where the editor's parts stand, in design pixels: in the deck as here, in a narrow column one under another
+// (MappingEditor::placesAt).
+struct Places {
+    float listX = kListX, listW = kListW, sourceY = kSourceY, rowsY = kRowsY;
+    float plotX = kPlotX, plotY = kPlotY, plotW = kPlotW, plotCaptionY = 14.0f;
+    float sideX = kSideX, sideW = kSideW, depthCaptionY = 14.0f, depthY = kDepthY;
+    float depthTop = kDepthY - 4.0f, depthBottom = kDepthY + 22.0f; // what answers for the depth
+    float shapesY = kShapesY, cellW = kCellW, cellH = kCellH;
+    float height = 0.0f; // of them all, in a narrow column
+};
+
 class MappingEditor final : public Panel {
   public:
-    explicit MappingEditor(Context& ctx) : Panel(ctx) { gesture_.setValueDivisions(8); }
+    explicit MappingEditor(Context& ctx)
+        : Panel(ctx),
+          plotSpot_(add<RowHotspot>(
+              ctx, [this] { return "Response of " + selectedName(); }, [this] { openRouteMenu(plotSpot_); })),
+          depthSpot_(add<RowHotspot>(
+              ctx, [this] { return "Depth of " + selectedName() + ", " + selectedDepth(); },
+              [this] { openRouteMenu(depthSpot_); })) {
+        gesture_.setValueDivisions(8);
+        placeSpots();
+    }
+
+    float narrowHeight(float width) const override { return placesAt(width).height; }
+    void resized() override { placeSpots(); }
 
     void tick() override {
         if (!isDrawing())
             return;
         settle();
+        // The column holds every row, so it follows the source's routes.
+        if (const int rows = listRows(); context_.narrow && rows != laidRows_) {
+            laidRows_ = rows;
+            if (context_.relayout)
+                context_.relayout();
+        }
+        placeSpots();
         if (key() != drawnKey_)
             redraw();
     }
@@ -90,14 +121,15 @@ class MappingEditor final : public Panel {
         const int source = context_.mapSource;
         const bool bipolar = bipolarSource(m, source);
         const auto routes = routesOf(source);
+        const Places z = places();
 
-        caps(canvas, context_, "Source", px(kListX), px(kSourceY + 5.0f), px(12.0f), 0.5f);
+        caps(canvas, context_, "Source", px(z.listX), px(z.sourceY + 5.0f), px(12.0f), 0.5f);
         const std::string name = source > kNoSource ? std::string(m.source(source).name) : std::string("\xe2\x80\x94");
-        const float nameX = px(kListX + 64.0f);
+        const float nameX = px(z.listX + 64.0f);
         const float nw = textWidth(context_, name, 12.5f, Weight::medium);
-        text(canvas, context_, name, nameX, px(kSourceY), nw + px(6.0f), px(22.0f), 12.5f,
+        text(canvas, context_, name, nameX, px(z.sourceY), nw + px(6.0f), px(22.0f), 12.5f,
              hover_ == kHoverSource ? 1.0f : 0.92f, Weight::medium);
-        const float cx = nameX + nw + px(11.0f), cy = px(kSourceY + 11.0f);
+        const float cx = nameX + nw + px(11.0f), cy = px(z.sourceY + 11.0f);
         canvas.setColor(t.inkA(0.6f));
         canvas.segment(cx - px(3.5f), cy - px(2.0f), cx, cy + px(2.0f), px(1.2f), true);
         canvas.segment(cx, cy + px(2.0f), cx + px(3.5f), cy - px(2.0f), px(1.2f), true);
@@ -108,7 +140,7 @@ class MappingEditor final : public Panel {
             const float y = rowY(static_cast<float>(k)) + 0.5f * px(rowPitch() - kRowH);
             if (at >= static_cast<int>(routes.size())) {
                 if (at == static_cast<int>(routes.size())) { // the row after the last: add one
-                    text(canvas, context_, "+  Add a destination", px(kListX), y, px(kListW), px(kRowH), 11.5f,
+                    text(canvas, context_, "+  Add a destination", px(z.listX), y, px(z.listW), px(kRowH), 11.5f,
                          hover_ == kHoverAdd ? 0.95f : 0.5f);
                 }
                 break;
@@ -118,32 +150,32 @@ class MappingEditor final : public Panel {
             const bool selected = slot == context_.mapSlot, hovered = hover_ == kHoverRow0 + at;
             if (selected) {
                 canvas.setColor(t.inkA(0.06f));
-                canvas.roundedRectangle(px(kListX - 6.0f), y + px(1.0f), px(kListW + 12.0f), px(kRowH - 2.0f),
+                canvas.roundedRectangle(px(z.listX - 6.0f), y + px(1.0f), px(z.listW + 12.0f), px(kRowH - 2.0f),
                                         px(4.0f));
                 canvas.setColor(t.accent);
-                canvas.rectangle(px(kListX - 6.0f), y + px(5.0f), px(2.0f), px(kRowH - 10.0f));
+                canvas.rectangle(px(z.listX - 6.0f), y + px(5.0f), px(2.0f), px(kRowH - 10.0f));
             }
-            drawMapGlyph(canvas, context_, r, bipolar, px(kListX + 2.0f), y + px(5.0f), px(28.0f), px(14.0f),
+            drawMapGlyph(canvas, context_, r, bipolar, px(z.listX + 2.0f), y + px(5.0f), px(28.0f), px(14.0f),
                          selected ? 1.0f : 0.6f);
-            text(canvas, context_, m.destName(r.dest), px(kListX + 40.0f), y, px(kListW - 96.0f), px(kRowH), 12.0f,
+            text(canvas, context_, m.destName(r.dest), px(z.listX + 40.0f), y, px(z.listW - 96.0f), px(kRowH), 12.0f,
                  selected || hovered ? 1.0f : 0.72f, selected ? Weight::medium : Weight::regular);
-            text(canvas, context_, percentText(r.amount), px(kListX + kListW - 56.0f), y, px(56.0f), px(kRowH), 11.5f,
+            text(canvas, context_, percentText(r.amount), px(z.listX + z.listW - 56.0f), y, px(56.0f), px(kRowH), 11.5f,
                  0.8f, Weight::regular, visage::Font::kRight);
         }
         if (static_cast<int>(routes.size()) + 1 > visible) { // a hint of more, either way
             const float total = static_cast<float>(routes.size() + 1), shown = static_cast<float>(visible);
-            const float trackY = px(kRowsY), trackH = px(rowPitch() * shown);
+            const float trackY = px(z.rowsY), trackH = px(rowPitch() * shown);
             canvas.setColor(t.inkA(0.08f));
-            canvas.rectangle(px(kListX + kListW + 8.0f), trackY, px(2.0f), trackH);
+            canvas.rectangle(px(z.listX + z.listW + 8.0f), trackY, px(2.0f), trackH);
             canvas.setColor(t.inkA(0.4f));
-            canvas.rectangle(px(kListX + kListW + 8.0f), trackY + trackH * static_cast<float>(scroll_) / total,
+            canvas.rectangle(px(z.listX + z.listW + 8.0f), trackY + trackH * static_cast<float>(scroll_) / total,
                              px(2.0f), trackH * shown / total);
         }
 
         const edit::Area area = plotArea(), inner = innerArea();
         const Route* selected = selectedRoute(routes);
         caps(canvas, context_, selected ? "Response  \xc2\xb7  " + m.destName(selected->dest) : std::string("Response"),
-             area.x, px(14.0f), px(12.0f), 0.5f);
+             area.x, px(z.plotCaptionY), px(12.0f), 0.5f);
         for (int k = 0; k <= 16; ++k) {
             const bool quarter = k % 4 == 0;
             vline(canvas, edit::toX(inner, static_cast<float>(k) / 16.0f), area.y, area.height, line,
@@ -234,9 +266,9 @@ class MappingEditor final : public Panel {
                  visage::Font::kCenter);
         }
 
-        caps(canvas, context_, "Depth", px(kSideX), px(14.0f), px(12.0f), 0.5f);
+        caps(canvas, context_, "Depth", px(z.sideX), px(z.depthCaptionY), px(12.0f), 0.5f);
         if (selected) {
-            const float ax = px(kSideX), aw = px(kSideW - 56.0f), mid = ax + aw * 0.5f, ay = px(kDepthY + 8.0f);
+            const float ax = px(z.sideX), aw = px(z.sideW - 56.0f), mid = ax + aw * 0.5f, ay = px(z.depthY + 8.0f);
             hline(canvas, ax, ay, aw, line, t.inkA(0.2f));
             vline(canvas, mid, ay - px(5.0f), px(10.0f), line, t.inkA(0.5f));
             const float amt = std::clamp(selected->amount, -1.0f, 1.0f);
@@ -244,10 +276,10 @@ class MappingEditor final : public Panel {
             canvas.rectangle(std::min(mid, mid + amt * aw * 0.5f), ay - px(1.0f), std::abs(amt) * aw * 0.5f, px(2.0f));
             canvas.setColor(t.accent);
             canvas.rectangle(mid + amt * aw * 0.5f - px(0.7f), ay - px(6.0f), px(1.4f), px(12.0f));
-            text(canvas, context_, percentText(selected->amount), px(kSideX + kSideW - 52.0f), ay - px(9.0f), px(52.0f),
-                 px(18.0f), 12.0f, 0.95f, Weight::regular, visage::Font::kRight);
+            text(canvas, context_, percentText(selected->amount), px(z.sideX + z.sideW - 52.0f), ay - px(9.0f),
+                 px(52.0f), px(18.0f), 12.0f, 0.95f, Weight::regular, visage::Font::kRight);
         }
-        caps(canvas, context_, "Shapes", px(kSideX), px(kShapesY - 18.0f), px(12.0f), 0.5f);
+        caps(canvas, context_, "Shapes", px(z.sideX), px(z.shapesY - 18.0f), px(12.0f), 0.5f);
         const auto& shapes = mapShapes();
         for (std::size_t i = 0; i < shapes.size(); ++i) {
             const auto cell = shapeCell(static_cast<int>(i));
@@ -282,7 +314,9 @@ class MappingEditor final : public Panel {
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
-        if (e.position.x > px(kListX + kListW + 20.0f) || e.position.y < px(kRowsY) || e.wheel_delta_y == 0.0f)
+        // In a narrow column every row shows, and the column scrolls them.
+        if (context_.narrow || e.position.x > px(kListX + kListW + 20.0f) || e.position.y < px(kRowsY) ||
+            e.wheel_delta_y == 0.0f)
             return false;
         scrollBy(e.wheel_delta_y > 0.0f ? -1 : 1);
         return true;
@@ -294,6 +328,9 @@ class MappingEditor final : public Panel {
         settle();
         Model& m = context_.model;
         const int h = hoverAt(e.position.x, e.position.y);
+        // A finger may be about to scroll the column from here.
+        if (isWord(h) && !e.shouldTriggerPopup() && lifted_.keep(context_, e))
+            return;
         if (h == kHoverSource) {
             chooseSource();
             return;
@@ -308,21 +345,17 @@ class MappingEditor final : public Panel {
             return;
         const Route route = m.route(slot);
         const bool bipolar = bipolarSource(m, route.source);
+        pressedRoute_ = route;
+        pressedAt_ = e.position;
         if (e.shouldTriggerPopup()) {
             if (h == kHoverPlot)
                 pointMenu(slot, e.position);
+            else if (h >= kHoverShape0 && context_.touch) // a shape has no menu: a finger held on it picks it
+                applyShape(h - kHoverShape0);
             return;
         }
         if (h >= kHoverShape0) {
-            const auto& shape = mapShapes()[static_cast<std::size_t>(h - kHoverShape0)];
-            Route next = route;
-            next.map = bipolar ? shape.bipolar : shape.unipolar;
-            if (!(next == route)) {
-                m.beginMatrixEdit();
-                m.setRoute(slot, next);
-                m.endMatrixEdit();
-            }
-            redraw();
+            applyShape(h - kHoverShape0);
             return;
         }
         if (h == kHoverDepth) {
@@ -395,7 +428,8 @@ class MappingEditor final : public Panel {
             return;
         }
         if (drag_ == Drag::depth) {
-            const float delta = (e.position.x - lastX_) / (px(kSideW - 56.0f) * 0.5f) * (e.isShiftDown() ? 0.1f : 1.0f);
+            const float delta =
+                (e.position.x - lastX_) / (px(places().sideW - 56.0f) * 0.5f) * (e.isShiftDown() ? 0.1f : 1.0f);
             lastX_ = e.position.x;
             Route next = now;
             next.amount = std::clamp(now.amount + delta, -1.0f, 1.0f);
@@ -411,8 +445,22 @@ class MappingEditor final : public Panel {
         dragged_ = 0.0f;
         if (const auto pressed = finger_.lift(e))
             pressList(hoverAt(pressed->position.x, pressed->position.y), *pressed);
+        if (const auto pressed = lifted_.lift(*this, e)) {
+            const int h = hoverAt(pressed->position.x, pressed->position.y);
+            const bool stayed = h == hoverAt(e.position.x, e.position.y);
+            if (stayed && h == kHoverSource)
+                chooseSource();
+            else if (stayed && h >= kHoverShape0)
+                applyShape(h - kHoverShape0);
+        }
         if (drag_ == Drag::none || (e.button_id != button_ && !e.isCancelled()))
             return; // only the button that started it ends it
+        // A finger held still opens the menu, and leaves what its press did undone.
+        if (context_.touch && e.isCancelled() && context_.model.route(context_.mapSlot) == written_ &&
+            std::hypot(e.position.x - pressedAt_.x, e.position.y - pressedAt_.y) <= hba::ui::TouchRouter::kSlop) {
+            context_.model.setRoute(context_.mapSlot, pressedRoute_);
+            addedPoint_ = -1;
+        }
         // A line clicked (not dragged) gains a point on release; a cancelled release commits nothing.
         if (drag_ == Drag::plot && !e.isCancelled() && gesture_.release(edit_, innerArea(), e.isShiftDown())) {
             if (context_.model.route(context_.mapSlot) == written_ && fits(edit_))
@@ -434,16 +482,111 @@ class MappingEditor final : public Panel {
         Route route;
     };
 
+    // A finger's square in design pixels, no less than `designHeight`.
+    float fingerTall(float designHeight) const {
+        return context_.touch ? std::max(designHeight, hba::ui::TouchRouter::kSquare / context_.scale) : designHeight;
+    }
+    // A narrow column `width` across: the source, every row of its list, the plot, the depth and the shapes, one under
+    // another.
+    Places placesAt(float width) const {
+        Places z;
+        if (!context_.narrow)
+            return z;
+        constexpr float kHang = 6.0f;      // a chosen row's ground stands this far out at each side
+        constexpr float kScale = 44.0f;    // the plot's scale, on its left
+        constexpr float kLastTick = 14.0f; // half of "100%", past its right end
+        constexpr float kPart = 18.0f;     // between one part and the next one's caption
+        constexpr float kUnderCaption = 20.0f, kTicks = 16.0f;
+        const float finger = fingerTall(24.0f);
+        z.listX = kHang;
+        z.listW = width - 2.0f * kHang;
+        z.sourceY = 0.5f * (finger - 22.0f);
+        z.rowsY = finger;
+        z.plotCaptionY = z.rowsY + rowPitch() * static_cast<float>(listRows()) + kPart;
+        z.plotX = kScale;
+        z.plotY = z.plotCaptionY + kUnderCaption;
+        z.plotW = width - kScale - kLastTick;
+        z.sideX = kHang;
+        z.sideW = width - 2.0f * kHang;
+        z.depthCaptionY = z.plotY + kPlotH + kTicks + kPart;
+        z.depthTop = z.depthCaptionY + 12.0f;
+        z.depthBottom = z.depthTop + finger;
+        z.depthY = 0.5f * (z.depthTop + z.depthBottom) - 8.0f;
+        z.shapesY = z.depthBottom + 26.0f;
+        z.cellW = (z.sideW - static_cast<float>(kShapeCols - 1) * kCellGap) / static_cast<float>(kShapeCols);
+        z.cellH = fingerTall(kCellH);
+        const int shapeRows = (static_cast<int>(mapShapes().size()) + kShapeCols - 1) / kShapeCols;
+        z.height = z.shapesY + static_cast<float>(shapeRows) * (z.cellH + kCellGap);
+        return z;
+    }
+    Places places() const { return placesAt(width() / context_.scale); }
+    // The source's routes and the row that adds one.
+    int listRows() const { return static_cast<int>(routesOf(context_.mapSource).size()) + 1; }
+
+    // In a narrow column a finger that lands on no control scrolls it, so the plot and the depth, which a finger
+    // drags, are controls of their own there.
+    void placeSpots() {
+        const bool shown = context_.narrow && hasSelection();
+        for (Hotspot* spot : {&plotSpot_, &depthSpot_}) {
+            if (spot->isVisible() != shown)
+                spot->setVisible(shown);
+            if (shown)
+                spot->sync();
+        }
+        if (!shown)
+            return;
+        const Places z = places();
+        const auto a = plotArea();
+        plotSpot_.setBounds(a.x, a.y, a.width, a.height);
+        depthSpot_.setBounds(px(z.sideX), px(z.depthTop), px(z.sideW), px(z.depthBottom - z.depthTop));
+    }
+    // The selected route is still one: a preset loaded while another page showed may have emptied its slot.
+    bool hasSelection() const {
+        const Model& m = context_.model;
+        return context_.mapSlot >= 0 && context_.mapSlot < m.routeSlots() && m.route(context_.mapSlot).dest >= 0;
+    }
+    std::string selectedName() const {
+        return hasSelection() ? context_.model.destName(context_.model.route(context_.mapSlot).dest)
+                              : std::string("nothing");
+    }
+    std::string selectedDepth() const {
+        return percentText(hasSelection() ? context_.model.route(context_.mapSlot).amount : 0.0f);
+    }
+    void openRouteMenu(const Hotspot& from) {
+        if (hasSelection())
+            routeMenu(context_.mapSlot, {from.x(), from.y()});
+    }
+
     // The list's rows in design pixels, a finger apart down to the page's foot where fingers press them.
     float rowPitch() const {
         return context_.touch ? std::max(kRowH, hba::ui::TouchRouter::kTarget / context_.scale) : kRowH;
     }
-    float rowY(float row) const { return px(kRowsY + rowPitch() * row); }
+    float rowY(float row) const { return px(places().rowsY + rowPitch() * row); }
 
     // The source's name answers from a finger's square above the rows.
     float sourceTop() const {
+        if (context_.narrow)
+            return 0.0f;
         return std::min(px(kSourceY),
                         context_.touch ? px(kSourceY + 24.0f) - hba::ui::TouchRouter::kTarget : px(kSourceY));
+    }
+    float sourceBottom() const { return px(context_.narrow ? places().rowsY : kSourceY + 24.0f); }
+
+    // What a press picks at once and a finger as it lifts: the source's name and the shapes.
+    static bool isWord(int hover) { return hover == kHoverSource || hover >= kHoverShape0; }
+    void applyShape(int which) {
+        Model& m = context_.model;
+        const int slot = context_.mapSlot;
+        const Route route = m.route(slot);
+        const auto& shape = mapShapes()[static_cast<std::size_t>(which)];
+        Route next = route;
+        next.map = bipolarSource(m, route.source) ? shape.bipolar : shape.unipolar;
+        if (!(next == route)) {
+            m.beginMatrixEdit();
+            m.setRoute(slot, next);
+            m.endMatrixEdit();
+        }
+        redraw();
     }
 
     static bool isList(int hover) { return hover == kHoverAdd || (hover >= kHoverRow0 && hover < kHoverShape0); }
@@ -456,7 +599,7 @@ class MappingEditor final : public Panel {
             return;
         context_.mapSlot = routes[static_cast<std::size_t>(at)].slot;
         if (e.shouldTriggerPopup())
-            routeMenu(context_.mapSlot);
+            routeMenu(context_.mapSlot, e.position);
         redraw();
     }
     void scrollBy(int rows) {
@@ -534,7 +677,9 @@ class MappingEditor final : public Panel {
             context_.mapSlot = routes.empty() ? -1 : routes.front().slot;
         if (context_.mapSource != shownSource_)
             scroll_ = 0;
-        if (context_.mapSource != shownSource_ || context_.mapSlot != shownSlot_) { // keep the selection in view
+        const int rows = visibleRows();
+        // Keep the selection in view, also when the window's size changed how many rows show.
+        if (context_.mapSource != shownSource_ || context_.mapSlot != shownSlot_ || rows != shownRows_) {
             for (int i = 0; i < static_cast<int>(routes.size()); ++i) {
                 if (routes[static_cast<std::size_t>(i)].slot == context_.mapSlot) {
                     if (i < scroll_)
@@ -545,6 +690,7 @@ class MappingEditor final : public Panel {
             }
             shownSource_ = context_.mapSource;
             shownSlot_ = context_.mapSlot;
+            shownRows_ = rows;
         }
         const int total = static_cast<int>(routes.size()) + 1;
         scroll_ = std::clamp(scroll_, 0, std::max(0, total - visibleRows()));
@@ -590,7 +736,10 @@ class MappingEditor final : public Panel {
         return path;
     }
 
-    edit::Area plotArea() const { return {px(kPlotX), px(kPlotY), px(kPlotW), px(kPlotH)}; }
+    edit::Area plotArea() const {
+        const Places z = places();
+        return {px(z.plotX), px(z.plotY), px(z.plotW), px(kPlotH)};
+    }
     edit::Area innerArea() const {
         const auto a = plotArea();
         const float pad = px(7.0f);
@@ -598,22 +747,26 @@ class MappingEditor final : public Panel {
     }
 
     int visibleRows() const {
+        if (context_.narrow)
+            return listRows();
         const float bottom = context_.touch ? std::max(kRowsBottom, height() / context_.scale) : kRowsBottom;
         return std::max(1, static_cast<int>((bottom - kRowsY) / rowPitch()));
     }
 
     edit::Area shapeCell(int i) const {
+        const Places z = places();
         const int col = i % kShapeCols, rowIndex = i / kShapeCols;
-        return {px(kSideX + static_cast<float>(col) * (kCellW + kCellGap)),
-                px(kShapesY + static_cast<float>(rowIndex) * (kCellH + kCellGap)), px(kCellW), px(kCellH)};
+        return {px(z.sideX + static_cast<float>(col) * (z.cellW + kCellGap)),
+                px(z.shapesY + static_cast<float>(rowIndex) * (z.cellH + kCellGap)), px(z.cellW), px(z.cellH)};
     }
 
     int hoverAt(float x, float y) const {
-        if (x >= px(kListX) && x <= px(kListX + kListW) && y >= sourceTop() && y < px(kSourceY + 24.0f))
+        const Places z = places();
+        if (x >= px(z.listX) && x <= px(z.listX + z.listW) && y >= sourceTop() && y < sourceBottom())
             return kHoverSource;
-        if (x >= px(kListX - 6.0f) && x <= px(kListX + kListW + 6.0f) && y >= px(kRowsY) &&
+        if (x >= px(z.listX - 6.0f) && x <= px(z.listX + z.listW + 6.0f) && y >= px(z.rowsY) &&
             y < rowY(static_cast<float>(visibleRows()))) {
-            const int at = static_cast<int>((y - px(kRowsY)) / px(rowPitch())) + scroll_;
+            const int at = static_cast<int>((y - px(z.rowsY)) / px(rowPitch())) + scroll_;
             const int count = static_cast<int>(routesOf(context_.mapSource).size());
             if (at < count)
                 return kHoverRow0 + at;
@@ -622,7 +775,7 @@ class MappingEditor final : public Panel {
         const auto a = plotArea();
         if (x >= a.x && x <= a.x + a.width && y >= a.y && y <= a.y + a.height)
             return context_.mapSlot >= 0 ? kHoverPlot : kHoverNone;
-        if (x >= px(kSideX) && x <= px(kSideX + kSideW) && y >= px(kDepthY - 4.0f) && y < px(kDepthY + 22.0f))
+        if (x >= px(z.sideX) && x <= px(z.sideX + z.sideW) && y >= px(z.depthTop) && y < px(z.depthBottom))
             return context_.mapSlot >= 0 ? kHoverDepth : kHoverNone;
         for (int i = 0; i < static_cast<int>(mapShapes().size()); ++i) {
             const auto c = shapeCell(i);
@@ -657,7 +810,7 @@ class MappingEditor final : public Panel {
             scroll_ = 0;
             redraw();
         };
-        context_.showMenu(menu, *this, {px(kListX + 60.0f), px(kSourceY + 24.0f)});
+        context_.showMenu(menu, *this, {px(places().listX + 60.0f), sourceBottom()});
     }
 
     void addDestination() {
@@ -665,13 +818,15 @@ class MappingEditor final : public Panel {
         const int source = context_.mapSource;
         if (source <= kNoSource)
             return;
+        const int row = std::min(static_cast<int>(routesOf(source).size()) - scroll_, visibleRows() - 1);
+        const visage::Point under{px(places().listX), rowY(static_cast<float>(row + 1))};
         visage::PopupMenu menu;
         bool room = false;
         for (int i = 0; i < m.routeSlots() && !room; ++i)
             room = m.route(i).source == kNoSource;
         if (!room) {
             menu.addOption(-1, "Every matrix slot is in use").enable(false);
-            context_.showMenu(menu, *this, {px(kListX), px(kRowsY)});
+            context_.showMenu(menu, *this, context_.narrow ? under : visage::Point{px(kListX), px(kRowsY)});
             return;
         }
         const auto dests = m.destinations();
@@ -692,8 +847,7 @@ class MappingEditor final : public Panel {
                 context_.mapSlot = slot;
             redraw();
         };
-        const int row = std::min(static_cast<int>(routesOf(source).size()) - scroll_, visibleRows() - 1);
-        context_.showMenu(menu, *this, {px(kListX), rowY(static_cast<float>(row + 1))});
+        context_.showMenu(menu, *this, under);
     }
 
     // A point's segment (how it reaches the next point), or the point gone; on empty plot, the route's menu.
@@ -703,7 +857,7 @@ class MappingEditor final : public Panel {
         const MapCurve curve = held.map.empty() ? hba::dsp::straightMap(bipolar) : held.map;
         const int point = edit::pickPoint(curve, innerArea(), {at.x, at.y}, px(9.0f));
         if (point < 0) {
-            routeMenu(slot);
+            routeMenu(slot, at);
             return;
         }
         const auto segment = curve.points[static_cast<std::size_t>(point)].segment;
@@ -744,7 +898,8 @@ class MappingEditor final : public Panel {
         context_.showMenu(menu, *this, at);
     }
 
-    void routeMenu(int slot) {
+    // At `at` in a narrow column, whose editor is taller than its window; in the deck under the editor.
+    void routeMenu(int slot, visage::Point at) {
         Model& m = context_.model;
         const Route held = m.route(slot);
         visage::PopupMenu menu;
@@ -780,18 +935,26 @@ class MappingEditor final : public Panel {
             model.endMatrixEdit();
             redraw();
         };
-        context_.showMenu(menu, *this);
+        if (context_.narrow)
+            context_.showMenu(menu, *this, at);
+        else
+            context_.showMenu(menu, *this);
     }
 
+    Hotspot &plotSpot_, &depthSpot_;
+    int laidRows_ = -1; // the rows the narrow column was last laid out for
     edit::Gesture gesture_{};
     MapCurve edit_{}, before_{};
     Route written_{};
+    Route pressedRoute_{}; // the route and the point as a press found them
+    visage::Point pressedAt_{};
     int addedPoint_ = -1; // the point the last single click added (a double-click keeps it)
-    int shownSource_ = kNoSource, shownSlot_ = -1;
+    int shownSource_ = kNoSource, shownSlot_ = -1, shownRows_ = 0;
     Drag drag_ = Drag::none;
     visage::MouseButton button_ = visage::kMouseButtonNone;
     int hover_ = kHoverNone, scroll_ = 0;
     DraggedPress finger_;  // on the list
+    LiftedPress lifted_;   // on the source's name or a shape
     float dragged_ = 0.0f; // the part of a row a finger has dragged the list
     float lastX_ = 0.0f, drawnKey_ = -1.0f;
 };
@@ -817,6 +980,8 @@ std::unique_ptr<Panel> makeResponsesPage(Context& context) {
     auto page =
         std::make_unique<Page>(context, "MOTION  \xc2\xb7  RESPONSES", [&context] { return mappingTitle(context); });
     auto& editor = page->own<MappingEditor>(context);
+    // In a narrow column the editor is a block of its own height; in the deck it covers the page, however tall.
+    page->place(editor, 0.0f, 0.0f, 1280.0f, kRowsBottom);
     page->onLayout = [&view = *page, &editor] { editor.setBounds(0.0f, 0.0f, view.width(), view.height()); };
     return page;
 }
