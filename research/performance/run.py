@@ -40,7 +40,7 @@ ROLES = {
         "livecut-redux",
         "pole-field",
         "continuum",
-        "bench",
+        "backplane",
         "diptych",
         "drive-braid",
         "lumenverb",

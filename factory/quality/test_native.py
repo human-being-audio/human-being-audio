@@ -1012,7 +1012,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertIn("fromJSON(inputs.windows_only &&", workflow)
 
     def test_the_queue_keeps_product_changes_scoped_to_their_consumers(self):
-        for own in (["kick-stencil"], ["torus-glide"], ["conduit", "continuum", "bench", "cutline", "tract-form"]):
+        for own in (["kick-stencil"], ["torus-glide"], ["conduit", "continuum", "backplane", "cutline", "tract-form"]):
             with self.subTest(own=own):
                 changes = [f"products/{p}/engine/a.cpp" for p in own]
                 plan = native.plan_checks(CATALOGUE, changes, event="merge_group")
@@ -1134,7 +1134,7 @@ class NativeQualityTests(unittest.TestCase):
         self.assertFalse(mixed["windows_skip_tests"] or mixed["livecut_build_only"])
 
         # Where only Pole Field is available, fill the sample from the longest builds first.
-        products = ["torus-glide", "kick-stencil", "pole-field", "future-instrument", "bench"]
+        products = ["torus-glide", "kick-stencil", "pole-field", "future-instrument", "backplane"]
         small = self.pull_request([workflow], products)
         self.assertCountEqual(small["windows"], ["pole-field", "future-instrument", "torus-glide"])
         self.assertFalse(small["windows_editor_only"])

@@ -141,7 +141,7 @@ template <typename Engine, typename Patch> Bus process(const Json& request, cons
 Bus insert(const Json& request) {
     const auto& product = request.at("product");
     const auto patch = request.at("preset").dump();
-    if (product == "bench")
+    if (product == "backplane")
         return process<bn::Engine>(request, bn::parsePreset(patch));
     if (product == "conduit")
         return process<cd::Engine>(request, cd::parsePreset(patch));

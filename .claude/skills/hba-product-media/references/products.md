@@ -140,20 +140,20 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   [640, 1505, 175, 65, bg], [2500, 1560, 60, 40, bg]. Video colours: stage 0x0c0e10, axis 0x252628, bg 0x0c0b0e;
   gallery: stage 0x0a0c0e, axis 0x2a2b2c, bg 0x09090b.
 
-## Bench (2026-12-08) — effect on dry stems; no QA set, the device is cloned from Livecut Redux
+## Backplane (2026-12-08) — effect on dry stems; no QA set, the device is cloned from Livecut Redux
 - STN / 3-Band / M/S + Sub / Parallel split into three lanes of two module slots, then master and limiter. Editor
-  1280x800 pt (window 1280x819 at (1240, 540), captured at 2560x1638), title `Bench/<track>`; background 0x09090b,
+  1280x800 pt (window 1280x819 at (1240, 540), captured at 2560x1638), title `Backplane/<track>`; background 0x09090b,
   accent #1eb0f8 (OKLCH hue 238 through `oklchArgb`). It always opens on the Split page. The station plates are raw
   clicks (no AX node, confirmed in Live) at window y 453: Split 109, Lane A 286, Lane B 463, Lane C 640, LUT Lab 817,
   Master 994, Motion 1171; the stage's lane rows also open a lane page.
-- Takes (172 BPM, 16 bars, one Bench on an audio track, two macros automated; set specs in the work dir's `cfg/`):
+- Takes (172 BPM, 16 bars, one Backplane on an audio track, two macros automated; set specs in the work dir's `cfg/`):
   `stn` break + 13 Drum Bus Snap Bench on the Split page (Balance `macro5`: sines down, transients and noise up;
   Chirp `macro2`, the transient lane's Trans Chirp), `lane` reese + 07 Reese Z-Plane Furnace on the Lane B page
   (Formant `macro2`, Morph `macro4`), `lut` chords + 30 West-Coast Fold Bench on the LUT Lab page (Pedal `macro2`,
   capped at 0.6 because it turns fizzy above; Morph `macro4`). Macros are host parameters `macro1`..`macro8`, resting
   at 0. Rejected: Chirp macros on pads (no change), Bode Shift and SAV presets on the chords (chroma r under 0.3).
-- profiles.json: `cloneFrom` Livecut Redux, `cid` `ABCDEF01-9182FAEB-48626D75-426E6368`, root `Bench`, `nameAttr`
-  `BenchPresetName`, lane offset 1. State: root attributes `modMatrix`, `macroNames` (one per line), `lutCurve`,
+- profiles.json: `cloneFrom` Livecut Redux, `cid` `ABCDEF01-9182FAEB-48626D75-426B706C`, root `Backplane`, `nameAttr`
+  `BackplanePresetName`, lane offset 1. State: root attributes `modMatrix`, `macroNames` (one per line), `lutCurve`,
   `lane1Curve..lane6Curve` (no child node, no version). preset2state prints Quality and Audition at their defaults
   (applyPreset skips them; a non-zero Audition plays the built-in loop instead of the track).
 - bn-render only plays built-in loops; to measure a preset on a stem, run `bn::Engine` directly (the work dir's

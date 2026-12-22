@@ -1,11 +1,12 @@
 import type { ProductSlug } from "./catalog.ts";
 import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "./catalog.ts";
 import type { ReleaseNoteEntry } from "./changelog.ts";
-import { changelogPath, compareVersionsDesc } from "./changelog.ts";
+import { changelogPath } from "./changelog.ts";
 import type { Mail } from "./email-list.ts";
 import { POSTAL_ADDRESS } from "./legal.ts";
 import { BUNDLE, EDITION_SLUGS, nameOf, PAID_SLUGS, PORTAL } from "./store.ts";
 import { pluginPath } from "./structured-data.ts";
+import { compareVersionsDesc } from "./versions.ts";
 
 // The list's mail: a monthly "What's new" from the release notes the changelog pages show, and a
 // launch mail for one plug-in. Both become drafts in Resend for the owner to read and send.

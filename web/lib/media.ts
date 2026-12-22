@@ -49,7 +49,7 @@ const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
   varactor: "2026-12-20T01:47:09Z",
   afterbar: "2026-12-13T06:41:53Z",
   lumenverb: "2026-12-08T09:48:34Z",
-  bench: "2026-12-08T05:29:57Z",
+  backplane: "2026-12-08T05:29:57Z",
   conduit: "2026-12-08T05:48:59Z",
   continuum: "2026-12-03T00:42:06Z",
   "orbit-tension": "2026-12-08T22:54:43Z",
@@ -771,44 +771,44 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
-  bench: {
+  backplane: {
     video: session(
-      "bench",
+      "backplane",
       "Watch it split",
       "modular effects with a twisting band of blue fins",
       "Compare the dry and processed parts of a break. Hear the drum transients separate from the tone and noise, the middle of a Reese hit a pedal and a parallel bus fold the chords."
     ),
     gallery: [
       {
-        src: "/media/bench/gallery/01-live-session-stn.webp",
+        src: "/media/backplane/gallery/01-live-session-stn.webp",
         width: 2560,
         height: 1440,
         label: "In Live · STN",
         alt: "Backplane in Ableton Live 12 on the break track: the stem's waveform with the automation lanes for macros 5 and 2 (Balance and Chirp), under the Backplane window on its Split page",
       },
       {
-        src: "/media/bench/gallery/02-drum-bus-snap-stn-split.webp",
+        src: "/media/backplane/gallery/02-drum-bus-snap-stn-split.webp",
         width: 2560,
         height: 1596,
         label: "Drum Bus Snap Bench",
         alt: "Drum Bus Snap Bench on the Split page in STN mode: the break's spectrum over the Sines, Transients and Noise lanes (LUT-ADAA; Trans Chirp into Pedal Drive; Pedal Drive), the seven station plates, and the 3-way fuzzy STN masks graph beside the Split focus, Morph, Mix and Output values",
       },
       {
-        src: "/media/bench/gallery/03-reese-zplane-furnace-lane-b.webp",
+        src: "/media/backplane/gallery/03-reese-zplane-furnace-lane-b.webp",
         width: 2560,
         height: 1596,
         label: "Reese Z-Plane Furnace",
         alt: "Reese Z-Plane Furnace on the Lane B page in 3-Band mode: the reese's spectrum over the Low, Mid and High lanes (LUT-ADAA; Z-Plane into Pedal Drive; Bode Shift into 12-Pole Phaser) and the Z-Plane's response graph beside both slots' Amount, Tone and Character values",
       },
       {
-        src: "/media/bench/gallery/04-west-coast-fold-lut-lab.webp",
+        src: "/media/backplane/gallery/04-west-coast-fold-lut-lab.webp",
         width: 2560,
         height: 1596,
         label: "West-Coast Fold Bench",
         alt: "West-Coast Fold Bench on the LUT Lab page in Parallel mode: the chords' spectrum over Bus A, B and C (LUT-ADAA, Pedal Drive, Trans Chirp) and the five-point Fold curve in the Poly-ADAA2 LUT graph beside the LUT drive, Morph and Mix values",
       },
       {
-        src: "/media/bench/gallery/05-stn-masks-and-lanes.webp",
+        src: "/media/backplane/gallery/05-stn-masks-and-lanes.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -816,7 +816,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Split deck up close: the 3-way fuzzy STN masks graph at 64 % focus beside the Split focus, Bus feedback, Morph X and Y, Mix and Output values, under the lane rows and station plates",
       },
       {
-        src: "/media/bench/gallery/06-zplane-response.webp",
+        src: "/media/backplane/gallery/06-zplane-response.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -824,7 +824,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Lane B deck up close: the Z-Plane's response graph, its peaks and notches drawn from 35 Hz to 16 kHz, beside each slot's Amount, Tone and Character, Lane gain and Lane width values",
       },
       {
-        src: "/media/bench/gallery/07-drawn-lut-curve.webp",
+        src: "/media/backplane/gallery/07-drawn-lut-curve.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -832,7 +832,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The LUT Lab up close: the five-point Fold curve in the Poly-ADAA2 LUT graph, from -1 to +1 in, beside the LUT drive, Lane A amount, tone and character, Morph X and Y, Mix and Output values",
       },
       {
-        src: "/media/bench/gallery/08-live-session-lut.webp",
+        src: "/media/backplane/gallery/08-live-session-lut.webp",
         width: 2560,
         height: 1440,
         label: "In Live · LUT Lab",
@@ -1822,7 +1822,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "HBA-2X9 in Ableton Live 12 on the Saw Stack Cathedral track: its clip of F minor chords, one per bar, with the automation lanes for its Swarm and Motion macros drawn across it, and the plug-in window on its Filter 1 page",
       },
       {
-        src: "/media/hba-2x9/gallery/02-bench-saw-stack-cathedral.webp",
+        src: "/media/hba-2x9/gallery/02-backplane-saw-stack-cathedral.webp",
         width: 2560,
         height: 1596,
         label: "Bench · Saw Stack Cathedral",

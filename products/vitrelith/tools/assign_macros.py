@@ -1,562 +1,2150 @@
 #!/usr/bin/env python3
-"""Single source of truth for Vitrelith's 74 factory preset macros and expressive matrix routes.
-
-Every preset receives 8 uniquely tailored, single-word macro names (<= 9 letters, alpha-only)
-with level-compensated routes engineered so every macro moves the sound audibly across
-0% -> 50% -> 100% travel without exceeding +3 dB peak/RMS or leaving fewer than 4 free slots of 48.
-
-Usage:
-  python3 products/vitrelith/tools/assign_macros.py --rewrite
-  python3 products/vitrelith/tools/assign_macros.py --check
-"""
+"""Write Vitrelith's eight performance gestures per sound while preserving its own matrix routes."""
 
 from __future__ import annotations
 
-import hashlib
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import Route, own_routes, rest, rounded_route, set_macros
-from macros_lib import main as run_macros_main
+from macros_lib import main, move_routes, own_routes, rest, set_macros
 
-ROOT = Path(__file__).resolve().parent.parent
-PRESETS_DIR = ROOT / "presets"
+PRESETS_DIR = Path(__file__).resolve().parent.parent / "presets"
+EASE = [[0.0, 0.0, 0.0, "smooth"], [1.0, 1.0, 0.0, "line"]]
+EARLY = [[0.0, 0.0, 0.0, "smooth"], [0.43, 0.57, 0.0, "smooth"], [1.0, 1.0, 0.0, "line"]]
+LATE = [[0.0, 0.0, 0.0, "smooth"], [0.54, 0.39, 0.0, "smooth"], [1.0, 1.0, 0.0, "line"]]
 
-# Per-category vocabulary pools (every word strictly alpha, Title Case, <= 9 letters).
-SLOT_WORD_POOLS: dict[str, list[list[str]]] = {
-    "Init": [
-        ["Mellow"],
-        ["Morph"],
-        ["Bite"],
-        ["Stiff"],
-        ["Body"],
-        ["Formant"],
-        ["Pluck"],
-        ["Chamber"],
+MACROS = {
+    "00-init.json": [
+        ("Shade", {"filtCutoff": (-0.78, EARLY), "filtRes": 0.34, "outputGain": 0.04}),
+        ("Morph", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.08}),
+        ("Bite", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Stiff", {"wgDispersion": (0.86, EARLY), "wgDamp": 0.72, "vpmFeedback": 0.66}),
+        ("Body", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Formant", {"formantVowel": (0.84, EARLY), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Snap", {"ampSustain": (-0.76, EARLY), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Chamber", {"tankMix": (0.74, EARLY), "tankGlide": 0.58, "tankDecay": 0.36}),
     ],
-    "Techno": [
-        ["Open", "Filter", "Cutoff", "Tone", "Edge", "Crisp"],
-        ["Morph", "Mutate", "Shift", "Warp", "Twist", "Shape"],
-        ["Bite", "Vpm", "Fold", "Clang", "Snarl", "Grit"],
-        ["Stiff", "Wire", "Metal", "Tension", "Steel", "Spire"],
-        ["Body", "Wood", "Latex", "Plate", "Shell", "Cavity"],
-        ["Vowel", "Throat", "Formant", "Talk", "Hollow", "Skirt"],
-        ["Decay", "Tail", "Release", "Sustain", "Ring"],
-        ["Dub", "Chamber", "Hall", "Tank", "Halo", "Space"],
+    "01-berlin-pipe-stab.json": [
+        ("Bore", {"filtCutoff": (0.56, EARLY), "wgDamp": -0.46, "outputGain": -0.14}),
+        ("Mutate", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.14}),
+        ("Vpm", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Wire", {"wgDispersion": (0.86, EARLY), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Shell", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Talk", {"formantVowel": (-0.84, EARLY), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Sustain", {"ampRelease": (0.68, EARLY), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Halo", {"tankMix": (0.74, EARLY), "tankGlide": 0.58}),
     ],
-    "Sequences": [
-        ["Filter", "Cutoff", "Tone", "Open", "Edge", "Focus"],
-        ["Morph", "Mutate", "Shift", "Warp", "Evolve", "Drive"],
-        ["Bite", "Vpm", "Fold", "Clang", "Snarl", "Grit"],
-        ["Stiff", "Wire", "Metal", "Tension", "Steel", "Spire"],
-        ["Body", "Melody", "Plate", "Wood", "Latex", "Bell"],
-        ["Vowel", "Throat", "Formant", "Talk", "Skirt", "Air"],
-        ["Groove", "Pulse", "Tight", "Snap", "Motion", "Gate"],
-        ["Dub", "Chamber", "Halo", "Space", "Hall", "Throw"],
+    "02-rubber-tube-hook.json": [
+        ("Bounce", {"filtCutoff": (0.56, EARLY), "wgDamp": -0.46, "wgDispersion": (0.48, LATE), "outputGain": -0.14}),
+        ("Shape", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Vpm", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Steel", {"wgDispersion": (0.86, EASE), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Body", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.26, "bodyInharm": 0.78}),
+        ("Throat", {"formantVowel": (-0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Decay", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Halo", {"tankMix": (0.74, EASE), "tankGlide": 0.58}),
     ],
-    "Bass": [
-        ["Open", "Filter", "Growl", "Squelch", "Tone", "Cutoff"],
-        ["Morph", "Mutate", "Twist", "Warp", "Drive", "Shape"],
-        ["Snarl", "Bite", "Fold", "Grit", "Fuzz", "Vpm"],
-        ["Stiff", "Wire", "Comb", "Metal", "Tension", "Steel"],
-        ["Weight", "Sub", "Body", "Thump", "Depth", "Chest"],
-        ["Throat", "Vowel", "Talk", "Formant", "Hollow", "Nasal"],
-        ["Decay", "Tail", "Release", "Sustain", "Ring"],
-        ["Width", "Space", "Chamber", "Hall", "Spread", "Halo"],
+    "03-chrome-modular-pluck.json": [
+        ("Chrome", {"filtCutoff": (0.56, EARLY), "wgDamp": 0.46, "vpmShape": (0.36, LATE), "outputGain": -0.02}),
+        ("Shape", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.13}),
+        ("Vpm", {"vpmRatio": (-0.64, EASE), "vpmShape": -0.58, "vpmFeedback": 0.56}),
+        ("Wire", {"wgDispersion": (0.86, EASE), "wgDamp": 0.72, "vpmFeedback": 0.66}),
+        ("Wood", {"bodyTune": (0.36, EASE), "bodyInharm": -0.76, "bodyTilt": -0.72}),
+        ("Formant", {"formantVowel": (-0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Sustain", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Hall", {"tankMix": (0.74, EASE), "tankGlide": 0.58}),
     ],
-    "Keys": [
-        ["Bright", "Tone", "Spark", "Open", "Clarity", "Filter"],
-        ["Morph", "Glass", "Tine", "Material", "Color", "Shift"],
-        ["Bell", "Chime", "Vpm", "Bite", "Shimmer", "Fold"],
-        ["Stiff", "Wire", "Koto", "Tension", "Steel", "Edge"],
-        ["Body", "Wood", "Bar", "Plate", "Warmth", "Reso"],
-        ["Vowel", "Formant", "Air", "Breath", "Skirt", "Bloom"],
-        ["Decay", "Tail", "Release", "Sustain", "Ring"],
-        ["Chamber", "Space", "Hall", "Tank", "Halo", "Echo"],
+    "04-acid-lip-sequence.json": [
+        ("Squelch", {"filtCutoff": (0.62, EARLY), "wgDamp": -0.46, "filtRes": (0.4, LATE), "outputGain": -0.18}),
+        ("Warp", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Grit", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Tension", {"wgDispersion": (0.82, EASE), "wgNonlin": -0.58, "vpmFeedback": 0.68}),
+        ("Plate", {"bodyTune": (0.36, EASE), "bodyInharm": 0.76, "bodyTilt": 0.72}),
+        ("Skirt", {"formantVowel": (0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Release", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Halo", {"tankMix": (0.74, EASE), "tankGlide": 0.58}),
     ],
-    "Percussion": [
-        ["Bright", "Crack", "Tone", "Edge", "Cutoff", "Focus"],
-        ["Morph", "Latex", "Chrome", "Mutate", "Warp", "Shift"],
-        ["Clang", "Bite", "Fold", "Sync", "Grit", "Vpm"],
-        ["Stiff", "Shatter", "Metal", "Inharm", "Glass", "Wire"],
-        ["Body", "Plate", "Shell", "Drum", "Strike", "Node"],
-        ["Formant", "Vowel", "Liquid", "Drop", "Skirt", "Hollow"],
-        ["Decay", "Tail", "Release", "Sustain", "Ring"],
-        ["Chamber", "Hall", "Space", "Shimmer", "Halo", "Width"],
+    "05-warehouse-dub-cavity.json": [
+        ("Tunnel", {"filtCutoff": (0.62, EARLY), "wgDamp": -0.46, "tankMix": (0.34, LATE), "outputGain": -0.18}),
+        ("Mutate", {"morph": (0.84, EARLY), "excPos": -0.24, "outputGain": -0.14}),
+        ("Snarl", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Tension", {"wgDispersion": (0.86, EARLY), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Shell", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        (
+            "Skirt",
+            {"formantVowel": (-0.81, EARLY), "formantShift": 0.64, "formantMix": (0.41, LATE), "outputGain": -0.09},
+        ),
+        ("Sustain", {"ampRelease": (0.68, EARLY), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Direct", {"tankMix": (-0.68, EARLY), "stereoWidth": -0.52}),
     ],
-    "Pads": [
-        ["Bloom", "Open", "Bright", "Horizon", "Clarity", "Filter"],
-        ["Morph", "Evolve", "Drift", "Cloud", "Shift", "Color"],
-        ["Shimmer", "Glass", "Vpm", "Silk", "Bite", "Fold"],
-        ["Stiff", "Crystal", "Wire", "Tension", "Bell", "Steel"],
-        ["Body", "Plate", "Wood", "Chladni", "Reso", "Depth"],
-        ["Choir", "Vowel", "Throat", "Breath", "Formant", "Air"],
-        ["Pluck", "Tight", "Snap", "Short", "Punch", "Crisp"],
-        ["Cathedral", "Chamber", "Halo", "Space", "Abyss", "Hall"],
+    "06-polyrhythm-free-eg.json": [
+        ("Clash", {"filtDrive": (0.24, EARLY), "filtCutoff": -0.26, "bodyMorph": (0.34, LATE), "outputGain": 0.14}),
+        ("Mutate", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Fold", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Spire", {"wgDispersion": (0.86, EARLY), "vpmFeedback": 0.78, "filtRes": 0.58, "bodyTune": (0.26, LATE)}),
+        ("Shell", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Throat", {"formantVowel": (-0.81, EARLY), "formantShift": -0.59, "formantMix": (0.44, LATE)}),
+        ("Tight", {"ampSustain": (-0.76, EASE), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Space", {"tankMix": (0.74, EASE), "tankGlide": 0.58}),
     ],
-    "Leads": [
-        ["Cutoff", "Bright", "Edge", "Open", "Focus", "Tone"],
-        ["Morph", "Flare", "Scream", "Mutate", "Warp", "Shift"],
-        ["Bite", "Vpm", "Sync", "Snarl", "Fold", "Grit"],
-        ["Stiff", "Wire", "Metal", "Bow", "Tension", "Horn"],
-        ["Body", "Reed", "Wood", "Plate", "Chest", "Warmth"],
-        ["Talk", "Vowel", "Formant", "Breath", "Throat", "Air"],
-        ["Pluck", "Tight", "Snap", "Short", "Punch", "Crisp"],
-        ["Chamber", "Space", "Halo", "Hall", "Shimmer", "Width"],
+    "07-hollow-sub-knock.json": [
+        ("Knock", {"filtCutoff": (0.62, EARLY), "wgDamp": -0.46, "excHardness": (0.48, LATE), "outputGain": -0.18}),
+        ("Mutate", {"morph": (0.84, EASE), "excPos": -0.24, "outputGain": -0.14}),
+        ("Bite", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Tension", {"wgDispersion": (0.86, EASE), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Body", {"bodyTune": (0.36, EASE), "bodyInharm": 0.76, "bodyTilt": 0.72}),
+        ("Formant", {"formantVowel": (-0.84, EASE), "formantShift": 0.72, "formantMix": 0.68}),
+        ("Ring", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Dub", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
     ],
-}
-
-DARKEN_WORDS = ["Mellow", "Warm", "Dark", "Velvet", "Shade", "Soft"]
-DRY_SPACE_WORDS = ["Dry", "Close", "Tight", "Direct", "Intimate", "Focus"]
-SHORTEN_WORDS = ["Pluck", "Snap", "Tight", "Punch", "Short", "Stab"]
-LENGTH_WORDS = ["Decay", "Tail", "Release", "Sustain", "Ring"]
-
-# Per-preset surgical tweaks for unique physical patches (strictly <= 3 routes per macro).
-PER_PRESET_TWEAKS: dict[str, dict[int, list[tuple[str, float]]]] = {
-    "06-polyrhythm-free-eg.json": {
-        1: [("filtDrive", 0.24), ("filtCutoff", -0.26), ("outputGain", 0.14)],
-    },
-    "09-concrete-chord-pulse.json": {
-        1: [("filtCutoff", 0.08), ("wgDamp", -0.46), ("outputGain", 0.16)],
-    },
-    "11-sub-vitrelith-reese.json": {
-        4: [("wgDispersion", 0.86), ("vpmFeedback", 0.64), ("outputGain", -0.08)],
-    },
-    "12-bow-snarl-growl.json": {
-        4: [("wgDispersion", 0.86), ("vpmFeedback", -0.58), ("outputGain", -0.08)],
-        5: [("wgLevel", -0.76), ("bodyLevel", 0.58), ("bodyTune", 0.48)],
-    },
-    "13-talking-formant-bass.json": {
-        5: [("bodyTune", 0.42), ("bodyInharm", 0.82), ("bodyLevel", 0.56)],
-    },
-    "14-dispersed-comb-reese.json": {
-        4: [("wgDispersion", -0.76), ("vpmFeedback", -0.68), ("outputGain", -0.08)],
-    },
-    "22-electric-tine-wire.json": {
-        3: [("vpmIndex", 0.56), ("vpmFeedback", 0.62), ("outputGain", -0.14)],
-        4: [("wgDispersion", 0.86), ("wgDamp", 0.72), ("vpmDirect", 0.56)],
-    },
-    "26-velvet-kalimba-pluck.json": {
-        5: [("bodyTune", 0.36), ("bodyInharm", 0.76), ("outputGain", -0.08)],
-    },
-    "28-koto-dispersion-harp.json": {
-        2: [("morph", 0.76), ("excPos", 0.26), ("outputGain", -0.32)],
-    },
-    "32-chrome-shatter-hit.json": {
-        1: [("filtCutoff", -0.78), ("filtRes", 0.16), ("outputGain", -0.08)],
-    },
-    "33-bowed-glass-fracture.json": {
-        1: [("filtCutoff", 0.06), ("wgDamp", 0.56), ("outputGain", 0.16)],
-    },
-    "35-liquid-mercury-drop.json": {
-        1: [("filtCutoff", 0.08), ("wgDamp", -0.44), ("outputGain", 0.16)],
-    },
-    "37-micro-pitch-rain.json": {
-        3: [("vpmIndex", 0.72), ("vpmShape", 0.62), ("vpmDirect", 0.42)],
-    },
-    "41-breath-formant-choir.json": {
-        3: [("vpmIndex", 0.72), ("vpmShape", 0.58), ("outputGain", -0.06)],
-    },
-    "42-bowed-crystal-cathedral.json": {
-        4: [("wgDispersion", 0.86), ("wgDamp", 0.74), ("vpmDirect", 0.54)],
-    },
-    "43-chladni-harmonic-cloud.json": {
-        4: [("wgDispersion", 0.86), ("wgDamp", 0.72), ("vpmDirect", 0.54)],
-    },
-    "46-quartz-aurora-swell.json": {
-        1: [("filtCutoff", -0.78), ("filtRes", 0.12), ("outputGain", -0.10)],
-        3: [("vpmIndex", 0.72), ("vpmShape", 0.58), ("outputGain", -0.06)],
-        4: [("wgDispersion", 0.86), ("wgDamp", 0.78), ("vpmShape", 0.66)],
-    },
-    "47-velvet-bell-horizon.json": {
-        5: [("wgLevel", -0.60), ("bodyTilt", 0.76), ("outputGain", -0.04)],
-    },
-    "48-obsidian-sub-chamber.json": {
-        1: [("filtCutoff", 0.68), ("filtDrive", 0.68), ("wgDamp", -0.62)],
-    },
-    "49-cerise-glass-choir.json": {
-        4: [("wgDispersion", 0.86), ("wgDamp", 0.74), ("vpmDirect", 0.52)],
-        6: [("formantVowel", 0.86), ("formantShift", 0.34), ("outputGain", 0.14)],
-    },
-    "50-breath-reed-solo.json": {
-        4: [("wgDispersion", 0.82), ("wgNonlin", -0.44), ("vpmFeedback", 0.68)],
-    },
-    "51-muted-brass-flare.json": {
-        2: [("morph", 0.68), ("excPos", 0.22), ("outputGain", -0.24)],
-        3: [("vpmIndex", 0.66), ("vpmShape", 0.60), ("vpmDirect", 0.36)],
-    },
-    "54-flute-glass-lead.json": {
-        7: [("ampSustain", -0.66), ("wgDecay", -0.58), ("wgDamp", 0.42)],
-        8: [("tankMix", 0.68), ("tankGlide", -0.58), ("outputGain", -0.08)],
-    },
-    "55-metallic-bow-siren.json": {
-        4: [("wgDispersion", -0.80), ("wgDamp", 0.74), ("vpmShape", 0.64)],
-        6: [("formantVowel", -0.84), ("formantShift", 0.34), ("outputGain", 0.14)],
-        7: [("ampSustain", -0.66), ("wgDecay", -0.58), ("wgDamp", 0.42)],
-        8: [("tankMix", 0.56), ("tankGlide", -0.58), ("outputGain", -0.10)],
-    },
-    "59-acid-1bar-squelch.json": {
-        4: [("wgDispersion", 0.84), ("vpmFeedback", 0.68), ("filtDrive", 0.54)],
-    },
-    "62-dub-2bar-chord-skank.json": {
-        1: [("filtCutoff", 0.58), ("wgDamp", -0.46), ("outputGain", -0.26)],
-        5: [("wgLevel", -0.66), ("bodyInharm", 0.78), ("bodyTilt", 0.72)],
-        7: [("motion", -0.78), ("wgDamp", 0.48), ("outputGain", -0.40)],
-    },
-    "63-neuro-2bar-talk-step.json": {
-        7: [("motion", -0.76), ("wgDamp", 0.48), ("outputGain", -0.06)],
-    },
-    "64-chrome-2bar-polyrhythm.json": {
-        4: [("wgDispersion", -0.76), ("filtRes", 0.52), ("outputGain", -0.22)],
-    },
-    "65-glass-2bar-marimba-run.json": {
-        3: [("vpmIndex", 0.70), ("vpmShape", 0.56), ("vpmDirect", 0.38)],
-        5: [("bodyTune", 0.34), ("bodyInharm", 0.74), ("outputGain", -0.14)],
-        7: [("motion", -0.76), ("wgDamp", 0.52), ("outputGain", -0.12)],
-    },
-    "66-electro-2bar-reed-line.json": {
-        7: [("motion", -0.78), ("wgDamp", 0.50), ("outputGain", -0.46)],
-    },
-    "67-broken-2bar-idm-scatter.json": {
-        2: [("morph", 0.68), ("excPos", 0.24), ("outputGain", -0.42)],
-        3: [("vpmRatio", -0.62), ("vpmShape", -0.54), ("outputGain", -0.24)],
-        4: [("wgDispersion", -0.76), ("wgDamp", 0.62), ("outputGain", -0.18)],
-        7: [("motion", -0.78), ("wgDamp", 0.50), ("outputGain", -0.16)],
-    },
-    "68-vitrelith-2bar-shimmer-arp.json": {
-        4: [("wgDispersion", 0.86), ("wgDamp", 0.70), ("vpmDirect", 0.48)],
-        7: [("motion", -0.76), ("wgDamp", 0.52), ("outputGain", -0.14)],
-    },
-    "70-berlin-4bar-morph-seq.json": {
-        4: [("wgDispersion", 0.82), ("vpmFeedback", 0.68), ("outputGain", -0.22)],
-        7: [("motion", -0.78), ("wgDamp", 0.48), ("outputGain", -0.46)],
-    },
-    "71-neuro-4bar-reese-phrase.json": {
-        5: [("bodyTune", 0.42), ("bodyInharm", 0.80), ("bodyLevel", 0.54)],
-        7: [("motion", -0.76), ("wgDamp", 0.48), ("outputGain", -0.06)],
-    },
-    "72-chladni-4bar-bell-canon.json": {
-        2: [("morph", 0.78), ("excPos", 0.26), ("outputGain", 0.14)],
-        4: [("wgDispersion", 0.86), ("wgDamp", 0.72), ("vpmDirect", 0.52)],
-        7: [("motion", -0.76), ("wgDamp", 0.48), ("outputGain", -0.12)],
-    },
-    "73-cathedral-4bar-choir-pulse.json": {
-        6: [("formantVowel", 0.82), ("formantShift", -0.48), ("outputGain", -0.28)],
-        7: [("motion", -0.76), ("wgDamp", 0.48), ("outputGain", -0.10)],
-    },
-}
-
-
-# A product rename must not reshuffle the eight control labels players learned on these patches.
-FIXED_LABELS = {
-    "Sub Vitrelith Reese": "Open Warp Fold Tension Thump Vowel Punch Chamber",
-    "Vitrelith Anthem Lead": "Warm Warp Fold Bow Warmth Talk Tight Width",
-    "Vitrelith 2-Bar Shimmer Arp": "Edge Evolve Bite Wire Wood Air Groove Chamber",
-}
-
-
-def pick_macro_names(preset: dict) -> list[str]:
-    if preset.get("name") in FIXED_LABELS:
-        return FIXED_LABELS[preset["name"]].split()
-    cat = preset.get("category", "Init")
-    pools = SLOT_WORD_POOLS.get(cat, SLOT_WORD_POOLS["Init"])
-    name = preset.get("name", "Init")
-    params = preset.get("params", {})
-    h = hashlib.sha256(name.encode("utf-8")).digest()
-
-    filt_model = str(params.get("filtModel", "Warm LP 24"))
-    filt_cut = float(params.get("filtCutoff", 8500.0))
-    amp_sus = float(params.get("ampSustain", 0.78))
-    tank_mix = float(params.get("tankMix", 0.18))
-
-    out: list[str] = []
-    used: set[str] = set()
-    for slot in range(8):
-        pool = list(pools[slot])
-        if slot == 0 and filt_cut > 4200.0 and filt_model not in ("HP 24", "BP 24", "Notch", "Morph 12", "Bypass"):
-            pool = DARKEN_WORDS
-        elif slot == 6:
-            if cat == "Sequences":
-                pool = list(pools[slot])
-            else:
-                pool = SHORTEN_WORDS if (cat in ("Pads", "Leads", "Init") or amp_sus >= 0.50) else LENGTH_WORDS
-        elif slot == 7 and tank_mix > 0.42:
-            pool = DRY_SPACE_WORDS
-
-        idx = h[slot] % len(pool)
-        choice = pool[idx]
-        if choice in used:
-            for alt in pool:
-                if alt not in used:
-                    choice = alt
-                    break
-        used.add(choice)
-        out.append(choice)
-    return out
-
-
-def build_macro_routes(preset: dict) -> tuple[list[str], list[Route]]:
-    cat = preset.get("category", "Init")
-    fname = preset.get("filename", "")
-    params = preset.get("params", {})
-    names = pick_macro_names(preset)
-
-    filt_model = str(params.get("filtModel", "Warm LP 24"))
-    filt_cut = float(params.get("filtCutoff", 8500.0))
-    filt_res = float(params.get("filtRes", 0.20))
-    filt_drv = float(params.get("filtDrive", 0.16))
-    vpm_idx = float(params.get("vpmIndex", 0.30))
-    vpm_fb = float(params.get("vpmFeedback", 0.16))
-    vpm_shp = float(params.get("vpmShape", 0.22))
-    vpm_ratio = float(params.get("vpmRatio", 12.0))
-    wg_model = str(params.get("wgModel", "Pluck String"))
-    wg_disp = float(params.get("wgDispersion", 0.22))
-    wg_damp = float(params.get("wgDamp", 0.34))
-    wg_nl = float(params.get("wgNonlin", 0.24))
-    res_rt = str(params.get("resRouting", "Series"))
-    body_inh = float(params.get("bodyInharm", 0.0))
-    body_tilt = float(params.get("bodyTilt", 0.10))
-    body_tune = float(params.get("bodyTune", 0.0))
-    body_lvl = float(params.get("bodyLevel", 0.58))
-    form_mix = float(params.get("formantMix", 0.28))
-    form_vwl = float(params.get("formantVowel", 0.35))
-    form_shf = float(params.get("formantShift", 0.0))
-    amp_sus = float(params.get("ampSustain", 0.78))
-    tank_mix = float(params.get("tankMix", 0.18))
-    tank_glide = float(params.get("tankGlide", 0.0))
-    sub_lvl = float(params.get("subLevel", 0.0))
-    exc_pos = float(params.get("excPos", 0.28))
-    morph_val = float(params.get("morph", 0.0))
-
-    # Strictly <= 3 routes per macro.
-    slot_routes: dict[int, list[tuple[str, float]]] = {}
-
-    # Macro 1: Primary tonal / filter sculpt (level-balanced across all 8 filter topologies!)
-    if filt_model == "BP 24":
-        slot_routes[1] = [
-            ("filtCutoff", 0.10 if filt_cut < 1200.0 else -0.10),
-            ("filtDrive", 0.68),
-            ("wgDamp", -0.52 if wg_damp > 0.34 else 0.54),
-        ]
-    elif filt_model == "HP 24":
-        slot_routes[1] = [
-            ("filtCutoff", 0.12),
-            ("wgDamp", 0.72),
-            ("filtDrive", 0.62),
-        ]
-    elif filt_model == "Notch":
-        slot_routes[1] = [
-            ("filtCutoff", 0.58 if filt_cut < 2500.0 else -0.54),
-            ("filtDrive", 0.58),
-            ("wgDamp", -0.52 if wg_damp > 0.34 else 0.56),
-        ]
-    elif filt_model == "Morph 12":
-        slot_routes[1] = [
-            ("filtDrive", 0.30 if filt_drv < 0.32 else -0.28),
-            ("filtCutoff", -0.32 if filt_cut > 1800.0 else 0.38),
-            ("outputGain", -0.08 if filt_cut <= 1800.0 else 0.04),
-        ]
-    elif filt_cut > 6800.0:
-        slot_routes[1] = [
-            ("filtCutoff", -0.78),
-            ("filtRes", 0.34 if filt_res < 0.42 else -0.24),
-            ("outputGain", 0.04),
-        ]
-    elif filt_cut > 4200.0:
-        slot_routes[1] = [
-            ("filtCutoff", -0.68),
-            ("filtRes", 0.32 if filt_res < 0.42 else -0.24),
-            ("outputGain", 0.02),
-        ]
-    elif filt_cut < 1800.0:
-        slot_routes[1] = [
-            ("filtCutoff", 0.62),
-            ("wgDamp", -0.46 if wg_damp > 0.30 else 0.50),
-            ("outputGain", -0.18),
-        ]
-    else:
-        slot_routes[1] = [
-            ("filtCutoff", 0.56),
-            ("wgDamp", -0.46 if wg_damp > 0.30 else 0.52),
-            ("outputGain", -0.14),
-        ]
-
-    # Macro 2: Physical 1-Gesture Morph + Strike Position comb sweep
-    slot_routes[2] = [
-        ("morph", 0.84 if morph_val < 0.4 else -0.76),
-        ("excPos", 0.26 if exc_pos < 0.35 else -0.24),
-        ("outputGain", -0.14 if filt_cut < 3400.0 else -0.08),
-    ]
-
-    # Macro 3: VPM Bite, Fold & Carrier Harmonics (never clamps vpmRatio at 50%!)
-    if vpm_idx > 0.46:
-        slot_routes[3] = [
-            ("vpmRatio", -0.64 if vpm_ratio >= 13.0 else 0.62),
-            ("vpmShape", 0.58 if vpm_shp < 0.46 else -0.58),
-            ("vpmFeedback", 0.56 if vpm_fb < 0.42 else -0.52),
-        ]
-    else:
-        slot_routes[3] = [
-            ("vpmIndex", 0.72),
-            ("vpmShape", 0.58),
-            ("outputGain", -0.16),
-        ]
-
-    # Macro 4: Waveguide Stiffness / Dispersion + Damping + Nonlinear Wire Tension
-    if wg_model in ("Single Reed", "Brass Lip"):
-        # Continuous reed/lip valves stay in oscillation when damping moves gently or opens!
-        slot_routes[4] = [
-            ("wgDispersion", 0.82 if wg_disp < 0.52 else -0.76),
-            ("wgNonlin", -0.58 if wg_nl > 0.44 else 0.62),
-            ("vpmFeedback", 0.68 if vpm_fb < 0.45 else -0.64),
-        ]
-    elif filt_cut < 3000.0 and filt_model != "Morph 12":
-        slot_routes[4] = [
-            ("wgDispersion", -0.76 if wg_disp > 0.52 else 0.86),
-            ("vpmFeedback", 0.78 if vpm_fb < 0.45 else -0.72),
-            ("filtDrive", 0.64 if filt_drv < 0.48 else -0.54),
-        ]
-    elif filt_model == "Morph 12":
-        slot_routes[4] = [
-            ("wgDispersion", -0.76 if wg_disp > 0.52 else 0.86),
-            ("vpmFeedback", 0.78 if vpm_fb < 0.45 else -0.72),
-            ("filtRes", 0.58 if filt_res < 0.50 else -0.48),
-        ]
-    else:
-        slot_routes[4] = [
-            ("wgDispersion", -0.78 if wg_disp > 0.52 else 0.86),
-            ("wgDamp", 0.72 if wg_damp < 0.36 else -0.68),
-            ("vpmFeedback", 0.66 if vpm_fb < 0.45 else -0.62),
-        ]
-
-    # Macro 5: Waveguide <-> 16-Mode Modal Body Material Morph (level-balanced acoustic body focus!)
-    if cat == "Bass" and sub_lvl < 0.45:
-        slot_routes[5] = [
-            ("subLevel", 0.58),
-            ("bodyInharm", 0.72 if body_inh < 0.2 else -0.72),
-            ("outputGain", -0.14),
-        ]
-    elif res_rt in ("Coupled", "Series"):
-        # Crossfade waveguide down while lifting modal body material & inharmonicity — crystal clear & level-steady!
-        slot_routes[5] = [
-            ("wgLevel", -0.76),
-            ("bodyLevel", 0.56 if body_lvl < 0.74 else 0.26),
-            ("bodyInharm", 0.78 if body_inh < 0.22 else -0.78),
-        ]
-    else:
-        slot_routes[5] = [
-            ("bodyTune", 0.36 if body_tune <= 0.0 else -0.36),
-            ("bodyInharm", 0.76 if body_inh < 0.22 else -0.76),
-            ("bodyTilt", 0.72 if body_tilt < 0.15 else -0.72),
-        ]
-
-    # Macro 6: 3-Band Parallel Formant Skirt Sweep (level-neutral vocal/metallic cavity transformation!)
-    shift_dir = 0.72 if (cat == "Leads" or form_shf < 0.0) else -0.68
-    if form_mix >= 0.48:
-        slot_routes[6] = [
-            ("formantVowel", 0.86 if form_vwl < 0.46 else -0.86),
-            ("formantShift", shift_dir),
-            ("formantMix", 0.46 if form_mix < 0.72 else -0.36),
-        ]
-    else:
-        slot_routes[6] = [
-            ("formantVowel", 0.84 if form_vwl < 0.46 else -0.84),
-            ("formantShift", shift_dir),
-            ("formantMix", 0.68),
-        ]
-
-    # Macro 7: Acoustic Ring Decay / Envelope Shape (or Groove/Motion depth on Sequences, gain-matched for rest fill!)
-    if cat == "Sequences":
-        slot_routes[7] = [
-            ("motion", -0.78),
-            ("wgDamp", 0.48 if wg_damp < 0.45 else -0.44),
-            ("outputGain", -0.32),
-        ]
-    elif cat in ("Pads", "Leads", "Init") or amp_sus >= 0.50:
-        slot_routes[7] = [
-            ("ampSustain", -0.76),
-            ("wgDecay", -0.68),
-            ("wgDamp", 0.48 if wg_damp < 0.50 else -0.46),
-        ]
-    else:
-        slot_routes[7] = [
-            ("ampRelease", 0.68),
-            ("wgDecay", 0.74),
-            ("outputGain", -0.14),
-        ]
-
-    # Macro 8: Spatial Acoustic Chamber & Glide Shimmer Tank
-    if tank_mix > 0.42:
-        slot_routes[8] = [
-            ("tankMix", -0.68),
-            ("stereoWidth", -0.52),
-            ("roomMix", -0.48),
-        ]
-    else:
-        slot_routes[8] = [
-            ("tankMix", 0.74),
-            ("tankGlide", 0.58 if abs(tank_glide) < 4.0 else -0.58),
-            ("tankDecay", 0.48 if cat == "Leads" else 0.36),
-        ]
-
-    if fname in PER_PRESET_TWEAKS:
-        slot_routes.update(PER_PRESET_TWEAKS[fname])
-
-    routes: list[Route] = []
-    for m in range(1, 9):
-        for dest, amt in slot_routes[m]:
-            if abs(amt) >= 0.01:
-                routes.append(rounded_route(f"Macro {m}", dest, max(-1.0, min(1.0, amt))))
-
-    return names, routes
-
-
-# Keep the original macro voicings independent of how many expression routes a sound has.
-OMIT = {
-    "01-berlin-pipe-stab.json": {("Macro 8", "tankDecay")},
-    "02-rubber-tube-hook.json": {("Macro 8", "tankDecay")},
-    "03-chrome-modular-pluck.json": {("Macro 8", "tankDecay")},
-    "04-acid-lip-sequence.json": {("Macro 8", "tankDecay")},
-    "05-warehouse-dub-cavity.json": {("Macro 8", "roomMix")},
-    "06-polyrhythm-free-eg.json": {("Macro 8", "tankDecay")},
-    "11-sub-vitrelith-reese.json": {("Macro 8", "tankDecay")},
-    "12-bow-snarl-growl.json": {("Macro 8", "tankDecay")},
-    "13-talking-formant-bass.json": {("Macro 8", "tankDecay")},
-    "21-quartz-marimba-keys.json": {("Macro 8", "tankDecay")},
-    "30-rose-crystal-ep.json": {("Macro 8", "tankDecay")},
-    "31-stretched-latex-snap.json": {("Macro 8", "tankDecay")},
-    "32-chrome-shatter-hit.json": {("Macro 8", "tankDecay")},
-    "49-cerise-glass-choir.json": {("Macro 8", "roomMix")},
-    "50-breath-reed-solo.json": {("Macro 8", "tankDecay")},
-    "51-muted-brass-flare.json": {("Macro 8", "tankDecay")},
-    "52-cyber-cello-mpe.json": {("Macro 8", "tankDecay")},
-    "53-sync-vpm-screamer.json": {("Macro 8", "tankDecay")},
-    "58-berlin-1bar-pulse.json": {("Macro 8", "tankDecay")},
-    "59-acid-1bar-squelch.json": {("Macro 8", "tankDecay")},
-    "60-euclidean-1bar-latex.json": {("Macro 8", "tankDecay")},
-    "64-chrome-2bar-polyrhythm.json": {("Macro 8", "tankDecay")},
-    "67-broken-2bar-idm-scatter.json": {("Macro 8", "tankDecay")},
-    "69-hypnotic-4bar-tunnel.json": {("Macro 8", "tankDecay")},
-    "70-berlin-4bar-morph-seq.json": {("Macro 8", "tankDecay")},
-    "71-neuro-4bar-reese-phrase.json": {("Macro 8", "tankDecay")},
-    "72-chladni-4bar-bell-canon.json": {("Macro 8", "roomMix")},
+    "08-steel-tension-arp.json": [
+        ("Tarnish", {"filtCutoff": (-0.68, EARLY), "filtRes": 0.32, "wgDispersion": (0.48, LATE), "outputGain": 0.02}),
+        ("Shape", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.08}),
+        ("Grind", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.06}),
+        ("Spire", {"wgDispersion": (-0.78, EASE), "wgDamp": 0.72, "vpmFeedback": 0.66}),
+        ("Plate", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Vowel", {"formantVowel": (-0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Tail", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Hall", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "09-concrete-chord-pulse.json": [
+        ("Lunge", {"filtCutoff": (0.08, EARLY), "wgDamp": -0.46, "morph": (0.36, LATE), "outputGain": 0.16}),
+        ("Morph", {"morph": (0.84, EASE), "excPos": -0.24, "outputGain": -0.14}),
+        ("Bite", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Wire", {"wgDispersion": (0.86, EASE), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Wood", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.26, "bodyInharm": 0.78}),
+        ("Skirt", {"formantVowel": (-0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Tail", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Space", {"tankMix": (0.74, EASE), "tankGlide": -0.58, "tankDecay": 0.36}),
+    ],
+    "10-phase-reed-acid.json": [
+        ("Snarl", {"filtCutoff": (0.62, EARLY), "wgDamp": -0.46, "formantVowel": (0.54, LATE), "outputGain": -0.18}),
+        ("Shape", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Fold", {"vpmRatio": (0.62, EASE), "vpmShape": -0.58, "vpmFeedback": 0.56}),
+        ("Steel", {"wgDispersion": (0.82, EASE), "wgNonlin": -0.58, "vpmFeedback": 0.68}),
+        ("Wood", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Skirt", {"formantVowel": (0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Tail", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Halo", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "11-sub-vitrelith-reese.json": [
+        ("Howl", {"filtCutoff": (0.62, EARLY), "wgDamp": -0.46, "vpmIndex": (0.27, LATE), "outputGain": -0.18}),
+        ("Warp", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.14}),
+        ("Fold", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Tension", {"wgDispersion": (0.86, EARLY), "vpmFeedback": 0.64, "outputGain": -0.08}),
+        ("Thump", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Vowel", {"formantVowel": (0.84, EARLY), "formantShift": 0.72, "formantMix": 0.68}),
+        (
+            "Punch",
+            {"ampSustain": (-0.76, EARLY), "wgDecay": -0.68, "wgDamp": 0.48, "ampDecay": -0.73, "ampRelease": -0.57},
+        ),
+        ("Chamber", {"tankMix": (0.74, EARLY), "tankGlide": 0.58}),
+    ],
+    "12-bow-snarl-growl.json": [
+        ("Rip", {"filtCutoff": (0.56, EARLY), "wgDamp": 0.52, "excNoiseAmt": (0.44, LATE), "outputGain": -0.14}),
+        ("Warp", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Snarl", {"vpmRatio": (0.62, EASE), "vpmShape": -0.58, "vpmFeedback": -0.52}),
+        ("Wire", {"wgDispersion": (0.86, EASE), "vpmFeedback": -0.58, "outputGain": -0.08}),
+        ("Body", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.58, "bodyTune": 0.48}),
+        ("Hollow", {"formantVowel": (0.86, EASE), "formantShift": 0.72, "formantMix": 0.46}),
+        ("Tight", {"ampSustain": (-0.76, EASE), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Spread", {"tankMix": (0.74, EASE), "tankGlide": 0.58}),
+    ],
+    "13-talking-formant-bass.json": [
+        ("Jaw", {"filtCutoff": (0.56, EARLY), "wgDamp": 0.52, "formantShift": (0.26, LATE), "outputGain": -0.14}),
+        ("Morph", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.08}),
+        ("Fuzz", {"vpmRatio": (0.62, EARLY), "vpmShape": -0.58, "vpmFeedback": 0.56}),
+        ("Tension", {"wgDispersion": (0.82, EARLY), "wgNonlin": -0.58, "vpmFeedback": 0.68, "vpmIndex": (0.31, LATE)}),
+        ("Body", {"bodyTune": (0.42, EARLY), "bodyInharm": 0.82, "bodyLevel": 0.56}),
+        ("Talk", {"formantVowel": (0.86, EARLY), "formantShift": 0.72, "formantMix": -0.36}),
+        ("Snap", {"ampSustain": (-0.76, EARLY), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Halo", {"tankMix": (0.74, EARLY), "tankGlide": 0.58}),
+    ],
+    "14-dispersed-comb-reese.json": [
+        ("Slit", {"filtCutoff": (0.58, EARLY), "filtDrive": 0.58, "wgDamp": 0.56}),
+        ("Twist", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Vpm", {"vpmRatio": (0.62, EASE), "vpmShape": 0.58, "vpmFeedback": -0.52}),
+        ("Metal", {"wgDispersion": (-0.76, EASE), "vpmFeedback": -0.68, "outputGain": -0.08}),
+        ("Thump", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": -0.78}),
+        ("Nasal", {"formantVowel": (-0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Snap", {"ampSustain": (-0.76, EASE), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Hall", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "15-halftime-latex-weight.json": [
+        ("Stretch", {"filtCutoff": (0.62, EARLY), "wgDamp": -0.46, "bodyInharm": (0.32, LATE), "outputGain": -0.18}),
+        ("Drive", {"morph": (0.84, EASE), "excPos": -0.24, "outputGain": -0.14}),
+        ("Fuzz", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Comb", {"wgDispersion": (0.86, EASE), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Sub", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Hollow", {"formantVowel": (-0.84, EASE), "formantShift": 0.72, "formantMix": 0.68}),
+        ("Snap", {"ampSustain": (-0.76, EASE), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Width", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "16-neuro-wire-stinger.json": [
+        ("Sting", {"filtCutoff": (0.56, EARLY), "wgDamp": 0.52, "excPos": (0.28, LATE), "outputGain": -0.14}),
+        ("Warp", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Fuzz", {"vpmRatio": (-0.64, EASE), "vpmShape": -0.58, "vpmFeedback": 0.56}),
+        ("Stiff", {"wgDispersion": (-0.76, EASE), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Chest", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": -0.78}),
+        ("Throat", {"formantVowel": (-0.86, EASE), "formantShift": -0.68, "formantMix": 0.46}),
+        ("Decay", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Chamber", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "17-reed-foghorn-sub.json": [
+        ("Blast", {"filtCutoff": (0.62, EARLY), "wgDamp": -0.46, "vpmFeedback": (0.36, LATE), "outputGain": -0.18}),
+        ("Twist", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Fuzz", {"vpmRatio": (0.62, EASE), "vpmShape": -0.58, "vpmFeedback": -0.52}),
+        ("Metal", {"wgDispersion": (0.82, EASE), "wgNonlin": -0.58, "vpmFeedback": -0.64}),
+        ("Body", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Hollow", {"formantVowel": (-0.86, EASE), "formantShift": 0.72, "formantMix": 0.46}),
+        ("Snap", {"ampSustain": (-0.76, EASE), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Chamber", {"tankMix": (0.74, EASE), "tankGlide": -0.58, "tankDecay": 0.36}),
+    ],
+    "18-chrome-neuro-roller.json": [
+        ("Growl", {"filtDrive": (0.3, EARLY), "filtCutoff": 0.38, "vpmFeedback": (0.36, LATE), "outputGain": -0.08}),
+        ("Drive", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.14}),
+        ("Grit", {"vpmRatio": (0.62, EARLY), "vpmShape": -0.58, "vpmFeedback": 0.56}),
+        ("Steel", {"wgDispersion": (0.86, EARLY), "vpmFeedback": 0.78, "filtRes": 0.58, "bodyTune": (0.24, LATE)}),
+        ("Depth", {"bodyTune": (0.36, EARLY), "bodyInharm": 0.76, "bodyTilt": 0.72}),
+        ("Talk", {"formantVowel": (-0.84, EARLY), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Tight", {"ampSustain": (-0.76, EARLY), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Chamber", {"tankMix": (0.74, EARLY), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "19-hollow-bridge-sub.json": [
+        ("Hollow", {"filtCutoff": (0.62, EARLY), "wgDamp": -0.46, "bodyMorph": (0.34, LATE), "outputGain": -0.18}),
+        ("Morph", {"morph": (0.84, EASE), "excPos": -0.24, "outputGain": -0.14}),
+        ("Fuzz", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Steel", {"wgDispersion": (0.86, EASE), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Sub", {"bodyTune": (0.36, EASE), "bodyInharm": 0.76, "bodyTilt": 0.72}),
+        ("Vowel", {"formantVowel": (-0.84, EASE), "formantShift": 0.72, "formantMix": 0.68}),
+        ("Punch", {"ampSustain": (-0.76, EASE), "wgDecay": -0.68, "wgDamp": -0.46}),
+        ("Width", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "20-grit-throat-morph.json": [
+        (
+            "Fangs",
+            {
+                "filtCutoff": (0.56, EARLY),
+                "wgDamp": 0.52,
+                "formantMix": (0.26, LATE),
+                "vpmIndex": 0.22,
+                "outputGain": -0.14,
+            },
+        ),
+        ("Mutate", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.24}),
+        ("Fold", {"vpmRatio": (0.62, EARLY), "vpmShape": -0.58, "vpmFeedback": -0.52}),
+        ("Steel", {"wgDispersion": (0.86, EARLY), "vpmFeedback": 0.78, "filtDrive": -0.54, "outputGain": -0.07}),
+        ("Weight", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Formant", {"formantVowel": (-0.86, EARLY), "formantShift": 0.72, "formantMix": -0.36}),
+        ("Short", {"ampSustain": (-0.76, EARLY), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Width", {"tankMix": (0.74, EARLY), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "21-quartz-marimba-keys.json": [
+        ("Felt", {"filtCutoff": (-0.78, EARLY), "filtRes": 0.34, "excHardness": (0.48, LATE), "outputGain": 0.04}),
+        ("Morph", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.08}),
+        ("Vpm", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Koto", {"wgDispersion": (0.86, EASE), "wgDamp": -0.68, "vpmFeedback": 0.66}),
+        ("Body", {"bodyTune": (0.36, EASE), "bodyInharm": 0.76, "bodyTilt": -0.72}),
+        ("Breath", {"formantVowel": (0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Tail", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Chamber", {"tankMix": (0.74, EASE), "tankGlide": 0.58}),
+    ],
+    "22-electric-tine-wire.json": [
+        ("Brass", {"filtCutoff": (-0.68, EARLY), "filtRes": 0.32, "vpmIndex": (0.27, LATE), "outputGain": 0.02}),
+        ("Material", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.08}),
+        ("Fold", {"vpmIndex": (0.56, EASE), "vpmFeedback": 0.62, "outputGain": -0.14}),
+        ("Wire", {"wgDispersion": (0.86, EASE), "wgDamp": 0.72, "vpmDirect": 0.56}),
+        ("Body", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Breath", {"formantVowel": (0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Tail", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Hall", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "23-latex-house-stab.json": [
+        ("Twang", {"filtCutoff": (0.56, EARLY), "wgDamp": -0.46, "wgNonlin": (0.36, LATE), "outputGain": -0.14}),
+        ("Glass", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Bell", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Edge", {"wgDispersion": (0.86, EASE), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Plate", {"bodyTune": (0.36, EASE), "bodyInharm": 0.76, "bodyTilt": 0.72}),
+        ("Breath", {"formantVowel": (0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Release", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Tank", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "24-glass-bell-keys.json": [
+        ("Milk", {"filtCutoff": (-0.78, EARLY), "filtRes": 0.34, "tankMix": (0.34, LATE), "outputGain": 0.04}),
+        ("Shift", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.08}),
+        ("Vpm", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Steel", {"wgDispersion": (0.86, EARLY), "wgDamp": 0.72, "vpmFeedback": 0.66, "bodyTune": (0.21, LATE)}),
+        ("Plate", {"bodyTune": (0.36, EARLY), "bodyInharm": 0.76, "bodyTilt": -0.72}),
+        ("Air", {"formantVowel": (0.84, EARLY), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Release", {"ampRelease": (0.68, EARLY), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Tank", {"tankMix": (0.74, EARLY), "tankGlide": -0.58, "tankDecay": 0.36}),
+    ],
+    "25-garage-organ-bore.json": [
+        ("Cavity", {"filtCutoff": (0.56, EARLY), "wgDamp": -0.46, "bodyTune": (0.29, LATE), "outputGain": -0.14}),
+        ("Morph", {"morph": (0.84, EASE), "excPos": -0.24, "outputGain": -0.14}),
+        ("Bite", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Koto", {"wgDispersion": (0.86, EASE), "wgDamp": -0.68, "vpmFeedback": 0.66}),
+        ("Plate", {"bodyTune": (0.36, EASE), "bodyInharm": 0.76, "bodyTilt": 0.72}),
+        ("Formant", {"formantVowel": (-0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Snap", {"ampSustain": (-0.76, EASE), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Halo", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "26-velvet-kalimba-pluck.json": [
+        ("Suede", {"filtCutoff": (-0.68, EARLY), "filtRes": 0.32, "excPos": (0.28, LATE), "outputGain": -0.05}),
+        ("Glass", {"morph": (0.84, EASE), "excPos": -0.24, "outputGain": -0.08}),
+        ("Chime", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Steel", {"wgDispersion": (0.86, EASE), "wgDamp": -0.68, "vpmFeedback": 0.66}),
+        ("Body", {"bodyTune": (0.36, EASE), "bodyInharm": 0.76, "outputGain": -0.08}),
+        ("Bloom", {"formantVowel": (-0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Ring", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Echo", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "27-liquid-steel-chords.json": [
+        ("Wash", {"filtCutoff": (-0.68, EARLY), "filtRes": 0.32, "bodyMorph": (0.34, LATE), "outputGain": 0.02}),
+        ("Material", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.08}),
+        ("Shimmer", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Stiff", {"wgDispersion": (0.86, EASE), "wgDamp": 0.72, "vpmFeedback": 0.66}),
+        ("Bar", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Air", {"formantVowel": (0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Decay", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Echo", {"tankMix": (0.74, EASE), "tankGlide": -0.58, "tankDecay": 0.36}),
+    ],
+    "28-koto-dispersion-harp.json": [
+        ("Koto", {"filtCutoff": (-0.78, EARLY), "filtRes": 0.34, "bodyInharm": (0.32, LATE), "outputGain": 0.04}),
+        ("Tine", {"morph": (0.76, EASE), "excPos": 0.26, "outputGain": -0.32}),
+        ("Vpm", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Stiff", {"wgDispersion": (-0.78, EASE), "wgDamp": 0.72, "vpmFeedback": 0.66}),
+        ("Warmth", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Air", {"formantVowel": (0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Ring", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Tank", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "29-glossy-vpm-clav.json": [
+        ("Quack", {"filtCutoff": (0.56, EARLY), "wgDamp": -0.46, "bodyTilt": (0.42, LATE), "outputGain": -0.14}),
+        ("Tine", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.08}),
+        ("Bite", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Edge", {"wgDispersion": (0.86, EASE), "wgDamp": 0.72, "vpmFeedback": 0.66}),
+        ("Wood", {"bodyTune": (0.36, EASE), "bodyInharm": 0.76, "bodyTilt": 0.72}),
+        ("Formant", {"formantVowel": (0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Release", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Halo", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "30-rose-crystal-ep.json": [
+        ("Rose", {"filtCutoff": (-0.78, EARLY), "filtRes": 0.34, "formantVowel": (0.54, LATE), "outputGain": 0.04}),
+        ("Morph", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.08}),
+        ("Bell", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Steel", {"wgDispersion": (0.86, EARLY), "wgDamp": 0.72, "vpmFeedback": 0.66, "vpmIndex": (0.28, LATE)}),
+        ("Wood", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Breath", {"formantVowel": (0.84, EARLY), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Pluck", {"ampSustain": (-0.76, EARLY), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Hall", {"tankMix": (0.74, EARLY), "tankGlide": -0.58}),
+    ],
+    "31-stretched-latex-snap.json": [
+        ("Flex", {"filtCutoff": (0.56, EARLY), "wgDamp": -0.46, "wgDecay": (-0.54, LATE), "outputGain": -0.14}),
+        ("Shift", {"morph": (0.84, EARLY), "excPos": -0.24, "outputGain": -0.08}),
+        ("Vpm", {"vpmRatio": (-0.64, EARLY), "vpmShape": -0.58, "vpmFeedback": 0.56}),
+        ("Stiff", {"wgDispersion": (0.86, EARLY), "wgDamp": -0.68, "vpmFeedback": 0.66, "bodyTune": (0.33, LATE)}),
+        ("Node", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.26, "bodyInharm": -0.78}),
+        ("Skirt", {"formantVowel": (0.84, EARLY), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Release", {"ampRelease": (0.68, EARLY), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Chamber", {"tankMix": (0.74, EARLY), "tankGlide": 0.58}),
+    ],
+    "32-chrome-shatter-hit.json": [
+        ("Muffle", {"filtCutoff": (-0.78, EARLY), "filtRes": 0.16, "excNoiseAmt": (0.44, LATE), "outputGain": -0.08}),
+        ("Warp", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.08}),
+        ("Fold", {"vpmRatio": (-0.64, EASE), "vpmShape": -0.58, "vpmFeedback": 0.56}),
+        ("Shatter", {"wgDispersion": (-0.78, EASE), "wgDamp": 0.72, "vpmFeedback": 0.66}),
+        ("Body", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.26, "bodyInharm": -0.78}),
+        ("Skirt", {"formantVowel": (-0.86, EASE), "formantShift": -0.68, "formantMix": 0.46}),
+        ("Ring", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Shimmer", {"tankMix": (0.74, EASE), "tankGlide": 0.58}),
+    ],
+    "33-bowed-glass-fracture.json": [
+        (
+            "Crack",
+            {
+                "filtCutoff": (0.06, EARLY),
+                "wgDamp": 0.56,
+                "filtDrive": (0.36, LATE),
+                "excNoiseAmt": (0.44, LATE),
+                "outputGain": 0.16,
+            },
+        ),
+        ("Latex", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.14}),
+        ("Grit", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Stiff", {"wgDispersion": (-0.76, EARLY), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Strike", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.26, "bodyInharm": -0.78}),
+        ("Skirt", {"formantVowel": (-0.84, EARLY), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Decay", {"ampRelease": (0.68, EARLY), "wgDecay": 0.74, "outputGain": -0.23}),
+        ("Halo", {"tankMix": (0.74, EARLY), "tankGlide": -0.58, "tankDecay": 0.36}),
+    ],
+    "34-alien-chladni-perc.json": [
+        ("Scatter", {"filtDrive": (0.3, EARLY), "filtCutoff": -0.32, "excPos": (0.28, LATE), "outputGain": 0.04}),
+        ("Latex", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Bite", {"vpmRatio": (-0.64, EASE), "vpmShape": -0.58, "vpmFeedback": 0.56}),
+        ("Wire", {"wgDispersion": (-0.76, EASE), "vpmFeedback": 0.78, "filtRes": 0.58}),
+        ("Node", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.26, "bodyInharm": -0.78}),
+        ("Hollow", {"formantVowel": (-0.86, EASE), "formantShift": -0.68, "formantMix": 0.46}),
+        ("Ring", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Width", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "35-liquid-mercury-drop.json": [
+        ("Drip", {"filtCutoff": (0.08, EARLY), "wgDamp": -0.44, "vpmFine": (0.41, LATE), "outputGain": 0.16}),
+        ("Latex", {"morph": (0.84, EASE), "excPos": -0.24, "outputGain": -0.14}),
+        ("Fold", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Inharm", {"wgDispersion": (0.86, EASE), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Strike", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.26, "bodyInharm": -0.78}),
+        ("Formant", {"formantVowel": (0.86, EASE), "formantShift": -0.68, "formantMix": 0.46}),
+        ("Decay", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Halo", {"tankMix": (0.74, EASE), "tankGlide": -0.58, "tankDecay": 0.36}),
+    ],
+    "36-coupled-plate-clang.json": [
+        ("Gong", {"filtCutoff": (-0.78, EARLY), "filtRes": 0.34, "bodyTune": (0.29, LATE), "outputGain": 0.04}),
+        ("Morph", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.14}),
+        ("Sync", {"vpmRatio": (-0.64, EARLY), "vpmShape": -0.58, "vpmFeedback": -0.52}),
+        ("Wire", {"wgDispersion": (-0.78, EARLY), "wgDamp": 0.72, "vpmFeedback": 0.66}),
+        ("Drum", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.26, "bodyInharm": -0.78}),
+        (
+            "Drop",
+            {"formantVowel": (-0.84, EARLY), "formantShift": -0.68, "formantMix": (0.68, LATE), "outputGain": -0.17},
+        ),
+        ("Release", {"ampRelease": (0.68, EARLY), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Hall", {"tankMix": (0.74, EARLY), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "37-micro-pitch-rain.json": [
+        ("Mist", {"filtCutoff": (-0.78, EARLY), "filtRes": 0.34, "bodyTilt": (0.42, LATE), "outputGain": 0.04}),
+        ("Warp", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.08}),
+        ("Vpm", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.62, "vpmDirect": 0.42}),
+        ("Inharm", {"wgDispersion": (0.86, EARLY), "wgDamp": 0.72, "vpmFeedback": 0.66}),
+        ("Body", {"bodyTune": (0.36, EARLY), "bodyInharm": -0.76, "bodyTilt": -0.72}),
+        ("Vowel", {"formantVowel": (0.84, EARLY), "formantShift": -0.68, "formantMix": 0.68, "outputGain": -0.09}),
+        ("Decay", {"ampRelease": (0.68, EARLY), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Close", {"tankMix": (-0.68, EARLY), "stereoWidth": -0.52, "roomMix": -0.48}),
+    ],
+    "38-stick-slip-swarm.json": [
+        ("Saw", {"filtDrive": (0.3, EARLY), "filtCutoff": -0.32, "vpmIndex": (0.27, LATE), "outputGain": 0.04}),
+        ("Shift", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Grit", {"vpmRatio": (-0.64, EASE), "vpmShape": 0.58, "vpmFeedback": 0.56}),
+        ("Shatter", {"wgDispersion": (0.86, EASE), "vpmFeedback": 0.78, "filtRes": 0.58}),
+        ("Body", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.26, "bodyInharm": -0.78}),
+        ("Hollow", {"formantVowel": (-0.86, EASE), "formantShift": -0.68, "formantMix": 0.46}),
+        ("Tail", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Space", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "39-hollow-bamboo-glitch.json": [
+        ("Bamboo", {"filtCutoff": (-0.68, EARLY), "filtRes": 0.32, "wgNonlin": (0.36, LATE), "outputGain": 0.02}),
+        ("Mutate", {"morph": (0.84, EARLY), "excPos": -0.24, "outputGain": -0.08}),
+        ("Sync", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Metal", {"wgDispersion": (0.86, EARLY), "wgDamp": -0.68, "vpmFeedback": 0.66, "vpmIndex": (0.36, LATE)}),
+        ("Plate", {"bodyTune": (0.36, EARLY), "bodyInharm": 0.76, "bodyTilt": 0.72, "outputGain": -0.05}),
+        ("Drop", {"formantVowel": (-0.84, EARLY), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Ring", {"ampRelease": (0.68, EARLY), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Shimmer", {"tankMix": (0.74, EARLY), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "40-sub-membrane-thwack.json": [
+        (
+            "Heel",
+            {
+                "filtCutoff": (0.56, EARLY),
+                "wgDamp": -0.46,
+                "bodyLevel": (0.29, LATE),
+                "vpmIndex": 0.33,
+                "outputGain": -0.14,
+            },
+        ),
+        ("Chrome", {"morph": (0.84, EASE), "excPos": -0.24, "outputGain": -0.14}),
+        ("Fold", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Wire", {"wgDispersion": (0.86, EASE), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Body", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.26, "bodyInharm": 0.78}),
+        ("Vowel", {"formantVowel": (-0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Sustain", {"ampRelease": (0.68, EASE), "wgDecay": 0.74, "outputGain": -0.14}),
+        ("Shimmer", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "41-breath-formant-choir.json": [
+        ("Breeze", {"filtCutoff": (-0.68, EARLY), "filtRes": 0.32, "formantMix": (-0.28, LATE), "outputGain": -0.05}),
+        ("Drift", {"morph": (0.84, EARLY), "excPos": -0.24, "outputGain": -0.08}),
+        ("Vpm", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.06}),
+        ("Wire", {"wgDispersion": (0.86, EARLY), "wgDamp": 0.72, "vpmFeedback": 0.66}),
+        ("Wood", {"bodyTune": (0.36, EARLY), "bodyInharm": 0.76, "bodyTilt": 0.72}),
+        ("Breath", {"formantVowel": (0.86, EARLY), "formantShift": -0.68, "formantMix": -0.36}),
+        ("Snap", {"ampSustain": (-0.76, EARLY), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Focus", {"tankMix": (-0.68, EARLY), "stereoWidth": -0.52, "roomMix": -0.48, "outputGain": -0.08}),
+    ],
+    "42-bowed-crystal-cathedral.json": [
+        ("Veil", {"filtCutoff": (-0.78, EARLY), "filtRes": 0.34, "formantShift": (0.26, LATE), "outputGain": 0.04}),
+        ("Color", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.08}),
+        ("Vpm", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Tension", {"wgDispersion": (0.86, EARLY), "wgDamp": 0.74, "vpmDirect": 0.54}),
+        ("Body", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.26, "bodyInharm": 0.78}),
+        ("Formant", {"formantVowel": (0.84, EARLY), "formantShift": -0.68, "formantMix": 0.68}),
+        (
+            "Punch",
+            {"ampSustain": (-0.57, EARLY), "wgDecay": -0.58, "wgDamp": 0.45, "ampDecay": -0.56, "ampAttack": -0.72},
+        ),
+        ("Intimate", {"tankMix": (-0.68, EARLY), "stereoWidth": -0.52, "roomMix": -0.48}),
+    ],
+    "43-chladni-harmonic-cloud.json": [
+        ("Drift", {"filtCutoff": (-0.68, EARLY), "filtRes": 0.32, "bodyLevel": (0.29, LATE), "outputGain": 0.02}),
+        ("Cloud", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.08}),
+        ("Fold", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Crystal", {"wgDispersion": (0.86, EARLY), "wgDamp": 0.72, "vpmDirect": 0.54}),
+        ("Plate", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.26, "bodyInharm": 0.78}),
+        ("Breath", {"formantVowel": (0.86, EARLY), "formantShift": -0.68, "formantMix": 0.46}),
+        (
+            "Punch",
+            {"ampSustain": (-0.54, EARLY), "wgDecay": -0.57, "wgDamp": 0.44, "ampDecay": -0.58, "ampAttack": -0.68},
+        ),
+        ("Intimate", {"tankMix": (-0.68, EARLY), "stereoWidth": -0.52, "roomMix": -0.48}),
+    ],
+    "44-shimmer-tank-strings.json": [
+        (
+            "Chorus",
+            {
+                "filtCutoff": (0.56, EARLY),
+                "wgDamp": -0.46,
+                "tankMix": (0.34, LATE),
+                "bodyTilt": (0.42, LATE),
+                "outputGain": -0.14,
+            },
+        ),
+        ("Cloud", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.08}),
+        ("Silk", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Crystal", {"wgDispersion": (0.86, EASE), "wgDamp": -0.68, "vpmFeedback": 0.66}),
+        ("Depth", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Throat", {"formantVowel": (0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Pluck", {"ampSustain": (-0.76, EASE), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Tight", {"tankMix": (-0.68, EASE), "stereoWidth": -0.52, "roomMix": -0.48}),
+    ],
+    "45-hollow-wood-atmosphere.json": [
+        (
+            "Timber",
+            {
+                "filtCutoff": (0.56, EARLY),
+                "wgDamp": -0.46,
+                "wgDispersion": (0.48, LATE),
+                "excHardness": (0.48, LATE),
+                "outputGain": -0.14,
+            },
+        ),
+        ("Evolve", {"morph": (0.84, EASE), "excPos": -0.24, "outputGain": -0.14}),
+        ("Shimmer", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Stiff", {"wgDispersion": (0.82, EASE), "wgNonlin": 0.62, "vpmFeedback": 0.68}),
+        ("Body", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.26, "bodyInharm": 0.78}),
+        ("Air", {"formantVowel": (-0.86, EASE), "formantShift": 0.72, "formantMix": 0.46}),
+        ("Pluck", {"ampSustain": (-0.76, EASE), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Dry", {"tankMix": (-0.68, EASE), "stereoWidth": -0.52, "roomMix": -0.48}),
+    ],
+    "46-quartz-aurora-swell.json": [
+        ("Aurora", {"filtCutoff": (-0.78, EARLY), "filtRes": 0.12, "vpmFeedback": (0.36, LATE), "outputGain": -0.1}),
+        ("Morph", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.08}),
+        ("Vpm", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": 0.05}),
+        ("Crystal", {"wgDispersion": (0.86, EARLY), "wgDamp": 0.78, "vpmShape": 0.66}),
+        ("Plate", {"bodyTune": (0.36, EARLY), "bodyInharm": 0.76, "bodyTilt": -0.72}),
+        ("Air", {"formantVowel": (0.84, EARLY), "formantShift": -0.68, "formantMix": (0.52, LATE), "outputGain": 0.17}),
+        (
+            "Short",
+            {"ampSustain": (-0.76, EARLY), "wgDecay": -0.68, "wgDamp": 0.48, "ampDecay": -0.85, "ampAttack": -0.89},
+        ),
+        ("Dry", {"tankMix": (-0.68, EARLY), "stereoWidth": -0.52, "roomMix": -0.48}),
+    ],
+    "47-velvet-bell-horizon.json": [
+        ("Haze", {"filtCutoff": (-0.68, EARLY), "filtRes": 0.32, "vpmShape": (0.41, LATE), "outputGain": -0.06}),
+        ("Morph", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.08}),
+        ("Bite", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        (
+            "Steel",
+            {
+                "wgDispersion": (0.86, EARLY),
+                "wgDamp": 0.47,
+                "vpmFeedback": 0.66,
+                "vpmIndex": (0.28, LATE),
+                "outputGain": 0.09,
+            },
+        ),
+        ("Chladni", {"wgLevel": (-0.6, EARLY), "bodyTilt": 0.76, "outputGain": -0.04}),
+        ("Choir", {"formantVowel": (-0.84, EARLY), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Short", {"ampSustain": (-0.76, EARLY), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Close", {"tankMix": (-0.68, EARLY), "stereoWidth": -0.52, "roomMix": -0.48}),
+    ],
+    "48-obsidian-sub-chamber.json": [
+        ("Vault", {"filtCutoff": (0.68, EARLY), "filtDrive": 0.68, "wgDamp": -0.62, "bodyMorph": (0.34, LATE)}),
+        ("Evolve", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Silk", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Wire", {"wgDispersion": (0.86, EASE), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Reso", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Vowel", {"formantVowel": (-0.84, EASE), "formantShift": 0.72, "formantMix": 0.68}),
+        ("Punch", {"ampSustain": (-0.76, EASE), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Close", {"tankMix": (-0.68, EASE), "stereoWidth": -0.52, "roomMix": -0.48}),
+    ],
+    "49-cerise-glass-choir.json": [
+        ("Petal", {"filtCutoff": (-0.68, EARLY), "filtRes": 0.32, "morph": (0.36, LATE), "outputGain": 0.02}),
+        ("Drift", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.08}),
+        ("Glass", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Steel", {"wgDispersion": (0.86, EARLY), "wgDamp": 0.74, "vpmDirect": 0.52}),
+        ("Depth", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.26, "bodyInharm": 0.78}),
+        ("Vowel", {"formantVowel": (0.86, EARLY), "formantShift": 0.34, "outputGain": 0.14}),
+        (
+            "Stab",
+            {"ampSustain": (-0.53, EARLY), "wgDecay": -0.63, "wgDamp": 0.43, "ampDecay": -0.57, "ampAttack": -0.74},
+        ),
+        ("Focus", {"tankMix": (-0.68, EARLY), "stereoWidth": -0.52}),
+    ],
+    "50-breath-reed-solo.json": [
+        (
+            "Lips",
+            {
+                "filtCutoff": (0.56, EARLY),
+                "wgDamp": -0.46,
+                "formantMix": (0.31, LATE),
+                "formantVowel": (0.54, LATE),
+                "outputGain": -0.14,
+            },
+        ),
+        ("Warp", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.08}),
+        ("Sync", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Horn", {"wgDispersion": (0.82, EARLY), "wgNonlin": -0.44, "vpmFeedback": 0.68}),
+        ("Chest", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Talk", {"formantVowel": (0.84, EARLY), "formantShift": 0.72, "formantMix": (0.59, LATE), "outputGain": 0.12}),
+        ("Punch", {"ampSustain": (-0.76, EARLY), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Space", {"tankMix": (0.74, EARLY), "tankGlide": 0.58}),
+    ],
+    "51-muted-brass-flare.json": [
+        (
+            "Flare",
+            {
+                "filtCutoff": (0.56, EARLY),
+                "wgDamp": -0.46,
+                "filtDrive": (0.36, LATE),
+                "filtRes": (0.4, LATE),
+                "outputGain": -0.14,
+            },
+        ),
+        ("Morph", {"morph": (0.68, EASE), "excPos": 0.22, "outputGain": -0.24}),
+        ("Snarl", {"vpmIndex": (0.66, EASE), "vpmShape": 0.6, "vpmDirect": 0.36}),
+        ("Wire", {"wgDispersion": (0.82, EASE), "wgNonlin": -0.58, "vpmFeedback": 0.68}),
+        ("Chest", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Talk", {"formantVowel": (0.86, EASE), "formantShift": 0.72, "formantMix": 0.46}),
+        ("Short", {"ampSustain": (-0.76, EASE), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Hall", {"tankMix": (0.74, EASE), "tankGlide": 0.58}),
+    ],
+    "52-cyber-cello-mpe.json": [
+        (
+            "Rosin",
+            {
+                "filtCutoff": (0.56, EARLY),
+                "wgDamp": -0.46,
+                "excPos": (0.28, LATE),
+                "wgNonlin": (0.36, LATE),
+                "outputGain": -0.14,
+            },
+        ),
+        ("Warp", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.08}),
+        ("Grit", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Metal", {"wgDispersion": (0.86, EARLY), "wgDamp": 0.72, "vpmFeedback": 0.66}),
+        ("Warmth", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        (
+            "Throat",
+            {"formantVowel": (0.84, EARLY), "formantShift": 0.72, "formantMix": (0.55, LATE), "outputGain": 0.14},
+        ),
+        ("Pluck", {"ampSustain": (-0.76, EARLY), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Chamber", {"tankMix": (0.74, EARLY), "tankGlide": 0.58}),
+    ],
+    "53-sync-vpm-screamer.json": [
+        (
+            "Blade",
+            {
+                "filtCutoff": (0.56, EARLY),
+                "wgDamp": 0.52,
+                "vpmShape": (0.41, LATE),
+                "vpmIndex": (0.27, LATE),
+                "outputGain": -0.14,
+            },
+        ),
+        ("Shift", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.14}),
+        ("Clang", {"vpmRatio": (-0.64, EARLY), "vpmShape": -0.58, "vpmFeedback": 0.56, "outputGain": -0.07}),
+        ("Wire", {"wgDispersion": (0.86, EARLY), "wgDamp": 0.72, "vpmFeedback": 0.66}),
+        ("Warmth", {"bodyTune": (0.36, EARLY), "bodyInharm": 0.76, "bodyTilt": 0.72}),
+        ("Breath", {"formantVowel": (0.84, EARLY), "formantShift": 0.72, "formantMix": 0.68}),
+        ("Snap", {"ampSustain": (-0.76, EARLY), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Chamber", {"tankMix": (0.74, EARLY), "tankGlide": 0.58}),
+    ],
+    "54-flute-glass-lead.json": [
+        (
+            "Silk",
+            {
+                "filtCutoff": (-0.78, EARLY),
+                "filtRes": 0.34,
+                "formantMix": (0.31, LATE),
+                "excNoiseAmt": (0.44, LATE),
+                "outputGain": 0.04,
+            },
+        ),
+        ("Scream", {"morph": (0.84, EARLY), "excPos": -0.24, "outputGain": -0.08}),
+        ("Sync", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Tension", {"wgDispersion": (0.86, EARLY), "wgDamp": 0.56, "vpmFeedback": 0.66, "vpmIndex": (0.32, LATE)}),
+        ("Chest", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Air", {"formantVowel": (0.84, EARLY), "formantShift": 0.72, "formantMix": (0.56, LATE), "outputGain": 0.12}),
+        ("Pluck", {"ampSustain": (-0.66, EARLY), "wgDecay": -0.58, "wgDamp": 0.42}),
+        ("Width", {"tankMix": (0.68, EARLY), "tankGlide": -0.58, "outputGain": -0.08}),
+    ],
+    "55-metallic-bow-siren.json": [
+        (
+            "Siren",
+            {
+                "filtCutoff": (-0.68, EARLY),
+                "filtRes": 0.32,
+                "formantVowel": (-0.48, LATE),
+                "vpmFeedback": (0.36, LATE),
+                "outputGain": 0.02,
+            },
+        ),
+        ("Mutate", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.08}),
+        ("Bite", {"vpmRatio": (-0.64, EASE), "vpmShape": 0.58, "vpmFeedback": 0.56}),
+        ("Horn", {"wgDispersion": (-0.8, EASE), "wgDamp": 0.74, "vpmShape": 0.64}),
+        ("Wood", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": -0.78}),
+        ("Vowel", {"formantVowel": (-0.84, EASE), "formantShift": 0.34, "outputGain": 0.14}),
+        ("Snap", {"ampSustain": (-0.66, EASE), "wgDecay": -0.58, "wgDamp": 0.42}),
+        ("Chamber", {"tankMix": (0.56, EASE), "tankGlide": -0.58, "outputGain": -0.1}),
+    ],
+    "56-formant-talk-lead.json": [
+        (
+            "Mouth",
+            {
+                "filtCutoff": (-0.68, EARLY),
+                "filtRes": 0.32,
+                "formantVowel": (0.54, LATE),
+                "formantShift": (0.26, LATE),
+                "outputGain": 0.02,
+            },
+        ),
+        ("Flare", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.08}),
+        ("Snarl", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Metal", {"wgDispersion": (0.82, EARLY), "wgNonlin": -0.58, "vpmFeedback": 0.68}),
+        ("Chest", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Throat", {"formantVowel": (0.86, EARLY), "formantShift": 0.72, "formantMix": -0.36, "outputGain": -0.21}),
+        ("Tight", {"ampSustain": (-0.76, EARLY), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Halo", {"tankMix": (0.74, EARLY), "tankGlide": 0.58, "tankDecay": 0.48}),
+    ],
+    "57-vitrelith-anthem-lead.json": [
+        (
+            "Anthem",
+            {
+                "filtCutoff": (-0.68, EARLY),
+                "filtRes": 0.32,
+                "vpmIndex": (0.27, LATE),
+                "tankMix": (0.34, LATE),
+                "outputGain": 0.02,
+            },
+        ),
+        ("Warp", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.08}),
+        ("Fold", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Bow", {"wgDispersion": (0.86, EASE), "wgDamp": 0.72, "vpmFeedback": 0.66}),
+        ("Warmth", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Talk", {"formantVowel": (0.84, EASE), "formantShift": 0.72, "formantMix": 0.68}),
+        ("Tight", {"ampSustain": (-0.76, EASE), "wgDecay": -0.68, "wgDamp": 0.48}),
+        ("Width", {"tankMix": (0.74, EASE), "tankGlide": -0.58, "tankDecay": 0.48}),
+    ],
+    "58-berlin-1bar-pulse.json": [
+        ("Steam", {"filtCutoff": (0.62, EARLY), "wgDamp": -0.46, "mod1Speed": (0.65, LATE), "outputGain": -0.18}),
+        ("Shift", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Snarl", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Stiff", {"wgDispersion": (0.86, EASE), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Melody", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.26, "bodyInharm": 0.78}),
+        ("Vowel", {"formantVowel": (-0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Groove", {"motion": (-0.78, EASE), "wgDamp": 0.48, "outputGain": -0.32}),
+        ("Space", {"tankMix": (0.74, EASE), "tankGlide": 0.58}),
+    ],
+    "59-acid-1bar-squelch.json": [
+        (
+            "Acid",
+            {
+                "filtCutoff": (0.62, EARLY),
+                "wgDamp": -0.46,
+                "filtRes": (0.4, LATE),
+                "vpmFeedback": (0.36, LATE),
+                "outputGain": -0.18,
+            },
+        ),
+        ("Mutate", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Grit", {"vpmRatio": (0.62, EASE), "vpmShape": -0.58, "vpmFeedback": -0.52}),
+        ("Wire", {"wgDispersion": (0.84, EASE), "vpmFeedback": 0.68, "filtDrive": 0.54}),
+        ("Latex", {"bodyTune": (0.36, EASE), "bodyInharm": 0.76, "bodyTilt": 0.72}),
+        ("Skirt", {"formantVowel": (0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Pulse", {"motion": (-0.78, EASE), "wgDamp": 0.48, "outputGain": -0.32}),
+        ("Dub", {"tankMix": (0.74, EASE), "tankGlide": 0.58}),
+    ],
+    "60-euclidean-1bar-latex.json": [
+        (
+            "Punch",
+            {
+                "filtCutoff": (0.56, EARLY),
+                "wgDamp": -0.46,
+                "bodyInharm": (0.32, LATE),
+                "excHardness": (0.48, LATE),
+                "outputGain": -0.14,
+            },
+        ),
+        ("Morph", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.14}),
+        ("Clang", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Wire", {"wgDispersion": (0.86, EARLY), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Latex", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.26, "bodyInharm": -0.78}),
+        ("Throat", {"formantVowel": (0.84, EARLY), "formantShift": -0.68, "formantMix": 0.68, "outputGain": -0.07}),
+        ("Snap", {"motion": (-0.78, EARLY), "wgDamp": 0.48, "outputGain": -0.32}),
+        ("Halo", {"tankMix": (0.74, EARLY), "tankGlide": 0.58}),
+    ],
+    "61-koto-1bar-arp.json": [
+        (
+            "Harp",
+            {
+                "filtCutoff": (0.56, EARLY),
+                "wgDamp": 0.52,
+                "bodyTune": (0.29, LATE),
+                "wgDispersion": (0.48, LATE),
+                "outputGain": -0.14,
+            },
+        ),
+        ("Warp", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.14}),
+        ("Bite", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.02}),
+        ("Wire", {"wgDispersion": (0.86, EARLY), "wgDamp": 0.72, "vpmFeedback": 0.66, "bodyTune": (0.29, LATE)}),
+        ("Latex", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.26, "bodyInharm": 0.78}),
+        ("Formant", {"formantVowel": (0.84, EARLY), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Pulse", {"motion": (-0.78, EARLY), "wgDamp": 0.48, "outputGain": -0.32}),
+        ("Halo", {"tankMix": (0.74, EARLY), "tankGlide": -0.58, "tankDecay": 0.36}),
+    ],
+    "62-dub-2bar-chord-skank.json": [
+        ("Skank", {"filtCutoff": (0.58, EARLY), "wgDamp": -0.46, "roomMix": (0.42, LATE), "outputGain": -0.26}),
+        ("Warp", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Bite", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Wire", {"wgDispersion": (0.86, EASE), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Plate", {"wgLevel": (-0.66, EASE), "bodyInharm": 0.78, "bodyTilt": 0.72}),
+        ("Air", {"formantVowel": (-0.84, EASE), "formantShift": 0.72, "formantMix": 0.68}),
+        ("Tight", {"motion": (-0.78, EASE), "wgDamp": 0.48, "outputGain": -0.4}),
+        ("Chamber", {"tankMix": (0.74, EASE), "tankGlide": -0.58, "tankDecay": 0.36}),
+    ],
+    "63-neuro-2bar-talk-step.json": [
+        (
+            "Chat",
+            {
+                "filtCutoff": (0.62, EARLY),
+                "wgDamp": 0.5,
+                "formantVowel": (0.54, LATE),
+                "formantShift": (0.26, LATE),
+                "outputGain": -0.18,
+            },
+        ),
+        ("Mutate", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Snarl", {"vpmRatio": (0.62, EASE), "vpmShape": -0.58, "vpmFeedback": 0.56}),
+        ("Tension", {"wgDispersion": (0.86, EASE), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Plate", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Throat", {"formantVowel": (0.86, EASE), "formantShift": 0.72, "formantMix": -0.36}),
+        ("Gate", {"motion": (-0.76, EASE), "wgDamp": 0.48, "outputGain": -0.06}),
+        ("Halo", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "64-chrome-2bar-polyrhythm.json": [
+        ("Clatter", {"filtDrive": (0.3, EARLY), "filtCutoff": -0.32, "bodyInharm": (0.32, LATE), "outputGain": 0.04}),
+        ("Morph", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Clang", {"vpmRatio": (-0.64, EASE), "vpmShape": 0.58, "vpmFeedback": 0.56}),
+        ("Spire", {"wgDispersion": (-0.76, EASE), "filtRes": 0.52, "outputGain": -0.22}),
+        ("Bell", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.26, "bodyInharm": -0.78}),
+        ("Vowel", {"formantVowel": (-0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Gate", {"motion": (-0.78, EASE), "wgDamp": 0.48, "outputGain": -0.32}),
+        ("Halo", {"tankMix": (0.74, EASE), "tankGlide": 0.58}),
+    ],
+    "65-glass-2bar-marimba-run.json": [
+        (
+            "Dance",
+            {
+                "filtCutoff": (0.56, EARLY),
+                "wgDamp": -0.46,
+                "excPos": (0.28, LATE),
+                "excHardness": (0.48, LATE),
+                "outputGain": -0.14,
+            },
+        ),
+        ("Mutate", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.08}),
+        ("Bite", {"vpmIndex": (0.7, EASE), "vpmShape": 0.56, "vpmDirect": 0.38}),
+        ("Spire", {"wgDispersion": (0.86, EASE), "wgDamp": 0.72, "vpmFeedback": 0.66}),
+        ("Bell", {"bodyTune": (0.34, EASE), "bodyInharm": 0.74, "outputGain": -0.14}),
+        ("Formant", {"formantVowel": (0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Gate", {"motion": (-0.76, EASE), "wgDamp": 0.52, "outputGain": -0.12}),
+        ("Hall", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "66-electro-2bar-reed-line.json": [
+        (
+            "Reed",
+            {
+                "filtCutoff": (0.62, EARLY),
+                "wgDamp": -0.46,
+                "formantMix": (0.31, LATE),
+                "excNoiseAmt": (0.44, LATE),
+                "outputGain": -0.18,
+            },
+        ),
+        ("Shift", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Snarl", {"vpmRatio": (0.62, EASE), "vpmShape": -0.58, "vpmFeedback": 0.56}),
+        ("Stiff", {"wgDispersion": (0.82, EASE), "wgNonlin": -0.58, "vpmFeedback": 0.68}),
+        ("Melody", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": 0.78}),
+        ("Skirt", {"formantVowel": (0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Motion", {"motion": (-0.78, EASE), "wgDamp": 0.5, "outputGain": -0.46}),
+        ("Chamber", {"tankMix": (0.74, EASE), "tankGlide": 0.58, "tankDecay": 0.36}),
+    ],
+    "67-broken-2bar-idm-scatter.json": [
+        (
+            "Slice",
+            {
+                "filtCutoff": (0.56, EARLY),
+                "wgDamp": 0.52,
+                "vpmShape": (0.41, LATE),
+                "bodyInharm": (0.32, LATE),
+                "outputGain": -0.14,
+            },
+        ),
+        ("Warp", {"morph": (0.68, EASE), "excPos": (0.24, EARLY), "outputGain": -0.68}),
+        ("Bite", {"vpmRatio": (-0.62, EASE), "vpmShape": (-0.54, EARLY), "outputGain": -0.34}),
+        ("Tension", {"wgDispersion": (-0.76, EARLY), "wgDamp": 0.62, "outputGain": -0.18}),
+        ("Bell", {"wgLevel": (-0.76, EARLY), "bodyLevel": 0.26, "bodyInharm": -0.78}),
+        ("Skirt", {"formantVowel": (-0.86, EARLY), "formantShift": -0.68, "formantMix": 0.46, "outputGain": -0.1}),
+        ("Motion", {"motion": (-0.78, EARLY), "wgDamp": 0.5, "outputGain": -0.16}),
+        ("Dub", {"tankMix": (0.74, EARLY), "tankGlide": 0.58}),
+    ],
+    "68-vitrelith-2bar-shimmer-arp.json": [
+        (
+            "Beam",
+            {
+                "filtCutoff": (0.56, EARLY),
+                "wgDamp": 0.52,
+                "bodyTilt": (0.42, LATE),
+                "tankMix": (0.34, LATE),
+                "bodyMorph": (0.34, LATE),
+                "outputGain": -0.14,
+            },
+        ),
+        ("Evolve", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.08}),
+        ("Bite", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Wire", {"wgDispersion": (0.86, EASE), "wgDamp": 0.7, "vpmDirect": 0.48}),
+        ("Wood", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.26, "bodyInharm": 0.78}),
+        ("Air", {"formantVowel": (0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Groove", {"motion": (-0.76, EASE), "wgDamp": 0.52, "outputGain": -0.14}),
+        ("Chamber", {"tankMix": (0.74, EASE), "tankGlide": -0.58, "tankDecay": 0.36}),
+    ],
+    "69-hypnotic-4bar-tunnel.json": [
+        (
+            "Tide",
+            {
+                "filtCutoff": (0.62, EARLY),
+                "wgDamp": -0.46,
+                "bodyInharm": (0.32, LATE),
+                "tankMix": (0.34, LATE),
+                "outputGain": -0.18,
+            },
+        ),
+        ("Drive", {"morph": (0.84, EARLY), "excPos": 0.26, "outputGain": -0.14}),
+        ("Grit", {"vpmIndex": (0.72, EARLY), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Tension", {"wgDispersion": (0.86, EARLY), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        (
+            "Bell",
+            {
+                "wgLevel": (-0.61, EARLY),
+                "bodyLevel": 0.21,
+                "bodyInharm": 0.68,
+                "bodyTune": (0.27, LATE),
+                "outputGain": 0.19,
+            },
+        ),
+        ("Air", {"formantVowel": (0.84, EARLY), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Snap", {"motion": (-0.78, EARLY), "wgDamp": 0.48, "outputGain": -0.32}),
+        ("Space", {"tankMix": (0.74, EARLY), "tankGlide": -0.58}),
+    ],
+    "70-berlin-4bar-morph-seq.json": [
+        ("Expand", {"filtDrive": (0.23, EARLY), "filtCutoff": 0.36, "morph": (0.42, LATE), "outputGain": 0.05}),
+        ("Morph", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Clang", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Metal", {"wgDispersion": (0.82, EASE), "vpmFeedback": 0.68, "outputGain": -0.22}),
+        ("Plate", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.26, "bodyInharm": 0.78}),
+        ("Vowel", {"formantVowel": (-0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Motion", {"motion": (-0.78, EASE), "wgDamp": 0.48, "outputGain": -0.46}),
+        ("Chamber", {"tankMix": (0.74, EASE), "tankGlide": 0.58}),
+    ],
+    "71-neuro-4bar-reese-phrase.json": [
+        (
+            "Wedge",
+            {
+                "filtCutoff": (0.62, EARLY),
+                "wgDamp": 0.5,
+                "morph": (0.36, LATE),
+                "vpmFeedback": (0.36, LATE),
+                "outputGain": -0.18,
+            },
+        ),
+        ("Drive", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Grit", {"vpmRatio": (0.62, EASE), "vpmShape": -0.58, "vpmFeedback": -0.52}),
+        ("Tension", {"wgDispersion": (0.86, EASE), "vpmFeedback": -0.72, "filtDrive": 0.64}),
+        ("Body", {"bodyTune": (0.42, EASE), "bodyInharm": 0.8, "bodyLevel": 0.54}),
+        ("Vowel", {"formantVowel": (0.86, EASE), "formantShift": 0.72, "formantMix": -0.36}),
+        ("Pulse", {"motion": (-0.76, EASE), "wgDamp": 0.48, "outputGain": -0.06}),
+        ("Space", {"tankMix": (0.74, EASE), "tankGlide": 0.58}),
+    ],
+    "72-chladni-4bar-bell-canon.json": [
+        (
+            "Peal",
+            {
+                "filtCutoff": (0.56, EARLY),
+                "wgDamp": 0.47,
+                "vpmFeedback": (0.36, LATE),
+                "bodyTune": 0.29,
+                "outputGain": 0.24,
+            },
+        ),
+        ("Warp", {"morph": (0.78, EASE), "excPos": 0.26, "outputGain": 0.28}),
+        ("Bite", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Metal", {"wgDispersion": (0.86, EASE), "wgDamp": 0.72, "vpmDirect": 0.52}),
+        ("Wood", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.26, "bodyInharm": 0.78}),
+        ("Throat", {"formantVowel": (0.84, EASE), "formantShift": -0.68, "formantMix": 0.68}),
+        ("Pulse", {"motion": (-0.76, EASE), "wgDamp": 0.48, "outputGain": -0.12}),
+        ("Dry", {"tankMix": (-0.68, EASE), "stereoWidth": -0.52}),
+    ],
+    "73-cathedral-4bar-choir-pulse.json": [
+        (
+            "Hymn",
+            {
+                "filtCutoff": (0.56, EARLY),
+                "wgDamp": 0.52,
+                "formantMix": (-0.28, LATE),
+                "tankMix": (0.34, LATE),
+                "outputGain": -0.14,
+            },
+        ),
+        ("Shift", {"morph": (0.84, EASE), "excPos": 0.26, "outputGain": -0.14}),
+        ("Grit", {"vpmIndex": (0.72, EASE), "vpmShape": 0.58, "outputGain": -0.16}),
+        ("Tension", {"wgDispersion": (0.86, EASE), "vpmFeedback": 0.78, "filtDrive": 0.64}),
+        ("Latex", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.26, "bodyInharm": 0.78}),
+        ("Skirt", {"formantVowel": (0.82, EASE), "formantShift": -0.48, "outputGain": -0.28}),
+        ("Gate", {"motion": (-0.76, EASE), "wgDamp": 0.48, "outputGain": -0.1}),
+        ("Intimate", {"tankMix": (-0.68, EASE), "stereoWidth": -0.52, "roomMix": -0.48}),
+    ],
+    "74-phantom-tines.json": [
+        ("Chisel", {"filtCutoff": (-0.54, EARLY), "bodyTune": (0.29, LATE), "vpmIndex": (0.27, LATE)}),
+        (
+            "Knock",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": -0.47,
+                "excNoiseAmt": (0.52, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Fold", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Plank", {"wgDispersion": (0.69, EARLY), "wgNonlin": 0.39, "wgDamp": 0.56, "morph": (0.42, LATE)}),
+        (
+            "Quartz",
+            {
+                "bodyTune": (0.5, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Choir",
+            {"formantVowel": (0.69, EARLY), "formantShift": 0.43, "formantMix": (0.58, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Ring",
+            {
+                "ampDecay": (0.56, EARLY),
+                "ampRelease": 0.56,
+                "ampSustain": (0.39, LATE),
+                "bodyDecay": 0.7,
+                "outputGain": -0.23,
+            },
+        ),
+        ("Close", {"tankMix": (-0.76, EARLY), "stereoWidth": -0.69, "roomMix": (-0.62, LATE), "tankDecay": -0.48}),
+    ],
+    "75-bottleneck-light.json": [
+        ("Splitter", {"filtCutoff": (0.48, EARLY), "excPos": (0.28, LATE), "bodyInharm": (0.32, LATE)}),
+        (
+            "Pluck",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": -0.47,
+                "excNoiseAmt": (0.52, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Sync", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Bore", {"wgDispersion": (0.69, EARLY), "wgNonlin": 0.39, "wgDamp": 0.56, "morph": (0.42, LATE)}),
+        (
+            "Pane",
+            {
+                "bodyTune": (-0.5, EARLY),
+                "bodyInharm": 0.39,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Choir",
+            {"formantVowel": (0.69, EARLY), "formantShift": 0.43, "formantMix": (0.58, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Ring",
+            {
+                "ampDecay": (0.56, EARLY),
+                "ampRelease": 0.56,
+                "ampSustain": (0.39, LATE),
+                "bodyDecay": 0.7,
+                "outputGain": -0.23,
+            },
+        ),
+        ("Hall", {"tankMix": (0.76, EARLY), "stereoWidth": 0.62, "roomMix": (0.43, LATE), "tankDecay": 0.58}),
+    ],
+    "76-dust-on-sapphire.json": [
+        ("Frost", {"filtCutoff": (-0.54, EARLY), "excNoiseAmt": (0.44, LATE), "bodyTilt": (0.42, LATE)}),
+        (
+            "Tick",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": 0.49,
+                "excNoiseAmt": (0.49, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Fold", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Steel", {"wgDispersion": (0.69, EARLY), "wgNonlin": 0.39, "wgDamp": 0.56, "morph": (0.42, LATE)}),
+        (
+            "Pane",
+            {
+                "bodyTune": (-0.5, EARLY),
+                "bodyInharm": 0.39,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Choir",
+            {"formantVowel": (-0.72, EARLY), "formantShift": 0.43, "formantMix": (0.58, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Ring",
+            {
+                "ampDecay": (0.56, EARLY),
+                "ampRelease": 0.56,
+                "ampSustain": (0.39, LATE),
+                "bodyDecay": 0.7,
+                "outputGain": -0.23,
+            },
+        ),
+        ("Close", {"tankMix": (-0.76, EARLY), "stereoWidth": -0.69, "roomMix": (-0.62, LATE), "tankDecay": -0.48}),
+    ],
+    "77-stairway-to-ice.json": [
+        ("Ascend", {"bodyTune": (0.29, EARLY), "tankMix": (0.34, LATE), "bodyTilt": (0.42, LATE)}),
+        (
+            "Hair",
+            {
+                "excPos": (-0.39, EARLY),
+                "excHardness": 0.49,
+                "excNoiseAmt": (0.49, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Sync", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Fibre", {"wgDispersion": (0.69, EARLY), "wgNonlin": 0.39, "wgDamp": 0.56, "morph": (0.42, LATE)}),
+        (
+            "Chime",
+            {
+                "bodyTune": (0.5, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Choir",
+            {"formantVowel": (0.69, EARLY), "formantShift": 0.43, "formantMix": (0.58, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Stab",
+            {
+                "ampSustain": (-0.73, EARLY),
+                "ampDecay": -0.72,
+                "ampRelease": -0.61,
+                "ampAttack": -0.61,
+                "wgDamp": (0.47, LATE),
+            },
+        ),
+        ("Close", {"tankMix": (-0.76, EARLY), "stereoWidth": -0.69, "roomMix": (-0.62, LATE), "tankDecay": -0.48}),
+    ],
+    "78-taxi-through-rain.json": [
+        ("Neon", {"filtCutoff": (0.48, EARLY), "formantShift": 0.26, "formantVowel": (0.54, LATE), "vpmIndex": 0.31}),
+        (
+            "Knock",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": 0.49,
+                "excNoiseAmt": (0.49, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Cross", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Plank", {"wgDispersion": (0.69, EARLY), "wgNonlin": 0.39, "wgDamp": -0.44, "morph": (0.43, LATE)}),
+        (
+            "Bar",
+            {
+                "bodyTune": (0.5, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Choir",
+            {"formantVowel": (0.69, EARLY), "formantShift": 0.43, "formantMix": (0.58, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Ring",
+            {
+                "ampDecay": (0.56, EARLY),
+                "ampRelease": 0.56,
+                "ampSustain": (0.39, LATE),
+                "bodyDecay": 0.7,
+                "outputGain": -0.23,
+            },
+        ),
+        ("Tunnel", {"tankMix": (0.68, EARLY), "stereoWidth": 0.62, "roomMix": (0.43, LATE), "outputGain": -0.19}),
+    ],
+    "79-dead-pixel-harp.json": [
+        ("Glitch", {"vpmShape": (0.41, EARLY), "bodyInharm": (0.32, LATE), "wgDispersion": (0.48, LATE)}),
+        (
+            "Pluck",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": -0.47,
+                "excNoiseAmt": (0.52, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Sync", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Plank", {"wgDispersion": (0.69, EARLY), "wgNonlin": 0.39, "wgDamp": 0.56, "morph": (0.42, LATE)}),
+        (
+            "Sand",
+            {
+                "bodyTune": (0.5, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Choir",
+            {"formantVowel": (0.69, EARLY), "formantShift": 0.43, "formantMix": (0.58, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Ring",
+            {
+                "ampDecay": (0.56, EARLY),
+                "ampRelease": 0.56,
+                "ampSustain": (0.39, LATE),
+                "bodyDecay": 0.7,
+                "outputGain": -0.23,
+            },
+        ),
+        ("Close", {"tankMix": (-0.76, EARLY), "stereoWidth": -0.69, "roomMix": (-0.62, LATE), "tankDecay": -0.48}),
+    ],
+    "80-half-remembered.json": [
+        ("Fog", {"tankMix": (0.42, EARLY), "formantVowel": 0.45, "formantShift": (0.27, LATE), "formantMix": 0.54}),
+        (
+            "Air",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": 0.49,
+                "excNoiseAmt": (0.49, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Cross", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Plank", {"wgDispersion": (0.69, EARLY), "wgNonlin": 0.39, "wgDamp": -0.44, "morph": (0.43, LATE)}),
+        (
+            "Pane",
+            {
+                "bodyTune": (-0.32, EARLY),
+                "bodyInharm": 0.25,
+                "bodyMorph": (0.32, LATE),
+                "bodyTilt": 0.28,
+                "outputGain": -0.15,
+            },
+        ),
+        (
+            "Choir",
+            {"formantVowel": (0.69, EARLY), "formantShift": -0.36, "formantMix": (-0.42, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Stab",
+            {
+                "ampSustain": (-0.57, EARLY),
+                "ampDecay": -0.53,
+                "ampRelease": -0.47,
+                "ampAttack": -0.35,
+                "wgDamp": (0.29, LATE),
+            },
+        ),
+        ("Close", {"tankMix": (-0.76, EARLY), "stereoWidth": -0.69, "roomMix": (-0.62, LATE), "tankDecay": -0.48}),
+    ],
+    "81-cello-in-the-wall.json": [
+        ("Scrape", {"filtCutoff": (0.48, EARLY), "excHardness": (0.48, LATE), "excNoiseAmt": (0.44, LATE)}),
+        (
+            "Hair",
+            {
+                "excPos": (0.48, EARLY),
+                "excHardness": 0.41,
+                "excNoiseAmt": (0.43, LATE),
+                "vpmIndex": 0.24,
+                "outputGain": -0.19,
+            },
+        ),
+        ("Sizzle", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        (
+            "Fibre",
+            {
+                "wgDispersion": (0.58, EARLY),
+                "wgNonlin": 0.26,
+                "wgDamp": -0.31,
+                "morph": (0.35, LATE),
+                "outputGain": -0.23,
+            },
+        ),
+        (
+            "Chime",
+            {
+                "bodyTune": (0.5, EARLY),
+                "bodyInharm": 0.24,
+                "bodyMorph": (0.37, LATE),
+                "bodyTilt": 0.38,
+                "outputGain": -0.18,
+            },
+        ),
+        (
+            "Vowel",
+            {"formantVowel": (0.69, EARLY), "formantShift": 0.43, "formantMix": (0.58, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Chop",
+            {
+                "ampSustain": (-0.59, EARLY),
+                "ampDecay": -0.55,
+                "ampRelease": -0.54,
+                "ampAttack": -0.47,
+                "wgDamp": (0.42, LATE),
+            },
+        ),
+        ("Close", {"tankMix": (-0.76, EARLY), "stereoWidth": -0.69, "roomMix": (-0.62, LATE), "tankDecay": -0.48}),
+    ],
+    "82-rusted-halo.json": [
+        ("Rust", {"wgDispersion": (0.48, EARLY), "vpmFeedback": (0.36, LATE), "bodyTilt": (0.42, LATE)}),
+        (
+            "Grit",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": -0.47,
+                "excNoiseAmt": (0.52, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Sizzle", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Fibre", {"wgDispersion": (0.53, EARLY), "wgNonlin": -0.45, "wgDamp": 0.56, "morph": (0.42, LATE)}),
+        (
+            "Sheet",
+            {
+                "bodyTune": (0.46, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.33,
+                "outputGain": -0.19,
+            },
+        ),
+        (
+            "Vowel",
+            {"formantVowel": (-0.72, EARLY), "formantShift": -0.36, "formantMix": (-0.42, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Stab",
+            {
+                "ampSustain": (-0.73, EARLY),
+                "ampDecay": -0.72,
+                "ampRelease": -0.61,
+                "ampAttack": -0.61,
+                "wgDamp": (0.47, LATE),
+            },
+        ),
+        (
+            "Gallery",
+            {
+                "tankMix": (0.68, EARLY),
+                "stereoWidth": 0.74,
+                "roomMix": (0.46, LATE),
+                "tankDecay": 0.49,
+                "outputGain": -0.21,
+            },
+        ),
+    ],
+    "83-pressure-arc.json": [
+        ("Arc", {"bodyTune": (0.29, EARLY), "wgNonlin": 0.36, "bodyTilt": (0.42, LATE), "vpmShape": 0.47}),
+        (
+            "Hair",
+            {
+                "excPos": (-0.39, EARLY),
+                "excHardness": -0.47,
+                "excNoiseAmt": (0.52, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Cross", {"vpmIndex": (0.51, EARLY), "vpmShape": 0.42, "vpmFeedback": (0.39, LATE), "outputGain": 0.09}),
+        ("Steel", {"wgDispersion": (0.53, EARLY), "wgNonlin": -0.45, "wgDamp": 0.56, "morph": (0.42, LATE)}),
+        (
+            "Sand",
+            {
+                "bodyTune": (-0.37, EARLY),
+                "bodyInharm": 0.39,
+                "bodyMorph": (0.47, LATE),
+                "bodyTilt": 0.34,
+                "outputGain": -0.22,
+            },
+        ),
+        (
+            "Vowel",
+            {"formantVowel": (-0.72, EARLY), "formantShift": -0.36, "formantMix": (-0.42, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Stab",
+            {
+                "ampSustain": (-0.73, EARLY),
+                "ampDecay": -0.72,
+                "ampRelease": -0.61,
+                "ampAttack": -0.61,
+                "wgDamp": (0.47, LATE),
+            },
+        ),
+        ("Close", {"tankMix": (-0.76, EARLY), "stereoWidth": -0.69, "roomMix": (-0.62, LATE), "tankDecay": -0.48}),
+    ],
+    "84-frozen-rosin.json": [
+        ("Thaw", {"filtCutoff": (-0.54, EARLY), "wgDispersion": (0.48, LATE), "bodyInharm": (0.32, LATE)}),
+        (
+            "Hair",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": -0.47,
+                "excNoiseAmt": (0.52, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Fold", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Fibre", {"wgDispersion": (0.69, EARLY), "wgNonlin": 0.39, "wgDamp": 0.56, "morph": (0.42, LATE)}),
+        (
+            "Quartz",
+            {
+                "bodyTune": (-0.39, EARLY),
+                "bodyInharm": 0.31,
+                "bodyMorph": (0.34, LATE),
+                "bodyTilt": 0.2,
+                "outputGain": -0.28,
+            },
+        ),
+        (
+            "Vowel",
+            {"formantVowel": (0.69, EARLY), "formantShift": -0.36, "formantMix": (-0.42, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Stab",
+            {
+                "ampSustain": (-0.73, EARLY),
+                "ampDecay": -0.72,
+                "ampRelease": -0.61,
+                "ampAttack": -0.61,
+                "wgDamp": (0.47, LATE),
+            },
+        ),
+        ("Close", {"tankMix": (-0.76, EARLY), "stereoWidth": -0.69, "roomMix": (-0.62, LATE), "tankDecay": -0.48}),
+    ],
+    "85-bow-of-the-keel.json": [
+        ("Keel", {"bodyInharm": (0.36, EARLY), "wgNonlin": 0.42, "formantVowel": (0.49, LATE), "bodyTune": 0.27}),
+        (
+            "Hair",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": 0.49,
+                "excNoiseAmt": (0.49, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Sizzle", {"vpmIndex": (0.51, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.28}),
+        ("Fibre", {"wgDispersion": (0.53, EARLY), "wgNonlin": -0.45, "wgDamp": -0.44, "morph": (0.43, LATE)}),
+        (
+            "Wood",
+            {
+                "bodyTune": (0.5, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Vowel",
+            {"formantVowel": (0.69, EARLY), "formantShift": 0.43, "formantMix": (0.58, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Chop",
+            {
+                "ampSustain": (-0.59, EARLY),
+                "ampDecay": -0.55,
+                "ampRelease": -0.54,
+                "ampAttack": -0.45,
+                "wgDamp": (0.42, LATE),
+            },
+        ),
+        ("Hall", {"tankMix": (0.68, EARLY), "stereoWidth": 0.65, "roomMix": (0.42, LATE), "outputGain": -0.24}),
+    ],
+    "86-red-neon-viols.json": [
+        ("Weep", {"bodyMorph": (0.34, EARLY), "bodyTilt": 0.42, "tankMix": (0.41, LATE), "vpmIndex": 0.23}),
+        (
+            "Hair",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": 0.49,
+                "excNoiseAmt": (0.49, LATE),
+                "morph": 0.41,
+                "outputGain": -0.15,
+            },
+        ),
+        ("Cross", {"vpmIndex": (0.47, EARLY), "vpmShape": 0.4, "vpmFeedback": (0.43, LATE), "outputGain": 0.17}),
+        ("Fibre", {"wgDispersion": (0.69, EARLY), "wgNonlin": 0.39, "vpmIndex": (0.24, LATE)}),
+        (
+            "Sheet",
+            {
+                "bodyTune": (0.5, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.32,
+                "outputGain": 0.12,
+            },
+        ),
+        (
+            "Vowel",
+            {"formantVowel": (-0.72, EARLY), "formantShift": 0.43, "formantMix": (0.58, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Chop",
+            {
+                "ampSustain": (-0.61, EARLY),
+                "ampDecay": -0.55,
+                "ampRelease": -0.51,
+                "ampAttack": -0.54,
+                "wgDamp": (0.42, LATE),
+            },
+        ),
+        ("Close", {"tankMix": (-0.76, EARLY), "stereoWidth": -0.69, "roomMix": (-0.62, LATE), "tankDecay": -0.48}),
+    ],
+    "87-paper-cathedral.json": [
+        (
+            "Chant",
+            {
+                "formantShift": (0.26, EARLY),
+                "formantVowel": (0.54, LATE),
+                "tankMix": (0.34, LATE),
+                "excNoiseAmt": (0.44, LATE),
+            },
+        ),
+        (
+            "Air",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": 0.49,
+                "excNoiseAmt": (0.49, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Sync", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.45, "vpmDirect": 0.24, "outputGain": -0.21}),
+        (
+            "Bore",
+            {
+                "wgDispersion": (0.69, EARLY),
+                "wgNonlin": 0.39,
+                "wgDamp": -0.44,
+                "morph": (0.43, LATE),
+                "outputGain": -0.15,
+            },
+        ),
+        ("Chime", {"bodyTune": (-0.5, EARLY), "bodyInharm": 0.46, "bodyMorph": (0.42, LATE), "outputGain": -0.08}),
+        (
+            "Mouth",
+            {"formantVowel": (0.69, EARLY), "formantShift": -0.36, "formantMix": (-0.42, LATE), "outputGain": -0.13},
+        ),
+        (
+            "Stab",
+            {
+                "ampSustain": (-0.73, EARLY),
+                "ampDecay": -0.72,
+                "ampRelease": -0.61,
+                "ampAttack": -0.61,
+                "wgDamp": (0.47, LATE),
+            },
+        ),
+        ("Close", {"tankMix": (-0.76, EARLY), "stereoWidth": -0.69, "roomMix": (-0.62, LATE), "tankDecay": -0.48}),
+    ],
+    "88-cicada-mouth.json": [
+        ("Chirrup", {"formantVowel": (-0.48, EARLY), "vpmFeedback": (0.36, LATE), "vpmIndex": (0.27, LATE)}),
+        (
+            "Grit",
+            {
+                "excPos": (-0.39, EARLY),
+                "excHardness": -0.47,
+                "excNoiseAmt": (0.52, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Sync", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Reed", {"wgDispersion": (0.53, EARLY), "wgNonlin": -0.45, "wgDamp": 0.56, "morph": (0.42, LATE)}),
+        (
+            "Wood",
+            {
+                "bodyTune": (0.5, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Mouth",
+            {"formantVowel": (-0.72, EARLY), "formantShift": -0.36, "formantMix": (-0.42, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Ring",
+            {
+                "ampDecay": (0.67, EARLY),
+                "ampRelease": 0.56,
+                "ampSustain": (0.39, LATE),
+                "bodyTune": 0.29,
+                "outputGain": -0.23,
+            },
+        ),
+        ("Hall", {"tankMix": (0.76, EARLY), "stereoWidth": 0.62, "roomMix": (0.43, LATE), "tankDecay": 0.58}),
+    ],
+    "89-noon-train.json": [
+        ("Whistle", {"formantShift": (0.26, EARLY), "vpmShape": (0.41, LATE), "excPos": (0.28, LATE)}),
+        (
+            "Air",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": -0.47,
+                "excNoiseAmt": (0.52, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Sizzle", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Lip", {"wgDispersion": (0.53, EARLY), "wgNonlin": -0.45, "wgDamp": 0.56, "morph": (0.42, LATE)}),
+        (
+            "Sheet",
+            {
+                "bodyTune": (0.5, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Mouth",
+            {"formantVowel": (-0.72, EARLY), "formantShift": -0.36, "formantMix": (-0.42, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Dab",
+            {
+                "ampSustain": (-0.61, EARLY),
+                "ampDecay": -0.49,
+                "ampRelease": -0.48,
+                "ampAttack": -0.42,
+                "wgDamp": (0.47, LATE),
+            },
+        ),
+        (
+            "Hall",
+            {
+                "tankMix": (0.72, EARLY),
+                "stereoWidth": 0.63,
+                "roomMix": (0.39, LATE),
+                "tankDecay": 0.55,
+                "outputGain": -0.35,
+            },
+        ),
+    ],
+    "90-blue-hour-alto.json": [
+        ("Croon", {"formantVowel": (0.54, EARLY), "formantMix": (-0.28, LATE), "vpmIndex": (0.27, LATE)}),
+        (
+            "Air",
+            {
+                "excPos": (-0.39, EARLY),
+                "excHardness": 0.49,
+                "excNoiseAmt": (0.52, LATE),
+                "morph": 0.41,
+                "outputGain": -0.27,
+            },
+        ),
+        ("Cross", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Reed", {"wgDispersion": (0.69, EARLY), "wgNonlin": -0.39, "wgDamp": 0.52, "vpmIndex": (0.23, LATE)}),
+        (
+            "Pane",
+            {
+                "bodyTune": (0.43, EARLY),
+                "bodyInharm": 0.37,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.31,
+            },
+        ),
+        (
+            "Mouth",
+            {"formantVowel": (0.69, EARLY), "formantShift": -0.36, "formantMix": (-0.42, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Stab",
+            {
+                "ampSustain": (-0.73, EARLY),
+                "ampDecay": -0.72,
+                "ampRelease": -0.61,
+                "ampAttack": -0.61,
+                "wgDamp": (0.47, LATE),
+            },
+        ),
+        ("Close", {"tankMix": (-0.76, EARLY), "stereoWidth": -0.69, "roomMix": (-0.62, LATE), "tankDecay": -0.48}),
+    ],
+    "91-porcelain-choir.json": [
+        ("Soprano", {"formantVowel": (-0.48, EARLY), "bodyTune": (0.29, LATE), "bodyTilt": (0.42, LATE)}),
+        (
+            "Air",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": 0.49,
+                "excNoiseAmt": (0.49, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Sizzle", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Plank", {"wgDispersion": (0.69, EARLY), "wgNonlin": 0.39, "wgDamp": -0.44, "morph": (0.43, LATE)}),
+        (
+            "Quartz",
+            {
+                "bodyTune": (-0.5, EARLY),
+                "bodyInharm": 0.39,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Mouth",
+            {"formantVowel": (0.69, EARLY), "formantShift": -0.36, "formantMix": (-0.42, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Stab",
+            {
+                "ampSustain": (-0.73, EARLY),
+                "ampDecay": -0.72,
+                "ampRelease": -0.61,
+                "ampAttack": -0.61,
+                "wgDamp": (0.47, LATE),
+            },
+        ),
+        ("Close", {"tankMix": (-0.76, EARLY), "stereoWidth": -0.69, "roomMix": (-0.62, LATE), "tankDecay": -0.48}),
+    ],
+    "92-velvet-fog-horn.json": [
+        (
+            "Bellow",
+            {
+                "filtCutoff": (0.48, EARLY),
+                "wgDamp": (-0.42, LATE),
+                "formantVowel": (-0.48, LATE),
+                "wgNonlin": (0.36, LATE),
+            },
+        ),
+        (
+            "Air",
+            {
+                "excPos": (-0.39, EARLY),
+                "excHardness": 0.49,
+                "excNoiseAmt": (0.49, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Sync", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Lip", {"wgDispersion": (0.53, EARLY), "wgNonlin": -0.45, "wgDamp": -0.44, "morph": (0.43, LATE)}),
+        (
+            "Wood",
+            {
+                "bodyTune": (0.5, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Mouth",
+            {"formantVowel": (-0.72, EARLY), "formantShift": -0.36, "formantMix": (-0.42, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Stab",
+            {
+                "ampSustain": (-0.73, EARLY),
+                "ampDecay": -0.72,
+                "ampRelease": -0.61,
+                "ampAttack": -0.61,
+                "wgDamp": (0.47, LATE),
+            },
+        ),
+        ("Hangar", {"tankMix": (0.68, EARLY), "stereoWidth": 0.57, "roomMix": (0.36, LATE), "outputGain": -0.23}),
+    ],
+    "93-tell-me-twice.json": [
+        ("Reply", {"formantVowel": (0.54, EARLY), "excPos": 0.28, "bodyMorph": (0.34, LATE), "outputGain": -0.09}),
+        (
+            "Pluck",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": -0.47,
+                "excNoiseAmt": (0.52, LATE),
+                "morph": 0.41,
+                "outputGain": -0.18,
+            },
+        ),
+        ("Cross", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Reed", {"wgDispersion": (0.69, EARLY), "wgNonlin": 0.39, "wgDamp": 0.56, "morph": (0.42, LATE)}),
+        (
+            "Pane",
+            {
+                "bodyTune": (0.5, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Mouth",
+            {"formantVowel": (0.69, EARLY), "formantShift": -0.36, "formantMix": (-0.42, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Stab",
+            {
+                "ampSustain": (-0.73, EARLY),
+                "ampDecay": -0.72,
+                "ampRelease": -0.61,
+                "ampAttack": -0.61,
+                "wgDamp": (0.47, LATE),
+            },
+        ),
+        ("Booth", {"tankMix": (0.69, EARLY), "stereoWidth": 0.69, "roomMix": (0.33, LATE), "outputGain": -0.17}),
+    ],
+    "94-metro-ratchet.json": [
+        ("Lock", {"wgDispersion": (0.48, EARLY), "excPos": (0.28, LATE), "vpmShape": (0.41, LATE)}),
+        (
+            "Tick",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": -0.47,
+                "excNoiseAmt": (0.52, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Fold", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Steel", {"wgDispersion": (0.53, EARLY), "wgNonlin": -0.45, "wgDamp": 0.56, "morph": (0.42, LATE)}),
+        (
+            "Stretch",
+            {
+                "bodyTune": (0.5, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Talk",
+            {"formantVowel": (0.69, EARLY), "formantShift": 0.43, "formantMix": (0.58, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Ring",
+            {
+                "ampDecay": (0.56, EARLY),
+                "ampRelease": 0.56,
+                "ampSustain": (0.39, LATE),
+                "bodyDecay": 0.7,
+                "outputGain": -0.23,
+            },
+        ),
+        (
+            "Alley",
+            {
+                "tankMix": (0.68, EARLY),
+                "stereoWidth": 0.56,
+                "roomMix": (0.47, LATE),
+                "tankDecay": 0.47,
+                "outputGain": -0.11,
+            },
+        ),
+    ],
+    "95-piston-gospel.json": [
+        ("Pump", {"filtCutoff": (0.48, EARLY), "wgNonlin": (0.36, LATE), "formantVowel": (-0.48, LATE)}),
+        (
+            "Knock",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": -0.47,
+                "excNoiseAmt": (0.52, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Sizzle", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Lip", {"wgDispersion": (0.53, EARLY), "wgNonlin": -0.45, "wgDamp": 0.56, "morph": (0.42, LATE)}),
+        (
+            "Sheet",
+            {
+                "bodyTune": (0.5, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Talk",
+            {"formantVowel": (-0.72, EARLY), "formantShift": 0.43, "formantMix": (0.58, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Ring",
+            {
+                "ampDecay": (0.56, EARLY),
+                "ampRelease": 0.56,
+                "ampSustain": (0.39, LATE),
+                "bodyDecay": 0.7,
+                "outputGain": -0.23,
+            },
+        ),
+        ("Hall", {"tankMix": (0.76, EARLY), "stereoWidth": 0.62, "roomMix": (0.43, LATE), "tankDecay": 0.58}),
+    ],
+    "96-diving-bell.json": [
+        ("Dive", {"bodyTune": (0.29, EARLY), "wgDispersion": (0.48, LATE), "tankMix": (0.34, LATE)}),
+        (
+            "Knock",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": -0.47,
+                "excNoiseAmt": (0.52, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        (
+            "Sync",
+            {
+                "vpmIndex": (0.64, EARLY),
+                "vpmShape": 0.39,
+                "vpmFeedback": (0.46, LATE),
+                "vpmDirect": 0.24,
+                "outputGain": -0.17,
+            },
+        ),
+        ("Steel", {"wgDispersion": (0.69, EARLY), "wgNonlin": 0.39, "wgDamp": 0.56, "morph": (0.42, LATE)}),
+        (
+            "Chime",
+            {
+                "bodyTune": (0.5, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Talk",
+            {"formantVowel": (0.69, EARLY), "formantShift": 0.43, "formantMix": (0.58, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Ring",
+            {
+                "ampDecay": (0.56, EARLY),
+                "ampRelease": 0.56,
+                "ampSustain": (0.39, LATE),
+                "bodyDecay": 0.7,
+                "outputGain": -0.23,
+            },
+        ),
+        ("Hall", {"tankMix": (0.76, EARLY), "stereoWidth": 0.62, "roomMix": (0.43, LATE), "tankDecay": 0.58}),
+    ],
+    "97-coin-return.json": [
+        ("Ricochet", {"bodyInharm": (0.32, EARLY), "vpmShape": (0.41, LATE), "tankMix": (0.34, LATE)}),
+        (
+            "Pluck",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": -0.47,
+                "excNoiseAmt": (0.52, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Cross", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Plank", {"wgDispersion": (0.69, EARLY), "wgNonlin": 0.39, "wgDamp": 0.56, "morph": (0.42, LATE)}),
+        (
+            "Bar",
+            {
+                "bodyTune": (0.5, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Talk",
+            {"formantVowel": (0.69, EARLY), "formantShift": 0.43, "formantMix": (0.58, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Ring",
+            {
+                "ampDecay": (0.56, EARLY),
+                "ampRelease": 0.56,
+                "ampSustain": (0.39, LATE),
+                "bodyDecay": 0.7,
+                "outputGain": -0.23,
+            },
+        ),
+        ("Hall", {"tankMix": (0.76, EARLY), "stereoWidth": 0.62, "roomMix": (0.43, LATE), "tankDecay": 0.58}),
+    ],
+    "98-rubber-turbine.json": [
+        ("Torque", {"filtCutoff": (0.48, EARLY), "vpmIndex": (0.27, LATE), "vpmShape": (0.41, LATE)}),
+        (
+            "Grit",
+            {
+                "excPos": (-0.39, EARLY),
+                "excHardness": 0.49,
+                "excNoiseAmt": (0.49, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Sizzle", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Plank", {"wgDispersion": (0.69, EARLY), "wgNonlin": -0.45, "wgDamp": 0.52, "vpmIndex": (0.32, LATE)}),
+        (
+            "Stretch",
+            {
+                "bodyTune": (0.5, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.08,
+            },
+        ),
+        (
+            "Talk",
+            {"formantVowel": (0.69, EARLY), "formantShift": 0.43, "formantMix": (0.58, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Chop",
+            {
+                "ampSustain": (-0.53, EARLY),
+                "ampDecay": -0.49,
+                "ampRelease": -0.38,
+                "ampAttack": -0.48,
+                "wgDamp": (0.41, LATE),
+            },
+        ),
+        ("Hall", {"tankMix": (0.76, EARLY), "stereoWidth": 0.62, "roomMix": (0.43, LATE), "tankDecay": 0.58}),
+    ],
+    "99-last-shift.json": [
+        ("Shutdown", {"filtCutoff": (0.48, EARLY), "tankMix": (0.34, LATE), "excHardness": (0.48, LATE)}),
+        (
+            "Pluck",
+            {
+                "excPos": (0.53, EARLY),
+                "excHardness": -0.47,
+                "excNoiseAmt": (0.52, LATE),
+                "morph": 0.41,
+                "outputGain": -0.09,
+            },
+        ),
+        ("Cross", {"vpmIndex": (0.54, EARLY), "vpmShape": 0.48, "vpmFeedback": (0.41, LATE), "outputGain": -0.06}),
+        ("Steel", {"wgDispersion": (0.69, EARLY), "wgNonlin": 0.39, "wgDamp": 0.56, "morph": (0.42, LATE)}),
+        (
+            "Sand",
+            {
+                "bodyTune": (-0.5, EARLY),
+                "bodyInharm": 0.46,
+                "bodyMorph": (0.42, LATE),
+                "bodyTilt": 0.41,
+                "outputGain": -0.15,
+            },
+        ),
+        (
+            "Talk",
+            {"formantVowel": (0.69, EARLY), "formantShift": 0.43, "formantMix": (0.58, LATE), "formantSkirt": 0.28},
+        ),
+        (
+            "Choke",
+            {
+                "ampSustain": (-0.48, EARLY),
+                "ampDecay": -0.46,
+                "ampRelease": -0.41,
+                "ampAttack": -0.41,
+                "wgDamp": (0.42, LATE),
+            },
+        ),
+        (
+            "Depot",
+            {
+                "tankMix": (0.67, EARLY),
+                "stereoWidth": 0.58,
+                "roomMix": (0.31, LATE),
+                "tankDecay": 0.44,
+                "outputGain": -0.25,
+            },
+        ),
+    ],
 }
 
 
 def rewritten(filename: str, preset: dict) -> dict:
-    data_with_fn = dict(preset)
-    data_with_fn["filename"] = filename
-
-    non_macro = own_routes(preset)
-    names, macro_routes = build_macro_routes(data_with_fn)
-    omit = OMIT.get(filename, set())
-    combined = non_macro + [r for r in macro_routes if (r["source"], r["dest"]) not in omit]
-
-    if isinstance(preset.get("params"), dict):
-        rest(preset["params"])
-    return set_macros(preset, names, combined)
+    moves = MACROS[filename]
+    rest(preset["params"])
+    set_macros(preset, [label for label, _ in moves], own_routes(preset) + move_routes(moves))
+    preset["modMatrix"] = [dict(sorted(route.items())) for route in preset["modMatrix"]]
+    return preset
 
 
 if __name__ == "__main__":
-    raise SystemExit(run_macros_main(PRESETS_DIR, rewritten, slots=48, free=4, key="name", default=None))
+    raise SystemExit(
+        main(PRESETS_DIR, rewritten, slots=48, free=4, table=MACROS, key="name", default=None, ascii=True, exact=True)
+    )

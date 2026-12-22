@@ -1,5 +1,5 @@
 import type { Platform, Product } from "./catalog.ts";
-import { STUDIO } from "./catalog.ts";
+import { isComposer, STUDIO } from "./catalog.ts";
 import { PRODUCT_MEDIA } from "./media.ts";
 
 // What each plug-in page prints as its system requirements, all of it from studio.json's platforms,
@@ -54,12 +54,12 @@ export interface Requirement {
   details: string[];
 }
 
-export const REQUIREMENTS: readonly Requirement[] = [
+const requirements = (drawnWithGpu: boolean): readonly Requirement[] => [
   {
     details: [
       `Universal: ${list(platforms.macos.architectures.map((a) => ARCHITECTURE_NAMES[a] ?? a))}`,
       formatNames(platforms.macos.formats),
-      `Draws with ${platforms.macos.graphics}`,
+      ...(drawnWithGpu ? [`Draws with ${platforms.macos.graphics}`] : []),
     ],
     platform: "macos",
     system: `macOS ${platforms.macos.minimum} or later`,
@@ -70,7 +70,7 @@ export const REQUIREMENTS: readonly Requirement[] = [
         platforms.windows.architectures.map((a) => ARCHITECTURE_NAMES[a] ?? a)
       ),
       formatNames(platforms.windows.formats),
-      `Draws with ${platforms.windows.graphics}`,
+      ...(drawnWithGpu ? [`Draws with ${platforms.windows.graphics}`] : []),
     ],
     platform: "windows",
     system: `Windows ${platforms.windows.minimum} or later`,
@@ -79,7 +79,9 @@ export const REQUIREMENTS: readonly Requirement[] = [
     details: [
       list(linux.architectures),
       formatNames(linux.formats),
-      `Draws with ${linux.graphics}: needs a ${linux.graphics} driver`,
+      ...(drawnWithGpu
+        ? [`Draws with ${linux.graphics}: needs a ${linux.graphics} driver`]
+        : []),
       `Needs glibc ${linux.glibc} or newer and libstdc++ GLIBCXX_${linux.glibcxx} or newer`,
       `Doesn’t run on ${list(linux.doesNotRunOn.map((d) => d.name))}: their glibc is older`,
     ],
@@ -87,6 +89,14 @@ export const REQUIREMENTS: readonly Requirement[] = [
     system: LINUX_DISTRIBUTION,
   },
 ];
+
+export const REQUIREMENTS = requirements(true);
+
+// A composer's editor is JUCE's own and needs no graphics driver; every other one is Visage's.
+export const requirementsFor = ({
+  slug,
+}: Pick<Product, "slug">): readonly Requirement[] =>
+  isComposer(slug) ? requirements(false) : REQUIREMENTS;
 
 // macOS, Windows, then Linux: the order every list of systems on the site uses.
 export const SYSTEM_NAMES: readonly string[] = REQUIREMENTS.map(
@@ -118,7 +128,7 @@ export interface HostVerificationRow {
 // Kept honest: hosts outside Ableton Live 12 rely on spec compliance and the automated validators.
 export const HOST_VERIFICATION: readonly HostVerificationRow[] = [
   {
-    detail: `Ableton Live 12 on macOS, where every product’s editor footage is recorded.`,
+    detail: `Ableton Live 12 on macOS, where most of our editor footage is recorded.`,
     scope: "Direct DAW testing",
     target: "Ableton Live 12 (macOS)",
   },
@@ -133,7 +143,7 @@ export const HOST_VERIFICATION: readonly HostVerificationRow[] = [
     target: "auval (macOS)",
   },
   {
-    detail: `clap-validator on every CLAP bundle on ${RUNNER_NAMES[platforms.macos.runner] ?? platforms.macos.runner} and ${RUNNER_NAMES[platforms.linux.runner] ?? platforms.linux.runner}, plus our native CLAP host probe on all three platforms.`,
+    detail: `clap-validator and our own CLAP host probe on every CLAP on ${runners}.`,
     scope: "Automated CLAP",
     target: "clap-validator & CLAP probe",
   },

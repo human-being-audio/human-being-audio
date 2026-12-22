@@ -53,7 +53,7 @@ const HERO_REEL_ORDER: readonly string[] = [
   "cutline",
   "kick-stencil",
   "subprint",
-  "bench",
+  "backplane",
   "conduit",
   "diptych",
 ];

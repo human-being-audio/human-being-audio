@@ -1464,7 +1464,7 @@
     ],
     "total": 48
   },
-  "bench": {
+  "backplane": {
     "categories": [
       {
         "category": "Breakbeat & Drums",
@@ -3353,6 +3353,29 @@
         ]
       },
       {
+        "category": "Bowed",
+        "presets": [
+          "Bow Of The Keel",
+          "Cello In The Wall",
+          "Frozen Rosin",
+          "Pressure Arc",
+          "Red Neon Viols",
+          "Rusted Halo"
+        ]
+      },
+      {
+        "category": "Glass",
+        "presets": [
+          "Bottleneck Light",
+          "Dead Pixel Harp",
+          "Dust On Sapphire",
+          "Half Remembered",
+          "Phantom Tines",
+          "Stairway To Ice",
+          "Taxi Through Rain"
+        ]
+      },
+      {
         "category": "Init",
         "presets": ["Init"]
       },
@@ -3382,6 +3405,17 @@
           "Muted Brass Flare",
           "Sync VPM Screamer",
           "Vitrelith Anthem Lead"
+        ]
+      },
+      {
+        "category": "Machines",
+        "presets": [
+          "Coin Return",
+          "Diving Bell",
+          "Last Shift",
+          "Metro Ratchet",
+          "Piston Gospel",
+          "Rubber Turbine"
         ]
       },
       {
@@ -3448,9 +3482,21 @@
           "Steel Tension Arp",
           "Warehouse Dub Cavity"
         ]
+      },
+      {
+        "category": "Voices",
+        "presets": [
+          "Blue Hour Alto",
+          "Cicada Mouth",
+          "Noon Train",
+          "Paper Cathedral",
+          "Porcelain Choir",
+          "Tell Me Twice",
+          "Velvet Fog Horn"
+        ]
       }
     ],
-    "total": 74
+    "total": 100
   },
   "varactor": {
     "categories": [

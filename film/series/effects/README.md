@@ -9,7 +9,7 @@ cmake --build build/effects --parallel 4 --target perform insert
 .venv/bin/python series/effects/test_score_fx.py
 ```
 
-Pass one or more slugs to `score_fx.py` to replace only those tracks, e.g. `score_fx.py lumenverb bench`. The full test reads all eleven finished files. Each `public/sessions/<slug>/music.wav` is a stereo 24-bit master at 48 kHz. Rebuild that episode's mix and motion data after changing music.
+Pass one or more slugs to `score_fx.py` to replace only those tracks, e.g. `score_fx.py lumenverb backplane`. The full test reads all eleven finished files. Each `public/sessions/<slug>/music.wav` is a stereo 24-bit master at 48 kHz. Rebuild that episode's mix and motion data after changing music.
 
 ## Editing the sessions
 

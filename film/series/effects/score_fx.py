@@ -26,7 +26,7 @@ CUTS = {
         ("breathing-vault", {"mix": 0.60, "decay": 4800, "width": 1.7}),
         ("nonlinear-cathedral", {"mix": 0.56, "shimmer": 0.79, "decay": 5200}),
     ],
-    "bench": [
+    "backplane": [
         ("13-drum-bus-snap-bench", {"macro2": 0.75, "macro5": 0.68}),
         ("07-reese-zplane-furnace", {"macro2": 0.58, "macro4": 0.48}),
         ("30-west-coast-fold-bench", {"macro2": 0.48, "macro4": 0.61}),
@@ -183,7 +183,7 @@ SONGS = {
         "07-liquid-velvet",
         0.026,
     ),
-    "bench": Song(
+    "backplane": Song(
         29,
         (0, 0, 3, -2),
         "14-bristol-chest-roller",
@@ -560,7 +560,7 @@ def render(slug):
     main = bed + level(stabs, -24) + level(lead, -26)
     sources = {
         "lumenverb": (snips, mono, stabs),
-        "bench": (drums, bass, stabs),
+        "backplane": (drums, bass, stabs),
         "continuum": (held, stabs, mono),
         "orbit-tension": (bass, fifths, stabs),
         "crestline": (bass, drums, main),
@@ -590,7 +590,7 @@ def render(slug):
     x, y, z = c
     scored = {
         "lumenverb": level(kick + hats, -19) + level(bass, -20) + x * 1.4 + y + z * 0.82,
-        "bench": x * 1.7 + y * 1.37 + z + level(lead, -26),
+        "backplane": x * 1.7 + y * 1.37 + z + level(lead, -26),
         "conduit": x + y * 1.3 + z,
         "continuum": bed + x * 0.67 + y + z,
         "orbit-tension": level(drums, -19) + x * 1.35 + y * 0.66 + z + level(lead, -26),
