@@ -204,7 +204,9 @@ struct Engine::Impl {
     double modFreeSeconds = 0.0;
     double modPpq = 0.0;
     double noteRetrigSec = 0.0;
-    double noteRetrigPpq = 0.0;
+    // Beats since the note began. It adds up what is played, so the song starting or looping cannot turn it back.
+    double notePpq = 0.0;
+    double lastBlockPpq = 0.0;
     double noteReleasePpq = -1.0;
     std::uint32_t noteSeed = 0u;
     double lastHaloMixForTrig = -1.0;
@@ -271,7 +273,7 @@ struct Engine::Impl {
 
     void latchReleaseIfIdle() noexcept HBA_NONBLOCKING {
         if (noteReleasePpq < 0.0 && !anyNoteHeld())
-            noteReleasePpq = std::max(0.0, modPpq - noteRetrigPpq);
+            noteReleasePpq = notePpq;
     }
 
     void prepare(double sampleRate) {
@@ -287,8 +289,7 @@ struct Engine::Impl {
         warmOs4R.prepare(4);
         halo.prepare(sr);
         for (int b = 0; b < kTelemetrySpecBins; ++b) {
-            const double frac = static_cast<double>(b) / static_cast<double>(kTelemetrySpecBins - 1);
-            const double hz = std::min(0.45 * sr, 36.0 * std::pow(450.0, frac));
+            const double hz = std::min(0.45 * sr, spectrumBandHz(static_cast<double>(b)));
             specCoefs[static_cast<std::size_t>(b)] = hba::dsp::SvfCoefs::make(hz, 3.2, sr);
         }
         specAttCoef = expCoefFromMs(12.0, sr);
@@ -341,7 +342,8 @@ struct Engine::Impl {
         modFreeSeconds = 0.0;
         modPpq = 0.0;
         noteRetrigSec = 0.0;
-        noteRetrigPpq = 0.0;
+        notePpq = 0.0;
+        lastBlockPpq = 0.0;
         noteReleasePpq = -1.0;
         noteSeed = 0u;
         lastHaloMixForTrig = -1.0;
@@ -547,9 +549,9 @@ struct Engine::Impl {
         const double lockedRate = std::clamp(targetHz / std::max(25.0, cellF0), 0.125, 6.0);
         const double rawRate = std::clamp(targetHz / 261.625565, 0.125, 6.0);
         double rate = rawRate * std::pow(lockedRate / rawRate, pitchLock);
-        // Scale rate if user sample rate differs from host sample rate!
+        // Scale rate if user sample rate differs from host sample rate! After the musical limits above, never before: a
+        // limit on the scaled rate would hold back a file recorded faster than the host.
         rate *= (terrain.sampleRate / sr);
-        rate = std::clamp(rate, 0.08, 6.5);
 
         // Adaptive grain length: snap to integer pitch period in Silk & Prism sustain so COLA never buzzes!
         double desiredSamples = std::clamp(grainSizeMs * 0.001 * sr, 0.014 * sr, 0.42 * sr);
@@ -609,7 +611,9 @@ struct Engine::Impl {
         double coherence = 0.0;
         if (!reverse && !isFirstAttack && refIdx >= 0 && grainMode != GrainMode::cloud) {
             const auto& ref = voice.grains[static_cast<std::size_t>(refIdx)];
-            const double searchRad = std::clamp(0.75 * std::max<double>(cell.periodSamples, 64.0), 64.0, 640.0);
+            // A file recorded above 192 kHz is searched for as long in time as one at 192 kHz.
+            const double maxRad = 640.0 * std::max(1.0, terrain.sampleRate / 192000.0);
+            const double searchRad = std::clamp(0.75 * std::max<double>(cell.periodSamples, 64.0), 64.0, maxRad);
             // Align right at the peak of the Hann overlap window (tMid), where constructive/destructive
             // interference actually determines audio smoothness and loudness!
             const double overlapRem = std::max(64.0, ref.lengthSamples - ref.ageSamples);
@@ -818,7 +822,7 @@ void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONB
     impl_->hasPlayedNote = true;
     impl_->lastVelocity = vel;
     impl_->noteRetrigSec = impl_->modFreeSeconds;
-    impl_->noteRetrigPpq = impl_->modPpq;
+    impl_->notePpq = 0.0;
     impl_->noteReleasePpq = -1.0;
     ++impl_->noteSeed;
     impl_->monoStack.push(note, ch, vel);
@@ -997,7 +1001,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
         tNow && (!impl_->prevTouchActive || tNote != impl_->prevTouchNote || tChord != impl_->prevTouchChord);
     if (touchChanged) {
         impl_->noteRetrigSec = impl_->modFreeSeconds;
-        impl_->noteRetrigPpq = impl_->modPpq;
+        impl_->notePpq = 0.0;
         impl_->noteReleasePpq = -1.0;
         ++impl_->noteSeed;
         // Release any old touch voices first when re-voicing a chord.
@@ -1079,10 +1083,16 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
         std::clamp(std::isfinite(transport.bpm) && transport.bpm > 20.0 ? transport.bpm : 120.0, 20.0, 300.0);
     const double beatsPerSec = bpm / 60.0;
     const double dtBlock = static_cast<double>(numSamples) / impl_->sr;
-    if (transport.playing)
+    const double blockPpq = dtBlock * beatsPerSec;
+    // The song's position is the block's start; a stopped song's own count is the block's end.
+    if (transport.playing) {
         impl_->modPpq = transport.ppq;
-    else
-        impl_->modPpq += dtBlock * beatsPerSec;
+        impl_->notePpq += impl_->lastBlockPpq;
+    } else {
+        impl_->modPpq += blockPpq;
+        impl_->notePpq += blockPpq;
+    }
+    impl_->lastBlockPpq = blockPpq;
     impl_->modFreeSeconds += dtBlock;
 
     // Advance geometric Orbit phase (Free Hz or host-tempo synced bars).
@@ -1121,11 +1131,10 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     impl_->modSources[static_cast<std::size_t>(ModSource::slide)] = static_cast<double>(expr.slide);
     impl_->modSources[static_cast<std::size_t>(ModSource::pressure)] = static_cast<double>(expr.pressure);
 
-    const double notePpqElapsed = std::max(0.0, impl_->modPpq - impl_->noteRetrigPpq);
     const double noteSecElapsed = std::max(0.0, impl_->modFreeSeconds - impl_->noteRetrigSec);
     const hba::dsp::LaneClock laneClock{
         .hostPpq = impl_->modPpq,
-        .notePpq = notePpqElapsed,
+        .notePpq = impl_->notePpq,
         .freeSec = impl_->modFreeSeconds,
         .noteSec = noteSecElapsed,
         .releasePpq = impl_->noteReleasePpq,
@@ -1739,11 +1748,13 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     }
 }
 
-double Engine::tailSeconds(const Params& params, const ModRoutes& /*routes*/) const noexcept {
+double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept {
+    // Routes can hold the release and Halo open, so read them where they ring the longest.
+    const Params p = Matrix::ends(params, routes).second;
     // expCoefFromMs decays -20 dB per ampRelease (-ln(10)); 4.8x covers -96 dBFS (the envelope frees itself at 1e-5).
-    const double ampRelSec = static_cast<double>(params[ParamId::ampRelease]) * 0.001 * 4.8;
-    const double haloMix = static_cast<double>(params[ParamId::haloMix]);
-    const double haloSec = (haloMix > 1.0e-3) ? (static_cast<double>(params[ParamId::haloDecay]) * 0.001 * 1.65) : 0.0;
+    const double ampRelSec = static_cast<double>(p[ParamId::ampRelease]) * 0.001 * 4.8;
+    const double haloMix = static_cast<double>(p[ParamId::haloMix]);
+    const double haloSec = (haloMix > 1.0e-3) ? (static_cast<double>(p[ParamId::haloDecay]) * 0.001 * 1.65) : 0.0;
     return std::clamp(ampRelSec + haloSec + 0.08, 0.10, 45.0);
 }
 

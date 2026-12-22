@@ -19,6 +19,9 @@ namespace ts {
 inline constexpr std::size_t kMaxCells = 96u;
 inline constexpr std::size_t kMaxPolyVerts = 12u;
 inline constexpr std::size_t kOverviewPoints = 128u;
+// The sample rates a terrain can be recorded at, in Hz.
+inline constexpr double kMinSourceRate = 8000.0;
+inline constexpr double kMaxSourceRate = 384000.0;
 
 // Precomputed clipped convex Voronoi polygon in [0, 1]^2 for one projection mode.
 struct VoronoiPoly {
