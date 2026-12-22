@@ -299,7 +299,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - offline audio demo renderer (`factory/showcase/`)
   - the parameter references' regenerator (`factory/manuals/parameters.py`)
   - what every product's `tools/assign_macros.py` shares (`factory/macros_lib.py`: the `--check`/`--rewrite` command line, reading and writing the presets byte for byte, the rules every preset's eight macros keep, and the route builders; the script keeps its own macro table or design code, destinations and slot count)
-- `research/`: offline studies (the gain study drives the Livecut Redux and Tract Form engines; CI compiles it in the factory job) the redesign study of Ligature, a retired product, and `research/performance/`, the VST3 playback benchmark (`run.py`, `report.py`).
+- `research/`: offline studies (the gain study drives the Livecut Redux and Tract Form engines; CI compiles it in the factory job), the redesign study of Ligature, a retired product, and `research/performance/`, the VST3 playback benchmark (`run.py`, `report.py`).
 - `film/`: the studio's videos in Remotion, and the takes, footage, narration and mixes they are made from (`film/README.md`).
 - `design/`: the studio mark and installer artwork (`design/studio/render-installers.sh`).
 - `docs/`: CI timing and audit trackers (`ci-audit-2026-11-30.md`, `project-audit-2026-12-03.md`, `native-pr-timing.md`), and `docs/architecture.html`, the measured map of the modules, what each product shares and what it still writes for itself (open it in a browser; its numbers live in one `ARCHITECTURE` object). It was measured on 2026-12-12 over 26 products: Afterbar, Varactor, Hatflux and Kindred came later, and its counts are of that day.
