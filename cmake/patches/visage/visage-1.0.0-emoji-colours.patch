@@ -1,0 +1,116 @@
+--- a/visage_graphics/font.cpp
++++ b/visage_graphics/font.cpp
+@@ -26,6 +26,7 @@
+ #include "visage_utils/file_system.h"
+ #include "visage_utils/thread_utils.h"
+ 
++#include <algorithm>
+ #include <freetype/freetype.h>
+ #include <set>
+ #include <vector>
+@@ -177,7 +178,7 @@
+       }
+     }
+ 
+-    void rasterizeGlyph(char32_t character, const PackedGlyph* packed_glyph) {
++    void rasterizeGlyph(char32_t character, PackedGlyph* packed_glyph) {
+       int size = packed_glyph->width * packed_glyph->height;
+       if (size == 0)
+         return;
+@@ -200,6 +201,10 @@
+       else {
+         EmojiRasterizer::instance().drawIntoBuffer(character, size_, packed_glyph->width,
+                                                    texture.get(), packed_glyph->width, 0, 0);
++        // An emoji, unless every pixel is white at some opacity: a plain glyph, or the box for a missing one.
++        packed_glyph->colored = std::any_of(texture.get(), texture.get() + size, [](unsigned int pixel) {
++          return pixel != (pixel >> 24) * 0x01010101u;
++        });
+       }
+ 
+       gpu::updateTexture2D(texture_handle_, packed_glyph->atlas_left, packed_glyph->atlas_top,
+--- a/visage_graphics/font.h
++++ b/visage_graphics/font.h
+@@ -41,6 +41,8 @@
+     float y_offset = 0.0f;
+     float x_advance = 0.0f;
+     const TypeFace* type_face = nullptr;
++    // Whether its pixels have colors of their own. Known once the font's atlas is drawn.
++    bool colored = false;
+   };
+ 
+   struct FontAtlasQuad {
+--- a/visage_graphics/shaders/fs_text.sc
++++ b/visage_graphics/shaders/fs_text.sc
+@@ -1,4 +1,4 @@
+-$input v_coordinates, v_position, v_gradient_pos, v_gradient_pos2, v_gradient_texture_pos
++$input v_coordinates, v_shader_values, v_position, v_gradient_pos, v_gradient_pos2, v_gradient_texture_pos
+ 
+ #include <shader_include.sh>
+ 
+@@ -7,5 +7,7 @@
+ 
+ void main() {
+   vec4 color = gradient(s_gradient, v_gradient_texture_pos, v_gradient_pos, v_gradient_pos2, v_position);
++  // A colored glyph takes only the text's opacity.
++  color = mix(color, color.aaaa, v_shader_values.x);
+   gl_FragColor = clampToAlpha(color * texture2D(s_texture, v_coordinates));
+ }
+--- /dev/null
++++ b/visage_graphics/shaders/vs_text.sc
+@@ -0,0 +1,25 @@
++$input a_position, a_color0, a_color1, a_color2, a_texcoord0, a_texcoord1
++$output v_coordinates, v_shader_values, v_position, v_gradient_pos, v_gradient_pos2, v_gradient_texture_pos
++
++#include <shader_include.sh>
++
++uniform vec4 u_bounds;
++uniform vec4 u_atlas_scale;
++
++void main() {
++  vec2 min = a_texcoord1.xy;
++  vec2 max = a_texcoord1.zw;
++  vec2 clamped = clamp(a_position.xy, min, max);
++  vec2 delta = clamped - a_position.xy;
++
++  v_position = clamped;
++  v_shader_values = vec4(a_position.z, 0.0, 0.0, 0.0);
++  v_gradient_texture_pos = a_color0;
++  v_gradient_pos = a_color1;
++  v_gradient_pos2 = a_color2;
++  vec2 rotated_delta = vec2(a_texcoord0.z * delta.x + a_texcoord0.w * delta.y,
++                            a_texcoord0.z * delta.y - a_texcoord0.w * delta.x);
++  v_coordinates = (a_texcoord0.xy + rotated_delta) * u_atlas_scale.xy;
++  vec2 adjusted_position = clamped * u_bounds.xy + u_bounds.zw;
++  gl_Position = vec4(adjusted_position, 0.5, 1.0);
++}
+--- a/visage_graphics/shape_batcher.cpp
++++ b/visage_graphics/shape_batcher.cpp
+@@ -576,6 +576,9 @@
+     if (total_length == 0)
+       return;
+ 
++    // Draws the font's atlas if it is not drawn yet, which finds the glyphs the vertices mark as colored.
++    font.textureHandle();
++
+     auto submit = [&] {
+       setUniform<Uniforms::kAtlasScale>(1.0f / font.atlasWidth(), 1.0f / font.atlasHeight());
+       setTexture<Uniforms::kGradient>(0, layer.gradientAtlas()->colorTextureHandle());
+@@ -584,7 +587,7 @@
+       setColorMult(layer);
+       setUniform<Uniforms::kRadialGradient>(batches[0].shapes->front().radialGradient() ? 1.0f : 0.0f);
+       submitBlended(blend_mode, submit_pass,
+-                    ProgramCache::programHandle(shaders::vs_tinted_texture, shaders::fs_text));
++                    ProgramCache::programHandle(shaders::vs_text, shaders::fs_text));
+     };
+ 
+     QuadChunker<TextureVertex> chunker(total_length);
+@@ -687,7 +690,9 @@
+             vertices[coordinate_index3].texture_x = texture_x + texture_width;
+             vertices[coordinate_index3].texture_y = texture_y + texture_height;
+ 
++            float colored = text_block.quads[i].packed_glyph->colored ? 1.0f : 0.0f;
+             for (int v = 0; v < kVerticesPerQuad; ++v) {
++              vertices[v].dimension_x = colored;
+               vertices[v].clamp_left = positioned_clamp.left;
+               vertices[v].clamp_top = positioned_clamp.top;
+               vertices[v].clamp_right = positioned_clamp.right;

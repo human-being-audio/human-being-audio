@@ -9,11 +9,13 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -184,4 +186,70 @@ TEST_CASE("A submenu that holds the chosen option is marked, and the option in i
     const auto opened = editor.picture();
     CHECK(pixelsOf(opened, accent, rowArea(options, 0, 1.0f, markColumn(false))) == 0);
     CHECK(pixelsOf(opened, accent, rowArea(options, 1, 1.0f, markColumn(false))) > 0);
+}
+
+TEST_CASE("A name in characters the menu's font lacks reads as the others do", "[kit][menu]") {
+    visage::PopupMenu menu;
+    for (int i = 0; const char* name : {"Night", "夜", "Night", "夜"})
+        menu.addOption(i++, name);
+    Editor editor(278.0f, false, menu);
+    const auto& theme = editor.context.theme;
+    const auto& list = *editor.open()->lists().front();
+    const auto row = [&](int option) { return rowArea(list, option, markColumn(false), 80.0f); };
+    // The row under the pointer has its own ground and ink.
+    editor.shell.finger(1, Pointer::down, row(3).x, row(3).y + row(3).height * 0.5f);
+    REQUIRE(list.hoverIndex() == 3);
+    const auto picture = editor.picture();
+    // The brightest and the darkest pixel of an option's name and the ground around it, of 765.
+    const auto extremes = [&](int option) {
+        const auto area = row(option);
+        int low = 765, high = 0;
+        // Inside the row's rounded ends.
+        for (int y = static_cast<int>(area.y) + 3; y < static_cast<int>(area.y + area.height) - 3; ++y) {
+            for (int x = static_cast<int>(area.x); x < static_cast<int>(area.x + area.width); ++x) {
+                const auto* p = picture.data() + 4 * (y * picture.width() + x);
+                low = std::min(low, p[0] + p[1] + p[2]);
+                high = std::max(high, p[0] + p[1] + p[2]);
+            }
+        }
+        return std::pair{low, high};
+    };
+    const auto sum = [](unsigned argb) {
+        return static_cast<int>(((argb >> 16) & 0xffu) + ((argb >> 8) & 0xffu) + (argb & 0xffu));
+    };
+    const auto [ground, latin] = extremes(0);
+    CHECK(std::abs(ground - sum(theme.field)) <= 9);
+    const auto [low, high] = extremes(1);
+    CHECK(low >= ground - 9); // nothing darker than the menu
+    CHECK(high - ground > (latin - ground) / 2);
+    const auto [ink, lit] = extremes(3);
+    CHECK(std::abs(lit - sum(theme.accent)) <= 9);
+    CHECK(lit - ink > (lit - sum(theme.bg)) / 2);
+    editor.shell.finger(1, Pointer::cancel, 0.0f, 0.0f);
+}
+
+TEST_CASE("An emoji keeps its colours on the row under the pointer", "[kit][menu]") {
+    visage::PopupMenu menu;
+    for (int i = 0; i < 3; ++i)
+        menu.addOption(i, "🌙");
+    Editor editor(278.0f, false, menu);
+    const auto& list = *editor.open()->lists().front();
+    const auto row = [&](int option) { return rowArea(list, option, markColumn(false), 80.0f); };
+    editor.shell.finger(1, Pointer::down, row(2).x, row(2).y + row(2).height * 0.5f);
+    REQUIRE(list.hoverIndex() == 2);
+    const auto picture = editor.picture();
+    const auto yellow = [&](int option) {
+        const auto area = row(option);
+        int found = 0;
+        for (int y = static_cast<int>(area.y); y < static_cast<int>(area.y + area.height); ++y) {
+            for (int x = static_cast<int>(area.x); x < static_cast<int>(area.x + area.width); ++x) {
+                const auto* p = picture.data() + 4 * (y * picture.width() + x);
+                found += p[0] > 180 && p[1] > 120 && p[0] - p[2] > 60 ? 1 : 0;
+            }
+        }
+        return found;
+    };
+    CHECK(yellow(0) > 10);
+    CHECK(yellow(2) > yellow(0) / 2);
+    editor.shell.finger(1, Pointer::cancel, 0.0f, 0.0f);
 }
