@@ -64,14 +64,15 @@ class PhrasePlanner {
                         const FractureParameters&, std::int64_t phraseBar, bool afterSilence,
                         const Performance* performance = nullptr) noexcept HBA_NONBLOCKING;
 
-    // Commits the chosen block: its cuts as they play into `out` (accented unless the block is seamless, Rush's
-    // or Loops'), counted, and the crusher's and comb's draws for it, which are made whether or not either is on.
+    // Commits the chosen block: its cuts as they play into `out` (accented and humanised unless the block is seamless,
+    // Rush's or Loops'), counted, and the crusher's and comb's draws for it, which are made whether or not either is
+    // on.
     struct Committed {
         std::uint64_t firstOrdinal = 0;
         std::array<double, 6> effects{};
     };
-    Committed commit(std::span<Cut> out, FractureProcedure, float accent, float repeatDecay, bool seamless,
-                     std::uint32_t seed, std::int64_t phraseBar, const CrusherParameters&,
+    Committed commit(std::span<Cut> out, FractureProcedure, float accent, double humanise, float repeatDecay,
+                     bool seamless, std::uint32_t seed, std::int64_t phraseBar, const CrusherParameters&,
                      const CombParameters&) noexcept HBA_NONBLOCKING;
 
     const CutList& cuts() const noexcept HBA_NONBLOCKING { return list; }

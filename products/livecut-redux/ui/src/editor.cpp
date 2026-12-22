@@ -52,7 +52,7 @@ void Editor::setFocus(int focus, int tab) {
     const auto f = static_cast<Focus>(std::clamp(focus, 0, kStationCount - 1));
     switch (f) {
     case Focus::cut:
-        c.cutTab = std::clamp(tab, 0, 1);
+        c.cutTab = std::clamp(tab, 0, 2);
         break;
     case Focus::slice:
         c.sliceTab = std::clamp(tab, 0, 1);

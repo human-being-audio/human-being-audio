@@ -4,6 +4,7 @@
 // own planner makes, block by block), and its values compact on the right.
 #include "cut_colours.h"
 #include "deck.h"
+#include "feel.h"
 #include "performance.h"
 
 #include <hba/kit/deck.h>
@@ -108,10 +109,6 @@ Graph& phraseRows(Page& p, Context& ctx, std::function<Procedure()> procedureNow
     return g;
 }
 
-void cutTabs(Page& p, Context& ctx) {
-    p.setTabs({"Mode", "Phrase"}, [&ctx] { return ctx.cutTab; }, [&ctx](int i) { ctx.cutTab = i; });
-}
-
 std::unique_ptr<Page> phrasePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "CUT", [&ctx] {
         const int lo = static_cast<int>(std::lround(ctx.model.get(ParamId::phraseMin)));
@@ -162,21 +159,19 @@ std::unique_ptr<Page> phrasePage(Context& ctx) {
     p.valueAt(ParamId::phraseMin, "SHORTEST", 0, 0);
     p.valueAt(ParamId::phraseMax, "LONGEST", 1, 0);
     p.valueAt(ParamId::seed, "SEED", 0, 1);
-    p.valueAt(ParamId::swing, "SWING", 0, 2);
-    p.valueAt(ParamId::accent, "ACCENT", 1, 2);
     // How it plays, beside the values: when Held lets go, Latch (keeps cutting after Cut is let go), Straight (every
     // cut on even divisions of the beat: no triplets) and Hold (the last whole phrase, held and played on).
     constexpr float kColumn2 = kRightX + hba::kit::kValueW + hba::kit::kValueGap;
     constexpr float kRow1 = hba::kit::kValueTop + hba::kit::kValuePitch;
-    constexpr float kRow3 = hba::kit::kValueTop + 3.0f * hba::kit::kValuePitch;
+    constexpr float kRow2 = kRow1 + hba::kit::kValuePitch;
     auto& q = p.own<hba::kit::Chooser>(ctx, static_cast<int>(ParamId::quantize), "LETS GO");
     q.setRelevant([&ctx] { return choiceOf(ctx, ParamId::play) == static_cast<int>(Play::held); });
     p.place(q, kColumn2, kRow1 + 2.0f, hba::kit::kValueW, 22.0f);
     p.place(p.own<hba::kit::Toggle>(ctx, static_cast<int>(ParamId::latch), "Latch"), kColumn2, kRow1 + 28.0f,
             hba::kit::kValueW, 20.0f);
-    p.place(p.own<hba::kit::Toggle>(ctx, static_cast<int>(ParamId::straight), "Straight"), kRightX, kRow3 + 12.0f,
+    p.place(p.own<hba::kit::Toggle>(ctx, static_cast<int>(ParamId::straight), "Straight"), kRightX, kRow2 + 12.0f,
             hba::kit::kValueW, 20.0f);
-    p.place(p.own<hba::kit::Toggle>(ctx, static_cast<int>(ParamId::hold), "Hold the loop"), kColumn2, kRow3 + 12.0f,
+    p.place(p.own<hba::kit::Toggle>(ctx, static_cast<int>(ParamId::hold), "Hold the loop"), kColumn2, kRow2 + 12.0f,
             hba::kit::kValueW, 20.0f);
     return page;
 }
@@ -439,6 +434,8 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         addPage(performancePage(ctx, livecut::engine::Gesture::flip));
         addPage(tapeCutPage(ctx));
         phrase_ = addPage(phrasePage(ctx));
+        feel_ = addPage(feelPage(ctx, false));
+        playerFeel_ = addPage(feelPage(ctx, true));
         pads_ = addPage(padPage(ctx));
         performance_ = addPage(performancePage(ctx));
         local_ = addPage(performancePage(ctx, livecut::engine::Gesture::phrase, true));
@@ -478,6 +475,8 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         case Focus::cut:
             if (flagOf(c, ParamId::padMode))
                 return pads_;
+            if (c.cutTab == 2)
+                return fourBarGrid(c) ? playerFeel_ : feel_;
             if (performanceOn(c))
                 return flagOf(c, ParamId::playerLocal) ? local_ : performance_;
             if (tapeSplice(c))
@@ -503,8 +502,9 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         return 0;
     }
 
-    std::size_t pads_ = 0, performance_ = 0, local_ = 0, splice_ = 0, cutBase_ = 0, phrase_ = 0, sliceBase_ = 0,
-                impactBase_ = 0, glitchBase_ = 0, resonanceBase_ = 0, output_ = 0, motionBase_ = 0, library_ = 0;
+    std::size_t pads_ = 0, performance_ = 0, local_ = 0, splice_ = 0, cutBase_ = 0, phrase_ = 0, feel_ = 0,
+                playerFeel_ = 0, sliceBase_ = 0, impactBase_ = 0, glitchBase_ = 0, resonanceBase_ = 0, output_ = 0,
+                motionBase_ = 0, library_ = 0;
 };
 
 } // namespace

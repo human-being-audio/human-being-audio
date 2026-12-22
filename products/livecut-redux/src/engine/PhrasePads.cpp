@@ -27,7 +27,7 @@ void PhrasePads::prepare(double rate) noexcept HBA_NONBLOCKING {
     sr = rate;
     seam = std::max(1, static_cast<int>(std::round(.001 * sr)));
     ramp = 1.f / static_cast<float>(seam);
-    drums.prepare(sr);
+    feel.prepare(sr);
     reset(0);
 }
 
@@ -47,8 +47,7 @@ void PhrasePads::reset(std::int64_t frame) noexcept HBA_NONBLOCKING {
     lastOutput = outgoing = {};
     confidence = observations = 0;
     lastOnset = -1;
-    drums.reset();
-    feel = {};
+    feel.reset();
     played = {};
 }
 void PhrasePads::finishBar() noexcept HBA_NONBLOCKING {
@@ -67,7 +66,7 @@ void PhrasePads::configure(const lc::Params& p) noexcept HBA_NONBLOCKING {
     const bool enabledNow = p.flag(P::padMode);
     if (settings.whole(P::syncSamples) != p.whole(P::syncSamples)) {
         confidence = observations = offset = 0;
-        feel = {};
+        feel.forget();
     }
     if (on != enabledNow || settings.choice(P::padTrigger) != p.choice(P::padTrigger) ||
         settings.choice(P::play) != p.choice(P::play)) {
@@ -101,17 +100,13 @@ void PhrasePads::configure(const lc::Params& p) noexcept HBA_NONBLOCKING {
 // Separate a persistent error against quarter clicks from the per-step
 // deviations of a groove. Neither estimate moves a locked clock on its own.
 void PhrasePads::analyse(StereoFrame input, std::int64_t frame, double beat, double step) noexcept HBA_NONBLOCKING {
-    if (!drums.process(input, frame))
+    const auto hit = feel.process(input, frame, beat, kSteps);
+    if (!hit)
         return;
     lastOnset = frame;
-    const auto nearestStep = std::round(beat * 4.);
-    const double error = beat - .25 * nearestStep;
-    const auto place = static_cast<std::size_t>(static_cast<int>(std::fmod(nearestStep + 16., 16.)) & 15);
-    if (std::abs(error) < .112)
-        feel[place] = .35 * feel[place] + .65 * error;
-    if (place % 4 != 0 || std::abs(error) >= .12)
+    if (hit->step % 4 != 0 || std::abs(hit->error) >= .12)
         return;
-    offsets[static_cast<std::size_t>(observations % 4)] = static_cast<int>(std::round(error / step));
+    offsets[static_cast<std::size_t>(observations % 4)] = static_cast<int>(std::round(hit->error / step));
     observations = (observations + 1) % 8;
     confidence = std::min(4, confidence + 1);
     if (confidence < 4)
@@ -219,10 +214,10 @@ void PhrasePads::choose(int index, std::int64_t frame) noexcept HBA_NONBLOCKING 
         const auto take = [&](Drums allowed) noexcept HBA_NONBLOCKING {
             int count = 0;
             for (std::size_t i = 0; i < DrumHits::kHits; ++i) {
-                const auto& hit = drums.recent(i);
+                const auto& hit = feel.drums.recent(i);
                 if (!hit.held() || hit.at < first || static_cast<double>(frame - hit.at) > framesPerBeat * 8.)
                     break;
-                if (hit.at >= frame || (allowed & only(drums.drum(hit))) == 0)
+                if (hit.at >= frame || (allowed & only(feel.drums.drum(hit))) == 0)
                     continue;
                 origin = hit.at;
                 if (++count > skip)
@@ -399,7 +394,7 @@ void PhrasePads::render(const Cutter& source, StereoFrame dry, std::int64_t fram
         if (idx % 4 == 0)
             return 0.;
         if (settings.choice(P::padClock) == 1)
-            return feel[static_cast<std::size_t>(idx & 15)] * settings[P::padGroove];
+            return feel.timing().late[static_cast<std::size_t>(idx & 15)] * settings[P::padGroove];
         if (settings.choice(P::padClock) == 2) {
             const auto shift = (static_cast<double>(settings[P::swing]) - .5) * (idx % 4 == 2 ? 1. : .5);
             return std::clamp(shift + .06 * noise(static_cast<unsigned>(settings.whole(P::seed) + idx)) *

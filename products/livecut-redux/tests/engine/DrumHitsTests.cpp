@@ -363,3 +363,36 @@ TEST_CASE("Remembering and placing drums never allocates", "[drumhits][flip][all
     }
     CHECK(counter.count() == 0);
 }
+
+TEST_CASE("Flip's free drums take the beat's feel, and the snares it keeps do not", "[drumhits][flip]") {
+    const LabelledBreak drums(Kit::machine, repeated({"K.h.S.hgKgK.S.h."}, 6));
+    const int n = 8 * drums.sixteenth;
+    PerformanceReader reader;
+    reader.prepare(LabelledBreak::rate);
+    PerformanceReader::Feel feel;
+    for (std::size_t i = 1; i < feel.kEighths; ++i) {
+        feel.place[i] += .03;
+        feel.gain[i] = .5f;
+    }
+    reader.follow(feel);
+    int free = 0, kept = 0;
+    for (int beat = 0; (beat + 1) * n <= std::ssize(drums.samples); ++beat) {
+        const auto move = every(beat, lc::FlipHits::backbeat);
+        std::vector<float> out;
+        for (int age = 0; age < n; ++age) {
+            const float x = drums.samples[static_cast<std::size_t>(beat * n + age)];
+            out.push_back(reader.process({x, x}, move, age, n).left);
+        }
+        for (const auto& slice : reader.flipped()) {
+            const bool snare = slice.drum == Drum::snare;
+            const double eighths = 8. * slice.start / n - (snare ? 0 : 8 * .03);
+            CHECK(std::abs(eighths - std::round(eighths)) < .01);
+            CHECK(slice.gain == (snare ? 1.f : .5f));
+            const auto at = static_cast<std::size_t>(slice.source) + 200;
+            CHECK(out[static_cast<std::size_t>(slice.start) + 200] == drums.samples[at] * slice.gain);
+            ++(snare ? kept : free);
+        }
+    }
+    CHECK(free > 3);
+    CHECK(kept > 1);
+}

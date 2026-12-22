@@ -88,6 +88,14 @@ struct LaidDrum {
     Drum drum = Drum::other;
 };
 
+// How early or late the incoming break plays each sixteenth of its bar, in beats, and which of them it has played
+// lately.
+struct BreakTiming {
+    static constexpr std::size_t kSteps = 64; // a bar of sixteen beats
+    std::array<double, kSteps> late{};
+    std::array<bool, kSteps> heard{};
+};
+
 struct BlockReport {
     float start = 0.0f; // units into the phrase
     float end = 0.0f;
@@ -164,6 +172,8 @@ struct Telemetry {
     double beatsPerBar = 4.0;
     double sampleRate = 48000.0;
     int latency = 0; // samples the plug-in reports to the host (Studio's look-ahead, the spectral engine's FFT)
+
+    BreakTiming breakTiming{};
 
     // The phrase as cut, and where its playhead is (units into it, at the last sample heard).
     PhraseReport phrase{};

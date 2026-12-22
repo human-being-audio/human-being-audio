@@ -123,6 +123,7 @@ void fillTelemetry(lc::Telemetry& t, const Cutter& cutter, const ModulationRunti
     t.sampleRate = facts.sampleRate;
     t.latency = facts.latency;
 
+    t.breakTiming = cutter.breakTiming();
     cutter.reportPhrase(t.phrase);
     if (runtime.hasPhrase() && runtime.phrase().bar == t.phrase.bar) {
         t.phrase.startPpq = runtime.phrase().startPpq;

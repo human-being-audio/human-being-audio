@@ -8,7 +8,6 @@
 #include <lc/telemetry.h>
 #include "engine/RealtimeAssert.h"
 #include "engine/PhraseSeed.h"
-#include "engine/SwingGrid.h"
 #include "engine/Accent.h"
 #include "engine/Primitives.h"
 #include "engine/TransformSpan.h"
@@ -40,10 +39,8 @@ constexpr double rushTieBeats = 1.0e-9;
 // Rush boundary on the end isn't taken by the tie either, and far within a frame.
 constexpr double loopEndToleranceBeats = 1.0e-8;
 
-bool hasSwingWarp(double swing, double beatsPerBar) noexcept HBA_NONBLOCKING {
-    // SwingGrid only warps complete pairs of eighths (one quarter note).
-    return swing > 50.0 && beatsPerBar >= 1.0;
-}
+// How far ahead of its hit a grooved cut opens: past the detector's lateness, and short enough to hear no gap.
+constexpr double grooveLeadSeconds = .001;
 
 bool sameMeter(double beatsPerBar, double other) noexcept HBA_NONBLOCKING {
     return std::abs(beatsPerBar - other) <= 1.0e-9;
@@ -74,6 +71,7 @@ void Cutter::prepare (double newSampleRate, std::int64_t latencyFrames)
     printEffects.prepare(sampleRate);
     performanceReader = std::make_unique<PerformanceReader>();
     performanceReader->prepare(sampleRate);
+    breakFeel.prepare(sampleRate);
     tapeTailFrames = std::max (1, static_cast<int> (std::lround (.005 * sampleRate)));
     rushJoinFrames = std::max (1, static_cast<int> (std::lround (.002 * sampleRate)));
     legacyGateStep = 1.0f / static_cast<float>(std::max(1, static_cast<int>(std::lround(.002 * sampleRate))));
@@ -195,6 +193,7 @@ void Cutter::reset() noexcept HBA_NONBLOCKING {
     rushJump.reset();
     tapeSilentFrame = -1;
     livePlayer.resetSource();
+    breakFeel.reset();
     transforms = {};
 }
 
@@ -576,32 +575,25 @@ void Cutter::beginRenderContext(const Timing& timing, const Position& position, 
             resetRendering();
     }
 
-    // A queued swung onset belongs to its original meter, including when the
-    // new bar has no complete eighth pair. A meter change with no swing warp
-    // on either side needs no reset.
-    if (meterChanged && (hasSwingWarp (swing, previousBeatsPerBar) || hasSwingWarp (swing, timing.beatsPerBar)))
-        resetRendering();
+    // A queued onset off the straight grid belongs to its original meter, including when the
+    // new bar has no complete eighth pair. A meter change with a straight grid
+    // on both sides needs no reset.
+    if (meterChanged) {
+        const auto warped = grid.warps(previousBeatsPerBar);
+        breakFeel.forget();
+        if (cutting)
+            layGrid(bar, beats, timing);
+        if (warped || grid.warps(timing.beatsPerBar))
+            resetRendering();
+    }
 
     if (observer != nullptr && (! havePosition || meterChanged))
         observer->discontinuity (sampleOffset);
     previousBeatsPerBar = timing.beatsPerBar;
     blockOutlivedMeter = blockOutlivedMeter || meterChanged;
 
-    if (cutting && ! hasSwingWarp (swing, timing.beatsPerBar))
-    {
-        // The rest of the block from where the host says this context starts, at its tempo; a block placed in
-        // another meter, or played through a change, carries on from its own count.
-        if (hasActivePlan && !blockOutlivedMeter && sameMeter(activePlan.beatsPerBar, timing.beatsPerBar))
-            livePlayer.retime(samplesPerUnit(timing),
-                              static_cast<double>(bar - activePlan.phraseBar) * activePlan.unitsPerBar +
-                                  beats * activePlan.unitsPerBar / timing.beatsPerBar - activePlan.start);
-        else
-            livePlayer.setSamplesPerUnit(samplesPerUnit(timing));
-
-        // Re-timing can finish a cut early; set the effects up for the one now playing.
-        if (livePlayer.currentCut() != effectsCut)
-            startEffectsCut();
-    }
+    if (cutting && !grid.warps(timing.beatsPerBar))
+        retimeBlock(bar, beats, timing);
 
     performanceFrames = 0;
     renderTiming = timing;
@@ -741,6 +733,8 @@ void Cutter::renderOne(std::int64_t frame, float& left, float& right, int sample
     const auto halfSample = halfSampleBeats * unitsPerBeat;
     const auto tieUnits = tie * unitsPerBeat;
 
+    breakFeel.process({dryLeft, dryRight}, frame, beats, FeelGrid::stepsIn(timing.beatsPerBar));
+
     const auto newBar = unitsIntoBar < halfSample && (! emittedBar || lastEmittedBar != bar);
     const auto phraseEnding = cutting && (static_cast<double> (bar - phraseBar) * unitsPerBar + unitsIntoBar >= phraseBars * unitsPerBar - halfSample - tieUnits);
     if (phraseEnding && ! phraseCompletionNotified)
@@ -755,6 +749,8 @@ void Cutter::renderOne(std::int64_t frame, float& left, float& right, int sample
         lastEmittedBar = bar;
         routeRack.requestRoute (pendingEffectRoute);
         routeRack.barStarted();
+        if (cutting)
+            layGrid(bar, beats, timing);
         if (observer != nullptr)
             observer->barStarted (sampleOffset, bar);
     }
@@ -784,6 +780,15 @@ void Cutter::renderOne(std::int64_t frame, float& left, float& right, int sample
         const auto onBeat = beatBoundary < beats + halfSampleBeats;
         const auto beatUnitsExact = beatBoundary * unitsPerBar / timing.beatsPerBar;
         const auto beatUnitInt = std::llround(beatUnitsExact);
+        // A block is planned as the input reaches its place, which Groove can put before or after the grid's.
+        const auto blockDue = [&]() noexcept HBA_NONBLOCKING {
+            if (!grid.bent())
+                return unitsIntoPhrase >= blockEnd - halfSample - tieUnits;
+            const auto bars = std::floor(blockEnd / unitsPerBar);
+            const auto place = grid.readAt((blockEnd - bars * unitsPerBar) / unitsPerBeat);
+            return barsIntoPhrase * timing.beatsPerBar + beats >=
+                   bars * timing.beatsPerBar + place - halfSampleBeats - tie;
+        };
         const auto onBeatUnit = onBeat && std::abs(beatUnitsExact - static_cast<double>(beatUnitInt)) < 1.0e-6;
 
         if (unitsIntoPhrase >= phraseBars * unitsPerBar - halfSample - tieUnits)
@@ -803,9 +808,10 @@ void Cutter::renderOne(std::int64_t frame, float& left, float& right, int sample
                 observer->phraseStarted(sampleOffset, onBarLine);
         } else if (gridChange && unitsIntoBar < halfSample) {
             applyStructuralChanges(true);
+            layGrid(bar, beats, timing);
             blockEnd = barsIntoPhrase * unitsPerBar;
             planBlock (timing);
-        } else if (unitsIntoPhrase >= blockEnd - halfSample - tieUnits) {
+        } else if (blockDue()) {
             planBlock (timing);
         }
     }
@@ -828,7 +834,7 @@ void Cutter::renderOne(std::int64_t frame, float& left, float& right, int sample
     activatePlans (bar, beats, halfSampleBeats, timing);
     if (cutting && hasActivePlan && processingError == Error::none)
     {
-        if (hasSwingWarp (swing, timing.beatsPerBar))
+        if (grid.warps(timing.beatsPerBar))
             renderSwung(left, right, bar, beats, beatsPerSample, halfSampleBeats, timing, frame + 1);
         else
         {
@@ -980,11 +986,10 @@ void Cutter::endRenderContext(int sampleOffset, Observer* observer) noexcept HBA
 
     if (cutting)
     {
-        phrasePosition = static_cast<double> ((bar - phraseBar) * unitsPerBar) + beats * unitsPerBar / timing.beatsPerBar;
-        const auto logical =
-            SwingGrid::toLogical(std::clamp(beats, 0.0, timing.beatsPerBar), timing.beatsPerBar, swing);
+        phrasePosition =
+            static_cast<double>((bar - phraseBar) * unitsPerBar) + beats * unitsPerBar / timing.beatsPerBar;
         logicalPhrasePosition = static_cast<double>((bar - phraseBar) * unitsPerBar) +
-                                logical.value_or(beats) * unitsPerBar / timing.beatsPerBar;
+                                grid.placeAt(beats, bar) * unitsPerBar / timing.beatsPerBar;
         if (! phraseCompletionNotified && phrasePosition >= phraseBars * unitsPerBar - halfSampleBeats * unitsPerBar / timing.beatsPerBar)
         {
             if (observer != nullptr)
@@ -1022,7 +1027,8 @@ void Cutter::trackQuarters(std::int64_t frame, std::int64_t bar, double beats, d
     const auto boundary = [&] (int q)
     {
         // As planBlock places a block on it: its units into the bar, in beats.
-        return static_cast<double> (q) * unitsPerBar / 4.0 * beatsPerBar / unitsPerBar;
+        const auto place = static_cast<double>(q) * unitsPerBar / 4.0 * beatsPerBar / unitsPerBar;
+        return grid.bent() ? grid.readAt(place) : place;
     };
     if (crossingsFresh)
     {
@@ -1064,6 +1070,51 @@ void Cutter::applyStructuralChanges(bool allowGridChange) noexcept HBA_NONBLOCKI
     }
 }
 
+Cutter::BlockPlanPoint Cutter::planPoint(double startUnits, const Timing& timing) const noexcept HBA_NONBLOCKING {
+    BlockPlanPoint point;
+    point.phraseBar = phraseBar;
+    point.startUnits = startUnits;
+    point.phraseStartUnits = phraseStartUnits;
+    point.phraseBars = phraseBars;
+    point.unitsPerBar = unitsPerBar;
+    point.beatsPerBar = timing.beatsPerBar;
+    point.bpm = timing.bpm;
+    point.frame = planningSource.firstFrame;
+    return point;
+}
+
+void Cutter::layGrid(std::int64_t bar, double beats, const Timing& timing) noexcept HBA_NONBLOCKING {
+    const auto wasWarped = grid.warps(timing.beatsPerBar);
+    auto bend = groove, loose = humaniseAmount;
+    if (blockSettings != nullptr) {
+        const auto start = std::max<double>(static_cast<double>(bar - phraseBar) * unitsPerBar, phraseStartUnits);
+        planSide = blockSettings->at(planPoint(start, timing));
+        bend = planSide.groove;
+        loose = planSide.humanise;
+    }
+    // Phrase Player cuts on the beat, where a late start would leave its first drum to the beat before.
+    grid.set({swing, bend, {performing ? 0 : loose, seed}, grooveLeadSeconds * timing.bpm / 60}, breakFeel.timing(),
+             timing.beatsPerBar, bar);
+    // The straight grid counts samples, from where the warped one has got to.
+    if (cutting && wasWarped && !grid.warps(timing.beatsPerBar))
+        retimeBlock(bar, beats, timing);
+}
+
+void Cutter::retimeBlock(std::int64_t bar, double beats, const Timing& timing) noexcept HBA_NONBLOCKING {
+    // The rest of the block from the host's place, at its tempo; a block placed in
+    // another meter, or played through a change, carries on from its own count.
+    if (hasActivePlan && !blockOutlivedMeter && sameMeter(activePlan.beatsPerBar, timing.beatsPerBar))
+        livePlayer.retime(samplesPerUnit(timing),
+                          static_cast<double>(bar - activePlan.phraseBar) * activePlan.unitsPerBar +
+                              beats * activePlan.unitsPerBar / timing.beatsPerBar - activePlan.start);
+    else
+        livePlayer.setSamplesPerUnit(samplesPerUnit(timing));
+
+    // Re-timing can finish a cut early; set the effects up for the one now playing.
+    if (livePlayer.currentCut() != effectsCut)
+        startEffectsCut();
+}
+
 void Cutter::startPhrase(std::int64_t bar, int unitsIntoBar, const Timing& timing,
                          bool allowGridChange) noexcept HBA_NONBLOCKING {
     applyStructuralChanges(allowGridChange);
@@ -1081,12 +1132,8 @@ void Cutter::startPhrase(std::int64_t bar, int unitsIntoBar, const Timing& timin
         point.phraseStart = true;
         planSide = blockSettings->at(point);
         lengths = &planSide.cut;
-        // And its swing, read at its start as well, whatever the processing block size. Leaving a swing warp, the
-        // player takes the straight grid's timing here, as a render context's start would give it.
-        const auto wasWarped = hasSwingWarp(swing, timing.beatsPerBar);
+        // And its swing, read at its start as well, whatever the processing block size.
         swing = pendingSwing = planSide.swing;
-        if (wasWarped && !hasSwingWarp(swing, timing.beatsPerBar))
-            livePlayer.setSamplesPerUnit(samplesPerUnit(timing));
     }
     carry.fractureOrdinal = planner.nextFractureOrdinal();
     carry.loopHeard = true;
@@ -1095,10 +1142,11 @@ void Cutter::startPhrase(std::int64_t bar, int unitsIntoBar, const Timing& timin
     loop = {}; // a new phrase captures a new loop
     hold = {};
     LC_ASSERT(phraseBars >= 1);
+    phraseStartUnits = unitsIntoBar;
+    layGrid(bar, renderBeats, timing);
 
     cutting = true;
     phraseCompletionNotified = false;
-    phraseStartUnits = unitsIntoBar;
     loopSourceUnits = 0.0;
     ++phraseIdentity;
     startPhraseReport(*phraseLog, bar, phraseBars, unitsPerBar, timing.beatsPerBar, unitsIntoBar, procedure,
@@ -1126,16 +1174,7 @@ void Cutter::planBlock(const Timing& timing) noexcept HBA_NONBLOCKING {
     // The settings this block plays: the setters', or block-time modulation's at the block's own position.
     const CutSideSettings* side = nullptr;
     if (blockSettings != nullptr) {
-        BlockPlanPoint point;
-        point.phraseBar = phraseBar;
-        point.startUnits = blockStart;
-        point.phraseStartUnits = phraseStartUnits;
-        point.phraseBars = phraseBars;
-        point.unitsPerBar = unitsPerBar;
-        point.beatsPerBar = timing.beatsPerBar;
-        point.bpm = timing.bpm;
-        point.frame = planningSource.firstFrame;
-        planSide = blockSettings->at(point);
+        planSide = blockSettings->at(planPoint(blockStart, timing));
         side = &planSide;
     }
     const auto& cutParams = side != nullptr ? side->cut : params;
@@ -1198,11 +1237,12 @@ void Cutter::planBlock(const Timing& timing) noexcept HBA_NONBLOCKING {
     const auto intoBar = blockStart - std::floor (blockStart / unitsPerBar) * unitsPerBar;
     plan.activationBar = phraseBar + static_cast<std::int64_t> (std::floor (blockStart / unitsPerBar));
     plan.beatsPerBar = timing.beatsPerBar;
-    plan.activationBeat = *SwingGrid::toPhysical (std::clamp (intoBar * timing.beatsPerBar / unitsPerBar, 0.0, timing.beatsPerBar), timing.beatsPerBar, swing);
+    plan.activationBeat = grid.playedAt(intoBar * timing.beatsPerBar / unitsPerBar, plan.activationBar);
     const auto& comb = side != nullptr ? side->comb : combParams;
+    plan.humanise = side != nullptr ? side->humanise : humaniseAmount;
     const auto committed =
         planner.commit({plan.cuts.data(), plan.cuts.size()}, fractureProcedure, side != nullptr ? side->accent : accent,
-                       cutParams.repeatDecay, seamless(plan) || planned.usesInput(), seed, phraseBar,
+                       plan.humanise, cutParams.repeatDecay, seamless(plan) || planned.usesInput(), seed, phraseBar,
                        side != nullptr ? side->crusher : crusherParams, comb);
     plan.firstCutOrdinal = committed.firstOrdinal;
     plan.effects = committed.effects;
@@ -1343,9 +1383,34 @@ void Cutter::startFractureCut(std::int64_t frame) noexcept HBA_NONBLOCKING {
     fractureReader.startCut(context);
 }
 
+void Cutter::feelBeat() noexcept HBA_NONBLOCKING {
+    PerformanceReader::Feel feel;
+    const Humanise humanise{activePlan.humanise, seed};
+    if (!grid.bent() && humanise.amount <= 0) {
+        performanceReader->follow(feel);
+        return;
+    }
+    const auto perUnit = activePlan.beatsPerBar / activePlan.unitsPerBar;
+    const auto bars = std::floor(activePlan.start / activePlan.unitsPerBar);
+    const auto start = (activePlan.start - bars * activePlan.unitsPerBar) * perUnit;
+    const auto eighth = (activePlan.planned.end - activePlan.start) * perUnit / static_cast<double>(feel.kEighths);
+    const auto place = [&](std::size_t i) noexcept HBA_NONBLOCKING {
+        return grid.readAt(start + static_cast<double>(i) * eighth);
+    };
+    const auto from = place(0), length = place(feel.kEighths) - from;
+    const auto inBar = activePlan.phraseBar + static_cast<std::int64_t>(bars);
+    const auto first = static_cast<std::uint64_t>(std::llround(start / eighth));
+    for (std::size_t i = 1; i < feel.kEighths; ++i) {
+        const auto at = place(i);
+        feel.place[i] = (at - from + humanise.delay(inBar, first + i, place(i + 1) - at)) / length;
+        feel.gain[i] = humanise.gain(inBar, first + i);
+    }
+    performanceReader->follow(feel);
+}
+
 void Cutter::renderPerformance(float& left, float& right, std::int64_t bar, double beats) noexcept HBA_NONBLOCKING {
     const auto& move = activePlan.planned.move;
-    // Follow the physical grid, including swing, and only re-time the part of a gate not already heard.
+    // Follow the grid as it plays and only re-time the part of a gate not already heard.
     if (performanceAge == 0 || performanceFrames == 0) {
         const auto remaining = [&](double at) noexcept HBA_NONBLOCKING {
             const auto distance = physicalDistance(at, bar, beats, renderTiming);
@@ -1377,6 +1442,8 @@ void Cutter::renderPerformance(float& left, float& right, std::int64_t bar, doub
         gain = lc::sliceEnvelope(cursor.age, cursor.attackFrames, cursor.releaseFrames, performanceGate,
                                  sliceEnvelope.curve);
     }
+    if (performanceAge == 0)
+        feelBeat();
     const auto played =
         performanceReader->processShaped({left, right}, move, performanceAge++, performanceFrames, gain, declickFrames);
     left = played.left;
@@ -1635,7 +1702,7 @@ void Cutter::activatePlans(std::int64_t bar, double beats, double halfSample,
         blockOutlivedMeter = false;
         // How far this frame lies past the block's place, so each of its cuts starts on the frame nearest its own
         // (a swung block follows its places sample by sample instead: renderSwung).
-        const auto lead = hasSwingWarp(swing, timing.beatsPerBar)
+        const auto lead = grid.warps(timing.beatsPerBar)
                               ? 0.0
                               : (static_cast<double>(bar - activePlan.activationBar) * timing.beatsPerBar + beats -
                                  activePlan.activationBeat) *
@@ -1650,7 +1717,7 @@ void Cutter::activatePlans(std::int64_t bar, double beats, double halfSample,
         // A block that starts late (planned at a meter change, after its place had passed) is laid out from the
         // host's place on this frame, not on whichever frame the next render context starts: the same in any blocks.
         // One placed in another meter counts its place differently from the host and carries on from its own count.
-        if (!hasSwingWarp(swing, timing.beatsPerBar) && sameMeter(activePlan.beatsPerBar, timing.beatsPerBar))
+        if (!grid.warps(timing.beatsPerBar) && sameMeter(activePlan.beatsPerBar, timing.beatsPerBar))
             livePlayer.retime(samplesPerUnit(timing), lead);
         const auto& fx = activePlan.effects;
         bitCrusher.setBlock (fx[0], fx[1], fx[2], fx[3]);
@@ -1672,16 +1739,15 @@ double Cutter::physicalDistance(double phraseUnits, std::int64_t bar, double bea
                                 const Timing& timing) const noexcept HBA_NONBLOCKING {
     const auto bars = std::floor (phraseUnits / activePlan.unitsPerBar);
     const auto logicalBeat = (phraseUnits - bars * activePlan.unitsPerBar) * timing.beatsPerBar / activePlan.unitsPerBar;
-    const auto physical = *SwingGrid::toPhysical (std::clamp (logicalBeat, 0.0, timing.beatsPerBar), timing.beatsPerBar, swing);
-    return static_cast<double> (activePlan.phraseBar + static_cast<std::int64_t> (bars) - bar) * timing.beatsPerBar + physical - beats;
+    const auto inBar = activePlan.phraseBar + static_cast<std::int64_t>(bars);
+    return static_cast<double>(inBar - bar) * timing.beatsPerBar + grid.playedAt(logicalBeat, inBar) - beats;
 }
 
 void Cutter::renderSwung(float& left, float& right, std::int64_t bar, double beats, double beatsPerSample, double reach,
                          const Timing& timing, std::int64_t renderedExclusiveEnd) noexcept HBA_NONBLOCKING {
     // Inverse-map the half-sample lookahead (short of the loop's end) too: the decision follows musical
     // progress, not accumulated samples divided by a later tempo.
-    const auto near =
-        *SwingGrid::toLogical(std::clamp(beats + reach, 0.0, timing.beatsPerBar), timing.beatsPerBar, swing);
+    const auto near = grid.placeAt(beats + reach, bar);
     const auto units = static_cast<double> (bar - activePlan.phraseBar) * activePlan.unitsPerBar + near * activePlan.unitsPerBar / timing.beatsPerBar;
     livePlayer.advanceToUnits (units - activePlan.start);
     if (livePlayer.currentCut() != effectsCut)
@@ -1913,9 +1979,8 @@ double Cutter::renderPhrasePosition() const noexcept HBA_NONBLOCKING {
         return 0.0;
     const auto position = renderPosition();
     const auto beats = std::clamp(position.beatsIntoBar, 0.0, renderTiming.beatsPerBar);
-    const auto logical = SwingGrid::toLogical(beats, renderTiming.beatsPerBar, swing).value_or(beats);
     return static_cast<double>((position.bar - phraseBar) * unitsPerBar) +
-           logical * unitsPerBar / renderTiming.beatsPerBar;
+           grid.placeAt(beats, position.bar) * unitsPerBar / renderTiming.beatsPerBar;
 }
 
 std::optional<Cutter::PlayedCut> Cutter::playedCut(std::uint64_t n) const noexcept HBA_NONBLOCKING {

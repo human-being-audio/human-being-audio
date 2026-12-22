@@ -4,11 +4,13 @@
 // block for block and cut for cut, and the playhead sits where the host's beat is heard.
 #include "harness.h"
 #include "lc/ui/editor.h"
+#include "feel.h"
 #include "phrase.h"
 #include "performance.h"
 #include "theme.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <array>
 #include <cmath>
@@ -109,6 +111,37 @@ TEST_CASE("The stage's playhead is the host's beat at the sample heard", "[ui][t
         ++checked;
     }
     CHECK(checked > 100);
+}
+
+TEST_CASE("The Feel picture places each sixteenth where the plug-in plays it", "[ui][truth]") {
+    auto harness = std::make_unique<lc::ui::Harness>();
+    REQUIRE(harness->loadFile(presetPath("jungle-steppers-tight.json")));
+    harness->setParamLive(lc::ParamId::swing, .7f);
+    harness->setParamLive(lc::ParamId::cutGroove, .8f);
+    harness->setParamLive(lc::ParamId::humanise, 1.f);
+    harness->setParamLive(lc::ParamId::gesture, GENERATE(0.f, 1.f));
+    lc::ui::Context ctx(*harness);
+    int checked = 0;
+    double furthest = 0;
+    for (int frame = 0; frame < 60 * 16; ++frame) {
+        harness->refreshVisuals();
+        const auto& v = harness->visuals();
+        // Three bars for it to hear the break and lay the grid from it.
+        if (!v.cutting || v.phrase.bars == 0 || v.hostPpq < 12)
+            continue;
+        const double beats = v.hostPpq - v.phrase.startPpq, perBar = v.phrase.beatsPerBar;
+        const double bar = std::floor(beats / perBar), into = beats - bar * perBar;
+        const double drawn =
+            (bar * perBar + lc::ui::feelGrid(ctx).placeAt(into, v.phrase.bar + static_cast<int>(bar))) / perBar *
+            v.phrase.unitsPerBar;
+        // The cut opens a millisecond ahead of the hit it plays, and a hit measured this bar moves the next one.
+        const double units = .003 * v.bpm / 60 / perBar * v.phrase.unitsPerBar;
+        CHECK(std::abs(v.position - drawn) < units);
+        furthest = std::max(furthest, std::abs(into - lc::ui::feelGrid(ctx).placeAt(into, v.phrase.bar)));
+        ++checked;
+    }
+    CHECK(checked > 400);
+    CHECK(furthest > .03);
 }
 
 TEST_CASE("Pointing at a cut says what it is and what it plays", "[ui][truth]") {

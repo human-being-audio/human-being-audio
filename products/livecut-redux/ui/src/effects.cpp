@@ -799,7 +799,7 @@ std::unique_ptr<Page> samplerPage(Context& ctx) {
 std::unique_ptr<Page> tapeCutPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "CUT", [] { return std::string("Tape"); });
     Page& p = *page;
-    p.setTabs({"Mode", "Phrase"}, [&ctx] { return ctx.cutTab; }, [&ctx](int i) { ctx.cutTab = i; });
+    cutTabs(p, ctx);
     p.setRole("Varispeeds each cut. Stops let the track play, brake it onto the grid and spin it back up.");
     p.tokens(ParamId::tapeLayout, "TAPE", 11.0f, 12.0f);
     p.toggle(ParamId::tapeAlternate, "Alternate speeds");

@@ -40,6 +40,8 @@ add_executable(LivecutEngineTests
     engine/SwingGridTests.cpp
     engine/DelayTimelineTests.cpp
     engine/DrumHitsTests.cpp
+    engine/FeelGridTests.cpp
+    engine/GrooveTests.cpp
     engine/OnsetDetectorTests.cpp
     engine/BounceTests.cpp
     engine/PadGateTests.cpp

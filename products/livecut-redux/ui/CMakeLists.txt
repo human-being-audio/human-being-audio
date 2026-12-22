@@ -7,6 +7,7 @@ add_library(lc_ui STATIC
     src/deck.h
     src/editor.cpp
     src/effects.cpp
+    src/feel.cpp
     src/kit_model.cpp
     src/pages.cpp
     src/performance.h

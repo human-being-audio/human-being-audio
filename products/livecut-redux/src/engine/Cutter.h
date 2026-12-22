@@ -7,6 +7,8 @@
 #include "engine/CutProcedures.h"
 #include "engine/Effects.h"
 #include "engine/ImpactEffects.h"
+#include "engine/BreakFeel.h"
+#include "engine/FeelGrid.h"
 #include "engine/Fracture.h"
 #include "engine/FrequencyEffects.h"
 #include "engine/RouteRack.h"
@@ -90,6 +92,12 @@ public:
     void setSwing (double percent);
     void setAccent (float amount);
 
+    // From the next bar line. How far the cuts move from Swing's grid to the break's own timing, and how loose their
+    // timing and level are.
+    void setGroove(double amount) noexcept HBA_NONBLOCKING { groove = amount; }
+    void setHumanise(double amount) noexcept HBA_NONBLOCKING { humaniseAmount = amount; }
+    const lc::BreakTiming& breakTiming() const noexcept HBA_NONBLOCKING { return breakFeel.timing(); }
+
     struct TransformParameters { bool attackAlign = false; double thresholdDb = 6.0, reverseChance = 0.0; };
     struct TransportBounds { std::uint64_t epoch; std::int64_t first; std::optional<std::int64_t> end; };
     struct SourceContext
@@ -114,6 +122,8 @@ public:
         TransformParameters transform; // Studio's attack align and reverse
         float accent = 0.0f;           // the accent its cuts take
         double swing = 50.0;           // a phrase's swing, in percent, read at its start
+        double groove = 0.0;           // a bar's, read at its start
+        double humanise = 0.0;         // a bar's for its timing, a block's for its level
     };
     // Where a block of cuts is planned.
     struct BlockPlanPoint {
@@ -292,6 +302,15 @@ public:
                      const Timing& timing, std::int64_t renderedExclusiveEnd) noexcept HBA_NONBLOCKING;
     // Quarter notes from `bar` and `beats` to the host's loop end; infinite while it isn't looping toward one.
     double beatsToLoopEnd(std::int64_t bar, double beats) const noexcept HBA_NONBLOCKING;
+    // Where a block `startUnits` into this phrase is planned.
+    BlockPlanPoint planPoint(double startUnits, const Timing& timing) const noexcept HBA_NONBLOCKING;
+    // Lays the grid out for this bar of the phrase, from the swing and seed in force and the groove and humanise at
+    // its start.
+    void layGrid(std::int64_t bar, double beats, const Timing& timing) noexcept HBA_NONBLOCKING;
+    // Tells the reader where Flip may lay its drums in the beat about to play, from Groove and Humanise.
+    void feelBeat() noexcept HBA_NONBLOCKING;
+    // The block playing, laid out in samples again from the host's place.
+    void retimeBlock(std::int64_t bar, double beats, const Timing& timing) noexcept HBA_NONBLOCKING;
     double physicalDistance(double phraseUnits, std::int64_t bar, double beats,
                             const Timing& timing) const noexcept HBA_NONBLOCKING;
     void startEffectsCut() noexcept HBA_NONBLOCKING;
@@ -331,6 +350,7 @@ public:
         std::uint64_t firstCutOrdinal = 0;
         std::uint32_t transformSeed = 1;
         std::uint32_t impactSeed = 1;
+        double humanise = 0;
         bool rush = false;  // the pad's Rush: counts elapsed time exactly, and plays the input once its cuts run out
         bool loops = false; // the pad's Loops: the same, and its replays read the phrase's loop
         double loopIntoPass = -1.0;     // a Loops track block: units into its pass; -1 for any other block
@@ -350,7 +370,7 @@ public:
   void trackQuarters(std::int64_t frame, std::int64_t bar, double beats, double halfSample, double beatsPerSample,
                      double beatsPerBar) noexcept HBA_NONBLOCKING;
   static bool reached(double boundary, double beats, double halfSample, bool tie) noexcept HBA_NONBLOCKING;
-  // Positive swing delays <=1/4 beat. For >=1-beat bars at most eight
+  // Swing delays <=1/4 beat and Humanise <=.045 more. For >=1-beat bars at most eight
   // 1/32-bar block starts plus a boundary/recovery plan await activation.
   // Sub-quarter bars are straight; SQPusher fills are >=1/8 beat and Bounce
   // adds at most one fractional recovery. Sixteen slots include that guard.
@@ -369,6 +389,9 @@ public:
   const SourceContext* sourceContext = nullptr;
   Error processingError = Error::none;
   double swing = 50.0, pendingSwing = 50.0;
+  double groove = 0, humaniseAmount = 0;
+  BreakFeel breakFeel;
+  FeelGrid grid;
   float accent = 0.0f;
   bool emittedBar = false;
   std::int64_t lastEmittedBar = 0;
