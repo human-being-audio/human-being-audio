@@ -94,6 +94,27 @@ void fillPictures(Pictures& out, const Params& p, double sampleRate, double bpm)
     }
 }
 
+void setWindowAt(Context& ctx, float x, const std::function<float(double ms)>& xOfMs, double ms) {
+    if (!flagOf(ctx, ParamId::dvnSync)) {
+        ctx.model.set(ParamId::dvnLength, ctx.model.throughRoutes(ParamId::dvnLength, ms));
+        return;
+    }
+    Params p = Params::defaults();
+    p[ParamId::dvnSync] = 1.0f;
+    const double bpm = static_cast<double>(ctx.model.visuals().engine.bpm);
+    const auto distance = [&](int beats) {
+        p[ParamId::dvnBeats] = static_cast<float>(beats);
+        return std::abs(xOfMs(effectiveDvnLengthMs(p, bpm)) - x);
+    };
+    const int set = choiceOf(ctx, ParamId::dvnBeats);
+    int nearest = set;
+    for (int i = 0; i < static_cast<int>(choices::dvnBeats.size()); ++i)
+        if (distance(i) < distance(nearest))
+            nearest = i;
+    if (nearest != set)
+        ctx.model.set(ParamId::dvnBeats, static_cast<float>(nearest));
+}
+
 std::vector<hba::kit::GridLine> timeLines() {
     return {
         {0.0f, "0", true},  {0.1f, "100m", false}, {0.25f, "250m", false}, {0.5f, "500m", false},

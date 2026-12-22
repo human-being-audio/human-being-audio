@@ -49,7 +49,5 @@ ModRoutes parseRoutes(std::string_view json) { return Codec::parseRoutes(json, d
 std::string serialiseRoutes(const ModRoutes& routes) { return Codec::serialiseRoutes(routes); }
 std::optional<MacroNames> parseMacroNames(std::string_view json) { return Codec::parseNames<MacroNames>(json); }
 std::string serialiseMacroNames(const MacroNames& names) { return Codec::serialiseNames(names); }
-std::optional<ModCurves> parseModCurves(std::string_view json) { return Codec::parseCurves(json, defaultModCurves()); }
-std::string serialiseModCurves(const ModCurves& curves) { return Codec::serialiseCurves(curves); }
 
 } // namespace ap
