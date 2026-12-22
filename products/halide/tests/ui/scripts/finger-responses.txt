@@ -45,6 +45,30 @@ finger 1 drag 1140 404
 finger 1 up 1140 404
 tick 30
 expect route.1.amount 0 0.3
+# A shape is picked as the finger lifts from it, or once it is held: not by one that slides off.
+finger 1 down 1048 593
+expect route.1.points 0
+finger 1 drag 700 690
+finger 1 up 700 690
+expect route.1.points 0
+finger 1 down 1048 593
+finger 1 up 1048 593
+expect route.1.points 3
+finger 1 down 1048 480
+finger 1 up 1048 480
+expect route.1.points 0
+finger 1 hold 1048 593
+expect route.1.points 3
+# A finger held on the curve opens its menu and adds no point.
+finger 1 hold 520 560
+offers Straight response
+dismiss
+expect route.1.points 3
+# The source's name opens its menu the same way.
+finger 1 down 100 468
+finger 1 up 100 468
+choose Macro 2
+tick 10
 expect gestures 0
 touch off
 tick 4
