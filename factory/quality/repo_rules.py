@@ -675,7 +675,7 @@ DESCRIBED_PRODUCTS = (
     "continuum",
     "coriolis",
     "crestline",
-    "crossdrive",
+    "drive-braid",
     "cutline",
     "datum",
     "diptych",

@@ -42,7 +42,7 @@ ROLES = {
         "continuum",
         "bench",
         "diptych",
-        "crossdrive",
+        "drive-braid",
         "aperture",
         "remanence",
         "crestline",

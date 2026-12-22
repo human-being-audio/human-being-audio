@@ -1,5 +1,13 @@
 {
   "diptych": [{ "slug": "pairwise", "name": "Pairwise" }],
+  "drive-braid": [
+    {
+      "slug": "crossdrive",
+      "name": "Crossdrive",
+      "bundle": "com.humanbeingmusic.crossdrive",
+      "pluginCode": "Xdrv"
+    }
+  ],
   "hba-3x12": [
     {
       "slug": "strand",
