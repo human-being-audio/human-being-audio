@@ -148,5 +148,7 @@ renders byte for byte — before building on it.
 - `references/host.md` — gestures, undo, keys and focus, idle repaint, state compatibility, host-typed values.
 - `references/precision.md` — the accuracy bar: pictures, meters, values, labels and level measured true, the
   truth tests that hold them, and the review that checks them.
+- The `hba-touch-editor` skill — fingers, menus and window sizes on an iPad, which shows the same editor. Read it when
+  a change moves, resizes or adds a control, or lays out a stage.
 - `references/verify.md` — build/test commands, the harness's script language, screenshots, formatting, CI
   pitfalls, validators, and a review brief template.
