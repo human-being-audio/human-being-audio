@@ -107,7 +107,7 @@ class Processor final : public hba::host::StudioProcessor<Processor>, private hb
     ModCurves audioCurves_ = defaultModCurves();
     std::unique_ptr<Browser> instance;
     // After `state`, whose parameters it moves.
-    hba::host::MidiLearn learn_{*this, {hba::core::kSustainCc, hba::core::kSlideCc}};
+    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSustainCc, hba::core::kSlideCc}};
     hba::host::MidiExpressionParser expression_;
 };
 } // namespace kd

@@ -29,6 +29,14 @@ namespace hba::core {
 
 class MidiLearn {
   public:
+    // CC1 is a performance source. The session keeps its target but never its position.
+    enum class WheelMode : int { automatic, patch, macro, off };
+    WheelMode wheelMode() const noexcept { return wheelMode_.load(std::memory_order_relaxed); }
+    void setWheelMode(WheelMode mode) noexcept { wheelMode_.store(mode, std::memory_order_relaxed); }
+    // Remaining travel of Macro 1 played by the wheel, for its live mark in the editor.
+    float macroWheel() const noexcept { return macroWheel_.load(std::memory_order_relaxed); }
+    void showMacroWheel(float amount) noexcept { macroWheel_.store(amount, std::memory_order_relaxed); }
+
     static constexpr int kNone = -1;
     static constexpr int kControllers = 128;
     // A parameter's index travels in 12 bits of a report.
@@ -262,6 +270,9 @@ class MidiLearn {
     const std::vector<Reserved> own_; // Keeps the product's reason strings alive for the views below.
     std::array<std::string_view, kControllers> reasons_{};
     std::array<std::atomic<int>, kControllers> params_{};
+    static_assert(std::atomic<WheelMode>::is_always_lock_free && std::atomic<float>::is_always_lock_free);
+    std::atomic<WheelMode> wheelMode_{WheelMode::automatic};
+    std::atomic<float> macroWheel_{0.0f};
     std::atomic<int> armed_{kNone};
     std::atomic<std::uint32_t> changes_{0};
     std::atomic<std::uint64_t> report_{0};
@@ -273,7 +284,7 @@ class MidiLearn {
 inline constexpr const char* kNotAutomated = "your host does not automate it";
 
 // The controllers the studio's products play through hba/host/midi_expression.h, each with the editor's reason.
-inline const MidiLearn::Reserved kModWheelCc{1, "plays the Wheel source"};
+inline const MidiLearn::Reserved kModWheelCc{1, "is the mod wheel (set its target on Macro 1)"};
 inline const MidiLearn::Reserved kFootPedalCc{4, "plays the hi-hat foot clutch"};
 inline const MidiLearn::Reserved kSustainCc{64, "is the sustain pedal"};
 inline const MidiLearn::Reserved kSlideCc{74, "plays the Slide source (MPE slide)"};

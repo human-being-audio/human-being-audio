@@ -14,6 +14,7 @@ namespace {
 using hba::core::MidiLearn;
 
 constexpr int kLearn = 5000, kForget = 5001, kRefused = 5002;
+constexpr int kWheel = 5010;
 constexpr int kTagged = 5100; // addLearnSubmenu: three options a tag
 constexpr double kSaid = 2.5; // seconds a result stays in view
 constexpr double kFade = 0.3; // ... the last of them fading
@@ -238,6 +239,18 @@ void addLearnOptions(const Context& ctx, visage::PopupMenu& menu, int param) {
         menu.addOption(kRefused, "No MIDI learn: " + std::string(why)).enable(false);
         return;
     }
+    if (ctx.model.macroCount() > 0 && param == ctx.model.macroParam(0)) {
+        visage::PopupMenu wheel("Mod Wheel (CC 1)");
+        using Mode = MidiLearn::WheelMode;
+        const auto item = [&](Mode mode, const char* name) {
+            wheel.addOption(kWheel + static_cast<int>(mode), name).select(mode == table->wheelMode());
+        };
+        item(Mode::automatic, "Auto (Wheel routes, else Macro 1)");
+        item(Mode::patch, "Wheel routes only");
+        item(Mode::macro, "Macro 1 only");
+        item(Mode::off, "Off");
+        menu.addSubMenu(std::move(wheel));
+    }
     menu.addOption(kLearn, "Learn MIDI CC");
     if (const int cc = table->ccOf(index); cc >= 0)
         menu.addOption(kForget, "Forget MIDI " + ccName(cc));
@@ -262,6 +275,12 @@ bool takeLearnSubmenuOption(Context& ctx, int param, int tag, int option, const 
 }
 
 bool takeLearnOption(Context& ctx, int param, int option, const LearnPlace& place) {
+    if (option >= kWheel && option <= kWheel + static_cast<int>(MidiLearn::WheelMode::off) &&
+        ctx.model.macroCount() > 0 && param == ctx.model.macroParam(0)) {
+        if (auto* table = ctx.model.midiLearn())
+            table->setWheelMode(static_cast<MidiLearn::WheelMode>(option - kWheel));
+        return true;
+    }
     if (option != kLearn && option != kForget && option != kRefused)
         return false;
     auto* table = ctx.model.midiLearn();

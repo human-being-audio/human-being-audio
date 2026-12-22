@@ -968,6 +968,7 @@ struct Sampler::Impl {
     // own at once.
     static constexpr int kTick = 32;
     ModRoutes routes{};
+    float wheel = 0.0f;
     ModCurves curves = defaultModCurves();
     // Whether any route sounds, and whether one reads a source each pad has its own value of.
     bool routed = false, padRoutes = false, modRoutes = false;
@@ -1023,6 +1024,7 @@ struct Sampler::Impl {
         for (int k = 0; k < kMacroCount; ++k)
             src[static_cast<std::size_t>(macroSource(k))] =
                 std::clamp(static_cast<double>(set[macroParam(k)]), 0.0, 1.0);
+        src[static_cast<std::size_t>(ModSource::wheel)] = wheel;
         src[static_cast<std::size_t>(ModSource::vel)] = m.velocity;
         src[static_cast<std::size_t>(ModSource::rnd)] = m.random;
         src[static_cast<std::size_t>(ModSource::env)] = env;
@@ -1541,6 +1543,10 @@ void Sampler::makeModels() {
 bool Sampler::analysisAsked() const noexcept HBA_NONBLOCKING {
     return (impl_->partialAsks.load(std::memory_order_relaxed) | impl_->spectrumAsks.load(std::memory_order_relaxed)) !=
            0;
+}
+void Sampler::setWheel(float wheel, float macro1) noexcept HBA_NONBLOCKING {
+    impl_->wheel = wheel;
+    impl_->set[macroParam(0)] = macro1;
 }
 void Sampler::begin(const Params& set, bool offline, const HostClock& host) noexcept HBA_NONBLOCKING {
     auto& a = *impl_;

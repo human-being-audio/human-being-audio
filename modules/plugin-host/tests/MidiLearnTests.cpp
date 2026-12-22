@@ -4,6 +4,7 @@
 // and the host hears of it on the message thread, never from inside the block: one gesture per burst, and nothing when
 // nothing moved. The session keeps what was learned, presets do not touch it, and an older session loads with nothing
 // learned.
+#include <hba/core/modulation.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/midi_learn.h>
 
@@ -471,4 +472,100 @@ TEST_CASE("A host saving from gesture begin recalls the playing controller value
         CHECK(parameter.getValue() == Catch::Approx(landed(parameter, 0)).margin(1.0e-4));
         CHECK(heard.sequence(param) == "bcebce");
     }
+}
+
+TEST_CASE("The mod wheel plays one target at its event offset, returning to the automated base at rest",
+          "[midi-learn][wheel]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    auto& learning = learnOf(*processor);
+    auto& table = learning.table();
+    using Mode = MidiLearn::WheelMode;
+    REQUIRE(table.wheelMode() == Mode::automatic);
+    enum class Source { off, wheel, other, count };
+    std::array<hba::core::ModRoute<Source, int>, 1> routes{};
+    routes[0].source = Source::wheel;
+    routes[0].amount = 0;
+    juce::MidiBuffer midi;
+    const auto full = juce::MidiMessage::controllerEvent(1, 1, 127);
+    const auto reset = juce::MidiMessage::controllerEvent(1, 121, 0);
+    midi.addEvent(full, 128);
+    learning.process(midi);
+    float macro = 0.3f;
+    auto block = learning.wheel(macro, routes, Source::wheel);
+    CHECK(macro == 0.3f);
+    CHECK(block.consume(full));
+    CHECK(macro == 1.0f);
+    CHECK(block.patch() == 0.0f);
+    midi.clear();
+    learning.process(midi);
+    // A route added while the wheel is up takes over without another CC.
+    routes[0].amount = -0.25f;
+    for (const bool via : {false, true}) {
+        routes[0].source = via ? Source::other : Source::wheel;
+        routes[0].via = via ? Source::wheel : Source::off;
+        float base = 0.2f;
+        auto patch = learning.wheel(base, routes, Source::wheel);
+        CHECK(patch.patch() == 1.0f);
+        CHECK_FALSE(patch.consume(full));
+        CHECK(base == 0.2f);
+    }
+    table.setWheelMode(Mode::macro);
+    float automated = 0.25f;
+    auto exclusive = learning.wheel(automated, routes, Source::wheel);
+    CHECK(exclusive.patch() == 0.0f);
+    CHECK(automated == 1.0f);
+    CHECK(exclusive.consume(juce::MidiMessage::controllerEvent(1, 1, 64)));
+    CHECK(automated == Catch::Approx(0.25f + 0.75f * 64.0f / 127.0f));
+    CHECK_FALSE(exclusive.consume(reset));
+    CHECK(automated == 0.25f);
+    table.setWheelMode(Mode::off);
+    auto disabled = learning.wheel(automated, routes, Source::wheel);
+    CHECK(disabled.consume(full));
+    CHECK(disabled.patch() == 0.0f);
+    CHECK(automated == 0.25f);
+    table.setWheelMode(Mode::patch);
+    routes[0].amount = 0.0f;
+    learning.process(midi, true);
+    auto master = learning.wheel(automated, routes, Source::wheel);
+    CHECK(master.consume(juce::MidiMessage::controllerEvent(2, 1, 0)));
+    CHECK_FALSE(master.consume(juce::MidiMessage::controllerEvent(2, 121, 0)));
+    CHECK(master.patch() == 1.0f);
+    CHECK_FALSE(master.consume(reset));
+    CHECK(master.patch() == 0.0f);
+}
+
+TEST_CASE("CC1 is exclusive, leaves host automation intact and recalls its target without the held value",
+          "[midi-learn][wheel]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    auto& learning = learnOf(*processor);
+    auto& table = learning.table();
+    const auto macro = table.indexOf("macro1");
+    REQUIRE(macro >= 0);
+    auto& parameter = *processor->getParameters()[macro];
+    parameter.setValueNotifyingHost(0.25f);
+    const float base = parameter.getValue();
+    CHECK_FALSE(table.assign(1, macro));
+    table.setWheelMode(MidiLearn::WheelMode::macro);
+    Heard heard;
+    processor->addListener(&heard);
+    play(*processor, {{1, 127}});
+    CHECK(table.macroWheel() == 1.0f);
+    learning.tellHost();
+    CHECK(heard.sequence(macro).empty());
+    CHECK(parameter.getValue() == base);
+    processor->removeListener(&heard);
+    juce::MemoryBlock saved;
+    processor->getStateInformation(saved);
+    table.setWheelMode(MidiLearn::WheelMode::off);
+    processor->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    play(*processor, {});
+    CHECK(table.wheelMode() == MidiLearn::WheelMode::macro);
+    CHECK(table.macroWheel() == 0.0f);
+    CHECK(parameter.getValue() == Catch::Approx(base));
+    play(*processor, {{1, 127}});
+    play(*processor, {{121, 0}}, true);
+    play(*processor, {});
+    CHECK(table.macroWheel() == 0.0f);
 }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <hba/core/midi_learn.h>
 #include <hba/kit/controls.h>
 #include <hba/kit/learn.h>
 #include <hba/kit/macros.h>
@@ -51,6 +52,10 @@ class MacroSlot final : public ParamFrame {
         hover_.target = active() || carrying_ ? 1.0f : 0.0f;
         bool moving = shown_.step(context_.dt, 0.24f, 0.9f);
         moving = hover_.step(context_.dt, 0.05f) || moving;
+        if (const auto* table = context_.model.midiLearn(); k_ == 0 && table && wheel_ != table->macroWheel()) {
+            wheel_ = table->macroWheel();
+            moving = true;
+        }
         // What it moves, the control under the pointer, a carry: all change the picture.
         float key = static_cast<float>(context_.hoverParam) * 3.0f +
                     (context_.selectedSource == source() ? 0.5f : 0.0f) +
@@ -233,7 +238,12 @@ class MacroSlot final : public ParamFrame {
         canvas.setColor(t.inkA(0.16f + 0.1f * hov));
         canvas.rectangle(0.0f, y, w, line);
         canvas.setColor(t.inkA(routes.empty() ? 0.45f : 0.95f));
-        canvas.rectangle(0.0f, y - ctx.px(0.5f), w * std::clamp(shown_.value, 0.0f, 1.0f), ctx.px(2.0f));
+        const float base = w * std::clamp(shown_.value, 0.0f, 1.0f);
+        canvas.rectangle(0.0f, y - ctx.px(0.5f), base, ctx.px(2.0f));
+        if (wheel_ > 0.0f) {
+            canvas.setColor(t.accent);
+            canvas.rectangle(base, y - ctx.px(0.5f), (w - base) * wheel_, ctx.px(2.0f));
+        }
         if (look_ == MacroLook::counted) {
             for (std::size_t i = 0; i < std::min<std::size_t>(routes.size(), 12); ++i) {
                 canvas.setColor(t.inkA(0.45f));
@@ -248,6 +258,7 @@ class MacroSlot final : public ParamFrame {
     MacroLook look_;
     Spring shown_;
     Smooth hover_;
+    float wheel_ = 0.0f;
     float key_ = -1.0f, downX_ = 0.0f, downY_ = 0.0f;
     std::string drawnName_;
     bool primed_ = false, carrying_ = false, onHandleDown_ = false, held_ = false;

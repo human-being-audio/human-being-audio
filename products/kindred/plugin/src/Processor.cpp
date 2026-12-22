@@ -56,6 +56,7 @@ bool Processor::isBusesLayoutSupported(const BusesLayout& buses) const {
 }
 
 void Processor::prepareToPlay(double rate, int) {
+    learn_.resetWheel();
     engine.prepare(rate);
     expression_.reset();
     sampler.prepare(rate);
@@ -74,6 +75,7 @@ void Processor::releaseResources() {
     expression_.reset();
 }
 void Processor::reset() {
+    learn_.resetWheel();
     engine.stop();
     // A host resets between plays without preparing again, so the kit's bank stays and only what sounds stops.
     sampler.suspend();
@@ -82,7 +84,7 @@ void Processor::reset() {
 
 void Processor::processBlockBypassed(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(audio.getNumSamples());
-    learn_.process(midi);
+    learn_.process(midi, mpe.on());
     // A bypassed block drops its note-offs, so a pad held into the bypass would sound on after it: every voice goes
     // now, the kit and the armed beat stay.
     if (!std::exchange(bypassed_, true)) {
@@ -96,18 +98,20 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     const auto cpu = cpuLoad.measure(audio.getNumSamples());
     juce::ScopedNoDenormals denormals;
     bypassed_ = false;
-    learn_.process(midi);
+    learn_.process(midi, mpe.on());
     const int frames = audio.getNumSamples();
     if (audio.getNumChannels() < 2 || !prepared() || frames <= 0) {
         audio.clear();
         midi.clear();
         return;
     }
-    const Params params = values_.snapshot();
+    Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
         sampler.setModCurves(audioCurves_);
     if (modulation.pull(audioRoutes_))
         sampler.setRoutes(audioRoutes_);
+    auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
+    sampler.setWheel(wheel.patch(), params[macroParam(0)]);
     struct {
         double bpm = 0, ppq = 0;
         bool playing = false, hasPpq = false;
@@ -145,6 +149,14 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
         const int code = event.data[0] & 0xf0;
         if (code == 0xf0 || code == 0xc0 || event.numBytes != (code == 0xd0 ? 2 : 3))
             continue;
+        if (code == 0xb0 && (event.data[1] == 1 || event.data[1] == 121)) {
+            play(std::clamp(event.samplePosition, offset, frames));
+            const auto message = event.getMessage();
+            wheel.consume(message);
+            sampler.setWheel(wheel.patch(), params[macroParam(0)]);
+            if (message.isControllerOfType(1))
+                continue;
+        }
         if (!expressive && code != 0x90 && code != 0x80) {
             if (code == 0xb0 && (event.data[1] == 120 || event.data[1] == 123)) {
                 play(std::clamp(event.samplePosition, offset, frames));

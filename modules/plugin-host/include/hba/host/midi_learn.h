@@ -32,6 +32,7 @@
 namespace hba::host {
 
 inline const juce::Identifier kMidiLearnProperty{"midiLearn"};
+inline const juce::Identifier kWheelModeProperty{"wheelMode"};
 // What APVTS names a parameter's child of its state tree and the value kept there.
 inline const juce::Identifier kStateParamId{"id"};
 inline const juce::Identifier kStateParamValue{"value"};
@@ -53,13 +54,82 @@ class MidiLearn : private juce::Timer {
     hba::core::MidiLearn& table() { return table_; }
     const hba::core::MidiLearn& table() const { return table_; }
 
-    // Audio thread, before the block's parameters are read, and before any early return.
-    void process(const juce::MidiBuffer& midi) noexcept {
+    using WheelMode = hba::core::MidiLearn::WheelMode;
+
+    // A block plays one CC1 target. Only the engine's local copy of Macro 1 changes. The host's parameter,
+    // its automation and the preset stay at the base, to which a wheel at rest returns exactly.
+    class Wheel {
+      public:
+        Wheel(hba::core::MidiLearn& table, float& macro, bool routed, float held, bool mpe) noexcept
+            : table_(table), macro_(macro), base_(macro), mode_(table.wheelMode()), mpe_(mpe) {
+            if (mode_ == WheelMode::automatic)
+                mode_ = routed ? WheelMode::patch : WheelMode::macro;
+            play(held);
+        }
+        // Set the engine's Wheel source at the start of each block, even if the patch or target changed
+        // with the wheel still held. During the block a patch's own MIDI handler still plays its CC1.
+        float patch() const noexcept { return patch_; }
+
+        // At the event's own offset. Pass Reset All Controllers through for the other controllers too.
+        bool consume(const juce::MidiMessage& message) noexcept {
+            if (!message.isController())
+                return false;
+            const bool wheel = message.isControllerOfType(1);
+            if (mpe_ && message.getChannel() != 1)
+                return wheel;
+            if (wheel)
+                play(static_cast<float>(message.getControllerValue()) / 127.0f);
+            else if (message.isControllerOfType(121))
+                play(0.0f);
+            return wheel && mode_ != WheelMode::patch;
+        }
+
+      private:
+        void play(float amount) noexcept {
+            patch_ = mode_ == WheelMode::patch ? amount : 0.0f;
+            const float travel = mode_ == WheelMode::macro ? amount : 0.0f;
+            macro_ = base_ + (1.0f - base_) * travel;
+            table_.showMacroWheel(travel);
+        }
+        hba::core::MidiLearn& table_;
+        float& macro_;
+        const float base_;
+        WheelMode mode_;
+        bool mpe_;
+        float patch_ = 0.0f;
+    };
+
+    template <typename Routes, typename Source>
+    Wheel wheel(float& macro, const Routes& routes, Source source) noexcept {
+        for (const auto& route : routes)
+            if (route.active() && (route.source == source || route.via == source))
+                return {table_, macro, true, startWheel_, mpe_};
+        return {table_, macro, false, startWheel_, mpe_};
+    }
+
+    void resetWheel() noexcept {
+        resetWheel_.store(true, std::memory_order_relaxed);
+        table_.showMacroWheel(0.0f);
+    }
+
+    // Audio thread, before the block's parameters are read, and before any early return. Track the held
+    // position even on bypass or a zero-frame block, keeping the starting position for sample-timed playback.
+    void process(const juce::MidiBuffer& midi, bool mpe = false) noexcept {
+        mpe_ = mpe;
+        if (resetWheel_.exchange(false, std::memory_order_relaxed))
+            heldWheel_ = 0.0f;
+        startWheel_ = heldWheel_;
         int touched = 0;
         for (const auto event : midi) {
             const auto* data = event.data;
             if (event.numBytes != 3 || (data[0] & 0xf0) != 0xb0)
                 continue;
+            if (!mpe_ || (data[0] & 0x0f) == 0) {
+                if (data[1] == 1)
+                    heldWheel_ = static_cast<float>(data[2] & 0x7f) / 127.0f;
+                else if (data[1] == 121)
+                    heldWheel_ = 0.0f;
+            }
             int param = hba::core::MidiLearn::kNone;
             float value = 0.0f;
             if (!table_.onController(data[1] & 0x7f, data[2] & 0x7f, param, value) || param >= parameters_.size())
@@ -109,6 +179,10 @@ class MidiLearn : private juce::Timer {
 
     // Message thread (or the host's save thread): into the copy of the state tree being saved.
     void save(juce::ValueTree& tree) const {
+        if (const auto mode = table_.wheelMode(); mode != WheelMode::automatic)
+            tree.setProperty(kWheelModeProperty, static_cast<int>(mode), nullptr);
+        else
+            tree.removeProperty(kWheelModeProperty, nullptr);
         const auto text = table_.save();
         if (text.empty())
             tree.removeProperty(kMidiLearnProperty, nullptr);
@@ -127,6 +201,10 @@ class MidiLearn : private juce::Timer {
     // the property learns nothing.
     void restore(const juce::ValueTree& tree) {
         table_.cancel();
+        const int mode = tree.getProperty(kWheelModeProperty, 0);
+        table_.setWheelMode(mode >= 0 && mode <= static_cast<int>(WheelMode::off) ? static_cast<WheelMode>(mode)
+                                                                                  : WheelMode::automatic);
+        resetWheel();
         table_.load(tree.getProperty(kMidiLearnProperty).toString().toStdString());
         for (int i = 0; i < parameters_.size(); ++i) {
             const auto at = static_cast<std::size_t>(i);
@@ -173,6 +251,9 @@ class MidiLearn : private juce::Timer {
 
     juce::Array<juce::AudioProcessorParameter*> parameters_;
     hba::core::MidiLearn table_;
+    std::atomic<bool> resetWheel_{false};
+    float heldWheel_ = 0.0f, startWheel_ = 0.0f;
+    bool mpe_ = false;
     std::vector<juce::RangedAudioParameter*> ranged_;
     std::vector<float> pending_;
     std::array<int, hba::core::MidiLearn::kControllers> touched_{};
