@@ -264,7 +264,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 60 factory presets, eight macros, four Motion modulators, a 32-slot Mod Matrix, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets, eight macros, four Motion modulators, a 32-slot Mod Matrix, Undo/Redo and A/B compare.",
   },
   "strike-body": {
     kind: "Percussion synth",

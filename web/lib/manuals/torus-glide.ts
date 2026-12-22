@@ -14,6 +14,7 @@ const manual: ProductManual = {
     "Pick a world from the tabs along the top of the stage. Spiral, Möbius and Copedent also switch the mode to match.",
     "Hold a note and drag on the world. Pressing on it brings the world in on the notes you play, and the two readouts in its corners say what X and Y are doing. In the Spiral world, X is the spiral’s speed: the middle is locked to the bar, a quarter of the way across stops it, and further left runs it backwards.",
     "In Copedent or Möbius, open the Chords page and drag a chord’s note up or down to change it. Or hold a chord on your keyboard and click Cap A to Cap D to capture it.",
+    "In the library, try Turbine Alley in Lift Off. Hold a low note and turn Spool over two bars. The filter opens ahead of the drive and the gate starts to pulse. In Bent Keys, try Bend on Pale Blue Steel to pull the voices apart in time. In Night Loops, turn Encore on Endless Encore to lift the bell and bring in a halo as the chords go round.",
     "Click WAV beside the world to bounce one cycle, then drag it onto a track. Drag MIDI for the five voices as an MPE clip.",
   ],
   examples: [
@@ -142,7 +143,7 @@ const manual: ProductManual = {
   ],
   parameters: {
     "macro{n}":
-      "The first eight host parameters, so a controller’s first bank holds them.",
+      "The first eight host parameters, so a controller’s first bank holds them. The first macro is different on every factory sound. The eighth shapes its space. All eight start at zero and leave at least four matrix slots free.",
     filterHz:
       "Shown with its note. FreqShift’s shift goes up to 780 Hz, and a full route moves the cutoff three octaves.",
     drive: "It is mixed in fully from 80%.",

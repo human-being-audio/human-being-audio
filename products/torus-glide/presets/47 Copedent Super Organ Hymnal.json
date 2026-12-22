@@ -114,13 +114,13 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Dark",
+        "Hymn",
         "Scene",
         "Steel",
         "Drawbar",
         "Stutter",
         "Chorus",
-        "Weight",
+        "Body",
         "Space"
     ],
     "modMatrix": [
@@ -166,7 +166,7 @@
         {
             "source": "Macro 1",
             "dest": "filterHz",
-            "amount": -0.7,
+            "amount": -0.42,
             "map": [
                 [
                     0.0,
@@ -189,6 +189,46 @@
             ]
         },
         {
+            "source": "Macro 1",
+            "dest": "filterRes",
+            "amount": 0.17,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "rissetGate",
+            "amount": 0.84
+        },
+        {
+            "source": "Macro 1",
+            "dest": "stagger",
+            "amount": 0.66
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputDb",
+            "amount": -0.19
+        },
+        {
             "source": "Macro 2",
             "dest": "morph",
             "amount": 0.6
@@ -206,7 +246,7 @@
         {
             "source": "Macro 4",
             "dest": "outputDb",
-            "amount": -0.12
+            "amount": -0.24
         },
         {
             "source": "Macro 5",
@@ -226,17 +266,62 @@
         {
             "source": "Macro 7",
             "dest": "subAnchor",
-            "amount": 0.5
+            "amount": 0.64,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 7",
             "dest": "subWarmth",
-            "amount": 0.95
+            "amount": 0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 7",
+            "dest": "width",
+            "amount": -0.59
         },
         {
             "source": "Macro 7",
             "dest": "outputDb",
-            "amount": -0.08
+            "amount": -0.09
         },
         {
             "source": "Macro 8",

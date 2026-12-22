@@ -114,7 +114,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Mellow",
+        "Hush",
         "Climb",
         "Fold",
         "Stutter",
@@ -152,7 +152,7 @@
         {
             "source": "Macro 1",
             "dest": "filterHz",
-            "amount": -0.75,
+            "amount": -0.6,
             "map": [
                 [
                     0.0,
@@ -173,6 +173,41 @@
                     "line"
                 ]
             ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "bellCenter",
+            "amount": -0.94,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "width",
+            "amount": 0.71
+        },
+        {
+            "source": "Macro 1",
+            "dest": "rissetGate",
+            "amount": 0.81
         },
         {
             "source": "Macro 2",

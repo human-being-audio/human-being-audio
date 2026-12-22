@@ -114,7 +114,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Dark",
+        "Tension",
         "Lift",
         "Heat",
         "Pulse",
@@ -152,7 +152,57 @@
         {
             "source": "Macro 1",
             "dest": "filterHz",
-            "amount": -0.6
+            "amount": -0.6,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "filterRes",
+            "amount": 0.47,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "width",
+            "amount": 0.71
         },
         {
             "source": "Macro 2",

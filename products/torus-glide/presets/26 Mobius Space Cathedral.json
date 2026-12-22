@@ -114,13 +114,13 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Bright",
+        "Nave",
         "Pull",
         "Turn",
         "Heat",
         "Stutter",
         "Chorus",
-        "Weight",
+        "Body",
         "Dry"
     ],
     "modMatrix": [
@@ -152,12 +152,62 @@
         {
             "source": "Macro 1",
             "dest": "filterHz",
-            "amount": 0.55
+            "amount": 0.6,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "bellCenter",
+            "amount": 0.94,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "width",
+            "amount": 0.71
         },
         {
             "source": "Macro 1",
             "dest": "outputDb",
-            "amount": -0.1
+            "amount": -0.05
         },
         {
             "source": "Macro 2",
@@ -173,6 +223,31 @@
             "source": "Macro 3",
             "dest": "morph",
             "amount": 0.5
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputDb",
+            "amount": -0.23,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 4",
@@ -202,22 +277,62 @@
         {
             "source": "Macro 7",
             "dest": "subAnchor",
-            "amount": 0.3
+            "amount": 0.64,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.45,
+                    0.64,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 7",
             "dest": "subWarmth",
-            "amount": 1.0
+            "amount": 0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.55,
+                    0.32,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "line"
+                ]
+            ]
         },
         {
             "source": "Macro 7",
-            "dest": "subCutoff",
-            "amount": 0.6
+            "dest": "width",
+            "amount": -0.59
         },
         {
             "source": "Macro 7",
             "dest": "outputDb",
-            "amount": -0.12
+            "amount": -0.09
         },
         {
             "source": "Macro 8",
