@@ -40,6 +40,19 @@ class KeepsToRow {
     virtual ~KeepsToRow() = default;
 };
 
+// A control with places beside it that a finger taps on the surface they share: it is pressed only in its own square,
+// or their taps would be its.
+class KeepsToSquare {
+  public:
+    virtual ~KeepsToSquare() = default;
+};
+
+// A control with no menu to hold for: a finger that rests on it, or drags it slowly, keeps its press.
+class HasNoMenu {
+  public:
+    virtual ~HasNoMenu() = default;
+};
+
 class TouchRouter {
   public:
     // In the window's logical pixels, which on an iPad are points.
@@ -113,6 +126,7 @@ class TouchRouter {
         double downAt = 0.0;
         int clicks = 1;
         bool moved = false, opened = false;
+        bool opens = true;                    // held still, it opens its control's menu
         bool mayPan = false, panning = false; // landed on no control where the frame scrolls; moved, so it scrolls
         const visage::Frame* menu = nullptr;  // the open menu it plays
     };

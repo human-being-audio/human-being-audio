@@ -3,6 +3,7 @@
 // dot while it sounds and a glyph that opens its response. Where the product's routes can be scaled by a second
 // source (Model::routesVia), each row also names it ("x Whl"): click to choose one, right-click to clear it.
 #include <hba/kit/anim.h>
+#include <hba/kit/controls.h>
 #include <hba/kit/finger_row.h>
 #include <hba/kit/hotspot.h>
 #include <hba/kit/mapping.h>
@@ -46,6 +47,13 @@ class MatrixEditor final : public Panel {
             spotRow_.push_back(spot.get());
             spots_.push_back(std::move(spot));
         }
+        for (int at = 0; at < std::min(slots_, kMatrixPageSlots); ++at) {
+            auto spot = std::make_unique<BarHotspot>(
+                ctx, [this, at] { return depthName(first() + at); }, [this, at] { openResponse(first() + at); });
+            spot->setVisible(false);
+            addChild(spot.get());
+            depthSpots_.push_back(std::move(spot));
+        }
     }
 
     ~MatrixEditor() override {
@@ -53,16 +61,21 @@ class MatrixEditor final : public Panel {
             context_.model.endMatrixEdit();
     }
 
-    void resized() override { placeSpots(); }
+    void resized() override {
+        placeSpots();
+        placeDepthSpots();
+    }
 
     void tick() override {
         if (!spots_.empty() && spots_.front()->isVisible() != context_.touch)
             placeSpots();
+        placeDepthSpots();
         if (!isDrawing()) {
             if (dragSlot_ >= 0) {
                 dragSlot_ = -1;
                 context_.model.endMatrixEdit();
             }
+            lifted_ = {};
             primed_ = false;
             return;
         }
@@ -204,9 +217,15 @@ class MatrixEditor final : public Panel {
         if (h.slot < 0)
             return;
         Route s = context_.model.route(h.slot);
+        if (context_.narrow) { // any press but a depth's may turn into a scroll, so it picks as it lifts
+            const bool depth = h.zone == 2 && s.source != kNoSource;
+            if (!depth && (e.isRightButton() || !lifted_.keep(context_, e)))
+                pick(h);
+            if (!depth || e.isRightButton())
+                return;
+        }
         if (h.zone == 3) {
-            if (s.source != kNoSource && context_.openMapping)
-                context_.openMapping(s.source, h.slot);
+            openResponse(h.slot);
             return;
         }
         if (h.zone == 4) {
@@ -267,7 +286,7 @@ class MatrixEditor final : public Panel {
         if (dragSlot_ < 0)
             return;
         Route s = context_.model.route(dragSlot_);
-        if (s.source != dragRoute_.source || s.dest != dragRoute_.dest) {
+        if (!(s == dragRoute_)) {
             dragSlot_ = -1; // the matrix was replaced underneath (a preset, an undo): let go
             button_ = visage::kMouseButtonNone;
             context_.model.endMatrixEdit();
@@ -278,10 +297,13 @@ class MatrixEditor final : public Panel {
         lastX_ = e.position.x;
         s.amount = std::clamp(s.amount + delta, -1.0f, 1.0f);
         context_.model.setRoute(dragSlot_, s);
+        dragRoute_ = context_.model.route(dragSlot_);
         redraw();
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
+        if (const auto pressed = lifted_.lift(*this, e))
+            pick(hit(pressed->position.x, pressed->position.y), pressed->repeat_click_count);
         if (dragSlot_ < 0 || (e.button_id != button_ && !e.isCancelled()))
             return;
         dragSlot_ = -1;
@@ -290,6 +312,12 @@ class MatrixEditor final : public Panel {
     }
 
   private:
+    void openResponse(int slot) {
+        const int source = context_.model.route(slot).source;
+        if (source != kNoSource && context_.openMapping)
+            context_.openMapping(source, slot);
+    }
+
     // An empty slot given a source takes the first destination, if it has none yet.
     void withDest(Route& s) const {
         if (s.dest < 0) {
@@ -393,8 +421,30 @@ class MatrixEditor final : public Panel {
     };
     struct Hit {
         int slot = -1;
-        int zone = 0; // 0 source, 1 destination, 2 amount, 3 response, 4 what scales it (via)
+        int zone = 0; // 0 source, 1 destination, 2 amount, 3 response, 4 what scales it (via), 5 a narrow row's value
     };
+
+    // What a finger's tap picks in a narrow column's row. An empty one has only a source and a destination to give.
+    void pick(const Hit& h, int taps = 1) {
+        if (h.slot < 0)
+            return;
+        Route s = context_.model.route(h.slot);
+        if (h.zone == 1)
+            chooseFrom(h.slot, false, s);
+        else if (h.zone == 0 || s.source == kNoSource)
+            chooseFrom(h.slot, true, s);
+        else if (h.zone == 3)
+            openResponse(h.slot);
+        else if (h.zone == 4)
+            chooseVia(h.slot, s);
+        else if (h.zone == 5 && taps >= 2) {
+            s.amount = 0.0f;
+            context_.model.beginMatrixEdit();
+            context_.model.setRoute(h.slot, s);
+            context_.model.endMatrixEdit();
+            redraw();
+        }
+    }
 
     static constexpr float kPager = 22.0f; // design px reserved for the page switch
     int pages() const { return (slots_ + kMatrixPageSlots - 1) / kMatrixPageSlots; }
@@ -451,6 +501,33 @@ class MatrixEditor final : public Panel {
         }
     }
 
+    std::string depthName(int slot) const {
+        const Model& m = context_.model;
+        if (slot >= slots_ || m.route(slot).source == kNoSource)
+            return "Off";
+        const Route s = m.route(slot);
+        return "Depth of " + std::string(m.source(s.source).name) + " to " +
+               (s.dest >= 0 ? m.destName(s.dest) : std::string("nothing")) + ", " +
+               std::to_string(static_cast<int>(std::lround(s.amount * 100.0f))) + "%";
+    }
+    // In a narrow column a finger that lands on no control scrolls it, so there each route's depth is one. An empty
+    // slot has none, and scrolls.
+    void placeDepthSpots() {
+        for (std::size_t at = 0; at < depthSpots_.size(); ++at) {
+            const int slot = first() + static_cast<int>(at);
+            Hotspot& spot = *depthSpots_[at];
+            const bool shown = context_.narrow && slot < last() && context_.model.route(slot).source != kNoSource;
+            if (spot.isVisible() != shown)
+                spot.setVisible(shown);
+            if (!shown)
+                continue;
+            const Row r = row(slot);
+            const float left = r.x + r.amtX - px(6.0f);
+            spot.setBounds(left, r.y, r.x + r.mapX - px(4.0f) - left, r.h + px(4.0f));
+            spot.sync();
+        }
+    }
+
     // In a narrow column, one route a row, a finger apart with fingers: as tall as a page of them.
     float narrowHeight(float) const override {
         return (pagerHeight() + static_cast<float>(std::min(slots_, kMatrixPageSlots)) * rowPitch()) / context_.scale;
@@ -496,6 +573,8 @@ class MatrixEditor final : public Panel {
                 return {i, 3};
             if (via_ && lx >= r.viaX - px(4.0f) && lx < r.viaX + r.viaW)
                 return {i, 4};
+            if (context_.narrow && lx > r.mapX)
+                return {i, 5};
             return {i, lx < r.dstX - px(20.0f) ? 0 : (lx < r.amtX - px(6.0f) ? 1 : 2)};
         }
         return {};
@@ -512,6 +591,8 @@ class MatrixEditor final : public Panel {
     int page_ = 0;
     std::vector<std::unique_ptr<Hotspot>> spots_; // one a page
     std::vector<Hotspot*> spotRow_;
+    std::vector<std::unique_ptr<Hotspot>> depthSpots_; // one a row of a narrow column
+    LiftedPress lifted_;                               // on anything in such a row but its depth
     float lastX_ = 0.0f;
     bool primed_ = false, wasLive_ = false;
     bool via_ = false; // the product's routes can be scaled by a second source

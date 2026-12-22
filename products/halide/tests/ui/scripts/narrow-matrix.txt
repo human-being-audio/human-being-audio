@@ -1,0 +1,173 @@
+# The matrix in a narrow window (an iPad's Slide Over). A finger on a route's depth drags it and the column stays where
+# it is. One that moves on any other part of a row scrolls the column and opens nothing; a tap there picks as it lifts.
+touch on
+window 375 667
+tick 10
+focus 6 4
+tick 30
+scroll 400
+tick 4
+# Half of the bar's own half, and only the route under the finger.
+finger 1 down 290 313
+finger 1 drag 296 313
+finger 1 drag 305 313
+finger 1 up 305 313
+tick 10
+expect route.1.amount -0.14 0.03
+expect route.2.amount 0.34 0.001
+# Up and down on the bar moves neither the depth nor the column: route 2 is still where it was.
+finger 1 down 296 367
+finger 1 drag 296 340
+finger 1 drag 296 200
+finger 1 up 296 200
+tick 10
+expect route.2.amount 0.34 0.001
+finger 1 down 296 367
+finger 1 drag 281 367
+finger 1 up 281 367
+tick 10
+expect route.2.amount -0.16 0.03
+# A slow one: under the 10 points a hold allows, resting past the half-second a hold takes, then on.
+finger 1 down 296 421
+finger 1 drag 302 421
+tick 40
+expect route.3.amount -0.02 0.03
+finger 1 drag 296 421
+finger 1 up 296 421
+tick 40
+expect route.3.amount -0.22 0.001
+expect gestures 0
+# Two taps put it at nothing.
+finger 1 down 296 475
+finger 1 up 296 475
+finger 1 down 296 475
+finger 1 up 296 475
+tick 40
+expect route.4.amount 0
+# So do two on its value.
+finger 1 down 405 313
+finger 1 up 405 313
+finger 1 down 405 313
+finger 1 up 405 313
+tick 40
+expect route.1.amount 0
+finger 1 down 290 313
+finger 1 drag 286 313
+finger 1 up 286 313
+tick 40
+expect route.1.amount -0.14 0.03
+# From the response, the source, what scales it, the destination and the value: up 54 each time, a row's height, and the
+# bar that then stands at 367 is the next route's.
+finger 1 down 352 475
+finger 1 drag 352 460
+finger 1 drag 352 421
+finger 1 up 352 421
+tick 10
+finger 1 down 296 367
+finger 1 drag 281 367
+finger 1 up 281 367
+tick 10
+expect route.3.amount -0.72 0.03
+finger 1 down 60 475
+finger 1 drag 60 460
+finger 1 drag 60 421
+finger 1 up 60 421
+tick 10
+finger 1 down 296 367
+finger 1 drag 281 367
+finger 1 up 281 367
+tick 10
+expect route.4.amount -0.5 0.03
+finger 1 down 104 475
+finger 1 drag 104 460
+finger 1 drag 104 421
+finger 1 up 104 421
+tick 10
+finger 1 down 296 367
+finger 1 drag 281 367
+finger 1 up 281 367
+tick 10
+expect route.5.amount 0.14 0.03
+finger 1 down 180 475
+finger 1 drag 180 460
+finger 1 drag 180 421
+finger 1 up 180 421
+tick 10
+finger 1 down 296 367
+finger 1 drag 281 367
+finger 1 up 281 367
+tick 10
+expect route.6.amount -0.02 0.03
+finger 1 down 405 475
+finger 1 drag 405 460
+finger 1 drag 405 421
+finger 1 up 405 421
+tick 10
+finger 1 down 296 367
+finger 1 drag 281 367
+finger 1 up 281 367
+tick 10
+expect route.7.amount 0.18 0.03
+# Taps. The source and the destination open their lists, and a held finger opens the same ones.
+scroll -2000
+scroll 400
+tick 4
+finger 1 down 60 313
+finger 1 up 60 313
+choose Macro 2
+tick 10
+expect route.1.source 15
+finger 1 hold 60 313
+choose Macro 1
+tick 10
+expect route.1.source 14
+expect route.1.dest 25
+finger 1 down 180 313
+finger 1 up 180 313
+choose Drive
+tick 10
+expect route.1.dest 31
+finger 1 hold 104 313
+offers Scaled by Macro 2
+dismiss
+tick 40
+# 33 to 48 are empty in Init: a drag across an empty route's bar scrolls and makes no route.
+finger 1 down 392 262
+finger 1 up 392 262
+tick 10
+expect route.33.source 0
+finger 1 down 296 367
+finger 1 drag 281 360
+finger 1 drag 270 313
+finger 1 up 270 313
+tick 10
+expect route.33.source 0
+expect route.34.source 0
+# A tap there offers its source: route 34 stands where route 33 did.
+finger 1 down 296 313
+finger 1 up 296 313
+choose Macro 3
+tick 10
+expect route.34.source 16
+expect route.33.source 0
+# The response, tapped as near its route's bar as it answers, opens its page with that route chosen: its depth stands at
+# 699 there.
+scroll -2000
+scroll 400
+tick 4
+finger 1 down 287 262
+finger 1 up 287 262
+tick 10
+finger 1 down 338 367
+finger 1 up 338 367
+tick 30
+scroll 119
+tick 4
+finger 1 down 220 699
+finger 1 drag 240 699
+finger 1 drag 260 699
+finger 1 up 260 699
+tick 10
+expect route.2.amount 0.08 0.05
+expect route.1.amount -0.14 0.03
+expect gestures 0
