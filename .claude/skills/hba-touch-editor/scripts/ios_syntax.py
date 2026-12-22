@@ -29,7 +29,7 @@ IOS_PATCH = ROOT / "cmake/patches/ios/visage-1.0.0-ios.patch"
 SHARED = ("modules/visage-ui/src/", "modules/plugin-host/")
 # The sources that reach the iOS branches: the plug-in's editor (hba/host/plugin_editor.h) and the kit's hosts.
 FEW = re.compile(
-    r"plugin/src/PluginEditor\.(cpp|mm)$|ui/src/editor\.cpp$"
+    r"^products/[^/]+/(plugin/)?src/PluginEditor\.(cpp|mm)$|ui/src/editor\.cpp$"
     r"|modules/visage-ui/src/(kit/(shell|editor|field|top_bar)|touch_router|menu)\.cpp$|modules/plugin-host/.*\.(cpp|mm)$"
 )
 # A Mac build lists no iOS-only file, so each is checked with the command of the Mac file it stands in for.
@@ -85,7 +85,9 @@ def main() -> int:
         return 2
     sdk = subprocess.run(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], capture_output=True, text=True, check=True)
 
-    own = (f"products/{args.product}/plugin/src/", f"products/{args.product}/ui/src/")
+    # Livecut Redux keeps its plug-in in src/, every other product in plugin/src/.
+    plugin = (f"products/{args.product}/plugin/src/", f"products/{args.product}/src/")
+    own = (*plugin, f"products/{args.product}/ui/src/")
     chosen: dict[str, dict[str, str]] = {}
     stand_ins = {**IOS_FOR_MAC, **VISAGE_IOS_FOR_MAC}
     for entry in json.loads(database.read_text()):
@@ -102,7 +104,7 @@ def main() -> int:
     if missing := sorted(ios for ios in stand_ins.values() if ios not in chosen):
         print(f"{database} has no Mac file to check {', '.join(missing)} by.", file=sys.stderr)
         return 2
-    if not any("plugin/src/" in path for path in chosen):
+    if not any(path.startswith(plugin) for path in chosen):
         print(
             f"{database} builds no plug-in editor for {args.product}: configure it whole, from this checkout.",
             file=sys.stderr,

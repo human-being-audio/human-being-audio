@@ -126,6 +126,14 @@ UninstallCaption "$UninstProduct · ${PUBLISHER}"
   ${EndIf}
 !macroend
 
+; The same for a copy a release under a former slug installed: only one under today's name is this plug-in's folder.
+!macro KeepNewerFormer _SECTION _SLUG _NAME _VERSION
+  ReadRegStr $R2 HKLM "${UNINSTALL_ROOT}\HumanBeingAudio-${_SLUG}" "DisplayName"
+  ${If} $R2 == "${_NAME}"
+    !insertmacro KeepNewer ${_SECTION} "${_SLUG}" "${_NAME}" "${_VERSION}"
+  ${EndIf}
+!macroend
+
 !include "$%BUNDLE_SECTIONS%"
 
 Function .onInit

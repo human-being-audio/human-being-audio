@@ -30,6 +30,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `Product.h.in` (the product's identity, `studio/Product.h`, which `hba_product` generates into the product's `hba_studio_ui` target beside the studio mark its About page draws)
   - `StudioQuality.cmake`
   - `RunTidy.cmake`
+  - `VisageClasses.cmake` and `CheckVisageClasses.cmake` (the Visage Objective-C classes each product renames with its own prefix on macOS, and the test that a built bundle holds no other)
   - `native-presets.json` (the `engine`, `dev`, `rtsan`, `release` and `ci` configure and build presets every product includes, `assertions`, the one build without `NDEBUG`, which is what compiles Visage's assertions in, and the test presets' shared settings, JUnit output and the 60 s a test may run included)
   - `test-budget/` (`allowance.json`: the tests that may run longer, each with its seconds and why; `hba_product_tests` reads it after every test is defined)
   - `native-test-presets.json` (every product's test and workflow presets: its tests run four at a time, and one that measures elapsed time is discovered `RUN_SERIAL`; `cmake --workflow --preset assertions` plays the editor's scripted sessions with assertions on, at a display's scale of 1 and, as `assertions-2x`, of 2, and the Ubuntu job builds and plays Diptych's)
@@ -96,6 +97,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `scattering.h`
     - `spice_drive.h`
     - `stft.h`
+    - `stn.h` (`stnMedians`, the two median filters of a sine, transient and noise split)
     - `svf.h`
     - `svf_response.h` (what an SVF, an LR4 split and a tilt play, as a display draws them)
     - `tilt.h` (the first-order tilt pivoted at 1 kHz: `TiltCoefs`, `TiltState`)
@@ -140,6 +142,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - the three tests every product runs over its parameter table (`hba/core/test/parameter_reference.h`: a `ParameterTable` named in `HBA_PARAMETER_REFERENCE_TESTS`)
       - how much of a sweep a test plays (`hba/core/test/sweep.h`: `sweep`, `sweepStep`, `sweepLimit` and `HBA_SWEEP`, which sample a sweep over one path's settings under RealtimeSanitizer and at the quick depth, `HBA_TEST_DEPTH=quick`, and play it whole everywhere else)
       - an environment variable as a test reads it (`hba/core/test/environment.h`)
+      - a preset as a release before a label was renamed wrote it (`hba/core/test/renamed.h`: `restoreOldLabel`)
   - `modules/visage-ui` (`hba_visage_ui`):
     - single embedded Inter font bundle (`hba::ui::fonts`)
     - studio dark-chrome colour tokens, `colour::lerpArgb`/`scaleRgb`, `fontPx`, the one place a font is made and always with its display's scale, and the `Live` flag (`theme.h`)
@@ -178,7 +181,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - hover tooltips (`tip.h`, which keep their own copy of the text a control gives them; its tests are `modules/visage-ui/tests/TipTests.cpp`, which Diptych's UI tests build)
       - the one text field (`field.h`)
       - a one-shot's audition pads and WAV drag-out corner (`play.h`)
-      - a stage's Touch Play: a press that plays only while the product's `touchPlay` is on, HOLD (local or backed by a host `holdParam`), the chord, the PLAY and HOLD chips' grammar, and the press ended by any release, a cancelled one too (`touch.h`: `TouchAudition`, told only how the product plays; Vitrelith, Nitride, HBA-G96, Kymogram, Hitglide, Tract Form, Torus Glide, Subprint and HBA-2X9)
+      - a stage's Touch Play: a press that plays only while the product's `touchPlay` is on, HOLD (local or backed by a host `holdParam`), the chord, the PLAY and HOLD chips' grammar, and the press ended by any release, a cancelled one too (`touch.h`: `TouchAudition`, told only how the product plays; `git grep -l TouchAudition -- products` names those that have it)
       - the hit picture — heat map, cached layer, engine-clock playhead (`hit.h`)
       - the sample engines' pictures, Granular, Additive and Spectral, each the control of its engine (`sample_engine.h`: plain data plus parameter ids, the engine's laws passed in; Kindred’s `kd-ui-tests` build `modules/visage-ui/tests/SampleEngineTests.cpp` and Kymogram’s `vn_ui_tests` check the voice pictures against the same laws)
       - a place on a drawn surface that the keyboard and a screen reader can reach (`Hotspot`, `hotspot.h`)
@@ -195,7 +198,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - a product's deck is its context, the stations, Motion, library and where a modulation source opens (`studio_context.h`: `StudioContext<Model, Focus>`, `DeckPlan`, `choiceOf`, `flagOf`, `Key`, the top bar's and the library's shared wiring)
     - its editor the top bar, stage, deck and macro bar placed in the shell (`deck_editor.h`: `DeckEditor`, `DeckLayout`, whose `narrow` opts a product into the narrow column: the page grammar, the top bar, the macro bar, the matrix, the library and the source strip each lay themselves out in it, and the product's stage gives its own `narrowHeight`; Nitride), whose deck `EditorBase::showDeck` puts away for an area too short for the whole design, the macro bar closing up (`heightWithoutDeck`; its tests are `modules/visage-ui/tests/DeckAwayTests.cpp`, which Diptych's UI tests build)
     - Colours come from `kit::Theme` (ink, near-black, the product's own accent: `oklchArgb(hue)`); text from the kit's type voices, drawn and measured at the display's scale (`text.h`; its tests are `DisplayScaleTests.cpp` and `FallbackGlyphTests.cpp` in `modules/visage-ui/tests`, which Diptych's UI tests build); motion from frame-rate-independent easing (`anim.h`).
-    - Every product is built on it (HBA-2X9, Tract Form, Subprint, Strike Body, Kick Stencil, Cutline, Torus Glide, Pole Field, Prism Vein, Livecut Redux, Resolvent, Backplane, Phase Weld, Diptych, Drive Braid, Lumenverb, Sendust, Peak Mantle, Hitglide, HBA-G96, Nitride, Orbit Tension, Kymogram, Vitrelith, Varactor, Hatflux and Kindred); their scripted sessions run as tests (`products/<product>/tests/ui/scripts`).
+    - Every product but Afterbar, whose editor is JUCE components, is built on it; their scripted sessions run as tests (`products/<product>/tests/ui/scripts`).
   - `modules/plugin-host` (`hba_plugin_host`):
     - what in it needs no JUCE is `hba_host_core`, under `modules/plugin-host/core/include`, which the modules suite tests on its own
     - the probes the products' plug-in tests share are `hba_plugin_host_testing`, under `modules/plugin-host/testing/include`, which only tests link:
@@ -228,11 +231,13 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - the top bar's CPU figure (`cpu_load.h`: `CpuLoad`)
       - MIDI an instrument's own editor plays, handed to the audio thread without a lock (`played_midi.h`: `PlayedMidi`, in `hba_host_core`; the processor drains it at the start of its block into its MIDI handler and silences its notes when a message was lost; Nitride)
       - what an iOS app docks under a product's editor, its playing surface (`editor_dock.h`: `EditorDock`, and `makeEditorDock`, which an app that defines `HBA_EDITOR_DOCK` supplies; the dock's `shareOf` says how much of the area it takes and whether the editor's deck is put away for it, and `StudioPluginEditor` shows that design whole in what the dock leaves)
+      - a folder made even while another thread or process makes it (`directory.h`: `ensureDirectory`, in place of JUCE's `createDirectory`)
       - `preset_bank.h` (`studioUserDirectory`: ~/Music/Human Being Audio/<Product>/<Leaf>)
       - saving a user preset the one way every product does (`preset_save.h`: `writeUserPreset`, which never overwrites unasked and reports why a write failed, and `PresetSaveFlow`, the name / replace-or-rename / error conversation; `preset_save_dialog.h`: `PresetSaveDialog`, that conversation in the studio's dialogs, owned by each `PluginModel`)
       - the player's preset files (`preset_files.h`, no JUCE: sub-folders as categories, rename, import, export and the trash via `system_trash.h`, none overwriting unasked)
       - the library's actions on them (`preset_library.h`: `PresetLibrary`, which `StudioPluginEditor` wires for every product)
       - a product's presets as one bank: factory and the player's, the session's name, load, step and save (`studio_preset_bank.h`: `StudioPresetBank<Traits>`, the traits naming the product's preset, stores, name property, opening preset (and whether the bank loads it) and the factory's and player's orders)
+      - a model's parameters with host gestures and undo, two fingers on one parameter included (`parameter_gestures.h`: `ParameterGestureModel`, which the next one builds on and Livecut Redux's model uses directly)
       - the editor model every product's `PluginModel` derives from: parameters with gestures, Undo, Redo and A/B, presets and the save conversation, favourites and shapes, MIDI learn, the Mutate amount, and the matrix's routes and the Motion curves where the product keeps them (`studio_plugin_model.h`: `StudioPluginModel<Model, Processor, Id>`)
       - the processor every product's `PluginProcessor` derives from: the product's name, an editor, MIDI in, the factory presets as the host's programs, MIDI learn's host, and the session written and read back as XML (`studio_processor.h`: `StudioProcessor<Processor>`)
       - the update a processor posts from any thread, the audio thread's included, as an atomic the message thread reads 30 times a second (`realtime_updater.h`: `RealtimeAsyncUpdater`, which every processor is in place of `juce::AsyncUpdater`, whose post can block)
@@ -278,13 +283,13 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `hba-g96` — 2D Voronoi timbre-terrain granular and extrema-locked polyphonic synthesizer (JUCE 9 + Visage 1.0)
   - `nitride` — Polyphonic wavetable, thru-zero linear FM, and dual nonlinear-filter synthesizer (JUCE 9 + Visage 1.0)
   - `hba-3x12` — Twelve-voice additive synthesizer with three bar-synchronised harmonic clocks (JUCE 9 + Visage 1.0)
-  - `isotidal` — Twelve-voice spectral synthesizer with 512 bandwidth-enhanced partials, viscous advection and WAV or PNG resynthesis, in development (JUCE 9 + Visage 1.0)
+  - `isotidal` — Twelve-voice spectral synthesizer with 512 bandwidth-enhanced partials, viscous advection and WAV or PNG resynthesis (JUCE 9 + Visage 1.0)
   - `orbit-tension` — 4-node cross-feedback modulation, nonlinear resonance & live audio-morphing space FX with Orbital Morph Arena, Passive Energy Tank & LR4 Sub Shield (JUCE 9 + Visage 1.0)
   - `vernier` — Twelve-voice sampler synthesizer: Classic, Granular, Additive and Spectral, loop-window, Wavescan and slice playback of 24 sources or the player's own sample through a clocked, quantised vintage converter and a morphing z-plane filter (JUCE 9 + Visage 1.0)
   - `vitrelith` — 12-voice polyphonic physical-modeling, VPM & formant-exciter synthesizer with Dispersive Waveguides, 16-mode Coupled Chladni Modal Body, 3-band Formant Skirt & 4-lane Free EG (JUCE 9 + Visage 1.0)
-  - `varactor` — 12-voice West Coast complex-oscillator, ADAA2 wavefolder, nonlinear CdS vactrol low-pass gate, diode-acid filter & 32-step polymetric parameter-lock sequencer / arpeggiator synthesizer, in development (JUCE 9 + Visage 1.0)
-  - `hatflux` — 8-voice MPE physical & analog hi-hat, cymbal, granular shaker & 4-lane polymetric micro-groove top-loop synthesizer, in development (JUCE 9 + Visage 1.0)
-  - `kindred` — Nine-pad MPE sample instrument on a 48 kHz timbre map of the player's own sounds, with four pad engines, a step pattern and factory kits as recipes drawn from the map, in development (JUCE 9 + Visage 1.0)
+  - `varactor` — 12-voice West Coast complex-oscillator, ADAA2 wavefolder, nonlinear CdS vactrol low-pass gate, diode-acid filter & 32-step polymetric parameter-lock sequencer / arpeggiator synthesizer (JUCE 9 + Visage 1.0)
+  - `hatflux` — 8-voice MPE physical & analog hi-hat, cymbal, granular shaker & 4-lane polymetric micro-groove top-loop synthesizer (JUCE 9 + Visage 1.0)
+  - `kindred` — Nine-pad MPE sample instrument on a 48 kHz timbre map of the player's own sounds, with four pad engines, a step pattern and factory kits as recipes drawn from the map (JUCE 9 + Visage 1.0)
   - `afterbar` — Experimental audio-to-MIDI transcription and composition tool (JUCE 9)
 - `factory/`:
   - Python release packaging (`factory/release/`: VST3, AU, CLAP and the app; the pinned `pluginval.sh` and `clap-validator.sh` that CI and releases run; `linux-install.sh`, the `install.sh` of the Ubuntu archives, which installs for the user and uninstalls only what it installed)
@@ -294,9 +299,11 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - offline audio demo renderer (`factory/showcase/`)
   - the parameter references' regenerator (`factory/manuals/parameters.py`)
   - what every product's `tools/assign_macros.py` shares (`factory/macros_lib.py`: the `--check`/`--rewrite` command line, reading and writing the presets byte for byte, the rules every preset's eight macros keep, and the route builders; the script keeps its own macro table or design code, destinations and slot count)
-- `research/`: offline studies (the gain study drives the Livecut Redux and Tract Form engines; CI compiles it in the factory job) and the redesign study of Ligature, a retired product.
+- `research/`: offline studies (the gain study drives the Livecut Redux and Tract Form engines; CI compiles it in the factory job), the redesign study of Ligature, a retired product, and `research/performance/`, the VST3 playback benchmark (`run.py`, `report.py`).
+- `film/`: the studio's videos in Remotion, and the takes, footage, narration and mixes they are made from (`film/README.md`).
 - `design/`: the studio mark and installer artwork (`design/studio/render-installers.sh`).
-- `docs/`: CI timing and audit trackers (`ci-audit-2026-11-30.md`, `project-audit-2026-12-03.md`, `native-pr-timing.md`), and `docs/architecture.html`, the measured map of the modules, what each product shares and what it still writes for itself (open it in a browser; its numbers live in one `ARCHITECTURE` object).
+- `docs/`: CI timing and audit trackers (`ci-audit-2026-11-30.md`, `project-audit-2026-12-03.md`, `native-pr-timing.md`), and `docs/architecture.html`, the measured map of the modules, what each product shares and what it still writes for itself (open it in a browser; its numbers live in one `ARCHITECTURE` object). It was measured on 2026-12-12 over 26 products: Afterbar, Varactor, Hatflux and Kindred came later, and its counts are of that day.
+  - `HBA-Product-Standard.md`, `HBA-Product-Rules.md`, `HBA-Product-Brief.md` and the listening test `HBA-Listening-Test.wav`: what a product must be, and how it is judged.
 - `.claude/skills/`: the studio's agent skills (`hba-plugin-editor`, `hba-preset-macros`, `hba-product-media`, `hba-shared-platform` for building on or consolidating into `modules/`, `hba-landing-prs` for taking a PR through the merge queue, `hba-side-machines` for building and testing on the founder's Windows and Ubuntu machines before CI, `hba-touch-editor` for how an editor answers fingers on an iPad).
 - `web/`: Next.js + React website (`https://humanbeingaudio.com`): plain TypeScript in `lib/`, the server's Effect programs, config and vendor services in `server/`, pages and routes in `app/` (`web/AGENTS.md`). `npm test` there reads `studio.json`, `products/*/presets`, `products/*/docs/parameters.json` (each plug-in's manual at `/plugins/<slug>/manual`), C++ lines quoted by the Pole Field guide, and `factory/release`, so product changes can break it.
 
@@ -314,7 +321,7 @@ Until 2027 `web/lib/listing.ts`'s `PAID_PRODUCTS_LISTED` is `false`: the website
 
 ## Real-Time Audio Safety & Compiler Rules
 - Every engine `process()` path MUST be zero-allocation, lock-free, syscall-free, and pass Clang `-Wfunction-effects -Werror=function-effects` (`[[clang::nonblocking]]`) plus RealtimeSanitizer (`cmake --workflow --preset rtsan`, Linux only).
-- RealtimeSanitizer runs every engine test. A slow one samples its sweeps there with `hba/core/test/sweep.h`; none is left out of `hba_realtime_suite` or compiled out under `HBA_RTSAN`.
+- RealtimeSanitizer runs every engine test. A slow one samples its sweeps there with `hba/core/test/sweep.h`; none is compiled out under `HBA_RTSAN`, and `hba_realtime_suite` leaves out only the tests that read a clock (`"~[timing]"`) and Livecut Redux's two tags that play no engine.
 - Every product's `hba_program_tests` plays every program at 44.1, 96 and 192 kHz in blocks of 0, 1, 7 and 333 samples, through its bypass too, with a rolling transport and a SysEx longer than a plug-in reserves (`modules/plugin-host/tests/RenderTests.cpp`). On Linux each block plays from a nonblocking function under RealtimeSanitizer (`hba_realtime_probe`, `cmake/StudioHelpers.cmake`), so `processBlock`, `processBlockBypassed` and every shared piece under them are checked as the plug-in ships.
 - Only pull requests can request `HBA_TEST_DEPTH=quick`. The queue and main run at full depth, with the same RealtimeSanitizer sampling described above. `HBA_TEST_DEPTH=quick ctest --preset engine` runs the quick depth locally.
 - Processor owns Undo/Redo & A/B `hba::core::History` so history persists across closing/reopening the editor.

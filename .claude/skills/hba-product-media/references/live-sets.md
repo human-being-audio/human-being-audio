@@ -74,6 +74,8 @@ in profiles.json: `vst3` (the name Live shows), `root` (the processor's APVTS st
 sidechain bus, else 1), `cloneFrom` and `cid`. Live stores the CID as four signed int32s on both the device's `Uid` and its stored
 `Vst3Preset/Uid`; the script sets both. Prism Vein was made this way from Pole Field and loaded first time. For an
 instrument, clone an instrument (Tract Form) so the device lands on a MIDI track with the right bus layout.
+A renamed product's QA set still holds its former name and class ID, so clone that device the same way (Subprint from
+Lineage, Kick Stencil from Datum).
 
 ## State quirks per product
 
@@ -84,8 +86,8 @@ instrument, clone an instrument (Tract Form) so the device lands on a MIDI track
 - Torus Glide: `TorusGlideMatrix@json`, `TorusGlideModCurves@lane1Curve..lane4Curve` (the Motion modulators), and
   the routes and macro names as the root's `modMatrix` and `macroNames` attributes; strip the old `TorusGlideCurves`.
 - Strike Body: the root may be self-closing; missing PARAMs are added.
-- Subprint: strip `<Print>` (an old print buffer); `SubprintCurves@laneNCurve`.
-- Kick Stencil: strip `<ClickSample>` (its namespaced attributes break the XML parser); `KickStencilStateJson` holds the kick's
-  curves, the kit and the pattern (not the parameters: `state` overrides those on its own).
+- Subprint: `SubprintCurves@laneNCurve`.
+- Kick Stencil: `KickStencilStateJson` holds the kick's curves, the kit and the pattern (not the parameters: `state`
+  overrides those on its own).
 - Prism Vein: synthesised root `PrismVein` with `PrismVeinState="2"`, `PrismVeinPresetName`, `chords`, `modMatrix`,
   `macroNames` and a `PrismVeinModCurves` child (the v2 state; see products.md).

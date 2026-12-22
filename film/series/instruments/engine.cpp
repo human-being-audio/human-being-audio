@@ -102,14 +102,11 @@ template <class Engine, class Patch, class Find> Audio play(const Json& request,
         params[tg::ParamId::padHold] = 1;
     }
     if constexpr (std::is_same_v<Engine, ln::Engine>) {
-        if (patch->autoPrint || params[ln::ParamId::genMix] > .01f) {
-            auto bake = params;
-            for (int i = 0; i < ln::kMacroCount; ++i)
-                bake[ln::macroParam(i)] = 0;
-            auto printed = ln::Engine::renderPrint(bake, patch->routes, patch->curves, rate, bpm, patch->printRoot);
-            for (int i = 0; i < patch->printStacks; ++i)
-                printed = ln::Engine::renderPrint(bake, patch->routes, patch->curves, rate, bpm, patch->printRoot,
-                                                  &printed, true);
+        auto rest = *patch;
+        for (int i = 0; i < ln::kMacroCount; ++i)
+            rest.params[ln::macroParam(i)] = 0;
+        if (const auto recipes = ln::printRecipes(rest, rate, bpm); !recipes.empty()) {
+            const auto printed = ln::Engine::renderPrints(recipes);
             if (!printed.valid())
                 throw std::runtime_error("Invalid Strata print");
             engine.publishPrint(printed);
