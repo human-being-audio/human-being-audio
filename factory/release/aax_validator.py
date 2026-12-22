@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import signal
@@ -20,6 +21,8 @@ CHECKS = (
     "test.parameters",
     "test.page_table.load",
     "test.page_table.automation_list",
+    "test.data_model",
+    "test.parameter_traversal.random.fast",
     "test.load_unload",
 )
 
@@ -52,6 +55,13 @@ def check_report(output: bytes, test: str, slug: str, synth: bool) -> None:
                 raise ValueError(f"{slug}: AAX configuration {line}")
         if result.get("result_code_warning"):
             raise ValueError(f"{slug}: AAX configuration warning {result['result_code_warning']}")
+    elif test in ("test.data_model", "test.parameter_traversal.random.fast"):
+        if total != 1 or result["effect_id"] != item["bundle"]:
+            raise ValueError(f"{slug} {test}: unexpected effect")
+        if test == "test.parameter_traversal.random.fast":
+            states = float(result["states_tested"])
+            if not math.isfinite(states) or states < 1:
+                raise ValueError(f"{slug}: no parameter states exercised")
     elif test == "info.productids":
         ids = result[""]
         if (result["effect_id"], ids["manu_id"], ids["prod_id"]) != (item["bundle"], manufacturer, product):

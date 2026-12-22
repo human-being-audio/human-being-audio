@@ -1334,6 +1334,41 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "pump: a fixed pump returns before a timer's tick, and each copy drifts on its own:\n" + "\n".join(hits)
             )
 
+    def test_every_menu_opens_where_a_finger_can_play_it(self):
+        hits = repo_rules.own_menu_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Open the menu with `Context::showMenu(menu, anchor)` (hba/kit/context.h), not its own `show()`: only "
+                "the kit's menu has rows a finger can pick, scrolls under one and closes for one outside "
+                "(hba/ui/menu.h):\n" + "\n".join(hits)
+            )
+
+    def test_own_menu_hits_finds_a_menu_shown_by_itself(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sources = {
+                "products/a/ui/src/deck.cpp": "visage::PopupMenu options;\noptions.show(&anchor);\n",
+                "products/b/ui/src/deck.cpp": "void open(visage::PopupMenu& m) {\n    m.show(this, at);\n}\n",
+                "products/c/ui/src/deck.cpp": "visage::PopupMenu menu;\nctx.showMenu(menu, *this);\npage.show(1);\n",
+                "products/d/ui/tests/MenuTests.cpp": "visage::PopupMenu menu;\nmenu.show(&anchor);\n",
+                "products/e/ui/src/deck.cpp": "auto menu = options();\nmenu.show(this);\nmenu_->show(\n    &anchor);\n",
+                "products/f/plugin/src/Menu.cpp": "juce::PopupMenu menu;\nmenu.showMenuAsync({});\n",
+                "products/afterbar/Kit.h": "juce::PopupMenu menu;\nmenu.showMenuAsync({});\n",
+            }
+            for name, text in sources.items():
+                (root / name).parent.mkdir(parents=True)
+                (root / name).write_text(text)
+            self.assertEqual(
+                repo_rules.own_menu_hits(sources, root),
+                [
+                    "products/a/ui/src/deck.cpp:2",
+                    "products/b/ui/src/deck.cpp:2",
+                    "products/e/ui/src/deck.cpp:2",
+                    "products/e/ui/src/deck.cpp:4",
+                    "products/f/plugin/src/Menu.cpp:2",
+                ],
+            )
+
     def test_every_font_is_made_with_its_displays_scale(self):
         hits = repo_rules.unscaled_font_hits(repo_rules.tracked_files())
         if hits:

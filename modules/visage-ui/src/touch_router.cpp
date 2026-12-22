@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "hba/ui/touch_router.h"
 
+#include "hba/ui/controls.h"
+#include "hba/ui/menu.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -16,6 +19,8 @@ bool inside(const visage::Frame* frame, const visage::Frame* ancestor) {
             return true;
     return false;
 }
+
+static_assert(Menu::kFingerRow >= TouchRouter::kTarget, "A menu's row must be as tall as a finger's target.");
 
 } // namespace
 
@@ -227,6 +232,20 @@ void TouchRouter::down(long long id, visage::Point at) {
     if (find(id) != nullptr)
         return;
 
+    if (Menu* menu = Menu::over(root_)) {
+        const bool played = std::ranges::any_of(fingers_, [menu](const Finger& f) { return f.menu == menu; });
+        fingers_.push_back(
+            {.id = id, .start = at, .last = at, .shift = {}, .downAt = now_, .menu = played ? nullptr : menu});
+        lastTap_ = {};
+        if (played)
+            return;
+        if (menu->listAt(at) != nullptr)
+            menu->highlight(at);
+        else
+            menu->dismiss();
+        return;
+    }
+
     const Aim aimed = aim(at);
     Finger finger{.id = id, .frame = aimed.frame, .start = at, .last = at, .shift = aimed.at - at, .downAt = now_};
     auto* takes = dynamic_cast<TakesFingers*>(finger.frame);
@@ -249,7 +268,9 @@ void TouchRouter::down(long long id, visage::Point at) {
     while (takesKeys != nullptr && !takesKeys->acceptsKeystrokes())
         takesKeys = takesKeys->parent();
     // The root takes no keys, so asking for it takes the keyboard from whatever had it.
+    FocusVisibility::pressing = true;
     (takesKeys != nullptr ? *takesKeys : root_).requestKeyboardFocus();
+    FocusVisibility::pressing = false;
 
     // A finger has no hover, so its control is entered just before the press.
     if (Finger* f = find(id); f != nullptr && f->frame != nullptr)
@@ -277,6 +298,10 @@ void TouchRouter::move(long long id, visage::Point at) {
     finger->last = at;
     if (distance(at, finger->start) > kSlop)
         finger->moved = true;
+    if (finger->menu != nullptr) {
+        moveOnMenu(*finger, at, dy);
+        return;
+    }
     if (finger->mayPan && !finger->panning && finger->moved && !finger->opened) {
         finger->panning = true;
         if (finger->frame != nullptr) {
@@ -303,6 +328,23 @@ void TouchRouter::move(long long id, visage::Point at) {
         finger->frame->processMouseDrag(e);
 }
 
+void TouchRouter::moveOnMenu(Finger& finger, visage::Point at, float dy) {
+    Menu* menu = Menu::over(root_);
+    if (menu == nullptr || menu != finger.menu)
+        return;
+    auto* list = menu->listAt(finger.start);
+    if (list == nullptr || !Menu::scrolls(*list)) {
+        menu->highlight(at);
+        return;
+    }
+    if (!finger.moved)
+        return;
+    if (!finger.panning)
+        menu->highlightNone();
+    Menu::scroll(*list, -(finger.panning ? dy : at.y - finger.start.y));
+    finger.panning = true;
+}
+
 void TouchRouter::release(Finger& finger, visage::Point at, bool cancelled) {
     const long long id = finger.id;
     if (!finger.opened) {
@@ -322,6 +364,18 @@ void TouchRouter::up(long long id, visage::Point at, bool cancelled) {
     if (finger == nullptr)
         return;
     finger->last = at;
+    if (finger->menu != nullptr) {
+        const Finger lifted = *finger;
+        std::erase_if(fingers_, [id](const Finger& f) { return f.id == id; });
+        // The option may open another menu or rebuild the editor, so nothing here follows the pick.
+        if (Menu* menu = Menu::over(root_); menu != nullptr && menu == lifted.menu && !lifted.panning) {
+            if (cancelled)
+                menu->highlightNone();
+            else
+                menu->pick(at);
+        }
+        return;
+    }
     if (finger->frame != nullptr) {
         if (!cancelled && !finger->moved && !finger->opened)
             lastTap_ = {.frame = finger->frame, .at = finger->start, .when = finger->downAt, .clicks = finger->clicks};
@@ -373,9 +427,12 @@ void TouchRouter::cancelAll() {
 }
 
 void TouchRouter::forget(visage::Frame* frame) {
-    for (Finger& finger : fingers_)
+    for (Finger& finger : fingers_) {
         if (finger.frame == frame)
             finger.frame = nullptr;
+        if (finger.menu == frame)
+            finger.menu = nullptr;
+    }
     if (lastTap_.frame == frame)
         lastTap_ = {};
 }

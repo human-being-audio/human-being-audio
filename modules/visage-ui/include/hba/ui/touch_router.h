@@ -9,6 +9,7 @@
 // that lands on a control already pressed does nothing until it lifts, unless the control takes many fingers
 // (TakesFingers: a picture with two handles). A finger held still for kHoldSeconds opens the control's menu, as a
 // right-click does. Two taps in quick succession on one control are a double-click, whichever fingers make them.
+// While a menu is open every new finger is the menu's, and one at a time plays it (hba/ui/menu.h).
 #pragma once
 
 #include <visage/ui.h>
@@ -106,6 +107,7 @@ class TouchRouter {
         int clicks = 1;
         bool moved = false, opened = false;
         bool mayPan = false, panning = false; // landed on no control where the frame scrolls; moved, so it scrolls
+        const visage::Frame* menu = nullptr;  // the open menu it plays
     };
     struct Tap {
         const visage::Frame* frame = nullptr;
@@ -119,6 +121,7 @@ class TouchRouter {
     bool pressed(const visage::Frame* frame) const;
     int freeNumber(const visage::Frame* frame) const;
     visage::MouseEvent event(const Finger& finger, visage::Point at, visage::MouseButton button, bool down) const;
+    void moveOnMenu(Finger& finger, visage::Point at, float dy);
     void release(Finger& finger, visage::Point at, bool cancelled);
     void openMenu(Finger& finger);
     void forget(visage::Frame* frame);

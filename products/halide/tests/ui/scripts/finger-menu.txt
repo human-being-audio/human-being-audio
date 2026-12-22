@@ -1,0 +1,35 @@
+# A finger picks a filter's model from its dropdown, slides to another row before it lifts, and closes the menu by
+# landing outside it, on a control that is not pressed.
+touch on
+tick 10
+focus 3
+tick 20
+finger 1 down 180 458
+finger 1 up 180 458
+tick 10
+finger 1 down 100 158
+finger 1 up 100 158
+tick 10
+expect filt2Model 3
+finger 1 down 180 458
+finger 1 up 180 458
+tick 10
+finger 1 down 100 26
+finger 1 drag 100 70
+finger 1 up 100 70
+tick 10
+expect filt2Model 1
+finger 1 down 180 458
+finger 1 up 180 458
+tick 10
+expect filtRouting 1
+finger 1 down 1144 83
+finger 1 up 1144 83
+tick 10
+expect filt2Model 1
+expect filtRouting 1
+finger 1 down 1144 83
+finger 1 up 1144 83
+tick 10
+expect filtRouting 2
+expect gestures 0

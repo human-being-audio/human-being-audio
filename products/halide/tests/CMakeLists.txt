@@ -24,6 +24,12 @@ if(HL_BUILD_PLUGIN)
 endif()
 
 if(TARGET hl_ui)
+    add_executable(hl_ui_tests ui/StageTests.cpp)
+    hba_build_for_host_only(hl_ui_tests)
+    target_include_directories(hl_ui_tests PRIVATE "${PROJECT_SOURCE_DIR}/ui/tools")
+    target_link_libraries(hl_ui_tests PRIVATE hl_ui Catch2::Catch2WithMain hl_warnings)
+    catch_discover_tests(hl_ui_tests DISCOVERY_MODE PRE_TEST)
+
     file(GLOB HL_UI_SCRIPTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/scripts/*.txt")
     foreach(script IN LISTS HL_UI_SCRIPTS)
         get_filename_component(name "${script}" NAME_WE)

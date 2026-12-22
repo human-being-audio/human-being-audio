@@ -272,8 +272,8 @@ void Shell::setFocus(visage::Frame* frame, bool clicked) {
 bool Shell::showing(const visage::Frame* frame) {
     if (frame == nullptr)
         return false;
-    visage::Frame& window = host_.window();
-    if (frame == &window)
+    const visage::Frame& top = *host_.window().topParentFrame(); // a menu opens beside the window's own frame
+    if (frame == &top)
         return true;
     const std::function<bool(const visage::Frame&)> holds = [&](const visage::Frame& f) {
         for (const auto* child : f.children())
@@ -281,7 +281,7 @@ bool Shell::showing(const visage::Frame* frame) {
                 return true;
         return false;
     };
-    return holds(window);
+    return holds(top);
 }
 
 std::string Shell::focusedName() {
@@ -348,9 +348,12 @@ bool Shell::learnHoldsKeys() const { return learnOverlay_->acceptsKeystrokes(); 
 
 void Shell::dismiss() {
     context_.shownMenu.reset();
-    for (auto* child : host_.window().topParentFrame()->children()) {
-        if (dynamic_cast<visage::PopupMenuFrame*>(child) != nullptr)
-            child->setVisible(false);
+    const auto children = host_.window().topParentFrame()->children(); // a menu that closes leaves the window
+    for (auto* child : children) {
+        if (auto* menu = dynamic_cast<visage::PopupMenuFrame*>(child)) {
+            menu->exit();
+            menu->timerCallback(); // no event loop off screen: this gives the keyboard back to what had it
+        }
     }
 }
 
