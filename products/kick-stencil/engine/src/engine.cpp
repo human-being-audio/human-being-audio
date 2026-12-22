@@ -756,6 +756,8 @@ struct Engine::Impl {
 
     // Modulators' clocks and the global sources
     long long samplesSinceHit = 0;
+    double quartersSinceHit = 0.0;
+    hba::dsp::LanePlayback lfoPlayback{};
     long long freeSamples = 0;
     std::array<double, kMacroCount> macros{};
     double macroCoef = 1.0;
@@ -850,7 +852,9 @@ struct Engine::Impl {
         refBassPhase = 0.0;
         refBassDuck = 1.0;
         samplesSinceHit = 0;
+        quartersSinceHit = 0.0;
         freeSamples = 0;
+        lfoPlayback = {};
         triggerCounter = 0;
         randSeed = 0x13579BDFu;
         lfoNow = 0.0;
@@ -860,10 +864,10 @@ struct Engine::Impl {
         tel = {};
     }
 
-    hba::dsp::LaneClock clockAt(double hostPpq, double ppqPerSample) const noexcept HBA_NONBLOCKING {
+    hba::dsp::LaneClock clockAt(double hostPpq) const noexcept HBA_NONBLOCKING {
         hba::dsp::LaneClock clock;
         clock.hostPpq = hostPpq;
-        clock.notePpq = static_cast<double>(samplesSinceHit) * ppqPerSample;
+        clock.notePpq = quartersSinceHit;
         clock.noteSec = static_cast<double>(samplesSinceHit) / fs;
         clock.freeSec = static_cast<double>(freeSamples) / fs;
         clock.seed = static_cast<std::uint32_t>(triggerCounter);
@@ -871,9 +875,8 @@ struct Engine::Impl {
     }
 
     void startVoice(const Params& p, int midiNote, int slotIndex, float velocity,
-                    const std::array<hba::dsp::LaneConfig, 1>& lfoLanes,
-                    const std::array<hba::dsp::Curve, 1>& lfoCurves, double hostPpq,
-                    double ppqPerSample) noexcept HBA_NONBLOCKING {
+                    std::array<hba::dsp::LaneConfig, 1>& lfoLanes, const std::array<hba::dsp::Curve, 1>& lfoCurves,
+                    double hostPpq) noexcept HBA_NONBLOCKING {
         const int choke = p.choice(ParamId::chokeMode);
 
         if (choke == static_cast<int>(ChokeMode::mono)) {
@@ -893,8 +896,9 @@ struct Engine::Impl {
         ++triggerCounter;
         randSeed = randSeed * 1664525u + 1013904223u;
         samplesSinceHit = 0;
+        quartersSinceHit = 0.0;
         // The LFO at the hit (a Retrig LFO restarts here).
-        lfoNow = hba::dsp::evaluateLaneSend(lfoLanes, lfoCurves, 0, clockAt(hostPpq, ppqPerSample), 1.0);
+        lfoNow = lfoPlayback.send(lfoLanes, lfoCurves, 0, clockAt(hostPpq), 1.0);
         HitContext ctx;
         ctx.pitchCurve = &pitchCurve;
         ctx.pattern = &pattern;
@@ -1072,7 +1076,7 @@ struct Engine::Impl {
         const int refMode = p.choice(ParamId::refBassMode);
 
         // The modulators and macros as set this block.
-        const std::array<hba::dsp::LaneConfig, 1> lfoLanes{lfoConfig(p)};
+        std::array<hba::dsp::LaneConfig, 1> lfoLanes{lfoConfig(p)};
         const std::array<hba::dsp::Curve, 1> lfoCurves{modCurves[static_cast<std::size_t>(Modulator::lfo)]};
         if (snapControls) {
             for (int k = 0; k < kMacroCount; ++k)
@@ -1092,7 +1096,7 @@ struct Engine::Impl {
                 slot = (p.choice(ParamId::keyTrack) == static_cast<int>(KeyTrackMode::kit))
                            ? std::clamp(pt.note - 36, 0, kKitSlots - 1)
                            : p.choice(ParamId::activeSlot);
-            startVoice(p, pt.note, slot, pt.velocity, lfoLanes, lfoCurves, startPpq, ppqPerSample);
+            startVoice(p, pt.note, slot, pt.velocity, lfoLanes, lfoCurves, startPpq);
         }
         pendingCount = 0;
 
@@ -1166,7 +1170,7 @@ struct Engine::Impl {
                             const float rVel = static_cast<float>(st.velocity) / 127.0f *
                                                (subIdx == 0 ? 1.0f : (0.82f - 0.08f * static_cast<float>(subIdx)));
                             startVoice(p, 36 + static_cast<int>(st.slot), static_cast<int>(st.slot), rVel, lfoLanes,
-                                       lfoCurves, curPpq, ppqPerSample);
+                                       lfoCurves, curPpq);
                         }
                     }
                 }
@@ -1174,9 +1178,9 @@ struct Engine::Impl {
                 tel.currentSeqStep = -1;
             }
 
-            if (mod.usesLfo || i == numSamples - 1) {
-                const auto clock = clockAt(curPpq, ppqPerSample);
-                lfoNow = hba::dsp::evaluateLaneSend(lfoLanes, lfoCurves, 0, clock, 1.0);
+            if (mod.usesLfo || i == 0 || i == numSamples - 1) {
+                const auto clock = clockAt(curPpq);
+                lfoNow = lfoPlayback.send(lfoLanes, lfoCurves, 0, clock, 1.0);
                 lfoPhaseNow = hba::dsp::resolveLanePhase(lfoLanes, 0, clock);
             }
 
@@ -1347,6 +1351,7 @@ struct Engine::Impl {
             blockPeakR = std::max(blockPeakR, std::abs(right[i]));
 
             ++samplesSinceHit;
+            quartersSinceHit += ppqPerSample;
             ++freeSamples;
         }
 

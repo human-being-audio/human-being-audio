@@ -256,6 +256,8 @@ class Engine {
     double ppqNow_ = 0.0;
     long long freeSamples_ = 0;
     long long sinceHit_ = 0;
+    double quartersSinceHit_ = 0.0;
+    hba::dsp::LanePlayback lfoPlayback_{};
     double lfoValue_ = 0.0;
     double lfoPhase_ = 0.0;
     std::array<hba::dsp::LaneConfig, 1> lfoCfg_{};

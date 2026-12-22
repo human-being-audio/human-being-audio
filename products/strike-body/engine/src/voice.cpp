@@ -258,6 +258,7 @@ void Engine::trigger(Articulation art, float velocity, float pitchRatio, int not
 
     // A retriggered LFO restarts with the hit.
     sinceHit_ = 0;
+    quartersSinceHit_ = 0.0;
     startVoice(voices_[static_cast<std::size_t>(chosen)], art, static_cast<double>(velocity),
                static_cast<double>(pitchRatio), note, cachedParams_);
 }
