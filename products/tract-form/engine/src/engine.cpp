@@ -40,6 +40,14 @@ namespace {
 inline constexpr int kControlBlock = 32;
 inline constexpr int kAudition = hba::dsp::MemberNotes::kAudition;
 
+// How far the host may land from where the last block said it would and still be the same run, as it does when the
+// tempo moves inside a block. Behind by more than kJumpBackBeats is a loop or a jump back; ahead by more than
+// kJumpBeats is a jump.
+inline constexpr double kJumpBackBeats = 1.0 / 64.0;
+inline constexpr double kJumpBeats = 0.125;
+
+constexpr bool jumped(double ahead) noexcept HBA_NONBLOCKING { return ahead < -kJumpBackBeats || ahead > kJumpBeats; }
+
 // Precomputed 32-sample chunk rates for the envelopes (avoids per-sample std::exp() across voices).
 struct AdsrCoefs {
     hba::dsp::AdsrRates rates{};
@@ -214,6 +222,7 @@ struct Engine::Impl {
     hba::dsp::LaneClock laneClock{};
     hba::core::ModPlayback<MotionTraits> modPlayback{};
     double internalPpq = 0.0;
+    double patternPpq = 0.0; // where the Pattern's clock has the host
     double internalBarStart = 0.0;
     double freeClockSec = 0.0;
     double motionScale = 1.0;
@@ -300,6 +309,7 @@ struct Engine::Impl {
         laneClock = {};
         modPlayback = {};
         internalPpq = 0.0;
+        patternPpq = 0.0;
         internalBarStart = 0.0;
         freeClockSec = 0.0;
         decim2L.reset();
@@ -633,9 +643,16 @@ struct Engine::Impl {
         } else {
             setVoicing(mode, glide);
         }
-        if (pattern.enabled() && transport.playing &&
-            (!hostPlaying || std::abs(transport.ppq - internalPpq) > transport.bpm / (60. * sampleRate)))
-            pattern.restart();
+        if (transport.playing) {
+            const double ahead = transport.ppq - patternPpq;
+            if (!hostPlaying || jumped(ahead)) {
+                pattern.restart();
+                patternPpq = transport.ppq;
+            } else if (std::abs(ahead) > transport.bpm / (60. * sampleRate)) {
+                pattern.follow(ahead / kPatternQuarters[static_cast<std::size_t>(params.choice(ParamId::patternRate))]);
+                patternPpq = transport.ppq;
+            }
+        }
         hostPlaying = transport.playing;
     }
 
@@ -693,7 +710,7 @@ struct Engine::Impl {
         const double beatsPerSample = bpm / (60.0 * sampleRate);
         const double barQuarters = std::clamp(transport.barQuarters, 0.0625, 256.0);
         const double barSamples = barQuarters / beatsPerSample;
-        const bool seek = transport.playing && std::abs(internalPpq - transport.ppq) > beatsPerSample;
+        const bool seek = transport.playing && jumped(transport.ppq - internalPpq);
         if (transport.playing) {
             internalPpq = transport.ppq;
             internalBarStart = transport.barStart;
@@ -1140,6 +1157,7 @@ struct Engine::Impl {
             const double dtSec = static_cast<double>(chunk) / sampleRate;
             freeClockSec += dtSec;
             internalPpq += beatsPerSample * static_cast<double>(chunk);
+            patternPpq += beatsPerSample * static_cast<double>(chunk);
             laneClock.noteSec += dtSec;
             laneClock.notePpq += beatsPerSample * static_cast<double>(chunk);
 

@@ -11,6 +11,7 @@
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/note_stack.h>
 #include <hba/dsp/pitch.h>
 #include <hba/dsp/stft.h>
 #include <hba/dsp/tilt.h>
@@ -155,8 +156,10 @@ struct Engine::Impl {
     std::uint32_t noteSeed = 1u;
     double auditionBeat = 0.0;
 
-    std::array<bool, 128> held{};
-    int heldCount = 0;
+    std::array<int, 128> presses{}; // how many times each key is down: a pitch can be held on two channels
+    int keysDown = 0;
+    // The notes keys and fingers struck, in one order. One let go stays until followHeld() finds it on top.
+    hba::dsp::NoteStack strikes;
     std::uint16_t latchClasses = 0;
     int latchLowest = -1;
     double releaseWait = -1.0;   // seconds since a note was let go while others stay down; -1 while none is
@@ -264,9 +267,9 @@ struct Engine::Impl {
         releaseNotePpq = -1.0;
         noteSeed = 1u;
         auditionBeat = 0.0;
-        for (auto& x : held)
-            x = false;
-        heldCount = 0;
+        presses = {};
+        keysDown = 0;
+        strikes.clear();
         field = {};
         bend = wheel = aftertouch = 0.0;
         latchClasses = 0;
@@ -287,7 +290,7 @@ struct Engine::Impl {
 
     // The chord MIDI Notes kept is let go, unless a key is still down.
     void letGo() noexcept HBA_NONBLOCKING {
-        if (heldCount > 0)
+        if (keysDown > 0)
             return;
         latchClasses = 0;
         latchLowest = -1;
@@ -299,11 +302,23 @@ struct Engine::Impl {
         latchClasses = 0;
         latchLowest = 128;
         for (int k = 0; k < 128; ++k)
-            if (held[static_cast<std::size_t>(k)]) {
+            if (presses[static_cast<std::size_t>(k)] > 0) {
                 latchClasses = static_cast<std::uint16_t>(latchClasses | (1u << static_cast<unsigned>(k % 12)));
                 latchLowest = std::min(latchLowest, k);
             }
         releaseWait = -1.0;
+    }
+
+    // Key is the last note struck of those still held, by a key or a finger. Once all are let go it stays.
+    void followHeld() noexcept HBA_NONBLOCKING {
+        while (!strikes.empty()) {
+            const int note = strikes.top();
+            if (presses[static_cast<std::size_t>(note)] > 0 || field.holds(note)) {
+                lastNote = note;
+                return;
+            }
+            strikes.remove(note);
+        }
     }
 
     bool followsNotes() const noexcept HBA_NONBLOCKING { return played.flag(ParamId::follow) && latchLowest >= 0; }
@@ -498,7 +513,8 @@ struct Engine::Impl {
 
         sources[static_cast<std::size_t>(ModSource::off)] = 0.0;
         sources[static_cast<std::size_t>(ModSource::env)] = std::clamp(2.0 * env, 0.0, 1.0);
-        sources[static_cast<std::size_t>(ModSource::key)] = std::clamp((lastNote - 60.0) / 48.0, -1.0, 1.0);
+        sources[static_cast<std::size_t>(ModSource::key)] =
+            std::clamp((lastNote - kKeyRootMidi) / kKeySpanSemitones, -1.0, 1.0);
         sources[static_cast<std::size_t>(ModSource::bend)] = std::clamp(bend / 2.0, -1.0, 1.0);
         sources[static_cast<std::size_t>(ModSource::wheel)] = wheel;
         sources[static_cast<std::size_t>(ModSource::pressure)] = aftertouch;
@@ -592,11 +608,15 @@ void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { im
 void Engine::setFingers(const hba::dsp::ExpressiveChord& chord) noexcept HBA_NONBLOCKING {
     auto& d = *impl_;
     if (const int struck = d.field.update(chord); struck >= 0) {
+        d.strikes.push(struck);
         d.lastNote = struck;
         d.noteGate = true;
         d.noteAgeSeconds = d.noteAgeQuarters = 0;
         ++d.noteSeed;
-    } else if (!chord.active() && d.heldCount == 0 && d.noteGate) {
+        return;
+    }
+    d.followHeld();
+    if (!chord.active() && d.keysDown == 0 && d.noteGate) {
         d.noteGate = false;
         d.releaseNotePpq = d.noteAgeQuarters;
     }
@@ -605,17 +625,16 @@ void Engine::setFingers(const hba::dsp::ExpressiveChord& chord) noexcept HBA_NON
 void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
     auto& d = *impl_;
     const int note = std::clamp(midiNote, 0, 127);
-    if (d.heldCount == 0) {
+    if (d.keysDown == 0) {
         d.latchClasses = 0;
         d.latchLowest = note;
         d.releaseWait = -1.0;
     } else if (d.releaseWait >= 0.0) {
         d.latchHeld(); // legato: what was let go leaves before the new note joins
     }
-    if (!d.held[static_cast<std::size_t>(note)]) {
-        d.held[static_cast<std::size_t>(note)] = true;
-        ++d.heldCount;
-    }
+    if (d.presses[static_cast<std::size_t>(note)]++ == 0)
+        ++d.keysDown;
+    d.strikes.push(note);
     d.latchClasses = static_cast<std::uint16_t>(d.latchClasses | (1u << static_cast<unsigned>(note % 12)));
     d.latchLowest = std::min(d.latchLowest, note);
     d.lastNote = note;
@@ -628,14 +647,15 @@ void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
 void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
     auto& d = *impl_;
     const int note = std::clamp(midiNote, 0, 127);
-    if (d.held[static_cast<std::size_t>(note)]) {
-        d.held[static_cast<std::size_t>(note)] = false;
-        --d.heldCount;
+    int& presses = d.presses[static_cast<std::size_t>(note)];
+    if (presses > 0 && --presses == 0) {
+        --d.keysDown;
+        d.followHeld();
         // While others stay down the target becomes what they hold, once kChordReleaseSeconds shows this is not
         // a chord being let go; a chord let go stays.
-        d.releaseWait = d.heldCount > 0 ? 0.0 : -1.0;
+        d.releaseWait = d.keysDown == 0 ? -1.0 : 0.0;
     }
-    if (d.heldCount == 0 && d.noteGate && !d.field.chord.active()) {
+    if (d.keysDown == 0 && d.noteGate && !d.field.chord.active()) {
         d.noteGate = false;
         d.releaseNotePpq = d.noteAgeQuarters;
     }
@@ -654,9 +674,9 @@ void Engine::letGoOfHeld() noexcept HBA_NONBLOCKING { impl_->letGo(); }
 
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     auto& d = *impl_;
-    for (auto& x : d.held)
-        x = false;
-    d.heldCount = 0;
+    d.presses = {};
+    d.keysDown = 0;
+    d.strikes.clear();
     d.field = {};
     d.releaseWait = -1.0;
     if (d.noteGate) {

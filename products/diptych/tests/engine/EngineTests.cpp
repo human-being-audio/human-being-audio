@@ -428,6 +428,46 @@ TEST_CASE("Mod 1 sweeps Filter 1 in time with the host and the engine reports wh
     CHECK(eng->telemetry().source[static_cast<std::size_t>(dp::ModSource::macro5)] == Catch::Approx(0.5f));
 }
 
+TEST_CASE("A tempo change leaves a held note's Retrig loop where it was and a finished Envelope finished", "[engine]") {
+    using P = dp::ParamId;
+    constexpr int block = 480; // 10 ms
+    auto p = dp::Params::defaults();
+    p[P::mod1On] = p[P::mod2On] = 1.0f;
+    p[P::mod1Mode] = static_cast<float>(dp::ModMode::retrig);
+    p[P::mod2Mode] = static_cast<float>(dp::ModMode::oneShot);
+    p[P::mod2Rate] = 9.0f; // 1/16
+    p[P::mod2Sustain] = 0.5f;
+    const auto eng = makeEngine(48000.0, 2, dp::ModRoutes{});
+    dp::Transport host{140.0, 0.0, true};
+    const auto run = [&](int blocks) {
+        for (int b = 0; b < blocks; ++b) {
+            std::array<float, block> l{}, r{};
+            eng->process(p, host, l.data(), r.data(), block);
+            host.ppq += host.bpm / 60.0 * block / 48000.0;
+        }
+    };
+    const auto& t = eng->telemetry();
+    const double lastTick = static_cast<double>(block - dp::Engine::kControlInterval) / 48000.0;
+
+    run(37);
+    eng->noteOn(60);
+    run(400);
+    host.bpm = 60.0;
+    run(1);
+    CHECK(t.modClock[0] == Catch::Approx(4.0 * 140.0 / 60.0 + lastTick).margin(1.0e-6));
+    CHECK(t.modPhase[1] == Catch::Approx(0.5f));
+
+    host.bpm = 140.0;
+    eng->noteOff(60);
+    run(100);
+    REQUIRE(t.modPhase[1] == Catch::Approx(1.0f));
+    for (const double bpm : {60.0, 200.0, 90.0}) {
+        host.bpm = bpm;
+        run(1);
+        CHECK(t.modPhase[1] == Catch::Approx(1.0f));
+    }
+}
+
 TEST_CASE("The follower hears the input or the sidechain", "[engine]") {
     auto p = still();
     dp::ModRoutes routes{};

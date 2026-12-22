@@ -29,7 +29,7 @@ void Engine::noteOn(int note, float velocity, bool allowKeySwitch) noexcept HBA_
 // A note that opens the gate starts the note clocks (Note Retrig's loop, the Retrig and Envelope modulators) and
 // draws the note's Random level. A legato note keeps them.
 void Engine::openGate() noexcept HBA_NONBLOCKING {
-    retrigPpqOffset_ = lastTransportPpq_;
+    retrigPpq_ = lastTransportPpq_;
     openNoteClock();
 }
 

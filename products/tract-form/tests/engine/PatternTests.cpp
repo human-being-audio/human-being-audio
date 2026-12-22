@@ -40,6 +40,16 @@ struct Player {
     }
 };
 
+// A host whose tempo ramps from one value to another: it gives each block its true position and the tempo at its start.
+struct TempoRamp {
+    double from, to, start, seconds;
+    double bpm(double t) const { return from + (to - from) * std::clamp((t - start) / seconds, 0., 1.); }
+    double ppq(double t) const {
+        const double in = std::clamp((t - start) / seconds, 0., 1.);
+        return (from * t + (to - from) * (.5 * in * in * seconds + std::max(0., t - start - seconds))) / 60.;
+    }
+};
+
 TEST_CASE("Pattern steps are directly automatable outside the featured banks") {
     CHECK(Params{}.choice(ParamId::patternMode) == 0);
     CHECK(formatValue(spec(ParamId::patternLength), 16.f) == "16");
@@ -265,5 +275,47 @@ TEST_CASE("Triplet timing carries fractional samples across changing block sizes
     p.tr.bpm = 240.;
     CHECK(p.run(1000).patternStep == 0);
     CHECK(p.run(1).patternStep == 1);
+}
+
+TEST_CASE("Every Pattern step sounds once and on the host's beat while the tempo moves inside its blocks") {
+    constexpr int slice = 32;
+    for (const TempoRamp host : {TempoRamp{120., 160., 0., 4.}, {160., 120., 0., 4.}, {120., 121., .537, 1.e-6}})
+        for (const int block : {64, 512, 2048, 4096}) {
+            CAPTURE(host.from, host.to, block);
+            Player p;
+            for (int i = 0; i < kPatternSteps; ++i)
+                p.params[stepPitch(i)] = static_cast<float>(i) - 8.f;
+            p.engine.noteOn(60, .9f);
+            int sounded = 0;
+            double late = 0.;
+            for (int start = 0; start < 4 * 48000; start += block) {
+                const double at = host.ppq(start / 48000.), bpm = host.bpm(start / 48000.);
+                for (int n = 0; n < block; n += slice) {
+                    p.tr = {bpm, at + bpm * n / (60. * 48000.), true};
+                    const auto& t = p.run(slice);
+                    if (t.patternStep == (sounded + kPatternSteps - 1) % kPatternSteps)
+                        continue;
+                    REQUIRE(t.patternStep == sounded % kPatternSteps);
+                    CHECK(t.activeVoices == 1);
+                    CHECK(t.voices[0].midiNote == 52 + t.patternStep);
+                    late = std::max(late, std::abs(host.ppq((start + n) / 48000.) - .25 * sounded));
+                    ++sounded;
+                }
+            }
+            CHECK(sounded == static_cast<int>(std::ceil(4. * host.ppq(4.))));
+            CHECK(late < .004);
+        }
+}
+
+TEST_CASE("A loop back and a jump ahead of a sixteenth restart the Pattern") {
+    for (const double jump : {-.25, .25}) {
+        CAPTURE(jump);
+        Player p;
+        p.engine.noteOn(57, .8f);
+        CHECK(p.run(6 * 6000 + 1).patternStep == 6);
+        p.tr.ppq += jump;
+        CHECK(p.run(1).patternStep == 0);
+        CHECK(p.run(6000).patternStep == 1);
+    }
 }
 } // namespace

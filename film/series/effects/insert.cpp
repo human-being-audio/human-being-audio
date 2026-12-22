@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// JSON session header, main stereo bus and (Conduit only) stereo sidechain, all interleaved f32.
+// JSON session header, main stereo bus and (Phase Weld only) stereo sidechain, all interleaved f32.
 #include <bn/engine.h>
 #include <bn/preset.h>
 #include <cd/engine.h>
@@ -143,7 +143,7 @@ Bus insert(const Json& request) {
     const auto patch = request.at("preset").dump();
     if (product == "backplane")
         return process<bn::Engine>(request, bn::parsePreset(patch));
-    if (product == "conduit")
+    if (product == "phase-weld")
         return process<cd::Engine>(request, cd::parsePreset(patch));
     if (product == "resolvent")
         return process<cn::Engine>(request, cn::parsePreset(patch));

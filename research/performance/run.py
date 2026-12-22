@@ -35,7 +35,7 @@ ROLES = {
     "audition": ("kindred", "hatflux"),
     "sequence": ("cutline",),
     "midi-fx": ("prism-vein", "recoil"),
-    "sidechain": ("conduit",),
+    "sidechain": ("phase-weld",),
     "mix": (
         "livecut-redux",
         "pole-field",

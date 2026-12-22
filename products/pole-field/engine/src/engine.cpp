@@ -134,7 +134,8 @@ struct Engine::Impl {
     double freePpq = 0.0;
     std::uint64_t freeSamples = 0;
     std::uint64_t noteSamples = 0;
-    double noteAgeQuarters = 0.0;
+    std::uint64_t tempoNoteSamples = 0; // noteSamples when the tempo last changed, or 0 for a note begun since
+    double tempoNotePpq = 0.0;          // the note's age in quarters there
     double releaseNotePpq = -1.0; // the note time at which the last key was let go (-1 while held)
     double quartersPerSample = 172.0 / 60.0 / 48000.0;
     std::uint32_t noteSeed = 0;
@@ -260,8 +261,8 @@ struct Engine::Impl {
         freePpq = 0.0;
         freeSamples = 0;
         modPlayback = {};
-        noteSamples = 0;
-        noteAgeQuarters = 0.0;
+        noteSamples = tempoNoteSamples = 0;
+        tempoNotePpq = 0.0;
         releaseNotePpq = -1.0;
         noteSeed = 0;
         sources = {};
@@ -278,8 +279,8 @@ struct Engine::Impl {
         else
             noteStack[kMaxHeldNotes - 1] = note;
         activeNote = note;
-        noteSamples = 0;
-        noteAgeQuarters = 0.0;
+        noteSamples = tempoNoteSamples = 0;
+        tempoNotePpq = 0.0;
         releaseNotePpq = -1.0;
         ++noteSeed;
     }
@@ -295,13 +296,26 @@ struct Engine::Impl {
         }
     }
 
-    void noteOff(int note, double notePpqNow) noexcept HBA_NONBLOCKING {
+    // How old the note is in quarters, each counted at the tempo it was played at.
+    double noteQuarters() const noexcept HBA_NONBLOCKING {
+        return tempoNotePpq + static_cast<double>(noteSamples - tempoNoteSamples) * quartersPerSample;
+    }
+
+    void setTempo(double nextQuartersPerSample) noexcept HBA_NONBLOCKING {
+        if (nextQuartersPerSample == quartersPerSample)
+            return;
+        tempoNotePpq = noteQuarters();
+        tempoNoteSamples = noteSamples;
+        quartersPerSample = nextQuartersPerSample;
+    }
+
+    void noteOff(int note) noexcept HBA_NONBLOCKING {
         const int before = noteCount;
         removeNote(note);
         if (noteCount > 0)
             activeNote = noteStack[static_cast<std::size_t>(noteCount - 1)];
         else if (before > 0)
-            releaseNotePpq = notePpqNow; // the last key let go: an Envelope modulator releases from here
+            releaseNotePpq = noteQuarters(); // the last key let go: an Envelope modulator releases from here
     }
 
     // Fit's smoothed cos/sin pair brought back onto the circle: a pair that crosses the centre on a half turn plays
@@ -415,7 +429,7 @@ struct Engine::Impl {
             return;
 
         const double bpm = std::clamp(transport.bpm, 20.0, 400.0);
-        quartersPerSample = bpm / (60.0 * sampleRate);
+        setTempo(bpm / (60.0 * sampleRate));
 
         const int cubeIdx = params.choice(ParamId::cube);
         const auto topology = static_cast<Topology>(params.choice(ParamId::topology));
@@ -458,8 +472,7 @@ struct Engine::Impl {
                 freePpq = ppq;
             const double freeSec = static_cast<double>(freeSamples) / sampleRate;
             const double noteSec = static_cast<double>(noteSamples) / sampleRate;
-            const double notePpq = noteAgeQuarters;
-            noteAgeQuarters += quartersPerSample;
+            const double notePpq = noteQuarters();
             ++freeSamples;
             ++noteSamples;
 
@@ -779,7 +792,7 @@ void Engine::setImprint(const ImprintData& imprint) noexcept HBA_NONBLOCKING {
         impl_->preparedCube = -1;
 }
 void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOn(midiNote); }
-void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOff(midiNote, impl_->noteAgeQuarters); }
+void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOff(midiNote); }
 void Engine::pitchBend(float semitones) noexcept HBA_NONBLOCKING { impl_->pitchBendSt = semitones; }
 void Engine::setModWheel(float norm01) noexcept HBA_NONBLOCKING {
     impl_->modWheel = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
@@ -792,7 +805,7 @@ void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING {
 }
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     if (impl_->noteCount > 0)
-        impl_->releaseNotePpq = impl_->noteAgeQuarters;
+        impl_->releaseNotePpq = impl_->noteQuarters();
     impl_->noteCount = 0;
     // As when the last key is let go: Key stays on the last note (a host's all-notes-off at stop must not drop a
     // tracking preset's poles to F1).

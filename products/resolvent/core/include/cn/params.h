@@ -507,7 +507,6 @@ constexpr hba::core::ValueStyle valueStyle(const ParamSpec& s) noexcept {
 }
 
 std::optional<ParamId> findParam(std::string_view key) noexcept;
-std::string_view sectionName(Section section) noexcept;
 std::string formatValue(const ParamSpec& s, float value);
 std::optional<float> parseValueText(const ParamSpec& s, std::string_view text);
 

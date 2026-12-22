@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 PRODUCTS = [
     "lumenverb",
     "backplane",
-    "conduit",
+    "phase-weld",
     "resolvent",
     "orbit-tension",
     "peak-mantle",
