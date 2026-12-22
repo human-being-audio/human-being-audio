@@ -160,6 +160,8 @@ class Arpeggiator {
         latch_ = latch;
     }
     void restart() noexcept HBA_NONBLOCKING { restart_ = true; }
+    // The host has moved on by this much of a step more than its tempo said it would (less when negative).
+    void follow(double steps) noexcept HBA_NONBLOCKING { phase_ += steps; }
     template <class Fn> void playDirect(Fn play) noexcept HBA_NONBLOCKING {
         note_ = source_ = step_ = -1;
         for (std::size_t i = 0; i < size_; ++i) {
@@ -232,7 +234,7 @@ class Arpeggiator {
         out.beat = beat_;
         out.velocity = velocity_;
         out.note = note_;
-        out.phase = static_cast<float>(std::min(phase_, 1.));
+        out.phase = static_cast<float>(std::clamp(phase_, 0., 1.));
         out.gate = static_cast<float>(gate_);
         const int first = (step_ + length() - column_ % length()) % length();
         for (int i = 0; i < ArpReport::columns; ++i)

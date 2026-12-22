@@ -41,6 +41,14 @@ namespace {
 inline constexpr int kControlBlock = 32;
 inline constexpr int kAudition = hba::dsp::MemberNotes::kAudition;
 
+// How far the host may land from where the last block said it would and still be the same run, as it does when the
+// tempo moves inside a block. Behind by more than kJumpBackBeats is a loop or a jump back; ahead by more than
+// kJumpBeats is a jump.
+inline constexpr double kJumpBackBeats = 1.0 / 64.0;
+inline constexpr double kJumpBeats = 0.125;
+
+constexpr bool jumped(double ahead) noexcept HBA_NONBLOCKING { return ahead < -kJumpBackBeats || ahead > kJumpBeats; }
+
 // Precomputed 32-sample chunk rates for the envelopes (avoids per-sample std::exp() across voices).
 struct AdsrCoefs {
     hba::dsp::AdsrRates rates{};
@@ -185,6 +193,7 @@ struct Engine::Impl {
     ModSourceValues modSources{};
     hba::dsp::LaneClock laneClock{};
     double internalPpq = 0.0;
+    double arpPpq = 0.0; // where the arpeggiator's clock has the host
     double internalBarStart = 0.0;
     double freeClockSec = 0.0;
     double motionScale = 1.0;
@@ -263,6 +272,7 @@ struct Engine::Impl {
             x = 0.0;
         laneClock = {};
         internalPpq = 0.0;
+        arpPpq = 0.0;
         internalBarStart = 0.0;
         freeClockSec = 0.0;
         decim2L.reset();
@@ -588,9 +598,16 @@ struct Engine::Impl {
                     playKey(n, c, v, p, src);
                 });
         }
-        if (arp.enabled() && transport.playing &&
-            (!hostWasPlaying || std::abs(transport.ppq - internalPpq) > 4. * transport.bpm / (60. * sampleRate)))
-            arp.restart();
+        if (transport.playing) {
+            const double ahead = transport.ppq - arpPpq;
+            if (!hostWasPlaying || jumped(ahead)) {
+                arp.restart();
+                arpPpq = transport.ppq;
+            } else if (std::abs(ahead) > transport.bpm / (60. * sampleRate)) {
+                arp.follow(ahead / kArpQuarters[static_cast<std::size_t>(params.choice(ParamId::arpRate))]);
+                arpPpq = transport.ppq;
+            }
+        }
         hostWasPlaying = transport.playing;
     }
 
@@ -1082,6 +1099,7 @@ struct Engine::Impl {
             const double dtSec = static_cast<double>(chunk) / sampleRate;
             freeClockSec += dtSec;
             internalPpq += beatsPerSample * static_cast<double>(chunk);
+            arpPpq += beatsPerSample * static_cast<double>(chunk);
             laneClock.noteSec += dtSec;
             laneClock.notePpq += beatsPerSample * static_cast<double>(chunk);
 
