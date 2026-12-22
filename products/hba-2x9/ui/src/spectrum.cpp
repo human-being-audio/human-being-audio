@@ -8,7 +8,7 @@ namespace vl::ui {
 namespace {
 constexpr float kFloorDb = -78.0f; // black
 constexpr float kTopDb = -4.0f;    // full brightness
-constexpr float kSkirtDb = -15.0f; // how far the continuum sits below the partials
+constexpr float kSkirtDb = -15.0f; // how far the resolvent sits below the partials
 
 float brightness(float magnitude) {
     const float db = 20.0f * std::log10(std::max(magnitude, 1.0e-9f));
@@ -70,7 +70,7 @@ void StageSpectra::analyse(Model& model, StageTap tap) {
     const float skirt = std::pow(10.0f, kSkirtDb / 20.0f);
     target.fill(0.0f);
 
-    // Continuum: every band takes the loudest bin it covers, pushed down so partials stand clear of it.
+    // Resolvent: every band takes the loudest bin it covers, pushed down so partials stand clear of it.
     for (int b = 0; b < kBands; ++b) {
         const float lo = specToHz((static_cast<float>(b) - 0.5f) / static_cast<float>(kBands - 1)) / binHz;
         const float hi = specToHz((static_cast<float>(b) + 0.5f) / static_cast<float>(kBands - 1)) / binHz;

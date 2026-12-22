@@ -51,7 +51,7 @@ const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
   lumenverb: "2026-12-08T09:48:34Z",
   backplane: "2026-12-08T05:29:57Z",
   conduit: "2026-12-08T05:48:59Z",
-  continuum: "2026-12-03T00:42:06Z",
+  resolvent: "2026-12-03T00:42:06Z",
   "orbit-tension": "2026-12-08T22:54:43Z",
   crestline: "2026-12-08T10:17:12Z",
   cutline: "2026-11-28T03:03:33Z",
@@ -1599,44 +1599,44 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
-  continuum: {
+  resolvent: {
     video: session(
-      "continuum",
+      "resolvent",
       "Watch it resolve",
       "spectral harmony effect with a gold wave of metal fins",
       "Compare the dry and processed phrases as partials slide into a chord. Each echo of a stab changes pitch, then a single melody spreads into staggered voices."
     ),
     gallery: [
       {
-        src: "/media/continuum/gallery/01-live-session-chord-snap.webp",
+        src: "/media/resolvent/gallery/01-live-session-chord-snap.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Chord Snap",
         alt: "Resolvent in Ableton Live 12 on the Chords track: the Held Chords clip with the automation lanes for Morph and Macro 2, Slide, and the editor on Chord Snap with Morph at 100 %",
       },
       {
-        src: "/media/continuum/gallery/02-chord-snap-glide.webp",
+        src: "/media/resolvent/gallery/02-chord-snap-glide.webp",
         width: 2560,
         height: 1598,
         label: "Chord Snap",
         alt: "Chord Snap on the Glide page with Morph at 100 %: the Field's partial threads pulled onto the lanes of F major 7 above the five station plates, over the pitch-in to pitch-played staircase and the Morph, Glide 40.0 ms, Reach 1.4 st and Focus 40 % values",
       },
       {
-        src: "/media/continuum/gallery/03-chord-echo-echo.webp",
+        src: "/media/resolvent/gallery/03-chord-echo-echo.webp",
         width: 2560,
         height: 1598,
         label: "Chord Echo",
         alt: "Chord Echo on the Echo page with the target on F minor 9 and Morph at 0: the Field's stabs and their repeats, over the Repeats chart of each echo's level, tilt and pitch, beside Echo and Feedback at 55 %, Resolve at 100 % and Ping-Pong at 40 %",
       },
       {
-        src: "/media/continuum/gallery/04-strummed-glass-stack.webp",
+        src: "/media/resolvent/gallery/04-strummed-glass-stack.webp",
         width: 2560,
         height: 1598,
         label: "Strummed Glass",
         alt: "Strummed Glass on the Stack page with the target on F minor's scale: Seventh 64 % at Register +1 Oct, one partial on F5 with its voices G#6, C7 and D#7 coming in one after another, beside Stack 64 %, Spread 85 %, Bloom 40.0 ms and Strum 90.0 ms",
       },
       {
-        src: "/media/continuum/gallery/05-field-and-glide-values.webp",
+        src: "/media/resolvent/gallery/05-field-and-glide-values.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -1644,7 +1644,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Field up close on Chord Snap: each partial drawn as a thread over the last three seconds, standing on the lanes of F major 7, with the Root F, Reach 1.4 st, Guard 110 Hz and Morph handles above the note strip and the Target, Stack, Echo and Output plates",
       },
       {
-        src: "/media/continuum/gallery/06-echo-repeats-and-values.webp",
+        src: "/media/resolvent/gallery/06-echo-repeats-and-values.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -1652,7 +1652,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Echo page up close: the Repeats chart, a bar for each repeat's lows and a mark for its highs, tagged L and R as they bounce, beside Echo 55 %, Feedback 55 %, Resolve 100 %, Echo Tilt −3.0 dB, Ping-Pong 40 % and Duck 10 %, with the Bounce macro at 78",
       },
       {
-        src: "/media/continuum/gallery/07-stack-voices-and-voicing.webp",
+        src: "/media/resolvent/gallery/07-stack-voices-and-voicing.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -1660,7 +1660,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Stack page up close: Seventh 61 % with the Seventh voicing and Register +1 Oct, and one partial on F5 with its three voices an octave up, G#6, C7 and D#7, each coming in after the last, with the Strum macro at 69",
       },
       {
-        src: "/media/continuum/gallery/08-live-session-chord-echo.webp",
+        src: "/media/resolvent/gallery/08-live-session-chord-echo.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Chord Echo",

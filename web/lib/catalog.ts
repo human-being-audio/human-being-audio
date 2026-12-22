@@ -394,7 +394,7 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 72 factory presets, eight macros, a visual 32-slot Mod Matrix, drag-and-drop User WAV resynthesis, Undo/Redo and A/B compare.",
   },
-  continuum: {
+  resolvent: {
     kind: "Phase-locked partial mover & resolving echo FX",
     hue: 82,
     bpm: 172,
@@ -422,7 +422,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 48 factory presets, eight bespoke macros per preset, four built-in audition loops, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets, eight bespoke macros per preset, four built-in audition loops, Undo/Redo and A/B compare.",
   },
   backplane: {
     kind: "3-way STN & multiband modular FX workstation",
@@ -1021,7 +1021,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   lumenverb: "space",
   sendust: "space",
   "orbit-tension": "space",
-  continuum: "spectral",
+  resolvent: "spectral",
   backplane: "spectral",
   conduit: "mix",
   crestline: "mix",
@@ -1157,7 +1157,7 @@ const LISTED_BY_URL_SLUG = new Map<string, ProductSlug>(
 export const productUrlSlug = (slug: ProductSlug): string =>
   PRODUCTS_BY_SLUG[slug].urlSlug;
 
-// Resolves a public brand URL slug (e.g. "resolvent") to the listed internal ProductSlug ("continuum").
+// Resolves a public brand URL slug (e.g. "peak-mantle") to the listed internal ProductSlug ("crestline").
 export const resolveProductSlug = (param: string): ProductSlug | undefined =>
   LISTED_BY_URL_SLUG.get(param);
 

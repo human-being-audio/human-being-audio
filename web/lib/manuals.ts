@@ -1,7 +1,6 @@
 import afterbar from "../../products/afterbar/docs/parameters.json" with { type: "json" };
 import backplane from "../../products/backplane/docs/parameters.json" with { type: "json" };
 import conduit from "../../products/conduit/docs/parameters.json" with { type: "json" };
-import continuum from "../../products/continuum/docs/parameters.json" with { type: "json" };
 import crestline from "../../products/crestline/docs/parameters.json" with { type: "json" };
 import cutline from "../../products/cutline/docs/parameters.json" with { type: "json" };
 import diptych from "../../products/diptych/docs/parameters.json" with { type: "json" };
@@ -19,6 +18,7 @@ import orbitTension from "../../products/orbit-tension/docs/parameters.json" wit
 import poleField from "../../products/pole-field/docs/parameters.json" with { type: "json" };
 import prismVein from "../../products/prism-vein/docs/parameters.json" with { type: "json" };
 import recoil from "../../products/recoil/docs/parameters.json" with { type: "json" };
+import resolvent from "../../products/resolvent/docs/parameters.json" with { type: "json" };
 import sendust from "../../products/sendust/docs/parameters.json" with { type: "json" };
 import strikeBody from "../../products/strike-body/docs/parameters.json" with { type: "json" };
 import subprint from "../../products/subprint/docs/parameters.json" with { type: "json" };
@@ -32,7 +32,6 @@ import type { Paragraph } from "./inline.ts";
 import afterbarManual from "./manuals/afterbar.ts";
 import backplaneManual from "./manuals/backplane.ts";
 import conduitManual from "./manuals/conduit.ts";
-import continuumManual from "./manuals/continuum.ts";
 import crestlineManual from "./manuals/crestline.ts";
 import cutlineManual from "./manuals/cutline.ts";
 import diptychManual from "./manuals/diptych.ts";
@@ -50,6 +49,7 @@ import orbitTensionManual from "./manuals/orbit-tension.ts";
 import poleFieldManual from "./manuals/pole-field.ts";
 import prismVeinManual from "./manuals/prism-vein.ts";
 import recoilManual from "./manuals/recoil.ts";
+import resolventManual from "./manuals/resolvent.ts";
 import sendustManual from "./manuals/sendust.ts";
 import strikeBodyManual from "./manuals/strike-body.ts";
 import subprintManual from "./manuals/subprint.ts";
@@ -191,7 +191,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   kindred: normalizeReference(kindred),
   vitrelith: normalizeReference(vitrelith),
   conduit: normalizeReference(conduit),
-  continuum: normalizeReference(continuum),
+  resolvent: normalizeReference(resolvent),
   "orbit-tension": normalizeReference(orbitTension),
   crestline: normalizeReference(crestline),
   cutline: normalizeReference(cutline),
@@ -224,7 +224,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   kindred: kindredManual,
   vitrelith: vitrelithManual,
   conduit: conduitManual,
-  continuum: continuumManual,
+  resolvent: resolventManual,
   "orbit-tension": orbitTensionManual,
   crestline: crestlineManual,
   cutline: cutlineManual,
