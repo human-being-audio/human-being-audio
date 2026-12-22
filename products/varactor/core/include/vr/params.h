@@ -228,7 +228,6 @@ enum class ModField : std::uint8_t {
     speed,
     swing
 };
-inline constexpr int kModFieldCount = 14;
 inline constexpr int kModParamStride = 13;
 
 constexpr ParamId modParam(int mod, ModField field) noexcept {
@@ -390,9 +389,6 @@ inline double modFreqMultiplier(double ratioSt, double fineCents, bool ratioLock
     }
     return best * fineMult;
 }
-
-using ModMode = hba::dsp::LaneMode;
-using ModShape = hba::dsp::LaneWaveform;
 
 namespace detail {
 

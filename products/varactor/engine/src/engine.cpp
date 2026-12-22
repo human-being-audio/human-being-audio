@@ -1569,11 +1569,6 @@ void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 void Engine::setSequence(const SeqPattern& seq) noexcept HBA_NONBLOCKING { impl_->sequence = seq; }
 
-void Engine::setVoicing(VoiceMode voiceMode, GlideMode glideMode) noexcept HBA_NONBLOCKING {
-    impl_->voiceMode = voiceMode;
-    impl_->glideMode = glideMode;
-}
-
 void Engine::syncParams(const Params& params) noexcept HBA_NONBLOCKING { impl_->syncParams(params); }
 void Engine::resetExpression() noexcept HBA_NONBLOCKING { impl_->resetExpression(); }
 

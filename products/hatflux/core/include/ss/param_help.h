@@ -135,6 +135,4 @@ inline constexpr std::array<hba::core::ParamHelp, kParamCount> kParamHelp = [] {
     return h;
 }();
 
-constexpr std::string_view paramHelp(ParamId id) noexcept { return kParamHelp[static_cast<std::size_t>(id)].text; }
-
 } // namespace ss
