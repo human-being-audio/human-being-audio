@@ -199,6 +199,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - the probes the products' plug-in tests share are `hba_plugin_host_testing`, under `modules/plugin-host/testing/include`, which only tests link:
       - a session an earlier release saved, read from `factory/release/fixtures` (`recall_fixture.h`)
       - the message thread run until what a test waits for holds (`message_thread.h`)
+      - JUCE started for a test that opens its windows on a desktop, which on X11 outlives another test's window closing (`desktop_test.h`: `DesktopTest`)
       - a picture of a component searched for a colour, and kept to look at (`component_shot.h`)
       - one edit of each kind a session keeps beside the parameters, a route, a Motion curve and a macro's name, made through the model as the editor makes them (`model_edits.h`)
     - `testing/clap_probe.cpp` is the CLAP host every product's CLAP plays in: noise, a tail in range, a Quality swapped by state loads while it plays, and the parameters its plug-in target names in `HBA_CLAP_INFINITE_TAIL` as making the tail infinite
