@@ -76,6 +76,7 @@ ForecastInput inputNow(const Context& ctx) {
         in.beatsPerBar = static_cast<double>(t.phrase.beatsPerBar);
         in.startUnits = static_cast<double>(t.phrase.startUnits);
         in.freeSec = t.phrase.freeSec;
+        in.origins = livecut::engine::motionOrigins(t.mods, t.phrase.bar);
         in.carry.tapeSpinUp = t.phrase.tapeSpinUp != 0;
         in.carry.loopHeard = t.phrase.loopHeard != 0;
         in.carry.fractureOrdinal = t.phrase.fractureOrdinal;
@@ -123,6 +124,8 @@ std::uint64_t Forecaster::key(const Context& ctx) {
             static_cast<double>(t.phrase.serial))(static_cast<double>(t.phrase.beatsPerBar))(
             static_cast<double>(t.phrase.startUnits))(static_cast<double>(t.phrase.fractureOrdinal))(
             static_cast<double>(t.phrase.tapeSpinUp))(static_cast<double>(t.phrase.loopHeard));
+        for (const auto& lane : t.mods)
+            k(lane.origin.seconds)(lane.origin.cycles);
         for (const auto s : {ModSource::wheel, ModSource::pressure, ModSource::slide})
             k(static_cast<double>(t.sources[static_cast<std::size_t>(s)]));
     } else {

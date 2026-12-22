@@ -21,13 +21,29 @@ lc::BlockPoint blockPoint(const PhraseOrigin& origin, double startUnits) noexcep
     return point;
 }
 
+MotionOrigins motionOrigins(const lc::ModConfigs& mods, std::int64_t phraseBar) noexcept HBA_NONBLOCKING {
+    MotionOrigins origins;
+    origins.phraseBar = phraseBar;
+    for (std::size_t i = 0; i < mods.size(); ++i)
+        origins.lanes[i] = mods[i].origin;
+    return origins;
+}
+
 lc::Params blockParamsAt(const BlockSources& in, const lc::BlockPoint& point) noexcept HBA_NONBLOCKING {
     // The modulators as they play at this point: their own settings (phase, depth, speed...) moved by the sources at
     // the block's start, so a route from Phrase, Random or the other modulator into one reads the same here as in
     // the forecast, whatever the processing block size.
-    const auto first = lc::blockSources(lc::modConfigs(in.params), in.curves, point, in.live);
-    const auto mods = lc::liveModConfigs(in.params, in.routes, first);
-    return lc::blockParams(in.params, in.routes, lc::blockSources(mods, in.curves, point, in.live));
+    const auto sources = [&](lc::ModConfigs mods) noexcept HBA_NONBLOCKING {
+        for (std::size_t i = 0; i < mods.size(); ++i) {
+            const auto mode = hba::dsp::resolveLaneMode(mods, static_cast<int>(i));
+            if (mode == lc::ModMode::freeRun ||
+                (mode == lc::ModMode::freeRetrig && point.clock.phraseBar == in.origins.phraseBar))
+                mods[i].origin = in.origins.lanes[i];
+        }
+        return lc::blockSources(mods, in.curves, point, in.live);
+    };
+    const auto first = sources(lc::modConfigs(in.params));
+    return lc::blockParams(in.params, in.routes, sources(lc::liveModConfigs(in.params, in.routes, first)));
 }
 
 Cutter::CutSideSettings blockSettingsAt(const BlockSources& in, const lc::BlockPoint& point) noexcept HBA_NONBLOCKING {
