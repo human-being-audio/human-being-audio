@@ -40,6 +40,22 @@ struct FingerField {
         return struck;
     }
 
+    // The note of the last finger struck of those that still sound, or -1.
+    int newest() const noexcept HBA_NONBLOCKING {
+        const Chord::Finger* last = nullptr;
+        for (const auto& f : chord.fingers())
+            if (f.active && (!last || f.strike > last->strike))
+                last = &f;
+        return last ? last->note : -1;
+    }
+
+    bool holds(int note) const noexcept HBA_NONBLOCKING {
+        for (const auto& f : chord.fingers())
+            if (f.active && f.note == note)
+                return true;
+        return false;
+    }
+
     // Progress at the analysis hop, independent of MIDI block boundaries and sample rate.
     double advance(double seconds) noexcept HBA_NONBLOCKING {
         double strongest = 0;
