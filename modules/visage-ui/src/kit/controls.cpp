@@ -125,7 +125,7 @@ bool ParamFrame::keyPress(const visage::KeyEvent& key) {
         }
         return true;
     }
-    if ((code == Key::Return || code == Key::Space) && info_.kind != Kind::continuous) {
+    if (code == Key::Return && !focusCue_.byClick && info_.kind != Kind::continuous) {
         if (!dragging_ && !key.isRepeat()) {
             keyboardUsed();
             if (info_.kind == Kind::choice)
@@ -1785,12 +1785,11 @@ void EnvGraph::mouseDown(const visage::MouseEvent& e) {
     const int node = nodeAt(e.position.x, e.position.y);
     if (node < 0)
         return;
-    if (e.shouldTriggerPopup())
-        return showAxesMenu(context_, *this,
-                            ids_[node == 0   ? 0
-                                 : node == 1 ? 1
-                                             : 3],
-                            node == 0 ? -1 : ids_[2], e.position);
+    if (e.shouldTriggerPopup()) {
+        if (node == 0)
+            return showControlMenu(context_, *this, ids_[0], e.position);
+        return showAxesMenu(context_, *this, ids_[node == 1 ? 1 : 3], ids_[2], e.position);
+    }
     drag_ = node;
     button_ = e.button_id;
     for (int id : ids_)

@@ -72,6 +72,22 @@ TEST_CASE("A script cannot pass by skipping a step or half a drag", "[script-con
     CHECK(run("note on") == 2);
 }
 
+TEST_CASE("Keyboard focus activates a switch with Return and leaves Space for the host", "[ui][menu]") {
+    dp::ui::FakeModel model;
+    hba::kit::Context context(model);
+    hba::kit::Toggle toggle(context, dp::ParamId::f1On, "On");
+    using Key = visage::KeyCode;
+    toggle.focusChanged(true, false);
+    CHECK_FALSE(toggle.keyPress({Key::Space, 0, true}));
+    REQUIRE(toggle.keyPress({Key::Return, 0, true}));
+    CHECK(model.get(dp::ParamId::f1On) == 0.0f);
+    toggle.focusChanged(true, true);
+    CHECK_FALSE(toggle.keyPress({Key::Space, 0, true}));
+    CHECK_FALSE(toggle.keyPress({Key::Return, 0, true}));
+    CHECK(model.get(dp::ParamId::f1On) == 0.0f);
+    CHECK(model.openGestures() == 0);
+}
+
 TEST_CASE("A handle offers the two host parameters separately, with typed edits and macro assignment", "[ui][menu]") {
     dp::ui::FakeModel model;
     constexpr auto cutoff = dp::ParamId::f1Cutoff, res = dp::ParamId::f1Res;

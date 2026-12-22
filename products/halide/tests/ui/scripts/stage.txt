@@ -46,6 +46,28 @@ drag 980 145
 up 980 145
 expect filt2Cutoff 1076 10
 tick 15
+# Opening the routing and shaper menus leaves both choices unchanged.
+param filtRouting 0
+param driveMode 1
+right 1
+down 1150 82
+up 1150 82
+offers Reset to default
+expect filtRouting 0
+dismiss
+down 852 303
+up 852 303
+offers Reset to default
+expect driveMode 1
+dismiss
+down 260 220
+up 260 220
+choose Edit value
+type 35%
+expect oscAWarp 0.35 0.001
+expect oscAPos 0.965 0.01
+right 0
+expect gestures 0
 down 1150 82
 up 1150 82
 expect filtRouting 2

@@ -43,3 +43,20 @@ expect pad2Mute 0
 move 700 700
 tick 300
 still 20
+# Right-click M or S to reset that parameter, leaving the rest of the card for the pad menu.
+param pad1Mute 1
+param pad2Solo 1
+tick 4
+right 1
+down 946 146
+up 946 146
+expect pad1Mute 1
+choose Reset to default
+expect pad1Mute 0
+expect pad2Solo 1
+down 1080 146
+up 1080 146
+choose Reset to default
+right 0
+expect pad2Solo 0
+expect gestures 0
