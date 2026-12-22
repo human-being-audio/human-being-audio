@@ -15,6 +15,21 @@ Behind the magnetic head sits a four-head fractional Catmull-Rom Hermite tape tr
 - **Sub-Safe Mixing Guardrails**: Linkwitz-Riley 4th-order **Mono Sub Anchor** keeps low frequencies out of the echo feedback loop, pure-wet **Transient Shield** tucks sharp drum attacks out of the delay send, and **Sidechain Ducking** + **Mix Lock (Send mode)** integrate cleanly on both inserts and aux returns.
 - **32-Slot Modulation Matrix & Playable MIDI Door**: Four Motion modulators, per-route response curves with `via` scaling, 8 performance macros, and MIDI-triggered **Send Throw**, **Freeze**, **Choke**, or **Brake**.
 
+## Playing the factory bank
+
+The 100 programs each have eight named macros. The first is a different gesture on every sound. The original 48 retain their host program numbers and sound at zero. Reloading a factory program gives you its revised macro routes.
+
+| Host programs (one-based) | Library category | Try this |
+| --- | --- | --- |
+| 49–61 | Steppers | Play a rimshot through **Bassbin SOS**. Raise **Blackout** to close the loop filter and pull the echoes to the centre. |
+| 62–74 | Motor | On a piano stab, drag **Thumb on the Hub** down in speed with **Drag**. Release it into the next beat. |
+| 75–87 | Choir | Play one chord into **Rewind Hymn**. Push **Ground** to bring the octave repeats back to unison and shorten the trail. |
+| 88–100 | Spring | Send a snare into **Chapel Exit**. **Ascend** takes the fifth to an octave, speeds up the heads and shortens the spring. |
+
+In these four categories the input envelope plays a route, the mod wheel controls another, and Macro 5 brings in Mod 1 through the matrix’s Via column. Every program leaves at least four matrix slots free.
+
+Run `python3 tools/assign_macros.py --check` here to verify the bank. After changing a gesture in that script, use `--rewrite` to write it to the factory JSON. The offline renderer accepts `--source dub` (default), `mix`, `bass`, `drums` or `noise`.
+
 ## Building
 
 ```bash

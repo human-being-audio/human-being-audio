@@ -560,7 +560,7 @@ const PRODUCT_DETAILS = {
       ],
     ],
     credits:
-      "Includes 48 factory presets with eight macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
+      "Includes 100 factory presets with eight shaped macros each, a 32-slot via-scaled modulation matrix, Undo/Redo and A/B compare.",
   },
   crestline: {
     kind: "Dispersive OTT, Bark clipper & safety limiter",

@@ -41,7 +41,7 @@ TEST_CASE("Sendust's factory presets are the host's programs, picked as the libr
     auto proc = makeProcessor();
     const auto& all = proc->presets.all();
     const int count = static_cast<int>(hba::product::programs.size());
-    REQUIRE(count == 48);
+    REQUIRE(count == 100);
     REQUIRE(proc->getNumPrograms() == count);
     REQUIRE(static_cast<int>(all.size()) >= count);
     for (int i = 0; i < count; ++i) {
@@ -69,6 +69,10 @@ TEST_CASE("Sendust's factory presets are the host's programs, picked as the libr
     proc->setCurrentProgram(40);
     CHECK(proc->presets.currentName() == hba::product::programs[40]);
     CHECK(proc->currentParams()[cutoff] == Catch::Approx(factory(40)).epsilon(1e-3f));
+
+    proc->setCurrentProgram(99);
+    CHECK(proc->presets.currentName() == "Chapel Exit");
+    CHECK(proc->currentParams()[cutoff] == Catch::Approx(factory(99)).epsilon(1e-3f));
 
     ProgramCounter counter;
     proc->addListener(&counter);
@@ -111,7 +115,7 @@ TEST_CASE("Sendust's factory presets are the host's programs, picked as the libr
 TEST_CASE("Factory presets load cleanly and cover every JSON file in presets/", "[plugin]") {
     auto proc = makeProcessor();
     const auto& all = proc->presets.all();
-    REQUIRE(all.size() >= 48);
+    REQUIRE(all.size() >= hba::product::programs.size());
     CHECK(all.front().name == "Init");
     for (int i = 0; i < static_cast<int>(all.size()); ++i) {
         proc->presets.load(i);
