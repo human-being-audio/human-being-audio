@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// What the studio kit reads of Orbit Tension beyond its tables: the scales with ticks of their own, the matrix's groups,
-// what plays at rest and the engine's telemetry.
+// What the studio kit reads of Orbit Tension beyond its tables: the scales with ticks of their own, the matrix's
+// groups, what plays at rest and the engine's telemetry.
 #include "co/ui/model.h"
 
 #include <cstddef>
