@@ -18,8 +18,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <type_traits>
 
 namespace cr {
+
+static_assert(std::is_trivially_copyable_v<ClipStage>,
+              "the audio thread copies the clipper at a switch, so it may hold nothing on the heap");
 
 struct Engine::Impl {
     double sampleRate = 48000.0;
