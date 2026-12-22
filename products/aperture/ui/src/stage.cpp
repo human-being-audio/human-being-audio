@@ -108,6 +108,7 @@ class SpaceEnvelopePicture {
 
     void attach(Graph& g) {
         g.setInsets(36.0f, 30.0f, 14.0f, 20.0f);
+        g.plotOnly = true;
 
         // Handle 1: DVN Aperture Window (X) x Non-Exponential Contour Shape (Y)
         {

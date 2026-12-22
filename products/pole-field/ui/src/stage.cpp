@@ -102,6 +102,7 @@ class Cube {
 
     void attach(Graph& g) {
         g.setInsets(20.0f, 30.0f, 20.0f, 18.0f);
+        g.plotOnly = true;
         Graph::Handle xy;
         xy.name = "Morph";
         xy.x = static_cast<int>(ParamId::morphX);
@@ -261,6 +262,7 @@ class ResponsePicture {
 
     void attach(Graph& g) {
         g.setInsets(34.0f, 30.0f, 12.0f, 20.0f);
+        g.plotOnly = true;
         Graph::Handle freq;
         freq.name = "Freq";
         freq.x = static_cast<int>(ParamId::freq);

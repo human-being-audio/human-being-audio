@@ -1,0 +1,75 @@
+# A press on a card's title, axis or legend changes nothing: only the plot is played. By pointer and by finger, once
+# and twice (a double-click in a plot resets it). A drag that starts in a plot still runs past its edges.
+param clipDrive 5.5
+param clipThresh -6
+param ceiling -3
+tick 12
+# WAVEFORM HORIZON, the legend, the seconds under it and the room beside it.
+down 130 113
+expect gestures 0
+up 130 113
+dbl 130 113
+down 800 121
+expect gestures 0
+up 800 121
+dbl 800 121
+down 850 121
+expect gestures 0
+up 850 121
+dbl 850 121
+down 290 342
+expect gestures 0
+up 290 342
+dbl 290 342
+down 78 240
+expect gestures 0
+up 78 240
+dbl 78 240
+# A drag begun on a title and carried into its plot.
+down 130 113
+drag 300 200
+expect gestures 0
+up 300 200
+down 850 121
+drag 800 200
+expect gestures 0
+up 800 200
+# By finger, then in the layout for fingers, whose taller deck covers the stage's foot.
+finger 1 down 130 113
+expect gestures 0
+finger 1 up 130 113
+finger 1 down 850 121
+expect gestures 0
+finger 1 up 850 121
+touch on
+tick 20
+finger 1 down 130 113
+expect gestures 0
+finger 1 up 130 113
+finger 1 down 850 121
+expect gestures 0
+finger 1 up 850 121
+touch off
+tick 30
+expect clipDrive 5.5 0.0005
+expect clipThresh -6
+expect ceiling -3
+expect gestures 0
+# From the plot by the clip's handle, over the title and past the left edge.
+down 300 220
+expect gestures 2
+drag 80 100
+expect clipDrive 0
+expect clipThresh 0
+drag 80 350
+expect clipThresh -18
+up 80 350
+# From the plot by the ceiling, over the legend and out below.
+down 800 200
+expect gestures 1
+drag 850 100
+expect ceiling 0
+drag 850 350
+expect ceiling -12
+up 850 350
+expect gestures 0
