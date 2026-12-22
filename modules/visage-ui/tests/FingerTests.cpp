@@ -432,7 +432,9 @@ TEST_CASE("A finger held on a value typed in place opens its menu and no text fi
     Context context(model);
     hba::kit::Shell shell(context, 800.0f, 300.0f);
     hba::kit::Page page(context, "Voice", [] { return std::string(); });
-    hba::kit::voicingColumn(page, {.refPitch = 0});
+    hba::kit::Voicing voicing;
+    voicing.refPitch = 0;
+    hba::kit::voicingColumn(page, voicing);
     shell.place(&page, {0.0f, 0.0f, 800.0f, 300.0f});
     shell.finish();
     int fields = 0;
