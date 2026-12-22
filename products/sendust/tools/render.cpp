@@ -4,6 +4,7 @@
 #include "rm/preset.h"
 #include "test_signal.h"
 
+#include <hba/core/test_signals.h>
 #include <hba/core/wav.h>
 
 #include <algorithm>
@@ -31,6 +32,7 @@ int main(int argc, char** argv) {
     std::string presetPath;
     std::string outPath;
     std::string canonPath;
+    std::string source = "dub";
     double seconds = 3.0;
     double bpm = 172.0;
     double sr = 48000.0;
@@ -50,7 +52,7 @@ int main(int argc, char** argv) {
         else if (a == "--sr" && i + 1 < argc)
             sr = std::atof(argv[++i]);
         else if (a == "--source" && i + 1 < argc)
-            ++i; // accepted for macro_audit compatibility
+            source = argv[++i];
     }
 
     if (!canonPath.empty()) {
@@ -66,8 +68,10 @@ int main(int argc, char** argv) {
     }
 
     if (outPath.empty()) {
-        std::fprintf(stderr, "usage: rm-render --preset FILE --out WAV [--seconds S] [--bpm B]\n"
-                             "       rm-render --canon FILE\n");
+        std::fprintf(
+            stderr,
+            "usage: rm-render --preset FILE --out WAV [--source dub|mix|bass|drums|noise] [--seconds S] [--bpm B]\n"
+            "       rm-render --canon FILE\n");
         return 2;
     }
 
@@ -83,7 +87,20 @@ int main(int argc, char** argv) {
 
     const int numSamples = std::max(256, static_cast<int>(std::lround(seconds * sr)));
     std::vector<float> left, right;
-    rm::tools::renderTestSignal(left, right, numSamples, sr, bpm);
+    if (source == "dub") {
+        rm::tools::renderTestSignal(left, right, numSamples, sr, bpm);
+    } else {
+        hba::core::TestSource signal{};
+        if (!hba::core::parseTestSource(source, signal)) {
+            std::fprintf(stderr, "rm-render: unknown source %s\n", source.c_str());
+            return 2;
+        }
+        const auto samples = hba::core::testSignal(signal, numSamples, sr, bpm);
+        for (std::size_t i = 0; i < samples.size(); i += 2) {
+            left.push_back(samples[i]);
+            right.push_back(samples[i + 1]);
+        }
+    }
 
     rm::Engine engine;
     engine.prepare(sr, 256);

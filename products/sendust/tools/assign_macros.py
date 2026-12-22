@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""Canonical macro & route author for Sendust's factory presets.
-
-Each preset's eight macros are chosen by name in DESIGN from the moves below, written for that sound: the tone move
-first, width or space last, and between them what is most characterful about it (its spring, smear, loop pitch,
-motor, wow, wear or duck). Non-macro expressive routes (Mod 1..4, Env, Key, Bend, Wheel, Slide, Pressure) are kept,
-and at least 4 of the 32 matrix slots stay free.
-
-Usage:
-  python3 products/sendust/tools/assign_macros.py --rewrite
-  python3 products/sendust/tools/assign_macros.py --check
-"""
+"""Author Sendust's eight moves per sound while keeping its own Motion, input and MIDI routes."""
 
 from __future__ import annotations
 
@@ -17,234 +7,1021 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import Route, main, own_routes, set_macros
-from macros_lib import rounded_route as route
+from macros_lib import MapCurve, line_routes, main, names_of, own_routes, set_macros
 
 PRESETS = Path(__file__).resolve().parent.parent / "presets"
-SLOTS = 32
-FREE = 4
-
-# The eight moves of every factory preset, by file stem. Tape Bus presets (dry, mix near 0) use DRY_BUS.
-DRY_BUS = ["tone", "throw", "body", "air", "age", "colour", "slap", "cloud"]
-DESIGN: dict[str, list[str]] = {
-    "init": ["oxide", "dub", "darken", "shimmer", "drift", "spring", "haze", "echo"],
-    "berlin-chord-echo": ["oxide", "dub", "haze", "shimmer", "drift", "wear", "duck", "wide"],
-    "broken-dictaphone": ["clean", "stretch", "open", "steady", "fresh", "dive", "duck", "echo"],
-    "cassette-75-print": DRY_BUS,
-    "choke-gate-echo": ["oxide", "tame", "haze", "spiral", "drift", "bump", "duck", "echo"],
-    "chrome-drum-crush": DRY_BUS,
-    "dark-analog-hall-dub": ["open", "dub", "wear", "splash", "drift", "dive", "duck", "echo"],
-    "dotted-synth-ribbon": ["oxide", "dub", "darken", "fifth", "drift", "haze", "duck", "wide"],
-    "dusty-reel-pad": ["oxide", "tame", "darken", "shimmer", "drift", "wear", "haze", "echo"],
-    "ferric-bus-glue": DRY_BUS,
-    "flutter-chorus-tape": ["oxide", "dub", "darken", "drift", "stretch", "wear", "duck", "wide"],
-    "golden-ratio-cascade": ["oxide", "dub", "darken", "shimmer", "drift", "haze", "duck", "echo"],
-    "guitar-studio-slap": ["oxide", "dub", "darken", "stretch", "spring", "bump", "duck", "echo"],
-    "halftime-sub-step": ["oxide", "dub", "darken", "dive", "drift", "bump", "duck", "echo"],
-    "hot-bias-bass-sat": DRY_BUS,
-    "kingston-space-dub": ["oxide", "tame", "siren", "splash", "drift", "dive", "duck", "echo"],
-    "kronecker-dub-cloud": ["oxide", "tame", "darken", "shimmer", "drift", "haze", "duck", "echo"],
-    "kronecker-shimmer-bed": ["oxide", "tame", "darken", "octave", "drift", "haze", "duck", "echo"],
-    "midi-dub-throw": ["oxide", "tame", "darken", "spring", "drift", "dive", "duck", "echo"],
-    "mono-booth-echo": ["darken", "dub", "wear", "stretch", "splash", "bump", "duck", "wide"],
-    "polyrhythmic-triplets": ["oxide", "dub", "darken", "fifth", "drift", "haze", "duck", "wide"],
-    "quarter-note-dub-send": ["oxide", "dub", "darken", "spring", "drift", "sink", "duck", "stage"],
-    "re201-four-head-wash": ["oxide", "dub", "darken", "spring", "drift", "wear", "duck", "echo"],
-    "resonant-oxide-comb": ["darken", "tame", "tune", "shimmer", "drift", "wear", "duck", "echo"],
-    "seasick-capstan": ["oxide", "dub", "open", "steady", "haze", "stretch", "duck", "echo"],
-    "snare-plate-smear": ["darken", "dub", "stretch", "splash", "haze", "bump", "duck", "wide"],
-    "sound-on-sound-loop": ["oxide", "tame", "darken", "octave", "drift", "haze", "duck", "echo"],
-    "studio-master-30": DRY_BUS,
-    "sub-safe-dub-siren": ["open", "tame", "siren", "spring", "drift", "dive", "duck", "echo"],
-    "sub-safe-oxide-warmth": DRY_BUS,
-    "sun-tape-slap": ["oxide", "dub", "darken", "stretch", "drift", "spring", "duck", "wide"],
-    "supercritical-runaway": ["open", "tame", "siren", "sink", "drift", "haze", "duck", "echo"],
-    "tight-16th-perc-slap": ["oxide", "dub", "darken", "haze", "drift", "spring", "duck", "wide"],
-    "vocal-doubler-30ips": ["oxide", "stretch", "darken", "drift", "wear", "spring", "duck", "echo"],
-    "wide-stereo-arpeggio": ["oxide", "dub", "darken", "shimmer", "drift", "haze", "duck", "echo"],
-    "worn-375-memory": ["clean", "dub", "open", "steady", "fresh", "dive", "duck", "echo"],
-    "spring-dub-chamber": ["oxide", "dub", "siren", "splash", "drift", "sink", "duck", "echo"],
-    "spring-kick-throw": ["oxide", "dub", "darken", "splash", "drift", "dive", "duck", "echo"],
-    "fourth-below-dub": ["oxide", "dub", "darken", "interval", "spring", "bump", "duck", "echo"],
-    "octave-cascade": ["oxide", "tame", "darken", "interval", "drift", "haze", "duck", "wide"],
-    "abyss-fall": ["oxide", "dub", "darken", "interval", "drift", "haze", "duck", "wide"],
-    "fifth-ladder": ["oxide", "dub", "darken", "interval", "drift", "haze", "duck", "wide"],
-    "falling-repeats": ["oxide", "tame", "darken", "spiral", "drift", "haze", "duck", "wide"],
-    "tape-hall-smear": ["oxide", "tame", "darken", "shimmer", "drift", "size", "duck", "wide"],
-    "reverse-ghosts": ["oxide", "dub", "darken", "shimmer", "drift", "haze", "duck", "echo"],
-    "reverse-spring-swell": ["open", "dub", "darken", "splash", "drift", "haze", "duck", "echo"],
-    "motor-dive-echo": ["oxide", "dub", "darken", "dive", "rise", "drift", "duck", "echo"],
-    "spring-snare-splash": ["oxide", "dub", "darken", "splash", "haze", "bump", "duck", "wide"],
+RESPONSES: dict[str, MapCurve] = {
+    "early": [[0.0, 0.0, 0.0, "smooth"], [0.5, 0.62, 0.0, "smooth"], [1.0, 1.0, 0.0, "line"]],
+    "late": [[0.0, 0.0, 0.0, "smooth"], [0.5, 0.37, 0.0, "smooth"], [1.0, 1.0, 0.0, "line"]],
 }
-
-# Loop Shift moves 12 semitones per unit of route; where a preset already shifts its loop, Interval sweeps it to the
-# next interval that sounds like a move: an octave up from a fifth, a fifth up from an octave, and so on.
-INTERVAL_TARGET = {12.0: 5.0, -12.0: -5.0, 7.0: 12.0, -5.0: -12.0}
-
-
-def wet(p: dict) -> bool:
-    return float(p["mix"]) >= 0.85
-
-
-# Feedback is the loop's strongest mode in every routing (rm/tape.h's loopMode), so 100% is where the loop grows. A
-# macro that adds repeats takes the loop to just under that edge; a preset already past it is left to run.
-LOOP_EDGE = 0.97
-
-
-def more_feedback(p: dict, amount: float) -> float:
-    fb = float(p["feedback"])
-    if fb >= 1.0:
-        return amount
-    return round(max(0.04, min(amount, LOOP_EDGE - fb)), 2)
-
-
-def move(key: str, p: dict) -> tuple[str, list[tuple[str, float]]]:
-    """A macro's name and its routes (destination, amount) for one preset's values."""
-    fb = float(p["feedback"])
-    mix_trim = -0.24 if wet(p) else -0.05
-    width = float(p["width"])
-    shield = float(p["shield"])
-    if key == "oxide":
-        return "Oxide", [("drive", 0.72), ("tilt", -0.92), ("outputGain", mix_trim)]
-    if key == "clean":
-        return "Clean", [("drive", -0.72), ("tilt", 0.58), ("outputGain", -0.06)]
-    if key == "darken":
-        return "Darken", [("dubCutoff", -0.9), ("tilt", -0.95), ("outputGain", -0.18 if wet(p) else -0.04)]
-    if key == "open":
-        return "Open", [("dubCutoff", 0.32), ("tilt", 0.35), ("outputGain", -0.26)]
-    if key == "dub":
-        if wet(p):
-            return "Dub", [("feedback", more_feedback(p, 0.30)), ("dubCutoff", -0.65), ("head2Level", 0.65)]
-        return "Dub", [
-            ("feedback", more_feedback(p, min(0.42, max(0.30, 0.88 - fb)))),
-            ("mix", 0.42),
-            ("dubCutoff", -0.52),
-        ]
-    if key == "tame":
-        return "Tame", [("feedback", -0.65), ("mix", -0.36), ("dubHpf", 0.58)]
-    if key == "siren":
-        return "Siren", [("dubRes", 0.9), ("dubCutoff", -0.55), ("outputGain", -0.2)]
-    if key == "spring":
-        return "Spring", [("spring", 1.0), ("springDecay", 0.4), ("mix", 0.12), ("outputGain", -0.06)]
-    if key == "splash":
-        return "Splash", [("spring", 1.0), ("springDecay", 0.7), ("mix", 0.2), ("tilt", 0.3), ("outputGain", -0.08)]
-    if key == "haze":
-        # Smear blurs each pass of the loop, so it is heard as the repeats it thickens.
-        return "Haze", [
-            ("smear", 1.0),
-            ("feedback", more_feedback(p, 0.22)),
-            ("mix", 0.25),
-            ("width", 0.3),
-            ("outputGain", -0.06),
-        ]
-    if key in ("shimmer", "octave"):
-        return key.capitalize(), [("shift", 1.0), ("dubHpf", 0.5), ("outputGain", -0.08)]
-    if key == "sink":
-        # Loop Shift pitches what returns into the loop: the first repeat plays as recorded, the next ones fall.
-        return "Sink", [("shift", -1.0), ("feedback", more_feedback(p, 0.2)), ("mix", 0.12), ("dubCutoff", -0.3)]
-    if key == "fifth":
-        return "Fifth", [("shift", round(7.0 / 12.0, 3)), ("feedback", more_feedback(p, 0.2)), ("mix", 0.12)]
-    if key == "spiral":
-        return "Spiral", [("shift", -0.5), ("feedback", more_feedback(p, 0.15)), ("mix", 0.1)]
-    if key == "interval":
-        now = float(p["shift"])
-        return "Interval", [
-            ("shift", round((INTERVAL_TARGET[now] - now) / 12.0, 3)),
-            ("feedback", more_feedback(p, 0.28)),
-            ("mix", 0.22),
-        ]
-    if key == "dive":
-        return "Dive", [("varispeed", -1.0)]
-    if key == "rise":
-        return "Rise", [("varispeed", round(7.0 / 12.0, 3))]
-    if key == "drift":
-        return "Drift", [("wow", 0.96), ("tilt", -0.85), ("outputGain", -0.28 if wet(p) else -0.15)]
-    if key == "steady":
-        return "Steady", [("wow", -0.92), ("flutter", -0.88), ("tilt", 0.82)]
-    if key == "wear":
-        return "Wear", [("wear", 0.95), ("gapLoss", max(0.32, round(1.0 - float(p["gapLoss"]), 2))), ("tilt", -0.88)]
-    if key == "fresh":
-        return "Fresh", [("wear", -0.65), ("tilt", 0.48), ("outputGain", -0.16)]
-    if key == "bump":
-        return "Bump", [("headBump", 0.76), ("tilt", -0.58), ("outputGain", -0.28 if wet(p) else -0.20)]
-    if key == "duck":
-        return "Duck", [
-            ("duck", 0.52 if wet(p) else 0.88),
-            ("envSens", 0.35 if wet(p) else 0.58),
-            ("shield", 0.55 if shield < 0.55 else -0.45),
-        ]
-    if key == "shield":
-        return "Shield", [("duck", -0.58), ("shield", 0.65 if shield < 0.55 else -0.55), ("dubHpf", 0.45)]
-    if key == "echo":
-        return "Echo", [("mix", 0.42), ("width", 0.62 if width < 1.35 else -0.62), ("outputGain", -0.10)]
-    if key == "wide":
-        return "Wide", [
-            ("width", 0.85 if width < 1.2 else 0.5),
-            ("crossFeed", 0.6),
-            ("mix", 0.2),
-            ("outputGain", -0.06),
-        ]
-    if key == "stage":
-        return "Stage", [("width", -0.75 if width > 1.0 else 0.75), ("dubHpf", 0.55), ("tilt", 0.45)]
-    if key in ("stretch", "size", "tune"):
-        assert not p["headSync"], f"{key} moves Tap Time, which plays only with Sync off"
-        if key == "stretch":
-            return "Stretch", [("head1Time", 1.0), ("outputGain", -0.04)]
-        if key == "size":
-            return "Size", [("head1Time", 0.6), ("smear", -0.3)]
-        return "Tune", [("head1Time", 0.5)]
-    raise KeyError(key)
-
-
-def dry_move(key: str, p: dict) -> tuple[str, list[tuple[str, float]]]:
-    """The Tape Bus moves: every macro sculpts the dry tape path or opens a distinct echo onto it."""
-    if key == "tone":
-        if float(p["drive"]) >= 0.65:
-            return "Clean", [("drive", -0.82), ("tilt", 0.55), ("bias", -0.40)]
-        return "Oxide", [("drive", 0.85), ("tilt", -0.55), ("bias", 0.45)]
-    if key == "throw":
-        return "Throw", [("mix", 0.42), ("feedback", more_feedback(p, 0.45)), ("dubCutoff", -0.35)]
-    if key == "body":
-        if float(p["headBump"]) >= 0.52:
-            return "Tight", [("headBump", -0.78), ("tilt", 0.68)]
-        return "Bump", [("headBump", 0.88), ("tilt", -0.68), ("outputGain", -0.24)]
-    if key == "air":
-        if float(p["gapLoss"]) >= 0.45:
-            return "Air", [("gapLoss", -0.48), ("tilt", 0.48), ("outputGain", -0.18)]
-        return "Warmth", [("gapLoss", 0.82), ("tilt", -0.72), ("outputGain", -0.12)]
-    if key == "age":
-        if float(p["wear"]) >= 0.40:
-            return "Fresh", [("wear", -0.68), ("gapLoss", -0.42), ("tilt", 0.42), ("outputGain", -0.18)]
-        return "Wear", [("wear", 0.85), ("gapLoss", 0.78), ("tilt", -0.65), ("outputGain", -0.12)]
-    if key == "colour":
-        if float(p["tilt"]) <= -1.0:
-            return "Bright", [("tilt", 0.72), ("headBump", -0.45), ("outputGain", -0.10)]
-        return "Darken", [("tilt", -0.85), ("gapLoss", 0.55), ("outputGain", -0.14)]
-    if key == "slap":
-        return "Slap", [("mix", 0.34), ("wow", 0.55), ("width", 0.45)]
-    if key == "cloud":
-        return "Cloud", [("mix", 0.52), ("smear", 1.0), ("width", 0.55)]
-    raise KeyError(key)
-
-
-def build_macros(stem: str, preset: dict) -> tuple[list[str], list[Route]]:
-    p = preset["params"]
-    moves = DESIGN[stem]
-    pick = dry_move if moves is DRY_BUS else move
-    names: list[str] = []
-    routes: list[Route] = []
-    for slot, key in enumerate(moves, start=1):
-        name, sends = pick(key, p)
-        names.append(name)
-        routes += [route(f"Macro {slot}", dest, amount) for dest, amount in sends]
-    return names, routes
+DESIGN: dict[str, list[str]] = {
+    "init": [
+        "Spool: drive 0.59 early, mix 0.41, tilt -0.65 late",
+        "Dub: feedback 0.4 early, mix 0.42, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Shimmer: shift 1.0 early, dubHpf 0.5, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Spring: spring 1.0 early, springDecay 0.4, mix 0.41",
+        "Haze: smear 1.0 early, feedback 0.22, mix 0.25, width 0.3, outputGain -0.06",
+        "Echo: mix 0.42 early, width 0.62",
+    ],
+    "berlin-chord-echo": [
+        "Strobe: crossFeed 0.6, mix 0.4 early, dubRes 0.41 late",
+        "Dub: feedback 0.3 early, mix 0.42, dubCutoff -0.52",
+        "Haze: smear 1.0 early, feedback 0.22, mix 0.25, width 0.3, outputGain -0.06",
+        "Shimmer: shift 1.0 early, dubHpf 0.5, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Wear: wear 0.95 early, gapLoss 0.66, tilt -0.88, mix 0.41",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Wide: width 0.5 early, crossFeed 0.6, mix 0.41",
+    ],
+    "dark-analog-hall-dub": [
+        "Daybreak: gapLoss -0.48, tilt 0.96 early, width 0.75 late",
+        "Dub: feedback 0.27 early, mix 0.42, dubCutoff -0.52",
+        "Wear: wear 0.95 early, gapLoss 0.38, tilt -0.88, mix 0.41",
+        "Splash: spring 1.0 early, springDecay 0.7, mix 0.2, tilt 0.3, outputGain -0.08",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Dive: varispeed -1.0 early, mix 0.41",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width 0.62, outputGain -0.1",
+    ],
+    "kingston-space-dub": [
+        "Chalice: spring 0.62 early, dubRes 0.42, mix 0.35 late",
+        "Tame: feedback -0.65 early, mix -0.36, dubHpf 0.58, width -0.97",
+        "Siren: dubRes 0.9 early, dubCutoff -0.55, outputGain -0.2",
+        "Splash: spring 1.0 early, springDecay 0.7, mix 0.2, tilt 0.3, outputGain -0.08",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Dive: varispeed -1.0 early, mix 0.41",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width 0.62, outputGain -0.1",
+    ],
+    "kronecker-dub-cloud": [
+        "Thunder: varispeed -1.0 early, smear 0.85, width -0.82 late",
+        "Tame: feedback -0.65 early, mix -0.36, dubHpf 0.58, width -0.97",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Shimmer: shift 1.0 early, dubHpf 0.5, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Haze: smear 1.0 early, feedback 0.21, mix 0.25, width 0.3, outputGain -0.06",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width -0.62, outputGain -0.1",
+    ],
+    "midi-dub-throw": [
+        "Punch: shield -0.86 early, drive 0.57, width -0.86 late",
+        "Tame: feedback -0.65 early, mix -0.36, dubHpf 0.58, width -0.97",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, outputGain -0.04",
+        "Spring: spring 1.0 early, springDecay 0.4, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Dive: varispeed -1.0 early, width -0.86",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width 0.62, outputGain -0.1",
+    ],
+    "quarter-note-dub-send": [
+        "Dredge: tilt -0.84 early, dubRes 0.45, width -0.95 late, outputGain -0.14",
+        "Dub: feedback 0.3 early, dubCutoff -0.65, width -0.95",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, outputGain -0.18",
+        "Spring: spring 1.0 early, springDecay 0.4, outputGain -0.06",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.28",
+        "Sink: shift -1.0 early, varispeed -0.417, tilt -0.6 late",
+        "Duck: duck 0.52 early, envSens 0.35, shield 0.55",
+        "Stage: width -0.75 early, dubHpf 0.55, tilt 0.45",
+    ],
+    "sub-safe-dub-siren": [
+        "Beacon: varispeed 0.583 early, dubHpf 0.54, mix 0.34 late",
+        "Tame: feedback -0.65 early, mix -0.36, dubHpf 0.58",
+        "Siren: dubRes 0.9 early, dubCutoff -0.55, outputGain -0.2",
+        "Spring: spring 1.0 early, springDecay 0.4, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Dive: varispeed -1.0 early, mix 0.41",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width 0.62, outputGain -0.1",
+    ],
+    "supercritical-runaway": [
+        "Quench: feedback -0.8 early, width -0.97, tilt -0.8 late",
+        "Tame: feedback -0.65 early, mix -0.36, dubHpf 0.58, width -0.97",
+        "Siren: dubRes 0.9 early, dubCutoff -0.55, outputGain -0.2",
+        "Sink: shift -1.0 early, feedback 0.2, mix 0.41, dubCutoff -0.3",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Haze: smear 1.0 early, feedback -0.34, mix 0.45 early, width 0.45",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width 0.62, outputGain -0.1",
+    ],
+    "kronecker-shimmer-bed": [
+        "Sundown: tilt -0.92 early, shift -0.583, mix 0.35 late",
+        "Tame: feedback -0.65 early, mix -0.36, dubHpf 0.58",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, outputGain -0.04",
+        "Octave: shift 1.0 early, dubHpf 0.5, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Haze: smear 1.0 early, feedback 0.04, mix 0.25, width 0.3, outputGain -0.06",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width -0.62, outputGain -0.1",
+    ],
+    "choke-gate-echo": [
+        "Clutch: duck -0.94 early, varispeed -0.583, width -0.84 late",
+        "Tame: feedback -0.65 early, mix -0.36, dubHpf 0.58, width -0.97",
+        "Haze: smear 1.0 early, feedback 0.09, mix 0.25, width 0.3, outputGain -0.06",
+        "Spiral: shift -0.5 early, feedback 0.09, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Bump: headBump 0.76 early, tilt -0.58, outputGain -0.2",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width 0.62, outputGain -0.1",
+    ],
+    "resonant-oxide-comb": [
+        "Enamel: dubRes 0.36 early, varispeed 0.417, mix 0.36 late",
+        "Tame: feedback -0.65 early, mix -0.36, dubHpf 0.58",
+        "Tune: head1Time 0.5 early, width -0.86",
+        "Shimmer: shift 1.0 early, dubHpf 0.5, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Wear: wear 0.95 early, gapLoss 0.76, tilt -0.88",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width -0.62, outputGain -0.1",
+    ],
+    "sound-on-sound-loop": [
+        "Splice: feedback -0.9 early, spring 0.78, width -0.98 late",
+        "Tame: feedback -0.65 early, mix -0.36, dubHpf 0.58",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Octave: shift 1.0 early, dubHpf 0.5, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Haze: smear 1.0 early, feedback 0.05, mix 0.25, width 0.3, outputGain -0.06",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width -0.62, outputGain -0.1",
+    ],
+    "broken-dictaphone": [
+        "Chew: varispeed -0.42 early, flutter 0.37, width 0.85 late",
+        "Stretch: head1Time 1.0 early, outputGain -0.04, mix 0.41",
+        "Open: dubCutoff 0.32 early, tilt 0.35, outputGain -0.26",
+        "Steady: wow -0.92 early, flutter -0.88, tilt 0.82",
+        "Fresh: wear -0.65 early, tilt 0.48, outputGain -0.16",
+        "Dive: varispeed -1.0 early, mix 0.41",
+        "Duck: duck 0.88, envSens 0.58 early, mix 0.44 early, width 0.69",
+        "Echo: mix 0.42 early, width 0.62, outputGain -0.1",
+    ],
+    "dusty-reel-pad": [
+        "Cellar: tilt -0.6 early, wear 0.65, mix 0.38 late",
+        "Tame: feedback -0.65 early, mix -0.36, dubHpf 0.58, width -0.97",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Shimmer: shift 1.0 early, dubHpf 0.5, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Wear: wear 0.95 early, gapLoss 0.48, tilt -0.88, mix 0.41",
+        "Haze: smear 1.0 early, feedback 0.22, mix 0.25, width 0.3, outputGain -0.06",
+        "Echo: mix 0.42 early, width 0.62, outputGain -0.1",
+    ],
+    "flutter-chorus-tape": [
+        "Carousel: wow 0.61 early, varispeed 0.583, mix 0.36 late",
+        "Dub: feedback 0.42 early, mix 0.42, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Stretch: head1Time 1.0 early, outputGain -0.04, mix 0.41",
+        "Wear: wear 0.95 early, gapLoss 0.68, tilt -0.88",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Wide: width 0.5 early, crossFeed 0.6, mix 0.2, outputGain -0.06",
+    ],
+    "seasick-capstan": [
+        "Ballast: headBump 0.6, width -0.84 early, spring 0.72 late",
+        "Dub: feedback 0.36 early, mix 0.42, dubCutoff -0.52",
+        "Open: dubCutoff 0.32 early, tilt 0.35, outputGain -0.26",
+        "Steady: wow -0.92 early, flutter -0.88, tilt 0.82, width -0.97",
+        "Haze: smear 1.0 early, feedback 0.22, mix 0.25, width 0.3, outputGain -0.06",
+        "Stretch: head1Time 1.0 early, wow 0.29, outputGain -0.04",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width 0.62, outputGain -0.1",
+    ],
+    "worn-375-memory": [
+        "Recall: gapLoss -0.92 early, tilt 0.85, mix 0.4 late",
+        "Dub: feedback 0.3 early, mix 0.42, dubCutoff -0.52",
+        "Open: dubCutoff 0.32 early, tilt 0.35, outputGain -0.26",
+        "Steady: wow -0.92 early, flutter -0.88, tilt 0.82",
+        "Fresh: wear -0.65 early, tilt 0.48, outputGain -0.16",
+        "Dive: varispeed -1.0 early, mix 0.41",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width 0.62, outputGain -0.1",
+    ],
+    "dotted-synth-ribbon": [
+        "Plait: shift 0.417 early, crossFeed 0.6, mix 0.4 early",
+        "Dub: feedback 0.3, mix 0.42 early, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Fifth: shift 0.583 early, feedback 0.2, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Haze: smear 1.0 early, feedback 0.22, mix 0.25, width 0.3, outputGain -0.06",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Wide: width 0.5 early, crossFeed 0.6, mix 0.41",
+    ],
+    "re201-four-head-wash": [
+        "Heads: head4Level 0.64 early, head2Level -0.5, mix 0.41 early",
+        "Dub: feedback 0.3, mix 0.42 early, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Spring: spring 1.0 early, springDecay 0.4, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Wear: wear 0.95 early, gapLoss 0.64, tilt -0.88",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width 0.62, outputGain -0.1",
+    ],
+    "golden-ratio-cascade": [
+        "Tangle: smear 0.95 early, crossFeed 0.66, width -1.0 late",
+        "Dub: feedback 0.25 early, mix 0.42, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Shimmer: shift 1.0 early, dubHpf 0.5, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Haze: smear 1.0 early, feedback 0.22, mix 0.25, width 0.3, outputGain -0.06",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width -0.62, outputGain -0.1",
+    ],
+    "halftime-sub-step": [
+        "Half: varispeed -1.0 early, headBump 0.62, mix 0.42 late",
+        "Dub: feedback 0.3 early, mix 0.42, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Dive: varispeed -1.0 early, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Bump: headBump 0.76 early, tilt -0.58, outputGain -0.2",
+        "Duck: duck 0.75 early, envSens 0.45, width -0.88, mix 0.27",
+        "Echo: mix 0.42 early, width 0.62, outputGain -0.1",
+    ],
+    "polyrhythmic-triplets": [
+        "Shuffle: head1Level -0.7 early, head3Level 0.61, mix 0.43 early",
+        "Dub: feedback 0.34, mix 0.42 early, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Fifth: shift 0.583 early, feedback 0.2, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Haze: smear 1.0 early, feedback 0.22, mix 0.25, width 0.3, outputGain -0.06",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Wide: width 0.5 early, crossFeed 0.6, mix 0.41",
+    ],
+    "wide-stereo-arpeggio": [
+        "Fold: width -0.95 early, varispeed -0.58, shift 0.583 late",
+        "Dub: feedback 0.38 early, mix 0.42, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Shimmer: shift 1.0 early, dubHpf 0.5, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Haze: smear 1.0 early, feedback 0.22, mix 0.25, width 0.3, outputGain -0.06",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width -0.62, outputGain -0.1",
+    ],
+    "guitar-studio-slap": [
+        "Twanger: flutter 0.68 early, tilt 0.96, mix 0.43 late",
+        "Dub: feedback 0.42 early, mix 0.42, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, outputGain -0.04",
+        "Stretch: head1Time 1.0 early, drive 0.38, outputGain -0.04",
+        "Spring: spring 1.0 early, springDecay 0.4, mix 0.41",
+        "Bump: headBump 0.76 early, tilt -0.58, outputGain -0.2",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width 0.62, outputGain -0.1",
+    ],
+    "mono-booth-echo": [
+        "Curtain: width 0.92 early, spring 0.63, smear 0.7 late",
+        "Dub: feedback 0.42 early, mix 0.42, dubCutoff -0.52",
+        "Wear: wear 0.95 early, gapLoss 0.76, tilt -0.88, mix 0.41",
+        "Stretch: head1Time 1.0 early, outputGain -0.04, mix 0.41",
+        "Splash: spring 0.74 early, springDecay 0.47, mix 0.43 early, tilt 0.47",
+        "Bump: headBump 0.76 early, tilt -0.58, outputGain -0.2",
+        "Duck: duck 0.88, envSens 0.58 early, mix 0.44 early, width 0.69",
+        "Wide: width 0.85 early, crossFeed 0.6, mix 0.2, outputGain -0.06",
+    ],
+    "snare-plate-smear": [
+        "Skins: duck -0.8 early, drive 0.5, mix 0.42 early",
+        "Dub: feedback 0.11, mix 0.42 early, dubCutoff -0.52",
+        "Stretch: head1Time 1.0 early, outputGain -0.04, mix 0.41",
+        "Splash: spring 1.0 early, springDecay 0.7, mix 0.2, tilt 0.3, outputGain -0.08",
+        "Haze: smear 1.0 early, feedback 0.11, mix 0.25, width 0.3, outputGain -0.06",
+        "Bump: headBump 0.76 early, tilt -0.58, outputGain -0.2",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Wide: width 0.5 early, crossFeed 0.6, mix 0.41",
+    ],
+    "sun-tape-slap": [
+        "Honey: drive 0.68 early, headBump 0.45, mix 0.44 early",
+        "Dub: feedback 0.42, mix 0.41 early, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Stretch: head1Time 1.0 early, tilt 0.41, outputGain -0.04",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Spring: spring 1.0 early, springDecay 0.4, mix 0.41",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Wide: width 0.85 early, head2Level 0.48, mix 0.24, outputGain -0.06",
+    ],
+    "tight-16th-perc-slap": [
+        "Rattle: wow 0.9 early, flutter 0.65, mix 0.44 early",
+        "Dub: feedback 0.42, mix 0.41 early, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Haze: smear 1.0 early, feedback 0.22, mix 0.41, width 0.3",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Spring: spring 1.0 early, springDecay 0.4, mix 0.41",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Wide: width 0.85 early, crossFeed 0.6, mix 0.2, outputGain -0.06",
+    ],
+    "vocal-doubler-30ips": [
+        "Unison: varispeed -0.05 early, wow 0.53, width -1.0 late",
+        "Stretch: head1Time 1.0 early, outputGain -0.04, mix 0.41",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Wear: wear 0.95, gapLoss 0.92, tilt -0.88, mix 0.41 early",
+        "Spring: spring 1.0 early, springDecay 0.4, mix 0.41",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width -0.62, outputGain -0.1",
+    ],
+    "cassette-75-print": [
+        "Crimp: bias -0.7 early, drive 0.77, tilt -0.8, gapLoss 0.5 late",
+        "Throw: mix 0.42 early, feedback 0.45, dubCutoff -0.35",
+        "Bump: headBump 0.88 early, tilt -0.68, outputGain -0.24",
+        "Air: gapLoss -0.48 early, tilt 0.48, outputGain -0.18",
+        "Fresh: wear -0.68 early, gapLoss -0.42, tilt 0.42, outputGain -0.18",
+        "Bright: tilt 0.72 early, headBump -0.45, outputGain -0.1",
+        "Slap: mix 0.34 early, wow 0.55, width 0.45",
+        "Cloud: mix 0.52 early, smear 1.0, width 0.55",
+    ],
+    "chrome-drum-crush": [
+        "Restore: drive -0.87 early, tilt 0.71, bias -0.43 late",
+        "Throw: mix 0.42 early, feedback 0.45, dubCutoff -0.35",
+        "Tight: headBump -0.78 early, tilt 0.68",
+        "Warmth: gapLoss 0.82 early, tilt -0.72, outputGain -0.12",
+        "Wear: wear 0.85 early, gapLoss 0.78, tilt -0.65, outputGain -0.12",
+        "Darken: tilt -0.85 early, gapLoss 0.55, outputGain -0.14",
+        "Slap: mix 0.34 early, wow 0.55, width 0.45",
+        "Cloud: mix 0.52 early, smear 1.0, width 0.55",
+    ],
+    "ferric-bus-glue": [
+        "Binder: drive 0.82 early, headBump 0.63, tilt -0.62 late, outputGain -0.18",
+        "Throw: mix 0.42 early, feedback 0.45, dubCutoff -0.35",
+        "Tight: headBump -0.78 early, tilt 0.68",
+        "Warmth: gapLoss 0.82 early, tilt -0.72, outputGain -0.12",
+        "Wear: wear 0.85 early, gapLoss 0.78, tilt -0.65, outputGain -0.12",
+        "Darken: tilt -0.85 early, gapLoss 0.55, outputGain -0.14",
+        "Slap: mix 0.34 early, wow 0.55, width 0.45",
+        "Cloud: mix 0.52 early, smear 1.0, width 0.55",
+    ],
+    "hot-bias-bass-sat": [
+        "Cool: drive -0.68 early, headBump -0.58, tilt 0.86 early, bias -0.45",
+        "Throw: mix 0.42 early, feedback 0.45, dubCutoff -0.35",
+        "Tight: headBump -0.78 early, tilt 0.68",
+        "Warmth: gapLoss 0.82 early, tilt -0.72, outputGain -0.12",
+        "Wear: wear 0.85 early, gapLoss 0.78, tilt -0.65, outputGain -0.12",
+        "Darken: tilt -0.85 early, gapLoss 0.55, outputGain -0.14",
+        "Slap: mix 0.34 early, wow 0.55, width 0.45",
+        "Cloud: mix 0.52 early, smear 1.0, width 0.55",
+    ],
+    "studio-master-30": [
+        "Lustre: drive 0.85 early, tilt -0.65, wear 0.55 late, outputGain -0.14",
+        "Throw: mix 0.42 early, feedback 0.45, dubCutoff -0.35",
+        "Bump: headBump 0.88 early, tilt -0.68, outputGain -0.24",
+        "Warmth: gapLoss 0.82 early, tilt -0.72, outputGain -0.12",
+        "Wear: wear 0.85 early, gapLoss 0.78, tilt -0.65, outputGain -0.12",
+        "Darken: tilt -0.85 early, gapLoss 0.55, outputGain -0.14",
+        "Slap: mix 0.34 early, wow 0.55, width 0.45",
+        "Cloud: mix 0.52 early, smear 1.0, width 0.55",
+    ],
+    "sub-safe-oxide-warmth": [
+        "Thicken: bias 0.58 early, drive 0.78, headBump 0.65 late, outputGain -0.21",
+        "Throw: mix 0.42 early, feedback 0.45, dubCutoff -0.35",
+        "Tight: headBump -0.78 early, tilt 0.68",
+        "Warmth: gapLoss 0.82 early, tilt -0.72, outputGain -0.12",
+        "Wear: wear 0.85 early, gapLoss 0.78, tilt -0.65, outputGain -0.12",
+        "Darken: tilt -0.85 early, gapLoss 0.55, outputGain -0.14",
+        "Slap: mix 0.34 early, wow 0.55, width 0.45",
+        "Cloud: mix 0.52 early, smear 1.0, width 0.55",
+    ],
+    "spring-dub-chamber": [
+        "Cavern: springDecay 0.55 early, smear 0.86, mix 0.42 early",
+        "Dub: feedback 0.3, mix 0.42 early, dubCutoff -0.52",
+        "Siren: dubRes 0.9 early, dubCutoff -0.55, outputGain -0.2",
+        "Splash: spring 1.0 early, springDecay 0.7, mix 0.2, tilt 0.3, outputGain -0.08",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Sink: shift -1.0 early, feedback 0.2, mix 0.41, dubCutoff -0.3",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width 0.62",
+    ],
+    "spring-kick-throw": [
+        "Skank: shield -0.72 early, spring 0.65, mix 0.4 early",
+        "Dub: feedback 0.27, mix 0.42 early, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Splash: spring 1.0 early, springDecay 0.7, mix 0.2, tilt 0.3, outputGain -0.08",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Dive: varispeed -1.0 early, mix 0.41",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width 0.62, outputGain -0.1",
+    ],
+    "fourth-below-dub": [
+        "Seventh: shift 1.0 early, spring 0.74, mix 0.42 early",
+        "Dub: feedback 0.29 early, mix 0.42, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Interval: shift -0.583 early, feedback 0.28, mix 0.41",
+        "Spring: spring 1.0 early, springDecay 0.4, mix 0.41",
+        "Bump: headBump 0.76 early, tilt -0.58, outputGain -0.2",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width 0.62, outputGain -0.1",
+    ],
+    "octave-cascade": [
+        "Comet: shift -1.0 early, varispeed 1.0, mix 0.4 early",
+        "Tame: feedback -0.65 early, mix -0.36, dubHpf 0.58, width -0.97",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Interval: shift -0.583, feedback 0.28, mix 0.41 early",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Haze: smear 1.0 early, mix 0.43 early, width 0.39",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Wide: width 0.5 early, crossFeed 0.6, mix 0.41",
+    ],
+    "abyss-fall": [
+        "Surface: shift 1.0 early, tilt 0.72, width -0.99 early",
+        "Dub: feedback 0.23, mix 0.41 early, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Interval: shift 0.583, feedback 0.23, mix 0.41 early",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Haze: smear 1.0 early, feedback 0.22, mix 0.41, width 0.3",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Wide: width 0.5 early, crossFeed 0.6, mix 0.41",
+    ],
+    "fifth-ladder": [
+        "Crown: shift 0.417 early, dubRes 0.37, mix 0.43 early",
+        "Dub: feedback 0.3, mix 0.41 early, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Interval: shift 0.417, feedback 0.28, mix 0.41 early",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Haze: smear 1.0 early, feedback 0.22, mix 0.41, width 0.3",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Wide: width 0.5 early, crossFeed 0.6, mix 0.2",
+    ],
+    "falling-repeats": [
+        "Sinkhole: varispeed -1.0 early, wear 0.57, mix 0.41 early",
+        "Tame: feedback -0.65 early, mix -0.36, dubHpf 0.58",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Spiral: shift -0.5, feedback 0.15, mix 0.41 early",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Haze: smear 1.0 early, feedback 0.17, mix 0.41, width 0.3",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Wide: width 0.5 early, crossFeed 0.6, mix 0.2",
+    ],
+    "tape-hall-smear": [
+        "Pinhole: smear -0.92 early, width -0.99, tilt 0.69 late",
+        "Tame: feedback -0.65 early, mix -0.36, dubHpf 0.58",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Shimmer: shift 1.0 early, dubHpf 0.5, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Size: head1Time 0.6 early, smear -0.3, mix 0.41",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Wide: width 0.5 early, crossFeed 0.6, mix 0.41",
+    ],
+    "reverse-ghosts": [
+        "Haunt: varispeed -0.583 early, spring 0.83, mix 0.38 late",
+        "Dub: feedback 0.38 early, mix 0.42, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Shimmer: shift 1.0 early, dubHpf 0.5, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Haze: smear 1.0 early, feedback 0.22, mix 0.25, width 0.3, outputGain -0.06",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width -0.62, outputGain -0.1",
+    ],
+    "reverse-spring-swell": [
+        "Tide: springDecay 0.66 early, varispeed -0.417, mix 0.42 late",
+        "Dub: feedback 0.33 early, mix 0.42, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Splash: spring 0.74 early, springDecay 0.47, mix 0.43 early, tilt 0.47",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Haze: smear 1.0 early, feedback 0.22, mix 0.25, width 0.3, outputGain -0.06",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width -0.86",
+    ],
+    "motor-dive-echo": [
+        "Stall: varispeed -1.0 early, gapLoss 0.7, mix 0.42 late",
+        "Dub: feedback 0.3 early, mix 0.42, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Dive: varispeed -1.0 early, mix 0.41",
+        "Rise: varispeed 0.583 early, mix 0.41",
+        "Drift: wow 0.96 early, tilt -0.85, outputGain -0.15",
+        "Duck: duck 0.88 early, envSens 0.58, shield 0.55",
+        "Echo: mix 0.42 early, width 0.62, outputGain -0.1",
+    ],
+    "spring-snare-splash": [
+        "Boing: springDecay 0.6 early, wow 0.81, mix 0.42 early",
+        "Dub: feedback 0.42, mix 0.41 early, dubCutoff -0.52",
+        "Darken: dubCutoff -0.9 early, tilt -0.95, width -0.97",
+        "Splash: spring 1.0 early, springDecay 0.7, mix 0.41, tilt 0.3",
+        "Haze: smear 1.0 early, feedback 0.22, mix 0.41, width 0.3",
+        "Bump: headBump 0.76 early, tilt -0.58, outputGain -0.2",
+        "Duck: duck 0.88 early, envSens 0.58, shield -0.45, width -0.97",
+        "Wide: width 0.85 early, mix 0.41",
+    ],
+    "bassbin-sos": [
+        "Blackout: dubCutoff -0.68 early, tilt -0.76, width -1.0 late",
+        "Distress: feedback 0.09 early, dubRes 0.32 late, mix 0.38, width -0.75",
+        "Smoke: gapLoss 0.58 early, tilt -0.86, width -0.94",
+        "Leap: varispeed 0.583 early, shift 0.417, mix 0.4 early",
+        "Orbit: wow 0.78 early, flutter 0.51, mix 0.4 early",
+        "Blur: smear 0.91 early, tilt -0.84, mix 0.35 early",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Centre: width -1.0 early, crossFeed -0.59",
+    ],
+    "rimshot-telegram": [
+        "Telegraph: head2Level 0.53 early, head4Level -0.7, varispeed -0.58 late, mix 0.35",
+        "Pulse: feedback 0.38, crossFeed 0.48 late, mix 0.4 early",
+        "Chrome: tilt 0.83 early, drive 0.63, mix 0.4 early",
+        "Leap: varispeed 0.583 early, shift 0.417, mix 0.4 early",
+        "Seasick: wow 0.88 early, flutter 0.51, mix 0.4 early",
+        "Scatter: smear 0.88 early, head3Level 0.6, width -0.96",
+        "Breathe: duck -0.43 early, shield -0.43, mix 0.37 early",
+        "Distant: width -0.91 early, dubHpf 0.67, tilt -0.71",
+    ],
+    "cross-town-skank": [
+        "Yard: crossFeed -0.86 early, spring 0.68, width -0.93 late",
+        "Choke: feedback -0.75 early, dubCutoff -0.63, width -0.96",
+        "Smoke: gapLoss 0.58 early, tilt -0.86, width -0.94",
+        "Bender: varispeed -0.583 early, crossFeed -0.72, mix 0.33",
+        "Waver: wow 0.78 early, flutter 0.51, mix 0.4 early",
+        "Clang: dubRes 0.31 early, spring 0.65, mix 0.38 early",
+        "Pocket: shield 0.69 early, duck 0.48, width -0.95",
+        "Island: width -1.0 early, smear 0.48",
+    ],
+    "copper-wire-siren": [
+        "Wail: dubRes -0.46 late, dubCutoff 0.42, varispeed 0.42 early, mix 0.33",
+        "Mute: feedback -0.52 early, dubRes -0.47, width -0.96",
+        "Velvet: tilt -0.93 early, gapLoss 0.78, width -0.9",
+        "Leap: varispeed 0.583 early, shift 0.417, mix 0.38 early",
+        "Throb: wow 0.93 early, flutter 0.51, mix 0.38 early",
+        "Glow: spring 0.59 early, tilt 0.6, mix 0.36 early",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Room: width 0.91 early, spring 0.47, mix 0.38 early",
+    ],
+    "night-bus-to-mile-end": [
+        "Terminus: head3Level -0.85 early, tilt -0.76, mix 0.38 late",
+        "Dry: feedback -0.49 early, mix -0.39, width -0.7",
+        "Polish: tilt 0.84 early, wear -0.51, mix 0.4 early",
+        "Leap: varispeed 0.583 early, shift 0.417, mix 0.4 early",
+        "Tremor: wow 0.6 early, flutter 0.51, mix 0.4 early",
+        "Drizzle: wow 0.47 early, gapLoss 0.48, width -0.94",
+        "Breathe: duck -0.43 early, shield -0.43, mix 0.37 early",
+        "Distant: width -0.91 early, dubHpf 0.67, tilt -0.71",
+    ],
+    "empty-carriage": [
+        "Tunnel: springDecay 0.48 early, tilt -0.72, width -0.99 early",
+        "Replay: head1Level 0.38 early, head2Level -0.71, mix 0.39",
+        "Chrome: tilt 0.83 early, drive 0.63, mix 0.4 early",
+        "Leap: varispeed 0.583 early, shift 0.417, mix 0.4 early",
+        "Orbit: wow 0.88 early, flutter 0.51, mix 0.4 early",
+        "Bath: spring 0.83 early, springDecay 0.46, mix 0.34 early",
+        "Pocket: shield 0.69 early, duck 0.48, width -0.95",
+        "Island: width -1.0 early, smear 0.48",
+    ],
+    "nine-lives-dub": [
+        "Pounce: head1Level 0.78 early, head4Level -0.75, mix 0.34 late",
+        "Crush: drive 0.68, bias -0.5 late, mix 0.37 early",
+        "Smoke: gapLoss 0.58 early, tilt -0.86, width -0.94",
+        "Leap: varispeed 0.583 early, shift 0.417, mix 0.39 early",
+        "Weave: wow 0.78 early, flutter 0.51, mix 0.39 early",
+        "Thicken: smear 0.71 early, tilt -0.64, width -0.91",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Room: width 0.91 early, spring 0.47, mix 0.39 early",
+    ],
+    "pocket-transistor": [
+        "Aerial: dubCutoff 0.61 early, gapLoss -0.85, width 0.98 late",
+        "Throw: feedback 0.3, dubRes 0.34 late, mix 0.4 early",
+        "Polish: tilt 0.84 early, wear -0.51, mix 0.4 early",
+        "Eavesdrop: varispeed 0.417 early, dubHpf -0.54, width 0.96",
+        "Swell: wow 0.6 early, flutter 0.51, mix 0.4 early",
+        "Glow: spring 0.59 early, tilt 0.6, mix 0.36 early",
+        "Breathe: duck -0.43 early, shield -0.43, mix 0.37 early",
+        "Room: width 0.91 early, spring 0.47, mix 0.4 early",
+    ],
+    "kick-and-answer": [
+        "Respond: headBump 0.5 early, feedback -0.63, mix 0.36 late",
+        "Pulse: feedback 0.16, crossFeed 0.48 late, mix 0.4 early",
+        "Velvet: tilt -0.93 early, gapLoss 0.78, width -0.9",
+        "Leap: varispeed 0.583 early, shift 0.417, mix 0.4 early",
+        "Seasick: wow 0.93 early, flutter 0.51, mix 0.4 early",
+        "Canopy: springDecay 0.55 early, smear 0.9, spring 0.86 late, width -0.96",
+        "Pocket: shield 0.69 early, duck 0.48, width -0.95",
+        "Island: width -1.0 early, smear 0.48",
+    ],
+    "red-light-return": [
+        "Warning: dubCutoff 0.51, dubRes 0.32 late, width -0.96 early",
+        "Choke: feedback -0.75 early, dubCutoff -0.63, width -0.96",
+        "Chrome: tilt 0.83 early, drive 0.63, mix 0.33 early",
+        "Arrest: varispeed -0.417 early, dubRes -0.21, width -0.93",
+        "Waver: wow 0.88 early, flutter 0.51, mix 0.33 early",
+        "Bath: spring 0.83 early, springDecay 0.46, mix 0.34 early",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Centre: width -1.0 early, crossFeed -0.59",
+    ],
+    "salt-on-the-pins": [
+        "Corrode: drive 0.53 early, gapLoss 0.57, width -0.96 late",
+        "Clean: drive -0.54 early, gapLoss -0.41, tilt 0.7, mix 0.39",
+        "Polish: tilt 0.84 early, wear -0.51, mix 0.4 early",
+        "Leap: varispeed 0.583 early, shift 0.417, mix 0.4 early",
+        "Orbit: wow 0.6 early, flutter 0.51, mix 0.4 early",
+        "Clang: dubRes 0.31 early, spring 0.65, mix 0.38 early",
+        "Breathe: duck -0.43 early, shield -0.43, mix 0.37 early",
+        "Distant: width -0.91 early, dubHpf 0.67, tilt -0.71",
+    ],
+    "valve-radio-choir": [
+        "Dial: dubCutoff 0.58 early, shift 0.83, mix 0.37 late",
+        "Dry: feedback -0.49 early, mix -0.39, width -0.7",
+        "Smoke: gapLoss 0.58 early, tilt -0.86, width -0.94",
+        "Leap: varispeed 0.583 early, shift 0.417, mix 0.4 early",
+        "Throb: wow 0.78 early, flutter 0.51, mix 0.4 early",
+        "Choir: smear 0.61 early, spring 0.56, width 0.95",
+        "Pocket: shield 0.69 early, duck 0.48, width -0.95",
+        "Room: width 0.91 early, spring 0.47, mix 0.4 early",
+    ],
+    "last-dance-at-five": [
+        "Embers: wear 0.78 early, dubRes 0.42, width -0.98 late",
+        "Blaze: dubCutoff 0.7 early, dubRes 0.42, mix 0.36",
+        "Velvet: tilt -0.93 early, gapLoss 0.78, width -0.9",
+        "Orbitals: varispeed -0.583 early, head4Level -0.51, width -0.94",
+        "Orbit: wow 0.93 early, flutter 0.51, mix 0.37 early",
+        "Blur: smear 0.91 early, tilt -0.84, mix 0.35 early",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Centre: width -1.0 early, crossFeed -0.59",
+    ],
+    "turntable-funeral": [
+        "Restart: varispeed 1.0 early, flutter -0.33, mix 0.34 late",
+        "Throw: feedback 0.26, dubRes 0.34 late, mix 0.36 early",
+        "Polish: tilt 0.84 early, wear -0.51, mix 0.36 early",
+        "Climb: varispeed 1.0 early, tilt 0.7, mix 0.36 early",
+        "Throb: wow 0.45 early, flutter 0.51, mix 0.36 early",
+        "Pall: smear 0.79 early, tilt -0.72, width -0.95",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Room: width 0.91 early, spring 0.47, mix 0.36 early",
+    ],
+    "banked-curve": [
+        "Corner: crossFeed -0.72 early, varispeed -0.84, mix 0.4 late",
+        "Pulse: feedback 0.42, crossFeed 0.48 late, mix 0.4 early",
+        "Velvet: tilt -0.93 early, gapLoss 0.78, width -0.9",
+        "Drop: varispeed -1.0 early, shift -0.417, mix 0.4 early",
+        "Tremor: wow 0.78 early, flutter 0.51, mix 0.4 early",
+        "Skitter: head1Level 0.38 early, head3Level -0.66, width -0.93",
+        "Breathe: duck -0.43 early, shield -0.43, mix 0.37 early",
+        "Distant: width -0.91 early, dubHpf 0.67, tilt -0.71",
+    ],
+    "double-tracking-club": [
+        "Tripler: head4Level 0.74 early, width -1.0, flutter 0.52 late",
+        "Detune: wow 0.72 early, head1Time 0.012, mix 0.38",
+        "Chrome: tilt 0.83 early, drive 0.63, mix 0.4 early",
+        "Leap: varispeed 0.583 early, shift 0.417, mix 0.4 early",
+        "Orbit: wow 0.73 early, flutter 0.51, mix 0.4 early",
+        "Clang: dubRes 0.31 early, spring 0.65, mix 0.38 early",
+        "Pocket: shield 0.69 early, duck 0.48, width -0.95",
+        "Island: width -1.0 early, smear 0.48",
+    ],
+    "oil-slick-shuffle": [
+        "Hydrofoil: head3Level 0.7 early, varispeed 0.417, mix 0.33 late",
+        "Brake: feedback -0.66 early, varispeed -0.55, width -0.89",
+        "Smoke: gapLoss 0.58 early, tilt -0.86, width -0.94",
+        "Leap: varispeed 1.0 early, shift 0.417, mix 0.38 early",
+        "Weave: wow 0.63 early, flutter 0.51, mix 0.38 early",
+        "Fishtail: head2Level -0.69 early, head4Level 0.53, width -0.98",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Centre: width -1.0 early, crossFeed -0.59",
+    ],
+    "thumb-on-the-hub": [
+        "Drag: varispeed -0.87 early, wow 0.74, width -0.85 late, tilt -0.37",
+        "Bounce: feedback 0.43 early, dubRes 0.26, width -0.88",
+        "Smoke: gapLoss 0.58 early, tilt -0.86, width -0.94",
+        "Leap: varispeed 0.667 early, shift 0.417, mix 0.4 early",
+        "Swell: wow 0.63 early, flutter 0.51, mix 0.4 early",
+        "Blur: smear 0.91 early, tilt -0.84, mix 0.35 early",
+        "Breathe: duck -0.43 early, shield -0.43, mix 0.37 early",
+        "Room: width 0.91 early, spring 0.47, mix 0.4 early",
+    ],
+    "reel-to-ruin": [
+        "Grind: bias -0.68 early, wear 0.59, mix 0.38 late",
+        "Blaze: dubCutoff 0.7 early, dubRes 0.42, mix 0.36",
+        "Polish: tilt 0.84 early, wear -0.51, mix 0.4 early",
+        "Rescue: varispeed 0.583 early, wear -0.42, mix 0.36",
+        "Seasick: wow 0.45 early, flutter 0.51, mix 0.4 early",
+        "Bath: spring 0.83 early, springDecay 0.46, mix 0.34 early",
+        "Pocket: shield 0.69 early, duck 0.48, width -0.95",
+        "Island: width -1.0 early, smear 0.48",
+    ],
+    "neon-flywheel": [
+        "Spin: wow 0.91 early, crossFeed -0.53, width -0.94 late",
+        "Dynamo: crossFeed -0.49 early, dubRes -0.31, width -0.94",
+        "Chrome: tilt 0.83 early, drive 0.63, mix 0.4 early",
+        "Drop: varispeed -1.0 early, shift -0.417, mix 0.4 early",
+        "Waver: wow 0.73 early, flutter 0.51, mix 0.4 early",
+        "Clang: dubRes -0.34 early, spring 0.65, mix 0.38 early",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Centre: width -1.0 early, crossFeed -0.59",
+    ],
+    "bottle-cap-clatter": [
+        "Scatter: head1Time 0.13 early, flutter 0.87, mix 0.38 late",
+        "Throw: feedback 0.29, dubRes 0.34 late, mix 0.4 early",
+        "Velvet: tilt -0.93 early, gapLoss 0.78, width -0.9",
+        "Leap: varispeed 0.417 early, shift 0.417, mix 0.4 early",
+        "Orbit: wow 0.78 early, flutter 0.51, mix 0.4 early",
+        "Tumble: head3Level 0.72 early, head1Level -0.73, width -0.98",
+        "Breathe: duck -0.43 early, shield -0.43, mix 0.37 early",
+        "Room: width 0.91 early, spring 0.47, mix 0.4 early",
+    ],
+    "railway-waltz": [
+        "Shunt: head2Level -0.6 early, varispeed -0.42, width -1.0 late",
+        "Pulse: feedback 0.21 early, crossFeed -0.72 late, mix 0.36 early",
+        "Chrome: tilt 0.83 early, drive 0.63, mix 0.4 early",
+        "Leap: varispeed 0.167 early, shift 0.417, mix 0.4 early",
+        "Throb: wow 0.73 early, flutter 0.51, mix 0.4 early",
+        "Platform: smear 0.88 early, head3Level -0.57, width -0.96",
+        "Pocket: shield 0.69 early, duck 0.48, width -0.95",
+        "Island: width -1.0 early, smear 0.48",
+    ],
+    "flange-on-film": [
+        "Flare: head1Time 0.026 early, dubRes -0.27, width -0.94 late",
+        "Choke: feedback -0.75 early, dubCutoff -0.63, width -0.96",
+        "Velvet: tilt -0.93 early, gapLoss 0.78, width -0.9",
+        "Comb: head1Time 0.014 early, wow 0.49, width -0.96",
+        "Orbit: wow 0.78 early, flutter 0.51, mix 0.4 early",
+        "Bath: spring 0.83 early, springDecay 0.46, mix 0.34 early",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Centre: width -1.0 early, head3Level -0.75",
+    ],
+    "loose-belt-piano": [
+        "Slip: flutter 0.54 early, gapLoss 0.48, mix 0.4 late",
+        "Wobble: flutter 0.46 early, wow 0.4, mix 0.4",
+        "Polish: tilt 0.84 early, wear -0.51, mix 0.4 early",
+        "Leap: varispeed 0.75 early, shift 0.417, mix 0.4 early",
+        "Orbit: wow 0.45 early, flutter 0.51, mix 0.4 early",
+        "Clang: dubRes 0.31 early, spring 0.65, mix 0.38 early",
+        "Breathe: duck -0.43 early, shield -0.43, mix 0.37 early",
+        "Room: width 0.91 early, spring 0.47, mix 0.4 early",
+    ],
+    "crankcase-jungle": [
+        "Overdrive: drive 0.49 early, varispeed 1.0, mix 0.35 late",
+        "Dry: feedback -0.49 early, mix -0.39, width -0.7",
+        "Smoke: gapLoss 0.58 early, tilt -0.86, width -0.94",
+        "Climb: varispeed 1.0 early, tilt 0.7, mix 0.39 early",
+        "Seasick: wow 0.63 early, flutter 0.51, mix 0.39 early",
+        "Snarl: headBump 0.49 early, bias -0.6, width -0.98",
+        "Pocket: shield 0.69 early, duck 0.48, width -0.95",
+        "Island: width -1.0 early, smear 0.48",
+    ],
+    "mascara-run": [
+        "Streak: smear 0.47 early, wow 0.62, mix 0.35 late",
+        "Tissue: wear 0.56 early, feedback -0.51, width -0.91",
+        "Chrome: tilt 0.83 early, drive 0.63, mix 0.36 early",
+        "Leap: varispeed 0.333 early, shift 0.417, mix 0.36 early",
+        "Waver: wow 0.73 early, flutter 0.51, mix 0.36 early",
+        "Blur: smear 0.91 early, tilt -0.84, mix 0.35 early",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Room: width 0.91 early, spring 0.47, mix 0.36 early",
+    ],
+    "chime-orchard": [
+        "Harvest: head4Level -0.69 early, shift -0.58, mix 0.39 late",
+        "Dew: smear -0.21 early, tilt 0.75, mix 0.37",
+        "Velvet: tilt -0.93 early, gapLoss 0.78, width -0.9",
+        "Ground: shift -0.583 early, feedback -0.44, mix 0.4 early",
+        "Weave: wow 0.93 early, flutter 0.51, mix 0.4 early",
+        "Blur: smear 0.91 early, tilt -0.84, mix 0.35 early",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Centre: width -1.0 early, crossFeed -0.59",
+    ],
+    "rewind-hymn": [
+        "Hymnal: spring 0.69 early, smear 0.37, width -1.0 late, shift -0.416",
+        "Pulse: feedback 0.23, crossFeed 0.48 late, mix 0.4 early",
+        "Chrome: tilt 0.83 early, drive 0.63, mix 0.4 early",
+        "Ground: shift -1.0 early, feedback -0.44, mix 0.4 early",
+        "Swell: wow 0.88 early, flutter 0.51, mix 0.4 early",
+        "Loft: spring 0.65 early, springDecay 0.29, width -0.94",
+        "Breathe: duck -0.43 early, shield -0.43, mix 0.37 early",
+        "Distant: width -0.91 early, dubHpf 0.67, tilt -0.71",
+    ],
+    "unlit-staircase": [
+        "Landing: head1Level 0.74 early, shift -0.42, mix 0.34 late",
+        "Lantern: dubCutoff 0.54 early, dubHpf 0.62, width -0.96",
+        "Smoke: gapLoss 0.58 early, tilt -0.86, width -0.94",
+        "Ground: shift 0.167 early, feedback -0.44, mix 0.36 early",
+        "Seasick: wow 0.78 early, flutter 0.51, mix 0.36 early",
+        "Clang: dubRes 0.31 early, spring 0.65, mix 0.38 early",
+        "Pocket: shield 0.69 early, duck 0.48, width -0.95",
+        "Room: width 0.91 early, spring 0.47, mix 0.36 early",
+    ],
+    "paper-angels": [
+        "Unfold: wear -0.66 early, smear -0.45, width 0.94 late",
+        "Brake: feedback -0.66 early, varispeed -0.55, width -0.89",
+        "Polish: tilt 0.84 early, wear -0.51, mix 0.4 early",
+        "Ground: shift -0.417 early, feedback -0.44, mix 0.4 early",
+        "Waver: wow 0.6 early, flutter 0.51, mix 0.4 early",
+        "Kite: flutter 0.47 early, spring 0.48, width 0.92",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Room: width 0.91 early, spring 0.47, mix 0.4 early",
+    ],
+    "octave-undertow": [
+        "Emerge: dubHpf 0.72 early, shift 1.0, width -0.98 late",
+        "Trawl: feedback -0.61 early, varispeed -0.583, width -0.93",
+        "Velvet: tilt -0.93 early, gapLoss 0.78, width -0.9",
+        "Ground: shift 1.0 early, feedback -0.44, mix 0.37 early",
+        "Orbit: wow 0.93 early, flutter 0.51, mix 0.37 early",
+        "Blur: smear 0.91 early, tilt -0.84, mix 0.35 early",
+        "Breathe: duck -0.43 early, shield -0.43, mix 0.37 early",
+        "Distant: width -0.91 early, dubHpf 0.67, tilt -0.71",
+    ],
+    "satellite-canon": [
+        "Beaconing: dubCutoff -0.47 early, shift -0.75, width -1.0 late",
+        "Blaze: dubCutoff 0.7 early, dubRes 0.42, mix 0.36",
+        "Chrome: tilt 0.83 early, drive 0.63, mix 0.4 early",
+        "Ground: shift -0.333 early, feedback -0.44, mix 0.4 early",
+        "Throb: wow 0.88 early, flutter 0.51, mix 0.4 early",
+        "Tracer: head3Level 0.59 early, spring 0.65, width -0.92",
+        "Pocket: shield 0.69 early, duck 0.48, width -0.95",
+        "Island: width -1.0 early, smear 0.48",
+    ],
+    "spectral-postcard": [
+        "Dissolve: smear 0.5 early, gapLoss 0.44, mix 0.4 late",
+        "Foldback: head4Level -0.73 early, head2Level 0.37, width -0.95",
+        "Polish: tilt 0.84 early, wear -0.51, mix 0.4 early",
+        "Ground: shift 0.583 early, feedback -0.44, mix 0.4 early",
+        "Orbit: wow 0.6 early, flutter 0.51, mix 0.4 early",
+        "Clang: dubRes 0.31 early, spring 0.65, mix 0.38 early",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Centre: width -1.0 early, crossFeed -0.59",
+    ],
+    "minor-miracle": [
+        "Answer: shift -0.5 early, varispeed 0.25, width -1.0 late, crossFeed -0.48",
+        "Throw: feedback 0.16, dubRes 0.34 late, mix 0.39 early",
+        "Smoke: gapLoss 0.58 early, tilt -0.86, width -0.94",
+        "Ground: shift -0.25 early, feedback -0.44, mix 0.39 early",
+        "Orbit: wow 0.78 early, flutter 0.51, mix 0.39 early",
+        "Tuft: smear 0.65 early, tilt -0.63, width -0.94",
+        "Breathe: duck -0.43 early, shield -0.43, mix 0.37 early",
+        "Distant: width -0.91 early, dubHpf 0.67, tilt -0.71",
+    ],
+    "whales-at-midnight": [
+        "Breach: dubRes 0.28 early, wow 0.76, varispeed 0.833 late",
+        "Pod: feedback 0.17 early, head2Level -0.73 late, mix 0.36 early",
+        "Smoke: gapLoss 0.58 early, tilt -0.86, width -0.94",
+        "Ground: shift 0.417 early, feedback -0.44, mix 0.39 early",
+        "Seasick: wow 0.78 early, flutter 0.51, mix 0.39 early",
+        "Blur: smear 0.91 early, tilt -0.84, mix 0.35 early",
+        "Pocket: shield 0.69 early, duck 0.48, width -0.95",
+        "Room: width 0.91 early, spring 0.47, mix 0.39 early",
+    ],
+    "cathedral-of-ice": [
+        "Thaw: drive 0.7 early, tilt -0.88, width -1.0 late",
+        "Choke: feedback -0.75 early, dubCutoff -0.63, width -0.96",
+        "Velvet: tilt -0.93 early, gapLoss 0.78, width -0.9",
+        "Ground: shift -1.0 early, feedback -0.44, mix 0.35 early",
+        "Waver: wow 0.93 early, flutter 0.51, mix 0.35 early",
+        "Blizzard: wow 0.71 early, flutter 0.53, mix 0.35",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Centre: width -1.0 early, crossFeed -0.59",
+    ],
+    "stairwell-duet": [
+        "Reply: crossFeed -0.75 early, shift 0.67, width -0.99 late",
+        "Split: head2Level -0.73 early, head3Level 0.59, width -0.96",
+        "Chrome: tilt 0.83 early, drive 0.63, mix 0.4 early",
+        "Ground: shift 0.333 early, feedback -0.44, mix 0.4 early",
+        "Throb: wow 0.88 early, flutter 0.51, mix 0.4 early",
+        "Clang: dubRes 0.31 early, spring 0.65, mix 0.38 early",
+        "Breathe: duck -0.43 early, shield -0.43, mix 0.37 early",
+        "Distant: width -0.91 early, dubHpf 0.67, tilt -0.71",
+    ],
+    "alleyway-opera": [
+        "Curtains: varispeed -0.583 early, dubHpf 0.49, width -0.94 late",
+        "Dry: feedback -0.49 early, mix -0.39, width -0.7",
+        "Smoke: gapLoss 0.58 early, tilt -0.86, width -0.94",
+        "Ground: shift 0.583 early, feedback -0.44, mix 0.37 early",
+        "Tremor: wow 0.78 early, flutter 0.51, mix 0.37 early",
+        "Balcony: spring 0.75 early, springDecay 0.45, mix 0.36",
+        "Pocket: shield 0.69 early, duck 0.48, width -0.95",
+        "Room: width 0.91 early, spring 0.47, mix 0.37 early",
+    ],
+    "sleepwalking-bells": [
+        "Lucid: wow -0.34 early, tilt 0.85, mix 0.4 late",
+        "Vigour: drive 0.32 early, feedback -0.41, width -0.95",
+        "Polish: tilt 0.84 early, wear -0.51, mix 0.4 early",
+        "Ground: shift -0.417 early, feedback -0.44, mix 0.4 early",
+        "Orbit: wow 0.6 early, flutter 0.51, mix 0.4 early",
+        "Blur: smear 0.91 early, tilt -0.84, mix 0.35 early",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Centre: width -1.0 early, crossFeed -0.59",
+    ],
+    "surf-rifle": [
+        "Splash: drive 0.62 early, springDecay 0.5, mix 0.41 late",
+        "Throw: feedback 0.47 early, dubRes -0.26 late, mix 0.37 early",
+        "Chrome: tilt 0.83 early, drive 0.63, mix 0.4 early",
+        "Twang: wow 0.87 early, flutter 0.67, width -0.91",
+        "Waver: wow 0.88 early, flutter 0.51, mix 0.4 early",
+        "Drain: spring -0.79 early, springDecay -0.48, width -0.95",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Room: width 0.91 early, spring 0.47, mix 0.4 early",
+    ],
+    "silver-stairwell": [
+        "Spiral: varispeed 0.583 early, springDecay 0.47, width -0.98 late",
+        "Glitter: dubHpf 0.51 early, head3Level -0.58, width -0.89",
+        "Velvet: tilt -0.93 early, gapLoss 0.78, width -0.9",
+        "Leap: varispeed 0.583 early, shift 0.417, mix 0.39 early",
+        "Orbit: wow 0.93 early, flutter 0.51, mix 0.39 early",
+        "Mist: smear 0.84 early, tilt -0.8, mix 0.36 early",
+        "Breathe: duck -0.43 early, shield -0.43, mix 0.37 early",
+        "Distant: width -0.91 early, dubHpf 0.67, tilt -0.71",
+    ],
+    "cistern-kick": [
+        "Flood: spring 0.36 early, headBump 0.58, mix 0.4 late",
+        "Choke: feedback -0.75 early, dubCutoff -0.63, width -0.96",
+        "Smoke: gapLoss 0.58 early, tilt -0.86, width -0.94",
+        "Leap: varispeed 0.583 early, shift 0.417, mix 0.4 early",
+        "Throb: wow 0.78 early, flutter 0.51, mix 0.4 early",
+        "Plunge: springDecay 0.55 early, dubRes 0.24, mix 0.36",
+        "Pocket: shield 0.69 early, duck 0.48, width -0.95",
+        "Room: width 0.91 early, spring 0.47, mix 0.4 early",
+    ],
+    "brushes-on-tin": [
+        "Bronze: bias -0.53 early, tilt -0.81, mix 0.4 late",
+        "Brake: feedback -0.66 early, varispeed -0.55, width -0.89",
+        "Chrome: tilt 0.83 early, drive 0.63, mix 0.4 early",
+        "Sweep: head1Time 0.08 early, feedback -0.24, width -0.95",
+        "Orbit: wow 0.88 early, flutter 0.51, mix 0.4 early",
+        "Drain: spring -0.79 early, springDecay -0.48, width -0.95",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Centre: width -1.0 early, crossFeed -0.59",
+    ],
+    "hammock-reggae": [
+        "Sway: wow 0.56 early, springDecay 0.49, width -0.98 late",
+        "Dry: feedback -0.49 early, mix -0.39, width -0.7",
+        "Polish: tilt 0.84 early, wear -0.51, mix 0.37 early",
+        "Leap: varispeed 0.583 early, shift 0.417, mix 0.37 early",
+        "Orbit: wow 0.6 early, flutter 0.51, mix 0.37 early",
+        "Laze: springDecay 0.54 early, varispeed -0.417, mix 0.33",
+        "Breathe: duck -0.43 early, shield -0.43, mix 0.37 early",
+        "Room: width 0.91 early, spring 0.47, mix 0.37 early",
+    ],
+    "spaghetti-moon": [
+        "Draw: head1Time 0.14 early, springDecay 0.52, mix 0.36 late",
+        "Duet: head1Level -0.72 early, head3Level 0.61, mix 0.34",
+        "Smoke: gapLoss 0.58 early, tilt -0.86, width -0.94",
+        "Leap: varispeed 0.75 early, shift 0.417, mix 0.4 early",
+        "Seasick: wow 0.78 early, flutter 0.51, mix 0.4 early",
+        "Tin: springDecay -0.46 early, tilt 0.73, mix 0.35 early",
+        "Pocket: shield 0.69 early, duck 0.48, width -0.95",
+        "Room: width 0.91 early, spring 0.47, mix 0.4 early",
+    ],
+    "dented-water-tower": [
+        "Dent: flutter 0.5 early, springDecay -0.44, width -0.98 late",
+        "Crush: drive 0.68, bias -0.5 late, mix 0.37 early",
+        "Polish: tilt 0.84 early, wear -0.51, mix 0.38 early",
+        "Leap: varispeed 0.583 early, shift 0.417, mix 0.38 early",
+        "Waver: wow 0.6 early, flutter 0.51, mix 0.38 early",
+        "Patch: wear -0.35 early, springDecay -0.49, width -0.95",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Centre: width -1.0 early, crossFeed -0.59",
+    ],
+    "thunder-sheet": [
+        "Rumble: headBump 0.48 early, varispeed -0.42, width -1.0 late",
+        "Roar: drive 0.47 early, dubHpf -0.41, width -0.91",
+        "Velvet: tilt -0.93 early, gapLoss 0.78, width -0.9",
+        "Drop: varispeed -0.417 early, headBump 0.45, mix 0.38 early",
+        "Throb: wow 0.93 early, flutter 0.51, mix 0.4 early",
+        "Mist: smear 0.84 early, tilt -0.8, mix 0.36 early",
+        "Breathe: duck -0.43 early, shield -0.43, mix 0.37 early",
+        "Distant: width -0.91 early, dubHpf 0.67, tilt -0.71",
+    ],
+    "china-cup-roll": [
+        "Trill: dubRes 0.42 early, flutter 0.73, mix 0.4 late",
+        "Pulse: feedback 0.18, crossFeed 0.48 late, mix 0.4 early",
+        "Chrome: tilt 0.83 early, drive 0.63, mix 0.4 early",
+        "Drop: varispeed -1.0 early, shift -0.417, mix 0.4 early",
+        "Tremor: wow 0.88 early, flutter 0.51, mix 0.4 early",
+        "Shrink: springDecay 0.18 early, spring -0.4, width -0.92",
+        "Pocket: shield 0.69 early, duck 0.48, width -0.95",
+        "Island: width -1.0 early, smear 0.48",
+    ],
+    "bowling-alley": [
+        "Skid: crossFeed -0.83 early, wow 0.61, mix 0.39 late",
+        "Choke: feedback -0.75 early, dubCutoff -0.63, width -0.96",
+        "Smoke: gapLoss 0.58 early, tilt -0.86, width -0.94",
+        "Strike: varispeed 0.583 early, head1Level -0.65, width -0.96",
+        "Orbit: wow 0.78 early, flutter 0.51, mix 0.4 early",
+        "Drain: spring -0.79 early, springDecay -0.48, width -0.95",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Centre: width -1.0 early, crossFeed -0.59",
+    ],
+    "dawn-in-reverse": [
+        "Sunrise: gapLoss -0.15 early, springDecay 0.4, mix 0.34 late",
+        "Clear: smear -0.73 early, duck -0.29, width -0.95",
+        "Chrome: tilt 0.83 early, drive 0.63, mix 0.36 early",
+        "Leap: varispeed 0.583 early, shift 0.417, mix 0.36 early",
+        "Weave: wow 0.88 early, flutter 0.51, mix 0.36 early",
+        "Mist: smear 0.24 early, tilt -0.8, mix 0.36 early, outputGain -0.11",
+        "Breathe: duck -0.43 early, shield -0.43, mix 0.37 early",
+        "Distant: width -0.91 early, dubHpf 0.67, tilt -0.71",
+    ],
+    "snare-under-glass": [
+        "Crack: drive 0.73 early, shield -0.49, width -0.95 late, headBump -0.44",
+        "Dry: feedback -0.49 early, mix -0.39, width -0.7",
+        "Velvet: tilt -0.93 early, gapLoss 0.78, width -0.9",
+        "Ring: head1Time 0.04 early, springDecay 0.53, mix 0.38",
+        "Swell: wow 0.93 early, flutter 0.51, mix 0.4 early",
+        "Tin: springDecay -0.46 early, tilt 0.73, mix 0.35 early",
+        "Pocket: shield 0.69 early, duck 0.48, width -0.95",
+        "Island: width -1.0 early, smear 0.48",
+    ],
+    "chapel-exit": [
+        "Ascend: shift 0.417 early, varispeed 0.417, springDecay -0.6 late, mix 0.36",
+        "Blaze: dubCutoff 0.7 early, dubRes 0.42, mix 0.36",
+        "Smoke: gapLoss 0.58 early, tilt -0.86, width -0.94",
+        "Leap: varispeed 0.583 early, shift 0.417, mix 0.36 early",
+        "Seasick: wow 0.78 early, flutter 0.51, mix 0.36 early",
+        "Vespers: spring -0.76 early, springDecay -0.61, width -0.96",
+        "Duck: duck 0.78 early, envSens 0.49, width -0.93",
+        "Centre: width -1.0 early, crossFeed -0.59",
+    ],
+}
 
 
 def rewritten(stem: str, preset: dict) -> dict:
-    kept = own_routes(preset)
-    names, macro_routes = build_macros(stem, preset)
-    return set_macros(preset, names, kept + macro_routes[: max(0, SLOTS - FREE - len(kept))])
+    moves = DESIGN[stem]
+    return set_macros(preset, names_of(moves), own_routes(preset) + line_routes(moves, RESPONSES))
 
 
 if __name__ == "__main__":
-    sys.exit(main(PRESETS, rewritten, slots=SLOTS, free=FREE, table=DESIGN))
+    sys.exit(main(PRESETS, rewritten, slots=32, free=4, table=DESIGN, exact=True))
