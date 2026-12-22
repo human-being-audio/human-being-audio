@@ -37,7 +37,4 @@ std::string serialiseRoutes(const ModRoutes& routes);
 std::optional<MacroNames> parseMacroNames(std::string_view json);
 std::string serialiseMacroNames(const MacroNames& names);
 
-std::optional<ModCurves> parseModCurves(std::string_view json);
-std::string serialiseModCurves(const ModCurves& curves);
-
 } // namespace rm

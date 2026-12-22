@@ -12,6 +12,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -91,6 +92,9 @@ class Pictured {
     Cached now_{}, rest_{};
 };
 
+// Moves the velvet window to `x` on a picture that draws a window of `ms` milliseconds at `xOfMs(ms)`: Window, or while
+// Window Sync is on the Window Beats drawn nearest, keeping the one set where others are drawn in the same place.
+void setWindowAt(Context& ctx, float x, const std::function<float(double ms)>& xOfMs, double ms);
 std::vector<hba::kit::GridLine> timeLines();
 std::vector<hba::kit::GridLine> toneDbLines();
 float spectrumAt(const std::array<float, Visuals::kSpectrumBands>& bands, float hz);
