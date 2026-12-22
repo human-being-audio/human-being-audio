@@ -1,0 +1,22 @@
+focus 9
+tick 30
+expect presets.count 100
+expect presets.in.Pirate_Radio 10
+down 568 495
+up 568 495
+tick 10
+down 148 535
+up 148 535
+tick 15
+expect filt1Hz 620 0.1
+expect detune 24 0.1
+expect macro1 0 0.01
+note on
+tick 10
+down 148 776
+drag 148 686
+up 148 686
+tick 10
+expect macro1 0.5 0.03
+note off
+expect gestures 0
