@@ -11,7 +11,7 @@
 
 namespace kd {
 // Kick, snare, clap, closed hat, open hat and tom, then three Flex pads that hold any family.
-inline constexpr std::size_t kPads = kPadCount, kFlex = 6, kSteps = 16, kLabels = 17, kChokeGroups = 4;
+inline constexpr std::size_t kPads = kPadCount, kFlex = 6, kSteps = 16, kLabels = 17;
 inline constexpr std::uint8_t kOtherDrum = 6;
 // A step's velocity is 1 to 127. Zero is a rest.
 struct Pattern {

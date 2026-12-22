@@ -9,10 +9,10 @@ const manual: ProductManual = {
   ],
   quickStart: [
     "Insert Livecut Redux on a track or bus with a drum break and press play in your host. It cuts while the host plays; stopped, the input passes through dry and you can click any captured bar to audition it.",
-    "Start with Phrase Player and let four bars play. The first pad sets Chance and End bias. The second shapes the selected gesture. Click Classic for the eight original cutting modes. Click Phrase Player to return with your pins, pad settings, seed and effects intact.",
+    "Start with Phrase Player and let four bars play. The first pad sets Chance and End bias. The second shapes the selected gesture. Click Classic for the eight original cutting modes. Click Phrase Player to return with your pins, pad settings, seed and effects intact. Click Pads for eight moves you play by hand.",
     "Tap SEED on the stage (or use the ‹ and › seed history arrows) to try new rhythmic variations, tap Mutate in the top bar for level-checked patch variations, and tap or hold HOLD to lock the current bar or phrase.",
     "Open Slice → Envelope and drag the Attack, Release or Gate rails under the current slice. Use Freeze view to edit against one cut while the music keeps playing.",
-    "Hover the Recent Bars strip to pause incoming tiles, click any bar to audition it, click a tile’s corner dot to pin up to four keepers, or drag any tile, horizontal multi-bar selection, or Quick Export pad (1B, 2B, 4B, PHR) straight into your DAW as a WAV.",
+    "Hover the Recent Bars strip to pause incoming tiles, click any bar to audition it, click a tile’s corner dot to pin up to four keepers, or drag any tile, horizontal multi-bar selection, or Quick Export pad (1B, 2B, 4B, 8B, and PHR, or MID on Pads) straight into your DAW as a WAV (MID as a MIDI file).",
     "Open the library from the preset name to explore the 100 factory presets and move their eight macros.",
   ],
   examples: [
@@ -56,14 +56,14 @@ const manual: ProductManual = {
   layout: [
     "The window follows the studio layout: the top bar (preset library, Mutate with adjustable amount, A/B, Undo/Redo, level meter and editor scale), the stage, the deck of pages and the macro bar.",
     "In a classic preset, across the top of the stage sit the one-click eight-mode strip and the modulation source strip (Mod 1, Mod 2, Phrase, Random, Wheel, AT, Slide and Matrix). Beneath them is the live performance strip: seed back/reseed/forward, Grid, Bars, De-click, Hold (tap to latch, press-and-hold for momentary hold), Mix and Play (Always or Held).",
-    "In the centre of the stage, the live Cuts and Input lanes draw each block as a band and each cut as a card holding the waveform slice it replays, with repeats in Livecut’s light threaded to their source below and the rest of the phrase drawn fainter as an exact forecast. Beneath the lanes sits the Rolling Bar Capture strip (up to 16 recent bars plus 4 pinned clips) beside the Quick Export corner (1B, 2B, 4B, PHR). Along the stage’s foot are six stations — Cut, Slice, Impact, Glitch, Resonance and Output — with clickable power dots on Impact, Glitch and Resonance for instant one-click bypass.",
+    "In the centre of the stage, the live Cuts and Input lanes draw each block as a band and each cut as a card holding the waveform slice it replays, with repeats in Livecut’s light threaded to their source below and the rest of the phrase drawn fainter as an exact forecast. Beneath the lanes sits the Rolling Bar Capture strip (up to 16 recent bars plus 4 pinned clips) beside the Quick Export corner (1B, 2B, 4B, 8B, and PHR, or MID on Pads). Along the stage’s foot are six stations — Cut, Slice, Impact, Glitch, Resonance and Output — with clickable power dots on Impact, Glitch and Resonance for instant one-click bypass.",
     "With Play set to Held, press and hold the input lane (or hold any MIDI note, or automate Cut) to cut on demand; release lets go on the next beat or bar. Livecut Redux opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size menu scales from 70 % to 200 %.",
   ],
   pages: [
     {
       title: "Cut",
       body: [
-        "Switch between Classic and Phrase Player above the grid without changing presets or closing the station you’re editing. Switching to Classic cancels an armed recording. The Perform preset uses macros 1 to 4 for pad automation. If you start from a Classic preset, its macros keep their assignments. To automate the independent pads, route a macro to Player Chance, Player End Bias, Player Shape X or Player Shape Y in Matrix.",
+        "Switch between Classic, Phrase Player and Pads above the grid without changing presets or closing the station you’re editing. Switching to Classic cancels an armed recording. The Perform preset uses macros 1 to 4 for pad automation. If you start from a Classic preset, its macros keep their assignments. To automate the independent pads, route a macro to Player Chance, Player End Bias, Player Shape X or Player Shape Y in Matrix.",
         "In Phrase Player, Stretch leaves the first 6 to 60 ms intact and lengthens the decay by up to seven times. Reply samples an accent for a pitched answer. Every downbeat stays clean. Choose Flip to exchange hits at their original speed. Open Sampler FX to add grain tails or 12-bit sampler colour to the finished cuts. Both mixes start at zero.",
         "Tap a beat to pin a gesture and its pad settings. Tap again to leave the beat clean and once more to follow the seed. Write next pass records the decisions over the next complete four bars with the editor open. Leave the transport running through all four bars. Recent Bars keeps the rendered audio.",
         "In the classic presets the Cut station holds three tabs: Mode (which automatically displays the active mode’s controls with no extra confirmation click), Phrase and Feel. Flip and Phrase Player have Mode and Feel. Switching modes on the stage switches the Mode tab immediately and crossfades on the next beat.",
@@ -74,10 +74,19 @@ const manual: ProductManual = {
       sections: ["Cut"],
     },
     {
+      title: "Pads",
+      body: [
+        "Pads puts eight moves on the stage, each cut from the audio that has just played. Press a pad, slide from one to the next, or play MIDI notes 36 to 43. First Response, the preset a new instance opens on, passes the input through until you press one.",
+        "Hold plays a pad while you press it, Latch turns it on and off, and Once plays its steps a single time. With Play set to Always, the Auto pad plays between presses. Locked keeps the steps on the grid, Groove follows the timing of the hits coming in, and Free uses Swing and Scatter.",
+        "Right-click a pad to select it without playing it. Click the steps under the pads to choose where it plays; the other steps let the input through. A pattern is 4, 8 or 16 steps long.",
+        "On the Cut station, choose each pad’s move, the grid it launches and releases on, and the beats Keep leaves untouched. MID in Quick Export drags out the last full 4/4 bar of pad playing as MIDI notes.",
+      ],
+    },
+    {
       title: "Slice",
       body: [
         "Envelope shows the peaks of the current stereo output cut. The playhead shows how much you’ve heard. Freeze view holds the picture until you click Follow live. The trace shows an edit preview while you drag. In Phrase Player, Flip and Tape Splice the envelope shapes edited beats only. Clean beats play through. Classic Rush, Loops and Tape Stops bypass the envelope.",
-        "Envelope shapes each cut’s amplitude directly from the same curve the engine runs: De-click sets the overlap crossfade and micro-fade floor (default 3.0 ms) that removes clicks on repeats without a zero-sample notch; Attack and Release shape each slice’s onset and fade-out along a Smooth (raised cosine), Tight (exponential) or Linear curve; Repeat Decay steps down successive repeats in a block so stutters and rolls breathe naturally; Gate and Fill Gate set the sounding share of regular and fill slices; Accent lifts downbeats and softens ghost notes. Drag Attack, Release and Gate right on the envelope graph.",
+        "Envelope shapes each cut’s amplitude directly from the same curve the engine runs: De-click sets the overlap crossfade and micro-fade floor (default 3.0 ms) that removes clicks on repeats without a zero-sample notch; Attack and Release shape each slice’s onset and fade-out along a Smooth (raised cosine), Tight (exponential) or Linear curve; Repeat Decay steps down successive repeats in a block so stutters and rolls breathe naturally; Gate and Fill Gate set the sounding share of regular and fill slices; Accent lowers each cut by a random amount, up to 2.5 dB, and lifts none. Drag Attack, Release and Gate right on the envelope graph.",
         "Scatter draws each cut’s gain, pan and pitch between two bounds (a block’s first cut keeps its pitch). Drag the low and high corners of the pan-by-pitch box while watching this phrase’s cuts appear inside it. Pitch picks how a pitched cut plays, in Scatter and on the Bounce and Rush pages. Tape moves its pitch and speed together, so a cut pitched up rushes on into what comes after its slice, or falls silent where nothing is recorded yet, and Bounce’s halftime bar drops an octave. Stretch moves each alone: a pitched repeat plays the same slice at the break’s speed, and a halftime bar stays in the break’s key. Stretch adds no latency. It uses more CPU than Tape while a stretched cut plays.",
       ],
       sections: ["Slice"],
@@ -85,14 +94,14 @@ const manual: ProductManual = {
     {
       title: "Impact",
       body: [
-        "Every cut triggers a modulation envelope (Mod Attack up, Mod Decay down to −60 dB) that drives Filter, Drive and Shift. Impact’s three tabs are Filter (Low-pass, Band-pass, High-pass, Suction’s squeezed band, or Sweep’s tuned rolling tail; drag Cutoff and Resonance on the curve), Drive (six anti-aliased shapes: Drive, Wavefold, Digital Wrap, Rectifier, Soft Bounce and Asym 4:1), and Transient (attack and sustain shaping per cut, alongside the interactive Mod Envelope graph). Each tab has its own On switch, Mix and per-block Chance, and Impact’s stage power dot toggles the active effects together.",
+        "Every cut triggers a modulation envelope (Mod Attack up, Mod Decay down to −60 dB) that drives Filter, Drive and Shift. Impact’s three tabs are Filter (Low-pass, Band-pass, High-pass, Suction’s squeezed band, or Sweep’s tuned rolling tail; drag Cutoff and Resonance on the curve), Drive (six anti-aliased shapes: Drive, Wavefold, Digital Wrap, Rectifier, Soft Bounce and Asym 4:1), and Transient (attack and sustain shaping per cut, alongside the interactive Mod Envelope graph). Each tab has its own On switch, Mix and per-cut Chance, and Impact’s stage power dot toggles the active effects together.",
       ],
       sections: ["Impact"],
     },
     {
       title: "Glitch",
       body: [
-        "Glitch has two tabs: Crusher & Comb and Shift. Crusher lowers bit depth and sample-and-hold rate across each block between Low and High bounds; Comb sweeps a Feedforward or Feedback delay between its bounds. Shift applies ring modulation or frequency shifting to the cuts, struck by the cut modulation envelope (Shift Env) and stepped across repeats (Shift Repeat), with its own Chance and Mix.",
+        "Glitch has three tabs: Crush + Comb, Shift and Sampler. Crusher lowers bit depth and sample-and-hold rate across each block between Low and High bounds; Comb sweeps a Feedforward or Feedback delay between its bounds. Shift applies ring modulation or frequency shifting to the cuts, struck by the cut modulation envelope (Shift Env) and stepped across repeats (Shift Repeat), with its own Chance and Mix. Sampler adds grain tails and 12-bit sampler colour, each with its own mix.",
       ],
       sections: ["Glitch"],
     },

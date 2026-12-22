@@ -94,6 +94,22 @@ TEST_CASE("The stage's forecast of a phrase is the phrase the plug-in then cuts"
     checkDrawnIsPlayed("jungle-break-chopper.json", true);
 }
 
+TEST_CASE("The phrase is forecast again when a route's second source changes", "[ui]") {
+    auto harness = std::make_unique<lc::ui::Harness>();
+    REQUIRE(harness->loadFile(presetPath("jungle-break-chopper.json")));
+    harness->refreshVisuals();
+    lc::ui::Context ctx(*harness);
+    auto& forecaster = lc::ui::forecaster(ctx);
+    const auto before = forecaster.key(ctx);
+    REQUIRE(forecaster.key(ctx) == before);
+    auto route = harness->modRoute(0);
+    route.via = lc::ModSource::macro2;
+    harness->beginMatrixEdit();
+    harness->setModRoute(0, route);
+    harness->endMatrixEdit();
+    CHECK(forecaster.key(ctx) != before);
+}
+
 TEST_CASE("The stage's playhead is the host's beat at the sample heard", "[ui][truth]") {
     auto harness = std::make_unique<lc::ui::Harness>();
     REQUIRE(harness->loadFile(presetPath("jungle-steppers-tight.json")));

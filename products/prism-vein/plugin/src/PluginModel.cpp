@@ -83,9 +83,10 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
         mix(&c.mask, sizeof c.mask);
     }
     for (const auto& r : preset.routes) {
-        const auto src = static_cast<int>(r.source), dest = static_cast<int>(r.dest);
+        const auto src = static_cast<int>(r.source), dest = static_cast<int>(r.dest), via = static_cast<int>(r.via);
         mix(&src, sizeof src);
         mix(&dest, sizeof dest);
+        mix(&via, sizeof via);
         mix(&r.amount, sizeof r.amount);
         mix(&r.map.count, sizeof r.map.count);
         for (int i = 0; i < std::clamp(r.map.count, 0, hba::dsp::kMaxMapPoints); ++i)

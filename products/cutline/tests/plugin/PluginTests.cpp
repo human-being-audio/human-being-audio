@@ -734,6 +734,20 @@ TEST_CASE("The audition kit rings out inside the reported host tail", "[plugin][
 
     proc.state.getParameter("audition")->setValueNotifyingHost(1.0f);
     proc.state.getParameter("auditionGain")->setValueNotifyingHost(1.0f);
+    const double asSet = proc.getTailLengthSeconds();
+    double atLeast = 0.0;
+    const auto lengthen = [&](ModSource source) {
+        ModRoutes routes{};
+        routes[0] = {source, destOf(voiceParam(7, kit::Field::decay)), 1.0f, {}};
+        proc.matrix.setRoutes(routes);
+        atLeast = asSet;
+    };
+    SECTION("The kit as set") {}
+    SECTION("A macro lengthens a drum") {
+        lengthen(macroSource(0));
+        proc.state.getParameter("macro1")->setValueNotifyingHost(1.0f);
+    }
+    SECTION("The hit's velocity lengthens a drum") { lengthen(ModSource::velocity); }
     const double reported = proc.getTailLengthSeconds();
     REQUIRE(reported > 0.0);
     REQUIRE(reported < 60.0);
@@ -767,6 +781,7 @@ TEST_CASE("The audition kit rings out inside the reported host tail", "[plugin][
          << measured << " s after the strike, but the reported tail is " << reported
          << " s; make kit::tailSeconds() cover the longest voice");
     CHECK(measured <= reported);
+    CHECK(measured > atLeast); // a route that lengthens a drum is heard past the kit's own tail
 }
 
 TEST_CASE("cutline renders a mono host block beyond the prepared size", "[plugin][oversized]") {

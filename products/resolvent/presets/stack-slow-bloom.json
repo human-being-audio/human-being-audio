@@ -111,7 +111,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Thin",
+        "Dawn",
         "Sudden",
         "Loosen",
         "Drift",
@@ -134,7 +134,7 @@
         {
             "source": "Macro 1",
             "dest": "stack",
-            "amount": -1.0,
+            "amount": -0.96,
             "map": [
                 [
                     0.0,
@@ -144,7 +144,7 @@
                 ],
                 [
                     0.5,
-                    0.62,
+                    0.75,
                     0.0,
                     "smooth"
                 ],
@@ -158,8 +158,33 @@
         },
         {
             "source": "Macro 1",
-            "dest": "width",
-            "amount": -0.61
+            "dest": "bloom",
+            "amount": 0.64,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.2,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "shift",
+            "amount": 0.292
         },
         {
             "source": "Macro 2",
@@ -241,6 +266,31 @@
             "source": "Macro 5",
             "dest": "shade",
             "amount": -0.889
+        },
+        {
+            "source": "Macro 5",
+            "dest": "width",
+            "amount": -0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 6",

@@ -82,8 +82,6 @@ using hba::core::modScaleOf;
 inline constexpr int kModDestCount = ModMatrix::kDestCount;
 using ModDest = ModMatrix::Dest;
 using ModDestInfo = ModMatrix::DestInfo;
-inline constexpr auto& kModDests = ModMatrix::kDests;
-inline constexpr auto& kModDestIndex = ModMatrix::kDestIndex;
 
 constexpr const ModDestInfo& modDestInfo(ModDest dest) { return ModMatrix::destInfo(dest); }
 constexpr std::optional<ModDest> modDestFor(ParamId id) { return ModMatrix::destFor(id); }

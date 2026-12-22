@@ -49,8 +49,10 @@ bool PluginModel::imprintFileToSlot(const juce::File& file, int slot) {
         return false;
     // Up to 4 seconds is plenty for the analysis, so even a long file imprints at once.
     const auto loaded = hba::host::loadAudioFile(file, {.maxSeconds = 4.0, .mono = true});
-    if (!loaded.ok())
+    if (!loaded.ok()) {
+        tell("Audio file not loaded", hba::host::toJuce(loaded.error));
         return false;
+    }
     const CornerSpec corner = imprintFromAudio(loaded.audio.channels[0], loaded.audio.sampleRate);
     recordUndoBoundary();
     // The whole name: each place that draws it fits it to its own width (a screen reader hears it all).
@@ -70,7 +72,8 @@ void PluginModel::browseImprintAudioSlot(int slot) {
     fileChooser_->launchAsync(flags, [this, alive, clampedSlot](const juce::FileChooser& chooser) {
         if (!*alive)
             return;
-        imprintFileToSlot(chooser.getResult(), clampedSlot);
+        if (const auto file = chooser.getResult(); file != juce::File{}) // none when the player cancels
+            imprintFileToSlot(file, clampedSlot);
     });
 }
 

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A preset cut through the engine off the audio thread, for the library's prints: a synthetic break played from bar
-// 0 at a fixed tempo, cut by the Cutter with the modulation runtime answering it (Live mode, Play: Always), through
-// the output stage. Not real time: it allocates.
+// A preset played through the engine off the audio thread, for the library's prints and Mutate's level: a synthetic
+// break from bar 0 at a fixed tempo, cut by the Cutter with the modulation runtime answering it (Live mode, Play:
+// Always) or, in a Pads preset, by its default pad with no key held, through the output stage. Not real time: it
+// allocates.
 #pragma once
 
 #include <lc/preset.h>

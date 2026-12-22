@@ -36,7 +36,6 @@ SLICER_GATE = {
     "Halftime": "X.....x....X....",
     "UKG": "X..x..X...x...X.",
     "Footwork": "X..x..X...x.X...",
-    "Stepper": "x.Xx..X.x.Xx..X.",
     "Electro": "X..x..X...X.x...",
     "Drill": "X.xx..X..x.X..x.",
     "Afro": "X..x..X...x.X...",

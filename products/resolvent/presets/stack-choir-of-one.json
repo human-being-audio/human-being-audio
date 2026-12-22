@@ -111,7 +111,7 @@
         "mod4Swing": 0.5
     },
     "macroNames": [
-        "Thin",
+        "Solo",
         "Loosen",
         "Bloom",
         "Drift",
@@ -134,7 +134,52 @@
         {
             "source": "Macro 1",
             "dest": "stack",
-            "amount": -1.0,
+            "amount": 0.6,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.75,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
+        },
+        {
+            "source": "Macro 1",
+            "dest": "texture",
+            "amount": -0.837
+        },
+        {
+            "source": "Macro 1",
+            "dest": "shift",
+            "amount": 0.292
+        },
+        {
+            "source": "Macro 2",
+            "dest": "morph",
+            "amount": -1.0
+        },
+        {
+            "source": "Macro 2",
+            "dest": "reach",
+            "amount": -0.8
+        },
+        {
+            "source": "Macro 2",
+            "dest": "width",
+            "amount": -0.86,
             "map": [
                 [
                     0.0,
@@ -155,21 +200,6 @@
                     "smooth"
                 ]
             ]
-        },
-        {
-            "source": "Macro 1",
-            "dest": "width",
-            "amount": -0.61
-        },
-        {
-            "source": "Macro 2",
-            "dest": "morph",
-            "amount": -1.0
-        },
-        {
-            "source": "Macro 2",
-            "dest": "reach",
-            "amount": -0.8
         },
         {
             "source": "Macro 3",
@@ -321,6 +351,31 @@
             "source": "Macro 7",
             "dest": "resolve",
             "amount": 0.6
+        },
+        {
+            "source": "Macro 7",
+            "dest": "width",
+            "amount": -0.86,
+            "map": [
+                [
+                    0.0,
+                    0.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.62,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    1.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ]
         },
         {
             "source": "Macro 8",

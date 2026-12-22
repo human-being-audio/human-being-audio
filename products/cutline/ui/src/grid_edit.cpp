@@ -11,9 +11,6 @@ Cell cellOf(const ResolvedStep& step) noexcept {
     Cell cell;
     if (!step.written)
         return cell;
-    cell.layer = step.layer;
-    cell.ratchet = step.ratchet;
-    cell.flam = step.flam;
     if (step.velocity == 0) {
         cell.look = CellLook::outline;
         return cell;
@@ -170,15 +167,10 @@ Tick tickAt(double beatsFromCellStart, bool grace) noexcept {
     Tick tick;
     tick.grace = grace;
     tick.beats = beatsFromCellStart;
-    if (at < -kEps) {
+    if (at < -kEps)
         tick.outside = -1;
-        tick.at = 0.0f;
-    } else if (at >= 1.0 - kEps) {
+    else if (at >= 1.0 - kEps)
         tick.outside = 1;
-        tick.at = 1.0f;
-    } else {
-        tick.at = static_cast<float>(std::max(0.0, at));
-    }
     return tick;
 }
 

@@ -18,7 +18,8 @@ juce::String padFileName(std::size_t pad, const Labels& labels, const juce::Stri
     return juce::File::createLegalFileName(number + " " + padRole(pad, labels, true) + " - " + sound);
 }
 
-std::vector<std::uint8_t> beatMidi(const Beat& beat, float swing, double bpm) {
+std::vector<std::uint8_t> beatMidi(const Beat& beat, const Params& params, const ModRoutes& routes, double bpm) {
+    const float swing = Matrix::apply(params, Matrix::sums(routes, restingSources(params)))[ParamId::swing];
     constexpr std::uint32_t ppq = 960, bar = 4 * ppq;
     std::array<std::uint32_t, kSteps + 1> at{};
     double beats = 0;

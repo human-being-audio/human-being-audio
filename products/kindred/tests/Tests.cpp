@@ -1217,6 +1217,46 @@ TEST_CASE("A refreshed map and an earlier saved kit follow a renamed hit by cont
     CHECK(copy.renderedPad(0).source);
 }
 
+TEST_CASE("A reopened project plays its dropped files with no map open and the editor never opened", "[kit-maps]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder f;
+    const auto cache = f.root.getChildFile("cache");
+    juce::MemoryBlock saved;
+    {
+        kd::Processor p(cache);
+        p.prepareToPlay(48000, 256);
+        auto& b = p.browser();
+        ready(b);
+        const auto ticket = b.assignFile(0, f.dir.getChildFile("Clip 3.wav"));
+        REQUIRE(ticket);
+        REQUIRE(untilWorkers([&] { return b.readyDrop(ticket).has_value(); }));
+        REQUIRE(b.renderedPad(0).source);
+        REQUIRE(p.session().mapId.isEmpty());
+        REQUIRE(p.session().location.isEmpty());
+        p.getStateInformation(saved);
+    }
+    // A host recalls a project before it prepares its instruments, or after.
+    const auto plays = [&](bool prepareFirst) {
+        kd::Processor p(cache);
+        if (prepareFirst)
+            p.prepareToPlay(48000, 256);
+        p.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        if (!prepareFirst)
+            p.prepareToPlay(48000, 256);
+        p.setNonRealtime(true);
+        return untilWorkers([&] {
+            juce::AudioBuffer<float> audio(2, 256);
+            audio.clear();
+            juce::MidiBuffer midi;
+            midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[0], 1.f), 0);
+            p.processBlock(audio, midi);
+            return audio.getMagnitude(0, 256) > .01f;
+        });
+    };
+    CHECK(plays(false));
+    CHECK(plays(true));
+}
+
 TEST_CASE("What the browser shows is kept with the session, and only the pin and the map mark it changed") {
     const juce::ScopedJuceInitialiser_GUI gui;
     struct Listener final : juce::AudioProcessorListener {
@@ -1458,6 +1498,24 @@ TEST_CASE("A still editor allocates and writes nothing, a print renders only whe
     pattern.variations[0][0][4] = 60;
     model.setPattern(pattern);
     CHECK(b.patternFile() != midi);
+
+    // The file swings as the pattern plays, whether Swing itself or a macro routed to it sets it.
+    pattern.variations[0][0][1] = 70;
+    model.setPattern(pattern);
+    const auto swungBy = [&](float swing, float macro) {
+        const auto set = p.currentParams();
+        auto params = set;
+        params[kd::ParamId::swing] = swing;
+        params[kd::macroParam(2)] = macro;
+        p.setParams(params);
+        juce::MemoryBlock bytes;
+        CHECK(b.patternFile().loadFileAsData(bytes));
+        p.setParams(set);
+        return bytes;
+    };
+    REQUIRE(kd::defaultMacroNames()[2] == "Swing");
+    CHECK(swungBy(0.f, 1.f) == swungBy(.6f, 0.f));
+    CHECK(swungBy(0.f, 1.f) != swungBy(0.f, 0.f));
 
     // Asked for, the beat's print renders and stays ready while nothing changes.
     model.renderExport(kd::ui::ExportKind::wav);

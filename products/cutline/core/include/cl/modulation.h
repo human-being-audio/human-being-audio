@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Cutline's modulation: its sources (the eight macros and the two Motion modulators), the destinations its
-// parameter table gives (hba/core/modulation.h derives them), the sixteen-slot matrix, the Motion modulators' time
-// and shape, and the macros' names.
+// Cutline's modulation: its sources (kModSources), the destinations its parameter table gives (hba/core/modulation.h
+// derives them), the matrix, the Motion modulators' time and shape, and the macros' names.
 //
-// Every destination is read once per block, at its start (ModTiming::block), as the rest of a block is: the engine
-// resolves its bars with the Density, Dynamics and Velocity the routes play, and the grid resolves with the same
-// values, which the engine reports.
+// A voice reads its destinations when it is struck, so velocity and random move each hit on its own. Every other
+// destination is read once per block, at its start: the engine resolves its bars with the Density, Dynamics and
+// Velocity the routes play, and the grid resolves with the same values, which the engine reports.
 #pragma once
 
 #include "cl/params.h"

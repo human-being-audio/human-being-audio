@@ -25,10 +25,7 @@ enum class CellLook : std::uint8_t {
 
 struct Cell {
     CellLook look = CellLook::empty;
-    Layer layer = Layer::groove; // the height an outline is drawn at
-    std::uint8_t velocity = 0;   // the velocity that will be emitted; 0 for empty and outline
-    std::uint8_t ratchet = 1;
-    bool flam = false;
+    std::uint8_t velocity = 0; // the velocity that will be emitted; 0 for empty and outline
 };
 
 Cell cellOf(const ResolvedStep& step) noexcept;
@@ -133,10 +130,9 @@ class DragGesture {
 
 // Timing ticks: one per note-on a lit cell produces, where it starts, from forEachHit.
 struct Tick {
-    float at = 0.0f;         // 0 = the cell's left edge (its straight-grid start), 1 = its right edge; clamped
     bool grace = false;      // a flam's early hit, drawn dimmer
-    std::int8_t outside = 0; // -1: the hit starts before the cell, +1: after it (drawn clamped, with an arrow)
-    double beats = 0.0;      // exactly where it starts, in beats from the cell's straight-grid start (not clamped)
+    std::int8_t outside = 0; // -1: the hit starts before the cell, +1: after it (drawn at its edge, with a notch)
+    double beats = 0.0;      // where it starts, in beats from the cell's straight-grid start
 };
 
 struct CellTicks {

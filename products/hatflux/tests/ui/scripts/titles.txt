@@ -159,7 +159,7 @@ down 783 180
 expect gestures 2
 drag 836 80
 expect shakerDensity 1
-expect shakerTone 12000 1
+expect shakerTone 15000 1
 up 836 80
 # From the spectrum by H, over its title and past the left edge.
 down 932 218

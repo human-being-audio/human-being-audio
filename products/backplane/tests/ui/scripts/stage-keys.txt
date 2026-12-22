@@ -1,0 +1,162 @@
+# Tab walks the stage in reading order after its top strip: each lane's row, Mute and Solo, the WAV corner, then the
+# seven plates. Return or Space presses each, and its name says what it is and what it holds.
+focus 0 0
+param splitMode 0
+param laneAMod1 1
+param laneAMod2 5
+param laneAGain 0
+param laneAWidth 0.95
+param laneBMod1 8
+param laneBMod2 7
+param laneCMod1 9
+param laneCMod2 11
+param laneCGain 0
+param curveDrive 0.45
+param filterMode 0
+tick 10
+named
+key Tab
+focused Previous preset
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+focused Audition
+key Tab
+focused Lane A row, SINES, LUT-ADAA, Z-Plane, +0.0 dB, width 95%
+key Return
+tick 4
+focused Lane A row, open, SINES
+key Tab
+focused Mute Lane A, off
+key Return
+tick 4
+expect laneAMute 1 0.01
+focused Mute Lane A, on
+key Space
+tick 4
+expect laneAMute 0 0.01
+focused Mute Lane A, off
+key Tab
+focused Solo Lane A, off
+key Space
+tick 4
+expect laneASolo 1 0.01
+focused Solo Lane A, on
+key Return
+tick 4
+expect laneASolo 0 0.01
+key Tab
+focused Lane B row, TRANSIENTS, Trans Chirp, Pedal Drive
+key Return
+tick 4
+focused Lane B row, open
+key Tab
+focused Mute Lane B, off
+key Return
+tick 4
+expect laneBMute 1 0.01
+key Return
+key Tab
+focused Solo Lane B, off
+key Return
+tick 4
+expect laneBSolo 1 0.01
+key Return
+key Tab
+focused Lane C row, NOISE, Bode Shift, 12-Pole Phaser
+key Return
+tick 4
+focused Lane C row, open
+key Tab
+focused Mute Lane C, off
+key Return
+tick 4
+expect laneCMute 1 0.01
+key Return
+key Tab
+focused Solo Lane C, off
+key Return
+tick 4
+expect laneCSolo 1 0.01
+key Return
+tick 4
+expect laneCMute 0 0.01
+expect laneCSolo 0 0.01
+key Tab
+focused Drag
+key Tab
+focused Split page, STN
+key Return
+tick 4
+focused Split page, open
+key Tab
+focused Lane A page, LUT-ADAA, Z-Plane
+key Return
+tick 4
+focused Lane A page, open
+key Tab
+focused Lane B page, Trans Chirp, Pedal Drive
+key Return
+tick 4
+focused Lane B page, open
+key Tab
+focused Lane C page, Bode Shift, 12-Pole Phaser
+key Return
+tick 4
+focused Lane C page, open
+key Tab
+focused LUT Lab page, Drive 45%
+key Return
+tick 4
+focused LUT Lab page, open
+key Tab
+focused Master page, LP
+key Return
+tick 4
+focused Master page, open
+key Tab
+focused Motion page
+key Return
+tick 4
+focused Motion page, open
+# The arrow keys step along the plates, and along a lane's row, Mute and Solo.
+key Right
+focused Split page
+key Left
+focused Motion page
+key Left
+focused Master page
+shift 1
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+focused Drag
+key Tab
+focused Solo Lane C
+shift 0
+key Left
+focused Mute Lane C
+key Left
+focused Lane C row
+key Left
+focused Solo Lane C
+# A name follows its values however they change.
+param laneCMute 1
+param laneCWidth 0.5
+tick 4
+key Left
+focused Mute Lane C, on
+key Left
+focused Lane C row, NOISE, Bode Shift, 12-Pole Phaser, +0.0 dB, width 50%
+param laneCMute 0
+param splitMode 1
+tick 4
+focused Lane C row, HIGH
