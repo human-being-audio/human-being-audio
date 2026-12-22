@@ -4,6 +4,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <numeric>
@@ -38,26 +39,44 @@ TEST_CASE("KroneckerScattering8 preserves Euclidean norm across all diffusion se
         CHECK(std::abs(x) == Catch::Approx(expectedMag).margin(1.0e-12));
 }
 
-TEST_CASE("PassiveEnergyTank keeps supercritical 8-line scattering feedback strictly bounded", "[dsp][scattering]") {
-    hba::dsp::PassiveEnergyTank tank;
-    tank.prepare(48000.0);
+TEST_CASE("PassiveEnergyTank settles a linear scattering loop that runs away without it", "[dsp][scattering]") {
+    constexpr double kLoopGain = 1.35;
+    constexpr double kCeiling = 0.5;
     const auto scatter = hba::dsp::KroneckerScattering8::make(1.0);
-
-    std::array<double, 8> state{0.8, -0.2, 0.4, 0.0, -0.5, 0.3, -0.1, 0.6};
-    double peak = 0.0;
-    for (int i = 0; i < 48000; ++i) {
-        scatter.apply(state);
-        const double g = tank.regulate(state, 0.5);
-        for (double& s : state) {
-            // Supercritical 1.35x loop gain regulated by passive tank + soft saturation.
-            s = std::tanh(1.35 * g * s);
-            REQUIRE(std::isfinite(s));
-            peak = std::max(peak, std::abs(s));
+    struct Energy {
+        double loudest = 0.0;
+        double last = 0.0;
+    };
+    // Nothing else in the loop limits it, so only the tank can hold it.
+    const auto play = [&](bool guarded, int passes) {
+        hba::dsp::PassiveEnergyTank tank;
+        tank.prepare(48000.0);
+        std::array<double, 8> state{0.8, -0.2, 0.4, 0.0, -0.5, 0.3, -0.1, 0.6};
+        Energy energy;
+        for (int i = 0; i < passes; ++i) {
+            scatter.apply(state);
+            const double g = guarded ? tank.regulate(state, kCeiling) : 1.0;
+            energy.last = 0.0;
+            for (double& s : state) {
+                s *= kLoopGain * g;
+                energy.last += s * s / 8.0;
+            }
+            energy.loudest = std::max(energy.loudest, energy.last);
         }
-    }
-    CHECK(peak <= 1.0);
-    CHECK(tank.gain() > 0.0);
-    CHECK(tank.gain() <= 1.0);
+        return energy;
+    };
+
+    CHECK(play(false, 200).last > 1.0e20);
+    const auto held = play(true, 48000);
+    // It rests where the tank's gain, 1 / (0.5 + energy / ceiling), undoes the loop's.
+    CHECK(held.last == Catch::Approx(kCeiling * (kLoopGain - 0.5)).epsilon(1.0e-6));
+    CHECK(held.loudest < 30.0);
+
+    hba::dsp::PassiveEnergyTank quiet;
+    quiet.prepare(48000.0);
+    for (int i = 0; i < 48000; ++i)
+        quiet.regulate(std::array<double, 8>{0.4, -0.4, 0.4, -0.4, 0.4, -0.4, 0.4, -0.4}, kCeiling);
+    CHECK(quiet.gain() == 1.0);
 }
 
 TEST_CASE("Dark Velvet Noise contour morphs from exponential decay to reverse suction swell", "[dsp][scattering]") {
