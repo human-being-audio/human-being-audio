@@ -1,0 +1,165 @@
+# A press outside a stage card's plot changes nothing: its title, its model's name, a readout, the room around the plot.
+# By pointer and by finger, once and twice (a double-click in a plot resets it). A drag that starts in a plot still runs
+# past its edges.
+param excPos 0.28
+param excForce 0.72
+param wgDispersion 0.22
+param morph 0.3
+param formantVowel 0.35
+param formantSkirt 0.48
+param filtModel 1
+param filtCutoff 8500
+param filtRes 0.2
+param bodyMorph 0.25
+param bodyInharm 0.1
+tick 12
+# The string's title, by pointer: a click, a double-click, a drag down into its plot, Shift for Dispersion.
+down 102 84
+expect gestures 0
+up 102 84
+dbl 102 84
+down 102 84
+drag 300 220
+up 300 220
+shift 1
+down 102 84
+up 102 84
+shift 0
+# Alt from the title leaves the picked source's depth alone (M1 to Strike Position, the preset's fourth route).
+alt 1
+down 102 84
+drag 102 200
+up 102 200
+alt 0
+expect route.4.amount 0.14 0.0005
+# Beside its plot.
+down 30 200
+up 30 200
+# MORPH and its readout, at either end of the rail.
+down 54 400
+expect gestures 0
+up 54 400
+dbl 54 400
+down 575 400
+expect gestures 0
+up 575 400
+# FORMANT SKIRT and the filter's name.
+down 655 84
+expect gestures 0
+up 655 84
+dbl 655 84
+down 775 84
+expect gestures 0
+drag 820 160
+up 820 160
+dbl 775 84
+# 16-MODE BODY, its material's name and its readout.
+down 655 297
+expect gestures 0
+drag 760 340
+up 760 340
+dbl 655 297
+down 890 297
+expect gestures 0
+up 890 297
+down 660 405
+expect gestures 0
+up 660 405
+# CHAMBER BLOOM opens its page and no more.
+down 985 297
+expect gestures 0
+up 985 297
+tick 30
+# With Touch Play on, a title plays nothing.
+param touchPlay 1
+tick 12
+down 102 84
+expect gestures 0
+up 102 84
+param touchPlay 0
+tick 12
+# By finger.
+touch on
+tick 5
+finger 1 down 102 84
+expect gestures 0
+finger 1 up 102 84
+finger 1 down 102 84
+finger 1 up 102 84
+finger 1 down 54 400
+expect gestures 0
+finger 1 up 54 400
+finger 1 down 655 84
+expect gestures 0
+finger 1 drag 700 160
+finger 1 up 700 160
+finger 1 down 775 84
+expect gestures 0
+finger 1 up 775 84
+finger 1 down 655 297
+expect gestures 0
+finger 1 up 655 297
+finger 1 down 985 297
+finger 1 up 985 297
+touch off
+tick 30
+expect excPos 0.28 0.0005
+expect excForce 0.72 0.0005
+expect wgDispersion 0.22 0.0005
+expect morph 0.3 0.0005
+expect formantVowel 0.35 0.0005
+expect formantSkirt 0.48 0.0005
+expect filtCutoff 8500
+expect filtRes 0.2 0.0005
+expect bodyMorph 0.25 0.0005
+expect bodyInharm 0.1 0.0005
+expect gestures 0
+# A drag from the string's plot, up over the title and out of the card.
+down 260 220
+expect gestures 2
+drag 420 84
+expect excPos 0.733 0.01
+expect excForce 1
+drag 900 20
+expect excPos 0.95
+up 900 20
+# Alt from the plot still sets that depth.
+alt 1
+down 260 220
+drag 260 180
+up 260 180
+alt 0
+expect route.4.amount 0.4 0.001
+# From the rail, past its label and past its readout.
+down 220 400
+drag 40 400
+expect morph 0
+drag 590 400
+expect morph 1
+up 590 400
+# From the formant's plot, over the title; then P from the top edge, where its handle is half above the plot.
+down 860 165
+drag 860 70
+expect formantSkirt 1
+up 860 70
+param formantSkirt 0.48
+param filtCutoff 2000
+param filtRes 1
+tick 12
+down 1040 101
+expect gestures 2
+up 1040 101
+expect filtRes 1
+# From the body's plot, over the title and below the readout.
+down 760 330
+drag 760 290
+expect bodyInharm 1
+drag 760 420
+expect bodyInharm -1
+up 760 420
+# A double-click in a plot still resets it.
+dbl 760 330
+expect bodyMorph 0.25 0.0005
+expect bodyInharm 0 0.0005
+expect gestures 0
+tick 30

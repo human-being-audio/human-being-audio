@@ -116,6 +116,17 @@ struct StageDepthDrag {
     }
 };
 
+// Where a card draws its picture, and where a press may start a drag in it: a drag's value stops at the plot's edges,
+// so one begun on the card's title would throw it there.
+struct Plot {
+    float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+
+    // reach: how far a handle at the plot's edge is drawn past it.
+    bool takes(visage::Point at, float reach = 0.0f) const {
+        return at.x >= x - reach && at.x <= x + w + reach && at.y >= y - reach && at.y <= y + h + reach;
+    }
+};
+
 float dbToY(float db, float gy, float gh) {
     const float u = std::clamp((db - (-24.0f)) / (18.0f - (-24.0f)), 0.0f, 1.0f);
     return gy + (1.0f - u) * gh;
@@ -153,7 +164,7 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
         ctx_.modTargets.push_back(
             {this, static_cast<int>(ParamId::morph), [this](float, float y) { return isInMorphRail(y); }});
         ctx_.modTargets.push_back({this, static_cast<int>(ParamId::excPos),
-                                   [this](float, float y) { return !isInMorphRail(y) && y > ctx_.px(34.0f); }});
+                                   [this](float, float y) { return !isInMorphRail(y) && y > ctx_.px(kTopH); }});
     }
 
     ~ResonanceChamberCanvas() override {
@@ -225,13 +236,9 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
         canvas.setColor(0xff0b0c11u);
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
 
-        const float topHud = ctx_.px(34.0f);
-        const float morphH = ctx_.px(28.0f);
-        const float padX = ctx_.px(14.0f);
-        const float plotX = padX;
-        const float plotY = topHud + ctx_.px(6.0f);
-        const float plotW = std::max(32.0f, w - 2.0f * padX);
-        const float plotH = std::max(32.0f, h - topHud - morphH - ctx_.px(12.0f));
+        const float topHud = ctx_.px(kTopH);
+        const float morphH = ctx_.px(kRailH);
+        const auto [plotX, plotY, plotW, plotH] = plot();
 
         const Params played = ctx_.model.playedParams();
         const Params& rest = ctx_.model.restParams();
@@ -553,8 +560,8 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
         canvas.roundedRectangle(0.0f, railY, w, morphH, r);
         hline(canvas, 0.0f, railY, w, ctx_.px(1.0f), t.inkA(0.08f));
 
-        const float barX = ctx_.px(68.0f);
-        const float barW = std::max(40.0f, w - ctx_.px(126.0f));
+        const float barX = railX();
+        const float barW = railW();
         const float barY = railY + ctx_.px(11.0f);
         const float barH = ctx_.px(6.0f);
 
@@ -646,6 +653,11 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
             }
             if (!e.isLeftButton())
                 return;
+            if (!isOnMorphBar(e.position.x)) {
+                ctx_.setFocus(Focus::gestures);
+                prevMorphChanged_ = false;
+                return;
+            }
             if (e.isAltDown() && depthDrag_.begin(ctx_, ParamId::morph, e.position.y))
                 return;
             ctx_.setFocus(Focus::gestures);
@@ -673,6 +685,11 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
         }
         if (!e.isLeftButton())
             return;
+        if (!plot().takes(e.position)) {
+            ctx_.setFocus(Focus::exciter);
+            prevChamberChanged_ = false;
+            return;
+        }
         if (e.isAltDown() && depthDrag_.begin(ctx_, ParamId::excPos, e.position.y))
             return;
 
@@ -831,7 +848,24 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
         }
     }
 
-    bool isInMorphRail(float py) const { return py >= height() - ctx_.px(28.0f); }
+    static constexpr float kTopH = 34.0f, kRailH = 28.0f;
+
+    Plot plot() const {
+        const float x = ctx_.px(14.0f), y = ctx_.px(kTopH) + ctx_.px(6.0f);
+        return {x, y, std::max(32.0f, width() - 2.0f * x),
+                std::max(32.0f, height() - ctx_.px(kTopH) - ctx_.px(kRailH) - ctx_.px(12.0f))};
+    }
+
+    float railX() const { return ctx_.px(68.0f); }
+    float railW() const { return std::max(40.0f, width() - ctx_.px(126.0f)); }
+
+    bool isInMorphRail(float py) const { return py >= height() - ctx_.px(kRailH); }
+
+    // The bar and the room about its ends, short of the MORPH before it and the percentage after it.
+    bool isOnMorphBar(float px) const {
+        const float reach = ctx_.px(14.0f);
+        return px >= railX() - reach && px <= railX() + railW() + reach;
+    }
 
     void layoutChips() {
         const float ch = ctx_.px(20.0f);
@@ -880,21 +914,14 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
     }
 
     void applyMorphDrag(float px) {
-        const float barX = ctx_.px(68.0f);
-        const float barW = std::max(40.0f, width() - ctx_.px(126.0f));
-        const float u = std::clamp((px - barX) / barW, 0.0f, 1.0f);
+        const float u = std::clamp((px - railX()) / railW(), 0.0f, 1.0f);
         ctx_.model.set(ParamId::morph, u);
         redraw();
     }
 
     void applyChamberDrag(float px, float py) {
         // Exact coordinate match with draw(): orbX in [anchorL, anchorR] (0.06..0.94), orbY in [0.62..0.14] of plotH!
-        const float topHud = ctx_.px(34.0f);
-        const float morphH = ctx_.px(28.0f);
-        const float plotX = ctx_.px(14.0f);
-        const float plotY = topHud + ctx_.px(6.0f);
-        const float plotW = std::max(32.0f, width() - ctx_.px(28.0f));
-        const float plotH = std::max(32.0f, height() - topHud - morphH - ctx_.px(12.0f));
+        const auto [plotX, plotY, plotW, plotH] = plot();
         const float anchorL = plotX + plotW * 0.06f;
         const float anchorR = plotX + plotW * 0.94f;
         const float yBot = plotY + plotH * 0.62f;
@@ -998,9 +1025,9 @@ class FormantFilterCanvas final : public visage::Frame, public Live {
             chipSpots_[static_cast<std::size_t>(i)] = std::move(spot);
         }
         ctx_.modTargets.push_back({this, static_cast<int>(ParamId::formantVowel),
-                                   [this](float x, float y) { return y > ctx_.px(30.0f) && nearestOrb(x, y) == 0; }});
+                                   [this](float x, float y) { return y > ctx_.px(kTopH) && nearestOrb(x, y) == 0; }});
         ctx_.modTargets.push_back({this, static_cast<int>(ParamId::filtCutoff),
-                                   [this](float x, float y) { return y > ctx_.px(30.0f) && nearestOrb(x, y) == 1; }});
+                                   [this](float x, float y) { return y > ctx_.px(kTopH) && nearestOrb(x, y) == 1; }});
     }
 
     ~FormantFilterCanvas() override {
@@ -1062,11 +1089,8 @@ class FormantFilterCanvas final : public visage::Frame, public Live {
         canvas.setColor(0xff0b0c11u);
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
 
-        const float topHud = ctx_.px(30.0f);
-        const float gx = ctx_.px(12.0f);
-        const float gy = topHud + ctx_.px(8.0f);
-        const float gw = std::max(32.0f, w - ctx_.px(24.0f));
-        const float gh = std::max(32.0f, h - topHud - ctx_.px(20.0f));
+        const float topHud = ctx_.px(kTopH);
+        const auto [gx, gy, gw, gh] = plot();
 
         // Frequency decade grid + 0 dB line
         for (float f : {100.0f, 400.0f, 1000.0f, 4000.0f, 10000.0f}) {
@@ -1259,6 +1283,11 @@ class FormantFilterCanvas final : public visage::Frame, public Live {
         }
         if (!e.isLeftButton())
             return;
+        if (!plot().takes(e.position, ctx_.px(kOrbReach))) {
+            ctx_.setFocus(Focus::bodyForm);
+            prevOrbChanged_ = false;
+            return;
+        }
         if (e.isAltDown() && depthDrag_.begin(ctx_, xId, e.position.y))
             return;
         ctx_.setFocus(Focus::bodyForm);
@@ -1375,12 +1404,16 @@ class FormantFilterCanvas final : public visage::Frame, public Live {
         return -1;
     }
 
+    static constexpr float kTopH = 30.0f, kOrbReach = 8.0f;
+
+    Plot plot() const {
+        const float topHud = ctx_.px(kTopH);
+        return {ctx_.px(12.0f), topHud + ctx_.px(kOrbReach), std::max(32.0f, width() - ctx_.px(24.0f)),
+                std::max(32.0f, height() - topHud - ctx_.px(20.0f))};
+    }
+
     int nearestOrb(float px, float py) const {
-        const float topHud = ctx_.px(30.0f);
-        const float gx = ctx_.px(12.0f);
-        const float gy = topHud + ctx_.px(8.0f);
-        const float gw = std::max(32.0f, width() - ctx_.px(24.0f));
-        const float gh = std::max(32.0f, height() - topHud - ctx_.px(20.0f));
+        const auto [gx, gy, gw, gh] = plot();
         const Params played = ctx_.model.playedParams();
         const bool filtOn = static_cast<FilterModel>(played.choice(ParamId::filtModel)) != FilterModel::bypass;
         if (!filtOn)
@@ -1393,11 +1426,7 @@ class FormantFilterCanvas final : public visage::Frame, public Live {
     }
 
     void applyDrag(float px, float py) {
-        const float topHud = ctx_.px(30.0f);
-        const float gx = ctx_.px(12.0f);
-        const float gy = topHud + ctx_.px(8.0f);
-        const float gw = std::max(32.0f, width() - ctx_.px(24.0f));
-        const float gh = std::max(32.0f, height() - topHud - ctx_.px(20.0f));
+        const auto [gx, gy, gw, gh] = plot();
         const float ux = std::clamp((px - gx) / gw, 0.0f, 1.0f);
         const float uy = std::clamp(1.0f - (py - gy) / gh, 0.0f, 1.0f);
         if (dragOrb_ == 0) {
@@ -1492,10 +1521,7 @@ class ModalMaterialCard final : public visage::Frame, public Live {
         caps(canvas, ctx_, upper(choices::bodyMaterial[static_cast<std::size_t>(matIdx)]), ctx_.px(104.0f),
              ctx_.px(8.0f), ctx_.px(10.0f), 0.92f, 8.0f, visage::Font::kRight, w - ctx_.px(114.0f), t.ink);
 
-        const float px0 = ctx_.px(12.0f);
-        const float py0 = ctx_.px(26.0f);
-        const float pw = std::max(32.0f, w - ctx_.px(24.0f));
-        const float ph = std::max(24.0f, h - ctx_.px(44.0f));
+        const auto [px0, py0, pw, ph] = plot();
 
         hline(canvas, px0, py0 + ph, pw, ctx_.px(1.0f), t.inkA(0.10f));
 
@@ -1541,7 +1567,7 @@ class ModalMaterialCard final : public visage::Frame, public Live {
         canvas.setColor(hba::ui::colour::withAlpha(amberLight(), 0.26f));
         canvas.circle(dx - ctx_.px(8.0f), dy - ctx_.px(8.0f), ctx_.px(16.0f));
         canvas.setColor(amberLight());
-        canvas.circle(dx - ctx_.px(3.5f), dy - ctx_.px(3.5f), ctx_.px(7.0f));
+        canvas.circle(dx - ctx_.px(kDotR), dy - ctx_.px(kDotR), ctx_.px(2.0f * kDotR));
 
         char footer[64];
         std::snprintf(footer, sizeof footer, "MORPH %.0f%%  ·  INHARM %+.0f%%", static_cast<double>(bMorph * 100.0f),
@@ -1569,6 +1595,11 @@ class ModalMaterialCard final : public visage::Frame, public Live {
         }
         if (!e.isLeftButton())
             return;
+        if (!plot().takes(e.position, ctx_.px(kDotR))) {
+            ctx_.setFocus(Focus::bodyForm);
+            prevModalChanged_ = false;
+            return;
+        }
         if (e.isAltDown() && depthDrag_.begin(ctx_, ParamId::bodyMorph, e.position.y))
             return;
         ctx_.setFocus(Focus::bodyForm);
@@ -1641,10 +1672,17 @@ class ModalMaterialCard final : public visage::Frame, public Live {
     }
 
   private:
+    static constexpr float kDotR = 3.5f;
+
+    Plot plot() const {
+        return {ctx_.px(12.0f), ctx_.px(26.0f), std::max(32.0f, width() - ctx_.px(24.0f)),
+                std::max(24.0f, height() - ctx_.px(44.0f))};
+    }
+
     void applyDrag(float px, float py) {
-        const float u = std::clamp((px - ctx_.px(12.0f)) / std::max(16.0f, width() - ctx_.px(24.0f)), 0.0f, 1.0f);
-        const float v =
-            std::clamp(1.0f - (py - ctx_.px(26.0f)) / std::max(16.0f, height() - ctx_.px(44.0f)), 0.0f, 1.0f);
+        const auto [x, y, w, h] = plot();
+        const float u = std::clamp((px - x) / w, 0.0f, 1.0f);
+        const float v = std::clamp(1.0f - (py - y) / h, 0.0f, 1.0f);
         ctx_.model.set(ParamId::bodyMorph, u);
         ctx_.model.set(ParamId::bodyInharm, v * 2.0f - 1.0f);
         redraw();
