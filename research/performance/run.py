@@ -33,7 +33,7 @@ ROLES = {
     "kick": ("kick-stencil",),
     "snare": ("strike-body",),
     "audition": ("kindred", "hatflux"),
-    "sequence": ("cutline",),
+    "sequence": ("cutline", "stage"),
     "midi-fx": ("prism-vein", "hitglide"),
     "sidechain": ("phase-weld",),
     "mix": (

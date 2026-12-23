@@ -100,9 +100,12 @@ endmacro()
 
 function(hba_add_vst3_program_tests)
     get_property(plugins DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_CLAP_TARGETS)
+    get_property(product DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_PLUGIN_NAME)
     foreach(plugin IN LISTS plugins)
         set(vst3 "${plugin}_VST3")
-        if(NOT TARGET ${vst3})
+        # The factory bank is the product's own plug-in's: a companion has none to expose.
+        get_target_property(name ${plugin} JUCE_PRODUCT_NAME)
+        if(NOT TARGET ${vst3} OR NOT name STREQUAL product)
             continue()
         endif()
         if(NOT TARGET hba_vst3_probe)
@@ -125,10 +128,16 @@ endfunction()
 
 function(hba_add_sealed_plugin_tests)
     get_property(_hba_sealed DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_SEALED_PLUGINS)
+    get_property(_hba_companions DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_COMPANIONS)
     foreach(_hba_bundle IN LISTS _hba_sealed)
         if(TARGET hba_visage_ui)
+            string(REGEX REPLACE "_(VST3|AU|CLAP)$" "" _hba_plugin "${_hba_bundle}")
+            set(_hba_companion OFF)
+            if(_hba_plugin IN_LIST _hba_companions)
+                set(_hba_companion ON)
+            endif()
             add_test(NAME "${_hba_bundle} isolates its editor classes" COMMAND "${CMAKE_COMMAND}"
-                "-Dbinary=$<TARGET_FILE:${_hba_bundle}>" "-Dproduct=${PROJECT_NAME}"
+                "-Dbinary=$<TARGET_FILE:${_hba_bundle}>" "-Dproduct=${PROJECT_NAME}" "-Dcompanion=${_hba_companion}"
                 -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/CheckVisageClasses.cmake")
         endif()
         add_test(NAME "${_hba_bundle} is sealed" COMMAND sh -c "codesign --verify --deep --strict \"$1\" || { echo \

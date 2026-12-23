@@ -2556,7 +2556,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         hits = repo_rules.network_code_hits(repo_rules.tracked_files())
         if hits:
             self.fail(
-                "Outside Afterbar’s two OpenAI transports, no URL streams, downloads, sockets or HTTP clients in "
+                "Outside Afterbar’s two OpenAI transports and Stage's link to its own app on this computer "
+                "(repo_rules.LOOPBACK_FILES), no URL streams, downloads, sockets or HTTP clients in "
                 "`products/` or `modules/`, and every JUCE target keeps `JUCE_USE_CURL=0` and "
                 "`JUCE_WEB_BROWSER=0`. The one thing allowed is opening a page in the player's browser "
                 "(`juce::HyperlinkButton`, `juce::URL::launchInDefaultBrowser`), as the About page's links "
@@ -2865,6 +2866,24 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                     "products/a/tests/plugin/PluginTests.cpp:1: bool ok = near(a, b);",
                 ],
             )
+
+    def test_a_loopback_file_reaches_this_computer_and_nowhere_else(self):
+        path = repo_rules.LOOPBACK_FILES[0]
+        named = 'constexpr const char* kThisComputer = "127.0.0.1";\n'
+        fine = named + "juce::StreamingSocket s;\ns.connect(kThisComputer, port, 200);\n"
+        self.assertEqual(repo_rules.loopback_hits(path, fine), [])
+        self.assertEqual(repo_rules.loopback_hits(path, 's.createListener(0, "127.0.0.1");\n'), [])
+        for bad in (
+            named + "s.connect(host, port, 200);\n",
+            "s.connect(kThisComputer, port, 200);\n",
+            'constexpr const char* kThisComputer = "10.0.0.4";\ns.connect(kThisComputer, port, 200);\n',
+            "s.createListener(0);\n",
+            named + "juce::DatagramSocket s;\n",
+            named + 'juce::URL("https://example.com").createInputStream(options);\n',
+            named + 'const char* other = "example.com";\n',
+        ):
+            with self.subTest(bad=bad):
+                self.assertNotEqual(repo_rules.loopback_hits(path, bad), [])
 
     def test_network_rule_allows_files_and_the_browser_and_catches_streams(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -391,6 +391,8 @@ TEST_CASE("Nothing let go in a bypass, or held at a reset, sounds on", "[render]
     const auto name = plugin->getName().toStdString();
     if (name == "Kindred")
         SKIP("its pads play the player's own sounds, so it opens silent; its own tests bypass and reset a kit");
+    if (name == "Stage")
+        SKIP("it plays pictures and makes no sound; its own tests bypass and reset what it sends");
     std::string heard;
     for (const auto way : {Bypass::parameter, Bypass::block}) {
         if (way == Bypass::parameter && plugin->getBypassParameter() == nullptr)
