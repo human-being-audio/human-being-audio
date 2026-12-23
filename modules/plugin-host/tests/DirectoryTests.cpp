@@ -64,3 +64,66 @@ TEST_CASE("An export file is named for the preset, or for the product when the p
     CHECK(hba::host::exportFile(product, "a/b:c", ".wav").getParentDirectory() == folder);
     folder.deleteRecursively();
 }
+
+TEST_CASE("A host is given its own copy of a temporary WAV, under the name the player knows") {
+    const TempFolder music;
+    const juce::String product = "HBA Directory Tests " + juce::Uuid().toString();
+    const auto scratch = hba::host::exportFolder(product);
+    const auto render = [&](const juce::String& audio) {
+        const auto file = hba::host::uniqueExportFile(hba::host::exportFile(product, "Glass Pad", " C3 2 bars.wav"));
+        REQUIRE(file.replaceWithText(audio));
+        return file;
+    };
+    const auto kept = music.dir.getChildFile("Bounces");
+    const auto first = render("one");
+    const auto given = hba::host::keepForHost(first, kept);
+    CHECK(given == kept.getChildFile("Glass Pad C3 2 bars.wav"));
+    CHECK(given.loadFileAsString() == "one");
+    CHECK(first.existsAsFile());
+
+    // Dragged again it is the same file; another take of that name leaves the first as the host has it.
+    CHECK(hba::host::keepForHost(first, kept) == given);
+    CHECK(hba::host::keepForHost(render("one"), kept) == given);
+    const auto second = hba::host::keepForHost(render("two"), kept);
+    CHECK(second == kept.getChildFile("Glass Pad C3 2 bars 2.wav"));
+    CHECK(second.loadFileAsString() == "two");
+    CHECK(given.loadFileAsString() == "one");
+    CHECK(kept.getNumberOfChildFiles(juce::File::findFiles) == 2);
+
+    // A host reads a MIDI file whole, and a file outside the temporary export folder already stays.
+    const auto midi = scratch.getChildFile("Glass Pad.mid");
+    REQUIRE(midi.replaceWithText("notes"));
+    CHECK(hba::host::keepForHost(midi, kept) == midi);
+    CHECK(hba::host::keepForHost(given, music.dir.getChildFile("Other")) == given);
+
+    // With nowhere to keep it, the host is given what there is.
+    const auto blocker = music.dir.getChildFile("file");
+    REQUIRE(blocker.create().wasOk());
+    CHECK(hba::host::keepForHost(first, blocker) == first);
+    scratch.deleteRecursively();
+}
+
+TEST_CASE("Only old files beyond the newest few leave a temporary export folder, and none leaves any other") {
+    const TempFolder music;
+    const juce::String product = "HBA Directory Tests " + juce::Uuid().toString();
+    const auto scratch = hba::host::exportFolder(product);
+    REQUIRE(hba::host::ensureDirectory(music.dir).wasOk());
+    const auto now = juce::Time::getCurrentTime();
+    for (const auto& dir : {scratch, music.dir})
+        for (int hours = 0; hours < 60; hours += 6) {
+            const auto file = dir.getChildFile(juce::String(hours) + ".wav");
+            REQUIRE(file.create().wasOk());
+            REQUIRE(file.setLastModificationTime(now - juce::RelativeTime::hours(hours)));
+        }
+    REQUIRE(scratch.getChildFile("0.mid").create().wasOk());
+
+    hba::host::pruneExports(scratch, "*.wav", 8);
+    CHECK(scratch.getNumberOfChildFiles(juce::File::findFiles, "*.wav") == 8);
+    CHECK_FALSE(scratch.getChildFile("54.wav").exists());
+    hba::host::pruneExports(scratch, "*.wav", 2);
+    CHECK(scratch.getNumberOfChildFiles(juce::File::findFiles, "*.wav") == 5); // 24 hours and younger
+    CHECK(scratch.getChildFile("0.mid").exists());
+    hba::host::pruneExports(music.dir, "*.wav", 2);
+    CHECK(music.dir.getNumberOfChildFiles(juce::File::findFiles) == 10);
+    scratch.deleteRecursively();
+}

@@ -303,14 +303,12 @@ class DragPad final : public visage::Frame {
         open_ = true;
         lastX_ = e.position.x;
         lastY_ = e.position.y;
-        if (x_ && absoluteX_) {
-            m.set(*x_, absoluteX_(std::clamp(e.position.x / std::max(1.0f, width()), 0.0f, 1.0f)));
-            jumped_ = true;
-        }
+        if (x_ && absoluteX_ && !jump_.keep(ctx_, e.position))
+            jumpTo(e.position.x);
     }
 
     void mouseDrag(const visage::MouseEvent& e) override {
-        if (!open_)
+        if (!open_ || jump_.rests(e.position))
             return;
         const float fine = e.isShiftDown() ? 0.1f : 1.0f;
         const float dx = (e.position.x - lastX_) / std::max(1.0f, width()) * fine;
@@ -326,7 +324,7 @@ class DragPad final : public visage::Frame {
         };
         if (x_) {
             if (absoluteX_)
-                m.set(*x_, absoluteX_(std::clamp(e.position.x / std::max(1.0f, width()), 0.0f, 1.0f)));
+                jumpTo(e.position.x);
             else
                 nudge(*x_, dx * xSign_ - (both_ ? dy * ySign_ : 0.0f));
         }
@@ -334,13 +332,22 @@ class DragPad final : public visage::Frame {
             nudge(*y_, -dy * ySign_);
     }
 
-    void mouseUp(const visage::MouseEvent&) override { finish(); }
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (jump_.lift(e.isCancelled()) && open_)
+            jumpTo(jump_.from().x);
+        finish();
+    }
 
   private:
     std::optional<int> primary() const {
         if (auto id = pickX_ ? pickX_() : std::nullopt)
             return id;
         return pickY_ ? pickY_() : std::nullopt;
+    }
+
+    void jumpTo(float x) {
+        ctx_.model.set(*x_, absoluteX_(std::clamp(x / std::max(1.0f, width()), 0.0f, 1.0f)));
+        jumped_ = true;
     }
 
     void finish() {
@@ -360,6 +367,7 @@ class DragPad final : public visage::Frame {
     visage::MouseCursor cursor_ = visage::MouseCursor::Dragging;
     std::optional<int> x_, y_;
     bool open_ = false, both_ = false;
+    JumpPress jump_;
     bool jumped_ = false; // the last press set a value absolutely (see the double-click reset)
     float lastX_ = 0.0f, lastY_ = 0.0f;
 };

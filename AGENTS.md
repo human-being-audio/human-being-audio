@@ -103,6 +103,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `tilt.h` (the first-order tilt pivoted at 1 kHz: `TiltCoefs`, `TiltState`)
     - `transient_split.h`
     - `triangular_shaper.h` (centred integration of a drawn transfer curve)
+    - `transport_run.h` (`TransportRun`: whether the host's position moved on as its tempo says or jumped, a tempo change inside a block allowed for)
     - `tuning.h` (`TuningTable`: per-key Hz, MIDI pitch, unmapped flags, and A4 reference scaling for microtuning)
     - `unison.h`
     - `va_filter.h`
@@ -153,6 +154,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `KeepsToRow`: a control in a row beside a surface the player drags, pressed above and below only in its own square
       - `KeepsToSquare`: a control beside places a finger taps on the surface they share, pressed only in its own square
       - `HasNoMenu`: a control with nothing to hold for, so a finger that rests on it or drags it slowly keeps its press
+      - `HeldPress` (`held_press.h`): a press that sounds while it is held, as Touch Play's does, for which no menu opens
       - `scrolls` and `pan`: a finger that lands on no control in a narrow column scrolls it once it moves
     - the menu every editor opens, through `Context::showMenu` (`menu.h`: `Menu`, Visage's popup menu; for fingers its rows are 44 points tall, a finger picks as it lifts, one that moves scrolls a list longer than the window, and one outside closes it and presses nothing)
       - drawn in the editor's type, near-black and accent, with a tick beside each option an editor selects (`visage::PopupMenu::select`, the value chosen now) and a dot beside a submenu selected for holding it (its tests are `modules/visage-ui/tests/MenuTests.cpp`, which Diptych's UI tests build)
@@ -263,7 +265,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - what an open editor tells code handed only its component, its kit model and its menus' and dialogs' look (`kit_model_host.h`: `KitModelHost`, which `StudioPluginEditor` is)
       - a JUCE menu as the kit's, which the preset menu is on iOS, where JUCE's opens a submenu only for a held finger (`kit_menu.h`: `kitMenu`; its tests are `modules/plugin-host/tests/KitMenuTests.cpp`, which Hitglide's plug-in tests build)
       - the audio files a drop or a file chooser takes, every extension that loader decodes on all three systems (`audio_files.h`, in `hba_host_core`: `kAudioFileExtensions`, `isAudioFile`, `audioFileWildcards`, and `audioFileTypes`, the names a hint or tooltip gives them, which a repo rule makes the only list a product's text spells out; the loader's tests fail when the list and JUCE's formats part)
-      - OS file drag-out (`external_file_drag.h`)
+      - OS file drag-out (`external_file_drag.h`, which gives the host its own copy of a temporary WAV in the product's `Bounces` folder: `keepForHost`, `offline_export.h`)
 - `products/`:
   - `tract-form` — Polyphonic formant synthesizer with eight voiced and eight noise operators, sidechain capture and a 16-step sequencer (JUCE 9 + Visage 1.0)
   - `pole-field` — 14-pole Z-plane morphing filterbank (JUCE 9 + Visage 1.0)

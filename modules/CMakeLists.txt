@@ -42,6 +42,7 @@ add_executable(hba_modules_tests
     dsp/tests/SampleReaderTests.cpp
     dsp/tests/ScatteringTests.cpp
     dsp/tests/SpectralEngineTests.cpp
+    dsp/tests/TransportRunTests.cpp
     dsp/tests/TuningTests.cpp
     dsp/tests/VoiceTests.cpp
     dsp/tests/WdfTests.cpp

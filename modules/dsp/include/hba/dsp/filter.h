@@ -32,7 +32,7 @@
 
 namespace hba::dsp {
 
-// Every model, in the order a menu shows them (by family). Saved by name, never by number: see filterModelNamed.
+// Every model, in the order a menu shows them (by family). Saved by name, never by number.
 enum class FilterModel : std::uint8_t {
     // Clean: the trapezoidal state-variable filter, one or two stages.
     lp12,
@@ -70,9 +70,6 @@ inline constexpr int kFilterModelCount = static_cast<int>(FilterModel::thru) + 1
 
 enum class FilterFamily : std::uint8_t { clean, analog, slope, formant, comb, shift, thru };
 inline constexpr int kFilterFamilyCount = static_cast<int>(FilterFamily::thru) + 1;
-inline constexpr std::array<std::string_view, kFilterFamilyCount> kFilterFamilyNames{
-    "Clean", "Analog", "Slope", "Formant", "Comb", "Shift", "",
-};
 
 // What a model is to whoever shows it: its name, what its three controls mean, and whether it has a picture.
 struct FilterInfo {
@@ -116,25 +113,6 @@ inline constexpr std::array<FilterInfo, kFilterModelCount> kFilterInfo{{
 constexpr const FilterInfo& filterInfo(FilterModel model) noexcept {
     return kFilterInfo[static_cast<std::size_t>(model) < kFilterInfo.size() ? static_cast<std::size_t>(model)
                                                                             : kFilterInfo.size() - 1u];
-}
-
-// A name a model had in an earlier release, which what was saved then still names.
-struct FormerFilterName {
-    std::string_view name;
-    FilterModel model;
-};
-inline constexpr std::array<FormerFilterName, 1> kFormerFilterNames{{{"MS-20", FilterModel::ms20}}};
-
-// The model a name stands for, now or in an earlier release, or `fallback` when there is none: how a preset's
-// filter survives the catalogue growing, reordering or renaming. The caller says what an unknown name plays.
-constexpr FilterModel filterModelNamed(std::string_view name, FilterModel fallback) noexcept {
-    for (const FilterInfo& info : kFilterInfo)
-        if (info.name == name)
-            return info.model;
-    for (const FormerFilterName& former : kFormerFilterNames)
-        if (former.name == name)
-            return former.model;
-    return fallback;
 }
 
 // A filter's setting. `res` is 0..1 for every model. `shape` is the model's own third control, where it has

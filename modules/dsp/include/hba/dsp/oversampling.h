@@ -115,43 +115,6 @@ private:
     hiir::Downsampler2xFpu<2> s16_;
 };
 
-// Steep 4x up/down trip (130 dB + 144 dB HIIR stopband) around a base-rate nonlinearity.
-class BaseRate4x {
-  public:
-    static constexpr int kFactor = 4;
-    void prepare() {
-        u2_.set_coefs(decimator_coefs::k2.data());
-        u4_.set_coefs(decimator_coefs::k4.data());
-        d2_.set_coefs(decimator_coefs::k2.data());
-        d4_.set_coefs(decimator_coefs::k4.data());
-        reset();
-    }
-    void reset() noexcept HBA_NONBLOCKING {
-        u2_.clear_buffers();
-        u4_.clear_buffers();
-        d2_.clear_buffers();
-        d4_.clear_buffers();
-    }
-    void up(float x, float* out) noexcept HBA_NONBLOCKING {
-        float mid[2];
-        halfBandUp(u2_, x, mid);
-        halfBandUp(u4_, mid[0], out + 0);
-        halfBandUp(u4_, mid[1], out + 2);
-    }
-    float down(const float* in) noexcept HBA_NONBLOCKING {
-        float mid[2];
-        mid[0] = halfBand(d4_, in + 0);
-        mid[1] = halfBand(d4_, in + 2);
-        return halfBand(d2_, mid);
-    }
-
-  private:
-    hiir::Upsampler2xFpu<10> u2_;
-    hiir::Upsampler2xFpu<5> u4_;
-    hiir::Downsampler2xFpu<10> d2_;
-    hiir::Downsampler2xFpu<5> d4_;
-};
-
 // Matched 2x/4x/8x/16x up/down oversampler for audio effects.
 class Oversampler {
 public:
@@ -252,92 +215,6 @@ private:
     hiir::Downsampler2xFpu<5> d4_;
     hiir::Downsampler2xFpu<3> d8_;
     hiir::Downsampler2xFpu<2> d16_;
-};
-
-// Local rate lift inside an already-oversampled synthesis domain up to `targetRate`
-// (default 16x; can be lowered to 8x when paired with ADAA2).
-class LocalOversampler {
-public:
-    static int localFactor(int domainFactor, int targetRate = kMaxOversampling) noexcept HBA_NONBLOCKING {
-        const int dom =
-            (domainFactor == 2 || domainFactor == 4 || domainFactor == 8 || domainFactor == 16) ? domainFactor : 1;
-        const int target =
-            (targetRate == 2 || targetRate == 4 || targetRate == 8 || targetRate == 16) ? targetRate : kMaxOversampling;
-        return dom >= 2 && dom < target ? target / dom : 1;
-    }
-
-    void prepare(int domainFactor, int targetRate = kMaxOversampling) {
-        domain_ =
-            (domainFactor == 2 || domainFactor == 4 || domainFactor == 8 || domainFactor == 16) ? domainFactor : 1;
-        factor_ = localFactor(domain_, targetRate);
-        up4_.set_coefs(decimator_coefs::k4.data());
-        up8_.set_coefs(decimator_coefs::k8.data());
-        up16_.set_coefs(decimator_coefs::k16.data());
-        down4_.set_coefs(decimator_coefs::k4.data());
-        down8_.set_coefs(decimator_coefs::k8.data());
-        down16_.set_coefs(decimator_coefs::k16.data());
-        reset();
-    }
-    void reset() noexcept HBA_NONBLOCKING {
-        up4_.clear_buffers();
-        up8_.clear_buffers();
-        up16_.clear_buffers();
-        down4_.clear_buffers();
-        down8_.clear_buffers();
-        down16_.clear_buffers();
-    }
-    int factor() const noexcept HBA_NONBLOCKING { return factor_; }
-
-    void up(float x, float* out) noexcept HBA_NONBLOCKING {
-        out[0] = x;
-        // Not zeroed: each pass reads only the n elements the pass before wrote, and the last writes `out`.
-        std::array<std::array<float, kMaxOversampling>, 2> passes;
-        const float* in = &x;
-        int n = 1;
-        int rate = domain_;
-        for (std::size_t pass = 0; n < factor_; pass ^= 1) {
-            rate *= 2;
-            float* const to = 2 * n == factor_ ? out : passes[pass].data();
-            if (rate == 4)
-                upPass(up4_, in, to, n);
-            else if (rate == 8)
-                upPass(up8_, in, to, n);
-            else
-                upPass(up16_, in, to, n);
-            in = to;
-            n *= 2;
-        }
-    }
-
-    float down(float* in) noexcept HBA_NONBLOCKING {
-        int n = factor_;
-        int rate = domain_ * factor_;
-        while (n > 1) {
-            for (int i = 0; i < n / 2; ++i) {
-                if (rate == 4) in[i] = halfBand(down4_, in + 2 * i);
-                else if (rate == 8) in[i] = halfBand(down8_, in + 2 * i);
-                else in[i] = halfBand(down16_, in + 2 * i);
-            }
-            n /= 2;
-            rate /= 2;
-        }
-        return in[0];
-    }
-
-  private:
-    template <class Stage>
-    static void upPass(Stage& stage, const float* in, float* out, int n) noexcept HBA_NONBLOCKING {
-        for (int i = 0; i < n; ++i)
-            halfBandUp(stage, in[i], out + 2 * i);
-    }
-
-    int domain_ = 1, factor_ = 1;
-    hiir::Upsampler2xFpu<5> up4_;
-    hiir::Upsampler2xFpu<3> up8_;
-    hiir::Upsampler2xFpu<2> up16_;
-    hiir::Downsampler2xFpu<5> down4_;
-    hiir::Downsampler2xFpu<3> down8_;
-    hiir::Downsampler2xFpu<2> down16_;
 };
 
 }  // namespace hba::dsp

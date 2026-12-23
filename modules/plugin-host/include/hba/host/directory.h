@@ -17,4 +17,13 @@ inline juce::Result ensureDirectory(const juce::File& dir) {
     return made;
 }
 
+// Every product keeps its user files (presets, bounces, captures) in
+// ~/Music/Human Being Audio/<productFolder>/<leafFolder>.
+inline juce::File studioUserDirectory(const juce::String& productFolder, const juce::String& leafFolder) {
+    return juce::File::getSpecialLocation(juce::File::userMusicDirectory)
+        .getChildFile("Human Being Audio")
+        .getChildFile(productFolder)
+        .getChildFile(leafFolder);
+}
+
 } // namespace hba::host

@@ -182,6 +182,11 @@ std::optional<float> DraggedPress::drag(const visage::MouseEvent& e) {
     return e.position.y - std::exchange(from_, e.position.y);
 }
 
+bool JumpPress::rests(visage::Point at) {
+    waits_ = waits_ && std::hypot(at.x - from_.x, at.y - from_.y) <= hba::ui::TouchRouter::kSlop;
+    return waits_;
+}
+
 std::optional<visage::MouseEvent> DraggedPress::lift(const visage::MouseEvent& e) {
     const auto press = std::exchange(press_, std::nullopt);
     return dragging_ || e.isCancelled() ? std::nullopt : press;
@@ -808,11 +813,14 @@ void Tape::mouseDown(const visage::MouseEvent& e) {
     context_.model.begin(id());
     // On the rail the value goes straight to where the pointer is.
     railDrag_ = e.position.x <= railWidth() + context_.px(4.0f) && e.position.y >= context_.px(34.0f);
-    if (railDrag_) {
-        const float real = railReal(e.position.x / railWidth());
-        context_.model.set(id(), e.isShiftDown() ? real : snap(real));
-    }
+    if (railDrag_ && !railPress_.keep(context_, e.position))
+        toRail(e.position.x, e.isShiftDown());
     redraw();
+}
+
+void Tape::toRail(float x, bool free) {
+    const float real = railReal(x / railWidth());
+    context_.model.set(id(), free ? real : snap(real));
 }
 
 void Tape::mouseDrag(const visage::MouseEvent& e) {
@@ -842,8 +850,8 @@ void Tape::mouseDrag(const visage::MouseEvent& e) {
     lastX_ = e.position.x;
     lastY_ = e.position.y;
     if (railDrag_) {
-        const float real = railReal(e.position.x / railWidth());
-        context_.model.set(id(), e.isShiftDown() ? real : snap(real));
+        if (!railPress_.rests(e.position))
+            toRail(e.position.x, e.isShiftDown());
         redraw();
         return;
     }
@@ -870,6 +878,7 @@ void Tape::mouseDrag(const visage::MouseEvent& e) {
 void Tape::cancelPress() {
     button_ = visage::kMouseButtonNone;
     readoutPress_ = railDrag_ = railJumped_ = false;
+    railPress_ = {};
     if (depthDrag_) {
         depthDrag_ = false;
         if (createdRoute_ && context_.model.route(depthSlot_) == depthRoute_)
@@ -915,6 +924,8 @@ void Tape::mouseUp(const visage::MouseEvent& e) {
         return;
     }
     railJumped_ = onRail;
+    if (onRail && railPress_.lift(false))
+        toRail(railPress_.from().x, e.isShiftDown());
     const float limit = context_.px(2600.0f) / pxPerUnit();
     velocity_ = std::clamp(velocity_, -limit, limit);
     if (!onRail && !compact_ && std::abs(velocity_) * pxPerUnit() > context_.px(340.0f)) {

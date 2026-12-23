@@ -181,6 +181,26 @@ TEST_CASE("A tempo ramp does not interrupt the phrase the sidechain is recording
     CHECK(e.telemetry().capture.ready());
 }
 
+TEST_CASE("A tempo halved inside a block does not interrupt the phrase the sidechain is recording", "[engine][fseq]") {
+    Engine e;
+    e.prepare(sr, 4096);
+    Params p;
+    p[P::seqLength] = 2.f; // two beats
+    std::array<float, 4096> l{}, r{};
+    double ppq = 0., bpm = 174.;
+    for (int block = 0; block < 14; ++block) {
+        for (std::size_t i = 0; i < l.size(); ++i)
+            l[i] = static_cast<float>(.22 * std::sin(kTwoPi * 390. * static_cast<double>(i) / sr));
+        e.process(p, {bpm, ppq, true}, {}, l.data(), r.data(), 4096, {.scL = l.data()});
+        const double next = block < 4 ? 174. : 87.;
+        ppq += next * 4096. / (60. * sr);
+        bpm = next;
+    }
+    REQUIRE(ppq > 2.);
+    REQUIRE(ppq < 3.);
+    CHECK(e.telemetry().capture.ready());
+}
+
 TEST_CASE("Even a 400 BPM eighth note captures every articulation frame at low host rates", "[engine][fseq]") {
     constexpr int rate = 24000, count = 1800;
     Engine e;

@@ -17,6 +17,7 @@
 #include <hba/dsp/member_notes.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/pitch.h>
+#include <hba/dsp/transport_run.h>
 #include <hba/dsp/voice_allocator.h>
 
 #include <algorithm>
@@ -39,14 +40,6 @@ namespace {
 
 inline constexpr int kControlBlock = 32;
 inline constexpr int kAudition = hba::dsp::MemberNotes::kAudition;
-
-// How far the host may land from where the last block said it would and still be the same run, as it does when the
-// tempo moves inside a block. Behind by more than kJumpBackBeats is a loop or a jump back; ahead by more than
-// kJumpBeats is a jump.
-inline constexpr double kJumpBackBeats = 1.0 / 64.0;
-inline constexpr double kJumpBeats = 0.125;
-
-constexpr bool jumped(double ahead) noexcept HBA_NONBLOCKING { return ahead < -kJumpBackBeats || ahead > kJumpBeats; }
 
 // Precomputed 32-sample chunk rates for the envelopes (avoids per-sample std::exp() across voices).
 struct AdsrCoefs {
@@ -223,6 +216,7 @@ struct Engine::Impl {
     hba::core::ModPlayback<MotionTraits> modPlayback{};
     double internalPpq = 0.0;
     double patternPpq = 0.0; // where the Pattern's clock has the host
+    hba::dsp::TransportRun run, captureRun;
     double internalBarStart = 0.0;
     double freeClockSec = 0.0;
     double motionScale = 1.0;
@@ -310,6 +304,7 @@ struct Engine::Impl {
         modPlayback = {};
         internalPpq = 0.0;
         patternPpq = 0.0;
+        run = captureRun = {};
         internalBarStart = 0.0;
         freeClockSec = 0.0;
         decim2L.reset();
@@ -645,7 +640,7 @@ struct Engine::Impl {
         }
         if (transport.playing) {
             const double ahead = transport.ppq - patternPpq;
-            if (!hostPlaying || jumped(ahead)) {
+            if (const bool moved = run.moved(ahead, transport.bpm); moved || !hostPlaying) {
                 pattern.restart();
                 patternPpq = transport.ppq;
             } else if (std::abs(ahead) > transport.bpm / (60. * sampleRate)) {
@@ -710,7 +705,7 @@ struct Engine::Impl {
         const double beatsPerSample = bpm / (60.0 * sampleRate);
         const double barQuarters = std::clamp(transport.barQuarters, 0.0625, 256.0);
         const double barSamples = barQuarters / beatsPerSample;
-        const bool seek = transport.playing && jumped(transport.ppq - internalPpq);
+        const bool seek = transport.playing && captureRun.moved(transport.ppq - internalPpq, bpm);
         if (transport.playing) {
             internalPpq = transport.ppq;
             internalBarStart = transport.barStart;

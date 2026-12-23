@@ -59,6 +59,12 @@ A finger held for half a second opens the control's menu, as a right-click does.
   Mutate for its amounts has already changed the sound. The kit's switches and `TokenRow` do this with fingers, and so
   does `TextButton` once it has `setOnRightClick`. In a control you draw yourself, use `hba::kit::LiftedPress`
   (`controls.h`): `keep` in `mouseDown`, `lift` in `mouseUp`. For a pointer `keep` answers false: act at once.
+- **A press that jumps a value to the finger waits too**: a tape's rail, a graph handle that follows the press and a
+  `DragPad` with `setAbsoluteX` jump once the finger moves or lifts, so one that rests opens the menu and changes
+  nothing. In a control you draw yourself, use `hba::kit::JumpPress` (`controls.h`): `keep` in `mouseDown`, `rests` in
+  `mouseDrag`, `lift` in `mouseUp`.
+- **A note that sounds while it is held opens no menu**: `TouchAudition` sets `hba::ui::HeldPress::sounds` as its note
+  starts, and the router then leaves that finger alone. With Touch Play off the same press opens the stage's menu.
 - **Every press can end cancelled**: a system gesture, a call, another app. End the gesture, stop the note and leave the
   action undone.
 - **A list a finger can drag chooses as the finger lifts**, and only if it never moved past `TouchRouter::kSlop`. The

@@ -418,22 +418,6 @@ template <int MaxN = 2048> class StereoStft {
         }
     }
 
-    // Analysis-only hop: windows the input and runs the forward stereo FFT without inverse FFT or OLA synthesis.
-    template <typename FrameFn>
-    void analyzeSample(float inL, float inR, FrameFn&& analyzeFrame) noexcept HBA_NONBLOCKING {
-        const auto p = static_cast<std::size_t>(pos_);
-        inL_[p] = std::isfinite(inL) ? inL : 0.0f;
-        inR_[p] = std::isfinite(inR) ? inR : 0.0f;
-
-        pos_ = (pos_ + 1) & mask_;
-        ++hopCounter_;
-
-        if (hopCounter_ >= hop_) [[unlikely]] {
-            hopCounter_ = 0;
-            runAnalyzeHop(analyzeFrame);
-        }
-    }
-
   private:
     template <typename FrameFn>
 #if defined(__clang__) || defined(__GNUC__)
@@ -474,30 +458,6 @@ template <int MaxN = 2048> class StereoStft {
         overlapAddRing(timeL_.data(), timeR_.data(), outL_.data(), outR_.data());
     }
 
-    template <typename FrameFn>
-#if defined(__clang__) || defined(__GNUC__)
-    __attribute__((noinline))
-#elif defined(_MSC_VER)
-    __declspec(noinline)
-#endif
-    void runAnalyzeHop(FrameFn&& analyzeFrame) noexcept HBA_NONBLOCKING {
-        windowRing(inL_.data(), inR_.data(), timeL_.data(), timeR_.data());
-
-        fft_.forwardStereo(timeL_.data(), timeR_.data(), reL_.data(), imL_.data(), reR_.data(), imR_.data(),
-                           scratchRe_.data(), scratchIm_.data());
-
-        FrameBuffers fb;
-        fb.reL = reL_.data();
-        fb.imL = imL_.data();
-        fb.reR = reR_.data();
-        fb.imR = imR_.data();
-        fb.numBins = fft_.numBins();
-        fb.fftSize = size_;
-        fb.hopSize = hop_;
-        fb.hasSidechain = false;
-
-        analyzeFrame(fb);
-    }
     // Windows a stereo ring buffer starting at pos_ in two contiguous runs so the loops vectorise without masking.
     void windowRing(const float* __restrict srcL, const float* __restrict srcR, float* __restrict dstL,
                     float* __restrict dstR) const noexcept HBA_NONBLOCKING {

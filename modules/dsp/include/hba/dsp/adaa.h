@@ -548,38 +548,6 @@ inline double evalShaper(ShaperModel model, double u) noexcept HBA_NONBLOCKING {
     return u;
 }
 
-inline double ad1Shaper(ShaperModel model, double u) noexcept HBA_NONBLOCKING {
-    switch (model) {
-    case ShaperModel::fold:
-        return TriangleFoldShaper::ad1(u);
-    case ShaperModel::sine:
-        return SineFoldShaper::ad1(u);
-    case ShaperModel::tube:
-        return TanhShaper::ad1(u);
-    case ShaperModel::buchla:
-        return Buchla259Shaper::ad1(u);
-    case ShaperModel::clip:
-        return HardClipShaper::ad1(u);
-    case ShaperModel::parabolic:
-        return ParabolicClipShaper::ad1(u);
-    case ShaperModel::asymSoft:
-        return AsymSoftShaper::ad1(u);
-    case ShaperModel::asymTube:
-        return AsymMiddleShaper::ad1(u);
-    case ShaperModel::wrap:
-        return ModuloWrapShaper::ad1(u);
-    case ShaperModel::rectifier:
-        return RectifierShaper::ad1(u);
-    case ShaperModel::bounce:
-        return SoftBounceShaper::ad1(u);
-    case ShaperModel::tape:
-        return TapeShaper::ad1(u);
-    case ShaperModel::soft:
-        return SoftShaper::ad1(u);
-    }
-    return 0.5 * u * u;
-}
-
 class MultiShaperAdaa2 {
   public:
     void reset() noexcept HBA_NONBLOCKING {

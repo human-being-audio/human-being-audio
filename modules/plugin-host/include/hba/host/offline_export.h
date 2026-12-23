@@ -18,17 +18,67 @@
 
 namespace hba::host {
 
+inline constexpr int kKeptExports = 8; // in a product's temporary export folder, whatever their age
+
 inline juce::File uniqueExportFile(const juce::File& target) {
     return target.getSiblingFile(target.getFileNameWithoutExtension() + " " + juce::Uuid().toString() +
                                  target.getFileExtension());
 }
 
+// The name uniqueExportFile was given, without what it added.
+inline juce::String exportName(const juce::File& file) {
+    constexpr int kAdded = 33; // a space and a Uuid's 32 digits
+    const auto stem = file.getFileNameWithoutExtension();
+    const auto added = stem.getLastCharacters(kAdded);
+    const bool unique =
+        stem.length() > kAdded && added[0] == ' ' && added.substring(1).containsOnly("0123456789abcdef");
+    return (unique ? stem.dropLastCharacters(kAdded) : stem) + file.getFileExtension();
+}
+
+inline juce::File exportRoot() {
+    return juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("HumanBeingAudio");
+}
+
 // <temp>/HumanBeingAudio/<product>, where a product's drag-out files are written, made if it is missing: an invalid
 // File when it can't be.
 inline juce::File exportFolder(const juce::String& product) {
-    auto dir =
-        juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("HumanBeingAudio").getChildFile(product);
+    auto dir = exportRoot().getChildFile(product);
     return ensureDirectory(dir).wasOk() ? dir : juce::File{};
+}
+
+// Deletes the files beyond the newest maxKeep once they are over a day old. Only for the temporary export folder: a
+// host has its own copy of each file there (keepForHost), or has read it whole (MIDI).
+inline void pruneExports(const juce::File& dir, const juce::String& pattern, int maxKeep) {
+    if (!dir.isAChildOf(exportRoot()))
+        return;
+    auto existing = dir.findChildFiles(juce::File::findFiles, false, pattern);
+    if (existing.size() <= maxKeep)
+        return;
+    std::sort(existing.begin(), existing.end(), [](const juce::File& a, const juce::File& b) {
+        return a.getLastModificationTime() > b.getLastModificationTime();
+    });
+    for (int i = std::max(0, maxKeep); i < existing.size(); ++i)
+        if (existing[i].getLastModificationTime() < juce::Time::getCurrentTime() - juce::RelativeTime::days(1))
+            existing[i].deleteFile();
+}
+
+// The file to give a host for `file`. A host may go on playing a dropped WAV from where it lies, and the system empties
+// the temporary folder, so a WAV from there is copied into `kept` first, under the name the player knows. The same
+// audio dragged again is the same copy. `file` itself when it needs none, or none can be made.
+inline juce::File keepForHost(const juce::File& file, const juce::File& kept) {
+    if (!file.isAChildOf(exportRoot()) || !file.hasFileExtension("wav"))
+        return file;
+    if (ensureDirectory(kept).failed())
+        return file;
+    const auto named = kept.getChildFile(exportName(file));
+    auto target = named;
+    for (int n = 2; target.exists(); ++n) {
+        if (target.hasIdenticalContentTo(file))
+            return target;
+        target = named.getSiblingFile(named.getFileNameWithoutExtension() + " " + juce::String(n) +
+                                      named.getFileExtension());
+    }
+    return file.copyFileTo(target) ? target : file;
 }
 
 // <name><suffix> in the product's export folder, the name made a legal file name and the product's own when that
@@ -45,7 +95,7 @@ inline juce::File exportFile(const juce::String& product, const juce::String& na
 // Writes a uniquely named temporary .mid file in the product's export folder and returns it (an invalid File on
 // failure). Files beyond the newest maxKeep are deleted once they are over a day old.
 inline juce::File writeTempMidiFile(const juce::String& productSubdir, const juce::String& filename,
-                                    std::span<const std::uint8_t> bytes, int maxKeep = 8) {
+                                    std::span<const std::uint8_t> bytes, int maxKeep = kKeptExports) {
     const auto dir = bytes.empty() ? juce::File{} : exportFolder(productSubdir);
     if (dir == juce::File{})
         return {};
@@ -53,17 +103,7 @@ inline juce::File writeTempMidiFile(const juce::String& productSubdir, const juc
     if (!file.replaceWithData(bytes.data(), bytes.size()))
         return {};
 
-    if (maxKeep > 0) {
-        auto existing = dir.findChildFiles(juce::File::findFiles, false, "*.mid");
-        if (existing.size() > maxKeep) {
-            std::sort(existing.begin(), existing.end(), [](const juce::File& a, const juce::File& b) {
-                return a.getLastModificationTime() > b.getLastModificationTime();
-            });
-            for (int i = maxKeep; i < existing.size(); ++i)
-                if (existing[i].getLastModificationTime() < juce::Time::getCurrentTime() - juce::RelativeTime::days(1))
-                    existing[i].deleteFile();
-        }
-    }
+    pruneExports(dir, "*.mid", maxKeep);
     return file;
 }
 
@@ -185,6 +225,8 @@ template <typename RequestT, typename StateT> class OfflineWavWorker final : pri
             !audio.empty() && ensureDirectory(target.getParentDirectory()).wasOk() &&
             hba::core::writeWavFloat(temporary.getFile().getFullPathName().toStdString(), audio, 2, sampleRate) &&
             temporary.overwriteTargetFileWithTemporary();
+        if (ok)
+            pruneExports(target.getParentDirectory(), "*.wav", kKeptExports);
         state_.store(ok ? StateT::ready : StateT::failed, std::memory_order_release);
     }
 

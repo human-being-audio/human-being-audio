@@ -427,7 +427,7 @@ void Graph::mouseDrag(const visage::MouseEvent& e) { drag(0, e); }
 
 void Graph::mouseUp(const visage::MouseEvent& e) {
     if (partFinger_ == 0 && (e.button_id == partButton_ || e.isCancelled())) {
-        release(0);
+        release(0, e.isCancelled());
         partHover_ = partAt(e.position.x, e.position.y);
         setCursorStyle(partHover_ >= 0 ? visage::MouseCursor::Dragging : visage::MouseCursor::Arrow);
         return;
@@ -435,7 +435,7 @@ void Graph::mouseUp(const visage::MouseEvent& e) {
     const Hold* hold = holdOf(0);
     if (hold == nullptr || (e.button_id != hold->button && !e.isCancelled()))
         return; // only the button that started the drag ends it
-    release(0);
+    release(0, e.isCancelled());
     setCursorStyle(hover_ >= 0 ? visage::MouseCursor::Dragging : visage::MouseCursor::Arrow);
 }
 
@@ -443,7 +443,7 @@ bool Graph::fingerDown(int finger, const visage::MouseEvent& e) { return press(f
 
 void Graph::fingerDrag(int finger, const visage::MouseEvent& e) { drag(finger, e); }
 
-void Graph::fingerUp(int finger, const visage::MouseEvent&) { release(finger); }
+void Graph::fingerUp(int finger, const visage::MouseEvent& e) { release(finger, e.isCancelled()); }
 
 // Whether the press holds something: a handle or a part.
 bool Graph::press(int finger, const visage::MouseEvent& e) {
@@ -521,15 +521,21 @@ bool Graph::press(int finger, const visage::MouseEvent& e) {
     hold.pointerY = toY(u.y);
     if ((h.follow || h.pick) && near < 0) {
         // A press away from every handle brings the nearest one to the pointer.
-        hold.pointerX = x;
-        hold.pointerY = y;
-        open(hold);
-        moveTo(h, (x - plotX()) / plotW(), 1.0f - (y - plotY()) / plotH());
-        jumpedHandle_ = index;
+        if (!hold.jump.keep(ctx_, e.position))
+            jumpTo(hold, e.position);
     }
     setCursorStyle(visage::MouseCursor::Dragging);
     redraw();
     return true;
+}
+
+void Graph::jumpTo(Hold& hold, visage::Point at) {
+    hold.pointerX = hold.lastX = at.x;
+    hold.pointerY = hold.lastY = at.y;
+    open(hold);
+    moveTo(handles_[static_cast<std::size_t>(hold.handle)], (at.x - plotX()) / plotW(),
+           1.0f - (at.y - plotY()) / plotH());
+    jumpedHandle_ = hold.handle;
 }
 
 void Graph::drag(int finger, const visage::MouseEvent& e) {
@@ -542,6 +548,12 @@ void Graph::drag(int finger, const visage::MouseEvent& e) {
     Hold* hold = holdOf(finger);
     if (hold == nullptr)
         return;
+    if (hold->jump.waits()) {
+        if (!hold->jump.rests(e.position))
+            jumpTo(*hold, e.position);
+        redraw();
+        return;
+    }
     Handle& h = handles_[static_cast<std::size_t>(hold->handle)];
     const float fine = e.isShiftDown() ? kFine : 1.0f;
     const float dx = (e.position.x - hold->lastX) * fine, dy = (e.position.y - hold->lastY) * fine;
@@ -563,13 +575,15 @@ void Graph::drag(int finger, const visage::MouseEvent& e) {
     redraw();
 }
 
-void Graph::release(int finger) {
+void Graph::release(int finger, bool cancelled) {
     if (partHeld_ >= 0 && partFinger_ == finger) {
         releasePart();
         redraw();
         return;
     }
     if (Hold* hold = holdOf(finger)) {
+        if (hold->jump.lift(cancelled))
+            jumpTo(*hold, hold->jump.from());
         finish(*hold);
         std::erase_if(holds_, [finger](const Hold& h) { return h.finger == finger; });
         redraw();

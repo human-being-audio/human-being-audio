@@ -179,8 +179,11 @@ TEST_CASE("The sixteen displayed notes predict non-integer triplet attacks throu
 TEST_CASE("Every arp step sounds once and on the host's beat while the tempo moves inside its blocks",
           "[engine][arpeggiator]") {
     constexpr int slice = 32, frames = 24 * 4096; // two seconds, in whole blocks of every size
-    for (const TempoRamp host :
-         hba::core::test::sweep<TempoRamp>({{120., 160., 0., 2.}, {160., 120., 0., 2.}, {120., 121., .537, 1.e-6}}))
+    for (const TempoRamp host : hba::core::test::sweep<TempoRamp>({{120., 160., 0., 2.},
+                                                                   {160., 120., 0., 2.},
+                                                                   {120., 121., .537, 1.e-6},
+                                                                   {174., 87., .537, 1.e-6},
+                                                                   {87., 174., .537, 1.e-6}}))
         for (const int block : {64, 512, 2048, 4096}) {
             CAPTURE(host.from, host.to, block);
             Player p;
@@ -206,7 +209,9 @@ TEST_CASE("Every arp step sounds once and on the host's beat while the tempo mov
                 }
             }
             CHECK(sounded == static_cast<int>(std::ceil(4. * host.ppq(frames / 48000.))));
-            CHECK(late < .004);
+            // A tempo that changes at once inside a block is played from the next one on.
+            const double early = host.seconds < .01 ? std::abs(host.to - host.from) / 60. * block / 48000. : 0.;
+            CHECK(late < .004 + early);
         }
 }
 
