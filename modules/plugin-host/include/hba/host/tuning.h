@@ -305,7 +305,8 @@ class TuningHost final : private juce::ValueTree::Listener, private RealtimeAsyn
             }
             for (int n = 0; n < hba::dsp::TuningTable::kNotes; ++n) {
                 const auto i = static_cast<std::size_t>(n);
-                const double hz = mtsProvider_.noteToFreq(mtsProvider_.user, client_, static_cast<char>(n), -1);
+                const double hz = hba::dsp::TuningTable::keptHz(
+                    n, mtsProvider_.noteToFreq(mtsProvider_.user, client_, static_cast<char>(n), -1));
                 const bool isMapped = !mtsProvider_.shouldFilter(mtsProvider_.user, client_, static_cast<char>(n), -1);
                 // Recompute log2 keyPitch only when a note's frequency actually changes.
                 if (sourceChanged || hz != audioTable_.keyHz[i] || isMapped != audioTable_.mapped[i]) {

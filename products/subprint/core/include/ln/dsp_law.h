@@ -514,7 +514,7 @@ inline float grainSyncParamMs(int idx) noexcept HBA_NONBLOCKING {
 inline double grainDurationSec(double lenMs, bool sync, double bpm) noexcept HBA_NONBLOCKING {
     if (!sync)
         return std::clamp(lenMs, kGrainMinMs, kGrainMaxMs) * 0.001;
-    const double safeBpm = std::clamp(bpm, 20.0, 400.0);
+    const double safeBpm = std::clamp(bpm, kMinBpm, kMaxBpm);
     const int idx = grainSyncIndex(lenMs);
     const double sec = kGrainSyncDivs[static_cast<std::size_t>(idx)].quarters * (60.0 / safeBpm);
     return std::clamp(sec, 0.006, 1.2);
@@ -612,28 +612,6 @@ inline double grainWindow(double u, double shape01) noexcept HBA_NONBLOCKING {
     const double p = 1.35 * (1.0 - t); // 1.35 -> 0.0
     const double cosPart = std::cos((kPi * 0.5) * d);
     return p > 1.0e-5 ? (cosPart * std::pow(std::max(0.0, 1.0 - d), p)) : cosPart;
-}
-
-// Analytical RMS energy E_w = integral_0^1 w(u)^2 du for level-stable overlap normalization (< 0.01 dB error).
-inline double grainWindowEnergy(double shape01) noexcept HBA_NONBLOCKING {
-    const double s = std::clamp(shape01, 0.0, 1.0);
-    if (s >= 0.5) {
-        const double alpha = 0.5 - 0.38 * ((s - 0.5) * 2.0);
-        return 1.0 - alpha; // Exact integral for symmetric quarter-sine Tukey window
-    }
-    const double t = s * 2.0;
-    return 0.25608 + 0.22300 * t + 0.02092 * t * t;
-}
-
-// Analytical mean M_w = integral_0^1 w(u) du for coherent WSOLA overlap normalization (< 0.01 dB error).
-inline double grainWindowMean(double shape01) noexcept HBA_NONBLOCKING {
-    const double s = std::clamp(shape01, 0.0, 1.0);
-    if (s >= 0.5) {
-        const double alpha = 0.5 - 0.38 * ((s - 0.5) * 2.0);
-        return 1.0 - 2.0 * alpha * (1.0 - 2.0 / kPi);
-    }
-    const double t = s * 2.0;
-    return 0.38632 + 0.25640 * t - 0.00610 * t * t;
 }
 
 inline double toDb(double gain) noexcept { return 20.0 * std::log10(std::max(gain, 1.0e-12)); }

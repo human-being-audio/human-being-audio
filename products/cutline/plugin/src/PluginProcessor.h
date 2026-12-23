@@ -33,6 +33,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     ~PluginProcessor() override = default;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void reset() override { engine_.silence(); }
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
@@ -98,7 +99,6 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     std::bitset<16> sustainPassed_{}; // channels whose sustain pedal went down while bypassed
     juce::MidiBuffer releaseMidi_;    // after bypass: the releases of what passed through while bypassed
     double sampleRate_ = 48000.0;
-    double standalonePpq_ = 0.0;
 
     // After `state`, whose parameters it moves.
     hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSustainCc}};

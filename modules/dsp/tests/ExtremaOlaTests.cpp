@@ -108,7 +108,7 @@ TEST_CASE("Adaptive Hann COLA sums flat within 0.01 dB and keeps splice disconti
     REQUIRE(minSum == Approx(1.0).margin(1.0e-3));
     REQUIRE(maxSum == Approx(1.0).margin(1.0e-3));
 
-    // Verify C^2 boundary taper at 2048-sample grain (~42 ms @ 48 kHz):
+    // The first sample inside a 2048-sample grain (~42 ms @ 48 kHz) is near silence, and its ends are silent:
     for (double sm : {0.0, 0.25, 0.5, 0.75, 1.0}) {
         const double wEdge = hba::dsp::adaptiveGrainWindow(1.0 / 2048.0, sm, 0.0);
         const double edgeDb = 20.0 * std::log10(std::max(1.0e-12, wEdge));

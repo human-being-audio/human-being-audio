@@ -244,8 +244,9 @@ inline double integrateSegmentGl8(double uA, double uB, double durSec,
     return f1 * span * durSec;
 }
 
-// Piecewise-exact 8-point Gauss-Legendre integral of ballisticDesiredRate over [uA, uB],
-// splitting at trajectory knees so quadrature error stays below 1e-11 across all shapes.
+// 8-point Gauss-Legendre integral of ballisticDesiredRate over [uA, uB], split at the trajectory's knees.
+// Near exact for an unbent Accel, Rebound or Arc. A bent one, or any Gravity, can be out by about 1% between 2 and
+// 880 Hz (1.7 hits in a second), which BallisticSolver's closed loop makes up.
 inline double integrateBallisticRate(double uA, double uB, double durSec,
                                      const BallisticParams& p) noexcept HBA_NONBLOCKING {
     if (uB <= uA || durSec <= 0.0)

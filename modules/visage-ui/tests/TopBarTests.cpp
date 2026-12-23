@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -41,10 +42,11 @@ class BarModel final : public hba::kit::Model {
     std::optional<float> parse(int, std::string_view) const override { return std::nullopt; }
     std::string presetName() const override { return preset_.name; }
     std::vector<PresetInfo> presets() const override {
-        std::vector<PresetInfo> bank(before_, PresetInfo{.name = "Another", .category = "Another"});
+        std::vector<PresetInfo> bank(before_, PresetInfo{.name = nameBefore_, .category = "Another"});
         bank.push_back(preset_);
         return bank;
     }
+    int selectedPresetIndex() const override { return selected; }
     void loadPreset(int) override {}
     void stepPreset(int) override {}
     void savePreset() override {}
@@ -60,10 +62,17 @@ class BarModel final : public hba::kit::Model {
         std::reverse(preset_.category.begin(), preset_.category.end());
         ++presetScan().revision;
     }
+    void nameBefore(std::string name) {
+        nameBefore_ = std::move(name);
+        ++presetScan().revision;
+    }
+
+    int selected = -1;
 
   private:
     PresetInfo preset_;
     std::size_t before_ = 0;
+    std::string nameBefore_ = "Another";
     hba::kit::ParamInfo drive_{};
 };
 
@@ -167,6 +176,30 @@ class Bar {
             cpu->right += textW("%"); // the sign it ends with stands where it did
         add(std::move(cpu));
         return spans;
+    }
+
+    // The bar with its preset second in the bank, after one named `first`, and the row `selected` chosen.
+    visage::Screenshot second(std::string first, int selected) {
+        model_.moveTo(1);
+        model_.nameBefore(std::move(first));
+        return select(selected);
+    }
+    visage::Screenshot select(int row) {
+        model_.selected = row;
+        shell_.advance(1);
+        return shell_.screenshot();
+    }
+    bool same(const visage::Screenshot& a, const visage::Screenshot& b) const {
+        return !changed({}, a, b, kDisplay).has_value();
+    }
+
+    // The peak's bar and read-out this long after a reading of `peakDb` that lasts one frame.
+    visage::Screenshot after(double seconds, float peakDb) {
+        peaks_.peakDbLeft = peakDb;
+        shell_.advance(1);
+        peaks_.peakDbLeft = -20.0f;
+        shell_.advance(static_cast<int>(seconds * 60.0));
+        return shell_.screenshot();
     }
 
     // How much of the bar's middle, from left to right, a finger presses each control from.
@@ -316,4 +349,20 @@ TEST_CASE("With a pointer, the top bar stands where the design has it", "[kit]")
             CHECK(std::abs(named(readings, "read-out").right - bar.px(1232.0f)) <= 1.0f);
             CHECK(named(readings, "CPU").right <= named(controls, "Mutate").left);
         }
+}
+
+TEST_CASE("Of two presets by one name, the top bar numbers the one selected", "[kit]") {
+    Bar bar({.preset = {.name = "Warm", .category = "User"}, .touch = false}, 1280.0f);
+    const auto alone = bar.second("Another", -1);
+    const auto players = bar.second("Warm", 1);
+    CHECK(bar.same(alone, players));
+    const auto factory = bar.select(0);
+    CHECK_FALSE(bar.same(factory, players));
+    CHECK(bar.same(alone, bar.select(1)));
+}
+
+TEST_CASE("An infinite reading leaves the top bar's meter", "[kit]") {
+    Bar bar({.touch = false}, 1280.0f);
+    const auto quiet = bar.after(1.0, -20.0f);
+    CHECK(bar.same(quiet, bar.after(4.0, std::numeric_limits<float>::infinity())));
 }

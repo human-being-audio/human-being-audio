@@ -638,6 +638,26 @@ TEST_CASE("HBA-G96 refuses unrelated JSON before import and before replacing a p
     CHECK(folder.deleteRecursively());
 }
 
+TEST_CASE("HBA-G96's meter rests while the host bypasses it", "[plugin][bypass]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto owned = std::make_unique<ts::PluginProcessor>();
+    auto& proc = *owned;
+    proc.prepareToPlay(48000.0, 256);
+    juce::AudioBuffer<float> audio(proc.getTotalNumOutputChannels(), 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(110)), 0);
+    for (int block = 0; block < 8; ++block)
+        proc.processBlock(audio, midi);
+    const auto heard = proc.telemetry.read();
+    REQUIRE(heard.peakL > 0.01f);
+    REQUIRE(heard.peakR > 0.01f);
+    proc.processBlockBypassed(audio, midi);
+    const auto passed = proc.telemetry.read();
+    CHECK(passed.peakL == 0.0f);
+    CHECK(passed.peakR == 0.0f);
+    CHECK(passed.limiterGrDb == 0.0f);
+}
+
 TEST_CASE("A dragged-out WAV plays the sound's own tail and ends at zero", "[plugin][bounce]") {
     const auto frames = [](const std::vector<float>& audio) { return static_cast<int>(audio.size() / 2u); };
     const auto peakOver = [](const std::vector<float>& audio, int firstFrame, int lastFrame) {

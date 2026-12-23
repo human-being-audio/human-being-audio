@@ -247,3 +247,14 @@ TEST_CASE("A shape length can be absent but an unreadable one makes the library 
     REQUIRE(editable);
     CHECK(editable->shapes.front().quarters == 4096.0);
 }
+
+TEST_CASE("Favourites and shapes are written whatever bytes a name has", "[core][library]") {
+    const std::string kept = "B\xc3\xa4sse/Deep", damaged = "B\xe4sse/Deep", readable = "B\xef\xbf\xbdsse/Deep";
+    CHECK(hba::core::parseNameList(hba::core::serialiseNameList({kept, damaged})) == std::vector{kept, readable});
+
+    const hba::core::ShapeLibrary library{{{"R\xe4mp", hba::dsp::curves::rampUp(), 4.0}}, {damaged}};
+    const auto read = hba::core::parseShapeLibrary(hba::core::serialiseShapeLibrary(library));
+    REQUIRE(read.shapes.size() == 1);
+    CHECK(read.shapes[0].name == "R\xef\xbf\xbdmp");
+    CHECK(read.favourites == std::vector{readable});
+}

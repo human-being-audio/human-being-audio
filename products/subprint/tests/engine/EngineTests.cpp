@@ -531,6 +531,157 @@ TEST_CASE("Subprint reports the decimator's group delay, not an up/down oversamp
     }
 }
 
+TEST_CASE("A sound changed in silence is the one the next note starts with", "[engine]") {
+    constexpr double fs = 48000.0;
+    const auto tone = [](double hz) {
+        ln::PrintBuffer print;
+        print.length = 96000;
+        print.sampleRate = fs;
+        for (int i = 0; i < print.length; ++i)
+            print.left.push_back(static_cast<float>(0.8 * std::sin(2.0 * hba::dsp::kPi * hz * i / fs)));
+        print.right = print.left;
+        print.finalize();
+        return print;
+    };
+    // The second of two notes, three seconds after the first, whose sound changes to `now` in the silence between.
+    const auto second = [](const ln::Params& before, const ln::PrintBuffer* printBefore, const ln::Params& now,
+                           const ln::PrintBuffer* printNow) {
+        ln::Engine eng;
+        eng.prepare(fs, 256, 4);
+        eng.setRoutes({});
+        if (printBefore != nullptr)
+            eng.publishPrint(*printBefore);
+        std::vector<float> l, r;
+        const auto play = [&](const ln::Params& p, int blocks) {
+            l.assign(static_cast<std::size_t>(blocks) * 256u, 0.0f);
+            r = l;
+            for (int b = 0; b < blocks; ++b)
+                eng.process(p, {172.0, 0.0, false}, l.data() + b * 256, r.data() + b * 256, 256);
+        };
+        eng.noteOn(29, 1.0f);
+        play(before, 100);
+        eng.noteOff(29);
+        play(before, 560);
+        if (printNow != nullptr)
+            eng.publishPrint(*printNow);
+        play(now, 4);
+        eng.noteOn(29, 1.0f);
+        play(now, 20);
+        return l;
+    };
+    // From 5 ms on: before that the filters still ring with the last note, whatever it was.
+    const auto differ = [](const std::vector<float>& a, const std::vector<float>& b) {
+        float most = 0.0f, peak = 0.0f;
+        for (std::size_t i = 256; i < a.size(); ++i) {
+            most = std::max(most, std::abs(a[i] - b[i]));
+            peak = std::max(peak, std::abs(b[i]));
+        }
+        REQUIRE(peak > 0.02f);
+        return most / peak;
+    };
+
+    auto bright = ln::Params::defaults();
+    bright[ln::ParamId::motion] = 0.0f;
+    bright[ln::ParamId::limit] = 0.0f;
+    bright[ln::ParamId::density] = 0.0f;
+    bright[ln::ParamId::disperse] = 0.0f;
+    bright[ln::ParamId::attack] = 0.5f;
+    bright[ln::ParamId::filt1Hz] = 12000.0f;
+    bright[ln::ParamId::filt2Hz] = 15000.0f;
+    bright[ln::ParamId::outputGain] = 2.0f;
+    auto dark = bright;
+    dark[ln::ParamId::filt1Hz] = 90.0f;
+    dark[ln::ParamId::filt2Hz] = 200.0f;
+    dark[ln::ParamId::outputGain] = 0.25f;
+    CHECK(differ(second(bright, nullptr, dark, nullptr), second(dark, nullptr, dark, nullptr)) < 0.1f);
+
+    auto folded = bright;
+    folded[ln::ParamId::drive] = 0.8f;
+    folded[ln::ParamId::driveType] = static_cast<float>(ln::DriveType::fold);
+    CHECK(differ(second(bright, nullptr, folded, nullptr), second(folded, nullptr, folded, nullptr)) < 0.1f);
+
+    auto printed = bright;
+    printed[ln::ParamId::genMix] = 1.0f;
+    printed[ln::ParamId::subLevel] = 0.0f;
+    const auto high = tone(3000.0), low = tone(400.0);
+    CHECK(differ(second(printed, &high, printed, &low), second(printed, &low, printed, &low)) < 0.1f);
+}
+
+TEST_CASE("A note over a held one eases to its own velocity in Mono and Legato", "[engine]") {
+    constexpr double fs = 48000.0;
+    auto p = ln::Params::defaults();
+    p[ln::ParamId::unison] = 0.0f;
+    p[ln::ParamId::genMix] = 0.0f;
+    p[ln::ParamId::limit] = 0.0f;
+    p[ln::ParamId::subLevel] = 1.0f;
+    p[ln::ParamId::filt1Hz] = 80.0f;
+    p[ln::ParamId::filt1Res] = 0.0f;
+    p[ln::ParamId::drive] = 0.0f;
+    p[ln::ParamId::glide] = 0.0f;
+    p[ln::ParamId::sustain] = 1.0f;
+    p[ln::ParamId::motion] = 0.0f;
+    for (const auto mode : {ln::PlayMode::mono, ln::PlayMode::legato}) {
+        p[ln::ParamId::playMode] = static_cast<float>(mode);
+        ln::Engine eng;
+        eng.prepare(fs, 256, 4);
+        eng.setRoutes({});
+        float last = 0.0f;
+        // The largest step between two samples, and the peak.
+        const auto play = [&](int blocks) {
+            float step = 0.0f, peak = 0.0f;
+            std::array<float, 256> l{}, r{};
+            for (int b = 0; b < blocks; ++b) {
+                eng.process(p, {172.0, 0.0, false}, l.data(), r.data(), 256);
+                for (const float x : l) {
+                    step = std::max(step, std::abs(x - last));
+                    peak = std::max(peak, std::abs(x));
+                    last = x;
+                }
+            }
+            return std::array{step, peak};
+        };
+        eng.noteOn(29, 1.0f);
+        play(60);
+        const auto loud = play(40);
+        eng.noteOn(29, 0.2f);
+        const auto over = play(20);
+        const auto soft = play(40);
+        eng.noteOff(29);
+        CAPTURE(static_cast<int>(mode), loud[0], loud[1], over[0], soft[0], soft[1]);
+        CHECK(soft[1] < 0.7f * loud[1]);
+        CHECK(over[0] < 1.5f * loud[0]);
+    }
+}
+
+TEST_CASE("The bounce starts on its note, as long as its bars, at any tempo a host sends", "[engine][export]") {
+    constexpr double fs = 48000.0;
+    const auto p = ln::Params::defaults();
+    const auto routes = ln::defaultRoutes();
+    const auto curves = ln::defaultModCurves();
+    for (const double bpm : {20.0, 172.0, 400.0}) {
+        std::vector<float> left, right;
+        REQUIRE(ln::Engine::renderOffline(p, routes, curves, fs, bpm, 29, 1, nullptr, left, right, 2));
+        CHECK(left.size() == static_cast<std::size_t>(std::lround(240.0 / bpm * fs)));
+
+        // The live track: the same note played by a host, which lines it up by the latency the engine reports.
+        ln::Engine eng;
+        eng.prepare(fs, 512, 2);
+        eng.setModCurves(curves);
+        eng.setRoutes(routes);
+        eng.noteOn(29, 0.95f);
+        std::vector<float> l(16 * 512), r(16 * 512);
+        for (int pos = 0; pos < static_cast<int>(l.size()); pos += 512)
+            eng.process(p, {bpm, pos * bpm / (60.0 * fs), true}, l.data() + pos, r.data() + pos, 512);
+        const auto latency = static_cast<std::size_t>(eng.latencySamples());
+        REQUIRE(latency > 0);
+        float off = 0.0f;
+        for (std::size_t i = 0; i + latency < l.size(); ++i)
+            off = std::max(off, std::abs(left[i] - l[i + latency]));
+        CAPTURE(bpm);
+        CHECK(off < 1.0e-6f);
+    }
+}
+
 TEST_CASE("Strata Start Pos at 100% stays at end of buffer instead of wrapping to 0%", "[engine][strata]") {
     ln::PrintBuffer buf;
     buf.sampleRate = 48000.0;

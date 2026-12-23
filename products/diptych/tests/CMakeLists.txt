@@ -31,7 +31,8 @@ endif()
 
 if(DP_BUILD_PLUGIN)
     add_executable(dp-plugin-tests plugin/PluginTests.cpp plugin/MutateTests.cpp
-                   "${PROJECT_SOURCE_DIR}/ui/tools/fake_model.cpp")
+                   "${PROJECT_SOURCE_DIR}/ui/tools/fake_model.cpp"
+                   "${PROJECT_SOURCE_DIR}/../../modules/plugin-host/tests/TuningHostTests.cpp")
     target_include_directories(dp-plugin-tests PRIVATE "${PROJECT_SOURCE_DIR}/ui/tools")
     hba_build_for_host_only(dp-plugin-tests)
     if(APPLE)
@@ -52,6 +53,7 @@ if(TARGET dp_ui)
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/DisplayScaleTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/FallbackGlyphTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/FingerTests.cpp"
+        "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/MatrixTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/MenuTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/TipTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/TopBarTests.cpp")

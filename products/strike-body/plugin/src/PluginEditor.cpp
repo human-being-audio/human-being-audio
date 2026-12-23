@@ -4,6 +4,9 @@
 #include <embedded/sb_brand.h>
 
 #include "sb/archetypes.h"
+#include "sb/modulation.h"
+
+#include <string>
 
 namespace sb {
 
@@ -15,9 +18,12 @@ hba::host::StudioAboutConfig aboutConfig() {
     cfg.monogramSize = static_cast<std::size_t>(ui::brand::strike_body_tile_svg.size);
     cfg.accessibilitySuffix = ". Phase-locked snare and modal percussion synthesizer.";
     cfg.headline = "Phase-locked snare and modal percussion synthesizer";
-    cfg.body = "A pitch-dropping body, a 24-mode struck shell and a ducked wire and click, lined up to the sample. "
-               "Punch them through a disperser, a scoop and eleven shapers, route envelopes, an LFO, velocity and "
-               "eight macros to 40 destinations, and drag the hit out as a WAV.";
+    static const std::string body =
+        "A pitch-dropping body, a 24-mode struck shell and a ducked wire and click, lined up to the sample. "
+        "Punch them through a disperser, a scoop and eleven shapers, route envelopes, an LFO, velocity and "
+        "eight macros to " +
+        std::to_string(kModDestCount) + " destinations, and drag the hit out as a WAV.";
+    cfg.body = body.c_str();
     return cfg;
 }
 

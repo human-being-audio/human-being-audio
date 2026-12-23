@@ -15,12 +15,6 @@ namespace ln {
 
 using hba::dsp::LaneClock;
 
-inline double modShapeValue(ModShape shape, double phase, int mod) noexcept HBA_NONBLOCKING {
-    if (shape == ModShape::drift)
-        return hba::dsp::laneDrift(phase, mod, 0);
-    return hba::dsp::laneWaveform(shape, phase, mod);
-}
-
 using ModCurves = std::array<Curve, kModCount>;
 
 inline ModCurves defaultModCurves() noexcept {
@@ -46,15 +40,6 @@ inline ModConfigs modConfigs(const Params& params) noexcept HBA_NONBLOCKING {
 
 inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept HBA_NONBLOCKING {
     return hba::core::modTime<Motion>(params, mod);
-}
-inline double modLengthQuarters(const Params& params, int mod) noexcept {
-    return hba::dsp::resolveLaneLengthQuarters(modConfigs(params), mod);
-}
-inline bool modUsesFreeClock(const Params& params, int mod) noexcept {
-    return hba::dsp::resolveLaneUsesFreeClock(modConfigs(params), mod);
-}
-inline double modRateHz(const Params& params, int mod) noexcept {
-    return hba::dsp::resolveLaneRateHz(modConfigs(params), mod);
 }
 inline double modPhase(const Params& params, int mod, const LaneClock& clock) noexcept {
     return hba::dsp::resolveLanePhase(modConfigs(params), mod, clock);

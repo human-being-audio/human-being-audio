@@ -6,7 +6,7 @@
 namespace ss {
 
 hba::host::StudioAboutConfig aboutConfig() {
-    // Aspect ratio of brand/logo/hatflux-logotype-on-dark.svg (1385.46 / 334).
+    // The width over the height of brand/logo/hatflux-logotype-on-dark.svg (brand/build.py).
     auto cfg = hba::host::kitAboutConfig(1314.8f / 334.0f);
     cfg.wordmarkData = ui::brand::hatflux_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::hatflux_logotype_on_dark_svg.size);
