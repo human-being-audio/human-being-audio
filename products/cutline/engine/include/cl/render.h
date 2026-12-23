@@ -18,7 +18,8 @@ struct RenderRequest {
     ModRoutes routes{};
     MotionCurves curves = defaultMotionCurves();
     GrooveBank bank{};
-    HeldNotes held{}; // MIDI Slicer mode: the chord held
+    HeldNotes held{};          // MIDI Slicer mode: the chord held
+    PlayedControls controls{}; // the mod wheel and the pitch bend the routes read, held where they are throughout
     double bpm = 172.0;
     double sampleRate = 48000.0;
 };

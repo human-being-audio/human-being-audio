@@ -20,8 +20,8 @@ juce::String fileStem(const RenderRequest& request, int sceneIdx, const juce::St
 } // namespace
 
 juce::File MidiExporter::writeTempFile(const RenderRequest& request, int sceneIdx, const juce::String& presetName) {
-    const auto bytes =
-        exportSmf(request.params, request.routes, request.curves, request.held, request.bpm, sceneIdx, request.bank);
+    const auto bytes = exportSmf(request.params, request.routes, request.curves, request.held, request.bpm, sceneIdx,
+                                 request.bank, request.controls);
     return hba::host::writeTempMidiFile("Cutline", fileStem(request, sceneIdx, presetName) + ".mid", bytes);
 }
 

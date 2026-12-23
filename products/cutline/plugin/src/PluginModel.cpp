@@ -223,7 +223,13 @@ ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {
 // the audio, the clip played twice (0.2 s for four bars at 172 BPM, 9 s for sixteen at half rate and 20 BPM).
 void PluginModel::renderExport(ui::ExportKind kind) {
     const auto i = static_cast<std::size_t>(kind);
-    const RenderRequest request = renderRequest();
+    RenderRequest request = renderRequest();
+    // The clip is what was heard: the mod wheel and the pitch bend where they are, for the routes that read them, and
+    // the travel a wheel no route reads adds to Macro 1.
+    request.controls = {.modWheel = static_cast<double>(reportedSource(static_cast<int>(ModSource::modWheel))),
+                        .pitchBend = static_cast<double>(reportedSource(static_cast<int>(ModSource::pitchBend)))};
+    float& macro = request.params[cl::macroParam(0)];
+    macro += (1.0f - macro) * processor_.midiLearn().table().macroWheel();
     const auto name = hba::host::toJuce(processor_.presets.currentName());
     exported_[i] = kind == ui::ExportKind::midi ? processor_.exporter.writeTempFile(request, exportScene(), name)
                                                 : processor_.exporter.writeTempWav(request, exportScene(), name);

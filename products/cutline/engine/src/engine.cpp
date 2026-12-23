@@ -61,7 +61,15 @@ void Engine::Impl::prepare(double sr) {
     djGlide = std::exp(-1.0 / (0.030 * sampleRate));
     stabs.prepare(sampleRate);
     kit.prepare(sampleRate);
+    // A host may prepare again with notes of ours still on at the instrument: the next block ends them.
+    const auto sounding = active;
+    const auto struck = strikes;
+    const bool played = wasPlaying;
     reset();
+    active = sounding;
+    strikes = struck;
+    wasPlaying = played;
+    releaseAtNextBlock();
 }
 
 void Engine::Impl::strikeKit(int lane, int velocity, int offset, double semitones) noexcept HBA_NONBLOCKING {
@@ -1174,23 +1182,31 @@ void Engine::Impl::releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING
     keyEventCount = 0;
     for (auto& r : rollKeys)
         r.note = -1;
-    kitHitCount = 0;
+    clearAudio();
     wasPlaying = false; // the next block is a fresh start, not the continuation of the bypassed one
 }
 
-void Engine::Impl::silence() noexcept HBA_NONBLOCKING {
-    for (auto& strike : strikes) {
-        strike.pendingVelocity = 0;
-        strike.samplesLeft = std::min(strike.samplesLeft, 0); // sounding, it ends at the next block's first sample
-    }
+void Engine::Impl::clearAudio() noexcept HBA_NONBLOCKING {
     kitHitCount = 0;
-    controls = {};
     djPosition = 0.0;
     djLeft.reset();
     djRight.reset();
     stabs.reset();
     kit.reset();
+}
+
+void Engine::Impl::releaseAtNextBlock() noexcept HBA_NONBLOCKING {
+    for (auto& strike : strikes) {
+        strike.pendingVelocity = 0;
+        strike.samplesLeft = std::min(strike.samplesLeft, 0);
+    }
     expectedNextPpq = std::numeric_limits<double>::lowest(); // no block carries on from the last one
+}
+
+void Engine::Impl::silence() noexcept HBA_NONBLOCKING {
+    releaseAtNextBlock();
+    clearAudio();
+    controls = {};
 }
 
 void Engine::Impl::renderAuditionAudio(const Params& params, float* left, float* right,
@@ -1470,6 +1486,8 @@ void Engine::inputModWheel(int value) noexcept HBA_NONBLOCKING {
 void Engine::inputPitchBend(int value14) noexcept HBA_NONBLOCKING {
     impl_->controls.pitchBend = static_cast<double>(std::clamp(value14, 0, 16383) - 8192) / 8192.0;
 }
+
+void Engine::inputControls(const PlayedControls& controls) noexcept HBA_NONBLOCKING { impl_->controls = controls; }
 
 void Engine::inputAllNotesOff() noexcept HBA_NONBLOCKING {
     impl_->physicalHeld.clear();

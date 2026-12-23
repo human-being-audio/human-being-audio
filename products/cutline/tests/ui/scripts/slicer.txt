@@ -1,0 +1,58 @@
+# MIDI Slicer: the gate's 32 steps are 31.875 px from x 200, y 126 to 190, and its default end is after step 16.
+# Jungle Break is two bars long. The Fill view, left on, is the drums' alone.
+tick 15
+down 412 79
+up 412 79
+param engineMode 1
+tick 20
+expect bars 2
+down 710 158
+drag 900 158
+drag 1219 158
+up 1219 158
+# A click opens step 21, which two bars reach.
+down 853 158
+up 853 158
+tick 10
+expect gate.20 96
+expect contrast.846.126.14.40 210 25
+# A gate step has a drum step's nudge on its menu.
+right 1
+down 853 158
+up 853 158
+right 0
+marked On the grid
+choose Nudge late
+expect gateNudge.20 6
+right 1
+down 853 158
+up 853 158
+right 0
+choose On the grid
+expect gateNudge.20 0
+right 1
+down 853 158
+up 853 158
+right 0
+choose Nudge early
+expect gateNudge.20 -6
+right 1
+down 853 158
+up 853 158
+right 0
+choose On the grid
+# The pattern's length is set over the gate. At one bar the phrase ends at step 16, and step 21 is dimmed but kept.
+down 228 79
+up 228 79
+move 600 300
+tick 10
+expect bars 1
+expect gate.20 96
+expect contrast.846.126.14.40 80 30
+shot build/shots/script-slicer.png
+down 246 79
+up 246 79
+move 600 300
+tick 10
+expect bars 2
+expect contrast.846.126.14.40 210 25

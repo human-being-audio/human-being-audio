@@ -20,8 +20,10 @@ inline constexpr std::uint16_t kSmfPpq = 960;
 // Shift, the fill schedule and the pads' settings are in it, each hit once where it falls when the clip loops (an early
 // hit of the first bar closes the clip; a late hit of the last bar opens it). The loop is the pattern's bars, or the
 // fill cycle when Fill is every more bars than that, at Rate. CC, pressure and pitch bend the Motion modulators send go
-// in with it. In MIDI Slicer mode it is the phrase `held` plays.
+// in with it. In MIDI Slicer mode it is the phrase `held` plays. `controls` are the mod wheel and the pitch bend its
+// routes read, held where they are throughout; the engine sends neither on, so the clip has no events of theirs.
 std::vector<std::uint8_t> exportSmf(const Params& params, const ModRoutes& routes, const MotionCurves& curves,
-                                    const HeldNotes& held, double bpm, int scene, const GrooveBank& bank);
+                                    const HeldNotes& held, double bpm, int scene, const GrooveBank& bank,
+                                    const PlayedControls& controls = {});
 
 } // namespace cl

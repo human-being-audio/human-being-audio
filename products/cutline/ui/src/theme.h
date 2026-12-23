@@ -62,6 +62,8 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
     EngineMode mode() const {
         return static_cast<EngineMode>(std::clamp(static_cast<int>(model.get(ParamId::engineMode) + 0.5f), 0, 1));
     }
+    // The Fill view is the drums': in MIDI Slicer mode the stage shows the gate and the pattern's length.
+    bool showsFill() const { return mode() == EngineMode::drum && fillView; }
     NoteMap noteMap() const {
         return static_cast<NoteMap>(
             std::clamp(static_cast<int>(model.get(ParamId::noteMap) + 0.5f), 0, kNoteMapCount - 1));
