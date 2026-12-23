@@ -15,6 +15,7 @@
 #include "hl/shaper_law.h"
 #include "hl/wavetables.h"
 
+#include <hba/dsp/picture_grid.h>
 #include <hba/kit/controls.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/hotspot.h>
@@ -800,7 +801,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         }
 
         // Evaluate exact analytical Filter 1, Filter 2, and Dual Composite responses!
-        constexpr int kN = hba::dsp::dual::kPicturePoints;
+        constexpr int kN = hba::dsp::kPicturePoints;
         std::array<float, kN> yF1{}, yF2{}, yDual{};
         for (int i = 0; i < kN; ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(kN - 1);

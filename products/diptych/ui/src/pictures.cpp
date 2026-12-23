@@ -2,6 +2,8 @@
 #include "pictures.h"
 #include "gallery.h"
 
+#include <hba/dsp/picture_grid.h>
+
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -18,20 +20,27 @@ float gridHz(int i, int points) {
 namespace {
 float dbOf(std::complex<double> h) { return static_cast<float>(20.0 * std::log10(std::max(std::abs(h), 1.0e-9))); }
 
+bool isComb(hba::dsp::FilterModel model) {
+    return model == hba::dsp::FilterModel::combPos || model == hba::dsp::FilterModel::combNeg;
+}
+
 // Sample a Kymogram resonance at least twice across its bandwidth. Morph interpolates frequency and
 // bandwidth logarithmically, so the highest Q is at an endpoint. Size the grid once per model rather
 // than resizing and resampling at a different spacing every frame while Transform or Morph moves.
 int curvePoints(const Circuit& circuit) {
     float q = 0.0f;
+    int least = kCurvePoints;
     for (const auto& filter : circuit.filter) {
         const int id = filter.model.instrument();
+        if (id == 0 && isComb(filter.model.studio()))
+            least = hba::dsp::kPicturePoints;
         if (id < kFirstKymogram)
             continue;
         for (const auto& s : vn::zplane::model(id - kFirstKymogram).sections)
             q = std::max({q, s.f0 / s.bw0, s.f1 / s.bw1});
     }
     const double sharpest = q / vn::zplane::transformFactor(1.0);
-    return std::max(kCurvePoints, 1 + static_cast<int>(std::ceil(2.0 * sharpest * std::log(kHighHz / kLowHz))));
+    return std::max(least, 1 + static_cast<int>(std::ceil(2.0 * sharpest * std::log(kHighHz / kLowHz))));
 }
 
 // Everything a picture reads: the two filters, the circuit and the levels.
@@ -62,6 +71,7 @@ void fillPictures(Pictures& out, const Params& params, double filterRate, Circui
     response_.set(circuit, filterRate);
     out.routing = circuit.routing;
     const int points = curvePoints(circuit);
+    const double step = hba::dsp::pictureStep(static_cast<double>(kLowHz), static_cast<double>(kHighHz), points);
     for (int f = 0; f < kFilterCount; ++f) {
         const auto i = static_cast<std::size_t>(f);
         const FilterSetting& setting = circuit.filter[i];
@@ -93,11 +103,15 @@ void fillPictures(Pictures& out, const Params& params, double filterRate, Circui
         for (int i = 0; i < points; ++i) {
             const auto at = static_cast<std::size_t>(i);
             const double hz = static_cast<double>(gridHz(i, points));
-            for (int f = 0; f < kFilterCount; ++f)
-                out.filter[static_cast<std::size_t>(f)][c][at] = dbOf(response_.filter(f, channel, hz));
             const auto total = response_.total(channel, hz);
             out.total[c][at] = dbOf(total);
             out.phase[c][at] = static_cast<float>(std::arg(total) * 180.0 / std::numbers::pi);
+            for (int f = 0; f < kFilterCount; ++f) {
+                const double read = response_.pictureHz(f, channel, hz, step);
+                out.filter[static_cast<std::size_t>(f)][c][at] = dbOf(response_.filter(f, channel, read));
+                if (read != hz && response_.playsIn(f, channel))
+                    out.total[c][at] = std::max(out.total[c][at], dbOf(response_.total(channel, read)));
+            }
         }
     }
     out.parts = !sharesChannels(circuit.routing);

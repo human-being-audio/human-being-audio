@@ -3,6 +3,7 @@
 // what plays at rest, the engine's telemetry and the filters' responses.
 #include "tf/ui/model.h"
 
+#include <hba/dsp/picture_grid.h>
 #include <cstddef>
 
 namespace tf::ui {
@@ -60,7 +61,7 @@ hba::kit::LaneReport Model::reportedLane(int m) const {
 }
 
 // The three responses as the pictures draw them: kPicturePoints from 20 Hz to 20 kHz.
-static const double kPictureStep = hba::dsp::dual::pictureStep(20.0, 20000.0);
+static const double kPictureStep = hba::dsp::pictureStep(20.0, 20000.0);
 
 double Model::probeFilter1Db(const Params& p, double hz) const {
     return hba::dsp::dual::pictureDb(filterSpec1(p), hz, kPictureStep, filterRate());

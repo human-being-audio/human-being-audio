@@ -256,16 +256,9 @@ inline double dualFilterMagnitudeDb(const FilterSpec& f1, const FilterSpec& f2, 
     return complexToDb(dualFilterComplex(f1, f2, routing, balance, freqHz, sampleRate));
 }
 
-// How many points a picture draws one of these responses with, and what separates two of them, as a ratio of
-// frequencies, on a log axis from lowHz to highHz.
-inline constexpr int kPicturePoints = 512;
-inline double pictureStep(double lowHz, double highHz) noexcept HBA_NONBLOCKING {
-    return std::pow(highHz / lowHz, 1.0 / (kPicturePoints - 1));
-}
-
-// Where a picture whose points are `step` apart reads the filter at freqHz. A comb's teeth stand closer than the
-// points towards the top of a log axis and are narrower than them, so a point reads the crest of the tooth it covers.
-// The loop is in phase with itself there. Every other model is read where it is asked.
+// Where a picture whose points are `step` apart (picture_grid.h) reads the filter at freqHz: the crest of a comb's
+// tooth where the point covers one, as the loop is in phase with itself there. Every other model is read where it is
+// asked.
 inline double pictureHz(const FilterSpec& spec, double freqHz, double step,
                         double sampleRate) noexcept HBA_NONBLOCKING {
     if (spec.model != FilterModel::combPos && spec.model != FilterModel::combNeg)

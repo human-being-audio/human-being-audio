@@ -5,6 +5,7 @@
 
 #include <hba/dsp/filter.h>
 #include <hba/dsp/filter_response.h>
+#include <hba/dsp/picture_grid.h>
 
 #include <cmath>
 #include <cstddef>
@@ -47,14 +48,21 @@ hba::kit::LaneReport Model::reportedLane(int m) const {
     return {v.modPhases[i], v.modClock[i], v.modValues[i], v.modTime[i]};
 }
 
-double Model::probeFilterMagnitude(const Params& p, double hz) const {
+void Model::filterCurve(const Params& p, float lowHz, float highHz, std::span<float> db) const {
     const auto model = filterModelAt(p.choice(ParamId::filterModel));
     const auto rate = hba::dsp::FilterRate::make(filterRate());
     hba::dsp::FilterCoefs coefs;
     coefs.set({model, static_cast<double>(p[ParamId::filterCutoff]), static_cast<double>(p[ParamId::filterRes]),
                static_cast<double>(p[ParamId::filterShape])},
               rate);
-    return std::abs(hba::dsp::filterResponse(coefs, hz));
+    const hba::dsp::FilterResponse response(coefs);
+    const double low = static_cast<double>(lowHz);
+    const double step = hba::dsp::pictureStep(low, static_cast<double>(highHz), static_cast<int>(db.size()));
+    double hz = low;
+    for (float& at : db) {
+        at = static_cast<float>(response.db(response.pictureHz(hz, step)));
+        hz *= step;
+    }
 }
 
 std::string_view Model::destGroup(int param) const {

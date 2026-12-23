@@ -11,6 +11,7 @@
 
 #include <hba/dsp/extrema_ola.h>
 #include <hba/dsp/filter.h>
+#include <hba/dsp/picture_grid.h>
 #include <hba/host/audio_files.h>
 #include <hba/kit/controls.h>
 #include <hba/kit/graph.h>
@@ -1315,7 +1316,8 @@ class SculptPadCard final : public visage::Frame, public Live {
 
         const visage::Bounds graph = plot();
         const float gx = graph.x(), gy = graph.y(), gw = graph.width(), gh = graph.height();
-        const float zeroY = gy + gh * 0.42f;
+        const auto heightOf = [](float db) { return std::clamp((db + 28.0f) / 42.0f, 0.0f, 1.0f); };
+        const float zeroY = gy + (1.0f - heightOf(0.0f)) * gh;
 
         // Subtle dB reference grid.
         hline(canvas, gx, zeroY, gw, ctx_.px(1.0f), t.inkA(0.08f));
@@ -1334,22 +1336,16 @@ class SculptPadCard final : public visage::Frame, public Live {
 
         // 2. Exact 23-model FilterResponse curve!
         {
-            constexpr int kPts = 64;
-            float prevX = 0.0f, prevY = zeroY;
+            std::array<float, hba::dsp::kPicturePoints> db{};
+            ctx_.model.filterCurve(p, unitToFreq(0.0f), unitToFreq(1.0f), db);
+            // The box runs past the plot, so that a line along its edge keeps its width.
+            const float pad = ctx_.px(4.0f), tall = gh + 2.0f * pad;
+            if (curve_.numPoints() != hba::dsp::kPicturePoints)
+                curve_.setNumPoints(hba::dsp::kPicturePoints);
+            for (int i = 0; i < hba::dsp::kPicturePoints; ++i)
+                curve_[i] = (pad + (1.0f - heightOf(db[static_cast<std::size_t>(i)])) * gh) / tall;
             canvas.setColor(t.accent);
-            for (int i = 0; i < kPts; ++i) {
-                const float u = static_cast<float>(i) / static_cast<float>(kPts - 1);
-                const double hz = static_cast<double>(unitToFreq(u));
-                const double mag = ctx_.model.probeFilterMagnitude(p, hz);
-                const float db = static_cast<float>(20.0 * std::log10(std::max(1.0e-4, mag)));
-                const float normY = std::clamp((db + 28.0f) / 42.0f, 0.0f, 1.0f);
-                const float x = gx + u * gw;
-                const float y = gy + (1.0f - normY) * gh;
-                if (i > 0)
-                    canvas.segment(prevX, prevY, x, y, ctx_.px(1.75f), true);
-                prevX = x;
-                prevY = y;
-            }
+            canvas.graphLine(curve_, gx, gy - pad, gw, tall, ctx_.px(1.75f));
         }
 
         // 3. Draggable 2D CUTOFF (X) x WARMTH (Y) performance handle!
@@ -1465,6 +1461,7 @@ class SculptPadCard final : public visage::Frame, public Live {
     bool dragging_ = false;
     bool shiftDrag_ = false;
     float drawnKey_ = -1.0f;
+    visage::GraphData curve_;
 };
 
 // ============================================================================

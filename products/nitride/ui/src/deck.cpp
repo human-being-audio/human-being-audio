@@ -8,6 +8,7 @@
 #include "hl/filter_law.h"
 #include "hl/wavetables.h"
 
+#include <hba/dsp/picture_grid.h>
 #include <hba/host/latest_render.h>
 #include <hba/kit/deck.h>
 #include <hba/kit/graph.h>
@@ -539,7 +540,7 @@ std::unique_ptr<Page> filter1Page(Context& ctx) {
             }
         }
 
-        constexpr int kN = hba::dsp::dual::kPicturePoints;
+        constexpr int kN = hba::dsp::kPicturePoints;
         std::array<float, kN> curveDb{};
         for (int i = 0; i < kN; ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(kN - 1);
@@ -649,7 +650,7 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
                                           upper(choiceText(ctx, ParamId::filt2Model)))
                                        : std::string("BYPASS  ·  SELECT A FILTER 2 MODEL TO ENGAGE"));
 
-        constexpr int kN = hba::dsp::dual::kPicturePoints;
+        constexpr int kN = hba::dsp::kPicturePoints;
         std::array<float, kN> d1{}, d2{}, dBoth{};
         for (int i = 0; i < kN; ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(kN - 1);

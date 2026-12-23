@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What a picture of the dual filters draws, against the response itself read far more finely.
+// What a picture of a filter draws, against the response itself read far more finely.
 #include <hba/dsp/dual_response.h>
+#include <hba/dsp/filter_response.h>
+#include <hba/dsp/picture_grid.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -12,6 +14,8 @@
 
 using namespace hba::dsp::dual;
 using Catch::Matchers::WithinAbs;
+using hba::dsp::kPicturePoints;
+using hba::dsp::pictureStep;
 
 namespace {
 
@@ -26,6 +30,15 @@ template <class Response> std::pair<double, double> crestNear(const Response& db
             best = {at, read};
     }
     return best;
+}
+
+// The height a picture shows at hz: the highest of the points around it.
+double drawnAt(const std::vector<double>& picture, double hz) {
+    const auto i = std::lround(std::log(hz / kLow) / std::log(pictureStep(kLow, kHigh)));
+    double highest = -1000.0;
+    for (auto at = std::max(0L, i - 1); at <= std::min<long>(kPicturePoints - 1, i + 1); ++at)
+        highest = std::max(highest, picture[static_cast<std::size_t>(at)]);
+    return highest;
 }
 
 } // namespace
@@ -48,14 +61,6 @@ TEST_CASE("A picture of a comb draws every tooth it has room for at its height",
         alone.push_back(pictureDb(comb, hz, step, rate));
         both.push_back(dualPictureDb(lowpass, comb, routing, 0.0, hz, step, rate));
     }
-    const auto drawnAt = [&](const std::vector<double>& picture, double hz) {
-        const auto i = std::lround(std::log(hz / kLow) / std::log(step));
-        double highest = -1000.0;
-        for (auto at = std::max(0L, i - 1); at <= std::min<long>(kPicturePoints - 1, i + 1); ++at)
-            highest = std::max(highest, picture[static_cast<std::size_t>(at)]);
-        return highest;
-    };
-
     const double spacing = rate / combDelaySamples(cutoff, rate);
     int teeth = 0;
     for (double hz = spacing * (model == FilterModel::combNeg ? 0.5 : 1.0); hz < 0.9 * kHigh; hz += spacing) {
@@ -72,7 +77,43 @@ TEST_CASE("A picture of a comb draws every tooth it has room for at its height",
     CHECK(teeth >= 7);
 }
 
+TEST_CASE("A picture of the studio's own comb draws every tooth it has room for at its height", "[dsp][filter]") {
+    const auto model = GENERATE(hba::dsp::FilterModel::combPos, hba::dsp::FilterModel::combNeg);
+    const double cutoff = GENERATE(80.0, 640.0, 2400.0);
+    const double resonance = GENERATE(0.0, 0.5, 1.0);
+    const double rate = GENERATE(44100.0, 48000.0, 192000.0);
+    CAPTURE(static_cast<int>(model), cutoff, resonance, rate);
+    const auto filterRate = hba::dsp::FilterRate::make(rate);
+    hba::dsp::FilterCoefs coefs;
+    coefs.set({model, cutoff, resonance, 0.0}, filterRate);
+    const hba::dsp::FilterResponse comb(coefs);
+    const double step = pictureStep(kLow, kHigh);
+    std::vector<double> picture;
+    for (int i = 0; i < kPicturePoints; ++i)
+        picture.push_back(comb.db(comb.pictureHz(kLow * std::pow(step, i), step)));
+
+    // Comb-'s lowest tooth is at the cutoff and the others at its odd multiples.
+    const double spacing = cutoff * (model == hba::dsp::FilterModel::combNeg ? 2.0 : 1.0);
+    int teeth = 0;
+    for (double hz = cutoff; hz < 0.9 * kHigh; hz += spacing) {
+        if (spacing < 2.0 * hz * (step - 1.0))
+            continue;
+        const auto at = crestNear([&](double f) { return comb.db(f); }, comb.pictureHz(hz, 1.0e3), spacing);
+        CAPTURE(hz, at.first);
+        CHECK_THAT(drawnAt(picture, at.first), WithinAbs(at.second, 0.1));
+        ++teeth;
+    }
+    CHECK(teeth >= 4);
+}
+
 TEST_CASE("A picture reads every other model at the frequency it asks for", "[dsp][filter]") {
+    const auto filterRate = hba::dsp::FilterRate::make(48000.0);
+    for (const auto& info : hba::dsp::kFilterInfo) {
+        hba::dsp::FilterCoefs coefs;
+        coefs.set({info.model, 900.0, 0.7, 0.3}, filterRate);
+        if (info.model != hba::dsp::FilterModel::combPos && info.model != hba::dsp::FilterModel::combNeg)
+            CHECK(hba::dsp::FilterResponse(coefs).pictureHz(1234.0, pictureStep(kLow, kHigh)) == 1234.0);
+    }
     for (int m = 0; m < static_cast<int>(FilterModel::count); ++m) {
         const FilterSpec spec{static_cast<FilterModel>(m)};
         if (spec.model != FilterModel::combPos && spec.model != FilterModel::combNeg)
