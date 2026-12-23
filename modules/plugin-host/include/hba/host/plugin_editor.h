@@ -76,6 +76,8 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         about_.onClosed = [this] {
             controls_.setVisible(true);
             nativeHost_.setVisible(true);
+            if (dock_ != nullptr)
+                dock_->setVisible(true);
             attachWhenOnScreen();
         };
         if constexpr (requires { model_.setDragSource(this); })
@@ -112,6 +114,8 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         setResizeLimits(1, 1, 16384, 16384);
         if constexpr (requires { view_.setCornerInset(0.0f); })
             nativeHost_.onLayout = [this] { view_.setCornerInset(nativeHost_.cornerInset()); };
+        screenRegions_.onChange = [this] { resized(); };
+        addAndMakeVisible(screenRegions_);
 #else
         setResizable(true, true);
         const auto smallest = hba::ui::scaledExtent(design_, hba::ui::kMinEditorScale);
@@ -128,6 +132,7 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         nativeHost_.onNativeResize = {};
 #elif JUCE_IOS
         nativeHost_.onLayout = {};
+        screenRegions_.onChange = {};
 #endif
         if constexpr (requires { model_.openEditorSizeMenu; }) {
             model_.editorScale = {};
@@ -153,16 +158,23 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
     void paint(juce::Graphics& g) override { g.fillAll(juce::Colour(backgroundArgb_)); }
 
     void resized() override {
+#if JUCE_IOS
+        screenRegions_.setBounds(getLocalBounds());
+#endif
         if (dock_ != nullptr) {
             const auto share = dockShare();
             if constexpr (requires { view_.showDeck(true); })
                 view_.showDeck(!share.deckAway);
-            dock_->setBounds(getLocalBounds().removeFromBottom(share.height));
+            auto docked = share.dock + clearArea().getPosition();
+#if JUCE_IOS
+            docked = screenRegions_.widened(docked);
+#endif
+            dock_->setBounds(docked);
         }
         const auto surface = surfaceArea();
         nativeHost_.setBounds(surface);
         controls_.setBounds(surface);
-        about_.setBounds(getLocalBounds());
+        about_.setBounds(clearArea());
 #if !JUCE_WINDOWS
         if (attachedTo_ != nullptr)
             view_.setSize(surface.getWidth(), surface.getHeight());
@@ -184,31 +196,46 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
     double scale() const { return static_cast<double>(surfaceArea().getWidth()) / static_cast<double>(design_.width); }
 
     // Where the design is drawn in the editor: all of it on a desktop, where the editor is always the design at some
-    // scale. iOS gives the editor an area of any shape, and the design is shown in the middle of what an app's dock
-    // (hba/host/editor_dock.h) leaves of it: whole, or with its deck away where the dock asks for that.
+    // scale. iOS gives the editor an area of any shape, and the design is shown in the middle of the part an app's dock
+    // (hba/host/editor_dock.h) gives it of what the system leaves clear: whole, with its deck away where the dock asks
+    // for that, or as the product's narrow column, which fills the part's height and scrolls.
     juce::Rectangle<int> surfaceArea() const {
 #if JUCE_IOS
         const auto share = dockShare();
-        const auto area = getLocalBounds().withTrimmedBottom(share.height);
-        // A narrow area shows the product's narrow column, which fills it and scrolls.
-        if (narrow())
-            return area;
-        const hba::ui::EditorExtent shown{design_.width, share.deckAway ? heightWithoutDeck() : design_.height};
-        const auto fitted = hba::ui::fittedExtent(shown, {area.getWidth(), area.getHeight()});
-        return juce::Rectangle<int>(fitted.width, fitted.height).withCentre(area.getCentre());
+        const auto area = share.editor + clearArea().getPosition();
+        const auto shown = partShownIn(area, share.deckAway).extent;
+        return area.withSizeKeepingCentre(shown.width, shown.height);
 #else
         return getLocalBounds();
 #endif
     }
 
-    // Whether the editor shows its narrow column at this width: only on iOS, where an area of any shape is given.
-    bool narrow() const {
+    // The part of the editor clear of what an iPhone or iPad covers: all of it on a desktop.
+    juce::Rectangle<int> clearArea() const {
 #if JUCE_IOS
-        if constexpr (requires { view_.narrowAt(0); })
-            return view_.narrowAt(getWidth());
+        return screenRegions_.clearArea();
+#else
+        return getLocalBounds();
+#endif
+    }
+
+    // Whether the product has a narrow column: only on iOS, where an area of any shape is given.
+    bool hasColumn() const {
+#if JUCE_IOS
+        if constexpr (requires { view_.hasColumn(); })
+            return view_.hasColumn();
 #endif
         return false;
     }
+    hba::ui::EditorPart partShownIn(juce::Rectangle<int> area, bool deckAway) const {
+        const hba::ui::EditorExtent shown{design_.width, deckAway ? heightWithoutDeck() : design_.height};
+        // Taller than wide, a screen shows the design across it however small, over as much of the keys as is left.
+        const auto clear = clearArea();
+        const bool needsDeck = !deckAway && clear.getWidth() > clear.getHeight();
+        return hba::ui::partShown(shown, {area.getWidth(), area.getHeight()}, hasColumn(),
+                                  needsDeck ? leastWithDeck() : hba::ui::kNarrowBelow);
+    }
+    float leastWithDeck() const { return hba::ui::kDeckMinScale * static_cast<float>(design_.width); }
 
     // The design's height with its deck away: the whole design's where the editor has no deck to put away.
     int heightWithoutDeck() const {
@@ -219,18 +246,25 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
     }
 
     EditorDock::Share dockShare() const {
+        const auto clear = clearArea();
+        const auto all = clear.withZeroOrigin();
         if (dock_ == nullptr)
-            return {};
-        const auto across = [this](int designHeight) {
-            return juce::roundToInt(static_cast<double>(getWidth()) * designHeight / design_.width);
+            return {.editor = all};
+        const auto across = [&](int designHeight) {
+            return juce::roundToInt(static_cast<double>(all.getWidth()) * designHeight / design_.width);
         };
-        auto share = dock_->shareOf({.width = getWidth(),
-                                     .height = getHeight(),
-                                     .whole = across(design_.height),
-                                     .withoutDeck = across(heightWithoutDeck()),
-                                     .narrow = narrow()});
-        share.height = std::clamp(share.height, 0, getHeight());
-        return share;
+        EditorDock::Area area{.width = all.getWidth(),
+                              .height = all.getHeight(),
+                              .whole = across(design_.height),
+                              .withoutDeck = across(heightWithoutDeck()),
+                              .narrow =
+                                  hba::ui::partShown(design_, {all.getWidth(), all.getHeight()}, hasColumn()).column,
+                              .deck = !hasColumn() || static_cast<float>(all.getWidth()) >= leastWithDeck(),
+                              .column = hasColumn()};
+#if JUCE_IOS
+        area.fold = (screenRegions_.fold() - clear.getPosition()).getIntersection(all);
+#endif
+        return dock_->shareOf(area);
     }
 
     hba::kit::Model::HostMenu parameterMenu(std::string_view key) {
@@ -265,6 +299,8 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
             return;
         controls_.setVisible(false);
         nativeHost_.setVisible(false);
+        if (dock_ != nullptr)
+            dock_->setVisible(false);
         about_.open();
     }
 
@@ -489,6 +525,9 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
     ViewT view_;
     AccessibleControls controls_;
     std::unique_ptr<EditorDock> dock_;
+#if JUCE_IOS
+    ScreenRegions screenRegions_;
+#endif
     StudioAboutPage about_;
     void* attachedTo_ = nullptr;
     std::uint32_t backgroundArgb_ = 0xff0b0e13u;

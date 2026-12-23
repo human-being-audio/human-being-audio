@@ -159,7 +159,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - drawn in the editor's type, near-black and accent, with a tick beside each option an editor selects (`visage::PopupMenu::select`, the value chosen now) and a dot beside a submenu selected for holding it (its tests are `modules/visage-ui/tests/MenuTests.cpp`, which Diptych's UI tests build)
       - its colours, measures and marks are `menu_look.h`'s (`MenuLook`, `MenuMeasures`, `MenuMark`), which the desktop's JUCE menus read too
       - `EditorBase::showMenu` opens one for the plug-in (the preset menu on iOS)
-    - how big an editor is shown (`editor_size.h`: the size menu's steps, the scale it opens at, `fittedExtent`, the design shown whole in an area of another shape, and `EditorDesign`, a design size that fails to compile unless the editor opens whole on a 1366×768 screen; `kNarrowBelow` and `narrowScale`, the width under which an iPad window shows a product's narrow column and the scale it draws at)
+    - how big an editor is shown (`editor_size.h`: the size menu's steps, the scale it opens at, `fittedExtent`, the design shown whole in an area of another shape, `partShown`, whether an area shows the design or a product's narrow column, and `EditorDesign`, a design size that fails to compile unless the editor opens whole on a 1366×768 screen; `kNarrowBelow` and `narrowScale`, the width under which an iPhone or iPad window shows a product's narrow column and the scale it draws at)
     - `linearToDb`, the keyboard-focus ring, and `FocusVisibility` (`controls.h`)
     - the host preset menu's grouping (`preset_menu.h`: `forEachPresetGroup`, `copyABMenuLabel`)
     - accessibility descriptors (`accessible_controls.h`: `ParameterControl`, `ActionControl`)
@@ -214,7 +214,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `testing/clap_probe.cpp` is the CLAP host every product's CLAP plays in: noise, a tail in range, a Quality swapped by state loads while it plays, and the parameters its plug-in target names in `HBA_CLAP_INFINITE_TAIL` as making the tail infinite
     - JUCE host bridge helpers:
       - `StateMailbox<T>` (with `read(fn)`, and `revision()`, which counts its changes) and `TelemetryChannel<T>`
-      - `VisageSurface` (on iOS, `cornerInset`: the window controls' reach, from UIKit's corner-adapted safe area)
+      - `VisageSurface` (on iOS, `cornerInset`: the window controls' reach, from UIKit's corner-adapted safe area), and on iOS `ScreenRegions`, what of the editor the camera, the home indicator and the system's bars cover and where a folding screen is bent
       - `StudioPluginEditor` (`plugin_editor.h`, which also opens the editor at a size that fits the screen and offers the size menu, and on iOS shows the design whole in whatever area the app or the host gives it)
       - `StudioAboutPage` (the studio's masthead above the product's own page; it needs only JUCE, so Afterbar's editor, which has no Visage, shows it too) & `kitAboutConfig` (`about_page.h`)
       - where that size is kept (`editor_scale.h`: the session's `editorScale` property and the product's size for new instances)
@@ -235,7 +235,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - the on-render Quality kept in the session (`render_quality.h`: `RenderQuality`; `render_quality_probe.h`: the bounce test every product with one runs)
       - the top bar's CPU figure (`cpu_load.h`: `CpuLoad`)
       - MIDI an instrument's own editor plays, handed to the audio thread without a lock (`played_midi.h`: `PlayedMidi`, in `hba_host_core`; the processor drains it at the start of its block into its MIDI handler and silences its notes when a message was lost; Nitride)
-      - what an iOS app docks under a product's editor, its playing surface (`editor_dock.h`: `EditorDock`, and `makeEditorDock`, which an app that defines `HBA_EDITOR_DOCK` supplies; the dock's `shareOf` says how much of the area it takes and whether the editor's deck is put away for it, and `StudioPluginEditor` shows that design whole in what the dock leaves)
+      - what an iOS app docks under a product's editor, its playing surface (`editor_dock.h`: `EditorDock`, and `makeEditorDock`, which an app that defines `HBA_EDITOR_DOCK` supplies; the dock's `shareOf` gives itself and the editor each a part of the area the system leaves clear, under or beside each other, and says whether the editor's deck is put away, and `StudioPluginEditor` shows the design whole or the narrow column in its part)
       - a folder made even while another thread or process makes it (`directory.h`: `ensureDirectory`, in place of JUCE's `createDirectory`)
       - `preset_bank.h` (`studioUserDirectory`: ~/Music/Human Being Audio/<Product>/<Leaf>)
       - saving a user preset the one way every product does (`preset_save.h`: `writeUserPreset`, which never overwrites unasked and reports why a write failed, and `PresetSaveFlow`, the name / replace-or-rename / error conversation; `preset_save_dialog.h`: `PresetSaveDialog`, that conversation in the studio's dialogs, owned by each `PluginModel`)

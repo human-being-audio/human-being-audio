@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What an iOS app puts under a product's editor: the playing surface its fingers play. StudioPluginEditor gives the
-// dock the bottom of its area and shows the design in what is left: whole, or with its deck away (hba/kit/editor.h)
-// where the dock asks for the room. The dock plays the processor through whatever that product offers
-// (hba/host/played_midi.h).
+// What an iOS app puts beside a product's editor: the playing surface its fingers play. StudioPluginEditor asks the
+// dock how the two share the part of the screen nothing covers, and shows the design in the editor's part: whole, with
+// its deck away (hba/kit/editor.h) where the dock asks for the room, or as the product's narrow column. The dock plays
+// the processor through whatever that product offers (hba/host/played_midi.h).
 //
 // An app that has one defines HBA_EDITOR_DOCK on its plug-in target and defines makeEditorDock; every other build has
 // no dock and no call to one.
@@ -17,20 +17,28 @@ namespace hba::host {
 
 class EditorDock : public juce::Component {
   public:
-    // An editor's area, and the heights its design takes across that width: whole, and with its deck away (the same
-    // where the editor has no deck). An area narrow enough for the product's narrow column (hba::ui::kNarrowBelow)
-    // says so: that column fills whatever height the dock leaves and scrolls, so whole and withoutDeck do not apply.
+    // The editor's area, clear of the camera, the home indicator and the system's bars, and the heights its design
+    // takes across that width: whole, and with its deck away (the same where the editor has no deck). An area that
+    // shows the product's narrow column (hba::ui::partShown) says so: the column fills whatever part it is given and
+    // scrolls, so whole and withoutDeck do not apply.
     struct Area {
         int width = 0;
         int height = 0;
         int whole = 0;
         int withoutDeck = 0;
         bool narrow = false;
+        // Whether the design is big enough here to be used with its deck (hba::ui::kDeckMinScale).
+        bool deck = true;
+        // Whether the product has a narrow column at all: a part of a wider area narrow enough for it shows it.
+        bool column = false;
+        // Where a folding screen is bent, in the area, from one side of it to the other: empty while it is flat.
+        juce::Rectangle<int> fold{};
     };
-    // What the dock takes of it: its height at the bottom, 0 to hide it (an area too small to play in), and whether
-    // the editor puts its deck away.
+    // How the two share it, both in the area: the dock's part, empty to hide it (an area too small to play in), the
+    // editor's, and whether the editor puts its deck away.
     struct Share {
-        int height = 0;
+        juce::Rectangle<int> dock{};
+        juce::Rectangle<int> editor{};
         bool deckAway = false;
     };
     virtual Share shareOf(const Area& area) const = 0;

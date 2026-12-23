@@ -5,6 +5,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include <functional>
+#include <vector>
 
 #if JUCE_WINDOWS
 #ifndef NOMINMAX
@@ -33,6 +34,29 @@ struct VisageSurface : juce::UIViewComponent {
     // top-left corner, in points, and a call each time UIKit lays the surface out, when that can change.
     float cornerInset() const;
     std::function<void()> onLayout;
+};
+
+// Laid over the whole editor, unseen and untouched, to read what of it the system covers or bends. UIKit lays it out
+// again whenever either changes, with the editor's own bounds changed or not.
+struct ScreenRegions : juce::UIViewComponent {
+    ScreenRegions();
+    ~ScreenRegions() override;
+    // The part of it clear of the camera, the home indicator and the system's bars, in its own coordinates.
+    juce::Rectangle<int> clearArea() const;
+    // `area` widened to the edges the system keeps clear of only for a camera or a clock in a corner, where those are
+    // elsewhere: a folded iPhone Duo's whole side is kept clear for a corner of it.
+    juce::Rectangle<int> widened(juce::Rectangle<int> area) const;
+    // Where a folding screen is bent, in the same coordinates: empty while it is flat.
+    juce::Rectangle<int> fold() const { return fold_; }
+    std::function<void()> onChange;
+
+    // UIKit's: reads the regions, and calls onChange when one moved.
+    void read();
+
+  private:
+    juce::BorderSize<int> covered_;
+    juce::Rectangle<int> fold_;
+    std::vector<juce::Rectangle<int>> corners_;
 };
 #elif JUCE_LINUX
 struct VisageSurface : juce::XEmbedComponent {

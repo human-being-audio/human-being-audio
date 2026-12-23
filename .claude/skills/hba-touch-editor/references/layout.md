@@ -2,7 +2,9 @@
 
 ## The sizes
 
-The design is 1280 across. An iPad shows it at the window's width, so everything in it shrinks except a finger.
+The design is 1280 across. An iPad shows it at the window's width, so everything in it shrinks except a finger. A phone
+shows the narrow column, in the part of the screen its app's playing surface leaves it: under the keys' half when
+upright, beside them on its side.
 
 | Where | Window, points | Script line |
 |---|---|---|
@@ -14,6 +16,12 @@ The design is 1280 across. An iPad shows it at the window's width, so everything
 | Half the screen (Split View) | 590 across | `window 590 820` |
 | Slide Over | 375 across | `window 375 700` |
 | A third of the screen | 320 across | `window 320 700` |
+| iPhone, upright, keys under it | 375 to 440 across | `window 402 482` |
+| iPhone on its side, keys beside it | 333 to 416 across, about 380 tall | `window 375 381` |
+| iPhone on its side, keys away | the widest column, 699 | `window 699 321` |
+| iPhone Duo folded, on its side | 330 across, the least there is | `window 330 432` |
+| iPhone Duo open, upright | 669 across | `window 669 568` |
+| iPhone Duo open, on its side | 951 across, the deck away | `size 74.3` |
 
 `touch on` comes first: without it, a narrow window shows the desktop's design.
 
@@ -125,7 +133,9 @@ To add it:
    - **A frame that covers the page** needs `cover(...)` in place of `place(...)`.
    - **`onDraw` with fixed positions** draws over the new layout. Read the position from the frame it belongs to.
 5. When something changes the page's height, call `ctx.relayout`. When something opens lower down the column, call
-   `ctx.reveal(frame)`.
+   `ctx.reveal(frame)`: in a phone's window the player sees nothing happen otherwise. A deck page opened from outside
+   the deck reveals itself once `ctx.revealPage` is set, as `StudioContext` does for the library, the matrix, a source
+   and the voicing (`phone-library.txt` in Nitride's scripts).
 
 A finger that lands on no control scrolls the column. A page packed with controls edge to edge can't be scrolled, so
 leave margins. The reverse catches a `Panel` that draws its own controls: the router sees none, so **a drag on one
@@ -134,6 +144,11 @@ a `BarHotspot` on a bar, whose slow drags no hold ends and which leaves taps bes
 part a held finger opens a menu on. Act on taps as they lift (`LiftedPress`), since any press may turn into a scroll.
 `mapping.cpp` and `matrix.cpp` in `modules/visage-ui/src/kit` do this, and `narrow-responses.txt` and `narrow-matrix.txt`
 in Nitride's scripts test it.
+
+A phone's camera, home indicator and system bars never reach the editor: `StudioPluginEditor` places it, its dock and
+its About page in the area `ScreenRegions` finds clear, each edge on its own (a folded iPhone Duo is covered on one
+side only). Whether that area shows the design or the column is `hba::ui::partShown`'s to say, for want of height as
+well as width.
 
 An iPad window's own close and resize buttons sit over the editor's top-left corner. The kit's top bar keeps clear of
 them (`Context::cornerInset`). Anything else you put in that corner must too.
