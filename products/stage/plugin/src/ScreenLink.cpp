@@ -11,7 +11,12 @@
 #include <thread>
 #include <vector>
 
-#if !JUCE_WINDOWS
+#if JUCE_WINDOWS
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#else
 #include <cerrno>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -34,15 +39,19 @@ std::string randomId() {
 }
 
 // Called once on each new connection, before anything is written to it.
-void prepare([[maybe_unused]] const juce::StreamingSocket& socket) {
+void prepare(const juce::StreamingSocket& socket) {
 #if JUCE_MAC
     // Writing after the Screen quits must not raise SIGPIPE: that would take the whole DAW down.
     const int on = 1;
     ::setsockopt(socket.getRawSocketHandle(), SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
 #endif
-#if !JUCE_WINDOWS
     // A Screen that is running but has stopped reading must not hold the pump thread, and with it
     // the plug-in's destructor, for ever. A write that times out counts as a lost connection.
+#if JUCE_WINDOWS
+    const DWORD limit = 2000; // milliseconds
+    ::setsockopt(static_cast<SOCKET>(socket.getRawSocketHandle()), SOL_SOCKET, SO_SNDTIMEO,
+                 reinterpret_cast<const char*>(&limit), sizeof limit);
+#else
     const timeval limit{2, 0};
     ::setsockopt(socket.getRawSocketHandle(), SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof limit);
 #endif

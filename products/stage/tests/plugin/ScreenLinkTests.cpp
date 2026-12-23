@@ -186,3 +186,25 @@ TEST_CASE("The link survives its Screen closing, and finds the next one", "[link
         return link.connected() && !screen.lines->lines().empty();
     }));
 }
+
+TEST_CASE("A Screen that stops reading does not hold up the plug-in as it closes", "[link][sound]") {
+    Screen screen;
+    screen.sound = std::make_unique<Port>(Port::Reads::nothing);
+    screen.announce();
+    const auto wire = std::make_unique<st::Wire>();
+    auto link = std::make_unique<st::ScreenLink>(*wire, screen.file.getFile());
+    wire->events.push(blockAt(0.0));
+    REQUIRE(waitFor([&] { return link->connected(); }));
+    // Sound until the link takes no more of it: its write is waiting for a reader.
+    const std::vector<float> block(4096, 0.25f);
+    const auto full = [&] { return !wire->samples.push(block.data(), block.data(), static_cast<int>(block.size())); };
+    REQUIRE(waitFor([&] {
+        while (!full()) {
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        return full();
+    }));
+    const auto start = std::chrono::steady_clock::now();
+    link.reset();
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(10));
+}

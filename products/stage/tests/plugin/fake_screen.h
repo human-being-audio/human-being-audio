@@ -29,18 +29,23 @@ inline bool waitFor(const std::function<bool()>& done, int milliseconds = 4000) 
     return done();
 }
 
-// One connection's bytes, read on a thread of their own.
+// One connection's bytes, read on a thread of their own, or a Screen that takes the connection and never reads.
 class Port {
   public:
-    Port() {
+    enum class Reads { everything, nothing };
+    explicit Port(Reads reads = Reads::everything) {
         REQUIRE(listener_.createListener(0, "127.0.0.1"));
-        thread_ = std::thread([this] {
+        thread_ = std::thread([this, reads] {
             while (!stopping_) {
                 if (listener_.waitUntilReady(true, 20) != 1)
                     continue;
                 const std::unique_ptr<juce::StreamingSocket> client(listener_.waitForNextConnection());
                 char chunk[8192];
                 while (client != nullptr && !stopping_) {
+                    if (reads == Reads::nothing) {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                        continue;
+                    }
                     if (client->waitUntilReady(true, 20) == 0)
                         continue;
                     const int got = client->read(chunk, sizeof chunk, false);
