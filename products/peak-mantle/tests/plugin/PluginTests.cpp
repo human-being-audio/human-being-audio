@@ -663,7 +663,8 @@ TEST_CASE("Factory presets keep their level and their ceiling in Precision and i
     constexpr double kRate = 48000.0, kBpm = 172.0;
     constexpr int kBlock = 256, kBlocks = 563; // 3 s
     const auto signal = cr::tools::makeTestSignal("mix", static_cast<double>(kBlock * kBlocks) / kRate, kRate, kBpm);
-    for (const auto& preset : makeProcessor()->presets.all()) {
+    const auto proc = makeProcessor();
+    for (const auto& preset : proc->presets.all()) {
         std::array<double, 2> lufs{}, over{};
         for (const auto mode : {cr::LatencyMode::direct, cr::LatencyMode::precision}) {
             auto params = preset.params;
