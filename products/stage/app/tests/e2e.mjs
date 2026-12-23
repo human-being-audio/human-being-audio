@@ -44,7 +44,8 @@ const page = await app.firstWindow();
 const engine = () => page.frames().find((frame) => frame.url().startsWith("stage://output"));
 const problems = [];
 // The network checks below try to reach example.com on purpose; the refusals they log are the point.
-page.on("console", (message) => message.type() === "error" && !message.text().includes("example.com") && problems.push(message.text()));
+const onPurpose = (text) => (text.match(/https:[^\s'"]+/g) ?? []).some((url) => URL.parse(url)?.hostname === "example.com");
+page.on("console", (message) => message.type() === "error" && !onPurpose(message.text()) && !onPurpose(message.location().url) && problems.push(message.text()));
 page.on("pageerror", (error) => problems.push(String(error)));
 const shot = (name) => page.screenshot({ path: path.join(out, `${name}.png`) });
 const report = {};
@@ -80,6 +81,18 @@ try {
   }, stun.address().port);
   report.network.webrtc = datagrams ? "reached" : "blocked";
   stun.close();
+  const { ownFiles, ...outside } = report.network;
+  if (ownFiles !== "reached" || Object.values(outside).some((road) => road !== "blocked")) problems.push(`the output page's reach is ${JSON.stringify(report.network)}`);
+
+  // A set is a file a person may have been given, and it names its scenes: only a scene file of theirs may load.
+  report.sceneAddress = await engine().evaluate(async () => {
+    const { loadScene } = await import("/host.js");
+    const iframe = document.body.appendChild(document.createElement("iframe"));
+    await Promise.race([loadScene(iframe, "javascript:void(parent.ranFromASet = true)").catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1500))]);
+    iframe.remove();
+    return window.ranFromASet ? "ran" : "refused";
+  });
+  if (report.sceneAddress !== "refused") problems.push("a set's scene address ran as code in the output page");
 
   // A set opens on its first scene, with no plugin and no click.
   const showing = () => engine().evaluate(() => window.layersAt?.().layers.map((layer) => layer.to));

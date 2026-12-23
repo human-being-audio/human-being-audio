@@ -10,15 +10,25 @@ const register = (win, name, initialValue) => {
   }
 };
 
+// The scene file an address names under the person's own folder, or null. A set names its scenes, and a set is a file
+// a person may have been given: a javascript: or data: address would run here, outside the policy a scene is served with.
+export function sceneFile(url, base) {
+  const [address, page] = [URL.parse(url, base), new URL(base)];
+  const mine = address?.protocol === page.protocol && address.host === page.host && address.pathname.startsWith("/home/") && address.pathname.endsWith(".html");
+  return mine ? address.pathname.slice("/home/".length) + address.search : null;
+}
+
 export async function loadScene(iframe, url) {
+  const file = sceneFile(url, location.href);
   await new Promise((resolve, reject) => {
     iframe.addEventListener("load", resolve, { once: true });
     iframe.addEventListener("error", reject, { once: true });
-    iframe.src = url;
+    iframe.src = file === null ? "about:blank" : `/home/${file}`;
   });
   const win = iframe.contentWindow;
   const doc = win.document;
   const errors = win.stageErrors ?? [];   // collected from the page's first line on (main/scene-page.mjs)
+  if (file === null) errors.push(`not a scene file: ${String(url).slice(0, 80)}`);
 
   const manifest = JSON.parse(doc.getElementById("scene")?.textContent ?? "{}");
   const params = Object.fromEntries((manifest.params ?? []).map((p) => [p.name, p.default]));
