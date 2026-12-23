@@ -27,6 +27,8 @@ drag 700 600
 drag 555 600
 up 555 600
 expect loop.0 12
+# The loop's label keeps off the pocket's band, which is one flat tone left of its middle.
+expect contrast.500.489.45.10 0 20
 shot build/shots/script-lanes.png
 # Output: the kick's row on the keyboard (row y 494); C2 (36) is at x 598, E2 (40) at x 642.
 focus 6 0
