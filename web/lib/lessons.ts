@@ -64,7 +64,7 @@ export const lessons = [
     ],
     catch:
       "If the vowel is hard to hear, try a brighter source. A pure sine gives a filter very little to pick out.",
-    screenshot: 1,
+    screenshot: 0,
     line: 506,
     code: "const double sX = morphX.step(target(ParamId::morphX), controlCoef);",
     translation:
