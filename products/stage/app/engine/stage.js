@@ -10,7 +10,7 @@
 // one WGSL pass layers and filters them, and the result goes to the screen.
 import { loadScene, drive } from "./host.js";
 import { frameAt, frameAtTime } from "./take.js";
-import { connectHub, deliver, alive, nowMicros, frameFromLink, applyMacros } from "./link.js";
+import { connectHub, deliver, alive, nowMicros, trackFrame, applyKnobs } from "./link.js";
 import { layerAt } from "./arrangement.js";
 
 const query = new URLSearchParams(location.search);
@@ -80,7 +80,7 @@ const arrangedLayers = setLayers.map((layer) => ({
 const empty = texture(LAYER_USAGE, 1, 1);
 const targets = [texture(TARGET_USAGE), texture(TARGET_USAGE)];
 const sampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
-const uniforms = device.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+const uniforms = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
 const lookSource = await (await fetch(set?.look ?? "look.wgsl")).text();
 const cutSource = await (await fetch(query.get("cut") ?? set?.cut ?? "cut.wgsl")).text();   // ?cut= plays another Cut
@@ -91,7 +91,8 @@ struct Uniforms {
   low: f32, mid: f32, high: f32, onset: f32,
   opacity: vec4f,
   count: f32, fx: f32, bar: f32, n: f32,
-  progress: vec2f, arranged: f32, spare: f32,
+  progress: vec2f, arranged: f32, level: f32,
+  kick: f32, snare: f32, hat: f32, spare: f32,
 };
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(0) @binding(1) var samp: sampler;
@@ -229,7 +230,8 @@ canvas.onpaint = () => {
   device.queue.writeBuffer(uniforms, 0, new Float32Array([
     W, H, frame.beat, frame.phase, frame.low, frame.mid, frame.high, frame.onset,
     ...opacity, scenes.length, useLook ? 1 : 0, frame.bar, frame.n,
-    arrangedLayers[0]?.state?.progress ?? 1, arrangedLayers[1]?.state?.progress ?? 1, set ? 1 : 0, 0,
+    arrangedLayers[0]?.state?.progress ?? 1, arrangedLayers[1]?.state?.progress ?? 1, set ? 1 : 0, frame.level,
+    frame.kick, frame.snare, frame.hat, 0,
   ]));
   const encoder = device.createCommandEncoder();
   pass(encoder, targets[1 - flip].createView(), compositePipeline, bindings[flip]);
@@ -245,18 +247,15 @@ canvas.onpaint = () => {
   });
 };
 
-// Each arranged scene gets its own clock: age counts from its note, and a scene that declares
-// `bars` in its manifest gets progress 0 to 1 across them.
+// Each arranged scene gets its own clock, which starts at its note, and what its own track hears.
 function driveArranged(next) {
   for (const layer of arrangedLayers) {
     layer.state = layerAt(layer.notes.filter((n) => layer.sceneForNote.has(n.note)), next.beat, layer.cutBeats);
     for (const note of [layer.state?.from, layer.state?.to]) {
       if (!note) continue;
       const scene = layer.sceneForNote.get(note.note);
-      if (layer.macros) applyMacros(scene, layer.macros);   // each layer's knobs are its own track's
-      const age = next.beat - note.on;
-      const storyBeats = (scene.manifest.bars ?? 0) * next.sig[0];
-      drive(scene, { ...next, age, progress: storyBeats ? Math.min(1, age / storyBeats) : 0 });
+      if (layer.knobs) applyKnobs(scene, layer.knobs);   // each layer's knobs are its own track's
+      drive(scene, { ...next, age: next.beat - note.on, own: layer.own ?? null });
     }
   }
 }
@@ -291,30 +290,20 @@ function reportState(next) {
     const playing = layer.state?.to && layer.sceneForNote.get(layer.state.to.note);
     return { from: layer.state?.from?.note ?? null, to: layer.state?.to?.note ?? null, knobs: (playing?.manifest.params ?? []).slice(0, 8).map((p) => p.name) };
   });
-  const state = JSON.stringify(layers);
+  const state = JSON.stringify([layers, next.hears]);
   if (state === lastState) return;
   lastState = state;
-  app.postMessage({ type: "state", layers, beat: next.beat }, "*");
+  app.postMessage({ type: "state", layers, hears: next.hears }, "*");
 }
-const silent = { hits: [], block: null };
 let liveFrames = 0;
 let startBeat = null;
-// One frame from the tracks heard by `now`, live or from a take. Playing tracks come first, then
-// the order they connected in, so a stopped DAW never takes the clock from a playing one and two
-// tracks claiming one layer resolve the same way every frame. Drums come from the drums track;
-// each layer's notes and knobs from its own track.
-function trackFrame(links, now, n, dt, clockId) {
-  const tracks = alive(links, now).sort((a, b) => Number(b.block.playing) - Number(a.block.playing));
-  const clock = links.get(clockId) ?? tracks[0];
-  if (!clock) return null;
-  const next = frameFromLink(clock, { n, dt, width: W, height: H, startBeat: startBeat ?? 0, now }, tracks.find((track) => track.role === 0) ?? silent);
-  startBeat ??= next.beat;
-  arrangedLayers.forEach((layer, i) => {
-    const track = tracks.find((candidate) => candidate.role === i + 1);
-    layer.notes = track?.arrangement ?? [];
-    layer.macros = track?.block.macros;
-  });
-  return next;
+// One frame from every track, with each layer's notes, knobs and sound from its own.
+function fromTracks(links, now, n, dt, clockId) {
+  const heard = trackFrame(links, now, { n, dt, width: W, height: H, startBeat, clockId, layers: arrangedLayers.length });
+  if (!heard) return null;
+  startBeat ??= heard.frame.beat;
+  arrangedLayers.forEach((layer, i) => Object.assign(layer, heard.layers[i]));
+  return heard.frame;
 }
 
 // A take replays as the same lines, delivered against the take's own clock instead of the wall
@@ -336,7 +325,7 @@ function takeFrame(n, fps) {
     deliver(take.links, line, line.us);
   }
   const block = sound && take.links.get(sound.id).block;
-  return trackFrame(take.links, sound ? block.us + ((sample - block.frame) / sound.rate) * 1e6 : micros, n, 1 / fps, sound?.id);
+  return fromTracks(take.links, sound ? block.us + ((sample - block.frame) / sound.rate) * 1e6 : micros, n, 1 / fps, sound?.id);
 }
 
 function tick(now) {
@@ -345,12 +334,13 @@ function tick(now) {
   lastTick = now;
   // With no track heard, a built-in drum loop keeps the picture moving, and a pad clicked in the app
   // holds its scene, so a set can be tried without a DAW.
-  let next = hub && trackFrame(hub, nowMicros(), liveFrames, dt);
+  let next = hub && fromTracks(hub, nowMicros(), liveFrames, dt);
   if (!next) {
     next = frameAtTime((now - liveStart) / 1000, { bpm: 120, width: W, height: H });
     arrangedLayers.forEach((layer, i) => {
       layer.notes = audition?.layer === i ? [{ note: audition.note, on: audition.beat ?? (audition.beat = next.beat), off: Infinity }] : [];
-      layer.macros = undefined;
+      layer.knobs = undefined;
+      layer.own = null;
     });
   }
   liveFrames += 1;
@@ -362,9 +352,10 @@ function tick(now) {
 // The app's side of the page: { type: "audition", layer, note } holds a scene while nothing is connected.
 let audition = null;
 addEventListener("message", (event) => { if (event.data?.type === "audition") audition = event.data.note === null ? null : { layer: event.data.layer, note: event.data.note }; });
+app?.postMessage({ type: "audition?" }, "*");   // which pad is held, now that someone is listening
 
 // For tests: the tracks heard now.
-window.hubStats = () => alive(hub).map((track) => ({ role: track.role, playing: track.block.playing, firstKnob: track.block.macros[0], held: track.block.held.map(([note]) => note) })).sort((a, b) => a.role - b.role);
+window.hubStats = () => alive(hub).map((track) => ({ role: track.role, playing: track.block.playing, firstKnob: (track.block.knobs ?? track.block.macros)[0], hears: Boolean(track.heard), held: track.block.held.map(([note]) => note) })).sort((a, b) => a.role - b.role);
 
 // ---- step mode: a stepped clock, as export would drive it ----
 window.stepTo = (n, fps = 60, bpm = 174) =>

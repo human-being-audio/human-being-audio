@@ -1,6 +1,7 @@
 // The Cut: two pictures in, one out. `scene_from(uv)` is the outgoing scene, `scene_to(uv)` the
 // incoming one, and `progress` runs 0 to 1 across the cut. The host skips this at 0 and 1.
-// Inputs in `u` are the same as the look's: res, beat, phase, bar, low, mid, high, onset, n.
+// Inputs in `u` are the same as the look's: res, beat, phase, bar, kick,
+// snare, hat, onset, low, mid, high, level, n.
 
 fn cut(uv: vec2f, progress: f32) -> vec4f {
   // A diagonal wipe whose edge shoves the outgoing picture ahead of it.

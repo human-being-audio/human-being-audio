@@ -10,27 +10,18 @@
 // the person's files. What it must not do is send them anywhere. So no page in this app can reach
 // the network at all: every request that is not stage:// is cancelled, and no frame may navigate
 // away or open a window. The only thing that talks to the network is the agent, from this process.
-import { app, BrowserWindow, ipcMain, protocol, session, shell } from "electron";
+import { app, BrowserWindow, ipcMain, safeStorage, session, shell } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { startHub } from "./hub.mjs";
 import { openLibrary } from "./library.mjs";
 import { createChecker, createCutChecker } from "./check.mjs";
-import { writeFile, SCENE_JOB, CUT_JOB } from "./agent.mjs";
+import { openClaude } from "./claude.mjs";
+import { explain, writeFile, SCENE_JOB, CUT_JOB } from "./agent.mjs";
 import { exportTake } from "./export.mjs";
+import { OUTPUT, registerOrigins, serveOrigins } from "./serve.mjs";
 
 const ROOT = path.join(import.meta.dirname, "..");
-const OUTPUT = "stage://output";
-const TYPES = {
-  ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json",
-  ".wgsl": "text/plain", ".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml", ".wav": "audio/wav", ".take": "text/plain", ".woff2": "font/woff2",
-};
-// Scenes get no network and nothing external. A scene can only draw.
-const SCENE_POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'";
-// The engine pages get a policy too. The request filter below is what stops the network; this is a
-// second lock on the same door.
-const ENGINE_POLICY = "default-src 'self' data: blob: 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'self' data: blob:";
-const MODEL = process.env.STAGE_MODEL ?? "claude-opus-5-5";
 // In development the app's own page comes from Vite on localhost. Nothing else is ever allowed.
 const DEV = process.env.STAGE_DEV_URL ? new URL(process.env.STAGE_DEV_URL) : null;
 const allowed = (address) => {
@@ -38,14 +29,12 @@ const allowed = (address) => {
   return ["stage:", "data:", "blob:", "devtools:", "about:"].includes(url.protocol) || (DEV !== null && url.host === DEV.host);
 };
 
-app.setName("Stage");
-protocol.registerSchemesAsPrivileged([{ scheme: "stage", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
-
-async function serve(file, headers = {}) {
-  const body = file && (await fs.readFile(file).catch(() => null));
-  if (!body) return new Response("Not found", { status: 404 });
-  return new Response(body, { headers: { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream", "Cache-Control": "no-store", ...headers } });
-}
+// The plug-in's own standalone app is Stage; this is the screen it plays on. The plug-ins look for the
+// hub file under this name.
+app.setName("Stage Screen");
+// Tests keep the app's own data (the hub file, the key, the settings) away from the person's.
+if (process.env.STAGE_DATA) app.setPath("userData", process.env.STAGE_DATA);
+registerOrigins();
 
 app.on("web-contents-created", (_event, contents) => {
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -61,7 +50,7 @@ app.whenReady().then(async () => {
   // served by this process and never touches it. Chromium leaves localhost unproxied, which is
   // what development needs.
   await session.defaultSession.setProxy({ proxyRules: "127.0.0.1:9" });
-  const library =await openLibrary(process.env.STAGE_HOME ?? path.join(app.getPath("music"), "Stage"), path.join(ROOT, "starter"));
+  const library = await openLibrary(process.env.STAGE_HOME ?? path.join(app.getPath("music"), "Stage"), path.join(ROOT, "starter"));
   let setFile = await library.lastSet();
   let set = await library.readSet(setFile);
   const open = async (name) => {
@@ -73,21 +62,14 @@ app.whenReady().then(async () => {
   };
   let expectedUpload = null;   // the one file an export in progress may write
 
-  protocol.handle("stage", async (request) => {
-    const url = new URL(request.url);
-    if (url.host === "app") return serve(path.join(ROOT, "dist", url.pathname === "/" ? "index.html" : url.pathname));
-    if (url.host !== "output") return new Response("Not found", { status: 404 });
-    if (request.method === "POST" && url.pathname === "/upload") {
-      const name = url.searchParams.get("name");
-      if (!expectedUpload || name !== expectedUpload) return new Response("Not expected", { status: 403 });
-      expectedUpload = null;
-      await fs.writeFile(library.file("exports", name), Buffer.from(await request.arrayBuffer()));
-      return new Response(null, { status: 204 });
-    }
-    if (url.pathname.startsWith("/home/")) return serve(library.resolve(url.pathname), url.pathname.endsWith(".html") ? { "Content-Security-Policy": SCENE_POLICY } : {});
-    if (url.pathname === "/vendor/mediabunny.min.mjs") return serve(path.join(ROOT, "node_modules/mediabunny/dist/bundles/mediabunny.min.mjs"));
-    return serve(path.join(ROOT, "engine", path.normalize(url.pathname)), url.pathname.endsWith(".html") ? { "Content-Security-Policy": ENGINE_POLICY } : {});
+  serveOrigins(library, async (name, request) => {
+    if (!expectedUpload || name !== expectedUpload) return false;
+    expectedUpload = null;
+    await fs.writeFile(library.file("exports", name), Buffer.from(await request.arrayBuffer()));
+    return true;
   });
+  const claude = openClaude(app.getPath("userData"), safeStorage);
+  let job = null;   // the agent's job in progress, to stop it by
 
   const window = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1180, minHeight: 760, backgroundColor: "#0f0e14", titleBarStyle: "hiddenInset", show: process.env.STAGE_HIDDEN !== "1",
@@ -127,7 +109,8 @@ app.whenReady().then(async () => {
     // The agent. What is selected decides what it writes: nothing, a new scene; one scene, a
     // change to it; two scenes, a Cut between them.
     async "agent:make"({ request, change, pair }, sender) {
-      if (!process.env.ANTHROPIC_API_KEY) return { error: "Stage needs an Anthropic key to make things. Set ANTHROPIC_API_KEY and start it again." };
+      if (job) return { error: "Stage is already making something." };
+      if (!(await claude.state()).source) return { error: "Stage needs a sign-in before it can make things. Open the model menu beside the prompt." };
       const kind = pair ? "cuts" : "scenes";
       const stem = `${request.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 28)}-${Date.now().toString(36).slice(-4)}`;
       const file = library.file("library", kind, stem + library.kinds[kind]);
@@ -138,23 +121,33 @@ app.whenReady().then(async () => {
         await fs.writeFile(library.file(".drafts", "pair.json"), JSON.stringify({ cutBeats: 2, scenes: { 60: pair[0], 62: pair[1] }, clip: [[60, 0, 6], [62, 4, 12]] }));
         check = createCutChecker(OUTPUT, library.address(".drafts", "pair.json"));
       }
+      const mine = (job = new AbortController());
       try {
         const result = await writeFile({
-          model: MODEL, request, file, url, check, field: pair ? "wgsl" : "html",
+          client: await claude.client(), model: await claude.model(), request, file, url, check, signal: mine.signal, field: pair ? "wgsl" : "html",
           instructions: (await fs.readFile(path.join(ROOT, "skill", pair ? "CUT.md" : "SCENE.md"), "utf8")) + (pair ? CUT_JOB : SCENE_JOB),
           existing: change && (await fs.readFile(library.resolve(change), "utf8")),
           onEvent: (event) => sender.isDestroyed() || sender.send("agent:event", event),
         });
+        // Nothing was ever saved, so there is nothing to keep: say why.
+        if (!result.attempts.length) return { error: result.note ?? "Claude replied without making anything." };
         const picture = result.pictures[pair ? 2 : 0];
         if (picture) await fs.writeFile(file.replace(/\.\w+$/, ".jpg"), Buffer.from(picture, "base64"));
-        return { url, kind, passed: result.passed, said: result.said, seconds: result.seconds, saves: result.attempts.length, checks: result.attempts.at(-1) ?? null };
+        return { url, kind, passed: result.passed, said: result.said, note: result.note, seconds: result.seconds, saves: result.attempts.length, checks: result.attempts.at(-1) };
       } catch (error) {
         await fs.rm(file, { force: true });
-        return { error: String(error.message ?? error) };
+        return { error: explain(error, mine.signal.aborted) };
       } finally {
+        job = null;
         check.dispose();   // its hidden window; the next job opens a fresh one
       }
     },
+    "agent:stop": () => job?.abort(),
+    // Which model writes, and the sign-in. No answer ever holds the key itself.
+    "claude:get": () => claude.state(),
+    "claude:model": ({ id }) => claude.choose(id),
+    "claude:key": ({ key }) => claude.saveKey(key),
+    "claude:forget": () => claude.forgetKey(),
     async "agent:discard"({ url }) {
       const file = library.resolve(url);
       if (file) await Promise.all([fs.rm(file, { force: true }), fs.rm(file.replace(/\.\w+$/, ".jpg"), { force: true })]);

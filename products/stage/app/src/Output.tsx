@@ -4,17 +4,23 @@ import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import type { Showing } from "./stage.d";
 
 export const OUTPUT = "stage://output";
-export type OutputHandle = { line(line: string): void; audition(layer: number, note: number | null): void };
+export type OutputHandle = { line(line: string): void };
+// The pad held while no plugin plays, so a set can be looked at without a DAW.
+export type Audition = { layer: number; note: number } | null;
 
-export function Output({ src, onShowing, ref }: { src: string; onShowing(showing: Showing): void; ref: Ref<OutputHandle> }) {
+// `hears` is whether the scenes are getting a track's real sound, or shapes made from the drum notes.
+export function Output({ src, audition, onShowing, ref }: { src: string; audition: Audition; onShowing(showing: Showing, hears: boolean): void; ref: Ref<OutputHandle> }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const port = useRef<MessagePort | null>(null);
   const report = useRef(onShowing);
   report.current = onShowing;
+  const held = useRef(audition);
+  held.current = audition;
+  const hold = () => frame.current?.contentWindow?.postMessage({ type: "audition", layer: held.current?.layer ?? 0, note: held.current?.note ?? null }, OUTPUT);
+  useEffect(hold, [audition]);
 
   useImperativeHandle(ref, () => ({
     line: (line) => port.current?.postMessage(line),
-    audition: (layer, note) => frame.current?.contentWindow?.postMessage({ type: "audition", layer, note }, OUTPUT),
   }), []);
 
   useEffect(() => {
@@ -26,7 +32,9 @@ export function Output({ src, onShowing, ref }: { src: string; onShowing(showing
         port.current = channel.port1;
         frame.current.contentWindow.postMessage({ type: "port" }, OUTPUT, [channel.port2]);
       }
-      if (event.data?.type === "state") report.current(event.data.layers);
+      // A picture just loaded has no pad held yet.
+      if (event.data?.type === "audition?") hold();
+      if (event.data?.type === "state") report.current(event.data.layers, event.data.hears);
     };
     addEventListener("message", listen);
     return () => removeEventListener("message", listen);

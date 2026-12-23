@@ -2,7 +2,7 @@
 // of this: Electron gives a preload to the top page only.
 const { contextBridge, ipcRenderer } = require("electron");
 
-const CALLS = ["set:get", "set:list", "set:open", "set:new", "set:rename", "set:assign", "set:choose", "library:list", "agent:make", "agent:discard", "take:record", "take:finish", "take:list", "take:export", "reveal"];
+const CALLS = ["set:get", "set:list", "set:open", "set:new", "set:rename", "set:assign", "set:choose", "library:list", "agent:make", "agent:discard", "agent:stop", "claude:get", "claude:model", "claude:key", "claude:forget", "take:record", "take:finish", "take:list", "take:export", "reveal"];
 const listen = (channel) => (handler) => {
   const listener = (_event, value) => handler(value);
   ipcRenderer.on(channel, listener);

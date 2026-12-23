@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Library, Made, Showing, StageSet } from "./stage.d";
+import type { Claude, Library, Made, Showing, StageSet } from "./stage.d";
 import { useHub } from "./useHub";
-import { OUTPUT, Output, type OutputHandle } from "./Output";
+import { OUTPUT, Output, type Audition, type OutputHandle } from "./Output";
 import { Rail, noteName, type Pad } from "./Rail";
 import { Knobs } from "./Knobs";
 import { Making, Prompt, fileOf, type Draft } from "./Prompt";
 import { LibraryView } from "./LibraryView";
 import { ExportSheet } from "./ExportSheet";
 import { SetMenu } from "./SetMenu";
+import { ModelMenu } from "./ModelMenu";
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
@@ -16,7 +17,10 @@ export function App() {
   const [library, setLibrary] = useState<Library>({ scenes: [], cuts: [], looks: [] });
   const [version, setVersion] = useState(0);              // bumps when the set changes, to reload the picture
   const [showing, setShowing] = useState<Showing>([]);
+  const [hears, setHears] = useState(false);
+  const [claude, setClaude] = useState<Claude | null>(null);
   const [layer, setLayer] = useState(0);                  // the layer the knobs show, and where new scenes go
+  const [audition, setAudition] = useState<Audition>(null); // the pad held while no plugin plays
   const [picked, setPicked] = useState<Pad[]>([]);        // up to two pads: what the agent will work on
   const [view, setView] = useState<"stage" | "library" | "export">("stage");
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -26,7 +30,12 @@ export function App() {
   const transport = useHub((line) => output.current?.line(line));
 
   const refresh = (next: StageSet) => { setSet(next); setVersion((n) => n + 1); window.stage.call("library:list").then(setLibrary); };
-  useEffect(() => { window.stage.call("set:get").then(refresh); }, []);
+  useEffect(() => { window.stage.call("set:get").then(refresh); window.stage.call("claude:get").then(setClaude); }, []);
+  // A set opens on its first scene, so there is a picture before there is a DAW.
+  useEffect(() => {
+    const first = set?.layers.findIndex((entry) => Object.keys(entry.scenes).length > 0) ?? -1;
+    setAudition(set && first >= 0 ? { layer: first, note: Math.min(...Object.keys(set.layers[first]!.scenes).map(Number)) } : null);
+  }, [set?.file]);
   useEffect(() => {
     if (recording === null) return;
     const timer = setInterval(() => tick((n) => n + 1), 500);
@@ -46,7 +55,7 @@ export function App() {
   const pick = (pad: Pad) => {
     setLayer(pad.layer);
     setPicked((now) => (now.some((p) => p.layer === pad.layer && p.note === pad.note) ? now.filter((p) => !(p.layer === pad.layer && p.note === pad.note)) : [...now, pad].slice(-2)));
-    if (!transport.connected) output.current?.audition(pad.layer, pad.note);
+    setAudition({ layer: pad.layer, note: pad.note });
   };
 
   // What is picked decides what the agent makes.
@@ -91,6 +100,7 @@ export function App() {
           <span className={transport.connected ? "link on" : "link"}><i />{transport.connected ? "Connected" : "No plugin"}</span>
           {transport.connected && <span>{transport.bpm} bpm</span>}
           {transport.connected && <span className="position">{transport.position}</span>}
+          {transport.connected && <span className={hears ? "link on" : "link"} title={hears ? "Scenes hear the song" : "No track sends sound. Scenes follow the drum notes."}><i />{hears ? "Sound" : "Notes only"}</span>}
         </div>
         <nav>
           <button onClick={record} aria-pressed={recording !== null} disabled={!transport.connected && recording === null}>
@@ -112,11 +122,13 @@ export function App() {
             ? <LibraryView library={library} layerName={set.layers[layer]?.name ?? ""} cut={set.cut}
                 onScene={(url) => window.stage.call("set:assign", { layer, url }).then((next) => { refresh(next); setView("stage"); })}
                 onCut={(url) => window.stage.call("set:choose", { cut: url }).then(refresh)} />
-            : <Output ref={output} src={src} onShowing={setShowing} />}
+            : <Output ref={output} src={src} audition={audition} onShowing={(layers, sound) => { setShowing(layers); setHears(sound); }} />}
           {draft
             ? <Making draft={draft} names={names} keepLabel={made?.kind === "cuts" ? "Keep as the cut" : `Keep on ${noteName(draft.target?.note ?? free)}`} onKeep={keep} onDiscard={discard} />
             : <Knobs title={set.layers[layer]?.name ?? ""} scene={names.get(set.layers[layer]?.scenes[showing[layer]?.to ?? -1] ?? "")?.name ?? ""} names={showing[layer]?.knobs ?? []} values={transport.knobs[layer + 1] ?? []} />}
-          <Prompt placeholder={asks} busy={draft !== null && draft.made === null} onSubmit={make} />
+          {claude && <Prompt placeholder={claude.source ? asks : "Sign in to make scenes with Claude"} busy={(draft !== null && draft.made === null) || !claude.source} onSubmit={make}>
+            <ModelMenu claude={claude} onChange={setClaude} />
+          </Prompt>}
         </main>
       </div>
 

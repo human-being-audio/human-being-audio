@@ -98,7 +98,7 @@ button.pad.empty:hover { border-color: var(--ink-3); }
 
 .prompt { flex: none; height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; color: var(--accent); }
 .prompt:focus-within { border-color: var(--accent); }
-.prompt.busy { opacity: 0.6; }
+.prompt.busy > input, .prompt.busy > svg { opacity: 0.6; }
 .prompt input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--ink); font-size: 15px; user-select: text; }
 input::placeholder { color: var(--ink-3); }
 
@@ -130,3 +130,20 @@ input::placeholder { color: var(--ink-3); }
 .segments button[aria-pressed="true"] { background: var(--pressed); color: var(--ink); }
 .sheet .actions button { height: 44px; padding: 0 18px; border-radius: 10px; }
 .quiet { margin: 0; color: var(--ink-2); }
+
+/* Beside the prompt: the model, and signing in. */
+.making .note { color: #ffb4a8; }
+.model { position: relative; color: var(--ink); }
+.model > button { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 8px; color: var(--ink-2); }
+.model > button:hover, .model > button[aria-expanded="true"] { background: var(--raised); }
+.model > button.needed { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.model-sheet { position: absolute; right: 0; bottom: 44px; z-index: 10; width: 360px; padding: 16px; background: var(--raised); border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 16px 48px rgb(0 0 0 / 0.5); display: flex; flex-direction: column; gap: 12px; }
+.model-sheet p { margin: 0; color: var(--ink-2); line-height: 1.5; }
+.model-sheet p code { padding: 2px 5px; border-radius: 4px; background: var(--window); color: var(--ink); user-select: text; }
+.model-sheet .segments button { height: 32px; font: 13px var(--sans); }
+.plain { color: var(--accent); }
+.plain:hover { text-decoration: underline; }
+.key { display: flex; gap: 8px; }
+.key input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; background: var(--window); border: 1px solid var(--edge); border-radius: 8px; font: 12px var(--mono); }
+.key .primary { height: 36px; padding: 0 14px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.key .primary:disabled { opacity: 0.5; }

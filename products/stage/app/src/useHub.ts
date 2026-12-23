@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { pickSound } from "./sound";
 
-type Track = { role: number; bpm: number; ppq: number; playing: boolean; sig: [number, number]; macros: number[]; sound: boolean; us: number };
+type Track = { role: number; bpm: number; ppq: number; playing: boolean; sig: [number, number]; knobs: number[]; sound: boolean; us: number };
 export type Transport = {
   connected: boolean; playing: boolean; bpm: number; position: string;
   knobs: Record<number, number[]>;                       // by role: 0 drums, 1 to 4 layers
@@ -25,7 +25,7 @@ export function useHub(forward: (line: string) => void): Transport {
     const stop = window.stage.onLine((line) => {
       send.current(line);
       const message = JSON.parse(line);
-      tracks.set(message.id, { role: message.role, bpm: message.bpm, ppq: message.ppq, playing: message.playing, sig: message.sig, macros: message.macros, sound: message.frame !== undefined, us: message.us });
+      tracks.set(message.id, { role: message.role, bpm: message.bpm, ppq: message.ppq, playing: message.playing, sig: message.sig, knobs: message.knobs ?? message.macros, sound: message.frame !== undefined, us: message.us });
       if (message.role === 0) for (const [on, note] of message.notes) if (on && DRUMS[note]) lastHit[DRUMS[note]] = message.us;
     });
     let last = "";
@@ -42,7 +42,7 @@ export function useHub(forward: (line: string) => void): Transport {
         next = {
           connected: true, playing: clock.playing, bpm: Math.round(clock.bpm),
           position: `${Math.floor(beat / perBar) + 1} . ${Math.floor(inBar) + 1} . ${Math.floor((inBar % 1) * 4) + 1}`,
-          knobs: Object.fromEntries(heard.map(([, track]) => [track.role, track.macros.map((value) => Math.round(value * 100) / 100)])),
+          knobs: Object.fromEntries(heard.map(([, track]) => [track.role, track.knobs.map((value) => Math.round(value * 100) / 100)])),
           hit: { kick: now - lastHit.kick < 12e4, snare: now - lastHit.snare < 12e4, hat: now - lastHit.hat < 8e4 },
           soundId: pickSound(heard.map(([id, track]) => ({ id, ...track }))),
         };

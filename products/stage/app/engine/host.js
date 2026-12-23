@@ -1,6 +1,6 @@
 // The scene host: everything the draft skill promises a scene, in about forty lines.
 // Used unchanged by the compositor (stage.js) and by the scoring page (score.html).
-const HOOKS = ["beat", "phase", "bar", "bpm", "t", "age", "level", "low", "mid", "high", "onset", "kick", "snare", "hat", "progress"];
+const HOOKS = ["beat", "phase", "bar", "bpm", "t", "age", "level", "low", "mid", "high", "onset", "bright", "noise", "pitch", "hears", "kick", "snare", "hat", "progress"];
 
 const register = (win, name, initialValue) => {
   try {
@@ -18,9 +18,7 @@ export async function loadScene(iframe, url) {
   });
   const win = iframe.contentWindow;
   const doc = win.document;
-  const errors = [];
-  win.addEventListener("error", (e) => errors.push(String(e.message)));
-  win.addEventListener("unhandledrejection", (e) => errors.push(String(e.reason)));
+  const errors = win.stageErrors ?? [];   // collected from the page's first line on (main/scene-page.mjs)
 
   const manifest = JSON.parse(doc.getElementById("scene")?.textContent ?? "{}");
   const params = Object.fromEntries((manifest.params ?? []).map((p) => [p.name, p.default]));
@@ -33,12 +31,16 @@ export async function loadScene(iframe, url) {
 }
 
 // One frame: properties, then the event, then the animation clock (1 s of animation = 1 beat).
-export function drive(scene, frame) {
+// A scene's own clock starts at its cut: `age` in beats, `t` in seconds, and `progress` across the
+// `bars` its manifest declares.
+export function drive(scene, heard) {
+  const story = (scene.manifest.bars ?? 0) * ((heard.sig[0] * 4) / heard.sig[1]);
+  const frame = { ...heard, t: (heard.age * 60) / heard.bpm, progress: story ? Math.min(1, Math.max(0, heard.age / story)) : 0 };
   const style = scene.doc.documentElement.style;
-  for (const name of HOOKS) style.setProperty(`--${name}`, frame[name] ?? 0);
+  for (const name of HOOKS) style.setProperty(`--${name}`, Number(frame[name] ?? 0));
   for (const [name, value] of Object.entries(scene.params)) style.setProperty(`--${name}`, value);
   try {
-    scene.win.dispatchEvent(new CustomEvent("frame", { detail: { ...frame, params: scene.params } }));
+    scene.win.dispatchEvent(new CustomEvent("frame", { detail: { own: null, ...frame, params: scene.params } }));
   } catch (error) {
     scene.errors.push(String(error));
   }

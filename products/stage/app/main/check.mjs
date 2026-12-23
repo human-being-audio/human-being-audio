@@ -3,17 +3,12 @@
 // keeps its normal frame rate. A scene is stepped through three bars of a drum pattern it has
 // never seen, and the pictures are compared.
 import { BrowserWindow } from "electron";
-import { createHash } from "node:crypto";
+import { lintScene } from "./lint.mjs";
 
-const BANNED = [
-  ["Date", /\bDate\s*[.(]|new\s+Date\b/], ["performance.now", /performance\s*\.\s*now/], ["requestAnimationFrame", /requestAnimationFrame/],
-  ["setTimeout", /setTimeout/], ["setInterval", /setInterval/], ["Math.random", /Math\s*\.\s*random/],
-  ["transition", /(^|[\s;{"'])transition(-[a-z]+)?\s*:/m], ["external URL", /(src|href)\s*=\s*["']?https?:|url\(\s*["']?https?:|@import|\bfetch\s*\(|import\s+.*from/],
-];
 const STEPS = 8;                                           // frames per beat
 const BAR = STEPS * 4;
-const MOVED = { kicks: [0.5, 2], snares: [1.5, 3.5] };     // shares no position with the usual pattern
-const USUAL = [0, 1, 2.5, 3], PLAYED = [0.5, 1.5, 2, 3.5];
+const MOVED = { kicks: [0.5, 2], snares: [1.5, 3.5], hats: [0.25, 1.25, 2.25, 3.25], bass: [33, 33, 40, 36] };   // no hit shares a position with the usual pattern
+const USUAL = [0, 1, 2.5, 3], PLAYED = [0.5, 1.5, 2, 3.5];   // hats count as neither: they may move a scene or not
 const mean = (values) => values.reduce((sum, value) => sum + value, 0) / (values.length || 1);
 const difference = (a, b) => { let sum = 0; for (let i = 0; i < a.length; i += 1) sum += Math.abs(a[i] - b[i]); return sum / a.length; };
 
@@ -24,6 +19,10 @@ function small(image) {
   for (let i = 0; i < grey.length; i += 1) grey[i] = (pixels[i * 4] + pixels[i * 4 + 1] + pixels[i * 4 + 2]) / 3;
   return grey;
 }
+
+// Whether two captures are the same picture. Chromium rounds a soft edge a level up or down from one
+// replay to the next, a few bytes in two million; nobody can see that, so it does not count.
+const same = (a, b) => a.length === b.length && (a.equals(b) || a.every((value, i) => Math.abs(value - b[i]) <= 2));
 
 const LIMIT_MS = 45000;
 
@@ -100,42 +99,41 @@ async function openChecker(origin) {
   // Returns { report, pictures }: the report is what the agent reads, the pictures what it sees.
   return { window, check };
   async function check(url, source) {
-    const report = { passed: false, lint: BANNED.filter(([, pattern]) => pattern.test(source)).map(([name]) => name) };
+    const report = { passed: false, lint: lintScene(source) };
     try {
       report.elements = (await page(`load(${JSON.stringify(url)})`)).elements;
     } catch (error) {
       return { report: { ...report, errors: [`the scene did not load: ${error.message}`] }, pictures: [] };
     }
-    const frames = [], hashes = [], pictures = [], times = [];
+    const frames = [], firstBar = [], pictures = [], times = [];
     for (let n = 0; n < BAR * 3; n += 1) {
       times.push(await step(n));
       const image = await window.webContents.capturePage();
       frames.push(small(image));
-      hashes.push(createHash("sha1").update(image.toBitmap()).digest("hex"));
+      if (n < BAR) firstBar.push(image.toBitmap());
       // Bar 2: just after a kick, just after a snare, a quiet moment, and the end of the bar.
       if ([BAR + 5, BAR + 13, BAR + 23, BAR * 2 - 1].includes(n)) pictures.push(image.resize({ width: 640 }).toJPEG(80).toString("base64"));
     }
     report.errors = await page("errors()");
     report.blank = Math.max(...frames.map((frame) => mean([...frame]))) < 2;
-    report.scriptMsPerFrame = Number(mean(times).toFixed(2));
+    report.scriptMsPerFrame = Number([...times].sort((a, b) => a - b)[times.length >> 1].toFixed(2));
 
     // Does the picture move when the drums hit, wherever they hit?
     const motion = frames.slice(1).map((frame, i) => difference(frame, frames[i]));
     const position = (i) => ((i + 1) % BAR) / STEPS;
     const at = (hits) => mean(motion.filter((_, i) => hits.includes(position(i))));
-    const elsewhere = mean(motion.filter((_, i) => ![...USUAL, ...PLAYED].includes(position(i)))) || 1e-6;
+    const elsewhere = mean(motion.filter((_, i) => ![...USUAL, ...PLAYED, ...MOVED.hats].includes(position(i)))) || 1e-6;
     const onHits = Number((at(PLAYED) / elsewhere).toFixed(1)), onUsual = Number((at(USUAL) / elsewhere).toFixed(1));
     report.followsDrums = onHits > 2 && onUsual < 2;
     report.motion = { onTheHitsPlayed: onHits, whereHitsUsuallyAre: onUsual, note: "times the motion between hits; needs more than 2 on the hits played and less than 2 where they usually are" };
 
-    // The same again from a fresh load: every frame must be identical.
+    // The same again from a fresh load: every frame must be the same picture.
     await page(`load(${JSON.stringify(url)})`);
-    let same = 0;
-    for (let n = 0; n < BAR; n += 1) {
+    report.sameTwice = true;
+    for (let n = 0; n < BAR && report.sameTwice; n += 1) {
       await step(n);
-      if (createHash("sha1").update((await window.webContents.capturePage()).toBitmap()).digest("hex") === hashes[n]) same += 1;
+      report.sameTwice = same(firstBar[n], (await window.webContents.capturePage()).toBitmap());
     }
-    report.sameTwice = same === BAR;
     report.passed = !report.lint.length && !report.errors.length && !report.blank && report.followsDrums && report.sameTwice;
     return { report, pictures };
   }
