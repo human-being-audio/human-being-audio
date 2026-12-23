@@ -65,7 +65,7 @@ export const lessons = [
     catch:
       "If the vowel is hard to hear, try a brighter source. A pure sine gives a filter very little to pick out.",
     screenshot: 1,
-    line: 504,
+    line: 506,
     code: "const double sX = morphX.step(target(ParamId::morphX), controlCoef);",
     translation:
       "When you jump from left to right, the filter travels there in tiny steps. This is called smoothing. It helps prevent a click when a control changes suddenly. The movement you recorded still sets the rhythm.",
@@ -110,7 +110,7 @@ export const lessons = [
     catch:
       "If the kick loses its edge, shorten the bass note before the kick. That gives the drum a clean start without changing the tone of the whole phrase.",
     screenshot: 0,
-    line: 1055,
+    line: 1057,
     code: "subMix += sub * sm.subLevel * .62 * gain;",
     translation:
       "The synth gives the sub its own level control. The same note envelope controls the sub and the pitched formants.",
@@ -155,7 +155,7 @@ export const lessons = [
     catch:
       "If the fill feels rushed, leave the kick lane blank in the fill. An untouched lane keeps its regular pattern, so the kick can carry the pulse.",
     screenshot: 1,
-    line: 528,
+    line: 530,
     code: "const bool fill = fillActiveFor(pat, bar, b.fillNow, everyBars, scaledEnd, b.beatsPerMs);",
     translation:
       "Cutline asks “is this a fill bar?” The answer is a yes or no, called a bool. The sequencer uses it to pick the hits for this bar. That’s why you can change how often the fill plays without redrawing a single note.",
@@ -200,7 +200,7 @@ export const lessons = [
     catch:
       "If the tail is the right length but masks the keys from the start, bring Mix down. You can keep the long fade and make it quieter.",
     screenshot: 2,
-    line: 579,
+    line: 581,
     code: "fdnShelfCoefs[line] = JotShelfCoefs::make(delaySec, smDecay * 0.001, smDecayTilt, freezeNow, sr);",
     translation:
       "The room sends sound around a loop. A filter takes a little away each time. A longer Decay lets more sound survive each trip. Look for 0.001 in the code. It converts the control’s milliseconds into the seconds the filter needs.",

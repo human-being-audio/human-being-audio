@@ -60,7 +60,7 @@ export const practice = {
     sources: [
       [
         "modules/dsp/include/hba/dsp/lane_math.h",
-        252,
+        260,
         "phaseDegrees / 360.0",
         "Beat position to phase",
       ],
@@ -104,7 +104,7 @@ export const practice = {
     sources: [
       [
         "products/tract-form/engine/src/engine.cpp",
-        413,
+        415,
         "vMode == VoiceMode::legato",
         "Legato skips a new attack when notes overlap",
       ],
@@ -192,7 +192,7 @@ export const practice = {
     sources: [
       [
         "products/lumenverb/engine/src/engine.cpp",
-        993,
+        995,
         "d.smDryG * dryL + d.smWetG * wetL",
         "Direct and wet signals",
       ],
