@@ -93,6 +93,7 @@ npm start          # the app, built
 npm test           # unit tests
 npm run scenes     # every starter scene through the app's own checks
 npm run typecheck
+npm run boundary   # a hostile scene tries to reach the main process
 HOST=../build/dev/tests/stage-host npm run e2e   # the real app, played by the real plug-ins
 ```
 
