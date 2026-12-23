@@ -43,7 +43,9 @@ Choose the length, tempo and examples to suit the plug-in. The timings below des
 - For an existing cut, restore its own sources. The [Product Sessions guide](../../../film/series/README.md)
   covers earlier catalogue edits. For an audio-only revision, preserve approved visuals and remux the new
   audio into each existing encode with FFmpeg `-c:v copy`. Check the video stream hashes and timestamps.
-- For fresh Live footage or gallery stills, use the capture pipeline below. Skip capture, installation and
+- For gallery stills of the editor alone, which need no Live session, list the product's eight shots in
+  [film/gallery.py](../../../film/gallery.py) and run it. Retake them when the editor they show changes.
+- For fresh Live footage or stills of a session, use the capture pipeline below. Skip capture, installation and
   gallery replacement when the approved assets already cover the brief. For standalone showcase clips,
   use the separate section at the end.
 
