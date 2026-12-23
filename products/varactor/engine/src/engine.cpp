@@ -555,7 +555,7 @@ struct Engine::Impl {
             }
         }
 
-        v.struckAgain = voiceMode == VoiceMode::poly && sameVoiceNote;
+        v.struckAgain = voiceMode != VoiceMode::para && v.active;
         v.active = true;
         v.gate = true;
         v.sustained = false;

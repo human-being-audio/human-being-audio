@@ -1285,12 +1285,16 @@ TEST_CASE("A Para key let go or stolen leaves the shared gate without a click", 
     CHECK(sharpest(playKeys(params, moves, 0.7), 0.545, 0.69) < 1.5 * (strike + level / (0.004 * kParaRate)));
 }
 
-TEST_CASE("A Poly key struck again while it fades carries on from the level it had", "[engine][poly]") {
+TEST_CASE("A key struck again while it fades carries on from the level it had", "[engine][poly][mono]") {
     using enum KeyMove::Kind;
     const auto gate = static_cast<vr::LpgMode>(GENERATE(0, 1, 2, 3));
-    CAPTURE(static_cast<int>(gate));
+    const auto mode = GENERATE(vr::VoiceMode::poly, vr::VoiceMode::mono, vr::VoiceMode::legato);
+    // A sample plays every gate in Poly and every mode in one gate.
+    if (hba::core::test::sweepsSampled() && mode != vr::VoiceMode::poly && gate != vr::LpgMode::both)
+        return;
+    CAPTURE(static_cast<int>(gate), static_cast<int>(mode));
     auto params = plainPara(gate);
-    params[vr::ParamId::voiceMode] = static_cast<float>(vr::VoiceMode::poly);
+    params[vr::ParamId::voiceMode] = static_cast<float>(mode);
     params[vr::ParamId::ampAttack] = 30.0f;
     params[vr::ParamId::ampRelease] = 30.0f;
     params[vr::ParamId::lpgStrike] = 0.0f;
